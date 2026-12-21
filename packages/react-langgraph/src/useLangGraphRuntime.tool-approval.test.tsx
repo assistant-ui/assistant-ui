@@ -440,4 +440,343 @@ describe("useLangGraphRuntime human-in-the-loop approvals", () => {
     ).toThrow("Tool call has no pending approval");
     expect(stream).toHaveBeenCalledTimes(1);
   });
+
+  it("resumes the pending call when an identical call already has a result", async () => {
+    const turn = {
+      ...gatedTurn,
+      tool_calls: [
+        { id: "done", name: "delete_file", args: { path: "/tmp/a" } },
+        ...gatedTurn.tool_calls!,
+      ],
+    };
+    const stream = vi.fn(async function* (
+      _messages: LangChainMessage[],
+      config: { command?: LangGraphCommand },
+    ) {
+      if (config.command) {
+        yield { event: "updates", data: {} };
+        return;
+      }
+      yield {
+        event: "messages/complete",
+        data: [
+          turn,
+          {
+            id: "result",
+            type: "tool",
+            content: "deleted",
+            tool_call_id: "done",
+            name: "delete_file",
+            status: "success",
+          },
+        ],
+      };
+      yield { event: "updates", data: { __interrupt__: [reviewInterrupt] } };
+    });
+    const { runtime } = renderRuntime({ stream });
+    await act(async () => {
+      runtime.current.thread.append("clean up");
+    });
+    await waitFor(() =>
+      expect(runtime.current.thread.getState().isRunning).toBe(false),
+    );
+    expect(toolCallPart(runtime.current, "done")?.approval).toBeUndefined();
+    expect(toolCallPart(runtime.current, "call-delete")?.approval?.id).toBe(
+      "call-delete",
+    );
+    await act(() => answer(runtime.current, "call-delete", { approved: true }));
+    await act(() => answer(runtime.current, "call-email", { approved: false }));
+    expect(stream.mock.calls[1]?.[1].command).toEqual({
+      resume: { decisions: [{ type: "approve" }, { type: "reject" }] },
+    });
+  });
+
+  it("leaves an initially ambiguous review to the interrupt hooks", async () => {
+    const second = {
+      ...gatedTurn,
+      id: "ai-2",
+      tool_calls: gatedTurn.tool_calls!.map((call) => ({
+        ...call,
+        id: call.id + "-2",
+      })),
+    };
+    const stream = vi.fn(async function* () {
+      yield { event: "messages/complete", data: [gatedTurn, second] };
+      yield { event: "updates", data: { __interrupt__: [reviewInterrupt] } };
+    });
+    const { runtime, interrupt } = renderRuntime({ stream });
+    await act(async () => {
+      runtime.current.thread.append("clean up");
+    });
+    await waitFor(() => expect(interrupt.current).toBe(reviewInterrupt));
+    expect(toolCallPart(runtime.current, "call-delete-2")).toBeDefined();
+    expect(
+      toolCallPart(runtime.current, "call-delete-2")?.approval,
+    ).toBeUndefined();
+    expect(
+      toolCallPart(runtime.current, "call-delete")?.approval,
+    ).toBeUndefined();
+  });
+
+  it("keeps the approvals on the reviewed message when a parallel task appends a later AI message", async () => {
+    const laterTurn: LangChainMessage = {
+      id: "ai-2",
+      type: "ai",
+      content: "Indexed the folder.",
+    };
+    const stream = vi.fn(async function* (
+      _messages: LangChainMessage[],
+      config: { command?: LangGraphCommand },
+    ) {
+      if (config.command) {
+        yield { event: "updates", data: {} };
+        return;
+      }
+      yield { event: "messages/complete", data: [gatedTurn] };
+      yield { event: "updates", data: { __interrupt__: [reviewInterrupt] } };
+      yield { event: "messages/complete", data: [laterTurn] };
+    });
+    const { runtime } = renderRuntime({ stream });
+
+    await act(async () => {
+      runtime.current.thread.append("clean up");
+    });
+    await waitFor(() =>
+      expect(runtime.current.thread.getState().isRunning).toBe(false),
+    );
+    expect(toolCallPart(runtime.current, "call-delete")?.approval).toEqual({
+      id: "call-delete",
+      prompt: "Delete /tmp/a?",
+    });
+    expect(toolCallPart(runtime.current, "call-email")?.approval).toEqual({
+      id: "call-email",
+      prompt: "Send the email?",
+    });
+
+    await act(() => answer(runtime.current, "call-delete", { approved: true }));
+    await act(() =>
+      answer(runtime.current, "call-email", {
+        approved: false,
+        reason: "Hold off",
+      }),
+    );
+
+    expect(stream).toHaveBeenCalledTimes(2);
+    expect(stream.mock.calls[1]?.[1].command).toEqual({
+      resume: {
+        decisions: [
+          { type: "approve" },
+          { type: "reject", message: "Hold off" },
+        ],
+      },
+    });
+  });
+
+  it("keeps the approval on the originally reviewed message even when a parallel AI message emits an identical pending call", async () => {
+    const duplicateLaterTurn: LangChainMessage = {
+      id: "ai-2",
+      type: "ai",
+      content: "",
+      tool_calls: [
+        {
+          id: "call-delete-2",
+          name: "delete_file",
+          args: { path: "/tmp/a" },
+        },
+        {
+          id: "call-email-2",
+          name: "send_email",
+          args: { to: "a@example.com" },
+        },
+      ],
+    };
+    const stream = vi.fn(async function* (
+      _messages: LangChainMessage[],
+      config: { command?: LangGraphCommand },
+    ) {
+      if (config.command) {
+        yield { event: "updates", data: {} };
+        return;
+      }
+      yield { event: "messages/complete", data: [gatedTurn] };
+      yield { event: "updates", data: { __interrupt__: [reviewInterrupt] } };
+      yield { event: "messages/complete", data: [duplicateLaterTurn] };
+    });
+    const { runtime } = renderRuntime({ stream });
+
+    await act(async () => {
+      runtime.current.thread.append("clean up");
+    });
+    await waitFor(() =>
+      expect(runtime.current.thread.getState().isRunning).toBe(false),
+    );
+    expect(toolCallPart(runtime.current, "call-delete")?.approval).toEqual({
+      id: "call-delete",
+      prompt: "Delete /tmp/a?",
+    });
+    expect(
+      toolCallPart(runtime.current, "call-delete-2")?.approval,
+    ).toBeUndefined();
+  });
+
+  it("restores the approval on the reviewed message from load even when a later AI message is present", async () => {
+    const laterTurn: LangChainMessage = {
+      id: "ai-2",
+      type: "ai",
+      content: "Indexed the folder.",
+    };
+    const stream = vi.fn(async function* (
+      _messages: LangChainMessage[],
+      _config: { command?: LangGraphCommand },
+    ) {
+      yield { event: "updates", data: {} };
+    });
+    const load = vi.fn(async () => ({
+      messages: [gatedTurn, laterTurn],
+      interrupts: [reviewInterrupt],
+    }));
+    const { runtime } = renderRuntime({
+      stream,
+      load,
+      threadId: "thread-1",
+      unstable_threadListAdapter: {
+        list: async () => ({ threads: [] }),
+        fetch: async (threadId) => ({
+          status: "regular",
+          remoteId: threadId,
+          externalId: threadId,
+        }),
+        initialize: async (threadId) => ({ remoteId: threadId }),
+        rename: async () => {},
+        archive: async () => {},
+        unarchive: async () => {},
+        delete: async () => {},
+        generateTitle: async () => new ReadableStream(),
+      },
+    });
+
+    await waitFor(() => {
+      expect(toolCallPart(runtime.current, "call-delete")?.approval).toEqual({
+        id: "call-delete",
+        prompt: "Delete /tmp/a?",
+      });
+      expect(toolCallPart(runtime.current, "call-email")?.approval).toEqual({
+        id: "call-email",
+        prompt: "Send the email?",
+      });
+    });
+
+    await act(() => answer(runtime.current, "call-delete", { approved: true }));
+    await act(() => answer(runtime.current, "call-email", { approved: true }));
+    expect(stream).toHaveBeenCalledTimes(1);
+    expect(stream.mock.calls[0]?.[1].command).toEqual({
+      resume: {
+        decisions: [{ type: "approve" }, { type: "approve" }],
+      },
+    });
+  });
+
+  it("keeps held decisions and approvals when the parent graph re-emits a subgraph interrupt and values replace messages", async () => {
+    let emitParentUpdate!: () => void;
+    const parentUpdated = new Promise<void>((resolve) => {
+      emitParentUpdate = resolve;
+    });
+    const review = { id: "int-1", ...reviewInterrupt };
+    const stream = vi.fn(async function* () {
+      yield { event: "messages/complete", data: [gatedTurn] };
+      yield {
+        event: "updates|agent:tools:1",
+        data: { __interrupt__: [review] },
+      };
+      await parentUpdated;
+      yield { event: "updates", data: { __interrupt__: [{ ...review }] } };
+      yield {
+        event: "values",
+        data: {
+          messages: [
+            { ...gatedTurn },
+            { id: "ai-2", type: "ai", content: "Parallel note" },
+          ],
+        },
+      };
+    });
+    const { runtime } = renderRuntime({ stream });
+
+    act(() => {
+      runtime.current.thread.append("clean up");
+    });
+    await waitFor(() =>
+      expect(toolCallPart(runtime.current, "call-delete")?.approval).toEqual({
+        id: "call-delete",
+        prompt: "Delete /tmp/a?",
+      }),
+    );
+
+    await act(() => answer(runtime.current, "call-delete", { approved: true }));
+    expect(toolCallPart(runtime.current, "call-delete")?.approval).toEqual({
+      id: "call-delete",
+      prompt: "Delete /tmp/a?",
+      approved: true,
+    });
+
+    await act(async () => {
+      emitParentUpdate();
+    });
+    await waitFor(() =>
+      expect(runtime.current.thread.getState().isRunning).toBe(false),
+    );
+    expect(toolCallPart(runtime.current, "call-delete")?.approval).toEqual({
+      id: "call-delete",
+      prompt: "Delete /tmp/a?",
+      approved: true,
+    });
+    expect(toolCallPart(runtime.current, "call-email")?.approval).toEqual({
+      id: "call-email",
+      prompt: "Send the email?",
+    });
+  });
+
+  it("does not attach a pending review to an earlier turn whose matching call already has a tool result", async () => {
+    const stream = vi.fn(async function* () {
+      yield {
+        event: "messages/complete",
+        data: [
+          gatedTurn,
+          {
+            id: "tool-1",
+            type: "tool",
+            name: "delete_file",
+            tool_call_id: "call-delete",
+            content: "deleted",
+            status: "success",
+          },
+          {
+            id: "tool-2",
+            type: "tool",
+            name: "send_email",
+            tool_call_id: "call-email",
+            content: "sent",
+            status: "success",
+          },
+          { id: "ai-2", type: "ai", content: "Done." },
+        ] satisfies LangChainMessage[],
+      };
+      yield { event: "updates", data: { __interrupt__: [reviewInterrupt] } };
+    });
+    const { runtime, interrupt } = renderRuntime({ stream });
+
+    await act(async () => {
+      runtime.current.thread.append("clean up");
+    });
+    await waitFor(() => {
+      expect(runtime.current.thread.getState().isRunning).toBe(false);
+      expect(interrupt.current).toBe(reviewInterrupt);
+    });
+    expect(
+      toolCallPart(runtime.current, "call-delete")?.approval,
+    ).toBeUndefined();
+    expect(
+      toolCallPart(runtime.current, "call-email")?.approval,
+    ).toBeUndefined();
+  });
 });

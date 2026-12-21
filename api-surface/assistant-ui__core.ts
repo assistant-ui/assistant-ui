@@ -6120,6 +6120,12 @@ type ToolApprovalAnswer = {
   readonly text?: string;
 };
 
+type ToolApprovalBinding = {
+  readonly key: unknown;
+  readonly messageId: string | undefined;
+  readonly toolCallIds: readonly string[];
+};
+
 type ToolApprovalDisplay = "decision" | "questions" | "select" | "text";
 
 type ToolApprovalOption = {
@@ -7134,7 +7140,7 @@ declare namespace entry_store_exports {
 }
 
 declare namespace entry_internal_exports {
-  export { AbortableThreadLoadPurpose, AssistantRuntimeImpl, AttachmentRuntimeImpl, BaseAssistantRuntimeCore, BaseComposerRuntimeCore, BaseSubject, BaseSubscribable, BaseThreadRuntimeCore, ComposerRuntimeCoreBinding, ComposerRuntimeImpl, CompositeContextProvider, ConverterCallback, DefaultEditComposerRuntimeCore, DefaultThreadComposerRuntimeCore, EMPTY_THREAD_CORE, EditComposerAttachmentRuntimeImpl, EditComposerRuntimeCoreBinding, EditComposerRuntimeImpl, EventSubscribable, EventSubscriptionSubject, ExportedMessageRepository, ExportedMessageRepositoryItem, ExternalMessageMetadataKeySelector, ExternalStoreRuntimeCore, ExternalStoreThreadFactory, ExternalStoreThreadListRuntimeCore, ExternalStoreThreadRuntimeCore, FilePartSource, LazyMemoizeSubject, LocalRuntimeCore, LocalRuntimeOptionsBase, LocalThreadFactory, LocalThreadListRuntimeCore, LocalThreadRuntimeCore, MessageAttachmentRuntimeImpl, MessagePartRuntimeImpl, MessageRepository, MessageRepositorySession, MessageRepositorySessionOptions, MessageRuntimeImpl, MessageStateBinding, NestedSubscribable, NestedSubscriptionSubject, OptimisticState, ReadonlyThreadRuntimeCore, RemoteThreadData, RemoteThreadInitializeResponse, RemoteThreadListOptions, RemoteThreadState, RunLease, RunLeases, SKIP_UPDATE, SKIP_UPDATE as SKIP_UPDATE_TYPE, ShallowMemoizeSubject, Subscribable, SubscribableWithState, THREAD_MAPPING_ID, TOOL_INTERACTION_LIMITS, ThreadComposerAttachmentRuntimeImpl, ThreadComposerRuntimeCoreBinding, ThreadComposerRuntimeImpl, ThreadListItemRuntimeBinding, ThreadListItemRuntimeImpl, ThreadListItemStateBinding, ThreadListRuntimeCoreBinding, ThreadListRuntimeImpl, ThreadMessageConverter, ThreadRuntimeCoreBinding, ThreadRuntimeImpl, ToolCallTreeEntry, ToolInvocationTracker, abortableIterable, acquireScrollLock, appendToolInteraction, bindAuiEvent, bindMessageHover, bytesToBase64, collectStagedRunMessages, consumeSuggestionResult, createAbortableThreadLoad, createCloudThreadListAdapterCreateFallback, createComposerFileDragSession, createExternalMessageMetadataKey, createHistoryWriteChain, createMessageRepositorySession, createThreadEscapeController, createThreadHistoryWriter, createThreadMappingId, createThreadSwitchGuard, createToolCallCancellationStub, createToolInteraction, dataUrlMediaType, detectImageMediaType, fileMatchesAccept, fromThreadMessageLike, generateErrorMessageId, generateId, getAttachmentKeys, getAutoStatus, getDataRenderer, getFileDataURL, getMessagePartKeys, getSuggestionKeys, getThreadData, getThreadMessageText, getThreadState, groupMessageParts, hasMessageId, hasUpcomingMessage, httpUrlPattern, invokeUserCallback, isAutoStatus, isCompositionKey, isCreateAttachment, isErrorMessageId, isJSONValue, isJSONValueEqual, isParsableUrl, isRecord, iterateToolCallParts, mapToolCallPartsDeep, measureContentInsetHeight, mergeToolInteractionLogs, nextEnabledTrigger, notifyEventListeners, nullProtoRecord, openAbortableIterable, openComposerFilePicker, parseBase64, parseDataUrl, promoteNewThreadReducer, raceWithAbortSignal, readToolInteractionLog, reportAuiDestroyError, resolveAudioWireSource, resolveAuiParent, resolveFileMediaType, resolveFilePartSource, resolveImageMediaType, resolveToolApprovalResponse, resolveToolRender, resolveToolUI, scanPendingToolCalls, shallowArrayEqual, shouldContinue, stableStringifyToolArgs, stringifyToolCallInput, symbolInnerMessage, takeCompleteToolResultBatch, toError, toMediaWireUrl, toMessagePartStatus, toReceivedFileAttachment, toToolCallArgs, trackToolArgsKeyOrder, updateStatusReducer, walkToolCallTree, withParentsFirst };
+  export { AbortableThreadLoadPurpose, AssistantRuntimeImpl, AttachmentRuntimeImpl, BaseAssistantRuntimeCore, BaseComposerRuntimeCore, BaseSubject, BaseSubscribable, BaseThreadRuntimeCore, ComposerRuntimeCoreBinding, ComposerRuntimeImpl, CompositeContextProvider, ConverterCallback, DefaultEditComposerRuntimeCore, DefaultThreadComposerRuntimeCore, EMPTY_THREAD_CORE, EditComposerAttachmentRuntimeImpl, EditComposerRuntimeCoreBinding, EditComposerRuntimeImpl, EventSubscribable, EventSubscriptionSubject, ExportedMessageRepository, ExportedMessageRepositoryItem, ExternalMessageMetadataKeySelector, ExternalStoreRuntimeCore, ExternalStoreThreadFactory, ExternalStoreThreadListRuntimeCore, ExternalStoreThreadRuntimeCore, FilePartSource, LazyMemoizeSubject, LocalRuntimeCore, LocalRuntimeOptionsBase, LocalThreadFactory, LocalThreadListRuntimeCore, LocalThreadRuntimeCore, MessageAttachmentRuntimeImpl, MessagePartRuntimeImpl, MessageRepository, MessageRepositorySession, MessageRepositorySessionOptions, MessageRuntimeImpl, MessageStateBinding, NestedSubscribable, NestedSubscriptionSubject, OptimisticState, ReadonlyThreadRuntimeCore, RemoteThreadData, RemoteThreadInitializeResponse, RemoteThreadListOptions, RemoteThreadState, RunLease, RunLeases, SKIP_UPDATE, SKIP_UPDATE as SKIP_UPDATE_TYPE, ShallowMemoizeSubject, Subscribable, SubscribableWithState, THREAD_MAPPING_ID, TOOL_INTERACTION_LIMITS, ThreadComposerAttachmentRuntimeImpl, ThreadComposerRuntimeCoreBinding, ThreadComposerRuntimeImpl, ThreadListItemRuntimeBinding, ThreadListItemRuntimeImpl, ThreadListItemStateBinding, ThreadListRuntimeCoreBinding, ThreadListRuntimeImpl, ThreadMessageConverter, ThreadRuntimeCoreBinding, ThreadRuntimeImpl, ToolApprovalBinding, ToolCallTreeEntry, ToolInvocationTracker, abortableIterable, acquireScrollLock, appendToolInteraction, bindAuiEvent, bindMessageHover, bytesToBase64, collectStagedRunMessages, consumeSuggestionResult, createAbortableThreadLoad, createCloudThreadListAdapterCreateFallback, createComposerFileDragSession, createExternalMessageMetadataKey, createHistoryWriteChain, createMessageRepositorySession, createThreadEscapeController, createThreadHistoryWriter, createThreadMappingId, createThreadSwitchGuard, createToolCallCancellationStub, createToolInteraction, dataUrlMediaType, detectImageMediaType, fileMatchesAccept, fromThreadMessageLike, generateErrorMessageId, generateId, getAttachmentKeys, getAutoStatus, getDataRenderer, getFileDataURL, getMessagePartKeys, getSuggestionKeys, getThreadData, getThreadMessageText, getThreadState, groupMessageParts, hasMessageId, hasUpcomingMessage, httpUrlPattern, invokeUserCallback, isAutoStatus, isCompositionKey, isCreateAttachment, isErrorMessageId, isJSONValue, isJSONValueEqual, isParsableUrl, isRecord, iterateToolCallParts, mapToolCallPartsDeep, matchPendingToolApproval, measureContentInsetHeight, mergeToolInteractionLogs, nextEnabledTrigger, notifyEventListeners, nullProtoRecord, openAbortableIterable, openComposerFilePicker, parseBase64, parseDataUrl, promoteNewThreadReducer, raceWithAbortSignal, readToolInteractionLog, reportAuiDestroyError, resolveAudioWireSource, resolveAuiParent, resolveFileMediaType, resolveFilePartSource, resolveImageMediaType, resolveToolApprovalResponse, resolveToolRender, resolveToolUI, scanPendingToolCalls, shallowArrayEqual, shouldContinue, stableStringifyToolArgs, stringifyToolCallInput, symbolInnerMessage, takeCompleteToolResultBatch, toError, toMediaWireUrl, toMessagePartStatus, toReceivedFileAttachment, toToolCallArgs, trackToolArgsKeyOrder, updateStatusReducer, walkToolCallTree, withParentsFirst };
 }
 
 declare namespace entry_react_internal_exports {
@@ -7182,6 +7188,22 @@ declare const makeAssistantToolUI: <TArgs, TResult>(tool: AssistantToolUIProps<T
 declare function mapToolCallPartsDeep(content: readonly ThreadAssistantMessagePart[], fn: (part: ToolCallMessagePart) => ToolCallMessagePart): {
   content: readonly ThreadAssistantMessagePart[];
   changed: boolean;
+};
+
+declare const matchPendingToolApproval: <TMessage extends {
+  readonly id?: string | undefined;
+}, TCall extends {
+  readonly id: string;
+}, TGate extends {
+  readonly toolCallId: string;
+}>(key: unknown, previous: ToolApprovalBinding | null, messages: readonly TMessage[], pendingCalls: readonly TCall[], getCalls: (message: TMessage) => readonly TCall[] | undefined, getGates: (calls: readonly TCall[]) => readonly TGate[]) => {
+  binding: ToolApprovalBinding | null;
+  message: undefined;
+  gates: readonly TGate[];
+} | {
+  message: TMessage;
+  gates: readonly TGate[];
+  binding: ToolApprovalBinding;
 };
 
 declare const measureContentInsetHeight: (element: HTMLElement) => number;

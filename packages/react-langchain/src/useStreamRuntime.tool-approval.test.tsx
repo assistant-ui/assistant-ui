@@ -103,7 +103,7 @@ const renderWithInterrupts = (
     client: {},
   };
   mockUseStream.mockReturnValue(stream);
-  const { result } = renderHook(() =>
+  const { result, rerender } = renderHook(() =>
     useStreamRuntime({ apiUrl: "/api" } as never),
   );
   const Wrapper = ({ children }: { children: ReactNode }) => (
@@ -112,7 +112,7 @@ const renderWithInterrupts = (
     </AssistantRuntimeProvider>
   );
   renderHook(() => useAui(), { wrapper: Wrapper });
-  return { stream, runtime: result };
+  return { stream, runtime: result, rerender };
 };
 
 const toolCallPart = (runtime: AssistantRuntime, toolCallId: string) =>
@@ -286,6 +286,334 @@ it("asks only on the gated call when an earlier turn used the same tool call id"
       .getMessageById("ai-0")
       .getMessagePartByToolCallId("call-delete")
       .respondToToolApproval({ approved: true }),
+  ).toThrow("Tool call has no pending approval");
+  expect(stream.respond).not.toHaveBeenCalled();
+});
+
+it("keeps approvals on the reviewed message when a parallel task appends a later AI message", async () => {
+  const laterTurn: LangChainBaseMessage = {
+    id: "ai-2",
+    _getType: () => "ai",
+    content: "Indexed the folder.",
+  };
+  const { stream, runtime, rerender } = renderWithInterrupts(
+    [review],
+    [gatedTurn],
+  );
+  await waitFor(() =>
+    expect(toolCallPart(runtime.current, "call-delete")?.approval).toEqual({
+      id: "call-delete",
+      prompt: "Delete /tmp/a?",
+    }),
+  );
+
+  stream.messages = [gatedTurn, laterTurn];
+  mockUseStream.mockReturnValue({ ...stream });
+  rerender();
+
+  await waitFor(() =>
+    expect(
+      runtime.current.thread
+        .getState()
+        .messages.some((message) =>
+          message.content.some(
+            (part) =>
+              part.type === "text" && part.text === "Indexed the folder.",
+          ),
+        ),
+    ).toBe(true),
+  );
+  expect(toolCallPart(runtime.current, "call-delete")?.approval).toEqual({
+    id: "call-delete",
+    prompt: "Delete /tmp/a?",
+  });
+
+  await act(() =>
+    answer(runtime.current, "call-delete", {
+      approved: false,
+      reason: "Keep it",
+    }),
+  );
+  expect(stream.respond).toHaveBeenCalledOnce();
+  expect(stream.respond).toHaveBeenCalledWith(
+    { decisions: [{ type: "reject", message: "Keep it" }] },
+    { interruptId: "interrupt-1" },
+  );
+});
+
+it("restores approvals on the reviewed message when a later AI message is already in history", async () => {
+  const laterTurn: LangChainBaseMessage = {
+    id: "ai-2",
+    _getType: () => "ai",
+    content: "Indexed the folder.",
+  };
+  const { stream, runtime } = renderWithInterrupts(
+    [review],
+    [gatedTurn, laterTurn],
+  );
+
+  await waitFor(() =>
+    expect(toolCallPart(runtime.current, "call-delete")?.approval).toEqual({
+      id: "call-delete",
+      prompt: "Delete /tmp/a?",
+    }),
+  );
+
+  await act(() => answer(runtime.current, "call-delete", { approved: true }));
+  expect(stream.respond).toHaveBeenCalledOnce();
+  expect(stream.respond).toHaveBeenCalledWith(
+    { decisions: [{ type: "approve" }] },
+    { interruptId: "interrupt-1" },
+  );
+});
+
+it("keeps approvals on the originally reviewed message when a later parallel AI message adds an identical pending call", async () => {
+  const duplicateLaterTurn: LangChainBaseMessage = {
+    id: "ai-2",
+    _getType: () => "ai",
+    content: "",
+    tool_calls: [
+      { id: "call-delete-2", name: "delete_file", args: { path: "/tmp/a" } },
+    ],
+  };
+  const { stream, runtime, rerender } = renderWithInterrupts(
+    [review],
+    [gatedTurn],
+  );
+  await waitFor(() =>
+    expect(toolCallPart(runtime.current, "call-delete")?.approval).toEqual({
+      id: "call-delete",
+      prompt: "Delete /tmp/a?",
+    }),
+  );
+
+  stream.messages = [gatedTurn, duplicateLaterTurn];
+  mockUseStream.mockReturnValue({ ...stream });
+  rerender();
+
+  await waitFor(() =>
+    expect(toolCallPart(runtime.current, "call-delete-2")).toBeDefined(),
+  );
+  expect(toolCallPart(runtime.current, "call-delete")?.approval).toEqual({
+    id: "call-delete",
+    prompt: "Delete /tmp/a?",
+  });
+  expect(
+    toolCallPart(runtime.current, "call-delete-2")?.approval,
+  ).toBeUndefined();
+});
+
+it("keeps approvals visible during a staged edit when stream.messages replaces the message object", async () => {
+  const human1: LangChainBaseMessage = {
+    id: "h-1",
+    _getType: () => "human",
+    content: "clean up",
+  };
+  const human2: LangChainBaseMessage = {
+    id: "h-2",
+    _getType: () => "human",
+    content: "follow up",
+  };
+  const { stream, runtime, rerender } = renderWithInterrupts(
+    [review],
+    [human1, gatedTurn, human2],
+  );
+  await waitFor(() =>
+    expect(toolCallPart(runtime.current, "call-delete")?.approval).toEqual({
+      id: "call-delete",
+      prompt: "Delete /tmp/a?",
+    }),
+  );
+
+  await act(async () => {
+    runtime.current.thread.append({
+      role: "user",
+      parentId: "ai-1",
+      content: [{ type: "text", text: "edited follow up" }],
+      startRun: false,
+    });
+  });
+
+  // Stream replaces the underlying AI message with a fresh object for the same id.
+  stream.messages = [
+    { ...human1 },
+    { ...gatedTurn, tool_calls: [...(gatedTurn.tool_calls ?? [])] },
+    { ...human2 },
+  ];
+  mockUseStream.mockReturnValue({ ...stream });
+  rerender();
+
+  await waitFor(() => {
+    expect(toolCallPart(runtime.current, "call-delete")?.approval).toEqual({
+      id: "call-delete",
+      prompt: "Delete /tmp/a?",
+    });
+  });
+
+  await act(() => answer(runtime.current, "call-delete", { approved: true }));
+  expect(stream.respond).toHaveBeenCalledOnce();
+  expect(stream.respond).toHaveBeenCalledWith(
+    { decisions: [{ type: "approve" }] },
+    { interruptId: "interrupt-1" },
+  );
+});
+
+it("does not attach a pending review to an earlier turn whose matching call already has a tool result", async () => {
+  const { runtime } = renderWithInterrupts(
+    [review],
+    [
+      gatedTurn,
+      {
+        id: "tool-1",
+        _getType: () => "tool",
+        content: "deleted",
+        tool_call_id: "call-delete",
+      },
+      { id: "ai-2", _getType: () => "ai", content: "Done." },
+    ],
+  );
+
+  await waitFor(() =>
+    expect(toolCallPart(runtime.current, "call-delete")).toBeDefined(),
+  );
+  expect(
+    toolCallPart(runtime.current, "call-delete")?.approval,
+  ).toBeUndefined();
+});
+
+it("does not show the approval on an earlier message when a staged edit truncates the reviewed turn", async () => {
+  const earlierTurn: LangChainBaseMessage = {
+    id: "ai-0",
+    _getType: () => "ai",
+    content: "",
+    tool_calls: [
+      { id: "call-delete", name: "delete_file", args: { path: "/tmp/old" } },
+    ],
+  };
+  const earlierResult: LangChainBaseMessage = {
+    id: "tool-0",
+    _getType: () => "tool",
+    content: "deleted",
+    tool_call_id: "call-delete",
+  };
+  const human1: LangChainBaseMessage = {
+    id: "h-1",
+    _getType: () => "human",
+    content: "and this one",
+  };
+  const { runtime } = renderWithInterrupts(
+    [review],
+    [earlierTurn, earlierResult, human1, gatedTurn],
+  );
+  await waitFor(() =>
+    expect(toolCallPart(runtime.current, "call-delete")).toBeDefined(),
+  );
+
+  await act(async () => {
+    runtime.current.thread.append({
+      role: "user",
+      parentId: "ai-0",
+      content: [{ type: "text", text: "different follow up" }],
+      startRun: false,
+    });
+  });
+
+  await waitFor(() =>
+    expect(runtime.current.thread.getState().messages).toHaveLength(2),
+  );
+  expect(
+    toolCallPart(runtime.current, "call-delete")?.approval,
+  ).toBeUndefined();
+});
+
+it("answers the pending call when an identical call already has a result", async () => {
+  const turn = {
+    ...gatedTurn,
+    tool_calls: [
+      { id: "done", name: "delete_file", args: { path: "/tmp/a" } },
+      ...gatedTurn.tool_calls!,
+    ],
+  };
+  const { runtime, stream } = renderWithInterrupts(
+    [review],
+    [
+      turn,
+      {
+        id: "result",
+        _getType: () => "tool",
+        content: "deleted",
+        tool_call_id: "done",
+      },
+    ],
+  );
+  await waitFor(() =>
+    expect(toolCallPart(runtime.current, "call-delete")?.approval?.id).toBe(
+      "call-delete",
+    ),
+  );
+  expect(toolCallPart(runtime.current, "done")?.approval).toBeUndefined();
+  await act(() => answer(runtime.current, "call-delete", { approved: true }));
+  expect(stream.respond).toHaveBeenCalledWith(
+    { decisions: [{ type: "approve" }] },
+    { interruptId: review.id },
+  );
+});
+
+it("leaves an ambiguous review in history to the interrupt hooks", async () => {
+  const second = {
+    ...gatedTurn,
+    id: "ai-2",
+    tool_calls: [
+      { id: "other", name: "delete_file", args: { path: "/tmp/a" } },
+    ],
+  };
+  const { runtime } = renderWithInterrupts([review], [gatedTurn, second]);
+  await waitFor(() =>
+    expect(toolCallPart(runtime.current, "other")).toBeDefined(),
+  );
+  expect(toolCallPart(runtime.current, "other")?.approval).toBeUndefined();
+  expect(
+    toolCallPart(runtime.current, "call-delete")?.approval,
+  ).toBeUndefined();
+});
+
+it("withholds approval when the staged call has different arguments for the same ids", async () => {
+  const human = { id: "h-2", _getType: () => "human", content: "follow up" };
+  const old = {
+    ...gatedTurn,
+    tool_calls: [
+      { name: "delete_file", id: "call-delete", args: { path: "/tmp/other" } },
+    ],
+  };
+  const { stream, runtime, rerender } = renderWithInterrupts([], [old, human]);
+  await waitFor(() =>
+    expect(toolCallPart(runtime.current, "call-delete")?.args).toEqual({
+      path: "/tmp/other",
+    }),
+  );
+  await act(async () => {
+    runtime.current.thread.append({
+      role: "user",
+      parentId: "ai-1",
+      content: [{ type: "text", text: "edited follow up" }],
+      startRun: false,
+    });
+  });
+  mockUseStream.mockReturnValue({
+    ...stream,
+    messages: [gatedTurn, human],
+    interrupt: review,
+    interrupts: [review],
+  });
+  rerender();
+  expect(toolCallPart(runtime.current, "call-delete")?.args).toEqual({
+    path: "/tmp/other",
+  });
+  expect(
+    toolCallPart(runtime.current, "call-delete")?.approval,
+  ).toBeUndefined();
+  expect(() =>
+    answer(runtime.current, "call-delete", { approved: true }),
   ).toThrow("Tool call has no pending approval");
   expect(stream.respond).not.toHaveBeenCalled();
 });

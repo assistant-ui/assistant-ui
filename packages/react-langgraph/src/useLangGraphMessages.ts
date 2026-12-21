@@ -312,6 +312,8 @@ type LangGraphMessagesInternalOptions<TMessage> =
     onInterrupt?: (
       interrupt: LangGraphInterruptState | undefined,
       runConfig: unknown,
+      messages: TMessage[],
+      interruptCount: number,
     ) => void;
   };
 
@@ -503,10 +505,20 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
                   runInterrupts,
                   updateInterrupts,
                 );
-                onInterrupt?.(runInterrupts[0], config.runConfig);
+                onInterrupt?.(
+                  runInterrupts[0],
+                  config.runConfig,
+                  messagesRef.current,
+                  runInterrupts.length,
+                );
                 setInterrupts(runInterrupts);
               } else if (!eventNamespace && runInterrupts.length === 0) {
-                onInterrupt?.(undefined, config.runConfig);
+                onInterrupt?.(
+                  undefined,
+                  config.runConfig,
+                  messagesRef.current,
+                  0,
+                );
                 setInterrupts(undefined);
               }
               break;
@@ -842,7 +854,7 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
     ) => {
       if (interruptsRef.current !== interruptsAtLoadStart) return;
       if (serverInterrupts?.[0] === undefined) {
-        onInterrupt?.(undefined, undefined);
+        onInterrupt?.(undefined, undefined, messagesRef.current, 0);
         setInterrupts(undefined);
       } else {
         setInterrupts(serverInterrupts);
