@@ -821,7 +821,11 @@ function buildMcpServer(request: Request) {
     {
       description: previewTemplateTool.description,
       inputSchema: previewTemplateInputSchema,
-      annotations: { readOnlyHint: false, openWorldHint: true },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        openWorldHint: true,
+      },
     },
     (input) =>
       toolResult(request, previewTemplateTool.name, {}, async () => {

@@ -368,7 +368,11 @@ describe("POST /api/mcp", () => {
       read_page: docsTool,
       list_templates: { readOnlyHint: true, openWorldHint: true },
       read_template: { readOnlyHint: true, openWorldHint: true },
-      preview_template: { readOnlyHint: false, openWorldHint: true },
+      preview_template: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        openWorldHint: true,
+      },
     });
   });
 
