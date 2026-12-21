@@ -1211,19 +1211,60 @@ function timeWritesOutput(tokens: readonly string[]): boolean {
       continue;
     }
     if (token.startsWith("-") && token.length > 1) {
+      // In a cluster, `f` and `o` each take the rest of the word as their
+      // value (`-fo` sets format `o`; `-of` names output file `f`).
       const letters = token.slice(1);
-      const oAt = letters.indexOf("o");
-      if (oAt !== -1) {
-        const value =
-          oAt === letters.length - 1 ? tokens[i + 1] : letters.slice(oAt + 1);
-        return value !== undefined && value !== "-";
+      for (let j = 0; j < letters.length; j++) {
+        const letter = letters[j]!;
+        if (letter === "o") {
+          const value =
+            j === letters.length - 1 ? tokens[i + 1] : letters.slice(j + 1);
+          return value !== undefined && value !== "-";
+        }
+        if (letter === "f") {
+          if (j === letters.length - 1) i++;
+          break;
+        }
       }
-      if (letters.includes("f")) i++;
       continue;
     }
     return false;
   }
   return false;
+}
+
+/** Splits an `env -S` value the way `env` does: quoted spans stay one word. */
+function splitEnvWords(value: string): string[] {
+  const words: string[] = [];
+  let word = "";
+  let started = false;
+  for (let i = 0; i < value.length; i++) {
+    const c = value[i]!;
+    if (c === " " || c === "\t" || c === "\n") {
+      if (started) words.push(word);
+      word = "";
+      started = false;
+    } else if (c === "'") {
+      started = true;
+      const close = value.indexOf("'", i + 1);
+      word += close === -1 ? value.slice(i + 1) : value.slice(i + 1, close);
+      i = close === -1 ? value.length : close;
+    } else if (c === '"') {
+      started = true;
+      for (i++; i < value.length && value[i] !== '"'; i++) {
+        if (value[i] === "\\" && i + 1 < value.length) i++;
+        word += value[i];
+      }
+    } else if (c === "\\" && i + 1 < value.length) {
+      started = true;
+      word += value[++i];
+    } else {
+      started = true;
+      word += c;
+    }
+  }
+  if (started) words.push(word);
+  return words;
 }
 
 /**
@@ -1244,27 +1285,40 @@ function splitEnvString(tokens: string[]): boolean {
     } else if (token.startsWith("--split-string=")) {
       value = token.slice("--split-string=".length);
     } else if (/^-[a-zA-Z]+$/.test(token)) {
+      // In a cluster, `S`, `u` and `C` each take the rest of the word as
+      // their value (`-uFOO`), or the next word when they end it.
       const letters = token.slice(1);
-      const sAt = letters.indexOf("S");
-      if (sAt === -1) {
-        // `-u` and `-C` take the next word; don't mistake it for the value.
-        if (/[uC]/.test(letters)) i++;
-        continue;
+      for (let j = 0; j < letters.length; j++) {
+        const letter = letters[j]!;
+        if (letter !== "S" && letter !== "u" && letter !== "C") continue;
+        const attached = letters.slice(j + 1);
+        if (letter === "S") {
+          value = attached === "" ? tokens[i + 1] : attached;
+          if (attached === "") end = i + 2;
+        } else if (attached === "") {
+          i++;
+        }
+        break;
       }
-      value =
-        sAt === letters.length - 1 ? tokens[i + 1] : letters.slice(sAt + 1);
-      if (sAt === letters.length - 1) end = i + 2;
+      if (value === undefined) continue;
     } else if (token === "--unset" || token === "--chdir") {
       i++;
+      continue;
+    } else if (token.startsWith("--unset=") || token.startsWith("--chdir=")) {
       continue;
     } else {
       return false;
     }
     if (value === undefined) return false;
-    const words = value
-      .split(/\s+/)
-      .map((word) => word.replace(/^['"]+|['"]+$/g, ""))
-      .filter((word) => word !== "");
+    // The token still carries its shell quotes; `env` sees the value with
+    // that one layer removed, then splits what remains.
+    const unquoted =
+      value.length >= 2 && value.startsWith("'") && value.endsWith("'")
+        ? value.slice(1, -1)
+        : value.length >= 2 && value.startsWith('"') && value.endsWith('"')
+          ? value.slice(1, -1).replace(/\\(["\\$`])/g, "$1")
+          : value;
+    const words = splitEnvWords(unquoted);
     if (words.length === 0) return false;
     tokens.splice(0, end, ...words);
     return true;
@@ -2075,6 +2129,8 @@ const RSYNC_TAKES = new Set([
   "--include",
   "--files-from",
   "--log-file",
+  "--write-batch",
+  "--only-write-batch",
   "--out-format",
   "--timeout",
   "--contimeout",
@@ -2224,6 +2280,8 @@ function tarRole(args: readonly string[]): Role {
     else if (t === "--list") mode += "t";
     else if (t === "--append") mode += "r";
     else if (t === "--update") mode += "u";
+    else if (t === "--delete") mode += "d";
+    else if (t === "--concatenate") mode += "A";
     else if (t === "--to-stdout") mode += "O";
     else if (t.startsWith("--file=")) file = t.slice("--file=".length);
     else if (t === "--file" || t === "-f") file = args[i + 1];
@@ -2238,7 +2296,7 @@ function tarRole(args: readonly string[]): Role {
     }
   }
   if (mode.includes("t")) return "read";
-  if (/[cxru]/.test(mode)) {
+  if (/[cxruAd]/.test(mode)) {
     // Extracting to stdout (`-O`, `--to-stdout`) writes no files.
     if (mode.includes("x") && mode.includes("O")) return "read";
     return mode.includes("c") && file === "-" ? "read" : "edit";
@@ -2248,7 +2306,27 @@ function tarRole(args: readonly string[]): Role {
 
 /** `gpg`'s role: encrypting, signing and key changes write; decrypting prints. */
 function gpgRole(args: readonly string[]): Role {
-  if (args.some((t) => t === "-o" || t.startsWith("--output"))) return "edit";
+  // `-o` names an output file attached (`-oout`), in a cluster, or as the
+  // next word; `-o -` writes to stdout instead.
+  const writesOutput = args.some((t, i) => {
+    if (t === "--output")
+      return args[i + 1] !== undefined && args[i + 1] !== "-";
+    if (t.startsWith("--output=")) return t.slice("--output=".length) !== "-";
+    if (!/^-[a-zA-Z]+$/.test(t)) return false;
+    const letters = t.slice(1);
+    for (let j = 0; j < letters.length; j++) {
+      const letter = letters[j]!;
+      if (letter === "o") {
+        const value =
+          j === letters.length - 1 ? args[i + 1] : letters.slice(j + 1);
+        return value !== undefined && value !== "-";
+      }
+      // `u`, `r` and `R` take the rest of the cluster as their value.
+      if (letter === "u" || letter === "r" || letter === "R") return false;
+    }
+    return false;
+  });
+  if (writesOutput) return "edit";
   const longs = args
     .filter((t) => t.startsWith("--"))
     .map((t) => t.slice(2).split("=", 1)[0]!);
@@ -2369,7 +2447,7 @@ function commandRole(words: string[]): Role | undefined {
   if (cmd === "wget") {
     const args = tokens.slice(1);
     if (!args.some((t) => !t.startsWith("-"))) return "neutral";
-    // A log file (`-o`, `-a`) is written even when `--spider` only checks.
+    // A log or cookie file is written even when `--spider` only checks.
     const logsToFile = args.some((t, i) => {
       if (
         t === "-o" ||
@@ -2378,6 +2456,9 @@ function commandRole(words: string[]): Role | undefined {
         t === "--append-output"
       )
         return args[i + 1] !== undefined && args[i + 1] !== "-";
+      if (t === "--save-cookies") return args[i + 1] !== undefined;
+      if (t.startsWith("--save-cookies="))
+        return t.slice("--save-cookies=".length) !== "";
       const attached = /^-[a-zA-Z]*[oa](.+)$/.exec(t);
       if (attached) return attached[1] !== "-";
       const long = /^--(?:output-file|append-output)=(.+)$/.exec(t);
@@ -2427,6 +2508,16 @@ function commandRole(words: string[]): Role | undefined {
     // One path lists it; a source and a destination copy between them.
     const words = bareWords(args, RSYNC_TAKES);
     if (words.length === 0) return "neutral";
+    // A log or batch file is written even on a dry run.
+    const writesFile = args.some(
+      (t, i) =>
+        ((t === "--log-file" ||
+          t === "--write-batch" ||
+          t === "--only-write-batch") &&
+          args[i + 1] !== undefined) ||
+        /^--(?:log-file|write-batch|only-write-batch)=.+$/.test(t),
+    );
+    if (writesFile) return "edit";
     if (words.length === 1) return "read";
     return args.some((t) => t === "--dry-run" || /^-[a-zA-Z]*n/.test(t))
       ? "read"
@@ -2526,18 +2617,22 @@ function commandRole(words: string[]): Role | undefined {
     if (subR === "clean") return "edit";
     // `ruff src` checks by default; a word that isn't a subcommand is a path.
     // `--unsafe-fixes` only permits fixes; `--fix`, `--fix-only`,
-    // `--add-noqa` and `--output-file` write.
-    if (subR === "check" || subR === undefined || !RUFF_SUBCOMMANDS.has(subR))
+    // `--add-noqa` and `--output-file` write. `--diff` prints the fixes
+    // instead of applying them, so it reads unless a report file is named.
+    if (subR === "check" || subR === undefined || !RUFF_SUBCOMMANDS.has(subR)) {
+      if (
+        args.some(
+          (t) => t === "--output-file" || t.startsWith("--output-file="),
+        )
+      )
+        return "edit";
+      if (args.some((t) => t === "--diff")) return "read";
       return args.some(
-        (t) =>
-          t === "--fix" ||
-          t === "--fix-only" ||
-          t === "--add-noqa" ||
-          t === "--output-file" ||
-          t.startsWith("--output-file="),
+        (t) => t === "--fix" || t === "--fix-only" || t === "--add-noqa",
       )
         ? "edit"
         : "read";
+    }
     return "neutral";
   }
   if (cmd === "black") {
