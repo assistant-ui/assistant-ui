@@ -25,6 +25,9 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const isVersion = (value: unknown): value is A2uiVersion =>
   value === "v0.9" || value === "v0.9.1" || value === "v1.0";
 
+const versionOf = (value: unknown): A2uiVersion | undefined =>
+  value === "1.0" ? "v1.0" : isVersion(value) ? value : undefined;
+
 const surfaceIdOf = (payload: Record<string, unknown>): string | undefined => {
   const surfaceId = payload["surfaceId"];
   return typeof surfaceId === "string" && surfaceId.length > 0
@@ -284,8 +287,8 @@ export function applyA2uiOperations(
         continue;
       }
 
-      const version = entry["version"];
-      if (!isVersion(version)) {
+      const version = versionOf(entry["version"]);
+      if (version === undefined) {
         warnings.push(
           `Operation at index ${index} has an unsupported version.`,
         );
