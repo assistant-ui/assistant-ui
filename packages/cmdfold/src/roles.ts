@@ -2116,7 +2116,8 @@ function tarRole(args: readonly string[]): Role {
       const fAt = letters.indexOf("f");
       mode += fAt === -1 ? letters : letters.slice(0, fAt);
       if (fAt !== -1)
-        file = fAt === letters.length - 1 ? args[i + 1] : letters.slice(fAt + 1);
+        file =
+          fAt === letters.length - 1 ? args[i + 1] : letters.slice(fAt + 1);
     }
   }
   if (mode.includes("t")) return "read";
@@ -2360,11 +2361,7 @@ function commandRole(words: string[]): Role | undefined {
         ? "read"
         : "edit";
     // `ruff src` checks by default; a word that isn't a subcommand is a path.
-    if (
-      subR === "check" ||
-      subR === undefined ||
-      !RUFF_SUBCOMMANDS.has(subR)
-    )
+    if (subR === "check" || subR === undefined || !RUFF_SUBCOMMANDS.has(subR))
       return args.some((t) => t === "--fix" || t === "--unsafe-fixes")
         ? "edit"
         : "read";
