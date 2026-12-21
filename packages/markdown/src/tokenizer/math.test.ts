@@ -129,13 +129,16 @@ test.each([
   ["\\(a \\\\) b\\)", "a \\\\) b", false],
   ["\\[a \\\\] b\\]", "a \\\\] b", true],
   ["\\(a \\\\\\)", "a \\\\", false],
-])("%s keeps an escaped backslash before the closer inside math", (math, value, display) => {
-  expect(inline(`Before ${math} after`)).toEqual([
-    { type: "text", value: "Before " },
-    { type: "mathInline", value, display },
-    { type: "text", value: " after" },
-  ]);
-});
+])(
+  "%s keeps an escaped backslash before the closer inside math",
+  (math, value, display) => {
+    expect(inline(`Before ${math} after`)).toEqual([
+      { type: "text", value: "Before " },
+      { type: "mathInline", value, display },
+      { type: "text", value: " after" },
+    ]);
+  },
+);
 
 test("a block line ending in an escaped backslash before the closer does not close", () => {
   expect(parseMarkdown("\\[\nx \\\\]\ny\n\\]").children).toEqual([
