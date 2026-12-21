@@ -363,8 +363,8 @@ export const VoiceOrb: FC<VoiceOrbProps> = memo(
 
       const vol = volumeRef.current;
       const move = ((now - phase.current.time) / 1000) * (p.speed + vol * 0.4);
-      // A volume that is not a number spoils its own frame, as before, and
-      // must not stay in the sum for every frame after it.
+      // A volume that is not a number must not stay in the sum for every frame
+      // after it.
       if (Number.isFinite(move)) phase.current.value += move;
       phase.current.time = now;
 
