@@ -515,15 +515,10 @@ export class PiThreadSupervisor {
       this.records.delete(threadId);
       this.recordsBySessionFile.delete(sessionFile);
     }
-    let teardownError: unknown;
-    let hasTeardownError = false;
     try {
       if (record) {
         await this.teardownRecord(record);
       }
-    } catch (error) {
-      teardownError = error;
-      hasTeardownError = true;
     } finally {
       this.archivedSessionFiles.delete(sessionFile);
       this.catalogInfoByThreadId.delete(threadId);
@@ -538,7 +533,6 @@ export class PiThreadSupervisor {
         if (workspacePath) this.invalidateCatalog(workspacePath);
       }
     }
-    if (hasTeardownError) throw teardownError;
   }
 
   async respondToHostUiRequest(
