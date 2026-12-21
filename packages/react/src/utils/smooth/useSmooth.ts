@@ -51,12 +51,14 @@ class TextStreamAnimator {
   private animationFrameId: number | null = null;
   private lastUpdateTime: number = 0;
   public lastCommitTime: number = -Infinity;
+  public hasPendingCommit: boolean = false;
 
   public targetText: string = "";
   public drainMs: number = DEFAULT_DRAIN_MS;
   public maxCharIntervalMs: number = DEFAULT_MAX_CHAR_INTERVAL_MS;
   public maxCharsPerFrame: number = Infinity;
   public minCommitMs: number = 0;
+  public sourceSettled: boolean = false;
 
   public currentText: string;
   private setText: (newText: string) => void;
@@ -77,6 +79,7 @@ class TextStreamAnimator {
       cancelAnimationFrame(this.animationFrameId);
       this.animationFrameId = null;
     }
+    this.hasPendingCommit = false;
   }
 
   private animate = () => {
@@ -102,12 +105,42 @@ class TextStreamAnimator {
       timeToConsume = 0;
     }
 
-    if (charsToAdd !== remainingChars) {
+    // A frame boundary can fall between the two code units of a surrogate
+    // pair; slicing there leaves a lone high surrogate that renders as U+FFFD
+    // until the next frame. Reveal the pair together instead. While the source
+    // is still streaming, a target ending in a lone high surrogate is also
+    // held back — it is half an emoji until the low surrogate arrives.
+    let holdingHighSurrogate = false;
+    if (charsToAdd > 0) {
+      const end = this.currentText.length + charsToAdd;
+      const last = this.targetText.charCodeAt(end - 1);
+      const next = this.targetText.charCodeAt(end);
+      if (last >= 0xd800 && last <= 0xdbff) {
+        if (next >= 0xdc00 && next <= 0xdfff) {
+          charsToAdd++;
+        } else if (end === this.targetText.length && !this.sourceSettled) {
+          charsToAdd--;
+          holdingHighSurrogate = true;
+        }
+      }
+    }
+
+    // Only a later update or a settled source can release the guard, both of
+    // which restart the loop, so stop scheduling frames while it holds.
+    const isComplete = charsToAdd === remainingChars || holdingHighSurrogate;
+    if (!isComplete) {
       this.animationFrameId = requestAnimationFrame(this.animate);
     } else {
       this.animationFrameId = null;
     }
-    if (charsToAdd === 0) return;
+    if (charsToAdd === 0) {
+      if (holdingHighSurrogate && this.hasPendingCommit) {
+        this.hasPendingCommit = false;
+        this.lastCommitTime = currentTime;
+        this.setText(this.currentText);
+      }
+      return;
+    }
 
     this.currentText = this.targetText.slice(
       0,
@@ -115,10 +148,12 @@ class TextStreamAnimator {
     );
     this.lastUpdateTime = currentTime - timeToConsume;
 
-    const isComplete = charsToAdd === remainingChars;
     if (isComplete || currentTime - this.lastCommitTime >= this.minCommitMs) {
+      this.hasPendingCommit = false;
       this.lastCommitTime = currentTime;
       this.setText(this.currentText);
+    } else {
+      this.hasPendingCommit = true;
     }
   };
 }
@@ -240,6 +275,7 @@ export const useSmooth = (
   useEffect(() => {
     const partChanged = animatorPartRef.current !== part;
     animatorPartRef.current = part;
+    animatorRef.sourceSettled = state.status.type !== "running";
     if (!enabled) {
       animatorRef.stop();
       animatorRef.currentText = text;
@@ -255,6 +291,7 @@ export const useSmooth = (
         animatorRef.currentText = "";
         animatorRef.targetText = text;
         animatorRef.lastCommitTime = -Infinity;
+        animatorRef.hasPendingCommit = false;
         animatorRef.start();
       } else {
         animatorRef.currentText = text;
