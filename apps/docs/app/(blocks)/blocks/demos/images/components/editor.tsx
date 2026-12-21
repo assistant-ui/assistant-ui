@@ -702,7 +702,7 @@ function Editor({ picture }: { picture: Picture }) {
                     <MenuPopup side="top">
                       <MenuRadioGroup
                         value={tool}
-                        onValueChange={(next: Shape) => setTool(next)}
+                        onValueChange={(next) => setTool(next)}
                       >
                         {SHAPES.map((shape) => (
                           <MenuChoice key={shape.value} value={shape.value}>
