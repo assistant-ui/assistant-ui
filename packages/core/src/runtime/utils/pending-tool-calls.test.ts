@@ -73,7 +73,7 @@ describe("matchPendingToolApproval", () => {
     calls: [{ id: "call-2", name: "lookup", args: {} }],
   };
   const match = (
-    messages: (typeof first)[],
+    messages: { id?: string; calls: typeof first.calls }[],
     previous: ToolApprovalBinding | null = null,
     key = "review",
   ) =>
@@ -101,6 +101,15 @@ describe("matchPendingToolApproval", () => {
   it("does not choose between matching turns even when both use the same call id", () => {
     expect(match([first, second]).binding).toBeNull();
     expect(match([first, { ...first, id: "b" }]).binding).toBeNull();
+  });
+
+  it("retains the reviewed occurrence when a snapshot assigns a server id", () => {
+    const original = match([{ calls: first.calls }]);
+    expect(original.binding).not.toBeNull();
+    const replay = match([first], original.binding);
+    expect(replay.message).toBe(first);
+    expect(replay.binding).toBe(original.binding);
+    expect(match([second], replay.binding).gates).toEqual([]);
   });
 
   it("keeps an idless review from moving to a later reuse of the call id after a result", () => {
