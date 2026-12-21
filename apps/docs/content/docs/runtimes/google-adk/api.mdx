@@ -212,9 +212,7 @@ Provide `getCheckpointId(sessionId, parentMessages)` to enable editing user mess
 
 **Direct mode requires ADK Python 2.14.0 or later for edits and regeneration.** With `adk api_server`, the stream posts to `/apps/{app_name}/users/{user_id}/sessions/{session_id}/rewind` before starting `/run_sse`. ADK rewinds to *before* the specified invocation. An edit submits the replacement input. Regeneration resubmits the original input from that invocation. If the callback returns `null` or the server rejects the rewind, the replacement run does not start. Once the server confirms the rewind, cancelling the replacement or encountering a stream error leaves the discarded turns out of the thread. A custom stream that rewinds the session should call `config.onRewind?.()` as soon as the server confirms success.
 
-<Callout type="warn">
-In proxy mode, `createAdkStream` forwards the checkpoint to your route. The stock `createAdkApiRoute` runs against the existing session history because ADK for TypeScript does not support rewind. To support edits through a custom Python route, apply `Runner.rewind_async` before submitting the replacement input.
-</Callout>
+In proxy mode, `createAdkStream` forwards the checkpoint to your route, and the stock `createAdkApiRoute` rewinds the session before the replacement run: it calls `Runner.rewindAsync` when the runner provides it, and otherwise recreates the session from the events before the checkpoint, which rebuilds the same session state. An edit submits the replacement input with the original invocation's function responses kept, and regeneration resubmits the original input. If the checkpoint invocation is missing from the session, or the runner exposes neither `rewindAsync` nor a session service with `deleteSession` and `appendEvent`, the route fails the request instead of running against the history the edit was meant to replace. A custom Python route should apply `Runner.rewind_async` before submitting the replacement input.
 
 ## Event handlers
 

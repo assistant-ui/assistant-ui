@@ -306,4 +306,248 @@ describe("createAdkApiRoute", () => {
     expect(getSession).toHaveBeenCalledTimes(2);
     expect(runAsync).not.toHaveBeenCalled();
   });
+
+  describe("checkpoint rewind", () => {
+    const functionResponsePart = {
+      functionResponse: {
+        name: "search",
+        id: "call-1",
+        response: { ok: true },
+      },
+    };
+    const sessionEvents = () => [
+      {
+        id: "event-1",
+        invocationId: "inv-1",
+        author: "user",
+        content: { role: "user", parts: [{ text: "first" }] },
+        customMetadata: { assistant_ui_message_id: "message-1" },
+      },
+      {
+        id: "event-2",
+        invocationId: "inv-1",
+        author: "agent",
+        content: { role: "model", parts: [{ text: "first answer" }] },
+      },
+      {
+        id: "event-3",
+        invocationId: "inv-2",
+        author: "user",
+        content: {
+          role: "user",
+          parts: [functionResponsePart, { text: "second" }],
+        },
+        customMetadata: { assistant_ui_message_id: "message-2" },
+      },
+      {
+        id: "event-4",
+        invocationId: "inv-2",
+        author: "agent",
+        content: { role: "model", parts: [{ text: "second answer" }] },
+      },
+    ];
+
+    const request = (body: Record<string, unknown>) =>
+      new Request("https://example.test/api/adk", {
+        method: "POST",
+        body: JSON.stringify(body),
+      });
+
+    it("rewinds before an edit and prepends the original function responses", async () => {
+      const events = sessionEvents();
+      const getSession = vi.fn(async () => ({ id: "thread-1", events }));
+      const createSession = vi.fn(async () => ({ id: "thread-1", events: [] }));
+      const rewindAsync = vi.fn(async () => {});
+      const runAsync = vi.fn(async function* () {});
+      const handler = createAdkApiRoute({
+        runner: {
+          appName: "test-app",
+          sessionService: { getSession, createSession },
+          rewindAsync,
+          runAsync,
+        },
+        userId: "user-1",
+        sessionId: "thread-1",
+      });
+
+      const response = await handler(
+        request({
+          message: "second edited",
+          messageId: "message-2",
+          checkpointId: "inv-2",
+        }),
+      );
+      await response.text();
+
+      expect(rewindAsync).toHaveBeenCalledExactlyOnceWith({
+        userId: "user-1",
+        sessionId: "thread-1",
+        rewindBeforeInvocationId: "inv-2",
+      });
+      expect(runAsync).toHaveBeenCalledExactlyOnceWith({
+        userId: "user-1",
+        sessionId: "thread-1",
+        newMessage: {
+          role: "user",
+          parts: [functionResponsePart, { text: "second edited" }],
+        },
+        customMetadata: { assistant_ui_message_id: "message-2" },
+      });
+      expect(rewindAsync.mock.invocationCallOrder[0]!).toBeLessThan(
+        runAsync.mock.invocationCallOrder[0]!,
+      );
+    });
+
+    it("resubmits the original invocation input on reload", async () => {
+      const events = sessionEvents();
+      const getSession = vi.fn(async () => ({ id: "thread-1", events }));
+      const createSession = vi.fn(async () => ({ id: "thread-1", events: [] }));
+      const rewindAsync = vi.fn(async () => {});
+      const runAsync = vi.fn(async function* () {});
+      const handler = createAdkApiRoute({
+        runner: {
+          appName: "test-app",
+          sessionService: { getSession, createSession },
+          rewindAsync,
+          runAsync,
+        },
+        userId: "user-1",
+        sessionId: "thread-1",
+      });
+
+      const response = await handler(
+        request({ parts: [{ text: "" }], checkpointId: "inv-2" }),
+      );
+      await response.text();
+
+      expect(runAsync).toHaveBeenCalledExactlyOnceWith({
+        userId: "user-1",
+        sessionId: "thread-1",
+        newMessage: {
+          role: "user",
+          parts: [functionResponsePart, { text: "second" }],
+        },
+        customMetadata: { assistant_ui_message_id: "message-2" },
+      });
+    });
+
+    it("truncates the session when the runner has no rewindAsync", async () => {
+      const events = sessionEvents();
+      const calls: string[] = [];
+      const getSession = vi.fn(async () => ({ id: "thread-1", events }));
+      const createSession = vi.fn(async () => {
+        calls.push("create");
+        return { id: "thread-1", events: [] };
+      });
+      const deleteSession = vi.fn(async () => {
+        calls.push("delete");
+      });
+      const appendEvent = vi.fn(
+        async ({ event }: { session: unknown; event: unknown }) => {
+          calls.push(`append:${(event as { id: string }).id}`);
+          return event;
+        },
+      );
+      const runAsync = vi.fn(async function* () {
+        calls.push("run");
+      });
+      const handler = createAdkApiRoute({
+        runner: {
+          appName: "test-app",
+          sessionService: {
+            getSession,
+            createSession,
+            deleteSession,
+            appendEvent,
+          },
+          runAsync,
+        },
+        userId: "user-1",
+        sessionId: "thread-1",
+      });
+
+      const response = await handler(
+        request({
+          message: "second edited",
+          messageId: "message-2",
+          checkpointId: "inv-2",
+        }),
+      );
+      await response.text();
+
+      expect(deleteSession).toHaveBeenCalledExactlyOnceWith({
+        appName: "test-app",
+        userId: "user-1",
+        sessionId: "thread-1",
+      });
+      expect(calls).toEqual([
+        "delete",
+        "create",
+        "append:event-1",
+        "append:event-2",
+        "run",
+      ]);
+    });
+
+    it("fails the replacement when the checkpoint invocation is missing", async () => {
+      const getSession = vi.fn(async () => ({
+        id: "thread-1",
+        events: sessionEvents(),
+      }));
+      const createSession = vi.fn(async () => ({ id: "thread-1", events: [] }));
+      const rewindAsync = vi.fn(async () => {});
+      const runAsync = vi.fn(async function* () {});
+      const handler = createAdkApiRoute({
+        runner: {
+          appName: "test-app",
+          sessionService: { getSession, createSession },
+          rewindAsync,
+          runAsync,
+        },
+        userId: "user-1",
+        sessionId: "thread-1",
+      });
+
+      await expect(
+        handler(
+          request({
+            message: "edited",
+            messageId: "message-9",
+            checkpointId: "inv-9",
+          }),
+        ),
+      ).rejects.toThrow(/inv-9/);
+      expect(rewindAsync).not.toHaveBeenCalled();
+      expect(runAsync).not.toHaveBeenCalled();
+    });
+
+    it("fails the replacement when the runner cannot rewind", async () => {
+      const getSession = vi.fn(async () => ({
+        id: "thread-1",
+        events: sessionEvents(),
+      }));
+      const createSession = vi.fn(async () => ({ id: "thread-1", events: [] }));
+      const runAsync = vi.fn(async function* () {});
+      const handler = createAdkApiRoute({
+        runner: {
+          appName: "test-app",
+          sessionService: { getSession, createSession },
+          runAsync,
+        },
+        userId: "user-1",
+        sessionId: "thread-1",
+      });
+
+      await expect(
+        handler(
+          request({
+            message: "second edited",
+            messageId: "message-2",
+            checkpointId: "inv-2",
+          }),
+        ),
+      ).rejects.toThrow(/rewind/i);
+      expect(runAsync).not.toHaveBeenCalled();
+    });
+  });
 });

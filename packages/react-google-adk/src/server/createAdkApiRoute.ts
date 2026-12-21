@@ -1,5 +1,7 @@
+import { isRecord } from "@assistant-ui/core/internal";
 import { parseAdkRequest, toAdkContent } from "./parseAdkRequest";
 import { adkEventStream, type AdkEventStreamOptions } from "./adkEventStream";
+import { ADK_MESSAGE_ID_METADATA_KEY } from "../messageIdMetadataKey";
 
 /**
  * Loose runner type matching the ADK SDK's Runner interface.
@@ -18,7 +20,21 @@ type AdkRunner = {
       userId: string;
       sessionId: string;
     }): Promise<unknown>;
+    deleteSession?(options: {
+      appName: string;
+      userId: string;
+      sessionId: string;
+    }): Promise<void>;
+    appendEvent?(options: {
+      session: unknown;
+      event: unknown;
+    }): Promise<unknown>;
   };
+  rewindAsync?(options: {
+    userId: string;
+    sessionId: string;
+    rewindBeforeInvocationId: string;
+  }): Promise<void>;
   runAsync(
     options: Record<string, unknown>,
   ): AsyncGenerator<any, void, undefined>;
@@ -76,6 +92,117 @@ const ensureRunnerSession = async (
     if (serviceSessions.get(key) === pending) serviceSessions.delete(key);
   }
 };
+
+type SessionEvent = Record<string, unknown>;
+
+const eventInvocationId = (event: SessionEvent): unknown =>
+  "invocationId" in event ? event.invocationId : event.invocation_id;
+
+const sessionEventsOf = (session: unknown): SessionEvent[] =>
+  isRecord(session) && Array.isArray(session.events)
+    ? session.events.filter(isRecord)
+    : [];
+
+/** The user input that started an invocation, for resubmitting it on reload. */
+const readCheckpointInput = (
+  events: SessionEvent[],
+  checkpointId: string,
+): { parts: Array<Record<string, unknown>>; messageId: string } => {
+  const input = events.find(
+    (event) =>
+      event.author === "user" &&
+      eventInvocationId(event) === checkpointId &&
+      isRecord(event.content) &&
+      Array.isArray(event.content.parts) &&
+      event.content.parts.length > 0,
+  );
+  const parts =
+    input && isRecord(input.content) && Array.isArray(input.content.parts)
+      ? input.content.parts.filter(isRecord)
+      : [];
+  if (!input || parts.length === 0) {
+    throw new Error(
+      "The rewound ADK session is missing the invocation's user input.",
+    );
+  }
+  const storedId = isRecord(input.customMetadata)
+    ? input.customMetadata[ADK_MESSAGE_ID_METADATA_KEY]
+    : undefined;
+  const messageId =
+    typeof storedId === "string" && storedId
+      ? storedId
+      : typeof input.id === "string"
+        ? input.id
+        : "";
+  return { parts, messageId };
+};
+
+/**
+ * Rewinds the session to before `checkpointId`, mirroring direct mode: the
+ * replacement run does not start when the rewind cannot be applied, so an
+ * edit never runs against the history it was meant to replace. Runners with
+ * `rewindAsync` use it; others fall back to recreating the session from the
+ * events before the checkpoint, which rebuilds the same session state.
+ */
+const rewindRunnerSession = async (
+  runner: AdkRunner,
+  userId: string,
+  sessionId: string,
+  checkpointId: string,
+) => {
+  const { appName, sessionService } = runner;
+  if (!appName || !sessionService) {
+    throw new Error(
+      "ADK session rewind requires the runner to expose appName and sessionService.",
+    );
+  }
+  const session = await sessionService.getSession({
+    appName,
+    userId,
+    sessionId,
+  });
+  const events = sessionEventsOf(session);
+  const checkpointIndex = events.findIndex(
+    (event) => eventInvocationId(event) === checkpointId,
+  );
+  if (checkpointIndex === -1) {
+    throw new Error(
+      `ADK session rewind failed: invocation ${checkpointId} not found in session ${sessionId}.`,
+    );
+  }
+  const input = readCheckpointInput(events, checkpointId);
+
+  if (runner.rewindAsync) {
+    await runner.rewindAsync({
+      userId,
+      sessionId,
+      rewindBeforeInvocationId: checkpointId,
+    });
+  } else if (sessionService.deleteSession && sessionService.appendEvent) {
+    await sessionService.deleteSession({ appName, userId, sessionId });
+    const rewound = await sessionService.createSession({
+      appName,
+      userId,
+      sessionId,
+    });
+    for (const event of events.slice(0, checkpointIndex)) {
+      await sessionService.appendEvent({ session: rewound, event });
+    }
+  } else {
+    throw new Error(
+      "ADK session rewind requires Runner.rewindAsync or a session service with deleteSession and appendEvent.",
+    );
+  }
+  return input;
+};
+
+/** A reload forwards an empty message; an edit always carries its message ID. */
+const isEmptyContent = (content: {
+  parts: Array<Record<string, unknown>>;
+}): boolean =>
+  content.parts.length === 1 &&
+  content.parts[0]!.text === "" &&
+  Object.keys(content.parts[0]!).length === 1;
 
 export type CreateAdkApiRouteOptions = {
   /**
@@ -157,7 +284,8 @@ export function createAdkApiRoute(
 ): (req: Request) => Promise<Response> {
   return async (req: Request): Promise<Response> => {
     const parsed = await parseAdkRequest(req);
-    const newMessage = toAdkContent(parsed);
+    let newMessage = toAdkContent(parsed);
+    let customMetadata = parsed.customMetadata;
 
     const userId =
       typeof options.userId === "function"
@@ -178,14 +306,41 @@ export function createAdkApiRoute(
 
     await ensureRunnerSession(options.runner, userId, sessionId);
 
+    const checkpointId = parsed.config.checkpointId;
+    if (checkpointId !== undefined) {
+      const input = await rewindRunnerSession(
+        options.runner,
+        userId,
+        sessionId,
+        checkpointId,
+      );
+      if (parsed.type === "message") {
+        if (customMetadata === undefined && isEmptyContent(newMessage)) {
+          // Reload: resubmit the input the rewound invocation started with.
+          newMessage = { role: "user", parts: input.parts };
+          customMetadata = {
+            [ADK_MESSAGE_ID_METADATA_KEY]: input.messageId,
+          };
+        } else {
+          // Edit: keep the original invocation's function responses, as
+          // direct mode does, so tool results survive the replacement.
+          newMessage = {
+            role: "user",
+            parts: [
+              ...input.parts.filter((part) => part.functionResponse),
+              ...newMessage.parts,
+            ],
+          };
+        }
+      }
+    }
+
     const events = options.runner.runAsync({
       userId,
       sessionId,
       newMessage,
       ...(stateDelta != null && { stateDelta }),
-      ...(parsed.customMetadata !== undefined && {
-        customMetadata: parsed.customMetadata,
-      }),
+      ...(customMetadata !== undefined && { customMetadata }),
       ...(runConfig != null && { runConfig }),
     });
 
