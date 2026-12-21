@@ -1,20 +1,27 @@
 "use client";
 
-import { useRef } from "react";
+import { Suspense, useRef } from "react";
 import { analytics } from "@/lib/analytics";
 import { lazyComponent } from "@/lib/lazy-component";
 
 // Install tabs sit on dozens of docs pages, and the kit's CommandTabs brings
 // Shiki's themes and regex engine with it. Loading it lazily keeps that out of
-// every docs page's first-load JS; the server still renders the highlighted
-// tabs, and a chunk that fails to load leaves the plain command.
+// every docs page's first-load JS; the server still renders the tabs. Until the
+// chunk arrives on the client (a cart sheet opened by a click, a client
+// navigation), or if it fails to load, the plain command stands in.
+function PlainCommand({ commands }: { commands: Record<string, string> }) {
+  return (
+    <figure className="my-4">
+      <pre className="overflow-x-auto font-mono text-sm">
+        <code>{Object.values(commands)[0]}</code>
+      </pre>
+    </figure>
+  );
+}
+
 const KitCommandTabs = lazyComponent(
   () => import("@/components/ui/command-tabs").then((mod) => mod.CommandTabs),
-  ({ commands }) => (
-    <pre className="my-4 overflow-x-auto font-mono text-sm">
-      <code>{Object.values(commands)[0]}</code>
-    </pre>
-  ),
+  PlainCommand,
 );
 
 const PACKAGE_MANAGERS = ["npm", "pnpm", "yarn", "bun", "xpm"] as const;
@@ -95,16 +102,18 @@ function CommandTabs({
   );
 
   return (
-    <KitCommandTabs
-      className="my-4"
-      commands={commands}
-      storageKey="package-manager"
-      onValueChange={(value) => {
-        if (value === lastPicked.current) return;
-        lastPicked.current = value;
-        analytics.install.packageManagerSelected(value as PackageManager);
-      }}
-    />
+    <Suspense fallback={<PlainCommand commands={commands} />}>
+      <KitCommandTabs
+        className="my-4"
+        commands={commands}
+        storageKey="package-manager"
+        onValueChange={(value) => {
+          if (value === lastPicked.current) return;
+          lastPicked.current = value;
+          analytics.install.packageManagerSelected(value as PackageManager);
+        }}
+      />
+    </Suspense>
   );
 }
 
