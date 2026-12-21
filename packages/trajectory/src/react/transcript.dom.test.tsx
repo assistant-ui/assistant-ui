@@ -12,6 +12,7 @@ import { toTree } from "../tree/convert.ts";
 import { highlight } from "../tree/highlight.ts";
 import { codeOf } from "../tree/markdown.ts";
 import type { CallNode, StepNode } from "../tree/nodes.ts";
+import { TrajectoryTranscript } from "./document.tsx";
 import { TrajectoryTreeTranscript } from "./transcript.tsx";
 
 const doc = (actions: Action[]): TrajectoryDocument => ({
@@ -344,5 +345,22 @@ describe("TrajectoryTreeTranscript in a page", () => {
     expect(copy(box, (s) => s.selectAllChildren(box))).toBe(command);
     const line = box.querySelector('[data-command-line="0"]')!;
     expect(copy(box, across(line, line))).toBe(command);
+  });
+
+  it("converts and highlights a document through TrajectoryTranscript", async () => {
+    render(
+      <TrajectoryTranscript
+        document={doc([
+          {
+            action_id: "read",
+            name: "Read",
+            arguments: { file_path: "/repo/src/index.ts" },
+            output: [{ type: "text", text: "export const ok = true;\n" }],
+          },
+        ])}
+      />,
+    );
+    expect(await screen.findByText("Read")).not.toBeNull();
+    expect(await screen.findByText("src/index.ts")).not.toBeNull();
   });
 });
