@@ -408,4 +408,26 @@ describe("ConversationMapAui", () => {
     expect(labels()).toEqual(["hello"]);
     expect(lit()).toEqual([false]);
   });
+
+  it("does not leave half a surrogate pair in a long title", async () => {
+    const prefix = "a".repeat(71);
+    mocks.state.thread.messages = [user("u1", `${prefix}😀tail`)];
+
+    await renderMap();
+
+    expect(labels()).toEqual([prefix]);
+  });
+
+  it("does not leave half a surrogate pair in a long preview", async () => {
+    const prefix = "a".repeat(239);
+    mocks.state.thread.messages = [
+      user("u1", "Question"),
+      assistant("a1", `${prefix}😀tail`),
+    ];
+
+    await renderMap();
+    fireEvent.focus(ticks()[0]!);
+
+    expect(await screen.findByText(prefix)).toBeTruthy();
+  });
 });

@@ -300,4 +300,25 @@ describe("ConversationMapAui", () => {
 
     expect(container.innerHTML).toBe("");
   });
+
+  it("does not leave half a surrogate pair in a long title", async () => {
+    const prefix = "a".repeat(71);
+    h.messages = [message("u1", "user", [text(`${prefix}😀tail`)])];
+
+    await render();
+
+    expect(ticks()[0]?.getAttribute("aria-label")).toBe(prefix);
+  });
+
+  it("does not leave half a surrogate pair in a long preview", async () => {
+    const prefix = "a".repeat(239);
+    h.messages = [
+      message("u1", "user", [text("Question")]),
+      message("a1", "assistant", [text(`${prefix}😀tail`)]),
+    ];
+
+    await render();
+
+    expect(ticks()[0]?.getAttribute("aria-description")).toBe(prefix);
+  });
 });
