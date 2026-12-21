@@ -4519,6 +4519,12 @@ type ResumeToolCallOptions = {
   payload: unknown;
 };
 
+type ReviewedCall = {
+  readonly id: string;
+  readonly name: string;
+  readonly args: unknown;
+};
+
 type RunConfig = {
   readonly custom?: Record<string, unknown>;
 };
@@ -6123,7 +6129,7 @@ type ToolApprovalAnswer = {
 type ToolApprovalBinding = {
   readonly key: unknown;
   readonly messageId: string | undefined;
-  readonly toolCallIds: readonly string[];
+  readonly calls: readonly ReviewedCall[];
 };
 
 type ToolApprovalDisplay = "decision" | "questions" | "select" | "text";
@@ -7190,13 +7196,17 @@ declare function mapToolCallPartsDeep(content: readonly ThreadAssistantMessagePa
   changed: boolean;
 };
 
-declare const matchPendingToolApproval: <TMessage extends {
-  readonly id?: string | undefined;
-}, TCall extends {
-  readonly id: string;
-}, TGate extends {
+declare const matchPendingToolApproval: <TMessage, TCall extends ReviewedCall, TGate extends {
   readonly toolCallId: string;
-}>(key: unknown, previous: ToolApprovalBinding | null, messages: readonly TMessage[], pendingCalls: readonly TCall[], getCalls: (message: TMessage) => readonly TCall[] | undefined, getGates: (calls: readonly TCall[]) => readonly TGate[]) => {
+}>(interrupts: readonly {
+  id?: string | undefined;
+  value?: unknown;
+}[] | undefined, previous: ToolApprovalBinding | null, messages: readonly TMessage[], getMessage: (message: TMessage) => {
+  messageId: string | undefined;
+  toolCalls: readonly TCall[];
+} | {
+  toolCallId: string;
+} | undefined, getGates: (value: unknown, calls: readonly TCall[]) => readonly TGate[]) => {
   binding: ToolApprovalBinding | null;
   message: undefined;
   gates: readonly TGate[];

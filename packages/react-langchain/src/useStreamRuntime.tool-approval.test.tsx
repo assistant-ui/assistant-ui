@@ -559,23 +559,37 @@ it("answers the pending call when an identical call already has a result", async
   );
 });
 
-it("leaves an ambiguous review in history to the interrupt hooks", async () => {
-  const second = {
-    ...gatedTurn,
-    id: "ai-2",
-    tool_calls: [
-      { id: "other", name: "delete_file", args: { path: "/tmp/a" } },
-    ],
-  };
-  const { runtime } = renderWithInterrupts([review], [gatedTurn, second]);
-  await waitFor(() =>
-    expect(toolCallPart(runtime.current, "other")).toBeDefined(),
-  );
-  expect(toolCallPart(runtime.current, "other")?.approval).toBeUndefined();
-  expect(
-    toolCallPart(runtime.current, "call-delete")?.approval,
-  ).toBeUndefined();
-});
+it.each(["other", "call-delete"])(
+  "leaves an ambiguous review in history to the interrupt hooks with id %s",
+  async (id) => {
+    const second = {
+      ...gatedTurn,
+      id: "ai-2",
+      tool_calls: [{ id, name: "delete_file", args: { path: "/tmp/a" } }],
+    };
+    const { runtime } = renderWithInterrupts(
+      [review],
+      [
+        gatedTurn,
+        { id: "human", _getType: () => "human", content: "again" },
+        second,
+      ],
+    );
+
+    await waitFor(() =>
+      expect(runtime.current.thread.getState().messages).toHaveLength(3),
+    );
+    expect(
+      runtime.current.thread
+        .getState()
+        .messages.flatMap((message) =>
+          message.content.flatMap((part) =>
+            part.type === "tool-call" ? [part.approval] : [],
+          ),
+        ),
+    ).toEqual([undefined, undefined]);
+  },
+);
 
 it("withholds approval when the staged call has different arguments for the same ids", async () => {
   const human = { id: "h-2", _getType: () => "human", content: "follow up" };
@@ -616,4 +630,63 @@ it("withholds approval when the staged call has different arguments for the same
     answer(runtime.current, "call-delete", { approved: true }),
   ).toThrow("Tool call has no pending approval");
   expect(stream.respond).not.toHaveBeenCalled();
+});
+
+it("does not reuse a partial approval when the same ids now refer to different arguments", async () => {
+  const { runtime, stream, rerender } = renderWithInterrupts(
+    [twoCallReview],
+    [twoCallTurn],
+  );
+  await act(() => answer(runtime.current, "call-delete", { approved: true }));
+  const args = { path: "/tmp/other" };
+  const changed = {
+    ...twoCallReview,
+    value: {
+      ...twoCallReview.value,
+      actionRequests: twoCallReview.value.actionRequests.map((request) =>
+        request.name === "delete_file" ? { ...request, args } : request,
+      ),
+    },
+  };
+  const turn = {
+    ...twoCallTurn,
+    tool_calls: twoCallTurn.tool_calls!.map((call) =>
+      call.name === "delete_file" ? { ...call, args } : call,
+    ),
+  };
+  mockUseStream.mockReturnValue({
+    ...stream,
+    messages: [turn],
+    interrupt: changed,
+    interrupts: [changed],
+  });
+  rerender();
+  expect(
+    toolCallPart(runtime.current, "call-delete")?.approval?.approved,
+  ).toBeUndefined();
+  await act(() => answer(runtime.current, "call-email", { approved: true }));
+  expect(stream.respond).not.toHaveBeenCalled();
+});
+
+it("retains the original review while another interrupt hides its approvals", async () => {
+  const { runtime, stream, rerender } = renderWithInterrupts([review]);
+  const later = {
+    ...gatedTurn,
+    id: "ai-2",
+    tool_calls: [
+      { name: "delete_file", id: "other", args: { path: "/tmp/a" } },
+    ],
+  };
+  mockUseStream.mockReturnValue({
+    ...stream,
+    interrupts: [review, { id: "second" }],
+  });
+  rerender();
+  expect(
+    toolCallPart(runtime.current, "call-delete")?.approval,
+  ).toBeUndefined();
+  mockUseStream.mockReturnValue({ ...stream, messages: [later] });
+  rerender();
+  expect(toolCallPart(runtime.current, "other")).toBeDefined();
+  expect(toolCallPart(runtime.current, "other")?.approval).toBeUndefined();
 });

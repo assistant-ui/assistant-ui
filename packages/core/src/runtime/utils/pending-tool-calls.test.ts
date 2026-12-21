@@ -64,20 +64,25 @@ describe("createToolCallCancellationStub", () => {
 });
 
 describe("matchPendingToolApproval", () => {
-  const first = { id: "a", calls: [{ id: "call-1" }] };
-  const second = { id: "b", calls: [{ id: "call-2" }] };
+  const first = {
+    id: "a",
+    calls: [{ id: "call-1", name: "lookup", args: {} }],
+  };
+  const second = {
+    id: "b",
+    calls: [{ id: "call-2", name: "lookup", args: {} }],
+  };
   const match = (
     messages: (typeof first)[],
     previous: ToolApprovalBinding | null = null,
     key = "review",
   ) =>
     matchPendingToolApproval(
-      key,
+      [{ id: key }],
       previous,
       messages,
-      messages.flatMap((message) => message.calls),
-      (message) => message.calls,
-      (calls) => calls.map((call) => ({ toolCallId: call.id })),
+      (message) => ({ messageId: message.id, toolCalls: message.calls }),
+      (_, calls) => calls.map((call) => ({ toolCallId: call.id })),
     );
 
   it("keeps the original binding through missing or replaced calls until a new review", () => {
@@ -93,18 +98,8 @@ describe("matchPendingToolApproval", () => {
     expect(match([second], missing.binding, "next").message).toBe(second);
   });
 
-  it("does not choose between matching turns or duplicate ids", () => {
+  it("does not choose between matching turns even when both use the same call id", () => {
     expect(match([first, second]).binding).toBeNull();
-    const duplicate = { id: "call-1" };
-    expect(
-      matchPendingToolApproval(
-        "review",
-        null,
-        [{ ...first, calls: [...first.calls, duplicate] }],
-        [duplicate],
-        (message) => message.calls,
-        (calls) => calls.map((call) => ({ toolCallId: call.id })),
-      ).binding,
-    ).toBeNull();
+    expect(match([first, { ...first, id: "b" }]).binding).toBeNull();
   });
 });

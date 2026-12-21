@@ -1,3 +1,5 @@
+import { isJSONValueEqual } from "../../utils/json/is-json-equal";
+
 type PendingToolCallMessage<TToolCall> =
   | { toolCalls: readonly TToolCall[] }
   | { toolCallId: string }
@@ -23,64 +25,100 @@ export const scanPendingToolCalls = <TMessage, TToolCall>(
   return [...pending.values()];
 };
 
+type ReviewedCall = {
+  readonly id: string;
+  readonly name: string;
+  readonly args: unknown;
+};
+
 export type ToolApprovalBinding = {
   readonly key: unknown;
   readonly messageId: string | undefined;
-  readonly toolCallIds: readonly string[];
+  readonly calls: readonly ReviewedCall[];
 };
 
 export const matchPendingToolApproval = <
-  TMessage extends { readonly id?: string | undefined },
-  TCall extends { readonly id: string },
+  TMessage,
+  TCall extends ReviewedCall,
   TGate extends { readonly toolCallId: string },
 >(
-  key: unknown,
+  interrupts:
+    | readonly { id?: string | undefined; value?: unknown }[]
+    | undefined,
   previous: ToolApprovalBinding | null,
   messages: readonly TMessage[],
-  pendingCalls: readonly TCall[],
-  getCalls: (message: TMessage) => readonly TCall[] | undefined,
-  getGates: (calls: readonly TCall[]) => readonly TGate[],
+  getMessage: (
+    message: TMessage,
+  ) =>
+    | { messageId: string | undefined; toolCalls: readonly TCall[] }
+    | { toolCallId: string }
+    | undefined,
+  getGates: (value: unknown, calls: readonly TCall[]) => readonly TGate[],
 ) => {
-  const bound = previous?.key === key ? previous : null;
+  const bound =
+    previous &&
+    interrupts?.some(
+      (interrupt) => (interrupt.id || interrupt) === previous.key,
+    )
+      ? previous
+      : null;
   const empty = {
     binding: bound,
     message: undefined,
     gates: [] as readonly TGate[],
   };
-  const pending = new Set(pendingCalls);
-  let match: { message: TMessage; gates: readonly TGate[] } | undefined;
-  for (const message of messages) {
-    if (bound && bound.messageId !== message.id) continue;
-    const calls = getCalls(message);
-    if (!calls?.length) continue;
-    const open = calls.filter((call) => pending.has(call));
-    if (!open.length) continue;
-    // The pending scan collapses repeated ids. A decision must still identify one call.
-    const gates = getGates(open);
-    if (
-      !gates.length ||
-      gates.some(
-        (gate) =>
-          calls.filter((call) => call?.id === gate.toolCallId).length !== 1,
-      )
-    )
+  const interrupt = interrupts?.length === 1 ? interrupts[0] : undefined;
+  if (!interrupt) return empty;
+
+  // A result answers only earlier calls. Flattening by id would hide ambiguous turns.
+  const answered = new Set<string>();
+  let match:
+    | {
+        message: TMessage;
+        gates: readonly TGate[];
+        binding: ToolApprovalBinding;
+      }
+    | undefined;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const message = messages[i]!;
+    const part = getMessage(message);
+    if (!part) continue;
+    if ("toolCallId" in part) {
+      answered.add(part.toolCallId);
       continue;
+    }
+    if (bound && bound.messageId !== part.messageId) continue;
+    const open = part.toolCalls.filter(
+      (call) => call && !answered.has(call.id),
+    );
+    if (!open.length) continue;
+    const gates = getGates(interrupt.value, open);
+    if (!gates.length) continue;
+    const calls = gates.map((gate) =>
+      open.find((call) => call.id === gate.toolCallId)!,
+    );
     if (
       bound &&
-      (gates.length !== bound.toolCallIds.length ||
-        gates.some((gate, i) => gate.toolCallId !== bound.toolCallIds[i]))
+      (calls.length !== bound.calls.length ||
+        calls.some((call, index) => call.id !== bound.calls[index]!.id))
     )
       continue;
     if (match) return empty;
-    match = { message, gates };
+    const unchanged =
+      bound &&
+      calls.every((call, index) => {
+        const original = bound.calls[index]!;
+        return (
+          call.name === original.name &&
+          isJSONValueEqual(call.args, original.args)
+        );
+      });
+    const binding = unchanged
+      ? bound
+      : { key: interrupt.id || interrupt, messageId: part.messageId, calls };
+    match = { message, gates, binding };
   }
-  if (!match) return empty;
-  const binding = bound ?? {
-    key,
-    messageId: match.message.id,
-    toolCallIds: match.gates.map((gate) => gate.toolCallId),
-  };
-  return { ...match, binding };
+  return match ?? empty;
 };
 
 export const createToolCallCancellationStub = (toolCall: {

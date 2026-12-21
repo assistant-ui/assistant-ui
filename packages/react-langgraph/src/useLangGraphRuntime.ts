@@ -62,6 +62,7 @@ import {
   type LangGraphSendMessageConfig,
   useLangGraphMessagesInternal,
 } from "./useLangGraphMessages";
+import { getServerMessageId } from "./LangGraphMessageAccumulator";
 import { appendLangChainChunk } from "./appendLangChainChunk";
 import { useLangGraphStreamingTiming } from "./useLangGraphStreamingTiming";
 import { LangGraphThreadController } from "./LangGraphThreadController";
@@ -89,20 +90,27 @@ const STOPPED = Symbol("stopped");
 const NO_DECISIONS: ReadonlyMap<string, HitlToolApprovalDecision> = new Map();
 
 const getToolApprovalBatch = (
-  interrupt: LangGraphInterruptState | undefined,
-  messages: LangChainMessage[],
+  interrupts: readonly LangGraphInterruptState[] | undefined,
+  messages: readonly LangChainMessage[],
   previous: ToolApprovalBinding | null,
-) => {
-  if (!interrupt) return { binding: null, message: undefined, gates: [] };
-  return matchPendingToolApproval(
-    interrupt.id || interrupt,
+) =>
+  matchPendingToolApproval(
+    interrupts,
     previous,
     messages,
-    getPendingToolCalls(messages),
-    (message) => (message.type === "ai" ? message.tool_calls : undefined),
-    (calls) => getHitlToolApprovalGates(interrupt.value, calls),
+    (message) => {
+      const type = message.type;
+      if (type === "ai" && message.tool_calls?.length)
+        return {
+          messageId: getServerMessageId(message),
+          toolCalls: message.tool_calls,
+        };
+      if (type === "tool" && message.tool_call_id)
+        return { toolCallId: message.tool_call_id };
+      return undefined;
+    },
+    getHitlToolApprovalGates,
   );
-};
 
 const restoreInOrder = <T extends { id?: string | undefined }>(
   current: readonly T[],
@@ -319,17 +327,16 @@ const useLangGraphRuntimeImpl = (
 
   const rememberInterruptOwnership = useCallback(
     (
-      nextInterrupt: LangGraphInterruptState | undefined,
+      nextInterrupts: readonly LangGraphInterruptState[] | undefined,
       runConfig: unknown,
-      currentMessages: LangChainMessage[],
-      interruptCount: number,
+      currentMessages: readonly LangChainMessage[],
     ) => {
       threadController.dispatch({
         type: "interrupt.set",
-        runConfig: nextInterrupt === undefined ? undefined : runConfig,
+        runConfig: nextInterrupts === undefined ? undefined : runConfig,
       });
       toolApprovalBindingRef.current = getToolApprovalBatch(
-        interruptCount === 1 ? nextInterrupt : undefined,
+        nextInterrupts,
         currentMessages,
         toolApprovalBindingRef.current,
       ).binding;
@@ -440,16 +447,14 @@ const useLangGraphRuntimeImpl = (
     [uiMessages],
   );
 
-  const toolApprovalInterrupt =
-    interrupts?.length === 1 ? interrupt : undefined;
   const toolApprovalBatch = useMemo(
     () =>
       getToolApprovalBatch(
-        toolApprovalInterrupt,
+        interrupts,
         messages,
         toolApprovalBindingRef.current,
       ),
-    [toolApprovalInterrupt, messages],
+    [interrupts, messages],
   );
   useInsertionEffect(() => {
     toolApprovalBindingRef.current = toolApprovalBatch.binding;
@@ -869,6 +874,7 @@ const useLangGraphRuntimeImpl = (
     messages: langGraphMessagesRef.current,
     uiMessages: uiMessagesRef.current,
     interrupts: interruptsRef.current,
+    toolApprovalBinding: toolApprovalBindingRef.current,
     threadState: threadController.getState(),
     pendingState: pendingStateRef.current,
   });
@@ -928,6 +934,7 @@ const useLangGraphRuntimeImpl = (
     });
     if (pendingStateRef.current === undefined)
       pendingStateRef.current = snapshot.pendingState;
+    toolApprovalBindingRef.current ??= snapshot.toolApprovalBinding;
     setInterrupts((current) => current ?? snapshot.interrupts);
     pruneMessageCaches(restoredMessages);
   };
@@ -1219,7 +1226,7 @@ const useLangGraphRuntimeImpl = (
       const current = pending?.length === 1 ? pending[0] : undefined;
       if (current === undefined) return;
       const { gates, binding } = getToolApprovalBatch(
-        current,
+        pending,
         langGraphMessagesRef.current,
         toolApprovalBindingRef.current,
       );

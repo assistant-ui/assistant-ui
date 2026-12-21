@@ -780,3 +780,55 @@ describe("useLangGraphRuntime human-in-the-loop approvals", () => {
     ).toBeUndefined();
   });
 });
+
+it("keeps the approval when values replace a message without a server id", async () => {
+  const turn = { type: "ai", content: "", tool_calls: gatedTurn.tool_calls };
+  const stream = vi.fn(async function* () {
+    yield { event: "messages/complete", data: [turn] };
+    yield { event: "updates", data: { __interrupt__: [reviewInterrupt] } };
+    yield { event: "values", data: { messages: [{ ...turn }] } };
+  });
+  const { runtime } = renderRuntime({ stream });
+  await act(async () => {
+    runtime.current.thread.append("clean up");
+  });
+  await waitFor(() =>
+    expect(runtime.current.thread.getState().isRunning).toBe(false),
+  );
+  expect(toolCallPart(runtime.current, "call-delete")?.approval?.id).toBe(
+    "call-delete",
+  );
+});
+
+it("restores the partial review after a failed reload", async () => {
+  const stream = vi.fn(async function* () {
+    if (stream.mock.calls.length > 1) throw new Error("reload refused");
+    yield { event: "messages/complete", data: [gatedTurn] };
+    yield { event: "updates", data: { __interrupt__: [reviewInterrupt] } };
+  });
+  const { runtime } = renderRuntime({
+    stream,
+    getCheckpointId: async () => "cp-1",
+  });
+  await act(async () => {
+    runtime.current.thread.append("clean up");
+  });
+  await waitFor(() =>
+    expect(runtime.current.thread.getState().isRunning).toBe(false),
+  );
+  await act(() => answer(runtime.current, "call-delete", { approved: true }));
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    await act(async () => {
+      runtime.current.thread.getMessageById("ai-1").reload();
+    });
+    await waitFor(() => expect(stream).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(
+        toolCallPart(runtime.current, "call-delete")?.approval?.approved,
+      ).toBe(true),
+    );
+  } finally {
+    log.mockRestore();
+  }
+});
