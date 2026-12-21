@@ -169,6 +169,9 @@ describe("mountTopAnchorReserve", () => {
 
     try {
       vi.runOnlyPendingTimers();
+      expect(viewport.scrollTop).toBe(0);
+      expect(store.getState().isAtBottom).toBe(true);
+
       vi.runOnlyPendingTimers();
 
       const reserve = viewport.querySelector<HTMLElement>(
@@ -177,21 +180,40 @@ describe("mountTopAnchorReserve", () => {
       expect(reserve.style.height).toBe("242px");
       expect(viewport.scrollTop).toBe(182);
 
+      const footerInset = store.getState().registerContentInset(() => 48);
+      footerInset.setHeight(48);
+      expect(store.getState().height.inset).toBe(290);
+      expect(store.getState().isAtBottom).toBe(true);
+
       naturalScrollHeight = 676;
       ResizeObserverMock.callbacks[0]!();
       expect(viewport.scrollHeight).toBe(918);
       expect(store.getState().isAtBottom).toBe(true);
-      expect(store.getState().height.inset).toBe(242);
+      expect(store.getState().height.inset).toBe(290);
 
       ResizeObserverMock.callbacks[1]!();
       vi.runOnlyPendingTimers();
       expect(reserve.style.height).toBe("66px");
-      expect(store.getState().height.inset).toBe(66);
+      expect(store.getState().height.inset).toBe(114);
       expect(store.getState().isAtBottom).toBe(true);
 
-      naturalScrollHeight = 800;
+      naturalScrollHeight = 840;
       ResizeObserverMock.callbacks[0]!();
       expect(store.getState().isAtBottom).toBe(false);
+
+      store.setState({
+        topAnchorTurn: null,
+        element: { viewport, anchor: null, target: null },
+        targetConfig: null,
+      });
+      vi.runOnlyPendingTimers();
+      expect(
+        viewport.querySelector("[data-aui-top-anchor-reserve]"),
+      ).toBeNull();
+      expect(store.getState().height.inset).toBe(48);
+
+      footerInset.unregister();
+      expect(store.getState().height.inset).toBe(0);
 
       unmount();
       expect(store.getState().height.inset).toBe(0);

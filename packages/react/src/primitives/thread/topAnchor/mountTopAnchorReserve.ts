@@ -82,11 +82,10 @@ export const mountTopAnchorReserve = (store: TopAnchorStore) => {
   const removeReserve = () => {
     if (!reserve) return;
     setReserveHeight(reserve, 0);
-    reserveInset?.setHeight(0);
-    reserveInset?.unregister();
-    reserveInset = null;
     reserve.remove();
     reserve = null;
+    reserveInset?.unregister();
+    reserveInset = null;
   };
 
   const wasPinnedAtLastScroll = () =>
