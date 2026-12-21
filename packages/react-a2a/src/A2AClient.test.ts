@@ -839,6 +839,64 @@ describe("A2AClient", () => {
       }
     });
 
+    it("falls back to the HTTP error when the error envelope is null", async () => {
+      fetchMock.mockResolvedValueOnce(
+        Response.json(
+          { error: null },
+          { status: 503, statusText: "Unavailable" },
+        ),
+      );
+
+      const task = client.getTask("t1");
+      await expect(task).rejects.toBeInstanceOf(A2AError);
+      await expect(task).rejects.toMatchObject({
+        code: 503,
+        status: "Unavailable",
+        message: "A2A request failed: 503 Unavailable",
+      });
+    });
+
+    it("keeps a server message and wraps non-array details", async () => {
+      fetchMock.mockResolvedValueOnce(
+        Response.json(
+          {
+            error: {
+              code: "BUSY",
+              status: 42,
+              message: "Try again later",
+              details: { reason: "overloaded" },
+            },
+          },
+          { status: 429, statusText: "Too Many Requests" },
+        ),
+      );
+
+      await expect(client.getTask("t1")).rejects.toMatchObject({
+        code: 429,
+        status: "Too Many Requests",
+        message: "Try again later",
+        details: [{ reason: "overloaded" }],
+      });
+    });
+
+    it.each(["3.5", "1e400"])(
+      "uses HTTP fallbacks for invalid error code %s and message",
+      async (code) => {
+        fetchMock.mockResolvedValueOnce(
+          new Response(`{"error":{"code":${code},"message":false}}`, {
+            status: 503,
+            statusText: "Unavailable",
+          }),
+        );
+
+        await expect(client.getTask("t1")).rejects.toMatchObject({
+          code: 503,
+          status: "Unavailable",
+          message: "A2A request failed: 503 Unavailable",
+        });
+      },
+    );
+
     it("throws A2AError with generic error when no body", async () => {
       fetchMock.mockResolvedValue({
         ok: false,

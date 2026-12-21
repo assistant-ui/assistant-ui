@@ -794,20 +794,31 @@ export class A2AClient {
       // no parseable body
     }
 
-    if (errorBody && typeof errorBody === "object" && "error" in errorBody) {
-      const err = (errorBody as Record<string, any>).error;
+    const fallbackMessage = `A2A request failed: ${response.status} ${response.statusText}`;
+    if (isRecord(errorBody) && isRecord(errorBody.error)) {
+      const err = errorBody.error;
       throw new A2AError({
-        code: err.code ?? response.status,
-        status: err.status ?? response.statusText,
-        message: err.message ?? `A2A request failed: ${response.status}`,
-        details: err.details,
+        code:
+          typeof err.code === "number" && Number.isInteger(err.code)
+            ? err.code
+            : response.status,
+        status:
+          typeof err.status === "string" ? err.status : response.statusText,
+        message:
+          typeof err.message === "string" ? err.message : fallbackMessage,
+        details:
+          err.details == null
+            ? undefined
+            : Array.isArray(err.details)
+              ? err.details
+              : [err.details],
       });
     }
 
     throw new A2AError({
       code: response.status,
       status: response.statusText,
-      message: `A2A request failed: ${response.status} ${response.statusText}`,
+      message: fallbackMessage,
     });
   }
 
