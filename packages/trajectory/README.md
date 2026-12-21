@@ -10,7 +10,7 @@ The format is inspired by [ATIF](https://github.com/harbor-framework/harbor/pull
 npm install @assistant-ui/trajectory
 ```
 
-`react` and `react-dom` are optional peers that only `/react` needs; `statewire` is an optional peer that only `/stream/statewire` needs.
+`react` and `react-dom` are optional peers that only `/react` and `/react/tree` need; `statewire` is an optional peer that only `/stream/statewire` needs.
 
 ## Reading a document
 
@@ -63,7 +63,7 @@ import { TrajectoryTranscript } from "@assistant-ui/trajectory/react";
 <TrajectoryTranscript document={document} />;
 ```
 
-`TrajectoryTranscript` draws a tree made on a server and parses or highlights nothing itself. Given a document instead, it loads `/tree` and Shiki on first use (`preloadTrajectoryTranscript()` loads them early), draws the converted tree, then its code once highlighted. It is styled with Tailwind classes and a shadcn theme's colors: add `@source "../node_modules/@assistant-ui/trajectory/dist";` to the stylesheet.
+`TrajectoryTranscript` draws a tree made on a server and parses or highlights nothing itself. Given a document instead, it loads `/tree` and Shiki on first use (`preloadTrajectoryTranscript()` loads them early), draws the converted tree, then its code once highlighted. `TrajectoryTreeTranscript` from `@assistant-ui/trajectory/react/tree` takes a tree only and never references the converter, so a bundle that draws trees ships neither the converter nor Shiki. It is styled with Tailwind classes and a shadcn theme's colors: add `@source "../node_modules/@assistant-ui/trajectory/dist";` to the stylesheet.
 
 ## Streaming a run as it grows
 

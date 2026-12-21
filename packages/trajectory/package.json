@@ -31,6 +31,10 @@
       "types": "./dist/react.d.ts",
       "default": "./dist/react.js"
     },
+    "./react/tree": {
+      "types": "./dist/react/tree.d.ts",
+      "default": "./dist/react/tree.js"
+    },
     "./stream": {
       "types": "./dist/stream.d.ts",
       "default": "./dist/stream.js"

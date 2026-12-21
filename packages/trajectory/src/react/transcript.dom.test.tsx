@@ -12,7 +12,8 @@ import { toTree } from "../tree/convert.ts";
 import { highlight } from "../tree/highlight.ts";
 import { codeOf } from "../tree/markdown.ts";
 import type { CallNode, StepNode } from "../tree/nodes.ts";
-import { TrajectoryTranscript } from "./transcript.tsx";
+import { TrajectoryTranscript } from "./document.tsx";
+import { TrajectoryTreeTranscript } from "./transcript.tsx";
 
 const doc = (actions: Action[]): TrajectoryDocument => ({
   meta: { schema_version: "trajectory-v1", document_type: "trajectories" },
@@ -36,7 +37,9 @@ const doc = (actions: Action[]): TrajectoryDocument => ({
 });
 
 const draw = async (actions: Action[]) =>
-  render(<TrajectoryTranscript tree={await highlight(toTree(doc(actions)))} />);
+  render(
+    <TrajectoryTreeTranscript tree={await highlight(toTree(doc(actions)))} />,
+  );
 
 /** What a copy of `target` puts on the clipboard, with `select` the selection. */
 const copy = (target: Element, select: (selection: Selection) => void) => {
@@ -76,7 +79,7 @@ beforeAll(() => {
 
 afterEach(cleanup);
 
-describe("TrajectoryTranscript in a page", () => {
+describe("TrajectoryTreeTranscript in a page", () => {
   it("wraps a written file's lines, each hanging past its indentation, and copies the file as written", async () => {
     const url = `https://example.com/${"a".repeat(120)}`;
     const content = `export const links = {\n  docs: "${url}", api: "${url}",\n};`;
@@ -242,7 +245,7 @@ describe("TrajectoryTranscript in a page", () => {
     if (result?.kind !== "output" || !result.input) throw new Error("no input");
     // An older tree held its change trimmed.
     result.input = { change: codeOf("-  a(1);\n+  a(2);", "diff") };
-    render(<TrajectoryTranscript tree={await highlight(tree!)} />);
+    render(<TrajectoryTreeTranscript tree={await highlight(tree!)} />);
     const dialog = await open("Edit");
     expect(
       rowsIn(dialog).map((row) => row.textContent!.replace(/\u2060/g, "")),
@@ -342,5 +345,22 @@ describe("TrajectoryTranscript in a page", () => {
     expect(copy(box, (s) => s.selectAllChildren(box))).toBe(command);
     const line = box.querySelector('[data-command-line="0"]')!;
     expect(copy(box, across(line, line))).toBe(command);
+  });
+
+  it("converts and highlights a document through TrajectoryTranscript", async () => {
+    render(
+      <TrajectoryTranscript
+        document={doc([
+          {
+            action_id: "read",
+            name: "Read",
+            arguments: { file_path: "/repo/src/index.ts" },
+            output: [{ type: "text", text: "export const ok = true;\n" }],
+          },
+        ])}
+      />,
+    );
+    expect(await screen.findByText("Read")).not.toBeNull();
+    expect(await screen.findByText("src/index.ts")).not.toBeNull();
   });
 });
