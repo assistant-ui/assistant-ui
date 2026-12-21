@@ -1,5 +1,11 @@
 import { ReactNode } from "react";
 
+declare const { GET, POST, DELETE }: {
+  GET: (request: Request) => Promise<Response>;
+  POST: (request: Request) => Promise<Response>;
+  DELETE: (request: Request) => Promise<Response>;
+};
+
 type AllowedHosts = readonly string[] | true;
 
 type DevServer = {
@@ -13,8 +19,6 @@ type DevServer = {
     use: (path: string, handler: (request: IncomingRequest, response: OutgoingResponse, next: () => void) => void) => unknown;
   };
 };
-
-declare const GET: (request: Request) => Promise<Response>, POST: (request: Request) => Promise<Response>, DELETE: (request: Request) => Promise<Response>;
 
 type GroupSelection = {
   id: string;

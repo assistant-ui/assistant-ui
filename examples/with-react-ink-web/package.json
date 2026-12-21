@@ -25,7 +25,7 @@
   "devDependencies": {
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
-    "typescript": "^7.0.2",
+    "typescript": "^7.1.2",
     "vercel": "^68.2.0",
     "with-react-ink": "workspace:*"
   }

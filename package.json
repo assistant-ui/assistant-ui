@@ -81,7 +81,7 @@
     "pkg-pr-new": "^0.0.95",
     "sharp": "^0.35.6",
     "turbo": "^2.11.14",
-    "typescript": "^7.0.2",
+    "typescript": "^7.1.2",
     "vitest": "^5.1.2"
   },
   "packageManager": "pnpm@12.29.0",
