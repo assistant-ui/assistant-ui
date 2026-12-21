@@ -108,8 +108,8 @@ export const ProgressReportUI = makeAssistantDataUI<ProgressReport>({
       <ul>
         {report.items
           .filter((item) => item.status !== "done")
-          .map((item) => (
-            <li key={item.label}>
+          .map((item, index) => (
+            <li key={`${index}-${item.label}`}>
               {item.status === "unknown"
                 ? `Result unknown: ${item.label}. Check before you repeat it.`
                 : `Not started: ${item.label}`}
@@ -119,6 +119,13 @@ export const ProgressReportUI = makeAssistantDataUI<ProgressReport>({
     );
   },
 });
+```
+
+```tsx
+<AssistantRuntimeProvider runtime={runtime}>
+  <ProgressReportUI />
+  <Thread />
+</AssistantRuntimeProvider>
 ```
 
 ## Loading conversation history
