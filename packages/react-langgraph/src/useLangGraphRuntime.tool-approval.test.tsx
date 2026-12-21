@@ -676,9 +676,12 @@ describe("useLangGraphRuntime human-in-the-loop approvals", () => {
     });
   });
 
-  it.each([{ id: "int-1", ...reviewInterrupt }, reviewInterrupt])(
-    "keeps held decisions when the parent re-emits a subgraph interrupt and values replace messages",
-    async (review) => {
+  it.each([
+    { shape: "with an id", review: { id: "int-1", ...reviewInterrupt } },
+    { shape: "without an id", review: reviewInterrupt },
+  ])(
+    "keeps held decisions when the parent re-emits a subgraph interrupt $shape and values replace messages",
+    async ({ review }) => {
       let emitParentUpdate!: () => void;
       const parentUpdated = new Promise<void>((resolve) => {
         emitParentUpdate = resolve;
@@ -785,9 +788,17 @@ describe("useLangGraphRuntime human-in-the-loop approvals", () => {
   });
 });
 
-it.each(["messages/complete", "messages"])(
-  "keeps the approval when values replace a %s message without a server id",
-  async (event) => {
+it.each([
+  { event: "messages/complete", snapshot: "without an id", identity: {} },
+  {
+    event: "messages/complete",
+    snapshot: "with a server id",
+    identity: { id: "assigned" },
+  },
+  { event: "messages", snapshot: "without an id", identity: {} },
+])(
+  "keeps the approval when values replace an idless $event message $snapshot",
+  async ({ event, identity }) => {
     const turn = { type: "ai", content: "", tool_calls: gatedTurn.tool_calls };
     const stream = vi.fn(async function* () {
       yield {
@@ -808,7 +819,7 @@ it.each(["messages/complete", "messages"])(
             : [turn],
       };
       yield { event: "updates", data: { __interrupt__: [reviewInterrupt] } };
-      yield { event: "values", data: { messages: [{ ...turn }] } };
+      yield { event: "values", data: { messages: [{ ...turn, ...identity }] } };
     });
     const { runtime } = renderRuntime({ stream });
     await act(async () => {

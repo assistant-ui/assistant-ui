@@ -132,6 +132,7 @@ const mergeInterrupts = (
   current: readonly LangGraphInterruptState[],
   incoming: readonly LangGraphInterruptState[],
 ): readonly LangGraphInterruptState[] => {
+  // An idless review uses object identity to retain decisions across reports in one run.
   if (
     current.length === 1 &&
     incoming.length === 1 &&

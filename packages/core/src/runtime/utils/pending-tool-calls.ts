@@ -93,7 +93,11 @@ export const matchPendingToolApproval = <
     for (const call of part.toolCalls) {
       if (call) answered.delete(call.id);
     }
-    if (bound && part.messageId && bound.messageId !== part.messageId) continue;
+    if (
+      typeof bound?.messageId === "string" &&
+      bound.messageId !== part.messageId
+    )
+      continue;
     if (!open.length) continue;
     const gates = getGates(interrupt.value, open);
     if (!gates.length) continue;
@@ -107,15 +111,16 @@ export const matchPendingToolApproval = <
     )
       continue;
     // Local message ids change on replay. Count earlier occurrences of this call instead.
-    let messageId: string | number = part.messageId || 0;
-    if (!part.messageId) {
+    let messageId: string | number;
+    if (part.messageId && typeof bound?.messageId !== "number") {
+      messageId = part.messageId;
+    } else {
       let occurrence = 0;
       for (let j = 0; j < i; j++) {
         const earlier = getMessage(messages[j]!);
         if (
           earlier &&
           "toolCalls" in earlier &&
-          !earlier.messageId &&
           earlier.toolCalls.some((call) => call?.id === gates[0]!.toolCallId)
         )
           occurrence++;
