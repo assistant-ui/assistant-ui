@@ -6,6 +6,8 @@ import { VoiceOrb } from "./voice";
 const recordMotion = () => {
   let previous = 0;
   let move = 0;
+  let amplitude = 0;
+  let glow = 0;
   const calls: Record<string, (...args: never[]) => unknown> = {
     createShader: () => ({}),
     createProgram: () => ({}),
@@ -13,6 +15,8 @@ const recordMotion = () => {
     getProgramParameter: () => true,
     getUniformLocation: (_program: unknown, name: string) => name,
     uniform1f: (name: string, value: number) => {
+      if (name === "u_amplitude") amplitude = value;
+      if (name === "u_glow") glow = value;
       if (name !== "u_phase") return;
       move = value - previous;
       previous = value;
@@ -24,7 +28,7 @@ const recordMotion = () => {
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
     gl as never,
   );
-  return () => move;
+  return { lastMove: () => move, levels: () => ({ amplitude, glow }) };
 };
 
 const nextFrame = () =>
@@ -52,7 +56,7 @@ afterEach(() => {
 
 describe("VoiceOrb", () => {
   it("speeds its pattern up when the volume jumps a minute into a call, without skipping ahead", () => {
-    const lastMove = recordMotion();
+    const { lastMove } = recordMotion();
     const view = render(<VoiceOrb state="speaking" volume={0} />);
     runFor(60_000);
     const ordinaryMove = lastMove();
@@ -65,26 +69,33 @@ describe("VoiceOrb", () => {
     expect(lastMove()).toBeLessThan(2 * ordinaryMove);
   });
 
-  it.each([Number.NaN, Number.MAX_VALUE])(
-    "keeps moving after a frame with volume %s",
-    (volume) => {
-      const lastMove = recordMotion();
-      const view = render(<VoiceOrb state="speaking" volume={0.5} />);
+  it.each([
+    [Number.NaN, 0],
+    [Infinity, 0],
+    [-Infinity, 0],
+    [Number.MAX_VALUE, 1],
+  ] as const)(
+    "bounds the motion and glow for volume %s",
+    (volume, expectedVolume) => {
+      const { lastMove, levels } = recordMotion();
+      const view = render(<VoiceOrb state="idle" volume={expectedVolume} />);
       runFor(1_000);
-      const ordinaryMove = lastMove();
+      const expectedMove = lastMove();
+      const expectedLevels = levels();
 
-      view.rerender(<VoiceOrb state="speaking" volume={volume} />);
-      nextFrame();
-      view.rerender(<VoiceOrb state="speaking" volume={0.5} />);
+      view.rerender(<VoiceOrb state="idle" volume={volume} />);
       nextFrame();
 
+      expect(lastMove()).toBeCloseTo(expectedMove, 8);
+      expect(levels()).toEqual(expectedLevels);
+      view.rerender(<VoiceOrb state="idle" volume={0.5} />);
+      nextFrame();
       expect(lastMove()).toBeGreaterThan(0);
-      expect(lastMove()).toBeLessThan(2 * ordinaryMove);
     },
   );
 
   it("eases into a faster state a minute after mount, without skipping ahead", () => {
-    const lastMove = recordMotion();
+    const { lastMove } = recordMotion();
     const view = render(<VoiceOrb state="idle" />);
     runFor(60_000);
     const idleMove = lastMove();

@@ -300,7 +300,7 @@ export type VoiceOrbProps = {
 export const VoiceOrb: FC<VoiceOrbProps> = memo(
   ({ state = "idle", volume = 0, variant = "default", className }) => {
     const volumeRef = useRef(0);
-    volumeRef.current = clamp(volume, 0, 1);
+    volumeRef.current = Number.isFinite(volume) ? clamp(volume, 0, 1) : 0;
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const glRef = useRef<ReturnType<typeof initWebGL>>(null);
     const animRef = useRef(0);
