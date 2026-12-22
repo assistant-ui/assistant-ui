@@ -69,6 +69,28 @@ describe("Sources", () => {
     expect(screen.getByText("Ada Lovelace · Sep 2025")).toBeTruthy();
   });
 
+  it("keeps a date-only publication date on its calendar month west of UTC", () => {
+    renderSources([
+      { domain: "a.example", title: "Day", publishedAt: "2025-09-01" },
+      { domain: "b.example", title: "Month", publishedAt: "2024-03" },
+    ]);
+
+    expect(screen.getByText("Sep 2025")).toBeTruthy();
+    expect(screen.getByText("Mar 2024")).toBeTruthy();
+  });
+
+  it("formats a full timestamp in local time west of UTC", () => {
+    renderSources([
+      {
+        domain: "a.example",
+        title: "Day",
+        publishedAt: "2025-10-01T02:00:00Z",
+      },
+    ]);
+
+    expect(screen.getByText("Sep 2025")).toBeTruthy();
+  });
+
   it("falls back to en-US when Intl rejects the locale", () => {
     render(
       <Sources

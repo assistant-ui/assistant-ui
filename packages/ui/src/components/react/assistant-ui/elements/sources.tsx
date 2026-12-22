@@ -42,6 +42,8 @@ export function SourceGlyph({ domain }: { domain: string }) {
 
 const displayDomain = (source: Source) => source.domain || hostOf(source.url);
 
+const DATE_ONLY = /^\d{4}(?:-\d{2}){0,2}$/;
+
 const formatPublishedAt = (publishedAt: string | undefined, locale: string) => {
   if (!publishedAt) return undefined;
   const date = new Date(publishedAt);
@@ -49,6 +51,8 @@ const formatPublishedAt = (publishedAt: string | undefined, locale: string) => {
   const options: Intl.DateTimeFormatOptions = {
     month: "short",
     year: "numeric",
+    // A date-only ISO string parses as UTC midnight.
+    ...(DATE_ONLY.test(publishedAt) ? { timeZone: "UTC" } : {}),
   };
   try {
     return new Intl.DateTimeFormat(locale, options).format(date);
