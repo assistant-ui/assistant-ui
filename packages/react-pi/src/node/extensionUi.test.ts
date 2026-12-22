@@ -144,6 +144,64 @@ describe("createSupervisorUiBridge — blocking dialogs", () => {
     const { bridge } = harness();
     expect(bridge.resolve({ requestId: "nope", confirmed: true })).toBe(false);
   });
+
+  it("auto-dismisses an already-aborted signal without emitting request or resolved events", async () => {
+    const { bridge, emitted, resolved } = harness();
+    const controller = new AbortController();
+    controller.abort();
+
+    const answer = bridge.ui.confirm("Run?", "ok?", {
+      signal: controller.signal,
+      timeout: 5000,
+    });
+
+    expect(await answer).toBe(false);
+    expect(emitted).toEqual([]);
+    expect(resolved).toEqual([]);
+    expect(bridge.pending()).toEqual([]);
+  });
+
+  it("omits non-positive or non-finite timeoutMs from the emitted request", async () => {
+    const { bridge, emitted } = harness();
+
+    const a = bridge.ui.confirm("Neg?", "?", { timeout: -100 });
+    const b = bridge.ui.confirm("Inf?", "?", {
+      timeout: Number.POSITIVE_INFINITY,
+    });
+
+    expect("timeoutMs" in emitted[0]!).toBe(false);
+    expect("timeoutMs" in emitted[1]!).toBe(false);
+
+    bridge.dismissAll();
+    expect(await a).toBe(false);
+    expect(await b).toBe(false);
+  });
+
+  it("cleans up pending state and listeners if emitRequest throws", async () => {
+    vi.useFakeTimers();
+    try {
+      const controller = new AbortController();
+      const { bridge, resolved } = harness({
+        emitRequest: () => {
+          throw new Error("emit failed");
+        },
+      });
+
+      await expect(
+        bridge.ui.confirm("Run?", "?", {
+          signal: controller.signal,
+          timeout: 1000,
+        }),
+      ).rejects.toThrow("emit failed");
+
+      expect(bridge.pending()).toEqual([]);
+      controller.abort();
+      vi.advanceTimersByTime(1000);
+      expect(resolved).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe("createSupervisorUiBridge — degradation table", () => {

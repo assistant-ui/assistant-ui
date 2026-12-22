@@ -141,6 +141,11 @@ type PendingEntry = {
 const valueOrUndefined = (response: PiHostUiResponse): string | undefined =>
   "value" in response ? response.value : undefined;
 
+const validTimeoutMs = (timeout: number | undefined): number | undefined =>
+  timeout !== undefined && Number.isFinite(timeout) && timeout > 0
+    ? timeout
+    : undefined;
+
 export const createSupervisorUiBridge = (
   deps: SupervisorUiBridgeDeps,
 ): SupervisorUiBridge => {
@@ -155,7 +160,7 @@ export const createSupervisorUiBridge = (
     dismissValue: T,
     opts: DialogOpts,
   ): Promise<T> => {
-    if (closed) return Promise.resolve(dismissValue);
+    if (closed || opts?.signal?.aborted) return Promise.resolve(dismissValue);
     return new Promise<T>((resolvePromise) => {
       let settled = false;
       let timer: ReturnType<typeof setTimeout> | undefined;
@@ -180,16 +185,20 @@ export const createSupervisorUiBridge = (
       });
 
       if (opts?.signal) {
-        if (opts.signal.aborted) {
-          finish(dismissValue);
-          return;
-        }
         opts.signal.addEventListener("abort", onAbort);
       }
-      if (opts?.timeout && opts.timeout > 0) {
-        timer = setTimeout(() => finish(dismissValue), opts.timeout);
+      const timeoutMs = validTimeoutMs(opts?.timeout);
+      if (timeoutMs !== undefined) {
+        timer = setTimeout(() => finish(dismissValue), timeoutMs);
       }
-      deps.emitRequest(request);
+      try {
+        deps.emitRequest(request);
+      } catch (error) {
+        settled = true;
+        pendingById.delete(request.id);
+        cleanup();
+        throw error;
+      }
     });
   };
 
@@ -197,9 +206,10 @@ export const createSupervisorUiBridge = (
    * the JSON-safe payload stays clean under `exactOptionalPropertyTypes`. */
   const correlation = (opts: DialogOpts) => {
     const toolCallId = deps.currentToolCallId();
+    const timeoutMs = validTimeoutMs(opts?.timeout);
     return {
       ...(toolCallId ? { toolCallId } : {}),
-      ...(opts?.timeout ? { timeoutMs: opts.timeout } : {}),
+      ...(timeoutMs !== undefined ? { timeoutMs } : {}),
     };
   };
 
