@@ -24,6 +24,7 @@ import { useAui } from "@assistant-ui/store";
 import { create, type StoreApi, type UseBoundStore } from "zustand";
 
 import { useResource, resource, type ResourceElement } from "@assistant-ui/tap";
+import { frameMode } from "../sandbox-host/render-frame";
 import { McpAppFrame } from "./app-frame";
 import type {
   McpAppBridgeHandlers,
@@ -44,7 +45,7 @@ export type McpAppPartOptions = {
   /** Widget output instead of the model-facing part result. Omit to use part.result;
    * explicitly pass undefined to withhold output until it is available. */
   output?: unknown;
-  /** Sandbox + container styling. Passes through to SafeContentFrame. */
+  /** Frame isolation and container styling. Defaults to SafeContentFrame. */
   sandbox?: McpAppSandboxConfig;
   /**
    * Upper bound (in pixels) applied to the widget-driven auto-resize height.
@@ -71,7 +72,7 @@ export type McpAppPartOptions = {
   fallback?: ReactNode;
   /** Rendered while the resource is loading. Defaults to `fallback`. */
   loadingFallback?: ReactNode;
-  /** Rendered when the resource load rejects. Defaults to `fallback`. */
+  /** Rendered when resource loading or frame startup fails. Defaults to `fallback`. */
   errorFallback?: ReactNode | ((error: Error) => ReactNode);
 };
 
@@ -110,6 +111,7 @@ export type McpAppViewProps = McpAppPartOptions & {
 };
 
 type ResourceScope = {
+  mode: ReturnType<typeof frameMode>;
   host: McpAppsHost;
   resourceUri: string | undefined;
   serverId: string | undefined;
@@ -246,9 +248,10 @@ function McpAppContent({
   const resourceUri = app?.resourceUri;
   const serverId = app?.serverId;
   const callerHandlers = opts.handlers;
+  const mode = frameMode(opts.sandbox);
   const scope = useMemo<ResourceScope>(
-    () => ({ host, resourceUri, serverId }),
-    [host, resourceUri, serverId],
+    () => ({ host, resourceUri, serverId, mode }),
+    [host, resourceUri, serverId, mode],
   );
   const activeScope = useRef<ResourceScope | undefined>(undefined);
   useInsertionEffect(() => {
@@ -375,6 +378,9 @@ function McpAppContent({
       input={input}
       output={output}
       sandbox={opts.sandbox}
+      onFrameError={(error) => {
+        if (isCurrent()) setLoadedResource({ scope, error });
+      }}
       handlers={bridgeHandlers}
       hostInfo={opts.hostInfo}
       hostContext={opts.hostContext}

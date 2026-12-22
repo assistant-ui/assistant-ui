@@ -2874,6 +2874,11 @@ type LanguageModelV1CallSettings = {
   headers?: Record<string, string | undefined>;
 };
 
+type LocalDocument = {
+  url: string;
+  dispose: () => void;
+};
+
 type LocalRuntimeOptions = Omit<LocalRuntimeOptionsBase, "adapters"> & {
   cloud?: AssistantCloud | undefined;
   scopeId?: string | undefined;
@@ -4323,6 +4328,7 @@ type SandboxHostConfig = {
   enableBrowserCaching?: boolean;
   salt?: string;
   unsafeShimDomain?: string;
+  unsafeCreateLocalDocument?: (html: string, signal: AbortSignal) => Promise<LocalDocument>;
   product?: string;
   className?: string;
   style?: CSSProperties;
