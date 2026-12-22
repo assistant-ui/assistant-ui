@@ -76,7 +76,7 @@
     "@assistant-ui/store": "workspace:*",
     "@assistant-ui/x-buildutils": "workspace:*",
     "@assistant-ui/x-react18": "workspace:*",
-    "@langchain/core": "^1.5.5",
+    "@langchain/core": "^1.5.6",
     "@langchain/react": "^2.1.1",
     "@testing-library/react": "^16.3.3",
     "@types/react": "^19.3.4",
