@@ -107,7 +107,8 @@ export function applyStatepatch<T>(tree: T, ops: readonly StatepatchOp[]): T {
         return copy;
       }
       if (op.value === undefined) throw invalid(op);
-      if (target[last] === op.value) return target;
+      if (Object.hasOwn(target, last) && target[last] === op.value)
+        return target;
       const copy = own(target);
       // Defined rather than assigned: assigning `__proto__` sets the prototype.
       Object.defineProperty(copy, last, {

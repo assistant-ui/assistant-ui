@@ -80,6 +80,16 @@ describe("applyStatepatch", () => {
     });
   });
 
+  it("creates an own field even when its value equals the inherited one", () => {
+    const before = Object.create({ label: "same" });
+    const after = applyStatepatch(before, [
+      { op: "replace", path: ["label"], value: "same" },
+    ]);
+    expect(Object.hasOwn(before, "label")).toBe(false);
+    expect(Object.keys(after)).toEqual(["label"]);
+    expect(after.label).toBe("same");
+  });
+
   it("sets a key named __proto__ on the copy instead of its prototype", () => {
     const next: Record<string, unknown> = applyStatepatch({ type: "x" }, [
       { op: "replace", path: ["__proto__"], value: { polluted: true } },

@@ -6,13 +6,13 @@ type Json = Record<string, unknown>;
 const isObject = (value: unknown): value is Json =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** `node.data.key`: the key nodes are matched by unless `DiffOptions.key` says otherwise. */
-const dataKey = (node: Json): unknown =>
-  isObject(node.data) ? node.data.key : undefined;
-
-/** `object[key]` if the key is the object's own, so `toString` is not read from `Object.prototype`. */
 const ownValue = (object: Json, key: string): unknown =>
   Object.hasOwn(object, key) ? object[key] : undefined;
+
+const dataKey = (node: Json): unknown => {
+  const data = ownValue(node, "data");
+  return isObject(data) ? ownValue(data, "key") : undefined;
+};
 
 export interface DiffOptions {
   /**
@@ -40,9 +40,10 @@ const jsonSizeAtMost = (value: unknown, limit: number): number => {
     } else if (isObject(v)) {
       size += 1;
       for (const key in v) {
-        if (v[key] === undefined) continue;
+        const field = ownValue(v, key);
+        if (field === undefined) continue;
         size += JSON.stringify(key).length + 2;
-        if (!walk(v[key])) return false;
+        if (!walk(field)) return false;
       }
       size += 1;
     } else {
@@ -76,13 +77,12 @@ export function diffTrees(
   to: unknown,
   { key: keyOf = dataKey }: DiffOptions = {},
 ): StatepatchOp[] {
-  /** Whether two list items are the same node, so it is diffed in place rather than replaced. */
   const sameItem = (a: unknown, b: unknown): boolean => {
     if (a === b) return true;
     if (Array.isArray(a) || Array.isArray(b))
       return Array.isArray(a) && Array.isArray(b);
     if (!isObject(a) || !isObject(b)) return false;
-    return a.type === b.type && keyOf(a) === keyOf(b);
+    return ownValue(a, "type") === ownValue(b, "type") && keyOf(a) === keyOf(b);
   };
 
   const ops: StatepatchOp[] = [];
@@ -111,14 +111,11 @@ export function diffTrees(
         true,
       );
     }
-    const arrays = Array.isArray(a) && Array.isArray(b);
-    const objects =
-      isObject(a) && isObject(b) && a.type === b.type && keyOf(a) === keyOf(b);
-    if (!arrays && !objects) return replace(path, b ?? null);
+    if (!sameItem(a, b)) return replace(path, b ?? null);
     const mark = ops.length;
     const rewritesBefore = rewrites;
-    const size = arrays
-      ? diffList(a as unknown[], b as unknown[], path)
+    const size = Array.isArray(a)
+      ? diffList(a, b as unknown[], path)
       : diffObject(a as Json, b as Json, path);
     if (path.length === 0 || rewrites === rewritesBefore) return size;
     // `{"op":"replace","path":…,"value":…}` around the path and the value.
@@ -130,16 +127,17 @@ export function diffTrees(
 
   const diffObject = (a: Json, b: Json, path: (string | number)[]) => {
     let size = 0;
-    for (const key in a)
+    for (const key of Object.keys(a))
       if (a[key] !== undefined && ownValue(b, key) === undefined)
         size += emit({ op: "remove", path: [...path, key] });
-    for (const key in b) {
-      if (b[key] === undefined) continue;
+    for (const key of Object.keys(b)) {
+      const after = b[key];
+      if (after === undefined) continue;
       const before = ownValue(a, key);
       size +=
         before === undefined
-          ? replace([...path, key], b[key])
-          : diff(before, b[key], [...path, key]);
+          ? replace([...path, key], after)
+          : diff(before, after, [...path, key]);
     }
     return size;
   };
