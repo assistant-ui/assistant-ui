@@ -2446,8 +2446,6 @@ function commandRole(words: string[]): Role | undefined {
   }
   if (cmd === "rsync") {
     const { options, words } = optionsOf(tokens.slice(1), RSYNC_TAKES);
-    if (!words.length || options.some(([name]) => name === "daemon"))
-      return "neutral";
     if (
       options.some(
         ([name, value]) =>
@@ -2456,6 +2454,8 @@ function commandRole(words: string[]): Role | undefined {
       )
     )
       return "edit";
+    if (!words.length || options.some(([name]) => name === "daemon"))
+      return "neutral";
     return words.length === 1 ||
       options.some(
         ([name]) => name === "dry-run" || name === "list-only" || name === "n",
@@ -2492,9 +2492,11 @@ function commandRole(words: string[]): Role | undefined {
   }
   if (cmd === "gpg" || cmd === "gpg2") return gpgRole(tokens.slice(1));
   if (cmd === "openssl") {
-    const args = tokens.slice(1);
+    const end = tokens.indexOf("--");
+    const args = tokens.slice(1, end < 0 ? undefined : end);
     // `-out -` (or `-out=-`) writes to stdout, not a file.
     const writesOut = args.some((t, i) => {
+      if (t === "-writerand") return args[i + 1] !== undefined;
       if (t === "-out" || t === "--out" || t === "-keyout" || t === "--keyout")
         return args[i + 1] !== undefined && args[i + 1] !== "-";
       const eq = /^--?(?:key)?out=(.+)$/.exec(t);
