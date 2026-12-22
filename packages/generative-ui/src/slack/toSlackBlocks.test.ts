@@ -1923,6 +1923,31 @@ describe("toSlackBlocks", () => {
   });
 
   describe("Checkbox", () => {
+    it(`drops a checkbox whose name is longer than ${OPTION_VALUE_CAP} characters`, () => {
+      const checkbox = (name: string) => ({
+        $type: "Checkbox",
+        label: "Agree",
+        name,
+        $action: { type: "toggle" },
+      });
+      const kept = toSlackBlocks(checkbox("n".repeat(OPTION_VALUE_CAP)));
+      expect(
+        (kept.blocks[0] as SlackActionsBlock)
+          .elements[0] as SlackCheckboxesElement,
+      ).toMatchObject({
+        options: [{ value: "n".repeat(OPTION_VALUE_CAP) }],
+      });
+      const dropped = toSlackBlocks(checkbox("n".repeat(OPTION_VALUE_CAP + 1)));
+      expect(dropped.blocks).toEqual([]);
+      expect(dropped.warnings).toEqual([
+        {
+          code: "dropped",
+          component: "Checkbox",
+          detail: `checkbox was dropped because its name is longer than ${OPTION_VALUE_CAP} characters.`,
+        },
+      ]);
+    });
+
     it("emits a single-option checkboxes element", () => {
       const { blocks } = toSlackBlocks({
         $type: "Checkbox",

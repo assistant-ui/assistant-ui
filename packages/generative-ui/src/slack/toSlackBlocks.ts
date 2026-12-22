@@ -818,6 +818,17 @@ const toActionElement = (
       };
     }
     case "Checkbox": {
+      // The name is the option's value, and `decodeBlockAction` reads it back, so a name Slack would refuse drops the checkbox rather than being shortened.
+      const name = asString(props["name"]);
+      if (name.length > OPTION_VALUE_CAP) {
+        warn(
+          context,
+          "dropped",
+          "Checkbox",
+          `checkbox was dropped because its name is longer than ${OPTION_VALUE_CAP} characters.`,
+        );
+        return undefined;
+      }
       const label = clampText(
         asTextValue(props["label"]),
         INTERACTIVE_TEXT_CAP,
@@ -825,7 +836,6 @@ const toActionElement = (
         "label",
         context,
       );
-      const name = asString(props["name"]);
       const option: SlackOption = {
         text: plainText(label),
         value: name || label,
