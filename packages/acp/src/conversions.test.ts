@@ -384,6 +384,26 @@ describe("toolCallContentToText", () => {
     expect(toolCallContentToText([])).toBeUndefined();
     expect(toolCallContentToText(null)).toBeUndefined();
   });
+
+  it("skips blocks whose text fields are not strings", () => {
+    expect(
+      toolCallContentToText([
+        { type: "content", content: { type: "text", text: 42 } },
+        {
+          type: "content",
+          content: {
+            type: "resource",
+            resource: { uri: "file:///a", text: { body: true } },
+          },
+        },
+        {
+          type: "content",
+          content: { type: "resource_link", uri: 42, name: "example" },
+        },
+        { type: "content", content: { type: "text", text: "kept" } },
+      ] as never),
+    ).toBe("kept");
+  });
 });
 
 describe("buildToolCallPart", () => {
@@ -872,6 +892,81 @@ describe("appendContentBlock", () => {
   it("tolerates an unknown block type", () => {
     expect(
       appendContentBlock([], { type: "hologram" } as never, "text"),
+    ).toBeUndefined();
+  });
+
+  it("ignores a text block whose text is not a string", () => {
+    expect(
+      appendContentBlock([], { type: "text", text: 42 } as never, "text"),
+    ).toBeUndefined();
+    expect(
+      appendContentBlock(
+        [],
+        { type: "resource", resource: { uri: "file:///a", text: 42 } } as never,
+        "text",
+      ),
+    ).toBeUndefined();
+  });
+
+  it("keeps a resource link whose mime type is not a string", () => {
+    expect(
+      appendContentBlock(
+        [],
+        {
+          type: "resource_link",
+          uri: "https://example.com/report",
+          name: "report",
+          mimeType: 42,
+        } as never,
+        "text",
+      ),
+    ).toEqual([
+      {
+        type: "file",
+        data: "https://example.com/report",
+        mimeType: "application/octet-stream",
+        sourceType: "url",
+        filename: "report",
+      },
+    ]);
+  });
+
+  it("keeps an embedded blob whose mime type is not a string", () => {
+    expect(
+      appendContentBlock(
+        [],
+        {
+          type: "resource",
+          resource: { uri: "file:///a", blob: "QUJD", mimeType: 42 },
+        } as never,
+        "text",
+      ),
+    ).toEqual([
+      { type: "file", data: "QUJD", mimeType: "application/octet-stream" },
+    ]);
+  });
+
+  it("ignores media blocks whose data fields are not strings", () => {
+    expect(
+      appendContentBlock(
+        [],
+        { type: "image", data: 42, mimeType: "image/png" } as never,
+        "text",
+      ),
+    ).toBeUndefined();
+    expect(
+      appendContentBlock(
+        [],
+        { type: "audio", data: "QUJD", mimeType: 42 } as never,
+        "text",
+      ),
+    ).toBeUndefined();
+    expect(
+      appendContentBlock(
+        [],
+        { type: "resource_link", uri: 42, name: "report" } as never,
+        "text",
+      ),
     ).toBeUndefined();
   });
 });
