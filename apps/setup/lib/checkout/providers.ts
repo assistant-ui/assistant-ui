@@ -88,7 +88,7 @@ export const MODEL_PROVIDERS: Record<string, ModelProvider> = {
       hint: "Open Google AI Studio and click Create API key.",
     },
     reasoning: true,
-    defaultModel: "gemini-2.5-flash",
+    defaultModel: "gemini-3.5-flash-lite",
     listModels: (apiKey) =>
       fetch(
         "https://generativelanguage.googleapis.com/v1beta/models?pageSize=200",

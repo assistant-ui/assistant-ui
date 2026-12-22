@@ -8,9 +8,9 @@ import {
 import { defineStates } from "./types";
 
 const MODELS = [
-  { name: "GPT-5", Logo: OpenAILogo },
+  { name: "GPT-6 Luna", Logo: OpenAILogo },
   { name: "Claude Opus 5", Logo: ClaudeLogo },
-  { name: "Gemini 3 Pro", Logo: GeminiLogo },
+  { name: "Gemini 3.8 Flash", Logo: GeminiLogo },
 ] as const;
 
 export const states = defineStates([

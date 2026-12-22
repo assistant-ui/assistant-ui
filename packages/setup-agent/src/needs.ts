@@ -180,7 +180,7 @@ const wireAnswer = (input: Checkout.Input, value: string) => {
         });
     if (at <= 0 && !trimmed.startsWith("{"))
       throw new Error(
-        `a model answer is "<provider>:<model>", such as openai:gpt-5`,
+        `a model answer is "<provider>:<model>", such as openai:gpt-6-luna`,
       );
     if (!isValidModelAnswer(input, json))
       throw new Error(

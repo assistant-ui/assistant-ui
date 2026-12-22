@@ -189,7 +189,7 @@ export async function POST(req: Request) {
   }
 
   const result = await transcribe({
-    model: openai.transcription("gpt-4o-mini-transcribe"),
+    model: openai.transcription("gpt-transcribe"),
     audio: new Uint8Array(await audio.arrayBuffer()),
   });
 
