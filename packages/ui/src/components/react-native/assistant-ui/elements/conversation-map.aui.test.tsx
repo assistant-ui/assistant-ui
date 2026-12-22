@@ -300,4 +300,27 @@ describe("ConversationMapAui", () => {
 
     expect(container.innerHTML).toBe("");
   });
+
+  it("never splits an emoji at either question preview boundary", async () => {
+    const prefix = "a".repeat(71);
+    const preview = `😀${"b".repeat(237)}`;
+    h.messages = [message("u1", "user", [text(`${prefix}${preview}🌱tail`)])];
+
+    await render();
+
+    expect(ticks()[0]?.getAttribute("aria-label")).toBe(prefix);
+    expect(ticks()[0]?.getAttribute("aria-description")).toBe(preview);
+  });
+
+  it("does not leave half a surrogate pair in a long preview", async () => {
+    const prefix = "a".repeat(239);
+    h.messages = [
+      message("u1", "user", [text("Question")]),
+      message("a1", "assistant", [text(`${prefix}😀tail`)]),
+    ];
+
+    await render();
+
+    expect(ticks()[0]?.getAttribute("aria-description")).toBe(prefix);
+  });
 });
