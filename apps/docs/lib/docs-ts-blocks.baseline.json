@@ -2377,12 +2377,8 @@
     "TS7006 waiting ? (answers) => addResult({ answers }) : undefined"
   ],
   "apps/docs/content/elements/quota-banner.mdx": [
-    "TS1108 if (!data) return null;",
-    "TS1108 return (",
     "TS2304 const resetsIn = formatDistanceToNowStrict(resetAt);",
-    "TS2304 const resetsIn = formatDistanceToNowStrict(resetAt);",
-    "TS2304 const { data } = useSWR(\"/api/usage\", fetcher);",
-    "TS2552 const { data } = useSWR(\"/api/usage\", fetcher);"
+    "TS2304 const resetsIn = formatDistanceToNowStrict(resetAt);"
   ],
   "apps/docs/content/elements/quote.mdx": [
     "TS2304 <button onClick={() => explain(window.getSelection()?.toString())}>Explain</button>",
