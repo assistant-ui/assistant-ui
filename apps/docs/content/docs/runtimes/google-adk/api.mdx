@@ -131,21 +131,28 @@ return adkEventStream(events);
 Lower-level helpers for custom API routes. `parseAdkRequest` parses incoming requests; `toAdkContent` converts to ADK's `Content` format. Supports user messages, tool results, `messageId`, `stateDelta`, `checkpointId`, and multimodal content:
 
 ```ts
-const parsed = await parseAdkRequest(req);
-if (parsed.config.checkpointId !== undefined) {
-  throw new Error("This route does not support rewind.");
-}
+import type { CreateAdkApiRouteOptions } from "@assistant-ui/react-google-adk/server";
 
-const newMessage = toAdkContent(parsed);
-const stateDelta = validateSessionState(parsed.stateDelta);
-const events = runner.runAsync({
-  userId,
-  sessionId,
-  newMessage,
-  stateDelta,
-  customMetadata: parsed.customMetadata,
-});
-return adkEventStream(events);
+async function handleMessage(
+  req: Request,
+  runner: CreateAdkApiRouteOptions["runner"],
+  userId: string,
+  sessionId: string,
+  resolveStateDelta: CreateAdkApiRouteOptions["resolveStateDelta"],
+) {
+  const parsed = await parseAdkRequest(req);
+  if (parsed.config.checkpointId !== undefined) {
+    return new Response("This route does not support rewind.", { status: 409 });
+  }
+  const events = runner.runAsync({
+    userId,
+    sessionId,
+    newMessage: toAdkContent(parsed),
+    stateDelta: await resolveStateDelta?.(req, parsed.stateDelta),
+    customMetadata: parsed.customMetadata,
+  });
+  return adkEventStream(events);
+}
 ```
 
 `messageId` is the ID of the first human message a run sends, which is the ID the merged user message shows. `parseAdkRequest` turns it into `parsed.customMetadata`; forward that to `runner.runAsync` as shown above so the stored user event keeps the message's ID across reloads. `createAdkApiRoute` forwards it for you.
@@ -220,7 +227,7 @@ In proxy mode, enable editing and regeneration only when your host can rewind th
 
 1. Authenticate the user and authorize the resolved session. Serialize competing writes in the storage layer.
 2. Identify the replacement by the scoped session, checkpoint, operation and validated input. If the same operation already committed, replay its result without starting another run. Reject a conflicting or stale request.
-3. For a new operation, call `prepare(session)` on the original session before changing history. It returns the arguments for the replacement run. Edits retain function responses. Regeneration reuses the stored input and message ID.
+3. For a new operation, call `options.prepare(session)` on the original session before changing history. Here `options` is the argument to `runFromCheckpoint`. The function returns the arguments for `runner.runAsync`. Edits retain function responses. Regeneration reuses the stored input and message ID.
 4. Atomically commit the rewind and a durable record of the replacement. Resolve with the event generator only after that commit. If the connection drops before the client receives the response, use the record to resume or replay the same operation.
 
 For every request carrying a checkpoint, a custom proxy must return an SSE response with `X-Assistant-UI-ADK-Rewound: 1` only after successfully rewinding. For cross-origin requests, expose that header through `Access-Control-Expose-Headers`. Deploy the proxy update before the client. A missing confirmation fails the replacement and restores the local thread. Once the client receives confirmation, a later stream error leaves the discarded turns out of the thread.
