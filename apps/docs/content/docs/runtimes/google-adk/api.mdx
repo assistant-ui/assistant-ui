@@ -226,11 +226,11 @@ In proxy mode, enable editing and regeneration only when your host can rewind th
 `createAdkStream` sends `checkpointId` and `replacement` (`"edit"` or `"reload"`). The built-in route delegates checkpoint requests to the optional host method `runner.runFromCheckpoint`. This method belongs to your host integration. The stock TypeScript SDK does not implement it.
 
 1. Authenticate the user and authorize the resolved session. Serialize competing writes in the storage layer.
-2. Identify the replacement by the scoped session, checkpoint, operation and validated input. If the same operation already committed, replay its result without starting another run. Reject a conflicting or stale request.
+2. Identify the replacement by the scoped session, checkpoint, operation and `options.input`. This input excludes the transient message ID generated for each edit attempt. Persist the first committed message ID with the result. If the same operation already committed, replay its result without starting another run. Reject a conflicting or stale request.
 3. For a new operation, call `options.prepare(session)` on the original session before changing history. Here `options` is the argument to `runFromCheckpoint`. The function returns the arguments for `runner.runAsync`. Edits retain function responses. Regeneration reuses the stored input and message ID.
 4. Atomically commit the rewind and a durable record of the replacement. Resolve with the event generator only after that commit. If the connection drops before the client receives the response, use the record to resume or replay the same operation.
 
-For every request carrying a checkpoint, a custom proxy must return an SSE response with `X-Assistant-UI-ADK-Rewound: 1` only after successfully rewinding. For cross-origin requests, expose that header through `Access-Control-Expose-Headers`. Deploy the proxy update before the client. A missing confirmation fails the replacement and restores the local thread. Once the client receives confirmation, a later stream error leaves the discarded turns out of the thread.
+After committing a checkpoint replacement, send `X-Assistant-UI-ADK-Rewound: 1` with the SSE response. For cross-origin requests, expose the header through `Access-Control-Expose-Headers`. This confirms the rewind even if the connection fails before the first event. Deploy proxy support first to get that guarantee. Existing proxies without the header still stream normally and keep the local rollback until the first event. An explicit negative acknowledgement rejects the replacement.
 
 ## Event handlers
 

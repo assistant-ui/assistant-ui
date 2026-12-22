@@ -210,16 +210,19 @@ describe("useAdkRuntime replacement runs", () => {
     });
 
   it.each(["edit", "regenerate"] as const)(
-    "restores the original thread for an unconfirmed proxy %s",
+    "restores the original thread for a rejected proxy %s",
     async (action) => {
-      const fetch = vi
-        .fn<typeof globalThis.fetch>()
-        .mockResolvedValue(
-          new Response(
-            'data: {"id":"stale","author":"agent","content":{"parts":[{"text":"wrong history"}]}}\n\n',
-            { headers: { "Content-Type": "text/event-stream" } },
-          ),
-        );
+      const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(
+        new Response(
+          'data: {"id":"stale","author":"agent","content":{"parts":[{"text":"wrong history"}]}}\n\n',
+          {
+            headers: {
+              "Content-Type": "text/event-stream",
+              "X-Assistant-UI-ADK-Rewound": "0",
+            },
+          },
+        ),
+      );
       vi.stubGlobal("fetch", fetch);
       onTestFinished(() => {
         vi.unstubAllGlobals();

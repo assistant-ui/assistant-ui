@@ -2,4 +2,4 @@
 "@assistant-ui/react-google-adk": patch
 ---
 
-require a confirmed session rewind before accepting a proxy edit or regeneration. the stock route returns HTTP 409 if the host cannot rewind. deploy custom proxy support before upgrading the client. send `X-Assistant-UI-ADK-Rewound: 1` on the replacement event stream after a successful rewind. for cross-origin requests, expose the header with `Access-Control-Expose-Headers`.
+return HTTP 409 for checkpoint replacements on hosts without rewind support. existing custom proxies can still stream without a confirmation header. to confirm before the first event, deploy proxy support first and send `X-Assistant-UI-ADK-Rewound: 1` after committing the replacement. expose the header with `Access-Control-Expose-Headers` for cross-origin clients.

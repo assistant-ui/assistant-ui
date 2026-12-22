@@ -284,9 +284,7 @@ describe("createAdkStream - proxy mode", () => {
   });
 
   it("sends runConfig and checkpointId in proxy body", async () => {
-    const response = sseResponse(sseBody(""));
-    response.headers.set("x-assistant-ui-adk-rewound", "1");
-    mockFetch.mockResolvedValueOnce(response);
+    mockFetch.mockResolvedValueOnce(sseResponse(sseBody("")));
 
     const stream = createAdkStream({ api: "/api/adk" });
     const gen = await stream(
@@ -1883,13 +1881,28 @@ describe("proxy rewind acknowledgement", () => {
     });
     return events.next();
   };
-  it("requires confirmation even when only the checkpoint is supplied", async () => {
-    mockFetch.mockResolvedValueOnce(sseResponse(sseBody("")));
-    const events = await createAdkStream({ api: "/api/adk" })(
-      [],
-      makeConfig({ checkpointId: "turn" }),
+  it("accepts legacy proxy events without reporting an explicit rewind", async () => {
+    mockFetch.mockResolvedValueOnce(
+      sseResponse(sseBody('data: {"id":"legacy"}\n\n')),
     );
-    await expect(events.next()).rejects.toThrow(/did not confirm/);
+    const onRewind = vi.fn();
+    await expect(replace(onRewind, "turn")).resolves.toMatchObject({
+      value: { id: "legacy" },
+    });
+    expect(onRewind).not.toHaveBeenCalled();
+  });
+
+  it("confirms a checkpoint even without a replacement discriminator", async () => {
+    const response = sseResponse(sseBody(""));
+    response.headers.set("x-assistant-ui-adk-rewound", "1");
+    mockFetch.mockResolvedValueOnce(response);
+    const onRewind = vi.fn();
+    const events = await createAdkStream({ api: "/api/adk" })([], {
+      ...makeConfig({ checkpointId: "turn" }),
+      onRewind,
+    });
+    await events.next();
+    expect(onRewind).toHaveBeenCalledOnce();
   });
   it("requires a checkpoint before submitting a replacement", async () => {
     await expect(replace(vi.fn())).rejects.toThrow(/invocation ID/);
@@ -1901,8 +1914,10 @@ describe("proxy rewind acknowledgement", () => {
       const onRewind = vi.fn();
       const cancel = vi.fn();
       const response = sseResponse(new ReadableStream({ cancel }), type);
-      if (type === "text/plain")
-        response.headers.set("x-assistant-ui-adk-rewound", "1");
+      response.headers.set(
+        "x-assistant-ui-adk-rewound",
+        type === "text/plain" ? "1" : "0",
+      );
       mockFetch.mockResolvedValueOnce(response);
       await expect(replace(onRewind, "turn")).rejects.toThrow();
       expect(onRewind).not.toHaveBeenCalled();
@@ -1924,87 +1939,95 @@ describe("proxy rewind acknowledgement", () => {
   });
 });
 
-it("retries a lost proxy acknowledgement without running a second replacement", async () => {
-  let events = ["previous", "turn", "discarded"].map((id) => ({
-    invocationId: id,
-    id,
-    author: "user",
-    content: { parts: [{ text: id }] },
-  }));
-  const run = vi.fn();
-  const answer = {
-    id: "new",
-    author: "agent",
-    content: { parts: [{ text: "answer" }] },
-  };
-  let committed: string | undefined;
-  const route = createAdkApiRoute({
-    runner: {
-      runAsync: vi.fn(),
-      async runFromCheckpoint({
-        userId,
-        sessionId,
-        checkpointId,
-        replacement,
-        input,
-        prepare,
-      }) {
-        const key = JSON.stringify([
+it.each(["edit", "reload"] as const)(
+  "retries a lost proxy %s acknowledgement without running twice",
+  async (action) => {
+    let events = ["previous", "turn", "discarded"].map((id) => ({
+      invocationId: id,
+      id,
+      author: "user",
+      content: { parts: [{ text: id }] },
+    }));
+    const run = vi.fn();
+    const answer = {
+      id: "new",
+      author: "agent",
+      content: { parts: [{ text: "answer" }] },
+    };
+    let committed: string | undefined;
+    const route = createAdkApiRoute({
+      runner: {
+        runAsync: vi.fn(),
+        async runFromCheckpoint({
           userId,
           sessionId,
           checkpointId,
           replacement,
           input,
-        ]);
-        if (!committed) {
-          const args = prepare({ events });
-          events = events.slice(
-            0,
-            events.findIndex((e) => e.invocationId === checkpointId),
-          );
-          run(
-            events.map((e) => e.id),
-            args.newMessage,
-          );
-          committed = key;
-        } else if (key !== committed)
-          throw new Error("conflicting replacement");
-        return (async function* () {
-          yield answer;
-        })();
+          prepare,
+        }) {
+          const key = JSON.stringify([
+            userId,
+            sessionId,
+            checkpointId,
+            replacement,
+            input,
+          ]);
+          if (!committed) {
+            const args = prepare({ events });
+            events = events.slice(
+              0,
+              events.findIndex((e) => e.invocationId === checkpointId),
+            );
+            run(
+              events.map((e) => e.id),
+              args.newMessage,
+            );
+            committed = key;
+          } else if (key !== committed)
+            throw new Error("conflicting replacement");
+          return (async function* () {
+            yield answer;
+          })();
+        },
       },
-    },
-    userId: "user",
-    sessionId: "session-1",
-  });
-  const post = async (url: RequestInfo | URL, init?: RequestInit) =>
-    route(new Request(String(url), init));
-  mockFetch
-    .mockImplementationOnce(async (url, init) => {
-      const response = await post(url, init);
-      await response.body?.cancel();
-      throw new Error("connection lost");
-    })
-    .mockImplementation(post);
-  const onRewind = vi.fn();
-  const stream = createAdkStream({ api: "https://example.test/api/adk" });
-  const reload = async (checkpointId = "turn") => {
-    const response = await stream([], {
-      ...makeConfig({ checkpointId }),
-      replacement: "reload",
-      onRewind,
+      userId: "user",
+      sessionId: "session-1",
     });
-    const result = [];
-    for await (const event of response) result.push(event.id);
-    return result;
-  };
-  await expect(reload()).rejects.toThrow("connection lost");
-  expect(onRewind).not.toHaveBeenCalled();
-  await expect(reload()).resolves.toEqual(["new"]);
-  await expect(reload("other")).rejects.toThrow("conflicting replacement");
-  expect(onRewind).toHaveBeenCalledOnce();
-  expect(run).toHaveBeenCalledExactlyOnceWith(["previous"], {
-    role: "user",
-    parts: [{ text: "turn" }],
-  });
-});
+    const post = async (url: RequestInfo | URL, init?: RequestInit) =>
+      route(new Request(String(url), init));
+    mockFetch
+      .mockImplementationOnce(async (url, init) => {
+        const response = await post(url, init);
+        await response.body?.cancel();
+        throw new Error("connection lost");
+      })
+      .mockImplementation(post);
+    const onRewind = vi.fn();
+    const stream = createAdkStream({ api: "https://example.test/api/adk" });
+    let attempt = 0;
+    const retry = async (checkpointId = "turn") => {
+      const messages: AdkMessage[] =
+        action === "edit"
+          ? [{ id: "attempt-" + ++attempt, type: "human", content: "new text" }]
+          : [];
+      const response = await stream(messages, {
+        ...makeConfig({ checkpointId }),
+        replacement: action,
+        onRewind,
+      });
+      const result = [];
+      for await (const event of response) result.push(event.id);
+      return result;
+    };
+    await expect(retry()).rejects.toThrow("connection lost");
+    expect(onRewind).not.toHaveBeenCalled();
+    await expect(retry()).resolves.toEqual(["new"]);
+    await expect(retry("other")).rejects.toThrow("conflicting replacement");
+    expect(onRewind).toHaveBeenCalledOnce();
+    expect(run).toHaveBeenCalledExactlyOnceWith(["previous"], {
+      role: "user",
+      parts: [{ text: action === "edit" ? "new text" : "turn" }],
+    });
+  },
+);

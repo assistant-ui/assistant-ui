@@ -27,6 +27,7 @@ type AdkRunner = {
     sessionId: string;
     checkpointId: string;
     replacement: "edit" | "reload";
+    /** Stable run inputs for comparing retries, excluding the newly assigned message ID. */
     input: Record<string, unknown>;
     signal: AbortSignal;
     /** Call on the authorized session before rewinding to obtain the run arguments. */
@@ -192,21 +193,24 @@ export function createAdkApiRoute(
     const { runner } = options;
     const { checkpointId } = parsed.config;
     const input = {
-      userId,
-      sessionId,
       newMessage,
       ...(stateDelta != null && { stateDelta }),
+      ...(runConfig != null && { runConfig }),
+    };
+    const runArgs = {
+      userId,
+      sessionId,
+      ...input,
       ...(parsed.customMetadata !== undefined && {
         customMetadata: parsed.customMetadata,
       }),
-      ...(runConfig != null && { runConfig }),
     };
     const streamOptions = options.onError
       ? { onError: options.onError }
       : undefined;
     if (checkpointId === undefined) {
       await ensureRunnerSession(runner, userId, sessionId);
-      return adkEventStream(runner.runAsync(input), streamOptions);
+      return adkEventStream(runner.runAsync(runArgs), streamOptions);
     }
     if (!runner.runFromCheckpoint) {
       return new Response("The ADK runner does not support session rewind.", {
@@ -240,7 +244,7 @@ export function createAdkApiRoute(
               ...newMessage.parts,
             ];
         return {
-          ...input,
+          ...runArgs,
           newMessage: { role: "user", parts },
           ...(reload && {
             customMetadata: {
