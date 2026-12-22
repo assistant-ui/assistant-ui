@@ -49,8 +49,8 @@
     "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
-    "@radix-ui/react-dropdown-menu": "^2.2.4",
-    "lucide-react": "^1.91.0"
+    "@radix-ui/react-dropdown-menu": "^2.3.1",
+    "lucide-react": "^1.94.0"
   },
   "peerDependencies": {
     "@farming-labs/docs": "^0.2.158",
@@ -75,11 +75,11 @@
     "fumadocs-ui": "16.17.8",
     "jsdom": "^31.0.1",
     "motion": "^14.14.0",
-    "next": "^16.5.2",
+    "next": "^16.5.3",
     "next-themes": "^0.4.6",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "typescript": "^7.0.2",
+    "typescript": "^7.1.2",
     "vitest": "^5.1.2"
   },
   "publishConfig": {

@@ -221,7 +221,6 @@
       "AcpPendingPermission",
       "AcpRunState"
     ],
-    "packages/acp/src/types.ts": ["AcpToolKind"],
     "packages/assistant-stream/src/core/tool/tool-types.ts": [
       "ToolStreamCallFunction",
       "ToolWithoutType"

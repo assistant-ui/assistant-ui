@@ -253,7 +253,9 @@ describe("TaskGroup", () => {
 
     expect(cards()).toHaveLength(0);
     expect(document.querySelector('[data-slot="aui_task-group"]')).toBeNull();
-    expect(screen.getByRole("button", { name: "5 tool calls" })).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "5 tool calls · 1 failed" }),
+    ).toBeTruthy();
   });
 
   it("keeps the approval controls on a lane that waits for input", () => {
@@ -610,7 +612,9 @@ describe("TaskGroup", () => {
     expect(cards()).toHaveLength(0);
     expect(document.querySelector('[data-slot="aui_task-group"]')).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "5 tool calls" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "5 tool calls · 1 failed" }),
+    );
 
     expect(screen.getAllByText("Custom task UI")).toHaveLength(5);
   });

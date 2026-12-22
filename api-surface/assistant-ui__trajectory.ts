@@ -244,6 +244,14 @@ interface CodexFoldOptions {
   session: string;
 }
 
+interface Command {
+  line: number;
+  endLine: number;
+  role: Role;
+  structure: number[];
+  quiet: number[];
+}
+
 interface CompactionInfo {
   trigger?: Open<"agent" | "injection" | "limit" | "manual" | "pruning" | "subagent_handoff">;
   boundary?: Open<"append" | "replace" | "truncate">;
@@ -519,7 +527,18 @@ interface OutputContentPart {
 
 type OutputContentPartType = Open<"audio" | "data" | "document" | "image" | "reasoning" | "text" | "video">;
 
-type Part = (Prose & {
+type Part = {
+  kind: "plumbing";
+  start: number;
+  end: number;
+} | {
+  kind: "code";
+  start: number;
+  end: number;
+  language: string;
+};
+
+type Part$1 = (Prose & {
   data: {
     part: "prompt" | "text" | "thought";
   };
@@ -542,6 +561,27 @@ type Part = (Prose & {
 });
 
 interface Piece {
+  text: string;
+  language: string;
+  shift: number;
+  body?: true;
+  target?: string;
+  openLine?: number;
+  quoted?: boolean;
+  stripTabs?: boolean;
+  before?: string;
+  opens?: {
+    at: number;
+    length: number;
+  }[];
+  closes?: true;
+  from: number;
+  parts?: Part[];
+  under?: number;
+  quote?: number;
+}
+
+interface Piece$1 {
   code: Code;
   from: number;
   count: number;
@@ -574,6 +614,26 @@ interface ReasoningContent {
   text?: string;
   summarized?: boolean;
   signature?: string;
+}
+
+interface RecordedCommand {
+  text: string;
+  exit_code?: number | undefined;
+  redirects?: readonly {
+    fd: "stderr" | "stdout";
+  }[] | undefined;
+}
+
+interface RecordedStatement {
+  line: number;
+  ran: "skipped" | {
+    redirects?: readonly {
+      path: string;
+      mode: "append" | "write";
+      fd: "stderr" | "stdout";
+      before?: string;
+    }[] | undefined;
+  };
 }
 
 interface Redirect {
@@ -623,6 +683,8 @@ type ResultNode = Node & {
   error?: string;
 });
 
+type Role = "edit" | "neutral" | "read";
+
 interface Session {
   title?: string;
   principal?: Principal;
@@ -643,16 +705,26 @@ interface Shell {
   command: string;
   description?: string;
   role: "edit" | "neutral" | "read";
-  statements?: Statement[];
+  statements?: Statement$1[];
   quiet: [
     line: number,
     statement: number
   ][];
   skipped: number[];
-  pieces: Piece[];
+  pieces: Piece$1[];
 }
 
-interface Statement {
+interface Statement<C extends RecordedCommand = RecordedCommand> {
+  line: number;
+  start: number;
+  endLine: number;
+  end: number;
+  role: Role;
+  pipedTo?: string | undefined;
+  ran: C | "skipped";
+}
+
+interface Statement$1 {
   line: number;
   start: number;
   endLine: number;
@@ -728,7 +800,7 @@ interface StepNode extends Parent {
     output?: number;
   };
   hiddenBy?: string;
-  children: (Part | CallNode)[];
+  children: (Part$1 | CallNode)[];
 }
 
 type StepSource = Pick<LogFold, "steps" | "takeChanges">;
@@ -753,7 +825,7 @@ declare const TOKEN_CLASSES: readonly (readonly [
 
 declare const TRAJECTORY_SCHEMA_VERSION = "trajectory-v1";
 
-declare const TREE_VERSION = 1;
+declare const TREE_VERSION = 2;
 
 interface Task {
   background: boolean;
@@ -929,6 +1001,13 @@ type TrajectoryStatus = Open<"cancelled" | "completed" | "context_limit" | "fail
 
 declare function TrajectoryTranscript(props: TranscriptProps): import("react").JSX.Element;
 
+declare function TrajectoryTreeTranscript(_param0: TrajectoryTreeTranscriptProps): import("react").JSX.Element;
+
+type TrajectoryTreeTranscriptProps = Omit<ComponentProps<"div">, "children"> & {
+  onFallback?: (fallback: TrajectoryFallback) => void;
+  tree: TrajectoryNode | undefined;
+};
+
 interface TrajectoryWithSteps {
   type: "trajectory";
   session_id?: string;
@@ -982,9 +1061,11 @@ declare const agentFiles: Record<string, AgentFiles>;
 
 declare const antigravity: Converter;
 
-declare function antigravityFold(_param0: AntigravityFoldOptions): LogFold;
+declare function antigravityFold(_param1: AntigravityFoldOptions): LogFold;
 
 declare const antigravitySessionDocument: (trajectories: TrajectoryWithSteps[], session: string | undefined) => TrajectoryDocument;
+
+declare function attachBefore(pieces: Piece[], statements: readonly RecordedStatement[] | undefined): Piece[];
 
 declare function callOf(action: Action, entry: TrajectoryWithSteps, context: TreeContext): CallNode;
 
@@ -998,7 +1079,7 @@ declare const codex: {
   convert: typeof convert;
 };
 
-declare function codexFold(_param1: CodexFoldOptions): LogFold;
+declare function codexFold(_param2: CodexFoldOptions): LogFold;
 
 declare const codexSessionDocument: (trajectories: TrajectoryWithSteps[], session: string | undefined) => TrajectoryDocument;
 
@@ -1020,7 +1101,7 @@ declare function foldKeyOf(action: Action, entry: TrajectoryWithSteps, context: 
 
 declare function foldText<F extends LogFold>(fold: F, text: string): F;
 
-declare function followTrajectory<N, R>(_param2: FollowOptions<N, R>): TrajectoryFollower<R>;
+declare function followTrajectory<N, R>(_param3: FollowOptions<N, R>): TrajectoryFollower<R>;
 
 declare function fromTracehub(session: TracehubSession): TrajectoryDocument;
 
@@ -1050,10 +1131,12 @@ declare function oneLogDocument(converter: string, trajectories: TrajectoryWithS
 
 declare const parseTrajectory: (text: string) => TrajectoryDocument;
 
+declare function piecesOf(command: string, parts?: readonly Part[]): Piece[];
+
 declare function preloadTrajectoryTranscript(): Promise<void>;
 
 declare namespace entry_react_exports {
-  export { TrajectoryFallback, TrajectoryTranscript, preloadTrajectoryTranscript };
+  export { TrajectoryFallback, TrajectoryTranscript, TrajectoryTreeTranscript, TrajectoryTreeTranscriptProps, preloadTrajectoryTranscript };
 }
 
 declare function readAtif(text: string): TrajectoryDocument;
@@ -1064,10 +1147,18 @@ declare function sessionDocument(trajectories: TrajectoryWithSteps[], session: s
 
 declare function sessionOf(session_id: string, title: string | undefined, trajectories: TrajectoryWithSteps[], reported?: FinalMetrics): SessionRecord;
 
+declare const statementState: (statement: Statement) => "done" | "failed" | "skipped" | "unknown";
+
+declare function statementsOf<C extends RecordedCommand>(lines: string[], pieces: Piece[], recorded: C[], commands?: readonly Command[]): Statement<C>[];
+
+declare namespace entry_stream_statewire_exports {
+  export { writeStatepatch };
+}
+
 declare function stepToTree(step: Step, index: number, entry: TrajectoryWithSteps, context: TreeContext, original?: Step): StepNode;
 
 declare namespace entry_stream_exports {
-  export { FollowOptions, StatepatchOp, StepSource, TrajectoryFollower, followTrajectory, writeStatepatch };
+  export { FollowOptions, StatepatchOp, StepSource, TrajectoryFollower, followTrajectory };
 }
 
 declare function stretchTimes(s: FileSummary, at: string | undefined): void;
@@ -1104,12 +1195,18 @@ declare function traceFiles(chunks: readonly {
 
 declare function treeContext(document: TrajectoryDocument): TreeContext;
 
+declare namespace entry_react_tree_exports {
+  export { TrajectoryFallback, TrajectoryTreeTranscript, TrajectoryTreeTranscriptProps };
+}
+
 declare namespace entry_tree_exports {
-  export { CallNode, CallStatus, Code, DIFF_COLLAPSE_AT, DIFF_PREVIEW_LINES, Diff, Hunk, Input, Label, Line, Meta, Model, Notice, NoticePart, Part, Piece, Plain, Prose, Redirect, ResultNode, Shell, Statement, StepNode, SubagentNode, TOKEN_CLASSES, TREE_VERSION, Task, TaskState, Terminal, ToTreeOptions, ToolKind, Totals, TrajectoryNode, TreeContext, Via, callOf, foldKeyOf, headerOf, highlight, stepToTree, taskState, textOf, toHast, toTree, tokenRuns, totalsLine, totalsOf, treeContext };
+  export { CallNode, CallStatus, Code, Piece as CommandPiece, Statement as CommandStatement, DIFF_COLLAPSE_AT, DIFF_PREVIEW_LINES, Diff, Hunk, Input, Label, Line, Meta, Model, Notice, NoticePart, Part$1 as Part, Piece$1 as Piece, Plain, Prose, RecordedCommand, RecordedStatement, Redirect, ResultNode, Role, Shell, Statement$1 as Statement, StepNode, SubagentNode, TOKEN_CLASSES, TREE_VERSION, Task, TaskState, Terminal, ToTreeOptions, ToolKind, Totals, TrajectoryNode, TreeContext, Via, attachBefore, callOf, foldKeyOf, headerOf, highlight, piecesOf, statementState, statementsOf, stepToTree, taskState, textOf, toHast, toTree, tokenRuns, totalsLine, totalsOf, treeContext, writtenText };
 }
 
 declare function usageOf(s: FileSummary): Usage;
 
 declare function writeStatepatch(parent: object, key: string | number, ops: readonly StatepatchOp[]): void;
 
-export { entry_convert_exports as entry_convert, entry_react_exports as entry_react, entry_root_exports as entry_root, entry_stream_exports as entry_stream, entry_tree_exports as entry_tree };
+declare const writtenText: (piece: Piece) => string;
+
+export { entry_convert_exports as entry_convert, entry_react_exports as entry_react, entry_react_tree_exports as entry_react_tree, entry_root_exports as entry_root, entry_stream_exports as entry_stream, entry_stream_statewire_exports as entry_stream_statewire, entry_tree_exports as entry_tree };

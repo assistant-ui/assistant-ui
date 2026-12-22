@@ -14,7 +14,6 @@ on:
       - packages/assistant-stream/**
       - packages/chat-tree/**
       - packages/cloud/**
-      - packages/cmdfold/**
       - packages/core/**
       - packages/generative-frame/**
       - packages/generative-ui/**
@@ -53,7 +52,6 @@ on:
       - packages/assistant-stream/**
       - packages/chat-tree/**
       - packages/cloud/**
-      - packages/cmdfold/**
       - packages/core/**
       - packages/generative-frame/**
       - packages/generative-ui/**

@@ -1,6 +1,6 @@
 {
   "name": "@assistant-ui/generative-ui",
-  "version": "0.0.16",
+  "version": "0.0.17",
   "description": "Framework-neutral generative UI for assistant-ui",
   "keywords": [
     "generative-ui",
@@ -75,7 +75,7 @@
   },
   "dependencies": {
     "@types/json-schema": "^7.0.15",
-    "assistant-stream": "^0.3.62"
+    "assistant-stream": "^0.3.64"
   },
   "peerDependencies": {
     "@assistant-ui/react": "^0.15.0",
@@ -118,10 +118,10 @@
     "jsdom": "^31.0.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-native": "^0.89.0",
+    "react-native": "^0.89.1",
     "react-native-web": "^0.21.4",
     "vitest": "^5.1.2",
-    "vue": "^3.5.47",
+    "vue": "^3.5.48",
     "zod": "^4.6.7"
   },
   "publishConfig": {

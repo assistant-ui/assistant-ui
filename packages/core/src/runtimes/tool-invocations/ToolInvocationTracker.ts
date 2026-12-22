@@ -581,20 +581,18 @@ export class ToolInvocationTracker {
               return execute(args, context);
             },
           }),
-          ...(streamCall !== undefined && {
-            streamCall: (
-              ...[reader, context]: Parameters<typeof streamCall>
-            ) => {
-              const executionId = getToolExecutionId(context);
-              const entry = this._captureExecution(
-                context.toolCallId,
-                name,
-                executionId,
-              );
-              if (!entry || entry.discarded) return;
-              return streamCall(reader, context);
-            },
-          }),
+          // Argument errors can deliver a result before execute is ever called.
+          streamCall: (
+            ...[reader, context]: Parameters<NonNullable<Tool["streamCall"]>>
+          ) => {
+            const entry = this._captureExecution(
+              context.toolCallId,
+              name,
+              getToolExecutionId(context),
+            );
+            if (!entry || entry.discarded) return;
+            return streamCall?.(reader, context);
+          },
         } as Tool;
         return [name, wrappedTool];
       }),

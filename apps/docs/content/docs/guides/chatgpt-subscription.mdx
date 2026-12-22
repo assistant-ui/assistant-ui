@@ -55,7 +55,7 @@ export async function POST(req: Request) {
 
   const result = streamText({
     abortSignal: req.signal,
-    model: openai("gpt-5.3-codex"),
+    model: openai("gpt-6-luna"),
     messages: await convertToModelMessages(messages, { tools: aiSDKTools }),
     system,
     tools: aiSDKTools,
@@ -67,7 +67,7 @@ export async function POST(req: Request) {
 }
 ```
 
-The provider discovers which models your plan includes (for example `gpt-5.4` and `gpt-5.3-codex`) from your ChatGPT account.
+The provider discovers which models your plan includes (for example `gpt-6-luna` and `gpt-6.2-sol`) from your ChatGPT account.
 
 ## Eve agents
 
@@ -78,7 +78,7 @@ import { defineAgent } from "eve";
 import { createOpenAIOAuth } from "openai-oauth-provider";
 
 export default defineAgent({
-  model: createOpenAIOAuth()("gpt-5.3-codex"),
+  model: createOpenAIOAuth()("gpt-6-luna"),
 });
 ```
 

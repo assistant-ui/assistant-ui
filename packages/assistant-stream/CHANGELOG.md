@@ -1,5 +1,19 @@
 # assistant-stream
 
+## 0.3.64
+
+### Patch Changes
+
+- [#11545](https://github.com/assistant-ui/assistant-ui/pull/11545) [`86d94a1`](https://github.com/assistant-ui/assistant-ui/commit/86d94a1281386959939421642243f1e18247cec3) - reject streamed tool arguments nested beyond 512 objects and arrays before parsing or executing them. a failed tool call reports its error without interrupting other client tools. ([@okisdev](https://github.com/okisdev))
+
+## 0.3.63
+
+### Patch Changes
+
+- [#11487](https://github.com/assistant-ui/assistant-ui/pull/11487) [`e31f9e5`](https://github.com/assistant-ui/assistant-ui/commit/e31f9e548d997c16db2b77e219c9670a9cbf2268) - fix(assistant-stream): message-level chunks keep their write order ([@Yonom](https://github.com/Yonom))
+  
+  Message-level chunks such as `update-state`, `data` and `annotations` now wait for the part chunks written before them, so a decoded stream comes out in the same order however its bytes are split and whichever runtime runs it.
+
 ## 0.3.62
 
 ### Patch Changes

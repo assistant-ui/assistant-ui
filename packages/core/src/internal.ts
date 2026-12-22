@@ -131,6 +131,8 @@ export {
 } from "./utils/wire-media";
 export {
   createToolCallCancellationStub,
+  matchPendingToolApproval,
+  type ToolApprovalBinding,
   scanPendingToolCalls,
   takeCompleteToolResultBatch,
 } from "./runtime/utils/pending-tool-calls";

@@ -133,3 +133,44 @@ it("batches text deltas emitted from one response before re-rendering the host",
   });
   expect(renders - baseline).toBeLessThanOrEqual(6);
 });
+
+it("settles restored running assistant messages on thread.import and thread.reset", () => {
+  const agent = {
+    runAgent: vi.fn(),
+    abortRun: vi.fn(),
+  } as unknown as HttpAgent;
+  const { result } = renderHook(() => useAgUiRuntime({ agent }));
+  const runningAssistant = {
+    id: "assistant-running",
+    role: "assistant" as const,
+    createdAt: new Date(0),
+    content: [{ type: "text" as const, text: "partial" }],
+    status: { type: "running" as const },
+    metadata: {
+      unstable_state: null,
+      unstable_annotations: [],
+      unstable_data: [],
+      steps: [],
+      custom: {},
+    },
+  };
+
+  act(() => {
+    result.current.thread.import({
+      headId: runningAssistant.id,
+      messages: [{ parentId: null, message: runningAssistant }],
+    });
+  });
+  expect(result.current.thread.getState().messages.at(-1)).toMatchObject({
+    id: runningAssistant.id,
+    status: { type: "incomplete", reason: "cancelled" },
+  });
+
+  act(() => {
+    result.current.thread.reset([runningAssistant]);
+  });
+  expect(result.current.thread.getState().messages.at(-1)).toMatchObject({
+    id: runningAssistant.id,
+    status: { type: "incomplete", reason: "cancelled" },
+  });
+});

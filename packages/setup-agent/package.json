@@ -1,6 +1,6 @@
 {
   "name": "setup-agent",
-  "version": "0.2.6",
+  "version": "0.2.7",
   "description": "A live setup shared between a browser and the coding agent installing the products in it, on Statewire",
   "license": "MIT",
   "homepage": "https://www.assistant-ui.com/",
@@ -75,7 +75,7 @@
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "react": "^19.3.1",
-    "typescript": "^7.0.2",
+    "typescript": "^7.1.2",
     "vitest": "^5.1.2"
   },
   "engines": {

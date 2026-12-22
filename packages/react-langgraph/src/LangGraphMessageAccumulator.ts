@@ -18,6 +18,10 @@ export const REMOVE_ALL_MESSAGES = "__remove_all__";
 export const isRemoveMessage = (message: { id?: string }): boolean =>
   (message as Record<string, unknown>).type === "remove";
 
+const generatedIds = new WeakSet<object>();
+export const getServerMessageId = (message: { id?: string | undefined }) =>
+  generatedIds.has(message) ? undefined : message.id;
+
 export class LangGraphMessageAccumulator<TMessage extends { id?: string }> {
   private messagesMap = new Map<string, TMessage>();
   private metadataMap = new Map<string, LangGraphTupleMetadata>();
@@ -41,7 +45,10 @@ export class LangGraphMessageAccumulator<TMessage extends { id?: string }> {
   }
 
   private ensureMessageId(message: TMessage): TMessage {
-    return message.id ? message : { ...message, id: generateId() };
+    if (message.id) return message;
+    const local = { ...message, id: generateId() };
+    generatedIds.add(local);
+    return local;
   }
 
   private upsertMessage(
@@ -49,10 +56,9 @@ export class LangGraphMessageAccumulator<TMessage extends { id?: string }> {
     previousSource: ReadonlyMap<string, TMessage> = this.messagesMap,
   ): void {
     const id = message.id!;
-    this.messagesMap.set(
-      id,
-      this.appendMessage(previousSource.get(id), message),
-    );
+    const next = this.appendMessage(previousSource.get(id), message);
+    if (generatedIds.has(message)) generatedIds.add(next);
+    this.messagesMap.set(id, next);
   }
 
   private applyRemove(messageId: string) {

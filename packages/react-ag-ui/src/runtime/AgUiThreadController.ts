@@ -318,6 +318,28 @@ const settleNestedContent = (
     return changed ? { ...part, messages } : part;
   }).content;
 
+const RESTORED_RUNNING_STATUS: MessageStatus = {
+  type: "incomplete",
+  reason: "cancelled",
+};
+
+const settleRestoredRunningAssistant = (
+  message: ThreadMessage,
+): ThreadMessage => {
+  if (message.role !== "assistant") return message;
+  const nextContent = settleNestedContent(
+    message.content,
+    RESTORED_RUNNING_STATUS,
+  );
+  const isRunning = message.status?.type === "running";
+  if (!isRunning && nextContent === message.content) return message;
+  return {
+    ...message,
+    ...(nextContent !== message.content && { content: nextContent }),
+    ...(isRunning && { status: RESTORED_RUNNING_STATUS }),
+  };
+};
+
 type AgUiRuntimeCallbackName = "onError" | "onCancel";
 
 const invokeRuntimeCallback = <TArgs extends readonly unknown[]>(
@@ -560,7 +582,14 @@ export class AgUiThreadController {
     const promise = this.history.load().then((repo) => {
       if (!repo) return;
 
-      this.session.applyExternalMessageRepository(repo);
+      const loadedRepository = {
+        ...repo,
+        messages: repo.messages.map((item) => ({
+          ...item,
+          message: settleRestoredRunningAssistant(item.message),
+        })),
+      };
+      this.session.applyExternalMessageRepository(loadedRepository);
       this.snapshotHeadMovedAssistantIds.clear();
       this.historyWriter.pendingParents.clear();
       this.subagentParentToolCallIds.clear();
@@ -1666,7 +1695,15 @@ export class AgUiThreadController {
     });
   }
 
-  applyExternalMessages(messages: readonly ThreadMessage[]): void {
+  applyExternalMessages(
+    messages: readonly ThreadMessage[],
+    options?: { preserveRunning?: boolean },
+  ): void {
+    const preserveRunning = options?.preserveRunning ?? this.activeRun !== null;
+    if (!preserveRunning) {
+      messages = messages.map(settleRestoredRunningAssistant);
+    }
+
     if (!this.state.isRunning) this.snapshotHeadMovedAssistantIds.clear();
     messages = messages.map((message) => {
       if (message.role === "system" || message.metadata.modality !== undefined)

@@ -21,7 +21,7 @@ export async function POST(req: Request) {
     abortSignal: req.signal,
     // A plain model string: the AI SDK's default provider resolves it
     // (the Vercel AI Gateway on Vercel).
-    model: "openai/gpt-5",
+    model: "openai/gpt-6-luna",
     system: INSTRUCTIONS,
     messages: await convertToModelMessages(messages),
   });

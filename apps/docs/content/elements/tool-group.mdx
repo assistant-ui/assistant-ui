@@ -3,7 +3,7 @@ title: "Tool group"
 description: "A collapsible runtime wrapper around consecutive tool calls in one assistant turn."
 ---
 
-Tool group collapses a run of consecutive tool calls behind a single row: a count, a status icon while any of them are still running, and a chevron that expands into every call underneath. With a runtime, `Thread` decides which tool calls are adjacent and feeds the group a live count and status; there is no standalone form of this exact wrapper, since grouping only exists across a run's own tool calls. It comes in two designs: the runtime variant groups a message's own tool-call parts automatically, and the static variant, `ToolGroup`, takes the calls as an explicit array and lets you group and control them yourself (see [The parallel-tools design](#the-parallel-tools-design)).
+Tool group collapses a run of consecutive tool calls behind a single row: a count (with interrupted or failed counts appended when any calls did not succeed), a status icon while any of them are still running, and a chevron that expands into every call underneath. With a runtime, `Thread` decides which tool calls are adjacent and feeds the group a live count and status; there is no standalone form of this exact wrapper, since grouping only exists across a run's own tool calls. It comes in two designs: the runtime variant groups a message's own tool-call parts automatically, and the static variant, `ToolGroup`, takes the calls as an explicit array and lets you group and control them yourself (see [The parallel-tools design](#the-parallel-tools-design)).
 
 ## Getting started
 
@@ -16,7 +16,7 @@ Tool group collapses a run of consecutive tool calls behind a single row: a coun
 
 ### It's already the default
 
-`Thread` groups adjacent tool-call parts with `MessagePrimitive.GroupedParts`, and renders each group with exactly the pieces below.
+`Thread` groups adjacent tool-call parts with `MessagePrimitive.GroupedParts`, and renders each group with the pieces below (appending amber `N interrupted` and destructive `N failed` counts to `label` when calls in the group were interrupted or returned `isError`, while leaving cancelled calls out of those counts).
 
 ```tsx title="components/assistant-ui/elements/thread.aui.tsx"
 import { groupPartByType, MessagePrimitive } from "@assistant-ui/react";
@@ -95,7 +95,11 @@ Standalone, there's no run to group calls from. See [The parallel-tools design](
 ```tsx
 <div data-slot="tool-group-root" data-variant="outline">
   <button data-slot="tool-group-trigger" aria-expanded={/* open */}>
-    <span data-slot="tool-group-trigger-label">{/* "3 tool calls" / "1 tool call" */}</span>
+    <span data-slot="tool-group-trigger-label">
+      {/* "3 tool calls" / "1 tool call"; in Thread, appends: */}
+      {/* <span data-slot="tool-group-trigger-interrupted">1 interrupted</span> */}
+      {/* <span data-slot="tool-group-trigger-failed">1 failed</span> */}
+    </span>
     {/* spinner, only while active */}
     {/* chevron, always shown, rotates open */}
   </button>
@@ -105,7 +109,7 @@ Standalone, there's no run to group calls from. See [The parallel-tools design](
 </div>
 ```
 
-By default, the trigger reads "N tool calls" except for a group of exactly one, which reads "1 tool call". Pass `label` to replace that text. The content's children fade and slide in with a small stagger, each child's delay increasing up to the fifth; beyond that every remaining child shares the same delay. Collapsing or expanding briefly locks the page's scroll position so the height change doesn't jump the viewport.
+By default, the trigger reads "N tool calls" except for a group of exactly one, which reads "1 tool call". In `Thread`'s default composition, incomplete non-cancelled calls without an error result append `N interrupted` (`data-slot="tool-group-trigger-interrupted"`, amber) and calls with `isError` append `N failed` (`data-slot="tool-group-trigger-failed"`, destructive), with interrupted listed first in mixed groups and cancelled calls omitted. Pass `label` to replace that text. The content's children fade and slide in with a small stagger, each child's delay increasing up to the fifth; beyond that every remaining child shares the same delay. Collapsing or expanding briefly locks the page's scroll position so the height change doesn't jump the viewport.
 
 </RuntimeMode>
 

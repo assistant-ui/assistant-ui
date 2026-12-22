@@ -20,5 +20,19 @@ export {
   type ToTreeOptions,
 } from "./tree/convert.ts";
 export { highlight } from "./tree/highlight.ts";
+export {
+  attachBefore,
+  piecesOf,
+  writtenText,
+  type Piece as CommandPiece,
+  type RecordedStatement,
+} from "./tree/heredoc.ts";
+export {
+  statementsOf,
+  statementState,
+  type RecordedCommand,
+  type Role,
+  type Statement as CommandStatement,
+} from "./tree/statements.ts";
 export { toHast } from "./tree/to-hast.ts";
 export { totalsLine } from "./format.ts";

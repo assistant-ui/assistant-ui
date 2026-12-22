@@ -1,19 +1,12 @@
-"use client";
-
 import type { ComponentType } from "react";
-import dynamic from "@/lib/dynamic";
-import { guardLazy } from "@/lib/lazy-component";
 import type { UiLibId } from "@/lib/ui-libs";
+import { TranscriptDemo } from "./trajectory-ui/demos";
 
-// Every UI library's demos, by library and slug. Each loads on its own, so a
-// gallery bundles only the demos it shows.
+// Every UI library's demos, by library and slug. Each renders on the server,
+// so a page ships only the client components its demo draws with.
 const DEMOS: Record<UiLibId, Record<string, ComponentType>> = {
   "trajectory-ui": {
-    transcript: guardLazy(
-      dynamic(() =>
-        import("./trajectory-ui/demos").then((m) => m.TranscriptDemo),
-      ),
-    ),
+    transcript: TranscriptDemo,
   },
 };
 

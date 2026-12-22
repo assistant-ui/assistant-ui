@@ -81,7 +81,7 @@ Standalone, `ImageGeneration` is fully controlled: you hold the prompt and wheth
 ```tsx title="app/answer.tsx"
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import { ImageGeneration } from "@/components/assistant-ui/elements/image-generation";
 
 export function Generation() {
@@ -99,39 +99,50 @@ export function Generation() {
 
 ### Flip it off once generation finishes
 
-`ImageGeneration` never receives the resulting URL, so hold it separately and swap in a real image renderer once it arrives. Keep regeneration available beside the result:
+`ImageGeneration` never receives the resulting URL, so hold it separately and swap in a real image renderer once it arrives. Pass your image generator from a client component. It takes the prompt and resolves to the image URL. Start generation on a button click and keep the previous result available if a retry fails.
 
 ```tsx
-const [imageUrl, setImageUrl] = useState<string | null>(null);
+"use client";
 
-const regenerate = useCallback(async () => {
-  setGenerating(true);
+import { useState } from "react";
+import { ImageGeneration } from "@/components/assistant-ui/elements/image-generation";
 
-  try {
-    const url = await generateImage(prompt);
-    setImageUrl(url);
-  } finally {
-    setGenerating(false);
+export function Generation({ generateImage }: {
+  generateImage: (prompt: string) => Promise<string>;
+}) {
+  const prompt = "A calm mountain lake at dawn";
+  const [generating, setGenerating] = useState(false);
+  const [imageUrl, setImageUrl] = useState<string | null>(null);
+  const [error, setError] = useState(false);
+
+  async function regenerate() {
+    setGenerating(true);
+    setError(false);
+    try {
+      setImageUrl(await generateImage(prompt));
+    } catch {
+      setError(true);
+    } finally {
+      setGenerating(false);
+    }
   }
-}, [prompt]);
 
-useEffect(() => {
-  void regenerate();
-}, [regenerate]);
-
-return imageUrl && !generating ? (
-  <figure>
-    <img src={imageUrl} alt={prompt} />
-    <figcaption>
-      <span>{prompt}</span>
-      <button type="button" onClick={() => void regenerate()}>
-        Regenerate image
-      </button>
-    </figcaption>
-  </figure>
-) : (
-  <ImageGeneration prompt={prompt} generating={generating} />
-);
+  return (
+    <figure>
+      {imageUrl && !generating ? (
+        <img src={imageUrl} alt={prompt} />
+      ) : (
+        <ImageGeneration prompt={prompt} generating={generating} />
+      )}
+      <figcaption>
+        {error && <p role="alert">Image generation failed. Try again.</p>}
+        <button type="button" disabled={generating} onClick={regenerate}>
+          {imageUrl ? "Regenerate image" : "Generate image"}
+        </button>
+      </figcaption>
+    </figure>
+  );
+}
 ```
 
   </Step>
@@ -165,11 +176,23 @@ The frame never renders an actual generated image: the gradient behind the dot g
 Pass `onRegenerate` to show the button and restart your generation flow:
 
 ```tsx
-<ImageGeneration
-  prompt={prompt}
-  generating={generating}
-  onRegenerate={() => void regenerate()}
-/>
+function GenerationPreview({
+  prompt,
+  generating,
+  regenerate,
+}: {
+  prompt: string;
+  generating: boolean;
+  regenerate: () => void;
+}) {
+  return (
+    <ImageGeneration
+      prompt={prompt}
+      generating={generating}
+      onRegenerate={regenerate}
+    />
+  );
+}
 ```
 
 ### Restyle the frame

@@ -16,21 +16,21 @@ import { WiredThread, useTicks, useWiredStatus } from "./wired-thread";
 
 const MODELS = [
   {
-    id: "claude-sonnet-4-5",
-    name: "Claude Sonnet 4.5",
+    id: "claude-sonnet-5-5",
+    name: "Claude Sonnet 5.5",
     description: "Careful, explains its reasoning",
     icon: <ClaudeLogo />,
     efforts: true,
   },
   {
-    id: "gpt-5",
-    name: "GPT-5",
+    id: "gpt-6-luna",
+    name: "GPT-6 Luna",
     description: "Short and direct",
     icon: <OpenAILogo />,
   },
   {
-    id: "gemini-2-5-pro",
-    name: "Gemini 2.5 Pro",
+    id: "gemini-3.8-flash",
+    name: "Gemini 3.8 Flash",
     description: "Lists the options",
     icon: <GeminiLogo />,
   },
@@ -47,19 +47,19 @@ const QUESTIONS: readonly Question[] = [
   {
     prompt: "Name our new budgeting app",
     replies: {
-      "claude-sonnet-4-5":
+      "claude-sonnet-5-5":
         "Try Ledgerly. It says what the app does in one word.",
-      "gpt-5": "Pennywise.",
-      "gemini-2-5-pro": "Three options: Ledgerly, Tally, or Keel.",
+      "gpt-6-luna": "Pennywise.",
+      "gemini-3.8-flash": "Three options: Ledgerly, Tally, or Keel.",
     },
   },
   {
     prompt: "Should I use Postgres or SQLite?",
     replies: {
-      "claude-sonnet-4-5":
+      "claude-sonnet-5-5":
         "SQLite, until more than one server writes to it. Moving later is a dump and a restore.",
-      "gpt-5": "SQLite for one server, Postgres for more.",
-      "gemini-2-5-pro":
+      "gpt-6-luna": "SQLite for one server, Postgres for more.",
+      "gemini-3.8-flash":
         "SQLite for a single app server, Postgres for many writers, or Turso for SQLite at the edge.",
     },
   },
@@ -69,9 +69,9 @@ const questionFor = (prompt: string): Question =>
   QUESTIONS.find((question) => question.prompt === prompt) ?? {
     prompt,
     replies: {
-      "claude-sonnet-4-5": "Here is my take. Switch models to compare.",
-      "gpt-5": "Here is a short answer. Switch models to compare.",
-      "gemini-2-5-pro": "A few angles on that. Switch models to compare.",
+      "claude-sonnet-5-5": "Here is my take. Switch models to compare.",
+      "gpt-6-luna": "Here is a short answer. Switch models to compare.",
+      "gemini-3.8-flash": "A few angles on that. Switch models to compare.",
     },
   };
 

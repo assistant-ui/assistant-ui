@@ -49,7 +49,7 @@
     "assistant-cloud": "workspace:*",
     "jsdom": "^31.0.1",
     "vitest": "^5.1.2",
-    "vue": "^3.5.47"
+    "vue": "^3.5.48"
   },
   "publishConfig": {
     "access": "public",

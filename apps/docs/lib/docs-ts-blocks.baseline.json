@@ -104,7 +104,6 @@
     "TS2304 {() => <MyThreadListItem />}"
   ],
   "apps/docs/content/docs/(reference)/api-reference/primitives/thread.mdx": [
-    "TS1108 return messageIds.map((messageId) => (",
     "TS1109 <ThreadPrimitive.Messages>{...}</ThreadPrimitive.Messages>",
     "TS2304 <Composer />",
     "TS2304 {() => <MyMessage />}",
@@ -230,13 +229,6 @@
   ],
   "apps/docs/content/docs/cloud/api/index.mdx": [
     "TS2304 { headers: { Authorization: `Bearer ${accessToken}` } },"
-  ],
-  "apps/docs/content/docs/cloud/dashboard/index.mdx": [
-    "TS1108 return result.toUIMessageStreamResponse({",
-    "TS2304 const result = streamText({ model, messages: await convertToModelMessages(messages) });",
-    "TS2304 const result = streamText({ model, messages: await convertToModelMessages(messages) });",
-    "TS2552 const model = openai(\"gpt-6-luna\");",
-    "TS2552 const result = streamText({ model, messages: await convertToModelMessages(messages) });"
   ],
   "apps/docs/content/docs/cloud/quickstart.mdx": [
     "TS2339 baseUrl: import.meta.env.VITE_ASSISTANT_BASE_URL,"
@@ -462,10 +454,6 @@
     "TS2552 lease?: ResumableStreamLease,",
     "TS2552 lease?: ResumableStreamLease,",
     "TS2552 status(streamId: string): Promise<ResumableStreamStatus>;"
-  ],
-  "apps/docs/content/docs/guides/resumable-streams.mdx": [
-    "TS1108 return createResumableAssistantStreamResponse({",
-    "TS1108 return createResumeAssistantStreamResponse({"
   ],
   "apps/docs/content/docs/guides/slash-commands.mdx": [
     "TS1109 return (/* ... */);",
@@ -746,8 +734,6 @@
     "TS7031 const isRunning = useAssistantState(({ thread }) => thread.isRunning);"
   ],
   "apps/docs/content/docs/migrations/v0-14.mdx": [
-    "TS1108 return part.dataRendererUI ?? null;",
-    "TS1108 return part.toolUI ?? <ToolFallback {...part} />;",
     "TS18004 EditComposer,",
     "TS18004 UserMessage,",
     "TS18004 stream,",
@@ -763,8 +749,6 @@
     "TS2304 const schemas = toToolsJSONSchema(tools);",
     "TS2304 if (message.composer.isEditing) return <EditComposer />;",
     "TS2304 if (message.role === \"user\") return <UserMessage />;",
-    "TS2304 if (part.type === \"data\")",
-    "TS2304 if (part.type === \"tool-call\")",
     "TS2304 return await fetchThread(threadId);",
     "TS2304 return await fetchThread(threadId, { signal });",
     "TS2304 useLangGraphRuntime({",
@@ -798,10 +782,6 @@
     "TS1005 <AuiProvider extends={null} config={config}>",
     "TS1005 <AuiProvider extends={null} config={config}>",
     "TS1005 <AuiProvider extends={null} config={config}>",
-    "TS1108 return (",
-    "TS1108 return (",
-    "TS1108 return (",
-    "TS1108 return <AuiProvider value={aui}>{children}</AuiProvider>;",
     "TS17008 <AuiProvider config={config}>",
     "TS17008 <AuiProvider extends={aui} config={config}>",
     "TS17008 <AuiProvider extends={client} config={config}>",
@@ -819,8 +799,6 @@
     "TS2353 \"mcp-app\": [],",
     "TS2451 const Render = useAuiState((s) => s.tools.toolUIs[toolName]?.[0]?.render);",
     "TS2451 const Render = useAuiState((s) => s.tools.tools[toolName]?.[0]);",
-    "TS2451 const aui = useAui();",
-    "TS2451 const aui = useAui({ tools: Tools({ toolkit }) });",
     "TS2451 const isRunning = useAuiState((s) => s.thread.isRunning);",
     "TS2451 const isRunning = useThread((s) => s.isRunning);",
     "TS2551 const Render = useAuiState((s) => s.tools.tools[toolName]?.[0]);",
@@ -1141,7 +1119,6 @@
     "TS2552 const [agUiMessage] = toAgUiMessages([message]);"
   ],
   "apps/docs/content/docs/runtimes/ai-sdk/v7.mdx": [
-    "TS1108 return {",
     "TS18004 approvalId,",
     "TS18004 const runtime = useAISDKRuntime(useChat({ chat }), {",
     "TS18004 onRespondToToolApproval,",
@@ -1374,7 +1351,6 @@
   ],
   "apps/docs/content/docs/runtimes/custom/local-runtime.mdx": [
     "TS1005 async *run({ messages, abortSignal, context }) {",
-    "TS1108 return {",
     "TS1109 };",
     "TS1109 };",
     "TS1434 yield {",
@@ -1392,22 +1368,16 @@
   ],
   "apps/docs/content/docs/runtimes/google-adk/api.mdx": [
     "TS1108 return adkEventStream(events);",
-    "TS1108 return adkEventStream(events);",
     "TS18004 const events = runner.runAsync({ userId, sessionId, newMessage });",
     "TS18004 const events = runner.runAsync({ userId, sessionId, newMessage });",
     "TS18004 runner,",
     "TS18004 runner,",
     "TS18004 sessionId,",
-    "TS18004 sessionId,",
-    "TS18004 userId,",
     "TS18004 userId,",
     "TS2304 await deleteSession(externalId);",
-    "TS2304 const events = runner.runAsync({",
     "TS2304 const events = runner.runAsync({ userId, sessionId, newMessage });",
     "TS2304 const history = await loadSession(externalId);",
-    "TS2304 const parsed = await parseAdkRequest(req);",
     "TS2304 const sessionId = await createSession();",
-    "TS2304 const stateDelta = validateSessionState(parsed.stateDelta);",
     "TS2304 resolveStateDelta: (_req, delta) => validateSessionState(delta),",
     "TS2552 const events = runner.runAsync({ userId, sessionId, newMessage });",
     "TS2552 send(messages, {"
@@ -2155,7 +2125,6 @@
     "TS7006 onSuggestion={(suggestion) => {"
   ],
   "apps/docs/content/elements/geo-map.mdx": [
-    "TS1108 return {",
     "TS2304 const [selectedId, setSelectedId] = useState(places[0]?.id);",
     "TS2304 places={places}",
     "TS2304 places={places}",
@@ -2183,12 +2152,7 @@
     "TS7006 return <ImageGallery images={images} onOpen={(id) => console.log(id)} />;"
   ],
   "apps/docs/content/elements/image-generation.mdx": [
-    "TS1108 return imageUrl && !generating ? (",
     "TS2304 <button aria-label=\"Regenerate image\" disabled={generating} />",
-    "TS2304 const url = await generateImage(prompt);",
-    "TS2304 generating={generating}",
-    "TS2304 setGenerating(false);",
-    "TS2304 setGenerating(true);",
     "TS2304 {onRegenerate && ("
   ],
   "apps/docs/content/elements/image.mdx": [
@@ -2385,12 +2349,9 @@
     "TS2657 <canvas className=\"aui-voice-orb\" data-state={/* idle | connecting | listening | speaking | muted */} />"
   ],
   "apps/docs/content/elements/permission-grant.mdx": [
-    "TS1108 return (",
     "TS2304 <button type=\"button\" onClick={() => void answer({ optionId: option.id })}>",
-    "TS2304 const confirming = approval.options?.find((o) => o.id === confirmingId);",
     "TS2304 {(approval.options ?? []).map((option) => (",
     "TS2657 <button type=\"button\" onClick={() => void answer({ approved: true })}>",
-    "TS7006 const confirming = approval.options?.find((o) => o.id === confirmingId);",
     "TS7006 {(approval.options ?? []).map((option) => (",
     "TS7006 {option.grants?.map((grant) => <span key={grant}>{grant}</span>)}"
   ],
@@ -2416,12 +2377,8 @@
     "TS7006 waiting ? (answers) => addResult({ answers }) : undefined"
   ],
   "apps/docs/content/elements/quota-banner.mdx": [
-    "TS1108 if (!data) return null;",
-    "TS1108 return (",
     "TS2304 const resetsIn = formatDistanceToNowStrict(resetAt);",
-    "TS2304 const resetsIn = formatDistanceToNowStrict(resetAt);",
-    "TS2304 const { data } = useSWR(\"/api/usage\", fetcher);",
-    "TS2552 const { data } = useSWR(\"/api/usage\", fetcher);"
+    "TS2304 const resetsIn = formatDistanceToNowStrict(resetAt);"
   ],
   "apps/docs/content/elements/quote.mdx": [
     "TS2304 <button onClick={() => explain(window.getSelection()?.toString())}>Explain</button>",

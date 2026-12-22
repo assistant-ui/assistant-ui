@@ -933,3 +933,183 @@ describe("Thread", () => {
     ).toHaveLength(2);
   });
 });
+
+function ToolGroupStatusThread({
+  status,
+  content,
+}: {
+  status: ThreadMessage["status"];
+  content: Exclude<ThreadMessageLike["content"], string>;
+}) {
+  const runtime = useExternalStoreRuntime<ThreadMessageLike>({
+    messages: [
+      {
+        id: "assistant-tools",
+        role: "assistant",
+        content,
+        status,
+      },
+    ],
+    isRunning: status?.type === "running",
+    convertMessage: (message) => message,
+    onNew: async () => {},
+  });
+
+  return (
+    <AssistantRuntimeProvider runtime={runtime}>
+      <Thread autoFocus={false} />
+    </AssistantRuntimeProvider>
+  );
+}
+
+describe("Thread default ToolGroup outcome counts", () => {
+  it("leaves the collapsed label unchanged when all calls succeeded", () => {
+    render(
+      <ToolGroupStatusThread
+        status={{ type: "complete", reason: "stop" }}
+        content={[
+          {
+            type: "tool-call",
+            toolCallId: "tc-1",
+            toolName: "search",
+            args: {},
+            result: { ok: true },
+          },
+          {
+            type: "tool-call",
+            toolCallId: "tc-2",
+            toolName: "fetch",
+            args: {},
+            result: { ok: true },
+          },
+        ]}
+      />,
+    );
+
+    const trigger = document.querySelector<HTMLElement>(
+      '[data-slot="tool-group-trigger-label"]',
+    )!;
+    expect(trigger.textContent).toBe("2 tool calls");
+    expect(
+      document.querySelector('[data-slot="tool-group-trigger-interrupted"]'),
+    ).toBeNull();
+    expect(
+      document.querySelector('[data-slot="tool-group-trigger-failed"]'),
+    ).toBeNull();
+  });
+
+  it("shows interrupted calls in the collapsed header including preliminary-only results", () => {
+    render(
+      <ToolGroupStatusThread
+        status={{ type: "incomplete", reason: "error" }}
+        content={[
+          {
+            type: "tool-call",
+            toolCallId: "tc-1",
+            toolName: "lookup",
+            args: {},
+            result: { ok: true },
+          },
+          {
+            type: "tool-call",
+            toolCallId: "tc-2",
+            toolName: "send_email",
+            args: {},
+          },
+          {
+            type: "tool-call",
+            toolCallId: "tc-3",
+            toolName: "upload",
+            args: {},
+            result: { progress: 50 },
+            isPreliminary: true,
+          },
+        ]}
+      />,
+    );
+
+    const trigger = document.querySelector<HTMLElement>(
+      '[data-slot="tool-group-trigger-label"]',
+    )!;
+    expect(trigger.textContent).toBe("3 tool calls · 2 interrupted");
+    expect(
+      document.querySelector('[data-slot="tool-group-trigger-interrupted"]')
+        ?.textContent,
+    ).toBe("2 interrupted");
+    expect(
+      document.querySelector('[data-slot="tool-group-trigger-failed"]'),
+    ).toBeNull();
+  });
+
+  it("shows failed calls and orders interrupted before failed in mixed groups", () => {
+    render(
+      <ToolGroupStatusThread
+        status={{ type: "incomplete", reason: "error" }}
+        content={[
+          {
+            type: "tool-call",
+            toolCallId: "tc-1",
+            toolName: "lookup",
+            args: {},
+            result: { ok: true },
+          },
+          {
+            type: "tool-call",
+            toolCallId: "tc-2",
+            toolName: "query_db",
+            args: {},
+            result: "timeout",
+            isError: true,
+          },
+          {
+            type: "tool-call",
+            toolCallId: "tc-3",
+            toolName: "send_email",
+            args: {},
+          },
+        ]}
+      />,
+    );
+
+    const trigger = document.querySelector<HTMLElement>(
+      '[data-slot="tool-group-trigger-label"]',
+    )!;
+    expect(trigger.textContent).toBe("3 tool calls · 1 interrupted · 1 failed");
+    expect(
+      document.querySelector('[data-slot="tool-group-trigger-interrupted"]')
+        ?.textContent,
+    ).toBe("1 interrupted");
+    expect(
+      document.querySelector('[data-slot="tool-group-trigger-failed"]')
+        ?.textContent,
+    ).toBe("1 failed");
+  });
+
+  it("does not count cancelled calls as interrupted or failed", () => {
+    render(
+      <ToolGroupStatusThread
+        status={{ type: "incomplete", reason: "cancelled" }}
+        content={[
+          {
+            type: "tool-call",
+            toolCallId: "tc-1",
+            toolName: "lookup",
+            args: {},
+            result: { ok: true },
+          },
+          {
+            type: "tool-call",
+            toolCallId: "tc-2",
+            toolName: "send_email",
+            args: {},
+          },
+        ]}
+      />,
+    );
+
+    const trigger = document.querySelector<HTMLElement>(
+      '[data-slot="tool-group-trigger-label"]',
+    )!;
+    expect(trigger.textContent).toBe("2 tool calls");
+  });
+});

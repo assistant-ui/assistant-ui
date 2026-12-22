@@ -2,8 +2,8 @@ import {
   assertEventStreamContentType,
   readSSEEvents,
 } from "assistant-stream/internal";
-import { isRecord, raceWithAbortSignal } from "@assistant-ui/core/internal";
-import { getAdkInvocationId, normalizeAdkEvent } from "./AdkEventAccumulator";
+import { raceWithAbortSignal } from "@assistant-ui/core/internal";
+import { ADK_REWOUND_HEADER, readInvocationInput } from "./adkRewind";
 import { contentToParts } from "./contentToParts";
 import { parseAdkEventValue } from "./parseAdkEvent";
 import { toAdkFunctionResponse } from "./toAdkFunctionResponse";
@@ -162,10 +162,16 @@ export function createAdkStream(
         }),
       };
     } else {
+      if (config.replacement && !config.checkpointId) {
+        throw new Error(
+          "A proxy ADK edit or regeneration requires an invocation ID.",
+        );
+      }
       url = options.api;
       const { remoteId, externalId } = await config.initialize();
       body = {
         ...messagesToProxyBody(messages, config, externalId ?? remoteId),
+        ...(config.replacement && { replacement: config.replacement }),
         ...(messageId !== undefined && { messageId }),
       };
     }
@@ -182,7 +188,20 @@ export function createAdkStream(
     }
 
     assertEventStreamContentType(response, "ADK stream response");
-    yield* parseSSEResponse(response, options);
+    try {
+      if (!response.body)
+        throw new Error("Expected ADK stream response body, received no body");
+      if (sessionsUrl === undefined && config.checkpointId != null) {
+        const confirmation = response.headers.get(ADK_REWOUND_HEADER);
+        if (confirmation === "1") config.onRewind?.();
+        else if (confirmation !== null)
+          throw new Error("ADK proxy did not confirm the session rewind.");
+      }
+    } catch (error) {
+      void response.body?.cancel().catch(() => undefined);
+      throw error;
+    }
+    yield* parseSSEResponse(response.body, options);
   };
 }
 
@@ -208,34 +227,6 @@ async function readRewindResponse(
   } finally {
     if (!response.bodyUsed) void response.body?.cancel().catch(() => undefined);
   }
-}
-
-function readInvocationInput(session: unknown, invocationId: string) {
-  const raw: unknown =
-    isRecord(session) && Array.isArray(session.events)
-      ? session.events.find(
-          (event: unknown) =>
-            isRecord(event) &&
-            event.author === "user" &&
-            getAdkInvocationId(event) === invocationId &&
-            event.content,
-        )
-      : undefined;
-  const input =
-    raw === undefined
-      ? undefined
-      : normalizeAdkEvent(
-          parseAdkEventValue(raw, "Invalid ADK invocation input"),
-        );
-  if (!input?.content?.parts?.length) {
-    throw new Error(
-      "The rewound ADK session is missing the invocation's user input.",
-    );
-  }
-  const storedId = input.customMetadata?.[ADK_MESSAGE_ID_METADATA_KEY];
-  const messageId =
-    typeof storedId === "string" && storedId ? storedId : input.id;
-  return { parts: input.content.parts, messageId };
 }
 
 function parseAdkEvent(data: string): AdkEvent {
@@ -361,16 +352,13 @@ function messagesToProxyBody(
 }
 
 async function* parseSSEResponse(
-  response: Response,
+  body: ReadableStream<Uint8Array>,
   options: Pick<
     CreateAdkStreamOptions,
     "maxStreamLineLength" | "maxStreamEventLength"
   >,
 ): AsyncGenerator<AdkEvent> {
-  if (!response.body) {
-    throw new Error("Expected ADK stream response body, received no body");
-  }
-  for await (const event of readSSEEvents(response.body, {
+  for await (const event of readSSEEvents(body, {
     trailing: "dispatch",
     maxLineLength: options.maxStreamLineLength,
     maxEventLength: options.maxStreamEventLength,

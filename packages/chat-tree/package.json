@@ -69,7 +69,7 @@
     "@assistant-ui/x-buildutils": "workspace:*",
     "@testing-library/react": "^16.3.3",
     "@types/react": "^19.3.4",
-    "ai": "^7.1.5",
+    "ai": "^7.1.9",
     "jsdom": "^31.0.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

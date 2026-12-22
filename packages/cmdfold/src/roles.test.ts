@@ -657,6 +657,319 @@ describe("roleOf", () => {
     ] as const)
       expect([command, roleOf(command)]).toEqual([command, role]);
   });
+
+  it("judges the command a wrapper runs, past options that take a value", () => {
+    for (const [command, role] of [
+      ["sudo -u www rm f", "edit"],
+      ["sudo -u www ls", "read"],
+      ["sudo -- rm f", "edit"],
+      ["env -u FOO rm f", "edit"],
+      ["env -i ls", "read"],
+      ["timeout -s KILL 5 rm f", "edit"],
+      ["timeout 5 ls", "read"],
+      ["stdbuf -oL rm f", "edit"],
+      ["setsid rm f", "edit"],
+      ["ionice -c 3 rm f", "edit"],
+      ["chrt -f 10 rm f", "edit"],
+      ["taskset -c 0 ls", "read"],
+      ["taskset 0x1 rm f", "edit"],
+      ["taskset ff rm f", "edit"],
+      ["time -o timing.log ls", "edit"],
+      ["time ls", "read"],
+      ["command time -o t.log ls", "edit"],
+      ["time --output=t.log ls", "edit"],
+      ["time --output=- ls", "edit"],
+      ["time -o- ls", "edit"],
+      ["time -o - ls", "edit"],
+      ["time --output - ls", "edit"],
+      ["time --format=%e ls", "read"],
+      ["time -f %e -o t.log ls", "edit"],
+      ["time -fo ls", "read"],
+      ["time -fp -o t.log ls", "edit"],
+      ["time -- ls", "read"],
+      ["env -S 'touch made'", "edit"],
+      ["env -S'rm file'", "edit"],
+      ["env -S 'time -o result ls'", "edit"],
+      ["env -iS'rm f'", "edit"],
+      ["/usr/bin/env -S 'rm f'", "edit"],
+      [`env -S 'env -S "rm f"'`, "edit"],
+      ["env -S 'ls -la'", "read"],
+      ["env --split-string='rm f'", "edit"],
+      ["env -iS 'rm f'", "edit"],
+      ["env -u FOO -S 'rm f'", "edit"],
+      ["env --unset FOO -S 'ls'", "read"],
+      ["env --unset=FOO -S 'rm f'", "edit"],
+      ["env -uFOO -S 'rm f'", "edit"],
+      ["env -S 'rsync --exclude \"--dry-run pattern\" src dst'", "edit"],
+      ["env -S 'sh -c \"echo changed > out\"'", "edit"],
+      ["env -S ''", "read"],
+      ["exec -a name ls", "read"],
+      ["sudo --user www rm f", "edit"],
+      ["sudo --user=www ls", "read"],
+      ["env --unset FOO ls", "read"],
+      ["timeout --signal KILL 5 rm f", "edit"],
+      ["sudo -v", "read"],
+      ["env -i", "read"],
+    ] as const)
+      expect([command, roleOf(command)]).toEqual([command, role]);
+  });
+
+  it("does not throw on inherited-property command names", () => {
+    expect(() => roleOf("constructor --help")).not.toThrow();
+    expect(() => roleOf("toString rm f")).not.toThrow();
+    expect(() => roleOf("git constructor")).not.toThrow();
+    expect(() => roleOf("constructor exec ls")).not.toThrow();
+  });
+
+  it("edits with the file-writing forms of looking commands", () => {
+    for (const [command, role] of [
+      [`awk -i inplace '{print}' f`, "edit"],
+      [`awk -i lib.awk '{print}' f`, "read"],
+      [`awk --include inplace '{print}' f`, "edit"],
+      ["uniq in.txt out.txt", "edit"],
+      ["uniq input -", "read"],
+      ["sort -- -output", "read"],
+      ["sort -ro out in", "edit"],
+      ["shuf -eo out abc", "edit"],
+      ["sort -t o file", "read"],
+      ["shuf -- -output", "read"],
+      ["rsync src -- --dry-run", "edit"],
+      ["rsync --exclude -n src dst", "edit"],
+      ["wget -- -O-", "edit"],
+      ["wget --input-file=urls.txt --output-document=-", "read"],
+      ["wget -i urls -O - --output-file=log", "edit"],
+      ["ruff format -- --diff", "edit"],
+      ["black -- --check", "edit"],
+      ["prettier -- --write", "read"],
+      ["eslint -- --fix", "read"],
+      ["uniq -c in.txt", "read"],
+      ["uniq -f 2 in.txt", "read"],
+      ["shuf -o out.txt in.txt", "edit"],
+      ["shuf in.txt", "read"],
+      ["wget https://example.com/f.zip", "edit"],
+      ["wget -O - https://example.com/f.zip", "read"],
+      ["wget --spider https://example.com/f.zip", "read"],
+      ["wget --spider -o spider.log https://example.com", "edit"],
+      ["wget --spider -o - https://example.com", "read"],
+      ["wget --spider --output-file=spider.log https://example.com", "edit"],
+      ["wget --spider -aspider.log https://example.com", "edit"],
+      ["wget --spider --save-cookies=jar.txt https://example.com", "edit"],
+      ["wget -O - --save-cookies jar.txt https://example.com", "edit"],
+      ["wget --input-file=urls.txt", "edit"],
+      ["wget --input-file urls.txt", "edit"],
+      ["wget -i urls.txt", "edit"],
+      ["wget -iurls.txt", "edit"],
+      ["wget --spider --input-file=urls.txt", "read"],
+      ["wget -O - --input-file=urls.txt", "read"],
+      ["wget --input-file=-", "edit"],
+      ["tar -cf out.tar dir", "edit"],
+      ["tar -cf out.tar -- --diff", "edit"],
+      ["tar -cf -test file", "edit"],
+      ["tar cf -test file", "edit"],
+      ["tar -cf- dir", "read"],
+      ["tar -x -C -test -f in.tar", "edit"],
+      ["tar -cf - dir", "read"],
+      ["tar -tf in.tar", "read"],
+      ["tar xf in.tar", "edit"],
+      ["tar -xOf a.tar", "read"],
+      ["tar --extract --to-stdout -f a.tar", "read"],
+      ["tar -df a.tar", "read"],
+      ["tar --diff -f a.tar", "read"],
+      ["tar --compare -f a.tar", "read"],
+      ["unzip in.zip", "edit"],
+      ["unzip -l in.zip", "read"],
+      ["unzip -p in.zip f", "read"],
+      ["unzip -Z1 in.zip", "read"],
+      ["unzip -Z in.zip", "read"],
+      ["unzip -d -Zfoo in.zip", "edit"],
+      ["zip -r out.zip dir", "edit"],
+      ["zip - -r dir", "read"],
+      ["zip -sf out.zip src/", "read"],
+      ["zip -T out.zip -- -sf", "edit"],
+      ["zip -sf -n -n -lf log out.zip file", "edit"],
+      ["unzip -P -Z1 a.zip", "edit"],
+      ["zip -su out.zip src/", "read"],
+      ["zip --show-files out.zip src/", "read"],
+      ["zip -lf zip.log -sf out.zip src/", "edit"],
+      ["zip -sf -n -last out.zip src/", "read"],
+      ["7z a out.7z dir", "edit"],
+      ["7z l out.7z", "read"],
+      ["rsync -av src/ dst/", "edit"],
+      ["rsync -avn src/ dst/", "read"],
+      ["rsync --dry-run --log-file=run.log src/ dst/", "edit"],
+      ["rsync --dry-run --log-file run.log src/ dst/", "edit"],
+      ["rsync host:/path/", "read"],
+      ["split -l 100 big.txt part-", "edit"],
+      ["split big.txt -", "edit"],
+      ["split -n 1/2 big.txt", "read"],
+      ["split -n l/1/2 big.txt", "read"],
+      ["split -n 2 big.txt", "edit"],
+      ["split --number=1/2 big.txt", "read"],
+      ["split -n1/2 big.txt", "read"],
+      ["split --number 2 big.txt", "edit"],
+      ["ar rcs lib.a f.o", "edit"],
+      ["ar t lib.a", "read"],
+      ["ar -t lib.a", "read"],
+      ["ar m lib.a f.o", "edit"],
+      ["ar -rcs lib.a f.o", "edit"],
+      ["ar -", "neutral"],
+      ["gpg -c f", "edit"],
+      ["gpg --dry-run --symmetric input", "read"],
+      ["gpg --symmetric --output - input", "read"],
+      ["gpg --sign -o- input", "read"],
+      ["gpg --output - --import input", "edit"],
+      ["gpg -n --import input", "read"],
+      ["gpg -d f.gpg", "read"],
+      ["gpg --list-keys", "read"],
+      ["openssl enc -in f -out g", "edit"],
+      ["openssl dgst f", "read"],
+      ["openssl dgst -out - f", "read"],
+      ["openssl dgst -out=- f", "read"],
+      ["openssl dgst -out digest.txt f", "edit"],
+      ["openssl dgst -out=digest.txt f", "edit"],
+      ["openssl req -keyout key.pem -out -", "edit"],
+      ["xattr -w com.apple.quarantine 0081 f", "edit"],
+      ["xattr -l f", "read"],
+      ["crontab -r", "edit"],
+      ["crontab -l", "read"],
+      ["defaults write com.apple.dock autohide -bool true", "edit"],
+      ["defaults read com.apple.dock", "read"],
+      ["plutil -replace key -string val f.plist", "edit"],
+      ["plutil -lint f.plist", "read"],
+      ["mkfifo pipe1", "edit"],
+      ["mktemp", "edit"],
+      ["uniq -- in.txt out.txt", "edit"],
+      ["wget", "neutral"],
+      ["tar --create --file=out.tar dir", "edit"],
+      ["tar --list --file in.tar", "read"],
+      ["tar --extract -f in.tar", "edit"],
+      ["tar --append -f out.tar f", "edit"],
+      ["tar --delete -f archive.tar member", "edit"],
+      ["tar --concatenate -f archive.tar other.tar", "edit"],
+      ["tar --update -f out.tar f", "edit"],
+      ["tar -f out.tar -c dir", "edit"],
+      ["tar -cfout dir", "edit"],
+      ["zip -T out.zip", "read"],
+      ["zip -T out.zip new.txt", "edit"],
+      ["zip -rT out.zip dir", "edit"],
+      ["mktemp -u", "read"],
+      ["mktemp -- -uXXXXXX", "edit"],
+      ["mktemp -p -u fileXXXX", "edit"],
+      ["split big.txt -- -n1/2", "edit"],
+      ["rustfmt -- --check file.rs", "edit"],
+      ["stylua -- --check file.lua", "edit"],
+      ["gofmt -- -w", "read"],
+      ["shfmt -- -w", "read"],
+      ["git clean -fen", "edit"],
+      ["git clean -fne ignored", "read"],
+      ["git format-patch -- --stdout", "edit"],
+      ["base64 -- -o", "read"],
+      ["xattr -- -w", "neutral"],
+      ["mktemp --dry-run", "read"],
+      ["mktemp -du", "read"],
+      ["mktemp -tu", "edit"],
+      ["gpg --generate-key", "edit"],
+      ["gpg --full-generate-key", "edit"],
+      ["gpg --receive-keys ABC123", "edit"],
+      ["gpg --refresh-keys", "edit"],
+      ["gpg --export-ownertrust", "read"],
+      ["7z b", "neutral"],
+      ["rsync --daemon", "neutral"],
+      ["rsync --daemon --log-file=daemon.log", "edit"],
+      ["openssl rand -writerand seed 16", "edit"],
+      ["openssl rand -- -writerand seed", "read"],
+      ["rsync --list-only src/ dest/", "read"],
+      ["rsync src/ -- --list-only", "edit"],
+      ["rsync --exclude --list-only src/ dst/", "edit"],
+      ["rsync --list-only --log-file=run.log src/ dest/", "edit"],
+      ["rsync -n src/ -- --log-file=x", "read"],
+      ["ar", "neutral"],
+      ["gpg --encrypt f", "edit"],
+      ["gpg --verify sig f", "read"],
+      ["gpg --batch f", "neutral"],
+      ["gpg -o out -d f.gpg", "edit"],
+      ["gpg -oout --export", "edit"],
+      ["gpg -oout.asc --export", "edit"],
+      ["gpg --quick-add-uid", "edit"],
+      ["gpg --quick-set-primary-uid", "edit"],
+      ["gpg --quick-set-expire", "edit"],
+      ["gpg --quick-lsign-key", "edit"],
+      ["gpg --quick-revoke-uid", "edit"],
+      ["gpg --quick-add-key", "edit"],
+      ["gpg -d -- --quick-add-key", "read"],
+      ["gpg -o - -d f.gpg", "read"],
+      ["xattr -r f", "neutral"],
+      ["defaults export com.apple.dock out.plist", "edit"],
+      ["defaults export com.apple.dock -", "read"],
+      ["defaults frobnicate", "neutral"],
+      ["plutil -convert json f.plist", "edit"],
+      ["plutil -create xml1 -o -", "read"],
+      ["plutil -convert json -o out.json f.plist", "edit"],
+      ["plutil -convert json -o - f.plist", "read"],
+      ["plutil -convert json -oout.json f.plist", "edit"],
+      ["plutil -convert json -o- f.plist", "read"],
+      ["plutil -extract key json f.plist", "read"],
+      ["plutil -extract key json -o out.json f.plist", "edit"],
+      ["plutil frobnicate", "neutral"],
+      ["plutil -create xml1 out.plist", "edit"],
+      ["plutil -create xml1 -", "read"],
+      ["gpg --quick-generate-key", "edit"],
+    ] as const)
+      expect([command, roleOf(command)]).toEqual([command, role]);
+  });
+
+  it("reads formatters until a flag tells them to write", () => {
+    for (const [command, role] of [
+      ["eslint src", "read"],
+      ["eslint --fix src", "edit"],
+      ["eslint --fix-dry-run src", "read"],
+      ["eslint --fix-dry-run --output-file report.json src", "edit"],
+      ["prettier --check src", "read"],
+      ["prettier --write src", "edit"],
+      ["biome check src", "read"],
+      ["biome check --write src", "edit"],
+      ["ruff check src", "read"],
+      ["ruff check --fix src", "edit"],
+      ["ruff check --fix-only f.py", "edit"],
+      ["ruff check --add-noqa f.py", "edit"],
+      ["ruff check --unsafe-fixes f.py", "read"],
+      ["ruff check --output-file report.json src", "edit"],
+      ["ruff check --fix --diff src", "read"],
+      ["ruff check --diff --output-file report.json src", "edit"],
+      ["ruff --config ruff.toml format .", "edit"],
+      ["ruff --config=ruff.toml format .", "edit"],
+      ["ruff --cache-dir /tmp/c check src", "read"],
+      ["ruff clean", "edit"],
+      ["ruff format src", "edit"],
+      ["ruff format --check src", "read"],
+      ["black src", "edit"],
+      ["black --check src", "read"],
+      ["black -c 'x=1'", "read"],
+      ["black f.py -", "edit"],
+      ["black -", "read"],
+      ["black --code 'x=1' f.py", "edit"],
+      ["black --code='x=1'", "read"],
+      ["black -l 88 f.py", "edit"],
+      ["gofmt -l .", "read"],
+      ["gofmt -w f.go", "edit"],
+      ["rustfmt f.rs", "edit"],
+      ["rustfmt --check f.rs", "read"],
+      ["rustfmt --emit=stdout f.rs", "read"],
+      ["rustfmt --emit stdout f.rs", "read"],
+      ["biome migrate", "edit"],
+      ["biome frobnicate", "neutral"],
+      ["ruff --fix src", "edit"],
+      ["ruff src", "read"],
+      ["ruff rule E501", "neutral"],
+      ["dprint fmt", "edit"],
+      ["dprint check", "read"],
+      ["dprint frobnicate", "neutral"],
+      ["stylua f.lua", "edit"],
+      ["stylua --check f.lua", "read"],
+      ["date -s '2026-01-01'", "neutral"],
+    ] as const)
+      expect([command, roleOf(command)]).toEqual([command, role]);
+  });
 });
 
 describe("rolesIn", () => {
@@ -717,6 +1030,20 @@ describe("stream filters", () => {
     expect(roleOf("base64 -i in.bin -o out.txt")).toBe("edit");
     expect(roleOf("gunzip -c logs.gz | tail -5")).toBe("read");
     expect(roleOf("gunzip logs.gz")).toBe("edit");
+    expect(roleOf("gzip -t logs.gz")).toBe("read");
+    expect(roleOf("gzip -l logs.gz")).toBe("read");
+    expect(roleOf("gzip --test logs.gz")).toBe("read");
+    expect(roleOf("xz -t logs.xz")).toBe("read");
+    expect(roleOf("xz -l logs.xz")).toBe("read");
+    expect(roleOf("xz --list logs.xz")).toBe("read");
+    expect(roleOf("gzip logs")).toBe("edit");
+    expect(roleOf("gzip -- -myfile")).toBe("edit");
+    expect(roleOf("gzip -c logs")).toBe("read");
+    expect(roleOf("gzip -- -c normal.txt")).toBe("edit");
+    expect(roleOf("gzip -S -c logs")).toBe("edit");
+    expect(roleOf("xz -- --list")).toBe("edit");
+    expect(roleOf("xz logs")).toBe("edit");
+    expect(roleOf("gzip -- -test normal.txt")).toBe("edit");
     expect(roleOf("zcat a.gz | fold -w 80 | sha1sum")).toBe("read");
     expect(roleOf("timeout 5 tail -f log")).toBe("read");
     expect(roleOf("timeout 120 rm -rf x")).toBe("edit");
@@ -828,8 +1155,35 @@ describe("git", () => {
       "git submodule update --init",
       "git notes add -m x",
       "git fsck --lost-found",
+      "git archive -o out.tar HEAD",
+      "git bundle create out.bundle HEAD",
+      "git gc",
+      "git prune",
+      "git fetch -n",
+      "git bisect start",
+      "git sparse-checkout set src",
+      "git format-patch -1",
+      "git update-ref refs/heads/x HEAD",
     ])
       expect([command, roleOf(command)]).toEqual([command, "edit"]);
+  });
+
+  it("reads dry runs and the looking forms of archive, bundle and bisect", () => {
+    for (const command of [
+      "git clean -n",
+      "git clean --dry-run -d",
+      "git push --dry-run",
+      "git fetch --dry-run",
+      "git prune -n",
+      "git prune --dry-run",
+      "git archive --format=tar HEAD",
+      "git bundle list-heads out.bundle",
+      "git bisect log",
+      "git sparse-checkout list",
+      "git format-patch -1 --stdout",
+      "git verify-pack -v pack.idx",
+    ])
+      expect([command, roleOf(command)]).toEqual([command, "read"]);
   });
 
   it("edits with a short delete, move, copy or upstream flag in a branch cluster", () => {
@@ -855,6 +1209,44 @@ describe("git", () => {
       ["git -c core.pager=less log", "read"],
       ["git -c pager.log=cat log", "read"],
       ["git -c color.ui=never status", "read"],
+    ] as const)
+      expect([command, roleOf(command)]).toEqual([command, role]);
+  });
+
+  it("skips an option's value that looks like a flag", () => {
+    for (const [command, role] of [
+      ["git branch --sort -committerdate", "read"],
+      ["git branch --sort=-committerdate", "read"],
+      ["git branch --format '%(refname) -d'", "read"],
+      ["git branch --format -d", "read"],
+      ["git branch -d x", "edit"],
+      ["git tag --sort -version:refname", "read"],
+      ["git tag -l --sort=-version:refname", "read"],
+      ["git config --default -e --get core.editor", "read"],
+      ["git log --grep --output", "read"],
+      ["git log --grep=--output", "read"],
+      ["git log --output out.txt", "edit"],
+    ] as const)
+      expect([command, roleOf(command)]).toEqual([command, role]);
+  });
+
+  it("judges a quoted word as the unquoted one", () => {
+    for (const [command, role] of [
+      ["git -c 'core.pager=sh -c x' log", "neutral"],
+      ["git -c core.pager='sh -c x' log", "neutral"],
+      ['git -c "core.pager=sh -c x" log', "neutral"],
+      ["git -c 'core.pager=cat' log", "read"],
+      ["git -c core.pager='less -R' log", "read"],
+      ["git --config-env 'core.pager=P' log", "neutral"],
+      ["git -C '~/my repo' grep x", "read"],
+      ["git '-C' ~/x status", "read"],
+      ["git branch '-d' x", "edit"],
+      ['git branch "-rd" origin/x', "edit"],
+      ["git diff '--output=x.patch'", "edit"],
+      ["git config '--get' user.name", "read"],
+      ["git stash 'list'", "read"],
+      ["git reflog 'expire' --all", "edit"],
+      ["git 'grep' -n x", "read"],
     ] as const)
       expect([command, roleOf(command)]).toEqual([command, role]);
   });
@@ -906,6 +1298,21 @@ describe("jj and gh api", () => {
       ['gh api graphql -f query="$(cat q.graphql)"', "neutral"],
       ["gh api graphql -f query=`cat q`", "neutral"],
       ["gh api graphql -f query='{ viewer { login } }'", "read"],
+    ] as const)
+      expect([command, roleOf(command)]).toEqual([command, role]);
+  });
+
+  it("judges gh api's and jj's quoted words as unquoted ones", () => {
+    for (const [command, role] of [
+      ['gh api -X "GET" search/issues -f q=x', "read"],
+      ["gh api --method 'GET' search/issues -f q=x", "read"],
+      ["gh api -X 'POST' repos/o/r/issues", "neutral"],
+      ["gh api graphql -F 'query=@q.graphql'", "neutral"],
+      ["gh api graphql -F query='@q.graphql'", "neutral"],
+      ['gh api graphql -f "query=$Q"', "neutral"],
+      ["gh api graphql -f 'query=mutation { x }'", "neutral"],
+      ["jj 'log'", "read"],
+      ["jj 'describe' -m x", "neutral"],
     ] as const)
       expect([command, roleOf(command)]).toEqual([command, role]);
   });

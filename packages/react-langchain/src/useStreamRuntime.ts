@@ -22,6 +22,8 @@ import {
   createCloudThreadListAdapterCreateFallback,
   createToolCallCancellationStub,
   getThreadMessageText,
+  matchPendingToolApproval,
+  type ToolApprovalBinding,
   scanPendingToolCalls,
 } from "@assistant-ui/core/internal";
 import {
@@ -77,29 +79,8 @@ import {
 const NO_DECISIONS: ReadonlyMap<string, HitlToolApprovalDecision> = new Map();
 
 type HeldToolApprovals = {
-  readonly interruptKey: unknown;
+  readonly binding: ToolApprovalBinding | null;
   readonly decisions: ReadonlyMap<string, HitlToolApprovalDecision>;
-};
-
-// A second pending interrupt would be stranded by the run that resumes the
-// first, so approvals are offered only while one interrupt is pending.
-const getToolApprovalBatch = (stream: {
-  readonly interrupts: readonly { id?: string; value?: unknown }[];
-  readonly messages: readonly unknown[];
-}) => {
-  const interrupt =
-    stream.interrupts.length === 1 ? stream.interrupts[0] : undefined;
-  const message =
-    interrupt &&
-    (stream.messages as readonly LangChainBaseMessage[]).findLast(
-      (message) => getMessageType(message) === "ai",
-    );
-  return {
-    interrupt,
-    interruptKey: interrupt?.id ?? interrupt,
-    message,
-    gates: getHitlToolApprovalGates(interrupt?.value, message?.tool_calls),
-  };
 };
 
 export const runConfigToSubmitOptions = (
@@ -133,6 +114,26 @@ export const getPendingToolCalls = (
       return undefined;
     },
     (toolCall) => toolCall.id,
+  );
+
+const getToolApprovalBatch = (
+  interrupts: readonly { id?: string; value?: unknown }[] | undefined,
+  messages: readonly LangChainBaseMessage[],
+  previous: ToolApprovalBinding | null,
+) =>
+  matchPendingToolApproval(
+    interrupts,
+    previous,
+    messages,
+    (message) => {
+      const type = getMessageType(message);
+      if (type === "ai" && message.tool_calls?.length)
+        return { messageId: message.id, toolCalls: message.tool_calls };
+      if (type === "tool" && message.tool_call_id)
+        return { toolCallId: message.tool_call_id };
+      return undefined;
+    },
+    getHitlToolApprovalGates,
   );
 
 const toStagedHumanMessage = (
@@ -271,10 +272,20 @@ const useStreamThreadRuntime = (
     [uiMessagesByParent, liveUiMessages, subagentUiMessages, uiStateValue],
   );
 
+  const toolApprovalBindingRef = useRef<ToolApprovalBinding | null>(null);
   const toolApprovalBatch = useMemo(
-    () => getToolApprovalBatch(stream),
-    [stream],
+    () =>
+      getToolApprovalBatch(
+        stream.interrupts,
+        stream.messages as readonly LangChainBaseMessage[],
+        toolApprovalBindingRef.current,
+      ),
+    [stream.interrupts, stream.messages],
   );
+  useInsertionEffect(() => {
+    toolApprovalBindingRef.current = toolApprovalBatch.binding;
+  }, [toolApprovalBatch.binding]);
+
   const [heldToolApprovals, setHeldToolApprovals] =
     useState<HeldToolApprovals | null>(null);
   const heldToolApprovalsRef = useRef(heldToolApprovals);
@@ -283,12 +294,25 @@ const useStreamThreadRuntime = (
       projectHitlToolApprovals(
         toolApprovalBatch.gates,
         heldToolApprovals !== null &&
-          heldToolApprovals.interruptKey === toolApprovalBatch.interruptKey
+          heldToolApprovals.binding === toolApprovalBatch.binding
           ? heldToolApprovals.decisions
           : NO_DECISIONS,
       ),
-    [toolApprovalBatch, heldToolApprovals],
+    [toolApprovalBatch.gates, toolApprovalBatch.binding, heldToolApprovals],
   );
+
+  const toolApprovalMessage = useMemo(() => {
+    if (!toolApprovalBatch.message || !visibleStagedMessages)
+      return toolApprovalBatch.message;
+    const visible = getToolApprovalBatch(
+      stream.interrupts,
+      visibleStagedMessages,
+      toolApprovalBatch.binding,
+    );
+    return visible.binding === toolApprovalBatch.binding
+      ? visible.message
+      : undefined;
+  }, [toolApprovalBatch, stream.interrupts, visibleStagedMessages]);
 
   const [getConverterMetadataKey] = useState(createLangChainMetadataKey);
   const converterMetadata = useMemo<LangChainMessageConverterMetadata>(
@@ -297,7 +321,7 @@ const useStreamThreadRuntime = (
       messageTiming,
       streamingMessage: stream.isLoading ? visibleMessages.at(-1) : undefined,
       toolApprovals,
-      toolApprovalMessage: toolApprovalBatch.message,
+      toolApprovalMessage,
     }),
     [
       threadUiMessagesByParent,
@@ -305,7 +329,7 @@ const useStreamThreadRuntime = (
       stream.isLoading,
       visibleMessages,
       toolApprovals,
-      toolApprovalBatch.message,
+      toolApprovalMessage,
     ],
   );
 
@@ -694,16 +718,22 @@ const useStreamThreadRuntime = (
     },
     onRespondToToolApproval: async (options) => {
       const current = streamRef.current;
-      const { interrupt, interruptKey, gates } = getToolApprovalBatch(current);
+      const interrupt = current.interrupts[0];
+      const { gates, binding } = getToolApprovalBatch(
+        current.interrupts,
+        current.messages as readonly LangChainBaseMessage[],
+        toolApprovalBindingRef.current,
+      );
+      toolApprovalBindingRef.current = binding;
       const held = heldToolApprovalsRef.current;
       const { decisions, response } = decideHitlToolApproval(
         gates,
-        held !== null && held.interruptKey === interruptKey
+        held !== null && held.binding === binding
           ? held.decisions
           : NO_DECISIONS,
         options,
       );
-      const next = { interruptKey, decisions };
+      const next = { binding, decisions };
       heldToolApprovalsRef.current = next;
       setHeldToolApprovals(next);
       if (!response) return;

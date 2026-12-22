@@ -363,7 +363,7 @@ export function useAgUiRuntime(
         setMessages: (messages: readonly ThreadMessage[]) =>
           core.applyExternalMessages(messages),
         onImport: (messages: readonly ThreadMessage[]) =>
-          core.applyExternalMessages(messages),
+          core.applyExternalMessages(messages, { preserveRunning: false }),
         onLoadExternalState: (state: ReadonlyJSONValue) =>
           core.loadExternalState(state),
         adapters: adapterAdapters,

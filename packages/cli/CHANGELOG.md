@@ -1,5 +1,21 @@
 # assistant-ui
 
+## 0.0.143
+
+### Patch Changes
+
+- [#11514](https://github.com/assistant-ui/assistant-ui/pull/11514) [`ac15104`](https://github.com/assistant-ui/assistant-ui/commit/ac15104a7bdaff55bb9aed84c1f75440aaccb4e5) - Sync `tool-fallback.aui.tsx` template mirror with shared `getToolCallOutcome` helper. ([@okisdev](https://github.com/okisdev))
+
+- [#11543](https://github.com/assistant-ui/assistant-ui/pull/11543) [`ca0277e`](https://github.com/assistant-ui/assistant-ui/commit/ca0277e05cee510bfbbe3278192f05b692096d60) - `assistant-ui agent` installs the assistant-ui skills from assistant-ui/skills@c33e8f5 ([@Yonom](https://github.com/Yonom))
+- Updated dependencies [[`6a2cc76`](https://github.com/assistant-ui/assistant-ui/commit/6a2cc766a29f4bda32a074a3d7812c50c714790b)]:
+  - setup-agent@0.2.7
+
+## 0.0.142
+
+### Patch Changes
+
+- [#11499](https://github.com/assistant-ui/assistant-ui/pull/11499) [`2bd7749`](https://github.com/assistant-ui/assistant-ui/commit/2bd774963a50a55aeedc9d0c64906e971d2744ef) - fix(cli): agents are pointed at `setup` with the exact command, told to run it in the background and to add `--unattended` when nobody answers, at the agent gate, at the top of `--help`, in the package description and in the `@assistant-ui/react` entry comment; `setup <url> stream` records the setup session again, so a setup resumed after a foreground call timed out still lets its `init`, `create` and `add` steps through ([@Yonom](https://github.com/Yonom))
+
 ## 0.0.141
 
 ### Patch Changes

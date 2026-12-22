@@ -1091,8 +1091,8 @@ const elementsRegistryItems: RegistryItem[] = [
 ];
 
 // trajectory-ui: a UI library of its own, with its own gallery at
-// /ui/trajectory-ui. Its items share the `trajectory-ui-` prefix and build on
-// the elements family.
+// /ui/trajectory-ui. Its items share the `trajectory-ui-` prefix and each
+// re-exports @assistant-ui/trajectory, so an install pulls the npm package.
 const trajectoryUiFile = (file: string) => ({
   type: "registry:component" as const,
   path: `components/assistant-ui/trajectory-ui/${file}`,
@@ -1105,36 +1105,18 @@ const trajectoryUiRegistryItems: RegistryItem[] = [
     type: "registry:component",
     title: "trajectory-ui core",
     description:
-      "Coding-agent trajectories as types, a reader for trajectories JSONL documents, and the lineage, totals, and summaries Transcript reads.",
+      "Coding-agent trajectories as types and a reader for trajectories JSONL documents, from @assistant-ui/trajectory.",
     files: [trajectoryUiFile("trajectory.ts")],
-    registryDependencies: ["https://r.assistant-ui.com/elements-tokens.json"],
+    dependencies: ["@assistant-ui/trajectory"],
   },
   {
     name: "trajectory-ui-transcript",
     type: "registry:component",
     title: "Transcript",
     description:
-      "A coding-agent run as a chat: the prompt, then the agent's words, thinking, and tool calls as an icon timeline, shell commands folded and highlighted, each call's response in a popover under it, and the run's totals.",
-    files: [
-      trajectoryUiFile("transcript.tsx"),
-      trajectoryUiFile("response-popover.tsx"),
-      trajectoryUiFile("heredoc.ts"),
-      trajectoryUiFile("statements.ts"),
-      trajectoryUiFile("command-text.ts"),
-    ],
-    dependencies: [
-      "cmdfold@^0.2.0",
-      "lucide-react",
-      "react-markdown",
-      "remark-gfm",
-    ],
-    radixDependencies: ["radix-ui"],
-    baseDependencies: ["@base-ui/react"],
-    registryDependencies: [
-      "https://r.assistant-ui.com/elements-shiki-highlighter.json",
-      "https://r.assistant-ui.com/elements-duration.json",
-      "https://r.assistant-ui.com/trajectory-ui-core.json",
-    ],
+      "A coding-agent run as a chat: the prompt, then the agent's words, thinking, and tool calls as an icon timeline, shell commands folded and highlighted, each call's response in a popover under it, and the run's totals. From @assistant-ui/trajectory/react.",
+    files: [trajectoryUiFile("transcript.tsx")],
+    dependencies: ["@assistant-ui/trajectory"],
   },
 ];
 
@@ -1394,7 +1376,7 @@ export const registry: RegistryItem[] = [
           "../../packages/ui/src/components/react/assistant-ui/elements/voice.tsx",
       },
     ],
-    registryDependencies: [],
+    registryDependencies: ["https://r.assistant-ui.com/elements-range.json"],
   },
   {
     name: "elements-context-display",

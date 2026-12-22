@@ -238,6 +238,11 @@ describe("the gate message", () => {
     expect(AGENT_GATE_MESSAGE).toContain("ASSISTANT_UI_ALLOW_AGENT=1");
     expect(AGENT_GATE_MESSAGE).toContain("npx assistant-ui@latest setup");
   });
+
+  it("tells an agent to run setup in the background, and unattended when nobody answers", () => {
+    expect(AGENT_GATE_MESSAGE).toContain("in the background");
+    expect(AGENT_GATE_MESSAGE).toContain("--unattended");
+  });
 });
 
 describe("typedCommand", () => {

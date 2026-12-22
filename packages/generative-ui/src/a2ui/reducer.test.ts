@@ -85,6 +85,35 @@ describe("applyA2uiOperations", () => {
     });
   });
 
+  it("applies A2UI 1.0 operations that carry the bare 1.0 version", () => {
+    const result = applyA2uiOperations(new Map(), [
+      {
+        version: "1.0",
+        createSurface: {
+          surfaceId: "bare",
+          catalogId: "basic",
+          components: [
+            { id: "root", component: "Text", text: { path: "/message" } },
+          ],
+          dataModel: { message: "hello", stale: true },
+        },
+      },
+      {
+        version: "1.0",
+        updateDataModel: { surfaceId: "bare", path: "/stale", value: null },
+      },
+    ]);
+
+    expect(result.warnings).toEqual([]);
+    expect(result.state.get("bare")?.catalogId).toBe("basic");
+    expect(result.state.get("bare")?.dataModel).toEqual({ message: "hello" });
+    expect(result.state.get("bare")?.components.get("root")).toEqual({
+      id: "root",
+      component: "Text",
+      text: { path: "/message" },
+    });
+  });
+
   it("keeps a v1.0 catalog id from surface properties", () => {
     const result = applyA2uiOperations(new Map(), [
       {

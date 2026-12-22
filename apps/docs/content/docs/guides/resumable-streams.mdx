@@ -310,20 +310,22 @@ import {
 } from "assistant-stream/resumable";
 import { resumableContext } from "@/lib/resumable-context";
 
-// POST handler
-return createResumableAssistantStreamResponse({
-  context: resumableContext,
-  streamId,
-  callback: (controller) => {
-    /* same shape as createAssistantStreamResponse */
-  },
-});
+export function startStream(streamId: string) {
+  return createResumableAssistantStreamResponse({
+    context: resumableContext,
+    streamId,
+    callback: (controller) => {
+      controller.appendText("Hello");
+    },
+  });
+}
 
-// GET resume handler
-return createResumeAssistantStreamResponse({
-  context: resumableContext,
-  streamId,
-});
+export function resumeStream(streamId: string) {
+  return createResumeAssistantStreamResponse({
+    context: resumableContext,
+    streamId,
+  });
+}
 ```
 
 Both helpers default to the data-stream encoder; pass `encoder: () => new AssistantTransportEncoder()` (or any custom encoder) to override. They set the `x-resumable-stream-id` response header automatically, which is what `AssistantChatTransport`'s `resumable` adapter looks for.

@@ -7,6 +7,7 @@ import {
 import { readReserved } from "../constants";
 import { copyBounded } from "../convert/copyBounded";
 import { isElement } from "../convert/isElement";
+import { sliceAtCodePoint } from "../convert/sliceAtCodePoint";
 import { takeRun } from "../convert/takeRun";
 import { classifyTemporal, splitTemporalMinutes } from "../temporal";
 import {
@@ -159,7 +160,7 @@ const clampText = (
     component,
     `${field} was clamped to ${cap} characters.`,
   );
-  return value.slice(0, cap);
+  return sliceAtCodePoint(value, cap);
 };
 
 // Slack resolves these in raw text, even inside code spans and after punctuation, so every occurrence is joined except after a letter or digit, where an email address would break.
@@ -2260,9 +2261,9 @@ const convertElement = (
     case "Diagram": {
       // A fence inside the source would close the code block early, so a zero-width space splits it.
       const code = clampEscapedMrkdwn(
-        escapeMrkdwn(asString(props["code"])).replaceAll(
-          "```",
-          `\`\`${String.fromCharCode(0x200b)}\``,
+        escapeMrkdwn(asString(props["code"])).replace(
+          /``(?=`)/g,
+          `\`\`${String.fromCharCode(0x200b)}`,
         ),
         SECTION_TEXT_CAP - 8,
         "Diagram",

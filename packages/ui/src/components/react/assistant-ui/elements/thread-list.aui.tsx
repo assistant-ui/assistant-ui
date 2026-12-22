@@ -14,6 +14,8 @@ import {
 } from "@assistant-ui/react";
 import {
   ArchiveIcon,
+  ArchiveRestoreIcon,
+  ChevronRightIcon,
   Loader2Icon,
   MoreHorizontalIcon,
   PencilIcon,
@@ -36,6 +38,8 @@ import {
 export const ThreadList: FC = () => {
   const [search, setSearch] = useState("");
   const hasThreads = useAuiState((s) => s.threads.threadIds.length > 0);
+  const searchQuery = hasThreads ? search : "";
+  const isSearching = searchQuery.trim().length > 0;
 
   return (
     <ThreadListRoot>
@@ -43,7 +47,8 @@ export const ThreadList: FC = () => {
       {hasThreads && (
         <ThreadListSearch value={search} onValueChange={setSearch} />
       )}
-      <ThreadListItems searchQuery={hasThreads ? search : ""} />
+      <ThreadListItems searchQuery={searchQuery} />
+      {!isSearching && <ThreadListArchived />}
     </ThreadListRoot>
   );
 };
@@ -259,6 +264,51 @@ const ThreadListItemGroups: FC<{ searchQuery?: string }> = ({
   ));
 };
 
+export const ThreadListArchived: FC = () => {
+  const count = useAuiState((s) => s.threads.archivedThreadIds.length);
+  if (count === 0) return null;
+
+  return <ThreadListArchivedSection count={count} />;
+};
+
+const ThreadListArchivedSection: FC<{ count: number }> = ({ count }) => {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <div
+      data-slot="aui_thread-list-archived"
+      className="mt-2 flex flex-col gap-0.5"
+    >
+      <button
+        type="button"
+        data-slot="aui_thread-list-archived-trigger"
+        aria-expanded={open}
+        onClick={() => setOpen((prev) => !prev)}
+        className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-start text-xs font-medium transition-colors outline-none focus-visible:ring-1"
+      >
+        <ChevronRightIcon
+          aria-hidden
+          className={cn(
+            "size-3.5 shrink-0 transition-transform duration-200 motion-reduce:transition-none",
+            open && "rotate-90",
+          )}
+        />
+        <span>Archived ({count})</span>
+      </button>
+      {open && (
+        <div
+          data-slot="aui_thread-list-archived-items"
+          className="flex flex-col gap-0.5"
+        >
+          <ThreadListPrimitive.Items archived>
+            {() => <ThreadListItem />}
+          </ThreadListPrimitive.Items>
+        </div>
+      )}
+    </div>
+  );
+};
+
 export const ThreadListNew = forwardRef<
   HTMLButtonElement,
   ComponentPropsWithoutRef<typeof Button> & { labelClassName?: string }
@@ -440,6 +490,8 @@ const ThreadListItemRename: FC<{
 };
 
 const ThreadListItemMore: FC<{ onRename: () => void }> = ({ onRename }) => {
+  const isArchived = useAuiState((s) => s.threadListItem.status) === "archived";
+
   return (
     <ThreadListItemMorePrimitive.Root sharedFocusGroup>
       <ThreadListItemMorePrimitive.Trigger asChild>
@@ -468,15 +520,27 @@ const ThreadListItemMore: FC<{ onRename: () => void }> = ({ onRename }) => {
           <PencilIcon className="size-4" />
           Rename
         </ThreadListItemMorePrimitive.Item>
-        <ThreadListItemPrimitive.Archive asChild>
-          <ThreadListItemMorePrimitive.Item
-            data-slot="aui_thread-list-item-more-item"
-            className="hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm outline-none select-none"
-          >
-            <ArchiveIcon className="size-4" />
-            Archive
-          </ThreadListItemMorePrimitive.Item>
-        </ThreadListItemPrimitive.Archive>
+        {isArchived ? (
+          <ThreadListItemPrimitive.Unarchive asChild>
+            <ThreadListItemMorePrimitive.Item
+              data-slot="aui_thread-list-item-more-item"
+              className="hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm outline-none select-none"
+            >
+              <ArchiveRestoreIcon className="size-4" />
+              Unarchive
+            </ThreadListItemMorePrimitive.Item>
+          </ThreadListItemPrimitive.Unarchive>
+        ) : (
+          <ThreadListItemPrimitive.Archive asChild>
+            <ThreadListItemMorePrimitive.Item
+              data-slot="aui_thread-list-item-more-item"
+              className="hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm outline-none select-none"
+            >
+              <ArchiveIcon className="size-4" />
+              Archive
+            </ThreadListItemMorePrimitive.Item>
+          </ThreadListItemPrimitive.Archive>
+        )}
         <ThreadListItemPrimitive.Delete asChild>
           <ThreadListItemMorePrimitive.Item
             data-slot="aui_thread-list-item-more-item"

@@ -37,6 +37,31 @@ const collect = async <T>(stream: AsyncIterable<T>) => {
 };
 
 describe("ToolCallArgsReader parsing", () => {
+  it("rejects pending and late reads for over-deep arguments", async () => {
+    const reader = createReader();
+    const pending = expect(reader.args.get("required")).rejects.toThrow(
+      "exceeds the maximum JSON nesting depth",
+    );
+    await reader.appendArgsTextDelta('{"items":[');
+    await reader.appendArgsTextDelta("[".repeat(511));
+    await pending;
+    await expect(reader.args.get("optional")).rejects.toThrow(
+      "exceeds the maximum JSON nesting depth",
+    );
+  });
+
+  it("ignores brackets inside strings across a split escape", async () => {
+    const reader = createReader();
+    const required = '"' + "[".repeat(513);
+    const text = JSON.stringify({ required });
+    const split = text.indexOf("\\") + 1;
+    await reader.appendArgsTextDelta(text.slice(0, split));
+    await reader.appendArgsTextDelta("");
+    await reader.appendArgsTextDelta(text.slice(split));
+    await reader.finishArgsText();
+    await expect(reader.args.get("required")).resolves.toBe(required);
+  });
+
   it("does not parse streamed arguments without an active reader", async () => {
     parsePartialJsonObjectCalls.mockClear();
     const reader = createReader();

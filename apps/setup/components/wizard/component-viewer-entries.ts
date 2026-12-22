@@ -152,7 +152,7 @@ const PLAN = `## What I found
 - **Package manager:** pnpm
 - **Agent framework:** Vercel AI SDK, streaming from \`app/api/chat/route.ts\`
 - **Model provider:** OpenAI
-- **Model:** gpt-4o
+- **Model:** gpt-6-luna
 - **Components:** \`src/components\`, shadcn style
 
 ## What I will install

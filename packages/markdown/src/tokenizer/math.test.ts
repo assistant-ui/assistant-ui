@@ -11,9 +11,14 @@ const inline = (source: string): InlineNode[] => {
 
 test.each([
   ["$e^{i\\pi}$", "e^{i\\pi}", false],
+  ["$a\\\\$", "a\\\\", false],
+  ["$a\\$b$", "a\\$b", false],
   ["\\(a+b\\)", "a+b", false],
   ["\\[c\\]", "c", true],
   ["$$d$$", "d", true],
+  ["$$5\\$$$", "5\\$", true],
+  ["$$a\\$$b$$", "a\\$$b", true],
+  ["$$a\\\\$$", "a\\\\", true],
 ])("%s inside a line is inline math", (math, value, display) => {
   expect(inline(`Before ${math} after`)).toEqual([
     { type: "text", value: "Before " },
@@ -27,8 +32,18 @@ test.each([
   ["range $5-$10", "range $5-$10"],
   ["a $ b $ c", "a $ b $ c"],
   ["\\$5 and \\$6", "$5 and $6"],
+  ["Before $$a\\$$ after", "Before $$a$$ after"],
+  ["Before $$a$ b$ after", "Before $$a$ b$ after"],
 ])("%s stays text", (source, value) => {
   expect(inline(source)).toEqual([{ type: "text", value }]);
+});
+
+test("an escaped dollar does not block the single-dollar math after it", () => {
+  expect(inline("Before \\$$a$ after")).toEqual([
+    { type: "text", value: "Before $" },
+    { type: "mathInline", value: "a", display: false },
+    { type: "text", value: " after" },
+  ]);
 });
 
 test("dollars inside a code span stay code", () => {
@@ -38,6 +53,8 @@ test("dollars inside a code span stay code", () => {
 test.each([
   ["$$\nx^2\n$$", "x^2", 3],
   ["$$x$$", "x", 1],
+  ["$$5\\$$$", "5\\$", 1],
+  ["$$a\\$$b$$", "a\\$$b", 1],
   ["\\[\n\\int f\n\\]", "\\int f", 3],
   ["$$\nstill streaming", "still streaming", 2],
 ])("%s is a math block", (source, value, end) => {
@@ -49,6 +66,7 @@ test.each([
 test.each([
   ["$$\nx\n$$ and more", "x\n$$ and more"],
   ["$$\na $$b$$ c\n$$", "a $$b$$ c"],
+  ["$$\nx\\$$\ny\n$$", "x\\$$\ny"],
   ["$$a\n\nb\n\nc$$", "a\n\nb\n\nc"],
 ])("only a line ending in the closer closes %j", (source, value) => {
   const [block] = parseMarkdown(source).children;
@@ -120,5 +138,26 @@ test("CommonMark mode reads dollars and bracket escapes as text", () => {
       lines: { start: 0, end: 1 },
       children: [{ type: "text", value: "$x$ (y)" }],
     },
+  ]);
+});
+
+test.each([
+  ["\\(a \\\\) b\\)", "a \\\\) b", false],
+  ["\\[a \\\\] b\\]", "a \\\\] b", true],
+  ["\\(a \\\\\\)", "a \\\\", false],
+])(
+  "%s keeps an escaped backslash before the closer inside math",
+  (math, value, display) => {
+    expect(inline(`Before ${math} after`)).toEqual([
+      { type: "text", value: "Before " },
+      { type: "mathInline", value, display },
+      { type: "text", value: " after" },
+    ]);
+  },
+);
+
+test("a block line ending in an escaped backslash before the closer does not close", () => {
+  expect(parseMarkdown("\\[\nx \\\\]\ny\n\\]").children).toEqual([
+    { type: "mathBlock", value: "x \\\\]\ny", lines: { start: 0, end: 4 } },
   ]);
 });

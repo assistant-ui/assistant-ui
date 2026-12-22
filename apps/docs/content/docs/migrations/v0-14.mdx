@@ -197,13 +197,14 @@ Version 0.14 replaces the `components` prop on primitives with a children render
 Tool-call parts now expose a `toolUI` property that resolves to the registered tool UI (via `useAssistantToolUI` / `makeAssistantToolUI`) or `null` if none is registered. Data parts similarly expose `dataRendererUI`.
 
 ```tsx
-// Renders the registered tool UI if available, otherwise ToolFallback
-if (part.type === "tool-call")
-  return part.toolUI ?? <ToolFallback {...part} />;
-
-// Renders the registered data renderer if available
-if (part.type === "data")
-  return part.dataRendererUI ?? null;
+<MessagePrimitive.Parts>
+  {({ part }) => {
+    if (part.type === "tool-call")
+      return part.toolUI ?? <ToolFallback {...part} />;
+    if (part.type === "data") return part.dataRendererUI ?? null;
+    return null;
+  }}
+</MessagePrimitive.Parts>
 ```
 
 ### Returning `null`

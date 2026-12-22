@@ -13,10 +13,10 @@
     "@assistant-ui/react-ink-markdown": "workspace:*",
     "@wterm/dom": "^0.6.1",
     "@wterm/react": "^0.6.1",
-    "ai": "^7.1.5",
+    "ai": "^7.1.9",
     "ink": "^8.0.0",
     "ink-web": "^0.2.0",
-    "next": "^16.5.2",
+    "next": "^16.5.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-reconciler": "^0.34.0",
@@ -25,7 +25,7 @@
   "devDependencies": {
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
-    "typescript": "^7.0.2",
+    "typescript": "^7.1.2",
     "vercel": "^68.2.0",
     "with-react-ink": "workspace:*"
   }

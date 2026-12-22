@@ -19,16 +19,19 @@ type Props = {
 };
 
 const triggerClassName = cn(
-  "group/tab-trigger !h-8 max-w-[min(220px,40vw)] min-w-[90px] !flex-none shrink-0 grow-0 basis-auto gap-1.5 !rounded-t-[10px] !rounded-b-none px-3 text-xs transition-colors duration-200",
-  "border-border/60 border border-b-0",
-  "text-muted-foreground bg-[#f1f3f4]/90 dark:bg-[#2a2a2d]/90",
-  "data-active:bg-background data-active:text-foreground dark:data-active:bg-background dark:data-active:text-foreground data-active:shadow-sm",
+  "group/tab-trigger h-full max-w-[min(240px,45vw)] min-w-0 shrink rounded-none border-0 px-2 text-xs transition-colors",
+  "text-muted-foreground hover:text-foreground data-active:text-foreground",
+  "data-active:bg-transparent dark:data-active:border-transparent dark:data-active:bg-transparent",
+  "group-data-[orientation=horizontal]/tabs:after:inset-x-2 group-data-[orientation=horizontal]/tabs:after:bottom-0 data-active:after:opacity-100",
 );
 
 export function XuluxCanvasTabBar({ tabs, isLoading = false, actions }: Props) {
   return (
-    <div className="flex h-9 shrink-0 items-end gap-0 bg-[#e8eaed] pt-1 pr-1 pl-2 dark:bg-[#202124]">
-      <TabsList className="h-8 w-fit max-w-full gap-1.5 rounded-none border-0 bg-transparent p-0">
+    <div className="border-foreground/10 flex h-9 shrink-0 items-center gap-2 border-b ps-1.5 pe-1.5">
+      <TabsList
+        variant="line"
+        className="h-full max-w-full min-w-0 scrollbar-none gap-1 overflow-x-auto p-0 group-data-[orientation=horizontal]/tabs:h-full"
+      >
         {tabs.map((tab) => {
           const Icon = tab.icon;
           return (
@@ -49,7 +52,7 @@ export function XuluxCanvasTabBar({ tabs, isLoading = false, actions }: Props) {
       </TabsList>
 
       {actions ? (
-        <div className="mb-0.5 ml-auto flex shrink-0 items-center gap-0.5 pr-0.5">
+        <div className="ml-auto flex shrink-0 items-center gap-0.5">
           {actions}
         </div>
       ) : null}

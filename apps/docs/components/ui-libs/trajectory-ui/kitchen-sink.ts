@@ -11,7 +11,7 @@ import type {
   TrajectoryDocument,
   ContentPart,
   Step,
-} from "@/components/assistant-ui/trajectory-ui/trajectory";
+} from "@assistant-ui/trajectory";
 
 const CWD = "/workspace/acme-api";
 const BAKEOFF = "com.assistant-ui.bakeoff";
@@ -411,6 +411,10 @@ const steps: Step[] = [
       output:
         "File created successfully at: /workspace/acme-api/src/health/route.test.ts",
     },
+    bash(
+      `sed -i '' -e 's|"uptime"|"uptimeSeconds"|g' src/health/fixture.json && grep -n uptime src/health/fixture.json`,
+      '3:  "uptimeSeconds": 42,',
+    ),
   ),
   agent(
     bash(

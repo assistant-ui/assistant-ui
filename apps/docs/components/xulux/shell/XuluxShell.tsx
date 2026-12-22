@@ -621,7 +621,7 @@ export function XuluxShell({
                 defaultSize="30%"
                 minSize="20%"
                 maxSize="55%"
-                className="flex h-full flex-col overflow-hidden border-r"
+                className="flex h-full flex-col overflow-hidden"
               >
                 {isInterrupted && (
                   <InterruptedRunBanner
@@ -631,7 +631,7 @@ export function XuluxShell({
                 )}
                 <XuluxThread onNewThread={handleNewChat} />
               </Panel>
-              <Separator className="bg-border hover:bg-primary/30 w-1 cursor-col-resize transition-colors" />
+              <Separator className="bg-border data-[separator=active]:bg-foreground/40 data-[separator=focus]:bg-foreground/40 data-[separator=hover]:bg-foreground/25 w-px cursor-col-resize transition-colors" />
               <Panel className="h-full overflow-hidden">
                 <XuluxCanvas
                   status={canvas.status}

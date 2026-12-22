@@ -463,6 +463,27 @@ function MaxLengthPlugin({ maxLength }: { maxLength: number }) {
 </LexicalComposerInput>
 ```
 
+To register extra Lexical nodes, themes, or extension plugins with the editor, pass them through the `extensions` prop. Official extensions work directly, and a custom node setup can pass its own `defineExtension({ name, nodes, theme })` alongside plugin children. `AutoLinkExtension` comes from `@lexical/link`, which is not bundled — install it separately at the same version as your other Lexical packages (`lexical`, `@lexical/react`). It only creates automatic links for the matchers it is configured with, so pass matchers through `configExtension`:
+
+```tsx
+import { configExtension } from "lexical";
+import {
+  AutoLinkExtension,
+  autoLinkEmailMatcher,
+  autoLinkUrlMatcher,
+} from "@lexical/link";
+
+<LexicalComposerInput
+  extensions={[
+    configExtension(AutoLinkExtension, {
+      matchers: [autoLinkUrlMatcher, autoLinkEmailMatcher],
+    }),
+  ]}
+/>;
+```
+
+Extensions are captured on mount only, so inline arrays are safe and never recreate the editor; remount with a React `key` to apply different extensions. Carets inside inline elements registered this way (such as links) keep accurate runtime offsets for trigger popovers, and formatter changes skip their rebuild while inline elements are present so link nodes and their fields are never discarded. That skip has a side effect to be aware of: while inline elements are present, formatter changes don't convert existing directive text into chips. If a formatter registers or changes after text is already in the editor — for example an edit composer opened on a message that contains a URL, or the `formatter` prop changing while a link is present — directives already in the text stay raw until the inline element is gone.
+
 ## Rendering Mentions in Messages
 
 Use `DirectiveText` as the `Text` component for user messages so directives render as inline chips instead of raw syntax. See the [Directive Text](/elements/directive-text) guide for setup and customization.

@@ -10,7 +10,7 @@ The format is inspired by [ATIF](https://github.com/harbor-framework/harbor/pull
 npm install @assistant-ui/trajectory
 ```
 
-`react` and `react-dom` are optional peers that only `/react` needs; `statewire` is an optional peer that only `writeStatepatch` in `/stream` needs.
+`react` and `react-dom` are optional peers that only `/react` and `/react/tree` need; `statewire` is an optional peer that only `/stream/statewire` needs.
 
 ## Reading a document
 
@@ -48,6 +48,8 @@ const tree = await highlight(toTree(document));
 
 Code is a hast `<code>` element with a `language-xx` class. `highlight` adds its colors as `data.tokens`: numbers read three at a time as `[gap, length, class]`, `class` an index into `TOKEN_CLASSES`. Anything that doesn't read `data.tokens` sees plain code. A shell command's folded structure (its pieces, statements and what only connects) is on its call, its script and heredoc bodies code elements of their own.
 
+A page that draws commands its own way reads them with the same helpers the tree is made with: `piecesOf` cuts a folded command (cmdfold's) into its bash and heredoc pieces, `statementsOf` matches the commands a run recorded to its lines, and `attachBefore` and `writtenText` give a heredoc that overwrites a file as a change.
+
 A server converts step by step and caches: `treeContext(document)` once, then `stepToTree(step, index, trajectory, context)` for each step, passed to `toTree` as its `step` option. A step's node changes when its step does, or when what later steps fold onto its calls does (`foldKeyOf`). `TREE_VERSION` changes whenever the output does.
 
 `toHast(tree)` turns a whole tree into plain hast for a static page (`hast-util-to-html` makes it HTML), each call a `<details>` fold.
@@ -61,12 +63,13 @@ import { TrajectoryTranscript } from "@assistant-ui/trajectory/react";
 <TrajectoryTranscript document={document} />;
 ```
 
-`TrajectoryTranscript` draws a tree made on a server and parses or highlights nothing itself. Given a document instead, it loads `/tree` and Shiki on first use (`preloadTrajectoryTranscript()` loads them early), draws the converted tree, then its code once highlighted. It is styled with Tailwind classes and a shadcn theme's colors: add `@source "../node_modules/@assistant-ui/trajectory/dist";` to the stylesheet.
+`TrajectoryTranscript` draws a tree made on a server and parses or highlights nothing itself. Given a document instead, it loads `/tree` and Shiki on first use (`preloadTrajectoryTranscript()` loads them early), draws the converted tree, then its code once highlighted. `TrajectoryTreeTranscript` from `@assistant-ui/trajectory/react/tree` takes a tree only and never references the converter, so a bundle that draws trees ships neither the converter nor Shiki. It is styled with Tailwind classes and a shadcn theme's colors: add `@source "../node_modules/@assistant-ui/trajectory/dist";` to the stylesheet.
 
 ## Streaming a run as it grows
 
 ```ts
-import { followTrajectory, writeStatepatch } from "@assistant-ui/trajectory/stream";
+import { followTrajectory } from "@assistant-ui/trajectory/stream";
+import { writeStatepatch } from "@assistant-ui/trajectory/stream/statewire";
 import { headerOf, stepToTree, treeContext } from "@assistant-ui/trajectory/tree";
 
 let context = treeContext(document);
@@ -85,4 +88,4 @@ writeStatepatch(state, "tree", follower.update());
 
 `writeStatepatch` writes those operations into a statewire host's state draft at `state[key]`, so clients receive them as the same operations (text appends go through statewire's `append`). A statewire client's state then holds the tree, sharing every node that didn't change, so a renderer that compares by identity redraws only the running step. A client on another transport keeps the tree with `applyStatepatch` from `unist-util-statepatch`.
 
-`statewire` is an optional peer: only `writeStatepatch` needs it.
+`statewire` is an optional peer: only `/stream/statewire` imports it, so `/stream` loads without it.

@@ -1,11 +1,37 @@
 "use client";
 
-import { useRef } from "react";
-import { CommandTabs as KitCommandTabs } from "@/components/ui/command-tabs";
+import { Suspense, useRef } from "react";
 import { analytics } from "@/lib/analytics";
+import { lazyComponent } from "@/lib/lazy-component";
 
-const PACKAGE_MANAGERS = ["npm", "pnpm", "yarn", "bun", "xpm"] as const;
+// Install tabs sit on dozens of docs pages, and the kit's CommandTabs brings
+// Shiki's themes and regex engine with it. Loading it lazily keeps that out of
+// every docs page's first-load JS; the server still renders the tabs. Until the
+// chunk arrives on the client (a cart sheet opened by a click, a client
+// navigation), or if it fails to load, the plain command stands in.
+function PlainCommand({ commands }: { commands: Record<string, string> }) {
+  return (
+    <figure className="my-4">
+      <pre className="overflow-x-auto font-mono text-sm">
+        <code>{Object.values(commands)[0]}</code>
+      </pre>
+    </figure>
+  );
+}
+
+const KitCommandTabs = lazyComponent(
+  () => import("@/components/ui/command-tabs").then((mod) => mod.CommandTabs),
+  PlainCommand,
+);
+
+const PACKAGE_MANAGERS = ["npm", "pnpm", "yarn", "bun", "xpm", "vlt"] as const;
 type PackageManager = (typeof PACKAGE_MANAGERS)[number];
+
+// Expo CLI picks npm, yarn, pnpm or bun from the lockfile and falls back to npm.
+type ExpoPackageManager = Exclude<PackageManager, "vlt">;
+const EXPO_PACKAGE_MANAGERS = PACKAGE_MANAGERS.filter(
+  (pm): pm is ExpoPackageManager => pm !== "vlt",
+);
 
 function getInstallCommand(pm: PackageManager, packages: string[]): string {
   const pkgList = packages.join(" ");
@@ -20,6 +46,8 @@ function getInstallCommand(pm: PackageManager, packages: string[]): string {
       return `bun add ${pkgList}`;
     case "xpm":
       return `xpm add ${pkgList}`;
+    case "vlt":
+      return `vlt install ${pkgList}`;
   }
 }
 
@@ -35,10 +63,15 @@ function getShadcnCommand(pm: PackageManager, urls: string[]): string {
       return `bunx --bun shadcn@latest add ${urlList}`;
     case "xpm":
       return `xpx shadcn@latest add ${urlList}`;
+    case "vlt":
+      return `vlx shadcn@latest add ${urlList}`;
   }
 }
 
-function getExpoInstallCommand(pm: PackageManager, packages: string[]): string {
+function getExpoInstallCommand(
+  pm: ExpoPackageManager,
+  packages: string[],
+): string {
   const pkgList = packages.join(" ");
   switch (pm) {
     case "npm":
@@ -66,15 +99,17 @@ function getAssistantUiAddCommand(pm: PackageManager, items: string[]): string {
       return `bunx --bun assistant-ui@latest add ${itemList}`;
     case "xpm":
       return `xpx assistant-ui@latest add ${itemList}`;
+    case "vlt":
+      return `vlx assistant-ui@latest add ${itemList}`;
   }
 }
 
-function CommandTabs({
+function CommandTabs<T extends PackageManager>({
   getCommand,
-  packageManagers = PACKAGE_MANAGERS,
+  packageManagers,
 }: {
-  getCommand: (pm: PackageManager) => string;
-  packageManagers?: readonly PackageManager[];
+  getCommand: (pm: T) => string;
+  packageManagers: readonly T[];
 }) {
   const lastPicked = useRef<string | null>(null);
   const commands = Object.fromEntries(
@@ -82,16 +117,18 @@ function CommandTabs({
   );
 
   return (
-    <KitCommandTabs
-      className="my-4"
-      commands={commands}
-      storageKey="package-manager"
-      onValueChange={(value) => {
-        if (value === lastPicked.current) return;
-        lastPicked.current = value;
-        analytics.install.packageManagerSelected(value as PackageManager);
-      }}
-    />
+    <Suspense fallback={<PlainCommand commands={commands} />}>
+      <KitCommandTabs
+        className="my-4"
+        commands={commands}
+        storageKey="package-manager"
+        onValueChange={(value) => {
+          if (value === lastPicked.current) return;
+          lastPicked.current = value;
+          analytics.install.packageManagerSelected(value as PackageManager);
+        }}
+      />
+    </Suspense>
   );
 }
 
@@ -100,7 +137,12 @@ export function PackageManagerTabs({
 }: {
   packages: string[];
 }): React.ReactElement {
-  return <CommandTabs getCommand={(pm) => getInstallCommand(pm, packages)} />;
+  return (
+    <CommandTabs
+      packageManagers={PACKAGE_MANAGERS}
+      getCommand={(pm) => getInstallCommand(pm, packages)}
+    />
+  );
 }
 
 export function ExpoInstallTabs({
@@ -109,7 +151,10 @@ export function ExpoInstallTabs({
   packages: string[];
 }): React.ReactElement {
   return (
-    <CommandTabs getCommand={(pm) => getExpoInstallCommand(pm, packages)} />
+    <CommandTabs
+      packageManagers={EXPO_PACKAGE_MANAGERS}
+      getCommand={(pm) => getExpoInstallCommand(pm, packages)}
+    />
   );
 }
 
@@ -119,7 +164,10 @@ export function AssistantUiAddTabs({
   items: string[];
 }): React.ReactElement {
   return (
-    <CommandTabs getCommand={(pm) => getAssistantUiAddCommand(pm, items)} />
+    <CommandTabs
+      packageManagers={PACKAGE_MANAGERS}
+      getCommand={(pm) => getAssistantUiAddCommand(pm, items)}
+    />
   );
 }
 
@@ -128,5 +176,10 @@ export function ShadcnInstallTabs({
 }: {
   urls: string[];
 }): React.ReactElement {
-  return <CommandTabs getCommand={(pm) => getShadcnCommand(pm, urls)} />;
+  return (
+    <CommandTabs
+      packageManagers={PACKAGE_MANAGERS}
+      getCommand={(pm) => getShadcnCommand(pm, urls)}
+    />
+  );
 }

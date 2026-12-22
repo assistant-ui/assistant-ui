@@ -146,13 +146,18 @@ function BuilderPlayground() {
   );
 
   const toolBtn =
-    "flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors";
+    "flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors";
   const toolBtnOn = "bg-foreground/6 text-foreground";
   const toolBtnOff = "text-foreground/45 hover:text-foreground/90";
 
   const content = (
     <div className="flex h-full w-full overflow-hidden">
-      <div className="border-foreground/10 hidden w-72 shrink-0 overflow-hidden border-r md:block lg:w-80">
+      <div
+        className={cn(
+          "border-foreground/10 hidden w-72 shrink-0 overflow-hidden border-r md:block lg:w-80",
+          isAiPlaygroundEnabled && showChat && "md:hidden lg:block",
+        )}
+      >
         <div className="h-full overflow-y-auto px-4 py-4">
           <BuilderControls config={config} onChange={setConfig} />
         </div>
@@ -162,7 +167,7 @@ function BuilderPlayground() {
         ref={containerRef}
         className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
       >
-        <div className="border-foreground/10 flex h-12 shrink-0 items-center justify-between border-b px-4">
+        <div className="border-foreground/10 @container flex h-12 shrink-0 items-center justify-between border-b px-4">
           <div className="hidden items-center gap-0.5 md:flex">
             {(Object.keys(VIEWPORT_PRESETS) as ViewportPreset[]).map((key) => {
               const preset = VIEWPORT_PRESETS[key];
@@ -172,13 +177,14 @@ function BuilderPlayground() {
                   type="button"
                   key={key}
                   onClick={() => handlePresetChange(key)}
+                  aria-label={preset.label}
                   className={cn(
                     toolBtn,
                     viewportPreset === key ? toolBtnOn : toolBtnOff,
                   )}
                 >
                   <Icon className="size-3.5" />
-                  {preset.label}
+                  <span className="hidden @3xl:inline">{preset.label}</span>
                 </button>
               );
             })}
@@ -194,7 +200,12 @@ function BuilderPlayground() {
                   type="button"
                   variant="ghost"
                   size="sm"
-                  className="md:hidden"
+                  className={cn(
+                    "md:hidden",
+                    isAiPlaygroundEnabled &&
+                      showChat &&
+                      "md:inline-flex lg:hidden",
+                  )}
                   aria-label="Open controls"
                 >
                   <SlidersHorizontal className="size-4" />
@@ -204,7 +215,7 @@ function BuilderPlayground() {
             />
             <SheetContent
               side="bottom"
-              className="h-[85vh] overflow-hidden rounded-t-2xl"
+              className="overflow-hidden rounded-t-2xl data-[side=bottom]:h-[85vh]"
             >
               <SheetHeader>
                 <SheetTitle>Customize</SheetTitle>
@@ -221,7 +232,7 @@ function BuilderPlayground() {
               aria-label="New Thread"
             >
               <Plus className="size-3.5" />
-              <span className="hidden sm:inline">New Thread</span>
+              <span className="hidden @min-[38rem]:inline">New Thread</span>
             </ThreadListPrimitive.New>
 
             <ShareButton className={toolBtn} />
@@ -230,6 +241,7 @@ function BuilderPlayground() {
               <button
                 type="button"
                 onClick={() => setShowChat(!showChat)}
+                aria-label="AI Assistant"
                 className={cn(
                   toolBtn,
                   "hidden md:flex",
@@ -237,7 +249,7 @@ function BuilderPlayground() {
                 )}
               >
                 <Sparkles className="size-3.5" />
-                <span className="hidden sm:inline">AI</span>
+                <span className="hidden @min-[38rem]:inline">AI</span>
               </button>
             )}
 
@@ -256,9 +268,9 @@ function BuilderPlayground() {
                 />
                 <SheetContent
                   side="bottom"
-                  className="flex h-[85vh] flex-col overflow-hidden rounded-t-2xl p-0"
+                  className="flex flex-col overflow-hidden rounded-t-2xl p-0 data-[side=bottom]:h-[85vh]"
                 >
-                  <SheetHeader className="sr-only">
+                  <SheetHeader>
                     <SheetTitle>AI Assistant</SheetTitle>
                   </SheetHeader>
                   <PlaygroundChatThread onRunningChange={setAiRunning} />
@@ -275,12 +287,12 @@ function BuilderPlayground() {
               {showCode ? (
                 <>
                   <XIcon className="size-3.5" />
-                  <span className="hidden sm:inline">Close</span>
+                  <span className="hidden @min-[38rem]:inline">Close</span>
                 </>
               ) : (
                 <>
                   <CodeIcon className="size-3.5" />
-                  <span className="hidden sm:inline">Code</span>
+                  <span className="hidden @min-[38rem]:inline">Code</span>
                 </>
               )}
             </button>
@@ -297,7 +309,7 @@ function BuilderPlayground() {
                 aria-label="Create Project"
               >
                 <SquareTerminal className="size-3.5" />
-                <span className="hidden sm:inline">Create Project</span>
+                <span className="hidden @md:inline">Create Project</span>
               </Button>
             </CreateDialog>
           </div>

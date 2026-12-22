@@ -40,8 +40,8 @@
   },
   "dependencies": {
     "@agentclientprotocol/sdk": "^2.15.0",
-    "@assistant-ui/core": "^0.3.43",
-    "assistant-stream": "^0.3.62"
+    "@assistant-ui/core": "^0.3.44",
+    "assistant-stream": "^0.3.64"
   },
   "peerDependencies": {
     "@types/react": "*",

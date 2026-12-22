@@ -40,7 +40,7 @@ export const states = defineStates([
     Component: () => (
       <ErrorState
         title="Rate limit reached"
-        detail="429 Too Many Requests: this organization exceeded 40,000 input tokens per minute for claude-sonnet-4-5. Wait about 30 seconds or lower the request size."
+        detail="429 Too Many Requests: this organization exceeded 40,000 input tokens per minute for claude-sonnet-5-5. Wait about 30 seconds or lower the request size."
         retrying={false}
         onRetry={noop}
       />

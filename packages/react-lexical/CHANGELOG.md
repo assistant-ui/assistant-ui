@@ -1,5 +1,11 @@
 # @assistant-ui/react-lexical
 
+## 0.2.26
+
+### Patch Changes
+
+- [#11381](https://github.com/assistant-ui/assistant-ui/pull/11381) [`80bc3a9`](https://github.com/assistant-ui/assistant-ui/commit/80bc3a9dd84804bb635b9ec9c2769b5bbfab0dfc) - `LexicalComposerInput` accepts an `extensions` prop (`readonly AnyLexicalExtensionArgument[]`) that registers extra Lexical extensions — custom nodes, themes, and extension plugins such as `AutoLinkExtension` — with the composer editor. Extensions are captured on mount only, so inline arrays never recreate the editor; remount with a React `key` to apply different extensions. Runtime cursor offsets now recurse into inline elements registered this way, so a caret inside a link or other inline element keeps its runtime offset across syncs. ([@jimmyallinai](https://github.com/jimmyallinai))
+
 ## 0.2.25
 
 ### Patch Changes

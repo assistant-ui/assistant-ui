@@ -204,16 +204,32 @@ const Thread = () => (
   <p>This primitive renders a <code>{`<${ThreadPrimitiveDocs.Unstable_MessageById?.element}>`}</code> element unless <code>asChild</code> is set.</p>
 )}
 
+{/* api-example:ThreadPrimitive.Unstable_MessageById:start */}
 ```tsx
-const messageIds = unstable_useThreadMessageIds();
-return messageIds.map((messageId) => (
-  <ThreadPrimitive.Unstable_MessageById
-    key={messageId}
-    messageId={messageId}
-    components={MESSAGE_COMPONENTS}
-  />
-));
+import { MessagePrimitive, ThreadPrimitive, unstable_useThreadMessageIds } from "@assistant-ui/react";
+
+function Message() {
+  return (
+    <MessagePrimitive.Root>
+      <MessagePrimitive.Parts />
+    </MessagePrimitive.Root>
+  );
+}
+
+const components = { Message };
+
+function MessagesById() {
+  const messageIds = unstable_useThreadMessageIds();
+  return messageIds.map((messageId) => (
+    <ThreadPrimitive.Unstable_MessageById
+      key={messageId}
+      messageId={messageId}
+      components={components}
+    />
+  ));
+}
 ```
+{/* api-example:ThreadPrimitive.Unstable_MessageById:end */}
 
 <ParametersTable {...ThreadPrimitiveUnstable_MessageByIdProps} />
 
