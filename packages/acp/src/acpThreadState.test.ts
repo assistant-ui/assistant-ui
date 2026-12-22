@@ -337,6 +337,88 @@ describe("reduceAcpThreadState", () => {
     expect(state.usage).toEqual({ used: 10, size: 100, cost: null });
   });
 
+  it("ignores malformed session metadata without dropping earlier values", () => {
+    let state = createAcpThreadState();
+    const entries = [
+      {
+        content: "step",
+        priority: "medium" as const,
+        status: "pending" as const,
+      },
+    ];
+    const commands = [{ name: "help", description: "Show help" }];
+    const configOptions = [
+      {
+        type: "select" as const,
+        id: "model",
+        name: "Model",
+        currentValue: "a",
+        options: [{ value: "a", name: "A" }],
+      },
+    ];
+    for (const u of [
+      { sessionUpdate: "plan", entries },
+      { sessionUpdate: "session_info_update", title: "My session" },
+      { sessionUpdate: "current_mode_update", currentModeId: "code" },
+      {
+        sessionUpdate: "available_commands_update",
+        availableCommands: commands,
+      },
+      { sessionUpdate: "config_option_update", configOptions },
+      {
+        sessionUpdate: "usage_update",
+        used: 10,
+        size: 100,
+        cost: { amount: 1.5, currency: "USD" },
+      },
+    ] as AcpSessionUpdate[]) {
+      state = reduceAcpThreadState(state, update(u));
+    }
+
+    for (const u of [
+      { sessionUpdate: "plan", entries: "step" },
+      { sessionUpdate: "session_info_update", title: 42 },
+      { sessionUpdate: "session_info_update", title: ["My session"] },
+      { sessionUpdate: "current_mode_update", currentModeId: { id: "ask" } },
+      {
+        sessionUpdate: "available_commands_update",
+        availableCommands: "help",
+      },
+      { sessionUpdate: "config_option_update", configOptions: null },
+      { sessionUpdate: "usage_update", used: "10", size: 100 },
+      { sessionUpdate: "usage_update", used: 10, size: Number.NaN },
+    ] as never[]) {
+      expect(reduceAcpThreadState(state, update(u))).toBe(state);
+    }
+    expect(state.plan).toBe(entries);
+    expect(state.sessionTitle).toBe("My session");
+    expect(state.currentModeId).toBe("code");
+    expect(state.availableCommands).toBe(commands);
+    expect(state.configOptions).toBe(configOptions);
+    expect(state.usage).toEqual({
+      used: 10,
+      size: 100,
+      cost: { amount: 1.5, currency: "USD" },
+    });
+
+    const malformedCost = reduceAcpThreadState(
+      state,
+      update({
+        sessionUpdate: "usage_update",
+        used: 20,
+        size: 100,
+        cost: { amount: "1.5", currency: "USD" },
+      } as never),
+    );
+    expect(malformedCost.usage).toEqual({ used: 20, size: 100, cost: null });
+
+    const cleared = reduceAcpThreadState(
+      state,
+      update({ sessionUpdate: "session_info_update", title: null }),
+    );
+    expect(cleared.sessionTitle).toBeUndefined();
+  });
+
   it("keeps a running tool call open while its content streams", () => {
     let state = running(createAcpThreadState());
     state = reduceAcpThreadState(
