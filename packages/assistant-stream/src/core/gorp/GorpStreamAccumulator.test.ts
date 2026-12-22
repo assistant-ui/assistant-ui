@@ -20,6 +20,23 @@ describe("GorpStreamAccumulator", () => {
     expect(current).toBe(true);
   });
 
+  it("does not commit part of a streamed batch that exceeds the depth limit", () => {
+    const initial = { rows: [null] };
+    const acc = new GorpStreamAccumulator(initial, {
+      strict: false,
+      streamed: true,
+    });
+    const path = ["rows", "0", ...Array(510).fill("x")];
+
+    expect(() =>
+      acc.append([
+        { type: "set", path, value: "ok" },
+        { type: "set", path, value: {} },
+      ]),
+    ).toThrow("Stream chunk exceeds the maximum JSON nesting depth (512)");
+    expect(acc.state).toBe(initial);
+  });
+
   it("rejects unsafe path segments", () => {
     for (const path of [
       ["__proto__", "polluted"],

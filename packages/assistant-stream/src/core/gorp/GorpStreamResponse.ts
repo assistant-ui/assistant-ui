@@ -35,7 +35,7 @@ export class GorpStreamDecoder extends PipeableTransformStream<
   GorpStreamChunk
 > {
   constructor() {
-    const accumulator = new GorpStreamAccumulator();
+    const accumulator = new GorpStreamAccumulator(null, { streamed: true });
     super((readable) =>
       readable
         .pipeThrough(new SSEDecoder<readonly GorpStreamOperation[]>())
