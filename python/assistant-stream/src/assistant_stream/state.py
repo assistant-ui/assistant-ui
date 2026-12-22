@@ -226,7 +226,11 @@ def _detach_value(value: Any) -> Any:
             )
         value = value._get_value()
     if isinstance(value, dict):
-        return {key: _detach_value(item) for key, item in value.items()}
+        # Paths address dict entries by string, so the stored keys must match.
+        return {
+            key if isinstance(key, str) else str(key): _detach_value(item)
+            for key, item in value.items()
+        }
     if isinstance(value, list):
         return [_detach_value(item) for item in value]
     if isinstance(value, tuple):

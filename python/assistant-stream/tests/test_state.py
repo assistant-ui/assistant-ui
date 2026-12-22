@@ -249,6 +249,40 @@ def test_draft_setdefault_preserves_existing_normalized_key() -> None:
     assert ops == [{"type": "set", "path": ["tasks", "7", "1"], "value": "next"}]
 
 
+def test_initial_state_with_int_keys_resolves_by_key() -> None:
+    draft = AssistantState({"votes": {7: "up"}}).draft(lambda _: None)
+
+    assert draft["votes"][7] == "up"
+    assert draft["votes"].get(7) == "up"
+    assert 7 in draft["votes"]
+
+
+def test_draft_overwrites_int_key_of_assigned_dict() -> None:
+    ops: list[dict[str, Any]] = []
+    state = AssistantState({})
+    draft = state.draft(ops.extend)
+
+    draft["votes"] = {7: "up"}
+    draft["votes"][7] = "down"
+
+    assert state.state == {"votes": {"7": "down"}}
+    assert ops == [
+        {"type": "set", "path": ["votes"], "value": {"7": "up"}},
+        {"type": "set", "path": ["votes", "7"], "value": "down"},
+    ]
+
+
+def test_draft_iterates_and_writes_dict_assigned_with_int_keys() -> None:
+    state = AssistantState({})
+    draft = state.draft(lambda _: None)
+    draft["users"] = {7: {"active": False}}
+
+    for user in draft["users"].values():
+        user["active"] = True
+
+    assert state.state == {"users": {"7": {"active": True}}}
+
+
 @pytest.mark.parametrize("key", ["7", 7])
 def test_draft_membership_preserves_existing_normalized_key(key: str | int) -> None:
     ops: list[dict[str, Any]] = []
