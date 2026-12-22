@@ -1923,27 +1923,30 @@ describe("toSlackBlocks", () => {
   });
 
   describe("Checkbox", () => {
-    it(`drops a checkbox whose name is longer than ${OPTION_VALUE_CAP} characters`, () => {
+    // Written out rather than derived from OPTION_VALUE_CAP, so a change to
+    // the constant that drifts from Slack's 150-character limit fails here.
+    it("drops a checkbox whose name is longer than 150 characters", () => {
       const checkbox = (name: string) => ({
         $type: "Checkbox",
         label: "Agree",
         name,
         $action: { type: "toggle" },
       });
-      const kept = toSlackBlocks(checkbox("n".repeat(OPTION_VALUE_CAP)));
+      const kept = toSlackBlocks(checkbox("n".repeat(150)));
       expect(
         (kept.blocks[0] as SlackActionsBlock)
           .elements[0] as SlackCheckboxesElement,
       ).toMatchObject({
-        options: [{ value: "n".repeat(OPTION_VALUE_CAP) }],
+        options: [{ value: "n".repeat(150) }],
       });
-      const dropped = toSlackBlocks(checkbox("n".repeat(OPTION_VALUE_CAP + 1)));
+      const dropped = toSlackBlocks(checkbox("n".repeat(151)));
       expect(dropped.blocks).toEqual([]);
       expect(dropped.warnings).toEqual([
         {
           code: "dropped",
           component: "Checkbox",
-          detail: `checkbox was dropped because its name is longer than ${OPTION_VALUE_CAP} characters.`,
+          detail:
+            "checkbox was dropped because its name is longer than 150 characters.",
         },
       ]);
     });
