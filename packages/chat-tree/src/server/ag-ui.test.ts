@@ -1,5 +1,5 @@
 import { EventType, type BaseEvent } from "@ag-ui/core";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { readFrames } from "../__tests__/run.ts";
 import { fromAgUiEvents } from "./ag-ui.ts";
 import { Conversation } from "./conversation.ts";
@@ -105,12 +105,20 @@ describe("fromAgUiEvents", () => {
     expect(conversation.tree.status).toBe("idle");
   });
 
-  it("ends the run in error on RUN_ERROR", async () => {
+  it("ends the run in error on RUN_ERROR, and tells only the server why", async () => {
     async function* failing(): AsyncGenerator<BaseEvent> {
       yield { type: EventType.RUN_ERROR, message: "boom" } as BaseEvent;
     }
-    const conversation = new Conversation("c");
-    await readFrames(conversation.run("Hi", fromAgUiEvents(failing())));
-    expect(conversation.tree).toMatchObject({ status: "error", error: "boom" });
+    const onError = vi.fn();
+    const conversation = new Conversation("c", { onError });
+    const frames = await readFrames(
+      conversation.run("Hi", fromAgUiEvents(failing())),
+    );
+    expect(conversation.tree).toMatchObject({
+      status: "error",
+      error: "Something went wrong.",
+    });
+    expect(onError).toHaveBeenCalledExactlyOnceWith(new Error("boom"));
+    expect(JSON.stringify(frames)).not.toContain("boom");
   });
 });

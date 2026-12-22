@@ -105,11 +105,12 @@ export async function POST(req: Request) {
 }
 ```
 
-Three things to settle before this faces users:
+Four things to settle before this faces users:
 
 - `ConversationStore` keeps every conversation in one process's memory and never drops one, so it suits a demo or a single server, not serverless functions.
 - Anyone who knows an `id` can read that conversation and add to it. Check who is asking before you call `get`.
-- When a run throws, the error's message is sent to the client. Catch what a user should not read inside the function you pass to `run`.
+- A run that throws shows the browser "Something went wrong." The error itself goes to `new ConversationStore({ onError })`, or to `console.error`. A tool's error text is part of the tree, so the browser does get that.
+- Remote images in an answer load, without a referrer, so a manipulated model could leak text through an image URL. Pass your own `img` component to stop that.
 
 For an AG-UI agent, pass its events instead: `conversation.run(text, fromAgUiEvents(events))`.
 

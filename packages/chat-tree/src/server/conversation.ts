@@ -12,7 +12,12 @@ export interface ConversationOptions {
    * next one wait up to a second longer.
    */
   flushMs?: number;
+  /** Called with what a failed run threw; the browser only learns that the run failed. Defaults to `console.error`. */
+  onError?: (error: unknown) => void;
 }
+
+/** What a conversation's `error` says: the thrown message can hold what a user should not read. */
+const RUN_FAILED = "Something went wrong.";
 
 /**
  * One conversation on the server: its tree, and the clients that follow it.
@@ -29,6 +34,7 @@ export class Conversation {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private flushing: Promise<void> = Promise.resolve();
   private readonly flushMs: number;
+  private readonly onError: (error: unknown) => void;
   /** A change waits for the next frame: its timer runs, or starts once the frame being made is sent. */
   private waiting = false;
   /** How long the last frame took to make, in milliseconds. */
@@ -40,6 +46,7 @@ export class Conversation {
     this.builder = new ConversationBuilder(emptyConversation(id));
     this.sent = this.builder.tree;
     this.flushMs = options.flushMs ?? 50;
+    this.onError = options.onError ?? ((error) => console.error(error));
   }
 
   get tree(): ConversationNode {
@@ -114,10 +121,8 @@ export class Conversation {
         this.builder.setStatus("idle");
       } catch (error) {
         this.builder.endTexts();
-        this.builder.setStatus(
-          "error",
-          error instanceof Error ? error.message : String(error),
-        );
+        this.builder.setStatus("error", RUN_FAILED);
+        this.onError(error);
       } finally {
         await this.flush().catch(() => {});
         for (const follower of this.followers) follower.close();

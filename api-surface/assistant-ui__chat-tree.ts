@@ -67,6 +67,7 @@ interface ConversationNode extends Parent {
 
 interface ConversationOptions {
   flushMs?: number;
+  onError?: (error: unknown) => void;
 }
 
 type ConversationStatus = "error" | "idle" | "running";

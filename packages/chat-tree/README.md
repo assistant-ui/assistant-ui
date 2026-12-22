@@ -37,7 +37,7 @@ Before this faces users:
 
 - `ConversationStore` keeps every conversation in one process's memory and never drops one. It suits a demo or a single server.
 - Anyone who knows an `id` can read that conversation and add to it. Check who is asking before you call `get`.
-- When a run throws, the error's message is sent to the client. Catch what a user should not read inside the function you pass to `run`.
+- A run that throws shows the browser "Something went wrong." The error itself goes to `new ConversationStore({ onError })`, or to `console.error`. A tool's error text is part of the tree, so the browser does get that.
 
 ## Client
 
