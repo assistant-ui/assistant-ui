@@ -254,6 +254,9 @@ importers:
       '@ag-ui/client':
         specifier: ^1.0.5
         version: 1.0.5(zod@4.6.7)
+      '@ag-ui/core':
+        specifier: ^1.0.5
+        version: 1.0.5(zod@4.6.7)
       '@ai-sdk/provider':
         specifier: ^4.0.42
         version: 4.0.42

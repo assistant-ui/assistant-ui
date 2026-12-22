@@ -1,0 +1,58 @@
+# `@assistant-ui/chat-tree`
+
+A conversation as a [unist](https://github.com/syntax-tree/unist) tree. The server builds it from what a model streams, parses its markdown, highlights its code and sends it as [statepatch](https://github.com/assistant-ui/assistant-ui/tree/main/packages/unist-util-statepatch#operations) frames; the client draws the tree with your components and redraws only what each frame changed.
+
+> Experimental: any release can change the API and the wire format. Update the server and the client together.
+
+## Install
+
+```sh
+npm install @assistant-ui/chat-tree
+```
+
+`react` is an optional peer that only `/react` needs; `ai` and `@ag-ui/core` are optional peers for the converters in `/server`.
+
+## Server
+
+```ts
+import { ConversationStore, fromUIMessageStream } from "@assistant-ui/chat-tree/server";
+
+const conversations = new ConversationStore();
+
+export const GET = (req: Request) =>
+  conversations.get(new URL(req.url).searchParams.get("id") ?? "").response();
+
+export async function POST(req: Request) {
+  const { id, text } = await req.json();
+  return conversations.get(id).run(text, async (builder, changed) => {
+    const result = streamText({ model, prompt: text });
+    await fromUIMessageStream(result.toUIMessageStream())(builder, changed);
+  });
+}
+```
+
+`fromAgUiEvents(events)` does the same for an AG-UI agent.
+
+Before this faces users:
+
+- `ConversationStore` keeps every conversation in one process's memory and never drops one. It suits a demo or a single server.
+- Anyone who knows an `id` can read that conversation and add to it. Check who is asking before you call `get`.
+- When a run throws, the error's message is sent to the client. Catch what a user should not read inside the function you pass to `run`.
+
+## Client
+
+```tsx
+import { ChatTreeRenderer, useTreeChat } from "@assistant-ui/chat-tree/react";
+
+const { tree, status, send } = useTreeChat({ api: "/api/chat", id });
+
+<ChatTreeRenderer tree={tree} components={{ message: Message, "tool-call": ToolCall }} />;
+```
+
+Raw HTML in the model's markdown is dropped, and a link or image to anything but an `http(s):`, `mailto:` or `#` URL stays text. Remote images do load; override `img` to stop that.
+
+The [docs](https://www.assistant-ui.com/docs/experimental/chat-tree) cover the tree, the frames, what redraws, and the `chat-tree-thread` component.
+
+## License
+
+MIT

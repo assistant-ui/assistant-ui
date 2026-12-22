@@ -136,6 +136,21 @@ export const PACKAGES: PackageInfo[] = [
     category: "ui",
   },
   {
+    name: "@assistant-ui/chat-tree",
+    description: "Experimental: a conversation streamed and drawn as a tree.",
+    category: "ui",
+  },
+  {
+    name: "@assistant-ui/markdown",
+    description: "Experimental: streaming markdown for any framework.",
+    category: "ui",
+  },
+  {
+    name: "react-unist-statepatch",
+    description: "Draws unist trees in React, redrawing only what changed.",
+    category: "ui",
+  },
+  {
     name: "unist-util-statepatch",
     description: "Streams unist trees as statepatch operations.",
     category: "tooling",

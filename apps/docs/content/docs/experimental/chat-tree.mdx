@@ -1,19 +1,26 @@
 ---
 title: Chat tree
-description: "A conversation as a unist tree the server builds and streams over statepatch, drawn by a React renderer that redraws only the nodes each frame changes. Experimental, on a draft branch."
+description: "A conversation as a unist tree the server builds and streams over statepatch, drawn by a React renderer that redraws only the nodes each frame changes. Experimental."
 platforms: ["react"]
 ---
 
 <Callout type="warn">
-  Experimental and unreleased. `@assistant-ui/chat-tree` and the
-  `chat-tree-thread` registry item live on the draft pull request
-  [#11491](https://github.com/assistant-ui/assistant-ui/pull/11491); nothing
-  here is on npm or in the registry, and every name may change.
+  Experimental. Any release of `@assistant-ui/chat-tree` can change its API and
+  its wire format, so update the server and the client together.
 </Callout>
 
 The chat tree moves the work of a chat UI to the server. The server turns what a model streams into a tree of semantic nodes (a message, the prose in it, a tool call and its result), parses markdown into hast and highlights code there, and streams the tree as [statepatch](https://www.npmjs.com/package/statewire) operations. The client applies those operations and draws the tree with components you choose, much as react-markdown draws markdown. There are no thread messages and no runtime on the client: the tree is the state.
 
 It is like a client that streams HTML from the server, with a different schema: the client receives semantics and chooses the UI, and the server does all the parsing and format conversion.
+
+## Install
+
+```sh
+npm install @assistant-ui/chat-tree ai
+npx shadcn@latest add https://r.assistant-ui.com/chat-tree-thread.json
+```
+
+The second command adds the [styled thread](#styling-with-the-template) and is optional.
 
 ## The tree
 
@@ -98,13 +105,19 @@ export async function POST(req: Request) {
 }
 ```
 
+Three things to settle before this faces users:
+
+- `ConversationStore` keeps every conversation in one process's memory and never drops one, so it suits a demo or a single server, not serverless functions.
+- Anyone who knows an `id` can read that conversation and add to it. Check who is asking before you call `get`.
+- When a run throws, the error's message is sent to the client. Catch what a user should not read inside the function you pass to `run`.
+
 For an AG-UI agent, pass its events instead: `conversation.run(text, fromAgUiEvents(events))`.
 
 What happens on each chunk, and on each frame:
 
-1. The builder updates the tree without changing the one it gave out: each change copies only the path to it, so the trees before and after share every other node. A tool call's args are parsed as far as they go.
-2. A text delta is added to that part's markdown and waits for the frame. The conversation sends a frame `flushMs` (50 by default) after the first change since the last one; 0 sends one per change.
-3. On the frame, each text that grew is parsed into hast and its code highlighted, once for all the deltas it got. Line endings become `\n`, raw HTML is dropped, and a link or image to anything but an `http(s):`, `mailto:` or `#` URL draws as plain text, as written. The text goes through `@assistant-ui/markdown/hast`'s session: only the blocks that can still change are parsed again, a block that settled keeps its hast, and syntax left open at the end (`**bol`) draws closed until the text ends. GFM tables, task lists, math and footnotes are included; each text's footnote ids start with its path in the tree, so two messages' `[^1]` link to their own notes, and a same-page link opens in the same tab. A text ends on its stream's end chunk (`text-end`, `TEXT_MESSAGE_END`, and the reasoning ones) or when the run ends, and its last frame draws it as written.
+1. The builder updates the tree without changing the one it gave out: each change copies only the path to it, so the trees before and after share every other node.
+2. A text delta is added to that part's markdown, and a tool call's to its args, and waits for the frame. The conversation sends a frame `flushMs` (50 by default) after the first change since the last one; 0 sends one per change. After a frame that took long to make, such as one with a very long code block, the next waits up to a second longer.
+3. On the frame, a call's args are parsed as far as they go, and each text that grew is parsed into hast and its code highlighted, once for all the deltas it got. Line endings become `\n`, raw HTML is dropped, and a link or image to anything but an `http(s):`, `mailto:` or `#` URL draws as plain text, as written. The text goes through `@assistant-ui/markdown/hast`'s session: only the blocks that can still change are parsed again, a block that settled keeps its hast, and syntax left open at the end (`**bol`) draws closed until the text ends. GFM tables, task lists, math and footnotes are included; each text's footnote ids start with its path in the tree, so two messages' `[^1]` link to their own notes, and a same-page link opens in the same tab. A text ends on its stream's end chunk (`text-end`, `TEXT_MESSAGE_END`, and the reasoning ones) or when the run ends, and its last frame draws it as written.
 4. `diffTrees` from `unist-util-statepatch` turns the change into operations, sent as one server-sent event.
 
 A frame is a JSON list of operations. Text that grows is one `add` at the end of its string:
@@ -208,7 +221,7 @@ export function WeatherCard({ node }: { node: ToolCallNode }) {
 }
 ```
 
-The `with-chat-tree` example on the same branch runs this end to end with a mock model, or with OpenAI when `OPENAI_API_KEY` is set.
+The [`with-chat-tree` example](https://github.com/assistant-ui/assistant-ui/tree/main/examples/with-chat-tree) runs this end to end with a mock model, or with OpenAI when `OPENAI_API_KEY` is set.
 
 ## Not covered yet
 

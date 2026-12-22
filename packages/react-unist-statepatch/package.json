@@ -1,7 +1,6 @@
 {
   "name": "react-unist-statepatch",
   "version": "0.0.0",
-  "private": true,
   "description": "Experimental: draw any unist tree with React components keyed by node type, kept current by statepatch frames, redrawing only the nodes each frame changed",
   "keywords": [
     "unist",
@@ -10,6 +9,7 @@
     "streaming",
     "renderer"
   ],
+  "author": "AgentbaseAI Inc.",
   "license": "MIT",
   "type": "module",
   "exports": {
@@ -28,7 +28,8 @@
     "dist",
     "src",
     "!src/**/*.test.ts",
-    "!src/**/*.test.tsx"
+    "!src/**/*.test.tsx",
+    "README.md"
   ],
   "sideEffects": false,
   "scripts": {
@@ -61,5 +62,18 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "vitest": "^5.1.2"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "homepage": "https://github.com/assistant-ui/assistant-ui/tree/main/packages/react-unist-statepatch#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/assistant-ui/assistant-ui.git",
+    "directory": "packages/react-unist-statepatch"
+  },
+  "bugs": {
+    "url": "https://github.com/assistant-ui/assistant-ui/issues"
   }
 }

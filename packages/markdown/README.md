@@ -1,8 +1,16 @@
 # `@assistant-ui/markdown`
 
-> This package is private and not published to npm. Its API can change, and the package can be removed, without notice.
+Parse markdown into a framework-neutral document tree, as a whole or while it streams.
 
-Parse markdown into a framework-neutral document tree.
+> Experimental: any release can change the API.
+
+## Install
+
+```sh
+npm install @assistant-ui/markdown
+```
+
+`react`, `vue`, `react-native` and `ink` are optional peers that only their entries need.
 
 ## Usage
 

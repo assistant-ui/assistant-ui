@@ -1,8 +1,17 @@
 {
   "name": "@assistant-ui/chat-tree",
   "version": "0.0.0",
-  "private": true,
   "description": "Experimental: a conversation as a unist tree the server streams over statepatch, and a React renderer that redraws only the nodes that changed",
+  "keywords": [
+    "chat",
+    "unist",
+    "statepatch",
+    "streaming",
+    "react",
+    "ai",
+    "assistant-ui"
+  ],
+  "author": "AgentbaseAI Inc.",
   "license": "MIT",
   "type": "module",
   "exports": {
@@ -26,7 +35,8 @@
     "src",
     "!src/**/*.test.ts",
     "!src/**/*.test.tsx",
-    "!src/__tests__"
+    "!src/__tests__",
+    "README.md"
   ],
   "sideEffects": false,
   "scripts": {
@@ -75,5 +85,18 @@
     "react-dom": "^19.3.1",
     "vitest": "^5.1.2",
     "zod": "^4.6.7"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "homepage": "https://github.com/assistant-ui/assistant-ui/tree/main/packages/chat-tree#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/assistant-ui/assistant-ui.git",
+    "directory": "packages/chat-tree"
+  },
+  "bugs": {
+    "url": "https://github.com/assistant-ui/assistant-ui/issues"
   }
 }

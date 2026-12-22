@@ -1,6 +1,6 @@
 {
   "title": "Experimental",
-  "description": "Ideas on draft branches, documented so they can be tried: not released, and not part of any package on npm.",
+  "description": "Early packages to try. Their APIs can change in any release.",
   "icon": "FlaskConical",
   "root": true,
   "platforms": ["react"],

@@ -1,7 +1,6 @@
 {
   "name": "@assistant-ui/markdown",
   "version": "0.0.0",
-  "private": true,
   "description": "Streaming markdown parsing for assistant-ui",
   "keywords": [
     "markdown",
@@ -45,6 +44,10 @@
   "files": [
     "dist",
     "src",
+    "!src/**/*.test.ts",
+    "!src/**/*.test.tsx",
+    "!src/**/*.bench.ts",
+    "!src/__tests__",
     "README.md"
   ],
   "sideEffects": false,
@@ -103,7 +106,11 @@
     "vitest": "^5.1.2",
     "vue": "^3.5.48"
   },
-  "homepage": "https://www.assistant-ui.com/",
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "homepage": "https://github.com/assistant-ui/assistant-ui/tree/main/packages/markdown#readme",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/assistant-ui/assistant-ui.git",
