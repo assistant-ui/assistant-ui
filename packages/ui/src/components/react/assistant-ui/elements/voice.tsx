@@ -1,6 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/utils";
+import { clamp } from "../utils/range";
 import { type FC, memo, useCallback, useEffect, useRef, useState } from "react";
 
 export type VoiceOrbState =
@@ -102,7 +103,7 @@ in vec2 v_uv;
 out vec4 fragColor;
 
 uniform float u_time;
-uniform float u_speed;
+uniform float u_phase;
 uniform float u_amplitude;
 uniform float u_glow;
 uniform float u_brightness;
@@ -162,7 +163,7 @@ float snoise(vec3 v) {
 void main() {
   vec2 uv = v_uv * 2.0 - 1.0;
   float dist = length(uv);
-  float t = u_time * u_speed;
+  float t = u_phase;
 
   // Perfect circle — hard boundary, soft anti-aliased edge
   float radius = 0.44;
@@ -271,7 +272,7 @@ function initWebGL(canvas: HTMLCanvasElement) {
 
   const uniforms = {
     u_time: gl.getUniformLocation(program, "u_time"),
-    u_speed: gl.getUniformLocation(program, "u_speed"),
+    u_phase: gl.getUniformLocation(program, "u_phase"),
     u_amplitude: gl.getUniformLocation(program, "u_amplitude"),
     u_glow: gl.getUniformLocation(program, "u_glow"),
     u_brightness: gl.getUniformLocation(program, "u_brightness"),
@@ -299,11 +300,13 @@ export type VoiceOrbProps = {
 export const VoiceOrb: FC<VoiceOrbProps> = memo(
   ({ state = "idle", volume = 0, variant = "default", className }) => {
     const volumeRef = useRef(0);
-    volumeRef.current = volume;
+    volumeRef.current = Number.isFinite(volume) ? clamp(volume, 0, 1) : 0;
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const glRef = useRef<ReturnType<typeof initWebGL>>(null);
     const animRef = useRef(0);
     const startTime = useRef(performance.now());
+    // Scaling the entire elapsed time by a new speed would jump the noise pattern.
+    const phase = useRef({ value: 0, time: startTime.current });
 
     const currentParams = useRef({ ...STATE_PARAMS.idle });
     const targetParams = useRef({ ...STATE_PARAMS.idle });
@@ -340,7 +343,8 @@ export const VoiceOrb: FC<VoiceOrbProps> = memo(
       p.pulse = lerp(p.pulse, tp.pulse, s);
       p.saturation = lerp(p.saturation, tp.saturation, s);
 
-      const elapsed = (performance.now() - startTime.current) / 1000;
+      const now = performance.now();
+      const elapsed = (now - startTime.current) / 1000;
 
       const dpr = window.devicePixelRatio || 1;
       const rect = canvas.getBoundingClientRect();
@@ -356,9 +360,12 @@ export const VoiceOrb: FC<VoiceOrbProps> = memo(
       gl.clear(gl.COLOR_BUFFER_BIT);
 
       const vol = volumeRef.current;
+      phase.current.value +=
+        ((now - phase.current.time) / 1000) * (p.speed + vol * 0.4);
+      phase.current.time = now;
 
       gl.uniform1f(uniforms.u_time, elapsed);
-      gl.uniform1f(uniforms.u_speed, p.speed + vol * 0.4);
+      gl.uniform1f(uniforms.u_phase, phase.current.value);
       gl.uniform1f(uniforms.u_amplitude, p.amplitude + vol * 0.12);
       gl.uniform1f(uniforms.u_glow, p.glow + vol * 0.2);
       gl.uniform1f(uniforms.u_brightness, p.brightness);
