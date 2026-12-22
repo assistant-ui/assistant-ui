@@ -861,6 +861,7 @@ describe("roleOf", () => {
       ["rsync src/ -- --list-only", "edit"],
       ["rsync --exclude --list-only src/ dst/", "edit"],
       ["rsync --list-only --log-file=run.log src/ dest/", "edit"],
+      ["rsync -n src/ -- --log-file=x", "read"],
       ["ar", "neutral"],
       ["gpg --encrypt f", "edit"],
       ["gpg --verify sig f", "read"],
