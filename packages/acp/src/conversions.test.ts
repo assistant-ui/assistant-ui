@@ -1224,4 +1224,19 @@ describe("applyToolCallUpdate", () => {
       status: "pending",
     });
   });
+
+  it("falls through to a valid title when kind is not an ACP ToolKind", () => {
+    const content = toolCall([], {
+      toolCallId: "t1",
+      kind: "bogus_kind",
+      title: "Searching recipes",
+      status: "pending",
+    });
+    const part = content[0] as ToolCallMessagePart;
+    expect(part.toolName).toBe("Searching recipes");
+    expect(part.providerMetadata?.acp).toEqual({
+      title: "Searching recipes",
+      status: "pending",
+    });
+  });
 });

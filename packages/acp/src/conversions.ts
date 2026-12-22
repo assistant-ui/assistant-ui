@@ -33,6 +33,7 @@ import type {
   AcpToolCallLocation,
   AcpToolCallStatus,
   AcpToolCallUpdate,
+  AcpToolKind,
 } from "./types";
 
 type AssistantPart = ThreadAssistantMessage["content"][number];
@@ -331,7 +332,7 @@ const ACP_METADATA_NAMESPACE = "acp";
  */
 type AcpToolCallMetadata = {
   readonly name?: string;
-  readonly kind?: string;
+  readonly kind?: AcpToolKind;
   readonly title?: string;
   readonly status?: AcpToolCallStatus;
   readonly locations?: readonly {
@@ -369,12 +370,24 @@ const isToolCallStatus = (value: unknown): value is AcpToolCallStatus =>
 const isNonEmptyString = (value: unknown): value is string =>
   typeof value === "string" && value.length > 0;
 
+const isToolKind = (value: unknown): value is AcpToolKind =>
+  value === "read" ||
+  value === "edit" ||
+  value === "delete" ||
+  value === "move" ||
+  value === "search" ||
+  value === "execute" ||
+  value === "think" ||
+  value === "fetch" ||
+  value === "switch_mode" ||
+  value === "other";
+
 const mergedMetadataOf = (
   update: AcpToolCallUpdate,
   previous: AcpToolCallMetadata | undefined,
 ): AcpToolCallMetadata => {
   const name = isNonEmptyString(update.name) ? update.name : previous?.name;
-  const kind = isNonEmptyString(update.kind) ? update.kind : previous?.kind;
+  const kind = isToolKind(update.kind) ? update.kind : previous?.kind;
   const title = isNonEmptyString(update.title) ? update.title : previous?.title;
   const status = isToolCallStatus(update.status)
     ? update.status
