@@ -95,6 +95,7 @@ export const ComposerPrimitiveTriggerPopoverCategoryItem = forwardRef<
     return (
       <Primitive.button
         type="button"
+        tabIndex={-1}
         role="option"
         id={`${popoverId}-option-${categoryId}`}
         aria-selected={isHighlighted}

@@ -67,6 +67,7 @@ describe("TriggerPopover buttons", () => {
     input.focus();
     const click = async (label: string) => {
       const button = await screen.findByText(label);
+      expect(button.tabIndex).toBe(-1);
       expect(fireEvent.mouseDown(button)).toBe(false);
       fireEvent.click(button);
       expect(document.activeElement).toBe(input);
