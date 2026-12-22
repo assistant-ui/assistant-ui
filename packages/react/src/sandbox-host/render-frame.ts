@@ -1,49 +1,12 @@
-import type { CSSProperties } from "react";
 import { invokeUserCallback } from "@assistant-ui/core/internal";
-import {
-  SafeContentFrame,
-  isShimLoadError,
-  type RenderedFrame,
-  type SandboxOption,
-} from "safe-content-frame";
+import { SafeContentFrame, isShimLoadError } from "safe-content-frame";
+import type {
+  LocalDocument,
+  SandboxHostConfig,
+  SandboxHostFrame,
+} from "./SandboxHost";
 
 const LOAD_TIMEOUT_MS = 10_000;
-
-type LocalDocument = {
-  url: string;
-  dispose: () => void;
-};
-
-export type SandboxHostConfig = {
-  sandbox?: SandboxOption[];
-  useShadowDom?: boolean;
-  enableBrowserCaching?: boolean;
-  salt?: string;
-  /**
-   * Loads the Safe Content Frame shim from a domain you host instead of
-   * `scf.auiusercontent.com`. Isolation holds only when the domain is a public
-   * suffix on the Public Suffix List.
-   */
-  unsafeShimDomain?: string;
-  /**
-   * Serve CSP-prepared HTML through a trusted desktop host's custom protocol.
-   * The host must restrict navigation, isolate the guest and revoke access on disposal.
-   * The factory is read at mount. Change the React key to replace the document.
-   */
-  unsafeCreateLocalDocument?: (
-    html: string,
-    signal: AbortSignal,
-  ) => Promise<LocalDocument>;
-  product?: string;
-  className?: string;
-  style?: CSSProperties;
-  unsafeDocumentWrite?: boolean;
-};
-
-export type SandboxHostFrame = Pick<
-  RenderedFrame,
-  "iframe" | "origin" | "sendMessage"
->;
 
 export type PreparedFrame = SandboxHostFrame & {
   start: (reportError: (error: unknown) => void) => void;
@@ -154,7 +117,7 @@ async function prepareLocalFrame(
       !url.hostname ||
       url.username ||
       url.password ||
-      /^(?:https?|wss?|ftp|file|data|javascript|blob|about|chrome|chrome-extension|devtools):$/.test(
+      /^(?:https?|wss?|ftp|file|data|javascript|vbscript|blob|about|chrome|chrome-extension|devtools):$/.test(
         url.protocol,
       )
     ) {
@@ -170,7 +133,6 @@ async function prepareLocalFrame(
     release();
     throw error;
   }
-  let loaded = false;
   return {
     iframe,
     origin: "null",
@@ -184,11 +146,17 @@ async function prepareLocalFrame(
     start() {
       iframe.onerror = () =>
         fail(new Error("Failed to load the local document."));
+      let phase: "blank" | "loading" | "loaded" = "blank";
       iframe.onload = () => {
-        if (loaded) fail(new Error("The local document navigated away."));
-        loaded = true;
+        if (phase === "blank") {
+          phase = "loading";
+          iframe.src = url.href;
+        } else if (phase === "loading") {
+          phase = "loaded";
+        } else {
+          fail(new Error("The local document navigated away."));
+        }
       };
-      iframe.src = url.href;
       container.appendChild(iframe);
     },
     dispose() {

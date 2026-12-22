@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, render } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it, onTestFinished, vi } from "vitest";
+import { SafeContentFrame } from "safe-content-frame";
 import {
   AssistantRuntimeProvider,
   useExternalStoreRuntime,
@@ -22,7 +23,10 @@ const host: McpAppsHost = {
 
 const app = { resourceUri: "ui://example/chart", serverId: "sales" };
 
-function Chart(props: Omit<McpAppViewProps, "host">) {
+function Chart({
+  host: currentHost = host,
+  ...props
+}: Partial<McpAppViewProps>) {
   const runtime = useExternalStoreRuntime<ThreadMessageLike>({
     messages: [],
     convertMessage: (message) => message,
@@ -30,7 +34,7 @@ function Chart(props: Omit<McpAppViewProps, "host">) {
   });
   return (
     <AssistantRuntimeProvider runtime={runtime}>
-      <McpAppView host={host} app={app} {...props} />
+      <McpAppView host={currentHost} app={app} {...props} />
     </AssistantRuntimeProvider>
   );
 }
@@ -175,6 +179,7 @@ it.each([
   "https://example.com/",
   "file:///index.html",
   "data:text/html,hello",
+  "vbscript://example.test/",
   "guest://user@host/page",
   "relative",
 ])("releases rejected document URL %s", async (url) => {
@@ -191,6 +196,36 @@ it.each([
   expect(onError).toHaveBeenCalledWith(expect.any(TypeError));
   view.unmount();
   expect(dispose).toHaveBeenCalledOnce();
+});
+
+it("keeps the authorized guest after the initial blank document loads", async () => {
+  const loads: string[] = [];
+  const record = (event: Event) => {
+    if (event.target instanceof HTMLIFrameElement)
+      loads.push(event.target.getAttribute("src") ?? "about:blank");
+  };
+  document.addEventListener("load", record, true);
+  onTestFinished(() => document.removeEventListener("load", record, true));
+  const dispose = vi.fn();
+  const view = render(
+    <Chart
+      sandbox={{
+        unsafeCreateLocalDocument: async () => ({
+          url: "app-guest://chart/1",
+          dispose,
+        }),
+      }}
+    />,
+  );
+  await act(async () => {});
+  const frame = view.container.querySelector("iframe")!;
+  act(() => {
+    send(frame.contentWindow!, { method: "ui/notifications/initialized" });
+    frame.dispatchEvent(new Event("load"));
+  });
+  expect(loads).toEqual(["about:blank", "app-guest://chart/1"]);
+  expect(dispose).not.toHaveBeenCalled();
+  expect(frame.isConnected).toBe(true);
 });
 
 it.each(["error", "navigation", "timeout"])(
@@ -297,6 +332,44 @@ it.each(["local", "shim"])(
   },
 );
 
+it("shows the fallback and releases a mounted shim when loading fails", async () => {
+  const iframe = document.createElement("iframe");
+  const dispose = vi.fn(() => iframe.remove());
+  let rejectLoad!: (error: Error) => void;
+  const loading = new Promise<void>((_, reject) => {
+    rejectLoad = reject;
+  });
+  const renderHtml = vi
+    .spyOn(SafeContentFrame.prototype, "renderHtml")
+    .mockImplementationOnce(async (_, container) => {
+      container.appendChild(iframe);
+      return {
+        iframe,
+        origin: "https://frame.example",
+        sendMessage: vi.fn(),
+        fullyLoadedPromiseWithTimeout: () => loading,
+        dispose,
+      };
+    });
+  onTestFinished(() => {
+    renderHtml.mockRestore();
+  });
+
+  const onError = vi.fn();
+  const view = render(
+    <Chart handlers={{ onError }} errorFallback="Widget unavailable" />,
+  );
+  await act(async () => {});
+  expect(iframe.isConnected).toBe(true);
+  const error = Object.assign(new Error("Unavailable"), {
+    code: "shim-unavailable",
+  });
+  await act(async () => rejectLoad(error));
+  expect(onError).toHaveBeenCalledWith(error);
+  expect(view.container.textContent).toBe("Widget unavailable");
+  expect(dispose).toHaveBeenCalledOnce();
+});
+
 it("recovers from a failed shim when the host switches to local documents", async () => {
   const view = render(
     <Chart
@@ -320,6 +393,30 @@ it("recovers from a failed shim when the host switches to local documents", asyn
   expect(view.container.querySelector("iframe")?.src).toBe(
     "app-guest://chart/1",
   );
+});
+
+it("replaces the guest when the host changes at the same resource URI", async () => {
+  const dispose = vi.fn();
+  const nextHost = { ...host, callTool: vi.fn() };
+  const create = vi
+    .fn(async () => ({ url: "app-guest://chart/new", dispose }))
+    .mockResolvedValueOnce({ url: "app-guest://chart/old", dispose });
+  const sandbox = { unsafeCreateLocalDocument: create };
+  const view = render(<Chart sandbox={sandbox} />);
+  await act(async () => {});
+  const first = view.container.querySelector("iframe")!.contentWindow!;
+
+  view.rerender(<Chart host={nextHost} sandbox={sandbox} />);
+  await act(async () => {});
+  const frame = view.container.querySelector("iframe")!;
+  expect(frame.src).toBe("app-guest://chart/new");
+  expect(dispose).toHaveBeenCalledOnce();
+  const request = { id: 1, method: "tools/call", params: { name: "query" } };
+  send(first, request);
+  expect(host.callTool).not.toHaveBeenCalled();
+  expect(nextHost.callTool).not.toHaveBeenCalled();
+  send(frame.contentWindow!, request);
+  expect(nextHost.callTool).toHaveBeenCalledOnce();
 });
 
 it("revokes the old guest when the authorization scope changes for the same URI", async () => {

@@ -1,19 +1,48 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { invokeUserCallback } from "@assistant-ui/core/internal";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { useIsomorphicLayoutEffect } from "../utils/useIsomorphicLayoutEffect";
-import {
-  frameMode,
-  prepareFrame,
-  type PreparedFrame,
-  type SandboxHostConfig,
-  type SandboxHostFrame,
-} from "./render-frame";
-
-export type { SandboxHostConfig, SandboxHostFrame } from "./render-frame";
+import type { RenderedFrame, SandboxOption } from "safe-content-frame";
+import { invokeUserCallback } from "@assistant-ui/core/internal";
+import { frameMode, prepareFrame, type PreparedFrame } from "./render-frame";
 
 const DEFAULT_MAX_HEIGHT = 800;
+
+export type LocalDocument = {
+  url: string;
+  dispose: () => void;
+};
+
+export type SandboxHostConfig = {
+  sandbox?: SandboxOption[];
+  useShadowDom?: boolean;
+  enableBrowserCaching?: boolean;
+  salt?: string;
+  /**
+   * Loads the Safe Content Frame shim from a domain you host instead of
+   * `scf.auiusercontent.com`. Isolation holds only when the domain is a public
+   * suffix on the Public Suffix List.
+   */
+  unsafeShimDomain?: string;
+  /**
+   * Serve CSP-prepared HTML through a trusted desktop host's custom protocol.
+   * The host must restrict navigation, isolate the guest and revoke access on disposal.
+   * The factory is read at mount. Change the React key to replace the document.
+   */
+  unsafeCreateLocalDocument?: (
+    html: string,
+    signal: AbortSignal,
+  ) => Promise<LocalDocument>;
+  product?: string;
+  className?: string;
+  style?: CSSProperties;
+  unsafeDocumentWrite?: boolean;
+};
+
+export type SandboxHostFrame = Pick<
+  RenderedFrame,
+  "iframe" | "origin" | "sendMessage"
+>;
 
 export type SandboxHostApi = {
   setHeight: (height: number) => void;
@@ -106,33 +135,6 @@ export function SandboxHost({
       );
     };
 
-    const cleanup = () => {
-      if (signal.aborted) return;
-      let cleanupFailed = false;
-      let cleanupError: unknown;
-      const runCleanup = (cleanup: () => void) => {
-        try {
-          cleanup();
-        } catch (error) {
-          if (cleanupFailed) {
-            console.error(error);
-          } else {
-            cleanupFailed = true;
-            cleanupError = error;
-          }
-        }
-      };
-
-      renderController.abort();
-      runCleanup(() => bridge?.dispose());
-      runCleanup(() => frame?.dispose());
-      bridge = null;
-      frame = null;
-      setContentHeight(undefined);
-
-      if (cleanupFailed) throw cleanupError;
-    };
-
     const fail = (error: unknown) => {
       if (signal.aborted) return;
       try {
@@ -186,6 +188,33 @@ export function SandboxHost({
         rendered.start(reportError);
       })
       .catch(fail);
+
+    function cleanup() {
+      if (signal.aborted) return;
+      let cleanupFailed = false;
+      let cleanupError: unknown;
+      const runCleanup = (cleanup: () => void) => {
+        try {
+          cleanup();
+        } catch (error) {
+          if (cleanupFailed) {
+            console.error(error);
+          } else {
+            cleanupFailed = true;
+            cleanupError = error;
+          }
+        }
+      };
+
+      renderController.abort();
+      runCleanup(() => bridge?.dispose());
+      runCleanup(() => frame?.dispose());
+      bridge = null;
+      frame = null;
+      setContentHeight(undefined);
+
+      if (cleanupFailed) throw cleanupError;
+    }
 
     return cleanup;
     // oxlint-disable-next-line react/exhaustive-deps -- other options are captured at mount

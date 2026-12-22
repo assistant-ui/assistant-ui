@@ -474,7 +474,7 @@ Capabilities follow the handlers you provide. A request for a missing handler re
 
 ### Widget to host notifications
 
-The widget sends `notifications/initialized`, `notifications/size_changed`, `notifications/log`, `notifications/error`, and `notifications/request_teardown`. Handle them with `onInitialized`, `onSizeChange`, `onLog`, `onError`, and `onRequestTeardown`. `onInitialized` receives the app's `ui/initialize` params as `McpAppInitializeParams` (`appInfo`, `appCapabilities`, `protocolVersion`); a malformed field is omitted, and `availableDisplayModes` keeps only modes the bridge recognizes. If the widget never sends `notifications/initialized`, the host flushes its queued notifications after 5 seconds so the iframe does not look hung.
+The widget sends `notifications/initialized`, `notifications/size_changed`, `notifications/log`, `notifications/error`, and `notifications/request_teardown`. Handle them with `onInitialized`, `onSizeChange`, `onLog`, `onError`, and `onRequestTeardown`. `onInitialized` receives the app's `ui/initialize` params as `McpAppInitializeParams` (`appInfo`, `appCapabilities`, `protocolVersion`); a malformed field is omitted, and `availableDisplayModes` keeps only modes the bridge recognizes. If the widget never sends `notifications/initialized`, the default shim path flushes its queued notifications after 5 seconds. A [local document](#offline-desktop-hosts) instead times out and discards the queue.
 
 ## Sandbox and security
 
@@ -527,12 +527,12 @@ The factory receives `(html, signal)` and returns a promise for `{ url, dispose 
 
 Keep `scopeKey` stable across streaming updates. Change it when the account, workspace, tool call or authorization changes, even if the resource URI stays the same. Changing the factory reference alone does not revoke an active document.
 
-If creation, loading or initialization fails, the renderer calls `handlers.onError` and shows `errorFallback`, or `fallback` if omitted. Change the key to retry. A local frame that never initializes is removed without receiving queued input or results.
+If `host.loadResource` rejects, the renderer shows `errorFallback`, or `fallback` if omitted. A frame startup failure, including local document creation or initialization failure, also calls `handlers.onError`. Change the key to retry. A local frame that never initializes is removed without receiving queued input or results.
 
 The iframe runs with `allow-scripts` and an opaque origin. The host must enforce isolation:
 
 - Serve the supplied HTML unchanged on a dedicated, host-controlled scheme. Restrict the guest with a response CSP and allow that scheme in the parent’s `frame-src`.
-- Block further navigation, including within the same scheme, before it commits. A new document can reuse the same frame window and opaque origin.
+- Block further navigation, including within the same scheme, before it commits. A new document can reuse the same frame window and opaque origin. The renderer tears down the frame on a subsequent guest load, but a load event arrives too late to prevent navigation.
 - Keep Node.js, preload APIs and privileged IPC out of the guest. Authorize each tool and resource request against the active document and revoke that authority on disposal.
 - Restrict network requests, permissions, new windows and `openLink` in the host. Skipping the shim alone does not make a widget offline.
 
