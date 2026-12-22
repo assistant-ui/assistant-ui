@@ -4,7 +4,7 @@ description: "Render MCP App UI resources inline in chat with a sandboxed iframe
 platforms: ["react"]
 ---
 
-[MCP Apps](https://apps.extensions.modelcontextprotocol.io/) lets an MCP server ship a UI resource alongside a tool: a self-contained HTML widget that the chat host renders inline when the tool is called. assistant-ui ships a native renderer. It mounts the widget in a sandboxed iframe through [`SafeContentFrame`](/safe-content-frame) and runs a JSON-RPC `postMessage` bridge, so the widget can call tools, send messages, request a display mode, and read host context.
+[MCP Apps](https://apps.extensions.modelcontextprotocol.io/) lets an MCP server ship a UI resource alongside a tool: a self-contained HTML widget that the chat host renders inline when the tool is called. assistant-ui ships a native renderer. By default, it mounts the widget in a sandboxed iframe through [`SafeContentFrame`](/safe-content-frame) and runs a JSON-RPC `postMessage` bridge, so the widget can call tools, send messages, request a display mode, and read host context.
 
 This page assumes the model already reaches an MCP server through your route ([server-side MCP](/docs/tools/mcp)). It adds the widget on top. Servers the browser connects to ([user-managed MCP](/docs/tools/user-managed-mcp)) do not pass a tool's `_meta.ui` on, so their tools render with your regular tool UI.
 
@@ -230,7 +230,7 @@ To fetch some other way (a client-side MCP client, say), write a resource that r
 | `handlers` | Widget interaction and lifecycle callbacks, below. |
 | `sandbox` | Iframe options, see [Sandbox](#sandbox-and-security). |
 | `maxHeight` | Upper bound in pixels for the widget-driven auto-resize. Defaults to 800. |
-| `fallback`, `loadingFallback`, `errorFallback` | Rendered when the part has no app, while the resource loads (defaults to `fallback`), and when loading fails (a node or `(error) => node`, defaults to `fallback`). |
+| `fallback`, `loadingFallback`, `errorFallback` | Rendered when the part has no app, while the resource loads (defaults to `fallback`), and on resource load errors or local frame failures, including unexpected navigation (a node or `(error) => node`, defaults to `fallback`). |
 | `output` | Override the widget's tool result without changing the model-facing result. Omit to use the part result (or the renderer-wide value); explicitly pass `undefined` to withhold the result notification. Prefer a per-app override via `forPart`. |
 | `forPart` | Resolve options for one app, see [Per-app options](#per-app-options). |
 
@@ -317,7 +317,7 @@ McpAppRenderer({
 });
 ```
 
-`forPart` resolves before a part's first render. A later change reaches the widget as follows: `hostContext` and `output` are delivered again whenever they change; handlers are called through live references, but which handler keys exist is fixed when the frame mounts, so return the same keys for a part on every render; `hostInfo` and the `sandbox` frame settings (apart from `className` and `style`) are read once at mount, so changing them does nothing until the app's resource URI changes and the frame is rebuilt.
+`forPart` runs before a part first renders. Changes to `hostContext` and `output` reach the mounted widget. Handler implementations stay current, but the set of available handlers is fixed at mount. Keep their keys consistent. The frame reads `hostInfo` and the sandbox settings at mount, except for `className` and `style`. Changing the resource, host, server or isolation mode rebuilds the frame. Passing a new [local document factory](#offline-desktop-hosts) on each render leaves the current document in place.
 
 ### Multiple MCP servers
 
@@ -449,7 +449,7 @@ The visibility split follows the MCP Apps contract: `content` is model-visible, 
 
 ## Bridge protocol
 
-The bridge speaks the MCP UI JSON-RPC protocol over `window.postMessage`. It accepts a message only when `event.source` is this widget's window and `event.origin` is the cross-origin domain `SafeContentFrame` issued for the render. Anything else is dropped without a response.
+The bridge speaks the MCP UI JSON-RPC protocol over `window.postMessage`. It accepts a message only when `event.source` is this widget's window and `event.origin` matches the expected origin. This is the domain issued by `SafeContentFrame` by default, or `"null"` for a [local document](#offline-desktop-hosts). Anything else is dropped without a response.
 
 Capabilities follow the handlers you provide. A request for a missing handler returns JSON-RPC `-32601`, bad params return `-32602`, and `ui/initialize` reports the capability as unavailable.
 
@@ -474,11 +474,11 @@ Capabilities follow the handlers you provide. A request for a missing handler re
 
 ### Widget to host notifications
 
-The widget sends `notifications/initialized`, `notifications/size_changed`, `notifications/log`, `notifications/error`, and `notifications/request_teardown`. Handle them with `onInitialized`, `onSizeChange`, `onLog`, `onError`, and `onRequestTeardown`. `onInitialized` receives the app's `ui/initialize` params as `McpAppInitializeParams` (`appInfo`, `appCapabilities`, `protocolVersion`); a malformed field is omitted, and `availableDisplayModes` keeps only modes the bridge recognizes. If the widget never sends `notifications/initialized`, the host flushes its queued notifications after 5 seconds so the iframe does not look hung.
+The widget sends `notifications/initialized`, `notifications/size_changed`, `notifications/log`, `notifications/error`, and `notifications/request_teardown`. Handle them with `onInitialized`, `onSizeChange`, `onLog`, `onError`, and `onRequestTeardown`. `onInitialized` receives the app's `ui/initialize` params as `McpAppInitializeParams` (`appInfo`, `appCapabilities`, `protocolVersion`); a malformed field is omitted, and `availableDisplayModes` keeps only modes the bridge recognizes. If the widget never sends `notifications/initialized`, the default shim path flushes its queued notifications after 5 seconds. A [local document](#offline-desktop-hosts) instead times out and discards the queue.
 
 ## Sandbox and security
 
-Each widget is served from its own hashed cross-origin domain through [`SafeContentFrame`](/safe-content-frame), so it cannot reach the host page. The iframe always has the `allow-same-origin allow-scripts` sandbox flags, and `sandbox.sandbox` adds more. [How Safe Content Frame works](/safe-content-frame/docs/how-it-works) covers how the domain is chosen.
+By default, each widget is served from its own hashed cross-origin domain through [`SafeContentFrame`](/safe-content-frame), so it cannot reach the host page. SafeContentFrame sets `allow-same-origin allow-scripts` on its iframe and accepts additional flags through `sandbox.sandbox`. A local document runs with `allow-scripts` only. [How Safe Content Frame works](/safe-content-frame/docs/how-it-works) covers how the domain is chosen.
 
 ```tsx
 McpAppRenderer({
@@ -498,6 +498,43 @@ McpAppRenderer({
 - **Preserve `_meta.ui.csp`.** The renderer enforces it inside the widget document. Omitted or malformed declarations get restrictive defaults.
 - **Treat `openLink` URLs as untrusted.** The bridge rejects non-`http(s)` schemes, but a handler you write should still open links with `noopener,noreferrer`.
 - **A widget's HTML and tool results are untrusted input to the model and the user.** `sendMessage` only fills the composer for the user to review, and `updateModelContext` is a handler you choose to provide.
+
+### Offline desktop hosts
+
+If your desktop host can serve isolated documents through a custom protocol, set `sandbox.unsafeCreateLocalDocument` on `McpAppView` or `McpAppRenderer`. This skips the HTTPS shim. The host still loads the authorized MCP resource, and assistant-ui applies the resource CSP before passing the HTML to the factory.
+
+```tsx
+import { McpAppView, type McpAppSandboxConfig, type McpAppViewProps } from "@assistant-ui/react";
+
+type DesktopAppProps = Omit<McpAppViewProps, "sandbox"> & {
+  scopeKey: string;
+  createDocument: NonNullable<McpAppSandboxConfig["unsafeCreateLocalDocument"]>;
+};
+
+function DesktopApp({ scopeKey, createDocument, ...props }: DesktopAppProps) {
+  return (
+    <McpAppView
+      {...props}
+      key={scopeKey}
+      sandbox={{ unsafeCreateLocalDocument: createDocument }}
+      errorFallback={<p role="alert">Widget unavailable.</p>}
+    />
+  );
+}
+```
+
+The factory receives `(html, signal)` and returns a promise for `{ url, dispose }`. Return a unique URL such as `app-guest://widget-id/index.html`. The renderer aborts the signal on teardown and calls `dispose()` even if the document arrives late. Only `className` and `style` can accompany the factory.
+
+Keep `scopeKey` stable across streaming updates. Change it when the account, workspace, tool call or authorization changes, even if the resource URI stays the same. Changing the factory reference alone does not revoke an active document.
+
+If `host.loadResource` rejects, the renderer shows `errorFallback`, or `fallback` if omitted. If the local document fails to load or initialize, or the frame navigates unexpectedly, the renderer calls `handlers.onError` and shows the same fallback. This also applies if the factory rejects or times out. Change the key to retry. A local frame that never initializes is removed without receiving queued input or results. The default shim reports frame errors through `handlers.onError` without switching to the fallback.
+
+The iframe runs with `allow-scripts` and an opaque origin. The host must enforce isolation:
+
+- Serve the supplied HTML unchanged on a dedicated, host-controlled scheme. Restrict the guest with a response CSP and allow that scheme in the parent’s `frame-src`.
+- Block further navigation, including within the same scheme, before it commits. A new document can reuse the same frame window and opaque origin. The renderer tears down the frame on a subsequent guest load, but a load event arrives too late to prevent navigation.
+- Keep Node.js, preload APIs and privileged IPC out of the guest. Authorize each tool and resource request against the active document and revoke that authority on disposal.
+- Restrict network requests, permissions, new windows and `openLink` in the host. Skipping the shim alone does not make a widget offline.
 
 ## Troubleshooting
 
