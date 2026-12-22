@@ -6,7 +6,6 @@ import { VoiceOrb } from "./voice";
 const recordMotion = () => {
   let previous = 0;
   let move = 0;
-  const uniforms: Record<string, number> = {};
   const calls: Record<string, (...args: never[]) => unknown> = {
     createShader: () => ({}),
     createProgram: () => ({}),
@@ -14,12 +13,9 @@ const recordMotion = () => {
     getProgramParameter: () => true,
     getUniformLocation: (_program: unknown, name: string) => name,
     uniform1f: (name: string, value: number) => {
-      uniforms[name] = value;
-    },
-    drawArrays: () => {
-      const phase = uniforms.u_phase ?? uniforms.u_time! * uniforms.u_speed!;
-      move = phase - previous;
-      previous = phase;
+      if (name !== "u_phase") return;
+      move = value - previous;
+      previous = value;
     },
   };
   const gl = new Proxy(calls, {
@@ -69,20 +65,23 @@ describe("VoiceOrb", () => {
     expect(lastMove()).toBeLessThan(2 * ordinaryMove);
   });
 
-  it("keeps moving after a frame whose volume is not a number", () => {
-    const lastMove = recordMotion();
-    const view = render(<VoiceOrb state="speaking" volume={0.5} />);
-    runFor(1_000);
-    const ordinaryMove = lastMove();
+  it.each([Number.NaN, Number.MAX_VALUE])(
+    "keeps moving after a frame with volume %s",
+    (volume) => {
+      const lastMove = recordMotion();
+      const view = render(<VoiceOrb state="speaking" volume={0.5} />);
+      runFor(1_000);
+      const ordinaryMove = lastMove();
 
-    view.rerender(<VoiceOrb state="speaking" volume={Number.NaN} />);
-    nextFrame();
-    view.rerender(<VoiceOrb state="speaking" volume={0.5} />);
-    nextFrame();
+      view.rerender(<VoiceOrb state="speaking" volume={volume} />);
+      nextFrame();
+      view.rerender(<VoiceOrb state="speaking" volume={0.5} />);
+      nextFrame();
 
-    expect(lastMove()).toBeGreaterThan(0);
-    expect(lastMove()).toBeLessThan(2 * ordinaryMove);
-  });
+      expect(lastMove()).toBeGreaterThan(0);
+      expect(lastMove()).toBeLessThan(2 * ordinaryMove);
+    },
+  );
 
   it("eases into a faster state a minute after mount, without skipping ahead", () => {
     const lastMove = recordMotion();

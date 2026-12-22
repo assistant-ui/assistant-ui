@@ -1,6 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/utils";
+import { clamp } from "../utils/range";
 import { type FC, memo, useCallback, useEffect, useRef, useState } from "react";
 
 export type VoiceOrbState =
@@ -299,7 +300,7 @@ export type VoiceOrbProps = {
 export const VoiceOrb: FC<VoiceOrbProps> = memo(
   ({ state = "idle", volume = 0, variant = "default", className }) => {
     const volumeRef = useRef(0);
-    volumeRef.current = volume;
+    volumeRef.current = clamp(volume, 0, 1);
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const glRef = useRef<ReturnType<typeof initWebGL>>(null);
     const animRef = useRef(0);
@@ -358,7 +359,7 @@ export const VoiceOrb: FC<VoiceOrbProps> = memo(
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
 
-      const vol = Number.isFinite(volumeRef.current) ? volumeRef.current : 0;
+      const vol = volumeRef.current;
       phase.current.value +=
         ((now - phase.current.time) / 1000) * (p.speed + vol * 0.4);
       phase.current.time = now;
