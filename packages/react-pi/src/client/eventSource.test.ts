@@ -1413,4 +1413,44 @@ describe("openPiEventStream", () => {
     expect(onError).not.toHaveBeenCalled();
     expect(cancel).toHaveBeenCalledOnce();
   });
+
+  it("clears the default reconnect timer when close() interrupts the backoff wait", async () => {
+    vi.useFakeTimers();
+    try {
+      const connection = createPiEventStreamConnection({
+        url: "/events",
+        fetchImpl: (async () => sseResponse([])) as unknown as typeof fetch,
+        onEvent: () => {},
+      });
+
+      await vi.waitFor(() => expect(vi.getTimerCount()).toBe(1));
+      connection.close();
+      await connection.finished;
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("clears the fallback reconnect timer when close() interrupts after a rejecting reconnectDelay", async () => {
+    vi.useFakeTimers();
+    try {
+      const onError = vi.fn();
+      const connection = createPiEventStreamConnection({
+        url: "/events",
+        fetchImpl: (async () => sseResponse([])) as unknown as typeof fetch,
+        reconnectDelay: () => Promise.reject(new Error("backoff failed")),
+        onEvent: () => {},
+        onError,
+      });
+
+      await vi.waitFor(() => expect(vi.getTimerCount()).toBe(1));
+      expect(onError).toHaveBeenCalledOnce();
+      connection.close();
+      await connection.finished;
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
