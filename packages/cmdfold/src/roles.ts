@@ -558,7 +558,10 @@ const GIT_READ_WORDS: Record<string, ReadonlySet<string>> = {
   "multi-pack-index": new Set(["", "verify"]),
 };
 /** Options of `git clean`/`push`/`fetch` that take the next word, so it isn't read as a flag (`git clean -e n`). */
-const GIT_DRY_TAKES = new Set(["-e", "--exclude", "--repo", "--upload-pack"]);
+const GIT_DRY_TAKES = {
+  short: "e",
+  long: new Set(["exclude", "repo", "upload-pack"]),
+};
 /** Their options before that word that take the next one (`git notes --ref x show`). */
 const GIT_WORD_TAKES = new Set(["--ref"]);
 const GIT_REFLOG_EDITS = new Set(["expire", "delete", "drop", "write"]);
@@ -699,15 +702,18 @@ function gitRole(words: string[]): Role {
   if (sub === undefined) return "read";
   // `git format-patch` writes patch files unless told to print them.
   if (sub === "format-patch")
-    return rest.includes("--stdout") ? "read" : "edit";
+    return optionsIn(rest, GIT_READ_TAKES).includes("--stdout")
+      ? "read"
+      : "edit";
   // A dry run only reports what it would do (`git clean -n`, `git push --dry-run`).
   // Short `-n` is a dry run for `clean`, `push` and `prune`; for `fetch` it is
   // `--no-tags`, and only `--dry-run` reports without fetching.
   if (sub === "clean" || sub === "push" || sub === "fetch" || sub === "prune") {
-    const options = optionsIn(rest, GIT_DRY_TAKES);
+    const { options } = optionsOf(rest, GIT_DRY_TAKES);
     if (
-      options.some((t) => t === "--dry-run") ||
-      (sub !== "fetch" && hasShort(options, "n"))
+      options.some(
+        ([name]) => name === "dry-run" || (sub !== "fetch" && name === "n"),
+      )
     )
       return "read";
   }
@@ -2033,6 +2039,24 @@ const ZIP_TAKES = new Set([
   "--out",
   "--logfile-path",
 ]);
+const MKTEMP_TAKES = { short: "pt", long: NO_TAKES };
+const SPLIT_TAKES = {
+  short: "nabClt",
+  long: new Set([
+    "number",
+    "suffix-length",
+    "bytes",
+    "line-bytes",
+    "lines",
+    "separator",
+    "filter",
+    "additional-suffix",
+  ]),
+};
+const RUSTFMT_TAKES = {
+  short: "",
+  long: new Set(["emit", "config", "config-path", "edition", "style-edition"]),
+};
 const COMPRESS_TAKES = {
   short: "SFCT",
   long: new Set(["suffix", "format", "check", "threads"]),
@@ -2330,17 +2354,15 @@ function commandRole(words: string[]): Role | undefined {
   if (inline) return codeRole(inline.language, inline.code);
   // `mktemp -u` only prints the name it would create.
   if (cmd === "mktemp") {
-    return tokens.some(
-      (t) =>
-        t === "--dry-run" ||
-        (/^-[a-zA-Z]*u/.test(t) && !/^-[a-zA-Z]*[pt][a-zA-Z]*u/.test(t)),
+    return optionsOf(tokens.slice(1), MKTEMP_TAKES).options.some(
+      ([name]) => name === "u" || name === "dry-run",
     )
       ? "read"
       : "edit";
   }
   if (EDIT_VERBS.has(cmd)) return "edit";
   if (cmd === "sed" || cmd === "perl" || cmd === "yq") {
-    return tokens.some(
+    return optionsIn(tokens.slice(1), NO_TAKES).some(
       (t) => /^-[a-zA-Z]*i/.test(t) || t === "--in-place" || t === "--inplace",
     )
       ? "edit"
@@ -2351,7 +2373,7 @@ function commandRole(words: string[]): Role | undefined {
   }
   // A stream filter reads unless an option names a file to write.
   if (cmd === "base64") {
-    return tokens.some(
+    return optionsIn(tokens.slice(1), NO_TAKES).some(
       (t) => /^-[a-zA-Z]*o/.test(t) || t.startsWith("--output"),
     )
       ? "edit"
@@ -2466,18 +2488,10 @@ function commandRole(words: string[]): Role | undefined {
   // Only the `K/N` chunk forms print to stdout; a `-` prefix names the
   // chunk files, so every other split writes them.
   if (cmd === "split") {
-    const args = tokens.slice(1);
-    const number = args.find(
-      (t, i) => (t === "-n" || t === "--number") && args[i + 1] !== undefined,
-    );
-    const value =
-      number !== undefined
-        ? args[args.indexOf(number) + 1]
-        : args
-            .map(
-              (t) => /^--number=(.+)$/.exec(t)?.[1] ?? /^-n(.+)$/.exec(t)?.[1],
-            )
-            .find((v) => v !== undefined);
+    const { options } = optionsOf(tokens.slice(1), SPLIT_TAKES);
+    const value = options.find(
+      ([name]) => name === "n" || name === "number",
+    )?.[1];
     return value !== undefined && /^(?:l\/|r\/)?\d+\/\d+$/.test(value)
       ? "read"
       : "edit";
@@ -2507,13 +2521,17 @@ function commandRole(words: string[]): Role | undefined {
     return subO && OPENSSL_READS.has(subO) ? "read" : "neutral";
   }
   if (cmd === "xattr") {
-    const args = tokens.slice(1);
+    const args = optionsIn(tokens.slice(1), NO_TAKES);
     if (args.some((t) => /^-[a-zA-Z]*[wdc]/.test(t))) return "edit";
     if (args.some((t) => /^-[a-zA-Z]*[lp]/.test(t))) return "read";
     return "neutral";
   }
   if (cmd === "crontab") {
-    return tokens.some((t) => t === "-l" || t === "--list") ? "read" : "edit";
+    return optionsIn(tokens.slice(1), NO_TAKES).some(
+      (t) => t === "-l" || t === "--list",
+    )
+      ? "read"
+      : "edit";
   }
   if (cmd === "defaults") {
     const words = wordsOf(tokens.slice(1), NO_TAKES, true);
@@ -2599,14 +2617,16 @@ function commandRole(words: string[]): Role | undefined {
     return files.length > 0 ? "edit" : "read";
   }
   if (cmd === "gofmt" || cmd === "shfmt") {
-    return tokens.some((t) => /^-[a-zA-Z]*w/.test(t)) ? "edit" : "read";
+    return optionsIn(tokens.slice(1), NO_TAKES).some((t) =>
+      /^-[a-zA-Z]*w/.test(t),
+    )
+      ? "edit"
+      : "read";
   }
   if (cmd === "rustfmt") {
-    const args = tokens.slice(1);
-    if (args.some((t) => t === "--check")) return "read";
-    return args.some(
-      (t, i) =>
-        (t === "--emit" && args[i + 1] === "stdout") || t === "--emit=stdout",
+    return optionsOf(tokens.slice(1), RUSTFMT_TAKES).options.some(
+      ([name, value]) =>
+        name === "check" || (name === "emit" && value === "stdout"),
     )
       ? "read"
       : "edit";
@@ -2618,11 +2638,15 @@ function commandRole(words: string[]): Role | undefined {
     return "neutral";
   }
   if (cmd === "stylua") {
-    return tokens.some((t) => t === "--check") ? "read" : "edit";
+    return optionsIn(tokens.slice(1), NO_TAKES).some((t) => t === "--check")
+      ? "read"
+      : "edit";
   }
   // `date -s` sets the clock; it touches no file, but it doesn't only look.
   if (cmd === "date") {
-    return tokens.some((t) => t === "-s" || t.startsWith("--set"))
+    return optionsIn(tokens.slice(1), NO_TAKES).some(
+      (t) => t === "-s" || t.startsWith("--set"),
+    )
       ? "neutral"
       : "read";
   }
