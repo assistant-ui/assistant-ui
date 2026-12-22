@@ -429,13 +429,33 @@ export class PiThreadSupervisor {
 
     this.records.delete(threadId);
     this.recordsBySessionFile.delete(sessionFile);
-    const eviction = this.evictRecord(record).finally(() => {
-      if (this.pendingEvictions.get(threadId) === eviction) {
-        this.pendingEvictions.delete(threadId);
-      }
-    });
-    this.pendingEvictions.set(threadId, eviction);
-    return eviction;
+    return this.trackTeardown(this.pendingEvictions, threadId, () =>
+      this.evictRecord(record),
+    );
+  }
+
+  private trackTeardown(
+    pending: Map<string, Promise<void>>,
+    threadId: string,
+    run: () => Promise<void>,
+  ) {
+    // Shutdown callbacks can reenter the supervisor before the first await.
+    let start!: (result: Promise<void>) => void;
+    const task = new Promise<void>((resolve) => {
+      start = resolve;
+    }).finally(() => pending.delete(threadId));
+    pending.set(threadId, task);
+    start(run());
+    return task;
+  }
+
+  private async evictRecord(record: ThreadRecord): Promise<void> {
+    try {
+      await this.teardownRecord(record);
+    } finally {
+      this.catalogInfoByThreadId.delete(record.threadId);
+      this.invalidateCatalog(record.workspacePath);
+    }
   }
 
   private async waitForPendingEviction(threadId: string): Promise<void> {
@@ -446,50 +466,47 @@ export class PiThreadSupervisor {
     }
   }
 
-  private async evictRecord(record: ThreadRecord): Promise<void> {
+  private async teardownRecord(record: ThreadRecord): Promise<void> {
     const { session } = record;
     try {
-      record.uiBridge.close();
-      if (session.extensionRunner.hasHandlers("session_shutdown")) {
-        await session.extensionRunner.emit({
-          type: "session_shutdown",
-          reason: "quit",
-        });
+      try {
+        record.uiBridge.close();
+      } finally {
+        record.unsubscribe();
       }
     } finally {
       try {
-        record.unsubscribe();
+        if (session.extensionRunner.hasHandlers("session_shutdown")) {
+          await session.extensionRunner.emit({
+            type: "session_shutdown",
+            reason: "quit",
+          });
+        }
       } finally {
         try {
           record.uiBridge.dismissAll();
         } finally {
-          try {
-            session.dispose();
-          } finally {
-            this.catalogInfoByThreadId.delete(record.threadId);
-            this.invalidateCatalog(record.workspacePath);
-          }
+          session.dispose();
         }
       }
     }
   }
 
   deleteThread(threadId: string): Promise<void> {
-    const pendingDelete = this.pendingDeletes.get(threadId);
-    if (pendingDelete) return pendingDelete;
-    const deletion = this.deleteThreadNow(threadId).finally(() => {
-      if (this.pendingDeletes.get(threadId) === deletion) {
-        this.pendingDeletes.delete(threadId);
-      }
-    });
-    this.pendingDeletes.set(threadId, deletion);
-    return deletion;
+    const pending = this.pendingDeletes.get(threadId);
+    if (pending) return pending;
+    return this.trackTeardown(this.pendingDeletes, threadId, () =>
+      this.deleteThreadNow(threadId),
+    );
   }
 
   private async deleteThreadNow(threadId: string): Promise<void> {
     const pendingOpen = this.pendingOpens.get(threadId);
     pendingOpen?.controller.abort();
-    await this.waitForPendingEviction(threadId);
+    // Observe teardown completion and acquire the live record without an async gap.
+    while (this.pendingEvictions.has(threadId)) {
+      await this.pendingEvictions.get(threadId)!.catch(() => {});
+    }
     const record = this.records.get(threadId);
     const info = record ? undefined : await this.findSessionInfo(threadId);
     if (!record && !info) return;
@@ -497,21 +514,27 @@ export class PiThreadSupervisor {
     const workspacePath = record?.workspacePath ?? info?.cwd;
     if (!sessionFile) throw new Error(`Unknown Pi thread: ${threadId}`);
     if (record) {
-      record.unsubscribe();
-      record.uiBridge.dismissAll();
-      record.session.dispose();
       this.records.delete(threadId);
-      if (sessionFile) this.recordsBySessionFile.delete(sessionFile);
+      this.recordsBySessionFile.delete(sessionFile);
     }
-    this.archivedSessionFiles.delete(sessionFile);
-    this.catalogInfoByThreadId.delete(threadId);
-    await unlink(sessionFile).catch((err: unknown) => {
-      if ((err as { code?: string }).code !== "ENOENT") throw err;
-    });
-    if (this.pendingOpens.get(threadId) === pendingOpen) {
-      this.pendingOpens.delete(threadId);
+    try {
+      if (record) {
+        await this.teardownRecord(record);
+      }
+    } finally {
+      this.archivedSessionFiles.delete(sessionFile);
+      this.catalogInfoByThreadId.delete(threadId);
+      try {
+        await unlink(sessionFile).catch((err: unknown) => {
+          if ((err as { code?: string }).code !== "ENOENT") throw err;
+        });
+      } finally {
+        if (this.pendingOpens.get(threadId) === pendingOpen) {
+          this.pendingOpens.delete(threadId);
+        }
+        if (workspacePath) this.invalidateCatalog(workspacePath);
+      }
     }
-    if (workspacePath) this.invalidateCatalog(workspacePath);
   }
 
   async respondToHostUiRequest(
@@ -571,14 +594,18 @@ export class PiThreadSupervisor {
       pending.controller.abort();
     }
     this.pendingOpens.clear();
-    for (const record of [...this.records.values()]) {
-      record.unsubscribe();
-      record.uiBridge.dismissAll();
-      record.session.dispose();
-    }
+    const liveRecords = [...this.records.values()];
     this.records.clear();
     this.recordsBySessionFile.clear();
-    await Promise.allSettled([...this.pendingEvictions.values()]);
+    for (const record of liveRecords) {
+      this.trackTeardown(this.pendingEvictions, record.threadId, () =>
+        Promise.resolve().then(() => this.evictRecord(record)),
+      );
+    }
+    await Promise.allSettled([
+      ...this.pendingEvictions.values(),
+      ...this.pendingDeletes.values(),
+    ]);
   }
 
   // --- Internals -------------------------------------------------------------

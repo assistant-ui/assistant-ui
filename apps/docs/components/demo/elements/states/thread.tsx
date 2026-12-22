@@ -27,7 +27,7 @@ export const THREAD_FIXTURES = {
         type: "incomplete",
         reason: "error",
         error:
-          "429 Too Many Requests: rate limit reached for gpt-5 on this key.",
+          "429 Too Many Requests: rate limit reached for gpt-6-luna on this key.",
       },
       content: "Drafts live on the composer, so",
     },

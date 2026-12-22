@@ -1,5 +1,19 @@
 # @assistant-ui/core
 
+## 0.3.44
+
+### Patch Changes
+
+- [#11370](https://github.com/assistant-ui/assistant-ui/pull/11370) [`fd31040`](https://github.com/assistant-ui/assistant-ui/commit/fd31040d7ffe7940ee329713ed87068a8a8047ea) - Compute external message converter keys in plain loops instead of allocating callbacks for every message on every update. ([@bnb](https://github.com/bnb))
+
+- [#11442](https://github.com/assistant-ui/assistant-ui/pull/11442) [`ce5662e`](https://github.com/assistant-ui/assistant-ui/commit/ce5662e45be531874a5127661f52219e10ccf1e5) - without `cloud`, deleting a thread calls the `delete` callback with the external id that `create` returned, and keeps the thread if that call fails. ([@MiirzaBaig](https://github.com/MiirzaBaig))
+
+- [#11522](https://github.com/assistant-ui/assistant-ui/pull/11522) [`051af34`](https://github.com/assistant-ui/assistant-ui/commit/051af3400680fbbdf0aa84365359320d0f903ac3) - keep Allow and Deny on the reviewed tool calls when a stream adds or replaces messages. discard earlier decisions if the tool or its arguments change. ([@okisdev](https://github.com/okisdev))
+
+- [#11545](https://github.com/assistant-ui/assistant-ui/pull/11545) [`86d94a1`](https://github.com/assistant-ui/assistant-ui/commit/86d94a1281386959939421642243f1e18247cec3) - reject streamed tool arguments nested beyond 512 objects and arrays before parsing or executing them. a failed tool call reports its error without interrupting other client tools. ([@okisdev](https://github.com/okisdev))
+- Updated dependencies [[`86d94a1`](https://github.com/assistant-ui/assistant-ui/commit/86d94a1281386959939421642243f1e18247cec3)]:
+  - assistant-stream@0.3.64
+
 ## 0.3.43
 
 ### Patch Changes

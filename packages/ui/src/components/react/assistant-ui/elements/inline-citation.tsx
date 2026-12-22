@@ -26,15 +26,27 @@ export interface CitationProps extends Omit<
   className?: string | undefined;
 }
 
+const DATE_ONLY = /^\d{4}(?:-\d{2}){0,2}$/;
+
 const dateFormatter = new Intl.DateTimeFormat("en-US", {
   month: "short",
   year: "numeric",
 });
 
+// A date-only ISO string parses as UTC midnight.
+const dateOnlyFormatter = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
 function formatPublishedAt(publishedAt: string | undefined) {
   if (publishedAt === undefined) return undefined;
   const date = new Date(publishedAt);
-  return Number.isNaN(date.getTime()) ? undefined : dateFormatter.format(date);
+  if (Number.isNaN(date.getTime())) return undefined;
+  return (
+    DATE_ONLY.test(publishedAt) ? dateOnlyFormatter : dateFormatter
+  ).format(date);
 }
 
 export function Citation({

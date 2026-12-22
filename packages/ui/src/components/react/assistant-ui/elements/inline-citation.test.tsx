@@ -50,6 +50,27 @@ describe("InlineCitation", () => {
     expect(screen.getByText("Jan 2024")).toBeTruthy();
   });
 
+  it.each(["2025", "2025-01", "2025-01-01"])(
+    "keeps the date-only publication date %s on its calendar month west of UTC",
+    (publishedAt) => {
+      render(<Citation index={0} source={{ ...SOURCE, publishedAt }} open />);
+
+      expect(screen.getByText("Jan 2025")).toBeTruthy();
+    },
+  );
+
+  it("formats a full timestamp in local time west of UTC", () => {
+    render(
+      <Citation
+        index={0}
+        source={{ ...SOURCE, publishedAt: "2025-02-01T02:00:00Z" }}
+        open
+      />,
+    );
+
+    expect(screen.getByText("Jan 2025")).toBeTruthy();
+  });
+
   it("renders the preview in the PortalContainerContext container inside a shadow root", () => {
     const host = document.body.appendChild(document.createElement("div"));
     const shadow = host.attachShadow({ mode: "open" });

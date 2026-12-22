@@ -15,10 +15,23 @@ type MessageSummary = {
   questionPreview: string;
 };
 
+/** Cuts text at a UTF-16 limit without leaving half of a surrogate pair behind. */
+const sliceAtCodePoint = (text: string, limit: number): string => {
+  if (text.length <= limit) return text;
+  const last = text.charCodeAt(limit - 1);
+  const next = text.charCodeAt(limit);
+  return text.slice(
+    0,
+    last >= 0xd800 && last <= 0xdbff && next >= 0xdc00 && next <= 0xdfff
+      ? limit - 1
+      : limit,
+  );
+};
+
 /** Cuts on a word boundary so a title never splits a word. */
 const cutAtWord = (text: string, limit: number) => {
   if (text.length <= limit) return text;
-  const head = text.slice(0, limit);
+  const head = sliceAtCodePoint(text, limit);
   const boundary = head.lastIndexOf(" ");
   return boundary > limit / 2 ? head.slice(0, boundary) : head;
 };
@@ -79,11 +92,11 @@ const summarizeMessage = (message: ThreadMessage): MessageSummary => {
   return {
     hasText: text.length > 0,
     title: title || label,
-    answerPreview: lines.join(" ").trim().slice(0, PREVIEW_LENGTH),
-    questionPreview: [first.slice(title.length), ...lines.slice(1)]
-      .join(" ")
-      .trim()
-      .slice(0, PREVIEW_LENGTH),
+    answerPreview: sliceAtCodePoint(lines.join(" ").trim(), PREVIEW_LENGTH),
+    questionPreview: sliceAtCodePoint(
+      [first.slice(title.length), ...lines.slice(1)].join(" ").trim(),
+      PREVIEW_LENGTH,
+    ),
   };
 };
 

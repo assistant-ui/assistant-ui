@@ -1,5 +1,9 @@
 import { promiseWithResolvers } from "../../utils/promiseWithResolvers";
 import { getPartialJsonObjectFieldState } from "../../utils/json/parse-partial-json-object";
+import {
+  advanceJsonDepth,
+  type JsonTextDepth,
+} from "../../utils/json/json-depth";
 import { IncrementalJsonObjectParser } from "../../utils/json/incremental-json-object-parser";
 import type {
   ToolCallArgsReader,
@@ -514,10 +518,23 @@ export class ToolCallReaderImpl<
   private readonly writable: WritableStream<string>;
   private readonly resolve: (value: ToolResponse<TResult>) => void;
 
-  public argsText: string = "";
+  private argsText = "";
+  private argsFailure: { reason: unknown } | undefined;
+
+  // Surface the failure at execution so one bad call cannot end a shared tool stream.
+  getArgsText(): string {
+    if (this.argsFailure) throw this.argsFailure.reason;
+    return this.argsText;
+  }
 
   constructor() {
-    const stream = new TransformStream<string, string>();
+    let depth: JsonTextDepth | undefined;
+    const stream = new TransformStream<string, string>({
+      transform(text, controller) {
+        depth = advanceJsonDepth(text, depth);
+        controller.enqueue(text);
+      },
+    });
     this.writable = stream.writable;
     this.args = new ToolCallArgsReaderImpl<TArgs>(stream.readable);
 
@@ -527,19 +544,20 @@ export class ToolCallReaderImpl<
   }
 
   async appendArgsTextDelta(text: string): Promise<void> {
+    if (this.argsFailure) return;
     const writer = this.writable.getWriter();
     try {
       await writer.write(text);
-    } catch (err) {
-      console.warn(err);
+      this.argsText += text;
+    } catch (reason) {
+      this.argsFailure = { reason };
     } finally {
       writer.releaseLock();
     }
-
-    this.argsText += text;
   }
 
   async finishArgsText(): Promise<void> {
+    if (this.argsFailure) return;
     const writer = this.writable.getWriter();
     try {
       await writer.close();

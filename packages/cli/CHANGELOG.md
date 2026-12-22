@@ -1,5 +1,15 @@
 # assistant-ui
 
+## 0.0.143
+
+### Patch Changes
+
+- [#11514](https://github.com/assistant-ui/assistant-ui/pull/11514) [`ac15104`](https://github.com/assistant-ui/assistant-ui/commit/ac15104a7bdaff55bb9aed84c1f75440aaccb4e5) - Sync `tool-fallback.aui.tsx` template mirror with shared `getToolCallOutcome` helper. ([@okisdev](https://github.com/okisdev))
+
+- [#11543](https://github.com/assistant-ui/assistant-ui/pull/11543) [`ca0277e`](https://github.com/assistant-ui/assistant-ui/commit/ca0277e05cee510bfbbe3278192f05b692096d60) - `assistant-ui agent` installs the assistant-ui skills from assistant-ui/skills@c33e8f5 ([@Yonom](https://github.com/Yonom))
+- Updated dependencies [[`6a2cc76`](https://github.com/assistant-ui/assistant-ui/commit/6a2cc766a29f4bda32a074a3d7812c50c714790b)]:
+  - setup-agent@0.2.7
+
 ## 0.0.142
 
 ### Patch Changes

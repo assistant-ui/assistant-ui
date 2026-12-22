@@ -1,5 +1,11 @@
 # assistant-stream
 
+## 0.3.64
+
+### Patch Changes
+
+- [#11545](https://github.com/assistant-ui/assistant-ui/pull/11545) [`86d94a1`](https://github.com/assistant-ui/assistant-ui/commit/86d94a1281386959939421642243f1e18247cec3) - reject streamed tool arguments nested beyond 512 objects and arrays before parsing or executing them. a failed tool call reports its error without interrupting other client tools. ([@okisdev](https://github.com/okisdev))
+
 ## 0.3.63
 
 ### Patch Changes

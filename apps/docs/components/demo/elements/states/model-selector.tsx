@@ -23,22 +23,22 @@ const noop = () => {};
 
 const MODELS: ModelOption[] = [
   {
-    id: "claude-opus-4-5",
-    name: "Claude Opus 4.5",
-    description: "200K context window",
+    id: "claude-opus-5-5",
+    name: "Claude Opus 5.5",
+    description: "1M context window",
     icon: <ClaudeLogo />,
     efforts: true,
   },
   {
-    id: "gpt-5",
-    name: "GPT-5",
-    description: "400K context window",
+    id: "gpt-6-luna",
+    name: "GPT-6 Luna",
+    description: "1M context window",
     icon: <OpenAILogo />,
     efforts: true,
   },
   {
-    id: "gemini-2-5-pro",
-    name: "Gemini 2.5 Pro",
+    id: "gemini-3.8-flash",
+    name: "Gemini 3.8 Flash",
     description: "1M context window",
     icon: <GeminiLogo />,
   },
@@ -81,7 +81,7 @@ export const states = defineStates([
       <Stage open>
         <ModelSelectorRoot
           models={MODELS}
-          value="claude-opus-4-5"
+          value="claude-opus-5-5"
           effort="high"
           onValueChange={noop}
           onEffortChange={noop}
@@ -115,7 +115,7 @@ export const states = defineStates([
       <Stage open>
         <ModelSelectorRoot
           models={LOCKED_MODELS}
-          value="claude-opus-4-5"
+          value="claude-opus-5-5"
           onValueChange={noop}
           open
           onOpenChange={noop}
@@ -134,7 +134,7 @@ export const states = defineStates([
       <Stage open>
         <ModelSelectorRoot
           models={MODELS}
-          value="gpt-5"
+          value="gpt-6-luna"
           onValueChange={noop}
           open
           onOpenChange={noop}

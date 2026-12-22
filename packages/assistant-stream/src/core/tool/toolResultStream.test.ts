@@ -1846,17 +1846,24 @@ describe("unstable_runPendingTools", () => {
 });
 
 describe("toolResultStream inside a provider step", () => {
-  const toolCallChunks = (toolCallId: string): AssistantStreamChunk[] => [
+  const toolCallChunks = (
+    toolCallId: string,
+    index = 0,
+    textDelta = '{"path":"/tmp/a.txt"}',
+  ): AssistantStreamChunk[] => [
     {
       type: "part-start",
       path: [],
       part: { type: "tool-call", toolCallId, toolName: "delete_file" },
     },
-    { type: "text-delta", path: [0], textDelta: '{"path":"/tmp/a.txt"}' },
-    { type: "tool-call-args-text-finish", path: [0] },
+    { type: "text-delta", path: [index], textDelta },
+    { type: "tool-call-args-text-finish", path: [index] },
   ];
 
-  const startStream = (execute: NonNullable<Tool["execute"]>) => {
+  const startStream = (
+    execute: NonNullable<Tool["execute"]>,
+    streamCall?: Tool["streamCall"],
+  ) => {
     let input!: ReadableStreamDefaultController<AssistantStreamChunk>;
     const output: AssistantStreamChunk[] = [];
     const done = new ReadableStream<AssistantStreamChunk>({
@@ -1870,6 +1877,7 @@ describe("toolResultStream inside a provider step", () => {
             delete_file: {
               parameters: { type: "object", properties: {} },
               execute,
+              ...(streamCall && { streamCall }),
             },
           },
           new AbortController().signal,
@@ -1897,6 +1905,40 @@ describe("toolResultStream inside a provider step", () => {
     usage: { inputTokens: 1, outputTokens: 1 },
     isContinued: false,
   };
+
+  it("isolates excessive argument depth to the offending tool call", async () => {
+    const execute = vi.fn<NonNullable<Tool["execute"]>>(async () => "done");
+    let response: Promise<unknown> | undefined;
+    const { output, write, close } = startStream(execute, (reader, context) => {
+      if (context.toolCallId === "deep") response = reader.response.get();
+    });
+    await write(
+      { type: "step-start", path: [], messageId: "m1" },
+      ...toolCallChunks(
+        "deep",
+        0,
+        '{"v":' + "[".repeat(512) + "]".repeat(512) + "}",
+      ),
+      { type: "part-finish", path: [0] },
+      ...toolCallChunks("valid", 1),
+      { type: "part-finish", path: [1] },
+      stepFinish,
+    );
+    await close();
+    await expect(response).resolves.toMatchObject({
+      isError: true,
+      result: expect.stringContaining("maximum JSON nesting depth"),
+    });
+    expect(execute).toHaveBeenCalledOnce();
+    expect(output.filter((chunk) => chunk.type === "result")).toMatchObject([
+      {
+        path: [0],
+        isError: true,
+        result: expect.stringContaining("maximum JSON nesting depth"),
+      },
+      { path: [1], result: "done" },
+    ]);
+  });
 
   it("runs a frontend tool when the step that streamed it finishes", async () => {
     const execute = vi.fn<NonNullable<Tool["execute"]>>(async () => "done");

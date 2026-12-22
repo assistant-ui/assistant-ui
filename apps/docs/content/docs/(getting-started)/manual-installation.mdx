@@ -332,7 +332,7 @@ export async function POST(req: Request) {
   const aiSDKTools = frontendTools(tools);
   const result = streamText({
     abortSignal: req.signal,
-    model: fireworks("accounts/fireworks/models/llama-v3p3-70b-instruct"),
+    model: fireworks("accounts/fireworks/models/deepseek-v4p1-flash"),
     instructions: system,
     messages: await convertToModelMessages(messages, { tools: aiSDKTools }),
     tools: aiSDKTools,
@@ -360,7 +360,7 @@ export async function POST(req: Request) {
   const aiSDKTools = frontendTools(tools);
   const result = streamText({
     abortSignal: req.signal,
-    model: cohere("command-r-plus"),
+    model: cohere("command-a-03-2025"),
     instructions: system,
     messages: await convertToModelMessages(messages, { tools: aiSDKTools }),
     tools: aiSDKTools,

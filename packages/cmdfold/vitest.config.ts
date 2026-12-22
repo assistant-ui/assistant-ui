@@ -8,7 +8,7 @@ export default defineConfig({
         lines: 97,
         functions: 99,
         branches: 94,
-        statements: 95,
+        statements: 96,
         autoUpdate: (threshold, previous) =>
           Math.max(previous, Math.floor(threshold) - 1),
       },

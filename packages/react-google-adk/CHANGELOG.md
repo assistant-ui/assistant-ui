@@ -1,5 +1,16 @@
 # @assistant-ui/react-google-adk
 
+## 0.0.46
+
+### Patch Changes
+
+- [#11547](https://github.com/assistant-ui/assistant-ui/pull/11547) [`82da4b4`](https://github.com/assistant-ui/assistant-ui/commit/82da4b4dcd7e7c3a4026393d3e04b550f6815834) - return HTTP 409 for checkpoint replacements on hosts without rewind support. existing custom proxies can still stream without a confirmation header. to confirm before the first event, deploy proxy support first and send `X-Assistant-UI-ADK-Rewound: 1` after committing the replacement. expose the header with `Access-Control-Expose-Headers` for cross-origin clients. ([@okisdev](https://github.com/okisdev))
+
+- [#11485](https://github.com/assistant-ui/assistant-ui/pull/11485) [`2cc9b5f`](https://github.com/assistant-ui/assistant-ui/commit/2cc9b5faffd48baae8a8ebbd0f6021ca10aebdfb) - Keep streamed replies separate when an ADK turn ends without repeating its text. ([@lhy-dcf](https://github.com/lhy-dcf))
+- Updated dependencies [[`fd31040`](https://github.com/assistant-ui/assistant-ui/commit/fd31040d7ffe7940ee329713ed87068a8a8047ea), [`ce5662e`](https://github.com/assistant-ui/assistant-ui/commit/ce5662e45be531874a5127661f52219e10ccf1e5), [`051af34`](https://github.com/assistant-ui/assistant-ui/commit/051af3400680fbbdf0aa84365359320d0f903ac3), [`86d94a1`](https://github.com/assistant-ui/assistant-ui/commit/86d94a1281386959939421642243f1e18247cec3)]:
+  - @assistant-ui/core@0.3.44
+  - assistant-stream@0.3.64
+
 ## 0.0.45
 
 ### Patch Changes
