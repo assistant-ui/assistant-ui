@@ -5,6 +5,9 @@ import type { MessageStatus } from "@assistant-ui/core";
  * complete arguments. The backend may have run it, so its outcome is unknown.
  * The text is also the marker: a stored `output-error` part with exactly this
  * text is read back as interrupted, so no other field is needed.
+ *
+ * Frozen: stored threads match this exact string. Rewording it turns their
+ * interrupted calls into failed ones; keep the old text matched if it changes.
  */
 export const UNKNOWN_OUTCOME_ERROR_TEXT =
   "The run stopped before this call returned, so it may or may not have run. Check before you repeat it.";
@@ -27,9 +30,9 @@ export const hasUnknownOutcome = (part: {
   part.errorText === UNKNOWN_OUTCOME_ERROR_TEXT;
 
 /**
- * Ids of the messages that hold such a call, and of the assistant messages
- * right after each of them. Consecutive assistant messages join into one
- * thread message that takes the status of the last one, so a message the host
+ * Ids of the messages that hold such a call, and, when consecutive assistant
+ * messages join, of the assistant messages right after each of them. A joined
+ * thread message takes the status of the last one, so a message the host
  * stages after the failed one carries the status too.
  */
 export const getUnknownOutcomeMessageIds = (
@@ -38,6 +41,7 @@ export const getUnknownOutcomeMessageIds = (
     role: string;
     parts?: readonly unknown[] | undefined;
   }[],
+  joinsAssistantMessages: boolean,
 ): string[] => {
   const ids: string[] = [];
   let inGroup = false;
@@ -46,6 +50,7 @@ export const getUnknownOutcomeMessageIds = (
       inGroup = false;
       continue;
     }
+    if (!joinsAssistantMessages) inGroup = false;
     if (
       !inGroup &&
       message.parts?.some(
@@ -60,6 +65,10 @@ export const getUnknownOutcomeMessageIds = (
   }
   return ids;
 };
+
+/** Whether a run that ended with `status` was stopped by the user. */
+export const isStoppedRunStatus = (status: MessageStatus | undefined) =>
+  status?.type === "incomplete" && status.reason === "cancelled";
 
 /** Whether a run that ended with `status` failed rather than being stopped. */
 export const isFailedRunStatus = (status: MessageStatus | undefined) =>

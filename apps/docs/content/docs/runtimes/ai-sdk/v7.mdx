@@ -780,7 +780,7 @@ const runtime = useAISDKRuntime(chat, {
 });
 ```
 
-When enabled (the default), sending a new message marks any pending interactive tool calls as failed with an error indicating the user cancelled them. A backend call whose arguments were complete when its run failed is not reported as cancelled, since the backend may have run it: the model reads that the call may or may not have run, and the call stays interrupted in the UI. Tools that run in the browser or wait on the user are still cancelled, since nothing else runs them. Set it to `false` to leave pending tool calls untouched when the user sends a new message.
+When enabled (the default), sending a new message marks any pending interactive tool calls as failed with an error indicating the user cancelled them. A backend call whose arguments were complete when its run failed is not reported as cancelled, since the backend may have run it: the model reads that the call may or may not have run, and the call stays interrupted in the UI. This applies to every tool that is not registered on the client as a `frontend` or `human` tool, since the runtime cannot tell a server tool from one the client only renders. To keep a confirmation tool cancelled, register it with `type: "human"`. A client tool whose `execute` already started keeps its own result and receives the cancellation through its abort signal. Set it to `false` to leave pending tool calls untouched when the user sends a new message.
 
 ## Adapter support
 

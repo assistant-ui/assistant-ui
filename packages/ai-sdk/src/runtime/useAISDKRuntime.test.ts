@@ -597,8 +597,11 @@ describe("useAISDKRuntime", () => {
       before?: (result: {
         current: ReturnType<typeof useAISDKRuntime>;
       }) => void,
+      options?: Parameters<typeof useAISDKRuntime>[1],
     ) => {
-      const { result, rerender } = renderHook(() => useAISDKRuntime(chat));
+      const { result, rerender } = renderHook(() =>
+        useAISDKRuntime(chat, options),
+      );
       await waitFor(() => {
         expect(
           result.current.thread.getState().messages.length,
@@ -834,6 +837,98 @@ describe("useAISDKRuntime", () => {
       const { result } = renderHook(() => useAISDKRuntime(loaded));
 
       await expectInterrupted(result);
+    });
+
+    it("gives the unknown outcome to a tool the client only renders, and keeps a human tool cancelled", async () => {
+      // A tool with only a renderer is not in the model context, so it reads
+      // as a server tool. Registering it as `human` keeps it cancelled.
+      const renderedOnly = failedRun("input-available");
+      await sendFollowUp(renderedOnly);
+      expect(renderedOnly.messages[1].parts[0].errorText).toBe(UNKNOWN);
+
+      const human = failedRun("input-available");
+      await sendFollowUp(human, (result) => {
+        result.current.registerModelContextProvider({
+          getModelContext: () => ({
+            tools: {
+              send_email: {
+                type: "human",
+                parameters: { type: "object", properties: {} },
+              },
+            },
+          }),
+        });
+      });
+      expect(human.messages[1].parts[0].errorText).toBe(
+        "User cancelled tool call by sending a new message.",
+      );
+    });
+
+    it("still cancels an open call from a stored run the user stopped, when a later run fails", async () => {
+      let setRunStatuses:
+        | ((statuses: Map<string, unknown>) => void)
+        | undefined;
+      vi.mocked(useExternalHistory).mockImplementation(((
+        ...args: unknown[]
+      ) => {
+        setRunStatuses = args.at(-1) as typeof setRunStatuses;
+        return {
+          isLoading: false,
+          deleteMessage: vi.fn().mockResolvedValue(undefined),
+          markRunCancelled: vi.fn(),
+          persistToolInteractions: vi.fn().mockResolvedValue(undefined),
+          persistToolApprovalResponses: vi.fn().mockResolvedValue(undefined),
+        };
+      }) as never);
+      const chat = failedRun("input-available");
+      chat.error = null;
+      chat.status = "ready";
+      const { result, rerender } = renderHook(() => useAISDKRuntime(chat));
+      act(() => {
+        setRunStatuses!(
+          new Map([["a1", { type: "incomplete", reason: "cancelled" }]]),
+        );
+      });
+      chat.error = new Error("a later run failed");
+      chat.status = "error";
+      rerender();
+      act(() => {
+        result.current.thread.append({
+          role: "user",
+          content: [{ type: "text", text: "Did it go through?" }],
+        });
+      });
+      await waitFor(() => {
+        expect(chat.sendMessage).toHaveBeenCalledTimes(1);
+      });
+
+      expect(chat.messages[1].parts[0].errorText).toBe(
+        "User cancelled tool call by sending a new message.",
+      );
+    });
+
+    it("marks only the failed message when assistant messages are not joined", async () => {
+      const chat = failedRun("input-available", [
+        {
+          id: "a2",
+          role: "assistant",
+          parts: [{ type: "text", text: "Connection lost." }],
+        },
+      ]);
+      const result = await sendFollowUp(chat, undefined, {
+        joinStrategy: "none",
+      });
+
+      await expectInterrupted(result);
+      await waitFor(() => {
+        const staged = result.current.thread
+          .getState()
+          .messages.find((message) => message.id === "a2");
+        expect(staged?.status).not.toEqual({
+          type: "incomplete",
+          reason: "other",
+        });
+      });
     });
 
     it("still cancels a call whose arguments were still streaming", async () => {

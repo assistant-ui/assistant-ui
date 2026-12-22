@@ -87,6 +87,7 @@ import { aiSDKExtras } from "../aiSDKExtras";
 import {
   getUnknownOutcomeMessageIds,
   isFailedRunStatus,
+  isStoppedRunStatus,
   UNKNOWN_OUTCOME_ERROR_TEXT,
 } from "../utils/unknownToolOutcome";
 
@@ -149,8 +150,9 @@ export type AISDKRuntimeAdapter<UI_MESSAGE extends UIMessage = UIMessage> =
      * When enabled (default), the pending tool calls will be marked as failed with an error message
      * indicating the user cancelled the tool call by sending a new message. A backend call whose
      * arguments were complete when its run failed may have run, so it is answered with an unknown
-     * outcome instead and stays interrupted. Tools that run in the browser or wait on the user are
-     * still cancelled.
+     * outcome instead and stays interrupted. This applies to every tool not registered on the client
+     * as a `frontend` or `human` tool; register a confirmation tool with `type: "human"` to keep it
+     * cancelled.
      *
      * @default true
      */
@@ -537,12 +539,11 @@ export const useAISDKRuntime = <UI_MESSAGE extends UIMessage = UIMessage>(
   ]);
 
   // Keyed by the ids, so a streamed chunk that changes no id keeps the set.
-  const unknownOutcomeKey = getUnknownOutcomeMessageIds(
-    chatHelpers.messages,
-  ).join("\n");
+  const unknownOutcomeKey = JSON.stringify(
+    getUnknownOutcomeMessageIds(chatHelpers.messages, joinStrategy !== "none"),
+  );
   const unknownOutcomeMessageIds = useMemo(
-    () =>
-      new Set(unknownOutcomeKey === "" ? [] : unknownOutcomeKey.split("\n")),
+    () => new Set(JSON.parse(unknownOutcomeKey) as string[]),
     [unknownOutcomeKey],
   );
 
@@ -691,6 +692,12 @@ export const useAISDKRuntime = <UI_MESSAGE extends UIMessage = UIMessage>(
     failedRun.error = error;
     for (const message of chatHelpers.messages) {
       if (message.role !== "assistant") continue;
+      // A run the user stopped keeps its calls cancelled.
+      if (
+        cancelledMessageIds.has(message.id) ||
+        isStoppedRunStatus(runStatuses.get(message.id))
+      )
+        continue;
       for (const part of message.parts ?? []) {
         if (
           typeof part?.type === "string" &&
@@ -700,7 +707,13 @@ export const useAISDKRuntime = <UI_MESSAGE extends UIMessage = UIMessage>(
           failedRun.toolCallIds.add(part.toolCallId);
       }
     }
-  }, [chatHelpers.id, chatHelpers.error, chatHelpers.messages]);
+  }, [
+    chatHelpers.id,
+    chatHelpers.error,
+    chatHelpers.messages,
+    cancelledMessageIds,
+    runStatuses,
+  ]);
 
   const completePendingToolCalls = async () => {
     if (!cancelPendingToolCallsOnSend) return;
@@ -733,7 +746,9 @@ export const useAISDKRuntime = <UI_MESSAGE extends UIMessage = UIMessage>(
 
       const next = messages.map((message) => {
         if (message.role !== "assistant") return message;
-        const stopped = cancelledMessageIds.has(message.id);
+        const stopped =
+          cancelledMessageIds.has(message.id) ||
+          isStoppedRunStatus(runStatuses.get(message.id));
         const runFailed = failedRunMessageIds.has(message.id);
 
         let messageChanged = false;
