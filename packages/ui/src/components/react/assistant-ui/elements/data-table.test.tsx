@@ -121,6 +121,8 @@ describe("DataTable", () => {
     [86_399, "yesterday"],
     [601_200, "last week"],
     [-3_599, "in 1 hour"],
+    [3_570, "1 hour ago"],
+    [-3_570, "in 1 hour"],
   ])(
     "rounds a relative date %ss away up to the next unit",
     (seconds, expected) => {

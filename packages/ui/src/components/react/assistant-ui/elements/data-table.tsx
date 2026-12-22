@@ -169,15 +169,17 @@ const relativeDate = (date: Date, locale: string, relativeTo: number) => {
     ["minute", 60],
     ["second", 1],
   ];
-  const index = units.findIndex(([, size]) => Math.abs(seconds) >= size);
+  // round the magnitude so past and future dates round the same way
+  const magnitude = Math.abs(seconds);
+  const index = units.findIndex(([, size]) => magnitude >= size);
   let [unit, amount] = units[index] ?? ["second", 1];
   // 59.5 minutes rounds to 60, so step up and show "1 hour" instead
   const larger = units[index - 1];
-  if (larger && Math.abs(Math.round(seconds / amount)) * amount >= larger[1]) {
+  if (larger && Math.round(magnitude / amount) * amount >= larger[1]) {
     [unit, amount] = larger;
   }
   return new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(
-    Math.round(seconds / amount),
+    Math.sign(seconds) * Math.round(magnitude / amount),
     unit,
   );
 };
