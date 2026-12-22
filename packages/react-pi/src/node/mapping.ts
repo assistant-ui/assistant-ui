@@ -191,7 +191,11 @@ export const mapSessionInfo = (
 ): PiThreadMetadata => {
   const title =
     info.name?.trim() ||
-    info.firstMessage.slice(0, 60).trim() ||
+    // A cut inside a surrogate pair leaves half an emoji, which renders as U+FFFD.
+    info.firstMessage
+      .slice(0, 60)
+      .replace(/[\uD800-\uDBFF]$/, "")
+      .trim() ||
     baseName(info.path);
   return {
     id: info.id,
