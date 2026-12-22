@@ -59,7 +59,7 @@ export async function POST(request: Request) {
     output_modalities: ["audio"],
     audio: {
       input: {
-        transcription: { model: "gpt-transcribe" },
+        transcription: { model: "gpt-4o-mini-transcribe" },
         turn_detection: {
           type: "server_vad",
           create_response: true,
