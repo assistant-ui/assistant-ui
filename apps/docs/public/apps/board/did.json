@@ -10,10 +10,19 @@
       "type": "Multikey",
       "controller": "did:web:assistant-ui.com:apps:board",
       "publicKeyMultibase": "z6Mkjmc2fjhYjtYfbBtVnqGbtcTAhAoofWNB8AbG9x5H5z3e"
+    },
+    {
+      "id": "did:web:assistant-ui.com:apps:board#mint",
+      "type": "Multikey",
+      "controller": "did:web:assistant-ui.com:apps:board",
+      "publicKeyMultibase": "z82LkqMzVh8crXupVmew6nvcHg6swsgRp4ARx5PVteLgLFXhLmXNdBEXkWe6Pm6RFejP4gG"
     }
   ],
   "authentication": ["did:web:assistant-ui.com:apps:board#key-1"],
-  "assertionMethod": ["did:web:assistant-ui.com:apps:board#key-1"],
+  "assertionMethod": [
+    "did:web:assistant-ui.com:apps:board#key-1",
+    "did:web:assistant-ui.com:apps:board#mint"
+  ],
   "service": [
     {
       "id": "did:web:assistant-ui.com:apps:board#updates",
