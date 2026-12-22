@@ -70,8 +70,9 @@ export const exceedsJsonDepth = (
  * limit, as for an over-long line, not a malformed frame, and the chunk could
  * carry a tool result or an approval.
  */
-export const assertJsonDepth = (value: unknown): void => {
-  if (exceedsJsonDepth(value)) {
+export const assertJsonDepth = (value: unknown, parentDepth = 0): void => {
+  const remaining = MAX_JSON_DEPTH - parentDepth;
+  if (remaining < 0 || exceedsJsonDepth(value, remaining)) {
     throw depthError();
   }
 };

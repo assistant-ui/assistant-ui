@@ -3,6 +3,7 @@ import type {
   ReadonlyJSONValue,
   ReadonlyJSONObject,
 } from "../../utils";
+import { assertJsonDepth } from "../../utils/json/json-depth";
 import { assertPath, assertSafePathSegment } from "./changeTree";
 import type { GorpStreamOperation } from "./types";
 
@@ -32,6 +33,14 @@ export class GorpStreamAccumulator {
     if (this._logged.has(key) || this._logged.size >= 20) return;
     this._logged.add(key);
     log();
+  }
+
+  appendStreamed(ops: readonly GorpStreamOperation[]) {
+    // Each path segment adds a container. Depth errors must escape lenient mode.
+    for (const op of ops) {
+      if (Array.isArray(op?.path)) assertJsonDepth(op.value, op.path.length);
+    }
+    this.append(ops);
   }
 
   append(ops: readonly GorpStreamOperation[]) {

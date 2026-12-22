@@ -291,6 +291,33 @@ describe("step-reset on the data stream", () => {
   });
 });
 
+describe("DataStream state updates", () => {
+  it("counts the path and the containers in the value together", async () => {
+    const update = (length: number) =>
+      roundTripLastMessage([
+        {
+          type: "update-state",
+          path: [],
+          operations: [
+            {
+              type: "set",
+              path: Array(length).fill("x"),
+              value: { items: [1] },
+            },
+          ],
+        },
+      ]);
+
+    const message = await update(510);
+    expect(JSON.stringify(message.metadata.unstable_state)).toBe(
+      '{"x":'.repeat(510) + '{"items":[1]}' + "}".repeat(510),
+    );
+    await expect(update(511)).rejects.toThrow(
+      "Stream chunk exceeds the maximum JSON nesting depth (512)",
+    );
+  });
+});
+
 describe("DataStreamEncoder streamed tool-call args", () => {
   const roundTripArgs = (argsText: string) =>
     roundTripLastMessage([

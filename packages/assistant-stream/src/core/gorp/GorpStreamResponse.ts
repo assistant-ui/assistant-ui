@@ -42,7 +42,7 @@ export class GorpStreamDecoder extends PipeableTransformStream<
         .pipeThrough(
           new TransformStream<readonly GorpStreamOperation[], GorpStreamChunk>({
             transform(operations, controller) {
-              accumulator.append(operations);
+              accumulator.appendStreamed(operations);
               controller.enqueue({
                 snapshot: accumulator.state,
                 operations,

@@ -4,6 +4,14 @@ import { createGorpStream } from "./createGorpStream";
 import type { ReadonlyJSONObject } from "../../utils";
 
 describe("GorpStreamDeltaTracker frames", () => {
+  it("tracks local changes beyond the streamed state depth limit", () => {
+    const tracker = new GorpStreamDeltaTracker({});
+    const path = Array(513).fill("level");
+    tracker.append([{ type: "set", path, value: true }]);
+    expect(tracker.isChangedAt(path)).toBe(true);
+    expect(tracker.getChangedKeys(path.slice(0, -1))).toEqual(["level"]);
+  });
+
   it("reports ops of the current frame in getChangedKeys", () => {
     const tracker = new GorpStreamDeltaTracker({ items: {} });
     tracker.append([

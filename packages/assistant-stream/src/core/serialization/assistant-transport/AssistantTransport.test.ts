@@ -101,6 +101,41 @@ describe("AssistantTransportEncoder", () => {
 });
 
 describe("AssistantTransportDecoder", () => {
+  it.each([true, false])(
+    "rejects state paths beyond 512 containers even for a scalar (strict: %s)",
+    async (strict) => {
+      const stream = sseStream([
+        JSON.stringify({
+          type: "update-state",
+          operations: [
+            { type: "set", path: Array(513).fill("x"), value: true },
+          ],
+        }),
+      ]).pipeThrough(new AssistantMessageAccumulator({ strict }));
+
+      await expect(collectChunks(stream)).rejects.toThrow(
+        "Stream chunk exceeds the maximum JSON nesting depth (512)",
+      );
+    },
+  );
+
+  it("still skips malformed state operations in lenient mode", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const stream = sseStream([
+        JSON.stringify({
+          type: "update-state",
+          operations: [null, { type: "set", path: ["ok"], value: true }],
+        }),
+      ]).pipeThrough(new AssistantMessageAccumulator({ strict: false }));
+
+      const messages = await collectChunks(stream);
+      expect(messages.at(-1)?.metadata.unstable_state).toEqual({ ok: true });
+    } finally {
+      error.mockRestore();
+    }
+  });
+
   it("rejects deeply nested tool argument text inside a shallow frame", async () => {
     const stream = sseStream([
       JSON.stringify({
