@@ -2521,7 +2521,7 @@ function commandRole(words: string[]): Role | undefined {
   if (cmd === "zip") {
     const args = tokens.slice(1);
     // Option values and operands after `--` aren't switches themselves.
-    const switches = args.filter((t, i) => {
+    const switches = args.filter((_t, i) => {
       const dashDash = args.indexOf("--");
       return (
         (dashDash === -1 || i < dashDash) &&
