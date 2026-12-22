@@ -307,7 +307,7 @@ it.each(["unmount", "timeout"])(
 );
 
 it.each(["local", "shim"])(
-  "shows the resource error fallback on %s startup failure",
+  "handles %s startup failure with the expected fallback policy",
   async (mode) => {
     const onError = vi.fn();
     const sandbox =
@@ -327,12 +327,14 @@ it.each(["local", "shim"])(
     );
     await act(async () => {});
     expect(onError).toHaveBeenCalledOnce();
-    expect(view.container.textContent).toBe(onError.mock.calls[0]![0].message);
+    expect(view.container.textContent).toBe(
+      mode === "local" ? "Unavailable" : "",
+    );
     expect(view.container.querySelector("iframe")).toBeNull();
   },
 );
 
-it("shows the fallback and releases a mounted shim when loading fails", async () => {
+it("reports a load failure without replacing the mounted shim", async () => {
   const iframe = document.createElement("iframe");
   const dispose = vi.fn(() => iframe.remove());
   let rejectLoad!: (error: Error) => void;
@@ -366,7 +368,10 @@ it("shows the fallback and releases a mounted shim when loading fails", async ()
   });
   await act(async () => rejectLoad(error));
   expect(onError).toHaveBeenCalledWith(error);
-  expect(view.container.textContent).toBe("Widget unavailable");
+  expect(view.container.querySelector("iframe")).toBe(iframe);
+  expect(view.container.textContent).toBe("");
+  expect(dispose).not.toHaveBeenCalled();
+  view.unmount();
   expect(dispose).toHaveBeenCalledOnce();
 });
 
@@ -378,7 +383,7 @@ it("recovers from a failed shim when the host switches to local documents", asyn
     />,
   );
   await act(async () => {});
-  expect(view.container.textContent).toBe("Widget unavailable");
+  expect(view.container.textContent).toBe("");
   view.rerender(
     <Chart
       sandbox={{

@@ -230,7 +230,7 @@ To fetch some other way (a client-side MCP client, say), write a resource that r
 | `handlers` | Widget interaction and lifecycle callbacks, below. |
 | `sandbox` | Iframe options, see [Sandbox](#sandbox-and-security). |
 | `maxHeight` | Upper bound in pixels for the widget-driven auto-resize. Defaults to 800. |
-| `fallback`, `loadingFallback`, `errorFallback` | Rendered when the part has no app, while the resource loads (defaults to `fallback`), and when the resource or frame fails to load (a node or `(error) => node`, defaults to `fallback`). |
+| `fallback`, `loadingFallback`, `errorFallback` | Rendered when the part has no app, while the resource loads (defaults to `fallback`), and when resource loading or local document startup fails (a node or `(error) => node`, defaults to `fallback`). |
 | `output` | Override the widget's tool result without changing the model-facing result. Omit to use the part result (or the renderer-wide value); explicitly pass `undefined` to withhold the result notification. Prefer a per-app override via `forPart`. |
 | `forPart` | Resolve options for one app, see [Per-app options](#per-app-options). |
 
@@ -527,7 +527,7 @@ The factory receives `(html, signal)` and returns a promise for `{ url, dispose 
 
 Keep `scopeKey` stable across streaming updates. Change it when the account, workspace, tool call or authorization changes, even if the resource URI stays the same. Changing the factory reference alone does not revoke an active document.
 
-If `host.loadResource` rejects, the renderer shows `errorFallback`, or `fallback` if omitted. A frame startup failure, including local document creation or initialization failure, also calls `handlers.onError`. Change the key to retry. A local frame that never initializes is removed without receiving queued input or results.
+If `host.loadResource` rejects, the renderer shows `errorFallback`, or `fallback` if omitted. Local document creation and initialization failures show the same fallback and call `handlers.onError`. Change the key to retry. A local frame that never initializes is removed without receiving queued input or results. The default shim reports frame errors through `handlers.onError` without switching to the fallback.
 
 The iframe runs with `allow-scripts` and an opaque origin. The host must enforce isolation:
 

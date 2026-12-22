@@ -72,7 +72,7 @@ export type McpAppPartOptions = {
   fallback?: ReactNode;
   /** Rendered while the resource is loading. Defaults to `fallback`. */
   loadingFallback?: ReactNode;
-  /** Rendered when resource loading or frame startup fails. Defaults to `fallback`. */
+  /** Rendered when resource loading or local document startup fails. Defaults to `fallback`. */
   errorFallback?: ReactNode | ((error: Error) => ReactNode);
 };
 
@@ -379,7 +379,8 @@ function McpAppContent({
       output={output}
       sandbox={opts.sandbox}
       onFrameError={(error) => {
-        if (isCurrent()) setLoadedResource({ scope, error });
+        if (scope.mode !== "shim" && isCurrent())
+          setLoadedResource({ scope, error });
       }}
       handlers={bridgeHandlers}
       hostInfo={opts.hostInfo}
