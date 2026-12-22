@@ -191,7 +191,7 @@ export function createAdkStream(
     try {
       if (!response.body)
         throw new Error("Expected ADK stream response body, received no body");
-      if (sessionsUrl === undefined && config.replacement) {
+      if (sessionsUrl === undefined && config.checkpointId != null) {
         if (response.headers.get(ADK_REWOUND_HEADER) !== "1") {
           throw new Error("ADK proxy did not confirm the session rewind.");
         }

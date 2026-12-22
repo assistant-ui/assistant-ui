@@ -134,6 +134,7 @@ describe("checkpoint replacements", () => {
     const { runner, route } = setup();
     runner.rewindAsync.mockRejectedValueOnce(new Error("conflict"));
     await expect(route(makeRequest(checkpoint))).rejects.toThrow("conflict");
+    expect(runner.sessionService.createSession).not.toHaveBeenCalled();
     expect(runner.runAsync).not.toHaveBeenCalled();
   });
 

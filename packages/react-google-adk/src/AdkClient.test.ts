@@ -284,7 +284,9 @@ describe("createAdkStream - proxy mode", () => {
   });
 
   it("sends runConfig and checkpointId in proxy body", async () => {
-    mockFetch.mockResolvedValueOnce(sseResponse(sseBody("")));
+    const response = sseResponse(sseBody(""));
+    response.headers.set("x-assistant-ui-adk-rewound", "1");
+    mockFetch.mockResolvedValueOnce(response);
 
     const stream = createAdkStream({ api: "/api/adk" });
     const gen = await stream(
@@ -1881,6 +1883,14 @@ describe("proxy rewind acknowledgement", () => {
     });
     return events.next();
   };
+  it("requires confirmation even when only the checkpoint is supplied", async () => {
+    mockFetch.mockResolvedValueOnce(sseResponse(sseBody("")));
+    const events = await createAdkStream({ api: "/api/adk" })(
+      [],
+      makeConfig({ checkpointId: "turn" }),
+    );
+    await expect(events.next()).rejects.toThrow(/did not confirm/);
+  });
   it("requires a checkpoint before submitting a replacement", async () => {
     await expect(replace(vi.fn())).rejects.toThrow(/invocation ID/);
     expect(mockFetch).not.toHaveBeenCalled();

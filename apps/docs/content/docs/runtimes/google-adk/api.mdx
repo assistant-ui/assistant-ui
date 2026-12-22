@@ -133,7 +133,7 @@ Lower-level helpers for custom API routes. `parseAdkRequest` parses incoming req
 ```ts
 const parsed = await parseAdkRequest(req);
 if (parsed.config.checkpointId !== undefined) {
-  return new Response("This route does not support rewind.", { status: 409 });
+  throw new Error("This route does not support rewind.");
 }
 
 const newMessage = toAdkContent(parsed);
@@ -218,7 +218,7 @@ In proxy mode, enable editing and regeneration only when your host can rewind th
 
 `createAdkStream` sends `checkpointId` and `replacement` (`"edit"` or `"reload"`). To use `createAdkApiRoute`, supply a runner exposing `appName`, `sessionService.getSession` and `rewindAsync({ userId, sessionId, rewindBeforeInvocationId })`. The host must authorize the checkpoint, serialize competing writes and reject stale requests without changing history. Resolve the promise only after committing the rewind. An edit retains the original function responses. Regeneration reuses the stored input and message ID.
 
-A custom proxy must return an SSE response with `X-Assistant-UI-ADK-Rewound: 1` only after successfully rewinding. For cross-origin requests, expose that header through `Access-Control-Expose-Headers`. Deploy the proxy update before the client. A missing confirmation fails the replacement and restores the local thread. Once the client receives confirmation, a later stream error leaves the discarded turns out of the thread.
+For every request carrying a checkpoint, a custom proxy must return an SSE response with `X-Assistant-UI-ADK-Rewound: 1` only after successfully rewinding. For cross-origin requests, expose that header through `Access-Control-Expose-Headers`. Deploy the proxy update before the client. A missing confirmation fails the replacement and restores the local thread. Once the client receives confirmation, a later stream error leaves the discarded turns out of the thread.
 
 ## Event handlers
 

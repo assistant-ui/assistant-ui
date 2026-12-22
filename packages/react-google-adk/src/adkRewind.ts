@@ -23,9 +23,7 @@ export function readInvocationInput(session: unknown, invocationId: string) {
           parseAdkEventValue(raw, "Invalid ADK invocation input"),
         );
   if (!input?.content?.parts?.length) {
-    throw new Error(
-      "The rewound ADK session is missing the invocation's user input.",
-    );
+    throw new Error("The ADK session is missing the invocation's user input.");
   }
   const storedId = input.customMetadata?.[ADK_MESSAGE_ID_METADATA_KEY];
   const messageId =
