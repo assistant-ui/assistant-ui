@@ -2,78 +2,90 @@
 
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { Unstable_TriggerItem } from "@assistant-ui/core";
+import { useLocalRuntime } from "@assistant-ui/core/react";
+import { AssistantRuntimeProvider } from "../../../context";
+import * as Composer from "../../composer";
 
-const item: Unstable_TriggerItem = {
-  id: "item-1",
-  type: "file",
-  label: "Item",
+const item = { id: "notes", type: "file", label: "Notes" };
+const adapter = {
+  categories: () => [{ id: "files", label: "Files" }],
+  categoryItems: () => [item],
 };
-
-const scope = vi.hoisted(() => ({
-  open: true,
-  isSearchMode: false,
-  activeCategoryId: "files" as string | null,
-  highlightedIndex: 0,
-  items: [] as Unstable_TriggerItem[],
-  categories: [{ id: "files", label: "Files" }],
-  popoverId: "popover",
-  selectItem: vi.fn(),
-  selectCategory: vi.fn(),
-  highlightIndex: vi.fn(),
-  goBack: vi.fn(),
-}));
-
-vi.mock("./TriggerPopover", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./TriggerPopover")>()),
-  useTriggerPopoverScopeContext: () => scope,
-}));
-
-import { ComposerPrimitiveTriggerPopoverBack } from "./TriggerPopoverBack";
-import { ComposerPrimitiveTriggerPopoverCategoryItem } from "./TriggerPopoverCategories";
-import { ComposerPrimitiveTriggerPopoverItem } from "./TriggerPopoverItems";
 
 afterEach(cleanup);
 
 describe("TriggerPopover buttons", () => {
-  it.each([
-    [
-      "Item",
-      <ComposerPrimitiveTriggerPopoverItem key="item" item={item}>
-        Item
-      </ComposerPrimitiveTriggerPopoverItem>,
-    ],
-    [
-      "Files",
-      <ComposerPrimitiveTriggerPopoverCategoryItem
-        key="category"
-        categoryId="files"
-      >
-        Files
-      </ComposerPrimitiveTriggerPopoverCategoryItem>,
-    ],
-    [
-      "Back",
-      <ComposerPrimitiveTriggerPopoverBack key="back">
-        Back
-      </ComposerPrimitiveTriggerPopoverBack>,
-    ],
-  ])(
-    "keeps focus in the composer input when %s is pressed",
-    (label, button) => {
-      render(
-        <>
-          <textarea aria-label="Composer" />
-          {button}
-        </>,
+  it("keeps input focus and click handlers across category navigation and selection", async () => {
+    const onMouseDown = vi.fn();
+    const onClick = vi.fn();
+    const onExecute = vi.fn();
+    const handlers = { onMouseDown, onClick };
+    const View = () => {
+      const runtime = useLocalRuntime({ async *run() {} });
+      return (
+        <AssistantRuntimeProvider runtime={runtime}>
+          <Composer.TriggerPopoverRoot>
+            <Composer.Input aria-label="Composer" />
+            <Composer.TriggerPopover char="@" adapter={adapter}>
+              <Composer.TriggerPopover.Action
+                onExecute={onExecute}
+                removeOnExecute
+              />
+              <Composer.TriggerPopoverCategories>
+                {() => (
+                  <Composer.TriggerPopoverCategoryItem
+                    categoryId="files"
+                    {...handlers}
+                  >
+                    Files
+                  </Composer.TriggerPopoverCategoryItem>
+                )}
+              </Composer.TriggerPopoverCategories>
+              <Composer.TriggerPopoverBack {...handlers}>
+                Back
+              </Composer.TriggerPopoverBack>
+              <Composer.TriggerPopoverItems>
+                {(items) =>
+                  items.map((entry) => (
+                    <Composer.TriggerPopoverItem
+                      key={entry.id}
+                      item={entry}
+                      {...handlers}
+                    >
+                      {entry.label}
+                    </Composer.TriggerPopoverItem>
+                  ))
+                }
+              </Composer.TriggerPopoverItems>
+            </Composer.TriggerPopover>
+          </Composer.TriggerPopoverRoot>
+        </AssistantRuntimeProvider>
       );
-      const input = screen.getByRole("textbox", { name: "Composer" });
-      input.focus();
-
-      const notPrevented = fireEvent.mouseDown(screen.getByText(label));
-
-      expect(notPrevented).toBe(false);
+    };
+    render(<View />);
+    const input = await screen.findByLabelText("Composer");
+    input.focus();
+    const click = async (label: string) => {
+      const button = await screen.findByText(label);
+      expect(fireEvent.mouseDown(button)).toBe(false);
+      fireEvent.click(button);
       expect(document.activeElement).toBe(input);
-    },
-  );
+    };
+    fireEvent.change(input, { target: { value: "@" } });
+    await click("Files");
+    await click("Back");
+    await click("Files");
+    await click("Notes");
+    expect(onMouseDown).toHaveBeenCalledTimes(4);
+    expect(onClick).toHaveBeenCalledTimes(4);
+    expect(onExecute).toHaveBeenCalledExactlyOnceWith(item);
+
+    fireEvent.change(input, { target: { value: "@" } });
+    await click("Files");
+    fireEvent.change(input, { target: { value: "@No" } });
+    await screen.findByText("Notes");
+    expect(fireEvent.keyDown(input, { key: "Enter" })).toBe(false);
+    expect(onExecute).toHaveBeenCalledTimes(2);
+    expect(onExecute).toHaveBeenLastCalledWith(item);
+  });
 });
