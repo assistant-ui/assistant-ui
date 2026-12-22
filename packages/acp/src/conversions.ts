@@ -194,8 +194,8 @@ const blockToText = (block: AcpContentBlock): string | undefined => {
         : undefined;
     }
     case "resource_link":
-      return typeof block.name === "string" && typeof block.uri === "string"
-        ? `[${block.name}](${block.uri})`
+      return typeof block.uri === "string"
+        ? `[${typeof block.name === "string" ? block.name : block.uri}](${block.uri})`
         : undefined;
     default:
       return undefined;
@@ -220,10 +220,12 @@ export function toolCallContentToText(
         const text = blockToText(block);
         if (text) pieces.push(text);
       }
-    } else if (item.type === "diff" && typeof item.path === "string") {
-      pieces.push(
-        `--- ${item.path}\n+++ ${item.path}\n${String(item.newText)}`,
-      );
+    } else if (
+      item.type === "diff" &&
+      typeof item.path === "string" &&
+      typeof item.newText === "string"
+    ) {
+      pieces.push(`--- ${item.path}\n+++ ${item.path}\n${item.newText}`);
     }
   }
   return pieces.length > 0 ? pieces.join("\n") : undefined;
@@ -647,9 +649,17 @@ const mediaPartsFromBlock = (block: AcpContentBlock): readonly MediaPart[] => {
           ]
         : [];
     case "audio":
-      return typeof block.data === "string" &&
-        typeof block.mimeType === "string"
-        ? [{ type: "file", data: block.data, mimeType: block.mimeType }]
+      return typeof block.data === "string"
+        ? [
+            {
+              type: "file",
+              data: block.data,
+              mimeType:
+                typeof block.mimeType === "string" && block.mimeType
+                  ? block.mimeType
+                  : "application/octet-stream",
+            },
+          ]
         : [];
     case "resource_link": {
       if (typeof block.uri !== "string") return [];

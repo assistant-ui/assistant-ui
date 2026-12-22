@@ -400,9 +400,18 @@ describe("toolCallContentToText", () => {
           type: "content",
           content: { type: "resource_link", uri: 42, name: "example" },
         },
+        {
+          type: "content",
+          content: {
+            type: "resource_link",
+            uri: "https://example.com/report",
+            name: 42,
+          },
+        },
+        { type: "diff", path: "a.md", newText: { body: true } },
         { type: "content", content: { type: "text", text: "kept" } },
       ] as never),
-    ).toBe("kept");
+    ).toBe("[https://example.com/report](https://example.com/report)\nkept");
   });
 });
 
@@ -946,6 +955,18 @@ describe("appendContentBlock", () => {
     ]);
   });
 
+  it("keeps an audio block whose mime type is not a string", () => {
+    expect(
+      appendContentBlock(
+        [],
+        { type: "audio", data: "QUJD", mimeType: 42 } as never,
+        "text",
+      ),
+    ).toEqual([
+      { type: "file", data: "QUJD", mimeType: "application/octet-stream" },
+    ]);
+  });
+
   it("ignores media blocks whose data fields are not strings", () => {
     expect(
       appendContentBlock(
@@ -957,7 +978,7 @@ describe("appendContentBlock", () => {
     expect(
       appendContentBlock(
         [],
-        { type: "audio", data: "QUJD", mimeType: 42 } as never,
+        { type: "audio", data: 42, mimeType: "audio/wav" } as never,
         "text",
       ),
     ).toBeUndefined();
