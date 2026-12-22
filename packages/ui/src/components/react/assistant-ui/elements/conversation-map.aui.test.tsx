@@ -409,7 +409,7 @@ describe("ConversationMapAui", () => {
     expect(lit()).toEqual([false]);
   });
 
-  it("keeps whole emoji at both ends of the question preview", async () => {
+  it("never splits an emoji at either question preview boundary", async () => {
     const prefix = "a".repeat(71);
     const preview = `😀${"b".repeat(237)}`;
     mocks.state.thread.messages = [user("u1", `${prefix}${preview}🌱tail`)];
