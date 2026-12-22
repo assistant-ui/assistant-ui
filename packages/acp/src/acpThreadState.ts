@@ -277,6 +277,16 @@ const withdrawChangedPermissions = (
   return next;
 };
 
+// A malformed list field is ignored; a list with malformed elements keeps
+// only its record elements, so hooks never expose null entries. A
+// well-formed list is returned as-is to preserve reference identity.
+const recordList = <T>(value: readonly T[]): readonly T[] | undefined => {
+  if (!Array.isArray(value)) return undefined;
+  return value.every(isRecord)
+    ? (value as readonly T[])
+    : value.filter((entry): entry is T => isRecord(entry));
+};
+
 const reduceSessionUpdate = (
   state: AcpThreadState,
   update: AcpSessionUpdate,
@@ -308,10 +318,12 @@ const reduceSessionUpdate = (
         ? state
         : withdrawChangedPermissions(next, assistantId, update.toolCallId);
     }
-    case "plan":
-      return !Array.isArray(update.entries) || state.plan === update.entries
+    case "plan": {
+      const entries = recordList(update.entries);
+      return entries === undefined || state.plan === entries
         ? state
-        : { ...state, plan: update.entries };
+        : { ...state, plan: entries };
+    }
     case "session_info_update": {
       if (update.title === undefined) return state;
       if (update.title !== null && typeof update.title !== "string")
@@ -326,16 +338,20 @@ const reduceSessionUpdate = (
         state.currentModeId === update.currentModeId
         ? state
         : { ...state, currentModeId: update.currentModeId };
-    case "available_commands_update":
-      return !Array.isArray(update.availableCommands) ||
-        state.availableCommands === update.availableCommands
+    case "available_commands_update": {
+      const availableCommands = recordList(update.availableCommands);
+      return availableCommands === undefined ||
+        state.availableCommands === availableCommands
         ? state
-        : { ...state, availableCommands: update.availableCommands };
-    case "config_option_update":
-      return !Array.isArray(update.configOptions) ||
-        state.configOptions === update.configOptions
+        : { ...state, availableCommands };
+    }
+    case "config_option_update": {
+      const configOptions = recordList(update.configOptions);
+      return configOptions === undefined ||
+        state.configOptions === configOptions
         ? state
-        : { ...state, configOptions: update.configOptions };
+        : { ...state, configOptions };
+    }
     case "usage_update": {
       if (!Number.isFinite(update.used) || !Number.isFinite(update.size))
         return state;

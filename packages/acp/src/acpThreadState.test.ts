@@ -412,6 +412,31 @@ describe("reduceAcpThreadState", () => {
     );
     expect(malformedCost.usage).toEqual({ used: 20, size: 100, cost: null });
 
+    const filtered = reduceAcpThreadState(
+      state,
+      update({
+        sessionUpdate: "plan",
+        entries: [null, entries[0], "step"],
+      } as never),
+    );
+    expect(filtered.plan).toEqual(entries);
+    const filteredCommands = reduceAcpThreadState(
+      state,
+      update({
+        sessionUpdate: "available_commands_update",
+        availableCommands: [null, commands[0]],
+      } as never),
+    );
+    expect(filteredCommands.availableCommands).toEqual(commands);
+    const filteredConfig = reduceAcpThreadState(
+      state,
+      update({
+        sessionUpdate: "config_option_update",
+        configOptions: [42, configOptions[0]],
+      } as never),
+    );
+    expect(filteredConfig.configOptions).toEqual(configOptions);
+
     const cleared = reduceAcpThreadState(
       state,
       update({ sessionUpdate: "session_info_update", title: null }),
