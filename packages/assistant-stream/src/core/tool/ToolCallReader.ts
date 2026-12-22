@@ -1,5 +1,9 @@
 import { promiseWithResolvers } from "../../utils/promiseWithResolvers";
 import { getPartialJsonObjectFieldState } from "../../utils/json/parse-partial-json-object";
+import {
+  advanceJsonDepth,
+  type JsonTextDepth,
+} from "../../utils/json/json-depth";
 import { IncrementalJsonObjectParser } from "../../utils/json/incremental-json-object-parser";
 import type {
   ToolCallArgsReader,
@@ -517,7 +521,13 @@ export class ToolCallReaderImpl<
   public argsText: string = "";
 
   constructor() {
-    const stream = new TransformStream<string, string>();
+    let depth: JsonTextDepth | undefined;
+    const stream = new TransformStream<string, string>({
+      transform(text, controller) {
+        depth = advanceJsonDepth(text, depth);
+        controller.enqueue(text);
+      },
+    });
     this.writable = stream.writable;
     this.args = new ToolCallArgsReaderImpl<TArgs>(stream.readable);
 
@@ -530,8 +540,6 @@ export class ToolCallReaderImpl<
     const writer = this.writable.getWriter();
     try {
       await writer.write(text);
-    } catch (err) {
-      console.warn(err);
     } finally {
       writer.releaseLock();
     }

@@ -1,3 +1,4 @@
+import { AssistantMessageAccumulator } from "../../accumulators/assistant-message-accumulator";
 import { describe, expect, it, vi } from "vitest";
 import {
   AssistantTransportEncoder,
@@ -100,6 +101,24 @@ describe("AssistantTransportEncoder", () => {
 });
 
 describe("AssistantTransportDecoder", () => {
+  it("rejects deeply nested tool argument text inside a shallow frame", async () => {
+    const stream = sseStream([
+      JSON.stringify({
+        type: "part-start",
+        path: [],
+        part: { type: "tool-call", toolCallId: "t1", toolName: "search" },
+      }),
+      JSON.stringify({
+        type: "text-delta",
+        path: [0],
+        textDelta: '{"v":' + "[".repeat(10000) + "]".repeat(10000) + "}",
+      }),
+    ]).pipeThrough(new AssistantMessageAccumulator());
+    await expect(collectChunks(stream)).rejects.toThrow(
+      "exceeds the maximum JSON nesting depth",
+    );
+  });
+
   it("decodes a valid chunk after a field prefixed by a second BOM", async () => {
     const chunk = {
       type: "text-delta",

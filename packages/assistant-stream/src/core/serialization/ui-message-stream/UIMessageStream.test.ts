@@ -39,6 +39,32 @@ function createUIMessageStream(events: string[]): ReadableStream<Uint8Array> {
 }
 
 describe("UIMessageStreamDecoder", () => {
+  it("limits tool argument depth across deltas before the object closes", async () => {
+    const stream = createUIMessageStream([
+      JSON.stringify({
+        type: "tool-input-start",
+        toolCallId: "t1",
+        toolName: "search",
+      }),
+      JSON.stringify({
+        type: "tool-input-delta",
+        toolCallId: "t1",
+        inputTextDelta: '{"v":' + "[".repeat(511),
+      }),
+      JSON.stringify({
+        type: "tool-input-delta",
+        toolCallId: "t1",
+        inputTextDelta: "[",
+      }),
+      "[DONE]",
+    ])
+      .pipeThrough(new UIMessageStreamDecoder())
+      .pipeThrough(new AssistantMessageAccumulator());
+    await expect(collectChunks(stream)).rejects.toThrow(
+      "exceeds the maximum JSON nesting depth",
+    );
+  });
+
   it.each([
     { suffix: ":" + "x".repeat(100), maxLineLength: 64, maxEventLength: 256 },
     {

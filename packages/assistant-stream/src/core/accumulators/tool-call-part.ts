@@ -1,6 +1,10 @@
 import type { AssistantStreamChunk, PartInit } from "../AssistantStreamChunk";
 import type { ToolCallPart } from "../utils/types";
 import type { ReadonlyJSONValue } from "../../utils";
+import {
+  advanceJsonDepth,
+  type JsonTextDepth,
+} from "../../utils/json/json-depth";
 import { IncrementalJsonObjectParser } from "../../utils/json/incremental-json-object-parser";
 import type { WarnOnce } from "./message-parts";
 
@@ -136,13 +140,16 @@ export type ToolCallChunk = AssistantStreamChunk & {
 };
 
 export const createToolCallUpdater = (warnOnce: WarnOnce) => {
-  const parserByPart = new WeakMap<ToolCallPart, IncrementalJsonObjectParser>();
+  const stateByPart = new WeakMap<
+    ToolCallPart,
+    { parser: IncrementalJsonObjectParser; depth: JsonTextDepth }
+  >();
   // Parsers are looked up by part identity. A replacement part whose argsText
   // is unchanged takes over the parser of the part it replaces, so that the
   // next delta appends to it instead of parsing the whole argsText again.
   const keepParser = (part: ToolCallPart, updatedPart: ToolCallPart) => {
-    const parser = parserByPart.get(part);
-    if (parser) parserByPart.set(updatedPart, parser);
+    const state = stateByPart.get(part);
+    if (state) stateByPart.set(updatedPart, state);
     return updatedPart;
   };
   return (part: ToolCallPart, chunk: ToolCallChunk): ToolCallPart => {
@@ -150,16 +157,20 @@ export const createToolCallUpdater = (warnOnce: WarnOnce) => {
       case "text-delta": {
         const newArgsText = part.argsText + chunk.textDelta;
 
-        const existingParser = parserByPart.get(part);
-        const parser = existingParser
-          ? existingParser.append(chunk.textDelta)
+        const existing = stateByPart.get(part);
+        const depth = advanceJsonDepth(
+          existing ? chunk.textDelta : newArgsText,
+          existing?.depth,
+        );
+        const parser = existing
+          ? existing.parser.append(chunk.textDelta)
           : newArgsText.length === 0
             ? IncrementalJsonObjectParser.from("")
             : IncrementalJsonObjectParser.from(newArgsText, part.args);
         const newArgs = parser.currentArgs;
 
         const updatedPart = { ...part, argsText: newArgsText, args: newArgs };
-        parserByPart.set(updatedPart, parser);
+        stateByPart.set(updatedPart, { parser, depth });
         return updatedPart;
       }
       case "tool-call-args-text-finish":
@@ -167,7 +178,7 @@ export const createToolCallUpdater = (warnOnce: WarnOnce) => {
 
         return keepParser(part, {
           ...part,
-          args: parserByPart.get(part)?.finalArgs ?? part.args,
+          args: stateByPart.get(part)?.parser.finalArgs ?? part.args,
           state: "call",
           status:
             part.status.type === "running"
@@ -183,7 +194,7 @@ export const createToolCallUpdater = (warnOnce: WarnOnce) => {
 
         return keepParser(part, {
           ...part,
-          args: parserByPart.get(part)?.finalArgs ?? part.args,
+          args: stateByPart.get(part)?.parser.finalArgs ?? part.args,
           status: { type: "complete", reason: "unknown" },
         });
     }
