@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { createAdkApiRoute } from "./createAdkApiRoute";
+import {
+  createAdkApiRoute,
+  type CreateAdkApiRouteOptions,
+} from "./createAdkApiRoute";
 
 const makeRequest = (body: unknown) =>
   new Request("https://example.test/api/adk", {
@@ -92,17 +95,27 @@ describe("checkpoint replacements", () => {
   };
   const setup = () => {
     const session = { events: [original] };
+    const runAsync = vi.fn(async function* (
+      _input: Record<string, unknown>,
+    ) {});
+    const commit = vi.fn();
     const runner = {
       appName: "app",
       sessionService: {
         getSession: vi.fn(async () => session),
         createSession: vi.fn(),
       },
-      rewindAsync: vi.fn(async () => {}),
-      runAsync: vi.fn(async function* () {}),
+      runAsync,
+      runFromCheckpoint: vi.fn<
+        NonNullable<CreateAdkApiRouteOptions["runner"]["runFromCheckpoint"]>
+      >(async ({ prepare }) => {
+        const args = prepare(session);
+        commit();
+        return runAsync(args);
+      }),
     };
     const options = { runner, userId: "owner", sessionId: () => "scoped" };
-    return { runner, options, route: createAdkApiRoute(options) };
+    return { runner, commit, options, route: createAdkApiRoute(options) };
   };
 
   it("refuses unsupported rewinds before creating or running a session", async () => {
@@ -122,17 +135,17 @@ describe("checkpoint replacements", () => {
   });
 
   it("validates the stored invocation before changing the session", async () => {
-    const { runner, route } = setup();
+    const { runner, route, commit } = setup();
     await expect(
       route(makeRequest({ ...checkpoint, checkpointId: "gone" })),
     ).rejects.toThrow(/user input/);
-    expect(runner.rewindAsync).not.toHaveBeenCalled();
+    expect(commit).not.toHaveBeenCalled();
     expect(runner.runAsync).not.toHaveBeenCalled();
   });
 
   it("does not run the replacement if the host cannot commit the rewind", async () => {
     const { runner, route } = setup();
-    runner.rewindAsync.mockRejectedValueOnce(new Error("conflict"));
+    runner.runFromCheckpoint.mockRejectedValueOnce(new Error("conflict"));
     await expect(route(makeRequest(checkpoint))).rejects.toThrow("conflict");
     expect(runner.sessionService.createSession).not.toHaveBeenCalled();
     expect(runner.runAsync).not.toHaveBeenCalled();
@@ -151,13 +164,13 @@ describe("checkpoint replacements", () => {
         route(makeRequest({ message: "edited", ...fields })),
       ).rejects.toThrow(/Invalid Google ADK/);
       expect(runner.sessionService.getSession).not.toHaveBeenCalled();
-      expect(runner.rewindAsync).not.toHaveBeenCalled();
+      expect(runner.runFromCheckpoint).not.toHaveBeenCalled();
     },
   );
 
-  it("acknowledges a committed rewind even when the runner fails synchronously", async () => {
+  it("acknowledges a committed replacement even when its event stream fails", async () => {
     const { runner, route } = setup();
-    runner.runAsync.mockImplementationOnce(() => {
+    runner.runAsync.mockImplementationOnce(async function* () {
       throw new Error("run failed");
     });
     const response = await route(
@@ -186,18 +199,17 @@ describe("checkpoint replacements", () => {
     async (replacement) => {
       const { runner, route } = setup();
       const response = await route(makeRequest({ ...checkpoint, replacement }));
-      expect(runner.sessionService.getSession).toHaveBeenCalledExactlyOnceWith({
-        appName: "app",
-        userId: "owner",
-        sessionId: "scoped",
-      });
-      expect(runner.rewindAsync).toHaveBeenCalledExactlyOnceWith({
-        userId: "owner",
-        sessionId: "scoped",
-        rewindBeforeInvocationId: "turn",
-      });
+      expect(runner.sessionService.getSession).not.toHaveBeenCalled();
+      expect(runner.runFromCheckpoint).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          userId: "owner",
+          sessionId: "scoped",
+          checkpointId: "turn",
+          replacement,
+        }),
+      );
       await response.text();
-      expect(runner.rewindAsync).toHaveBeenCalledBefore(runner.runAsync);
+      expect(runner.runFromCheckpoint).toHaveBeenCalledBefore(runner.runAsync);
       expect(runner.runAsync).toHaveBeenCalledExactlyOnceWith({
         userId: "owner",
         sessionId: "scoped",

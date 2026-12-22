@@ -216,7 +216,12 @@ Provide `getCheckpointId(sessionId, parentMessages)` to enable editing user mess
 In proxy mode, enable editing and regeneration only when your host can rewind the authenticated session. The TypeScript SDK runner without rewind support receives no replacement run. The built-in route returns HTTP 409 before creating or modifying a session.
 </Callout>
 
-`createAdkStream` sends `checkpointId` and `replacement` (`"edit"` or `"reload"`). To use `createAdkApiRoute`, supply a runner exposing `appName`, `sessionService.getSession` and `rewindAsync({ userId, sessionId, rewindBeforeInvocationId })`. The host must authorize the checkpoint, serialize competing writes and reject stale requests without changing history. Resolve the promise only after committing the rewind. An edit retains the original function responses. Regeneration reuses the stored input and message ID.
+`createAdkStream` sends `checkpointId` and `replacement` (`"edit"` or `"reload"`). The built-in route delegates checkpoint requests to the optional host method `runner.runFromCheckpoint`. This method belongs to your host integration. The stock TypeScript SDK does not implement it.
+
+1. Authenticate the user and authorize the resolved session. Serialize competing writes in the storage layer.
+2. Identify the replacement by the scoped session, checkpoint, operation and validated input. If the same operation already committed, replay its result without starting another run. Reject a conflicting or stale request.
+3. For a new operation, call `prepare(session)` on the original session before changing history. It returns the arguments for the replacement run. Edits retain function responses. Regeneration reuses the stored input and message ID.
+4. Atomically commit the rewind and a durable record of the replacement. Resolve with the event generator only after that commit. If the connection drops before the client receives the response, use the record to resume or replay the same operation.
 
 For every request carrying a checkpoint, a custom proxy must return an SSE response with `X-Assistant-UI-ADK-Rewound: 1` only after successfully rewinding. For cross-origin requests, expose that header through `Access-Control-Expose-Headers`. Deploy the proxy update before the client. A missing confirmation fails the replacement and restores the local thread. Once the client receives confirmation, a later stream error leaves the discarded turns out of the thread.
 

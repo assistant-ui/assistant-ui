@@ -262,11 +262,15 @@ type AdkRunner = {
       sessionId: string;
     }): Promise<unknown>;
   };
-  rewindAsync?(options: {
+  runFromCheckpoint?(options: {
     userId: string;
     sessionId: string;
-    rewindBeforeInvocationId: string;
-  }): Promise<void>;
+    checkpointId: string;
+    replacement: "edit" | "reload";
+    input: Record<string, unknown>;
+    signal: AbortSignal;
+    prepare(session: unknown): Record<string, unknown>;
+  }): Promise<ReturnType<AdkRunner["runAsync"]>>;
   runAsync(options: Record<string, unknown>): AsyncGenerator<any, void, undefined>;
 };
 

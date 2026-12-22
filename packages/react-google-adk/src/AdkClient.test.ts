@@ -1924,7 +1924,7 @@ describe("proxy rewind acknowledgement", () => {
   });
 });
 
-it("runs a proxy reload against the retained history and confirms it once", async () => {
+it("retries a lost proxy acknowledgement without running a second replacement", async () => {
   let events = ["previous", "turn", "discarded"].map((id) => ({
     invocationId: id,
     id,
@@ -1932,47 +1932,76 @@ it("runs a proxy reload against the retained history and confirms it once", asyn
     content: { parts: [{ text: id }] },
   }));
   const run = vi.fn();
+  const answer = {
+    id: "new",
+    author: "agent",
+    content: { parts: [{ text: "answer" }] },
+  };
+  let committed: string | undefined;
   const route = createAdkApiRoute({
     runner: {
-      appName: "app",
-      sessionService: {
-        getSession: async () => ({ events }),
-        createSession: vi.fn(),
-      },
-      rewindAsync: async ({ rewindBeforeInvocationId }) => {
-        events = events.slice(
-          0,
-          events.findIndex((e) => e.invocationId === rewindBeforeInvocationId),
-        );
-      },
-      async *runAsync({ newMessage }) {
-        run(
-          events.map((e) => e.id),
-          newMessage,
-        );
-        yield {
-          id: "new",
-          author: "agent",
-          content: { parts: [{ text: "answer" }] },
-        };
+      runAsync: vi.fn(),
+      async runFromCheckpoint({
+        userId,
+        sessionId,
+        checkpointId,
+        replacement,
+        input,
+        prepare,
+      }) {
+        const key = JSON.stringify([
+          userId,
+          sessionId,
+          checkpointId,
+          replacement,
+          input,
+        ]);
+        if (!committed) {
+          const args = prepare({ events });
+          events = events.slice(
+            0,
+            events.findIndex((e) => e.invocationId === checkpointId),
+          );
+          run(
+            events.map((e) => e.id),
+            args.newMessage,
+          );
+          committed = key;
+        } else if (key !== committed)
+          throw new Error("conflicting replacement");
+        return (async function* () {
+          yield answer;
+        })();
       },
     },
     userId: "user",
     sessionId: "session-1",
   });
-  mockFetch.mockImplementationOnce(async (url, init) =>
-    route(new Request(String(url), init)),
-  );
+  const post = async (url: RequestInfo | URL, init?: RequestInit) =>
+    route(new Request(String(url), init));
+  mockFetch
+    .mockImplementationOnce(async (url, init) => {
+      const response = await post(url, init);
+      await response.body?.cancel();
+      throw new Error("connection lost");
+    })
+    .mockImplementation(post);
   const onRewind = vi.fn();
   const stream = createAdkStream({ api: "https://example.test/api/adk" });
-  const response = await stream([], {
-    ...makeConfig({ checkpointId: "turn" }),
-    replacement: "reload",
-    onRewind,
-  });
-  const result = [];
-  for await (const event of response) result.push(event.id);
-  expect(result).toEqual(["new"]);
+  const reload = async (checkpointId = "turn") => {
+    const response = await stream([], {
+      ...makeConfig({ checkpointId }),
+      replacement: "reload",
+      onRewind,
+    });
+    const result = [];
+    for await (const event of response) result.push(event.id);
+    return result;
+  };
+  await expect(reload()).rejects.toThrow("connection lost");
+  expect(onRewind).not.toHaveBeenCalled();
+  await expect(reload()).resolves.toEqual(["new"]);
+  await expect(reload("other")).rejects.toThrow("conflicting replacement");
   expect(onRewind).toHaveBeenCalledOnce();
   expect(run).toHaveBeenCalledExactlyOnceWith(["previous"], {
     role: "user",
