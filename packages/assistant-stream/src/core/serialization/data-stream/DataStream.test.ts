@@ -292,6 +292,31 @@ describe("step-reset on the data stream", () => {
 });
 
 describe("DataStreamEncoder streamed tool-call args", () => {
+  const roundTripArgs = (argsText: string) =>
+    roundTripLastMessage([
+      {
+        type: "part-start",
+        path: [],
+        part: { type: "tool-call", toolCallId: "t1", toolName: "search" },
+      },
+      { type: "text-delta", path: [0], textDelta: argsText },
+      { type: "tool-call-args-text-finish", path: [0] },
+      { type: "part-finish", path: [0] },
+    ]);
+
+  it("counts the root object toward the 512 container limit on tool arguments", async () => {
+    const nested = (count: number) =>
+      '{"v":' + "[".repeat(count) + "]".repeat(count) + "}";
+    const message = await roundTripArgs(nested(511));
+    const part = message.parts[0]!;
+    expect(part.type === "tool-call" && JSON.stringify(part.args)).toBe(
+      nested(511),
+    );
+    await expect(roundTripArgs(nested(512))).rejects.toThrow(
+      "exceeds the maximum JSON nesting depth (512)",
+    );
+  });
+
   it("marks the final args frame when args finish", async () => {
     const lines = await encodeChunks([
       {

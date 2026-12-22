@@ -6,6 +6,45 @@
  */
 export const MAX_JSON_DEPTH = 512;
 
+const depthError = () =>
+  new Error(
+    `Stream chunk exceeds the maximum JSON nesting depth (${MAX_JSON_DEPTH})`,
+  );
+
+export type JsonTextDepth = {
+  depth: number;
+  inString: boolean;
+  escaped: boolean;
+};
+
+/** A frame can split a string escape or contain an entire nested argument as text. */
+export const advanceJsonDepth = (
+  text: string,
+  previous?: JsonTextDepth,
+): JsonTextDepth => {
+  let { depth = 0, inString = false, escaped = false } = previous ?? {};
+  const structural = /["\\{}[\]]/g;
+  if (escaped && text.length > 0) {
+    structural.lastIndex = 1;
+    escaped = false;
+  }
+  while (structural.test(text)) {
+    const char = text[structural.lastIndex - 1];
+    if (char === '"') inString = !inString;
+    else if (inString) {
+      if (char === "\\") {
+        escaped = structural.lastIndex === text.length;
+        structural.lastIndex++;
+      }
+    } else if (char === "{" || char === "[") {
+      if (++depth > MAX_JSON_DEPTH) throw depthError();
+    } else if (char === "}" || char === "]") {
+      depth = Math.max(0, depth - 1);
+    }
+  }
+  return { depth, inString, escaped };
+};
+
 /** Iterative on purpose: it has to survive the values it turns away. */
 export const exceedsJsonDepth = (
   value: unknown,
@@ -33,8 +72,6 @@ export const exceedsJsonDepth = (
  */
 export const assertJsonDepth = (value: unknown): void => {
   if (exceedsJsonDepth(value)) {
-    throw new Error(
-      `Stream chunk exceeds the maximum JSON nesting depth (${MAX_JSON_DEPTH})`,
-    );
+    throw depthError();
   }
 };
