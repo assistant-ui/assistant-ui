@@ -2575,25 +2575,28 @@ function commandRole(words: string[]): Role | undefined {
   }
   if (cmd === "rsync") {
     const args = tokens.slice(1);
-    if (args.some((t) => t === "--daemon")) return "neutral";
+    const dashDash = args.indexOf("--");
+    const beforeDashDash = (i: number) => dashDash === -1 || i < dashDash;
+    if (args.some((t, i) => beforeDashDash(i) && t === "--daemon"))
+      return "neutral";
     // One path lists it; a source and a destination copy between them.
     const words = bareWords(args, RSYNC_TAKES);
     if (words.length === 0) return "neutral";
     // A log or batch file is written even on a dry run.
     const writesFile = args.some(
       (t, i) =>
-        ((t === "--log-file" ||
+        beforeDashDash(i) &&
+        (((t === "--log-file" ||
           t === "--write-batch" ||
           t === "--only-write-batch") &&
           args[i + 1] !== undefined) ||
-        /^--(?:log-file|write-batch|only-write-batch)=.+$/.test(t),
+          /^--(?:log-file|write-batch|only-write-batch)=.+$/.test(t)),
     );
     if (writesFile) return "edit";
     if (words.length === 1) return "read";
-    const dashDash = args.indexOf("--");
     return args.some(
       (t, i) =>
-        (dashDash === -1 || i < dashDash) &&
+        beforeDashDash(i) &&
         !(i > 0 && RSYNC_TAKES.has(args[i - 1]!)) &&
         (t === "--dry-run" || t === "--list-only" || /^-[a-zA-Z]*n/.test(t)),
     )
