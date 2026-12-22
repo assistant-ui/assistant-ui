@@ -84,6 +84,11 @@ import { useGeneratedSuggestions } from "./useGeneratedSuggestions";
 import { useStreamingTiming } from "./useStreamingTiming";
 import { useMessageQueue } from "./useMessageQueue";
 import { aiSDKExtras } from "../aiSDKExtras";
+import {
+  isFailedRunStatus,
+  UNKNOWN_OUTCOME_ERROR_TEXT,
+  withUnknownOutcome,
+} from "../utils/unknownToolOutcome";
 
 export type CustomToCreateMessageFunction = <
   UI_MESSAGE extends UIMessage = UIMessage,
@@ -142,7 +147,9 @@ export type AISDKRuntimeAdapter<UI_MESSAGE extends UIMessage = UIMessage> =
      * Whether to automatically cancel pending interactive tool calls when the user sends a new message.
      *
      * When enabled (default), the pending tool calls will be marked as failed with an error message
-     * indicating the user cancelled the tool call by sending a new message.
+     * indicating the user cancelled the tool call by sending a new message. A call whose arguments
+     * were complete when its run failed may have run, so it is answered with an unknown outcome instead
+     * and stays interrupted.
      *
      * @default true
      */
@@ -659,8 +666,24 @@ export const useAISDKRuntime = <UI_MESSAGE extends UIMessage = UIMessage>(
     chatHelpers.setMessages((messages) => {
       let hasChanges = false;
 
+      // A run that failed, rather than one the user stopped, can leave a call
+      // open after its arguments were complete. The backend may have run that
+      // call, so it is not cancelled: its outcome is unknown.
+      const failedRunMessageIds = new Set<string>();
+      for (const [messageId, status] of runStatuses) {
+        if (isFailedRunStatus(status)) failedRunMessageIds.add(messageId);
+      }
+      if (chatHelpers.error) {
+        const failed = messages.findLast(
+          (message) => message.role === "assistant",
+        );
+        if (failed && !cancelledMessageIds.has(failed.id))
+          failedRunMessageIds.add(failed.id);
+      }
+
       const next = messages.map((message) => {
         if (message.role !== "assistant") return message;
+        const runFailed = failedRunMessageIds.has(message.id);
 
         let messageChanged = false;
         const parts = message.parts?.map((part) => {
@@ -675,6 +698,14 @@ export const useAISDKRuntime = <UI_MESSAGE extends UIMessage = UIMessage>(
 
           messageChanged = true;
           const { approval: _approval, ...rest } = part;
+          if (runFailed && part.state === "input-available") {
+            return {
+              ...rest,
+              state: "output-error" as const,
+              errorText: UNKNOWN_OUTCOME_ERROR_TEXT,
+              toolMetadata: withUnknownOutcome(part.toolMetadata),
+            };
+          }
           return {
             ...rest,
             state: "output-error" as const,

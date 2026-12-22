@@ -2,7 +2,7 @@
 
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { validateUIMessages } from "ai";
+import { convertToModelMessages, validateUIMessages } from "ai";
 import { ToolResponse } from "assistant-stream";
 import type { UIMessage } from "@ai-sdk/react";
 import {
@@ -556,6 +556,107 @@ describe("useAISDKRuntime", () => {
     );
     // Completed tool (tc-2) should remain unchanged
     expect(chat.messages[0].parts[1].state).toBe("output-available");
+  });
+
+  describe("a call a failed run left open", () => {
+    const failedRun = (state: "input-available" | "input-streaming") => {
+      const chat = createChatHelpers([
+        {
+          id: "u1",
+          role: "user",
+          parts: [{ type: "text", text: "Send the invite to Anna" }],
+        },
+        {
+          id: "a1",
+          role: "assistant",
+          parts: [
+            {
+              type: "tool-send_email",
+              toolCallId: "tc-1",
+              state,
+              input: { to: "anna@example.com" },
+            },
+          ],
+        },
+      ]);
+      chat.status = "error";
+      chat.error = new Error("network error");
+      return chat;
+    };
+
+    const sendFollowUp = async (chat: any) => {
+      const { result, rerender } = renderHook(() => useAISDKRuntime(chat));
+      await waitFor(() => {
+        expect(result.current.thread.getState().messages).toHaveLength(2);
+      });
+      act(() => {
+        result.current.thread.append({
+          role: "user",
+          content: [{ type: "text", text: "Did it go through?" }],
+        });
+      });
+      await waitFor(() => {
+        expect(chat.sendMessage).toHaveBeenCalledTimes(1);
+      });
+      chat.error = null;
+      chat.status = "ready";
+      rerender();
+      return result;
+    };
+
+    it("tells the model the outcome is unknown when its arguments were complete", async () => {
+      const chat = failedRun("input-available");
+      await sendFollowUp(chat);
+
+      const part = chat.messages[1].parts[0];
+      expect(part.state).toBe("output-error");
+      expect(part.errorText).toBe(
+        "The run stopped before this call returned, so it may or may not have run. Check before you repeat it.",
+      );
+      const [, , tool] = await convertToModelMessages(chat.messages);
+      expect(tool).toMatchObject({
+        role: "tool",
+        content: [
+          {
+            type: "tool-result",
+            toolCallId: "tc-1",
+            output: {
+              type: "error-text",
+              value:
+                "The run stopped before this call returned, so it may or may not have run. Check before you repeat it.",
+            },
+          },
+        ],
+      });
+    });
+
+    it("keeps the call interrupted, not failed, after the next message", async () => {
+      const chat = failedRun("input-available");
+      const result = await sendFollowUp(chat);
+
+      await waitFor(() => {
+        const message = result.current.thread.getState().messages[1]!;
+        expect(message.status).toMatchObject({
+          type: "incomplete",
+          reason: "error",
+        });
+        const call = message.content[0] as {
+          result?: unknown;
+          isError?: boolean;
+        };
+        expect(call.result).toBeUndefined();
+        expect(call.isError).toBe(false);
+      });
+    });
+
+    it("still cancels a call whose arguments were still streaming", async () => {
+      const chat = failedRun("input-streaming");
+      await sendFollowUp(chat);
+
+      expect(chat.messages[1].parts[0].errorText).toBe(
+        "User cancelled tool call by sending a new message.",
+      );
+    });
   });
 
   it("sends past an assistant message with malformed parts", async () => {

@@ -32,6 +32,10 @@ import {
 } from "@assistant-ui/core";
 import { normalizeToolApprovalAnswers } from "./toolApprovalAnswers";
 import {
+  hasUnknownOutcome,
+  UNKNOWN_OUTCOME_MESSAGE_STATUS,
+} from "../utils/unknownToolOutcome";
+import {
   createExternalMessageMetadataKey,
   shallowArrayEqual,
   stableStringifyToolArgs,
@@ -638,8 +642,12 @@ function convertParts(
           result = unwrapped.result;
           modelContent = unwrapped.modelContent;
         } else if (part.state === "output-error") {
-          isError = true;
-          result = { error: part.errorText };
+          // A call a failed run left open may have run. It keeps no result,
+          // so it reads as interrupted, not failed.
+          if (!hasUnknownOutcome(part)) {
+            isError = true;
+            result = { error: part.errorText };
+          }
         } else if (part.state === "output-denied") {
           isError = true;
           result = {
@@ -882,6 +890,15 @@ export const convertAISDKMessage: useExternalMessageConverter.Callback<
         id: message.id,
         createdAt,
         content: message.role === "system" ? toSystemContent(content) : content,
+        ...(message.role === "assistant" &&
+        message.parts?.some(
+          (part) =>
+            typeof part?.type === "string" &&
+            isToolUIPart(part) &&
+            hasUnknownOutcome(part),
+        )
+          ? { status: UNKNOWN_OUTCOME_MESSAGE_STATUS }
+          : undefined),
         ...(message.role === "assistant" &&
         metadata.cancelledStatusMessageIds?.has(message.id)
           ? {
