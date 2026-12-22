@@ -360,14 +360,23 @@ const metadataOf = (
     | AcpToolCallMetadata
     | undefined;
 
+const isToolCallStatus = (value: unknown): value is AcpToolCallStatus =>
+  value === "pending" ||
+  value === "in_progress" ||
+  value === "completed" ||
+  value === "failed";
+
 const mergedMetadataOf = (
   update: AcpToolCallUpdate,
   previous: AcpToolCallMetadata | undefined,
 ): AcpToolCallMetadata => {
-  const name = update.name ?? previous?.name;
-  const kind = update.kind ?? previous?.kind;
-  const title = update.title ?? previous?.title;
-  const status = update.status ?? previous?.status;
+  const name = typeof update.name === "string" ? update.name : previous?.name;
+  const kind = typeof update.kind === "string" ? update.kind : previous?.kind;
+  const title =
+    typeof update.title === "string" ? update.title : previous?.title;
+  const status = isToolCallStatus(update.status)
+    ? update.status
+    : previous?.status;
   const locations = Array.isArray(update.locations)
     ? locationsOf(update.locations)
     : previous?.locations;
@@ -439,7 +448,7 @@ export function buildToolCallPart(
       providerMetadata: { [ACP_METADATA_NAMESPACE]: metadata },
     }),
   };
-  const status = update.status ?? "pending";
+  const status = metadata.status ?? "pending";
   if (!isSettled(status)) {
     const preliminary =
       update.rawOutput !== undefined
