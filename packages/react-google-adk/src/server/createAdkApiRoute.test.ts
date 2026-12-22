@@ -486,6 +486,7 @@ describe("createAdkApiRoute", () => {
         },
         userId: "user-1",
         sessionId: "thread-1",
+        allowDestructiveRewindFallback: true,
       });
 
       const response = await handler(
@@ -560,6 +561,7 @@ describe("createAdkApiRoute", () => {
         },
         userId: "user-1",
         sessionId: "thread-1",
+        allowDestructiveRewindFallback: true,
       });
 
       await expect(
@@ -613,6 +615,7 @@ describe("createAdkApiRoute", () => {
         },
         userId: "user-1",
         sessionId: "thread-1",
+        allowDestructiveRewindFallback: true,
       });
 
       await expect(
@@ -653,6 +656,7 @@ describe("createAdkApiRoute", () => {
         },
         userId: "user-1",
         sessionId: "thread-1",
+        allowDestructiveRewindFallback: true,
       });
 
       const response = await handler(
@@ -833,6 +837,7 @@ describe("createAdkApiRoute", () => {
         },
         userId: "user-1",
         sessionId: "thread-1",
+        allowDestructiveRewindFallback: true,
       });
 
       await expect(
@@ -847,6 +852,119 @@ describe("createAdkApiRoute", () => {
       expect(deleteSession).not.toHaveBeenCalled();
       expect(appendEvent).not.toHaveBeenCalled();
       expect(runAsync).not.toHaveBeenCalled();
+    });
+
+    it("refuses the destructive fallback by default, without deleting the session", async () => {
+      const events = sessionEvents();
+      const getSession = vi.fn(async () => ({ id: "thread-1", events }));
+      const createSession = vi.fn(async () => ({ id: "thread-1", events: [] }));
+      const deleteSession = vi.fn(async () => {});
+      const appendEvent = vi.fn(async () => {});
+      const runAsync = vi.fn(async function* () {});
+      const handler = createAdkApiRoute({
+        runner: {
+          appName: "test-app",
+          sessionService: {
+            getSession,
+            createSession,
+            deleteSession,
+            appendEvent,
+          },
+          runAsync,
+        },
+        userId: "user-1",
+        sessionId: "thread-1",
+      });
+
+      await expect(
+        handler(
+          request({
+            message: "second edited",
+            messageId: "message-2",
+            checkpointId: "inv-2",
+          }),
+        ),
+      ).rejects.toThrow(/allowDestructiveRewindFallback/);
+      expect(deleteSession).not.toHaveBeenCalled();
+      expect(appendEvent).not.toHaveBeenCalled();
+      expect(runAsync).not.toHaveBeenCalled();
+    });
+
+    it("refuses the fallback when discarded state may hide a session-seeded value", async () => {
+      const events = sessionEvents();
+      events[3] = {
+        ...events[3]!,
+        actions: { stateDelta: { seeded: "overwritten", cleared: null } },
+      };
+      const getSession = vi.fn(async () => ({
+        id: "thread-1",
+        events,
+        state: { seeded: "overwritten" },
+      }));
+      const createSession = vi.fn(async () => ({ id: "thread-1", events: [] }));
+      const deleteSession = vi.fn(async () => {});
+      const appendEvent = vi.fn(async () => {});
+      const runAsync = vi.fn(async function* () {});
+      const handler = createAdkApiRoute({
+        runner: {
+          appName: "test-app",
+          sessionService: {
+            getSession,
+            createSession,
+            deleteSession,
+            appendEvent,
+          },
+          runAsync,
+        },
+        userId: "user-1",
+        sessionId: "thread-1",
+        allowDestructiveRewindFallback: true,
+      });
+
+      await expect(
+        handler(
+          request({
+            message: "second edited",
+            messageId: "message-2",
+            checkpointId: "inv-2",
+          }),
+        ),
+      ).rejects.toThrow(/seeded/);
+      expect(deleteSession).not.toHaveBeenCalled();
+      expect(appendEvent).not.toHaveBeenCalled();
+      expect(runAsync).not.toHaveBeenCalled();
+    });
+
+    it("releases the session lock when the response is cancelled before the first pull", async () => {
+      const getSession = vi.fn(async () => ({ id: "thread-1", events: [] }));
+      const createSession = vi.fn(async () => ({ id: "thread-1", events: [] }));
+      const runAsync = vi.fn(async function* () {
+        yield { id: "run-event" };
+      });
+      const handler = createAdkApiRoute({
+        runner: {
+          appName: "test-app",
+          sessionService: { getSession, createSession },
+          runAsync,
+        },
+        userId: "user-1",
+        sessionId: "thread-1",
+      });
+
+      const first = await handler(request({ message: "first" }));
+      await first.body!.cancel();
+
+      const second = await Promise.race([
+        handler(request({ message: "second" })),
+        new Promise<never>((_, reject) =>
+          setTimeout(
+            () => reject(new Error("second request still locked")),
+            1000,
+          ),
+        ),
+      ]);
+      await second.text();
+      expect(runAsync).toHaveBeenCalledTimes(2);
     });
 
     it("fails the replacement when the checkpoint invocation is missing", async () => {

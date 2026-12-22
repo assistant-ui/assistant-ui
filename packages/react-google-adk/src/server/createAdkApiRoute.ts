@@ -178,6 +178,38 @@ const untouchedSessionState = (
   );
 };
 
+/**
+ * A session-scoped key first updated by a discarded invocation may have held
+ * a value seeded at session creation, which delta replay cannot restore:
+ * the current state only shows the discarded value, or nothing when the
+ * discarded delta cleared the key. Such keys make the fallback refuse
+ * instead of silently dropping the seeded value.
+ */
+const unrecoverableSeededKeys = (
+  session: unknown,
+  kept: SessionEvent[],
+  discarded: SessionEvent[],
+): string[] => {
+  const state =
+    isRecord(session) && isRecord(session.state) ? session.state : {};
+  const keptKeys = new Set<string>();
+  for (const event of kept) {
+    for (const key of Object.keys(eventStateDelta(event))) {
+      if (isSessionScopedKey(key)) keptKeys.add(key);
+    }
+  }
+  const unrecoverable = new Set<string>();
+  for (const event of discarded) {
+    for (const [key, value] of Object.entries(eventStateDelta(event))) {
+      if (!isSessionScopedKey(key) || keptKeys.has(key)) continue;
+      if (key in state || value === null || value === undefined) {
+        unrecoverable.add(key);
+      }
+    }
+  }
+  return [...unrecoverable].sort();
+};
+
 const sessionEventsOf = (session: unknown): SessionEvent[] =>
   isRecord(session) && Array.isArray(session.events)
     ? session.events.filter(isRecord)
@@ -269,14 +301,21 @@ const withoutSharedStateDelta = (event: SessionEvent): SessionEvent => {
  * event log changed since the snapshot, because the session-service
  * interface offers no cross-process lock or compare-and-swap: a writer in
  * another process appending between snapshot and delete would otherwise
- * lose its turn to the replay. Sessions shared across processes should
- * use a runner with `rewindAsync`, whose storage layer owns that race.
+ * lose its turn to the replay, and no session-service operation here can
+ * make the check and the delete atomic. The fallback therefore runs only
+ * when the caller opts in with `allowDestructiveRewindFallback`, asserting
+ * that one process owns the session; otherwise it refuses and the runner
+ * must provide `rewindAsync`, whose storage layer owns that race. It also
+ * refuses when a discarded invocation first updated a session-scoped key
+ * that may have been seeded at creation, because replay cannot restore
+ * the seeded value.
  */
 const rewindRunnerSession = async (
   runner: AdkRunner,
   userId: string,
   sessionId: string,
   checkpointId: string,
+  allowDestructiveFallback: boolean,
 ) => {
   const { appName, sessionService } = runner;
   if (!appName || !sessionService) {
@@ -306,7 +345,11 @@ const rewindRunnerSession = async (
       sessionId,
       rewindBeforeInvocationId: checkpointId,
     });
-  } else if (sessionService.deleteSession && sessionService.appendEvent) {
+  } else if (
+    allowDestructiveFallback &&
+    sessionService.deleteSession &&
+    sessionService.appendEvent
+  ) {
     const discarded = events.slice(checkpointIndex);
     if (
       discarded.some(
@@ -315,6 +358,16 @@ const rewindRunnerSession = async (
     ) {
       throw new Error(
         "ADK session rewind requires Runner.rewindAsync when a discarded invocation changed artifacts.",
+      );
+    }
+    const seededKeys = unrecoverableSeededKeys(
+      session,
+      events.slice(0, checkpointIndex),
+      discarded,
+    );
+    if (seededKeys.length > 0) {
+      throw new Error(
+        `ADK session rewind requires Runner.rewindAsync when a discarded invocation first updated session state (${seededKeys.join(", ")}), because a value seeded at session creation cannot be restored by replaying the kept events.`,
       );
     }
     const initialState = untouchedSessionState(session, events);
@@ -363,6 +416,10 @@ const rewindRunnerSession = async (
       }
       throw error;
     }
+  } else if (sessionService.deleteSession && sessionService.appendEvent) {
+    throw new Error(
+      "ADK session rewind requires Runner.rewindAsync. The delete-and-recreate fallback is destructive and cannot be made atomic against writers in other processes sharing the session service, so it runs only when the route sets allowDestructiveRewindFallback, asserting that a single process owns the session.",
+    );
   } else {
     throw new Error(
       "ADK session rewind requires Runner.rewindAsync or a session service with deleteSession and appendEvent.",
@@ -429,6 +486,18 @@ export type CreateAdkApiRouteOptions = {
     | undefined;
 
   /**
+   * Allows rewinding by deleting and recreating the session when the
+   * runner has no `rewindAsync`. That fallback cannot be made atomic
+   * against writers in other processes sharing the session service: an
+   * event appended by another process between the fallback's validation
+   * read and its delete would be erased. Enable it only when a single
+   * process owns each session; otherwise provide a runner with
+   * `rewindAsync`. Defaults to `false`, which fails checkpoint requests
+   * instead of risking session history.
+   */
+  allowDestructiveRewindFallback?: boolean | undefined;
+
+  /**
    * Error handler for stream errors.
    */
   onError?: AdkEventStreamOptions["onError"];
@@ -493,6 +562,7 @@ export function createAdkApiRoute(
           userId,
           sessionId,
           checkpointId,
+          options.allowDestructiveRewindFallback ?? false,
         );
         if (parsed.type === "message") {
           if (customMetadata === undefined && isEmptyContent(newMessage)) {
@@ -523,13 +593,39 @@ export function createAdkApiRoute(
         ...(customMetadata !== undefined && { customMetadata }),
         ...(runConfig != null && { runConfig }),
       });
-      const lockedEvents = (async function* () {
-        try {
-          yield* events;
-        } finally {
-          releaseSessionLock();
-        }
-      })();
+      // An explicit iterator, not an async generator wrapper: cancelling
+      // before the first pull calls return() on an unstarted generator
+      // without entering its body, so a finally there would never release
+      // the lock.
+      const lockedEvents: AsyncGenerator<any, void, undefined> = {
+        async next(...args: [] | [undefined]) {
+          try {
+            const result = await events.next(...args);
+            if (result.done) releaseSessionLock();
+            return result;
+          } catch (error) {
+            releaseSessionLock();
+            throw error;
+          }
+        },
+        async return(value) {
+          try {
+            return await events.return(value);
+          } finally {
+            releaseSessionLock();
+          }
+        },
+        async throw(error) {
+          try {
+            return await events.throw(error);
+          } finally {
+            releaseSessionLock();
+          }
+        },
+        [Symbol.asyncIterator]() {
+          return this;
+        },
+      };
 
       return adkEventStream(
         lockedEvents,

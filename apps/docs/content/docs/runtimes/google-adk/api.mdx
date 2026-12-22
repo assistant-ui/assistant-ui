@@ -117,16 +117,22 @@ within the server process.
 Message edits and regenerations send a `checkpointId`, and the route rewinds
 the session to before that invocation before starting the replacement run.
 Rewind requires the runner to expose `appName` and `sessionService`. The route
-calls `runner.rewindAsync` when the runner provides it. Otherwise it recreates
-the session from the events before the checkpoint, which requires the session
-service to provide `deleteSession` and `appendEvent`; that fallback refuses
-when a discarded invocation changed artifacts, because artifact versions can
-only be rolled back by `rewindAsync`. When the rewind cannot be applied, the
-route fails the request instead of running the replacement against the history
-it was meant to replace. Runs and rewinds for one session are serialized within
-the server process, including session creation; the recreate fallback re-reads
-the session before deleting it and aborts if the event log changed, so prefer
-`rewindAsync` when several processes share one persistent session service.
+calls `runner.rewindAsync` when the runner provides it. Without it, the only
+fallback is deleting the session and recreating it from the events before the
+checkpoint, which requires the session service to provide `deleteSession` and
+`appendEvent`. That fallback is destructive and cannot be made atomic against
+writers in other processes sharing the session service, so it is off by
+default: set `allowDestructiveRewindFallback: true` only when a single process
+owns each session. Even then it refuses when a discarded invocation changed
+artifacts, because artifact versions can only be rolled back by
+`rewindAsync`, and when a discarded invocation first updated session state
+that may have been seeded at session creation, because replaying the kept
+events cannot restore the seeded value. When the rewind cannot be applied,
+the route fails the request instead of running the replacement against the
+history it was meant to replace. Runs and rewinds for one session are
+serialized within the server process, including session creation, and the
+fallback re-reads the session before deleting it and aborts if the event log
+changed.
 Authenticate the request when resolving `userId`, because a client-provided
 session ID is an identifier rather than authorization. Static IDs are intended
 only for local, single-user development.
@@ -226,7 +232,7 @@ Provide `getCheckpointId(sessionId, parentMessages)` to enable editing user mess
 
 **Direct mode requires ADK Python 2.14.0 or later for edits and regeneration.** With `adk api_server`, the stream posts to `/apps/{app_name}/users/{user_id}/sessions/{session_id}/rewind` before starting `/run_sse`. ADK rewinds to *before* the specified invocation. An edit submits the replacement input. Regeneration resubmits the original input from that invocation. If the callback returns `null` or the server rejects the rewind, the replacement run does not start. Once the server confirms the rewind, cancelling the replacement or encountering a stream error leaves the discarded turns out of the thread. A custom stream that rewinds the session should call `config.onRewind?.()` as soon as the server confirms success.
 
-In proxy mode, `createAdkStream` forwards the checkpoint to your route, and the stock `createAdkApiRoute` rewinds the session before the replacement run: it calls `Runner.rewindAsync` when the runner provides it, and otherwise recreates the session from the events before the checkpoint, which rebuilds the same session state. An edit submits the replacement input with the original invocation's function responses kept, and regeneration resubmits the original input. If the checkpoint invocation is missing from the session, or the runner exposes neither `rewindAsync` nor a session service with `deleteSession` and `appendEvent`, the route fails the request instead of running against the history the edit was meant to replace. A custom Python route should apply `Runner.rewind_async` before submitting the replacement input.
+In proxy mode, `createAdkStream` forwards the checkpoint to your route, and the stock `createAdkApiRoute` rewinds the session before the replacement run: it calls `Runner.rewindAsync` when the runner provides it. Without `rewindAsync`, recreating the session from the events before the checkpoint is available only with `allowDestructiveRewindFallback: true`, which asserts that a single process owns each session, because the delete-and-recreate fallback cannot be made atomic against writers in other processes sharing the session service. An edit submits the replacement input with the original invocation's function responses kept, and regeneration resubmits the original input. If the checkpoint invocation is missing from the session, or the runner provides neither `rewindAsync` nor an opted-in recreate fallback, the route fails the request instead of running against the history the edit was meant to replace. A custom Python route should apply `Runner.rewind_async` before submitting the replacement input.
 
 ## Event handlers
 
