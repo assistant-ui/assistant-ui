@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { createAdkStream } from "./AdkClient";
+import { createAdkApiRoute } from "./server/createAdkApiRoute";
 import { adkEventStream } from "./server/adkEventStream";
 import { AdkEventAccumulator } from "./AdkEventAccumulator";
 import { parseAdkRequest, toAdkContent } from "./server/parseAdkRequest";
@@ -1867,5 +1868,104 @@ describe("createAdkStream - content conversion", () => {
     expect(body.newMessage.parts[0]).toEqual({
       codeExecutionResult: { output: "1", outcome: "OUTCOME_OK" },
     });
+  });
+});
+
+describe("proxy rewind acknowledgement", () => {
+  const replace = async (onRewind: () => void, checkpointId?: string) => {
+    const stream = createAdkStream({ api: "/api/adk" });
+    const events = await stream([], {
+      ...makeConfig({ checkpointId }),
+      replacement: "reload",
+      onRewind,
+    });
+    return events.next();
+  };
+  it("requires a checkpoint before submitting a replacement", async () => {
+    await expect(replace(vi.fn())).rejects.toThrow(/invocation ID/);
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+  it.each(["text/plain", "text/event-stream"])(
+    "rejects an unconfirmed %s response without discarding rollback",
+    async (type) => {
+      const onRewind = vi.fn();
+      const cancel = vi.fn();
+      const response = sseResponse(new ReadableStream({ cancel }), type);
+      if (type === "text/plain")
+        response.headers.set("x-assistant-ui-adk-rewound", "1");
+      mockFetch.mockResolvedValueOnce(response);
+      await expect(replace(onRewind, "turn")).rejects.toThrow();
+      expect(onRewind).not.toHaveBeenCalled();
+      expect(cancel).toHaveBeenCalledOnce();
+    },
+  );
+  it("releases rollback on explicit confirmation before the first event", async () => {
+    const response = sseResponse(sseBody("data: invalid\n\n"));
+    response.headers.set("x-assistant-ui-adk-rewound", "1");
+    mockFetch.mockResolvedValueOnce(response);
+    const onRewind = vi.fn();
+    await expect(replace(onRewind, "turn")).rejects.toThrow(
+      /Invalid ADK stream/,
+    );
+    expect(onRewind).toHaveBeenCalledOnce();
+    expect(
+      JSON.parse(mockFetch.mock.calls[0]![1]!.body as string),
+    ).toMatchObject({ replacement: "reload", checkpointId: "turn" });
+  });
+});
+
+it("runs a proxy reload against the retained history and confirms it once", async () => {
+  let events = ["previous", "turn", "discarded"].map((id) => ({
+    invocationId: id,
+    id,
+    author: "user",
+    content: { parts: [{ text: id }] },
+  }));
+  const run = vi.fn();
+  const route = createAdkApiRoute({
+    runner: {
+      appName: "app",
+      sessionService: {
+        getSession: async () => ({ events }),
+        createSession: vi.fn(),
+      },
+      rewindAsync: async ({ rewindBeforeInvocationId }) => {
+        events = events.slice(
+          0,
+          events.findIndex((e) => e.invocationId === rewindBeforeInvocationId),
+        );
+      },
+      async *runAsync({ newMessage }) {
+        run(
+          events.map((e) => e.id),
+          newMessage,
+        );
+        yield {
+          id: "new",
+          author: "agent",
+          content: { parts: [{ text: "answer" }] },
+        };
+      },
+    },
+    userId: "user",
+    sessionId: "session-1",
+  });
+  mockFetch.mockImplementationOnce(async (url, init) =>
+    route(new Request(String(url), init)),
+  );
+  const onRewind = vi.fn();
+  const stream = createAdkStream({ api: "https://example.test/api/adk" });
+  const response = await stream([], {
+    ...makeConfig({ checkpointId: "turn" }),
+    replacement: "reload",
+    onRewind,
+  });
+  const result = [];
+  for await (const event of response) result.push(event.id);
+  expect(result).toEqual(["new"]);
+  expect(onRewind).toHaveBeenCalledOnce();
+  expect(run).toHaveBeenCalledExactlyOnceWith(["previous"], {
+    role: "user",
+    parts: [{ text: "turn" }],
   });
 });

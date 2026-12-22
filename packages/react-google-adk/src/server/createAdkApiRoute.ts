@@ -1,3 +1,5 @@
+import { ADK_REWOUND_HEADER, readInvocationInput } from "../adkRewind";
+import { ADK_MESSAGE_ID_METADATA_KEY } from "../messageIdMetadataKey";
 import { parseAdkRequest, toAdkContent } from "./parseAdkRequest";
 import { adkEventStream, type AdkEventStreamOptions } from "./adkEventStream";
 
@@ -19,6 +21,12 @@ type AdkRunner = {
       sessionId: string;
     }): Promise<unknown>;
   };
+  /** The host must authorize and atomically rewind the session before resolving. */
+  rewindAsync?(options: {
+    userId: string;
+    sessionId: string;
+    rewindBeforeInvocationId: string;
+  }): Promise<void>;
   runAsync(
     options: Record<string, unknown>,
   ): AsyncGenerator<any, void, undefined>;
@@ -176,22 +184,68 @@ export function createAdkApiRoute(
       ? await options.resolveStateDelta(req, parsed.stateDelta)
       : undefined;
 
-    await ensureRunnerSession(options.runner, userId, sessionId);
+    const { runner } = options;
+    const { checkpointId } = parsed.config;
+    let customMetadata = parsed.customMetadata;
+    if (checkpointId !== undefined) {
+      if (!runner.rewindAsync || !runner.appName || !runner.sessionService) {
+        return new Response("The ADK runner does not support session rewind.", {
+          status: 409,
+        });
+      }
+      const session = await runner.sessionService.getSession({
+        appName: runner.appName,
+        userId,
+        sessionId,
+      });
+      const input = readInvocationInput(session, checkpointId);
+      // A proxy client without a replacement discriminator sent one empty text part for reload.
+      const reload =
+        parsed.type === "message" &&
+        (parsed.replacement === "reload" ||
+          (parsed.replacement === undefined &&
+            customMetadata === undefined &&
+            parsed.parts?.length === 1 &&
+            parsed.parts[0]?.text === "" &&
+            Object.keys(parsed.parts[0]).length === 1));
+      if (reload) {
+        newMessage.parts = input.parts;
+        customMetadata = { [ADK_MESSAGE_ID_METADATA_KEY]: input.messageId };
+      } else {
+        newMessage.parts.unshift(
+          ...input.parts.filter((part) => part.functionResponse),
+        );
+      }
+      req.signal.throwIfAborted();
+      await runner.rewindAsync({
+        userId,
+        sessionId,
+        rewindBeforeInvocationId: checkpointId,
+      });
+    } else {
+      await ensureRunnerSession(runner, userId, sessionId);
+    }
 
-    const events = options.runner.runAsync({
-      userId,
-      sessionId,
-      newMessage,
-      ...(stateDelta != null && { stateDelta }),
-      ...(parsed.customMetadata !== undefined && {
-        customMetadata: parsed.customMetadata,
-      }),
-      ...(runConfig != null && { runConfig }),
-    });
+    const run = () =>
+      runner.runAsync({
+        userId,
+        sessionId,
+        newMessage,
+        ...(stateDelta != null && { stateDelta }),
+        ...(customMetadata !== undefined && { customMetadata }),
+        ...(runConfig != null && { runConfig }),
+      });
 
-    return adkEventStream(
-      events,
+    // After a committed rewind even a synchronous run failure must reach the client as an SSE error.
+    async function* replacementEvents() {
+      yield* run();
+    }
+    const response = adkEventStream(
+      checkpointId !== undefined ? replacementEvents() : run(),
       options.onError ? { onError: options.onError } : undefined,
     );
+    if (checkpointId !== undefined)
+      response.headers.set(ADK_REWOUND_HEADER, "1");
+    return response;
   };
 }

@@ -210,6 +210,42 @@ describe("useAdkRuntime replacement runs", () => {
     });
 
   it.each(["edit", "regenerate"] as const)(
+    "restores the original thread for an unconfirmed proxy %s",
+    async (action) => {
+      const fetch = vi
+        .fn<typeof globalThis.fetch>()
+        .mockResolvedValue(
+          new Response(
+            'data: {"id":"stale","author":"agent","content":{"parts":[{"text":"wrong history"}]}}\n\n',
+            { headers: { "Content-Type": "text/event-stream" } },
+          ),
+        );
+      vi.stubGlobal("fetch", fetch);
+      onTestFinished(() => {
+        vi.unstubAllGlobals();
+      });
+      const runtime = await mountWithCheckpoint(
+        createAdkStream({ api: "/api/adk" }),
+        async () => "inv-2",
+        false,
+        loadRewindHistory,
+      );
+      await replaceSecondTurn(runtime, action);
+      await waitFor(() => expect(fetch).toHaveBeenCalledOnce());
+      await waitFor(() =>
+        expect(runtime.thread.getState().isRunning).toBe(false),
+      );
+      expect(runtime.thread.getState().messages.map((m) => m.id)).toEqual([
+        "q1",
+        "a1",
+        "q2",
+        "a2",
+        "q3",
+      ]);
+    },
+  );
+
+  it.each(["edit", "regenerate"] as const)(
     "rewinds a direct %s and sends its user input once",
     async (action) => {
       onTestFinished(() => {

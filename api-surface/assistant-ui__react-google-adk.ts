@@ -262,6 +262,11 @@ type AdkRunner = {
       sessionId: string;
     }): Promise<unknown>;
   };
+  rewindAsync?(options: {
+    userId: string;
+    sessionId: string;
+    rewindBeforeInvocationId: string;
+  }): Promise<void>;
   runAsync(options: Record<string, unknown>): AsyncGenerator<any, void, undefined>;
 };
 
@@ -1806,6 +1811,7 @@ type OnSchemaValidationErrorFunction<TResult> = ToolExecuteFunction<unknown, TRe
 
 type ParsedAdkRequest = {
   type: "message";
+  replacement?: "edit" | "reload" | undefined;
   text: string;
   parts?: Array<Record<string, unknown>> | undefined;
   sessionId?: string | undefined;
