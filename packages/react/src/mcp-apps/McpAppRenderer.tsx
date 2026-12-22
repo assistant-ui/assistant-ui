@@ -72,7 +72,7 @@ export type McpAppPartOptions = {
   fallback?: ReactNode;
   /** Rendered while the resource is loading. Defaults to `fallback`. */
   loadingFallback?: ReactNode;
-  /** Rendered when resource loading or local document startup fails. Defaults to `fallback`. */
+  /** Rendered for resource load errors and local frame failures, including unexpected navigation. Defaults to `fallback`. */
   errorFallback?: ReactNode | ((error: Error) => ReactNode);
 };
 
