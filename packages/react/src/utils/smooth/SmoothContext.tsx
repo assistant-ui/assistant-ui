@@ -78,7 +78,8 @@ function useSmoothContext(options?: { optional?: boolean | undefined }) {
   return context;
 }
 
-export const { useSmoothStatus, useSmoothStatusStore } = createContextStoreHook(
-  useSmoothContext,
-  "useSmoothStatus",
-);
+const storeHooks = createContextStoreHook(useSmoothContext, "useSmoothStatus");
+
+// A destructured export is published as a binding pattern, not named constants.
+export const useSmoothStatus = storeHooks.useSmoothStatus,
+  useSmoothStatusStore = storeHooks.useSmoothStatusStore;

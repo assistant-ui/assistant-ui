@@ -102,20 +102,26 @@ A run's page has **Trace**, **Conversation**, **Scores** and **Raw** tabs, a usa
 A run under **No model reported** came from a browser report that did not carry a model id; the browser stream has no model or usage unless the route sends them. Return them from the AI SDK route's `messageMetadata`, and every later run names its model:
 
 ```ts title="app/api/chat/route.ts (abridged)"
-const model = openai("gpt-6-luna");
-const result = streamText({ model, messages: await convertToModelMessages(messages) });
+import { openai } from "@ai-sdk/openai";
+import { convertToModelMessages, streamText, type UIMessage } from "ai";
 
-return result.toUIMessageStreamResponse({
-  messageMetadata: ({ part }) => {
-    if (part.type === "finish") {
-      return { usage: part.totalUsage, finishReason: part.finishReason };
-    }
-    if (part.type === "finish-step") {
-      return { modelId: part.response.modelId, provider: model.provider };
-    }
-    return undefined;
-  },
-});
+export async function POST(request: Request) {
+  const { messages }: { messages: UIMessage[] } = await request.json();
+  const model = openai("gpt-6-luna");
+  const result = streamText({ model, messages: await convertToModelMessages(messages) });
+
+  return result.toUIMessageStreamResponse({
+    messageMetadata: ({ part }) => {
+      if (part.type === "finish") {
+        return { usage: part.totalUsage, finishReason: part.finishReason };
+      }
+      if (part.type === "finish-step") {
+        return { modelId: part.response.modelId, provider: model.provider };
+      }
+      return undefined;
+    },
+  });
+}
 ```
 
 [Run reports](/docs/cloud/run-reports#messagemetadata-values) lists every key the callback can return. Runs executed by a server assistant carry the model already.

@@ -80,20 +80,45 @@ The button and the root read shared surface tokens from `surfaces.tsx`: the butt
 
 ### Reading a plan's usage from your billing API
 
-```tsx
-const { data } = useSWR("/api/usage", fetcher);
-if (!data) return null;
+This Next.js client component reads the current plan from `/api/usage` and opens the billing page with the App Router.
 
-return (
-  <QuotaBanner
-    used={data.used}
-    limit={data.limit}
-    unit={data.unit}
-    resetsIn={data.resetsIn}
-    upgradeLabel="Upgrade"
-    onUpgrade={() => router.push("/billing")}
-  />
-);
+```tsx title="app/plan-usage.tsx"
+"use client";
+
+import { useRouter } from "next/navigation";
+import useSWR from "swr";
+import { QuotaBanner } from "@/components/assistant-ui/elements/quota-banner";
+
+type Usage = {
+  used: number;
+  limit: number;
+  unit: string;
+  resetsIn: string;
+};
+
+async function fetchUsage(url: string): Promise<Usage> {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error("Could not load plan usage.");
+  return response.json();
+}
+
+export function PlanUsage() {
+  const router = useRouter();
+  const { data, error } = useSWR("/api/usage", fetchUsage);
+  if (error) return <p role="alert">Could not load plan usage.</p>;
+  if (!data) return null;
+
+  return (
+    <QuotaBanner
+      used={data.used}
+      limit={data.limit}
+      unit={data.unit}
+      resetsIn={data.resetsIn}
+      upgradeLabel="Upgrade"
+      onUpgrade={() => router.push("/billing")}
+    />
+  );
+}
 ```
 
 ## API reference

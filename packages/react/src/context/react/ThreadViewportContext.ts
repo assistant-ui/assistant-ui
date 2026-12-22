@@ -19,5 +19,11 @@ const useThreadViewportContext = createContextHook(
   "ThreadPrimitive.Viewport",
 );
 
-export const { useThreadViewport, useThreadViewportStore } =
-  createContextStoreHook(useThreadViewportContext, "useThreadViewport");
+const storeHooks = createContextStoreHook(
+  useThreadViewportContext,
+  "useThreadViewport",
+);
+
+// A destructured export is published as a binding pattern, not named constants.
+export const useThreadViewport = storeHooks.useThreadViewport,
+  useThreadViewportStore = storeHooks.useThreadViewportStore;

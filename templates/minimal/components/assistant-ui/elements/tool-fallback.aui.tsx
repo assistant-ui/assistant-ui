@@ -733,20 +733,22 @@ type ToolFallbackApprovalProps = React.ComponentPropsWithoutRef<"div"> &
     approval?: ToolCallMessagePart["approval"];
   };
 
-const ToolFallbackApproval = forwardRef<
-  HTMLDivElement,
-  ToolFallbackApprovalProps
->(function ToolFallbackApproval(props, ref) {
-  const carryFocusRef = useRef(false);
-  return (
-    <ToolFallbackApprovalImpl
-      key={props.approval?.id}
-      carryFocusRef={carryFocusRef}
-      forwardedRef={ref}
-      {...props}
-    />
-  );
-});
+const ToolFallbackApproval: React.ForwardRefExoticComponent<
+  React.PropsWithoutRef<ToolFallbackApprovalProps> &
+    React.RefAttributes<HTMLDivElement>
+> = forwardRef<HTMLDivElement, ToolFallbackApprovalProps>(
+  function ToolFallbackApproval(props, ref) {
+    const carryFocusRef = useRef(false);
+    return (
+      <ToolFallbackApprovalImpl
+        key={props.approval?.id}
+        carryFocusRef={carryFocusRef}
+        forwardedRef={ref}
+        {...props}
+      />
+    );
+  },
+);
 
 function ToolFallbackApprovalImpl({
   className,

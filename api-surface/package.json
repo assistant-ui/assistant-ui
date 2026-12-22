@@ -58,6 +58,6 @@
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-syntax-highlighter": "^15.5.13",
-    "typescript": "^7.0.2"
+    "typescript": "^7.1.2"
   }
 }
