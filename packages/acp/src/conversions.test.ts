@@ -1141,4 +1141,102 @@ describe("applyToolCallUpdate", () => {
       { path: "src/b.ts", line: 42 },
     ]);
   });
+
+  it("ignores malformed name, kind, title and status on a new call", () => {
+    const content = toolCall([], {
+      toolCallId: "t1",
+      name: { toString: () => "web_search" },
+      kind: 42,
+      title: ["Searching"],
+      status: "done",
+    });
+    const part = content[0] as ToolCallMessagePart;
+    expect(part.toolName).toBe("tool_call");
+    expect(part.providerMetadata?.acp).toBeUndefined();
+    expect(part.result).toBeUndefined();
+  });
+
+  it("keeps earlier metadata when a later update sends malformed fields", () => {
+    const initial = toolCall([], {
+      toolCallId: "t1",
+      name: "web_search",
+      kind: "search",
+      title: "Searching",
+      status: "in_progress",
+    });
+    const updated = toolCall(initial, {
+      toolCallId: "t1",
+      name: 42,
+      kind: null,
+      title: { text: "Done" },
+      status: { state: "completed" },
+      rawOutput: "hits",
+    });
+    const part = updated[0] as ToolCallMessagePart;
+    expect(part.toolName).toBe("web_search");
+    expect(part.providerMetadata?.acp).toEqual({
+      name: "web_search",
+      kind: "search",
+      title: "Searching",
+      status: "in_progress",
+    });
+    expect(part.result).toBe("hits");
+    expect(part.isPreliminary).toBe(true);
+  });
+
+  it("keeps earlier metadata when a later update sends empty strings", () => {
+    const initial = toolCall([], {
+      toolCallId: "t1",
+      name: "web_search",
+      kind: "search",
+      title: "Searching",
+      status: "in_progress",
+    });
+    const updated = toolCall(initial, {
+      toolCallId: "t1",
+      name: "",
+      kind: "",
+      title: "",
+      rawOutput: "hits",
+    });
+    const part = updated[0] as ToolCallMessagePart;
+    expect(part.toolName).toBe("web_search");
+    expect(part.providerMetadata?.acp).toEqual({
+      name: "web_search",
+      kind: "search",
+      title: "Searching",
+      status: "in_progress",
+    });
+  });
+
+  it("falls through to a valid title when name and kind are malformed", () => {
+    const content = toolCall([], {
+      toolCallId: "t1",
+      name: ["web_search"],
+      kind: true,
+      title: "Searching recipes",
+      status: "pending",
+    });
+    const part = content[0] as ToolCallMessagePart;
+    expect(part.toolName).toBe("Searching recipes");
+    expect(part.providerMetadata?.acp).toEqual({
+      title: "Searching recipes",
+      status: "pending",
+    });
+  });
+
+  it("falls through to a valid title when kind is not an ACP ToolKind", () => {
+    const content = toolCall([], {
+      toolCallId: "t1",
+      kind: "bogus_kind",
+      title: "Searching recipes",
+      status: "pending",
+    });
+    const part = content[0] as ToolCallMessagePart;
+    expect(part.toolName).toBe("Searching recipes");
+    expect(part.providerMetadata?.acp).toEqual({
+      title: "Searching recipes",
+      status: "pending",
+    });
+  });
 });

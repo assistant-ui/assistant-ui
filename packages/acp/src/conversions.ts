@@ -33,6 +33,7 @@ import type {
   AcpToolCallLocation,
   AcpToolCallStatus,
   AcpToolCallUpdate,
+  AcpToolKind,
 } from "./types";
 
 type AssistantPart = ThreadAssistantMessage["content"][number];
@@ -331,7 +332,7 @@ const ACP_METADATA_NAMESPACE = "acp";
  */
 type AcpToolCallMetadata = {
   readonly name?: string;
-  readonly kind?: string;
+  readonly kind?: AcpToolKind;
   readonly title?: string;
   readonly status?: AcpToolCallStatus;
   readonly locations?: readonly {
@@ -360,14 +361,43 @@ const metadataOf = (
     | AcpToolCallMetadata
     | undefined;
 
+const isToolCallStatus = (value: unknown): value is AcpToolCallStatus =>
+  value === "pending" ||
+  value === "in_progress" ||
+  value === "completed" ||
+  value === "failed";
+
+const isNonEmptyString = (value: unknown): value is string =>
+  typeof value === "string" && value.length > 0;
+
+// Record<AcpToolKind, true> ties the whitelist to the SDK union at
+// compile time: a new ToolKind upstream fails typecheck until added here.
+const TOOL_KINDS: Record<AcpToolKind, true> = {
+  read: true,
+  edit: true,
+  delete: true,
+  move: true,
+  search: true,
+  execute: true,
+  think: true,
+  fetch: true,
+  switch_mode: true,
+  other: true,
+};
+
+const isToolKind = (value: unknown): value is AcpToolKind =>
+  typeof value === "string" && Object.hasOwn(TOOL_KINDS, value);
+
 const mergedMetadataOf = (
   update: AcpToolCallUpdate,
   previous: AcpToolCallMetadata | undefined,
 ): AcpToolCallMetadata => {
-  const name = update.name ?? previous?.name;
-  const kind = update.kind ?? previous?.kind;
-  const title = update.title ?? previous?.title;
-  const status = update.status ?? previous?.status;
+  const name = isNonEmptyString(update.name) ? update.name : previous?.name;
+  const kind = isToolKind(update.kind) ? update.kind : previous?.kind;
+  const title = isNonEmptyString(update.title) ? update.title : previous?.title;
+  const status = isToolCallStatus(update.status)
+    ? update.status
+    : previous?.status;
   const locations = Array.isArray(update.locations)
     ? locationsOf(update.locations)
     : previous?.locations;
@@ -439,7 +469,7 @@ export function buildToolCallPart(
       providerMetadata: { [ACP_METADATA_NAMESPACE]: metadata },
     }),
   };
-  const status = update.status ?? "pending";
+  const status = metadata.status ?? "pending";
   if (!isSettled(status)) {
     const preliminary =
       update.rawOutput !== undefined
