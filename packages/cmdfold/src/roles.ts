@@ -2202,6 +2202,13 @@ const GPG_EDITS = new Set([
   "full-gen-key",
   "quick-gen-key",
   "quick-generate-key",
+  "quick-lsign-key",
+  "quick-add-key",
+  "quick-add-uid",
+  "quick-revoke-uid",
+  "quick-set-expire",
+  "quick-set-primary-uid",
+  "quick-revoke-sig",
   "import",
   "receive-keys",
   "fetch-keys",
@@ -2583,8 +2590,12 @@ function commandRole(words: string[]): Role | undefined {
     );
     if (writesFile) return "edit";
     if (words.length === 1) return "read";
+    const dashDash = args.indexOf("--");
     return args.some(
-      (t) => t === "--dry-run" || t === "--list-only" || /^-[a-zA-Z]*n/.test(t),
+      (t, i) =>
+        (dashDash === -1 || i < dashDash) &&
+        !(i > 0 && RSYNC_TAKES.has(args[i - 1]!)) &&
+        (t === "--dry-run" || t === "--list-only" || /^-[a-zA-Z]*n/.test(t)),
     )
       ? "read"
       : "edit";
