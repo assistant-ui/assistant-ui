@@ -559,6 +559,9 @@ describe("useAISDKRuntime", () => {
   });
 
   describe("a call a failed run left open", () => {
+    const UNKNOWN =
+      "The run stopped before this call returned, so it may or may not have run. Check before you repeat it.";
+
     const failedRun = (state: "input-available" | "input-streaming") => {
       const chat = createChatHelpers([
         {
@@ -584,11 +587,17 @@ describe("useAISDKRuntime", () => {
       return chat;
     };
 
-    const sendFollowUp = async (chat: any) => {
+    const sendFollowUp = async (
+      chat: any,
+      before?: (result: {
+        current: ReturnType<typeof useAISDKRuntime>;
+      }) => void,
+    ) => {
       const { result, rerender } = renderHook(() => useAISDKRuntime(chat));
       await waitFor(() => {
         expect(result.current.thread.getState().messages).toHaveLength(2);
       });
+      before?.(result);
       act(() => {
         result.current.thread.append({
           role: "user",
@@ -604,42 +613,14 @@ describe("useAISDKRuntime", () => {
       return result;
     };
 
-    it("tells the model the outcome is unknown when its arguments were complete", async () => {
-      const chat = failedRun("input-available");
-      await sendFollowUp(chat);
-
-      const part = chat.messages[1].parts[0];
-      expect(part.state).toBe("output-error");
-      expect(part.errorText).toBe(
-        "The run stopped before this call returned, so it may or may not have run. Check before you repeat it.",
-      );
-      const [, , tool] = await convertToModelMessages(chat.messages);
-      expect(tool).toMatchObject({
-        role: "tool",
-        content: [
-          {
-            type: "tool-result",
-            toolCallId: "tc-1",
-            output: {
-              type: "error-text",
-              value:
-                "The run stopped before this call returned, so it may or may not have run. Check before you repeat it.",
-            },
-          },
-        ],
-      });
-    });
-
-    it("keeps the call interrupted, not failed, after the next message", async () => {
-      const chat = failedRun("input-available");
-      const result = await sendFollowUp(chat);
-
+    const expectInterrupted = async (result: {
+      current: ReturnType<typeof useAISDKRuntime>;
+    }) => {
       await waitFor(() => {
         const message = result.current.thread.getState().messages[1]!;
-        expect(message.status).toMatchObject({
-          type: "incomplete",
-          reason: "error",
-        });
+        // `incomplete` keeps the call interrupted; `other`, not `error`,
+        // keeps the message's error box closed.
+        expect(message.status).toEqual({ type: "incomplete", reason: "other" });
         const call = message.content[0] as {
           result?: unknown;
           isError?: boolean;
@@ -647,6 +628,89 @@ describe("useAISDKRuntime", () => {
         expect(call.result).toBeUndefined();
         expect(call.isError).toBe(false);
       });
+    };
+
+    it("tells the model the outcome is unknown when its arguments were complete", async () => {
+      const chat = failedRun("input-available");
+      await sendFollowUp(chat);
+
+      const part = chat.messages[1].parts[0];
+      expect(part).toMatchObject({ state: "output-error", errorText: UNKNOWN });
+      expect(part.toolMetadata).toBeUndefined();
+      const [, , tool] = await convertToModelMessages(chat.messages);
+      expect(tool).toMatchObject({
+        role: "tool",
+        content: [
+          {
+            type: "tool-result",
+            toolCallId: "tc-1",
+            output: { type: "error-text", value: UNKNOWN },
+          },
+        ],
+      });
+    });
+
+    it("keeps the call interrupted, without an error box, after the next message", async () => {
+      const chat = failedRun("input-available");
+      const result = await sendFollowUp(chat);
+
+      await expectInterrupted(result);
+    });
+
+    it("keeps the call interrupted when the stored thread is loaded again", async () => {
+      const chat = createChatHelpers([
+        {
+          id: "u1",
+          role: "user",
+          parts: [{ type: "text", text: "Send the invite to Anna" }],
+        },
+        {
+          id: "a1",
+          role: "assistant",
+          parts: [
+            {
+              type: "tool-send_email",
+              toolCallId: "tc-1",
+              state: "output-error",
+              input: { to: "anna@example.com" },
+              errorText: UNKNOWN,
+            },
+          ],
+        },
+      ]);
+      const { result } = renderHook(() => useAISDKRuntime(chat));
+
+      await expectInterrupted(result);
+    });
+
+    it("still tells the model the outcome is unknown when the host cleared the error first", async () => {
+      const chat = failedRun("input-available");
+      await sendFollowUp(chat, () => {
+        chat.error = null;
+        chat.status = "ready";
+      });
+
+      expect(chat.messages[1].parts[0].errorText).toBe(UNKNOWN);
+    });
+
+    it("still cancels a call to a tool registered in the browser", async () => {
+      const chat = failedRun("input-available");
+      await sendFollowUp(chat, (result) => {
+        result.current.registerModelContextProvider({
+          getModelContext: () => ({
+            tools: {
+              send_email: {
+                parameters: { type: "object", properties: {} },
+                execute: vi.fn(),
+              },
+            },
+          }),
+        });
+      });
+
+      expect(chat.messages[1].parts[0].errorText).toBe(
+        "User cancelled tool call by sending a new message.",
+      );
     });
 
     it("still cancels a call whose arguments were still streaming", async () => {
