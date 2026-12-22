@@ -31,7 +31,6 @@ export const ComposerPrimitiveTriggerPopoverBack = forwardRef<
   return (
     <Primitive.button
       type="button"
-      tabIndex={-1}
       {...props}
       ref={forwardedRef}
       onClick={composeEventHandlers(onClick, goBack)}
