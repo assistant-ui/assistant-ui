@@ -230,7 +230,7 @@ In proxy mode, enable editing and regeneration only when your host can rewind th
 3. For a new operation, call `options.prepare(session)` on the original session before changing history. Here `options` is the argument to `runFromCheckpoint`. The function returns the arguments for `runner.runAsync`. Edits retain function responses. Regeneration reuses the stored input and message ID.
 4. Atomically commit the rewind and a durable record of the replacement. Resolve with the event generator only after that commit. If the connection drops before the client receives the response, use the record to resume or replay the same operation.
 
-After committing a checkpoint replacement, send `X-Assistant-UI-ADK-Rewound: 1` with the SSE response. For cross-origin requests, expose the header through `Access-Control-Expose-Headers`. This confirms the rewind even if the connection fails before the first event. Deploy proxy support first to get that guarantee. Existing proxies without the header still stream normally and keep the local rollback until the first event. An explicit negative acknowledgement rejects the replacement.
+After committing a checkpoint replacement, send `X-Assistant-UI-ADK-Rewound: 1` with the SSE response. For cross-origin requests, expose the header through `Access-Control-Expose-Headers`. This confirms the rewind even if the connection fails before the first event. Deploy proxy support first to get that guarantee. Existing proxies without the header still stream normally and keep the local rollback until the first event. If the header is present, only the value `1` confirms the rewind. A value of `0` or any other value rejects the replacement before the client consumes events.
 
 ## Event handlers
 
