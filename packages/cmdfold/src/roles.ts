@@ -2625,10 +2625,15 @@ function commandRole(words: string[]): Role | undefined {
           ? args[outAt + 1]
           : args[outAt]!.slice(2);
     if (output !== undefined) return output === "-" ? "read" : "edit";
+    // `-create fmt file` writes the new plist; `-create fmt -` prints it.
+    const createAt = args.indexOf("-create");
+    if (createAt !== -1) {
+      const target = args[createAt + 2];
+      return target !== undefined && target !== "-" ? "edit" : "read";
+    }
     if (
       args.some(
         (t) =>
-          t === "-create" ||
           t === "-replace" ||
           t === "-insert" ||
           t === "-remove" ||
