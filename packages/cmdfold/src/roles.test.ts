@@ -756,12 +756,14 @@ describe("roleOf", () => {
       ["unzip -p in.zip f", "read"],
       ["unzip -Z1 in.zip", "read"],
       ["unzip -Z in.zip", "read"],
+      ["unzip -d -Zfoo in.zip", "edit"],
       ["zip -r out.zip dir", "edit"],
       ["zip - -r dir", "read"],
       ["zip -sf out.zip src/", "read"],
       ["zip -su out.zip src/", "read"],
       ["zip --show-files out.zip src/", "read"],
       ["zip -lf zip.log -sf out.zip src/", "edit"],
+      ["zip -sf -n -last out.zip src/", "read"],
       ["7z a out.7z dir", "edit"],
       ["7z l out.7z", "read"],
       ["rsync -av src/ dst/", "edit"],
@@ -970,6 +972,7 @@ describe("stream filters", () => {
     expect(roleOf("xz --list logs.xz")).toBe("read");
     expect(roleOf("gzip logs")).toBe("edit");
     expect(roleOf("xz logs")).toBe("edit");
+    expect(roleOf("gzip -- -test normal.txt")).toBe("edit");
     expect(roleOf("zcat a.gz | fold -w 80 | sha1sum")).toBe("read");
     expect(roleOf("timeout 5 tail -f log")).toBe("read");
     expect(roleOf("timeout 120 rm -rf x")).toBe("edit");

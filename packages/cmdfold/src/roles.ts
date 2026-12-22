@@ -2421,12 +2421,24 @@ function commandRole(words: string[]): Role | undefined {
   }
   if (cmd === "gunzip" || cmd === "gzip" || cmd === "bunzip2" || cmd === "xz") {
     // `-t`/`-l` only test or list the archive; they write nothing.
-    if (
-      tokens.some(
-        (t) => /^-[a-z]*[tl]/.test(t) || t === "--test" || t === "--list",
-      )
-    )
-      return "read";
+    // Operands after `--` and values of options that take one don't count.
+    const takesValue = new Set([
+      "-S",
+      "--suffix",
+      "-F",
+      "--format",
+      "-C",
+      "--check",
+      "-T",
+      "--threads",
+    ]);
+    for (let i = 1; i < tokens.length; i++) {
+      const t = tokens[i]!;
+      if (t === "--") break;
+      if (takesValue.has(t)) i++;
+      else if (/^-[a-z]*[tl]/.test(t) || t === "--test" || t === "--list")
+        return "read";
+    }
     const toStdout = tokens.some(
       (t) => /^-[a-zA-Z]*c/.test(t) || t === "--stdout" || t === "--to-stdout",
     );
@@ -2492,17 +2504,37 @@ function commandRole(words: string[]): Role | undefined {
   }
   if (cmd === "tar") return tarRole(tokens.slice(1));
   if (cmd === "unzip") {
-    return tokens.slice(1).some((t) => /^-[a-zA-Z]*[lvptzZ]/.test(t))
-      ? "read"
-      : "edit";
+    const args = tokens.slice(1);
+    // `-d`/`-x`/`-O`/`-P` take the next word (or the rest of their own),
+    // so a value like `-Zfoo` after `-d` is a directory, not ZipInfo mode.
+    for (let i = 0; i < args.length; i++) {
+      const t = args[i]!;
+      if (t === "--") break;
+      if (!/^-[a-zA-Z]/.test(t)) continue;
+      const letters = t.slice(1);
+      const head = letters.split(/[dxOP]/, 1)[0]!;
+      if (/[lvptzZ]/.test(head)) return "read";
+      if (/[dxOP]$/.test(letters)) i++;
+    }
+    return "edit";
   }
   if (cmd === "zip") {
     const args = tokens.slice(1);
+    // Option values and operands after `--` aren't switches themselves.
+    const switches = args.filter((t, i) => {
+      const dashDash = args.indexOf("--");
+      return (
+        (dashDash === -1 || i < dashDash) &&
+        !(i > 0 && (ZIP_TAKES.has(args[i - 1]!) || args[i - 1] === "--out"))
+      );
+    });
     // A log file is written even when `-sf` only previews the operation.
-    if (args.some((t) => /^-[a-zA-Z]*l[fa]/.test(t))) return "edit";
+    if (switches.some((t) => /^-[a-zA-Z]*l[fa]/.test(t))) return "edit";
     // `-sf`/`-su`/`-sU` show the files to operate on and exit.
     if (
-      args.some((t) => /^-[a-zA-Z]*s[fuU]-?$/.test(t) || t === "--show-files")
+      switches.some(
+        (t) => /^-[a-zA-Z]*s[fuU]-?$/.test(t) || t === "--show-files",
+      )
     )
       return "read";
     // `-T` alone only tests the archive; with files to add it writes first.
