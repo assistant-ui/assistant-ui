@@ -2612,6 +2612,33 @@ describe("toSlackBlocks", () => {
       ]);
     });
 
+    it("drops a card whose only content is a hero image with an overlong URL", () => {
+      const { blocks, warnings } = toSlackBlocks({
+        $type: "Card",
+        children: [
+          {
+            $type: "Image",
+            src: `https://x/${"y".repeat(IMAGE_URL_CAP)}`,
+            alt: "Package",
+          },
+        ],
+      });
+      expect(blocks).toEqual([]);
+      expect(warnings).toEqual([
+        {
+          code: "dropped",
+          component: "Card",
+          detail: `hero image was dropped because its URL is longer than ${IMAGE_URL_CAP} characters.`,
+        },
+        {
+          code: "dropped",
+          component: "Card",
+          detail:
+            "A card with none of hero_image, title, body, or actions was dropped.",
+        },
+      ]);
+    });
+
     it("reports an overlong image once when the card renders inline", () => {
       const longUrl = `https://x/${"y".repeat(IMAGE_URL_CAP)}`;
       const { blocks, warnings } = toSlackBlocks({
