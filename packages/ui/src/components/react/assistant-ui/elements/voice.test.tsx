@@ -3,13 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { VoiceOrb } from "./voice";
 
-type Frame = Record<string, number>;
-
-// A WebGL2 context that keeps the uniforms each frame was drawn with; a
-// uniform's location is its name.
-const recordFrames = () => {
-  const frames: Frame[] = [];
-  let uniforms: Frame = {};
+const recordMotion = () => {
+  let previous = 0;
+  let move = 0;
+  const uniforms: Record<string, number> = {};
   const calls: Record<string, (...args: never[]) => unknown> = {
     createShader: () => ({}),
     createProgram: () => ({}),
@@ -20,8 +17,9 @@ const recordFrames = () => {
       uniforms[name] = value;
     },
     drawArrays: () => {
-      frames.push(uniforms);
-      uniforms = {};
+      const phase = uniforms.u_phase ?? uniforms.u_time! * uniforms.u_speed!;
+      move = phase - previous;
+      previous = phase;
     },
   };
   const gl = new Proxy(calls, {
@@ -30,12 +28,8 @@ const recordFrames = () => {
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
     gl as never,
   );
-  return frames;
+  return () => move;
 };
-
-// How far the noise pattern moved between the last two frames drawn.
-const lastMove = (frames: Frame[]) =>
-  frames.at(-1)!.u_phase! - frames.at(-2)!.u_phase!;
 
 const nextFrame = () =>
   act(() => {
@@ -62,46 +56,46 @@ afterEach(() => {
 
 describe("VoiceOrb", () => {
   it("speeds its pattern up when the volume jumps a minute into a call, without skipping ahead", () => {
-    const frames = recordFrames();
+    const lastMove = recordMotion();
     const view = render(<VoiceOrb state="speaking" volume={0} />);
     runFor(60_000);
-    const ordinaryMove = lastMove(frames);
+    const ordinaryMove = lastMove();
     expect(ordinaryMove).toBeGreaterThan(0);
 
     view.rerender(<VoiceOrb state="speaking" volume={1} />);
     nextFrame();
 
-    expect(lastMove(frames)).toBeGreaterThan(ordinaryMove);
-    expect(lastMove(frames)).toBeLessThan(2 * ordinaryMove);
+    expect(lastMove()).toBeGreaterThan(ordinaryMove);
+    expect(lastMove()).toBeLessThan(2 * ordinaryMove);
   });
 
   it("keeps moving after a frame whose volume is not a number", () => {
-    const frames = recordFrames();
+    const lastMove = recordMotion();
     const view = render(<VoiceOrb state="speaking" volume={0.5} />);
     runFor(1_000);
-    const ordinaryMove = lastMove(frames);
+    const ordinaryMove = lastMove();
 
     view.rerender(<VoiceOrb state="speaking" volume={Number.NaN} />);
     nextFrame();
     view.rerender(<VoiceOrb state="speaking" volume={0.5} />);
     nextFrame();
 
-    expect(lastMove(frames)).toBeGreaterThan(0);
-    expect(lastMove(frames)).toBeLessThan(2 * ordinaryMove);
+    expect(lastMove()).toBeGreaterThan(0);
+    expect(lastMove()).toBeLessThan(2 * ordinaryMove);
   });
 
   it("eases into a faster state a minute after mount, without skipping ahead", () => {
-    const frames = recordFrames();
+    const lastMove = recordMotion();
     const view = render(<VoiceOrb state="idle" />);
     runFor(60_000);
-    const idleMove = lastMove(frames);
+    const idleMove = lastMove();
 
     view.rerender(<VoiceOrb state="speaking" />);
     nextFrame();
-    const firstSpeakingMove = lastMove(frames);
+    const firstSpeakingMove = lastMove();
     runFor(5_000);
 
     expect(firstSpeakingMove).toBeGreaterThan(idleMove);
-    expect(firstSpeakingMove).toBeLessThan(lastMove(frames));
+    expect(firstSpeakingMove).toBeLessThan(lastMove());
   });
 });

@@ -304,10 +304,7 @@ export const VoiceOrb: FC<VoiceOrbProps> = memo(
     const glRef = useRef<ReturnType<typeof initWebGL>>(null);
     const animRef = useRef(0);
     const startTime = useRef(performance.now());
-    // Where the noise pattern is. Each frame moves it by that frame's speed, so
-    // a change of state or volume only changes how fast it moves from then on;
-    // multiplying the time since mount by the current speed would instead move
-    // it by the speed change times the whole time mounted.
+    // Scaling the entire elapsed time by a new speed would jump the noise pattern.
     const phase = useRef({ value: 0, time: startTime.current });
 
     const currentParams = useRef({ ...STATE_PARAMS.idle });
@@ -361,11 +358,9 @@ export const VoiceOrb: FC<VoiceOrbProps> = memo(
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
 
-      const vol = volumeRef.current;
-      const move = ((now - phase.current.time) / 1000) * (p.speed + vol * 0.4);
-      // A volume that is not a number must not stay in the sum for every frame
-      // after it.
-      if (Number.isFinite(move)) phase.current.value += move;
+      const vol = Number.isFinite(volumeRef.current) ? volumeRef.current : 0;
+      phase.current.value +=
+        ((now - phase.current.time) / 1000) * (p.speed + vol * 0.4);
       phase.current.time = now;
 
       gl.uniform1f(uniforms.u_time, elapsed);
