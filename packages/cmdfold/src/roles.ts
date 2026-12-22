@@ -2157,6 +2157,20 @@ const GPG_EDITS = new Set([
   "generate-key",
   "full-gen-key",
   "full-generate-key",
+  "quick-add-key",
+  "quick-addkey",
+  "quick-add-uid",
+  "quick-adduid",
+  "quick-add-adsk",
+  "quick-lsign-key",
+  "quick-tsign-key",
+  "quick-revoke-sig",
+  "quick-revoke-uid",
+  "quick-revuid",
+  "quick-set-expire",
+  "quick-set-primary-uid",
+  "quick-set-ownertrust",
+  "quick-update-pref",
   "quick-gen-key",
   "quick-generate-key",
   "import",
@@ -2229,37 +2243,35 @@ function tarRole(args: string[]): Role {
   return "neutral";
 }
 
-/** `gpg`'s role: encrypting, signing and key changes write; decrypting prints. */
-function gpgRole(args: readonly string[]): Role {
-  // `-o` names an output file attached (`-oout`), in a cluster, or as the
-  // next word; `-o -` writes to stdout instead.
-  const writesOutput = args.some((t, i) => {
-    if (t === "--output")
-      return args[i + 1] !== undefined && args[i + 1] !== "-";
-    if (t.startsWith("--output=")) return t.slice("--output=".length) !== "-";
-    if (!/^-[a-zA-Z]+$/.test(t)) return false;
-    const letters = t.slice(1);
-    for (let j = 0; j < letters.length; j++) {
-      const letter = letters[j]!;
-      if (letter === "o") {
-        const value =
-          j === letters.length - 1 ? args[i + 1] : letters.slice(j + 1);
-        return value !== undefined && value !== "-";
-      }
-      // `u`, `r` and `R` take the rest of the cluster as their value.
-      if (letter === "u" || letter === "r" || letter === "R") return false;
-    }
-    return false;
-  });
-  if (writesOutput) return "edit";
-  const longs = args
-    .filter((t) => t.startsWith("--"))
-    .map((t) => t.slice(2).split("=", 1)[0]!);
-  if (longs.some((l) => GPG_EDITS.has(l))) return "edit";
-  if (longs.some((l) => GPG_READS.has(l))) return "read";
-  const shorts = args.filter((t) => /^-[a-zA-Z]+$/.test(t)).join("");
-  if (/[ecsb]/.test(shorts)) return "edit";
-  if (shorts.includes("d")) return "read";
+const GPG_TAKES = {
+  short: "ourR",
+  long: new Set([
+    "output",
+    "local-user",
+    "recipient",
+    "hidden-recipient",
+    "homedir",
+    "options",
+  ]),
+};
+
+function gpgRole(args: string[]): Role {
+  const { options } = optionsOf(args, GPG_TAKES);
+  if (
+    options.some(
+      ([name, value]) =>
+        (name === "o" || name === "output") && value && value !== "-",
+    )
+  )
+    return "edit";
+  if (
+    options.some(
+      ([name]) => GPG_EDITS.has(name) || ["e", "c", "s", "b"].includes(name),
+    )
+  )
+    return "edit";
+  if (options.some(([name]) => GPG_READS.has(name) || name === "d"))
+    return "read";
   return "neutral";
 }
 
