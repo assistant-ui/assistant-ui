@@ -136,6 +136,29 @@ const isPermissionRequest = (params: unknown): params is AcpPermissionRequest =>
   Array.isArray(params.options) &&
   params.options.every(isPermissionOption);
 
+// A malformed list field is dropped; a list with malformed elements keeps
+// only its record elements, so hooks never expose null entries. A
+// well-formed list is returned as-is to preserve reference identity.
+const recordList = <T>(value: unknown): readonly T[] | undefined => {
+  if (!Array.isArray(value)) return undefined;
+  return value.every(isRecord)
+    ? (value as readonly T[])
+    : value.filter((entry): entry is T => isRecord(entry));
+};
+
+const sessionModesOf = (modes: unknown): AcpSessionModeState | undefined => {
+  if (!isRecord(modes) || typeof modes.currentModeId !== "string")
+    return undefined;
+  const availableModes = recordList(modes.availableModes);
+  return availableModes === modes.availableModes
+    ? (modes as AcpSessionModeState)
+    : {
+        ...(modes as AcpSessionModeState),
+        availableModes: (availableModes ??
+          []) as AcpSessionModeState["availableModes"],
+      };
+};
+
 export class AcpClient {
   private readonly options: AcpClientOptions;
   private ws: AcpWebSocketLike | undefined;
@@ -286,7 +309,9 @@ export class AcpClient {
       { sessionId, prompt: content },
       null,
     );
-    return result.stopReason ?? "end_turn";
+    return isRecord(result) && typeof result.stopReason === "string"
+      ? result.stopReason
+      : "end_turn";
   }
 
   async cancel(): Promise<void> {
@@ -410,6 +435,11 @@ export class AcpClient {
               },
             );
             if (!isCurrent()) return;
+            if (!isRecord(result)) {
+              throw new Error(
+                "The agent returned a malformed initialize result.",
+              );
+            }
             if (result.protocolVersion !== ACP_PROTOCOL_VERSION) {
               throw new Error(
                 `The agent speaks ACP protocol version ${String(result.protocolVersion)}; ` +
@@ -457,14 +487,21 @@ export class AcpClient {
             this.sessionParams(),
           )
         : await this.loadSession(lost);
+    if (!isRecord(session) || typeof session.sessionId !== "string") {
+      throw new Error(
+        `The agent returned a malformed session result for ${
+          lost === undefined ? "session/new" : "session/load"
+        }.`,
+      );
+    }
     if (generation !== this.sessionGeneration) {
       this.retiredSessionIds.add(session.sessionId);
       throw new Error("The ACP session was reset before it finished opening.");
     }
     this._sessionId = session.sessionId;
     this.lostSessionId = undefined;
-    this.sessionModes = session.modes ?? undefined;
-    this.sessionConfigOptions = session.configOptions ?? undefined;
+    this.sessionModes = sessionModesOf(session.modes);
+    this.sessionConfigOptions = recordList(session.configOptions);
     this.emitConnectionChange();
     return session.sessionId;
   }
