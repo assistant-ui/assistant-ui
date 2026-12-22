@@ -313,7 +313,7 @@ const toToolProviderMetadata = (
 };
 
 const convertToolPart = (
-  part: EveToolPart,
+  part: EveToolPart & { readonly parentCallId?: string },
 ): Omit<ToolCallMessagePart, "args"> &
   Partial<Pick<ToolCallMessagePart, "args">> => {
   const toolCall: ReturnType<typeof convertToolPart> = {
