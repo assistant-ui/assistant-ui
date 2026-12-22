@@ -249,12 +249,15 @@ def test_draft_setdefault_preserves_existing_normalized_key() -> None:
     assert ops == [{"type": "set", "path": ["tasks", "7", "1"], "value": "next"}]
 
 
-def test_initial_state_with_int_keys_resolves_by_key() -> None:
-    draft = AssistantState({"votes": {7: "up"}}).draft(lambda _: None)
+@pytest.mark.parametrize("key", [7, True, None])
+def test_initial_state_with_non_string_keys_resolves_by_key(key: Any) -> None:
+    state = AssistantState({"votes": {key: "up"}})
+    draft = state.draft(lambda _: None)
 
-    assert draft["votes"][7] == "up"
-    assert draft["votes"].get(7) == "up"
-    assert 7 in draft["votes"]
+    assert state.state == {"votes": {str(key): "up"}}
+    assert draft["votes"][key] == "up"
+    assert draft["votes"].get(key) == "up"
+    assert key in draft["votes"]
 
 
 def test_draft_overwrites_int_key_of_assigned_dict() -> None:
