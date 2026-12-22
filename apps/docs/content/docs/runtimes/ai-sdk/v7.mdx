@@ -499,17 +499,28 @@ const runtime = useChatRuntime({
 Your attachment adapter's `send` returns `content` parts in assistant-ui's message part shape, not the AI SDK's; the runtime converts each one to an AI SDK file part (`mediaType` and `url`) before the request reaches your route. For files:
 
 ```ts
-return {
-  ...attachment,
-  status: { type: "complete" },
-  content: [
-    {
-      type: "file",
-      mimeType: attachment.contentType ?? "",
-      filename: attachment.name,
-      data: await getFileDataURL(attachment.file),
-    },
-  ],
+import type { AttachmentAdapter } from "@assistant-ui/react";
+
+const send: AttachmentAdapter["send"] = async (attachment) => {
+  const data = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(attachment.file);
+  });
+
+  return {
+    ...attachment,
+    status: { type: "complete" },
+    content: [
+      {
+        type: "file",
+        mimeType: attachment.contentType ?? "",
+        filename: attachment.name,
+        data,
+      },
+    ],
+  };
 };
 ```
 

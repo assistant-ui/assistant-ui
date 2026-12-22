@@ -5,4 +5,4 @@
 "assistant-ui": patch
 ---
 
-chore: build with TypeScript 7.1
+fix: keep the published React and Next.js handler declarations usable with TypeScript 7.1 and update the bundled starter to the same compiler.

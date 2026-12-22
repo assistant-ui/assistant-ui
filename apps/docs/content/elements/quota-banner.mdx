@@ -91,7 +91,7 @@ return (
     unit={data.unit}
     resetsIn={data.resetsIn}
     upgradeLabel="Upgrade"
-    onUpgrade={() => router.push("/billing")}
+    onUpgrade={() => (window.location.href = "/billing")}
   />
 );
 ```
