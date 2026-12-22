@@ -125,6 +125,6 @@ After updating, sanity-check on a branch by pushing and watching the affected wo
 Notes:
 
 - GH Actions updates do not need a changeset (they don't ship in any npm package).
-- `pnpm unmanaged-pins:check` also holds the Node.js major consistent across every workflow, so bump `runtime: node@N` and `node-version:` together.
+- Set the workflow Node.js version in the root `package.json` under `devEngines.runtime`. Use `pnpm/setup` without `runtime` and `actions/setup-node` with `node-version-file: package.json`. `pnpm unmanaged-pins:check` rejects literal workflow pins.
 - Commit as `chore: update github actions` (or roll into `chore: update dependencies` if landing alongside the JS/Python bumps).
 - If a major bump changes inputs/outputs, check the action's release notes — `ratchet` will happily move you from `v4` to `v6` without warning about breaking changes.
