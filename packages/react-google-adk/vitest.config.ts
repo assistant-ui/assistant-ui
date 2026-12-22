@@ -6,10 +6,10 @@ export default defineConfig({
       include: ["src/**/*.{ts,tsx}"],
       exclude: ["src/tests/**"],
       thresholds: {
-        lines: 87,
-        functions: 85,
-        branches: 80,
-        statements: 84,
+        lines: 94,
+        functions: 94,
+        branches: 88,
+        statements: 92,
         autoUpdate: (threshold, previous) =>
           Math.max(previous, Math.floor(threshold) - 1),
       },

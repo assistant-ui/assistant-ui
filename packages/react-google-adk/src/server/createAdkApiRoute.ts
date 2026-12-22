@@ -1,3 +1,5 @@
+import { ADK_REWOUND_HEADER, readInvocationInput } from "../adkRewind";
+import { ADK_MESSAGE_ID_METADATA_KEY } from "../messageIdMetadataKey";
 import { parseAdkRequest, toAdkContent } from "./parseAdkRequest";
 import { adkEventStream, type AdkEventStreamOptions } from "./adkEventStream";
 
@@ -19,6 +21,18 @@ type AdkRunner = {
       sessionId: string;
     }): Promise<unknown>;
   };
+  /** Resolve only after committing the replacement, or replay a matching committed request. */
+  runFromCheckpoint?(options: {
+    userId: string;
+    sessionId: string;
+    checkpointId: string;
+    replacement: "edit" | "reload";
+    /** Stable run inputs for comparing retries, excluding the newly assigned message ID. */
+    input: Record<string, unknown>;
+    signal: AbortSignal;
+    /** Call on the authorized session before rewinding to obtain the run arguments. */
+    prepare(session: unknown): Record<string, unknown>;
+  }): Promise<ReturnType<AdkRunner["runAsync"]>>;
   runAsync(
     options: Record<string, unknown>,
   ): AsyncGenerator<any, void, undefined>;
@@ -176,22 +190,72 @@ export function createAdkApiRoute(
       ? await options.resolveStateDelta(req, parsed.stateDelta)
       : undefined;
 
-    await ensureRunnerSession(options.runner, userId, sessionId);
-
-    const events = options.runner.runAsync({
-      userId,
-      sessionId,
+    const { runner } = options;
+    const { checkpointId } = parsed.config;
+    const input = {
       newMessage,
       ...(stateDelta != null && { stateDelta }),
+      ...(runConfig != null && { runConfig }),
+    };
+    const runArgs = {
+      userId,
+      sessionId,
+      ...input,
       ...(parsed.customMetadata !== undefined && {
         customMetadata: parsed.customMetadata,
       }),
-      ...(runConfig != null && { runConfig }),
-    });
+    };
+    const streamOptions = options.onError
+      ? { onError: options.onError }
+      : undefined;
+    if (checkpointId === undefined) {
+      await ensureRunnerSession(runner, userId, sessionId);
+      return adkEventStream(runner.runAsync(runArgs), streamOptions);
+    }
+    if (!runner.runFromCheckpoint) {
+      return new Response("The ADK runner does not support session rewind.", {
+        status: 409,
+      });
+    }
 
-    return adkEventStream(
-      events,
-      options.onError ? { onError: options.onError } : undefined,
-    );
+    // A proxy reload without a discriminator carries one empty text part.
+    const reload =
+      parsed.type === "message" &&
+      (parsed.replacement === "reload" ||
+        (parsed.replacement === undefined &&
+          parsed.customMetadata === undefined &&
+          parsed.parts?.length === 1 &&
+          parsed.parts[0]?.text === "" &&
+          Object.keys(parsed.parts[0]).length === 1));
+    req.signal.throwIfAborted();
+    const events = await runner.runFromCheckpoint({
+      userId,
+      sessionId,
+      checkpointId,
+      replacement: reload ? "reload" : "edit",
+      input,
+      signal: req.signal,
+      prepare(session) {
+        const original = readInvocationInput(session, checkpointId);
+        const parts = reload
+          ? original.parts
+          : [
+              ...original.parts.filter((part) => part.functionResponse),
+              ...newMessage.parts,
+            ];
+        return {
+          ...runArgs,
+          newMessage: { role: "user", parts },
+          ...(reload && {
+            customMetadata: {
+              [ADK_MESSAGE_ID_METADATA_KEY]: original.messageId,
+            },
+          }),
+        };
+      },
+    });
+    const response = adkEventStream(events, streamOptions);
+    response.headers.set(ADK_REWOUND_HEADER, "1");
+    return response;
   };
 }
