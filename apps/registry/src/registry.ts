@@ -1350,7 +1350,7 @@ export const registry: RegistryItem[] = [
           "../../packages/ui/src/components/react/assistant-ui/elements/voice.tsx",
       },
     ],
-    registryDependencies: [],
+    registryDependencies: ["https://r.assistant-ui.com/elements-range.json"],
   },
   {
     name: "elements-context-display",

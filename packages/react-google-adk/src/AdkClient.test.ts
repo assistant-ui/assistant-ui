@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { createAdkStream } from "./AdkClient";
+import { createAdkApiRoute } from "./server/createAdkApiRoute";
 import { adkEventStream } from "./server/adkEventStream";
 import { AdkEventAccumulator } from "./AdkEventAccumulator";
 import { parseAdkRequest, toAdkContent } from "./server/parseAdkRequest";
@@ -1869,3 +1870,164 @@ describe("createAdkStream - content conversion", () => {
     });
   });
 });
+
+describe("proxy rewind acknowledgement", () => {
+  const replace = async (onRewind: () => void, checkpointId?: string) => {
+    const stream = createAdkStream({ api: "/api/adk" });
+    const events = await stream([], {
+      ...makeConfig({ checkpointId }),
+      replacement: "reload",
+      onRewind,
+    });
+    return events.next();
+  };
+  it("accepts legacy proxy events without reporting an explicit rewind", async () => {
+    mockFetch.mockResolvedValueOnce(
+      sseResponse(sseBody('data: {"id":"legacy"}\n\n')),
+    );
+    const onRewind = vi.fn();
+    await expect(replace(onRewind, "turn")).resolves.toMatchObject({
+      value: { id: "legacy" },
+    });
+    expect(onRewind).not.toHaveBeenCalled();
+  });
+
+  it("confirms a checkpoint even without a replacement discriminator", async () => {
+    const response = sseResponse(sseBody(""));
+    response.headers.set("x-assistant-ui-adk-rewound", "1");
+    mockFetch.mockResolvedValueOnce(response);
+    const onRewind = vi.fn();
+    const events = await createAdkStream({ api: "/api/adk" })([], {
+      ...makeConfig({ checkpointId: "turn" }),
+      onRewind,
+    });
+    await events.next();
+    expect(onRewind).toHaveBeenCalledOnce();
+  });
+  it("requires a checkpoint before submitting a replacement", async () => {
+    await expect(replace(vi.fn())).rejects.toThrow(/invocation ID/);
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+  it.each(["text/plain", "text/event-stream"])(
+    "rejects an unconfirmed %s response without discarding rollback",
+    async (type) => {
+      const onRewind = vi.fn();
+      const cancel = vi.fn();
+      const response = sseResponse(new ReadableStream({ cancel }), type);
+      response.headers.set(
+        "x-assistant-ui-adk-rewound",
+        type === "text/plain" ? "1" : "0",
+      );
+      mockFetch.mockResolvedValueOnce(response);
+      await expect(replace(onRewind, "turn")).rejects.toThrow();
+      expect(onRewind).not.toHaveBeenCalled();
+      expect(cancel).toHaveBeenCalledOnce();
+    },
+  );
+  it("releases rollback on explicit confirmation before the first event", async () => {
+    const response = sseResponse(sseBody("data: invalid\n\n"));
+    response.headers.set("x-assistant-ui-adk-rewound", "1");
+    mockFetch.mockResolvedValueOnce(response);
+    const onRewind = vi.fn();
+    await expect(replace(onRewind, "turn")).rejects.toThrow(
+      /Invalid ADK stream/,
+    );
+    expect(onRewind).toHaveBeenCalledOnce();
+    expect(
+      JSON.parse(mockFetch.mock.calls[0]![1]!.body as string),
+    ).toMatchObject({ replacement: "reload", checkpointId: "turn" });
+  });
+});
+
+it.each(["edit", "reload"] as const)(
+  "retries a lost proxy %s acknowledgement without running twice",
+  async (action) => {
+    let events = ["previous", "turn", "discarded"].map((id) => ({
+      invocationId: id,
+      id,
+      author: "user",
+      content: { parts: [{ text: id }] },
+    }));
+    const run = vi.fn();
+    const answer = {
+      id: "new",
+      author: "agent",
+      content: { parts: [{ text: "answer" }] },
+    };
+    let committed: string | undefined;
+    const route = createAdkApiRoute({
+      runner: {
+        runAsync: vi.fn(),
+        async runFromCheckpoint({
+          userId,
+          sessionId,
+          checkpointId,
+          replacement,
+          input,
+          prepare,
+        }) {
+          const key = JSON.stringify([
+            userId,
+            sessionId,
+            checkpointId,
+            replacement,
+            input,
+          ]);
+          if (!committed) {
+            const args = prepare({ events });
+            events = events.slice(
+              0,
+              events.findIndex((e) => e.invocationId === checkpointId),
+            );
+            run(
+              events.map((e) => e.id),
+              args.newMessage,
+            );
+            committed = key;
+          } else if (key !== committed)
+            throw new Error("conflicting replacement");
+          return (async function* () {
+            yield answer;
+          })();
+        },
+      },
+      userId: "user",
+      sessionId: "session-1",
+    });
+    const post = async (url: RequestInfo | URL, init?: RequestInit) =>
+      route(new Request(String(url), init));
+    mockFetch
+      .mockImplementationOnce(async (url, init) => {
+        const response = await post(url, init);
+        await response.body?.cancel();
+        throw new Error("connection lost");
+      })
+      .mockImplementation(post);
+    const onRewind = vi.fn();
+    const stream = createAdkStream({ api: "https://example.test/api/adk" });
+    let attempt = 0;
+    const retry = async (checkpointId = "turn") => {
+      const messages: AdkMessage[] =
+        action === "edit"
+          ? [{ id: "attempt-" + ++attempt, type: "human", content: "new text" }]
+          : [];
+      const response = await stream(messages, {
+        ...makeConfig({ checkpointId }),
+        replacement: action,
+        onRewind,
+      });
+      const result = [];
+      for await (const event of response) result.push(event.id);
+      return result;
+    };
+    await expect(retry()).rejects.toThrow("connection lost");
+    expect(onRewind).not.toHaveBeenCalled();
+    await expect(retry()).resolves.toEqual(["new"]);
+    await expect(retry("other")).rejects.toThrow("conflicting replacement");
+    expect(onRewind).toHaveBeenCalledOnce();
+    expect(run).toHaveBeenCalledExactlyOnceWith(["previous"], {
+      role: "user",
+      parts: [{ text: action === "edit" ? "new text" : "turn" }],
+    });
+  },
+);

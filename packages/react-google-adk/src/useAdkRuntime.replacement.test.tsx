@@ -210,6 +210,82 @@ describe("useAdkRuntime replacement runs", () => {
     });
 
   it.each(["edit", "regenerate"] as const)(
+    "accepts a legacy proxy %s without a rewind header",
+    async (action) => {
+      const fetch = vi
+        .fn<typeof globalThis.fetch>()
+        .mockResolvedValue(
+          new Response(
+            'data: {"id":"fresh","author":"agent","content":{"role":"model","parts":[{"text":"new answer"}]}}\n\n',
+            { headers: { "Content-Type": "text/event-stream" } },
+          ),
+        );
+      vi.stubGlobal("fetch", fetch);
+      onTestFinished(() => {
+        vi.unstubAllGlobals();
+      });
+      const runtime = await mountWithCheckpoint(
+        createAdkStream({ api: "/api/adk" }),
+        async () => "inv-2",
+        false,
+        loadRewindHistory,
+      );
+      await replaceSecondTurn(runtime, action);
+      await waitFor(() => expect(fetch).toHaveBeenCalledOnce());
+      await waitFor(() =>
+        expect(runtime.thread.getState().isRunning).toBe(false),
+      );
+      expect(
+        runtime.thread.getState().messages.map((message) => message.content[0]),
+      ).toMatchObject([
+        { text: "first" },
+        { text: "first answer" },
+        { text: action === "edit" ? "edited" : "second" },
+        { text: "new answer" },
+      ]);
+    },
+  );
+
+  it.each(["edit", "regenerate"] as const)(
+    "restores the original thread for a rejected proxy %s",
+    async (action) => {
+      const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(
+        new Response(
+          'data: {"id":"stale","author":"agent","content":{"parts":[{"text":"wrong history"}]}}\n\n',
+          {
+            headers: {
+              "Content-Type": "text/event-stream",
+              "X-Assistant-UI-ADK-Rewound": "0",
+            },
+          },
+        ),
+      );
+      vi.stubGlobal("fetch", fetch);
+      onTestFinished(() => {
+        vi.unstubAllGlobals();
+      });
+      const runtime = await mountWithCheckpoint(
+        createAdkStream({ api: "/api/adk" }),
+        async () => "inv-2",
+        false,
+        loadRewindHistory,
+      );
+      await replaceSecondTurn(runtime, action);
+      await waitFor(() => expect(fetch).toHaveBeenCalledOnce());
+      await waitFor(() =>
+        expect(runtime.thread.getState().isRunning).toBe(false),
+      );
+      expect(runtime.thread.getState().messages.map((m) => m.id)).toEqual([
+        "q1",
+        "a1",
+        "q2",
+        "a2",
+        "q3",
+      ]);
+    },
+  );
+
+  it.each(["edit", "regenerate"] as const)(
     "rewinds a direct %s and sends its user input once",
     async (action) => {
       onTestFinished(() => {

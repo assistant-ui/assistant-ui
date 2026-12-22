@@ -9,7 +9,7 @@ Live at [assistant-ui.com/examples/article-assistant](https://www.assistant-ui.c
 - **AssistantModal**: a floating button opens the chat over the article, so the page stays readable
 - **Suggestions**: `AuiConfig({ suggestions: Suggestions([...]) })` shows four starter questions in the empty thread
 - **Grounded system prompt**: the route's system prompt holds the full article text and tells the model to answer only from it, and to say so when the article doesn't cover a question
-- **AI SDK runtime**: `useChatRuntime` from `@assistant-ui/ai-sdk` with `AssistantChatTransport`, and a route handler (`app/api/chat/route.ts`) that calls `streamText` with a plain model string, `"openai/gpt-5"`
+- **AI SDK runtime**: `useChatRuntime` from `@assistant-ui/ai-sdk` with `AssistantChatTransport`, and a route handler (`app/api/chat/route.ts`) that calls `streamText` with a plain model string, `"openai/gpt-6-luna"`
 
 ## Files
 

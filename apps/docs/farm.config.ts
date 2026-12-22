@@ -12,7 +12,6 @@ import { type AuiJson, resolveEnvironment } from "aui-auth";
 import { withDocs } from "@farming-labs/farmjs/config";
 import tailwindcss from "@tailwindcss/vite";
 import { aui } from "@assistant-ui/vite";
-import { CLIENT_OUTPUT } from "./scripts/client-chunks.mts";
 import { docsContent } from "./scripts/content/vite-plugin.mts";
 import { lazyChunkPreloads } from "./scripts/lazy-chunk-preloads.mts";
 import { shipRepoSource } from "./scripts/repo-source-output.mts";
@@ -341,10 +340,7 @@ export default withDocs(
         tsconfigPaths: true,
         alias: [...devAliases, ...tsconfigAliases(process.cwd())],
       },
-      build: {
-        manifest: true,
-        rolldownOptions: { output: CLIENT_OUTPUT },
-      },
+      build: { manifest: true },
       define: {
         ...Object.fromEntries(
           Object.entries(publicEnv).map(([name, value]) => [

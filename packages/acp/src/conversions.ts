@@ -33,6 +33,7 @@ import type {
   AcpToolCallLocation,
   AcpToolCallStatus,
   AcpToolCallUpdate,
+  AcpToolKind,
 } from "./types";
 
 type AssistantPart = ThreadAssistantMessage["content"][number];
@@ -186,13 +187,17 @@ export function filterPromptBlocks(
 const blockToText = (block: AcpContentBlock): string | undefined => {
   switch (block.type) {
     case "text":
-      return block.text;
+      return typeof block.text === "string" ? block.text : undefined;
     case "resource": {
       const resource = resourceOf(block);
-      return resource && "text" in resource ? resource.text : undefined;
+      return resource && "text" in resource && typeof resource.text === "string"
+        ? resource.text
+        : undefined;
     }
     case "resource_link":
-      return `[${block.name}](${block.uri})`;
+      return typeof block.uri === "string"
+        ? `[${typeof block.name === "string" ? block.name : block.uri}](${block.uri})`
+        : undefined;
     default:
       return undefined;
   }
@@ -216,10 +221,12 @@ export function toolCallContentToText(
         const text = blockToText(block);
         if (text) pieces.push(text);
       }
-    } else if (item.type === "diff" && typeof item.path === "string") {
-      pieces.push(
-        `--- ${item.path}\n+++ ${item.path}\n${String(item.newText)}`,
-      );
+    } else if (
+      item.type === "diff" &&
+      typeof item.path === "string" &&
+      typeof item.newText === "string"
+    ) {
+      pieces.push(`--- ${item.path}\n+++ ${item.path}\n${item.newText}`);
     }
   }
   return pieces.length > 0 ? pieces.join("\n") : undefined;
@@ -325,7 +332,7 @@ const ACP_METADATA_NAMESPACE = "acp";
  */
 type AcpToolCallMetadata = {
   readonly name?: string;
-  readonly kind?: string;
+  readonly kind?: AcpToolKind;
   readonly title?: string;
   readonly status?: AcpToolCallStatus;
   readonly locations?: readonly {
@@ -335,7 +342,17 @@ type AcpToolCallMetadata = {
 };
 
 const locationsOf = (locations: readonly AcpToolCallLocation[]) =>
-  locations.map(({ path, line }) => ({ path, ...(line != null && { line }) }));
+  (locations as readonly unknown[]).flatMap((entry) =>
+    isRecord(entry) && typeof entry.path === "string"
+      ? [
+          {
+            path: entry.path,
+            ...(typeof entry.line === "number" &&
+              Number.isFinite(entry.line) && { line: entry.line }),
+          },
+        ]
+      : [],
+  );
 
 const metadataOf = (
   part: ToolCallMessagePart,
@@ -344,15 +361,44 @@ const metadataOf = (
     | AcpToolCallMetadata
     | undefined;
 
+const isToolCallStatus = (value: unknown): value is AcpToolCallStatus =>
+  value === "pending" ||
+  value === "in_progress" ||
+  value === "completed" ||
+  value === "failed";
+
+const isNonEmptyString = (value: unknown): value is string =>
+  typeof value === "string" && value.length > 0;
+
+// Record<AcpToolKind, true> ties the whitelist to the SDK union at
+// compile time: a new ToolKind upstream fails typecheck until added here.
+const TOOL_KINDS: Record<AcpToolKind, true> = {
+  read: true,
+  edit: true,
+  delete: true,
+  move: true,
+  search: true,
+  execute: true,
+  think: true,
+  fetch: true,
+  switch_mode: true,
+  other: true,
+};
+
+const isToolKind = (value: unknown): value is AcpToolKind =>
+  typeof value === "string" && Object.hasOwn(TOOL_KINDS, value);
+
 const mergedMetadataOf = (
   update: AcpToolCallUpdate,
   previous: AcpToolCallMetadata | undefined,
 ): AcpToolCallMetadata => {
-  const name = update.name ?? previous?.name;
-  const kind = update.kind ?? previous?.kind;
-  const title = update.title ?? previous?.title;
-  const status = update.status ?? previous?.status;
-  const locations = update.locations
+  const name = isNonEmptyString(update.name) ? update.name : previous?.name;
+  const kind = isToolKind(update.kind) ? update.kind : previous?.kind;
+  const title = isNonEmptyString(update.title) ? update.title : previous?.title;
+  const status = isToolCallStatus(update.status)
+    ? update.status
+    : previous?.status;
+  const locations = Array.isArray(update.locations)
     ? locationsOf(update.locations)
     : previous?.locations;
   return {
@@ -423,7 +469,7 @@ export function buildToolCallPart(
       providerMetadata: { [ACP_METADATA_NAMESPACE]: metadata },
     }),
   };
-  const status = update.status ?? "pending";
+  const status = metadata.status ?? "pending";
   if (!isSettled(status)) {
     const preliminary =
       update.rawOutput !== undefined
@@ -619,36 +665,64 @@ type MediaPart = TextMessagePart | ImageMessagePart | FileMessagePart;
 const mediaPartsFromBlock = (block: AcpContentBlock): readonly MediaPart[] => {
   switch (block.type) {
     case "text":
-      return block.text ? [{ type: "text", text: block.text }] : [];
+      return typeof block.text === "string" && block.text
+        ? [{ type: "text", text: block.text }]
+        : [];
     case "image":
-      return [
-        {
-          type: "image",
-          image: `data:${block.mimeType};base64,${block.data}`,
-        },
-      ];
+      return typeof block.data === "string" &&
+        typeof block.mimeType === "string" &&
+        block.mimeType
+        ? [
+            {
+              type: "image",
+              image: `data:${block.mimeType};base64,${block.data}`,
+            },
+          ]
+        : [];
     case "audio":
-      return [{ type: "file", data: block.data, mimeType: block.mimeType }];
-    case "resource_link":
-      if (block.mimeType?.startsWith("image/")) {
-        return [{ type: "image", image: block.uri, filename: block.name }];
+      return typeof block.data === "string"
+        ? [
+            {
+              type: "file",
+              data: block.data,
+              mimeType:
+                typeof block.mimeType === "string" && block.mimeType
+                  ? block.mimeType
+                  : "application/octet-stream",
+            },
+          ]
+        : [];
+    case "resource_link": {
+      if (typeof block.uri !== "string") return [];
+      const mimeType =
+        typeof block.mimeType === "string" ? block.mimeType : undefined;
+      const filename = typeof block.name === "string" ? block.name : block.uri;
+      if (mimeType?.startsWith("image/")) {
+        return [{ type: "image", image: block.uri, filename }];
       }
       return [
         {
           type: "file",
           data: block.uri,
-          mimeType: block.mimeType || "application/octet-stream",
+          mimeType: mimeType || "application/octet-stream",
           sourceType: "url",
-          filename: block.name,
+          filename,
         },
       ];
+    }
     case "resource": {
       const resource = resourceOf(block);
       if (!resource) return [];
       if ("text" in resource) {
-        return resource.text ? [{ type: "text", text: resource.text }] : [];
+        return typeof resource.text === "string" && resource.text
+          ? [{ type: "text", text: resource.text }]
+          : [];
       }
-      const mimeType = resource.mimeType || "application/octet-stream";
+      if (typeof resource.blob !== "string") return [];
+      const mimeType =
+        typeof resource.mimeType === "string" && resource.mimeType
+          ? resource.mimeType
+          : "application/octet-stream";
       if (mimeType.startsWith("image/")) {
         return [
           { type: "image", image: `data:${mimeType};base64,${resource.blob}` },
@@ -667,12 +741,16 @@ const messagePartsFromBlock = (
 ): readonly AssistantPart[] => {
   if (kind === "text") return mediaPartsFromBlock(block);
   if (block.type === "text") {
-    return block.text ? [{ type: "reasoning", text: block.text }] : [];
+    return typeof block.text === "string" && block.text
+      ? [{ type: "reasoning", text: block.text }]
+      : [];
   }
   if (block.type === "resource") {
     const resource = resourceOf(block);
     if (resource && "text" in resource) {
-      return resource.text ? [{ type: "reasoning", text: resource.text }] : [];
+      return typeof resource.text === "string" && resource.text
+        ? [{ type: "reasoning", text: resource.text }]
+        : [];
     }
   }
   return mediaPartsFromBlock(block);

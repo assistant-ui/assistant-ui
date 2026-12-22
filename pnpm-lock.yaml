@@ -4867,10 +4867,10 @@ importers:
         specifier: ^2.15.0
         version: 2.15.0(@modelcontextprotocol/server@2.6.0)(zod@4.6.7)
       '@assistant-ui/core':
-        specifier: ^0.3.43
+        specifier: ^0.3.44
         version: link:../core
       assistant-stream:
-        specifier: ^0.3.63
+        specifier: ^0.3.64
         version: link:../assistant-stream
     devDependencies:
       '@assistant-ui/store':
@@ -5152,7 +5152,7 @@ importers:
         specifier: ^0.3.3
         version: link:../cloud
       assistant-stream:
-        specifier: ^0.3.62
+        specifier: ^0.3.64
         version: link:../assistant-stream
       nanoid:
         specifier: ^6.0.2
@@ -5461,7 +5461,7 @@ importers:
         specifier: ^7.0.15
         version: 7.0.15
       assistant-stream:
-        specifier: ^0.3.63
+        specifier: ^0.3.64
         version: link:../assistant-stream
     devDependencies:
       '@assistant-ui/react':
@@ -5665,7 +5665,7 @@ importers:
   packages/react:
     dependencies:
       '@assistant-ui/core':
-        specifier: ^0.3.43
+        specifier: ^0.3.44
         version: link:../core
       '@assistant-ui/store':
         specifier: ^0.3.26
@@ -5677,7 +5677,7 @@ importers:
         specifier: ^0.3.3
         version: link:../cloud
       assistant-stream:
-        specifier: ^0.3.63
+        specifier: ^0.3.64
         version: link:../assistant-stream
       radix-ui:
         specifier: ^1.9.1
@@ -5735,16 +5735,16 @@ importers:
   packages/react-a2a:
     dependencies:
       '@assistant-ui/core':
-        specifier: ^0.3.43
+        specifier: ^0.3.44
         version: link:../core
       '@assistant-ui/generative-ui':
-        specifier: ^0.0.16
+        specifier: ^0.0.17
         version: link:../generative-ui
       '@assistant-ui/tap':
         specifier: workspace:^
         version: link:../tap
       assistant-stream:
-        specifier: ^0.3.62
+        specifier: ^0.3.64
         version: link:../assistant-stream
     devDependencies:
       '@assistant-ui/store':
@@ -5784,16 +5784,16 @@ importers:
         specifier: ^1.0.5
         version: 1.0.5(zod@4.6.7)
       '@assistant-ui/core':
-        specifier: ^0.3.43
+        specifier: ^0.3.44
         version: link:../core
       '@assistant-ui/generative-ui':
-        specifier: ^0.0.16
+        specifier: ^0.0.17
         version: link:../generative-ui
       '@assistant-ui/tap':
         specifier: workspace:^
         version: link:../tap
       assistant-stream:
-        specifier: ^0.3.62
+        specifier: ^0.3.64
         version: link:../assistant-stream
       fast-json-patch:
         specifier: ^3.2.0
@@ -5986,7 +5986,7 @@ importers:
   packages/react-generative-ui:
     dependencies:
       '@assistant-ui/generative-ui':
-        specifier: ^0.0.16
+        specifier: ^0.0.17
         version: link:../generative-ui
     devDependencies:
       '@assistant-ui/react':
@@ -6020,7 +6020,7 @@ importers:
   packages/react-google-adk:
     dependencies:
       '@assistant-ui/core':
-        specifier: ^0.3.43
+        specifier: ^0.3.44
         version: link:../core
       '@assistant-ui/tap':
         specifier: workspace:^
@@ -6032,7 +6032,7 @@ importers:
         specifier: '*'
         version: link:../cloud
       assistant-stream:
-        specifier: ^0.3.62
+        specifier: ^0.3.64
         version: link:../assistant-stream
     devDependencies:
       '@assistant-ui/store':
@@ -6167,7 +6167,7 @@ importers:
   packages/react-ink-markdown:
     dependencies:
       '@assistant-ui/core':
-        specifier: ^0.3.43
+        specifier: ^0.3.44
         version: link:../core
       '@assistant-ui/tap':
         specifier: workspace:^
@@ -6210,7 +6210,7 @@ importers:
   packages/react-langchain:
     dependencies:
       '@assistant-ui/core':
-        specifier: ^0.3.43
+        specifier: ^0.3.44
         version: link:../core
       '@assistant-ui/tap':
         specifier: workspace:^
@@ -6219,7 +6219,7 @@ importers:
         specifier: '*'
         version: link:../cloud
       assistant-stream:
-        specifier: ^0.3.62
+        specifier: ^0.3.64
         version: link:../assistant-stream
     devDependencies:
       '@assistant-ui/store':
@@ -6256,10 +6256,10 @@ importers:
   packages/react-langgraph:
     dependencies:
       '@assistant-ui/core':
-        specifier: ^0.3.43
+        specifier: ^0.3.44
         version: link:../core
       '@assistant-ui/react-langchain':
-        specifier: ^0.1.1
+        specifier: ^0.1.2
         version: link:../react-langchain
       '@assistant-ui/tap':
         specifier: workspace:^
@@ -6268,7 +6268,7 @@ importers:
         specifier: '*'
         version: link:../cloud
       assistant-stream:
-        specifier: ^0.3.62
+        specifier: ^0.3.64
         version: link:../assistant-stream
     devDependencies:
       '@assistant-ui/store':
@@ -6537,7 +6537,7 @@ importers:
   packages/react-opencode:
     dependencies:
       '@assistant-ui/core':
-        specifier: ^0.3.43
+        specifier: ^0.3.44
         version: link:../core
       '@assistant-ui/tap':
         specifier: workspace:^
@@ -6598,7 +6598,7 @@ importers:
         specifier: '*'
         version: link:../cloud
       assistant-stream:
-        specifier: ^0.3.63
+        specifier: ^0.3.64
         version: link:../assistant-stream
     devDependencies:
       '@assistant-ui/react':
@@ -7025,7 +7025,7 @@ importers:
   packages/solid:
     dependencies:
       '@assistant-ui/core':
-        specifier: ^0.3.43
+        specifier: ^0.3.44
         version: link:../core
       '@assistant-ui/store':
         specifier: ^0.3.26
@@ -7092,7 +7092,7 @@ importers:
   packages/svelte:
     dependencies:
       '@assistant-ui/core':
-        specifier: ^0.3.43
+        specifier: ^0.3.44
         version: link:../core
       '@assistant-ui/store':
         specifier: ^0.3.26

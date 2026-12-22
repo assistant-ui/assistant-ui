@@ -10,6 +10,7 @@ import {
 } from "react";
 import { composeEventHandlers } from "radix-ui/internal";
 import { useTriggerPopoverScopeContext } from "./TriggerPopover";
+import { keepComposerFocus } from "./keepComposerFocus";
 import type { TriggerItem } from "@assistant-ui/core";
 
 export namespace ComposerPrimitiveTriggerPopoverItems {
@@ -67,7 +68,7 @@ export const ComposerPrimitiveTriggerPopoverItem = forwardRef<
   ComposerPrimitiveTriggerPopoverItem.Props
 >(
   (
-    { item, index: indexProp, onClick, onMouseMove, ...props },
+    { item, index: indexProp, onClick, onMouseDown, onMouseMove, ...props },
     forwardedRef,
   ) => {
     const {
@@ -103,6 +104,7 @@ export const ComposerPrimitiveTriggerPopoverItem = forwardRef<
         {...props}
         ref={forwardedRef}
         onClick={composeEventHandlers(onClick, handleClick)}
+        onMouseDown={composeEventHandlers(onMouseDown, keepComposerFocus)}
         onMouseMove={composeEventHandlers(onMouseMove, handleMouseMove)}
       />
     );

@@ -1,5 +1,19 @@
 # @assistant-ui/generative-ui
 
+## 0.0.17
+
+### Patch Changes
+
+- [#11379](https://github.com/assistant-ui/assistant-ui/pull/11379) [`5845ed4`](https://github.com/assistant-ui/assistant-ui/commit/5845ed4ba0fca8c4cf881400f2e5aab9e8280f7b) - Apply A2UI 1.0 operations that carry the bare `"1.0"` version, which the A2UI 1.0 schema requires, instead of dropping them as unsupported. ([@michal90r](https://github.com/michal90r))
+
+- [#11380](https://github.com/assistant-ui/assistant-ui/pull/11380) [`d181a08`](https://github.com/assistant-ui/assistant-ui/commit/d181a0817685e38e0a5f52fcc780959d92af0598) - fix(generative-ui): resolve A2UI v1.0 `@path` bindings and child templates in `convertSurfaceToUISpec` ([@jimmyallinai](https://github.com/jimmyallinai))
+
+- [#11398](https://github.com/assistant-ui/assistant-ui/pull/11398) [`b705191`](https://github.com/assistant-ui/assistant-ui/commit/b705191b58e86410d2e21e6d3f3d836d37142e5c) - Keep Slack text clamps and Teams Diagram source and input ID clamps from splitting a surrogate pair, which left a lone surrogate (rendered as U+FFFD) at the end of the clamped text. ([@lhy-dcf](https://github.com/lhy-dcf))
+
+- [#11527](https://github.com/assistant-ui/assistant-ui/pull/11527) [`a3b824b`](https://github.com/assistant-ui/assistant-ui/commit/a3b824be1caa482115a677c461ff655c081417d5) - fix(generative-ui): split runs of five or more backticks in Slack Diagram fences ([@nawazish2](https://github.com/nawazish2))
+- Updated dependencies [[`86d94a1`](https://github.com/assistant-ui/assistant-ui/commit/86d94a1281386959939421642243f1e18247cec3)]:
+  - assistant-stream@0.3.64
+
 ## 0.0.16
 
 ### Patch Changes

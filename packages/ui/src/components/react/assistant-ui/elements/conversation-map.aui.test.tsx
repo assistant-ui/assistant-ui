@@ -408,4 +408,29 @@ describe("ConversationMapAui", () => {
     expect(labels()).toEqual(["hello"]);
     expect(lit()).toEqual([false]);
   });
+
+  it("never splits an emoji at either question preview boundary", async () => {
+    const prefix = "a".repeat(71);
+    const preview = `😀${"b".repeat(237)}`;
+    mocks.state.thread.messages = [user("u1", `${prefix}${preview}🌱tail`)];
+
+    await renderMap();
+
+    expect(labels()).toEqual([prefix]);
+    fireEvent.focus(ticks()[0]!);
+    expect(await screen.findByText(preview)).toBeTruthy();
+  });
+
+  it("does not leave half a surrogate pair in a long preview", async () => {
+    const prefix = "a".repeat(239);
+    mocks.state.thread.messages = [
+      user("u1", "Question"),
+      assistant("a1", `${prefix}😀tail`),
+    ];
+
+    await renderMap();
+    fireEvent.focus(ticks()[0]!);
+
+    expect(await screen.findByText(prefix)).toBeTruthy();
+  });
 });

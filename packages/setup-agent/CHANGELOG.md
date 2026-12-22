@@ -1,5 +1,11 @@
 # setup-agent
 
+## 0.2.7
+
+### Patch Changes
+
+- [#11542](https://github.com/assistant-ui/assistant-ui/pull/11542) [`6a2cc76`](https://github.com/assistant-ui/assistant-ui/commit/6a2cc766a29f4bda32a074a3d7812c50c714790b) - Name a current model in the example for a malformed model answer. ([@Yonom](https://github.com/Yonom))
+
 ## 0.2.6
 
 ### Patch Changes
