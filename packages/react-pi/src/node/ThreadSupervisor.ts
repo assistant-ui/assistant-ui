@@ -429,13 +429,33 @@ export class PiThreadSupervisor {
 
     this.records.delete(threadId);
     this.recordsBySessionFile.delete(sessionFile);
-    const eviction = this.evictRecord(record).finally(() => {
-      if (this.pendingEvictions.get(threadId) === eviction) {
-        this.pendingEvictions.delete(threadId);
-      }
-    });
-    this.pendingEvictions.set(threadId, eviction);
-    return eviction;
+    return this.trackTeardown(this.pendingEvictions, threadId, () =>
+      this.evictRecord(record),
+    );
+  }
+
+  private trackTeardown(
+    pending: Map<string, Promise<void>>,
+    threadId: string,
+    run: () => Promise<void>,
+  ) {
+    // Shutdown callbacks can reenter the supervisor before the first await.
+    let start!: (result: Promise<void>) => void;
+    const task = new Promise<void>((resolve) => {
+      start = resolve;
+    }).finally(() => pending.delete(threadId));
+    pending.set(threadId, task);
+    start(run());
+    return task;
+  }
+
+  private async evictRecord(record: ThreadRecord): Promise<void> {
+    try {
+      await this.teardownRecord(record);
+    } finally {
+      this.catalogInfoByThreadId.delete(record.threadId);
+      this.invalidateCatalog(record.workspacePath);
+    }
   }
 
   private async waitForPendingEviction(threadId: string): Promise<void> {
@@ -448,54 +468,36 @@ export class PiThreadSupervisor {
 
   private async teardownRecord(record: ThreadRecord): Promise<void> {
     const { session } = record;
-    let cleanupFailed = false;
-    let cleanupError: unknown;
     try {
       try {
-        try {
-          record.uiBridge.close();
-        } finally {
-          record.unsubscribe();
-        }
-      } catch (error) {
-        cleanupFailed = true;
-        cleanupError = error;
-      }
-      if (session.extensionRunner.hasHandlers("session_shutdown")) {
-        await session.extensionRunner.emit({
-          type: "session_shutdown",
-          reason: "quit",
-        });
-      }
-      if (cleanupFailed) throw cleanupError;
-    } finally {
-      try {
-        record.uiBridge.dismissAll();
+        record.uiBridge.close();
       } finally {
-        session.dispose();
+        record.unsubscribe();
       }
-    }
-  }
-
-  private async evictRecord(record: ThreadRecord): Promise<void> {
-    try {
-      await this.teardownRecord(record);
     } finally {
-      this.catalogInfoByThreadId.delete(record.threadId);
-      this.invalidateCatalog(record.workspacePath);
+      try {
+        if (session.extensionRunner.hasHandlers("session_shutdown")) {
+          await session.extensionRunner.emit({
+            type: "session_shutdown",
+            reason: "quit",
+          });
+        }
+      } finally {
+        try {
+          record.uiBridge.dismissAll();
+        } finally {
+          session.dispose();
+        }
+      }
     }
   }
 
   deleteThread(threadId: string): Promise<void> {
-    const pendingDelete = this.pendingDeletes.get(threadId);
-    if (pendingDelete) return pendingDelete;
-    const deletion = this.deleteThreadNow(threadId).finally(() => {
-      if (this.pendingDeletes.get(threadId) === deletion) {
-        this.pendingDeletes.delete(threadId);
-      }
-    });
-    this.pendingDeletes.set(threadId, deletion);
-    return deletion;
+    const pending = this.pendingDeletes.get(threadId);
+    if (pending) return pending;
+    return this.trackTeardown(this.pendingDeletes, threadId, () =>
+      this.deleteThreadNow(threadId),
+    );
   }
 
   private async deleteThreadNow(threadId: string): Promise<void> {
@@ -595,19 +597,12 @@ export class PiThreadSupervisor {
     const liveRecords = [...this.records.values()];
     this.records.clear();
     this.recordsBySessionFile.clear();
-    const teardowns = liveRecords.map((record) => {
-      const teardown = Promise.resolve()
-        .then(() => this.teardownRecord(record))
-        .finally(() => {
-          if (this.pendingEvictions.get(record.threadId) === teardown) {
-            this.pendingEvictions.delete(record.threadId);
-          }
-        });
-      this.pendingEvictions.set(record.threadId, teardown);
-      return teardown;
-    });
+    for (const record of liveRecords) {
+      this.trackTeardown(this.pendingEvictions, record.threadId, () =>
+        Promise.resolve().then(() => this.evictRecord(record)),
+      );
+    }
     await Promise.allSettled([
-      ...teardowns,
       ...this.pendingEvictions.values(),
       ...this.pendingDeletes.values(),
     ]);

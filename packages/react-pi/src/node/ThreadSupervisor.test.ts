@@ -1451,6 +1451,32 @@ describe("PiThreadSupervisor", () => {
     ]);
   });
 
+  it("waits for a deletion even when shutdown calls dispose synchronously", async () => {
+    const session = createLiveSession(vi.fn(async () => {}));
+    sdk.create.mockReturnValue({});
+    sdk.createAgentSession.mockResolvedValue({ session });
+    sdk.unlink.mockResolvedValue(undefined);
+    const supervisor = new PiThreadSupervisor({ workspacePath: "/ws" });
+    await supervisor.createThread();
+    const order: string[] = [];
+    let disposing: Promise<void> | undefined;
+    session.extensionRunner.hasHandlers = vi.fn(() => true);
+    vi.spyOn(session.extensionRunner, "emit").mockImplementation(async () => {
+      disposing = supervisor.dispose().then(() => {
+        order.push("disposed");
+      });
+      return undefined;
+    });
+    sdk.unlink.mockImplementation(async () => {
+      order.push("unlinked");
+    });
+
+    await supervisor.deleteThread("t1");
+    await disposing;
+    expect(order).toEqual(["unlinked", "disposed"]);
+    expect(session.dispose).toHaveBeenCalledOnce();
+  });
+
   it.each([0, 1, 2])(
     "disposes every live session and awaits pending deletes with %i microtask gaps",
     async (gaps) => {
