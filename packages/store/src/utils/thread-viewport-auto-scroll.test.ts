@@ -1951,6 +1951,57 @@ describe("createThreadViewportAutoScroll", () => {
     controller.dispose();
   });
 
+  it("holds an away-from-bottom report until held reply growth settles", () => {
+    const view = geometry(742, 560);
+    view.setTop(182);
+    const onAtBottomChange = vi.fn();
+    const controller = createThreadViewportAutoScroll({
+      getOptions: () => ({
+        ...options(),
+        autoScroll: false,
+        holdFollow: true,
+        scrollToBottomOnInitialize: false,
+        scrollToBottomOnRunStart: false,
+        scrollToBottomOnThreadSwitch: false,
+      }),
+      onAtBottomChange,
+    });
+    controller.attach(view.element);
+    controller.setContentInset(290);
+    expect(controller.isAtBottom).toBe(true);
+
+    view.grow(1100);
+    observers[0]!.trigger();
+    expect(controller.isAtBottom).toBe(true);
+    expect(onAtBottomChange).not.toHaveBeenCalled();
+
+    view.grow(918);
+    observers[0]!.trigger();
+    flushFrames();
+    flushFrames();
+    expect(controller.isAtBottom).toBe(true);
+    expect(onAtBottomChange).not.toHaveBeenCalled();
+
+    view.grow(1100);
+    observers[0]!.trigger();
+    expect(controller.isAtBottom).toBe(true);
+    flushFrames();
+    expect(controller.isAtBottom).toBe(true);
+    flushFrames();
+    expect(controller.isAtBottom).toBe(false);
+    expect(onAtBottomChange).toHaveBeenCalledExactlyOnceWith(false);
+
+    view.grow(918);
+    observers[0]!.trigger();
+    expect(controller.isAtBottom).toBe(true);
+    onAtBottomChange.mockClear();
+
+    view.setTop(0);
+    expect(controller.isAtBottom).toBe(false);
+    expect(onAtBottomChange).toHaveBeenCalledExactlyOnceWith(false);
+    controller.dispose();
+  });
+
   it("reports the summed content inset only when it changes", () => {
     const onContentInsetChange = vi.fn();
     const controller = createThreadViewportAutoScroll({

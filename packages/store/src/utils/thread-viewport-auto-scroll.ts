@@ -96,6 +96,7 @@ export const createThreadViewportAutoScroll = (input: {
   let lastObservedScrollHeight = 0;
   let lastObservedClientHeight = 0;
   let frame: number | null = null;
+  let atBottomHoldFrame: number | null = null;
   const anchor = createThreadViewportAnchor();
   let prependFollowSuppressed = false;
   let atNativeBottom = true;
@@ -110,6 +111,12 @@ export const createThreadViewportAutoScroll = (input: {
     if (frame === null) return;
     cancelAnimationFrame(frame);
     frame = null;
+  };
+
+  const cancelAtBottomHold = () => {
+    if (atBottomHoldFrame === null) return;
+    cancelAnimationFrame(atBottomHoldFrame);
+    atBottomHoldFrame = null;
   };
 
   const clearUpwardInput = () => {
@@ -134,6 +141,7 @@ export const createThreadViewportAutoScroll = (input: {
 
   const scrollToBottom = (behavior: ScrollBehavior = "auto") => {
     if (!element) return;
+    cancelAtBottomHold();
     followBottom = true;
     followPaused = false;
     scrolledSincePause = false;
@@ -162,10 +170,12 @@ export const createThreadViewportAutoScroll = (input: {
     preserveFollow = false,
     insetShrank = false,
     userScroll = false,
+    confirmAtBottom = false,
   }: {
     preserveFollow?: boolean;
     insetShrank?: boolean;
     userScroll?: boolean;
+    confirmAtBottom?: boolean;
   } = {}) => {
     if (!element) return;
 
@@ -215,7 +225,35 @@ export const createThreadViewportAutoScroll = (input: {
         cancelFrame();
         followBottom = false;
       }
-      if (newIsAtBottom || intent === null) setAtBottom(newIsAtBottom);
+      if (newIsAtBottom || intent === null) {
+        // The top-anchor reserve resizes on an animation frame after the
+        // content that displaced it, so an away-from-bottom reading taken
+        // while follow is held can still carry pre-reserve geometry. Confirm
+        // it after that frame instead of flashing the scroll-to-bottom
+        // affordance; a reader scroll away publishes immediately.
+        const holdAtBottom =
+          !confirmAtBottom &&
+          !newIsAtBottom &&
+          isAtBottom &&
+          holdFollow &&
+          contentInset > 0 &&
+          !scrolledAway &&
+          !userScroll &&
+          typeof requestAnimationFrame !== "undefined";
+        if (holdAtBottom) {
+          if (atBottomHoldFrame === null) {
+            atBottomHoldFrame = requestAnimationFrame(() => {
+              atBottomHoldFrame = requestAnimationFrame(() => {
+                atBottomHoldFrame = null;
+                handleScroll({ confirmAtBottom: true });
+              });
+            });
+          }
+        } else {
+          cancelAtBottomHold();
+          setAtBottom(newIsAtBottom);
+        }
+      }
     }
 
     lastScrollTop = element.scrollTop;
@@ -439,6 +477,7 @@ export const createThreadViewportAutoScroll = (input: {
           el.removeEventListener(gesture, anchor.release);
         }
         cancelFrame();
+        cancelAtBottomHold();
         clearUpwardInput();
         if (element === el) element = null;
         detachAttached = null;
@@ -499,6 +538,7 @@ export const createThreadViewportAutoScroll = (input: {
       checkInitialize();
     },
     runStarted: () => {
+      cancelAtBottomHold();
       anchor.release();
       followPaused = false;
       scrolledSincePause = false;
@@ -506,6 +546,7 @@ export const createThreadViewportAutoScroll = (input: {
         scheduleScrollToBottom("auto");
     },
     threadSwitched: () => {
+      cancelAtBottomHold();
       anchor.release();
       prependFollowSuppressed = false;
       followPaused = false;
@@ -517,6 +558,7 @@ export const createThreadViewportAutoScroll = (input: {
     dispose: () => {
       detachAttached?.();
       cancelFrame();
+      cancelAtBottomHold();
     },
   };
 };
