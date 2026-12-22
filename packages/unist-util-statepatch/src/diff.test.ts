@@ -114,6 +114,30 @@ describe("diffTrees", () => {
     ]);
   });
 
+  it("sets and removes fields named like Object.prototype members", () => {
+    expect(
+      roundTrip(
+        { type: "x", toString: "a", constructor: "b" },
+        { type: "x", valueOf: "c" },
+      ),
+    ).toEqual([
+      { op: "remove", path: ["toString"] },
+      { op: "remove", path: ["constructor"] },
+      { op: "replace", path: ["valueOf"], value: "c" },
+    ]);
+  });
+
+  it("sets a field named __proto__ as a field", () => {
+    const to = JSON.parse('{"type":"x","__proto__":{"a":1}}');
+    const ops = diffTrees({ type: "x" }, to);
+    expect(ops).toEqual([
+      { op: "replace", path: ["__proto__"], value: { a: 1 } },
+    ]);
+    const next = applyStatepatch({ type: "x" }, ops);
+    expect(Object.getPrototypeOf(next)).toBe(Object.prototype);
+    expect(JSON.stringify(next)).toBe(JSON.stringify(to));
+  });
+
   it("replaces a small node whole when that is smaller than its field changes", () => {
     const from = root({
       type: "x",

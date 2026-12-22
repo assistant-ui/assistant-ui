@@ -10,6 +10,10 @@ const isObject = (value: unknown): value is Json =>
 const dataKey = (node: Json): unknown =>
   isObject(node.data) ? node.data.key : undefined;
 
+/** `object[key]` if the key is the object's own, so `toString` is not read from `Object.prototype`. */
+const ownValue = (object: Json, key: string): unknown =>
+  Object.hasOwn(object, key) ? object[key] : undefined;
+
 export interface DiffOptions {
   /**
    * The key that tells a list's nodes apart, beside their `type`: two nodes
@@ -127,14 +131,15 @@ export function diffTrees(
   const diffObject = (a: Json, b: Json, path: (string | number)[]) => {
     let size = 0;
     for (const key in a)
-      if (a[key] !== undefined && b[key] === undefined)
+      if (a[key] !== undefined && ownValue(b, key) === undefined)
         size += emit({ op: "remove", path: [...path, key] });
     for (const key in b) {
       if (b[key] === undefined) continue;
+      const before = ownValue(a, key);
       size +=
-        a[key] === undefined
+        before === undefined
           ? replace([...path, key], b[key])
-          : diff(a[key], b[key], [...path, key]);
+          : diff(before, b[key], [...path, key]);
     }
     return size;
   };

@@ -80,6 +80,15 @@ describe("applyStatepatch", () => {
     });
   });
 
+  it("sets a key named __proto__ on the copy instead of its prototype", () => {
+    const next: Record<string, unknown> = applyStatepatch({ type: "x" }, [
+      { op: "replace", path: ["__proto__"], value: { polluted: true } },
+    ]);
+    expect(Object.hasOwn(next, "__proto__")).toBe(true);
+    expect(Object.getPrototypeOf(next)).toBe(Object.prototype);
+    expect(next.polluted).toBeUndefined();
+  });
+
   it("starts over on a mount or a replace at the root", () => {
     expect(
       applyStatepatch(tree(), [{ op: "mount", value: { type: "root" } }]),
