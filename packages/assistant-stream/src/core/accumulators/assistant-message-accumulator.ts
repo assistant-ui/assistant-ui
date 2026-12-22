@@ -163,7 +163,7 @@ export class AssistantMessageAccumulator extends TransformStream<
           case "update-state":
             stateAccumulator ??= new GorpStreamAccumulator(
               message.metadata.unstable_state,
-              { strict },
+              { strict, streamed: true },
             );
             message = handleUpdateState(message, chunk, stateAccumulator);
             break;

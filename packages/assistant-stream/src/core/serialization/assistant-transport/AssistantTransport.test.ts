@@ -119,22 +119,32 @@ describe("AssistantTransportDecoder", () => {
     },
   );
 
-  it("still skips malformed state operations in lenient mode", async () => {
-    const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    try {
-      const stream = sseStream([
-        JSON.stringify({
-          type: "update-state",
-          operations: [null, { type: "set", path: ["ok"], value: true }],
-        }),
-      ]).pipeThrough(new AssistantMessageAccumulator({ strict: false }));
+  it.each([
+    null,
+    { type: "unknown-op", path: Array(513).fill("x"), value: true },
+    { type: "set", path: [...Array(512).fill("x"), null], value: true },
+    { type: "set", path: [...Array(512).fill("x"), "__proto__"], value: true },
+    { type: "append-text", path: Array(513).fill("x"), value: "text" },
+  ])(
+    "skips malformed state operations in lenient mode (case %#)",
+    async (op) => {
+      const error = vi.spyOn(console, "error").mockImplementation(() => {});
+      try {
+        const stream = sseStream([
+          JSON.stringify({
+            type: "update-state",
+            operations: [op, { type: "set", path: ["ok"], value: true }],
+          }),
+        ]).pipeThrough(new AssistantMessageAccumulator({ strict: false }));
 
-      const messages = await collectChunks(stream);
-      expect(messages.at(-1)?.metadata.unstable_state).toEqual({ ok: true });
-    } finally {
-      error.mockRestore();
-    }
-  });
+        const messages = await collectChunks(stream);
+        expect(messages.at(-1)?.metadata.unstable_state).toEqual({ ok: true });
+        expect(error).toHaveBeenCalledOnce();
+      } finally {
+        error.mockRestore();
+      }
+    },
+  );
 
   it("rejects deeply nested tool argument text inside a shallow frame", async () => {
     const stream = sseStream([

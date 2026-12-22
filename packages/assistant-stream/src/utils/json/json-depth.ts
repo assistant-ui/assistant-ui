@@ -6,10 +6,13 @@
  */
 export const MAX_JSON_DEPTH = 512;
 
-const depthError = () =>
-  new Error(
-    `Stream chunk exceeds the maximum JSON nesting depth (${MAX_JSON_DEPTH})`,
-  );
+export class JsonDepthError extends Error {
+  constructor() {
+    super(
+      `Stream chunk exceeds the maximum JSON nesting depth (${MAX_JSON_DEPTH})`,
+    );
+  }
+}
 
 export type JsonTextDepth = {
   depth: number;
@@ -37,7 +40,7 @@ export const advanceJsonDepth = (
         structural.lastIndex++;
       }
     } else if (char === "{" || char === "[") {
-      if (++depth > MAX_JSON_DEPTH) throw depthError();
+      if (++depth > MAX_JSON_DEPTH) throw new JsonDepthError();
     } else if (char === "}" || char === "]") {
       depth = Math.max(0, depth - 1);
     }
@@ -73,6 +76,6 @@ export const exceedsJsonDepth = (
 export const assertJsonDepth = (value: unknown, parentDepth = 0): void => {
   const remaining = MAX_JSON_DEPTH - parentDepth;
   if (remaining < 0 || exceedsJsonDepth(value, remaining)) {
-    throw depthError();
+    throw new JsonDepthError();
   }
 };

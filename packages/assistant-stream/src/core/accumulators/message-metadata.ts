@@ -106,7 +106,7 @@ export const handleUpdateState = (
   chunk: AssistantStreamChunk & { type: "update-state" },
   acc: GorpStreamAccumulator,
 ): AssistantMessage => {
-  acc.appendStreamed(chunk.operations);
+  acc.append(chunk.operations);
 
   return {
     ...message,
