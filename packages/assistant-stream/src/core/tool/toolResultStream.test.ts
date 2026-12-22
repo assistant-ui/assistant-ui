@@ -1860,7 +1860,10 @@ describe("toolResultStream inside a provider step", () => {
     { type: "tool-call-args-text-finish", path: [index] },
   ];
 
-  const startStream = (execute: NonNullable<Tool["execute"]>) => {
+  const startStream = (
+    execute: NonNullable<Tool["execute"]>,
+    streamCall?: Tool["streamCall"],
+  ) => {
     let input!: ReadableStreamDefaultController<AssistantStreamChunk>;
     const output: AssistantStreamChunk[] = [];
     const done = new ReadableStream<AssistantStreamChunk>({
@@ -1874,6 +1877,7 @@ describe("toolResultStream inside a provider step", () => {
             delete_file: {
               parameters: { type: "object", properties: {} },
               execute,
+              ...(streamCall && { streamCall }),
             },
           },
           new AbortController().signal,
@@ -1904,7 +1908,10 @@ describe("toolResultStream inside a provider step", () => {
 
   it("isolates excessive argument depth to the offending tool call", async () => {
     const execute = vi.fn<NonNullable<Tool["execute"]>>(async () => "done");
-    const { output, write, close } = startStream(execute);
+    let response: Promise<unknown> | undefined;
+    const { output, write, close } = startStream(execute, (reader, context) => {
+      if (context.toolCallId === "deep") response = reader.response.get();
+    });
     await write(
       { type: "step-start", path: [], messageId: "m1" },
       ...toolCallChunks(
@@ -1918,6 +1925,10 @@ describe("toolResultStream inside a provider step", () => {
       stepFinish,
     );
     await close();
+    await expect(response).resolves.toMatchObject({
+      isError: true,
+      result: expect.stringContaining("maximum JSON nesting depth"),
+    });
     expect(execute).toHaveBeenCalledOnce();
     expect(output.filter((chunk) => chunk.type === "result")).toMatchObject([
       {

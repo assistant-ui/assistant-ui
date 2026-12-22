@@ -97,6 +97,44 @@ const killPipeline = (tracker: ToolInvocationTracker) => {
 };
 
 describe("ToolInvocationTracker", () => {
+  it("reports argument depth errors for execute-only tools and keeps later calls live", async () => {
+    const execute = vi.fn(async () => "done");
+    const onResult = vi.fn();
+    const tracker = new ToolInvocationTracker(
+      () => ({
+        weatherSearch: {
+          parameters: { type: "object", properties: {} },
+          execute,
+        },
+      }),
+      { onResult, onStatusesChange: () => {} },
+    );
+    tracker.setState(createState([], false));
+    const argsText = '{"v":' + "[".repeat(512) + "]".repeat(512) + "}";
+    const deep = createAssistantMessage(argsText, JSON.parse(argsText), {
+      toolCallId: "deep",
+    });
+    const valid = createAssistantMessage("{}", {}, { toolCallId: "valid" });
+    tracker.setState(
+      createState(
+        [{ ...deep, content: [...deep.content, ...valid.content] }],
+        false,
+      ),
+    );
+    await waitFor(() => expect(onResult).toHaveBeenCalledTimes(2));
+    expect(onResult).toHaveBeenCalledWith(
+      expect.objectContaining({
+        toolCallId: "deep",
+        isError: true,
+        result: expect.stringContaining("maximum JSON nesting depth"),
+      }),
+    );
+    expect(onResult).toHaveBeenCalledWith(
+      expect.objectContaining({ toolCallId: "valid", result: "done" }),
+    );
+    expect(execute).toHaveBeenCalledOnce();
+  });
+
   it("does not crash and does not re-fire streamCall when tool argsText regresses mid-stream", async () => {
     // The tracker holds the contract: streamCall fires exactly once per
     // logical toolCallId, no matter how the host's argsText mutates. Under
