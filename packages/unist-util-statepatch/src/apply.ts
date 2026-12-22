@@ -41,7 +41,12 @@ export function applyStatepatch<T>(tree: T, ops: readonly StatepatchOp[]): T {
     const key = path[depth]!;
     let child: unknown;
     if (Array.isArray(value)) {
-      if (typeof key !== "number" || key < 0 || key >= value.length)
+      if (
+        typeof key !== "number" ||
+        !Number.isInteger(key) ||
+        key < 0 ||
+        key >= value.length
+      )
         throw invalid(op);
       child = value[key];
     } else {
@@ -92,7 +97,12 @@ export function applyStatepatch<T>(tree: T, ops: readonly StatepatchOp[]): T {
     root = update(root, parent, 0, op, (target) => {
       if (!isContainer(target)) throw invalid(op);
       if (Array.isArray(target)) {
-        if (typeof last !== "number" || last < 0 || last >= target.length)
+        if (
+          typeof last !== "number" ||
+          !Number.isInteger(last) ||
+          last < 0 ||
+          last >= target.length
+        )
           throw invalid(op);
         const copy = own(target);
         if (op.op === "replace") copy[last] = op.value ?? null;
