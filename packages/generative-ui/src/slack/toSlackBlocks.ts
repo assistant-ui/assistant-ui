@@ -55,6 +55,7 @@ import {
   MENTION_JOINER,
   MESSAGE_BLOCK_CAP,
   MODAL_BLOCK_CAP,
+  OPTION_VALUE_CAP,
   PLACEHOLDER_TEXT_CAP,
   RADIO_OPTION_CAP,
   SECTION_TEXT_CAP,
@@ -619,20 +620,51 @@ const optionFrom = (
   } as SlackOption;
 };
 
-const warnDroppedOptions = (
-  kept: number,
-  taken: number,
+/**
+ * Converts the options a component kept under its cap. An option without a
+ * string label and value is dropped, and so is one whose value is longer than
+ * Slack accepts: a shortened value would no longer be the one the app reads
+ * back.
+ */
+const optionsFrom = (
+  taken: readonly unknown[],
   component: string,
   context: ConversionContext,
-) => {
-  const dropped = taken - kept;
-  if (dropped === 0) return;
-  warn(
-    context,
-    "dropped",
-    component,
-    `${dropped} ${dropped === 1 ? "option was" : "options were"} dropped for want of a string label and value.`,
-  );
+): SlackOption[] => {
+  const options: SlackOption[] = [];
+  let malformed = 0;
+  let tooLong = 0;
+  for (const value of taken) {
+    if (
+      isRecord(value) &&
+      typeof value["label"] === "string" &&
+      typeof value["value"] === "string" &&
+      value["value"].length > OPTION_VALUE_CAP
+    ) {
+      tooLong += 1;
+      continue;
+    }
+    const option = optionFrom(value, component, context);
+    if (option === undefined) malformed += 1;
+    else options.push(option);
+  }
+  if (malformed > 0) {
+    warn(
+      context,
+      "dropped",
+      component,
+      `${malformed} ${malformed === 1 ? "option was" : "options were"} dropped for want of a string label and value.`,
+    );
+  }
+  if (tooLong > 0) {
+    warn(
+      context,
+      "dropped",
+      component,
+      `${tooLong} ${tooLong === 1 ? "option was" : "options were"} dropped because ${tooLong === 1 ? "its value is" : "their values are"} longer than ${OPTION_VALUE_CAP} characters.`,
+    );
+  }
+  return options;
 };
 
 const toActionElement = (
@@ -682,15 +714,7 @@ const toActionElement = (
           `options were clamped to ${SELECT_OPTION_CAP} entries.`,
         );
       }
-      const options = takenOptions
-        .map((option) => optionFrom(option, "Select", context))
-        .filter((option): option is SlackOption => option !== undefined);
-      warnDroppedOptions(
-        options.length,
-        takenOptions.length,
-        "Select",
-        context,
-      );
+      const options = optionsFrom(takenOptions, "Select", context);
       const placeholder = clampText(
         asTextValue(props["placeholder"]),
         PLACEHOLDER_TEXT_CAP,
@@ -831,15 +855,7 @@ const toActionElement = (
           `options were clamped to ${CHECKBOX_OPTION_CAP} entries.`,
         );
       }
-      const options = takenOptions
-        .map((option) => optionFrom(option, "CheckboxGroup", context))
-        .filter((option): option is SlackOption => option !== undefined);
-      warnDroppedOptions(
-        options.length,
-        takenOptions.length,
-        "CheckboxGroup",
-        context,
-      );
+      const options = optionsFrom(takenOptions, "CheckboxGroup", context);
       const defaultValue = Array.isArray(props["defaultValue"])
         ? props["defaultValue"]
         : [];
@@ -871,15 +887,7 @@ const toActionElement = (
           `options were clamped to ${RADIO_OPTION_CAP} entries.`,
         );
       }
-      const options = takenOptions
-        .map((option) => optionFrom(option, "RadioGroup", context))
-        .filter((option): option is SlackOption => option !== undefined);
-      warnDroppedOptions(
-        options.length,
-        takenOptions.length,
-        "RadioGroup",
-        context,
-      );
+      const options = optionsFrom(takenOptions, "RadioGroup", context);
       const selectedValue =
         typeof props["value"] === "string"
           ? props["value"]

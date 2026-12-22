@@ -30,6 +30,7 @@ import {
   MENTION_JOINER,
   MESSAGE_BLOCK_CAP,
   MODAL_BLOCK_CAP,
+  OPTION_VALUE_CAP,
   PLACEHOLDER_TEXT_CAP,
   RADIO_OPTION_CAP,
   SECTION_TEXT_CAP,
@@ -1189,6 +1190,72 @@ describe("toSlackBlocks", () => {
       expect(
         warnings.filter((warning) => warning.component === "Button"),
       ).toEqual([]);
+    });
+  });
+
+  describe("option values", () => {
+    it.each(["Select", "RadioGroup", "CheckboxGroup"])(
+      `%s drops an option whose value is longer than ${OPTION_VALUE_CAP} characters`,
+      ($type) => {
+        const { blocks, warnings } = toSlackBlocks({
+          $type,
+          options: [
+            { label: "Kept", value: "v".repeat(OPTION_VALUE_CAP) },
+            { label: "Too long", value: "v".repeat(OPTION_VALUE_CAP + 1) },
+          ],
+          $action: { type: "pick" },
+        });
+        const element = (blocks[0] as SlackActionsBlock).elements[0] as
+          | SlackStaticSelectElement
+          | SlackRadioButtonsElement
+          | SlackCheckboxesElement;
+        expect(element.options).toEqual([
+          {
+            text: { type: "plain_text", text: "Kept" },
+            value: "v".repeat(OPTION_VALUE_CAP),
+          },
+        ]);
+        expect(warnings).toEqual([
+          {
+            code: "dropped",
+            component: $type,
+            detail: `1 option was dropped because its value is longer than ${OPTION_VALUE_CAP} characters.`,
+          },
+        ]);
+      },
+    );
+
+    it("reports overlong and malformed options apart", () => {
+      const tooLong = "v".repeat(OPTION_VALUE_CAP + 1);
+      const { blocks, warnings } = toSlackBlocks({
+        $type: "Select",
+        defaultValue: tooLong,
+        options: [
+          { label: "A", value: tooLong },
+          { label: "B", value: `${tooLong}b` },
+          { label: "C" },
+          { label: "D", value: "d" },
+        ],
+        $action: { type: "pick" },
+      });
+      const element = (blocks[0] as SlackActionsBlock)
+        .elements[0] as SlackStaticSelectElement;
+      expect(element.options).toEqual([
+        { text: { type: "plain_text", text: "D" }, value: "d" },
+      ]);
+      expect(element).not.toHaveProperty("initial_option");
+      expect(warnings).toEqual([
+        {
+          code: "dropped",
+          component: "Select",
+          detail: "1 option was dropped for want of a string label and value.",
+        },
+        {
+          code: "dropped",
+          component: "Select",
+          detail: `2 options were dropped because their values are longer than ${OPTION_VALUE_CAP} characters.`,
+        },
+      ]);
     });
   });
 

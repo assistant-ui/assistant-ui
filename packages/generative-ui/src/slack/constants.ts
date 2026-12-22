@@ -48,6 +48,9 @@ export const BUTTON_VALUE_CAP = 2000;
 /** The maximum number of elements in one actions block. */
 export const ACTIONS_ELEMENT_CAP = 25;
 
+/** The character limit for an option's value. */
+export const OPTION_VALUE_CAP = 150;
+
 /** The maximum number of options in a static select. */
 export const SELECT_OPTION_CAP = 100;
 
