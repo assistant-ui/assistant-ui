@@ -973,6 +973,8 @@ describe("stream filters", () => {
     expect(roleOf("gzip logs")).toBe("edit");
     expect(roleOf("xz logs")).toBe("edit");
     expect(roleOf("gzip -- -test normal.txt")).toBe("edit");
+    expect(roleOf("gzip -- -myfile")).toBe("edit");
+    expect(roleOf("gzip -c logs")).toBe("read");
     expect(roleOf("zcat a.gz | fold -w 80 | sha1sum")).toBe("read");
     expect(roleOf("timeout 5 tail -f log")).toBe("read");
     expect(roleOf("timeout 120 rm -rf x")).toBe("edit");

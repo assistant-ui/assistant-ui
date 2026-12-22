@@ -2432,18 +2432,27 @@ function commandRole(words: string[]): Role | undefined {
       "-T",
       "--threads",
     ]);
+    let toStdout = false;
+    let files = 0;
     for (let i = 1; i < tokens.length; i++) {
       const t = tokens[i]!;
-      if (t === "--") break;
+      if (t === "--") {
+        // Everything after `--` is a file operand, dash-prefixed or not.
+        files += tokens.length - i - 1;
+        break;
+      }
       if (takesValue.has(t)) i++;
       else if (/^-[a-z]*[tl]/.test(t) || t === "--test" || t === "--list")
         return "read";
+      else if (
+        /^-[a-zA-Z]*c/.test(t) ||
+        t === "--stdout" ||
+        t === "--to-stdout"
+      )
+        toStdout = true;
+      else if (!t.startsWith("-")) files++;
     }
-    const toStdout = tokens.some(
-      (t) => /^-[a-zA-Z]*c/.test(t) || t === "--stdout" || t === "--to-stdout",
-    );
-    const files = tokens.slice(1).filter((t) => !t.startsWith("-"));
-    return toStdout || files.length === 0 ? "read" : "edit";
+    return toStdout || files === 0 ? "read" : "edit";
   }
   if (cmd === "sort") {
     return tokens.some(
@@ -2521,13 +2530,12 @@ function commandRole(words: string[]): Role | undefined {
   if (cmd === "zip") {
     const args = tokens.slice(1);
     // Option values and operands after `--` aren't switches themselves.
-    const switches = args.filter((_t, i) => {
-      const dashDash = args.indexOf("--");
-      return (
+    const dashDash = args.indexOf("--");
+    const switches = args.filter(
+      (_t, i) =>
         (dashDash === -1 || i < dashDash) &&
-        !(i > 0 && (ZIP_TAKES.has(args[i - 1]!) || args[i - 1] === "--out"))
-      );
-    });
+        !(i > 0 && (ZIP_TAKES.has(args[i - 1]!) || args[i - 1] === "--out")),
+    );
     // A log file is written even when `-sf` only previews the operation.
     if (switches.some((t) => /^-[a-zA-Z]*l[fa]/.test(t))) return "edit";
     // `-sf`/`-su`/`-sU` show the files to operate on and exit.
