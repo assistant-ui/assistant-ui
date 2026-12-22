@@ -640,7 +640,8 @@ const mediaPartsFromBlock = (block: AcpContentBlock): readonly MediaPart[] => {
         : [];
     case "image":
       return typeof block.data === "string" &&
-        typeof block.mimeType === "string"
+        typeof block.mimeType === "string" &&
+        block.mimeType
         ? [
             {
               type: "image",

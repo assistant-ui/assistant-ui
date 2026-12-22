@@ -967,6 +967,16 @@ describe("appendContentBlock", () => {
     ]);
   });
 
+  it("ignores an image block whose mime type is empty", () => {
+    expect(
+      appendContentBlock(
+        [],
+        { type: "image", data: "QUJD", mimeType: "" },
+        "text",
+      ),
+    ).toBeUndefined();
+  });
+
   it("ignores media blocks whose data fields are not strings", () => {
     expect(
       appendContentBlock(
