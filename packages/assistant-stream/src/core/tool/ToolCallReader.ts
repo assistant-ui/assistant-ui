@@ -518,7 +518,14 @@ export class ToolCallReaderImpl<
   private readonly writable: WritableStream<string>;
   private readonly resolve: (value: ToolResponse<TResult>) => void;
 
-  public argsText: string = "";
+  private argsText = "";
+  private argsFailure: { reason: unknown } | undefined;
+
+  // Surface the failure at execution so one bad call cannot end a shared tool stream.
+  getArgsText(): string {
+    if (this.argsFailure) throw this.argsFailure.reason;
+    return this.argsText;
+  }
 
   constructor() {
     let depth: JsonTextDepth | undefined;
@@ -537,17 +544,20 @@ export class ToolCallReaderImpl<
   }
 
   async appendArgsTextDelta(text: string): Promise<void> {
+    if (this.argsFailure) return;
     const writer = this.writable.getWriter();
     try {
       await writer.write(text);
+      this.argsText += text;
+    } catch (reason) {
+      this.argsFailure = { reason };
     } finally {
       writer.releaseLock();
     }
-
-    this.argsText += text;
   }
 
   async finishArgsText(): Promise<void> {
+    if (this.argsFailure) return;
     const writer = this.writable.getWriter();
     try {
       await writer.close();

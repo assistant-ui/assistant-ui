@@ -340,7 +340,7 @@ export class ToolExecutionStream extends PipeableTransformStream<
                     let args: ReadonlyJSONObject;
                     try {
                       args = sjson.parse(
-                        streamController.argsText,
+                        streamController.getArgsText(),
                       ) as ReadonlyJSONObject;
                     } catch (e) {
                       throw new Error(

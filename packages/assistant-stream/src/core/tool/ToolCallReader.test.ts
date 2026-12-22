@@ -37,16 +37,17 @@ const collect = async <T>(stream: AsyncIterable<T>) => {
 };
 
 describe("ToolCallArgsReader parsing", () => {
-  it("rejects an over-deep delta and pending argument reads", async () => {
+  it("rejects pending and late reads for over-deep arguments", async () => {
     const reader = createReader();
     const pending = expect(reader.args.get("required")).rejects.toThrow(
       "exceeds the maximum JSON nesting depth",
     );
     await reader.appendArgsTextDelta('{"items":[');
-    await expect(reader.appendArgsTextDelta("[".repeat(511))).rejects.toThrow(
+    await reader.appendArgsTextDelta("[".repeat(511));
+    await pending;
+    await expect(reader.args.get("optional")).rejects.toThrow(
       "exceeds the maximum JSON nesting depth",
     );
-    await pending;
   });
 
   it("ignores brackets inside strings across a split escape", async () => {
