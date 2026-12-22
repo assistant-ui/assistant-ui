@@ -1,5 +1,16 @@
 # @assistant-ui/react-pi
 
+## 0.0.39
+
+### Patch Changes
+
+- [#11521](https://github.com/assistant-ui/assistant-ui/pull/11521) [`b3bd364`](https://github.com/assistant-ui/assistant-ui/commit/b3bd3640f0bdabf5a2df6240090d2d1627587037) - fix(react-pi): emit `session_shutdown` before disposing live sessions in `deleteThread()` and `PiThreadSupervisor.dispose()` ([@embrace897](https://github.com/embrace897))
+
+- [#11513](https://github.com/assistant-ui/assistant-ui/pull/11513) [`f450a48`](https://github.com/assistant-ui/assistant-ui/commit/f450a48b1b862276e6088acdd3ae79302e65f280) - Emit `session_shutdown` before disposing an evicted Pi thread and wait for shutdown to finish before reopening, deleting, reading, or disposing the supervisor. ([@okisdev](https://github.com/okisdev))
+- Updated dependencies [[`fd31040`](https://github.com/assistant-ui/assistant-ui/commit/fd31040d7ffe7940ee329713ed87068a8a8047ea), [`ce5662e`](https://github.com/assistant-ui/assistant-ui/commit/ce5662e45be531874a5127661f52219e10ccf1e5), [`051af34`](https://github.com/assistant-ui/assistant-ui/commit/051af3400680fbbdf0aa84365359320d0f903ac3), [`86d94a1`](https://github.com/assistant-ui/assistant-ui/commit/86d94a1281386959939421642243f1e18247cec3)]:
+  - @assistant-ui/core@0.3.44
+  - assistant-stream@0.3.64
+
 ## 0.0.38
 
 ### Patch Changes

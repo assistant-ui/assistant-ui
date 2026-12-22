@@ -1,6 +1,6 @@
 {
   "name": "cmdfold",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Lay out long shell one-liners so a person can review them",
   "keywords": [
     "shell",
