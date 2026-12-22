@@ -2147,12 +2147,18 @@ const OPENSSL_READS = new Set([
   "help",
   "list",
 ]);
-const GPG_EDITS = new Set([
+const GPG_OUTPUTS = new Set([
+  "e",
+  "c",
+  "s",
+  "b",
   "encrypt",
   "symmetric",
   "sign",
   "detach-sign",
   "clearsign",
+]);
+const GPG_EDITS = new Set([
   "gen-key",
   "generate-key",
   "full-gen-key",
@@ -2257,19 +2263,12 @@ const GPG_TAKES = {
 
 function gpgRole(args: string[]): Role {
   const { options } = optionsOf(args, GPG_TAKES);
-  if (
-    options.some(
-      ([name, value]) =>
-        (name === "o" || name === "output") && value && value !== "-",
-    )
-  )
-    return "edit";
-  if (
-    options.some(
-      ([name]) => GPG_EDITS.has(name) || ["e", "c", "s", "b"].includes(name),
-    )
-  )
-    return "edit";
+  if (options.some(([name]) => name === "n" || name === "dry-run"))
+    return "read";
+  if (options.some(([name]) => GPG_EDITS.has(name))) return "edit";
+  const output = lastOf(options, ["o", "output"]);
+  if (output) return output === "-" ? "read" : "edit";
+  if (options.some(([name]) => GPG_OUTPUTS.has(name))) return "edit";
   if (options.some(([name]) => GPG_READS.has(name) || name === "d"))
     return "read";
   return "neutral";
