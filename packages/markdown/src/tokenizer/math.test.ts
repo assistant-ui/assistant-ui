@@ -16,6 +16,7 @@ test.each([
   ["\\(a+b\\)", "a+b", false],
   ["\\[c\\]", "c", true],
   ["$$d$$", "d", true],
+  ["$$5\\$$$", "5\\$", true],
   ["$$a\\$$b$$", "a\\$$b", true],
   ["$$a\\\\$$", "a\\\\", true],
 ])("%s inside a line is inline math", (math, value, display) => {
@@ -52,6 +53,7 @@ test("dollars inside a code span stay code", () => {
 test.each([
   ["$$\nx^2\n$$", "x^2", 3],
   ["$$x$$", "x", 1],
+  ["$$5\\$$$", "5\\$", 1],
   ["$$a\\$$b$$", "a\\$$b", 1],
   ["\\[\n\\int f\n\\]", "\\int f", 3],
   ["$$\nstill streaming", "still streaming", 2],
