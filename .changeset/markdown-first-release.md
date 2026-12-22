@@ -4,4 +4,4 @@
 
 <!-- caret-break: intended -->
 
-First release, experimental: streaming markdown parsed into a framework-neutral tree, renderers for React, Vue, React Native and Ink, and hast output (`/hast`).
+First release, experimental: markdown parsed into a framework-neutral tree, as a whole or while it streams, and hast output (`/hast`).

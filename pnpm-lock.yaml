@@ -5672,6 +5672,22 @@ importers:
       '@assistant-ui/x-buildutils':
         specifier: workspace:*
         version: link:../x-buildutils
+      commonmark-spec:
+        specifier: ^0.31.2
+        version: 0.31.2
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.5.1))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
+
+  packages/markdown-renderers:
+    dependencies:
+      '@assistant-ui/markdown':
+        specifier: workspace:^
+        version: link:../markdown
+    devDependencies:
+      '@assistant-ui/x-buildutils':
+        specifier: workspace:*
+        version: link:../x-buildutils
       '@assistant-ui/x-react18':
         specifier: workspace:*
         version: link:../x-react18
@@ -5681,9 +5697,6 @@ importers:
       '@types/react':
         specifier: ^19.3.4
         version: 19.3.4
-      commonmark-spec:
-        specifier: ^0.31.2
-        version: 0.31.2
       ink:
         specifier: ^8.0.0
         version: 8.0.0(@types/react@19.3.4)(react-devtools-core@8.0.1)(react@19.3.1)

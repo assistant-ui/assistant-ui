@@ -15,9 +15,9 @@ import type {
   MarkdownNode,
   TableAlign,
   TableRowNode,
-} from "../ast";
+} from "@assistant-ui/markdown";
 import { plainText } from "../plain-text";
-import { createMarkdownSession } from "../session";
+import { createMarkdownSession } from "@assistant-ui/markdown";
 
 type RenderedNode = Exclude<
   MarkdownNode,

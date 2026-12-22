@@ -142,7 +142,7 @@ export const PACKAGES: PackageInfo[] = [
   },
   {
     name: "@assistant-ui/markdown",
-    description: "Experimental: streaming markdown for any framework.",
+    description: "Experimental: streaming markdown as a tree or hast.",
     category: "ui",
   },
   {

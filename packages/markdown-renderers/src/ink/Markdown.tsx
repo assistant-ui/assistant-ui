@@ -15,9 +15,9 @@ import type {
   ListItemNode,
   MarkdownNode,
   TableNode,
-} from "../ast";
+} from "@assistant-ui/markdown";
 import { plainText } from "../plain-text";
-import { createMarkdownSession } from "../session";
+import { createMarkdownSession } from "@assistant-ui/markdown";
 import { sanitizeTerminalText } from "./sanitizeTerminalText";
 
 type RenderedNode = Exclude<
