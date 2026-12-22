@@ -186,13 +186,17 @@ export function filterPromptBlocks(
 const blockToText = (block: AcpContentBlock): string | undefined => {
   switch (block.type) {
     case "text":
-      return block.text;
+      return typeof block.text === "string" ? block.text : undefined;
     case "resource": {
       const resource = resourceOf(block);
-      return resource && "text" in resource ? resource.text : undefined;
+      return resource && "text" in resource && typeof resource.text === "string"
+        ? resource.text
+        : undefined;
     }
     case "resource_link":
-      return `[${block.name}](${block.uri})`;
+      return typeof block.uri === "string"
+        ? `[${typeof block.name === "string" ? block.name : block.uri}](${block.uri})`
+        : undefined;
     default:
       return undefined;
   }
@@ -216,10 +220,12 @@ export function toolCallContentToText(
         const text = blockToText(block);
         if (text) pieces.push(text);
       }
-    } else if (item.type === "diff" && typeof item.path === "string") {
-      pieces.push(
-        `--- ${item.path}\n+++ ${item.path}\n${String(item.newText)}`,
-      );
+    } else if (
+      item.type === "diff" &&
+      typeof item.path === "string" &&
+      typeof item.newText === "string"
+    ) {
+      pieces.push(`--- ${item.path}\n+++ ${item.path}\n${item.newText}`);
     }
   }
   return pieces.length > 0 ? pieces.join("\n") : undefined;
@@ -629,36 +635,64 @@ type MediaPart = TextMessagePart | ImageMessagePart | FileMessagePart;
 const mediaPartsFromBlock = (block: AcpContentBlock): readonly MediaPart[] => {
   switch (block.type) {
     case "text":
-      return block.text ? [{ type: "text", text: block.text }] : [];
+      return typeof block.text === "string" && block.text
+        ? [{ type: "text", text: block.text }]
+        : [];
     case "image":
-      return [
-        {
-          type: "image",
-          image: `data:${block.mimeType};base64,${block.data}`,
-        },
-      ];
+      return typeof block.data === "string" &&
+        typeof block.mimeType === "string" &&
+        block.mimeType
+        ? [
+            {
+              type: "image",
+              image: `data:${block.mimeType};base64,${block.data}`,
+            },
+          ]
+        : [];
     case "audio":
-      return [{ type: "file", data: block.data, mimeType: block.mimeType }];
-    case "resource_link":
-      if (block.mimeType?.startsWith("image/")) {
-        return [{ type: "image", image: block.uri, filename: block.name }];
+      return typeof block.data === "string"
+        ? [
+            {
+              type: "file",
+              data: block.data,
+              mimeType:
+                typeof block.mimeType === "string" && block.mimeType
+                  ? block.mimeType
+                  : "application/octet-stream",
+            },
+          ]
+        : [];
+    case "resource_link": {
+      if (typeof block.uri !== "string") return [];
+      const mimeType =
+        typeof block.mimeType === "string" ? block.mimeType : undefined;
+      const filename = typeof block.name === "string" ? block.name : block.uri;
+      if (mimeType?.startsWith("image/")) {
+        return [{ type: "image", image: block.uri, filename }];
       }
       return [
         {
           type: "file",
           data: block.uri,
-          mimeType: block.mimeType || "application/octet-stream",
+          mimeType: mimeType || "application/octet-stream",
           sourceType: "url",
-          filename: block.name,
+          filename,
         },
       ];
+    }
     case "resource": {
       const resource = resourceOf(block);
       if (!resource) return [];
       if ("text" in resource) {
-        return resource.text ? [{ type: "text", text: resource.text }] : [];
+        return typeof resource.text === "string" && resource.text
+          ? [{ type: "text", text: resource.text }]
+          : [];
       }
-      const mimeType = resource.mimeType || "application/octet-stream";
+      if (typeof resource.blob !== "string") return [];
+      const mimeType =
+        typeof resource.mimeType === "string" && resource.mimeType
+          ? resource.mimeType
+          : "application/octet-stream";
       if (mimeType.startsWith("image/")) {
         return [
           { type: "image", image: `data:${mimeType};base64,${resource.blob}` },
@@ -677,12 +711,16 @@ const messagePartsFromBlock = (
 ): readonly AssistantPart[] => {
   if (kind === "text") return mediaPartsFromBlock(block);
   if (block.type === "text") {
-    return block.text ? [{ type: "reasoning", text: block.text }] : [];
+    return typeof block.text === "string" && block.text
+      ? [{ type: "reasoning", text: block.text }]
+      : [];
   }
   if (block.type === "resource") {
     const resource = resourceOf(block);
     if (resource && "text" in resource) {
-      return resource.text ? [{ type: "reasoning", text: resource.text }] : [];
+      return typeof resource.text === "string" && resource.text
+        ? [{ type: "reasoning", text: resource.text }]
+        : [];
     }
   }
   return mediaPartsFromBlock(block);
