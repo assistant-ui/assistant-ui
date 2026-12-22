@@ -370,17 +370,23 @@ const isToolCallStatus = (value: unknown): value is AcpToolCallStatus =>
 const isNonEmptyString = (value: unknown): value is string =>
   typeof value === "string" && value.length > 0;
 
+// Record<AcpToolKind, true> ties the whitelist to the SDK union at
+// compile time: a new ToolKind upstream fails typecheck until added here.
+const TOOL_KINDS: Record<AcpToolKind, true> = {
+  read: true,
+  edit: true,
+  delete: true,
+  move: true,
+  search: true,
+  execute: true,
+  think: true,
+  fetch: true,
+  switch_mode: true,
+  other: true,
+};
+
 const isToolKind = (value: unknown): value is AcpToolKind =>
-  value === "read" ||
-  value === "edit" ||
-  value === "delete" ||
-  value === "move" ||
-  value === "search" ||
-  value === "execute" ||
-  value === "think" ||
-  value === "fetch" ||
-  value === "switch_mode" ||
-  value === "other";
+  typeof value === "string" && Object.hasOwn(TOOL_KINDS, value);
 
 const mergedMetadataOf = (
   update: AcpToolCallUpdate,
