@@ -654,6 +654,7 @@ function optionsIn(
 function wordsOf(
   args: readonly string[],
   takes: ReadonlySet<string>,
+  keepDash = false,
 ): string[] {
   const words: string[] = [];
   for (let i = 0; i < args.length; i++) {
@@ -663,7 +664,7 @@ function wordsOf(
       break;
     }
     if (takes.has(t)) i++;
-    else if (!t.startsWith("-")) words.push(t);
+    else if ((keepDash && t === "-") || !t.startsWith("-")) words.push(t);
   }
   return words;
 }
@@ -2048,37 +2049,64 @@ const TAR_TAKES = {
     "transform",
   ]),
 };
-const RSYNC_TAKES = new Set([
-  "-e",
-  "-f",
-  "-M",
-  "--rsync-path",
-  "--exclude",
-  "--include",
-  "--files-from",
-  "--log-file",
-  "--write-batch",
-  "--only-write-batch",
-  "--out-format",
-  "--timeout",
-  "--contimeout",
-  "--bwlimit",
-  "--max-size",
-  "--min-size",
-  "--chmod",
-  "--chown",
-  "--password-file",
-  "--port",
-  "--address",
-  "--temp-dir",
-  "--compare-dest",
-  "--copy-dest",
-  "--link-dest",
-  "--backup-dir",
-  "--suffix",
-  "--filter",
-  "--remote-option",
-]);
+const RSYNC_TAKES = {
+  short: "efM",
+  long: new Set([
+    "rsync-path",
+    "exclude",
+    "include",
+    "files-from",
+    "log-file",
+    "write-batch",
+    "only-write-batch",
+    "out-format",
+    "timeout",
+    "contimeout",
+    "bwlimit",
+    "max-size",
+    "min-size",
+    "chmod",
+    "chown",
+    "password-file",
+    "port",
+    "address",
+    "temp-dir",
+    "compare-dest",
+    "copy-dest",
+    "link-dest",
+    "backup-dir",
+    "suffix",
+    "filter",
+    "remote-option",
+  ]),
+};
+const SORT_TAKES = {
+  short: "okStT",
+  long: new Set([
+    "output",
+    "key",
+    "buffer-size",
+    "field-separator",
+    "temporary-directory",
+  ]),
+};
+const SHUF_TAKES = {
+  short: "oin",
+  long: new Set(["output", "input-range", "head-count", "random-source"]),
+};
+const WGET_TAKES = {
+  short: "ioaOU",
+  long: new Set([
+    "input-file",
+    "output-file",
+    "append-output",
+    "output-document",
+    "save-cookies",
+    "user-agent",
+    "header",
+    "directory-prefix",
+  ]),
+};
 /** Ruff options that take the next word and may precede the subcommand. */
 const RUFF_GLOBAL_TAKES = new Set(["--config", "--cache-dir"]);
 /** Black options that take the next word, so it isn't counted as a file. */
@@ -2172,24 +2200,6 @@ const GPG_READS = new Set([
   "print-mds",
   "version",
 ]);
-
-/** The words of `args` that aren't options, counting `-` as a word (`zip - …`). */
-function bareWords(
-  args: readonly string[],
-  takes: ReadonlySet<string>,
-): string[] {
-  const words: string[] = [];
-  for (let i = 0; i < args.length; i++) {
-    const t = args[i]!;
-    if (t === "--") {
-      words.push(...args.slice(i + 1));
-      break;
-    }
-    if (takes.has(t)) i++;
-    else if (t === "-" || !t.startsWith("-")) words.push(t);
-  }
-  return words;
-}
 
 /** `tar`'s role from its mode: listing reads, creating or extracting writes. */
 function tarRole(args: string[]): Role {
@@ -2344,62 +2354,38 @@ function commandRole(words: string[]): Role | undefined {
       return "read";
     return words.some((word) => word !== "-") ? "edit" : "read";
   }
-  if (cmd === "sort") {
-    return tokens.some(
-      (t) => t === "-o" || t.startsWith("-o") || t.startsWith("--output"),
-    )
+  if (cmd === "sort" || cmd === "shuf") {
+    const { options } = optionsOf(
+      tokens.slice(1),
+      cmd === "sort" ? SORT_TAKES : SHUF_TAKES,
+    );
+    return options.some(([name]) => name === "output" || name === "o")
       ? "edit"
       : "read";
   }
-  // `uniq in out` writes its second file; one file (or none) only prints.
   if (cmd === "uniq") {
-    return bareWords(tokens.slice(1), UNIQ_TAKES).length >= 2 ? "edit" : "read";
+    const output = wordsOf(tokens.slice(1), UNIQ_TAKES, true)[1];
+    return output !== undefined && output !== "-" ? "edit" : "read";
   }
-  if (cmd === "shuf") {
-    return tokens.some(
-      (t) => t === "-o" || /^-[a-zA-Z]*o/.test(t) || t.startsWith("--output"),
-    )
-      ? "edit"
-      : "read";
-  }
-  // `wget` saves what it fetches unless told to print it or only check it.
   if (cmd === "wget") {
-    const args = tokens.slice(1);
-    // URLs may come from an input file instead of the command line.
-    const hasInputFile = args.some(
-      (t, i) =>
-        ((t === "--input-file" || t === "-i") && args[i + 1] !== undefined) ||
-        /^--input-file=.+$/.test(t) ||
-        /^-i.+$/.test(t),
-    );
-    if (!hasInputFile && !args.some((t) => !t.startsWith("-")))
+    const { options, words } = optionsOf(tokens.slice(1), WGET_TAKES);
+    if (!words.length && !lastOf(options, ["i", "input-file"]))
       return "neutral";
-    // A log or cookie file is written even when `--spider` only checks.
-    const logsToFile = args.some((t, i) => {
-      if (
-        t === "-o" ||
-        t === "-a" ||
-        t === "--output-file" ||
-        t === "--append-output"
+    // Logs and cookies can be written even in spider mode.
+    if (
+      options.some(
+        ([name, value]) =>
+          value &&
+          (name === "save-cookies" ||
+            (["o", "a", "output-file", "append-output"].includes(name) &&
+              value !== "-")),
       )
-        return args[i + 1] !== undefined && args[i + 1] !== "-";
-      if (t === "--save-cookies") return args[i + 1] !== undefined;
-      if (t.startsWith("--save-cookies="))
-        return t.slice("--save-cookies=".length) !== "";
-      const attached = /^-[a-zA-Z]*[oa](.+)$/.exec(t);
-      if (attached) return attached[1] !== "-";
-      const long = /^--(?:output-file|append-output)=(.+)$/.exec(t);
-      return long !== null && long[1] !== "-";
-    });
-    if (logsToFile) return "edit";
-    if (args.some((t) => t === "--spider")) return "read";
-    const toStdout = args.some(
-      (t, i) =>
-        /^-[a-zA-Z]*O-$/.test(t) ||
-        ((t === "-O" || t === "--output-document") && args[i + 1] === "-") ||
-        t === "--output-document=-",
-    );
-    return toStdout ? "read" : "edit";
+    )
+      return "edit";
+    return options.some(([name]) => name === "spider") ||
+      lastOf(options, ["O", "output-document"]) === "-"
+      ? "read"
+      : "edit";
   }
   if (cmd === "tar") return tarRole(tokens.slice(1));
   if (cmd === "unzip") {
@@ -2427,8 +2413,8 @@ function commandRole(words: string[]): Role | undefined {
       return "read";
     // `-T` alone only tests the archive; with files to add it writes first.
     if (switches.some((t) => t === "--test" || /^-[a-zA-Z]*T/.test(t)))
-      return bareWords(args, ZIP_TAKES).length >= 2 ? "edit" : "read";
-    return bareWords(args, ZIP_TAKES)[0] === "-" ? "read" : "edit";
+      return wordsOf(args, ZIP_TAKES, true).length >= 2 ? "edit" : "read";
+    return wordsOf(args, ZIP_TAKES, true)[0] === "-" ? "read" : "edit";
   }
   if (cmd === "7z" || cmd === "7za" || cmd === "7zr") {
     const sub7 = tokens.slice(1).find((t) => !t.startsWith("-"));
@@ -2446,23 +2432,19 @@ function commandRole(words: string[]): Role | undefined {
     return "neutral";
   }
   if (cmd === "rsync") {
-    const args = tokens.slice(1);
-    if (args.some((t) => t === "--daemon")) return "neutral";
-    // One path lists it; a source and a destination copy between them.
-    const words = bareWords(args, RSYNC_TAKES);
-    if (words.length === 0) return "neutral";
-    // A log or batch file is written even on a dry run.
-    const writesFile = args.some(
-      (t, i) =>
-        ((t === "--log-file" ||
-          t === "--write-batch" ||
-          t === "--only-write-batch") &&
-          args[i + 1] !== undefined) ||
-        /^--(?:log-file|write-batch|only-write-batch)=.+$/.test(t),
-    );
-    if (writesFile) return "edit";
-    if (words.length === 1) return "read";
-    return args.some((t) => t === "--dry-run" || /^-[a-zA-Z]*n/.test(t))
+    const { options, words } = optionsOf(tokens.slice(1), RSYNC_TAKES);
+    if (!words.length || options.some(([name]) => name === "daemon"))
+      return "neutral";
+    if (
+      options.some(
+        ([name, value]) =>
+          value &&
+          ["log-file", "write-batch", "only-write-batch"].includes(name),
+      )
+    )
+      return "edit";
+    return words.length === 1 ||
+      options.some(([name]) => name === "dry-run" || name === "n")
       ? "read"
       : "edit";
   }
@@ -2517,7 +2499,7 @@ function commandRole(words: string[]): Role | undefined {
     return tokens.some((t) => t === "-l" || t === "--list") ? "read" : "edit";
   }
   if (cmd === "defaults") {
-    const words = bareWords(tokens.slice(1), NO_TAKES);
+    const words = wordsOf(tokens.slice(1), NO_TAKES, true);
     const subD = words[0];
     if (subD === "write" || subD === "delete" || subD === "import")
       return "edit";
@@ -2536,7 +2518,7 @@ function commandRole(words: string[]): Role | undefined {
   // Formatters only report until a flag tells them to write (`eslint --fix`,
   // `prettier --write`); `black` and `rustfmt` write unless told to check.
   if (cmd === "eslint") {
-    const args = tokens.slice(1);
+    const args = optionsIn(tokens.slice(1), NO_TAKES);
     // An output file is written even when `--fix-dry-run` only reports fixes.
     if (args.some((t) => t === "-o" || t.startsWith("--output-file")))
       return "edit";
@@ -2544,14 +2526,19 @@ function commandRole(words: string[]): Role | undefined {
     return args.some((t) => t === "--fix") ? "edit" : "read";
   }
   if (cmd === "prettier") {
-    return tokens.some((t) => t === "--write" || t === "-w") ? "edit" : "read";
+    return optionsIn(tokens.slice(1), NO_TAKES).some(
+      (t) => t === "--write" || t === "-w",
+    )
+      ? "edit"
+      : "read";
   }
   if (cmd === "biome") {
     const args = tokens.slice(1);
     const subB = args.find((t) => !t.startsWith("-"));
+    const flags = optionsIn(args, NO_TAKES);
     if (subB === "migrate" || subB === "init") return "edit";
     if (subB === "check" || subB === "format" || subB === "lint")
-      return args.some((t) => t === "--write" || t === "--unsafe")
+      return flags.some((t) => t === "--write" || t === "--unsafe")
         ? "edit"
         : "read";
     return "neutral";
@@ -2559,9 +2546,10 @@ function commandRole(words: string[]): Role | undefined {
   if (cmd === "ruff") {
     const args = tokens.slice(1);
     // A global option's value (`--config ruff.toml`) is not the subcommand.
-    const subR = bareWords(args, RUFF_GLOBAL_TAKES)[0];
+    const subR = wordsOf(args, RUFF_GLOBAL_TAKES, true)[0];
+    const flags = optionsIn(args, RUFF_GLOBAL_TAKES);
     if (subR === "format")
-      return args.some((t) => t === "--check" || t === "--diff")
+      return flags.some((t) => t === "--check" || t === "--diff")
         ? "read"
         : "edit";
     if (subR === "clean") return "edit";
@@ -2571,13 +2559,13 @@ function commandRole(words: string[]): Role | undefined {
     // instead of applying them, so it reads unless a report file is named.
     if (subR === "check" || subR === undefined || !RUFF_SUBCOMMANDS.has(subR)) {
       if (
-        args.some(
+        flags.some(
           (t) => t === "--output-file" || t.startsWith("--output-file="),
         )
       )
         return "edit";
-      if (args.some((t) => t === "--diff")) return "read";
-      return args.some(
+      if (flags.some((t) => t === "--diff")) return "read";
+      return flags.some(
         (t) => t === "--fix" || t === "--fix-only" || t === "--add-noqa",
       )
         ? "edit"
@@ -2587,9 +2575,10 @@ function commandRole(words: string[]): Role | undefined {
   }
   if (cmd === "black") {
     const args = tokens.slice(1);
-    if (args.some((t) => t === "--check" || t === "--diff")) return "read";
+    const flags = optionsIn(args, BLACK_TAKES);
+    if (flags.some((t) => t === "--check" || t === "--diff")) return "read";
     // `-c` and `-` format to stdout; any named file is rewritten in place.
-    const files = bareWords(args, BLACK_TAKES).filter((w) => w !== "-");
+    const files = wordsOf(args, BLACK_TAKES, true).filter((w) => w !== "-");
     return files.length > 0 ? "edit" : "read";
   }
   if (cmd === "gofmt" || cmd === "shfmt") {
