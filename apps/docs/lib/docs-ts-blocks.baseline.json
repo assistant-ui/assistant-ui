@@ -2573,7 +2573,7 @@
     "TS2304 <span>{source.snippet}</span>",
     "TS2304 <span>{source.title}</span>",
     "TS2552 <a data-slot=\"source\" href={safeHref(url)}>",
-    "TS7006 faviconUrl={(domain) => `https://logo.clearbit.com/${domain}`}"
+    "TS7006 faviconUrl={(domain) => `https://img.replynodes.com/${domain}`}"
   ],
   "apps/docs/content/elements/speaker-identity.mdx": [
     "TS2304 <SpeakerIdentity className=\"gap-4\" turns={turns} />",
