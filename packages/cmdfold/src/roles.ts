@@ -850,6 +850,33 @@ function codeRole(language: string, code: string): Role {
 const MAX_DEPTH = 64;
 class TooDeep extends Error {}
 
+/** Past the backtick that closes the one at `i`, a backslash escaping the next character; -1 when it isn't on the line. */
+function backtickEnd(line: string, i: number): number {
+  for (let j = i + 1; j < line.length; j++) {
+    if (line[j] === "\\") j++;
+    else if (line[j] === "`") return j + 1;
+  }
+  return -1;
+}
+
+/**
+ * The commands a backtick substitution at `i` runs and where it ends. Inside
+ * backticks a backslash keeps its meaning only before a backtick, `$` or
+ * another backslash, so those escapes come off before the inside is read —
+ * that is what lets a nested `` \`…\` `` run its own command.
+ */
+function backtickCommands(
+  line: string,
+  i: number,
+  depth: number,
+): { end: number; commands: string[][] } {
+  const end = backtickEnd(line, i);
+  const inner = line
+    .slice(i + 1, end < 0 ? undefined : end - 1)
+    .replace(/\\([`$\\])/g, "$1");
+  return { end, commands: commandsOf(inner, depth + 1) };
+}
+
 /** Past the `]]` that ends a test starting at `i`, quotes (`$'…'` with its escapes) and substitutions passed over; -1 when it isn't on the line. */
 function testEnd(line: string, i: number): number {
   let quote = "";
@@ -860,6 +887,12 @@ function testEnd(line: string, i: number): number {
       const close = closeOf(line, i + 2);
       if (close < 0) return -1;
       i = close - 1;
+      continue;
+    }
+    if ((quote === "" || quote === '"') && c === "`") {
+      const end = backtickEnd(line, i);
+      if (end < 0) return -1;
+      i = end - 1;
       continue;
     }
     if (quote) {
@@ -886,9 +919,17 @@ function closeOf(line: string, i: number): number {
     const c = line[i]!;
     if (quote) {
       if (c === "\\" && quote === '"') i++;
-      else if (c === quote) quote = "";
+      else if (c === "`" && quote === '"') {
+        const end = backtickEnd(line, i);
+        if (end < 0) return -1;
+        i = end - 1;
+      } else if (c === quote) quote = "";
     } else if (c === "\\") i++;
-    else if (c === "'" || c === '"') quote = c;
+    else if (c === "`") {
+      const end = backtickEnd(line, i);
+      if (end < 0) return -1;
+      i = end - 1;
+    } else if (c === "'" || c === '"') quote = c;
     else if (c === "(") depth++;
     else if (c === ")" && --depth === 0) return i + 1;
   }
@@ -906,7 +947,12 @@ function substitutionsIn(text: string, depth: number): string[][] {
     else if (single) continue;
     else if (c === '"') double = !double;
     else if (c === "\\") j++;
-    else if (text.startsWith("$((", j)) j += 2;
+    else if (c === "`") {
+      const { end, commands } = backtickCommands(text, j, depth);
+      out.push(...commands);
+      if (end < 0) break;
+      j = end - 1;
+    } else if (text.startsWith("$((", j)) j += 2;
     else if (text.startsWith("$(", j)) {
       const close = closeOf(text, j + 2);
       out.push(
@@ -967,6 +1013,13 @@ function commandsOf(line: string, depth = 0): string[][] {
         !line.startsWith("$((", i)
       ) {
         i = substitution(i);
+        continue;
+      }
+      if (quote === '"' && c === "`") {
+        const { end, commands } = backtickCommands(line, i, depth);
+        inner.push(...commands);
+        word += "`…`";
+        i = end < 0 ? line.length : end;
         continue;
       }
       word += c;
@@ -1031,6 +1084,13 @@ function commandsOf(line: string, depth = 0): string[][] {
         ),
       );
       word += `${c}(…)`;
+      i = end < 0 ? line.length : end;
+      continue;
+    }
+    if (c === "`") {
+      const { end, commands } = backtickCommands(line, i, depth);
+      inner.push(...commands);
+      word += "`…`";
       i = end < 0 ? line.length : end;
       continue;
     }

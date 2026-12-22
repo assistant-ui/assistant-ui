@@ -615,6 +615,25 @@ describe("roleOf", () => {
       ["[[ '$(rm -rf x)' == literal ]]", "read"],
       ["cat <(rm -rf x)", "edit"],
       ["diff <(sort a) <(sort b)", "read"],
+      ["echo `rm -rf x`", "edit"],
+      ['echo "`rm -rf x`"', "edit"],
+      ["echo '`rm -rf x`'", "read"],
+      ["echo \\`rm -rf x\\`", "read"],
+      ["x=`grep -l x .`", "read"],
+      ["x=`rm -rf x`", "edit"],
+      ["`rm -rf x`", "edit"],
+      ["echo `ls`", "read"],
+      ["echo `pnpm build`", "neutral"],
+      ["echo ``", "read"],
+      ["echo `rm -rf x", "edit"],
+      ['echo "a \\`rm -rf x\\` b"', "read"],
+      ["echo `echo \\`rm -rf x\\``", "edit"],
+      ["[[ -n `rm -rf x` ]]", "edit"],
+      ["[[ -n `printf ]]` ]] && ls", "read"],
+      ["files=(`rm -rf x`)", "edit"],
+      ["echo $(( `rm -rf x` + 1 ))", "edit"],
+      ["cat <(`rm -rf x`)", "edit"],
+      ["echo $(`rm -rf x; printf )`)", "edit"],
     ] as const)
       expect([command, roleOf(command)]).toEqual([command, role]);
   });
@@ -623,6 +642,13 @@ describe("roleOf", () => {
     const deep = (n: number) =>
       "echo " + "$(".repeat(n) + "rm x" + ")".repeat(n);
     expect(roleOf(deep(20))).toBe("edit");
+    const nested = (n: number): string =>
+      n === 0
+        ? "rm x"
+        : `echo \`${nested(n - 1).replace(/([`$\\])/g, "\\$1")}\``;
+    // Each backtick level escapes the one inside, so depth grows only
+    // logarithmically with the line's length.
+    expect(roleOf(nested(6))).toBe("edit");
     expect(roleOf(deep(20000))).toBe("neutral");
     for (const open of ["(", "$(", "<(", "[[ $("])
       expect(() => roleOf(open.repeat(3500))).not.toThrow();
