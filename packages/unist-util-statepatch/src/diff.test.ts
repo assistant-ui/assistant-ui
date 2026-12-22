@@ -114,6 +114,48 @@ describe("diffTrees", () => {
     ]);
   });
 
+  it("ignores inherited enumerable fields on both sides", () => {
+    const from = Object.assign(Object.create({ previous: 1 }), { value: "a" });
+    const to = Object.assign(Object.create({ next: 2 }), { value: "ab" });
+    expect(diffTrees(from, to)).toEqual([
+      { op: "add", path: ["value", 1], value: "b" },
+    ]);
+  });
+
+  it("matches nodes by their own type and data key", () => {
+    const node = Object.assign(Object.create({ type: "other" }), {
+      data: Object.create({ key: "inherited" }),
+      value: "a",
+    });
+    expect(diffTrees([node], [{ data: {}, value: "ab" }])).toEqual([
+      { op: "add", path: [0, "value", 1], value: "b" },
+    ]);
+  });
+
+  it("sets and removes fields named like Object.prototype members", () => {
+    expect(
+      roundTrip(
+        { type: "x", toString: "a", constructor: "b" },
+        { type: "x", valueOf: "c" },
+      ),
+    ).toEqual([
+      { op: "remove", path: ["toString"] },
+      { op: "remove", path: ["constructor"] },
+      { op: "replace", path: ["valueOf"], value: "c" },
+    ]);
+  });
+
+  it("sets a field named __proto__ as a field", () => {
+    const to = JSON.parse('{"type":"x","__proto__":{"a":1}}');
+    const ops = diffTrees({ type: "x" }, to);
+    expect(ops).toEqual([
+      { op: "replace", path: ["__proto__"], value: { a: 1 } },
+    ]);
+    const next = applyStatepatch({ type: "x" }, ops);
+    expect(Object.getPrototypeOf(next)).toBe(Object.prototype);
+    expect(JSON.stringify(next)).toBe(JSON.stringify(to));
+  });
+
   it("replaces a small node whole when that is smaller than its field changes", () => {
     const from = root({
       type: "x",
@@ -127,6 +169,13 @@ describe("diffTrees", () => {
         value: to.children![0]!.data,
       },
     ]);
+  });
+
+  it("ignores inherited fields when sizing a whole replacement", () => {
+    const shared = Object.create({ extra: "x".repeat(500) });
+    const data = { a: 3, b: 4, shared };
+    const ops = diffTrees({ data: { a: 1, b: 2, shared } }, { data });
+    expect(ops).toEqual([{ op: "replace", path: ["data"], value: data }]);
   });
 
   it("replaces the root when it changes kind", () => {
