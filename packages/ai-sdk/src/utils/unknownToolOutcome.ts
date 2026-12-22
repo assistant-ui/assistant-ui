@@ -26,6 +26,41 @@ export const hasUnknownOutcome = (part: {
   part.state === "output-error" &&
   part.errorText === UNKNOWN_OUTCOME_ERROR_TEXT;
 
+/**
+ * Ids of the messages that hold such a call, and of the assistant messages
+ * right after each of them. Consecutive assistant messages join into one
+ * thread message that takes the status of the last one, so a message the host
+ * stages after the failed one carries the status too.
+ */
+export const getUnknownOutcomeMessageIds = (
+  messages: readonly {
+    id: string;
+    role: string;
+    parts?: readonly unknown[] | undefined;
+  }[],
+): string[] => {
+  const ids: string[] = [];
+  let inGroup = false;
+  for (const message of messages) {
+    if (message.role !== "assistant") {
+      inGroup = false;
+      continue;
+    }
+    if (
+      !inGroup &&
+      message.parts?.some(
+        (part) =>
+          part != null &&
+          typeof part === "object" &&
+          hasUnknownOutcome(part as { state?: unknown; errorText?: unknown }),
+      )
+    )
+      inGroup = true;
+    if (inGroup) ids.push(message.id);
+  }
+  return ids;
+};
+
 /** Whether a run that ended with `status` failed rather than being stopped. */
 export const isFailedRunStatus = (status: MessageStatus | undefined) =>
   status?.type === "incomplete" && status.reason !== "cancelled";

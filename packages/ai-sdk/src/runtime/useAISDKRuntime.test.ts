@@ -31,6 +31,7 @@ vi.mock("./useExternalHistory", async (importOriginal) => {
 import { useExternalHistory } from "./useExternalHistory";
 import { useAISDKRuntime } from "./useAISDKRuntime";
 import { aiSDKExtras } from "../aiSDKExtras";
+import { aiSDKV6FormatAdapter } from "../adapters/aiSDKFormatAdapter";
 
 const createChatHelpers = (messages: any[] = []) => {
   let currentMessages = [...messages];
@@ -562,7 +563,10 @@ describe("useAISDKRuntime", () => {
     const UNKNOWN =
       "The run stopped before this call returned, so it may or may not have run. Check before you repeat it.";
 
-    const failedRun = (state: "input-available" | "input-streaming") => {
+    const failedRun = (
+      state: "input-available" | "input-streaming",
+      after: any[] = [],
+    ) => {
       const chat = createChatHelpers([
         {
           id: "u1",
@@ -581,6 +585,7 @@ describe("useAISDKRuntime", () => {
             },
           ],
         },
+        ...after,
       ]);
       chat.status = "error";
       chat.error = new Error("network error");
@@ -595,7 +600,9 @@ describe("useAISDKRuntime", () => {
     ) => {
       const { result, rerender } = renderHook(() => useAISDKRuntime(chat));
       await waitFor(() => {
-        expect(result.current.thread.getState().messages).toHaveLength(2);
+        expect(
+          result.current.thread.getState().messages.length,
+        ).toBeGreaterThanOrEqual(2);
       });
       before?.(result);
       act(() => {
@@ -711,6 +718,122 @@ describe("useAISDKRuntime", () => {
       expect(chat.messages[1].parts[0].errorText).toBe(
         "User cancelled tool call by sending a new message.",
       );
+    });
+
+    it("tells the model the outcome is unknown for a tool the provider runs", async () => {
+      const chat = failedRun("input-available");
+      await sendFollowUp(chat, (result) => {
+        result.current.registerModelContextProvider({
+          getModelContext: () => ({
+            tools: {
+              send_email: {
+                type: "provider",
+                providerId: "test.send_email",
+                args: {},
+              },
+            },
+          }),
+        });
+      });
+
+      expect(chat.messages[1].parts[0].errorText).toBe(UNKNOWN);
+    });
+
+    it("keeps the error box closed when the history stored the run as failed", async () => {
+      let setRunStatuses:
+        | ((statuses: Map<string, unknown>) => void)
+        | undefined;
+      vi.mocked(useExternalHistory).mockImplementation(((
+        ...args: unknown[]
+      ) => {
+        setRunStatuses = args.at(-1) as typeof setRunStatuses;
+        return {
+          isLoading: false,
+          deleteMessage: vi.fn().mockResolvedValue(undefined),
+          markRunCancelled: vi.fn(),
+          persistToolInteractions: vi.fn().mockResolvedValue(undefined),
+          persistToolApprovalResponses: vi.fn().mockResolvedValue(undefined),
+        };
+      }) as never);
+      const chat = createChatHelpers([
+        {
+          id: "u1",
+          role: "user",
+          parts: [{ type: "text", text: "Send the invite to Anna" }],
+        },
+        {
+          id: "a1",
+          role: "assistant",
+          parts: [
+            {
+              type: "tool-send_email",
+              toolCallId: "tc-1",
+              state: "output-error",
+              input: { to: "anna@example.com" },
+              errorText: UNKNOWN,
+            },
+          ],
+        },
+      ]);
+      const { result } = renderHook(() => useAISDKRuntime(chat));
+      act(() => {
+        setRunStatuses!(
+          new Map([["a1", { type: "incomplete", reason: "error" }]]),
+        );
+      });
+
+      await expectInterrupted(result);
+    });
+
+    it("keeps the call interrupted when the host staged an assistant message after it", async () => {
+      // Consecutive assistant messages join, and the joined message takes the
+      // status of the last one.
+      const chat = failedRun("input-available", [
+        {
+          id: "a2",
+          role: "assistant",
+          parts: [{ type: "text", text: "Connection lost." }],
+        },
+      ]);
+      const result = await sendFollowUp(chat);
+
+      expect(chat.messages[1].parts[0].errorText).toBe(UNKNOWN);
+      await expectInterrupted(result);
+    });
+
+    it("still tells the model the outcome is unknown when a user message was staged before the error", async () => {
+      const chat = failedRun("input-available", [
+        {
+          id: "u-staged",
+          role: "user",
+          parts: [{ type: "text", text: "Also book the room" }],
+        },
+      ]);
+      await sendFollowUp(chat);
+
+      expect(chat.messages[1].parts[0].errorText).toBe(UNKNOWN);
+    });
+
+    it("keeps the call interrupted after the thread is stored and loaded through the AI SDK format", async () => {
+      const chat = failedRun("input-available");
+      await sendFollowUp(chat);
+
+      const stored = chat.messages.map((message: UIMessage) => ({
+        id: message.id,
+        parent_id: null,
+        format: aiSDKV6FormatAdapter.format,
+        content: JSON.parse(
+          JSON.stringify(
+            aiSDKV6FormatAdapter.encode({ parentId: null, message }),
+          ),
+        ),
+      }));
+      const loaded = createChatHelpers(
+        stored.map((row: any) => aiSDKV6FormatAdapter.decode(row).message),
+      );
+      const { result } = renderHook(() => useAISDKRuntime(loaded));
+
+      await expectInterrupted(result);
     });
 
     it("still cancels a call whose arguments were still streaming", async () => {

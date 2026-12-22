@@ -114,6 +114,8 @@ export type AISDKMessageConverterMetadata =
     cancelledStatusMessageIds?: ReadonlySet<string>;
     /** Statuses the history assigned on load, for messages whose run is interrupted or still written by another session. */
     runStatuses?: ReadonlyMap<string, MessageStatus>;
+    /** Messages holding a call a failed run left open, and the assistant messages joined after them. */
+    unknownOutcomeMessageIds?: ReadonlySet<string>;
     /** Id of the currently-streaming message, flagged optimistic (#4037). */
     optimisticMessageId?: string | undefined;
   };
@@ -891,15 +893,6 @@ export const convertAISDKMessage: useExternalMessageConverter.Callback<
         createdAt,
         content: message.role === "system" ? toSystemContent(content) : content,
         ...(message.role === "assistant" &&
-        message.parts?.some(
-          (part) =>
-            typeof part?.type === "string" &&
-            isToolUIPart(part) &&
-            hasUnknownOutcome(part),
-        )
-          ? { status: UNKNOWN_OUTCOME_MESSAGE_STATUS }
-          : undefined),
-        ...(message.role === "assistant" &&
         metadata.cancelledStatusMessageIds?.has(message.id)
           ? {
               status: {
@@ -911,6 +904,18 @@ export const convertAISDKMessage: useExternalMessageConverter.Callback<
         ...(message.role === "assistant" &&
         metadata.runStatuses?.has(message.id)
           ? { status: metadata.runStatuses.get(message.id)! }
+          : undefined),
+        // After the stored run status: the call it left open is settled, so
+        // the message no longer opens its error box, after a reload as well.
+        ...(message.role === "assistant" &&
+        (metadata.unknownOutcomeMessageIds?.has(message.id) ||
+          message.parts?.some(
+            (part) =>
+              typeof part?.type === "string" &&
+              isToolUIPart(part) &&
+              hasUnknownOutcome(part),
+          ))
+          ? { status: UNKNOWN_OUTCOME_MESSAGE_STATUS }
           : undefined),
         metadata: {
           ...toThreadMetadata(message.metadata, message.role),
@@ -985,6 +990,11 @@ export const createAISDKMetadataKey =
       {
         select: (message, metadata) =>
           readMetadata(metadata).runStatuses?.get(message.id),
+      },
+      {
+        select: (message, metadata) =>
+          readMetadata(metadata).unknownOutcomeMessageIds?.has(message.id) ===
+          true,
       },
       {
         select: (message, metadata) =>
