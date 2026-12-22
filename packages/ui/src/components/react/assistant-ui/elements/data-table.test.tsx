@@ -116,6 +116,34 @@ describe("DataTable", () => {
     expect(screen.getAllByText("+1")).toHaveLength(2);
   });
 
+  it.each([
+    [3_599, "1 hour ago"],
+    [86_399, "yesterday"],
+    [601_200, "last week"],
+    [-3_599, "in 1 hour"],
+  ])(
+    "rounds a relative date %ss away up to the next unit",
+    (seconds, expected) => {
+      const relativeTo = Date.parse("2024-01-05T00:00:00.000Z");
+      const columns = [
+        {
+          key: "date",
+          label: "Date",
+          format: { kind: "date", style: "relative" },
+        },
+      ] as const satisfies readonly DataTableColumn[];
+      const rows = [
+        { date: new Date(relativeTo - seconds * 1000).toISOString() },
+      ] as const satisfies readonly DataTableRow[];
+
+      const { container } = render(
+        <DataTable columns={columns} rows={rows} relativeTo={relativeTo} />,
+      );
+
+      expect(tableRows(container)).toEqual([expected]);
+    },
+  );
+
   it("refreshes uncontrolled relative dates as time passes", () => {
     vi.useFakeTimers();
     vi.setSystemTime(Date.parse("2026-09-28T12:00:59.000Z"));
