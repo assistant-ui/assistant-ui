@@ -2201,6 +2201,7 @@ const GPG_EDITS = new Set([
   "generate-key",
   "full-gen-key",
   "quick-gen-key",
+  "quick-generate-key",
   "import",
   "receive-keys",
   "fetch-keys",
@@ -2582,7 +2583,9 @@ function commandRole(words: string[]): Role | undefined {
     );
     if (writesFile) return "edit";
     if (words.length === 1) return "read";
-    return args.some((t) => t === "--dry-run" || /^-[a-zA-Z]*n/.test(t))
+    return args.some(
+      (t) => t === "--dry-run" || t === "--list-only" || /^-[a-zA-Z]*n/.test(t),
+    )
       ? "read"
       : "edit";
   }
@@ -2752,6 +2755,12 @@ function commandRole(words: string[]): Role | undefined {
           ? args[outAt + 1]
           : args[outAt]!.slice(2);
     if (output !== undefined) return output === "-" ? "read" : "edit";
+    // `-create fmt file` writes the new plist; `-create fmt -` prints it.
+    const createAt = args.indexOf("-create");
+    if (createAt !== -1) {
+      const target = args[createAt + 2];
+      return target !== undefined && target !== "-" ? "edit" : "read";
+    }
     if (
       args.some(
         (t) =>

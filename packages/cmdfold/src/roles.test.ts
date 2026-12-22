@@ -829,6 +829,8 @@ describe("roleOf", () => {
       ["gpg --export-ownertrust", "read"],
       ["7z b", "neutral"],
       ["rsync --daemon", "neutral"],
+      ["rsync --list-only src/ dest/", "read"],
+      ["rsync --list-only --log-file=run.log src/ dest/", "edit"],
       ["ar", "neutral"],
       ["gpg --encrypt f", "edit"],
       ["gpg --verify sig f", "read"],
@@ -848,6 +850,9 @@ describe("roleOf", () => {
       ["plutil -extract key json f.plist", "read"],
       ["plutil -extract key json -o out.json f.plist", "edit"],
       ["plutil frobnicate", "neutral"],
+      ["plutil -create xml1 out.plist", "edit"],
+      ["plutil -create xml1 -", "read"],
+      ["gpg --quick-generate-key", "edit"],
     ] as const)
       expect([command, roleOf(command)]).toEqual([command, role]);
   });
