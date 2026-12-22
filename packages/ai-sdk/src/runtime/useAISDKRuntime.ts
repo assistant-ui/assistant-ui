@@ -526,11 +526,22 @@ export const useAISDKRuntime = <UI_MESSAGE extends UIMessage = UIMessage>(
       ? lastMessage.id
       : undefined;
 
+  // A resumed message's stored run status describes the run before the
+  // resume, so the unknown-outcome checks below stop reading it.
+  const resumedMessagesRef = useRef({
+    chatId: chatHelpers.id,
+    ids: new Set<string>(),
+  });
+  if (resumedMessagesRef.current.chatId !== chatHelpers.id) {
+    resumedMessagesRef.current = { chatId: chatHelpers.id, ids: new Set() };
+  }
+
   useEffect(() => {
     const wasProviderRunning = wasProviderRunningRef.current;
     wasProviderRunningRef.current = providerIsRunning;
     if (wasProviderRunning || !resumedMessageId) return;
     retractCancellation(chatHelpers.id, resumedMessageId);
+    resumedMessagesRef.current.ids.add(resumedMessageId);
   }, [
     providerIsRunning,
     resumedMessageId,
@@ -690,12 +701,14 @@ export const useAISDKRuntime = <UI_MESSAGE extends UIMessage = UIMessage>(
     const error = chatHelpers.error;
     if (!error || error === failedRun.error) return;
     failedRun.error = error;
+    const resumedIds = resumedMessagesRef.current.ids;
     for (const message of chatHelpers.messages) {
       if (message.role !== "assistant") continue;
       // A run the user stopped keeps its calls cancelled.
       if (
         cancelledMessageIds.has(message.id) ||
-        isStoppedRunStatus(runStatuses.get(message.id))
+        (!resumedIds.has(message.id) &&
+          isStoppedRunStatus(runStatuses.get(message.id)))
       )
         continue;
       for (const part of message.parts ?? []) {
@@ -734,9 +747,11 @@ export const useAISDKRuntime = <UI_MESSAGE extends UIMessage = UIMessage>(
       // its execute keeps its result once it starts, so it is still cancelled.
       // A provider tool is registered here too, but the provider runs it.
       const failedRunToolCallIds = failedRunRef.current.toolCallIds;
+      const resumedIds = resumedMessagesRef.current.ids;
       const failedRunMessageIds = new Set<string>();
       for (const [messageId, status] of runStatuses) {
-        if (isFailedRunStatus(status)) failedRunMessageIds.add(messageId);
+        if (!resumedIds.has(messageId) && isFailedRunStatus(status))
+          failedRunMessageIds.add(messageId);
       }
       const runsOnBackend = (toolName: string) => {
         const tool =
@@ -748,7 +763,8 @@ export const useAISDKRuntime = <UI_MESSAGE extends UIMessage = UIMessage>(
         if (message.role !== "assistant") return message;
         const stopped =
           cancelledMessageIds.has(message.id) ||
-          isStoppedRunStatus(runStatuses.get(message.id));
+          (!resumedIds.has(message.id) &&
+            isStoppedRunStatus(runStatuses.get(message.id)));
         const runFailed = failedRunMessageIds.has(message.id);
 
         let messageChanged = false;

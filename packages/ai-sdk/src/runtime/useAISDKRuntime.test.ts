@@ -907,6 +907,53 @@ describe("useAISDKRuntime", () => {
       );
     });
 
+    it("gives the unknown outcome when the provider resumes a stored stopped run and the resumed run fails", async () => {
+      let setRunStatuses:
+        | ((statuses: Map<string, unknown>) => void)
+        | undefined;
+      vi.mocked(useExternalHistory).mockImplementation(((
+        ...args: unknown[]
+      ) => {
+        setRunStatuses = args.at(-1) as typeof setRunStatuses;
+        return {
+          isLoading: false,
+          deleteMessage: vi.fn().mockResolvedValue(undefined),
+          markRunCancelled: vi.fn(),
+          persistToolInteractions: vi.fn().mockResolvedValue(undefined),
+          persistToolApprovalResponses: vi.fn().mockResolvedValue(undefined),
+        };
+      }) as never);
+      const chat = failedRun("input-available");
+      chat.error = null;
+      chat.status = "ready";
+      const { result, rerender } = renderHook(() => useAISDKRuntime(chat));
+      act(() => {
+        setRunStatuses!(
+          new Map([["a1", { type: "incomplete", reason: "cancelled" }]]),
+        );
+      });
+      // The provider resumes the stopped response, and the resumed run fails.
+      chat.status = "streaming";
+      rerender();
+      chat.error = new Error("the resumed run failed");
+      chat.status = "error";
+      rerender();
+      act(() => {
+        result.current.thread.append({
+          role: "user",
+          content: [{ type: "text", text: "Did it go through?" }],
+        });
+      });
+      await waitFor(() => {
+        expect(chat.sendMessage).toHaveBeenCalledTimes(1);
+      });
+
+      expect(chat.messages[1].parts[0]).toMatchObject({
+        state: "output-error",
+        errorText: UNKNOWN,
+      });
+    });
+
     it("marks only the failed message when assistant messages are not joined", async () => {
       const chat = failedRun("input-available", [
         {
