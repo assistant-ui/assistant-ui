@@ -747,6 +747,11 @@ describe("roleOf", () => {
       ["wget -O - --input-file=urls.txt", "read"],
       ["wget --input-file=-", "edit"],
       ["tar -cf out.tar dir", "edit"],
+      ["tar -cf out.tar -- --diff", "edit"],
+      ["tar -cf -test file", "edit"],
+      ["tar cf -test file", "edit"],
+      ["tar -cf- dir", "read"],
+      ["tar -x -C -test -f in.tar", "edit"],
       ["tar -cf - dir", "read"],
       ["tar -tf in.tar", "read"],
       ["tar xf in.tar", "edit"],
@@ -764,6 +769,9 @@ describe("roleOf", () => {
       ["zip -r out.zip dir", "edit"],
       ["zip - -r dir", "read"],
       ["zip -sf out.zip src/", "read"],
+      ["zip -T out.zip -- -sf", "edit"],
+      ["zip -sf -n -n -lf log out.zip file", "edit"],
+      ["unzip -P -Z1 a.zip", "edit"],
       ["zip -su out.zip src/", "read"],
       ["zip --show-files out.zip src/", "read"],
       ["zip -lf zip.log -sf out.zip src/", "edit"],
@@ -975,6 +983,10 @@ describe("stream filters", () => {
     expect(roleOf("xz -l logs.xz")).toBe("read");
     expect(roleOf("xz --list logs.xz")).toBe("read");
     expect(roleOf("gzip logs")).toBe("edit");
+    expect(roleOf("gzip -- -myfile")).toBe("edit");
+    expect(roleOf("gzip -- -c normal.txt")).toBe("edit");
+    expect(roleOf("gzip -S -c logs")).toBe("edit");
+    expect(roleOf("xz -- --list")).toBe("edit");
     expect(roleOf("xz logs")).toBe("edit");
     expect(roleOf("gzip -- -test normal.txt")).toBe("edit");
     expect(roleOf("zcat a.gz | fold -w 80 | sha1sum")).toBe("read");

@@ -2023,7 +2023,31 @@ const UNIQ_TAKES = new Set([
   "--skip-chars",
   "--check-chars",
 ]);
-const ZIP_TAKES = new Set(["-b", "-n", "-P", "-t"]);
+const ZIP_TAKES = new Set([
+  "-b",
+  "-n",
+  "-P",
+  "-t",
+  "-lf",
+  "--out",
+  "--logfile-path",
+]);
+const COMPRESS_TAKES = {
+  short: "SFCT",
+  long: new Set(["suffix", "format", "check", "threads"]),
+};
+const UNZIP_TAKES = { short: "dxOP", long: NO_TAKES };
+const TAR_TAKES = {
+  short: "fCT",
+  long: new Set([
+    "file",
+    "directory",
+    "files-from",
+    "exclude",
+    "exclude-from",
+    "transform",
+  ]),
+};
 const RSYNC_TAKES = new Set([
   "-e",
   "-f",
@@ -2168,44 +2192,28 @@ function bareWords(
 }
 
 /** `tar`'s role from its mode: listing reads, creating or extracting writes. */
-function tarRole(args: readonly string[]): Role {
-  let mode = "";
-  let file: string | undefined;
-  for (let i = 0; i < args.length; i++) {
-    const t = args[i]!;
-    // Old-style bundle first: `tar cf out.tar dir`, `tar tf in.tar`.
-    if (i === 0 && /^[a-zA-Z]+$/.test(t)) {
-      mode = t;
-      if (t.includes("f")) file = args[i + 1];
-      continue;
+function tarRole(args: string[]): Role {
+  // In traditional bundles (tar xCf), the values follow the entire bundle.
+  const first = args[0];
+  if (first && /^[a-zA-Z]+$/.test(first)) {
+    let next = 1;
+    const expanded: string[] = [];
+    for (const letter of first) {
+      expanded.push("-" + letter);
+      if (TAR_TAKES.short.includes(letter)) expanded.push(args[next++] ?? "");
     }
-    if (t === "--create") mode += "c";
-    else if (t === "--extract" || t === "--get") mode += "x";
-    else if (t === "--list") mode += "t";
-    else if (t === "--append") mode += "r";
-    else if (t === "--update") mode += "u";
-    else if (t === "--delete") mode += "D";
-    else if (t === "--diff" || t === "--compare") mode += "d";
-    else if (t === "--concatenate") mode += "A";
-    else if (t === "--to-stdout") mode += "O";
-    else if (t.startsWith("--file=")) file = t.slice("--file=".length);
-    else if (t === "--file" || t === "-f") file = args[i + 1];
-    else if (/^-[a-zA-Z]+$/.test(t)) {
-      // In a bundle, `f` takes the rest of the word as its file (`-cfout`).
-      const letters = t.slice(1);
-      const fAt = letters.indexOf("f");
-      mode += fAt === -1 ? letters : letters.slice(0, fAt);
-      if (fAt !== -1)
-        file =
-          fAt === letters.length - 1 ? args[i + 1] : letters.slice(fAt + 1);
-    }
+    args = expanded.concat(args.slice(next));
   }
-  if (mode.includes("t") || mode.includes("d")) return "read";
-  if (/[cxruAD]/.test(mode)) {
-    // Extracting to stdout (`-O`, `--to-stdout`) writes no files.
-    if (mode.includes("x") && mode.includes("O")) return "read";
-    return mode.includes("c") && file === "-" ? "read" : "edit";
-  }
+  const { options } = optionsOf(args, TAR_TAKES);
+  const has = (...names: string[]) =>
+    options.some(([name]) => names.includes(name));
+  if (has("t", "list", "d", "diff", "compare")) return "read";
+  if (has("x", "extract", "get"))
+    return has("O", "to-stdout") ? "read" : "edit";
+  if (has("c", "create"))
+    return lastOf(options, ["f", "file"]) === "-" ? "read" : "edit";
+  if (has("r", "append", "u", "update", "A", "concatenate", "delete"))
+    return "edit";
   return "neutral";
 }
 
@@ -2327,30 +2335,14 @@ function commandRole(words: string[]): Role | undefined {
       : "read";
   }
   if (cmd === "gunzip" || cmd === "gzip" || cmd === "bunzip2" || cmd === "xz") {
-    // `-t`/`-l` only test or list the archive; they write nothing.
-    // Operands after `--` and values of options that take one don't count.
-    const takesValue = new Set([
-      "-S",
-      "--suffix",
-      "-F",
-      "--format",
-      "-C",
-      "--check",
-      "-T",
-      "--threads",
-    ]);
-    for (let i = 1; i < tokens.length; i++) {
-      const t = tokens[i]!;
-      if (t === "--") break;
-      if (takesValue.has(t)) i++;
-      else if (/^-[a-z]*[tl]/.test(t) || t === "--test" || t === "--list")
-        return "read";
-    }
-    const toStdout = tokens.some(
-      (t) => /^-[a-zA-Z]*c/.test(t) || t === "--stdout" || t === "--to-stdout",
-    );
-    const files = tokens.slice(1).filter((t) => !t.startsWith("-"));
-    return toStdout || files.length === 0 ? "read" : "edit";
+    const { options, words } = optionsOf(tokens.slice(1), COMPRESS_TAKES);
+    if (
+      options.some(([flag]) =>
+        ["t", "l", "test", "list", "c", "stdout", "to-stdout"].includes(flag),
+      )
+    )
+      return "read";
+    return words.some((word) => word !== "-") ? "edit" : "read";
   }
   if (cmd === "sort") {
     return tokens.some(
@@ -2411,32 +2403,21 @@ function commandRole(words: string[]): Role | undefined {
   }
   if (cmd === "tar") return tarRole(tokens.slice(1));
   if (cmd === "unzip") {
-    const args = tokens.slice(1);
-    // `-d`/`-x`/`-O`/`-P` take the next word (or the rest of their own),
-    // so a value like `-Zfoo` after `-d` is a directory, not ZipInfo mode.
-    for (let i = 0; i < args.length; i++) {
-      const t = args[i]!;
-      if (t === "--") break;
-      if (!/^-[a-zA-Z]/.test(t)) continue;
-      const letters = t.slice(1);
-      const head = letters.split(/[dxOP]/, 1)[0]!;
-      if (/[lvptzZ]/.test(head)) return "read";
-      if (/[dxOP]$/.test(letters)) i++;
-    }
-    return "edit";
+    const { options } = optionsOf(tokens.slice(1), UNZIP_TAKES);
+    return options.some(([name]) =>
+      ["l", "v", "p", "t", "z", "Z"].includes(name),
+    )
+      ? "read"
+      : "edit";
   }
   if (cmd === "zip") {
     const args = tokens.slice(1);
-    // Option values and operands after `--` aren't switches themselves.
-    const switches = args.filter((_t, i) => {
-      const dashDash = args.indexOf("--");
-      return (
-        (dashDash === -1 || i < dashDash) &&
-        !(i > 0 && (ZIP_TAKES.has(args[i - 1]!) || args[i - 1] === "--out"))
-      );
-    });
+    const switches = optionsIn(args, ZIP_TAKES);
     // A log file is written even when `-sf` only previews the operation.
-    if (switches.some((t) => /^-[a-zA-Z]*l[fa]/.test(t))) return "edit";
+    if (
+      switches.some((t) => /^-[a-zA-Z]*l[fa]/.test(t) || t === "--logfile-path")
+    )
+      return "edit";
     // `-sf`/`-su`/`-sU` show the files to operate on and exit.
     if (
       switches.some(
@@ -2445,7 +2426,7 @@ function commandRole(words: string[]): Role | undefined {
     )
       return "read";
     // `-T` alone only tests the archive; with files to add it writes first.
-    if (args.some((t) => t === "--test" || /^-[a-zA-Z]*T/.test(t)))
+    if (switches.some((t) => t === "--test" || /^-[a-zA-Z]*T/.test(t)))
       return bareWords(args, ZIP_TAKES).length >= 2 ? "edit" : "read";
     return bareWords(args, ZIP_TAKES)[0] === "-" ? "read" : "edit";
   }
