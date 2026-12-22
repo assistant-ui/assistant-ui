@@ -141,8 +141,13 @@ type PendingEntry = {
 const valueOrUndefined = (response: PiHostUiResponse): string | undefined =>
   "value" in response ? response.value : undefined;
 
+const MAX_TIMEOUT_MS = 2_147_483_647;
+
 const validTimeoutMs = (timeout: number | undefined): number | undefined =>
-  timeout !== undefined && Number.isFinite(timeout) && timeout > 0
+  timeout !== undefined &&
+  Number.isFinite(timeout) &&
+  timeout > 0 &&
+  timeout <= MAX_TIMEOUT_MS
     ? timeout
     : undefined;
 

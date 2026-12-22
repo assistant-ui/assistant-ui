@@ -161,26 +161,33 @@ describe("createSupervisorUiBridge — blocking dialogs", () => {
     expect(bridge.pending()).toEqual([]);
   });
 
-  it("omits non-positive or non-finite timeoutMs from the emitted request", async () => {
+  it("omits non-positive, non-finite, or overflowing timeoutMs from the emitted request", async () => {
     const { bridge, emitted } = harness();
 
     const a = bridge.ui.confirm("Neg?", "?", { timeout: -100 });
     const b = bridge.ui.confirm("Inf?", "?", {
       timeout: Number.POSITIVE_INFINITY,
     });
+    const c = bridge.ui.confirm("Overflow?", "?", { timeout: 3e9 });
 
     expect("timeoutMs" in emitted[0]!).toBe(false);
     expect("timeoutMs" in emitted[1]!).toBe(false);
+    expect("timeoutMs" in emitted[2]!).toBe(false);
 
     bridge.dismissAll();
     expect(await a).toBe(false);
     expect(await b).toBe(false);
+    expect(await c).toBe(false);
   });
 
   it("cleans up pending state and listeners if emitRequest throws", async () => {
     vi.useFakeTimers();
     try {
       const controller = new AbortController();
+      const removeListenerSpy = vi.spyOn(
+        controller.signal,
+        "removeEventListener",
+      );
       const { bridge, resolved } = harness({
         emitRequest: () => {
           throw new Error("emit failed");
@@ -195,6 +202,8 @@ describe("createSupervisorUiBridge — blocking dialogs", () => {
       ).rejects.toThrow("emit failed");
 
       expect(bridge.pending()).toEqual([]);
+      expect(vi.getTimerCount()).toBe(0);
+      expect(removeListenerSpy).toHaveBeenCalledTimes(1);
       controller.abort();
       vi.advanceTimersByTime(1000);
       expect(resolved).toEqual([]);
