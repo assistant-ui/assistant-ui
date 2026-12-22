@@ -56,6 +56,7 @@ describe("ToolCallArgsReader parsing", () => {
     const text = JSON.stringify({ required });
     const split = text.indexOf("\\") + 1;
     await reader.appendArgsTextDelta(text.slice(0, split));
+    await reader.appendArgsTextDelta("");
     await reader.appendArgsTextDelta(text.slice(split));
     await reader.finishArgsText();
     await expect(reader.args.get("required")).resolves.toBe(required);

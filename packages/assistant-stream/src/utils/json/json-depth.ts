@@ -23,11 +23,20 @@ export const advanceJsonDepth = (
   previous?: JsonTextDepth,
 ): JsonTextDepth => {
   let { depth = 0, inString = false, escaped = false } = previous ?? {};
-  for (const char of text) {
-    if (escaped) escaped = false;
-    else if (char === '"') inString = !inString;
-    else if (inString) escaped = char === "\\";
-    else if (char === "{" || char === "[") {
+  const structural = /["\\{}[\]]/g;
+  if (escaped && text.length > 0) {
+    structural.lastIndex = 1;
+    escaped = false;
+  }
+  while (structural.test(text)) {
+    const char = text[structural.lastIndex - 1];
+    if (char === '"') inString = !inString;
+    else if (inString) {
+      if (char === "\\") {
+        escaped = structural.lastIndex === text.length;
+        structural.lastIndex++;
+      }
+    } else if (char === "{" || char === "[") {
       if (++depth > MAX_JSON_DEPTH) throw depthError();
     } else if (char === "}" || char === "]") {
       depth = Math.max(0, depth - 1);
