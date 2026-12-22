@@ -1,6 +1,6 @@
 import type { Element } from "hast";
 import { applyStatepatch } from "unist-util-statepatch";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { LONG_ANSWER } from "../__tests__/model.ts";
 import { askWeather, readFrames } from "../__tests__/run.ts";
 import { Conversation } from "./conversation.ts";
@@ -173,5 +173,50 @@ describe("Conversation", () => {
       expect(strongs(frames)).toBe(2);
       expect(replay(frames).children[1]!.children[0]!.children).toEqual(bold);
     });
+  });
+
+  it("keeps a second run's followers when it starts as the first one ends", async () => {
+    const conversation = new Conversation("c3");
+    const first = conversation.run("a", async (builder) => {
+      builder.appendText("prose", "0", "```ts\nconst a = 1;\n```");
+    });
+    while (conversation.running) await Promise.resolve();
+    const second = conversation.run("b", async (builder) => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      builder.appendText("prose", "0", "late");
+    });
+    expect(replay(await readFrames(first)).children).toHaveLength(2);
+    expect(replay(await readFrames(second))).toEqual(conversation.tree);
+    expect(conversation.tree.children).toHaveLength(4);
+  });
+
+  it("waits longer for the next frame when frames are slow to make", async () => {
+    vi.useFakeTimers();
+    try {
+      const wait = (ms: number) =>
+        new Promise<void>((resolve) => setTimeout(resolve, ms));
+      const conversation = new Conversation("c4", { flushMs: 10 });
+      const { builder } = conversation;
+      const parse = builder.parse.bind(builder);
+      vi.spyOn(builder, "parse").mockImplementation(async () => {
+        await wait(100);
+        await parse();
+      });
+      const frames = readFrames(
+        conversation.run("a", async (_, changed) => {
+          for (let i = 0; i < 300; i++) {
+            builder.appendText("prose", "0", "word ");
+            void changed();
+            await wait(10);
+          }
+        }),
+      );
+      await vi.runAllTimersAsync();
+      // 3 seconds of text: a frame each 300 ms, beside the mount, the message and the end.
+      expect((await frames).length).toBeLessThanOrEqual(14);
+      expect(replay(await frames)).toEqual(conversation.tree);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

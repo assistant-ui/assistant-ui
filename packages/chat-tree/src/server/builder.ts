@@ -44,6 +44,8 @@ export class ConversationBuilder {
   private readonly argsText = new Map<string, string>();
   /** Texts appended to or ended since the last parse. */
   private pending = new Set<Text>();
+  /** Calls whose args grew since the last parse. */
+  private readonly pendingArgs = new Set<string>();
   /** A parser for the text at `id`, its path in the tree (`message-index`), which scopes its footnote ids. */
   private readonly parser: (id: string) => ProseParser;
 
@@ -70,6 +72,7 @@ export class ConversationBuilder {
 
   private addMessage(message: MessageNode): void {
     this.endTexts();
+    this.parseArgs();
     this.content.clear();
     this.texts.clear();
     this.argsText.clear();
@@ -128,12 +131,16 @@ export class ConversationBuilder {
     this.tree = { ...this.tree, children: messages };
   }
 
-  /** Appends markdown to the prose or reasoning `key`, starting it if new. The tree shows it after the next `parse`. */
+  /**
+   * Appends markdown to the prose or reasoning `key`, starting it if new. The
+   * tree shows it after the next `parse`. A key whose text has ended starts a
+   * new one: providers number texts per step, so ids repeat after a tool call.
+   */
   appendText(kind: "prose" | "reasoning", key: string, delta: string): void {
     const id = `${kind}:${key}`;
-    if (!this.content.has(id)) this.add(id, { type: kind, children: [] });
     let text = this.texts.get(id);
-    if (!text) {
+    if (!text || text.ended) {
+      this.add(id, { type: kind, children: [] });
       const message = this.tree.children.length - 1;
       const index = this.content.get(id)!;
       this.texts.set(
@@ -147,7 +154,7 @@ export class ConversationBuilder {
         }),
       );
     }
-    if (delta === "" || text.ended) return;
+    if (delta === "") return;
     text.markdown += delta;
     this.pending.add(text);
   }
@@ -169,8 +176,18 @@ export class ConversationBuilder {
     }
   }
 
-  /** Parses the texts appended to or ended since the last call into their prose and reasoning nodes. */
+  private parseArgs(): void {
+    for (const id of this.pendingArgs) {
+      const args = parsePartialJson(this.argsText.get(id)!);
+      if (args !== undefined)
+        this.update<ToolCallNode>(`call:${id}`, (call) => ({ ...call, args }));
+    }
+    this.pendingArgs.clear();
+  }
+
+  /** Parses what grew or ended since the last call: texts into their prose and reasoning nodes, and tool calls' args. */
   async parse(): Promise<void> {
+    this.parseArgs();
     const pending = this.pending;
     this.pending = new Set();
     for (const { message, index, markdown, parse, ended } of pending) {
@@ -197,18 +214,17 @@ export class ConversationBuilder {
     });
   }
 
-  /** Appends JSON text to a call's args, which hold what parses so far. */
+  /** Appends JSON text to a call's args, which hold what parses so far after the next `parse`. */
   appendToolArgs(id: string, delta: string): void {
-    const text = (this.argsText.get(id) ?? "") + delta;
-    this.argsText.set(id, text);
-    const args = parsePartialJson(text);
-    if (args !== undefined)
-      this.update<ToolCallNode>(`call:${id}`, (call) => ({ ...call, args }));
+    this.argsText.set(id, (this.argsText.get(id) ?? "") + delta);
+    this.pendingArgs.add(id);
   }
 
   /** The call's args are complete: it runs until its result comes. */
   setToolArgs(id: string, name: string, args?: unknown): void {
     this.startToolCall(id, name);
+    if (args === undefined) this.parseArgs();
+    else this.pendingArgs.delete(id);
     this.update<ToolCallNode>(`call:${id}`, (call) => ({
       ...call,
       ...(args !== undefined && { args }),

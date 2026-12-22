@@ -7,7 +7,9 @@ export interface ConversationOptions {
   /**
    * Waits this many milliseconds after a change before sending it, so the
    * changes in between go as one frame and their text is parsed once.
-   * Defaults to 50; 0 parses and sends a frame per change.
+   * Defaults to 50; 0 parses and sends a frame per change. A frame that took
+   * long to make (a long code block is highlighted whole each time) makes the
+   * next one wait up to a second longer.
    */
   flushMs?: number;
 }
@@ -27,6 +29,12 @@ export class Conversation {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private flushing: Promise<void> = Promise.resolve();
   private readonly flushMs: number;
+  /** A change waits for the next frame: its timer runs, or starts once the frame being made is sent. */
+  private waiting = false;
+  /** How long the last frame took to make, in milliseconds. */
+  private cost = 0;
+  /** From a run's start until its last frame is sent and its followers are closed, which is after its status leaves `running`. */
+  private active = false;
 
   constructor(id: string, options: ConversationOptions = {}) {
     this.builder = new ConversationBuilder(emptyConversation(id));
@@ -39,16 +47,22 @@ export class Conversation {
   }
 
   get running(): boolean {
-    return this.tree.status === "running";
+    return this.active;
   }
 
-  /** Sends what changed: now (the promise settles once it is sent), or after `flushMs`. */
+  /** Sends what changed: now (the promise settles once it is sent), or after `flushMs` and any frame still being made. */
   changed(): Promise<void> | undefined {
     if (this.flushMs === 0) return this.flush();
-    this.timer ??= setTimeout(
-      () => void this.flush().catch(() => {}),
-      this.flushMs,
-    );
+    if (this.waiting) return undefined;
+    this.waiting = true;
+    void this.flushing.then(() => {
+      if (!this.waiting) return;
+      this.timer ??= setTimeout(
+        () => void this.flush().catch(() => {}),
+        // Twice the last frame's cost keeps making frames under a third of the time.
+        Math.max(this.flushMs, Math.min(this.cost * 2, 1000)),
+      );
+    });
     return undefined;
   }
 
@@ -56,17 +70,20 @@ export class Conversation {
   flush(): Promise<void> {
     if (this.timer !== undefined) clearTimeout(this.timer);
     this.timer = undefined;
+    this.waiting = false;
     const sent = this.flushing.then(() => this.send());
     this.flushing = sent.catch(() => {});
     return sent;
   }
 
   private async send(): Promise<void> {
+    const start = performance.now();
     await this.builder.parse();
     const tree = this.builder.tree;
     if (tree === this.sent) return;
     const ops = diffTrees(this.sent, tree, diffOptions);
     this.sent = tree;
+    this.cost = performance.now() - start;
     if (ops.length === 0) return;
     const frame = encodeFrame(ops);
     for (const follower of this.followers) follower.enqueue(frame);
@@ -85,6 +102,7 @@ export class Conversation {
     ) => Promise<void>,
   ): Response {
     if (this.running) return new Response("a run is going", { status: 409 });
+    this.active = true;
     this.builder.addUserMessage(text);
     this.builder.setStatus("running");
     void this.flush().catch(() => {});
@@ -104,6 +122,7 @@ export class Conversation {
         await this.flush().catch(() => {});
         for (const follower of this.followers) follower.close();
         this.followers.clear();
+        this.active = false;
       }
     })();
     return response;

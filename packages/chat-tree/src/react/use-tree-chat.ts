@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { ConversationNode, ConversationStatus } from "../nodes.ts";
 import { TreeStore, useTreeNode } from "react-unist-statepatch";
 import { decodeFrames, diffOptions } from "../wire.ts";
@@ -13,17 +13,27 @@ export interface TreeChat {
   send: (text: string) => Promise<void>;
 }
 
-async function follow(
-  store: TreeStore<ConversationNode>,
-  response: Response,
-): Promise<void> {
+const bodyOf = (response: Response): ReadableStream<Uint8Array> => {
   if (!response.ok || !response.body)
     throw new Error(`chat-tree: ${response.status} from the server`);
-  const reader = decodeFrames(response.body).getReader();
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) return;
-    store.apply(value);
+  return response.body;
+};
+
+/** Applies a stream's frames until it ends or `signal` aborts. */
+async function follow(
+  store: TreeStore<ConversationNode>,
+  body: ReadableStream<Uint8Array>,
+  signal: AbortSignal,
+): Promise<void> {
+  const reader = decodeFrames(body).getReader();
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done || signal.aborted) return;
+      store.apply(value);
+    }
+  } catch (error) {
+    if (!signal.aborted) throw error;
   }
 }
 
@@ -39,27 +49,44 @@ export function useTreeChat({
   api: string;
   id: string;
 }): TreeChat {
-  const [tree] = useState(
+  // A tree per conversation, so frames of the one before cannot reach it.
+  const tree = useMemo(
     () => new TreeStore<ConversationNode>(undefined, diffOptions),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [api, id],
   );
   const root = useTreeNode<ConversationNode>(tree);
+  /** The stream `tree` follows: one at a time, since two of the same run would apply each frame twice. */
+  const following = useRef<AbortController>(undefined);
 
   useEffect(() => {
     const controller = new AbortController();
-    fetch(`${api}?id=${encodeURIComponent(id)}`, { signal: controller.signal })
-      .then((response) => follow(tree, response))
+    const { signal } = controller;
+    following.current = controller;
+    fetch(`${api}?id=${encodeURIComponent(id)}`, { signal })
+      .then((response) => follow(tree, bodyOf(response), signal))
       .catch(() => {});
-    return () => controller.abort();
+    return () => following.current?.abort();
   }, [api, id, tree]);
 
   const send = useCallback(
     async (text: string) => {
-      const response = await fetch(api, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ id, text }),
-      });
-      await follow(tree, response);
+      const before = following.current;
+      const controller = new AbortController();
+      const { signal } = controller;
+      const body = bodyOf(
+        await fetch(api, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ id, text }),
+          signal,
+        }),
+      );
+      // The page left this conversation while the request was on its way.
+      if (before?.signal.aborted) return controller.abort();
+      before?.abort();
+      following.current = controller;
+      await follow(tree, body, signal);
     },
     [api, id, tree],
   );

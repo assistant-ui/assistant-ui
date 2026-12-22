@@ -16,12 +16,23 @@ import type { TreeComponentProps, TreeComponents } from "./renderer.tsx";
 export const hastNameOf = (node: Node): string =>
   node.type === "element" ? (node as Element).tagName : node.type;
 
-/** hast properties as React props: class lists joined, `data*` and `aria*` spelled as attributes (`ariaDescribedBy` as `aria-describedby`). */
+/** Properties React reads as more than an attribute: hast never means them, and a tree is data from elsewhere. */
+const isReactProp = (key: string): boolean =>
+  /^on/i.test(key) ||
+  key === "dangerouslySetInnerHTML" ||
+  key === "style" ||
+  key === "ref" ||
+  key === "key" ||
+  key === "children" ||
+  key === "node";
+
+/** hast properties as React props: class lists joined, `data*` and `aria*` spelled as attributes (`ariaDescribedBy` as `aria-describedby`). Event handlers, `style` and React's own props are left out. */
 export function hastPropsOf(node: Node): Record<string, unknown> | undefined {
   if (node.type !== "element") return undefined;
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries((node as Element).properties)) {
     if (value === undefined || value === null || value === false) continue;
+    if (isReactProp(key)) continue;
     const name = /^data[A-Z]/.test(key)
       ? key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)
       : /^aria[A-Z]/.test(key)
@@ -65,12 +76,25 @@ const TAGS = [
   "section",
   "span",
   "div",
-  "img",
 ];
 
 /** A link within the page, such as a footnote's, which stays in this tab. */
 const isFragment = (href: unknown): boolean =>
   typeof href === "string" && href.startsWith("#");
+
+/** Whether a link or image may point at `url`: a relative one, or one of the schemes react-markdown allows. */
+const isSafeUrl = (url: unknown): boolean =>
+  typeof url === "string" &&
+  // Browsers drop control characters and spaces before they read the scheme.
+  /^(?:https?:|ircs?:|mailto:|xmpp:|[^:]*(?:[/?#]|$))/i.test(
+    url.replace(/[^!-\u{10ffff}]/gu, ""),
+  );
+
+const withSafeUrl = (props: Record<string, unknown>, name: string) => {
+  if (props[name] === undefined || isSafeUrl(props[name])) return props;
+  const { [name]: _, ...rest } = props;
+  return rest;
+};
 
 const NEW_TAB = { target: "_blank", rel: "noopener noreferrer" } as const;
 
@@ -82,9 +106,15 @@ const tag = (name: string) =>
 export const hastComponents: TreeComponents = {
   ...Object.fromEntries(TAGS.map((name) => [name, tag(name)])),
   a: ({ node: _, children, ...props }: TreeComponentProps) => (
-    <a {...props} {...(!isFragment(props["href"]) && NEW_TAB)}>
+    <a
+      {...withSafeUrl(props, "href")}
+      {...(!isFragment(props["href"]) && NEW_TAB)}
+    >
       {children as ReactNode}
     </a>
+  ),
+  img: ({ node: _, children: __, ...props }: TreeComponentProps) => (
+    <img referrerPolicy="no-referrer" {...withSafeUrl(props, "src")} />
   ),
   input: ({ node: _, children: __, ...props }: TreeComponentProps) => (
     <input {...props} readOnly />

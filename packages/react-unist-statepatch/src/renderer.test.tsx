@@ -194,4 +194,40 @@ describe("TreeRenderer", () => {
         '<a href="https://a.example" target="_blank" rel="noopener noreferrer">x</a>',
     );
   });
+
+  it("draws hostile hast without its handlers, markup, style or script URLs", () => {
+    const el = (tagName: string, properties: object, children: Node[] = []) =>
+      ({ type: "element", tagName, properties, children }) as Node;
+    const view = render(
+      <TreeRenderer
+        tree={
+          {
+            type: "root",
+            children: [
+              el("p", {
+                onClick: "alert(1)",
+                style: "color:red",
+                ref: "x",
+                dangerouslySetInnerHTML: { __html: "<b>x</b>" },
+              }),
+              el("script", {}, [{ type: "text", value: "x" } as Node]),
+              el("a", { href: " java\nscript:alert(1)" }),
+              el("a", { href: "/docs?a=b:c" }),
+              el("img", { src: "data:text/html,x", alt: "a" }),
+              el("img", { src: "https://a.example/b.png", alt: "b" }),
+            ],
+          } as Node
+        }
+        nameOf={hastNameOf}
+        propsOf={hastPropsOf}
+        components={hastComponents}
+      />,
+    );
+    const tab = 'target="_blank" rel="noopener noreferrer"';
+    expect(view.container.innerHTML).toBe(
+      `<p></p>x<a ${tab}></a><a href="/docs?a=b:c" ${tab}></a>` +
+        '<img referrerpolicy="no-referrer" alt="a">' +
+        '<img referrerpolicy="no-referrer" alt="b" src="https://a.example/b.png">',
+    );
+  });
 });

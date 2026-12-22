@@ -256,3 +256,8 @@ describe("createMarkdownHastSession footnotes", () => {
     ).toEqual(markdownToHast("Claim[^1].\n\n[^1]: Wikipedia"));
   });
 });
+
+it("a footnote label with a lone surrogate parses", () => {
+  const hast = markdownToHast("a[^\ud83d]\n\n[^\ud83d]: note");
+  expect(JSON.stringify(hast)).toContain("#user-content-fn-%EF%BF%BD");
+});

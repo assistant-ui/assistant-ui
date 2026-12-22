@@ -326,7 +326,11 @@ function Composer({ chat }: { chat: TreeChat }) {
     const value = text.trim();
     if (!value || busy) return;
     setText("");
-    void chat.send(value);
+    chat.send(value).catch(() => {
+      // A message the server did not take goes back to the composer.
+      if (chat.tree.get()?.status !== "running")
+        setText((typed) => typed || value);
+    });
   };
   return (
     <form

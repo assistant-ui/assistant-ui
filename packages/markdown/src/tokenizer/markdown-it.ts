@@ -41,7 +41,11 @@ type Footnotes = {
   list?: { label: string; count: number }[];
 };
 
-const footnoteId = (label: string) => encodeURIComponent(label.toLowerCase());
+// `encodeURIComponent` throws on a lone surrogate, which a truncated emoji leaves.
+const footnoteId = (label: string) =>
+  encodeURIComponent(
+    label.toLowerCase().replace(/[\ud800-\udfff]/gu, "\ufffd"),
+  );
 
 // GFM matches a footnote's label to its references ignoring case; markdown-it-footnote matches it exactly.
 const caseless = (refs: Record<string, number>): Record<string, number> => {
