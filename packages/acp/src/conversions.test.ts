@@ -1184,6 +1184,31 @@ describe("applyToolCallUpdate", () => {
     expect(part.isPreliminary).toBe(true);
   });
 
+  it("keeps earlier metadata when a later update sends empty strings", () => {
+    const initial = toolCall([], {
+      toolCallId: "t1",
+      name: "web_search",
+      kind: "search",
+      title: "Searching",
+      status: "in_progress",
+    });
+    const updated = toolCall(initial, {
+      toolCallId: "t1",
+      name: "",
+      kind: "",
+      title: "",
+      rawOutput: "hits",
+    });
+    const part = updated[0] as ToolCallMessagePart;
+    expect(part.toolName).toBe("web_search");
+    expect(part.providerMetadata?.acp).toEqual({
+      name: "web_search",
+      kind: "search",
+      title: "Searching",
+      status: "in_progress",
+    });
+  });
+
   it("falls through to a valid title when name and kind are malformed", () => {
     const content = toolCall([], {
       toolCallId: "t1",

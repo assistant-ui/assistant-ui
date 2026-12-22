@@ -366,14 +366,16 @@ const isToolCallStatus = (value: unknown): value is AcpToolCallStatus =>
   value === "completed" ||
   value === "failed";
 
+const isNonEmptyString = (value: unknown): value is string =>
+  typeof value === "string" && value.length > 0;
+
 const mergedMetadataOf = (
   update: AcpToolCallUpdate,
   previous: AcpToolCallMetadata | undefined,
 ): AcpToolCallMetadata => {
-  const name = typeof update.name === "string" ? update.name : previous?.name;
-  const kind = typeof update.kind === "string" ? update.kind : previous?.kind;
-  const title =
-    typeof update.title === "string" ? update.title : previous?.title;
+  const name = isNonEmptyString(update.name) ? update.name : previous?.name;
+  const kind = isNonEmptyString(update.kind) ? update.kind : previous?.kind;
+  const title = isNonEmptyString(update.title) ? update.title : previous?.title;
   const status = isToolCallStatus(update.status)
     ? update.status
     : previous?.status;
