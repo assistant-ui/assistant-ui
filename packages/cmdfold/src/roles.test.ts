@@ -999,6 +999,7 @@ describe("stream filters", () => {
     expect(roleOf("xz --list logs.xz")).toBe("read");
     expect(roleOf("gzip logs")).toBe("edit");
     expect(roleOf("gzip -- -myfile")).toBe("edit");
+    expect(roleOf("gzip -c logs")).toBe("read");
     expect(roleOf("gzip -- -c normal.txt")).toBe("edit");
     expect(roleOf("gzip -S -c logs")).toBe("edit");
     expect(roleOf("xz -- --list")).toBe("edit");
