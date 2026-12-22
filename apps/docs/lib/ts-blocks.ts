@@ -387,7 +387,7 @@ import type {
 } from "@assistant-ui/react";
 import type { AssistantCloud } from "assistant-cloud";
 declare global {
-  /** the reader's model, e.g. openai("gpt-5") */
+  /** the reader's model, e.g. openai("gpt-6-luna") */
   const model: LanguageModel;
   /** the client from useAui() */
   const aui: AssistantClient;

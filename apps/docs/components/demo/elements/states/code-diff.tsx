@@ -37,11 +37,11 @@ const LONG_LINES: DiffLine[] = [
   },
   {
     kind: "removed",
-    text: '  runtimeHook: () => useChatRuntime({ api: "/api/chat", body: { model: "gpt-4o-mini" } }),',
+    text: '  runtimeHook: () => useChatRuntime({ api: "/api/chat", body: { model: "gpt-6-luna" } }),',
   },
   {
     kind: "added",
-    text: '  runtimeHook: () => useChatRuntime({ api: "/api/chat", body: { model: "claude-sonnet-4-5", system: SYSTEM_PROMPT, temperature: 0.2 } }),',
+    text: '  runtimeHook: () => useChatRuntime({ api: "/api/chat", body: { model: "claude-sonnet-5-5", system: SYSTEM_PROMPT, temperature: 0.2 } }),',
   },
   {
     kind: "added",

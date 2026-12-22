@@ -200,7 +200,7 @@ export const buildGuide = (requested: GuideContext): Guide => {
       "need.product.decline": "Leave it out",
       "need.format.text": "the user's text, as one shell word",
       "need.format.product": "add or decline",
-      "need.format.model": "<provider>:<model>, such as openai:gpt-5",
+      "need.format.model": "<provider>:<model>, such as openai:gpt-6-luna",
       "need.format.entry-point": "one option id",
       "need.format.choice": "one option id, or the user's own text",
       "need.format.multiple":

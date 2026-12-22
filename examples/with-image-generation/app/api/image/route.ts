@@ -52,7 +52,7 @@ export async function POST(req: Request) {
   }
 
   const result = await generateImage({
-    model: openai.image("gpt-image-2"),
+    model: openai.image("gpt-image-2.6-flare"),
     prompt,
     ...(size && { size }),
     ...(seed !== undefined && { seed }),
