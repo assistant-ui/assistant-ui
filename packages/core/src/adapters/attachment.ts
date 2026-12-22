@@ -206,6 +206,10 @@ export function fileMatchesAccept(
   const fileMimeType = file.type.split(";", 1)[0]!.trim().toLowerCase();
 
   for (const type of allowedTypes) {
+    if (type === "*/*") {
+      return true;
+    }
+
     if (type.startsWith(".") && fileName.endsWith(type)) {
       return true;
     }

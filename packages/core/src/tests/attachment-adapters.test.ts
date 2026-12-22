@@ -22,6 +22,14 @@ describe("fileMatchesAccept", () => {
     expect(fileMatchesAccept({ name, type: "" }, accept)).toBe(false);
   });
 
+  it.each([
+    ["image/png", "*/*"],
+    ["", "*/*"],
+    ["application/pdf", "image/*, */*"],
+  ])("accepts a file of type %j for %s", (type, accept) => {
+    expect(fileMatchesAccept({ name: "file", type }, accept)).toBe(true);
+  });
+
   it("matches MIME types with parameters", () => {
     expect(
       fileMatchesAccept(
