@@ -12,14 +12,14 @@
     "lint:fix": "oxlint --fix && oxfmt"
   },
   "dependencies": {
-    "@ai-sdk/mcp": "^2.0.119",
-    "@ai-sdk/openai": "^4.0.141",
+    "@ai-sdk/mcp": "^2.0.117",
+    "@ai-sdk/openai": "^4.0.138",
     "@assistant-ui/ai-sdk": "workspace:*",
     "@assistant-ui/react": "workspace:*",
     "@assistant-ui/react-markdown": "workspace:*",
     "@assistant-ui/ui": "workspace:*",
     "@base-ui/react": "^1.10.0",
-    "ai": "^7.1.15",
+    "ai": "^7.1.9",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
     "lucide-react": "^1.94.0",

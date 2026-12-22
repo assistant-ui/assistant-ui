@@ -41,7 +41,6 @@ overrides:
   'undici@>=8.0.0 <8.12.4': ^8.12.4 # rupic: CVE-2026-109383, CVE-2026-109829, CVE-2026-109841, CVE-2026-109869, CVE-2026-109924, CVE-2026-109932, CVE-2026-116592, CVE-2026-116630, CVE-2026-120222, CVE-2026-120415, CVE-2026-120423, CVE-2026-120474, CVE-2026-87018, CVE-2026-87029
   'unhead@>=3.0.0 <3.5.2': ^3.5.2 # rupic: GHSA-43VV-QP67-MWW8, GHSA-6R92-H7V8-C87R, GHSA-CW38-R4MR-QH2V, GHSA-HX39-7P87-P6MV, GHSA-VQXQ-2WVM-WWQ5, GHSA-VR6G-G32F-47XQ, GHSA-XFF8-Q645-RQG5
   'zod@>=4.0.0 <4.6.6': ^4.6.6 # rupic: CVE-2023-54404
-  '@ai-sdk/gateway@>=4.0.172 <5.0.0': 4.0.171 # @vercel/oidc 6.0.3 and 6.0.4, which 4.0.172 on depend on, have no provenance and no upstream tag
 
 verifyDepsBeforeRun: install
 

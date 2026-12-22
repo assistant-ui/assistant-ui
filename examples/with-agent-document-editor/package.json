@@ -11,9 +11,9 @@
     "test:coverage": "vitest run --coverage --coverage.reporter=text --coverage.reporter=html --coverage.reporter=json-summary"
   },
   "dependencies": {
-    "@ai-sdk/anthropic": "^4.0.125",
-    "@ai-sdk/google": "^4.0.146",
-    "@ai-sdk/openai": "^4.0.141",
+    "@ai-sdk/anthropic": "^4.0.123",
+    "@ai-sdk/google": "^4.0.143",
+    "@ai-sdk/openai": "^4.0.138",
     "@assistant-ui/ai-sdk": "workspace:*",
     "@assistant-ui/react": "workspace:*",
     "@assistant-ui/react-markdown": "workspace:*",
@@ -23,7 +23,7 @@
     "@lexical/react": "^0.54.0",
     "@lexical/rich-text": "^0.54.0",
     "@lexical/selection": "^0.54.0",
-    "ai": "^7.1.15",
+    "ai": "^7.1.9",
     "class-variance-authority": "^0.7.1",
     "lexical": "^0.54.0",
     "lucide-react": "^1.94.0",

@@ -13,7 +13,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@ai-sdk/openai": "^4.0.141",
+    "@ai-sdk/openai": "^4.0.138",
     "@assistant-ui/ai-sdk": "workspace:*",
     "@assistant-ui/core": "workspace:*",
     "@assistant-ui/react": "workspace:*",
@@ -22,7 +22,7 @@
     "@assistant-ui/store": "workspace:*",
     "@assistant-ui/tap": "workspace:*",
     "@base-ui/react": "^1.10.0",
-    "ai": "^7.1.15",
+    "ai": "^7.1.9",
     "assistant-cloud": "workspace:*",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",

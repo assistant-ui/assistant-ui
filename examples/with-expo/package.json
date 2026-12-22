@@ -13,13 +13,13 @@
     "typecheck": "tsc --noEmit -p tsconfig.typecheck.json"
   },
   "dependencies": {
-    "@ai-sdk/openai": "^4.0.141",
-    "@ai-sdk/react": "^4.0.211",
+    "@ai-sdk/openai": "^4.0.138",
+    "@ai-sdk/react": "^4.0.205",
     "@assistant-ui/ai-sdk": "workspace:*",
     "@assistant-ui/react-native": "workspace:*",
     "@assistant-ui/ui": "workspace:*",
     "@expo/metro-runtime": "~58.0.19",
-    "ai": "^7.1.15",
+    "ai": "^7.1.9",
     "cn": "^0.5.2",
     "expo": "~58.1.4",
     "expo-build-properties": "~58.0.12",

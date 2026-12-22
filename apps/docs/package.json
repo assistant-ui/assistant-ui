@@ -31,9 +31,9 @@
     "collect:production": "tsx ./scripts/collect-production-pages.mts"
   },
   "dependencies": {
-    "@ai-sdk/openai": "^4.0.141",
-    "@ai-sdk/otel": "^1.0.206",
-    "@ai-sdk/react": "^4.0.211",
+    "@ai-sdk/openai": "^4.0.138",
+    "@ai-sdk/otel": "^1.0.200",
+    "@ai-sdk/react": "^4.0.205",
     "@alto-os/host": "^0.0.5",
     "@alto-os/sdk": "^0.0.3",
     "@assistant-ui/ai-sdk": "workspace:*",
@@ -87,7 +87,7 @@
     "@vercel/og": "1.0.1",
     "@vercel/otel": "^2.3.0",
     "@vercel/speed-insights": "^2.1.1",
-    "ai": "^7.1.15",
+    "ai": "^7.1.9",
     "assistant-cloud": "workspace:*",
     "assistant-stream": "workspace:*",
     "aui-auth": "^0.5.4",

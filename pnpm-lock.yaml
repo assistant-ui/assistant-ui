@@ -207,7 +207,6 @@ overrides:
   undici@>=8.0.0 <8.12.4: ^8.12.4
   unhead@>=3.0.0 <3.5.2: ^3.5.2
   zod@>=4.0.0 <4.6.6: ^4.6.6
-  '@ai-sdk/gateway@>=4.0.172 <5.0.0': 4.0.171
 
 importers:
 
@@ -256,11 +255,11 @@ importers:
         specifier: ^1.0.5
         version: 1.0.5(zod@4.6.7)
       '@ai-sdk/provider':
-        specifier: ^4.0.43
-        version: 4.0.43
+        specifier: ^4.0.42
+        version: 4.0.42
       '@ai-sdk/react':
-        specifier: ^4.0.211
-        version: 4.0.211(react@19.3.1)(zod@4.6.7)
+        specifier: ^4.0.205
+        version: 4.0.205(react@19.3.1)(zod@4.6.7)
       '@earendil-works/pi-coding-agent':
         specifier: ^1.10.0
         version: 1.10.0(@modelcontextprotocol/sdk@1.32.3(@cfworker/json-schema@4.1.9)(supports-color@11.0.0)(zod@4.6.7))(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1(supports-color@11.0.0))(supports-color@11.0.0)(ws@8.23.4)(zod@4.6.7)
@@ -313,11 +312,11 @@ importers:
         specifier: ^1.1.0
         version: 1.1.0
       ai:
-        specifier: ^7.1.15
-        version: 7.1.15(zod@4.6.7)
+        specifier: ^7.1.9
+        version: 7.1.9(zod@4.6.7)
       eve:
         specifier: ^1.21.0
-        version: 1.21.0(@nuxt/kit@4.7.1(@nuxt/schema@4.7.1)(confbox@0.3.2)(dotenv@18.0.10)(giget@3.3.2)(jiti@2.7.0)(magic-string@1.5.1)(mlly@1.8.2)(oxc-parser@0.162.0)(rolldown@1.5.1)(unplugin@3.8.0(esbuild@0.28.2)(rolldown@1.5.1)(rollup@4.71.1)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))))(@nuxt/schema@4.7.1)(@opentelemetry/api@1.10.0)(ai@7.1.15(zod@4.6.7))(just-bash@3.6.5(supports-color@11.0.0))(next@16.5.3(@babel/core@7.29.21(supports-color@11.0.0))(@opentelemetry/api@1.10.0)(@playwright/test@1.66.1)(@types/node@26.6.12)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(solid-js@2.0.6)(svelte@5.62.0)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))(vue@3.5.48(typescript@7.0.2))
+        version: 1.21.0(@nuxt/kit@4.7.1(@nuxt/schema@4.7.1)(confbox@0.3.2)(dotenv@18.0.10)(giget@3.3.2)(jiti@2.7.0)(magic-string@1.5.1)(mlly@1.8.2)(oxc-parser@0.162.0)(rolldown@1.5.1)(unplugin@3.8.0(esbuild@0.28.2)(rolldown@1.5.1)(rollup@4.71.1)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))))(@nuxt/schema@4.7.1)(@opentelemetry/api@1.10.0)(ai@7.1.9(zod@4.6.7))(just-bash@3.6.5(supports-color@11.0.0))(next@16.5.3(@babel/core@7.29.21(supports-color@11.0.0))(@opentelemetry/api@1.10.0)(@playwright/test@1.66.1)(@types/node@26.6.12)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(solid-js@2.0.6)(svelte@5.62.0)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))(vue@3.5.48(typescript@7.0.2))
       fumadocs-ui:
         specifier: 16.17.8
         version: 16.17.8(f5c8c4661042243bc67679c116ee3d41)
@@ -438,14 +437,14 @@ importers:
   apps/docs:
     dependencies:
       '@ai-sdk/openai':
-        specifier: ^4.0.141
-        version: 4.0.141(zod@4.6.7)
+        specifier: ^4.0.138
+        version: 4.0.138(zod@4.6.7)
       '@ai-sdk/otel':
-        specifier: ^1.0.206
-        version: 1.0.206(zod@4.6.7)
+        specifier: ^1.0.200
+        version: 1.0.200(zod@4.6.7)
       '@ai-sdk/react':
-        specifier: ^4.0.211
-        version: 4.0.211(react@19.3.1)(zod@4.6.7)
+        specifier: ^4.0.205
+        version: 4.0.205(react@19.3.1)(zod@4.6.7)
       '@alto-os/host':
         specifier: ^0.0.5
         version: 0.0.5(react@19.3.1)
@@ -508,7 +507,7 @@ importers:
         version: link:../../packages/ui
       '@aui-x/prism':
         specifier: ^0.0.5
-        version: 0.0.5(@ai-sdk/provider@4.0.43)(@anthropic-ai/sdk@1.23.0(zod@4.6.7))(ai@7.1.15(zod@4.6.7))(openai@7.80.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1(supports-color@11.0.0))(undici@7.30.5)(ws@8.23.4)(zod@4.6.7))
+        version: 0.0.5(@ai-sdk/provider@4.0.42)(@anthropic-ai/sdk@1.23.0(zod@4.6.7))(ai@7.1.9(zod@4.6.7))(openai@7.80.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1(supports-color@11.0.0))(undici@7.30.5)(ws@8.23.4)(zod@4.6.7))
       '@base-ui/react':
         specifier: ^1.10.0
         version: 1.10.0(@date-fns/tz@1.5.0)(@types/react@19.3.4)(date-fns@4.4.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -583,7 +582,7 @@ importers:
         version: 2.12.2(@opentelemetry/api@1.10.0)
       '@posthog/ai':
         specifier: ^8.25.3
-        version: 8.25.3(0edc03a0cf9b14b8c48e32a04c6e595e)
+        version: 8.25.3(b5360244986eb09de38a56120b60df63)
       '@shikijs/transformers':
         specifier: ^4.6.1
         version: 4.6.1
@@ -606,8 +605,8 @@ importers:
         specifier: ^2.1.1
         version: 2.1.1(a5598f1c7bf6afc56dc01847704b6e50)
       ai:
-        specifier: ^7.1.15
-        version: 7.1.15(zod@4.6.7)
+        specifier: ^7.1.9
+        version: 7.1.9(zod@4.6.7)
       assistant-cloud:
         specifier: workspace:*
         version: link:../../packages/cloud
@@ -619,7 +618,7 @@ importers:
         version: 0.5.4(hono@4.13.27)(next@16.5.3(@babel/core@8.1.9)(@opentelemetry/api@1.10.0)(@playwright/test@1.66.1)(@types/node@26.6.12)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)
       bash-tool:
         specifier: ^1.3.19
-        version: 1.3.19(ai@7.1.15(zod@4.6.7))(just-bash@3.6.5(supports-color@11.0.0))
+        version: 1.3.19(ai@7.1.9(zod@4.6.7))(just-bash@3.6.5(supports-color@11.0.0))
       beautiful-mermaid:
         specifier: ^1.1.3
         version: 1.1.3
@@ -929,8 +928,8 @@ importers:
         version: 1.9.1(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
     devDependencies:
       '@ai-sdk/openai':
-        specifier: ^4.0.141
-        version: 4.0.141(zod@4.6.7)
+        specifier: ^4.0.138
+        version: 4.0.138(zod@4.6.7)
       '@assistant-ui/ai-sdk':
         specifier: workspace:*
         version: link:../../packages/ai-sdk
@@ -971,8 +970,8 @@ importers:
         specifier: ^3.5.48
         version: 3.5.48
       ai:
-        specifier: ^7.1.15
-        version: 7.1.15(zod@4.6.7)
+        specifier: ^7.1.9
+        version: 7.1.9(zod@4.6.7)
       assistant-stream:
         specifier: workspace:*
         version: link:../../packages/assistant-stream
@@ -1165,8 +1164,8 @@ importers:
         specifier: ^19.3.0
         version: 19.3.0(@types/react@19.3.4)
       ai:
-        specifier: ^7.1.15
-        version: 7.1.15(zod@4.6.7)
+        specifier: ^7.1.9
+        version: 7.1.9(zod@4.6.7)
       generative-frame:
         specifier: workspace:*
         version: link:../packages/generative-frame
@@ -1198,8 +1197,8 @@ importers:
   examples/recipe-chat-history:
     dependencies:
       '@ai-sdk/openai':
-        specifier: ^4.0.141
-        version: 4.0.141(zod@4.6.7)
+        specifier: ^4.0.138
+        version: 4.0.138(zod@4.6.7)
       '@assistant-ui/ai-sdk':
         specifier: workspace:*
         version: link:../../packages/ai-sdk
@@ -1213,8 +1212,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/ui
       ai:
-        specifier: ^7.1.15
-        version: 7.1.15(zod@4.6.7)
+        specifier: ^7.1.9
+        version: 7.1.9(zod@4.6.7)
       assistant-stream:
         specifier: workspace:*
         version: link:../../packages/assistant-stream
@@ -1283,8 +1282,8 @@ importers:
   examples/recipe-own-backend:
     dependencies:
       '@ai-sdk/openai':
-        specifier: ^4.0.141
-        version: 4.0.141(zod@4.6.7)
+        specifier: ^4.0.138
+        version: 4.0.138(zod@4.6.7)
       '@assistant-ui/ai-sdk':
         specifier: workspace:*
         version: link:../../packages/ai-sdk
@@ -1298,8 +1297,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/ui
       ai:
-        specifier: ^7.1.15
-        version: 7.1.15(zod@4.6.7)
+        specifier: ^7.1.9
+        version: 7.1.9(zod@4.6.7)
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -1359,8 +1358,8 @@ importers:
   examples/recipe-tool-approval:
     dependencies:
       '@ai-sdk/openai':
-        specifier: ^4.0.141
-        version: 4.0.141(zod@4.6.7)
+        specifier: ^4.0.138
+        version: 4.0.138(zod@4.6.7)
       '@assistant-ui/ai-sdk':
         specifier: workspace:*
         version: link:../../packages/ai-sdk
@@ -1374,8 +1373,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/ui
       ai:
-        specifier: ^7.1.15
-        version: 7.1.15(zod@4.6.7)
+        specifier: ^7.1.9
+        version: 7.1.9(zod@4.6.7)
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -1435,8 +1434,8 @@ importers:
   examples/recipe-tool-ui:
     dependencies:
       '@ai-sdk/openai':
-        specifier: ^4.0.141
-        version: 4.0.141(zod@4.6.7)
+        specifier: ^4.0.138
+        version: 4.0.138(zod@4.6.7)
       '@assistant-ui/ai-sdk':
         specifier: workspace:*
         version: link:../../packages/ai-sdk
@@ -1450,8 +1449,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/ui
       ai:
-        specifier: ^7.1.15
-        version: 7.1.15(zod@4.6.7)
+        specifier: ^7.1.9
+        version: 7.1.9(zod@4.6.7)
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -1691,14 +1690,14 @@ importers:
   examples/with-agent-document-editor:
     dependencies:
       '@ai-sdk/anthropic':
-        specifier: ^4.0.125
-        version: 4.0.125(zod@4.6.7)
+        specifier: ^4.0.123
+        version: 4.0.123(zod@4.6.7)
       '@ai-sdk/google':
-        specifier: ^4.0.146
-        version: 4.0.146(zod@4.6.7)
+        specifier: ^4.0.143
+        version: 4.0.143(zod@4.6.7)
       '@ai-sdk/openai':
-        specifier: ^4.0.141
-        version: 4.0.141(zod@4.6.7)
+        specifier: ^4.0.138
+        version: 4.0.138(zod@4.6.7)
       '@assistant-ui/ai-sdk':
         specifier: workspace:*
         version: link:../../packages/ai-sdk
@@ -1727,8 +1726,8 @@ importers:
         specifier: ^0.54.0
         version: 0.54.0(typescript@7.0.2)
       ai:
-        specifier: ^7.1.15
-        version: 7.1.15(zod@4.6.7)
+        specifier: ^7.1.9
+        version: 7.1.9(zod@4.6.7)
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -1785,8 +1784,8 @@ importers:
   examples/with-ai-sdk-v7:
     dependencies:
       '@ai-sdk/openai':
-        specifier: ^4.0.141
-        version: 4.0.141(zod@4.6.7)
+        specifier: ^4.0.138
+        version: 4.0.138(zod@4.6.7)
       '@assistant-ui/ai-sdk':
         specifier: workspace:*
         version: link:../../packages/ai-sdk
@@ -1800,8 +1799,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/ui
       ai:
-        specifier: ^7.1.15
-        version: 7.1.15(zod@4.6.7)
+        specifier: ^7.1.9
+        version: 7.1.9(zod@4.6.7)
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -1867,8 +1866,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/react-markdown
       ai:
-        specifier: ^7.1.15
-        version: 7.1.15(zod@4.6.7)
+        specifier: ^7.1.9
+        version: 7.1.9(zod@4.6.7)
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -1937,8 +1936,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/ui
       ai:
-        specifier: ^7.1.15
-        version: 7.1.15(zod@4.6.7)
+        specifier: ^7.1.9
+        version: 7.1.9(zod@4.6.7)
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -2120,8 +2119,8 @@ importers:
   examples/with-chain-of-thought:
     dependencies:
       '@ai-sdk/openai':
-        specifier: ^4.0.141
-        version: 4.0.141(zod@4.6.7)
+        specifier: ^4.0.138
+        version: 4.0.138(zod@4.6.7)
       '@assistant-ui/ai-sdk':
         specifier: workspace:*
         version: link:../../packages/ai-sdk
@@ -2135,8 +2134,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/ui
       ai:
-        specifier: ^7.1.15
-        version: 7.1.15(zod@4.6.7)
+        specifier: ^7.1.9
+        version: 7.1.9(zod@4.6.7)
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -2196,8 +2195,8 @@ importers:
   examples/with-cloud:
     dependencies:
       '@ai-sdk/openai':
-        specifier: ^4.0.141
-        version: 4.0.141(zod@4.6.7)
+        specifier: ^4.0.138
+        version: 4.0.138(zod@4.6.7)
       '@assistant-ui/ai-sdk':
         specifier: workspace:*
         version: link:../../packages/ai-sdk
@@ -2211,8 +2210,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/ui
       ai:
-        specifier: ^7.1.15
-        version: 7.1.15(zod@4.6.7)
+        specifier: ^7.1.9
+        version: 7.1.9(zod@4.6.7)
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -2266,8 +2265,8 @@ importers:
   examples/with-custom-thread-list:
     dependencies:
       '@ai-sdk/openai':
-        specifier: ^4.0.141
-        version: 4.0.141(zod@4.6.7)
+        specifier: ^4.0.138
+        version: 4.0.138(zod@4.6.7)
       '@assistant-ui/ai-sdk':
         specifier: workspace:*
         version: link:../../packages/ai-sdk
@@ -2281,8 +2280,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/ui
       ai:
-        specifier: ^7.1.15
-        version: 7.1.15(zod@4.6.7)
+        specifier: ^7.1.9
+        version: 7.1.9(zod@4.6.7)
       assistant-stream:
         specifier: workspace:*
         version: link:../../packages/assistant-stream
@@ -2342,11 +2341,11 @@ importers:
   examples/with-elevenlabs-conversational:
     dependencies:
       '@ai-sdk/openai':
-        specifier: ^4.0.141
-        version: 4.0.141(zod@4.6.7)
+        specifier: ^4.0.138
+        version: 4.0.138(zod@4.6.7)
       '@ai-sdk/react':
-        specifier: ^4.0.211
-        version: 4.0.211(react@19.3.1)(zod@4.6.7)
+        specifier: ^4.0.205
+        version: 4.0.205(react@19.3.1)(zod@4.6.7)
       '@assistant-ui/ai-sdk':
         specifier: workspace:*
         version: link:../../packages/ai-sdk
@@ -2366,8 +2365,8 @@ importers:
         specifier: ^4.3.5
         version: 4.3.5
       ai:
-        specifier: ^7.1.15
-        version: 7.1.15(zod@4.6.7)
+        specifier: ^7.1.9
+        version: 7.1.9(zod@4.6.7)
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -2421,11 +2420,11 @@ importers:
   examples/with-elevenlabs-scribe:
     dependencies:
       '@ai-sdk/openai':
-        specifier: ^4.0.141
-        version: 4.0.141(zod@4.6.7)
+        specifier: ^4.0.138
+        version: 4.0.138(zod@4.6.7)
       '@ai-sdk/react':
-        specifier: ^4.0.211
-        version: 4.0.211(react@19.3.1)(zod@4.6.7)
+        specifier: ^4.0.205
+        version: 4.0.205(react@19.3.1)(zod@4.6.7)
       '@assistant-ui/ai-sdk':
         specifier: workspace:*
         version: link:../../packages/ai-sdk
@@ -2445,8 +2444,8 @@ importers:
         specifier: ^4.3.5
         version: 4.3.5
       ai:
-        specifier: ^7.1.15
-        version: 7.1.15(zod@4.6.7)
+        specifier: ^7.1.9
+        version: 7.1.9(zod@4.6.7)
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -2522,7 +2521,7 @@ importers:
         version: 0.5.2
       eve:
         specifier: ^1.21.0
-        version: 1.21.0(@nuxt/kit@4.7.1(@nuxt/schema@4.7.1)(confbox@0.3.2)(dotenv@18.0.10)(giget@3.3.2)(jiti@2.7.0)(magic-string@1.5.1)(mlly@1.8.2)(oxc-parser@0.162.0)(rolldown@1.5.1)(unplugin@3.8.0(esbuild@0.28.2)(rolldown@1.5.1)(rollup@4.71.1)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))))(@nuxt/schema@4.7.1)(@opentelemetry/api@1.10.0)(ai@7.1.15(zod@4.6.7))(just-bash@3.6.5(supports-color@11.0.0))(next@16.5.3(@babel/core@8.1.9)(@opentelemetry/api@1.10.0)(@playwright/test@1.66.1)(@types/node@26.6.12)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(solid-js@2.0.6)(svelte@5.62.0)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))(vue@3.5.48(typescript@7.0.2))
+        version: 1.21.0(@nuxt/kit@4.7.1(@nuxt/schema@4.7.1)(confbox@0.3.2)(dotenv@18.0.10)(giget@3.3.2)(jiti@2.7.0)(magic-string@1.5.1)(mlly@1.8.2)(oxc-parser@0.162.0)(rolldown@1.5.1)(unplugin@3.8.0(esbuild@0.28.2)(rolldown@1.5.1)(rollup@4.71.1)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))))(@nuxt/schema@4.7.1)(@opentelemetry/api@1.10.0)(ai@7.1.9(zod@4.6.7))(just-bash@3.6.5(supports-color@11.0.0))(next@16.5.3(@babel/core@8.1.9)(@opentelemetry/api@1.10.0)(@playwright/test@1.66.1)(@types/node@26.6.12)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(solid-js@2.0.6)(svelte@5.62.0)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))(vue@3.5.48(typescript@7.0.2))
       lucide-react:
         specifier: ^1.94.0
         version: 1.94.0(@types/react@19.3.4)(react@19.3.1)
@@ -2570,11 +2569,11 @@ importers:
   examples/with-expo:
     dependencies:
       '@ai-sdk/openai':
-        specifier: ^4.0.141
-        version: 4.0.141(zod@4.6.7)
+        specifier: ^4.0.138
+        version: 4.0.138(zod@4.6.7)
       '@ai-sdk/react':
-        specifier: ^4.0.211
-        version: 4.0.211(react@19.3.0)(zod@4.6.7)
+        specifier: ^4.0.205
+        version: 4.0.205(react@19.3.0)(zod@4.6.7)
       '@assistant-ui/ai-sdk':
         specifier: workspace:*
         version: link:../../packages/ai-sdk
@@ -2588,8 +2587,8 @@ importers:
         specifier: ~58.0.19
         version: 58.0.19(@babel/core@7.29.21(supports-color@11.0.0))(@expo/dom-webview@58.0.2)(@expo/log-box@58.0.16)(expo-router@58.1.1)(expo@58.1.4)(react-dom@19.3.0(react@19.3.0))(react-native-web@0.21.4(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-native-worklets@0.13.3(@babel/core@7.29.21(supports-color@11.0.0))(@react-native/metro-config@0.88.2(@babel/core@7.29.21(supports-color@11.0.0))(supports-color@11.0.0))(react-native@0.88.2(@babel/core@7.29.21(supports-color@11.0.0))(@react-native/metro-config@0.88.2(@babel/core@7.29.21(supports-color@11.0.0))(supports-color@11.0.0))(@types/react@19.3.4)(react@19.3.0)(supports-color@11.0.0))(react@19.3.0)(supports-color@11.0.0))(react-native@0.88.2(@babel/core@7.29.21(supports-color@11.0.0))(@react-native/metro-config@0.88.2(@babel/core@7.29.21(supports-color@11.0.0))(supports-color@11.0.0))(@types/react@19.3.4)(react@19.3.0)(supports-color@11.0.0))(react@19.3.0)(typescript@6.0.3)
       ai:
-        specifier: ^7.1.15
-        version: 7.1.15(zod@4.6.7)
+        specifier: ^7.1.9
+        version: 7.1.9(zod@4.6.7)
       cn:
         specifier: ^0.5.2
         version: 0.5.2
@@ -2764,8 +2763,8 @@ importers:
   examples/with-ffmpeg:
     dependencies:
       '@ai-sdk/openai':
-        specifier: ^4.0.141
-        version: 4.0.141(zod@4.6.7)
+        specifier: ^4.0.138
+        version: 4.0.138(zod@4.6.7)
       '@assistant-ui/ai-sdk':
         specifier: workspace:*
         version: link:../../packages/ai-sdk
@@ -2785,8 +2784,8 @@ importers:
         specifier: ^0.12.2
         version: 0.12.2
       ai:
-        specifier: ^7.1.15
-        version: 7.1.15(zod@4.6.7)
+        specifier: ^7.1.9
+        version: 7.1.9(zod@4.6.7)
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -2881,7 +2880,7 @@ importers:
         version: link:../../packages/x-buildutils
       '@flue/vite':
         specifier: ^2.3.1
-        version: 2.3.1(@ai-sdk/react@4.0.211(react@19.3.1)(zod@4.6.7))(@babel/core@8.1.9)(@babel/runtime@8.1.8)(@cloudflare/workers-types@5.20261217.1)(@modelcontextprotocol/client@2.6.0)(@modelcontextprotocol/sdk@1.32.3(@cfworker/json-schema@4.1.9)(supports-color@11.0.0)(zod@4.6.7))(@modelcontextprotocol/server@2.6.0)(@smithy/signature-v4@5.7.6)(ai@7.1.15(zod@4.6.7))(google-auth-library@10.9.1(supports-color@11.0.0))(hono@4.13.27)(just-bash@3.6.5(supports-color@11.0.0))(react@19.3.1)(rolldown@1.5.1)(supports-color@11.0.0)(typescript@7.0.2)(undici@7.30.5)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))(ws@8.23.4)(zod@4.6.7)
+        version: 2.3.1(@ai-sdk/react@4.0.205(react@19.3.1)(zod@4.6.7))(@babel/core@8.1.9)(@babel/runtime@8.1.8)(@cloudflare/workers-types@5.20261217.1)(@modelcontextprotocol/client@2.6.0)(@modelcontextprotocol/sdk@1.32.3(@cfworker/json-schema@4.1.9)(supports-color@11.0.0)(zod@4.6.7))(@modelcontextprotocol/server@2.6.0)(@smithy/signature-v4@5.7.6)(ai@7.1.9(zod@4.6.7))(google-auth-library@10.9.1(supports-color@11.0.0))(hono@4.13.27)(just-bash@3.6.5(supports-color@11.0.0))(react@19.3.1)(rolldown@1.5.1)(supports-color@11.0.0)(typescript@7.0.2)(undici@7.30.5)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))(ws@8.23.4)(zod@4.6.7)
       '@tailwindcss/vite':
         specifier: ^4.3.5
         version: 4.3.5(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
@@ -2913,8 +2912,8 @@ importers:
   examples/with-generative-ui:
     dependencies:
       '@ai-sdk/openai':
-        specifier: ^4.0.141
-        version: 4.0.141(zod@4.6.7)
+        specifier: ^4.0.138
+        version: 4.0.138(zod@4.6.7)
       '@assistant-ui/ai-sdk':
         specifier: workspace:*
         version: link:../../packages/ai-sdk
@@ -2931,8 +2930,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/ui
       ai:
-        specifier: ^7.1.15
-        version: 7.1.15(zod@4.6.7)
+        specifier: ^7.1.9
+        version: 7.1.9(zod@4.6.7)
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -3111,8 +3110,8 @@ importers:
   examples/with-image-generation:
     dependencies:
       '@ai-sdk/openai':
-        specifier: ^4.0.141
-        version: 4.0.141(zod@4.6.7)
+        specifier: ^4.0.138
+        version: 4.0.138(zod@4.6.7)
       '@assistant-ui/react':
         specifier: workspace:*
         version: link:../../packages/react
@@ -3120,8 +3119,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/ui
       ai:
-        specifier: ^7.1.15
-        version: 7.1.15(zod@4.6.7)
+        specifier: ^7.1.9
+        version: 7.1.9(zod@4.6.7)
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -3184,8 +3183,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/ui
       ai:
-        specifier: ^7.1.15
-        version: 7.1.15(zod@4.6.7)
+        specifier: ^7.1.9
+        version: 7.1.9(zod@4.6.7)
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -3379,11 +3378,11 @@ importers:
   examples/with-livekit:
     dependencies:
       '@ai-sdk/openai':
-        specifier: ^4.0.141
-        version: 4.0.141(zod@4.6.7)
+        specifier: ^4.0.138
+        version: 4.0.138(zod@4.6.7)
       '@ai-sdk/react':
-        specifier: ^4.0.211
-        version: 4.0.211(react@19.3.1)(zod@4.6.7)
+        specifier: ^4.0.205
+        version: 4.0.205(react@19.3.1)(zod@4.6.7)
       '@assistant-ui/ai-sdk':
         specifier: workspace:*
         version: link:../../packages/ai-sdk
@@ -3400,8 +3399,8 @@ importers:
         specifier: ^4.3.5
         version: 4.3.5
       ai:
-        specifier: ^7.1.15
-        version: 7.1.15(zod@4.6.7)
+        specifier: ^7.1.9
+        version: 7.1.9(zod@4.6.7)
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -3464,8 +3463,8 @@ importers:
   examples/with-mcp:
     dependencies:
       '@ai-sdk/openai':
-        specifier: ^4.0.141
-        version: 4.0.141(zod@4.6.7)
+        specifier: ^4.0.138
+        version: 4.0.138(zod@4.6.7)
       '@assistant-ui/ai-sdk':
         specifier: workspace:*
         version: link:../../packages/ai-sdk
@@ -3500,8 +3499,8 @@ importers:
         specifier: ^2.0.0
         version: 2.6.0(express@5.3.0(supports-color@11.0.0))(supports-color@11.0.0)
       ai:
-        specifier: ^7.1.15
-        version: 7.1.15(zod@4.6.7)
+        specifier: ^7.1.9
+        version: 7.1.9(zod@4.6.7)
       assistant-stream:
         specifier: workspace:*
         version: link:../../packages/assistant-stream
@@ -3576,8 +3575,8 @@ importers:
   examples/with-nuxt:
     dependencies:
       '@ai-sdk/openai':
-        specifier: ^4.0.141
-        version: 4.0.141(zod@4.6.7)
+        specifier: ^4.0.138
+        version: 4.0.138(zod@4.6.7)
       '@assistant-ui/ai-sdk':
         specifier: workspace:*
         version: link:../../packages/ai-sdk
@@ -3600,8 +3599,8 @@ importers:
         specifier: ^1.94.0
         version: 1.94.0(vue@3.5.48(@typescript/typescript6@6.0.2))
       ai:
-        specifier: ^7.1.15
-        version: 7.1.15(zod@4.6.7)
+        specifier: ^7.1.9
+        version: 7.1.9(zod@4.6.7)
       markdown-it:
         specifier: ^15.1.1
         version: 15.1.1
@@ -3704,8 +3703,8 @@ importers:
   examples/with-openui:
     dependencies:
       '@ai-sdk/openai':
-        specifier: ^4.0.141
-        version: 4.0.141(zod@4.6.7)
+        specifier: ^4.0.138
+        version: 4.0.138(zod@4.6.7)
       '@assistant-ui/ai-sdk':
         specifier: workspace:*
         version: link:../../packages/ai-sdk
@@ -3720,19 +3719,19 @@ importers:
         version: link:../../packages/ui
       '@openuidev/assistant-ui':
         specifier: ^0.2.2
-        version: 0.2.2(c18005c0ae0121d326c996b1cfe61497)
+        version: 0.2.2(3d84bdf70c053f5977dc93a764446e19)
       '@openuidev/react-headless':
         specifier: ^0.20.7
-        version: 0.20.7(ai@7.1.15(zod@4.6.7))(react@19.3.1)(zustand@5.1.0(@types/react@19.3.4)(immer@11.2.15)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1)))
+        version: 0.20.7(ai@7.1.9(zod@4.6.7))(react@19.3.1)(zustand@5.1.0(@types/react@19.3.4)(immer@11.2.15)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1)))
       '@openuidev/react-lang':
         specifier: ^1.3.1
         version: 1.3.1(@modelcontextprotocol/sdk@1.32.3(@cfworker/json-schema@4.1.9)(supports-color@11.0.0)(zod@4.6.7))(react-dom@19.3.1(react@19.3.1))(react-native@0.89.1(@babel/core@8.1.9)(@types/react@19.3.4)(react@19.3.1)(supports-color@11.0.0))(react@19.3.1)(zod@4.6.7)
       '@openuidev/react-ui':
         specifier: ^0.20.7
-        version: 0.20.7(@openuidev/react-headless@0.20.7(ai@7.1.15(zod@4.6.7))(react@19.3.1)(zustand@5.1.0(@types/react@19.3.4)(immer@11.2.15)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))))(@openuidev/react-lang@1.3.1(@modelcontextprotocol/sdk@1.32.3(@cfworker/json-schema@4.1.9)(supports-color@11.0.0)(zod@4.6.7))(react-dom@19.3.1(react@19.3.1))(react-native@0.89.1(@babel/core@8.1.9)(@types/react@19.3.4)(react@19.3.1)(supports-color@11.0.0))(react@19.3.1)(zod@4.6.7))(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(csstype@3.2.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@11.0.0)(zod@4.6.7)(zustand@5.1.0(@types/react@19.3.4)(immer@11.2.15)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1)))
+        version: 0.20.7(@openuidev/react-headless@0.20.7(ai@7.1.9(zod@4.6.7))(react@19.3.1)(zustand@5.1.0(@types/react@19.3.4)(immer@11.2.15)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))))(@openuidev/react-lang@1.3.1(@modelcontextprotocol/sdk@1.32.3(@cfworker/json-schema@4.1.9)(supports-color@11.0.0)(zod@4.6.7))(react-dom@19.3.1(react@19.3.1))(react-native@0.89.1(@babel/core@8.1.9)(@types/react@19.3.4)(react@19.3.1)(supports-color@11.0.0))(react@19.3.1)(zod@4.6.7))(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(csstype@3.2.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@11.0.0)(zod@4.6.7)(zustand@5.1.0(@types/react@19.3.4)(immer@11.2.15)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1)))
       ai:
-        specifier: ^7.1.15
-        version: 7.1.15(zod@4.6.7)
+        specifier: ^7.1.9
+        version: 7.1.9(zod@4.6.7)
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -3962,8 +3961,8 @@ importers:
         specifier: ^7.0.24
         version: 7.0.24(@standard-schema/spec@1.1.0)(ajv-formats@3.0.1(ajv@8.20.0))(ajv@8.20.0)(joi@18.3.2)(react-hook-form@7.94.0(@types/react@19.3.4)(react@19.3.1))(typebox@1.4.10)(valibot@1.6.0(typescript@7.0.2))(zod@4.6.7)
       ai:
-        specifier: ^7.1.15
-        version: 7.1.15(zod@4.6.7)
+        specifier: ^7.1.9
+        version: 7.1.9(zod@4.6.7)
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -4072,8 +4071,8 @@ importers:
         specifier: ^0.6.1
         version: 0.6.1(@wterm/dom@0.6.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       ai:
-        specifier: ^7.1.15
-        version: 7.1.15(zod@4.6.7)
+        specifier: ^7.1.9
+        version: 7.1.9(zod@4.6.7)
       ink:
         specifier: ^8.0.0
         version: 8.0.0(@types/react@19.3.4)(react-devtools-core@8.0.1)(react@19.3.1)
@@ -4194,11 +4193,11 @@ importers:
   examples/with-resumable-stream:
     dependencies:
       '@ai-sdk/openai':
-        specifier: ^4.0.141
-        version: 4.0.141(zod@4.6.7)
+        specifier: ^4.0.138
+        version: 4.0.138(zod@4.6.7)
       '@ai-sdk/react':
-        specifier: ^4.0.211
-        version: 4.0.211(react@19.3.1)(zod@4.6.7)
+        specifier: ^4.0.205
+        version: 4.0.205(react@19.3.1)(zod@4.6.7)
       '@assistant-ui/ai-sdk':
         specifier: workspace:*
         version: link:../../packages/ai-sdk
@@ -4218,8 +4217,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/ui
       ai:
-        specifier: ^7.1.15
-        version: 7.1.15(zod@4.6.7)
+        specifier: ^7.1.9
+        version: 7.1.9(zod@4.6.7)
       assistant-stream:
         specifier: workspace:*
         version: link:../../packages/assistant-stream
@@ -4414,8 +4413,8 @@ importers:
   examples/with-sveltekit:
     dependencies:
       '@ai-sdk/openai':
-        specifier: ^4.0.141
-        version: 4.0.141(zod@4.6.7)
+        specifier: ^4.0.138
+        version: 4.0.138(zod@4.6.7)
       '@assistant-ui/ai-sdk':
         specifier: workspace:*
         version: link:../../packages/ai-sdk
@@ -4435,8 +4434,8 @@ importers:
         specifier: ^1.94.0
         version: 1.94.0(svelte@5.62.0)
       ai:
-        specifier: ^7.1.15
-        version: 7.1.15(zod@4.6.7)
+        specifier: ^7.1.9
+        version: 7.1.9(zod@4.6.7)
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -4688,8 +4687,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/vscode
       ai:
-        specifier: ^7.1.15
-        version: 7.1.15(zod@4.6.7)
+        specifier: ^7.1.9
+        version: 7.1.9(zod@4.6.7)
       assistant-stream:
         specifier: workspace:*
         version: link:../../packages/assistant-stream
@@ -4792,8 +4791,8 @@ importers:
   examples/with-webmcp:
     dependencies:
       '@ai-sdk/openai':
-        specifier: ^4.0.141
-        version: 4.0.141(zod@4.6.7)
+        specifier: ^4.0.138
+        version: 4.0.138(zod@4.6.7)
       '@assistant-ui/ai-sdk':
         specifier: workspace:*
         version: link:../../packages/ai-sdk
@@ -4807,8 +4806,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/ui
       ai:
-        specifier: ^7.1.15
-        version: 7.1.15(zod@4.6.7)
+        specifier: ^7.1.9
+        version: 7.1.9(zod@4.6.7)
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -4927,11 +4926,11 @@ importers:
   packages/ai-sdk:
     dependencies:
       '@ai-sdk/mcp':
-        specifier: ^2.0.119
-        version: 2.0.119(zod@4.6.7)
+        specifier: ^2.0.117
+        version: 2.0.117(zod@4.6.7)
       '@ai-sdk/react':
-        specifier: ^4.0.211
-        version: 4.0.211(react@19.3.1)(zod@4.6.7)
+        specifier: ^4.0.205
+        version: 4.0.205(react@19.3.1)(zod@4.6.7)
       '@assistant-ui/core':
         specifier: ^0.3.43
         version: link:../core
@@ -4967,8 +4966,8 @@ importers:
         specifier: ^19.3.0
         version: 19.3.0(@types/react@19.3.4)
       ai:
-        specifier: ^7.1.15
-        version: 7.1.15(zod@4.6.7)
+        specifier: ^7.1.9
+        version: 7.1.9(zod@4.6.7)
       jsdom:
         specifier: ^31.0.1
         version: 31.0.1(@noble/hashes@2.5.1)
@@ -5002,7 +5001,7 @@ importers:
         version: link:../x-buildutils
       ai:
         specifier: ^7.1.5
-        version: 7.1.15(zod@4.6.7)
+        version: 7.1.9(zod@4.6.7)
       ai-v6:
         specifier: npm:ai@^6.0.277
         version: ai@6.0.351(zod@4.6.7)
@@ -5123,8 +5122,8 @@ importers:
         specifier: ^26.6.12
         version: 26.6.12
       ai:
-        specifier: ^7.1.15
-        version: 7.1.15(zod@4.6.7)
+        specifier: ^7.1.9
+        version: 7.1.9(zod@4.6.7)
       ai-v6:
         specifier: npm:ai@^6.0.315
         version: ai@6.0.351(zod@4.6.7)
@@ -5338,7 +5337,7 @@ importers:
         version: 19.3.4
       eve:
         specifier: ^1.21.0
-        version: 1.21.0(@nuxt/kit@4.7.1(@nuxt/schema@4.7.1)(confbox@0.3.2)(dotenv@18.0.10)(giget@3.3.2)(jiti@2.7.0)(magic-string@1.5.1)(mlly@1.8.2)(oxc-parser@0.162.0)(rolldown@1.5.1)(unplugin@3.8.0(esbuild@0.28.2)(rolldown@1.5.1)(rollup@4.71.1)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))))(@nuxt/schema@4.7.1)(@opentelemetry/api@1.10.0)(ai@7.1.15(zod@4.6.7))(just-bash@3.6.5(supports-color@11.0.0))(next@16.5.3(@babel/core@8.1.9)(@opentelemetry/api@1.10.0)(@playwright/test@1.66.1)(@types/node@26.6.12)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(solid-js@2.0.6)(svelte@5.62.0)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))(vue@3.5.48(typescript@7.0.2))
+        version: 1.21.0(@nuxt/kit@4.7.1(@nuxt/schema@4.7.1)(confbox@0.3.2)(dotenv@18.0.10)(giget@3.3.2)(jiti@2.7.0)(magic-string@1.5.1)(mlly@1.8.2)(oxc-parser@0.162.0)(rolldown@1.5.1)(unplugin@3.8.0(esbuild@0.28.2)(rolldown@1.5.1)(rollup@4.71.1)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))))(@nuxt/schema@4.7.1)(@opentelemetry/api@1.10.0)(ai@7.1.9(zod@4.6.7))(just-bash@3.6.5(supports-color@11.0.0))(next@16.5.3(@babel/core@8.1.9)(@opentelemetry/api@1.10.0)(@playwright/test@1.66.1)(@types/node@26.6.12)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(solid-js@2.0.6)(svelte@5.62.0)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))(vue@3.5.48(typescript@7.0.2))
       jsdom:
         specifier: ^31.0.1
         version: 31.0.1(@noble/hashes@2.5.1)
@@ -5847,7 +5846,7 @@ importers:
         version: link:../ai-sdk
       ai:
         specifier: ^7.0.101
-        version: 7.1.15(zod@4.6.7)
+        version: 7.1.9(zod@4.6.7)
     devDependencies:
       '@assistant-ui/x-buildutils':
         specifier: workspace:*
@@ -5883,8 +5882,8 @@ importers:
   packages/react-data-stream:
     dependencies:
       '@ai-sdk/provider':
-        specifier: ^4.0.43
-        version: 4.0.43
+        specifier: ^4.0.42
+        version: 4.0.42
       '@assistant-ui/core':
         specifier: ^0.3.42
         version: link:../core
@@ -5917,8 +5916,8 @@ importers:
         specifier: ^19.3.4
         version: 19.3.4
       ai:
-        specifier: ^7.1.15
-        version: 7.1.15(zod@4.6.7)
+        specifier: ^7.1.9
+        version: 7.1.9(zod@4.6.7)
       jsdom:
         specifier: ^31.0.1
         version: 31.0.1(@noble/hashes@2.5.1)
@@ -7540,8 +7539,8 @@ importers:
         specifier: ^19.3.4
         version: 19.3.4
       ai:
-        specifier: ^7.1.15
-        version: 7.1.15(zod@4.6.7)
+        specifier: ^7.1.9
+        version: 7.1.9(zod@4.6.7)
       jsdom:
         specifier: ^31.0.1
         version: 31.0.1(@noble/hashes@2.5.1)
@@ -7757,8 +7756,8 @@ importers:
   templates/cloud:
     dependencies:
       '@ai-sdk/openai':
-        specifier: ^4.0.141
-        version: 4.0.141(zod@4.6.7)
+        specifier: ^4.0.138
+        version: 4.0.138(zod@4.6.7)
       '@assistant-ui/ai-sdk':
         specifier: workspace:*
         version: link:../../packages/ai-sdk
@@ -7775,8 +7774,8 @@ importers:
         specifier: ^1.10.0
         version: 1.10.0(@date-fns/tz@1.5.0)(@types/react@19.3.4)(date-fns@4.4.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       ai:
-        specifier: ^7.1.15
-        version: 7.1.15(zod@4.6.7)
+        specifier: ^7.1.9
+        version: 7.1.9(zod@4.6.7)
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -7839,8 +7838,8 @@ importers:
   templates/cloud-clerk:
     dependencies:
       '@ai-sdk/openai':
-        specifier: ^4.0.141
-        version: 4.0.141(zod@4.6.7)
+        specifier: ^4.0.138
+        version: 4.0.138(zod@4.6.7)
       '@assistant-ui/ai-sdk':
         specifier: workspace:*
         version: link:../../packages/ai-sdk
@@ -7863,8 +7862,8 @@ importers:
         specifier: ^2.4.57
         version: 2.4.57(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       ai:
-        specifier: ^7.1.15
-        version: 7.1.15(zod@4.6.7)
+        specifier: ^7.1.9
+        version: 7.1.9(zod@4.6.7)
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -7927,8 +7926,8 @@ importers:
   templates/cloud-harness:
     dependencies:
       '@ai-sdk/openai':
-        specifier: ^4.0.141
-        version: 4.0.141(zod@4.6.7)
+        specifier: ^4.0.138
+        version: 4.0.138(zod@4.6.7)
       '@assistant-ui/ai-sdk':
         specifier: workspace:*
         version: link:../../packages/ai-sdk
@@ -7940,7 +7939,7 @@ importers:
         version: link:../../packages/react
       '@assistant-ui/react-harness-sdk':
         specifier: file:vendor/assistant-ui-react-harness-sdk-0.0.2.tgz
-        version: file:templates/cloud-harness/vendor/assistant-ui-react-harness-sdk-0.0.2.tgz(@assistant-ui/core@packages+core)(@assistant-ui/react@packages+react)(@assistant-ui/store@packages+store)(@assistant-ui/tap@packages+tap)(harness-sdk@file:templates/cloud-harness/vendor/harness-sdk-0.3.1.tgz(@assistant-ui/tap@packages+tap)(ai@7.1.15(zod@4.6.7))(react@19.3.1)(statewire@file:templates/cloud-harness/vendor/statewire-0.19.3.tgz(@assistant-ui/tap@packages+tap)(react@19.3.1)))(next@16.5.3(@babel/core@8.1.9)(@opentelemetry/api@1.10.0)(@playwright/test@1.66.1)(@types/node@26.6.12)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)
+        version: file:templates/cloud-harness/vendor/assistant-ui-react-harness-sdk-0.0.2.tgz(@assistant-ui/core@packages+core)(@assistant-ui/react@packages+react)(@assistant-ui/store@packages+store)(@assistant-ui/tap@packages+tap)(harness-sdk@file:templates/cloud-harness/vendor/harness-sdk-0.3.1.tgz(@assistant-ui/tap@packages+tap)(ai@7.1.9(zod@4.6.7))(react@19.3.1)(statewire@file:templates/cloud-harness/vendor/statewire-0.19.3.tgz(@assistant-ui/tap@packages+tap)(react@19.3.1)))(next@16.5.3(@babel/core@8.1.9)(@opentelemetry/api@1.10.0)(@playwright/test@1.66.1)(@types/node@26.6.12)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)
       '@assistant-ui/react-markdown':
         specifier: workspace:*
         version: link:../../packages/react-markdown
@@ -7954,8 +7953,8 @@ importers:
         specifier: ^1.10.0
         version: 1.10.0(@date-fns/tz@1.5.0)(@types/react@19.3.4)(date-fns@4.4.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       ai:
-        specifier: ^7.1.15
-        version: 7.1.15(zod@4.6.7)
+        specifier: ^7.1.9
+        version: 7.1.9(zod@4.6.7)
       assistant-cloud:
         specifier: workspace:*
         version: link:../../packages/cloud
@@ -7967,7 +7966,7 @@ importers:
         version: 0.5.2
       harness-sdk:
         specifier: file:vendor/harness-sdk-0.3.1.tgz
-        version: file:templates/cloud-harness/vendor/harness-sdk-0.3.1.tgz(@assistant-ui/tap@packages+tap)(ai@7.1.15(zod@4.6.7))(react@19.3.1)(statewire@file:templates/cloud-harness/vendor/statewire-0.19.3.tgz(@assistant-ui/tap@packages+tap)(react@19.3.1))
+        version: file:templates/cloud-harness/vendor/harness-sdk-0.3.1.tgz(@assistant-ui/tap@packages+tap)(ai@7.1.9(zod@4.6.7))(react@19.3.1)(statewire@file:templates/cloud-harness/vendor/statewire-0.19.3.tgz(@assistant-ui/tap@packages+tap)(react@19.3.1))
       lucide-react:
         specifier: ^1.94.0
         version: 1.94.0(@types/react@19.3.4)(react@19.3.1)
@@ -8027,8 +8026,8 @@ importers:
   templates/default:
     dependencies:
       '@ai-sdk/openai':
-        specifier: ^4.0.141
-        version: 4.0.141(zod@4.6.7)
+        specifier: ^4.0.138
+        version: 4.0.138(zod@4.6.7)
       '@assistant-ui/ai-sdk':
         specifier: workspace:*
         version: link:../../packages/ai-sdk
@@ -8045,8 +8044,8 @@ importers:
         specifier: ^1.10.0
         version: 1.10.0(@date-fns/tz@1.5.0)(@types/react@19.3.4)(date-fns@4.4.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       ai:
-        specifier: ^7.1.15
-        version: 7.1.15(zod@4.6.7)
+        specifier: ^7.1.9
+        version: 7.1.9(zod@4.6.7)
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -8128,7 +8127,7 @@ importers:
         version: 0.5.2
       eve:
         specifier: ^1.21.0
-        version: 1.21.0(@nuxt/kit@4.7.1(@nuxt/schema@4.7.1)(confbox@0.3.2)(dotenv@18.0.10)(giget@3.3.2)(jiti@2.7.0)(magic-string@1.5.1)(mlly@1.8.2)(oxc-parser@0.162.0)(rolldown@1.5.1)(unplugin@3.8.0(esbuild@0.28.2)(rolldown@1.5.1)(rollup@4.71.1)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))))(@nuxt/schema@4.7.1)(@opentelemetry/api@1.10.0)(ai@7.1.15(zod@4.6.7))(just-bash@3.6.5(supports-color@11.0.0))(next@16.5.3(@babel/core@8.1.9)(@opentelemetry/api@1.10.0)(@playwright/test@1.66.1)(@types/node@26.6.12)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(solid-js@2.0.6)(svelte@5.62.0)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))(vue@3.5.48(typescript@7.0.2))
+        version: 1.21.0(@nuxt/kit@4.7.1(@nuxt/schema@4.7.1)(confbox@0.3.2)(dotenv@18.0.10)(giget@3.3.2)(jiti@2.7.0)(magic-string@1.5.1)(mlly@1.8.2)(oxc-parser@0.162.0)(rolldown@1.5.1)(unplugin@3.8.0(esbuild@0.28.2)(rolldown@1.5.1)(rollup@4.71.1)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))))(@nuxt/schema@4.7.1)(@opentelemetry/api@1.10.0)(ai@7.1.9(zod@4.6.7))(just-bash@3.6.5(supports-color@11.0.0))(next@16.5.3(@babel/core@8.1.9)(@opentelemetry/api@1.10.0)(@playwright/test@1.66.1)(@types/node@26.6.12)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(solid-js@2.0.6)(svelte@5.62.0)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))(vue@3.5.48(typescript@7.0.2))
       lucide-react:
         specifier: ^1.94.0
         version: 1.94.0(@types/react@19.3.4)(react@19.3.1)
@@ -8276,11 +8275,11 @@ importers:
   templates/mcp:
     dependencies:
       '@ai-sdk/mcp':
-        specifier: ^2.0.119
-        version: 2.0.119(zod@4.6.7)
+        specifier: ^2.0.117
+        version: 2.0.117(zod@4.6.7)
       '@ai-sdk/openai':
-        specifier: ^4.0.141
-        version: 4.0.141(zod@4.6.7)
+        specifier: ^4.0.138
+        version: 4.0.138(zod@4.6.7)
       '@assistant-ui/ai-sdk':
         specifier: workspace:*
         version: link:../../packages/ai-sdk
@@ -8297,8 +8296,8 @@ importers:
         specifier: ^1.10.0
         version: 1.10.0(@date-fns/tz@1.5.0)(@types/react@19.3.4)(date-fns@4.4.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       ai:
-        specifier: ^7.1.15
-        version: 7.1.15(zod@4.6.7)
+        specifier: ^7.1.9
+        version: 7.1.9(zod@4.6.7)
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -8361,8 +8360,8 @@ importers:
   templates/minimal:
     dependencies:
       '@ai-sdk/openai':
-        specifier: ^4.0.141
-        version: 4.0.141(zod@4.6.7)
+        specifier: ^4.0.138
+        version: 4.0.138(zod@4.6.7)
       '@assistant-ui/ai-sdk':
         specifier: workspace:*
         version: link:../../packages/ai-sdk
@@ -8376,8 +8375,8 @@ importers:
         specifier: ^1.10.0
         version: 1.10.0(@date-fns/tz@1.5.0)(@types/react@19.3.4)(date-fns@4.4.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       ai:
-        specifier: ^7.1.15
-        version: 7.1.15(zod@4.6.7)
+        specifier: ^7.1.9
+        version: 7.1.9(zod@4.6.7)
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -8440,8 +8439,8 @@ importers:
   templates/nuxt:
     dependencies:
       '@ai-sdk/openai':
-        specifier: ^4.0.141
-        version: 4.0.141(zod@4.6.7)
+        specifier: ^4.0.138
+        version: 4.0.138(zod@4.6.7)
       '@assistant-ui/ai-sdk':
         specifier: workspace:*
         version: link:../../packages/ai-sdk
@@ -8461,8 +8460,8 @@ importers:
         specifier: ^1.94.0
         version: 1.94.0(vue@3.5.48(@typescript/typescript6@6.0.2))
       ai:
-        specifier: ^7.1.15
-        version: 7.1.15(zod@4.6.7)
+        specifier: ^7.1.9
+        version: 7.1.9(zod@4.6.7)
       markdown-it:
         specifier: ^15.1.1
         version: 15.1.1
@@ -8498,8 +8497,8 @@ importers:
   templates/vscode:
     dependencies:
       '@ai-sdk/openai':
-        specifier: ^4.0.141
-        version: 4.0.141(zod@4.6.7)
+        specifier: ^4.0.138
+        version: 4.0.138(zod@4.6.7)
       '@assistant-ui/ai-sdk':
         specifier: workspace:*
         version: link:../../packages/ai-sdk
@@ -8519,8 +8518,8 @@ importers:
         specifier: ^1.10.0
         version: 1.10.0(@date-fns/tz@1.5.0)(@types/react@19.3.4)(date-fns@4.4.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       ai:
-        specifier: ^7.1.15
-        version: 7.1.15(zod@4.6.7)
+        specifier: ^7.1.9
+        version: 7.1.9(zod@4.6.7)
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -8565,7 +8564,7 @@ importers:
         specifier: ^19.3.0
         version: 19.3.0(@types/react@19.3.4)
       '@types/vscode':
-        specifier: ^1.150.0
+        specifier: ^1.146.0
         version: 1.150.0
       esbuild:
         specifier: ^0.28.2
@@ -8644,8 +8643,8 @@ packages:
       '@modelcontextprotocol/server':
         optional: true
 
-  '@ai-sdk/anthropic@4.0.125':
-    resolution: {integrity: sha512-MfGkL2sMb5poZo0ih4/mEGmOL3B6mDG0NsE9RyKaE3CysPRaNs1k3dD3wFOTwGApSKHonM3sLQgBWUSTLriAjw==}
+  '@ai-sdk/anthropic@4.0.123':
+    resolution: {integrity: sha512-nMZKTk5w9FuZtLBQuSrudUFlka48soZ/n9VIED86AygLcsGIDp+jlzlP+sJKhTUVzUvmlJYgXqu13MOVrUOKWg==}
     engines: {node: '>=22'}
     peerDependencies:
       zod: ^4.6.6
@@ -8662,26 +8661,26 @@ packages:
     peerDependencies:
       zod: ^4.6.6
 
-  '@ai-sdk/google@4.0.146':
-    resolution: {integrity: sha512-h22lj7+8QzFM7HJFYUO1BzrhEWx7CPtKdbVystC/7LNEx9tEiUujo/RI3nXCvDmK+8GPewXUfedJxMcMSJgqmA==}
+  '@ai-sdk/google@4.0.143':
+    resolution: {integrity: sha512-0iay066lDC8aCzv+q+10RzuUqLnyD/SY5fRgyEcgoNSwIiFHkVGpsqXq31IFLMC+PJNadx50JTRaUq5jVhtTfw==}
     engines: {node: '>=22'}
     peerDependencies:
       zod: ^4.6.6
 
-  '@ai-sdk/mcp@2.0.119':
-    resolution: {integrity: sha512-P0+GTtKoa1LcE46jli9Vgra4amIvAMxGYjsT5FCI/VMHYJLEhczanOC6XTLeP+YfbyO0C2lbbLsBUl7vVSbyUg==}
+  '@ai-sdk/mcp@2.0.117':
+    resolution: {integrity: sha512-gB6EuJ4Hsj5gUTilHK3lJXKaWwwa2BWWOx2OKCQHt2h6ZErREKhqMAymVezByrmfcX8RQzJRZZloid5pyVc+DA==}
     engines: {node: '>=22'}
     peerDependencies:
       zod: ^4.6.6
 
-  '@ai-sdk/openai@4.0.141':
-    resolution: {integrity: sha512-Oh/jFnxa+fnmUE31w4chXuFZdPXYjMWFRHiWMIem4ZGPdGcvXJhZ8j0T8SWH7piUiZgfogQltXr2zl0G4AOXiw==}
+  '@ai-sdk/openai@4.0.138':
+    resolution: {integrity: sha512-ni10iazWi1ZYdHNxYCujG3LVWj0QqaqiebsDRAi4GaFwermKJ96E5UDCDwYIVF1j+kJqvHCMyGb2HsBmuuOAFw==}
     engines: {node: '>=22'}
     peerDependencies:
       zod: ^4.6.6
 
-  '@ai-sdk/otel@1.0.206':
-    resolution: {integrity: sha512-HYPtVioUunK7iOTTuUpPLqIyhjk8cgHxjV5xgvyPApYPCJw9Nu08aNYUVVMy8yt1KcSFtoLPmObLiU1KAqeYng==}
+  '@ai-sdk/otel@1.0.200':
+    resolution: {integrity: sha512-PIkJ0Yffied3A2+nRKxamFNhJVOKhwDy/FjNE9hDQFTBr8nzje5mDSd7ZzRDw6CeHsfQy5DGkvhATZJMrAVrTQ==}
     engines: {node: '>=22'}
 
   '@ai-sdk/provider-utils@4.0.69':
@@ -8696,12 +8695,6 @@ packages:
     peerDependencies:
       zod: ^4.6.6
 
-  '@ai-sdk/provider-utils@5.0.96':
-    resolution: {integrity: sha512-/Yj9xAWB2n/hC5PGYnQZJwahxo0Q5/oTbyX59AC8bscProOFbJ9flhFHHy0iaY/bWifKSziaeZYeimqn0EY5Rg==}
-    engines: {node: '>=22'}
-    peerDependencies:
-      zod: ^4.6.6
-
   '@ai-sdk/provider@3.0.19':
     resolution: {integrity: sha512-5lWq7zSfRaU5ylDESn3sDQjgGl2AI1vjZKO/6JY3aFW70ct4zcP1kN+ZUYOuTXr28fVsYbyu2YFhddLdIgQFZQ==}
     engines: {node: '>=18'}
@@ -8710,12 +8703,8 @@ packages:
     resolution: {integrity: sha512-hfYfaDo18341zYMhsVHZdM6B0RpLxts4Cc45855/PI+LGRVIbebPvpqpsbGtHpMOsL3hMHw8EKDG+wXPinl0vw==}
     engines: {node: '>=22'}
 
-  '@ai-sdk/provider@4.0.43':
-    resolution: {integrity: sha512-DjOYOdZ3dzi5aexmgNpea2TXVOCFqgnfpMmOovSzo8QOXwVLHI4PiG6Xm6YPL283bcPzJ/lfv1QTtdD0HnzTmg==}
-    engines: {node: '>=22'}
-
-  '@ai-sdk/react@4.0.211':
-    resolution: {integrity: sha512-gUyxisFi2wSpovfIwF+XHuC2KxkY39zAjfVSyGy2KSc5gmkRdjFI3UeBNSa003u9fyPcUNUKDm68MgL4zvgDuA==}
+  '@ai-sdk/react@4.0.205':
+    resolution: {integrity: sha512-P3QTistY0CeC2ciWeEaVbgVO6GrG2Br3y9gSKeIUI0d0QAHd5vfRpP578niq68nRb9xaEZmW0OZhb7qxysajSw==}
     engines: {node: '>=22'}
     peerDependencies:
       react: ^18 || ~19.0.1 || ~19.1.2 || ^19.2.1
@@ -16006,8 +15995,8 @@ packages:
     peerDependencies:
       zod: ^4.6.6
 
-  ai@7.1.15:
-    resolution: {integrity: sha512-HLesnufbVRwzNT0BFhS1sZubuep7PKMVPPs0ddCelZsyXExlLLNzMaRWVYYrtyAfJVM0TxwB/iAHklPQy+319A==}
+  ai@7.1.9:
+    resolution: {integrity: sha512-7ZsRV2Xpc8Z+rKYYRDC9vDfzZ3yD+rs8ZRmx69IoImtB+3Mr8gC0KiRP0y7FNdhLhMoJlpHIua1LH44HTTCeYQ==}
     engines: {node: '>=22'}
     peerDependencies:
       zod: ^4.6.6
@@ -24252,10 +24241,10 @@ snapshots:
     optionalDependencies:
       '@modelcontextprotocol/server': 2.6.0
 
-  '@ai-sdk/anthropic@4.0.125(zod@4.6.7)':
+  '@ai-sdk/anthropic@4.0.123(zod@4.6.7)':
     dependencies:
-      '@ai-sdk/provider': 4.0.43
-      '@ai-sdk/provider-utils': 5.0.96(zod@4.6.7)
+      '@ai-sdk/provider': 4.0.42
+      '@ai-sdk/provider-utils': 5.0.94(zod@4.6.7)
       zod: 4.6.7
 
   '@ai-sdk/gateway@3.0.256(zod@4.6.7)':
@@ -24272,31 +24261,31 @@ snapshots:
       '@vercel/oidc': 3.2.0
       zod: 4.6.7
 
-  '@ai-sdk/google@4.0.146(zod@4.6.7)':
+  '@ai-sdk/google@4.0.143(zod@4.6.7)':
     dependencies:
-      '@ai-sdk/provider': 4.0.43
-      '@ai-sdk/provider-utils': 5.0.96(zod@4.6.7)
+      '@ai-sdk/provider': 4.0.42
+      '@ai-sdk/provider-utils': 5.0.94(zod@4.6.7)
       zod: 4.6.7
 
-  '@ai-sdk/mcp@2.0.119(zod@4.6.7)':
+  '@ai-sdk/mcp@2.0.117(zod@4.6.7)':
     dependencies:
-      '@ai-sdk/provider': 4.0.43
-      '@ai-sdk/provider-utils': 5.0.96(zod@4.6.7)
+      '@ai-sdk/provider': 4.0.42
+      '@ai-sdk/provider-utils': 5.0.94(zod@4.6.7)
       cross-spawn: 7.1.2
       pkce-challenge: 5.0.2
       zod: 4.6.7
 
-  '@ai-sdk/openai@4.0.141(zod@4.6.7)':
+  '@ai-sdk/openai@4.0.138(zod@4.6.7)':
     dependencies:
-      '@ai-sdk/provider': 4.0.43
-      '@ai-sdk/provider-utils': 5.0.96(zod@4.6.7)
+      '@ai-sdk/provider': 4.0.42
+      '@ai-sdk/provider-utils': 5.0.94(zod@4.6.7)
       zod: 4.6.7
 
-  '@ai-sdk/otel@1.0.206(zod@4.6.7)':
+  '@ai-sdk/otel@1.0.200(zod@4.6.7)':
     dependencies:
-      '@ai-sdk/provider': 4.0.43
+      '@ai-sdk/provider': 4.0.42
       '@opentelemetry/api': 1.9.1
-      ai: 7.1.15(zod@4.6.7)
+      ai: 7.1.9(zod@4.6.7)
     transitivePeerDependencies:
       - zod
 
@@ -24316,14 +24305,6 @@ snapshots:
       eventsource-parser: 3.1.1
       zod: 4.6.7
 
-  '@ai-sdk/provider-utils@5.0.96(zod@4.6.7)':
-    dependencies:
-      '@ai-sdk/provider': 4.0.43
-      '@standard-schema/spec': 1.1.0
-      '@workflow/serde': 4.1.0
-      eventsource-parser: 3.1.1
-      zod: 4.6.7
-
   '@ai-sdk/provider@3.0.19':
     dependencies:
       json-schema: 0.4.0
@@ -24332,28 +24313,24 @@ snapshots:
     dependencies:
       json-schema: 0.4.0
 
-  '@ai-sdk/provider@4.0.43':
+  '@ai-sdk/react@4.0.205(react@19.3.0)(zod@4.6.7)':
     dependencies:
-      json-schema: 0.4.0
-
-  '@ai-sdk/react@4.0.211(react@19.3.0)(zod@4.6.7)':
-    dependencies:
-      '@ai-sdk/mcp': 2.0.119(zod@4.6.7)
-      '@ai-sdk/provider': 4.0.43
-      '@ai-sdk/provider-utils': 5.0.96(zod@4.6.7)
-      ai: 7.1.15(zod@4.6.7)
+      '@ai-sdk/mcp': 2.0.117(zod@4.6.7)
+      '@ai-sdk/provider': 4.0.42
+      '@ai-sdk/provider-utils': 5.0.94(zod@4.6.7)
+      ai: 7.1.9(zod@4.6.7)
       react: 19.3.0
       swr: 2.5.1(react@19.3.0)
       throttleit: 2.1.0
     transitivePeerDependencies:
       - zod
 
-  '@ai-sdk/react@4.0.211(react@19.3.1)(zod@4.6.7)':
+  '@ai-sdk/react@4.0.205(react@19.3.1)(zod@4.6.7)':
     dependencies:
-      '@ai-sdk/mcp': 2.0.119(zod@4.6.7)
-      '@ai-sdk/provider': 4.0.43
-      '@ai-sdk/provider-utils': 5.0.96(zod@4.6.7)
-      ai: 7.1.15(zod@4.6.7)
+      '@ai-sdk/mcp': 2.0.117(zod@4.6.7)
+      '@ai-sdk/provider': 4.0.42
+      '@ai-sdk/provider-utils': 5.0.94(zod@4.6.7)
+      ai: 7.1.9(zod@4.6.7)
       react: 19.3.1
       swr: 2.5.1(react@19.3.1)
       throttleit: 2.1.0
@@ -24408,13 +24385,13 @@ snapshots:
       jose: 6.3.1
       oauth4webapi: 3.8.9
 
-  '@assistant-ui/react-harness-sdk@file:templates/cloud-harness/vendor/assistant-ui-react-harness-sdk-0.0.2.tgz(@assistant-ui/core@packages+core)(@assistant-ui/react@packages+react)(@assistant-ui/store@packages+store)(@assistant-ui/tap@packages+tap)(harness-sdk@file:templates/cloud-harness/vendor/harness-sdk-0.3.1.tgz(@assistant-ui/tap@packages+tap)(ai@7.1.15(zod@4.6.7))(react@19.3.1)(statewire@file:templates/cloud-harness/vendor/statewire-0.19.3.tgz(@assistant-ui/tap@packages+tap)(react@19.3.1)))(next@16.5.3(@babel/core@8.1.9)(@opentelemetry/api@1.10.0)(@playwright/test@1.66.1)(@types/node@26.6.12)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)':
+  '@assistant-ui/react-harness-sdk@file:templates/cloud-harness/vendor/assistant-ui-react-harness-sdk-0.0.2.tgz(@assistant-ui/core@packages+core)(@assistant-ui/react@packages+react)(@assistant-ui/store@packages+store)(@assistant-ui/tap@packages+tap)(harness-sdk@file:templates/cloud-harness/vendor/harness-sdk-0.3.1.tgz(@assistant-ui/tap@packages+tap)(ai@7.1.9(zod@4.6.7))(react@19.3.1)(statewire@file:templates/cloud-harness/vendor/statewire-0.19.3.tgz(@assistant-ui/tap@packages+tap)(react@19.3.1)))(next@16.5.3(@babel/core@8.1.9)(@opentelemetry/api@1.10.0)(@playwright/test@1.66.1)(@types/node@26.6.12)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@assistant-ui/core': link:packages/core
       '@assistant-ui/react': link:packages/react
       '@assistant-ui/store': link:packages/store
       '@assistant-ui/tap': link:packages/tap
-      harness-sdk: file:templates/cloud-harness/vendor/harness-sdk-0.3.1.tgz(@assistant-ui/tap@packages+tap)(ai@7.1.15(zod@4.6.7))(react@19.3.1)(statewire@file:templates/cloud-harness/vendor/statewire-0.19.3.tgz(@assistant-ui/tap@packages+tap)(react@19.3.1))
+      harness-sdk: file:templates/cloud-harness/vendor/harness-sdk-0.3.1.tgz(@assistant-ui/tap@packages+tap)(ai@7.1.9(zod@4.6.7))(react@19.3.1)(statewire@file:templates/cloud-harness/vendor/statewire-0.19.3.tgz(@assistant-ui/tap@packages+tap)(react@19.3.1))
       react: 19.3.1
     optionalDependencies:
       next: 16.5.3(@babel/core@8.1.9)(@opentelemetry/api@1.10.0)(@playwright/test@1.66.1)(@types/node@26.6.12)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -24424,11 +24401,11 @@ snapshots:
       '@types/react': 19.3.4
       react: 19.3.1
 
-  '@aui-x/prism@0.0.5(@ai-sdk/provider@4.0.43)(@anthropic-ai/sdk@1.23.0(zod@4.6.7))(ai@7.1.15(zod@4.6.7))(openai@7.80.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1(supports-color@11.0.0))(undici@7.30.5)(ws@8.23.4)(zod@4.6.7))':
+  '@aui-x/prism@0.0.5(@ai-sdk/provider@4.0.42)(@anthropic-ai/sdk@1.23.0(zod@4.6.7))(ai@7.1.9(zod@4.6.7))(openai@7.80.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1(supports-color@11.0.0))(undici@7.30.5)(ws@8.23.4)(zod@4.6.7))':
     dependencies:
-      ai: 7.1.15(zod@4.6.7)
+      ai: 7.1.9(zod@4.6.7)
     optionalDependencies:
-      '@ai-sdk/provider': 4.0.43
+      '@ai-sdk/provider': 4.0.42
       '@anthropic-ai/sdk': 1.23.0(zod@4.6.7)
       openai: 7.80.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1(supports-color@11.0.0))(undici@7.30.5)(ws@8.23.4)(zod@4.6.7)
 
@@ -27201,11 +27178,11 @@ snapshots:
     dependencies:
       '@durable-streams/client': 0.2.7
 
-  '@flue/vite@2.3.1(@ai-sdk/react@4.0.211(react@19.3.1)(zod@4.6.7))(@babel/core@8.1.9)(@babel/runtime@8.1.8)(@cloudflare/workers-types@5.20261217.1)(@modelcontextprotocol/client@2.6.0)(@modelcontextprotocol/sdk@1.32.3(@cfworker/json-schema@4.1.9)(supports-color@11.0.0)(zod@4.6.7))(@modelcontextprotocol/server@2.6.0)(@smithy/signature-v4@5.7.6)(ai@7.1.15(zod@4.6.7))(google-auth-library@10.9.1(supports-color@11.0.0))(hono@4.13.27)(just-bash@3.6.5(supports-color@11.0.0))(react@19.3.1)(rolldown@1.5.1)(supports-color@11.0.0)(typescript@7.0.2)(undici@7.30.5)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))(ws@8.23.4)(zod@4.6.7)':
+  '@flue/vite@2.3.1(@ai-sdk/react@4.0.205(react@19.3.1)(zod@4.6.7))(@babel/core@8.1.9)(@babel/runtime@8.1.8)(@cloudflare/workers-types@5.20261217.1)(@modelcontextprotocol/client@2.6.0)(@modelcontextprotocol/sdk@1.32.3(@cfworker/json-schema@4.1.9)(supports-color@11.0.0)(zod@4.6.7))(@modelcontextprotocol/server@2.6.0)(@smithy/signature-v4@5.7.6)(ai@7.1.9(zod@4.6.7))(google-auth-library@10.9.1(supports-color@11.0.0))(hono@4.13.27)(just-bash@3.6.5(supports-color@11.0.0))(react@19.3.1)(rolldown@1.5.1)(supports-color@11.0.0)(typescript@7.0.2)(undici@7.30.5)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))(ws@8.23.4)(zod@4.6.7)':
     dependencies:
       '@flue/runtime': 2.3.1(@modelcontextprotocol/sdk@1.32.3(@cfworker/json-schema@4.1.9)(supports-color@11.0.0)(zod@4.6.7))(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1(supports-color@11.0.0))(supports-color@11.0.0)(typescript@7.0.2)(undici@7.30.5)(ws@8.23.4)(zod@4.6.7)
       '@hono/node-server': 2.1.13(hono@4.13.27)
-      agents: 0.20.1(@ai-sdk/react@4.0.211(react@19.3.1)(zod@4.6.7))(@babel/core@8.1.9)(@babel/runtime@8.1.8)(@cloudflare/workers-types@5.20261217.1)(@modelcontextprotocol/client@2.6.0)(@modelcontextprotocol/sdk@1.32.3(@cfworker/json-schema@4.1.9)(supports-color@11.0.0)(zod@4.6.7))(@modelcontextprotocol/server@2.6.0)(ai@7.1.15(zod@4.6.7))(just-bash@3.6.5(supports-color@11.0.0))(react@19.3.1)(rolldown@1.5.1)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))(zod@4.6.7)
+      agents: 0.20.1(@ai-sdk/react@4.0.205(react@19.3.1)(zod@4.6.7))(@babel/core@8.1.9)(@babel/runtime@8.1.8)(@cloudflare/workers-types@5.20261217.1)(@modelcontextprotocol/client@2.6.0)(@modelcontextprotocol/sdk@1.32.3(@cfworker/json-schema@4.1.9)(supports-color@11.0.0)(zod@4.6.7))(@modelcontextprotocol/server@2.6.0)(ai@7.1.9(zod@4.6.7))(just-bash@3.6.5(supports-color@11.0.0))(react@19.3.1)(rolldown@1.5.1)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))(zod@4.6.7)
       magic-string: 1.5.1
       tinyglobby: 0.2.17
       ulidx: 2.4.1
@@ -29841,18 +29818,18 @@ snapshots:
 
   '@opentelemetry/semantic-conventions@1.45.0': {}
 
-  '@openuidev/assistant-ui@0.2.2(c18005c0ae0121d326c996b1cfe61497)':
+  '@openuidev/assistant-ui@0.2.2(3d84bdf70c053f5977dc93a764446e19)':
     dependencies:
       '@assistant-ui/react': link:packages/react
-      '@openuidev/react-headless': 0.20.7(ai@7.1.15(zod@4.6.7))(react@19.3.1)(zustand@5.1.0(@types/react@19.3.4)(immer@11.2.15)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1)))
+      '@openuidev/react-headless': 0.20.7(ai@7.1.9(zod@4.6.7))(react@19.3.1)(zustand@5.1.0(@types/react@19.3.4)(immer@11.2.15)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1)))
       '@openuidev/react-lang': 1.3.1(@modelcontextprotocol/sdk@1.32.3(@cfworker/json-schema@4.1.9)(supports-color@11.0.0)(zod@4.6.7))(react-dom@19.3.1(react@19.3.1))(react-native@0.89.1(@babel/core@8.1.9)(@types/react@19.3.4)(react@19.3.1)(supports-color@11.0.0))(react@19.3.1)(zod@4.6.7)
-      '@openuidev/react-ui': 0.20.7(@openuidev/react-headless@0.20.7(ai@7.1.15(zod@4.6.7))(react@19.3.1)(zustand@5.1.0(@types/react@19.3.4)(immer@11.2.15)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))))(@openuidev/react-lang@1.3.1(@modelcontextprotocol/sdk@1.32.3(@cfworker/json-schema@4.1.9)(supports-color@11.0.0)(zod@4.6.7))(react-dom@19.3.1(react@19.3.1))(react-native@0.89.1(@babel/core@8.1.9)(@types/react@19.3.4)(react@19.3.1)(supports-color@11.0.0))(react@19.3.1)(zod@4.6.7))(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(csstype@3.2.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@11.0.0)(zod@4.6.7)(zustand@5.1.0(@types/react@19.3.4)(immer@11.2.15)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1)))
+      '@openuidev/react-ui': 0.20.7(@openuidev/react-headless@0.20.7(ai@7.1.9(zod@4.6.7))(react@19.3.1)(zustand@5.1.0(@types/react@19.3.4)(immer@11.2.15)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))))(@openuidev/react-lang@1.3.1(@modelcontextprotocol/sdk@1.32.3(@cfworker/json-schema@4.1.9)(supports-color@11.0.0)(zod@4.6.7))(react-dom@19.3.1(react@19.3.1))(react-native@0.89.1(@babel/core@8.1.9)(@types/react@19.3.4)(react@19.3.1)(supports-color@11.0.0))(react@19.3.1)(zod@4.6.7))(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(csstype@3.2.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@11.0.0)(zod@4.6.7)(zustand@5.1.0(@types/react@19.3.4)(immer@11.2.15)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1)))
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
       zod: 4.6.7
       zustand: 5.1.0(@types/react@19.3.4)(immer@11.2.15)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))
     optionalDependencies:
-      ai: 7.1.15(zod@4.6.7)
+      ai: 7.1.9(zod@4.6.7)
 
   '@openuidev/devtools@0.3.2(@openuidev/observability@0.0.4)(@openuidev/react-lang@1.3.1(@modelcontextprotocol/sdk@1.32.3(@cfworker/json-schema@4.1.9)(supports-color@11.0.0)(zod@4.6.7))(react-dom@19.3.1(react@19.3.1))(react-native@0.89.1(@babel/core@8.1.9)(@types/react@19.3.4)(react@19.3.1)(supports-color@11.0.0))(react@19.3.1)(zod@4.6.7))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
@@ -29915,14 +29892,14 @@ snapshots:
       - csstype
       - supports-color
 
-  '@openuidev/react-headless@0.20.7(ai@7.1.15(zod@4.6.7))(react@19.3.1)(zustand@5.1.0(@types/react@19.3.4)(immer@11.2.15)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1)))':
+  '@openuidev/react-headless@0.20.7(ai@7.1.9(zod@4.6.7))(react@19.3.1)(zustand@5.1.0(@types/react@19.3.4)(immer@11.2.15)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1)))':
     dependencies:
       '@ag-ui/core': 0.0.53
       '@openuidev/observability': 0.0.4
       react: 19.3.1
       zustand: 5.1.0(@types/react@19.3.4)(immer@11.2.15)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))
     optionalDependencies:
-      ai: 7.1.15(zod@4.6.7)
+      ai: 7.1.9(zod@4.6.7)
 
   '@openuidev/react-lang@1.3.1(@modelcontextprotocol/sdk@1.32.3(@cfworker/json-schema@4.1.9)(supports-color@11.0.0)(zod@4.6.7))(react-dom@19.3.1(react@19.3.1))(react-native@0.89.1(@babel/core@8.1.9)(@types/react@19.3.4)(react@19.3.1)(supports-color@11.0.0))(react@19.3.1)(zod@4.6.7)':
     dependencies:
@@ -29936,11 +29913,11 @@ snapshots:
       react-dom: 19.3.1(react@19.3.1)
       react-native: 0.89.1(@babel/core@8.1.9)(@types/react@19.3.4)(react@19.3.1)(supports-color@11.0.0)
 
-  '@openuidev/react-ui@0.20.7(@openuidev/react-headless@0.20.7(ai@7.1.15(zod@4.6.7))(react@19.3.1)(zustand@5.1.0(@types/react@19.3.4)(immer@11.2.15)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))))(@openuidev/react-lang@1.3.1(@modelcontextprotocol/sdk@1.32.3(@cfworker/json-schema@4.1.9)(supports-color@11.0.0)(zod@4.6.7))(react-dom@19.3.1(react@19.3.1))(react-native@0.89.1(@babel/core@8.1.9)(@types/react@19.3.4)(react@19.3.1)(supports-color@11.0.0))(react@19.3.1)(zod@4.6.7))(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(csstype@3.2.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@11.0.0)(zod@4.6.7)(zustand@5.1.0(@types/react@19.3.4)(immer@11.2.15)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1)))':
+  '@openuidev/react-ui@0.20.7(@openuidev/react-headless@0.20.7(ai@7.1.9(zod@4.6.7))(react@19.3.1)(zustand@5.1.0(@types/react@19.3.4)(immer@11.2.15)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))))(@openuidev/react-lang@1.3.1(@modelcontextprotocol/sdk@1.32.3(@cfworker/json-schema@4.1.9)(supports-color@11.0.0)(zod@4.6.7))(react-dom@19.3.1(react@19.3.1))(react-native@0.89.1(@babel/core@8.1.9)(@types/react@19.3.4)(react@19.3.1)(supports-color@11.0.0))(react@19.3.1)(zod@4.6.7))(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(csstype@3.2.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@11.0.0)(zod@4.6.7)(zustand@5.1.0(@types/react@19.3.4)(immer@11.2.15)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1)))':
     dependencies:
       '@floating-ui/react-dom': 2.1.10(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@openuidev/react-components': 0.0.8(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(csstype@3.2.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@11.0.0)(zod@4.6.7)(zustand@5.1.0(@types/react@19.3.4)(immer@11.2.15)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1)))
-      '@openuidev/react-headless': 0.20.7(ai@7.1.15(zod@4.6.7))(react@19.3.1)(zustand@5.1.0(@types/react@19.3.4)(immer@11.2.15)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1)))
+      '@openuidev/react-headless': 0.20.7(ai@7.1.9(zod@4.6.7))(react@19.3.1)(zustand@5.1.0(@types/react@19.3.4)(immer@11.2.15)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1)))
       '@openuidev/react-lang': 1.3.1(@modelcontextprotocol/sdk@1.32.3(@cfworker/json-schema@4.1.9)(supports-color@11.0.0)(zod@4.6.7))(react-dom@19.3.1(react@19.3.1))(react-native@0.89.1(@babel/core@8.1.9)(@types/react@19.3.4)(react@19.3.1)(supports-color@11.0.0))(react@19.3.1)(zod@4.6.7)
       '@radix-ui/react-accordion': 1.3.6(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@radix-ui/react-aspect-ratio': 1.2.4(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -30346,14 +30323,14 @@ snapshots:
 
   '@poppinss/exception@1.2.3': {}
 
-  '@posthog/ai@8.25.3(0edc03a0cf9b14b8c48e32a04c6e595e)':
+  '@posthog/ai@8.25.3(b5360244986eb09de38a56120b60df63)':
     dependencies:
       '@posthog/core': 1.74.0
       posthog-node: 6.13.1(@opentelemetry/api@1.10.0)(rxjs@7.8.2)
       uuid: 11.1.1
       zod: 4.6.7
     optionalDependencies:
-      '@ai-sdk/provider': 4.0.43
+      '@ai-sdk/provider': 4.0.42
       '@anthropic-ai/sdk': 1.23.0(zod@4.6.7)
       '@google/adk': 2.7.0(@bufbuild/protobuf@2.17.0)(@grpc/grpc-js@1.14.7)(@modelcontextprotocol/sdk@1.32.3(@cfworker/json-schema@4.1.9)(supports-color@11.0.0)(zod@4.6.7))(@opentelemetry/api-logs@0.223.3)(@opentelemetry/api@1.10.0)(dataloader@2.2.3)(express@5.3.0(supports-color@11.0.0))(supports-color@11.0.0)
       '@google/genai': 3.6.1(@modelcontextprotocol/sdk@1.32.3(@cfworker/json-schema@4.1.9)(supports-color@11.0.0)(zod@4.6.7))(supports-color@11.0.0)
@@ -33842,7 +33819,7 @@ snapshots:
     dependencies:
       humanize-ms: 1.2.1
 
-  agents@0.20.1(@ai-sdk/react@4.0.211(react@19.3.1)(zod@4.6.7))(@babel/core@8.1.9)(@babel/runtime@8.1.8)(@cloudflare/workers-types@5.20261217.1)(@modelcontextprotocol/client@2.6.0)(@modelcontextprotocol/sdk@1.32.3(@cfworker/json-schema@4.1.9)(supports-color@11.0.0)(zod@4.6.7))(@modelcontextprotocol/server@2.6.0)(ai@7.1.15(zod@4.6.7))(just-bash@3.6.5(supports-color@11.0.0))(react@19.3.1)(rolldown@1.5.1)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))(zod@4.6.7):
+  agents@0.20.1(@ai-sdk/react@4.0.205(react@19.3.1)(zod@4.6.7))(@babel/core@8.1.9)(@babel/runtime@8.1.8)(@cloudflare/workers-types@5.20261217.1)(@modelcontextprotocol/client@2.6.0)(@modelcontextprotocol/sdk@1.32.3(@cfworker/json-schema@4.1.9)(supports-color@11.0.0)(zod@4.6.7))(@modelcontextprotocol/server@2.6.0)(ai@7.1.9(zod@4.6.7))(just-bash@3.6.5(supports-color@11.0.0))(react@19.3.1)(rolldown@1.5.1)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))(zod@4.6.7):
     dependencies:
       '@babel/plugin-proposal-decorators': 8.1.7(@babel/core@8.1.9)
       '@cfworker/json-schema': 4.1.9
@@ -33861,8 +33838,8 @@ snapshots:
       yargs: 18.2.1
       zod: 4.6.7
     optionalDependencies:
-      '@ai-sdk/react': 4.0.211(react@19.3.1)(zod@4.6.7)
-      ai: 7.1.15(zod@4.6.7)
+      '@ai-sdk/react': 4.0.205(react@19.3.1)(zod@4.6.7)
+      ai: 7.1.9(zod@4.6.7)
       just-bash: 3.6.5(supports-color@11.0.0)
       vite: 8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1)
     transitivePeerDependencies:
@@ -33880,11 +33857,11 @@ snapshots:
       '@opentelemetry/api': 1.10.0
       zod: 4.6.7
 
-  ai@7.1.15(zod@4.6.7):
+  ai@7.1.9(zod@4.6.7):
     dependencies:
       '@ai-sdk/gateway': 4.0.171(zod@4.6.7)
-      '@ai-sdk/provider': 4.0.43
-      '@ai-sdk/provider-utils': 5.0.96(zod@4.6.7)
+      '@ai-sdk/provider': 4.0.42
+      '@ai-sdk/provider-utils': 5.0.94(zod@4.6.7)
       zod: 4.6.7
 
   ajv-formats@3.0.1(ajv@8.20.0):
@@ -34295,9 +34272,9 @@ snapshots:
 
   baseline-browser-mapping@2.11.45: {}
 
-  bash-tool@1.3.19(ai@7.1.15(zod@4.6.7))(just-bash@3.6.5(supports-color@11.0.0)):
+  bash-tool@1.3.19(ai@7.1.9(zod@4.6.7))(just-bash@3.6.5(supports-color@11.0.0)):
     dependencies:
-      ai: 7.1.15(zod@4.6.7)
+      ai: 7.1.9(zod@4.6.7)
       fast-glob: 3.3.3
       yaml: 2.9.1
       zod: 3.25.76
@@ -35617,9 +35594,9 @@ snapshots:
 
   etag@1.8.1: {}
 
-  eve@1.21.0(@nuxt/kit@4.7.1(@nuxt/schema@4.7.1)(confbox@0.3.2)(dotenv@18.0.10)(giget@3.3.2)(jiti@2.7.0)(magic-string@1.5.1)(mlly@1.8.2)(oxc-parser@0.162.0)(rolldown@1.5.1)(unplugin@3.8.0(esbuild@0.28.2)(rolldown@1.5.1)(rollup@4.71.1)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))))(@nuxt/schema@4.7.1)(@opentelemetry/api@1.10.0)(ai@7.1.15(zod@4.6.7))(just-bash@3.6.5(supports-color@11.0.0))(next@16.5.3(@babel/core@7.29.21(supports-color@11.0.0))(@opentelemetry/api@1.10.0)(@playwright/test@1.66.1)(@types/node@26.6.12)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(solid-js@2.0.6)(svelte@5.62.0)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))(vue@3.5.48(typescript@7.0.2)):
+  eve@1.21.0(@nuxt/kit@4.7.1(@nuxt/schema@4.7.1)(confbox@0.3.2)(dotenv@18.0.10)(giget@3.3.2)(jiti@2.7.0)(magic-string@1.5.1)(mlly@1.8.2)(oxc-parser@0.162.0)(rolldown@1.5.1)(unplugin@3.8.0(esbuild@0.28.2)(rolldown@1.5.1)(rollup@4.71.1)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))))(@nuxt/schema@4.7.1)(@opentelemetry/api@1.10.0)(ai@7.1.9(zod@4.6.7))(just-bash@3.6.5(supports-color@11.0.0))(next@16.5.3(@babel/core@7.29.21(supports-color@11.0.0))(@opentelemetry/api@1.10.0)(@playwright/test@1.66.1)(@types/node@26.6.12)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(solid-js@2.0.6)(svelte@5.62.0)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))(vue@3.5.48(typescript@7.0.2)):
     dependencies:
-      ai: 7.1.15(zod@4.6.7)
+      ai: 7.1.9(zod@4.6.7)
       nitro: 3.0.261103-rc
       rolldown: 1.5.1
     optionalDependencies:
@@ -35634,9 +35611,9 @@ snapshots:
       vite: 8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1)
       vue: 3.5.48(typescript@7.0.2)
 
-  eve@1.21.0(@nuxt/kit@4.7.1(@nuxt/schema@4.7.1)(confbox@0.3.2)(dotenv@18.0.10)(giget@3.3.2)(jiti@2.7.0)(magic-string@1.5.1)(mlly@1.8.2)(oxc-parser@0.162.0)(rolldown@1.5.1)(unplugin@3.8.0(esbuild@0.28.2)(rolldown@1.5.1)(rollup@4.71.1)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))))(@nuxt/schema@4.7.1)(@opentelemetry/api@1.10.0)(ai@7.1.15(zod@4.6.7))(just-bash@3.6.5(supports-color@11.0.0))(next@16.5.3(@babel/core@8.1.9)(@opentelemetry/api@1.10.0)(@playwright/test@1.66.1)(@types/node@26.6.12)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(solid-js@2.0.6)(svelte@5.62.0)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))(vue@3.5.48(typescript@7.0.2)):
+  eve@1.21.0(@nuxt/kit@4.7.1(@nuxt/schema@4.7.1)(confbox@0.3.2)(dotenv@18.0.10)(giget@3.3.2)(jiti@2.7.0)(magic-string@1.5.1)(mlly@1.8.2)(oxc-parser@0.162.0)(rolldown@1.5.1)(unplugin@3.8.0(esbuild@0.28.2)(rolldown@1.5.1)(rollup@4.71.1)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))))(@nuxt/schema@4.7.1)(@opentelemetry/api@1.10.0)(ai@7.1.9(zod@4.6.7))(just-bash@3.6.5(supports-color@11.0.0))(next@16.5.3(@babel/core@8.1.9)(@opentelemetry/api@1.10.0)(@playwright/test@1.66.1)(@types/node@26.6.12)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(solid-js@2.0.6)(svelte@5.62.0)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))(vue@3.5.48(typescript@7.0.2)):
     dependencies:
-      ai: 7.1.15(zod@4.6.7)
+      ai: 7.1.9(zod@4.6.7)
       nitro: 3.0.261103-rc
       rolldown: 1.5.1
     optionalDependencies:
@@ -37084,13 +37061,13 @@ snapshots:
 
   hachure-fill@0.5.2: {}
 
-  harness-sdk@file:templates/cloud-harness/vendor/harness-sdk-0.3.1.tgz(@assistant-ui/tap@packages+tap)(ai@7.1.15(zod@4.6.7))(react@19.3.1)(statewire@file:templates/cloud-harness/vendor/statewire-0.19.3.tgz(@assistant-ui/tap@packages+tap)(react@19.3.1)):
+  harness-sdk@file:templates/cloud-harness/vendor/harness-sdk-0.3.1.tgz(@assistant-ui/tap@packages+tap)(ai@7.1.9(zod@4.6.7))(react@19.3.1)(statewire@file:templates/cloud-harness/vendor/statewire-0.19.3.tgz(@assistant-ui/tap@packages+tap)(react@19.3.1)):
     dependencies:
       '@assistant-ui/tap': link:packages/tap
       react: 19.3.1
       statewire: file:templates/cloud-harness/vendor/statewire-0.19.3.tgz(@assistant-ui/tap@packages+tap)(react@19.3.1)
     optionalDependencies:
-      ai: 7.1.15(zod@4.6.7)
+      ai: 7.1.9(zod@4.6.7)
 
   has-flag@3.0.0: {}
 

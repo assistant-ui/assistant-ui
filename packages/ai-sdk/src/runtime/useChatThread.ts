@@ -94,38 +94,6 @@ type ChatThreadTransportBinding = {
 
 const getNoPendingStreamId = () => null;
 
-type DroppedChatThreadOption =
-  | "isDisabled"
-  | "isSendDisabled"
-  | "unstable_capabilities"
-  | "suggestions";
-
-type SplitChatThreadOption =
-  | "adapters"
-  | "transport"
-  | "throttle"
-  | "toCreateMessage"
-  | "onResume"
-  | "canResume"
-  | "onResumeToolCall"
-  | "onRespondToToolApproval"
-  | "onResumeError"
-  | "joinStrategy"
-  | "messageRepository"
-  | "unstable_onBranchChange"
-  | "unstable_enableMessageQueue";
-
-// Named through ChatThreadOptions: an inferred type spells out ChatInit's
-// fields, which refer to types the `ai` package keeps out of its public entry.
-type SplitChatThreadOptions<UI_MESSAGE extends UIMessage> = {
-  [K in SplitChatThreadOption]: ChatThreadOptions<UI_MESSAGE>[K] | undefined;
-} & {
-  chatInit: Omit<
-    ChatThreadOptions<UI_MESSAGE>,
-    SplitChatThreadOption | DroppedChatThreadOption
-  >;
-};
-
 /**
  * Splits the combined options into the assistant-ui side and the `ChatInit`
  * remainder the AI SDK consumes, so external `Chat` construction forwards the
@@ -133,7 +101,7 @@ type SplitChatThreadOptions<UI_MESSAGE extends UIMessage> = {
  */
 export const splitChatThreadOptions = <UI_MESSAGE extends UIMessage>(
   options: ChatThreadOptions<UI_MESSAGE> | undefined,
-): SplitChatThreadOptions<UI_MESSAGE> => {
+) => {
   const {
     adapters,
     transport,

@@ -158,7 +158,7 @@
     "@assistant-ui/react": "workspace:*",
     "@assistant-ui/ui": "workspace:*",
     "@assistant-ui/vscode": "workspace:*",
-    "ai": "^7.1.15",
+    "ai": "^7.1.9",
     "assistant-stream": "workspace:*",
     "lucide-react": "^1.94.0",
     "react": "^19.3.1",

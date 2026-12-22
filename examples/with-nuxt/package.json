@@ -11,7 +11,7 @@
     "typecheck": "nuxi typecheck"
   },
   "dependencies": {
-    "@ai-sdk/openai": "^4.0.141",
+    "@ai-sdk/openai": "^4.0.138",
     "@assistant-ui/ai-sdk": "workspace:*",
     "@assistant-ui/core": "workspace:*",
     "@assistant-ui/store": "workspace:*",
@@ -19,7 +19,7 @@
     "@assistant-ui/ui": "workspace:*",
     "@assistant-ui/vue": "workspace:*",
     "@lucide/vue": "^1.94.0",
-    "ai": "^7.1.15",
+    "ai": "^7.1.9",
     "markdown-it": "^15.1.1",
     "nuxt": "^4.7.1",
     "react": "^19.3.1",
