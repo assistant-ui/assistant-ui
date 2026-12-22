@@ -24,7 +24,7 @@ McpAppRenderer({
 
 | Field | Default | Effect |
 | --- | --- | --- |
-| `sandbox` | none | Extra iframe sandbox flags. The iframe always carries `allow-same-origin allow-scripts`. |
+| `sandbox` | none | Extra flags for the SafeContentFrame iframe, which already carries `allow-same-origin allow-scripts`. Local documents do not accept this option. |
 | `enableBrowserCaching` | `false` | Derives the salt from the content, so repeated renders reuse one origin and its HTTP cache. Without it, each render uses a random salt. |
 | `salt` | random per render | Sets the salt yourself, for tests or a stable origin. |
 | `product` | `"assistant-ui-mcp-app"` | Scopes the hashed origin. |

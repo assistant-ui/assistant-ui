@@ -478,7 +478,7 @@ The widget sends `notifications/initialized`, `notifications/size_changed`, `not
 
 ## Sandbox and security
 
-By default, each widget is served from its own hashed cross-origin domain through [`SafeContentFrame`](/safe-content-frame), so it cannot reach the host page. The iframe always has the `allow-same-origin allow-scripts` sandbox flags, and `sandbox.sandbox` adds more. [How Safe Content Frame works](/safe-content-frame/docs/how-it-works) covers how the domain is chosen.
+By default, each widget is served from its own hashed cross-origin domain through [`SafeContentFrame`](/safe-content-frame), so it cannot reach the host page. SafeContentFrame sets `allow-same-origin allow-scripts` on its iframe and accepts additional flags through `sandbox.sandbox`. A local document runs with `allow-scripts` only. [How Safe Content Frame works](/safe-content-frame/docs/how-it-works) covers how the domain is chosen.
 
 ```tsx
 McpAppRenderer({
