@@ -2156,7 +2156,9 @@ const GPG_EDITS = new Set([
   "gen-key",
   "generate-key",
   "full-gen-key",
+  "full-generate-key",
   "quick-gen-key",
+  "quick-generate-key",
   "import",
   "receive-keys",
   "fetch-keys",
@@ -2444,7 +2446,9 @@ function commandRole(words: string[]): Role | undefined {
     )
       return "edit";
     return words.length === 1 ||
-      options.some(([name]) => name === "dry-run" || name === "n")
+      options.some(
+        ([name]) => name === "dry-run" || name === "list-only" || name === "n",
+      )
       ? "read"
       : "edit";
   }
@@ -2624,6 +2628,7 @@ function commandRole(words: string[]): Role | undefined {
     if (
       args.some(
         (t) =>
+          t === "-create" ||
           t === "-replace" ||
           t === "-insert" ||
           t === "-remove" ||
