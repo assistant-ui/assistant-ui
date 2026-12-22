@@ -54,6 +54,9 @@ export const createA2AThreadState = (contextId?: string): A2AThreadState => ({
   contextId,
 });
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
 const normalizeArtifact = (artifact: A2AArtifact): A2AArtifact => ({
   ...artifact,
   parts: Array.isArray(artifact.parts) ? artifact.parts : [],
@@ -146,13 +149,13 @@ export const reduceA2AThreadState = (
         task.artifacts === undefined
           ? undefined
           : Array.isArray(task.artifacts)
-            ? task.artifacts.map(normalizeArtifact)
+            ? task.artifacts.filter(isRecord).map(normalizeArtifact)
             : [];
       const history =
         task.history === undefined
           ? undefined
           : Array.isArray(task.history)
-            ? task.history
+            ? task.history.filter(isRecord)
             : [];
       const complete = history !== undefined && artifacts !== undefined;
       const artifactsToApply = complete

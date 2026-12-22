@@ -325,7 +325,8 @@ const hasValidNestedParts = (value: unknown): boolean =>
   !isRecord(value) || !Array.isArray(value.parts) || value.parts.every(isPart);
 
 const hasValidNestedPartsInCollection = (value: unknown): boolean =>
-  !Array.isArray(value) || value.every(hasValidNestedParts);
+  !Array.isArray(value) ||
+  value.every((entry) => isRecord(entry) && hasValidNestedParts(entry));
 
 // Applications print an artifact's id, name and description as text, trusting
 // their string types, so each that is present and not null must be a string.
@@ -335,7 +336,7 @@ const hasValidNestedArtifactFields = (value: unknown): boolean =>
   !Array.isArray(value) ||
   value.every(
     (artifact) =>
-      !isRecord(artifact) ||
+      isRecord(artifact) &&
       hasOptionalStringIds(artifact, ARTIFACT_STRING_FIELDS),
   );
 

@@ -2832,5 +2832,18 @@ describe("A2AClient", () => {
 
       expect(events.map((e) => e.type)).toEqual(["message", "artifactUpdate"]);
     });
+
+    it("rejects tasks with null or non-object entries in artifacts or history", async () => {
+      for (const task of [
+        { id: "t1", status: { state: "completed" }, artifacts: [null] },
+        { id: "t1", status: { state: "completed" }, artifacts: ["bad"] },
+        { id: "t1", status: { state: "completed" }, history: [null] },
+      ]) {
+        fetchMock.mockResolvedValueOnce(
+          mockFetchResponse({ jsonrpc: "2.0", id: 1, result: task }),
+        );
+        await expect(client.getTask("t1")).rejects.toThrow();
+      }
+    });
   });
 });
