@@ -74,6 +74,13 @@ test.each<[string, InlineNode[]]>([
       },
     ],
   ],
+  [
+    "Say **`code`",
+    [
+      { type: "text", value: "Say " },
+      { type: "strong", children: [{ type: "codeSpan", value: "code" }] },
+    ],
+  ],
   ["Hello **", [{ type: "text", value: "Hello " }]],
   ["See [docs](https://exa", [{ type: "text", value: "See docs" }]],
   ["See ![chart](https://exa", [{ type: "text", value: "See " }]],
@@ -196,6 +203,9 @@ test.each([
   "See [1]",
   "**done**",
   "This runs in O(n*m) time",
+  "Compute 2*$x$ + 1",
+  "Use foo_`bar`",
+  "Prices may vary*[1](https://example.com)",
   "Press the ` key to toggle",
   "Prices may vary*. See below",
   "| a |\n| - |\n| **b |",

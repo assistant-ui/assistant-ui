@@ -42,13 +42,19 @@ const mergeText = (nodes: InlineNode[]): InlineNode[] =>
 type Opener = { index: number; run: string; wrappers: Wrapper[] | "code" };
 
 // A run that a space follows, or that follows a word character (`n*m`,
-// `vary*.`), stays literal; a run at the very end may still be an opener.
-const canOpen = (previous: string | undefined, next: string | undefined) =>
-  next === undefined || (!isSpace(next) && !isWordChar(previous));
+// `vary*.`), stays literal; a run at the very end of the stream may still be an opener.
+const canOpen = (
+  previous: string | undefined,
+  next: string | undefined,
+  atEnd: boolean,
+) =>
+  next === undefined
+    ? atEnd || !isWordChar(previous)
+    : !isSpace(next) && !isWordChar(previous);
 
 // The parser already paired every delimiter it could, so a run left in a text
 // node on the final line opens something the stream has not closed yet.
-const findOpener = (node: TextNode): Opener | undefined => {
+const findOpener = (node: TextNode, atEnd: boolean): Opener | undefined => {
   const { value } = node;
   const syntax = syntaxOf(node);
   for (let index = 0; index < value.length; index++) {
@@ -66,7 +72,7 @@ const findOpener = (node: TextNode): Opener | undefined => {
     if (!opener) continue;
     const [run, wrappers] = opener;
     index += run.length - 1;
-    if (!canOpen(value[index - run.length], value[index + 1])) continue;
+    if (!canOpen(value[index - run.length], value[index + 1], atEnd)) continue;
     return { index: index - run.length + 1, run, wrappers };
   }
   return undefined;
@@ -138,7 +144,7 @@ const closeOpenInlines = (nodes: InlineNode[], depth = 0): InlineNode[] => {
   for (let position = lineStart; position < nodes.length; position++) {
     const node = nodes[position]!;
     if (node.type !== "text") continue;
-    const opener = findOpener(node);
+    const opener = findOpener(node, position === nodes.length - 1);
     if (!opener) continue;
 
     const rest = [
