@@ -1151,86 +1151,48 @@ const WRAPPER_TAKES: Record<
   },
 };
 
-/**
- * Drops a wrapper and its options from `tokens`, leaving the command it runs
- * (`sudo -u www rm f` → `rm f`); a wrapper with no command after it
- * (`sudo -v`, bare `env`) is left as itself.
- */
-function unwrapWrapper(tokens: string[]): boolean {
-  const name = tokens[0] ?? "";
-  const spec = Object.hasOwn(WRAPPER_TAKES, name)
-    ? WRAPPER_TAKES[name]
-    : undefined;
-  if (!spec || tokens.length < 2) return false;
+function unwrapWrapper(tokens: string[]): "edit" | "run" | undefined {
+  const name = tokens[0]?.split("/").pop();
+  if (!name || !Object.hasOwn(WRAPPER_TAKES, name)) return;
+  const spec = WRAPPER_TAKES[name]!;
   let i = 1;
-  for (; i < tokens.length; i++) {
+  while (i < tokens.length) {
     const token = tokens[i]!;
     if (token === "--") {
       i++;
       break;
     }
-    if (token.startsWith("--")) {
-      const name = token.slice(2).split("=", 1)[0]!;
-      if (!token.includes("=") && spec.long.has(name)) i++;
-      continue;
-    }
-    if (token.startsWith("-") && token.length > 1) {
-      const letters = token.slice(1);
-      for (let j = 0; j < letters.length; j++) {
-        if (!spec.short.includes(letters[j]!)) continue;
-        if (j === letters.length - 1) i++;
-        break;
-      }
-      continue;
-    }
-    break;
-  }
-  if (spec.positional && i < tokens.length && spec.positional(tokens[i]!)) i++;
-  if (i >= tokens.length) return false;
-  tokens.splice(0, i);
-  return true;
-}
-
-/**
- * Whether `time` writes its report to a file (`time -o timing.log ls`):
- * unwrapping would discard the option, but the file is written either way.
- * GNU time treats `-` as a literal filename here, not stdout.
- */
-function timeWritesOutput(tokens: readonly string[]): boolean {
-  for (let i = 1; i < tokens.length; i++) {
-    const token = tokens[i]!;
-    if (token === "--") return false;
+    if (token === "-" || !token.startsWith("-")) break;
+    i++;
+    let option: string;
+    let value: string | undefined;
     if (token.startsWith("--")) {
       const eq = token.indexOf("=");
-      const name = eq === -1 ? token.slice(2) : token.slice(2, eq);
-      if (name === "output") {
-        const value = eq === -1 ? tokens[i + 1] : token.slice(eq + 1);
-        return value !== undefined && value !== "";
-      }
-      if (name === "format" && eq === -1) i++;
-      continue;
+      option = token.slice(2, eq < 0 ? undefined : eq);
+      if (!spec.long.has(option)) continue;
+      value = eq < 0 ? tokens[i++] : token.slice(eq + 1);
+    } else {
+      let j = 1;
+      while (j < token.length && !spec.short.includes(token[j]!)) j++;
+      if (j === token.length) continue;
+      option = token[j]!;
+      value = token.slice(j + 1) || tokens[i++];
     }
-    if (token.startsWith("-") && token.length > 1) {
-      // In a cluster, `f` and `o` each take the rest of the word as their
-      // value (`-fo` sets format `o`; `-of` names output file `f`).
-      const letters = token.slice(1);
-      for (let j = 0; j < letters.length; j++) {
-        const letter = letters[j]!;
-        if (letter === "o") {
-          const value =
-            j === letters.length - 1 ? tokens[i + 1] : letters.slice(j + 1);
-          return value !== undefined;
-        }
-        if (letter === "f") {
-          if (j === letters.length - 1) i++;
-          break;
-        }
+    if (!value) continue;
+    if (name === "time" && (option === "o" || option === "output"))
+      return "edit";
+    if (name === "env" && (option === "S" || option === "split-string")) {
+      const words = splitEnvWords(shellWord(value));
+      if (words.length) {
+        tokens.splice(0, i, ...words);
+        return "run";
       }
-      continue;
     }
-    return false;
   }
-  return false;
+  if (i < tokens.length && spec.positional?.(tokens[i]!)) i++;
+  if (i >= tokens.length) return;
+  tokens.splice(0, i);
+  return "run";
 }
 
 /** Splits an `env -S` value the way `env` does: quoted spans stay one word. */
@@ -1267,64 +1229,6 @@ function splitEnvWords(value: string): string[] {
   return words;
 }
 
-/**
- * Replaces `env -S 'touch made'` with the command its split string names:
- * the value is the command, so consuming it as an option value would leave
- * `env` itself, which only prints. Words after the value stay after it.
- */
-function splitEnvString(tokens: string[]): boolean {
-  if (tokens[0] !== "env") return false;
-  for (let i = 1; i < tokens.length; i++) {
-    const token = tokens[i]!;
-    if (token === "--") return false;
-    let value: string | undefined;
-    let end = i + 1;
-    if (token === "-S" || token === "--split-string") {
-      value = tokens[i + 1];
-      end = i + 2;
-    } else if (token.startsWith("--split-string=")) {
-      value = token.slice("--split-string=".length);
-    } else if (/^-[a-zA-Z]+$/.test(token)) {
-      // In a cluster, `S`, `u` and `C` each take the rest of the word as
-      // their value (`-uFOO`), or the next word when they end it.
-      const letters = token.slice(1);
-      for (let j = 0; j < letters.length; j++) {
-        const letter = letters[j]!;
-        if (letter !== "S" && letter !== "u" && letter !== "C") continue;
-        const attached = letters.slice(j + 1);
-        if (letter === "S") {
-          value = attached === "" ? tokens[i + 1] : attached;
-          if (attached === "") end = i + 2;
-        } else if (attached === "") {
-          i++;
-        }
-        break;
-      }
-      if (value === undefined) continue;
-    } else if (token === "--unset" || token === "--chdir") {
-      i++;
-      continue;
-    } else if (token.startsWith("--unset=") || token.startsWith("--chdir=")) {
-      continue;
-    } else {
-      return false;
-    }
-    if (value === undefined) return false;
-    // The token still carries its shell quotes; `env` sees the value with
-    // that one layer removed, then splits what remains.
-    const unquoted =
-      value.length >= 2 && value.startsWith("'") && value.endsWith("'")
-        ? value.slice(1, -1)
-        : value.length >= 2 && value.startsWith('"') && value.endsWith('"')
-          ? value.slice(1, -1).replace(/\\(["\\$`])/g, "$1")
-          : value;
-    const words = splitEnvWords(unquoted);
-    if (words.length === 0) return false;
-    tokens.splice(0, end, ...words);
-    return true;
-  }
-  return false;
-}
 const RUNNER_VERBS = new Set(["npx", "pnpx", "bunx", "uvx"]);
 /** Package managers' subcommands that run a package's program: `pnpm exec`, `yarn dlx`, `bun x`. */
 const RUNNER_SUBCOMMANDS: Record<string, ReadonlySet<string>> = {
@@ -2355,9 +2259,12 @@ function commandRole(words: string[]): Role | undefined {
       tokens.shift();
       assigns = true;
     }
-    if (tokens[0] === "time" && timeWritesOutput(tokens)) return "edit";
-    splitEnvString(tokens);
-    unwrapWrapper(tokens);
+    const wrapper = unwrapWrapper(tokens);
+    if (wrapper === "edit") return "edit";
+    if (wrapper === "run") {
+      was = -1;
+      continue;
+    }
     // `npx --yes wrangler@4 …`, `pnpm exec tsc`: the program a package runner runs.
     const ran = programOf(tokens);
     if (ran) tokens.splice(0, tokens.length, ...ran);
