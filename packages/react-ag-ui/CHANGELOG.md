@@ -1,5 +1,15 @@
 # @assistant-ui/react-ag-ui
 
+## 0.1.18
+
+### Patch Changes
+
+- [#11464](https://github.com/assistant-ui/assistant-ui/pull/11464) [`290a74b`](https://github.com/assistant-ui/assistant-ui/commit/290a74b07a8274a0d0f14728637881966c23cea0) - Settle restored running assistant messages (including nested sub-agent messages) to cancelled when loaded from history or external storage without a live run. ([@rupic-app](https://github.com/apps/rupic-app))
+- Updated dependencies [[`5845ed4`](https://github.com/assistant-ui/assistant-ui/commit/5845ed4ba0fca8c4cf881400f2e5aab9e8280f7b), [`d181a08`](https://github.com/assistant-ui/assistant-ui/commit/d181a0817685e38e0a5f52fcc780959d92af0598), [`fd31040`](https://github.com/assistant-ui/assistant-ui/commit/fd31040d7ffe7940ee329713ed87068a8a8047ea), [`ce5662e`](https://github.com/assistant-ui/assistant-ui/commit/ce5662e45be531874a5127661f52219e10ccf1e5), [`051af34`](https://github.com/assistant-ui/assistant-ui/commit/051af3400680fbbdf0aa84365359320d0f903ac3), [`b705191`](https://github.com/assistant-ui/assistant-ui/commit/b705191b58e86410d2e21e6d3f3d836d37142e5c), [`a3b824b`](https://github.com/assistant-ui/assistant-ui/commit/a3b824be1caa482115a677c461ff655c081417d5), [`86d94a1`](https://github.com/assistant-ui/assistant-ui/commit/86d94a1281386959939421642243f1e18247cec3)]:
+  - @assistant-ui/generative-ui@0.0.17
+  - @assistant-ui/core@0.3.44
+  - assistant-stream@0.3.64
+
 ## 0.1.17
 
 ### Patch Changes

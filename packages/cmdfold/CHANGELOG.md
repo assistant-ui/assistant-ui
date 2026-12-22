@@ -1,5 +1,11 @@
 # cmdfold
 
+## 0.2.2
+
+### Patch Changes
+
+- [#11517](https://github.com/assistant-ui/assistant-ui/pull/11517) [`3b5ac16`](https://github.com/assistant-ui/assistant-ui/commit/3b5ac16240951c389ca68910dff7b8293ab7c56f) - recognize file writes behind shell wrappers, archive flags and output options, and keep dry runs and previews read-only when they produce no files. ([@jimmyallinai](https://github.com/jimmyallinai))
+
 ## 0.2.1
 
 ### Patch Changes
