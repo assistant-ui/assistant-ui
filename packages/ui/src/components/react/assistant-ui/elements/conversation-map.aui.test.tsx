@@ -409,13 +409,16 @@ describe("ConversationMapAui", () => {
     expect(lit()).toEqual([false]);
   });
 
-  it("does not leave half a surrogate pair in a long title", async () => {
+  it("keeps whole emoji at both ends of the question preview", async () => {
     const prefix = "a".repeat(71);
-    mocks.state.thread.messages = [user("u1", `${prefix}😀tail`)];
+    const preview = `😀${"b".repeat(237)}`;
+    mocks.state.thread.messages = [user("u1", `${prefix}${preview}🌱tail`)];
 
     await renderMap();
 
     expect(labels()).toEqual([prefix]);
+    fireEvent.focus(ticks()[0]!);
+    expect(await screen.findByText(preview)).toBeTruthy();
   });
 
   it("does not leave half a surrogate pair in a long preview", async () => {

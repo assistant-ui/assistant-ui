@@ -301,13 +301,15 @@ describe("ConversationMapAui", () => {
     expect(container.innerHTML).toBe("");
   });
 
-  it("does not leave half a surrogate pair in a long title", async () => {
+  it("keeps whole emoji at both ends of the question preview", async () => {
     const prefix = "a".repeat(71);
-    h.messages = [message("u1", "user", [text(`${prefix}😀tail`)])];
+    const preview = `😀${"b".repeat(237)}`;
+    h.messages = [message("u1", "user", [text(`${prefix}${preview}🌱tail`)])];
 
     await render();
 
     expect(ticks()[0]?.getAttribute("aria-label")).toBe(prefix);
+    expect(ticks()[0]?.getAttribute("aria-description")).toBe(preview);
   });
 
   it("does not leave half a surrogate pair in a long preview", async () => {
