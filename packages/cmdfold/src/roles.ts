@@ -1194,7 +1194,7 @@ function unwrapWrapper(tokens: string[]): boolean {
 /**
  * Whether `time` writes its report to a file (`time -o timing.log ls`):
  * unwrapping would discard the option, but the file is written either way.
- * `-o -` reports to stdout and writes nothing.
+ * GNU time treats `-` as a literal filename here, not stdout.
  */
 function timeWritesOutput(tokens: readonly string[]): boolean {
   for (let i = 1; i < tokens.length; i++) {
@@ -1205,7 +1205,7 @@ function timeWritesOutput(tokens: readonly string[]): boolean {
       const name = eq === -1 ? token.slice(2) : token.slice(2, eq);
       if (name === "output") {
         const value = eq === -1 ? tokens[i + 1] : token.slice(eq + 1);
-        return value !== undefined && value !== "-";
+        return value !== undefined && value !== "";
       }
       if (name === "format" && eq === -1) i++;
       continue;
@@ -1219,7 +1219,7 @@ function timeWritesOutput(tokens: readonly string[]): boolean {
         if (letter === "o") {
           const value =
             j === letters.length - 1 ? tokens[i + 1] : letters.slice(j + 1);
-          return value !== undefined && value !== "-";
+          return value !== undefined;
         }
         if (letter === "f") {
           if (j === letters.length - 1) i++;
@@ -2280,7 +2280,8 @@ function tarRole(args: readonly string[]): Role {
     else if (t === "--list") mode += "t";
     else if (t === "--append") mode += "r";
     else if (t === "--update") mode += "u";
-    else if (t === "--delete") mode += "d";
+    else if (t === "--delete") mode += "D";
+    else if (t === "--diff" || t === "--compare") mode += "d";
     else if (t === "--concatenate") mode += "A";
     else if (t === "--to-stdout") mode += "O";
     else if (t.startsWith("--file=")) file = t.slice("--file=".length);
@@ -2295,8 +2296,8 @@ function tarRole(args: readonly string[]): Role {
           fAt === letters.length - 1 ? args[i + 1] : letters.slice(fAt + 1);
     }
   }
-  if (mode.includes("t")) return "read";
-  if (/[cxruAd]/.test(mode)) {
+  if (mode.includes("t") || mode.includes("d")) return "read";
+  if (/[cxruAD]/.test(mode)) {
     // Extracting to stdout (`-O`, `--to-stdout`) writes no files.
     if (mode.includes("x") && mode.includes("O")) return "read";
     return mode.includes("c") && file === "-" ? "read" : "edit";
@@ -2419,6 +2420,13 @@ function commandRole(words: string[]): Role | undefined {
       : "read";
   }
   if (cmd === "gunzip" || cmd === "gzip" || cmd === "bunzip2" || cmd === "xz") {
+    // `-t`/`-l` only test or list the archive; they write nothing.
+    if (
+      tokens.some(
+        (t) => /^-[a-z]*[tl]/.test(t) || t === "--test" || t === "--list",
+      )
+    )
+      return "read";
     const toStdout = tokens.some(
       (t) => /^-[a-zA-Z]*c/.test(t) || t === "--stdout" || t === "--to-stdout",
     );
@@ -2446,7 +2454,15 @@ function commandRole(words: string[]): Role | undefined {
   // `wget` saves what it fetches unless told to print it or only check it.
   if (cmd === "wget") {
     const args = tokens.slice(1);
-    if (!args.some((t) => !t.startsWith("-"))) return "neutral";
+    // URLs may come from an input file instead of the command line.
+    const hasInputFile = args.some(
+      (t, i) =>
+        ((t === "--input-file" || t === "-i") && args[i + 1] !== undefined) ||
+        /^--input-file=.+$/.test(t) ||
+        /^-i.+$/.test(t),
+    );
+    if (!hasInputFile && !args.some((t) => !t.startsWith("-")))
+      return "neutral";
     // A log or cookie file is written even when `--spider` only checks.
     const logsToFile = args.some((t, i) => {
       if (
@@ -2476,12 +2492,19 @@ function commandRole(words: string[]): Role | undefined {
   }
   if (cmd === "tar") return tarRole(tokens.slice(1));
   if (cmd === "unzip") {
-    return tokens.slice(1).some((t) => /^-[a-zA-Z]*[lvptz]/.test(t))
+    return tokens.slice(1).some((t) => /^-[a-zA-Z]*[lvptzZ]/.test(t))
       ? "read"
       : "edit";
   }
   if (cmd === "zip") {
     const args = tokens.slice(1);
+    // A log file is written even when `-sf` only previews the operation.
+    if (args.some((t) => /^-[a-zA-Z]*l[fa]/.test(t))) return "edit";
+    // `-sf`/`-su`/`-sU` show the files to operate on and exit.
+    if (
+      args.some((t) => /^-[a-zA-Z]*s[fuU]-?$/.test(t) || t === "--show-files")
+    )
+      return "read";
     // `-T` alone only tests the archive; with files to add it writes first.
     if (args.some((t) => t === "--test" || /^-[a-zA-Z]*T/.test(t)))
       return bareWords(args, ZIP_TAKES).length >= 2 ? "edit" : "read";
@@ -2553,7 +2576,14 @@ function commandRole(words: string[]): Role | undefined {
   if (cmd === "gpg" || cmd === "gpg2") return gpgRole(tokens.slice(1));
   if (cmd === "openssl") {
     const args = tokens.slice(1);
-    if (args.some((t) => t === "-out")) return "edit";
+    // `-out -` (or `-out=-`) writes to stdout, not a file.
+    const writesOut = args.some((t, i) => {
+      if (t === "-out" || t === "--out" || t === "-keyout" || t === "--keyout")
+        return args[i + 1] !== undefined && args[i + 1] !== "-";
+      const eq = /^--?(?:key)?out=(.+)$/.exec(t);
+      return eq !== null && eq[1] !== "-";
+    });
+    if (writesOut) return "edit";
     const subO = args.find((t) => !t.startsWith("-"));
     return subO && OPENSSL_READS.has(subO) ? "read" : "neutral";
   }

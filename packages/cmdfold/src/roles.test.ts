@@ -678,8 +678,10 @@ describe("roleOf", () => {
       ["time ls", "read"],
       ["command time -o t.log ls", "edit"],
       ["time --output=t.log ls", "edit"],
-      ["time --output=- ls", "read"],
-      ["time -o- ls", "read"],
+      ["time --output=- ls", "edit"],
+      ["time -o- ls", "edit"],
+      ["time -o - ls", "edit"],
+      ["time --output - ls", "edit"],
       ["time --format=%e ls", "read"],
       ["time -f %e -o t.log ls", "edit"],
       ["time -fo ls", "read"],
@@ -733,17 +735,33 @@ describe("roleOf", () => {
       ["wget --spider -aspider.log https://example.com", "edit"],
       ["wget --spider --save-cookies=jar.txt https://example.com", "edit"],
       ["wget -O - --save-cookies jar.txt https://example.com", "edit"],
+      ["wget --input-file=urls.txt", "edit"],
+      ["wget --input-file urls.txt", "edit"],
+      ["wget -i urls.txt", "edit"],
+      ["wget -iurls.txt", "edit"],
+      ["wget --spider --input-file=urls.txt", "read"],
+      ["wget -O - --input-file=urls.txt", "read"],
+      ["wget --input-file=-", "edit"],
       ["tar -cf out.tar dir", "edit"],
       ["tar -cf - dir", "read"],
       ["tar -tf in.tar", "read"],
       ["tar xf in.tar", "edit"],
       ["tar -xOf a.tar", "read"],
       ["tar --extract --to-stdout -f a.tar", "read"],
+      ["tar -df a.tar", "read"],
+      ["tar --diff -f a.tar", "read"],
+      ["tar --compare -f a.tar", "read"],
       ["unzip in.zip", "edit"],
       ["unzip -l in.zip", "read"],
       ["unzip -p in.zip f", "read"],
+      ["unzip -Z1 in.zip", "read"],
+      ["unzip -Z in.zip", "read"],
       ["zip -r out.zip dir", "edit"],
       ["zip - -r dir", "read"],
+      ["zip -sf out.zip src/", "read"],
+      ["zip -su out.zip src/", "read"],
+      ["zip --show-files out.zip src/", "read"],
+      ["zip -lf zip.log -sf out.zip src/", "edit"],
       ["7z a out.7z dir", "edit"],
       ["7z l out.7z", "read"],
       ["rsync -av src/ dst/", "edit"],
@@ -770,6 +788,11 @@ describe("roleOf", () => {
       ["gpg --list-keys", "read"],
       ["openssl enc -in f -out g", "edit"],
       ["openssl dgst f", "read"],
+      ["openssl dgst -out - f", "read"],
+      ["openssl dgst -out=- f", "read"],
+      ["openssl dgst -out digest.txt f", "edit"],
+      ["openssl dgst -out=digest.txt f", "edit"],
+      ["openssl req -keyout key.pem -out -", "edit"],
       ["xattr -w com.apple.quarantine 0081 f", "edit"],
       ["xattr -l f", "read"],
       ["crontab -r", "edit"],
@@ -939,6 +962,14 @@ describe("stream filters", () => {
     expect(roleOf("base64 -i in.bin -o out.txt")).toBe("edit");
     expect(roleOf("gunzip -c logs.gz | tail -5")).toBe("read");
     expect(roleOf("gunzip logs.gz")).toBe("edit");
+    expect(roleOf("gzip -t logs.gz")).toBe("read");
+    expect(roleOf("gzip -l logs.gz")).toBe("read");
+    expect(roleOf("gzip --test logs.gz")).toBe("read");
+    expect(roleOf("xz -t logs.xz")).toBe("read");
+    expect(roleOf("xz -l logs.xz")).toBe("read");
+    expect(roleOf("xz --list logs.xz")).toBe("read");
+    expect(roleOf("gzip logs")).toBe("edit");
+    expect(roleOf("xz logs")).toBe("edit");
     expect(roleOf("zcat a.gz | fold -w 80 | sha1sum")).toBe("read");
     expect(roleOf("timeout 5 tail -f log")).toBe("read");
     expect(roleOf("timeout 120 rm -rf x")).toBe("edit");
