@@ -105,8 +105,8 @@ const mergeStreamedToolCallArgs = (
   prev: AiMessage,
   curr: AiMessage,
 ): AiMessage => {
-  const prevToolCalls = prev.tool_calls ?? [];
-  const currToolCalls = curr.tool_calls ?? [];
+  const prevToolCalls = Array.isArray(prev.tool_calls) ? prev.tool_calls : [];
+  const currToolCalls = Array.isArray(curr.tool_calls) ? curr.tool_calls : [];
   if (prevToolCalls.length === 0 || currToolCalls.length === 0) return curr;
 
   let changed = false;
@@ -145,8 +145,11 @@ export const appendLangChainChunk = (
     return curr;
   }
 
-  const toolCallChunks = (curr.tool_call_chunks ?? []).filter(
-    (chunk) => typeof chunk === "object" && chunk !== null,
+  const toolCallChunks = (
+    Array.isArray(curr.tool_call_chunks) ? curr.tool_call_chunks : []
+  ).filter(
+    (chunk) =>
+      typeof chunk === "object" && chunk !== null && !Array.isArray(chunk),
   );
 
   if (!prev || prev.type !== "ai") {
@@ -277,7 +280,9 @@ export const appendLangChainChunk = (
     }
   }
 
-  const newToolCalls = [...(prev.tool_calls ?? [])];
+  const newToolCalls = [
+    ...(Array.isArray(prev.tool_calls) ? prev.tool_calls : []),
+  ];
   for (const chunk of toolCallChunks) {
     let idx = newToolCalls.findIndex(
       (tc) => tc?.id != null && tc.id !== "" && tc.id === chunk.id,

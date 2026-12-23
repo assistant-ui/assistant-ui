@@ -1592,4 +1592,58 @@ describe("appendLangChainChunk content", () => {
 
     expect(result.content).toEqual([{ type: "text", index: 0, text: "hello" }]);
   });
+
+  it.each([{}, "nope", 42])(
+    "ignores a non-array tool_call_chunks value (%s) instead of throwing",
+    (toolCallChunks) => {
+      const result = appendAi(undefined, {
+        id: "ai-1",
+        type: "AIMessageChunk",
+        content: "hello",
+        tool_call_chunks: toolCallChunks,
+      } as unknown as LangChainMessageChunk);
+
+      expect(result.content).toBe("hello");
+      expect(result.tool_calls).toBeUndefined();
+    },
+  );
+
+  it("ignores array entries in tool_call_chunks", () => {
+    const result = appendAi(undefined, {
+      id: "ai-1",
+      type: "AIMessageChunk",
+      content: "hello",
+      tool_call_chunks: [[]],
+    } as unknown as LangChainMessageChunk);
+
+    expect(result.tool_calls).toBeUndefined();
+  });
+
+  it("ignores non-array tool_calls on the previous and incoming messages", () => {
+    const chunked = appendAi(
+      {
+        id: "ai-1",
+        type: "ai",
+        content: "hi",
+        tool_calls: {},
+      } as unknown as AiMessage,
+      {
+        id: "ai-1",
+        type: "AIMessageChunk",
+        content: " there",
+      },
+    );
+    expect(chunked.tool_calls).toEqual([]);
+
+    const completed = appendAi(
+      { id: "ai-1", type: "ai", content: "hi", tool_calls: [] },
+      {
+        id: "ai-1",
+        type: "ai",
+        content: "hi",
+        tool_calls: "nope",
+      } as unknown as AiMessage,
+    );
+    expect(completed.content).toBe("hi");
+  });
 });
