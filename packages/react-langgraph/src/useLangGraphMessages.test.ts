@@ -933,6 +933,39 @@ describe("useLangGraphMessages", {}, () => {
     );
   });
 
+  it("keeps streamed text when a messages tuple has malformed tool lists", async () => {
+    const stream = mockStreamCallbackFactory([
+      metadataEvent,
+      {
+        event: "messages",
+        data: [
+          {
+            id: "ai-1",
+            type: "AIMessageChunk",
+            content: "hello",
+            tool_call_chunks: {},
+            tool_calls: "bad",
+          },
+          {},
+        ],
+      },
+    ]);
+    const { result } = renderHook(() =>
+      useLangGraphMessages({ stream, appendMessage: appendLangChainChunk }),
+    );
+    await act(async () => {
+      await result.current.sendMessage(
+        [{ id: "human-1", type: "human", content: "hi" }],
+        {},
+      );
+    });
+    expect(result.current.messages[1]).toEqual({
+      id: "ai-1",
+      type: "ai",
+      content: "hello",
+    });
+  });
+
   it("does not latch the tuple mode on a malformed messages event", async () => {
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
     onTestFinished(() => warnSpy.mockRestore());
