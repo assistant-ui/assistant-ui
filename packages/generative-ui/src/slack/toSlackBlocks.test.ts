@@ -1195,6 +1195,19 @@ describe("toSlackBlocks", () => {
 
   describe("option values", () => {
     it.each(["Select", "RadioGroup", "CheckboxGroup"])(
+      "drops %s when all supplied options are discarded",
+      ($type) => {
+        const { blocks, warnings } = toSlackBlocks({
+          $type,
+          options: [{ label: "Too long", value: "x".repeat(151) }],
+          $action: { type: "pick" },
+        });
+        expect(blocks).toEqual([]);
+        expect(warnings).toMatchObject([{ code: "dropped", component: $type }]);
+      },
+    );
+
+    it.each(["Select", "RadioGroup", "CheckboxGroup"])(
       `%s drops an option whose value is longer than ${OPTION_VALUE_CAP} characters`,
       ($type) => {
         const { blocks, warnings } = toSlackBlocks({
@@ -1923,8 +1936,6 @@ describe("toSlackBlocks", () => {
   });
 
   describe("Checkbox", () => {
-    // Written out rather than derived from OPTION_VALUE_CAP, so a change to
-    // the constant that drifts from Slack's 150-character limit fails here.
     it("drops a checkbox whose name is longer than 150 characters", () => {
       const checkbox = (name: string) => ({
         $type: "Checkbox",

@@ -580,52 +580,6 @@ const buttonElement = (
   };
 };
 
-const optionFrom = (
-  value: unknown,
-  component: string,
-  context: ConversionContext,
-): SlackOption | undefined => {
-  if (
-    !isRecord(value) ||
-    typeof value["label"] !== "string" ||
-    typeof value["value"] !== "string"
-  ) {
-    return undefined;
-  }
-  const description = asString(value["description"]);
-  return {
-    text: plainText(
-      clampText(
-        value["label"],
-        INTERACTIVE_TEXT_CAP,
-        component,
-        "option label",
-        context,
-      ),
-    ),
-    value: value["value"],
-    ...(description
-      ? {
-          description: plainText(
-            clampText(
-              description,
-              INTERACTIVE_TEXT_CAP,
-              component,
-              "option description",
-              context,
-            ),
-          ),
-        }
-      : {}),
-  } as SlackOption;
-};
-
-/**
- * Converts the options a component kept under its cap. An option without a
- * string label and value is dropped, and so is one whose value is longer than
- * Slack accepts: a shortened value would no longer be the one the app reads
- * back.
- */
 const optionsFrom = (
   taken: readonly unknown[],
   component: string,
@@ -636,17 +590,43 @@ const optionsFrom = (
   let tooLong = 0;
   for (const value of taken) {
     if (
-      isRecord(value) &&
-      typeof value["label"] === "string" &&
-      typeof value["value"] === "string" &&
-      value["value"].length > OPTION_VALUE_CAP
+      !isRecord(value) ||
+      typeof value["label"] !== "string" ||
+      typeof value["value"] !== "string"
     ) {
+      malformed += 1;
+      continue;
+    }
+    if (value["value"].length > OPTION_VALUE_CAP) {
       tooLong += 1;
       continue;
     }
-    const option = optionFrom(value, component, context);
-    if (option === undefined) malformed += 1;
-    else options.push(option);
+    const description = asString(value["description"]);
+    options.push({
+      text: plainText(
+        clampText(
+          value["label"],
+          INTERACTIVE_TEXT_CAP,
+          component,
+          "option label",
+          context,
+        ),
+      ),
+      value: value["value"],
+      ...(description
+        ? {
+            description: plainText(
+              clampText(
+                description,
+                INTERACTIVE_TEXT_CAP,
+                component,
+                "option description",
+                context,
+              ),
+            ),
+          }
+        : {}),
+    });
   }
   if (malformed > 0) {
     warn(
@@ -715,6 +695,7 @@ const toActionElement = (
         );
       }
       const options = optionsFrom(takenOptions, "Select", context);
+      if (takenOptions.length && !options.length) return undefined;
       const placeholder = clampText(
         asTextValue(props["placeholder"]),
         PLACEHOLDER_TEXT_CAP,
@@ -866,6 +847,7 @@ const toActionElement = (
         );
       }
       const options = optionsFrom(takenOptions, "CheckboxGroup", context);
+      if (takenOptions.length && !options.length) return undefined;
       const defaultValue = Array.isArray(props["defaultValue"])
         ? props["defaultValue"]
         : [];
@@ -898,6 +880,7 @@ const toActionElement = (
         );
       }
       const options = optionsFrom(takenOptions, "RadioGroup", context);
+      if (takenOptions.length && !options.length) return undefined;
       const selectedValue =
         typeof props["value"] === "string"
           ? props["value"]
