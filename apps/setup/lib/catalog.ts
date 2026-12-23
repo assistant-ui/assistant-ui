@@ -8,44 +8,49 @@ import { DOCS_URL } from "@/lib/config";
 export const installGuideUrl = (slug: string) =>
   `${DOCS_URL}/install.md?items=${encodeURIComponent(slug)}`;
 
-type CatalogState = Map<string, string> | null | undefined;
+const LOAD_TIMEOUT_MS = 10_000;
+
+type CatalogState = Map<string, string> | undefined;
 
 const listeners = new Set<() => void>();
 let catalog: CatalogState;
-let started = false;
+let loading = false;
 
-const load = () => {
-  if (started) return;
-  started = true;
-  fetch(`${DOCS_URL}/catalog.md`, { cache: "no-store" })
-    .then((response) => (response.ok ? response.text() : null))
-    .then((markdown) => (markdown === null ? null : parseCatalog(markdown)))
-    .catch(() => null)
-    .then((next) => {
-      catalog = next;
-      for (const listener of listeners) listener();
+export const loadCatalog = async () => {
+  if (catalog || loading) return;
+  loading = true;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), LOAD_TIMEOUT_MS);
+  try {
+    const response = await fetch(`${DOCS_URL}/catalog.md`, {
+      cache: "no-store",
+      signal: controller.signal,
     });
+    if (!response.ok) return;
+    const names = parseCatalog(await response.text());
+    if (names.size === 0) return;
+    catalog = names;
+  } catch {
+    return;
+  } finally {
+    clearTimeout(timeout);
+    loading = false;
+  }
+  for (const listener of listeners) listener();
 };
 
 const subscribe = (listener: () => void) => {
-  load();
   listeners.add(listener);
+  void loadCatalog();
   return () => {
     listeners.delete(listener);
   };
 };
 
-/** The catalog's product names, `undefined` while it loads and `null` when it could not be read. */
+/** The catalog's product names, `undefined` until it has been read. */
 export const useCatalog = (): CatalogState =>
   useSyncExternalStore(
     subscribe,
     () => catalog,
     () => undefined,
   );
-
-/** Lets a test start from a known catalog. */
-export const setCatalogForTesting = (next: CatalogState) => {
-  started = true;
-  catalog = next;
-  for (const listener of listeners) listener();
-};
