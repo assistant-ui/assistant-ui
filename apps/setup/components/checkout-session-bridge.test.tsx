@@ -55,11 +55,8 @@ vi.mock("sonner", async (importOriginal) => {
   return { ...sonner, toast: { ...sonner.toast, error: mocks.toastError } };
 });
 
-vi.mock("./use-wake-reconnect", () => ({ useWakeReconnect: () => {} }));
-
 vi.mock("@/lib/checkout/session-store", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/checkout/session-store")>()),
-  agentLinkUrl: () => "https://checkout.test/link",
   sessionLinkUrl: (session: { link?: string }) =>
     `https://checkout.test/${session.link ?? "link"}`,
   addCheckoutProducts: mocks.addCheckoutProducts,
