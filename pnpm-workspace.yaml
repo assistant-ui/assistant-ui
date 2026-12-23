@@ -61,9 +61,7 @@ update:
 # Release age is a verification gate: review fresh releases, then add narrowly scoped, exact-version exceptions when justified.
 minimumReleaseAge: 1440
 minimumReleaseAgeExclude:
-  - '@farm.js/cli@0.2.10'
-  - '@farm.js/core@0.2.10'
-  - '@farm.js/islx@0.0.31'
+  - '@alto-os/*'
   - '@assistant-ui/*'
   - '@next/*'
   - '@openuidev/assistant-ui'
@@ -84,8 +82,8 @@ minimumReleaseAgeExclude:
 trustPolicy: no-downgrade
 # Exact releases the policy flags, each checked on the registry before trusting it.
 trustPolicyExclude:
-  - '@farm.js/cli@0.2.10'
-  - '@farm.js/core@0.2.10'
+  - '@farm.js/cli@0.2.15'
+  - '@farm.js/core@0.2.15'
   - '@farm.js/tunnel@0.1.3'
   - '@flue/react@2.3.1'
   - '@flue/runtime@2.3.1'
@@ -119,4 +117,4 @@ allowBuilds:
   react-grab: false
   ssh2: false
   vue-demi: false
-  workerd@1.20261208.1: true
+  workerd@1.20261216.1: true

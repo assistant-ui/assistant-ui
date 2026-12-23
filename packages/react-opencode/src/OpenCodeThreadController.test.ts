@@ -1,4 +1,5 @@
 import { describe, it, expect, onTestFinished, vi } from "vitest";
+import { projectOpenCodeThreadMessages } from "./openCodeMessageProjection";
 import { OpenCodeThreadController } from "./OpenCodeThreadController";
 import { STREAM_RECONNECTED_EVENT_TYPE } from "./OpenCodeEventSource";
 import { rejectWhenThrowing } from "./testUtils";
@@ -3669,6 +3670,67 @@ describe("OpenCodeThreadController", () => {
     expect(
       controller.getState().interactions.permissions.pending.perm_1,
     ).toBeUndefined();
+  });
+
+  it("keeps answer positions when a question reply contains invalid values", async () => {
+    const eventSource = createEventSource();
+    const { info } = createTaskMessage("ses_1", "assistant-1", []);
+    const part = {
+      id: "part-1",
+      callID: "call-1",
+      sessionID: "ses_1",
+      messageID: info.id,
+      type: "tool",
+      tool: "request_user_input",
+      state: { status: "pending", input: {}, raw: "" },
+    };
+    const client = createReconnectClient({
+      messages: vi.fn().mockResolvedValue({ data: [{ info, parts: [part] }] }),
+    });
+    const controller = new OpenCodeThreadController(
+      client as never,
+      () => eventSource,
+      "ses_1",
+    );
+    onTestFinished(controller.subscribe(vi.fn()));
+    await controller.load();
+    const request = createQuestionRequest({
+      tool: { messageID: info.id, callID: part.callID },
+      questions: [
+        { question: "Files?", header: "Files", options: [] },
+        {
+          question: "Continue?",
+          header: "Confirm",
+          options: [{ label: "Yes", description: "Proceed" }],
+        },
+      ],
+    });
+    eventSource.emit({
+      type: "question.asked",
+      sessionId: "ses_1",
+      properties: request,
+      raw: {},
+    });
+    eventSource.emit({
+      type: "question.replied",
+      sessionId: "ses_1",
+      properties: {
+        requestID: request.id,
+        answers: ["bad", [null, 42, "Yes", "notes"]],
+      },
+      raw: {},
+    });
+    const state = controller.getState();
+    expect(state.interactions.questions.answered[request.id]?.answers).toEqual([
+      [],
+      ["Yes", "notes"],
+    ]);
+    expect(projectOpenCodeThreadMessages(state)[0]?.content[0]).toMatchObject({
+      approval: {
+        approved: true,
+        answers: { "1": { optionIds: ["Yes"], text: "notes" } },
+      },
+    });
   });
 
   it("does not restore a question answered while reconnect recovery is pending", async () => {

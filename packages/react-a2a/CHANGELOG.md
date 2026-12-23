@@ -1,5 +1,61 @@
 # @assistant-ui/react-a2a
 
+## 0.2.59
+
+### Patch Changes
+
+- [#11495](https://github.com/assistant-ui/assistant-ui/pull/11495) [`2ccddce`](https://github.com/assistant-ui/assistant-ui/commit/2ccddceeed2d8152821a5c806b5073058bd968c6) - Keep HTTP failures as A2AError when the server returns a null error or malformed error fields. ([@lhy-dcf](https://github.com/lhy-dcf))
+- Updated dependencies [[`5845ed4`](https://github.com/assistant-ui/assistant-ui/commit/5845ed4ba0fca8c4cf881400f2e5aab9e8280f7b), [`d181a08`](https://github.com/assistant-ui/assistant-ui/commit/d181a0817685e38e0a5f52fcc780959d92af0598), [`fd31040`](https://github.com/assistant-ui/assistant-ui/commit/fd31040d7ffe7940ee329713ed87068a8a8047ea), [`ce5662e`](https://github.com/assistant-ui/assistant-ui/commit/ce5662e45be531874a5127661f52219e10ccf1e5), [`051af34`](https://github.com/assistant-ui/assistant-ui/commit/051af3400680fbbdf0aa84365359320d0f903ac3), [`b705191`](https://github.com/assistant-ui/assistant-ui/commit/b705191b58e86410d2e21e6d3f3d836d37142e5c), [`a3b824b`](https://github.com/assistant-ui/assistant-ui/commit/a3b824be1caa482115a677c461ff655c081417d5), [`86d94a1`](https://github.com/assistant-ui/assistant-ui/commit/86d94a1281386959939421642243f1e18247cec3)]:
+  - @assistant-ui/generative-ui@0.0.17
+  - @assistant-ui/core@0.3.44
+  - assistant-stream@0.3.64
+
+## 0.2.58
+
+### Patch Changes
+
+- [#11432](https://github.com/assistant-ui/assistant-ui/pull/11432) [`1eb8074`](https://github.com/assistant-ui/assistant-ui/commit/1eb80742372ece1ecd3f8fe54bf3cbe450211350) - fix(generative-ui): bound the work an A2UI surface can cost, and keep unsubmitted input out of what it reads ([@Yonom](https://github.com/Yonom))
+  
+  - Applying a list of A2UI operations copies each container once per list; the 10,000 empty-slot ceiling covers a surface's writes and a conversion's field references together.
+  - Conversion limits how much content a surface can expand to, charges child references that produce no node, keys its cache by component record, and skips data paths over 1,000 characters.
+  - `$field` references are written once per bound object, up to a step budget; an object shaped like a `$field` reference in the data model or spec state no longer reads an input.
+  - Value functions refuse oversized arguments, and number formats are built once per conversion.
+  - Comparing deeply nested data no longer overflows the stack.
+  - A live `Image` reads the data the agent sent, not the user's unsubmitted edits.
+
+- [#11434](https://github.com/assistant-ui/assistant-ui/pull/11434) [`e3f9c10`](https://github.com/assistant-ui/assistant-ui/commit/e3f9c108c75f4d18a60656bc0cf278f299ed933b) - Runtime adapters handle agent input more defensively: ([@Yonom](https://github.com/Yonom))
+  
+  - `react-google-adk`: a confirmation request maps onto a tool call only when every call under that id has the quoted name and arguments; tool-result grouping no longer scans quadratically.
+  - `react-ag-ui`: JSON Patch state and activity deltas that copy past a size limit are rejected, and a patch no longer writes into the received event.
+  - `react-a2a`: data parts nested deeper than 16 levels are rendered as compact JSON instead of indented JSON.
+  - `eve`: a stored event without `data` is skipped, and a typed answer to a free-form question is not sent as the approve option.
+  - `react-opencode` and core: a permission or question request is paired with its call by message id and call id, and a tool part's approval is answered from that part when calls in one message share an id.
+
+- [#11438](https://github.com/assistant-ui/assistant-ui/pull/11438) [`53a39d2`](https://github.com/assistant-ui/assistant-ui/commit/53a39d250c0e7527b65211e20b69f9aea615941d) - Small runtime fixes: ([@Yonom](https://github.com/Yonom))
+  
+  - Generative UI: a node `key` that is not a string or number falls back to its position, and a very long `children` list no longer overflows the stack.
+  - `defaultDirectiveFormatter.serialize` quotes labels and ids that contain line breaks or other control characters.
+  - `respondToToolApproval` rejects an `optionId` that the request declares more than once.
+  - The local runtime waits for a final result before resuming after a human tool or undecided approval receives a preliminary one.
+  - `RemoteThreadList` gives the first new thread a per-process local id where there is no `document` (Ink, React Native).
+  - Image media type checks read only the data URL header, and replaying an interactable update with many added items is linear.
+  - `@assistant-ui/ai-sdk`: a tool result's `_meta.ui.resourceUri` opens an MCP App only for calls marked as MCP calls, and a timed-out MCP connection attempt is cancelled.
+  - `@assistant-ui/react-a2a`: artifacts with non-string `artifactId`, `name` or `description` are refused as malformed.
+  - `@assistant-ui/react-opencode`: a tool attachment without a url is omitted instead of throwing.
+- Updated dependencies [[`1eb8074`](https://github.com/assistant-ui/assistant-ui/commit/1eb80742372ece1ecd3f8fe54bf3cbe450211350), [`7721e7c`](https://github.com/assistant-ui/assistant-ui/commit/7721e7c27f5a65c923c87a8c312699fdbb21e550), [`e3f9c10`](https://github.com/assistant-ui/assistant-ui/commit/e3f9c108c75f4d18a60656bc0cf278f299ed933b), [`741bec0`](https://github.com/assistant-ui/assistant-ui/commit/741bec0f3e66c1a1e9475e3f27a0976f27e4fa8f), [`5f1d6a2`](https://github.com/assistant-ui/assistant-ui/commit/5f1d6a28f8f50213b83fbb2dbb5f07614f94210e), [`5500a1f`](https://github.com/assistant-ui/assistant-ui/commit/5500a1fee321495a19c20ff61dfaeff85690b529), [`a2ecb45`](https://github.com/assistant-ui/assistant-ui/commit/a2ecb45d24c71c09dc6253e1ca9a4795435ea447), [`5f1d6a2`](https://github.com/assistant-ui/assistant-ui/commit/5f1d6a28f8f50213b83fbb2dbb5f07614f94210e), [`ed7e589`](https://github.com/assistant-ui/assistant-ui/commit/ed7e5890d5b81427e4f8f97df4595c42d1ad3cce), [`a0604e1`](https://github.com/assistant-ui/assistant-ui/commit/a0604e15224ae09088db38362cdddbc434f38dcd), [`7721e7c`](https://github.com/assistant-ui/assistant-ui/commit/7721e7c27f5a65c923c87a8c312699fdbb21e550), [`7721e7c`](https://github.com/assistant-ui/assistant-ui/commit/7721e7c27f5a65c923c87a8c312699fdbb21e550), [`7721e7c`](https://github.com/assistant-ui/assistant-ui/commit/7721e7c27f5a65c923c87a8c312699fdbb21e550), [`78a2d4e`](https://github.com/assistant-ui/assistant-ui/commit/78a2d4edee4e4a81d7ccb6824630b8ae39725322), [`53a39d2`](https://github.com/assistant-ui/assistant-ui/commit/53a39d250c0e7527b65211e20b69f9aea615941d), [`c8a93d2`](https://github.com/assistant-ui/assistant-ui/commit/c8a93d2974660f8df0f52ac5fceb43b90251435b), [`618c837`](https://github.com/assistant-ui/assistant-ui/commit/618c837eee251575f995a18fbdca7585ec60b708), [`7721e7c`](https://github.com/assistant-ui/assistant-ui/commit/7721e7c27f5a65c923c87a8c312699fdbb21e550), [`7721e7c`](https://github.com/assistant-ui/assistant-ui/commit/7721e7c27f5a65c923c87a8c312699fdbb21e550), [`5f1d6a2`](https://github.com/assistant-ui/assistant-ui/commit/5f1d6a28f8f50213b83fbb2dbb5f07614f94210e), [`a2ecb45`](https://github.com/assistant-ui/assistant-ui/commit/a2ecb45d24c71c09dc6253e1ca9a4795435ea447), [`5f1d6a2`](https://github.com/assistant-ui/assistant-ui/commit/5f1d6a28f8f50213b83fbb2dbb5f07614f94210e), [`5f1d6a2`](https://github.com/assistant-ui/assistant-ui/commit/5f1d6a28f8f50213b83fbb2dbb5f07614f94210e)]:
+  - @assistant-ui/generative-ui@0.0.16
+  - assistant-stream@0.3.62
+  - @assistant-ui/core@0.3.43
+
+## 0.2.57
+
+### Patch Changes
+
+- Updated dependencies [[`9488a5b`](https://github.com/assistant-ui/assistant-ui/commit/9488a5b4127725fb89e969e2a5bbbc174e40f4b5), [`0dd1d48`](https://github.com/assistant-ui/assistant-ui/commit/0dd1d4857af4b101ccb2578d6df50f92604af69d), [`c8c066b`](https://github.com/assistant-ui/assistant-ui/commit/c8c066b740ba6ef289e30d80e915d82e5037f4bb), [`a126b0c`](https://github.com/assistant-ui/assistant-ui/commit/a126b0c12751fb25efcfc2a9c5f0a12fd7d317af), [`3830395`](https://github.com/assistant-ui/assistant-ui/commit/383039543b1130cc2c0d16c07c39d8166c8b66ea), [`60176c2`](https://github.com/assistant-ui/assistant-ui/commit/60176c28bbc79606549f1ab75676f9df449eaef2), [`c2d87df`](https://github.com/assistant-ui/assistant-ui/commit/c2d87df206498ef6864d5502cba496e81e40af36), [`86812fc`](https://github.com/assistant-ui/assistant-ui/commit/86812fc511cbde5b20e421eb973e4c8691bc478a), [`977bad8`](https://github.com/assistant-ui/assistant-ui/commit/977bad86d3dd95eb5ec19d8d637308dab5932e54), [`1063384`](https://github.com/assistant-ui/assistant-ui/commit/1063384d52dbe1970d84205a07c7e3d5545df81d), [`1537dc8`](https://github.com/assistant-ui/assistant-ui/commit/1537dc81f8c28b81c6749da2fcb69a287f2c57a1)]:
+  - assistant-stream@0.3.61
+  - @assistant-ui/core@0.3.42
+  - @assistant-ui/generative-ui@0.0.15
+
 ## 0.2.56
 
 ### Patch Changes

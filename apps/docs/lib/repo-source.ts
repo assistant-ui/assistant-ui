@@ -1,5 +1,7 @@
+import { execFile } from "node:child_process";
 import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
+import { promisify } from "node:util";
 
 export type RepoSourceSnapshot = Record<string, string>;
 
@@ -28,6 +30,85 @@ export function repoSourceRoot() {
     "generated",
     ".repo-source",
   );
+}
+
+// Farm's server output ships the snapshot without a checkout.
+export function repoRoot() {
+  return process.env.NODE_ENV === "production"
+    ? repoSourceRoot()
+    : path.join(/* turbopackIgnore: true */ process.cwd(), "..", "..");
+}
+
+/** When each file last changed, as ISO times keyed by path from the repository root. */
+type RepoFileTimes = Record<string, string>;
+
+export function repoFileTimesPath() {
+  return path.join(
+    /* turbopackIgnore: true */ process.cwd(),
+    "generated",
+    "repo-file-times.json",
+  );
+}
+
+/**
+ * When the files under packages/ui/src last changed. The snapshot has no git
+ * history, so production reads the index generated beside it.
+ */
+export async function readRepoFileTimes(): Promise<RepoFileTimes> {
+  if (process.env.NODE_ENV !== "production")
+    return queryRepoFileTimes(repoRoot());
+  try {
+    return JSON.parse(
+      await readFile(repoFileTimesPath(), "utf-8"),
+    ) as RepoFileTimes;
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT")
+      return {};
+    throw error;
+  }
+}
+
+/**
+ * Asks git when the files under packages/ui/src last changed. Empty without
+ * history, and in a shallow clone, whose oldest commit would otherwise date
+ * every file it holds.
+ */
+export async function queryRepoFileTimes(root: string): Promise<RepoFileTimes> {
+  const git = (args: string[]) =>
+    promisify(execFile)("git", args, {
+      cwd: root,
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+    }).then(({ stdout }) => stdout.trim());
+  try {
+    if ((await git(["rev-parse", "--is-shallow-repository"])) !== "false")
+      return {};
+    const log = await git([
+      "log",
+      "--format=%x00%cI",
+      "--name-only",
+      "--no-renames",
+      "-z",
+      "--",
+      "packages/ui/src",
+    ]);
+    return parseRepoFileTimes(log);
+  } catch {
+    return {};
+  }
+}
+
+export function parseRepoFileTimes(log: string): RepoFileTimes {
+  const times: RepoFileTimes = {};
+  for (const commit of log.slice(1).split("\0\0")) {
+    const [time, ...files] = commit.split("\0");
+    if (!time) continue;
+    for (const entry of files) {
+      const file = entry.replace(/^\n/, "");
+      if (file && !Object.hasOwn(times, file)) times[file] = time;
+    }
+  }
+  return times;
 }
 
 export function createRepoSourceReader(

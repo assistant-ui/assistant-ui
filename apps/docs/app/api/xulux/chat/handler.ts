@@ -55,6 +55,14 @@ const MAX_RAW_MESSAGES_CHARS = 1_000_000;
 const MAX_SYSTEM_CHARS = 4_000;
 const MAX_SESSION_ID_CHARS = 128;
 
+// Generic so each resolved model stays paired with its own provider options.
+function withModel<TConfig extends { model: unknown }>(
+  config: TConfig,
+  model: TConfig["model"] | undefined,
+): TConfig {
+  return model === undefined ? config : { ...config, model };
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
 }
@@ -339,7 +347,7 @@ export function createXuluxChatHandler(agent: XuluxAgentDefinition) {
 
       const { result, messageMetadata } = streamDocsChat(
         req,
-        { ...modelConfig, model: prism?.model ?? modelConfig.model },
+        withModel(modelConfig, prism?.model),
         {
           distinctId,
           spanName: traceName,

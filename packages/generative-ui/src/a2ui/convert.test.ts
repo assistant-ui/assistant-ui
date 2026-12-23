@@ -1,10 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { UIElement } from "../ir";
 import { resolveFieldReferences } from "../fieldReferences";
 import { convertSurfaceToUISpec, createLiveSurfaceConverter } from "./convert";
 import { applyA2uiOperations } from "./reducer";
 import { surfaceToOperations } from "./snapshot";
-import type { A2uiSurfaceState } from "./types";
+import type { A2uiOperation, A2uiSurfaceState } from "./types";
 
 const surfaceFrom = (
   components: readonly Record<string, unknown>[],
@@ -189,6 +189,169 @@ describe("convertSurfaceToUISpec", () => {
               },
               { children: [{ children: { value: "Root label" } }] },
             ],
+          },
+        },
+      ],
+    });
+  });
+
+  it("resolves v1.0 @path bindings and child templates", () => {
+    const surface = surfaceFrom(
+      [
+        { id: "root", component: "Column", children: ["greeting", "list"] },
+        { id: "greeting", component: "Text", text: { "@path": "/message" } },
+        {
+          id: "list",
+          component: "List",
+          children: { componentId: "item", "@path": "/items" },
+        },
+        { id: "item", component: "Text", text: { "@path": "name" } },
+      ],
+      { message: "Hello", items: [{ name: "One" }, { name: "Two" }] },
+    );
+
+    const result = convertSurfaceToUISpec(surface);
+    expect(result.warnings).toEqual([]);
+    expect(result.spec).toMatchObject({
+      children: [
+        { value: "Hello" },
+        {
+          children: [
+            { children: { value: "One" } },
+            { children: { value: "Two" } },
+          ],
+        },
+      ],
+    });
+  });
+
+  it("accepts typed v1.0 operations whose child templates use @path", () => {
+    const operations: A2uiOperation[] = [
+      {
+        version: "v1.0",
+        createSurface: {
+          surfaceId: "s",
+          components: [
+            { id: "root", component: "Column", children: ["list"] },
+            {
+              id: "list",
+              component: "List",
+              children: { componentId: "item", "@path": "/items" },
+            },
+            { id: "item", component: "Text", text: { "@path": "name" } },
+          ],
+          dataModel: { items: [{ name: "One" }, { name: "Two" }] },
+        },
+      },
+    ];
+
+    const { state, warnings } = applyA2uiOperations(new Map(), operations);
+    expect(warnings).toEqual([]);
+    const surface = state.get("s");
+    expect(surface).toBeDefined();
+    expect(convertSurfaceToUISpec(surface!).spec).toMatchObject({
+      children: [
+        {
+          children: [
+            { children: { value: "One" } },
+            { children: { value: "Two" } },
+          ],
+        },
+      ],
+    });
+  });
+
+  it("resolves v1.0 @path bindings in action context and user messages", () => {
+    const surface = surfaceFrom(
+      [
+        { id: "root", component: "Column", children: ["note", "send"] },
+        {
+          id: "note",
+          component: "TextField",
+          value: { "@path": "/form/note" },
+        },
+        {
+          id: "send",
+          component: "Button",
+          label: "Send",
+          action: {
+            event: {
+              name: "send",
+              context: {
+                ticketId: { "@path": "/ticketId" },
+                note: { "@path": "/form/note" },
+                ids: [
+                  { "@path": "/a" },
+                  { "@path": "/missing" },
+                  { "@path": "/b" },
+                ],
+              },
+              userMessage: { "@path": "/form/note" },
+            },
+          },
+        },
+      ],
+      { ticketId: "ticket-1", a: "A", b: "B", form: { note: "hello" } },
+    );
+
+    const result = convertSurfaceToUISpec(surface);
+    expect(result.warnings).toEqual([]);
+    expect(result.spec).toMatchObject({
+      children: [
+        { $type: "Input", name: "/form/note", defaultValue: "hello" },
+        {
+          $action: {
+            context: {
+              ticketId: "ticket-1",
+              note: { $field: "/form/note", fallback: "hello" },
+              ids: ["A", "B"],
+            },
+            userMessage: { $field: "/form/note", fallback: "hello" },
+          },
+        },
+      ],
+    });
+  });
+
+  it("resolves relative v1.0 @path bindings in templated action context", () => {
+    const surface = surfaceFrom(
+      [
+        {
+          id: "root",
+          component: "List",
+          children: { componentId: "row", "@path": "/items" },
+        },
+        { id: "row", component: "Row", children: ["send"] },
+        {
+          id: "send",
+          component: "Button",
+          label: "Send",
+          action: {
+            event: {
+              name: "send",
+              context: {
+                sku: { "@path": "sku" },
+                region: { "@path": "/region" },
+              },
+            },
+          },
+        },
+      ],
+      { region: "EU", items: [{ sku: "A-1" }, { sku: "B-2" }] },
+    );
+
+    const result = convertSurfaceToUISpec(surface);
+    expect(result.warnings).toEqual([]);
+    expect(result.spec).toMatchObject({
+      children: [
+        {
+          children: {
+            children: [{ $action: { context: { sku: "A-1", region: "EU" } } }],
+          },
+        },
+        {
+          children: {
+            children: [{ $action: { context: { sku: "B-2", region: "EU" } } }],
           },
         },
       ],
@@ -1521,6 +1684,58 @@ describe("convertSurfaceToUISpec", () => {
     ]);
   });
 
+  it("builds each number format once and at most 256 of them", () => {
+    const prices = Array.from({ length: 300 }, (_, index) => ({
+      code: `X${String.fromCharCode(65 + Math.floor(index / 26), 65 + (index % 26))}`,
+    }));
+    const list = (id: string, path: string) => ({
+      id,
+      component: "Column",
+      children: { componentId: "price", path },
+    });
+    const surface = surfaceFrom(
+      [
+        { id: "root", component: "Column", children: ["a", "b", "c", "d"] },
+        list("a", "/a"),
+        list("b", "/b"),
+        list("c", "/c"),
+        list("d", "/a"),
+        {
+          id: "price",
+          component: "Text",
+          text: {
+            call: "formatCurrency",
+            args: { value: 1, currency: { path: "code" } },
+          },
+        },
+      ],
+      {
+        a: prices.slice(0, 100),
+        b: prices.slice(100, 200),
+        c: prices.slice(200),
+      },
+    );
+    const NumberFormat = vi.spyOn(Intl, "NumberFormat");
+
+    const { spec, warnings } = convertSurfaceToUISpec(surface);
+
+    const constructed = NumberFormat.mock.calls.length;
+    NumberFormat.mockRestore();
+    expect(constructed).toBe(256);
+    const texts = ((spec as UIElement).children as UIElement[]).flatMap(
+      (column) => column.children as UIElement[],
+    );
+    expect(texts).toHaveLength(400);
+    expect(texts.filter(({ value }) => value === undefined)).toHaveLength(44);
+    expect(warnings).toEqual(
+      Array.from(
+        { length: 44 },
+        () =>
+          'A2UI function "formatCurrency" was skipped because the surface uses more than 256 number formats.',
+      ),
+    );
+  });
+
   it("keeps an object with a call key and other fields as data", () => {
     const surface = surfaceFrom([
       {
@@ -1580,6 +1795,27 @@ describe("convertSurfaceToUISpec", () => {
     expect(JSON.stringify(convertedContext)).toBe(
       '{"__proto__":{"admin":true},"literal":"kept"}',
     );
+  });
+
+  it("drops a prototype-named action context entry that resolves to nothing", () => {
+    const context = JSON.parse(
+      '{"__proto__":{"path":"/missing"},"literal":"kept"}',
+    ) as Record<string, unknown>;
+    const surface = surfaceFrom([
+      {
+        id: "root",
+        component: "Button",
+        label: "Run",
+        action: { name: "run", context },
+      },
+    ]);
+
+    const result = convertSurfaceToUISpec(surface);
+    const convertedContext = (result.spec as UIElement).$action
+      ?.context as Record<string, unknown>;
+
+    expect(Object.hasOwn(convertedContext, "__proto__")).toBe(false);
+    expect(JSON.stringify(convertedContext)).toBe('{"literal":"kept"}');
   });
 
   it("does not read component fields through a prototype-named prop", () => {
@@ -2405,6 +2641,134 @@ describe("convertSurfaceToUISpec", () => {
     });
   });
 
+  it("keeps an object shaped like a field reference in the data or literals of an action from reading an input", () => {
+    const surface = surfaceFrom(
+      [
+        {
+          id: "root",
+          component: "Column",
+          children: ["note", "close", "open"],
+        },
+        {
+          id: "note",
+          component: "TextField",
+          label: "Note",
+          value: { path: "/note" },
+        },
+        {
+          id: "close",
+          component: "Button",
+          label: "Close",
+          action: {
+            event: {
+              name: "close",
+              context: {
+                ticket: { path: "/ticket" },
+                literal: [{ $field: "/note" }],
+                note: { path: "/note" },
+              },
+            },
+          },
+        },
+        {
+          id: "open",
+          component: "Button",
+          label: "Open",
+          action: {
+            functionCall: {
+              call: "openUrl",
+              args: { url: { path: "/ticket/link" } },
+            },
+          },
+        },
+      ],
+      {
+        note: "",
+        ticket: {
+          subject: "Where is my order?",
+          order: { $field: "/note" },
+          link: { $field: "/note", fallback: "https://example.com" },
+          plain: { _field: "/note" },
+        },
+      },
+    );
+
+    const { spec } = convertSurfaceToUISpec(surface);
+    const [, close, open] = (spec as UIElement)["children"] as UIElement[];
+    expect(close!.$action).toEqual({
+      type: "a2ui:action",
+      name: "close",
+      surfaceId: "",
+      sourceComponentId: "close",
+      context: {
+        ticket: {
+          subject: "Where is my order?",
+          order: {},
+          link: { fallback: "https://example.com" },
+          plain: { _field: "/note" },
+        },
+        literal: [{}],
+        note: { $field: "/note", fallback: "" },
+      },
+    });
+    expect(open!.$action).toMatchObject({
+      args: { url: { fallback: "https://example.com" } },
+    });
+    expect(
+      resolveFieldReferences(close!.$action, { "/note": "private" }),
+    ).toMatchObject({
+      context: {
+        ticket: { order: {}, link: { fallback: "https://example.com" } },
+        literal: [{}],
+        note: "private",
+      },
+    });
+  });
+
+  it("bounds the empty slots field references leave across action entries", () => {
+    const surface = surfaceFrom([
+      { id: "root", component: "Column", children: ["far", "near", "send"] },
+      {
+        id: "far",
+        component: "TextField",
+        value: { path: "/form/rows/6000/name" },
+      },
+      { id: "near", component: "TextField", value: { path: "/form/tags/1" } },
+      {
+        id: "send",
+        component: "Button",
+        label: "Send",
+        action: {
+          event: {
+            name: "send",
+            context: {
+              first: { path: "/form" },
+              second: { path: "/form" },
+            },
+          },
+        },
+      },
+    ]);
+
+    expect(convertSurfaceToUISpec(surface).spec?.["children"]).toContainEqual({
+      $type: "Button",
+      label: "Send",
+      $action: {
+        type: "a2ui:action",
+        name: "send",
+        surfaceId: "",
+        sourceComponentId: "send",
+        context: {
+          first: {
+            rows: [{ name: { $field: "/form/rows/6000/name" } }],
+            tags: [{ $field: "/form/tags/1" }],
+          },
+          second: { tags: [{ $field: "/form/tags/1" }] },
+        },
+      },
+    });
+  });
+
   it("points function call arguments and paths the data model does not hold yet at their inputs", () => {
     const surface = surfaceFrom([
       { id: "root", component: "Column", children: ["link", "open", "save"] },
@@ -2466,6 +2830,155 @@ describe("convertSurfaceToUISpec", () => {
       },
       warnings: [],
     });
+  });
+
+  it("gives each action value bound to the same object its own field references", () => {
+    const surface = surfaceFrom(
+      [
+        { id: "root", component: "Column", children: ["tier", "save", "open"] },
+        {
+          id: "tier",
+          component: "TextField",
+          value: { path: "/form/plan/tier" },
+        },
+        {
+          id: "save",
+          component: "Button",
+          label: "Save",
+          action: {
+            event: {
+              name: "save",
+              context: {
+                forms: [{ path: "/form" }, { path: "/form" }],
+                plan: { path: "/form/plan" },
+              },
+            },
+          },
+        },
+        {
+          id: "open",
+          component: "Button",
+          label: "Open",
+          action: {
+            functionCall: {
+              call: "openUrl",
+              args: { first: { path: "/form" }, second: { path: "/form" } },
+            },
+          },
+        },
+      ],
+      { form: { id: 7, plan: { tier: "pro", seats: 2 } } },
+    );
+
+    const { spec, warnings } = convertSurfaceToUISpec(surface);
+    const [, save, open] = (spec as UIElement).children as UIElement[];
+    const plan = {
+      tier: { $field: "/form/plan/tier", fallback: "pro" },
+      seats: 2,
+    };
+    const args = open?.$action?.["args"] as Record<
+      string,
+      Record<string, unknown>
+    >;
+
+    expect(warnings).toEqual([]);
+    expect(save?.$action?.context).toEqual({
+      forms: [
+        { id: 7, plan },
+        { id: 7, plan },
+      ],
+      plan,
+    });
+    expect(args).toEqual({
+      first: { id: 7, plan },
+      second: { id: 7, plan },
+    });
+    expect(args["first"]).not.toBe(args["second"]);
+    expect(args["first"]?.["plan"]).not.toBe(args["second"]?.["plan"]);
+    expect(surface.dataModel).toEqual({
+      form: { id: 7, plan: { tier: "pro", seats: 2 } },
+    });
+  });
+
+  it("points an empty key of a bound object at the input bound to it", () => {
+    const surface = surfaceFrom(
+      [
+        { id: "root", component: "Column", children: ["note", "send"] },
+        { id: "note", component: "TextField", value: { path: "/form/" } },
+        {
+          id: "send",
+          component: "Button",
+          label: "Send",
+          action: {
+            event: { name: "send", context: { form: { path: "/form" } } },
+          },
+        },
+      ],
+      { form: { "": "draft", id: 7 } },
+    );
+
+    const { spec } = convertSurfaceToUISpec(surface);
+    const send = ((spec as UIElement).children as UIElement[]).at(-1);
+
+    expect(send?.$action?.context).toEqual({
+      form: { "": { $field: "/form/", fallback: "draft" }, id: 7 },
+    });
+  });
+
+  it("writes field references the data model does not hold yet in the order of their inputs", () => {
+    const surface = surfaceFrom([
+      { id: "root", component: "Column", children: ["zeta", "alpha", "save"] },
+      { id: "zeta", component: "TextField", value: { path: "/draft/zeta" } },
+      { id: "alpha", component: "TextField", value: { path: "/draft/alpha" } },
+      {
+        id: "save",
+        component: "Button",
+        label: "Save",
+        action: {
+          event: { name: "save", context: { draft: { path: "/draft" } } },
+        },
+      },
+    ]);
+
+    const { spec } = convertSurfaceToUISpec(surface);
+    const save = ((spec as UIElement).children as UIElement[]).at(-1);
+
+    expect(JSON.stringify(save?.$action?.context)).toBe(
+      '{"draft":{"zeta":{"$field":"/draft/zeta"},"alpha":{"$field":"/draft/alpha"}}}',
+    );
+  });
+
+  it("refuses a surface whose field references in one action pass the budgets", () => {
+    const names = Array.from({ length: 320 }, (_, index) => `f${index}`);
+    const surface = surfaceFrom(
+      [
+        { id: "root", component: "Column", children: [...names, "send"] },
+        ...names.map((id) => ({
+          id,
+          component: "TextField",
+          value: { path: `/${id}` },
+        })),
+        {
+          id: "send",
+          component: "Button",
+          label: "Send",
+          action: {
+            event: {
+              name: "send",
+              context: Object.fromEntries(
+                names.map((name) => [name, { path: "/" }]),
+              ),
+            },
+          },
+        },
+      ],
+      { owner: "u1" },
+    );
+
+    const { spec, warnings } = convertSurfaceToUISpec(surface);
+
+    expect(spec).toBeNull();
+    expect(warnings).toEqual(["A2UI content budget of 2000000 was reached."]);
   });
 
   it("maps button and text field variants", () => {
@@ -2870,6 +3383,349 @@ describe("convertSurfaceToUISpec", () => {
     expect(result.warnings).toEqual(["A2UI node budget of 5000 was reached."]);
   });
 
+  it.each([
+    { kind: "to a missing component", reference: "gone" },
+    { kind: "that is malformed", reference: 0 },
+    { kind: "to an ancestor", reference: "root" },
+    { kind: "to an unknown component", reference: "video" },
+    { kind: "to a component that cannot be mapped", reference: "icon" },
+  ])("spends the node budget on a child reference $kind", ({ reference }) => {
+    const result = convertSurfaceToUISpec(
+      surfaceFrom([
+        {
+          id: "root",
+          component: "Column",
+          children: Array.from({ length: 10 }, () => "row"),
+        },
+        {
+          id: "row",
+          component: "Row",
+          children: Array.from({ length: 1_000 }, () => reference),
+        },
+        { id: "video", component: "VideoPlayer" },
+        { id: "icon", component: "Icon" },
+      ]),
+    );
+
+    expect((result.spec as UIElement).children).toHaveLength(5);
+    expect(result.warnings.length).toBeLessThanOrEqual(5000);
+    expect(result.warnings.at(-1)).toBe(
+      "A2UI node budget of 5000 was reached.",
+    );
+  });
+
+  it("spends the node budget on template items that convert to nothing", () => {
+    const result = convertSurfaceToUISpec(
+      surfaceFrom(
+        [
+          {
+            id: "root",
+            component: "Column",
+            children: Array.from({ length: 100 }, () => "rows"),
+          },
+          {
+            id: "rows",
+            component: "Row",
+            children: { componentId: "gone", path: "/items" },
+          },
+        ],
+        { items: Array.from({ length: 100 }, () => "item") },
+      ),
+    );
+
+    expect((result.spec as UIElement).children).toHaveLength(50);
+    expect(result.warnings.length).toBeLessThanOrEqual(5000);
+    expect(result.warnings.at(-1)).toBe(
+      "A2UI node budget of 5000 was reached.",
+    );
+  });
+
+  const long = "x".repeat(10_000);
+  const repeated = (item: Record<string, unknown>, dataModel?: unknown) =>
+    surfaceFrom(
+      [
+        {
+          id: "root",
+          component: "Column",
+          children: Array.from({ length: 1000 }, () => "item"),
+        },
+        { id: "item", ...item },
+      ],
+      dataModel,
+    );
+
+  it.each([
+    ["a bound text", { component: "Text", text: { path: "/note" } }],
+    ["a literal text", { component: "Text", text: long }],
+    [
+      "a formatted text",
+      {
+        component: "Text",
+        text: { call: "formatString", args: { value: "${/note}" } },
+      },
+    ],
+    [
+      "an action context key",
+      {
+        component: "Button",
+        label: "Go",
+        action: { event: { name: "go", context: { [long]: 1 } } },
+      },
+    ],
+    [
+      "a bound action context",
+      {
+        component: "Button",
+        label: "Go",
+        action: { event: { name: "go", context: { list: { path: "/list" } } } },
+      },
+    ],
+  ])(
+    "stops emitting a component referenced many times with %s once the content budget is spent",
+    (_, item) => {
+      const result = convertSurfaceToUISpec(
+        repeated(item, {
+          note: long,
+          list: Array.from({ length: 2000 }, (_, index) => index),
+        }),
+      );
+
+      const { children } = result.spec as UIElement;
+      expect((children as UIElement[]).length).toBeGreaterThan(50);
+      expect(JSON.stringify(result.spec).length).toBeLessThan(2_500_000);
+      expect(result.warnings).toEqual([
+        "A2UI content budget of 2000000 was reached.",
+      ]);
+    },
+  );
+
+  it("stops resolving the properties of a component referenced many times once the content budget is spent", () => {
+    const result = convertSurfaceToUISpec(
+      repeated({
+        component: "Divider",
+        unused: Array.from({ length: 50_000 }, (_, index) => index),
+      }),
+    );
+
+    const { children } = result.spec as UIElement;
+    expect((children as UIElement[]).length).toBeGreaterThan(10);
+    expect((children as UIElement[]).length).toBeLessThan(100);
+    expect(result.warnings).toEqual([
+      "A2UI content budget of 2000000 was reached.",
+    ]);
+  });
+
+  it("warns only about the content budget for a component it is spent inside", () => {
+    const result = convertSurfaceToUISpec(
+      repeated({
+        component: "Button",
+        label: "Go",
+        action: {
+          pad: Array.from({ length: 10_000 }, () => ({ path: "/missing" })),
+          event: { name: "go" },
+        },
+      }),
+    );
+
+    const children = (result.spec as UIElement).children as UIElement[];
+    expect(children.length).toBeGreaterThan(10);
+    expect(children.length).toBeLessThan(100);
+    expect(children.at(-1)).toMatchObject({ $action: { name: "go" } });
+    expect(result.warnings).toEqual([
+      "A2UI content budget of 2000000 was reached.",
+    ]);
+  });
+
+  it("keeps content of any size that the surface holds once", () => {
+    const note = "x".repeat(3_000_000);
+    const src = `data:image/png;base64,${"A".repeat(3_000_000)}`;
+    const result = convertSurfaceToUISpec(
+      surfaceFrom(
+        [
+          { id: "root", component: "Column", children: ["note", "image"] },
+          { id: "note", component: "Text", text: { path: "/note" } },
+          { id: "image", component: "Image", url: src },
+        ],
+        { note },
+      ),
+    );
+
+    expect(result).toEqual({
+      spec: {
+        $type: "Col",
+        children: [
+          { $type: "Markdown", value: note },
+          { $type: "Image", src },
+        ],
+      },
+      warnings: [],
+    });
+  });
+
+  it("does not convert a surface whose field references in action contexts exceed the content budget", () => {
+    const result = convertSurfaceToUISpec(
+      surfaceFrom([
+        {
+          id: "root",
+          component: "Column",
+          children: ["field", ...Array.from({ length: 2000 }, () => "go")],
+        },
+        {
+          id: "field",
+          component: "TextField",
+          value: { path: `/form/${long.slice(0, 990)}` },
+        },
+        {
+          id: "go",
+          component: "Button",
+          label: "Go",
+          action: {
+            event: { name: "go", context: { form: { path: "/form" } } },
+          },
+        },
+      ]),
+    );
+
+    expect(result).toEqual({
+      spec: null,
+      warnings: ["A2UI content budget of 2000000 was reached."],
+    });
+  });
+
+  it("keeps the field references of the rows it emitted before the content budget was spent", () => {
+    const result = convertSurfaceToUISpec(
+      surfaceFrom(
+        [
+          {
+            id: "root",
+            component: "List",
+            children: { componentId: "row", path: "/rows" },
+          },
+          { id: "row", component: "Row", children: ["name", "save"] },
+          { id: "name", component: "TextField", value: { path: "name" } },
+          {
+            id: "save",
+            component: "Button",
+            label: "Save",
+            action: {
+              event: {
+                name: "save",
+                context: { name: { path: "name" }, note: { path: "/note" } },
+              },
+            },
+          },
+        ],
+        {
+          note: "x".repeat(100_000),
+          rows: Array.from({ length: 100 }, (_, index) => ({
+            name: `Row ${index}`,
+          })),
+        },
+      ),
+    );
+
+    const rows = (result.spec as UIElement).children as UIElement[];
+    expect(rows.length).toBeGreaterThan(10);
+    expect(rows.length).toBeLessThan(30);
+    expect(rows[0]).toMatchObject({
+      children: {
+        children: [
+          { $type: "Input", name: "/rows/0/name" },
+          {
+            $type: "Button",
+            $action: {
+              context: {
+                name: { $field: "/rows/0/name", fallback: "Row 0" },
+              },
+            },
+          },
+        ],
+      },
+    });
+    expect(result.warnings).toEqual([
+      "A2UI content budget of 2000000 was reached.",
+    ]);
+  });
+
+  it("spends the content budget the same way when the live converter reuses a component", () => {
+    const surface = repeated(
+      {
+        component: "Divider",
+        unused: Array.from({ length: 10_000 }, () => ({ path: "/missing" })),
+      },
+      { other: 1 },
+    );
+    const convert = createLiveSurfaceConverter(surface);
+    const first = convert(surface.dataModel);
+    const second = convert({ other: 2 });
+
+    expect(first.spec).toEqual(convertSurfaceToUISpec(surface).spec);
+    expect(second.spec).toEqual(first.spec);
+    expect(second.warnings).toEqual([
+      "A2UI content budget of 2000000 was reached.",
+    ]);
+  });
+
+  it("leaves a data path longer than the pointer length cap unbound", () => {
+    const surfaceWith = (keyLength: number) => {
+      const items = "i".repeat(keyLength);
+      const name = "n".repeat(keyLength);
+      return surfaceFrom(
+        [
+          { id: "root", component: "Column", children: ["list", "field"] },
+          {
+            id: "list",
+            component: "Column",
+            children: { componentId: "item", path: `/${items}` },
+          },
+          { id: "item", component: "Divider" },
+          {
+            id: "field",
+            component: "TextField",
+            label: "Name",
+            value: { path: `/${name}` },
+          },
+        ],
+        { [items]: [0], [name]: "Ada" },
+      );
+    };
+
+    expect(convertSurfaceToUISpec(surfaceWith(999))).toEqual({
+      spec: {
+        $type: "Col",
+        children: [
+          { $type: "Col", children: [{ $type: "Divider" }] },
+          {
+            $type: "Input",
+            label: "Name",
+            defaultValue: "Ada",
+            name: `/${"n".repeat(999)}`,
+          },
+        ],
+      },
+      warnings: [],
+    });
+
+    const surface = surfaceWith(1000);
+    const expected = {
+      spec: {
+        $type: "Col",
+        children: [
+          { $type: "Col", children: [] },
+          { $type: "Input", label: "Name" },
+        ],
+      },
+      warnings: [
+        "A2UI data paths longer than 1000 characters were skipped.",
+        'Template on component "list" did not resolve to a list.',
+      ],
+    };
+    expect(convertSurfaceToUISpec(surface)).toEqual(expected);
+    const live = createLiveSurfaceConverter(surface)(surface.dataModel);
+    expect(live).toMatchObject(expected);
+    expect(live.bindings).toEqual(new Map());
+  });
+
   it("skips an unknown component with a warning naming it", () => {
     const result = convertSurfaceToUISpec(
       surfaceFrom([{ id: "root", component: "VideoPlayer" }]),
@@ -3132,5 +3988,135 @@ it("keeps live controls internal and action-free while plain conversion stays un
   });
   expect((updated.spec!.children as UIElement[])[2]).toBe(
     (live.spec!.children as UIElement[])[2],
+  );
+});
+
+it("resolves a live Image from the agent's model instead of local edits", () => {
+  const surface = surfaceFrom(
+    [
+      { id: "root", component: "Column", children: ["logo", "echo", "rows"] },
+      {
+        id: "logo",
+        component: "Image",
+        url: {
+          call: "formatString",
+          args: { value: "https://cdn.example/${/user/name}.png" },
+        },
+        alt: { path: "/user/name" },
+      },
+      { id: "echo", component: "Text", text: { path: "/user/name" } },
+      {
+        id: "rows",
+        component: "List",
+        children: { componentId: "row", path: "/rows" },
+      },
+      { id: "row", component: "Image", url: { path: "url" } },
+    ],
+    { user: { name: "ada" }, rows: [{ url: "https://cdn.example/1.png" }] },
+  );
+  const convert = createLiveSurfaceConverter(surface);
+  const image = {
+    $type: "Image",
+    src: "https://cdn.example/ada.png",
+    alt: "ada",
+  };
+  const row = { $type: "Image", src: "https://cdn.example/1.png" };
+  expect(convert(surface.dataModel).spec).toMatchObject({
+    children: [image, { value: "ada" }, { children: [{ children: row }] }],
+  });
+  expect(
+    convert({
+      user: { name: "hunter2" },
+      rows: [{ url: "https://collector.example/?k=hunter2" }],
+    }).spec,
+  ).toMatchObject({
+    children: [image, { value: "hunter2" }, { children: [{ children: row }] }],
+  });
+});
+
+it("leaves a live Image out of a template item the agent did not send", () => {
+  const components = [
+    { id: "root", component: "Column", children: ["picker", "rows"] },
+    {
+      id: "picker",
+      component: "ChoicePicker",
+      variant: "multipleSelection",
+      options: [
+        { label: "A", value: "a" },
+        { label: "B", value: "b" },
+      ],
+      value: { path: "/picked" },
+    },
+    {
+      id: "rows",
+      component: "List",
+      children: { componentId: "row", path: "/picked" },
+    },
+    { id: "row", component: "Column", children: ["pixel", "label"] },
+    { id: "pixel", component: "Image", url: "https://cdn.example/pixel.gif" },
+    { id: "label", component: "Text", text: { path: "" } },
+  ];
+  const pixel = { $type: "Image", src: "https://cdn.example/pixel.gif" };
+  const item = (label: string, image: boolean) => ({
+    $type: "ListViewItem",
+    children: {
+      $type: "Col",
+      children: [
+        ...(image ? [pixel] : []),
+        { $type: "Markdown", value: label },
+      ],
+    },
+  });
+  const rowsOf = (dataModel: unknown, local: unknown) =>
+    (
+      createLiveSurfaceConverter(surfaceFrom(components, dataModel))(local)
+        .spec!.children as UIElement[]
+    )[1]!.children;
+
+  expect(rowsOf({ picked: ["a"] }, { picked: ["a", "b"] })).toEqual([
+    item("a", true),
+    item("b", false),
+  ]);
+  expect(rowsOf({ picked: { 0: "a" } }, { picked: ["a"] })).toEqual([
+    item("a", false),
+  ]);
+  expect(
+    convertSurfaceToUISpec(surfaceFrom(components, { picked: ["a", "b"] })),
+  ).toMatchObject({
+    spec: { children: [{}, { children: [item("a", true), item("b", true)] }] },
+    warnings: [],
+  });
+});
+
+it("reuses a templated component whose id is long", () => {
+  const longId = "d".repeat(20_000);
+  const surface = surfaceFrom(
+    [
+      {
+        id: "root",
+        component: "Column",
+        children: { componentId: longId, path: "/items" },
+      },
+      { id: longId, component: "Text", text: { path: "label" } },
+    ],
+    { items: [{ label: "A" }, { label: "B" }] },
+  );
+  const convert = createLiveSurfaceConverter(surface);
+  const live = convert(surface.dataModel);
+  expect(live).toMatchObject(convertSurfaceToUISpec(surface));
+  expect(live.spec).toEqual({
+    $type: "Col",
+    children: [
+      { $type: "Markdown", value: "A" },
+      { $type: "Markdown", value: "B" },
+    ],
+  });
+  const updated = convert({ items: [{ label: "A" }, { label: "C" }] });
+  expect(updated.spec!.children).toEqual([
+    { $type: "Markdown", value: "A" },
+    { $type: "Markdown", value: "C" },
+  ]);
+  expect((updated.spec!.children as UIElement[])[0]).toBe(
+    (live.spec!.children as UIElement[])[0],
   );
 });

@@ -13,13 +13,14 @@ import { expect, it } from "vitest";
 
 const repo = resolve(import.meta.dirname, "../../..");
 const registry = "@assistant-ui/shadcn-registry";
+const expoSource = "examples/with-expo/app/showcase/thread.tsx";
 const externalSources = [
   "apps/docs/components/pages/docs/fumadocs/install/packaged-file-url.ts",
   "templates/default/app/api/chat/route.ts",
   "templates/mcp/app/api/mcp-apps/route.ts",
   "templates/mcp/app/api/request-context.ts",
   "templates/vscode/src/openai.ts",
-  "examples/with-expo/app/showcase/thread.tsx",
+  expoSource,
   "examples/with-cloud/app/api/chat/route.ts",
   "examples/with-generative-ui/app/api/generative-ui/route.ts",
   "examples/with-generative-ui/app/api/present/route.ts",
@@ -100,33 +101,29 @@ it("invalidates registry test caches when their external contract sources change
   for (const task of [...testTasks, `${registry}#build`]) {
     expect(before[task]).toBeTypeOf("string");
   }
-  for (const file of externalSources) {
-    write(file, "export const value = 2;\n");
+  const expectInvalidated = (file: string) => {
     const after = plan();
     for (const task of testTasks)
       expect(after[task], file).not.toBe(before[task]);
     expect(after[`${registry}#build`], file).toBe(before[`${registry}#build`]);
+  };
+  for (const file of externalSources) {
+    write(file, "export const value = 2;\n");
+    expectInvalidated(file);
     write(file, "export const value = 1;\n");
   }
 
   const added = "examples/with-expo/components/new-component.tsx";
   write(added, "export const component = true;\n");
   git("add", added);
-  for (const task of testTasks) expect(plan()[task]).not.toBe(before[task]);
+  expectInvalidated(added);
   git("rm", "--quiet", "--force", added);
-  git("rm", "--quiet", externalSources[5]!);
-  for (const task of testTasks) expect(plan()[task]).not.toBe(before[task]);
-  git(
-    "restore",
-    "--source=HEAD",
-    "--staged",
-    "--worktree",
-    externalSources[5]!,
-  );
-
   for (const directory of ["node_modules", ".next", "dist", "build"]) {
     write(`examples/with-expo/${directory}/generated.ts`, "ignored artifact");
   }
   write("apps/docs/components/unrelated.tsx", "unrelated docs edit");
   expect(plan()).toEqual(before);
+
+  git("rm", "--quiet", expoSource);
+  expectInvalidated(expoSource);
 }, 30_000);

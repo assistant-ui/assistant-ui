@@ -73,12 +73,15 @@ Consequences:
 
 The compiler produces two self-contained rewrites of the source, selected by the
 bundler per build layer. Each rewrite keeps only the relevant regions and prunes
-the imports that became unused, so a dropped region's dependencies disappear.
+the imports, module-level helpers and top-level statements that only the dropped
+regions needed, so a dropped region's dependencies disappear. A name that only a
+TypeScript type still mentions does not count as a use.
 
 ### `client` target
 
 - Keep `description`, `parameters`, `render`, and `execute` of `frontend` tools.
-- Drop `execute` of `backend` tools (and its now-unused imports).
+- Drop `execute`, `toModelOutput`, and `experimental_onSchemaValidationError`
+  of `backend`, `human`, and `provider` tools (and what only they used).
 - Prepend `"use client"` when any `render` remains.
 
 ### `server` target

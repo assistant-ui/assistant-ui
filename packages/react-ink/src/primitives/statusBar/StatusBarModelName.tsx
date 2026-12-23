@@ -1,6 +1,6 @@
 import type { ComponentProps, ReactNode } from "react";
 import { Text } from "ink";
-import { sanitizeTerminalText } from "../../sanitizeTerminalText";
+import { sanitizeTerminalText } from "@assistant-ui/core/internal";
 
 export type StatusBarPrimitiveModelNameProps = Omit<
   ComponentProps<typeof Text>,

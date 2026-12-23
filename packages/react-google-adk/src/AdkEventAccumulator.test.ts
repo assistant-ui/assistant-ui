@@ -286,6 +286,28 @@ describe("AdkEventAccumulator - reasoning/thought", () => {
 });
 
 describe("AdkEventAccumulator - function calls", () => {
+  it("ignores malformed parts and keeps the next text event", () => {
+    const accumulator = new AdkEventAccumulator();
+    const malformed = {
+      id: "bad",
+      author: "agent",
+      content: { parts: "invalid" },
+    };
+    expect(accumulator.processEvent(malformed as unknown as AdkEvent)).toEqual(
+      [],
+    );
+    const badCall = {
+      id: "bad-call",
+      content: { parts: [{ functionCall: { name: "search", args: "bad" } }] },
+    };
+    expect(accumulator.processEvent(badCall as unknown as AdkEvent)).toEqual(
+      [],
+    );
+    expect(accumulator.processEvent(makeTextEvent("ok"))).toMatchObject([
+      { type: "ai", content: [{ type: "text", text: "ok" }] },
+    ]);
+  });
+
   it("creates a tool_calls entry from a functionCall part", () => {
     const acc = new AdkEventAccumulator();
     const msgs = acc.processEvent(
@@ -825,6 +847,50 @@ describe("AdkEventAccumulator - interrupted events", () => {
 });
 
 describe("AdkEventAccumulator - finish reasons", () => {
+  it("keeps streamed text when an empty turn boundary precedes the next reply", () => {
+    const acc = new AdkEventAccumulator();
+    acc.processEvent({ ...makeTextEvent("First", true), invocationId: "one" });
+    acc.processEvent(
+      makeEvent({
+        invocationId: "one",
+        turnComplete: true,
+        finishReason: "MAX_TOKENS",
+      }),
+    );
+    const messages = acc.processEvent({
+      ...makeTextEvent("Second"),
+      invocationId: "two",
+    });
+
+    expect(messages).toMatchObject([
+      {
+        id: "one:ai",
+        content: [{ type: "text", text: "First" }],
+        status: { type: "incomplete", reason: "length" },
+      },
+      { id: "two:ai", content: [{ type: "text", text: "Second" }] },
+    ]);
+  });
+
+  it("keeps a metadata-only update inside the streaming turn", () => {
+    const acc = new AdkEventAccumulator();
+    acc.processEvent(makeTextEvent("Hel", true));
+    acc.processEvent(makeEvent({ usageMetadata: { promptTokenCount: 10 } }));
+    acc.processEvent(makeTextEvent("lo", true));
+    const messages = acc.processEvent(makeEvent({ turnComplete: true }));
+
+    expect(acc.getMessageMetadata().get(messages[0]!.id)).toMatchObject({
+      usageMetadata: { promptTokenCount: 10 },
+    });
+
+    expect(messages).toMatchObject([
+      {
+        content: [{ type: "text", text: "Hello" }],
+        status: { type: "complete", reason: "stop" },
+      },
+    ]);
+  });
+
   it("sets complete/stop for normal completion", () => {
     const acc = new AdkEventAccumulator();
     const msgs = acc.processEvent(makeTextEvent("Done"));

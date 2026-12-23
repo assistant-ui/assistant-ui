@@ -579,9 +579,44 @@ describe("A2AClient", () => {
           },
         },
       ],
+      ["null history entry", { history: [null] }],
+      ["null artifact", { artifacts: [null] }],
+      ["non-object artifact", { artifacts: ["bad"] }],
+      ["array artifact", { artifacts: [[]] }],
       ["history message", { history: [{ parts: [{ raw: 42 }] }] }],
       ["artifact", { artifacts: [{ parts: [{ metadata: [] }] }] }],
-    ])("rejects a task with malformed %s parts", async (_name, nested) => {
+      ["non-array artifacts", { artifacts: "bad" }],
+      ["non-array history", { history: {} }],
+      ["history role", { history: [{ role: 42, parts: [] }] }],
+      ["unknown history role", { history: [{ role: "banana" }] }],
+      ["history message id", { history: [{ message_id: 7 }] }],
+      [
+        "status message task id",
+        { status: { state: "completed", message: { task_id: 42 } } },
+      ],
+      [
+        "non-object status message",
+        { status: { state: "completed", message: "bad" } },
+      ],
+      ["artifact with non-array parts", { artifacts: [{ parts: "bad" }] }],
+      ["history entry with non-array parts", { history: [{ parts: "bad" }] }],
+      [
+        "status message with non-array parts",
+        { status: { state: "completed", message: { parts: "bad" } } },
+      ],
+      [
+        "artifact with non-array legacy content",
+        { artifacts: [{ content: "bad" }] },
+      ],
+      [
+        "history entry with non-array legacy content",
+        { history: [{ content: "bad" }] },
+      ],
+      [
+        "status message with non-array legacy content",
+        { status: { state: "completed", message: { content: "bad" } } },
+      ],
+    ])("rejects a task with malformed %s", async (_name, nested) => {
       fetchMock.mockResolvedValue(
         mockFetchResponse({
           task: {
@@ -596,6 +631,55 @@ describe("A2AClient", () => {
         "Invalid A2A message:send response: expected a valid task or message payload.",
       );
     });
+
+    it("keeps nested ProtoJSON defaults and normalizes legacy content without rewriting user data", async () => {
+      const data = { content: "opaque", parts: 42 };
+      fetchMock.mockResolvedValue(
+        mockFetchResponse({
+          task: {
+            id: "t1",
+            status: { state: "completed", message: null },
+            artifacts: null,
+            history: [
+              { role: "ROLE_AGENT", content: [{ data }] },
+              { role: null, parts: null },
+            ],
+          },
+        }),
+      );
+      await expect(client.sendMessage(userMessage)).resolves.toEqual({
+        id: "t1",
+        status: { state: "completed", message: null },
+        artifacts: null,
+        history: [
+          { role: "agent", parts: [{ data }] },
+          { role: null, parts: null },
+        ],
+      });
+    });
+
+    it.each([
+      ["artifactId", { artifactId: { nested: "object" } }],
+      ["name", { artifactId: "a1", name: { text: "report" } }],
+      ["description", { artifactId: "a1", description: ["report"] }],
+    ])(
+      "rejects a task with a non-string artifact %s",
+      async (_name, fields) => {
+        fetchMock.mockResolvedValue(
+          mockFetchResponse({
+            task: {
+              id: "t1",
+              status: { state: "completed" },
+              artifacts: [{ ...fields, parts: [{ text: "done" }] }],
+            },
+          }),
+        );
+
+        await expect(client.sendMessage(userMessage)).rejects.toThrow(
+          "Invalid A2A message:send response: expected a valid task or message payload.",
+        );
+      },
+    );
 
     it.each([
       ["task", { id: "t1", status: { state: "completed" } }],
@@ -815,6 +899,64 @@ describe("A2AClient", () => {
         expect(err.details).toEqual([{ reason: "TASK_NOT_FOUND" }]);
       }
     });
+
+    it("falls back to the HTTP error when the error envelope is null", async () => {
+      fetchMock.mockResolvedValueOnce(
+        Response.json(
+          { error: null },
+          { status: 503, statusText: "Unavailable" },
+        ),
+      );
+
+      const task = client.getTask("t1");
+      await expect(task).rejects.toBeInstanceOf(A2AError);
+      await expect(task).rejects.toMatchObject({
+        code: 503,
+        status: "Unavailable",
+        message: "A2A request failed: 503 Unavailable",
+      });
+    });
+
+    it("keeps a server message and wraps non-array details", async () => {
+      fetchMock.mockResolvedValueOnce(
+        Response.json(
+          {
+            error: {
+              code: "BUSY",
+              status: 42,
+              message: "Try again later",
+              details: { reason: "overloaded" },
+            },
+          },
+          { status: 429, statusText: "Too Many Requests" },
+        ),
+      );
+
+      await expect(client.getTask("t1")).rejects.toMatchObject({
+        code: 429,
+        status: "Too Many Requests",
+        message: "Try again later",
+        details: [{ reason: "overloaded" }],
+      });
+    });
+
+    it.each(["3.5", "1e400"])(
+      "uses HTTP fallbacks for invalid error code %s and message",
+      async (code) => {
+        fetchMock.mockResolvedValueOnce(
+          new Response(`{"error":{"code":${code},"message":false}}`, {
+            status: 503,
+            statusText: "Unavailable",
+          }),
+        );
+
+        await expect(client.getTask("t1")).rejects.toMatchObject({
+          code: 503,
+          status: "Unavailable",
+          message: "A2A request failed: 503 Unavailable",
+        });
+      },
+    );
 
     it("throws A2AError with generic error when no body", async () => {
       fetchMock.mockResolvedValue({
@@ -1399,6 +1541,80 @@ describe("A2AClient", () => {
       }
     });
 
+    it("drops artifact updates whose name or description is not a string", async () => {
+      const artifact = { artifactId: "a1", parts: [{ text: "done" }] };
+      const frames = [
+        {
+          artifactUpdate: {
+            taskId: "t1",
+            contextId: "c1",
+            artifact: { ...artifact, name: { text: "report" } },
+          },
+        },
+        {
+          artifactUpdate: {
+            taskId: "t1",
+            contextId: "c1",
+            artifact: { ...artifact, description: ["report"] },
+          },
+        },
+        {
+          kind: "artifact-update",
+          taskId: "t1",
+          contextId: "c1",
+          artifact: { ...artifact, name: 42 },
+        },
+        {
+          task: {
+            id: "t1",
+            contextId: "c1",
+            status: { state: "TASK_STATE_WORKING" },
+            artifacts: [{ ...artifact, name: { text: "report" } }],
+          },
+        },
+      ];
+
+      for (const frame of frames) {
+        fetchMock.mockResolvedValue(
+          mockSSEResponse([`data: ${JSON.stringify(frame)}`, "", ""]),
+        );
+
+        const events: A2AStreamEvent[] = [];
+        for await (const event of client.streamMessage(userMessage)) {
+          events.push(event);
+        }
+
+        expect(events).toEqual([]);
+      }
+    });
+
+    it("keeps artifact updates whose name and description are strings or null", async () => {
+      const sseData = JSON.stringify({
+        artifactUpdate: {
+          taskId: "t1",
+          contextId: "c1",
+          artifact: {
+            artifactId: "a1",
+            name: "report",
+            description: null,
+            parts: [{ text: "done" }],
+          },
+        },
+      });
+
+      fetchMock.mockResolvedValue(
+        mockSSEResponse([`data: ${sseData}`, "", ""]),
+      );
+
+      const events: A2AStreamEvent[] = [];
+      for await (const event of client.streamMessage(userMessage)) {
+        events.push(event);
+      }
+
+      expect(events).toHaveLength(1);
+      expect(events[0]!.type).toBe("artifactUpdate");
+    });
+
     it("normalizes default-valued wrapped status updates", async () => {
       const sseData = JSON.stringify({
         status_update: {
@@ -1953,6 +2169,14 @@ describe("A2AClient", () => {
           "",
           'data: {"artifact_update":{}}',
           "",
+          'data: {"message":{"message_id":"m1","role":"ROLE_AGENT","content":"bad"}}',
+          "",
+          'data: {"artifact_update":{"artifact":{"artifact_id":"a1","content":"bad"}}}',
+          "",
+          'data: {"status_update":{"task_id":"t1","status":{"state":"working","message":{"role":42}}}}',
+          "",
+          'data: {"kind":"status-update","taskId":"t1","status":{"state":"working","message":{"parts":"bad"}}}',
+          "",
           `data: ${second}`,
           "",
           "",
@@ -1965,9 +2189,9 @@ describe("A2AClient", () => {
       }
 
       expect(events).toHaveLength(2);
-      expect(events.map((event) => event.type)).toEqual([
-        "statusUpdate",
-        "statusUpdate",
+      expect(events).toMatchObject([
+        { type: "statusUpdate", event: { status: { state: "working" } } },
+        { type: "statusUpdate", event: { status: { state: "completed" } } },
       ]);
     });
 

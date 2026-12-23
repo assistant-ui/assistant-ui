@@ -61,7 +61,10 @@ import {
   createAISDKMetadataKey,
   type AISDKMessageConverterMetadata,
 } from "../converters/convertMessage";
-import { wrapModelContentEnvelope } from "assistant-stream/internal";
+import {
+  unwrapModelContentEnvelope,
+  wrapModelContentEnvelope,
+} from "assistant-stream/internal";
 import {
   type AISDKStorageFormat,
   aiSDKV6FormatAdapter,
@@ -70,17 +73,18 @@ import { useExternalHistory } from "./useExternalHistory";
 import { toExportedMessageRepository } from "./formattedHistory";
 import {
   NO_CANCELLED_MESSAGE_IDS,
-  NO_SUPERSEDED_APPROVAL_PROJECTION,
+  NO_TOOL_MESSAGE_PROJECTION,
   getChatRuntimeState,
   toApprovalResponses,
   subscribeToChatRuntimeState,
   notifyChatRuntimeState,
-  getSupersededApprovalProjection,
+  getToolMessageProjection,
 } from "./aiSDKOwnerState";
 import { useGeneratedSuggestions } from "./useGeneratedSuggestions";
 import { useStreamingTiming } from "./useStreamingTiming";
 import { useMessageQueue } from "./useMessageQueue";
 import { aiSDKExtras } from "../aiSDKExtras";
+import { UNKNOWN_OUTCOME_ERROR_TEXT } from "../utils/unknownToolOutcome";
 
 export type CustomToCreateMessageFunction = <
   UI_MESSAGE extends UIMessage = UIMessage,
@@ -139,7 +143,11 @@ export type AISDKRuntimeAdapter<UI_MESSAGE extends UIMessage = UIMessage> =
      * Whether to automatically cancel pending interactive tool calls when the user sends a new message.
      *
      * When enabled (default), the pending tool calls will be marked as failed with an error message
-     * indicating the user cancelled the tool call by sending a new message.
+     * indicating the user cancelled the tool call by sending a new message. A backend call whose
+     * arguments were complete when its run failed may have run, so it is answered with an unknown
+     * outcome instead and stays interrupted. This applies to every tool not registered on the client
+     * as a `frontend` or `human` tool; register a confirmation tool with `type: "human"` to keep it
+     * cancelled.
      *
      * @default true
      */
@@ -437,19 +445,22 @@ export const useAISDKRuntime = <UI_MESSAGE extends UIMessage = UIMessage>(
       : NO_CANCELLED_MESSAGE_IDS;
   const supportsRichToolApprovalResponses =
     customOnRespondToToolApproval != null;
-  const supersededApprovalProjectionRef = useRef(
-    NO_SUPERSEDED_APPROVAL_PROJECTION,
-  );
-  const supersededApprovalProjection = useMemo(
+  const toolMessageProjectionRef = useRef(NO_TOOL_MESSAGE_PROJECTION);
+  const toolMessageProjection = useMemo(
     () => {
-      const projection = getSupersededApprovalProjection(
+      const projection = getToolMessageProjection(
         chatHelpers.messages,
         hostApprovalIdsRef.current,
         joinStrategy,
         isRunning,
       );
-      const previous = supersededApprovalProjectionRef.current;
+      const previous = toolMessageProjectionRef.current;
       if (
+        projection.unknownOutcomeMessageIds.size ===
+          previous.unknownOutcomeMessageIds.size &&
+        [...projection.unknownOutcomeMessageIds].every((id) =>
+          previous.unknownOutcomeMessageIds.has(id),
+        ) &&
         projection.approvalIds.size === previous.approvalIds.size &&
         projection.statusMessageIds.size === previous.statusMessageIds.size &&
         [...projection.approvalIds].every((id) =>
@@ -461,7 +472,7 @@ export const useAISDKRuntime = <UI_MESSAGE extends UIMessage = UIMessage>(
       )
         return previous;
 
-      supersededApprovalProjectionRef.current = projection;
+      toolMessageProjectionRef.current = projection;
       return projection;
     },
     // oxlint-disable-next-line react/exhaustive-deps -- hostApprovalIdsRef changes alongside toolApprovalResponses, which invalidates the projection
@@ -518,6 +529,12 @@ export const useAISDKRuntime = <UI_MESSAGE extends UIMessage = UIMessage>(
     wasProviderRunningRef.current = providerIsRunning;
     if (wasProviderRunning || !resumedMessageId) return;
     retractCancellation(chatHelpers.id, resumedMessageId);
+    setRunStatuses((previous) => {
+      if (!previous.has(resumedMessageId)) return previous;
+      const next = new Map(previous);
+      next.delete(resumedMessageId);
+      return next;
+    });
   }, [
     providerIsRunning,
     resumedMessageId,
@@ -525,6 +542,7 @@ export const useAISDKRuntime = <UI_MESSAGE extends UIMessage = UIMessage>(
     retractCancellation,
   ]);
 
+  const { unknownOutcomeMessageIds } = toolMessageProjection;
   const [getConverterMetadataKey] = useState(createAISDKMetadataKey);
   const messages = useExternalMessageConverter({
     callback: convertAISDKMessage,
@@ -543,9 +561,8 @@ export const useAISDKRuntime = <UI_MESSAGE extends UIMessage = UIMessage>(
         toolArtifacts,
         toolInteractions,
         supportsRichToolApprovalResponses,
-        cancelledToolApprovalIds: supersededApprovalProjection.approvalIds,
-        cancelledStatusMessageIds:
-          supersededApprovalProjection.statusMessageIds,
+        cancelledToolApprovalIds: toolMessageProjection.approvalIds,
+        cancelledStatusMessageIds: toolMessageProjection.statusMessageIds,
         ...(optimisticMessageId && { optimisticMessageId }),
         ...(chatHelpers.error && {
           error: toChatError(chatHelpers.error),
@@ -553,6 +570,9 @@ export const useAISDKRuntime = <UI_MESSAGE extends UIMessage = UIMessage>(
         ...(cancelledMessageIds.size > 0 && { cancelledMessageIds }),
         ...(toolApprovalResponses.size > 0 && { toolApprovalResponses }),
         ...(runStatuses.size > 0 && { runStatuses }),
+        ...(unknownOutcomeMessageIds.size > 0 && {
+          unknownOutcomeMessageIds,
+        }),
       }),
       [
         createdAtCache,
@@ -563,10 +583,11 @@ export const useAISDKRuntime = <UI_MESSAGE extends UIMessage = UIMessage>(
         cancelledMessageIds,
         toolApprovalResponses,
         supportsRichToolApprovalResponses,
-        supersededApprovalProjection,
+        toolMessageProjection,
         toolArtifacts,
         toolInteractions,
         runStatuses,
+        unknownOutcomeMessageIds,
       ],
     ),
     getMetadataKey: getConverterMetadataKey,
@@ -644,20 +665,51 @@ export const useAISDKRuntime = <UI_MESSAGE extends UIMessage = UIMessage>(
     [chatId, chatMessages, chatStatus, runtimeError],
   );
 
+  // A host can clear the error or stage a message before the next send.
+  const failedRun = useRef<
+    { chatId: string; error: Error; messageIds: Set<string> } | undefined
+  >(undefined);
+  useEffect(() => {
+    const error = chatHelpers.error;
+    if (failedRun.current?.chatId !== chatId || providerIsRunning)
+      failedRun.current = undefined;
+    if (providerIsRunning || !error || failedRun.current?.error === error)
+      return;
+    const messageIds = new Set<string>();
+    for (let i = chatMessages.length - 1; i >= 0; i--) {
+      const message = chatMessages[i]!;
+      if (message.role !== "assistant") {
+        if (messageIds.size) break;
+        continue;
+      }
+      messageIds.add(message.id);
+    }
+    failedRun.current = { chatId, error, messageIds };
+  }, [chatId, chatMessages, chatHelpers.error, providerIsRunning]);
+
   const completePendingToolCalls = async () => {
     if (!cancelPendingToolCallsOnSend) return;
 
-    // The runtime auto-aborts in-flight tool invocations when a new run
-    // is dispatched (append() / startRun()), so this only has to mark the
-    // abandoned tools cancelled in the UI message list. Every non-terminal
-    // tool call qualifies wherever it sits: the run that produced it is over,
-    // and a staged `startRun: false` message can sit between it and the tail.
-    // Uses setMessages to avoid triggering sendAutomaticallyWhen.
+    // setMessages settles abandoned calls without triggering sendAutomaticallyWhen.
     chatHelpers.setMessages((messages) => {
       let hasChanges = false;
 
+      const failed = failedRun.current;
+      const runsOnBackend = (toolName: string) => {
+        const tool =
+          runtimeRef.current.thread?.getModelContext().tools?.[toolName];
+        return !tool || tool.type === "backend" || tool.type === "provider";
+      };
+
       const next = messages.map((message) => {
         if (message.role !== "assistant") return message;
+        const stored = runStatuses.get(message.id);
+        const runFailed =
+          !cancelledMessageIds.has(message.id) &&
+          (stored
+            ? stored.type === "incomplete" && stored.reason !== "cancelled"
+            : failed?.chatId === chatHelpers.id &&
+              failed.messageIds.has(message.id));
 
         let messageChanged = false;
         const parts = message.parts?.map((part) => {
@@ -672,6 +724,17 @@ export const useAISDKRuntime = <UI_MESSAGE extends UIMessage = UIMessage>(
 
           messageChanged = true;
           const { approval: _approval, ...rest } = part;
+          if (
+            runFailed &&
+            part.state === "input-available" &&
+            runsOnBackend(getToolName(part))
+          ) {
+            return {
+              ...rest,
+              state: "output-error" as const,
+              errorText: UNKNOWN_OUTCOME_ERROR_TEXT,
+            };
+          }
           return {
             ...rest,
             state: "output-error" as const,
@@ -876,6 +939,16 @@ export const useAISDKRuntime = <UI_MESSAGE extends UIMessage = UIMessage>(
     cancel: cancelRun,
   });
 
+  // Messages of a chat switched to while mounted were stored, not streamed:
+  // core treats a loading snapshot and the one after it as history, so their
+  // tool calls without a result do not run.
+  const [shownChatId, setShownChatId] = useState(chatHelpers.id);
+  const isSwitchingChat = shownChatId !== chatHelpers.id;
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (isSwitchingChat) setShownChatId(chatHelpers.id);
+  }, [isSwitchingChat, chatHelpers.id]);
+
   const hasSeededRepositoryRef = useRef(false);
   const shouldFeedRepository =
     exportedMessageRepository != null &&
@@ -1076,9 +1149,16 @@ export const useAISDKRuntime = <UI_MESSAGE extends UIMessage = UIMessage>(
 
       const errorText =
         typeof result === "string" ? result : JSON.stringify(result);
+      // A result that readers would take for an envelope gets a real one around
+      // it, holding its default projection, so that its own key remains data.
+      const envelopeContent =
+        modelContent ??
+        (unwrapModelContentEnvelope(result).modelContent && [
+          { type: "text" as const, text: JSON.stringify(result) },
+        ]);
       const output =
-        !isError && modelContent !== undefined
-          ? wrapModelContentEnvelope(result, modelContent)
+        !isError && envelopeContent !== undefined
+          ? wrapModelContentEnvelope(result, envelopeContent)
           : result;
 
       if (
@@ -1157,7 +1237,7 @@ export const useAISDKRuntime = <UI_MESSAGE extends UIMessage = UIMessage>(
       );
     },
     onRespondToToolApproval: (response) => {
-      if (supersededApprovalProjection.approvalIds.has(response.approvalId))
+      if (toolMessageProjection.approvalIds.has(response.approvalId))
         return Promise.reject(
           new Error(
             `Tool approval ${response.approvalId} is not waiting for a response.`,
@@ -1197,7 +1277,7 @@ export const useAISDKRuntime = <UI_MESSAGE extends UIMessage = UIMessage>(
       ...adapters,
     },
     extras,
-    isLoading,
+    isLoading: isLoading || shouldFeedRepository || isSwitchingChat,
   });
 
   const setMessagesRef = useRef(chatHelpers.setMessages);

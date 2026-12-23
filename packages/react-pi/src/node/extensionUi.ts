@@ -126,6 +126,8 @@ export interface SupervisorUiBridge {
   resolve: (response: PiHostUiResponse) => boolean;
   /** Settle every pending request as dismissed (e.g. on session teardown). */
   dismissAll: () => void;
+  /** Dismiss all pending requests and auto-dismiss any future dialogs. */
+  close: () => void;
 }
 
 type DialogOpts = { signal?: AbortSignal; timeout?: number } | undefined;
@@ -139,10 +141,21 @@ type PendingEntry = {
 const valueOrUndefined = (response: PiHostUiResponse): string | undefined =>
   "value" in response ? response.value : undefined;
 
+const MAX_TIMEOUT_MS = 2_147_483_647;
+
+const validTimeoutMs = (timeout: number | undefined): number | undefined =>
+  timeout !== undefined &&
+  Number.isFinite(timeout) &&
+  timeout > 0 &&
+  timeout <= MAX_TIMEOUT_MS
+    ? timeout
+    : undefined;
+
 export const createSupervisorUiBridge = (
   deps: SupervisorUiBridgeDeps,
 ): SupervisorUiBridge => {
   const pendingById = new Map<string, PendingEntry>();
+  let closed = false;
 
   /** Register a blocking request and return a promise that resolves to the
    * dialog's native return value (or `dismissValue` on abort/timeout/dismiss). */
@@ -151,13 +164,14 @@ export const createSupervisorUiBridge = (
     toNative: (response: PiHostUiResponse) => T,
     dismissValue: T,
     opts: DialogOpts,
-  ): Promise<T> =>
-    new Promise<T>((resolvePromise) => {
+  ): Promise<T> => {
+    if (closed || opts?.signal?.aborted) return Promise.resolve(dismissValue);
+    return new Promise<T>((resolvePromise) => {
       let settled = false;
       let timer: ReturnType<typeof setTimeout> | undefined;
       const onAbort = () => finish(dismissValue);
       const cleanup = () => {
-        if (timer) clearTimeout(timer);
+        if (timer !== undefined) clearTimeout(timer);
         opts?.signal?.removeEventListener("abort", onAbort);
       };
       const finish = (value: T) => {
@@ -175,26 +189,22 @@ export const createSupervisorUiBridge = (
         dismiss: () => finish(dismissValue),
       });
 
-      if (opts?.signal) {
-        if (opts.signal.aborted) {
-          finish(dismissValue);
-          return;
-        }
-        opts.signal.addEventListener("abort", onAbort);
-      }
-      if (opts?.timeout && opts.timeout > 0) {
-        timer = setTimeout(() => finish(dismissValue), opts.timeout);
+      opts?.signal?.addEventListener("abort", onAbort);
+      if (request.timeoutMs !== undefined) {
+        timer = setTimeout(() => finish(dismissValue), request.timeoutMs);
       }
       deps.emitRequest(request);
     });
+  };
 
   /** Common request fields. `toolCallId`/`timeoutMs` are omitted when absent so
    * the JSON-safe payload stays clean under `exactOptionalPropertyTypes`. */
   const correlation = (opts: DialogOpts) => {
     const toolCallId = deps.currentToolCallId();
+    const timeoutMs = validTimeoutMs(opts?.timeout);
     return {
       ...(toolCallId ? { toolCallId } : {}),
-      ...(opts?.timeout ? { timeoutMs: opts.timeout } : {}),
+      ...(timeoutMs !== undefined ? { timeoutMs } : {}),
     };
   };
 
@@ -306,6 +316,10 @@ export const createSupervisorUiBridge = (
       return true;
     },
     dismissAll: () => {
+      for (const entry of [...pendingById.values()]) entry.dismiss();
+    },
+    close: () => {
+      closed = true;
       for (const entry of [...pendingById.values()]) entry.dismiss();
     },
   };

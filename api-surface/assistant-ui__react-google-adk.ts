@@ -262,6 +262,15 @@ type AdkRunner = {
       sessionId: string;
     }): Promise<unknown>;
   };
+  runFromCheckpoint?(options: {
+    userId: string;
+    sessionId: string;
+    checkpointId: string;
+    replacement: "edit" | "reload";
+    input: Record<string, unknown>;
+    signal: AbortSignal;
+    prepare(session: unknown): Record<string, unknown>;
+  }): Promise<ReturnType<AdkRunner["runAsync"]>>;
   runAsync(options: Record<string, unknown>): AsyncGenerator<any, void, undefined>;
 };
 
@@ -1506,9 +1515,9 @@ type GenerativeUISpec = {
 };
 
 type GenericThreadHistoryAdapter<TMessage> = {
-  load(): Promise<MessageFormatRepository<TMessage>>;
+  load(isCurrent?: () => boolean): Promise<MessageFormatRepository<TMessage>>;
   pin?(): void;
-  unstable_onReload?(listener: () => Promise<void>): () => void;
+  unstable_onReload?(listener: (isCurrent?: () => boolean) => Promise<void>): () => void;
   append(item: MessageFormatItem<TMessage>): Promise<void>;
   update?(item: MessageFormatItem<TMessage>, localMessageId: string): Promise<void>;
   delete?(items: MessageFormatItem<TMessage>[]): Promise<void>;
@@ -1806,6 +1815,7 @@ type OnSchemaValidationErrorFunction<TResult> = ToolExecuteFunction<unknown, TRe
 
 type ParsedAdkRequest = {
   type: "message";
+  replacement?: "edit" | "reload" | undefined;
   text: string;
   parts?: Array<Record<string, unknown>> | undefined;
   sessionId?: string | undefined;

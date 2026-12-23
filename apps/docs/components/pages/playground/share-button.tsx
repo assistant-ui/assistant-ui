@@ -79,12 +79,12 @@ export function ShareButton({ className }: ShareButtonProps) {
       {copied ? (
         <>
           <Check className="size-3.5" />
-          <span className="hidden sm:inline">Copied!</span>
+          <span className="hidden @min-[38rem]:inline">Copied!</span>
         </>
       ) : (
         <>
           <Link2 className="size-3.5" />
-          <span className="hidden sm:inline">Share</span>
+          <span className="hidden @min-[38rem]:inline">Share</span>
         </>
       )}
     </button>

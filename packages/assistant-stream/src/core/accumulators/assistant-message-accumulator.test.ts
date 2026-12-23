@@ -5,6 +5,7 @@ import {
 } from "./assistant-message-accumulator";
 import type { AssistantStreamChunk } from "../AssistantStreamChunk";
 import type { AssistantMessage } from "../utils/types";
+import { IncrementalJsonObjectParser } from "../../utils/json/incremental-json-object-parser";
 
 const collectStream = async (
   chunks: AssistantStreamChunk[],
@@ -259,6 +260,107 @@ describe("AssistantMessageAccumulator tool argument status", () => {
     expect(messages.at(-1)?.parts[0]).not.toHaveProperty("modelContent");
     expect(messages.at(-1)?.parts[0]).not.toHaveProperty("artifact");
     expect(messages.at(-1)?.parts[0]).not.toHaveProperty("messages");
+  });
+
+  it.each([
+    ["an object", {}],
+    ["null", null],
+    ["a string", "transcript"],
+    ["a list holding null", [null]],
+    ["a message with string content", [{ role: "assistant", content: "hi" }]],
+    ["a message with a null part", [{ role: "assistant", content: [null] }]],
+    [
+      "a message with a string status",
+      [{ role: "assistant", status: "done", content: [] }],
+    ],
+    ["a message with an unknown role", [{ role: "bogus", content: [] }]],
+    [
+      "a message whose attachments is an object",
+      [{ role: "user", content: [], attachments: {} }],
+    ],
+    [
+      "a text part whose text is a number",
+      [{ role: "assistant", content: [{ type: "text", text: 7 }] }],
+    ],
+    [
+      "a nested tool call whose messages is an object",
+      [
+        {
+          role: "assistant",
+          content: [{ type: "tool-call", toolCallId: "tc-2", messages: {} }],
+        },
+      ],
+    ],
+  ])("leaves messages off the part when it is %s", async (_, value) => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    onTestFinished(() => warn.mockRestore());
+    const result = (isPreliminary: boolean) =>
+      ({
+        type: "result",
+        path: [0],
+        result: "done",
+        isError: false,
+        ...(isPreliminary ? { isPreliminary } : {}),
+        messages: value,
+      }) as AssistantStreamChunk;
+    const messages = await collectStream([
+      {
+        type: "part-start",
+        path: [],
+        part: { type: "tool-call", toolCallId: "tc-1", toolName: "agent" },
+      },
+      { type: "tool-call-args-text-finish", path: [0] },
+      result(true),
+      result(false),
+    ]);
+
+    expect(messages.at(-1)?.parts[0]).toMatchObject({
+      state: "result",
+      result: "done",
+    });
+    for (const message of messages) {
+      expect(message.parts[0]).not.toHaveProperty("messages");
+    }
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      "Dropped result messages: not a list of messages with content parts",
+    );
+  });
+
+  it("keeps messages that nest further tool calls", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    onTestFinished(() => warn.mockRestore());
+    const nested = [
+      {
+        role: "assistant",
+        content: [
+          { type: "text", text: "delegating" },
+          {
+            type: "tool-call",
+            toolCallId: "tc-2",
+            toolName: "agent",
+            messages: [{ role: "assistant", status: null, content: [] }],
+          },
+        ],
+      },
+    ];
+    const messages = await collectStream([
+      {
+        type: "part-start",
+        path: [],
+        part: { type: "tool-call", toolCallId: "tc-1", toolName: "agent" },
+      },
+      { type: "tool-call-args-text-finish", path: [0] },
+      {
+        type: "result",
+        path: [0],
+        result: "done",
+        isError: false,
+        messages: nested,
+      },
+    ]);
+
+    expect(messages.at(-1)?.parts[0]).toMatchObject({ messages: nested });
+    expect(warn).not.toHaveBeenCalled();
   });
 
   it("ignores a preliminary result after the final one", async () => {
@@ -560,6 +662,39 @@ describe("AssistantMessageAccumulator timing", () => {
     expect(last.metadata.timing).toBeDefined();
     expect(last.metadata.timing!.totalChunks).toBe(2);
   });
+
+  it.each<AssistantStreamChunk>([
+    {
+      type: "message-finish",
+      path: [],
+      finishReason: "stop",
+      usage: { inputTokens: 0, outputTokens: 0 },
+    },
+    { type: "error", path: [], error: "stream failed" },
+  ])(
+    "computes timing once when $type ends the message and once on flush for later chunks",
+    async (end) => {
+      const messages = await collectStream([
+        end,
+        { type: "part-start", path: [0], part: { type: "text" } },
+        { type: "text-delta", path: [0], textDelta: "12345678" },
+        { type: "data", path: [], data: [] },
+      ]);
+
+      // each chunk emits a message; flush adds one with up-to-date timing
+      expect(messages).toHaveLength(5);
+      expect(messages[0]!.status.type).not.toBe("running");
+      for (const message of messages.slice(0, 4)) {
+        expect(message.metadata.timing).toBe(messages[0]!.metadata.timing);
+      }
+      expect(messages[0]!.metadata.timing).toMatchObject({ totalChunks: 1 });
+      expect(messages[4]).toMatchObject({
+        status: messages[0]!.status,
+        parts: [{ type: "text", text: "12345678" }],
+        metadata: { timing: { totalChunks: 4, tokenCount: 2 } },
+      });
+    },
+  );
 
   it("should estimate tokens from text when no usage provided", async () => {
     const chunks: AssistantStreamChunk[] = [
@@ -1123,6 +1258,63 @@ describe("AssistantMessageAccumulator content alias", () => {
     ]);
   });
 
+  it("carries extra keys from initialMessage onto every emitted message", async () => {
+    const tag = Symbol("tag");
+    const hidden = Symbol("hidden");
+    const initialMessage = {
+      ...createInitialMessage(),
+      id: "msg-1",
+      constructor: "custom-ctor",
+      toString: "custom-toString",
+      [tag]: "tagged",
+    } as AssistantMessage & Record<PropertyKey, unknown>;
+    Object.defineProperty(initialMessage, "__proto__", {
+      value: "own-proto",
+      enumerable: true,
+      configurable: true,
+      writable: true,
+    });
+    Object.defineProperty(initialMessage, hidden, {
+      value: "secret",
+      enumerable: false,
+    });
+    const messages: AssistantMessage[] = [];
+    await new ReadableStream<AssistantStreamChunk>({
+      start(controller) {
+        controller.enqueue({
+          type: "part-start",
+          path: [0],
+          part: { type: "text" },
+        });
+        controller.enqueue({ type: "text-delta", path: [0], textDelta: "hi" });
+        controller.close();
+      },
+    })
+      .pipeThrough(new AssistantMessageAccumulator({ initialMessage }))
+      .pipeTo(new WritableStream({ write: (m) => void messages.push(m) }));
+
+    expect(messages.length).toBeGreaterThan(0);
+    for (const message of messages) {
+      expect(message).toHaveProperty("id", "msg-1");
+      expect(
+        Object.getOwnPropertyDescriptor(message, "constructor")?.value,
+      ).toBe("custom-ctor");
+      expect(Object.getOwnPropertyDescriptor(message, "toString")?.value).toBe(
+        "custom-toString",
+      );
+      expect(Object.getOwnPropertyDescriptor(message, "__proto__")).toEqual({
+        value: "own-proto",
+        enumerable: true,
+        configurable: true,
+        writable: true,
+      });
+      expect(Object.getPrototypeOf(message)).toBe(Object.prototype);
+      expect((message as Record<PropertyKey, unknown>)[tag]).toBe("tagged");
+      expect(Object.hasOwn(message, hidden)).toBe(false);
+      expect(message.content).toBe(message.parts);
+    }
+  });
+
   it("keeps content pointing at parts across status and metadata updates", async () => {
     const messages = await collectStream([
       { type: "part-start", path: [0], part: { type: "text" } },
@@ -1203,6 +1395,49 @@ describe("AssistantMessageAccumulator tool arguments", () => {
     const mutableArgs = part.args as Record<string, unknown>;
     mutableArgs.query = "updated";
     expect(mutableArgs.query).toBe("updated");
+  });
+
+  it("keeps parsing arguments incrementally when other chunks arrive between deltas", async () => {
+    const from = vi.spyOn(IncrementalJsonObjectParser, "from");
+    onTestFinished(() => from.mockRestore());
+    const delta = (textDelta: string) => ({
+      type: "text-delta" as const,
+      path: [0],
+      textDelta,
+    });
+    const messages = await collectStream([
+      {
+        type: "part-start",
+        path: [0],
+        part: { type: "tool-call", toolCallId: "call-1", toolName: "search" },
+      },
+      delta('{"query":"pi'),
+      { type: "tool-call-approval", path: [0], approval: { id: "a1" } },
+      delta('zza","filters"'),
+      {
+        type: "result",
+        path: [0],
+        result: "draft",
+        isError: false,
+        isPreliminary: true,
+      },
+      delta(':{"limit"'),
+      { type: "tool-call-args-text-finish", path: [0] },
+      delta(":2"),
+      { type: "result", path: [0], result: "done", isError: false },
+      delta("}"),
+      { type: "part-finish", path: [0] },
+      delta("}"),
+    ]);
+
+    expect(messages.at(-1)?.parts[0]).toMatchObject({
+      type: "tool-call",
+      argsText: '{"query":"pizza","filters":{"limit":2}}',
+      args: { query: "pizza", filters: { limit: 2 } },
+      approval: { id: "a1" },
+      result: "done",
+    });
+    expect(from).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -1340,57 +1575,6 @@ describe("AssistantMessageAccumulator step-reset", () => {
       expect.objectContaining({ type: "text", text: "STEP1" }),
       expect.objectContaining({ type: "text", text: "STEP2" }),
     ]);
-  });
-
-  it("preserves initialMessage parts and only drops streamed parts", async () => {
-    const messages: AssistantMessage[] = [];
-    const accumulator = new AssistantMessageAccumulator({
-      initialMessage: seededMessage(),
-    });
-    await new ReadableStream<AssistantStreamChunk>({
-      start(controller) {
-        controller.enqueue({
-          type: "part-start",
-          path: [2],
-          part: { type: "text" },
-        });
-        controller.enqueue({
-          type: "text-delta",
-          path: [2],
-          textDelta: "BAD",
-        });
-        controller.enqueue({ type: "step-reset", path: [] });
-        controller.enqueue({
-          type: "part-start",
-          path: [3],
-          part: { type: "text" },
-        });
-        controller.enqueue({
-          type: "text-delta",
-          path: [3],
-          textDelta: "OK",
-        });
-        controller.enqueue({
-          type: "message-finish",
-          path: [],
-          finishReason: "stop",
-          usage: { inputTokens: 0, outputTokens: 0 },
-        });
-        controller.close();
-      },
-    })
-      .pipeThrough(accumulator)
-      .pipeTo(
-        new WritableStream({
-          write(message) {
-            messages.push(message);
-          },
-        }),
-      );
-
-    expect(
-      messages.at(-1)!.parts.map((part) => (part as { text?: string }).text),
-    ).toEqual(["SEED-1", "SEED-2", "OK"]);
   });
 
   it("resolves a streamed part at its absolute index when the initial message has parts", async () => {

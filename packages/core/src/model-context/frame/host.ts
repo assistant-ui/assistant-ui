@@ -1,4 +1,8 @@
-import type { ModelContextProvider, ModelContext } from "../types";
+import {
+  type ModelContextProvider,
+  type ModelContext,
+  externallyNamedTool,
+} from "../types";
 import type { Unsubscribe } from "../../types/unsubscribe";
 import type { Tool } from "assistant-stream";
 import { notifySubscribers as notifyStateSubscribers } from "../../subscribable/subscribable";
@@ -214,7 +218,7 @@ export class AssistantFrameHost implements ModelContextProvider {
         Object.fromEntries(
           Object.entries(context.tools).map(([name, tool]) => [
             name,
-            {
+            externallyNamedTool({
               ...tool,
               execute: (args: any, context: { abortSignal: AbortSignal }) =>
                 this.callTool(
@@ -224,7 +228,7 @@ export class AssistantFrameHost implements ModelContextProvider {
                   // A provider that sends no document id predates them; the empty id makes any provider that has one refuse the call.
                   documentId ?? "",
                 ),
-            } as Tool<any, any>,
+            } as Tool<any, any>),
           ]),
         ),
     };

@@ -122,6 +122,7 @@ export type McpAppBridgeHandlers = {
 export type McpAppSandboxConfig = SandboxHostConfig;
 
 export type McpAppFrameProps = {
+  onFrameError?: (error: Error) => void;
   app: McpAppMetadata;
   resource: McpAppResource;
   input?: unknown;

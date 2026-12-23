@@ -29,6 +29,7 @@ import {
 import skillReferences from "./agent-skill-references.generated.json";
 import { getSkill, getSkills } from "./agent-skills";
 import { SUB_PROJECT_REGISTRY } from "./docs-sites";
+import { readRepoFileTimes, repoRoot } from "./repo-source";
 import { source } from "./source";
 
 export type RegistryFile = {
@@ -118,10 +119,7 @@ const REGISTRY_CATEGORIES = [
   { name: "Helpers", slug: "helpers" },
 ] as const;
 
-/** Published items the Library leaves out: atif-ui's Trace and Trace header, whose place the elements' Trace takes. */
-const LEFT_OUT = new Set(["atif-ui-trace", "atif-ui-trace-header"]);
-
-const publishedItems = registry.filter((item) => !LEFT_OUT.has(item.name));
+const publishedItems = registry;
 
 const UTILITY_CATEGORIES: readonly string[] = ["hooks", "helpers"];
 
@@ -271,7 +269,7 @@ const KIND_OF_SECTION: Record<string, ElementKind> = {
 
 /** The kind of an element whose section says how it is fed rather than what it does, read from its name. */
 const KIND_OF_NAME: readonly (readonly [RegExp, ElementKind])[] = [
-  [/^atif-ui-/, "Agents"],
+  [/^trajectory-ui-/, "Agents"],
   [/thread|assistant-(modal|sidebar)|conversation-map/, "Thread"],
   [
     /voice|model-(selector|picker|selection)|composer|suggestions|context-(display|usage)/,
@@ -539,14 +537,6 @@ const MAX_STARTER_FILE_BYTES = 200_000;
 const execFileAsync = promisify(execFile);
 
 const isProduction = process.env.NODE_ENV === "production";
-
-// The built server runs from Farm's output, which carries the repository as
-// the snapshot of its tracked files (scripts/repo-source-output.mts).
-const repoRoot = () =>
-  path.join(
-    process.cwd(),
-    ...(isProduction ? ["generated", ".repo-source"] : ["..", ".."]),
-  );
 
 /** The tracked files under templates/ and examples/, from the repository root. */
 async function listStarterFiles(): Promise<string[]> {
@@ -820,39 +810,9 @@ export async function getLibraryItem(
   return (await getLibraryItems(tab.slug)).find((item) => item.slug === slug);
 }
 
-/**
- * When each repository file last changed, newest commit first. Empty in a
- * shallow clone, whose oldest commit would otherwise date every file it holds.
- */
 const getFileUpdatedTimes = unstable_cache(
-  async function getFileUpdatedTimes(): Promise<Record<string, string>> {
-    const git = (args: string[]) =>
-      execFileAsync("git", args, {
-        cwd: repoRoot(),
-        encoding: "utf8",
-        maxBuffer: 64 * 1024 * 1024,
-      }).then(({ stdout }) => stdout.trim());
-    const times: Record<string, string> = {};
-    try {
-      if ((await git(["rev-parse", "--is-shallow-repository"])) !== "false")
-        return times;
-      const log = await git([
-        "log",
-        "--format=%x00%cI",
-        "--name-only",
-        "--",
-        "packages/ui/src",
-      ]);
-      for (const commit of log.split("\0")) {
-        const [time, ...files] = commit.trim().split("\n");
-        if (!time) continue;
-        for (const file of files)
-          if (file && !Object.hasOwn(times, file)) times[file] = time;
-      }
-    } catch {
-      // Without git history the pages show no date.
-    }
-    return times;
+  async function getFileUpdatedTimes() {
+    return readRepoFileTimes();
   },
   ["lib/registry.ts#getFileUpdatedTimes"],
   { revalidate: false },

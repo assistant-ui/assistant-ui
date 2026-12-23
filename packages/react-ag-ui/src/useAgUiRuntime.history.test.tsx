@@ -164,4 +164,38 @@ describe("useAgUiRuntime history", () => {
       }),
     );
   });
+
+  it("settles a restored running assistant loaded from history", async () => {
+    const runningAssistant: ThreadAssistantMessage = {
+      id: "assistant-running",
+      role: "assistant",
+      createdAt: new Date(0),
+      status: { type: "running" },
+      content: [{ type: "text", text: "partial" }],
+      metadata: {
+        unstable_state: null,
+        unstable_annotations: [],
+        unstable_data: [],
+        steps: [],
+        custom: {},
+      },
+    };
+    const history: ThreadHistoryAdapter = {
+      load: vi.fn().mockResolvedValue({
+        headId: runningAssistant.id,
+        messages: [{ parentId: null, message: runningAssistant }],
+      }),
+      append: vi.fn().mockResolvedValue(undefined),
+    };
+    const { result } = renderHook(() =>
+      useAgUiRuntime({ agent, adapters: { history } }),
+    );
+
+    await waitFor(() =>
+      expect(result.current.thread.getState().messages.at(-1)).toMatchObject({
+        id: runningAssistant.id,
+        status: { type: "incomplete", reason: "cancelled" },
+      }),
+    );
+  });
 });

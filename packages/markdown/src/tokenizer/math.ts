@@ -31,12 +31,31 @@ const singleDollarEnd = (src: string, start: number, max: number) => {
   if (isSpace(src.charCodeAt(start + 1))) return -1;
   for (let end = start + 2; end < max; end++) {
     if (src.charCodeAt(end) !== DOLLAR) continue;
-    const before = src.charCodeAt(end - 1);
-    if (before === BACKSLASH || isSpace(before)) continue;
+    if (isSpace(src.charCodeAt(end - 1))) continue;
     if (isDigit(src.charCodeAt(end + 1))) continue;
+    let backslashes = 0;
+    while (src.charCodeAt(end - 1 - backslashes) === BACKSLASH) backslashes++;
+    if (backslashes % 2 !== 0) continue;
     return end;
   }
   return -1;
+};
+
+// `\\` is an escaped backslash, so a closer whose first character is escaped
+// by an odd run of backslashes (`\)`, `\]`, or the first `$` of `$$`) is
+// content, not a closer.
+const escapedCloser = (src: string, at: number) => {
+  let backslashes = 0;
+  while (src.charCodeAt(at - 1 - backslashes) === BACKSLASH) backslashes++;
+  return backslashes % 2 !== 0;
+};
+
+const findEscapedCloser = (src: string, closer: string, from: number) => {
+  let end = src.indexOf(closer, from);
+  while (end !== -1 && escapedCloser(src, end)) {
+    end = src.indexOf(closer, end + 1);
+  }
+  return end;
 };
 
 // A closer's validity never depends on its opener, so a search that fails from
@@ -61,6 +80,11 @@ const findCloser = (
   return end;
 };
 
+// The second `$` of an unmatched `$$` opener is part of that opener, so the
+// tokenizer's retry at that position must not reinterpret it as the start of
+// single-dollar math.
+const unmatchedDisplaySeconds = new WeakMap<StateInline, Set<number>>();
+
 const mathInline = (state: StateInline, silent: boolean): boolean => {
   const { src, pos: start, posMax: max } = state;
   const code = src.charCodeAt(start);
@@ -70,7 +94,7 @@ const mathInline = (state: StateInline, silent: boolean): boolean => {
     if (next !== OPEN_PAREN && next !== OPEN_BRACKET) return false;
     const closer = next === OPEN_PAREN ? "\\)" : "\\]";
     const end = findCloser(state, closer, start, () =>
-      src.indexOf(closer, start + 2),
+      findEscapedCloser(src, closer, start + 2),
     );
     if (end === -1 || end + 2 > max || end === start + 2) return false;
     const markup = next === OPEN_PAREN ? "\\(" : "\\[";
@@ -86,11 +110,18 @@ const mathInline = (state: StateInline, silent: boolean): boolean => {
   if (code !== DOLLAR) return false;
   if (src.charCodeAt(start + 1) === DOLLAR) {
     const end = findCloser(state, "$$", start, () =>
-      src.indexOf("$$", start + 2),
+      findEscapedCloser(src, "$$", start + 2),
     );
-    if (end === -1 || end + 2 > max || end === start + 2) return false;
+    if (end === -1) {
+      const seconds = unmatchedDisplaySeconds.get(state) ?? new Set<number>();
+      seconds.add(start + 1);
+      unmatchedDisplaySeconds.set(state, seconds);
+      return false;
+    }
+    if (end + 2 > max || end === start + 2) return false;
     return pushInline(state, src.slice(start + 2, end), "$$", end + 2, silent);
   }
+  if (unmatchedDisplaySeconds.get(state)?.has(start)) return false;
   if (isSpace(src.charCodeAt(start + 1))) return false;
   const end = findCloser(state, "$", start, () =>
     singleDollarEnd(src, start, max),
@@ -125,7 +156,7 @@ const mathBlock = (
 
   let content: string;
   let nextLine = startLine + 1;
-  const sameLine = rest.indexOf(close);
+  const sameLine = findEscapedCloser(rest, close, 0);
   if (sameLine !== -1) {
     if (
       rest.slice(sameLine + close.length).trim() ||
@@ -149,7 +180,10 @@ const mathBlock = (
         break;
       }
       const line = state.src.slice(lineStart, lineEnd).trimEnd();
-      if (line.endsWith(close)) {
+      if (
+        line.endsWith(close) &&
+        !escapedCloser(line, line.length - close.length)
+      ) {
         closeLine = nextLine;
         closeAt = lineStart + line.length - close.length;
         break;

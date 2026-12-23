@@ -6,6 +6,7 @@ import { ADK_MESSAGE_ID_METADATA_KEY } from "../messageIdMetadataKey";
 type ParsedAdkRequest =
   | {
       type: "message";
+      replacement?: "edit" | "reload" | undefined;
       text: string;
       parts?: Array<Record<string, unknown>> | undefined;
       sessionId?: string | undefined;
@@ -189,7 +190,20 @@ export const parseAdkRequest = async (
     throw invalidField("stateDelta", "an object");
   }
 
+  const replacement = body.replacement;
+  if (
+    replacement !== undefined &&
+    replacement !== "edit" &&
+    replacement !== "reload"
+  ) {
+    throw invalidField("replacement", '"edit" or "reload"');
+  }
+  if ((replacement || checkpointId !== undefined) && !checkpointId?.trim()) {
+    throw invalidField("checkpointId", "a non-empty invocation ID");
+  }
   if (body.type === "tool-result") {
+    if (checkpointId !== undefined)
+      throw invalidField("checkpointId", "omitted for tool results");
     if (!("result" in body)) {
       throw invalidField("result", "a value");
     }
@@ -234,6 +248,7 @@ export const parseAdkRequest = async (
 
   return {
     type: "message",
+    ...(replacement && { replacement }),
     text: text ?? "",
     ...(parts !== undefined && { parts }),
     ...(sessionId !== undefined && { sessionId }),
@@ -250,6 +265,7 @@ export const parseAdkRequest = async (
  * @example
  * ```ts
  * const parsed = await parseAdkRequest(req);
+ * if (parsed.config.checkpointId !== undefined) return new Response(null, { status: 409 });
  * const newMessage = toAdkContent(parsed);
  * const stateDelta = validateSessionState(parsed.stateDelta);
  * const events = runner.runAsync({ userId, sessionId, newMessage, stateDelta, customMetadata: parsed.customMetadata });

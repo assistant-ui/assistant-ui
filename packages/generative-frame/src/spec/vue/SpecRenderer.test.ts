@@ -12,7 +12,7 @@ import {
 } from "vue";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defineCatalog } from "../catalog";
-import { createStateStore } from "../state";
+import { createStateStore, type SpecStateStore } from "../state";
 import { createSpecStream } from "../stream";
 import type { Spec } from "../types";
 import {
@@ -303,6 +303,39 @@ describe("SpecRenderer", () => {
     },
   );
 
+  it("counts the formulas of a spec and state against one budget, once when an element renders again", async () => {
+    const fits = spec({
+      main: { type: "Stack", repeat: { path: "/rows" }, children: ["row"] },
+      row: {
+        type: "Text",
+        props: { text: { $calc: "'' + (sum(${/list}) + ${$index})" } },
+      },
+    });
+    const list = Array.from({ length: 9000 }, () => 1);
+    const state = createStateStore({ rows: Array(100).fill(null), list });
+    const view = mount({ components, spec: fits, state, streaming: true });
+    const texts = () =>
+      [...view.container.querySelectorAll("p")].map((p) => p.textContent);
+    const sums = Array.from({ length: 100 }, (_, n) => String(9000 + n));
+    expect(texts()).toEqual(sums);
+    await view.update({ components, spec: fits, state });
+    expect(texts()).toEqual(sums);
+    await view.update({ components, spec: fits, state, locale: "de-DE" });
+    expect(texts()).toEqual(sums);
+
+    state.set("/list", [...list, 1]);
+    await nextTick();
+    expect(texts()).toEqual(sums.map((sum) => String(Number(sum) + 1)));
+
+    state.set("/rows", Array(200).fill(null));
+    await nextTick();
+    expect(texts()).toHaveLength(200);
+    expect(texts().slice(0, 100)).toEqual(
+      sums.map((sum) => String(Number(sum) + 1)),
+    );
+    expect(texts().slice(112)).toEqual(Array(88).fill(""));
+  });
+
   it("ignores default entries in named slots when applying the budget", () => {
     const view = mount({
       components,
@@ -559,6 +592,35 @@ describe("SpecRenderer", () => {
       },
     );
     expect(restored.getState()).toEqual({ name: "edited" });
+  });
+
+  it("reports a binding whose path cannot be written and keeps the element", async () => {
+    const onError = vi.fn();
+    const store = createStateStore({ order: "milk" });
+    const view = mount({
+      catalog,
+      components,
+      state: store,
+      onError,
+      spec: spec({
+        main: {
+          type: "Toggle",
+          props: { checked: { $bindState: "/order/terms" }, label: "Accept" },
+        },
+      }),
+    });
+    await click(view.container.querySelector("input")!);
+    expect(onError).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        message: 'Path segment "terms" does not exist',
+      }),
+      { elementId: "main" },
+    );
+    expect(store.getState()).toEqual({ order: "milk" });
+    expect(
+      view.container.querySelector("[data-gf-spec-placeholder]"),
+    ).toBeNull();
+    expect(view.container.querySelector("input")).not.toBeNull();
   });
 
   it("writes repeated bindings under the empty-string state key", async () => {
@@ -1147,6 +1209,59 @@ describe("SpecRenderer", () => {
     );
   });
 
+  it("renders a placeholder for an element whose props validation throws", async () => {
+    const onError = vi.fn();
+    const throwing = defineCatalog({
+      components: {
+        ...catalog.components,
+        Strict: {
+          description: "Validated by a schema that throws",
+          props: {
+            type: "object",
+            get properties(): never {
+              throw new Error("schema broke");
+            },
+          },
+        },
+      },
+    });
+    const hosts = { ...components, Strict: () => h("p", "Strict") };
+    const placeholders = (container: HTMLElement) =>
+      [...container.querySelectorAll("[data-gf-spec-placeholder]")].map(
+        (el) => [el.getAttribute("data-gf-spec-placeholder"), el.textContent],
+      );
+
+    const nested = mount({
+      catalog: throwing,
+      components: hosts,
+      onError,
+      spec: spec({
+        main: { type: "Stack", children: ["strict", "text"] },
+        strict: { type: "Strict" },
+        text: { type: "Text", props: { text: "Shown" } },
+      }),
+    });
+    await nextTick();
+    expect(placeholders(nested.container)).toEqual([
+      ["error", "Strict failed: schema broke"],
+    ]);
+    expect(nested.container.textContent).toContain("Shown");
+    expect(onError).toHaveBeenCalledWith(
+      expect.objectContaining({ message: "schema broke" }),
+      { elementId: "strict" },
+    );
+
+    const root = mount({
+      catalog: throwing,
+      components: hosts,
+      spec: spec({ main: { type: "Strict" } }),
+    });
+    await nextTick();
+    expect(placeholders(root.container)).toEqual([
+      ["error", "Strict failed: schema broke"],
+    ]);
+  });
+
   it("shows pending children and re-seeds while preserving user writes", async () => {
     const first = spec(
       {
@@ -1357,6 +1472,92 @@ describe("SpecRenderer", () => {
     );
   });
 
+  it.each([
+    { name: "a setState", actions: [] },
+    { name: "a handler and a setState", actions: [{ action: "refresh" }] },
+  ])(
+    "stops a watch whose actions, $name, keep changing the value it watches",
+    async ({ actions }) => {
+      const onError = vi.fn();
+      const refresh = vi.fn();
+      const store = createStateStore({ page: 0 });
+      mount({
+        catalog,
+        components,
+        state: store,
+        handlers: { refresh },
+        onError,
+        spec: spec({
+          main: {
+            type: "Stack",
+            watch: {
+              "/page": [
+                ...actions,
+                {
+                  action: "setState",
+                  params: { path: "/page", value: { $calc: "${/page} + 1" } },
+                },
+              ],
+            },
+          },
+        }),
+      });
+      const settle = () => new Promise((resolve) => setTimeout(resolve, 10));
+      store.set("/page", 1);
+      await settle();
+      expect(store.get("/page")).toBe(51);
+      expect(refresh).toHaveBeenCalledTimes(actions.length * 50);
+      expect(onError).toHaveBeenCalledTimes(1);
+      expect(onError).toHaveBeenCalledWith(
+        expect.objectContaining({
+          message:
+            'The watch of "main" on "/page" was stopped after 50 rounds of watches in a row',
+        }),
+        { elementId: "main" },
+      );
+
+      store.set("/page", 1);
+      await settle();
+      expect(store.get("/page")).toBe(51);
+      expect(onError).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it("runs the watches of more than 50 elements for one change", async () => {
+    const onError = vi.fn();
+    const store = createStateStore({ page: 0, seen: {} });
+    const ids = Array.from({ length: 60 }, (_, index) => `item${index}`);
+    mount({
+      catalog,
+      components,
+      state: store,
+      onError,
+      spec: spec({
+        main: { type: "Stack", children: ids },
+        ...Object.fromEntries(
+          ids.map((id) => [
+            id,
+            {
+              type: "Stack",
+              watch: {
+                "/page": {
+                  action: "setState",
+                  params: { path: `/seen/${id}`, value: { $state: "/page" } },
+                },
+              },
+            },
+          ]),
+        ),
+      }),
+    });
+    store.set("/page", 1);
+    await nextTick();
+    expect(store.get("/seen")).toEqual(
+      Object.fromEntries(ids.map((id) => [id, 1])),
+    );
+    expect(onError).not.toHaveBeenCalled();
+  });
+
   it("does not dispatch a watch for streamed model state writes", async () => {
     const refresh = vi.fn();
     const draw = (x: number): SpecRendererProps => ({
@@ -1510,6 +1711,30 @@ describe("SpecRenderer", () => {
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 
+  it("does not dispatch a watch when the store is swapped for another createStateStore store", async () => {
+    const refresh = vi.fn();
+    const draw = (state: SpecStateStore): SpecRendererProps => ({
+      components,
+      state,
+      handlers: { refresh },
+      spec: spec({
+        main: { type: "Stack", watch: { "/x": { action: "refresh" } } },
+      }),
+    });
+    const first = createStateStore({ x: 0 });
+    const second = createStateStore({ x: 0 });
+    second.set("/x", 1);
+    const view = mount(draw(first));
+    await view.update(draw(second));
+    await view.update(draw(first));
+    await view.update(draw(second));
+    expect(refresh).not.toHaveBeenCalled();
+
+    second.set("/x", 2);
+    await nextTick();
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
   it("provides element context to the host component", () => {
     let context: ReturnType<typeof useSpecElement> | undefined;
     const Probe: Component = defineComponent({
@@ -1533,6 +1758,29 @@ describe("SpecRenderer", () => {
     expect(context?.bindings).toEqual({ value: "/value" });
     expect(context?.state).toBe(store);
     expect(context?.streaming).toBe(true);
+  });
+
+  it("resolves an element's props once for any number of bindings reads", async () => {
+    let context: ReturnType<typeof useSpecElement> | undefined;
+    const Probe: Component = defineComponent({
+      setup() {
+        const current = useSpecElement();
+        context = current;
+        return () => h("div", Object.keys(current.bindings).join());
+      },
+    });
+    const probe = (path: string): SpecRendererProps => ({
+      components: { Probe },
+      spec: spec({
+        main: { type: "Probe", props: { value: { $bindState: path } } },
+      }),
+    });
+    const view = mount(probe("/first"));
+    const bindings = context?.bindings;
+    expect(bindings).toEqual({ value: "/first" });
+    expect(context?.bindings).toBe(bindings);
+    await view.update(probe("/second"));
+    expect(context?.bindings).toEqual({ value: "/second" });
   });
 
   it("passes only declared array and object props without DOM fallthrough", () => {
@@ -1628,6 +1876,59 @@ describe("SpecRenderer", () => {
     expect(refresh).not.toHaveBeenCalled();
     await click(declared!);
     expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("listens only for events the catalog lists for the component", async () => {
+    const store = createStateStore({ month: "" });
+    const refresh = vi.fn();
+    const Chart = defineComponent({
+      props: { month: String },
+      emits: ["ready", "select", "update:month"],
+      setup(_, { emit }) {
+        onMounted(() => emit("ready"));
+        return () =>
+          h(
+            "button",
+            {
+              type: "button",
+              onClick: () => {
+                emit("update:month", "May");
+                emit("select");
+              },
+            },
+            "May",
+          );
+      },
+    });
+    const view = mount({
+      catalog: defineCatalog({
+        components: { Chart: { description: "Chart", events: ["select"] } },
+        actions: { refresh: { description: "Reload" } },
+      }),
+      components: { Chart },
+      state: store,
+      handlers: { refresh },
+      spec: spec({
+        main: {
+          type: "Chart",
+          props: { month: { $bindState: "/month" } },
+          on: {
+            ready: { action: "refresh" },
+            "update:month": { action: "refresh" },
+            select: { action: "refresh" },
+          },
+        },
+      }),
+    });
+    await nextTick();
+    expect(refresh).not.toHaveBeenCalled();
+    await click(view.container.querySelector("button")!);
+    expect(store.get("/month")).toBe("May");
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(refresh).toHaveBeenCalledWith(
+      {},
+      expect.objectContaining({ trigger: "select" }),
+    );
   });
 
   it("dispatches update actions for a declared prop without emits", async () => {

@@ -34,9 +34,9 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@assistant-ui/core": "^0.3.41",
+    "@assistant-ui/core": "^0.3.42",
     "@assistant-ui/store": "^0.3.26",
-    "@assistant-ui/tap": "^0.9.28"
+    "@assistant-ui/tap": "^0.9.29"
   },
   "peerDependencies": {
     "@types/react": "*",
@@ -49,7 +49,7 @@
     "assistant-cloud": "workspace:*",
     "jsdom": "^31.0.1",
     "vitest": "^5.1.2",
-    "vue": "^3.5.47"
+    "vue": "^3.5.48"
   },
   "publishConfig": {
     "access": "public",

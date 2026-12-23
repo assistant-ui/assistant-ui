@@ -42,13 +42,23 @@ export type { ToSpecCatalogOptions } from "../spec/catalogDefinitions";
 type DeclaredOptions = {
   props?: readonly string[] | Record<string, unknown>;
   emits?: readonly string[] | Record<string, unknown>;
+  extends?: Component;
+  mixins?: readonly Component[];
 };
 
-const declared = (component: Component, option: "props" | "emits") => {
-  const value = (component as DeclaredOptions)[option];
-  return (Array.isArray(value) ? value : Object.keys(value ?? {})).map((name) =>
-    camelize(name),
-  );
+// Matches what `SpecRenderer` treats as declared on a component: names from `extends` and `mixins` as well as its own.
+const declared = (
+  component: Component,
+  option: "props" | "emits",
+  names = new Set<string>(),
+): string[] => {
+  const options = component as DeclaredOptions;
+  if (options.extends) declared(options.extends, option, names);
+  for (const mixin of options.mixins ?? []) declared(mixin, option, names);
+  const value = options[option];
+  const own = Array.isArray(value) ? value : Object.keys(value ?? {});
+  for (const name of own) names.add(camelize(name));
+  return [...names];
 };
 
 const withImageOrigins = (

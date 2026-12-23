@@ -21,7 +21,7 @@ import {
 } from "@assistant-ui/remote-components-protocol";
 import { FrameController, type FrameSource } from "./controller.js";
 import { frameCsp, prepareDocument, type NetworkPolicy } from "./document.js";
-import { checkOverlaySrc, parseHttpUrl } from "./origins.js";
+import { checkOverlayContent, parseHttpUrl } from "./origins.js";
 import {
   OverlayContext,
   escapeInFrame,
@@ -513,16 +513,12 @@ export function RemoteFrame(
     });
 
     const openOverlay = (params: OverlayOpenParams): void => {
-      // HTML content is shown like the `html` prop (opaque, the owner's
-      // network policy), so it needs no origin check.
-      if ("src" in params.content) {
-        const check = checkOverlaySrc(
-          params.content.src,
-          absoluteSrc,
-          configRef.current.overlayOrigins ?? "same-origin",
-        );
-        if (!check.ok) throw new RemoteComponentError("overlay", check.reason);
-      }
+      const check = checkOverlayContent(
+        params.content,
+        absoluteSrc,
+        configRef.current.overlayOrigins ?? "same-origin",
+      );
+      if (!check.ok) throw new RemoteComponentError("overlay", check.reason);
       if (params.kind === "popover" && params.anchor === undefined)
         throw new RemoteComponentError("overlay", "Popovers need an anchor");
       if (overlaysRef.current.some((o) => o.params.id === params.id))

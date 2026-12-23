@@ -6,6 +6,23 @@ import {
 import { scanPendingToolCalls } from "@assistant-ui/core/internal";
 import type { LangChainMessage, LangChainToolCall, UIMessage } from "./types";
 
+export const normalizeToolFields = <
+  T extends { tool_calls?: unknown; tool_call_chunks?: unknown },
+>(
+  message: T,
+): T => {
+  const invalidCalls =
+    message.tool_calls !== undefined && !Array.isArray(message.tool_calls);
+  const invalidChunks =
+    message.tool_call_chunks !== undefined &&
+    !Array.isArray(message.tool_call_chunks);
+  if (!invalidCalls && !invalidChunks) return message;
+  const normalized = { ...message };
+  if (invalidCalls) delete normalized.tool_calls;
+  if (invalidChunks) delete normalized.tool_call_chunks;
+  return normalized;
+};
+
 export type PendingToolCallGroup = {
   key: string;
   toolCalls: LangChainToolCall[];
@@ -18,7 +35,8 @@ export const pendingToolCallGroupKey = (
   message: Extract<LangChainMessage, { type: "ai" }>,
 ): string | undefined => {
   if (message.id !== undefined) return `message:${message.id}`;
-  const firstToolCallId = message.tool_calls?.find(hasToolCallId)?.id;
+  const firstToolCallId =
+    normalizeToolFields(message).tool_calls?.find(hasToolCallId)?.id;
   if (firstToolCallId !== undefined) return `tool:${firstToolCallId}`;
   return undefined;
 };
@@ -35,13 +53,15 @@ export const getPendingToolCallGroups = (
     (message) => {
       if (message.type === "ai") {
         return {
-          toolCalls: (message.tool_calls ?? []).flatMap((toolCall) => {
-            if (!hasToolCallId(toolCall)) return [];
-            const groupKey =
-              resolveGroupKey(message, toolCall) ??
-              pendingToolCallGroupKey(message);
-            return groupKey ? [{ toolCall, groupKey }] : [];
-          }),
+          toolCalls: (normalizeToolFields(message).tool_calls ?? []).flatMap(
+            (toolCall) => {
+              if (!hasToolCallId(toolCall)) return [];
+              const groupKey =
+                resolveGroupKey(message, toolCall) ??
+                pendingToolCallGroupKey(message);
+              return groupKey ? [{ toolCall, groupKey }] : [];
+            },
+          ),
         };
       }
       if (message.type === "tool") {
@@ -69,6 +89,20 @@ export const hasToolResult = (
   toolCallId: string,
 ): boolean =>
   messages.some((m) => m.type === "tool" && m.tool_call_id === toolCallId);
+
+/**
+ * Every tool call id that a tool message in the thread answers. Checking
+ * several ids belongs here: `hasToolResult` walks the whole thread per id.
+ */
+export const getToolResultIds = (
+  messages: readonly LangChainMessage[],
+): Set<string> => {
+  const toolResultIds = new Set<string>();
+  for (const m of messages) {
+    if (m.type === "tool") toolResultIds.add(m.tool_call_id);
+  }
+  return toolResultIds;
+};
 
 export const truncateLangChainMessages = (
   threadMessages: readonly ThreadMessage[],

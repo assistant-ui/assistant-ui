@@ -1,5 +1,52 @@
 # @assistant-ui/generative-ui
 
+## 0.0.17
+
+### Patch Changes
+
+- [#11379](https://github.com/assistant-ui/assistant-ui/pull/11379) [`5845ed4`](https://github.com/assistant-ui/assistant-ui/commit/5845ed4ba0fca8c4cf881400f2e5aab9e8280f7b) - Apply A2UI 1.0 operations that carry the bare `"1.0"` version, which the A2UI 1.0 schema requires, instead of dropping them as unsupported. ([@michal90r](https://github.com/michal90r))
+
+- [#11380](https://github.com/assistant-ui/assistant-ui/pull/11380) [`d181a08`](https://github.com/assistant-ui/assistant-ui/commit/d181a0817685e38e0a5f52fcc780959d92af0598) - fix(generative-ui): resolve A2UI v1.0 `@path` bindings and child templates in `convertSurfaceToUISpec` ([@jimmyallinai](https://github.com/jimmyallinai))
+
+- [#11398](https://github.com/assistant-ui/assistant-ui/pull/11398) [`b705191`](https://github.com/assistant-ui/assistant-ui/commit/b705191b58e86410d2e21e6d3f3d836d37142e5c) - Keep Slack text clamps and Teams Diagram source and input ID clamps from splitting a surrogate pair, which left a lone surrogate (rendered as U+FFFD) at the end of the clamped text. ([@lhy-dcf](https://github.com/lhy-dcf))
+
+- [#11527](https://github.com/assistant-ui/assistant-ui/pull/11527) [`a3b824b`](https://github.com/assistant-ui/assistant-ui/commit/a3b824be1caa482115a677c461ff655c081417d5) - fix(generative-ui): split runs of five or more backticks in Slack Diagram fences ([@nawazish2](https://github.com/nawazish2))
+- Updated dependencies [[`86d94a1`](https://github.com/assistant-ui/assistant-ui/commit/86d94a1281386959939421642243f1e18247cec3)]:
+  - assistant-stream@0.3.64
+
+## 0.0.16
+
+### Patch Changes
+
+- [#11432](https://github.com/assistant-ui/assistant-ui/pull/11432) [`1eb8074`](https://github.com/assistant-ui/assistant-ui/commit/1eb80742372ece1ecd3f8fe54bf3cbe450211350) - fix(generative-ui): bound the work an A2UI surface can cost, and keep unsubmitted input out of what it reads ([@Yonom](https://github.com/Yonom))
+  
+  - Applying a list of A2UI operations copies each container once per list; the 10,000 empty-slot ceiling covers a surface's writes and a conversion's field references together.
+  - Conversion limits how much content a surface can expand to, charges child references that produce no node, keys its cache by component record, and skips data paths over 1,000 characters.
+  - `$field` references are written once per bound object, up to a step budget; an object shaped like a `$field` reference in the data model or spec state no longer reads an input.
+  - Value functions refuse oversized arguments, and number formats are built once per conversion.
+  - Comparing deeply nested data no longer overflows the stack.
+  - A live `Image` reads the data the agent sent, not the user's unsubmitted edits.
+
+- [#11437](https://github.com/assistant-ui/assistant-ui/pull/11437) [`a0604e1`](https://github.com/assistant-ui/assistant-ui/commit/a0604e15224ae09088db38362cdddbc434f38dcd) - fix(generative-ui): keep model-written trees, specs and Slack/Teams conversions bounded ([@Yonom](https://github.com/Yonom))
+  
+  - Rendering: a long or repeated `$key` keys siblings in linear time; `props.children` on a legacy node is normalized under the same depth and node limits; image `alt` and slider labels accept only text.
+  - `specToUISpec`: bound reads are shared and resolved in linear time, state-path and name lookups skip keys over 1,000 characters, and copying through params is capped.
+  - Slack: discarded `Markdown` doesn't spend the escape budget again, shared payloads are measured once per object, a clamp can't leave a broadcast mention, and a cleared input decodes as empty.
+  - Teams: repeated input ids are deduplicated in linear time.
+  - Table cells share formatters; React Native tables and list rows no longer repeat long labels per cell; the React Native slider tolerates very fine steps.
+  - `imageOrigins` rejects a backslash after a listed origin; Vue `toSpecCatalog` reads props declared through `extends` and `mixins`.
+- Updated dependencies [[`7721e7c`](https://github.com/assistant-ui/assistant-ui/commit/7721e7c27f5a65c923c87a8c312699fdbb21e550), [`741bec0`](https://github.com/assistant-ui/assistant-ui/commit/741bec0f3e66c1a1e9475e3f27a0976f27e4fa8f), [`5f1d6a2`](https://github.com/assistant-ui/assistant-ui/commit/5f1d6a28f8f50213b83fbb2dbb5f07614f94210e), [`a2ecb45`](https://github.com/assistant-ui/assistant-ui/commit/a2ecb45d24c71c09dc6253e1ca9a4795435ea447), [`5f1d6a2`](https://github.com/assistant-ui/assistant-ui/commit/5f1d6a28f8f50213b83fbb2dbb5f07614f94210e), [`b378509`](https://github.com/assistant-ui/assistant-ui/commit/b3785095a33bc3054f2029c31fad62d42d7c9843), [`07fffeb`](https://github.com/assistant-ui/assistant-ui/commit/07fffeb9031f2954d64a87db5ea020ea20d049c6), [`7721e7c`](https://github.com/assistant-ui/assistant-ui/commit/7721e7c27f5a65c923c87a8c312699fdbb21e550), [`7721e7c`](https://github.com/assistant-ui/assistant-ui/commit/7721e7c27f5a65c923c87a8c312699fdbb21e550), [`7721e7c`](https://github.com/assistant-ui/assistant-ui/commit/7721e7c27f5a65c923c87a8c312699fdbb21e550), [`618c837`](https://github.com/assistant-ui/assistant-ui/commit/618c837eee251575f995a18fbdca7585ec60b708), [`7721e7c`](https://github.com/assistant-ui/assistant-ui/commit/7721e7c27f5a65c923c87a8c312699fdbb21e550), [`7721e7c`](https://github.com/assistant-ui/assistant-ui/commit/7721e7c27f5a65c923c87a8c312699fdbb21e550), [`5f1d6a2`](https://github.com/assistant-ui/assistant-ui/commit/5f1d6a28f8f50213b83fbb2dbb5f07614f94210e), [`a2ecb45`](https://github.com/assistant-ui/assistant-ui/commit/a2ecb45d24c71c09dc6253e1ca9a4795435ea447), [`5f1d6a2`](https://github.com/assistant-ui/assistant-ui/commit/5f1d6a28f8f50213b83fbb2dbb5f07614f94210e), [`5f1d6a2`](https://github.com/assistant-ui/assistant-ui/commit/5f1d6a28f8f50213b83fbb2dbb5f07614f94210e)]:
+  - assistant-stream@0.3.62
+  - generative-frame@0.0.14
+
+## 0.0.15
+
+### Patch Changes
+
+- [#11365](https://github.com/assistant-ui/assistant-ui/pull/11365) [`60176c2`](https://github.com/assistant-ui/assistant-ui/commit/60176c28bbc79606549f1ab75676f9df449eaef2) - Speed up normalizing and rendering streamed generative UI trees by building each element's props in one pass. ([@bnb](https://github.com/bnb))
+- Updated dependencies [[`9488a5b`](https://github.com/assistant-ui/assistant-ui/commit/9488a5b4127725fb89e969e2a5bbbc174e40f4b5), [`86812fc`](https://github.com/assistant-ui/assistant-ui/commit/86812fc511cbde5b20e421eb973e4c8691bc478a), [`1063384`](https://github.com/assistant-ui/assistant-ui/commit/1063384d52dbe1970d84205a07c7e3d5545df81d)]:
+  - assistant-stream@0.3.61
+
 ## 0.0.14
 
 ### Patch Changes

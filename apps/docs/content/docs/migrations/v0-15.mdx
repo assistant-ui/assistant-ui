@@ -192,38 +192,42 @@ The replacement exposes a client extending the given one, not the same instance:
 ### `useAui({ ... })` Extension Overload Deprecated
 
 ```tsx
-// Before
-const aui = useAui({ tools: Tools({ toolkit }) });
-return <AuiProvider value={aui}>{children}</AuiProvider>;
+function Before({ children }: { children: React.ReactNode }) {
+  const aui = useAui({ tools: Tools({ toolkit }) });
+  return <AuiProvider value={aui}>{children}</AuiProvider>;
+}
 
-// After
-const aui = useAui();
-const config = AuiConfig({ tools: Tools({ toolkit }) });
-return (
-  <AuiProvider extends={aui} config={config}>
-    {children}
-  </AuiProvider>
-);
+function After({ children }: { children: React.ReactNode }) {
+  const aui = useAui();
+  const config = AuiConfig({ tools: Tools({ toolkit }) });
+  return (
+    <AuiProvider extends={aui} config={config}>
+      {children}
+    </AuiProvider>
+  );
+}
 ```
 
 Where the extended client was passed to `<AssistantRuntimeProvider aui={aui}>`, use the new `config` prop instead. The scopes are provided alongside the runtime's threads scope:
 
 ```tsx
-// Before
-const aui = useAui({ tools: Tools({ toolkit }) });
-return (
-  <AssistantRuntimeProvider aui={aui} runtime={runtime}>
-    {children}
-  </AssistantRuntimeProvider>
-);
+function Before({ children }: { children: React.ReactNode }) {
+  const aui = useAui({ tools: Tools({ toolkit }) });
+  return (
+    <AssistantRuntimeProvider aui={aui} runtime={runtime}>
+      {children}
+    </AssistantRuntimeProvider>
+  );
+}
 
-// After
-const config = AuiConfig({ tools: Tools({ toolkit }) });
-return (
-  <AssistantRuntimeProvider runtime={runtime} config={config}>
-    {children}
-  </AssistantRuntimeProvider>
-);
+function After({ children }: { children: React.ReactNode }) {
+  const config = AuiConfig({ tools: Tools({ toolkit }) });
+  return (
+    <AssistantRuntimeProvider runtime={runtime} config={config}>
+      {children}
+    </AssistantRuntimeProvider>
+  );
+}
 ```
 
 ## Thread Switch Events: `threads.selectionChanged`

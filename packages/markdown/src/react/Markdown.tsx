@@ -1,63 +1,25 @@
 "use client";
 
-import {
-  type ComponentType,
-  type FC,
-  Fragment,
-  type ReactNode,
-  memo,
-  useState,
-} from "react";
+import { type FC, Fragment, type ReactNode, memo } from "react";
 import type {
   BlockNode,
   InlineNode,
   ListItemNode,
-  MarkdownNode,
   TableAlign,
   TableRowNode,
 } from "../ast";
 import { plainText } from "../plain-text";
-import { createMarkdownSession } from "../session";
-
-type RenderedNode = Exclude<
-  MarkdownNode,
-  { type: "root" | "tableRow" | "tableCell" }
->;
-
-export type MarkdownComponentProps<
-  Type extends RenderedNode["type"] = RenderedNode["type"],
-> = {
-  node: Extract<RenderedNode, { type: Type }>;
-  /** The node's children, rendered; a leaf node has none. */
-  children?: ReactNode;
-};
-
-/** Replaces how a node type renders; a table's component receives its rendered head and body. */
-export type MarkdownComponents = {
-  [Type in RenderedNode["type"]]?:
-    | ComponentType<MarkdownComponentProps<Type>>
-    | undefined;
-};
-
-export type MarkdownProps = {
-  /** The markdown source; while it streams, each update reparses only the blocks that can still change and rerenders only those. */
-  text: string;
-  /** The text is complete, so nothing left open at its end renders as closed provisionally. */
-  final?: boolean | undefined;
-  components?: MarkdownComponents | undefined;
-};
-
-const override = (
-  components: MarkdownComponents,
-  node: RenderedNode,
-  children: ReactNode,
-  fallback: () => ReactNode,
-): ReactNode => {
-  const Component = components[node.type] as
-    | ComponentType<MarkdownComponentProps>
-    | undefined;
-  return Component ? <Component node={node}>{children}</Component> : fallback();
-};
+import {
+  override,
+  useMarkdown,
+  type MarkdownProps,
+  type MarkdownComponents,
+} from "./render";
+export type {
+  MarkdownComponents,
+  MarkdownComponentProps,
+  MarkdownProps,
+} from "./render";
 
 const renderInlines = (
   nodes: InlineNode[],
@@ -276,34 +238,11 @@ const Block: FC<{ node: BlockNode; components: MarkdownComponents }> = memo(
 );
 Block.displayName = "MarkdownBlock";
 
-const isSameComponents = (a: MarkdownComponents, b: MarkdownComponents) => {
-  const keys = Object.keys(a) as (keyof MarkdownComponents)[];
-  return (
-    keys.length === Object.keys(b).length &&
-    keys.every((key) => Object.hasOwn(b, key) && a[key] === b[key])
-  );
-};
-
-const noComponents: MarkdownComponents = {};
-
 /**
  * Renders markdown, keeping every block the stream has settled from
  * rendering again. Raw HTML renders as text.
  */
-export const Markdown: FC<MarkdownProps> = ({
-  text,
-  final,
-  components = noComponents,
-}) => {
-  const [session] = useState(createMarkdownSession);
-  const [stableComponents, setStableComponents] = useState(components);
-  if (
-    stableComponents !== components &&
-    !isSameComponents(stableComponents, components)
-  ) {
-    setStableComponents(components);
-  }
-
-  const root = session.update(text, { final: final === true });
-  return renderBlocks(root.children, stableComponents);
+export const Markdown: FC<MarkdownProps> = (props) => {
+  const { root, components } = useMarkdown(props);
+  return renderBlocks(root.children, components);
 };

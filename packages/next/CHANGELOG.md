@@ -1,5 +1,15 @@
 # @assistant-ui/next
 
+## 0.0.28
+
+### Patch Changes
+
+- [#11427](https://github.com/assistant-ui/assistant-ui/pull/11427) [`10c1c4e`](https://github.com/assistant-ui/assistant-ui/commit/10c1c4e9541f680f19eb9ced5141904590664dfa) - fix: the client build of a `"use generative"` file keeps only what the client reaches. Backend, human, and provider tools lose `toModelOutput` and `experimental_onSchemaValidationError` there; a helper that only a TypeScript type, its own body, or other dropped helpers still mention is dropped with its imports; a top-level statement such as `db.on("error", ...)` goes with a binding that only stripped server code used; and the client source map no longer embeds the uncompiled file. ([@Yonom](https://github.com/Yonom))
+
+- [#11435](https://github.com/assistant-ui/assistant-ui/pull/11435) [`bb9cee8`](https://github.com/assistant-ui/assistant-ui/commit/bb9cee8cd6f92bc2efbe7fe3e3d876066c0b68e2) - Webpack builds now run the `"use generative"` loader on installed packages too, so a toolkit shipped in `node_modules` is split like an app file and its backend `execute` stays out of the client bundle. ([@Yonom](https://github.com/Yonom))
+- Updated dependencies [[`10c1c4e`](https://github.com/assistant-ui/assistant-ui/commit/10c1c4e9541f680f19eb9ced5141904590664dfa)]:
+  - @assistant-ui/x-generative-compiler@0.0.24
+
 ## 0.0.27
 
 ### Patch Changes

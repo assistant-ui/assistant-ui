@@ -32,8 +32,6 @@ export function poke(): void {
   if (frame === 0) frame = requestAnimationFrame(loop);
 }
 
-const onResize = (): void => poke();
-
 // devicePixelRatio changes (browser zoom, moving to another screen) move the
 // device-pixel grid without resizing anything: re-place every slot.
 let dprQuery: MediaQueryList | null = null;
@@ -57,7 +55,7 @@ export function watchPosition(check: Check): () => void {
       attributes: true,
       characterData: true,
     });
-    window.addEventListener("resize", onResize);
+    window.addEventListener("resize", poke);
     watchDpr();
   }
   poke();
@@ -66,7 +64,7 @@ export function watchPosition(check: Check): () => void {
     if (checks.size === 0) {
       mo?.disconnect();
       mo = null;
-      window.removeEventListener("resize", onResize);
+      window.removeEventListener("resize", poke);
       dprQuery?.removeEventListener("change", onDpr);
       dprQuery = null;
       if (frame !== 0) cancelAnimationFrame(frame);

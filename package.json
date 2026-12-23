@@ -7,7 +7,7 @@
   "devEngines": {
     "runtime": {
       "name": "node",
-      "version": "26.15.0",
+      "version": "26.15.1",
       "onFail": "ignore"
     }
   },
@@ -74,17 +74,17 @@
     "@assistant-ui/x-changelog": "workspace:*",
     "@changesets/cli": "^3.2.0",
     "@vitest/coverage-v8": "^5.1.2",
-    "knip": "^6.56.0",
-    "lint-staged": "^17.7.0",
+    "knip": "^6.57.0",
+    "lint-staged": "^17.7.1",
     "oxfmt": "^0.83.0",
     "oxlint": "^1.97.0",
-    "pkg-pr-new": "^0.0.95",
+    "pkg-pr-new": "^0.0.96",
     "sharp": "^0.35.6",
-    "turbo": "^2.11.14",
-    "typescript": "^7.0.2",
+    "turbo": "^2.11.17",
+    "typescript": "^7.1.2",
     "vitest": "^5.1.2"
   },
-  "packageManager": "pnpm@12.29.0",
+  "packageManager": "pnpm@12.30.1",
   "lint-staged": {
     "*.{js,jsx,ts,tsx,cjs,mjs,cts,mts,json,jsonc}": [
       "oxlint --fix --no-error-on-unmatched-pattern",

@@ -50,10 +50,17 @@ export const FindPlacesToolUI: ToolCallMessagePartComponent<
 The backend tool should return latitude and longitude in WGS 84 order, `{ lat, lng }` for each place and `[lat, lng]` for every route point. GeoMap ignores nonfinite values and values beyond geographic bounds before it draws or lists them.
 
 ```ts
-return {
-  places: await findPlaces(query),
-  routes: await findWalkingRoutes(query),
-};
+export async function findNearby(
+  query: string,
+  findPlaces: (query: string) => Promise<FindPlacesResult["places"]>,
+  findWalkingRoutes: (query: string) => Promise<FindPlacesResult["routes"]>,
+): Promise<FindPlacesResult> {
+  const [places, routes] = await Promise.all([
+    findPlaces(query),
+    findWalkingRoutes(query),
+  ]);
+  return { places, routes };
+}
 ```
 
   </Step>

@@ -239,15 +239,27 @@ describe("convertLangChainMessages tool result names", () => {
     ]);
   });
 
-  it("rejects a result with a different nonempty tool name", () => {
-    expect(() =>
-      convertExternalMessages(
-        [assistant, { ...tool, name: "other" }],
-        convertLangChainMessagesImpl,
-        false,
-        {},
-      ),
-    ).toThrow(/does not match existing tool call/);
+  it("joins a result with a different nonempty tool name by its call id", () => {
+    const messages = convertExternalMessages(
+      [assistant, { ...tool, name: "other" }],
+      convertLangChainMessagesImpl,
+      false,
+      {},
+    );
+
+    expect(messages).toMatchObject([
+      {
+        role: "assistant",
+        content: [
+          {
+            type: "tool-call",
+            toolCallId: "call-1",
+            toolName: "search",
+            result: "found",
+          },
+        ],
+      },
+    ]);
   });
 
   it("skips a tool call without a name and leaves its result unattached", () => {
@@ -2458,5 +2470,53 @@ describe("convertLangChainMessages attachment dedupe", () => {
     );
 
     expect(result.content).toEqual([{ type: "text", text: "pasted text" }]);
+  });
+
+  it("shows the reviewed arguments even when a streamed prefix was retained", () => {
+    const message: LangChainMessage = {
+      type: "ai",
+      id: "ai-1",
+      content: "",
+      tool_calls: [
+        {
+          id: "call-1",
+          name: "delete",
+          args: { path: "/tmp/another" },
+          partial_json: '{"path":"/tmp/a',
+        },
+      ],
+    };
+    const result = convertLangChainMessages(message, {
+      toolApprovalMessage: message,
+      toolApprovals: new Map([["call-1", { id: "call-1" }]]),
+    });
+    expect(
+      result.content.find((part) => part.type === "tool-call"),
+    ).toMatchObject({
+      args: { path: "/tmp/another" },
+      argsText: '{"path":"/tmp/another"}',
+      approval: { id: "call-1" },
+    });
+  });
+
+  it("applies tool approvals to every message when no gated message is named", () => {
+    const message: LangChainMessage = {
+      id: "ai-1",
+      type: "ai",
+      content: "",
+      tool_calls: [{ id: "call-1", name: "delete", args: {} }],
+    };
+    const approval = { id: "call-1", prompt: "Delete?" };
+    const toolApprovals = new Map([["call-1", approval]]);
+
+    const toolCall = (metadata: Record<string, unknown>) =>
+      convertLangChainMessages(message, metadata).content.find(
+        (part) => part.type === "tool-call",
+      );
+
+    expect(toolCall({ toolApprovals })).toMatchObject({ approval });
+    expect(
+      toolCall({ toolApprovals, toolApprovalMessage: undefined }).approval,
+    ).toBeUndefined();
   });
 });

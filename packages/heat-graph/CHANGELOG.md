@@ -1,5 +1,17 @@
 # heat-graph
 
+## 0.0.29
+
+### Patch Changes
+
+- [#11435](https://github.com/assistant-ui/assistant-ui/pull/11435) [`bb9cee8`](https://github.com/assistant-ui/assistant-ui/commit/bb9cee8cd6f92bc2efbe7fe3e3d876066c0b68e2) - `HeatGraph.Root` now limits the date range to the ten years (3,660 days) that end at `end`, so a `start` and `end` read from a tool result or a persisted thread cannot request millions of cells and run the page out of memory. A `start` earlier than that limit is moved forward to it. ([@Yonom](https://github.com/Yonom))
+
+## 0.0.28
+
+### Patch Changes
+
+- [#11322](https://github.com/assistant-ui/assistant-ui/pull/11322) [`5a103d8`](https://github.com/assistant-ui/assistant-ui/commit/5a103d80eb09a8c84c8fc9895d1c78aad1b8faf5) - chore: update dependencies ([@Yonom](https://github.com/Yonom))
+
 ## 0.0.27
 
 ### Patch Changes

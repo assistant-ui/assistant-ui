@@ -106,6 +106,74 @@ describe("createSpecStream", () => {
     expect(stream.push('{"op":"add"').spec).toBe(first);
   });
 
+  it("does not change a spec it returned, or a patch value, in later writes", () => {
+    const stream = createSpecStream();
+    const value = { list: [1], nested: { a: 1 } };
+    const first = stream.push(
+      `${LINES.join("\n")}\n${JSON.stringify({ op: "add", path: "/state", value })}\n{"op":"add","path":"/state/nested/a","value":2}\n`,
+    );
+    const snapshot = structuredClone(first.spec);
+    expect(first.patches[3]).toEqual({ op: "add", path: "/state", value });
+    stream.push(
+      '{"op":"add","path":"/state/nested/b","value":3}\n{"op":"add","path":"/state/list/-","value":2}\n{"op":"remove","path":"/elements/t"}',
+    );
+    const { spec, patches } = stream.result();
+    expect(first.spec).toEqual(snapshot);
+    expect(patches[3]).toEqual({ op: "add", path: "/state", value });
+    expect(spec.state).toEqual({ list: [1, 2], nested: { a: 2, b: 3 } });
+    expect(spec.elements["t"]).toBeUndefined();
+  });
+
+  it.each([
+    '{"op":"move","from":"/state/list/0","path":"/root/nope"}',
+    '{"op":"move","from":"/state/nested/a","path":"/state/list/9"}',
+    '{"op":"move","from":"/state/nested","path":""}',
+    '{"op":"move","from":"/elements","path":"/state/elements"}',
+    '{"op":"move","from":"/state/list","path":"/root"}',
+    '{"op":"remove","path":"/elements"}',
+    '{"op":"add","path":"/root","value":7}',
+    '{"op":"add","path":"/state","value":[]}',
+  ])(
+    "takes back every write of the failed %s after earlier patches of the push",
+    (line) => {
+      const source = [
+        ...LINES,
+        '{"op":"add","path":"/state","value":{"list":["a","b","c"],"nested":{"a":1}}}',
+        '{"op":"add","path":"/state/nested/b","value":2}',
+        '{"op":"add","path":"/state/list/-","value":"d"}',
+        '{"op":"add","path":"/elements/t/props/text","value":"hello"}',
+      ];
+      const expected = parseSpecStream(source.join("\n"));
+      const result = parseSpecStream(
+        [
+          ...source,
+          line,
+          '{"op":"add","path":"/state/after","value":true}',
+        ].join("\n"),
+      );
+      expect(result.errors).toHaveLength(1);
+      expect(result.errors[0]?.line).toBe(source.length + 1);
+      expect(result.spec).toEqual({
+        ...expected.spec,
+        state: { ...expected.spec.state, after: true },
+      });
+      expect(result.spec.state?.["list"]).toEqual(["a", "b", "c", "d"]);
+    },
+  );
+
+  it("returns the same spec object when the patches of a push only test or fail", () => {
+    const initial = parseSpecStream(LINES.join("\n")).spec;
+    const stream = createSpecStream({ initial });
+    const update = stream.push(
+      '{"op":"move","from":"/elements/t","path":"/root/nope"}\n{"op":"test","path":"/root","value":"main"}\n{"op":"remove","path":"/root"}\n',
+    );
+    expect(update.errors).toHaveLength(2);
+    expect(update.patches).toHaveLength(1);
+    expect(update.spec).toBe(initial);
+    expect(stream.result().spec).toBe(initial);
+    expect(Object.keys(initial.elements)).toEqual(["main", "t"]);
+  });
+
   it("processes a trailing line without a newline in result()", () => {
     const { spec } = parseSpecStream(LINES.join("\n"));
     expect(spec.elements["t"]).toBeDefined();
@@ -127,6 +195,49 @@ describe("createSpecStream", () => {
       [4, '"op" must be one of add, replace, remove, move, copy, test'],
     ]);
     expect(spec.elements["main"]).toBeDefined();
+  });
+
+  it("skips a patch whose path is deeper than 256 levels and keeps going", () => {
+    const { spec, errors } = parseSpecStream(
+      [
+        LINES[0],
+        JSON.stringify({
+          op: "add",
+          path: `/state/${"/".repeat(20_000)}`,
+          value: 1,
+        }),
+        LINES[1],
+      ].join("\n"),
+    );
+    expect(errors.map((e) => [e.line, e.message])).toEqual([
+      [2, "Path exceeds 256 levels of nesting"],
+    ]);
+    expect(spec.state).toEqual({});
+    expect(spec.elements["main"]).toBeDefined();
+  });
+
+  it("reports copies that would double the spec without end and keeps going", () => {
+    const copy = '{"op":"copy","from":"/state/a","path":"/state/a/-"}';
+    const source = [
+      ...LINES,
+      '{"op":"add","path":"/state/a","value":[]}',
+      ...Array.from({ length: 40 }, () => copy),
+      '{"op":"add","path":"/state/n","value":1}',
+    ].join("\n");
+    const { spec, errors } = parseSpecStream(source);
+    expect(JSON.stringify(spec).length).toBeLessThanOrEqual(1_000_000);
+    expect(spec.state?.["n"]).toBe(1);
+    expect(errors.length).toBeGreaterThan(0);
+    expect(errors.length).toBeLessThan(40);
+    expect(new Set(errors.map((e) => e.message))).toEqual(
+      new Set([
+        "A copy cannot grow the document past 1000000 characters of JSON",
+      ]),
+    );
+
+    const later = parseSpecStream(copy, { initial: spec });
+    expect(later.spec).toBe(spec);
+    expect(later.errors).toHaveLength(1);
   });
 
   it("accepts a line holding an array of operations or a whole spec", () => {
@@ -216,6 +327,32 @@ describe("createSpecStream", () => {
       ).toBe("Ok");
       expect(stream.spec.root).toBe("a");
       expect(stream.result().text).toBe("Hello world\nOk");
+    });
+
+    it("keeps fences with blanks around or instead of a language", () => {
+      const source = [
+        "  ```  spec  ",
+        LINES[0],
+        "```  ",
+        "~~~ ",
+        LINES[1],
+        "~~~",
+      ].join("\n");
+      const { spec, text, errors } = parseSpecStream(source, {
+        mode: "inline",
+      });
+      expect(spec.root).toBe("main");
+      expect(spec.elements).toEqual({});
+      expect(text).toBe(`~~~ \n${LINES[1]}\n~~~`);
+      expect(errors).toEqual([]);
+    });
+
+    it("tests a fence marker followed by many blanks in linear time", () => {
+      const line = `\`\`\`${" ".repeat(100_000)}!`;
+      const start = performance.now();
+      const { text } = parseSpecStream(line, { mode: "inline" });
+      expect(text).toBe(line);
+      expect(performance.now() - start).toBeLessThan(1000);
     });
   });
 });

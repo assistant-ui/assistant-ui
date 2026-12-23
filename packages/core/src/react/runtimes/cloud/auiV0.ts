@@ -32,6 +32,7 @@ import {
   parseStoredAttachment,
   parseStoredDate,
   parseStoredThreadSteps,
+  withoutInvalidOptionals,
 } from "../../../runtime/utils/stored-message-parts";
 import type {
   ReadonlyJSONObject,
@@ -58,15 +59,7 @@ type AuiV0ToolApproval = {
 };
 
 type AuiV0MessagePart =
-  | {
-      readonly type: "text";
-      readonly id?: string;
-      readonly text: string;
-      readonly providerMetadata?: NonNullable<
-        TextMessagePart["providerMetadata"]
-      >;
-      readonly parentId?: string;
-    }
+  | AuiV0SharedPart
   | {
       readonly type: "reasoning";
       readonly id?: string;
@@ -103,40 +96,6 @@ type AuiV0MessagePart =
   | (AuiV0ToolCallPart &
       ({ readonly args: ReadonlyJSONObject } | { readonly argsText: string }))
   | {
-      readonly type: "image";
-      readonly id?: string;
-      readonly image: string;
-      readonly filename?: string;
-      readonly providerMetadata?: NonNullable<
-        ImageMessagePart["providerMetadata"]
-      >;
-    }
-  | {
-      readonly type: "file";
-      readonly id?: string;
-      readonly data: string;
-      readonly mimeType: string;
-      readonly filename?: string;
-      readonly sourceType?: "url" | "id";
-      readonly providerMetadata?: NonNullable<
-        FileMessagePart["providerMetadata"]
-      >;
-      readonly parentId?: string;
-    }
-  | {
-      readonly type: "data";
-      readonly id?: string;
-      readonly name: string;
-      readonly data: ReadonlyJSONValue;
-    }
-  | {
-      readonly type: "audio";
-      readonly audio: {
-        readonly data: string;
-        readonly format: "mp3" | "wav";
-      };
-    }
-  | {
       readonly type: "generative-ui";
       readonly spec: ReadonlyJSONObject;
       readonly id?: string;
@@ -166,7 +125,7 @@ type AuiV0ToolCallPart = {
   readonly unstable_interactions?: Unstable_ToolInteractionLog;
 };
 
-type AuiV0AttachmentPart =
+type AuiV0SharedPart =
   | {
       readonly type: "text";
       readonly id?: string;
@@ -217,7 +176,7 @@ type AuiV0Attachment = {
   readonly name: string;
   readonly contentType?: string;
   readonly status: CompleteAttachment["status"];
-  readonly content: readonly AuiV0AttachmentPart[];
+  readonly content: readonly AuiV0SharedPart[];
 };
 
 type AuiV0Message = {
@@ -244,9 +203,12 @@ type AuiV0Message = {
   };
 };
 
-const encodeAttachmentPart = (
+// The owners differ on malformed optionals: an attachment keeps a null image
+// providerMetadata and an empty file sourceType, while a message omits both.
+const encodeSharedPart = (
   part: CompleteAttachment["content"][number],
-): AuiV0AttachmentPart => {
+  owner: "message" | "attachment",
+): AuiV0SharedPart => {
   const type = part.type;
   switch (type) {
     case "text":
@@ -268,7 +230,8 @@ const encodeAttachmentPart = (
         ...(part.id !== undefined ? { id: part.id } : undefined),
         image: part.image,
         ...(part.filename != null ? { filename: part.filename } : undefined),
-        ...(part.providerMetadata !== undefined
+        ...(part.providerMetadata !== undefined &&
+        (owner === "attachment" || part.providerMetadata !== null)
           ? { providerMetadata: part.providerMetadata }
           : undefined),
       };
@@ -280,7 +243,8 @@ const encodeAttachmentPart = (
         data: part.data,
         mimeType: part.mimeType,
         ...(part.filename != null ? { filename: part.filename } : undefined),
-        ...(part.sourceType != null
+        ...(part.sourceType != null &&
+        (owner === "attachment" || part.sourceType)
           ? { sourceType: part.sourceType }
           : undefined),
         ...(part.providerMetadata != null
@@ -299,7 +263,8 @@ const encodeAttachmentPart = (
 
     case "data": {
       if (!isJSONValue(part.data)) {
-        console.warn(`attachment data is not JSON! ${JSON.stringify(part)}`);
+        const label = owner === "attachment" ? "attachment data" : "data part";
+        console.warn(`${label} is not JSON!`);
       }
       return {
         type: "data",
@@ -332,7 +297,7 @@ const encodeAttachments = (
       name,
       status,
       ...(contentType != null ? { contentType } : undefined),
-      content: content.map(encodeAttachmentPart),
+      content: content.map((part) => encodeSharedPart(part, "attachment")),
     }),
   );
 };
@@ -412,17 +377,11 @@ export function auiV0Encode(message: ThreadMessage): AuiV0Message {
       const type = part.type;
       switch (type) {
         case "text":
-          return {
-            type: "text",
-            ...(part.id !== undefined ? { id: part.id } : undefined),
-            text: part.text,
-            ...(part.providerMetadata !== undefined
-              ? { providerMetadata: part.providerMetadata }
-              : undefined),
-            ...(part.parentId !== undefined
-              ? { parentId: part.parentId }
-              : undefined),
-          };
+        case "image":
+        case "file":
+        case "data":
+        case "audio":
+          return encodeSharedPart(part, "message");
 
         case "reasoning":
           return {
@@ -546,55 +505,6 @@ export function auiV0Encode(message: ThreadMessage): AuiV0Message {
           };
         }
 
-        case "image":
-          return {
-            type: "image",
-            ...(part.id !== undefined ? { id: part.id } : undefined),
-            image: part.image,
-            ...(part.filename != null
-              ? { filename: part.filename }
-              : undefined),
-            ...(part.providerMetadata != null
-              ? { providerMetadata: part.providerMetadata }
-              : undefined),
-          };
-
-        case "file":
-          return {
-            type: "file",
-            ...(part.id !== undefined ? { id: part.id } : undefined),
-            data: part.data,
-            mimeType: part.mimeType,
-            ...(part.filename != null
-              ? { filename: part.filename }
-              : undefined),
-            ...(part.sourceType ? { sourceType: part.sourceType } : undefined),
-            ...(part.providerMetadata != null
-              ? { providerMetadata: part.providerMetadata }
-              : undefined),
-            ...(part.parentId !== undefined
-              ? { parentId: part.parentId }
-              : undefined),
-          };
-
-        case "data": {
-          if (!isJSONValue(part.data)) {
-            console.warn(`data part is not JSON! ${JSON.stringify(part)}`);
-          }
-          return {
-            type: "data",
-            ...(part.id !== undefined ? { id: part.id } : undefined),
-            name: part.name,
-            data: part.data as ReadonlyJSONValue,
-          };
-        }
-
-        case "audio":
-          return {
-            type: "audio",
-            audio: { data: part.audio.data, format: part.audio.format },
-          };
-
         case "generative-ui":
           return {
             type: "generative-ui",
@@ -624,8 +534,9 @@ const readableAuiV0Parts = (
   content: readonly unknown[],
   depth: number,
 ): AuiV0MessagePart[] =>
-  content.flatMap((part) => {
-    if (!isStoredAuiV0RolePart(role, part)) return [];
+  content.flatMap((stored) => {
+    if (!isStoredAuiV0RolePart(role, stored)) return [];
+    const part = withoutInvalidOptionals(stored);
     if (part.type !== "tool-call" || part.messages === undefined)
       return [part as unknown as AuiV0MessagePart];
 

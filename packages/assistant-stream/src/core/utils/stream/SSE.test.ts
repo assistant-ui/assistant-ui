@@ -57,8 +57,7 @@ describe("SSEDecoder", () => {
     expect(decoded).toEqual(values);
   });
 
-  it("drops frames carrying prototype-pollution keys", async () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  it("keeps a frame carrying prototype-pollution keys and removes the keys", async () => {
     const chunks = await collectChunks(
       createSSEStream([
         '{"__proto__":{"polluted":true},"ok":1}',
@@ -66,9 +65,13 @@ describe("SSEDecoder", () => {
         JSON.stringify({ ok: 3 }),
       ]).pipeThrough(new SSEDecoder()),
     );
-    expect(warn).toHaveBeenCalledTimes(2);
-    expect(chunks).toEqual([{ ok: 3 }]);
-    warn.mockRestore();
+    expect(chunks).toEqual([{ ok: 1 }, { ok: 2 }, { ok: 3 }]);
+    expect(chunks.map((chunk) => Object.keys(chunk as object))).toEqual([
+      ["ok"],
+      ["ok"],
+      ["ok"],
+    ]);
+    expect(Object.prototype).not.toHaveProperty("polluted");
   });
 
   it("drops frames that are not valid JSON", async () => {

@@ -14,7 +14,8 @@ import path from "node:path";
 export const RUNTIME_FILES = [
   "generated/.repo-source",
   "generated/registry",
-  "generated/appos-examples.json",
+  "generated/repo-file-times.json",
+  "generated/alto-examples.json",
   "assets",
   "content/design.md",
   "components/diagrammatic/examples",
@@ -94,8 +95,8 @@ export const shipRepoSource = {
         throw new Error(
           file === "generated/registry"
             ? `${file} is missing. Build @assistant-ui/shadcn-registry, then run \`pnpm generate:source-snapshot\` before \`farm build\`.`
-            : file === "generated/appos-examples.json"
-              ? `${file} is missing. Run \`pnpm build:appos-examples\` before \`farm build\`.`
+            : file === "generated/alto-examples.json"
+              ? `${file} is missing. Run \`pnpm build:alto-examples\` before \`farm build\`.`
               : `${file} is missing. Run \`pnpm generate:source-snapshot\` before \`farm build\`.`,
         );
       const destination = path.join(functionRoot, file);

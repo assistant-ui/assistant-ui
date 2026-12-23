@@ -7,6 +7,7 @@ import {
   type RoutePage,
   type SearchScope,
 } from "@/lib/search/route-query";
+import { supersede } from "@/lib/search/superseded";
 
 const responseSchema = z.object({
   pages: z.array(
@@ -36,6 +37,7 @@ export function useSearchSuggestions(
   useEffect(() => {
     if (!eligible) return;
     const controller = new AbortController();
+    let stale = false;
     const timer = setTimeout(async () => {
       let suggestions: RoutePage[] = [];
       try {
@@ -50,19 +52,18 @@ export function useSearchSuggestions(
           const data = responseSchema.safeParse(await response.json());
           if (data.success) {
             suggestions = data.data.pages;
-            if (data.data.enabled === false && !controller.signal.aborted)
-              setEnabled(false);
+            if (data.data.enabled === false && !stale) setEnabled(false);
           }
         }
       } catch {
         // Page and in-page matches remain usable if suggestions are unavailable.
       }
-      if (!controller.signal.aborted)
-        setResult({ query, scope, pages: suggestions });
+      if (!stale) setResult({ query, scope, pages: suggestions });
     }, 200);
     return () => {
       clearTimeout(timer);
-      controller.abort();
+      stale = true;
+      supersede(controller);
     };
   }, [query, scope, eligible]);
 

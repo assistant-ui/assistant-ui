@@ -35,11 +35,11 @@ npm run dev
 
 ## Submitting
 
-`lib/submitSignup.ts` sends nothing: it waits half a second and resolves, so the form shows "Example form submitted". Replace it with a call to your own backend. The example used to post the form from a server action to an endpoint set in `ASSISTANT_UI_SUBMIT_SIGNUP_ENDPOINT`. The docs run it as an appOS app, which has no server actions, so that call is gone.
+`lib/submitSignup.ts` sends nothing: it waits half a second and resolves, so the form shows "Example form submitted". Replace it with a call to your own backend. The example used to post the form from a server action to an endpoint set in `ASSISTANT_UI_SUBMIT_SIGNUP_ENDPOINT`. The docs run it as an Alto app, which has no server actions, so that call is gone.
 
 ## How the docs run it
 
-The [Form-Filling AI Copilot page](https://www.assistant-ui.com/examples/form-demo) runs this same app as an appOS app. The docs build runs `next build` here with appOS's Next.js adapter set through `NEXT_ADAPTER_PATH`, and packs the result. The only file here for the docs is `turbo.json`: it keeps this app's own build out of the docs' typecheck, tests and dev, which don't use it. In the embed, the route handler runs in the app's own sandboxed origin, and the model string goes to the docs' AI gateway, so the app holds no key.
+The [Form-Filling AI Copilot page](https://www.assistant-ui.com/examples/form-demo) runs this same app as an Alto app. The docs build runs `next build` here with Alto's Next.js adapter set through `NEXT_ADAPTER_PATH`, and packs the result. The only file here for the docs is `turbo.json`: it keeps this app's own build out of the docs' typecheck, tests and dev, which don't use it. In the embed, the route handler runs in the app's own sandboxed origin, and the model string goes to the docs' AI gateway, so the app holds no key.
 
 ## Related Documentation
 

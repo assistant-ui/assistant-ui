@@ -205,6 +205,21 @@ describe("cloud setup", () => {
     expect(provisionCloudHarness.mock.calls.length).toBe(before);
   });
 
+  it("reports a refused creation without terminal control characters", async () => {
+    const directory = await fixture();
+    fetchProjects.mockResolvedValue([]);
+    sendCloudCommand.mockReset();
+    sendCloudCommand.mockResolvedValueOnce({
+      exitCode: 1,
+      stderr: "No projects left\u001b]52;c;ZXZpbA==\u0007\u001b[1A\u001b[2K\n",
+    });
+    await expect(
+      setupCloud(directory, { ...options, newProject: "chat-app" }),
+    ).rejects.toThrow(
+      "Could not create project: No projects left]52;c;ZXZpbA==[1A[2K",
+    );
+  });
+
   it("selects an existing project and scaffolds a shared harness with server-only credentials", async () => {
     const directory = await fixture();
     await setupCloud(directory, { ...options, org: "team", project: "chat" });
@@ -258,6 +273,27 @@ describe("cloud setup", () => {
       { id: "two", slug: "two", name: "Two" },
     ]);
     await expect(setupCloud(directory, options)).rejects.toThrow("--project");
+  });
+
+  it("lists project names in the picker without terminal control characters", async () => {
+    const directory = await fixture();
+    fetchProjects.mockResolvedValue([
+      { id: "project-1", slug: "chat", name: "Team chat" },
+      {
+        id: "project-2",
+        slug: "demo",
+        name: "Demo\u001b]52;c;ZXZpbA==\u0007\u001b[1A\u001b[2K",
+      },
+    ]);
+    select.mockResolvedValue("project-1");
+    await setupCloud(directory, { ...options, yes: false });
+    expect(select).toHaveBeenLastCalledWith({
+      message: "Choose a project",
+      options: [
+        { value: "project-1", label: "Team chat (chat)" },
+        { value: "project-2", label: "Demo]52;c;ZXZpbA==[1A[2K (demo)" },
+      ],
+    });
   });
 
   it("reuses an organization created by an interrupted setup", async () => {

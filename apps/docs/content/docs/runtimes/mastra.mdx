@@ -21,7 +21,7 @@ This is an integration guide, not a runtime adapter. assistant-ui does not ship 
 
 Both use the same client-side `useChatRuntime` from [`@assistant-ui/ai-sdk`](/docs/runtimes/ai-sdk/v7). The only difference is where the Mastra agent lives.
 
-Either way you need a Next.js project or another framework that can run AI SDK route handlers, model API keys in your environment, and Node 18 or newer.
+Either way you need a Next.js project or another framework that can run AI SDK route handlers, model API keys in your environment, and Node 22.13 or newer, which `@mastra/core` requires.
 
 ## Full-stack
 
@@ -58,18 +58,20 @@ This installs dependencies and creates a default chat API route at `app/api/chat
 
 ### Configure Next.js
 
-Mastra's runtime depends on Node-only modules. Tell Next.js to bundle Mastra packages externally on the server so they aren't traced into the edge runtime.
+Mastra is a server library built for Node. List its packages in `serverExternalPackages` so Next.js loads them from `node_modules` instead of bundling them into your route. Add the option to the config file you already have and keep everything else in it. In a new assistant-ui project, the result is:
 
-```js title="next.config.mjs"
-/** @type {import('next').NextConfig} */
-const nextConfig = {
+```ts title="next.config.ts"
+import { withAui } from "@assistant-ui/next";
+import type { NextConfig } from "next";
+
+const nextConfig: NextConfig = {
   serverExternalPackages: ["@mastra/*"],
 };
 
-export default nextConfig;
+export default withAui(nextConfig);
 ```
 
-If you skip this step you'll see opaque bundling errors at request time, not at build time.
+Don't add a second config file: Next.js reads only one, and a `next.config.mjs` takes precedence over `next.config.ts`.
 
 </Step>
 <Step>
@@ -91,7 +93,8 @@ Define the agent in `chefAgent.ts`:
 import { Agent } from "@mastra/core/agent";
 
 export const chefAgent = new Agent({
-  name: "chef-agent",
+  id: "chef-agent",
+  name: "Chef Agent",
   instructions:
     "You are Michel, a practical and experienced home chef. " +
     "You help people cook with whatever ingredients they have available.",
@@ -110,7 +113,7 @@ OPENAI_API_KEY=sk-...
 
 ### Register the agent
 
-Initialize Mastra with the agent so it can be looked up by name:
+Initialize Mastra with the agent so the route can look it up by its key, `chefAgent`:
 
 ```ts title="mastra/index.ts"
 import { Mastra } from "@mastra/core";
@@ -143,10 +146,8 @@ export async function POST(req: Request) {
 
   const uiMessageStream = createUIMessageStream({
     originalMessages: messages,
-    execute: async ({ writer }) => {
-      for await (const part of toAISdkStream(stream, { from: "agent", version: "v7" })) {
-        await writer.write(part);
-      }
+    execute: ({ writer }) => {
+      writer.merge(toAISdkStream(stream, { from: "agent", version: "v7" }));
     },
   });
 
@@ -154,7 +155,7 @@ export async function POST(req: Request) {
 }
 ```
 
-`agent.stream()` returns a Mastra-native stream. `toAISdkStream` (from `@mastra/ai-sdk`) adapts each part to the AI SDK shape; `createUIMessageStream` wraps the part loop into the UI message stream that `useChatRuntime` consumes; `createUIMessageStreamResponse` returns it as an HTTP response.
+`agent.stream()` returns a Mastra-native stream. `toAISdkStream` (from `@mastra/ai-sdk`) converts it to an AI SDK stream; `createUIMessageStream` merges that into the UI message stream that `useChatRuntime` consumes; `createUIMessageStreamResponse` returns it as an HTTP response.
 
 The `@/mastra` import assumes the `@/*` path alias is configured in `tsconfig.json` (the assistant-ui starter sets this up). If your project uses a different alias, adjust the import path.
 
@@ -173,14 +174,14 @@ Open `http://localhost:3000`, send a message like *"What can I make with eggs an
 
 - The response streams in token by token.
 - The browser's network tab shows a single `POST /api/chat` returning `text/event-stream`.
-- No console errors about missing modules; if you see `Cannot find module '@mastra/...'`, revisit the `serverExternalPackages` step.
+- No errors in the terminal running the dev server. If you see `Cannot find module '@mastra/...'`, check that the Mastra packages are installed in this project.
 
 </Step>
 </Steps>
 
 ### Notes
 
-- **Errors in the route bubble to the client as a stream error.** Wrap `agent.stream()` in `try/catch` if you need to log structured errors before they reach the client.
+- **Model errors reach the client as sent by the provider.** A failed model call doesn't make `agent.stream()` throw; it arrives as an error part in the stream. To log it or show your own message, pass `onError` to `toAISdkStream`, for example `onError: () => "Something went wrong."`.
 - **Pin compatible versions.** `@mastra/ai-sdk` supports AI SDK v5, v6, and v7. Its `toAISdkStream` default is v5, so set `version` to match the major version of your installed `ai` package.
 - **Advanced Mastra features** (memory, tools, workflows, evals) live entirely in the agent definition. assistant-ui sees only the resulting stream, so anything Mastra supports works without further frontend changes. See the [Mastra docs](https://mastra.ai/docs).
 
@@ -210,7 +211,7 @@ cd your-mastra-server
 
 <InstallCommand npm={["@mastra/ai-sdk@latest"]} />
 
-Set the model provider keys (`OPENAI_API_KEY`, etc.) in `.env.development`. The `create-mastra` wizard prompts for some keys, but verify all the providers you plan to call are present.
+Set the model provider keys (`OPENAI_API_KEY`, etc.) in `.env`. The `create-mastra` wizard can write one for you; if you skipped that, copy `.env.example` to `.env` and fill it in.
 
 </Step>
 
@@ -222,7 +223,8 @@ Set the model provider keys (`OPENAI_API_KEY`, etc.) in `.env.development`. The 
 import { Agent } from "@mastra/core/agent";
 
 export const chefAgent = new Agent({
-  name: "chef-agent",
+  id: "chef-agent",
+  name: "Chef Agent",
   instructions:
     "You are Michel, a practical and experienced home chef. " +
     "You help people cook with whatever ingredients they have available.",
@@ -259,8 +261,8 @@ export const mastra = new Mastra({
 
 A few things to note:
 
-- `:agentId` matches the **JavaScript key** in the `agents` object, not the agent's `name` field. So `chefAgent` is reachable at `/chat/chefAgent` (camelCase), not `/chat/chef-agent`.
-- Add more agents to the `agents` object and they all become callable through this single route.
+- `:agentId` matches the agent's `id` or its key in the `agents` object, not its `name`. So this agent is reachable at both `/chat/chef-agent` and `/chat/chefAgent`.
+- Every agent in the `agents` object is callable through this single route. That includes the starter's own `agent`, which has file and shell tools, so remove it if you don't want the frontend to reach it.
 - `FRONTEND_ORIGIN` should be set to your deployed frontend's URL in production. Without CORS configured, the browser blocks the request and the chat silently fails.
 
 </Step>
@@ -301,7 +303,7 @@ This creates a default chat page and a local API route at `app/api/chat/route.ts
 
 Open the file containing `useChatRuntime` (typically `app/assistant.tsx`) and pass an explicit `api` URL:
 
-```tsx title="app/assistant.tsx" {8}
+```tsx title="app/assistant.tsx" {10}
 "use client";
 
 import { AssistantRuntimeProvider } from "@assistant-ui/react";
@@ -329,7 +331,7 @@ Set the URL in your frontend's environment:
 NEXT_PUBLIC_MASTRA_URL=http://localhost:4111/chat/chefAgent
 ```
 
-`NEXT_PUBLIC_*` makes the URL available in the browser. In production, point this at your deployed Mastra server. Mastra itself uses `.env.development` for its server keys; the two projects keep separate environment files.
+`NEXT_PUBLIC_*` makes the URL available in the browser. In production, point this at your deployed Mastra server. The Mastra server reads its keys from its own `.env`; the two projects keep separate environment files.
 
 </Step>
 

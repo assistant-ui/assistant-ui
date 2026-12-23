@@ -1,6 +1,9 @@
 import type { ReadonlyJSONValue } from "assistant-stream/utils";
 import type { ToolExecutionStatus } from "../../runtimes/tool-invocations/ToolInvocationTracker";
-import { ThreadMessageConverter } from "../../runtimes/external-store/thread-message-converter";
+import {
+  isWeakKey,
+  ThreadMessageConverter,
+} from "../../runtimes/external-store/thread-message-converter";
 import type {
   MessagePartTiming,
   ThreadAssistantMessage,
@@ -12,10 +15,9 @@ import { generateErrorMessageId } from "../../utils/id";
 import { isJSONValueEqual } from "../../utils/json/is-json-equal";
 import {
   getAutoStatus,
+  getToolCallState,
   isAutoStatus,
-  isBackgroundToolCall,
-  isInterruptedToolCall,
-  isPendingToolCall,
+  type ToolCallState,
 } from "./auto-status";
 import {
   bindExternalStoreMessage,
@@ -121,6 +123,9 @@ const toCallbackOutputs = (
 
 const warnedDroppedToolResults = new WeakSet<object>();
 
+// Members are conversion caches, or message lists converted without one.
+const warnedDroppedMessages = new WeakSet<object>();
+
 export const convertExternalMessageCallback = <T>(
   input: T,
   callback: ExternalMessageConverterCallback<T>,
@@ -185,16 +190,13 @@ export const joinExternalMessages = (
         ? (toolCallIndices.get(output.toolCallId) ?? -1)
         : -1;
       // Ignore orphaned tool results so one bad tool message does not
-      // prevent rendering the rest of the conversation.
+      // prevent rendering the rest of the conversation. The toolCallId alone
+      // decides which call a result belongs to: the toolName on a result comes
+      // from the backend and need not agree with the call (a LangChain
+      // ToolMessage can carry a name of its own), so the call keeps its name.
       if (toolCallIdx !== -1) {
         const { isPreliminary: _isPreliminary, ...toolCall } = assistantMessage
           .content[toolCallIdx]! as ToolCallMessagePart;
-        if (output.toolName != null) {
-          if (toolCall.toolName !== output.toolName)
-            throw new Error(
-              `Tool call name ${output.toolCallId} ${output.toolName} does not match existing tool call ${toolCall.toolName}`,
-            );
-        }
         assistantMessage.content[toolCallIdx] = {
           ...toolCall,
           ...mergeInnerMessages(
@@ -470,43 +472,30 @@ export const createExternalMessageMetadataKey = <TMessage extends WeakKey>(
     message: TMessage,
     metadata: ExternalMessageConverterMetadata,
   ): object => {
-    const values = selectors.map((selector) =>
-      selector.select(message, metadata),
-    );
-    if (values.every((value) => value === undefined)) {
-      return EMPTY_METADATA_KEY;
+    const values: unknown[] = [];
+    let isEmpty = true;
+    for (const selector of selectors) {
+      const value = selector.select(message, metadata);
+      if (value !== undefined) isEmpty = false;
+      values.push(value);
     }
+    if (isEmpty) return EMPTY_METADATA_KEY;
 
     const cached = cache.get(message);
-    if (
-      cached &&
-      selectors.every((selector, index) =>
-        selector.isEqual
-          ? selector.isEqual(cached.values[index], values[index])
-          : Object.is(cached.values[index], values[index]),
-      )
-    ) {
-      return cached.key;
+    if (cached) {
+      let isSame = true;
+      for (let i = 0; isSame && i < selectors.length; i++) {
+        const selector = selectors[i]!;
+        isSame = selector.isEqual
+          ? selector.isEqual(cached.values[i], values[i])
+          : Object.is(cached.values[i], values[i]);
+      }
+      if (isSame) return cached.key;
     }
 
     const entry = { values, key: {} };
     cache.set(message, entry);
     return entry.key;
-  };
-};
-
-type ToolCallState = {
-  hasInterruptedToolCalls: boolean;
-  hasPendingToolCalls: boolean;
-  hasBackgroundToolCalls: boolean;
-};
-
-const getToolCallState = (joined: ThreadMessageLike): ToolCallState => {
-  const content = typeof joined.content === "object" ? joined.content : [];
-  return {
-    hasInterruptedToolCalls: content.some(isInterruptedToolCall),
-    hasPendingToolCalls: content.some(isPendingToolCall),
-    hasBackgroundToolCalls: content.some(isBackgroundToolCall),
   };
 };
 
@@ -567,7 +556,7 @@ export const convertExternalMessageChunk = <T>(
   let toolCallState = cache?.toolCallStates?.get(message.outputs);
   if (!toolCallState) {
     joined = joinExternalMessages(message.outputs, message.outputSources);
-    toolCallState = getToolCallState(joined);
+    toolCallState = getToolCallState(joined.content);
     cache?.toolCallStates?.set(message.outputs, toolCallState);
   }
   const isCancelled =
@@ -641,11 +630,11 @@ export const convertExternalMessageChunk = <T>(
   if (
     createdAtByMessageId &&
     joined.createdAt == null &&
-    joined.id !== undefined
+    typeof joined.id === "string"
   ) {
     createdAtByMessageId.set(joined.id, newMessage.createdAt);
   }
-  if (cache && joined.id == null) {
+  if (cache && typeof joined.id !== "string") {
     cache.generatedFallbackMessages.add(newMessage);
   }
   bindExternalStoreMessage(newMessage, message.inputs);
@@ -698,7 +687,22 @@ export const convertExternalMessages = <T extends WeakKey>(
     metadata: ExternalMessageConverterMetadata,
   ) => unknown,
 ) => {
-  const callbackResults = messages.map((message) => {
+  // `T extends WeakKey` is a compile-time promise only: the list comes from the
+  // host, usually from a backend, and can hold anything. The caches are WeakMaps
+  // keyed by the message itself, which throw on a primitive, so an entry that
+  // is not an object is left out rather than failing the whole list.
+  const convertibleMessages = messages.filter((message) => {
+    if (isWeakKey(message)) return true;
+    const warnedFor = cache ?? messages;
+    if (!warnedDroppedMessages.has(warnedFor)) {
+      warnedDroppedMessages.add(warnedFor);
+      console.warn(
+        `External message converter: dropping a message that is not an object (${stringifyForError(message)}).`,
+      );
+    }
+    return false;
+  });
+  const callbackResults = convertibleMessages.map((message) => {
     const metadataKey = getMetadataKey
       ? getMetadataKey(message, metadata)
       : metadata;

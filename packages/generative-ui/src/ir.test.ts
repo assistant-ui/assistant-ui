@@ -116,6 +116,80 @@ describe("normalizeUINode", () => {
       expect(node.action).toBeUndefined();
     });
 
+    it("lifts children out of a legacy node's props and normalizes them", () => {
+      const node = asElement(
+        normalizeUINode({
+          component: "Card",
+          props: {
+            title: "Hi",
+            children: ["inside", { not: "a node" }, { _type: "Divider" }],
+          },
+        }),
+      );
+
+      expect(node.props).toEqual({ title: "Hi" });
+      expect(node.children).toEqual([
+        "inside",
+        null,
+        expect.objectContaining({ type: "Divider", props: {} }),
+      ]);
+    });
+
+    it("prefers a legacy node's own children over a children prop", () => {
+      const node = asElement(
+        normalizeUINode({
+          component: "Card",
+          props: { children: "from props" },
+          children: ["inside"],
+        }),
+      );
+
+      expect(node.props).toEqual({});
+      expect(node.children).toEqual(["inside"]);
+    });
+
+    it("bounds the depth of a legacy node's children prop", () => {
+      let children: unknown = ["too deep"];
+      for (let depth = 0; depth < 10_000; depth++) children = [children];
+      const node = asElement(
+        normalizeUINode({ component: "Text", props: { children } }),
+      );
+
+      let levels = 0;
+      let level: unknown = node.children;
+      while (Array.isArray(level)) {
+        levels++;
+        level = level[0];
+      }
+      expect(level).toBeNull();
+      expect(levels).toBeLessThanOrEqual(64);
+      expect(node.props).toEqual({});
+    });
+
+    it("charges a legacy node's children prop against the node budget", () => {
+      const children = Array.from({ length: 6_000 }, (_, index) => `${index}`);
+      const node = asElement(
+        normalizeUINode({ component: "Text", props: { children } }),
+      );
+
+      expect(node.children).toHaveLength(4_999);
+    });
+
+    it("holds back a node still streaming its type in a legacy children prop", () => {
+      const tree = {
+        component: "Card",
+        props: { children: [{ _type: "Divider" }, { _type: "Te" }] },
+      };
+      const node = asElement(
+        normalizeUINode(tree, ["props", "children", "1", "_type"]),
+      );
+
+      expect(node.children).toEqual([
+        expect.objectContaining({ type: "Divider" }),
+        null,
+      ]);
+    });
+
     it("strips the _ spellings from a legacy node's props", () => {
       const node = asElement(
         normalizeUINode({
@@ -331,6 +405,46 @@ describe("normalizeUINode", () => {
       expect(normalizeUINode(true as unknown as never)).toBeNull();
       expect(normalizeUINode(42 as unknown as never)).toBe(42);
     });
+  });
+
+  it("copies own enumerable props, symbols and __proto__ included, and nothing else", () => {
+    const shown = Symbol("shown");
+    const hidden = Symbol("hidden");
+    const node = JSON.parse('{"_type":"Text","__proto__":1,"value":"a"}');
+    node[shown] = "s";
+    Object.defineProperty(node, hidden, { value: "h", enumerable: false });
+    const { props } = asElement(normalizeUINode(node));
+    expect(Reflect.ownKeys(props)).toEqual(["__proto__", "value", shown]);
+    expect(Object.getOwnPropertyDescriptor(props, "__proto__")).toEqual({
+      value: 1,
+      enumerable: true,
+      configurable: true,
+      writable: true,
+    });
+    expect(props["value"]).toBe("a");
+    expect((props as Record<PropertyKey, unknown>)[shown]).toBe("s");
+    expect(Object.getPrototypeOf(props)).toBe(Object.prototype);
+  });
+
+  it("reads children before evaluating other prop getters", () => {
+    let childrenValue: unknown = ["before"];
+    const node: Record<string, unknown> = { _type: "Stack" };
+    Object.defineProperty(node, "label", {
+      enumerable: true,
+      get() {
+        childrenValue = ["after"];
+        return "hi";
+      },
+    });
+    Object.defineProperty(node, "children", {
+      enumerable: true,
+      get() {
+        return childrenValue;
+      },
+    });
+    const el = asElement(normalizeUINode(node));
+    expect(el.props["label"]).toBe("hi");
+    expect(el.children).toEqual(["before"]);
   });
 });
 

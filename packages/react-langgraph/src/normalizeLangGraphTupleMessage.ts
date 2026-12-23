@@ -1,11 +1,10 @@
+import { isRecord } from "@assistant-ui/core/internal";
+import { normalizeToolFields } from "./messageHelpers";
 import type {
   LangChainMessage,
   LangChainMessageChunk,
   LangChainToolCallChunk,
 } from "./types";
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  value !== null && typeof value === "object";
 
 const normalizeToolCallChunk = (
   value: unknown,
@@ -44,19 +43,22 @@ const normalizeLangChainMessageChunk = (
     return null;
   }
   if (
+    value.type === "ai" &&
     value.tool_call_chunks !== undefined &&
     !Array.isArray(value.tool_call_chunks)
-  ) {
+  )
     return null;
-  }
 
-  const normalizedToolCallChunks = value.tool_call_chunks?.flatMap((chunk) => {
-    const normalized = normalizeToolCallChunk(chunk);
-    return normalized ? [normalized] : [];
-  });
+  const message = normalizeToolFields(value as LangChainMessageChunk);
+  const normalizedToolCallChunks = message.tool_call_chunks?.flatMap(
+    (chunk) => {
+      const normalized = normalizeToolCallChunk(chunk);
+      return normalized ? [normalized] : [];
+    },
+  );
 
   return {
-    ...(value as LangChainMessageChunk),
+    ...message,
     type: "AIMessageChunk",
     ...(normalizedToolCallChunks && {
       tool_call_chunks: normalizedToolCallChunks,
@@ -102,7 +104,7 @@ export const normalizeLangGraphTupleMessage = (
   if (isLangChainMessage(value)) {
     return {
       kind: "message",
-      message: value,
+      message: value.type === "ai" ? normalizeToolFields(value) : value,
     };
   }
 

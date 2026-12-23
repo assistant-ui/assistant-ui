@@ -352,7 +352,7 @@ export function compileGenerative(
     collectToolkitSpreadNames(ast, filename, createToolkitNameContext());
 
   const flags: TargetFlags = { keptRender: false, keptBackendExecute: false };
-  const referencedBeforeSplit = collectReferencedModuleBindings(ast);
+  const referencesBeforeSplit = collectModuleReferences(ast);
 
   traverse(ast, {
     CallExpression(path: NodePath<t.CallExpression>) {
@@ -402,7 +402,7 @@ export function compileGenerative(
 
   const { keptRender, keptBackendExecute } = flags;
 
-  pruneUnused(ast, referencedBeforeSplit);
+  pruneUnused(ast, referencesBeforeSplit, target, filename);
 
   // Replace the module directives with the target-appropriate one.
   ast.program.directives = ast.program.directives.filter(
@@ -432,6 +432,8 @@ export function compileGenerative(
     },
     code,
   );
+  // `generate` copies its whole input into `sourcesContent`, server code included.
+  if (target === "client") delete result.map?.sourcesContent;
 
   return { code: result.code, map: result.map };
 }
@@ -1656,6 +1658,12 @@ function compileToolkit(
       // once the module is client); backend, sentinel, and stub executes are dropped.
       if (execute && type === "frontend" && !isStub) stripUseClient(execute);
       else if (execute) removeMember(value, "execute");
+      // The result callbacks run wherever `execute` runs: in the browser for a
+      // frontend tool (a stub's executor arrives at runtime), else on the server.
+      if (type !== "frontend") {
+        removeMember(value, "toModelOutput");
+        removeMember(value, "experimental_onSchemaValidationError");
+      }
       if (hasRender || hasRenderText) flags.keptRender = true;
     } else {
       // server: render is never needed; only a non-external backend execute survives.
@@ -1942,118 +1950,286 @@ function memberName(
   return undefined;
 }
 
-/** Module-scope bindings the source references before any region is removed. */
-function collectReferencedModuleBindings(ast: t.File): ReadonlySet<string> {
-  const names = new Set<string>();
+/**
+ * Calls `visit` for each read or write of a module-scope binding outside erased
+ * TypeScript syntax. Babel's scope crawl skips only type annotations; a name in
+ * a type alias, an `as`/`satisfies` target, a type argument, an interface or an
+ * overload signature still counts as a reference there, though it never runs.
+ */
+function forEachValueReference(
+  program: NodePath<t.Program>,
+  visit: (name: string, path: NodePath) => void,
+): void {
+  program.scope.crawl();
+  for (const [name, binding] of Object.entries(program.scope.bindings)) {
+    for (const path of binding.referencePaths) {
+      if (!isTypeOnlyReference(path)) visit(name, path);
+    }
+    for (const path of binding.constantViolations) visit(name, path);
+  }
+}
+
+function isTypeOnlyReference(path: NodePath): boolean {
+  return !!path.findParent(
+    (p) =>
+      p.isTSType() ||
+      p.isTSTypeAnnotation() ||
+      p.isTSTypeElement() ||
+      p.isTSTypeParameterInstantiation() ||
+      p.isTSTypeParameterDeclaration() ||
+      p.isTSInterfaceDeclaration() ||
+      p.isTSTypeAliasDeclaration() ||
+      p.isTSDeclareFunction() ||
+      p.isTSDeclareMethod() ||
+      ((p.isExportNamedDeclaration() || p.isExportSpecifier()) &&
+        p.node.exportKind === "type"),
+  );
+}
+
+/** The value references to each module-scope binding, before any region is removed. */
+function collectModuleReferences(
+  ast: t.File,
+): ReadonlyMap<string, ReadonlySet<t.Node>> {
+  const references = new Map<string, Set<t.Node>>();
   traverse(ast, {
     Program(path: NodePath<t.Program>) {
-      path.scope.crawl();
+      forEachValueReference(path, (name, ref) => {
+        let nodes = references.get(name);
+        if (!nodes) references.set(name, (nodes = new Set()));
+        nodes.add(ref.node);
+      });
+      path.stop();
+    },
+  });
+  return references;
+}
+
+/**
+ * A top-level piece of the module that is kept or dropped as a whole: an import
+ * specifier, a declarator of a top-level `const`/`let`/`var`, or any other
+ * top-level statement.
+ */
+interface ModuleUnit {
+  /** Module bindings this unit declares. */
+  declares: Set<string>;
+  /** Module bindings this unit reads or writes outside erased type syntax. */
+  touches: Set<string>;
+  /**
+   * `root` always stays; `prunable` stays only while a kept unit uses a name it
+   * declares; `effect` was written for what it does and stays unless it touches
+   * code that only removed regions needed.
+   */
+  kind: "root" | "prunable" | "effect";
+  line: number | undefined;
+}
+
+/**
+ * Removes the declarations, statements and import specifiers that only the
+ * removed regions needed, by reachability from what the target keeps: the
+ * exports (the toolkit among them), side-effect imports, and top-level code
+ * written for its effect. A reference from inside a declaration's own body, or
+ * from declarations that are themselves unreachable, keeps nothing.
+ *
+ * A binding the removed regions used, directly or through the helpers they
+ * called, is server-only code on the client build (and client-only code on the
+ * server build). Its declaration goes once nothing kept uses it, whatever its
+ * initializer: a `createDb(...)` or `new PrismaClient(...)` that only a backend
+ * `execute` used must not run in the client build. A top-level statement that
+ * touches such a binding (`db.on("error", ...)`) goes with it, unless it also
+ * touches something kept. Any other declaration the source never used was
+ * written for its initializer's effect, so it is kept unless that initializer is
+ * side-effect-free.
+ */
+function pruneUnused(
+  ast: t.File,
+  referencesBeforeSplit: ReadonlyMap<string, ReadonlySet<t.Node>>,
+  target: Target,
+  filename: string | undefined,
+): void {
+  const unitsByNode = new Map<t.Node, ModuleUnit>();
+  const units: ModuleUnit[] = [];
+  const addUnit = (
+    node: t.Node,
+    kind: ModuleUnit["kind"],
+    line = node.loc?.start.line,
+  ): ModuleUnit => {
+    const unit: ModuleUnit = {
+      declares: new Set(),
+      touches: new Set(),
+      kind,
+      line,
+    };
+    unitsByNode.set(node, unit);
+    units.push(unit);
+    return unit;
+  };
+
+  for (const stmt of ast.program.body) {
+    if (t.isImportDeclaration(stmt)) {
+      for (const specifier of stmt.specifiers) addUnit(specifier, "prunable");
+    } else if (t.isVariableDeclaration(stmt)) {
+      for (const declarator of stmt.declarations) {
+        addUnit(declarator, "effect", stmt.loc?.start.line);
+      }
+    } else if (
+      t.isExportNamedDeclaration(stmt) ||
+      t.isExportDefaultDeclaration(stmt) ||
+      t.isExportAllDeclaration(stmt)
+    ) {
+      addUnit(stmt, "root");
+    } else if (
+      (t.isFunctionDeclaration(stmt) || t.isTSDeclareFunction(stmt)) &&
+      stmt.id
+    ) {
+      addUnit(stmt, "prunable").declares.add(stmt.id.name);
+    } else {
+      addUnit(stmt, "effect");
+    }
+  }
+
+  const unitOf = (path: NodePath): ModuleUnit | undefined => {
+    for (let p: NodePath | null = path; p; p = p.parentPath) {
+      const unit = unitsByNode.get(p.node);
+      if (unit) return unit;
+    }
+    return undefined;
+  };
+
+  const declaringUnits = new Map<string, ModuleUnit[]>();
+  const referencesAfterSplit = new Map<string, Set<t.Node>>();
+  traverse(ast, {
+    Program(path: NodePath<t.Program>) {
+      forEachValueReference(path, (name, ref) => {
+        unitOf(ref)?.touches.add(name);
+        let nodes = referencesAfterSplit.get(name);
+        if (!nodes) referencesAfterSplit.set(name, (nodes = new Set()));
+        nodes.add(ref.node);
+      });
       for (const [name, binding] of Object.entries(path.scope.bindings)) {
-        if (binding.referenced) names.add(name);
+        unitOf(binding.path)?.declares.add(name);
       }
       path.stop();
     },
   });
-  return names;
-}
-
-/**
- * Removes declarations and import specifiers left unreferenced after region
- * removal, to a fixpoint (a dropped helper frees what it used). Keeps exports
- * and side-effect imports.
- *
- * A binding the source referenced, and that region removal left unreferenced,
- * served only the removed code, so it goes whatever its initializer: a
- * `createDb(...)` or `new PrismaClient(...)` that only a backend `execute` used
- * must not run in the client build. A binding the source never referenced was
- * written for its initializer's effect, so it is kept unless that initializer
- * is side-effect-free.
- */
-function pruneUnused(
-  ast: t.File,
-  referencedBeforeSplit: ReadonlySet<string>,
-): void {
-  const hadSpecifiers = new WeakSet<t.ImportDeclaration>();
-  for (const stmt of ast.program.body) {
-    if (t.isImportDeclaration(stmt) && stmt.specifiers.length > 0) {
-      hadSpecifiers.add(stmt);
+  for (const unit of units) {
+    for (const name of unit.declares) {
+      const declaring = declaringUnits.get(name);
+      if (declaring) declaring.push(unit);
+      else declaringUnits.set(name, [unit]);
     }
   }
 
-  let removedSomething = true;
-  while (removedSomething) {
-    removedSomething = false;
-    traverse(ast, {
-      Program(path: NodePath<t.Program>) {
-        path.scope.crawl();
-        const isUnused = (name: string): boolean => {
-          const binding = path.scope.getBinding(name);
-          return !!binding && !binding.referenced;
-        };
-        const servedRemovedCode = (name: string): boolean =>
-          referencedBeforeSplit.has(name) && isUnused(name);
+  // What the removed regions needed: the bindings they referenced, then what
+  // those bindings' declarations reference in turn.
+  const removedRegionsNeeded = new Set<string>();
+  const pending: string[] = [];
+  for (const [name, nodes] of referencesBeforeSplit) {
+    const after = referencesAfterSplit.get(name);
+    if ([...nodes].some((node) => !after?.has(node))) pending.push(name);
+  }
+  while (pending.length > 0) {
+    const name = pending.pop()!;
+    if (removedRegionsNeeded.has(name)) continue;
+    removedRegionsNeeded.add(name);
+    for (const unit of declaringUnits.get(name) ?? []) {
+      pending.push(...unit.touches);
+    }
+  }
+  const servesRemovedRegions = (names: Iterable<string>) =>
+    [...names].some((name) => removedRegionsNeeded.has(name));
 
-        path.node.body = path.node.body.filter((stmt) => {
-          if (
-            ((t.isFunctionDeclaration(stmt) && stmt.id) ||
-              (t.isClassDeclaration(stmt) &&
-                stmt.id &&
-                (isRemovableClass(stmt) || servedRemovedCode(stmt.id.name)))) &&
-            isUnused(stmt.id.name)
-          ) {
-            removedSomething = true;
-            return false;
-          }
-          if (t.isVariableDeclaration(stmt)) {
-            stmt.declarations = stmt.declarations.filter((decl) => {
-              // Handles destructuring too: drop the declarator only when *every*
-              // bound name is unused (else a `const { a } = server` survives and
-              // keeps a server import in the client graph). A side-effect-free
-              // declarator goes as soon as nothing uses it. Any other goes once
-              // one of its names served removed code and none is still used: a
-              // `const { query, close } = createDb(...)` whose `close` was never
-              // referenced existed for `query`, not for its initializer's effect.
-              const names = Object.keys(t.getBindingIdentifiers(decl.id));
-              if (
-                names.length > 0 &&
-                names.every(isUnused) &&
-                ((isPlainPattern(decl.id) && isRemovableInit(decl.init)) ||
-                  names.some(servedRemovedCode))
-              ) {
-                removedSomething = true;
-                return false;
-              }
-              return true;
-            });
-            if (stmt.declarations.length === 0) return false;
-          }
-          return true;
-        });
-        path.stop();
-      },
-    });
+  for (const stmt of ast.program.body) {
+    if (t.isClassDeclaration(stmt) && stmt.id) {
+      const unit = unitsByNode.get(stmt)!;
+      if (isRemovableClass(stmt) || servesRemovedRegions(unit.declares)) {
+        unit.kind = "prunable";
+      }
+    } else if (t.isVariableDeclaration(stmt)) {
+      for (const declarator of stmt.declarations) {
+        const unit = unitsByNode.get(declarator)!;
+        if (
+          unit.declares.size > 0 &&
+          ((isPlainPattern(declarator.id) &&
+            isRemovableInit(declarator.init)) ||
+            servesRemovedRegions(unit.declares))
+        ) {
+          unit.kind = "prunable";
+        }
+      }
+    }
+  }
+  const attached: ModuleUnit[] = [];
+  for (const unit of units) {
+    if (unit.kind !== "effect") continue;
+    if (servesRemovedRegions(unit.touches)) attached.push(unit);
+    else unit.kind = "root";
   }
 
-  traverse(ast, {
-    Program(path: NodePath<t.Program>) {
-      path.scope.crawl();
-      for (const stmt of path.node.body) {
-        if (!t.isImportDeclaration(stmt)) continue;
-        stmt.specifiers = stmt.specifiers.filter((spec) => {
-          const binding = path.scope.getBinding(spec.local.name);
-          return binding ? binding.referenced : true;
-        });
+  const live = new Set<string>();
+  const kept = new Set<ModuleUnit>();
+  const keep = (start: ModuleUnit) => {
+    const stack = [start];
+    while (stack.length > 0) {
+      const unit = stack.pop()!;
+      if (kept.has(unit)) continue;
+      kept.add(unit);
+      for (const name of unit.touches) {
+        if (live.has(name)) continue;
+        live.add(name);
+        stack.push(...(declaringUnits.get(name) ?? []));
       }
-      path.node.body = path.node.body.filter(
-        (stmt) =>
-          !(
-            t.isImportDeclaration(stmt) &&
-            stmt.specifiers.length === 0 &&
-            hadSpecifiers.has(stmt)
-          ),
+    }
+  };
+  for (const unit of units) if (unit.kind === "root") keep(unit);
+
+  const liveWithoutAttached = new Set(live);
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const unit of attached) {
+      if (kept.has(unit)) continue;
+      if ([...unit.touches, ...unit.declares].some((name) => live.has(name))) {
+        keep(unit);
+        changed = true;
+      }
+    }
+  }
+
+  if (target === "client") {
+    for (const unit of attached) {
+      if (!kept.has(unit)) continue;
+      const pinned = [...unit.touches].filter(
+        (name) =>
+          removedRegionsNeeded.has(name) && !liveWithoutAttached.has(name),
       );
-      path.stop();
-    },
+      if (pinned.length === 0) continue;
+      console.warn(
+        new GenerativeCompileError(
+          `${unit.line === undefined ? "a" : `line ${unit.line}: a`} ` +
+            `top-level statement keeps ${pinned.map((name) => `\`${name}\``).join(", ")} ` +
+            "in the client build, though only stripped server code needs it " +
+            "otherwise, because the statement also uses code the client keeps; " +
+            "move the statement into the code that needs it",
+          filename,
+        ).message,
+      );
+    }
+  }
+
+  const isKept = (node: t.Node) => {
+    const unit = unitsByNode.get(node);
+    return !unit || kept.has(unit);
+  };
+  ast.program.body = ast.program.body.filter((stmt) => {
+    if (t.isImportDeclaration(stmt)) {
+      if (stmt.specifiers.length === 0) return true;
+      stmt.specifiers = stmt.specifiers.filter(isKept);
+      return stmt.specifiers.length > 0;
+    }
+    if (t.isVariableDeclaration(stmt)) {
+      stmt.declarations = stmt.declarations.filter(isKept);
+      return stmt.declarations.length > 0;
+    }
+    return isKept(stmt);
   });
 }
 

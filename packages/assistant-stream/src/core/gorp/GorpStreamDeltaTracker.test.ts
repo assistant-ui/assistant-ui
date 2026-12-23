@@ -4,6 +4,14 @@ import { createGorpStream } from "./createGorpStream";
 import type { ReadonlyJSONObject } from "../../utils";
 
 describe("GorpStreamDeltaTracker frames", () => {
+  it("tracks local changes beyond the streamed state depth limit", () => {
+    const tracker = new GorpStreamDeltaTracker({});
+    const path = Array(513).fill("level");
+    tracker.append([{ type: "set", path, value: true }]);
+    expect(tracker.isChangedAt(path)).toBe(true);
+    expect(tracker.getChangedKeys(path.slice(0, -1))).toEqual(["level"]);
+  });
+
   it("reports ops of the current frame in getChangedKeys", () => {
     const tracker = new GorpStreamDeltaTracker({ items: {} });
     tracker.append([
@@ -175,6 +183,24 @@ describe("GorpStreamDeltaTracker failed append", () => {
     expect(tracker.isChangedAt(["other"])).toBe(false);
     expect(tracker.isChangedAt(["count"])).toBe(false);
     expect(tracker.getChangedKeys([])).toEqual(["message"]);
+  });
+
+  it("rejects an operation whose path is not an array before walking it", () => {
+    const tracker = new GorpStreamDeltaTracker({ count: 5 });
+    const stateBefore = tracker.state;
+
+    expect(() =>
+      tracker.append([
+        {
+          type: "set",
+          path: { length: 3 } as unknown as string[],
+          value: 1,
+        },
+      ]),
+    ).toThrow(/Invalid gorp operation path/);
+
+    expect(tracker.state).toBe(stateBefore);
+    expect(tracker.isChangedAt([])).toBe(false);
   });
 });
 

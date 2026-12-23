@@ -189,6 +189,19 @@ describe("groupPartByType", () => {
     expect(fn(notMcp)).toEqual(["group-tool"]);
   });
 
+  it("does not treat a resource uri that is not a string as an MCP app", () => {
+    const fn = groupPartByType({
+      "tool-call": ["group-tool"],
+      "standalone-tool-call": ["group-standalone"],
+    });
+    const malformed = part({
+      type: "tool-call",
+      toolName: "x",
+      mcp: { app: { resourceUri: 7 } },
+    } as unknown as Partial<PartState>);
+    expect(fn(malformed)).toEqual(["group-tool"]);
+  });
+
   const standaloneContext = (...names: string[]) => ({
     toolUIs: Object.fromEntries(
       names.map((name) => [name, [{ render: () => null, standalone: true }]]),
@@ -264,14 +277,6 @@ describe("groupPartByType", () => {
     expect(fn(mcpApp)).toEqual([]);
   });
 
-  it("tags the function with a GROUPBY_MEMO_KEY fingerprint", () => {
-    const fn = groupPartByType({ reasoning: ["group-r"] });
-    const memoKey = (fn as unknown as { [GROUPBY_MEMO_KEY]: string })[
-      GROUPBY_MEMO_KEY
-    ];
-    expect(memoKey).toMatch(/^groupPartByType:/);
-  });
-
   it("produces the same fingerprint regardless of map key order", () => {
     const a = groupPartByType({
       reasoning: ["group-r"],
@@ -287,6 +292,7 @@ describe("groupPartByType", () => {
     const keyB = (b as unknown as { [GROUPBY_MEMO_KEY]: string })[
       GROUPBY_MEMO_KEY
     ];
+    expect(keyA).toBeTruthy();
     expect(keyA).toBe(keyB);
   });
 

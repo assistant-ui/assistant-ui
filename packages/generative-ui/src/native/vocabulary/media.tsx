@@ -88,12 +88,11 @@ function ImageContent({
 }
 
 function Image(props: ImageProps & { $imageOrigins?: readonly string[] }) {
-  const consumed = useListViewItemText(props.alt);
+  const alt = toTextContent(props.alt) ?? undefined;
+  const consumed = useListViewItemText(alt);
   const ink = useInk();
   if (!allowedImageSrc(props.src, props.$imageOrigins)) {
-    return consumed || !props.alt ? null : (
-      <Text style={{ color: ink }}>{props.alt}</Text>
-    );
+    return consumed || !alt ? null : <Text style={{ color: ink }}>{alt}</Text>;
   }
   return (
     <ImageContent key={props.src} {...props} hidden={!props.alt || consumed} />

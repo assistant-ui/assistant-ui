@@ -8,6 +8,7 @@ import type { StandardSchemaV1 } from "@standard-schema/spec";
 import { ToolResponse } from "./ToolResponse";
 import { ToolExecutionStream } from "./ToolExecutionStream";
 import type { InternalToolExecutionOptions } from "./internal-tool-execution-options";
+import { isNestedMessages } from "../accumulators/tool-call-part";
 import type { AssistantMessage, ToolCallPart } from "../utils/types";
 import type { ReadonlyJSONObject, ReadonlyJSONValue } from "../../utils";
 
@@ -40,8 +41,9 @@ type InternalToolResultStreamOptions = Omit<
 const isStandardSchemaV1 = (
   schema: Tool["parameters"],
 ): schema is StandardSchemaV1<Record<string, unknown>> => {
+  // ArkType and Effect schemas are functions, so a Standard Schema can be one.
   return (
-    typeof schema === "object" &&
+    (typeof schema === "object" || typeof schema === "function") &&
     schema !== null &&
     "~standard" in schema &&
     (schema as StandardSchemaV1<unknown>)["~standard"].version === 1
@@ -297,7 +299,7 @@ export async function unstable_runPendingTools(
           ...(toolResponse.modelContent !== undefined
             ? { modelContent: toolResponse.modelContent }
             : {}),
-          ...(toolResponse.messages !== undefined
+          ...(isNestedMessages(toolResponse.messages)
             ? { messages: toolResponse.messages }
             : {}),
           result: toolResponse.result as ReadonlyJSONValue,

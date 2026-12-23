@@ -2,11 +2,12 @@ export const A2UI_SURFACE_ID = Symbol("a2uiSurfaceId");
 
 export type A2uiVersion = "v0.9" | "v0.9.1" | "v1.0";
 
+export type A2uiChildTemplate =
+  | { readonly componentId: string; readonly path: string }
+  | { readonly componentId: string; readonly "@path": string };
+
 export interface A2uiTemplateChildren {
-  readonly template: {
-    readonly componentId: string;
-    readonly path: string;
-  };
+  readonly template: A2uiChildTemplate;
 }
 
 export interface ComponentNode extends Record<string, unknown> {
@@ -14,7 +15,7 @@ export interface ComponentNode extends Record<string, unknown> {
   readonly component: string;
   readonly children?:
     | readonly string[]
-    | { readonly componentId: string; readonly path: string }
+    | A2uiChildTemplate
     | A2uiTemplateChildren;
 }
 

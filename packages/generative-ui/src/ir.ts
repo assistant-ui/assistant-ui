@@ -20,6 +20,7 @@
 
 import { isReservedKey, MODEL_KEYS, readReserved, TYPE_KEY } from "./constants";
 import { descend } from "./partialPath";
+import { setOwnProperty } from "./setOwnProperty";
 
 export const TEXT_SIZES = ["sm", "md", "lg", "xl", "2xl", "3xl"] as const;
 export type TextSize = (typeof TEXT_SIZES)[number];
@@ -238,13 +239,13 @@ function normalizeNode(
     const keyName = node["$key"] != null ? "$key" : MODEL_KEYS.key;
     const keyStreaming =
       partialPath?.length === 1 && partialPath[0] === keyName;
-    const { children, ...rest } = node;
+    const children = node["children"];
     // Reserved keys never reach the prop bag the component sees (see the
     // module header), including strays such as `$status`, so they cannot leak
     // to converters or components.
     return {
       type,
-      props: stripReservedProps(rest),
+      props: copyProps(node, Object.keys(node), "children"),
       children: normalizeChildren(children, partialPath, depth, budget),
       key: keyStreaming
         ? undefined
@@ -256,13 +257,25 @@ function normalizeNode(
   if (isLegacyNode(node)) {
     if (budget.remaining === 0) return null;
     budget.remaining--;
-    const props = stripReservedProps(
-      (node.props ?? {}) as Record<string, unknown>,
-    );
+    // The nested `props` bag reserves `children` too. A node without its own
+    // `children` takes them from there, walked under the same limits, so the
+    // component only ever receives children that were normalized.
+    const { children: propChildren, ...props } = (node.props ?? {}) as Record<
+      string,
+      unknown
+    >;
     return {
       type: node.component,
-      props,
-      children: normalizeChildren(node.children, partialPath, depth, budget),
+      props: stripReservedProps(props),
+      children:
+        node.children !== undefined
+          ? normalizeChildren(node.children, partialPath, depth, budget)
+          : normalizeChildren(
+              propChildren,
+              descend(partialPath, "props"),
+              depth,
+              budget,
+            ),
       key: node.key as string | undefined,
     };
   }
@@ -282,14 +295,28 @@ function normalizeNode(
 function stripReservedProps(
   props: Record<string, unknown>,
 ): Record<string, unknown> {
-  let out: Record<string, unknown> | undefined;
-  for (const key of Object.keys(props)) {
-    if (isReservedKey(key)) {
-      out ??= { ...props };
-      delete out[key];
+  const keys = Object.keys(props);
+  return keys.some(isReservedKey) ? copyProps(props, keys) : props;
+}
+
+// Builds a fresh object instead of deleting from a spread copy, which would leave every later prop read on a slow dictionary-mode object.
+function copyProps(
+  source: Record<string | symbol, unknown>,
+  keys: readonly string[],
+  omit?: string,
+): Record<string, unknown> {
+  const props: Record<string | symbol, unknown> = {};
+  for (const key of keys) {
+    if (key !== omit && !isReservedKey(key)) {
+      setOwnProperty(props, key, source[key]);
     }
   }
-  return out ?? props;
+  for (const symbol of Object.getOwnPropertySymbols(source)) {
+    if (Object.prototype.propertyIsEnumerable.call(source, symbol)) {
+      props[symbol] = source[symbol];
+    }
+  }
+  return props;
 }
 
 function normalizeChildren(

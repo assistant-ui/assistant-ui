@@ -1090,69 +1090,59 @@ const elementsRegistryItems: RegistryItem[] = [
   }),
 ];
 
-// atif-ui: a UI library of its own, with its own gallery at /ui/atif-ui. Its
-// items share the `atif-ui-` prefix and build on the elements family.
-const atifUiFile = (file: string) => ({
+// trajectory-ui: a UI library of its own, with its own gallery at
+// /ui/trajectory-ui. Its items share the `trajectory-ui-` prefix and each
+// re-exports @assistant-ui/trajectory, so an install pulls the npm package.
+const trajectoryUiFile = (file: string) => ({
   type: "registry:component" as const,
-  path: `components/assistant-ui/atif-ui/${file}`,
-  sourcePath: `../../packages/ui/src/components/react/assistant-ui/atif-ui/${file}`,
+  path: `components/assistant-ui/trajectory-ui/${file}`,
+  sourcePath: `../../packages/ui/src/components/react/assistant-ui/trajectory-ui/${file}`,
 });
 
-const atifUiRegistryItems: RegistryItem[] = [
+const trajectoryUiRegistryItems: RegistryItem[] = [
   {
-    name: "atif-ui-core",
+    name: "trajectory-ui-core",
     type: "registry:component",
-    title: "atif-ui core",
+    title: "trajectory-ui core",
     description:
-      "ATIF v2.0 as types, a reader for .atif.jsonl documents, and the lineage, totals, and summaries the atif-ui blocks share.",
-    files: [atifUiFile("atif.ts")],
-    registryDependencies: ["https://r.assistant-ui.com/elements-tokens.json"],
+      "Coding-agent trajectories as types and a reader for trajectories JSONL documents, from @assistant-ui/trajectory.",
+    files: [trajectoryUiFile("trajectory.ts")],
+    dependencies: ["@assistant-ui/trajectory"],
   },
   {
-    name: "atif-ui-trace",
+    name: "trajectory-ui-transcript",
     type: "registry:component",
-    title: "Trace",
+    title: "Transcript",
     description:
-      "Any ATIF v2.0 agent trace, turn by turn: the agent's text, its thinking, and each tool call named by what it did with its command and output, in order, with subagents and retries nested by lineage.",
-    files: [atifUiFile("trace.tsx")],
-    dependencies: ["lucide-react"],
-    registryDependencies: [
-      "https://r.assistant-ui.com/elements-surfaces.json",
-      "https://r.assistant-ui.com/elements-tokens.json",
-      "https://r.assistant-ui.com/elements-duration.json",
-      "https://r.assistant-ui.com/atif-ui-core.json",
-    ],
-  },
-  {
-    name: "atif-ui-trace-header",
-    type: "registry:component",
-    title: "Trace header",
-    description:
-      "An ATIF v2.0 trace at a glance: agent, status, models, tokens, cost, duration, and steps.",
-    files: [atifUiFile("trace-header.tsx")],
-    registryDependencies: [
-      "https://r.assistant-ui.com/elements-surfaces.json",
-      "https://r.assistant-ui.com/elements-tokens.json",
-      "https://r.assistant-ui.com/elements-duration.json",
-      "https://r.assistant-ui.com/atif-ui-core.json",
-    ],
-  },
-  {
-    name: "atif-ui-waterfall",
-    type: "registry:component",
-    title: "Waterfall",
-    description:
-      "An ATIF v2.0 trace on one time axis: turns, the model and tool calls inside them, and subagents under the call that spawned them, with details on hover.",
-    files: [atifUiFile("waterfall.tsx")],
-    registryDependencies: [
-      "https://r.assistant-ui.com/elements-trace-waterfall.json",
-      "https://r.assistant-ui.com/elements-surfaces.json",
-      "https://r.assistant-ui.com/elements-tokens.json",
-      "https://r.assistant-ui.com/elements-duration.json",
-      "https://r.assistant-ui.com/atif-ui-core.json",
-    ],
+      "A coding-agent run as a chat: the prompt, then the agent's words, thinking, and tool calls as an icon timeline, shell commands folded and highlighted, each call's response in a popover under it, and the run's totals. From @assistant-ui/trajectory/react.",
+    files: [trajectoryUiFile("transcript.tsx")],
+    dependencies: ["@assistant-ui/trajectory"],
   },
 ];
+
+/**
+ * trajectory-ui's items under the names they first shipped with, so an
+ * install command naming one still resolves. Each only installs its
+ * successor; the build emits them, and the docs list only the successors.
+ */
+export const registryAliases: RegistryItem[] = (
+  [
+    ["atif-ui-core", "trajectory-ui-core"],
+    ["atif-ui-transcript", "trajectory-ui-transcript"],
+  ] as const
+).map(([name, target]) => {
+  const url = `https://r.assistant-ui.com/${target}.json`;
+  return {
+    name,
+    type: "registry:component",
+    title: target,
+    description: `Installs ${target}, this item's new name.`,
+    registryDependencies: [url],
+    registryDependencyUsageExemptions: {
+      [url]: `Installs ${target} under its former name.`,
+    },
+  };
+});
 
 export const registry: RegistryItem[] = [
   {
@@ -1172,7 +1162,7 @@ export const registry: RegistryItem[] = [
     dependencies: ["cn"],
   },
   ...elementsRegistryItems,
-  ...atifUiRegistryItems,
+  ...trajectoryUiRegistryItems,
   {
     name: "shimmer-style",
     type: "registry:style",
@@ -1360,7 +1350,7 @@ export const registry: RegistryItem[] = [
           "../../packages/ui/src/components/react/assistant-ui/elements/voice.tsx",
       },
     ],
-    registryDependencies: [],
+    registryDependencies: ["https://r.assistant-ui.com/elements-range.json"],
   },
   {
     name: "elements-context-display",

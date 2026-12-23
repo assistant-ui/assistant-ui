@@ -1,5 +1,17 @@
 # @assistant-ui/x-buildutils
 
+## 0.0.36
+
+### Patch Changes
+
+- [#11455](https://github.com/assistant-ui/assistant-ui/pull/11455) [`219ef0f`](https://github.com/assistant-ui/assistant-ui/commit/219ef0f0d2c09e1ce48c5d69a3fcfc15f7423b6f) - chore: `aui-build` leaves out tsdown's per-file size report on Vercel and rolldown's `MODULE_LEVEL_DIRECTIVE` warning for unbundled builds, which keep each file's `"use client"` as written. Together they were about two thirds of every Vercel build's log lines. ([@Yonom](https://github.com/Yonom))
+
+## 0.0.35
+
+### Patch Changes
+
+- [#11322](https://github.com/assistant-ui/assistant-ui/pull/11322) [`5a103d8`](https://github.com/assistant-ui/assistant-ui/commit/5a103d80eb09a8c84c8fc9895d1c78aad1b8faf5) - chore: update dependencies ([@Yonom](https://github.com/Yonom))
+
 ## 0.0.34
 
 ### Patch Changes

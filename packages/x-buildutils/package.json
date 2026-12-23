@@ -1,7 +1,7 @@
 {
   "name": "@assistant-ui/x-buildutils",
   "private": false,
-  "version": "0.0.34",
+  "version": "0.0.36",
   "description": "Internal build utilities for assistant-ui packages",
   "keywords": [
     "build",
@@ -29,10 +29,10 @@
     "@tsconfig/strictest": "^2.0.9",
     "babel-plugin-react-compiler": "^1.0.0",
     "jiti": "^2.7.0",
-    "rolldown": "^1.5.0",
-    "tsdown": "^0.23.10",
+    "rolldown": "^1.5.1",
+    "tsdown": "^0.23.11",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
-    "typescript-7": "npm:typescript@^7.0.2"
+    "typescript-7": "npm:typescript@^7.1.2"
   },
   "devDependencies": {
     "@types/babel__core": "^7.20.5",

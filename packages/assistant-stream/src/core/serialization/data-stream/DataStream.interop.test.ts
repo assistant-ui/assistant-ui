@@ -19,14 +19,16 @@ const stepResetMarkerFixture = readFileSync(
   new URL("./__fixtures__/step-reset-marker.lines", import.meta.url),
 );
 
-const decodeFixture = async (chunkSize: number) => {
+const decodeFixtureAt = async (cuts: readonly number[]) => {
   const bytes = new Uint8Array(fixture);
+  const ends = [...cuts, bytes.length];
   const stream = new ReadableStream<Uint8Array<ArrayBuffer>>({
     start(controller) {
-      for (let offset = 0; offset < bytes.length; offset += chunkSize) {
-        controller.enqueue(
-          new Uint8Array(bytes.slice(offset, offset + chunkSize)),
-        );
+      let start = 0;
+      for (const end of ends) {
+        if (end <= start) continue;
+        controller.enqueue(new Uint8Array(bytes.slice(start, end)));
+        start = end;
       }
       controller.close();
     },
@@ -42,13 +44,48 @@ const decodeFixture = async (chunkSize: number) => {
   return chunks;
 };
 
-describe("Python encoder interop", () => {
-  it("decodes the captured Python encoder output into canonical chunks", async () => {
-    expect(await decodeFixture(fixture.length)).toEqual(interop.expectedChunks);
-  });
+const decodeFixture = (chunkSize: number) => {
+  const cuts: number[] = [];
+  for (let offset = chunkSize; offset < fixture.length; offset += chunkSize) {
+    cuts.push(offset);
+  }
+  return decodeFixtureAt(cuts);
+};
 
+const lineCuts = () => {
+  const cuts: number[] = [];
+  for (let i = 0; i < fixture.length; i++) {
+    if (fixture[i] === 0x0a) cuts.push(i + 1);
+  }
+  return cuts;
+};
+
+const seededRandomCuts = (seed: number) => {
+  let state = seed;
+  const next = () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return state / 2 ** 32;
+  };
+  const cuts: number[] = [];
+  for (let offset = 0; ;) {
+    offset += 1 + Math.floor(next() * 64);
+    if (offset >= fixture.length) return cuts;
+    cuts.push(offset);
+  }
+};
+
+describe("Python encoder interop", () => {
   it("decodes the fixture identically under network fragmentation", async () => {
     expect(await decodeFixture(5)).toEqual(interop.expectedChunks);
+  });
+
+  it("decodes the same chunks however the bytes are split", async () => {
+    const whole = await decodeFixtureAt([]);
+    expect(whole).toEqual(interop.expectedChunks);
+    expect(await decodeFixtureAt(lineCuts())).toEqual(whole);
+    for (let seed = 1; seed <= 20; seed++) {
+      expect(await decodeFixtureAt(seededRandomCuts(seed))).toEqual(whole);
+    }
   });
 
   it("accumulates the decoded fixture into a canonical message", async () => {

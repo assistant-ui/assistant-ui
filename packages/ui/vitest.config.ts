@@ -5,7 +5,11 @@ import { defineConfig } from "vitest/config";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
-const newYorkTests = ["src/components/vue/assistant-ui/thread-list.test.ts"];
+const newYorkTests = [
+  "src/components/react/assistant-ui/elements/inline-citation.test.tsx",
+  "src/components/react/assistant-ui/elements/sources.test.tsx",
+  "src/components/vue/assistant-ui/thread-list.test.ts",
+];
 
 const web = {
   plugins: [vue()],

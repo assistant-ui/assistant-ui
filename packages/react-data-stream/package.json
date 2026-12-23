@@ -37,10 +37,10 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@ai-sdk/provider": "^4.0.40",
-    "@assistant-ui/core": "^0.3.39",
+    "@ai-sdk/provider": "^4.0.42",
+    "@assistant-ui/core": "^0.3.42",
     "assistant-cloud": "*",
-    "assistant-stream": "^0.3.60"
+    "assistant-stream": "^0.3.61"
   },
   "peerDependencies": {
     "@assistant-ui/store": "workspace:^",
@@ -59,7 +59,7 @@
     "@testing-library/react": "^16.3.3",
     "@types/json-schema": "^7.0.15",
     "@types/react": "^19.3.4",
-    "ai": "^7.1.5",
+    "ai": "^7.1.9",
     "jsdom": "^31.0.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

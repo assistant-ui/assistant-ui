@@ -6,8 +6,8 @@ import {
   type Theme,
 } from "markdansi";
 import { memo, useCallback, useSyncExternalStore } from "react";
+import { sanitizeTerminalText } from "@assistant-ui/core/internal";
 import { filterHyperlinks, hasRefusedHyperlink } from "./filterHyperlinks";
-import { sanitizeTerminalText } from "./sanitizeTerminalText";
 
 export type MarkdownTextProps = {
   /** The markdown text to render. */
@@ -95,6 +95,24 @@ const getTerminalWidth = (stdout: Stdout) => {
   return typeof columns === "number" ? columns : undefined;
 };
 
+// The markdown parser and markdansi both descend one call per nesting level,
+// so a few kilobytes of nested block quotes exhaust the stack. An error thrown
+// while rendering unmounts the entire Ink app, so the source text is shown.
+const renderMarkdown = (source: string, options: RenderOptions) => {
+  try {
+    let rendered = render(
+      source,
+      Object.values(options).some((v) => v !== undefined) ? options : undefined,
+    );
+    if (hasRefusedHyperlink(rendered)) {
+      rendered = render(source, { ...options, hyperlinks: false });
+    }
+    return filterHyperlinks(rendered);
+  } catch {
+    return source;
+  }
+};
+
 const MarkdownTextImpl = ({ text, ...options }: MarkdownTextProps) => {
   const { stdout } = useStdout();
   const subscribeToResize = useCallback(
@@ -134,19 +152,7 @@ const MarkdownTextImpl = ({ text, ...options }: MarkdownTextProps) => {
       },
     }),
   };
-  let rendered = render(
-    source,
-    Object.values(renderOptions).some((v) => v !== undefined)
-      ? (renderOptions as RenderOptions)
-      : undefined,
-  );
-  if (hasRefusedHyperlink(rendered)) {
-    rendered = render(source, {
-      ...renderOptions,
-      hyperlinks: false,
-    } as RenderOptions);
-  }
-  return <Text>{filterHyperlinks(rendered)}</Text>;
+  return <Text>{renderMarkdown(source, renderOptions as RenderOptions)}</Text>;
 };
 
 MarkdownTextImpl.displayName = "MarkdownText";
@@ -160,5 +166,8 @@ MarkdownTextImpl.displayName = "MarkdownText";
  * output still re-wraps when the terminal is resized. This is fast enough for
  * typical LLM output sizes (microseconds) and avoids the complexity of
  * incremental streaming state in React's rendering model.
+ *
+ * When markdansi cannot render the text, the source is shown in its place,
+ * stripped of terminal controls, and nothing is thrown.
  */
 export const MarkdownText = memo(MarkdownTextImpl);

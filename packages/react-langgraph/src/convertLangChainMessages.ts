@@ -1,5 +1,6 @@
 "use client";
 
+import { normalizeToolFields } from "./messageHelpers";
 import type {
   CompleteAttachment,
   DataMessagePart,
@@ -49,7 +50,19 @@ export type LangGraphMessageConverterMetadata =
       string,
       NonNullable<ToolCallMessagePart["approval"]>
     >;
+    /** The message `toolApprovals` applies to; tool call ids may repeat in other messages. */
+    toolApprovalMessage?: LangChainMessage | undefined;
   };
+
+const getToolApprovals = (
+  message: LangChainMessage,
+  metadata: LangGraphMessageConverterMetadata,
+) =>
+  // Callers that name no gated message keep applying the map to every message.
+  !("toolApprovalMessage" in metadata) ||
+  message === metadata.toolApprovalMessage
+    ? metadata.toolApprovals
+    : undefined;
 
 export const createLangGraphMetadataKey =
   (): useExternalMessageConverter.GetMetadataKey<LangChainMessage> =>
@@ -73,7 +86,8 @@ export const createLangGraphMetadataKey =
       {
         select: (message, metadata) =>
           message ===
-          (metadata as LangGraphMessageConverterMetadata).streamingMessage,
+            (metadata as LangGraphMessageConverterMetadata).streamingMessage ||
+          undefined,
       },
       {
         select: (message, metadata) =>
@@ -92,34 +106,32 @@ export const createLangGraphMetadataKey =
             : undefined,
       },
       {
-        select: (message, metadata) =>
-          message.type === "ai"
-            ? [
-                ...(message.tool_calls?.map((call) =>
-                  Boolean(
-                    call?.id &&
-                    (
-                      metadata as LangGraphMessageConverterMetadata
-                    ).bufferedReplyIds?.has(call.id),
-                  ),
-                ) ?? []),
-                ...getAiContent(message).flatMap((part, index) =>
-                  part !== null &&
-                  typeof part === "object" &&
-                  part.type === "computer_call"
-                    ? [
-                        Boolean(
-                          (
-                            metadata as LangGraphMessageConverterMetadata
-                          ).bufferedReplyIds?.has(
-                            getComputerCallId(part, message.id, index),
-                          ),
-                        ),
-                      ]
-                    : [],
-                ),
-              ]
-            : undefined,
+        select: (message, metadata) => {
+          const bufferedReplyIds = (
+            metadata as LangGraphMessageConverterMetadata
+          ).bufferedReplyIds;
+          if (!bufferedReplyIds?.size || message.type !== "ai")
+            return undefined;
+          const buffered = [
+            ...(normalizeToolFields(message).tool_calls?.map((call) =>
+              Boolean(call?.id && bufferedReplyIds.has(call.id)),
+            ) ?? []),
+            ...getAiContent(message).flatMap((part, index) =>
+              part !== null &&
+              typeof part === "object" &&
+              part.type === "computer_call"
+                ? [
+                    bufferedReplyIds.has(
+                      getComputerCallId(part, message.id, index),
+                    ),
+                  ]
+                : [],
+            ),
+          ];
+          // No buffered reply converts the same as no entry, so the message
+          // keeps the shared empty key.
+          return buffered.includes(true) ? buffered : undefined;
+        },
         isEqual: (previous, current) =>
           previous === current ||
           (previous !== undefined &&
@@ -131,10 +143,12 @@ export const createLangGraphMetadataKey =
       },
       {
         select: (message, metadata) => {
-          const approvals = (metadata as LangGraphMessageConverterMetadata)
-            .toolApprovals;
+          const approvals = getToolApprovals(
+            message,
+            metadata as LangGraphMessageConverterMetadata,
+          );
           if (!approvals?.size || message.type !== "ai") return undefined;
-          return message.tool_calls?.flatMap((call) => {
+          return normalizeToolFields(message).tool_calls?.flatMap((call) => {
             const approval = call?.id ? approvals.get(call.id) : undefined;
             return approval ? [approval] : [];
           });
@@ -449,8 +463,9 @@ export const convertLangChainMessages: useExternalMessageConverter.Callback<
     case "ai": {
       const toolCallChunksById = new Map<string, LangChainToolCallChunk>();
       const toolCallChunksByIndex = new Map<number, LangChainToolCallChunk>();
-      if (message.tool_calls?.length) {
-        for (const toolCallChunk of message.tool_call_chunks ?? []) {
+      const { tool_calls, tool_call_chunks } = normalizeToolFields(message);
+      if (tool_calls?.length) {
+        for (const toolCallChunk of tool_call_chunks ?? []) {
           if (typeof toolCallChunk !== "object" || toolCallChunk === null)
             continue;
           const { id, index } = toolCallChunk;
@@ -464,7 +479,7 @@ export const convertLangChainMessages: useExternalMessageConverter.Callback<
       }
 
       const toolCallParts =
-        message.tool_calls
+        tool_calls
           ?.map((chunk, idx): ToolCallMessagePart | null => {
             if (typeof chunk?.name !== "string") {
               warnOnceInDevelopment(
@@ -479,16 +494,23 @@ export const convertLangChainMessages: useExternalMessageConverter.Callback<
             const matchingToolCallChunk = chunk.id
               ? toolCallChunksById.get(chunk.id)
               : toolCallChunksByIndex.get(fallbackIndex);
-            const { args, argsText } = resolveToolCallArgs({
-              chunk,
-              matchingToolCallChunk,
-              messageId: message.id,
-              toolArgsKeyOrderCache: metadata.toolArgsKeyOrderCache,
-              toolCallId,
-            });
             const approval = chunk.id
-              ? metadata.toolApprovals?.get(chunk.id)
+              ? getToolApprovals(message, metadata)?.get(chunk.id)
               : undefined;
+
+            const { args, argsText } = approval
+              ? serializeToolCallArgs(
+                  chunk.args,
+                  metadata.toolArgsKeyOrderCache,
+                  getToolArgsCacheKey(message.id, "tool", toolCallId),
+                )
+              : resolveToolCallArgs({
+                  chunk,
+                  matchingToolCallChunk,
+                  messageId: message.id,
+                  toolArgsKeyOrderCache: metadata.toolArgsKeyOrderCache,
+                  toolCallId,
+                });
 
             return {
               type: "tool-call",

@@ -30,7 +30,7 @@ afterEach(() => {
 });
 
 describe("useCloudThreadListRuntime scope changes", () => {
-  it("rejects a draft attachment uploaded before the scope changed", async () => {
+  it("drops a draft typed before the scope changed", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true }));
     vi.spyOn(console, "error").mockImplementation(() => {});
     const cloud = makeCloud();
@@ -66,29 +66,75 @@ describe("useCloudThreadListRuntime scope changes", () => {
       type: "requires-action",
       reason: "composer-send",
     });
+    act(() => {
+      runtime!.thread.composer.setText("typed in workspace a");
+    });
     const draftId = runtime!.threads.getState().mainThreadId;
 
     view.rerender(<App scopeId="workspace-b" />);
     await waitFor(() => {
       expect(cloud.threads.list).toHaveBeenCalledTimes(4);
     });
-    expect(runtime!.threads.getState().mainThreadId).toBe(draftId);
+    await waitFor(() => {
+      expect(runtime!.threads.getState().mainThreadId).not.toBe(draftId);
+    });
+    expect(runtime!.thread.composer.getState().text).toBe("");
+    expect(runtime!.thread.composer.getState().attachments).toEqual([]);
+    expect(cloud.threads.create).not.toHaveBeenCalled();
+    expect(run).not.toHaveBeenCalled();
+  });
 
+  it("does not send a first message in the scope that replaced its own", async () => {
+    const alice = makeCloud();
+    const bob = makeCloud();
+    let createThread!: (response: { thread_id: string }) => void;
+    vi.mocked(alice.threads.create).mockReturnValue(
+      new Promise((resolve) => {
+        createThread = resolve;
+      }),
+    );
+    const run = vi.fn<ChatModelAdapter["run"]>(async () => ({ content: [] }));
+    const chatModel = { run };
+    let runtime: AssistantRuntime | null = null;
+
+    const App = ({ account }: { account: "alice" | "bob" }) => {
+      runtime = useLocalRuntime(chatModel, {
+        cloud: account === "alice" ? alice : bob,
+        scopeId: account,
+      });
+      return (
+        <AssistantRuntimeProvider runtime={runtime}>
+          <div />
+        </AssistantRuntimeProvider>
+      );
+    };
+
+    const view = render(<App account="alice" />);
+    await waitFor(() => {
+      expect(alice.threads.list).toHaveBeenCalledTimes(2);
+    });
     act(() => {
-      runtime!.thread.composer.setText("send after switching workspaces");
+      runtime!.thread.composer.setText("for alice only");
       runtime!.thread.composer.send();
     });
-
     await waitFor(() => {
-      expect(
-        runtime!.thread.composer.getState().attachments[0]?.status,
-      ).toEqual({
-        type: "incomplete",
-        reason: "error",
-        message: "Attachment was uploaded for a different Cloud scope",
-      });
+      expect(alice.threads.create).toHaveBeenCalledTimes(1);
     });
-    expect(cloud.threads.create).not.toHaveBeenCalled();
+    expect(runtime!.thread.getState().messages).toHaveLength(1);
+    const draftId = runtime!.threads.getState().mainThreadId;
+
+    view.rerender(<App account="bob" />);
+    await waitFor(() => {
+      expect(bob.threads.list).toHaveBeenCalledTimes(2);
+    });
+    expect(runtime!.threads.getState().mainThreadId).not.toBe(draftId);
+    expect(runtime!.thread.getState().messages).toEqual([]);
+
+    await act(async () => createThread({ thread_id: "alice-thread" }));
+
+    expect(runtime!.thread.getState().messages).toEqual([]);
+    expect(runtime!.thread.composer.getState().text).toBe("");
+    expect(bob.threads.create).not.toHaveBeenCalled();
     expect(run).not.toHaveBeenCalled();
   });
 });

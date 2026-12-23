@@ -1,0 +1,258 @@
+import type { Element, ElementContent, Root } from "hast";
+import { totalsLine } from "../format.ts";
+import { codeOf } from "./markdown.ts";
+import {
+  textOf,
+  type CallNode,
+  type Code,
+  type Meta,
+  type Part,
+  type ResultNode,
+  type StepNode,
+  type SubagentNode,
+  type Terminal,
+  type TrajectoryNode,
+} from "./nodes.ts";
+
+const h = (
+  tagName: string,
+  properties: Element["properties"],
+  ...children: (ElementContent | string | undefined | false)[]
+): Element => ({
+  type: "element",
+  tagName,
+  properties,
+  children: children.flatMap((child) =>
+    child === undefined || child === false
+      ? []
+      : typeof child === "string"
+        ? [{ type: "text" as const, value: child }]
+        : [child],
+  ),
+});
+
+const pre = (code: Code) => h("pre", {}, code);
+
+const details = (summary: string, ...body: ElementContent[]) =>
+  h("details", {}, h("summary", {}, summary), ...body);
+
+const firstLine = (text: string) => text.split("\n", 1)[0] ?? "";
+
+const metaText = (meta: Meta[] | undefined) =>
+  (meta ?? [])
+    .map((item) =>
+      typeof item === "string"
+        ? item
+        : "path" in item
+          ? item.path
+          : [
+              item.added ? `+${item.added}` : "",
+              item.deleted ? `−${item.deleted}` : "",
+            ]
+              .filter(Boolean)
+              .join(" "),
+    )
+    .join("");
+
+/** A diff hunk as a unified diff's lines. */
+const hunkCode = (code: Code, kinds: string) =>
+  codeOf(
+    textOf(code)
+      .split("\n")
+      .map((line, i) => `${kinds[i] ?? " "}${line}`)
+      .join("\n"),
+    "diff",
+  );
+
+function terminalOf(terminal: Terminal, command: string): ElementContent[] {
+  return [
+    pre(terminal.command ?? codeOf(command, "bash")),
+    terminal.stdout && pre(terminal.stdout),
+    terminal.stderr && pre(terminal.stderr),
+    terminal.exit ? h("p", {}, `exit ${terminal.exit}`) : undefined,
+  ].filter((node): node is Element => node !== undefined);
+}
+
+function resultOf(result: ResultNode, call: CallNode): ElementContent[] {
+  switch (result.kind) {
+    case "terminal": {
+      const command = call.shell?.pieces
+        .map((piece) => textOf(piece.code))
+        .join("\n");
+      return terminalOf(result.terminals[0]!, command ?? "");
+    }
+    case "message":
+      return [
+        ...(result.message?.type === "root"
+          ? (result.message.children as ElementContent[])
+          : result.message
+            ? [pre(result.message)]
+            : []),
+        h("p", {}, result.delivery.text),
+      ];
+    case "toolSearch":
+      return [h("p", {}, (result.loaded ?? []).join(", ") || result.said)];
+    case "skill":
+      return call.instructions
+        ? (call.instructions.children as ElementContent[])
+        : result.output
+          ? [h("p", {}, result.output)]
+          : [];
+    case "task": {
+      const notice = call.notices?.at(-1);
+      const said = notice?.result ?? call.task?.result;
+      return said ? (said.children as ElementContent[]) : [];
+    }
+    case "output":
+      return [
+        result.output && pre(result.output),
+        result.error ? h("p", {}, result.error) : undefined,
+      ].filter((node): node is Element => node !== undefined);
+  }
+}
+
+type Subagents = ReadonlyMap<string, SubagentNode[]>;
+
+function callOf(call: CallNode, subagents: Subagents): Element {
+  const { label } = call;
+  const summary = call.shell
+    ? (call.shell.description ?? firstLine(call.shell.command))
+    : [label.verb, label.subject, metaText(label.meta)]
+        .filter(Boolean)
+        .join(" ");
+  const body: ElementContent[] = [];
+  if (call.shell)
+    body.push(...call.shell.pieces.map((piece) => pre(piece.code)));
+  if (call.diff)
+    body.push(
+      ...call.diff.hunks.map((hunk) => pre(hunkCode(hunk.code, hunk.kinds))),
+    );
+  if (call.todos)
+    body.push(
+      h(
+        "ul",
+        {},
+        ...call.todos.map((todo) =>
+          h(
+            "li",
+            { dataStatus: todo.status },
+            todo.status === "completed" ? `☑ ${todo.text}` : `☐ ${todo.text}`,
+          ),
+        ),
+      ),
+    );
+  if (call.message) body.push(...(call.message.children as ElementContent[]));
+  body.push(...resultOf(call.children[0], call));
+  const nested = subagents.get(call.id) ?? [];
+  if (nested.length)
+    body.push(
+      h(
+        "ol",
+        {},
+        ...nested.flatMap((agent) => stepsOf(agent.children, subagents)),
+      ),
+    );
+  return h(
+    "li",
+    { className: ["call"], dataKind: call.kind, dataStatus: call.status },
+    details(summary, ...body),
+  );
+}
+
+function partOf(part: Part): Element | undefined {
+  const content = part.children as ElementContent[];
+  const data = part.data;
+  switch (data.part) {
+    case "prompt":
+    case "text":
+      return h("li", { className: [data.part] }, ...content);
+    case "message":
+      return h(
+        "li",
+        { className: ["message"] },
+        h("p", {}, data.via.label),
+        ...content,
+      );
+    case "thought":
+      return h(
+        "li",
+        { className: ["thought"] },
+        details("Thinking", ...content),
+      );
+    case "system": {
+      const text = textOf(part);
+      const [first = "", ...rest] = text.split("\n");
+      return h(
+        "li",
+        { className: ["system"] },
+        rest.length
+          ? details(first, h("pre", {}, rest.join("\n")))
+          : h("p", {}, first),
+      );
+    }
+    case "reminder":
+      return h(
+        "li",
+        { className: ["reminder"] },
+        details("System reminder", h("pre", {}, textOf(part))),
+      );
+    case "notice":
+      return h(
+        "li",
+        { className: ["notice"] },
+        h("p", {}, data.summary ?? `Task ${data.status ?? "finished"}`),
+        ...content,
+      );
+  }
+}
+
+function stepsOf(
+  children: readonly (StepNode | SubagentNode)[],
+  subagents: Subagents,
+): Element[] {
+  return children.flatMap((node) =>
+    node.type !== "step" || node.hiddenBy !== undefined
+      ? []
+      : node.children.flatMap((child) => {
+          const out =
+            child.type === "call" ? callOf(child, subagents) : partOf(child);
+          return out ? [out] : [];
+        }),
+  );
+}
+
+/**
+ * A whole trajectory as plain hast, for a static page: each step's parts in
+ * order, each call a `<details>` holding its command or change, what came
+ * back, and its subagents' steps. Code stays code elements: `data.tokens`
+ * colors them only where a renderer reads it.
+ */
+export function toHast(tree: TrajectoryNode): Root {
+  const subagents = new Map<string, SubagentNode[]>();
+  const collect = (nodes: readonly (StepNode | SubagentNode)[]) => {
+    for (const node of nodes) {
+      if (node.type !== "subagent") continue;
+      subagents.set(node.call, [...(subagents.get(node.call) ?? []), node]);
+      collect(node.children);
+    }
+  };
+  collect(tree.children);
+  const totals = totalsLine(tree.totals);
+  return {
+    type: "root",
+    children: [
+      h(
+        "article",
+        { className: ["trajectory"] },
+        tree.model &&
+          h(
+            "header",
+            {},
+            [tree.model.name, tree.model.effort].filter(Boolean).join(" · "),
+          ),
+        h("ol", {}, ...stepsOf(tree.children, subagents)),
+        totals.length > 0 && h("footer", {}, totals.join(" · ")),
+      ),
+    ],
+  };
+}

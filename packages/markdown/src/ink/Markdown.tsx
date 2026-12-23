@@ -1,6 +1,5 @@
 import { Box, Text, type DOMElement, measureElement } from "ink";
 import {
-  type ComponentType,
   type FC,
   Fragment,
   type ReactNode,
@@ -9,52 +8,20 @@ import {
   useRef,
   useState,
 } from "react";
-import type {
-  BlockNode,
-  InlineNode,
-  ListItemNode,
-  MarkdownNode,
-  TableNode,
-} from "../ast";
+import type { BlockNode, InlineNode, ListItemNode, TableNode } from "../ast";
 import { plainText } from "../plain-text";
-import { createMarkdownSession } from "../session";
+import {
+  override,
+  useMarkdown,
+  type MarkdownProps,
+  type MarkdownComponents,
+} from "../react/render";
+export type {
+  MarkdownComponents,
+  MarkdownComponentProps,
+  MarkdownProps,
+} from "../react/render";
 import { sanitizeTerminalText } from "./sanitizeTerminalText";
-
-type RenderedNode = Exclude<
-  MarkdownNode,
-  { type: "root" | "tableRow" | "tableCell" }
->;
-
-export type MarkdownComponentProps<
-  Type extends RenderedNode["type"] = RenderedNode["type"],
-> = {
-  node: Extract<RenderedNode, { type: Type }>;
-  children?: ReactNode;
-};
-
-export type MarkdownComponents = {
-  [Type in RenderedNode["type"]]?:
-    | ComponentType<MarkdownComponentProps<Type>>
-    | undefined;
-};
-
-export type MarkdownProps = {
-  text: string;
-  final?: boolean | undefined;
-  components?: MarkdownComponents | undefined;
-};
-
-const override = (
-  components: MarkdownComponents,
-  node: RenderedNode,
-  children: ReactNode,
-  fallback: () => ReactNode,
-): ReactNode => {
-  const Component = components[node.type] as
-    | ComponentType<MarkdownComponentProps>
-    | undefined;
-  return Component ? <Component node={node}>{children}</Component> : fallback();
-};
 
 const renderInlines = (
   nodes: InlineNode[],
@@ -72,9 +39,11 @@ const Inline: FC<{ node: InlineNode; components: MarkdownComponents }> = ({
     "children" in node ? renderInlines(node.children, components) : undefined;
   return override(components, node, children, () => {
     switch (node.type) {
+      // Parsing turns character references and an autolink's percent escapes
+      // into real characters, so a value can carry controls its source lacked.
       case "text":
       case "htmlInline":
-        return node.value;
+        return sanitizeTerminalText(node.value);
       case "softBreak":
       case "hardBreak":
         return "\n";
@@ -86,18 +55,18 @@ const Inline: FC<{ node: InlineNode; components: MarkdownComponents }> = ({
         return <Text strikethrough>{children}</Text>;
       case "codeSpan":
       case "mathInline":
-        return <Text color="cyan">{node.value}</Text>;
+        return <Text color="cyan">{sanitizeTerminalText(node.value)}</Text>;
       case "link":
         return (
           <>
             <Text underline>{children}</Text>
             {node.url && plainText(node.children) !== node.url && (
-              <Text dimColor>{` (${node.url})`}</Text>
+              <Text dimColor>{` (${sanitizeTerminalText(node.url)})`}</Text>
             )}
           </>
         );
       case "image":
-        return `[image: ${node.alt}]`;
+        return `[image: ${sanitizeTerminalText(node.alt)}]`;
     }
   });
 };
@@ -282,19 +251,21 @@ const Block: FC<{ node: BlockNode; components: MarkdownComponents }> = memo(
         case "codeBlock":
           return (
             <Box flexDirection="column" paddingLeft={2}>
-              <Text color="green">{node.value.replace(/\n$/, "")}</Text>
+              <Text color="green">
+                {sanitizeTerminalText(node.value.replace(/\n$/, ""))}
+              </Text>
             </Box>
           );
         case "mathBlock":
           return (
             <Box flexDirection="column">
-              <Text color="cyan">{node.value}</Text>
+              <Text color="cyan">{sanitizeTerminalText(node.value)}</Text>
             </Box>
           );
         case "htmlBlock":
           return (
             <Box flexDirection="column">
-              <Text>{node.value.replace(/\n$/, "")}</Text>
+              <Text>{sanitizeTerminalText(node.value.replace(/\n$/, ""))}</Text>
             </Box>
           );
         case "table":
@@ -305,36 +276,14 @@ const Block: FC<{ node: BlockNode; components: MarkdownComponents }> = memo(
 );
 Block.displayName = "MarkdownBlock";
 
-const isSameComponents = (a: MarkdownComponents, b: MarkdownComponents) => {
-  const keys = Object.keys(a) as (keyof MarkdownComponents)[];
-  return (
-    keys.length === Object.keys(b).length &&
-    keys.every((key) => Object.hasOwn(b, key) && a[key] === b[key])
-  );
-};
-
-const noComponents: MarkdownComponents = {};
-
-export const Markdown: FC<MarkdownProps> = ({
-  text,
-  final,
-  components = noComponents,
-}) => {
-  const [session] = useState(createMarkdownSession);
-  const [stableComponents, setStableComponents] = useState(components);
-  if (
-    stableComponents !== components &&
-    !isSameComponents(stableComponents, components)
-  ) {
-    setStableComponents(components);
-  }
-
-  const root = session.update(sanitizeTerminalText(text), {
-    final: final === true,
+export const Markdown: FC<MarkdownProps> = (props) => {
+  const { root, components } = useMarkdown({
+    ...props,
+    text: sanitizeTerminalText(props.text),
   });
   return (
     <Box flexDirection="column" rowGap={1} width="100%">
-      {renderBlocks(root.children, stableComponents)}
+      {renderBlocks(root.children, components)}
     </Box>
   );
 };

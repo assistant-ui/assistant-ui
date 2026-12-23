@@ -10,6 +10,7 @@ import type { AssistantMessage, ToolCallPart } from "../utils/types";
 import type { Tool } from "./tool-types";
 import { promiseWithResolvers } from "../../utils/promiseWithResolvers";
 import { createAssistantStream } from "../modules/assistant-stream";
+import { AssistantMessageAccumulator } from "../accumulators/assistant-message-accumulator";
 import { AssistantMessageStream } from "../accumulators/AssistantMessageStream";
 
 const createPendingToolMessage = (toolCallId: string): AssistantMessage => ({
@@ -144,6 +145,53 @@ describe("unstable_runPendingTools", () => {
       messages: [{ role: "assistant", content: [] }],
     });
     expect(settled.content).toEqual(settled.parts);
+  });
+
+  it("leaves messages that are not a message list off a settled tool", async () => {
+    const settled = await unstable_runPendingTools(
+      createPendingToolMessage("messages"),
+      {
+        tool: {
+          parameters: { type: "object", properties: {} },
+          execute: () =>
+            new ToolResponse({
+              result: "done",
+              messages: [{ role: "assistant", content: "hi" }],
+            }),
+        },
+      },
+      new AbortController().signal,
+      async () => {},
+    );
+
+    expect(settled.parts[0]).toMatchObject({ state: "result", result: "done" });
+    expect(settled.parts[0]).not.toHaveProperty("messages");
+  });
+
+  it("leaves messages that nest themselves off a settled tool", async () => {
+    const messages: unknown[] = [];
+    messages.push({
+      role: "assistant",
+      content: [{ type: "tool-call", toolCallId: "tc-2", messages }],
+    });
+    const settled = await unstable_runPendingTools(
+      createPendingToolMessage("messages"),
+      {
+        tool: {
+          parameters: { type: "object", properties: {} },
+          execute: () =>
+            new ToolResponse({
+              result: "done",
+              messages: messages as never,
+            }),
+        },
+      },
+      new AbortController().signal,
+      async () => {},
+    );
+
+    expect(settled.parts[0]).toMatchObject({ state: "result", result: "done" });
+    expect(settled.parts[0]).not.toHaveProperty("messages");
   });
 
   it.each(["constructor", "toString", "__proto__", "executed"])(
@@ -496,6 +544,28 @@ describe("unstable_runPendingTools", () => {
       });
     },
   );
+
+  it("validates arguments against a callable Standard Schema", async () => {
+    const execute = vi.fn(async () => "executed");
+    // ArkType and Effect hand out schemas that are functions with "~standard".
+    const parameters = Object.assign(() => {}, {
+      "~standard": {
+        version: 1,
+        vendor: "test",
+        validate: () => ({ issues: [{ message: "invalid" }] }),
+      },
+    }) as NonNullable<Tool["parameters"]>;
+
+    await expect(
+      unstable_runPendingTools(
+        createPendingToolMessage("callable-schema"),
+        { tool: { parameters, execute } },
+        new AbortController().signal,
+        async () => {},
+      ),
+    ).rejects.toThrow("Function parameter validation failed.");
+    expect(execute).not.toHaveBeenCalled();
+  });
 
   it("preserves cancellation ordering for synchronous validation", async () => {
     const abortController = new AbortController();
@@ -1650,6 +1720,52 @@ describe("unstable_runPendingTools", () => {
     },
   );
 
+  it("keeps the other argument reader in sync with a throttled message after cancellation", async () => {
+    const completed = promiseWithResolvers<unknown[]>();
+    const updates: AssistantMessage[] = [];
+    await createAssistantStream(async (controller) => {
+      const call = controller.addToolCallPart({
+        toolCallId: "lookup-1",
+        toolName: "lookup",
+      });
+      call.argsText.append('{"city":"Tai');
+      call.argsText.append('pei"}');
+      await call.close();
+    })
+      .pipeThrough(
+        unstable_toolResultStream(
+          {
+            lookup: {
+              parameters: { type: "object" },
+              streamCall: async (reader) => {
+                const values = reader.args.streamValues("city");
+                const cancelled = reader.args.streamValues("city");
+                await cancelled.cancel();
+                const seen = [];
+                for await (const value of values) seen.push(value);
+                completed.resolve(seen);
+              },
+            },
+          },
+          new AbortController().signal,
+          async () => undefined,
+        ),
+      )
+      .pipeThrough(new AssistantMessageAccumulator({ throttle: true }))
+      .pipeTo(
+        new WritableStream({
+          write(message) {
+            updates.push(message);
+          },
+        }),
+      );
+    expect((await completed.promise).at(-1)).toBe("Taipei");
+    expect(updates.at(-1)?.parts[0]).toMatchObject({
+      type: "tool-call",
+      args: { city: "Taipei" },
+    });
+  });
+
   it("keeps later arguments flowing without waiting for callback completion", async () => {
     const callbackStarted = promiseWithResolvers<void>();
     const callbackReachedArgs = promiseWithResolvers<void>();
@@ -1777,17 +1893,24 @@ describe("unstable_runPendingTools", () => {
 });
 
 describe("toolResultStream inside a provider step", () => {
-  const toolCallChunks = (toolCallId: string): AssistantStreamChunk[] => [
+  const toolCallChunks = (
+    toolCallId: string,
+    index = 0,
+    textDelta = '{"path":"/tmp/a.txt"}',
+  ): AssistantStreamChunk[] => [
     {
       type: "part-start",
       path: [],
       part: { type: "tool-call", toolCallId, toolName: "delete_file" },
     },
-    { type: "text-delta", path: [0], textDelta: '{"path":"/tmp/a.txt"}' },
-    { type: "tool-call-args-text-finish", path: [0] },
+    { type: "text-delta", path: [index], textDelta },
+    { type: "tool-call-args-text-finish", path: [index] },
   ];
 
-  const startStream = (execute: NonNullable<Tool["execute"]>) => {
+  const startStream = (
+    execute: NonNullable<Tool["execute"]>,
+    streamCall?: Tool["streamCall"],
+  ) => {
     let input!: ReadableStreamDefaultController<AssistantStreamChunk>;
     const output: AssistantStreamChunk[] = [];
     const done = new ReadableStream<AssistantStreamChunk>({
@@ -1801,6 +1924,7 @@ describe("toolResultStream inside a provider step", () => {
             delete_file: {
               parameters: { type: "object", properties: {} },
               execute,
+              ...(streamCall && { streamCall }),
             },
           },
           new AbortController().signal,
@@ -1828,6 +1952,40 @@ describe("toolResultStream inside a provider step", () => {
     usage: { inputTokens: 1, outputTokens: 1 },
     isContinued: false,
   };
+
+  it("isolates excessive argument depth to the offending tool call", async () => {
+    const execute = vi.fn<NonNullable<Tool["execute"]>>(async () => "done");
+    let response: Promise<unknown> | undefined;
+    const { output, write, close } = startStream(execute, (reader, context) => {
+      if (context.toolCallId === "deep") response = reader.response.get();
+    });
+    await write(
+      { type: "step-start", path: [], messageId: "m1" },
+      ...toolCallChunks(
+        "deep",
+        0,
+        '{"v":' + "[".repeat(512) + "]".repeat(512) + "}",
+      ),
+      { type: "part-finish", path: [0] },
+      ...toolCallChunks("valid", 1),
+      { type: "part-finish", path: [1] },
+      stepFinish,
+    );
+    await close();
+    await expect(response).resolves.toMatchObject({
+      isError: true,
+      result: expect.stringContaining("maximum JSON nesting depth"),
+    });
+    expect(execute).toHaveBeenCalledOnce();
+    expect(output.filter((chunk) => chunk.type === "result")).toMatchObject([
+      {
+        path: [0],
+        isError: true,
+        result: expect.stringContaining("maximum JSON nesting depth"),
+      },
+      { path: [1], result: "done" },
+    ]);
+  });
 
   it("runs a frontend tool when the step that streamed it finishes", async () => {
     const execute = vi.fn<NonNullable<Tool["execute"]>>(async () => "done");
@@ -1921,6 +2079,98 @@ describe("toolResultStream inside a provider step", () => {
     },
   );
 
+  const messageFinish: AssistantStreamChunk = {
+    type: "message-finish",
+    path: [],
+    finishReason: "stop",
+    usage: { inputTokens: 1, outputTokens: 1 },
+  };
+
+  it.each([
+    ["step", []],
+    ["step and message", [messageFinish]],
+  ] as const)(
+    "holds the calls of an open step when a merged stream finishes its %s",
+    async (_, otherFinish) => {
+      const execute = vi.fn<NonNullable<Tool["execute"]>>(async () => "done");
+      const { write, close } = startStream(execute);
+
+      await write(
+        { type: "step-start", path: [], messageId: "m1" },
+        { type: "step-start", path: [], messageId: "m1" },
+        ...toolCallChunks("call_1"),
+        { ...stepFinish, finishReason: "stop" },
+        ...otherFinish,
+      );
+      expect(execute).not.toHaveBeenCalled();
+
+      await write(
+        ...toolCallChunks("call_2").map((chunk) =>
+          chunk.type === "part-start" ? chunk : { ...chunk, path: [1] },
+        ),
+      );
+      expect(execute).not.toHaveBeenCalled();
+
+      await write(
+        {
+          type: "tool-call-approval",
+          path: [0],
+          approval: { id: "approval-1" },
+        },
+        {
+          type: "tool-call-approval",
+          path: [1],
+          approval: { id: "approval-2" },
+        },
+        stepFinish,
+        { type: "part-finish", path: [0] },
+        { type: "part-finish", path: [1] },
+      );
+      await close();
+
+      expect(execute).not.toHaveBeenCalled();
+    },
+  );
+
+  it("runs held calls once every merged step has finished", async () => {
+    const execute = vi.fn<NonNullable<Tool["execute"]>>(async () => "done");
+    const { output, write, close } = startStream(execute);
+
+    await write(
+      { type: "step-start", path: [], messageId: "m1" },
+      { type: "step-start", path: [], messageId: "m1" },
+      { ...stepFinish, finishReason: "stop" },
+      ...toolCallChunks("call_1"),
+      { type: "part-finish", path: [0] },
+    );
+    expect(execute).not.toHaveBeenCalled();
+
+    await write(stepFinish);
+    expect(execute).toHaveBeenCalledOnce();
+    await close();
+
+    expect(output.slice(-3)).toEqual([
+      expect.objectContaining({ type: "step-finish" }),
+      expect.objectContaining({ type: "result", result: "done" }),
+      expect.objectContaining({ type: "part-finish", path: [0] }),
+    ]);
+  });
+
+  it("runs a held call when its step finishes as other", async () => {
+    const execute = vi.fn<NonNullable<Tool["execute"]>>(async () => "done");
+    const { write, close } = startStream(execute);
+
+    await write(
+      { type: "step-start", path: [], messageId: "m1" },
+      ...toolCallChunks("call_1"),
+      { type: "part-finish", path: [0] },
+      { ...stepFinish, finishReason: "other" },
+    );
+    await close();
+
+    expect(execute).toHaveBeenCalledOnce();
+  });
+
   it("runs a call still waiting on its step when the stream ends", async () => {
     const execute = vi.fn<NonNullable<Tool["execute"]>>(async () => "done");
     const { output, write, close } = startStream(execute);
@@ -1939,6 +2189,159 @@ describe("toolResultStream inside a provider step", () => {
       expect.objectContaining({ type: "part-finish", path: [0] }),
     ]);
   });
+
+  it.each<{ name: string; terminal: AssistantStreamChunk }>([
+    {
+      name: "fails",
+      terminal: { type: "error", path: [], error: "An error occurred." },
+    },
+    ...(["error", "other"] as const).map((finishReason) => ({
+      name: `finishes as ${finishReason}`,
+      terminal: {
+        type: "message-finish" as const,
+        path: [],
+        finishReason,
+        usage: { inputTokens: 0, outputTokens: 0 },
+      },
+    })),
+    {
+      name: "finishes its step as error",
+      terminal: { ...stepFinish, finishReason: "error" },
+    },
+  ])(
+    "drops a call still waiting on its step when the response $name",
+    async ({ terminal }) => {
+      const execute = vi.fn<NonNullable<Tool["execute"]>>(async () => "done");
+      const { output, write, close } = startStream(execute);
+
+      await write(
+        { type: "step-start", path: [], messageId: "m1" },
+        ...toolCallChunks("call_1"),
+        { type: "part-finish", path: [0] },
+        terminal,
+      );
+      await close();
+
+      expect(execute).not.toHaveBeenCalled();
+      expect(output.map((chunk) => chunk.type)).toEqual([
+        "step-start",
+        "part-start",
+        "text-delta",
+        "tool-call-args-text-finish",
+        "part-finish",
+        terminal.type,
+      ]);
+    },
+  );
+
+  it.each(["error", "other"] as const)(
+    "does not run a call whose args end after the message finishes as %s",
+    async (finishReason) => {
+      const execute = vi.fn<NonNullable<Tool["execute"]>>(async () => "done");
+      const { write, close } = startStream(execute);
+      const [start, delta, argsFinish] = toolCallChunks("call_1");
+
+      await write(
+        { type: "step-start", path: [], messageId: "m1" },
+        start!,
+        delta!,
+        {
+          type: "message-finish",
+          path: [],
+          finishReason,
+          usage: { inputTokens: 0, outputTokens: 0 },
+        },
+        argsFinish!,
+        { type: "part-finish", path: [0] },
+      );
+      await close();
+
+      expect(execute).not.toHaveBeenCalled();
+    },
+  );
+
+  it("does not run a call whose arguments end after the response failed", async () => {
+    const execute = vi.fn<NonNullable<Tool["execute"]>>(async () => "done");
+    const { output, write, close } = startStream(execute);
+    const [start, delta, argsFinish] = toolCallChunks("call_1");
+
+    await write(
+      { type: "step-start", path: [], messageId: "m1" },
+      start!,
+      delta!,
+      { type: "error", path: [], error: "An error occurred." },
+      argsFinish!,
+      { type: "part-finish", path: [0] },
+    );
+    await close();
+
+    expect(execute).not.toHaveBeenCalled();
+    expect(output.map((chunk) => chunk.type)).not.toContain("result");
+  });
+
+  it.each(["warning", "info"] as const)(
+    "keeps a held call across an error of severity %s",
+    async (severity) => {
+      const execute = vi.fn<NonNullable<Tool["execute"]>>(async () => "done");
+      const { write, close } = startStream(execute);
+
+      await write(
+        { type: "step-start", path: [], messageId: "m1" },
+        ...toolCallChunks("call_1"),
+        { type: "part-finish", path: [0] },
+        { type: "error", path: [], error: "Slow down.", severity },
+      );
+      expect(execute).not.toHaveBeenCalled();
+
+      await write(stepFinish);
+      await close();
+
+      expect(execute).toHaveBeenCalledOnce();
+    },
+  );
+
+  it.each<{ name: string; failure: AssistantStreamChunk }>([
+    {
+      name: "an error",
+      failure: { type: "error", path: [], error: "An error occurred." },
+    },
+    {
+      name: "an aborted message",
+      failure: {
+        type: "message-finish",
+        path: [],
+        finishReason: "other",
+        usage: { inputTokens: 0, outputTokens: 0 },
+      },
+    },
+  ])(
+    "runs the calls of a step that starts after $name once that step finishes",
+    async ({ failure }) => {
+      const execute = vi.fn<NonNullable<Tool["execute"]>>(async () => "done");
+      const { write, close } = startStream(execute);
+      const [start, delta, argsFinish] = toolCallChunks("call_2");
+
+      await write(
+        { type: "step-start", path: [], messageId: "m1" },
+        ...toolCallChunks("call_1"),
+        { type: "part-finish", path: [0] },
+        failure,
+        { type: "step-start", path: [], messageId: "m2" },
+        start!,
+        { ...delta!, path: [1] },
+        { ...argsFinish!, path: [1] },
+        { type: "part-finish", path: [1] },
+      );
+      expect(execute).not.toHaveBeenCalled();
+
+      await write(stepFinish);
+      expect(execute).toHaveBeenCalledExactlyOnceWith(
+        { path: "/tmp/a.txt" },
+        expect.objectContaining({ toolCallId: "call_2" }),
+      );
+      await close();
+    },
+  );
 });
 
 describe("disabled tools", () => {

@@ -184,6 +184,68 @@ describe("parseStoredMessageRepository", () => {
     ]);
   });
 
+  it("drops a stored tool call whose approval is unreadable and removes a null approval and a malformed mcp", () => {
+    const toolCall = (toolCallId: string, rest: Record<string, unknown>) => ({
+      type: "tool-call",
+      toolCallId,
+      toolName: "search",
+      args: {},
+      argsText: "{}",
+      ...rest,
+    });
+    const approval = { id: "a", options: [{ id: "o", kind: "allow-once" }] };
+    const mcp = { app: { resourceUri: "ui://app" } };
+    const repo = parseStoredMessageRepository(
+      JSON.stringify({
+        messages: [
+          {
+            message: {
+              ...storedMessage("tool-calls", "assistant"),
+              content: [
+                toolCall("readable", { approval, mcp }),
+                toolCall("null-options", {
+                  approval: { id: "a", options: [null] },
+                }),
+                toolCall("no-id", { approval: {} }),
+                toolCall("nullable", {
+                  approval: null,
+                  mcp: { app: { resourceUri: 7 } },
+                }),
+                toolCall("nested", {
+                  approval: null,
+                  mcp: null,
+                  messages: [
+                    {
+                      ...storedMessage("nested-message", "assistant"),
+                      content: [
+                        toolCall("nested-unreadable", { approval: "yes" }),
+                        toolCall("nested-nullable", { approval: null }),
+                      ],
+                    },
+                  ],
+                }),
+              ],
+            },
+            parentId: null,
+          },
+        ],
+      }),
+    );
+
+    expect(repo.messages[0]!.message.content).toEqual([
+      toolCall("readable", { approval, mcp }),
+      toolCall("nullable", {}),
+      toolCall("nested", {
+        messages: [
+          expect.objectContaining({
+            id: "nested-message",
+            content: [toolCall("nested-nullable", {})],
+          }),
+        ],
+      }),
+    ]);
+  });
+
   it("preserves modality on user and assistant messages", () => {
     const repo = parseStoredMessageRepository(
       JSON.stringify({

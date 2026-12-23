@@ -1,4 +1,5 @@
-import sjson from "secure-json-parse";
+import { parseFrameJson } from "../../../utils/json/parse-frame-json";
+import { assertJsonDepth } from "../../../utils/json/json-depth";
 import { PipeableTransformStream } from "./PipeableTransformStream";
 import {
   createSSEJsonDecoder,
@@ -31,11 +32,12 @@ export class SSEDecoder<T> extends PipeableTransformStream<
         parse(data, controller) {
           let value;
           try {
-            value = sjson.parse(data);
+            value = parseFrameJson(data);
           } catch {
             console.warn(`Dropped invalid SSE message: ${data.slice(0, 200)}`);
             return;
           }
+          assertJsonDepth(value);
           controller.enqueue(value);
         },
         ...(strict

@@ -1,5 +1,12 @@
 # @assistant-ui/vite
 
+## 0.0.24
+
+### Patch Changes
+
+- Updated dependencies [[`10c1c4e`](https://github.com/assistant-ui/assistant-ui/commit/10c1c4e9541f680f19eb9ced5141904590664dfa)]:
+  - @assistant-ui/x-generative-compiler@0.0.24
+
 ## 0.0.23
 
 ### Patch Changes

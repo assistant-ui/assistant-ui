@@ -5,6 +5,7 @@ import { toTeamsAttachments } from "./toTeamsAttachments";
 import {
   CAROUSEL_ATTACHMENT_CAP,
   CHOICE_OPTION_CAP,
+  INPUT_ID_CAP,
   PAYLOAD_SOFT_CAP,
   PRIMARY_ACTION_CAP,
   TABLE_COLUMN_CAP,
@@ -489,6 +490,51 @@ describe("toAdaptiveCard", () => {
         isSubtle: true,
       });
       expect(caption("")).toBeUndefined();
+    });
+
+    it("clamps Diagram source without leaving half of a surrogate pair at the cap", () => {
+      const prefix = "x".repeat(2999);
+      const { card, warnings } = toAdaptiveCard({
+        $type: "Diagram",
+        code: `${prefix}😀tail`,
+      });
+      expect(card.body).toEqual([
+        {
+          type: "Container",
+          items: [
+            {
+              type: "TextBlock",
+              text: prefix,
+              wrap: true,
+              fontType: "Monospace",
+            },
+          ],
+        },
+      ]);
+      expect(warnings).toEqual([
+        {
+          code: "clamped",
+          component: "Diagram",
+          detail: "code was clamped to 3000 characters.",
+        },
+      ]);
+    });
+
+    it("clamps an input id without leaving half of a surrogate pair at the cap", () => {
+      const prefix = "a".repeat(254);
+      const { card, warnings } = toAdaptiveCard({
+        $type: "Input",
+        name: `${prefix}😀tail`,
+      });
+      expect(card.body[0]).toMatchObject({
+        type: "Input.Text",
+        id: prefix,
+      });
+      expect(warnings).toContainEqual({
+        code: "clamped",
+        component: "Input",
+        detail: "the input id was clamped to 255 characters.",
+      });
     });
 
     it("renders a Diagram without a title and clamps oversized source", () => {
@@ -1577,6 +1623,75 @@ describe("toAdaptiveCard", () => {
         },
       ]);
     });
+
+    it("numbers the repeats of one id in order, past a suffix another input already took", () => {
+      const { card } = toAdaptiveCard([
+        { $type: "Input", name: "qty" },
+        { $type: "Input", name: "qty_3" },
+        { $type: "Input", name: "qty" },
+        { $type: "Input", name: "qty" },
+        { $type: "Input", name: "qty" },
+      ]);
+      const ids = (card.body as TeamsInputText[]).map((element) => element.id);
+      expect(ids).toEqual(["qty", "qty_3", "qty_2", "qty_4", "qty_5"]);
+    });
+
+    it("gives every input of a full children list that repeats one name its own id", () => {
+      const { card } = toAdaptiveCard(
+        Array.from({ length: CHILDREN_CAP }, () => ({
+          $type: "Input",
+          name: "qty",
+        })),
+      );
+      const ids = (card.body as TeamsInputText[]).map((element) => element.id);
+      expect(new Set(ids).size).toBe(CHILDREN_CAP);
+      expect(ids.at(-1)).toBe(`qty_${CHILDREN_CAP}`);
+    });
+
+    it("does not let a discarded child advance the suffix of a repeated id", () => {
+      const { card } = toAdaptiveCard([
+        { $type: "Input", name: "qty" },
+        { $type: "Input", name: "qty" },
+        {
+          $type: "ListView",
+          children: [
+            {
+              $type: "Box",
+              children: [
+                { $type: "Input", name: "qty" },
+                { $type: "Input", name: "qty" },
+              ],
+            },
+          ],
+        },
+        { $type: "Input", name: "qty" },
+      ]);
+      const ids = (card.body as TeamsInputText[]).map((element) => element.id);
+      expect(ids).toEqual(["qty", "qty_2", "qty_3"]);
+    });
+
+    it("clamps an input id to INPUT_ID_CAP characters with a warning, and renames its repeat from the clamped id", () => {
+      const name = "n".repeat(INPUT_ID_CAP + 1);
+      const { card, warnings } = toAdaptiveCard([
+        { $type: "Input", name },
+        { $type: "Input", name },
+      ]);
+      const ids = (card.body as TeamsInputText[]).map((element) => element.id);
+      const clamped = "n".repeat(INPUT_ID_CAP);
+      expect(ids).toEqual([clamped, `${clamped}_2`]);
+      expect(warnings).toContainEqual({
+        code: "clamped",
+        component: "Input",
+        detail: `the input id was clamped to ${INPUT_ID_CAP} characters.`,
+      });
+    });
+
+    it("leaves an input id of exactly INPUT_ID_CAP characters untouched", () => {
+      const name = "n".repeat(INPUT_ID_CAP);
+      const { card, warnings } = toAdaptiveCard({ $type: "Input", name });
+      expect((card.body[0] as TeamsInputText).id).toBe(name);
+      expect(warnings).toEqual([]);
+    });
   });
 
   describe("Form", () => {
@@ -2651,6 +2766,30 @@ describe("toTeamsAttachments", () => {
           warning.code === "clamped" && warning.detail.includes("already used"),
       ),
     ).toBe(false);
+  });
+
+  it("numbers the repeats of one input id from _2 again in each carousel card", () => {
+    const card = (title: string) => ({
+      $type: "Card",
+      title,
+      children: [{ $type: "Input" }, { $type: "Input" }, { $type: "Input" }],
+    });
+    const { attachments } = toTeamsAttachments({
+      $type: "Carousel",
+      children: [card("A"), card("B")],
+    });
+    const ids = attachments.map((attachment) => {
+      const container = attachment.content.body.find(
+        (element) => element.type === "Container",
+      ) as TeamsContainer;
+      return container.items
+        .filter((item) => item.type === "Input.Text")
+        .map((item) => (item as TeamsInputText).id);
+    });
+    expect(ids).toEqual([
+      ["input", "input_2", "input_3"],
+      ["input", "input_2", "input_3"],
+    ]);
   });
 });
 

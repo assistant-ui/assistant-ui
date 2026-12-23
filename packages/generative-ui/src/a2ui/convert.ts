@@ -1,4 +1,5 @@
 import { isReservedKey } from "../constants";
+import { withoutFieldReferences } from "../fieldReferences";
 import { ICON_NAMES, type UIElement } from "../ir";
 import type { A2uiBinding } from "../binding";
 import { classifyTemporal } from "../temporal";
@@ -10,11 +11,17 @@ import {
 import { MAX_AUTO_VIVIFY_ARRAY_INDEX } from "./reducer";
 import { resolvePath, resolvePointer } from "./dataModel";
 import { decodeScopeRelativePointer } from "./pointer";
+import { setOwnProperty } from "../setOwnProperty";
 
 const DEPTH_CAP = 32;
 const TEMPLATE_ITEM_CAP = 100;
 const NODE_BUDGET = 5000;
 const EVALUATION_BUDGET = 20_000;
+// The content one conversion may resolve and emit beyond the size of the surface itself.
+const CONTENT_BUDGET = 2_000_000;
+// Every node bound to a data path uses it as a map key and a field name, and one template can repeat a single long path thousands of times.
+const POINTER_LENGTH_CAP = 1_000;
+const FIELD_REFERENCE_BUDGET = 100_000;
 
 const SUPPORTED_COMPONENTS = new Set([
   "Text",
@@ -52,23 +59,6 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> => {
   return prototype === Object.prototype || prototype === null;
 };
 
-const setOwnProperty = (
-  target: Record<string, unknown>,
-  key: string,
-  value: unknown,
-) => {
-  if (key === "__proto__") {
-    Object.defineProperty(target, key, {
-      value,
-      enumerable: true,
-      configurable: true,
-      writable: true,
-    });
-  } else {
-    target[key] = value;
-  }
-};
-
 const FUNCTION_CALL_KEYS: ReadonlySet<string> = new Set([
   "call",
   "args",
@@ -87,10 +77,13 @@ const isFunctionCall = (
   (value["args"] === undefined || isPlainObject(value["args"])) &&
   Object.keys(value).every((key) => FUNCTION_CALL_KEYS.has(key));
 
-const isBinding = (value: unknown): value is { readonly path: string } =>
-  isPlainObject(value) &&
-  Object.keys(value).length === 1 &&
-  typeof value["path"] === "string";
+const bindingPath = (value: unknown): string | undefined => {
+  if (!isPlainObject(value) || Object.keys(value).length !== 1) {
+    return undefined;
+  }
+  const path = value["path"] ?? value["@path"];
+  return typeof path === "string" ? path : undefined;
+};
 
 type ChildTemplate = { readonly componentId: string; readonly path: string };
 
@@ -101,69 +94,154 @@ const childTemplateOf = (children: unknown): ChildTemplate | undefined => {
     isPlainObject(children["template"])
       ? children["template"]
       : children;
-  return isPlainObject(template) &&
-    Object.keys(template).length === 2 &&
-    typeof template["componentId"] === "string" &&
-    typeof template["path"] === "string"
-    ? { componentId: template["componentId"], path: template["path"] }
+  if (!isPlainObject(template) || Object.keys(template).length !== 2) {
+    return undefined;
+  }
+  const path = template["path"] ?? template["@path"];
+  return typeof template["componentId"] === "string" && typeof path === "string"
+    ? { componentId: template["componentId"], path }
     : undefined;
 };
 
-const bindingPath = (value: unknown): string | undefined =>
-  isBinding(value) ? value.path : undefined;
+type Scope = {
+  readonly data: unknown;
+  readonly path: string;
+  readonly local?: boolean;
+};
 
-type Scope = { readonly data: unknown; readonly path: string };
+const pointerIn = (
+  scope: Scope,
+  path: string,
+  context: ConversionContext,
+): string | undefined => {
+  if (!withinPointerLength(path, context)) return undefined;
+  const pointer =
+    (path.startsWith("/") ? "" : scope.path) +
+    decodeScopeRelativePointer(path)
+      .map(
+        (segment) => `/${segment.replaceAll("~", "~0").replaceAll("/", "~1")}`,
+      )
+      .join("");
+  return withinPointerLength(pointer, context) ? pointer : undefined;
+};
 
-const pointerIn = (scope: Scope, path: string): string =>
-  (path.startsWith("/") ? "" : scope.path) +
-  decodeScopeRelativePointer(path)
-    .map((segment) => `/${segment.replaceAll("~", "~0").replaceAll("/", "~1")}`)
-    .join("");
+type VivifyBudget = { slots: number };
+
+// Containers in `owned` are copies made by the pass itself, so it may write into them directly.
+type FieldReferencePass = { remaining: number; readonly owned: Set<unknown> };
 
 const setIn = (
   value: unknown,
   segments: readonly string[],
   leaf: unknown,
+  budget: VivifyBudget,
+  pass: FieldReferencePass,
+  depth = 0,
 ): unknown => {
-  const [head, ...rest] = segments;
+  const head = segments[depth];
   if (head === undefined) return leaf;
+  pass.remaining--;
   if (
     /^(0|[1-9]\d*)$/.test(head) &&
     (Array.isArray(value) || value === undefined || value === null)
   ) {
     const list = Array.isArray(value) ? value : [];
     const index = Number(head);
-    if (index >= list.length && index > MAX_AUTO_VIVIFY_ARRAY_INDEX) {
-      return value;
+    if (index >= list.length) {
+      const slots = index - list.length;
+      if (index > MAX_AUTO_VIVIFY_ARRAY_INDEX || slots > budget.slots) {
+        return value;
+      }
+      budget.slots -= slots;
     }
-    const copy = [...list];
-    copy[index] = setIn(copy[index], rest, leaf);
+    const owned = pass.owned.has(list);
+    const copy = owned ? list : [...list];
+    pass.owned.add(copy);
+    pass.remaining -=
+      (owned ? 0 : list.length) + Math.max(0, index - list.length);
+    copy[index] = setIn(copy[index], segments, leaf, budget, pass, depth + 1);
     return copy;
   }
-  const copy: Record<string, unknown> = isRecord(value) ? { ...value } : {};
+  const record = isRecord(value) ? value : {};
+  const owned = pass.owned.has(record);
+  const copy = owned ? record : { ...record };
+  pass.owned.add(copy);
+  pass.remaining -= owned ? 0 : Object.keys(record).length;
   setOwnProperty(
     copy,
     head,
-    setIn(Object.hasOwn(copy, head) ? copy[head] : undefined, rest, leaf),
+    setIn(
+      Object.hasOwn(copy, head) ? copy[head] : undefined,
+      segments,
+      leaf,
+      budget,
+      pass,
+      depth + 1,
+    ),
   );
   return copy;
+};
+
+type InputField = {
+  readonly segments: readonly string[];
+  readonly reference: unknown;
+};
+
+type SortedInputField = {
+  readonly name: string;
+  readonly order: number;
+  readonly field: InputField;
+};
+
+const sortInputFields = (
+  fields: ReadonlyMap<string, InputField>,
+): SortedInputField[] =>
+  [...fields]
+    .map(([name, field], order) => ({ name, order, field }))
+    .sort((a, b) => (a.name < b.name ? -1 : 1));
+
+// Sorting by code unit keeps every name with a given prefix in one run; the run is handed back in conversion order.
+const fieldsUnder = (
+  sorted: readonly SortedInputField[],
+  prefix: string,
+): InputField[] => {
+  let low = 0;
+  let high = sorted.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if (sorted[middle]!.name < prefix) low = middle + 1;
+    else high = middle;
+  }
+  let end = low;
+  while (sorted[end]?.name.startsWith(prefix)) end++;
+  return sorted
+    .slice(low, end)
+    .sort((a, b) => a.order - b.order)
+    .map(({ field }) => field);
 };
 
 const withFieldReferences = (
   value: unknown,
   pointer: string,
-  fields: ReadonlyMap<string, unknown>,
+  fields: ReadonlyMap<string, InputField>,
+  sorted: readonly SortedInputField[],
+  budget: VivifyBudget,
+  pass: FieldReferencePass,
 ): unknown => {
-  if (fields.has(pointer)) return fields.get(pointer);
+  const bound = fields.get(pointer);
+  if (bound) return bound.reference;
+  const depth = decodeScopeRelativePointer(pointer).length;
   let result = value;
-  for (const [name, field] of fields) {
-    if (name.startsWith(`${pointer}/`)) {
-      result = setIn(
-        result,
-        decodeScopeRelativePointer(name.slice(pointer.length)),
-        field,
-      );
-    }
+  for (const field of fieldsUnder(sorted, `${pointer}/`)) {
+    if (pass.remaining <= 0) return value;
+    result = setIn(
+      result,
+      field.segments,
+      field.reference,
+      budget,
+      pass,
+      depth,
+    );
   }
   return result;
 };
@@ -230,12 +308,18 @@ function materialize(
   depth = 0,
   positional = false,
 ): unknown {
-  if (isBinding(value)) {
+  // Every value visited is paid for, including those of properties the component never reads.
+  if (!spendContent(context, 1)) return undefined;
+  const boundPath = bindingPath(value);
+  if (boundPath !== undefined) {
     const pointer = pointerIn(
       { data: source, path: context.scopePath },
-      value.path,
+      boundPath,
+      context,
     );
-    const resolved = resolvePointer(context.surface.dataModel, pointer);
+    if (pointer === undefined) return undefined;
+    if (!spendContent(context, pointer.length)) return undefined;
+    const resolved = resolvePointer(context.model, pointer);
     context.dependencies?.set(pointer, resolved);
     return resolved;
   }
@@ -285,6 +369,8 @@ function materialize(
           : undefined,
       warn: (message) => context.warnings.push(message),
       templates: context.templates,
+      numberFormats: context.numberFormats,
+      texts: context.texts,
     },
   );
 }
@@ -323,9 +409,15 @@ type ConversionContext = {
   templateCapWarned: boolean;
   evaluations: number;
   evaluationBudgetWarned: boolean;
+  content: number;
+  readonly contentBudget: number;
+  contentBudgetWarned: boolean;
   functionDepthWarned: boolean;
+  pointerLengthWarned: boolean;
   readonly templates: Map<string, ExpressionPart[] | null>;
-  readonly inputFields: Map<string, unknown>;
+  readonly numberFormats: Map<string, Intl.NumberFormat | null>;
+  readonly texts: WeakMap<object, string>;
+  readonly inputFields: Map<string, InputField>;
   readonly actionContexts: Set<Record<string, unknown>>;
   readonly textFields: Map<string, boolean>;
   readonly boundActionEntries: {
@@ -340,16 +432,24 @@ type ConversionContext = {
   }[];
   readonly keepUnknownComponents: boolean;
   readonly bindings: Map<string, A2uiBinding> | undefined;
-  readonly cache: Map<string, CachedComponent> | undefined;
+  readonly cache: ComponentCache | undefined;
   dependencies: Map<string, unknown> | undefined;
   scopePath: string;
+  model: unknown;
 };
+
+// The outer key is the component record and the inner key its scope, so the agent's component id is part of no key.
+type ComponentCache = Map<
+  Record<string, unknown>,
+  Map<string, CachedComponent>
+>;
 
 type CachedComponent = {
   readonly props: Record<string, unknown>;
   readonly mapped: UIElement | undefined;
   readonly dependencies: ReadonlyMap<string, unknown>;
   readonly evaluations: number;
+  readonly content: number;
   children?: readonly UIElement[];
   result?: UIElement;
 };
@@ -432,12 +532,12 @@ const recordBindings = (
       component === "ChoicePicker" &&
       mapped.$type !== "CheckboxGroup" &&
       typeof value !== "string";
-    context.inputFields.set(
-      name,
-      listValued
+    context.inputFields.set(name, {
+      segments: decodeScopeRelativePointer(name),
+      reference: listValued
         ? [field(Array.isArray(value) ? value[0] : undefined)]
         : field(value),
-    );
+    });
   }
   const action = mapped.$action;
   const raw = node["action"];
@@ -445,11 +545,12 @@ const recordBindings = (
   const functionCall = action.type === "a2ui:functionCall";
   const event = isRecord(raw["event"]) ? raw["event"] : raw;
   const userMessage = event["userMessage"];
-  if (!functionCall && isBinding(userMessage)) {
-    context.boundUserMessages.push({
-      action,
-      pointer: pointerIn(scope, userMessage.path),
-    });
+  const userMessagePath = bindingPath(userMessage);
+  if (!functionCall && userMessagePath !== undefined) {
+    const pointer = pointerIn(scope, userMessagePath, context);
+    if (pointer !== undefined) {
+      context.boundUserMessages.push({ action, pointer });
+    }
   }
   const rawEntries = functionCall
     ? isRecord(raw["functionCall"])
@@ -466,13 +567,12 @@ const recordBindings = (
     depth: number,
   ) => {
     if (depth >= DEPTH_CAP) return;
-    if (isBinding(entry)) {
-      context.boundActionEntries.push({
-        target,
-        key,
-        path,
-        pointer: pointerIn(scope, entry.path),
-      });
+    const entryPath = bindingPath(entry);
+    if (entryPath !== undefined) {
+      const pointer = pointerIn(scope, entryPath, context);
+      if (pointer !== undefined) {
+        context.boundActionEntries.push({ target, key, path, pointer });
+      }
     } else if (
       Array.isArray(entry) ||
       (isPlainObject(entry) && !isFunctionCall(entry))
@@ -497,6 +597,59 @@ const spendEvaluation = (context: ConversionContext): boolean => {
       `A2UI function evaluation budget of ${EVALUATION_BUDGET} was reached.`,
     );
     context.evaluationBudgetWarned = true;
+  }
+  return false;
+};
+
+// An estimate of a value's length as JSON, counting a value shared by many nodes once per node.
+const contentSize = (value: unknown): number => {
+  let size = 0;
+  const pending = [value];
+  while (pending.length > 0) {
+    const entry = pending.pop();
+    if (typeof entry === "string") {
+      size += entry.length + 2;
+    } else if (Array.isArray(entry)) {
+      size += 2;
+      for (const item of entry) pending.push(item);
+    } else if (isRecord(entry)) {
+      size += 2;
+      for (const key of Object.keys(entry)) {
+        size += key.length + 4;
+        pending.push(entry[key]);
+      }
+    } else {
+      size += 8;
+    }
+  }
+  return size;
+};
+
+const contentSpent = (context: ConversionContext): boolean =>
+  context.content > context.contentBudget;
+
+const spendContent = (context: ConversionContext, size: number): boolean => {
+  context.content += size;
+  if (!contentSpent(context)) return true;
+  if (!context.contentBudgetWarned) {
+    context.warnings.push(
+      `A2UI content budget of ${CONTENT_BUDGET} was reached.`,
+    );
+    context.contentBudgetWarned = true;
+  }
+  return false;
+};
+
+const withinPointerLength = (
+  pointer: string,
+  context: ConversionContext,
+): boolean => {
+  if (pointer.length <= POINTER_LENGTH_CAP) return true;
+  if (!context.pointerLengthWarned) {
+    context.warnings.push(
+      `A2UI data paths longer than ${POINTER_LENGTH_CAP} characters were skipped.`,
+    );
+    context.pointerLengthWarned = true;
   }
   return false;
 };
@@ -538,18 +691,20 @@ const childrenOf = (
   const result: UIElement[] = [];
   // A Tabs panel that cannot convert stays as an empty panel, so every later panel keeps its own label.
   const keepPositions = node["component"] === "Tabs";
+  // Following a reference that yields no node costs one node too, which makes the node budget a bound on references followed.
   for (const childId of childReferences(node)) {
     if (typeof childId !== "string") {
       context.warnings.push(
         `Component "${String(node["id"] ?? "")}" has a malformed child reference.`,
       );
-      if (keepPositions && reserveNode(context)) result.push({ $type: "Col" });
+      if (!reserveNode(context)) break;
+      if (keepPositions) result.push({ $type: "Col" });
       continue;
     }
     const child = convertComponent(childId, scope, context, depth + 1, visited);
     if (child) result.push(child);
-    else if (keepPositions && reserveNode(context))
-      result.push({ $type: "Col" });
+    else if (!reserveNode(context)) break;
+    else if (keepPositions) result.push({ $type: "Col" });
   }
   return result;
 };
@@ -575,6 +730,7 @@ const textLabel = (
   return typeof text === "string" ? text : undefined;
 };
 
+// An input may be read only through the `$field` references this converter adds afterwards, so any that bound data or literals bring into the context or arguments are stripped here.
 const mappedAction = (
   node: Record<string, unknown>,
   props: Record<string, unknown>,
@@ -602,7 +758,9 @@ const mappedAction = (
       name: actionName,
       ...source,
       ...(typeof userMessage === "string" ? { userMessage } : {}),
-      ...(actionContext !== undefined ? { context: actionContext } : {}),
+      ...(actionContext !== undefined
+        ? { context: withoutFieldReferences(actionContext) }
+        : {}),
     };
   }
   const functionCall = isRecord(action) ? action["functionCall"] : undefined;
@@ -612,7 +770,7 @@ const mappedAction = (
       type: "a2ui:functionCall",
       call: functionCall["call"],
       ...source,
-      ...(isRecord(args) ? { args } : {}),
+      ...(isRecord(args) ? { args: withoutFieldReferences(args) } : {}),
     };
   }
   context.warnings.push(
@@ -777,7 +935,8 @@ const mappedProps = (
   }
 
   const bound = bindingPath(firstDefined(node, BOUND_KEYS));
-  const name = bound === undefined ? undefined : pointerIn(scope, bound);
+  const name =
+    bound === undefined ? undefined : pointerIn(scope, bound, context);
   const label = stringProp(props, ["label"]);
 
   if (component === "TextField") {
@@ -946,12 +1105,12 @@ const convertTemplate = (
   if (!reserveNode(context)) return null;
   const container = converted ?? { $type: "ListView" };
   const itemized = container.$type === "ListView";
-  const list = resolvePointer(
-    context.surface.dataModel,
-    pointerIn(scope, template.path),
-  );
-  const listPointer = pointerIn(scope, template.path);
-  if (!Array.isArray(list)) {
+  const listPointer = pointerIn(scope, template.path, context);
+  const list =
+    listPointer === undefined
+      ? undefined
+      : resolvePointer(context.surface.dataModel, listPointer);
+  if (listPointer === undefined || !Array.isArray(list)) {
     context.warnings.push(
       `Template on component "${String(node["id"] ?? "")}" did not resolve to a list.`,
     );
@@ -964,12 +1123,19 @@ const convertTemplate = (
     );
     context.templateCapWarned = true;
   }
+  const sent = resolvePointer(context.stepModel, listPointer);
+  const sentCount = Array.isArray(sent) ? sent.length : 0;
   const children: UIElement[] = [];
   for (let index = 0; index < itemCount; index++) {
+    if (contentSpent(context)) break;
     if (itemized && !reserveNode(context)) break;
     const child = convertComponent(
       template.componentId,
-      { data: list[index], path: `${listPointer}/${index}` },
+      {
+        data: list[index],
+        path: `${listPointer}/${index}`,
+        local: scope.local || index >= sentCount,
+      },
       context,
       depth + 1,
       visited,
@@ -981,7 +1147,7 @@ const convertTemplate = (
       });
     } else if (child) {
       children.push(child);
-    }
+    } else if (!reserveNode(context)) break;
   }
   return { ...container, children };
 };
@@ -993,6 +1159,12 @@ function convertComponent(
   depth: number,
   visited: Set<string>,
 ): UIElement | null {
+  if (contentSpent(context)) return null;
+  // Once the node budget is used up a reference cannot emit, so it must not resolve or spend either.
+  if (context.emittedNodes >= NODE_BUDGET) {
+    reserveNode(context);
+    return null;
+  }
   if (depth >= DEPTH_CAP) {
     if (!context.depthWarned) {
       context.warnings.push(`A2UI depth cap of ${DEPTH_CAP} was reached.`);
@@ -1030,16 +1202,24 @@ function convertComponent(
       );
       return null;
     }
-    const cacheKey = context.cache
-      ? JSON.stringify([componentId, scope.path, depth])
-      : "";
-    let cached = context.cache?.get(cacheKey);
+    // A browser fetches an Image's URL the moment it renders, so an Image reads
+    // the model the agent sent and is skipped inside a template item that only
+    // the local model has: edits the user has not submitted are not its input.
+    const model =
+      component === "Image" ? context.stepModel : context.surface.dataModel;
+    if (component === "Image" && scope.local) return null;
+    let cache = context.cache?.get(node);
+    if (context.cache && !cache) {
+      cache = new Map();
+      context.cache.set(node, cache);
+    }
+    const cacheKey = cache ? JSON.stringify([scope.path, depth]) : "";
+    let cached = cache?.get(cacheKey);
     if (
       cached &&
       (context.evaluations + cached.evaluations > EVALUATION_BUDGET ||
         [...cached.dependencies].some(
-          ([path, value]) =>
-            !Object.is(resolvePointer(context.surface.dataModel, path), value),
+          ([path, value]) => !Object.is(resolvePointer(model, path), value),
         ))
     )
       cached = undefined;
@@ -1049,12 +1229,15 @@ function convertComponent(
       props = cached.props;
       mapped = cached.mapped;
       context.evaluations += cached.evaluations;
+      context.content += cached.content;
     } else {
       props = {};
       const dependencies = new Map<string, unknown>();
       const evaluations = context.evaluations;
+      const content = context.content;
       context.dependencies = dependencies;
       context.scopePath = scope.path;
+      context.model = model;
       for (const [key, value] of Object.entries(node)) {
         if (
           key === "id" ||
@@ -1078,17 +1261,21 @@ function convertComponent(
         if (resolved !== undefined) setOwnProperty(props, key, resolved);
       }
       context.dependencies = undefined;
+      if (contentSpent(context)) return null;
       mapped = mappedProps(node, props, context, scope);
-      if (context.cache && context.warnings.length === 0 && !mapped?.$action) {
+      if (cache && context.warnings.length === 0 && !mapped?.$action) {
         cached = {
           props,
           mapped,
           dependencies,
           evaluations: context.evaluations - evaluations,
+          content: context.content - content,
         };
-        context.cache.set(cacheKey, cached);
+        cache.set(cacheKey, cached);
       }
     }
+    // Each reference converts the component anew, so each one pays for the element it emits.
+    if (!spendContent(context, contentSize(mapped ?? props))) return null;
     if (
       mapped &&
       context.bindings &&
@@ -1193,7 +1380,7 @@ export function convertSurfaceToUISpec(
 }
 
 export const createLiveSurfaceConverter = (surface: A2uiSurfaceState) => {
-  const cache = new Map<string, CachedComponent>();
+  const cache: ComponentCache = new Map();
   const templates = new Map<string, ExpressionPart[] | null>();
   return (dataModel: unknown) => {
     const bindings = new Map<string, A2uiBinding>();
@@ -1213,7 +1400,7 @@ function convertSurface(
   surface: A2uiSurfaceState & { [A2UI_SURFACE_ID]?: string },
   keepUnknownComponents: boolean,
   bindings?: Map<string, A2uiBinding>,
-  cache?: Map<string, CachedComponent>,
+  cache?: ComponentCache,
   templates = new Map<string, ExpressionPart[] | null>(),
   stepModel: unknown = surface.dataModel,
 ): { spec: UIElement | null; warnings: string[] } {
@@ -1235,8 +1422,17 @@ function convertSurface(
     templateCapWarned: false,
     evaluations: 0,
     evaluationBudgetWarned: false,
+    content: 0,
+    contentBudget:
+      CONTENT_BUDGET +
+      contentSize(surface.dataModel) +
+      contentSize([...surface.components.values()]),
+    contentBudgetWarned: false,
     functionDepthWarned: false,
+    pointerLengthWarned: false,
     templates,
+    numberFormats: new Map(),
+    texts: new WeakMap(),
     inputFields: new Map(),
     actionContexts: new Set(),
     textFields: new Map(),
@@ -1247,6 +1443,7 @@ function convertSurface(
     cache,
     dependencies: undefined,
     scopePath: "",
+    model: surface.dataModel,
   };
   try {
     const spec = convertComponent(
@@ -1256,14 +1453,39 @@ function convertSurface(
       0,
       new Set(),
     );
+    // Every action entry of this conversion draws its field-reference gaps from one shared allowance.
+    const vivifyBudget = { slots: MAX_AUTO_VIVIFY_ARRAY_INDEX };
+    // Field references get an allowance of their own, and a surface that exceeds it is refused because an action missing one would send a stale value.
+    context.content = 0;
+    const pass: FieldReferencePass = {
+      remaining: FIELD_REFERENCE_BUDGET,
+      owned: new Set(),
+    };
+    const sorted = sortInputFields(context.inputFields);
     for (const { target, key, path, pointer } of context.boundActionEntries) {
+      if (pass.remaining <= 0) break;
+      const sent = resolvePath(target[key], path);
       const value = withFieldReferences(
-        resolvePath(target[key], path),
+        sent,
         pointer,
         context.inputFields,
+        sorted,
+        vivifyBudget,
+        pass,
       );
-      if (value !== undefined)
-        setOwnProperty(target, key, setIn(target[key], path, value));
+      if (value === sent) continue;
+      if (!spendContent(context, contentSize(value) - contentSize(sent)))
+        return { spec: null, warnings };
+      setOwnProperty(
+        target,
+        key,
+        setIn(target[key], path, value, vivifyBudget, pass),
+      );
+    }
+    if (pass.remaining <= 0) {
+      warnings.push(
+        `A2UI action field reference budget of ${FIELD_REFERENCE_BUDGET} was reached.`,
+      );
     }
     for (const target of context.actionContexts) {
       for (const [key, value] of Object.entries(target)) {

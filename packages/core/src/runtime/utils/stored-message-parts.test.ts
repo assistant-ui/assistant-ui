@@ -22,6 +22,50 @@ const documentSource = {
   mediaType: "application/pdf",
 };
 
+const toolCall = {
+  type: "tool-call",
+  toolCallId: "call",
+  toolName: "search",
+  args: {},
+  argsText: "{}",
+};
+const approval = {
+  id: "approval",
+  prompt: "Deploy?",
+  display: "questions",
+  allowFreeform: false,
+  dismissible: true,
+  approved: true,
+  reason: "ok",
+  isAutomatic: false,
+  options: [
+    {
+      id: "once",
+      kind: "allow-once",
+      label: "Once",
+      description: "Just this time",
+      grants: ["deploy:*"],
+      confirm: { title: "Sure?", description: "It ships." },
+    },
+    { id: "custom", kind: "_edit", confirm: true },
+  ],
+  optionId: "once",
+  text: "go",
+  questions: [
+    {
+      id: "q",
+      prompt: "Where?",
+      header: "Target",
+      options: [{ id: "staging", label: "Staging", description: "Safe" }],
+      multiple: true,
+      allowFreeform: true,
+    },
+    { id: "free", prompt: "Why?" },
+  ],
+  answers: { q: { optionIds: ["staging"], text: "and prod" }, free: {} },
+  resolution: "expired",
+};
+
 describe("stored part guards", () => {
   it.each([
     ["a file", file],
@@ -77,6 +121,96 @@ describe("stored part guards", () => {
   });
 });
 
+describe("stored tool call guards", () => {
+  it.each([
+    ["no approval", toolCall],
+    ["a null approval", { ...toolCall, approval: null }],
+    ["an approval that only has an id", { ...toolCall, approval: { id: "a" } }],
+    ["an approval with every field", { ...toolCall, approval }],
+    [
+      "an approval whose optional fields are null",
+      {
+        ...toolCall,
+        approval: {
+          id: "a",
+          prompt: null,
+          display: null,
+          options: [{ id: "o", kind: "allow-once", label: null, grants: null }],
+          questions: [{ id: "q", prompt: "Where?", options: null }],
+          answers: { q: { optionIds: null, text: null } },
+        },
+      },
+    ],
+    [
+      "an approval with a field this release does not know",
+      { ...toolCall, approval: { id: "a", requestedBy: 7 } },
+    ],
+    ["a malformed mcp", { ...toolCall, mcp: { app: { resourceUri: 7 } } }],
+  ])("keeps a tool call with %s", (_label, part) => {
+    expect(isStoredMessagePart(part)).toBe(true);
+    expect(isStoredAuiV0RolePart("assistant", part)).toBe(true);
+  });
+
+  it.each([
+    ["is not an object", "approved"],
+    ["is an array", [approval]],
+    ["has no id", { approved: true }],
+    ["has an id that is not a string", { id: 7 }],
+    ["has a prompt that is not a string", { id: "a", prompt: {} }],
+    ["has an unknown display", { id: "a", display: "form" }],
+    ["has an approved that is not a boolean", { id: "a", approved: "yes" }],
+    ["has a null approved", { id: "a", approved: null }],
+    ["has an unknown resolution", { id: "a", resolution: "lost" }],
+    ["has a null resolution", { id: "a", resolution: null }],
+    ["has options that are not a list", { id: "a", options: "allow" }],
+    ["has a null option", { id: "a", options: [null] }],
+    ["has an option without a kind", { id: "a", options: [{ id: "o" }] }],
+    [
+      "has an option whose label is not a string",
+      { id: "a", options: [{ id: "o", kind: "allow-once", label: {} }] },
+    ],
+    [
+      "has an option whose grants are not strings",
+      { id: "a", options: [{ id: "o", kind: "allow-once", grants: [{}] }] },
+    ],
+    [
+      "has an option whose confirm is not a boolean or an object",
+      { id: "a", options: [{ id: "o", kind: "allow-once", confirm: "yes" }] },
+    ],
+    [
+      "has an option whose confirm title is not a string",
+      {
+        id: "a",
+        options: [{ id: "o", kind: "allow-once", confirm: { title: {} } }],
+      },
+    ],
+    ["has questions that are not a list", { id: "a", questions: 7 }],
+    ["has a null question", { id: "a", questions: [null] }],
+    ["has a question without a prompt", { id: "a", questions: [{ id: "q" }] }],
+    [
+      "has a question with a null option",
+      { id: "a", questions: [{ id: "q", prompt: "Where?", options: [null] }] },
+    ],
+    [
+      "has a question option without a label",
+      {
+        id: "a",
+        questions: [{ id: "q", prompt: "Where?", options: [{ id: "o" }] }],
+      },
+    ],
+    ["has answers that are not an object", { id: "a", answers: ["staging"] }],
+    ["has an answer that is not an object", { id: "a", answers: { q: "x" } }],
+    [
+      "has an answer whose option ids are not strings",
+      { id: "a", answers: { q: { optionIds: [1] } } },
+    ],
+  ])("drops a tool call whose approval %s", (_label, value) => {
+    const part = { ...toolCall, approval: value };
+    expect(isStoredMessagePart(part)).toBe(false);
+    expect(isStoredAuiV0RolePart("assistant", part)).toBe(false);
+  });
+});
+
 describe("withoutInvalidOptionals", () => {
   it("removes null optional fields from file, image and source parts", () => {
     expect(
@@ -106,9 +240,56 @@ describe("withoutInvalidOptionals", () => {
     ).toEqual(documentSource);
   });
 
+  it("removes a null approval from a tool call", () => {
+    expect(withoutInvalidOptionals({ ...toolCall, approval: null })).toEqual(
+      toolCall,
+    );
+  });
+
+  it.each([
+    ["that is null", null],
+    ["that is not an object", "ui://app"],
+    ["whose app is not an object", { app: "ui://app" }],
+    ["whose app has no resource uri", { app: { mimeType: "text/html" } }],
+    ["whose resource uri is not a string", { app: { resourceUri: 7 } }],
+    [
+      "whose mime type is not a string",
+      { app: { resourceUri: "ui://app", mimeType: {} } },
+    ],
+    [
+      "with an unknown visibility",
+      { app: { resourceUri: "ui://app", visibility: ["user"] } },
+    ],
+    [
+      "whose server id is not a string",
+      { app: { resourceUri: "ui://app", serverId: 7 } },
+    ],
+  ])("removes an mcp %s from a tool call", (_label, mcp) => {
+    expect(withoutInvalidOptionals({ ...toolCall, approval, mcp })).toEqual({
+      ...toolCall,
+      approval,
+    });
+  });
+
   it("returns a well-formed part as is", () => {
     const part = { ...file, filename: "a", sourceType: "id" };
     expect(withoutInvalidOptionals(part)).toBe(part);
+
+    const call = {
+      ...toolCall,
+      approval,
+      mcp: {
+        app: {
+          resourceUri: "ui://app",
+          mimeType: "text/html",
+          visibility: ["model", "app"],
+          serverId: "server",
+        },
+      },
+    };
+    expect(withoutInvalidOptionals(call)).toBe(call);
+    const withoutApp = { ...toolCall, mcp: {} };
+    expect(withoutInvalidOptionals(withoutApp)).toBe(withoutApp);
   });
 
   it("leaves other part types untouched", () => {

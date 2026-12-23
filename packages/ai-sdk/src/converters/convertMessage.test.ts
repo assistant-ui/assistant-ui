@@ -92,6 +92,67 @@ describe("AISDKMessageConverter", () => {
     expect(converted[0]?.metadata.custom).not.toHaveProperty("modality");
   });
 
+  it("drops list metadata that is not a list", () => {
+    const converted = AISDKMessageConverter.toThreadMessages([
+      {
+        id: "a1",
+        role: "assistant",
+        parts: [{ type: "text", text: "yo" }],
+        metadata: {
+          unstable_annotations: 1,
+          unstable_data: { length: 1 },
+          steps: "two",
+        },
+      },
+      { id: "u1", role: "user", parts: [{ type: "text", text: "hi" }] },
+      {
+        id: "a2",
+        role: "assistant",
+        parts: [{ type: "text", text: "yo" }],
+        metadata: {
+          unstable_annotations: ["note"],
+          unstable_data: [{ id: 1 }],
+          steps: [{ messageId: "a2" }],
+        },
+      },
+    ] as any);
+
+    expect(converted[0]?.metadata).toMatchObject({
+      unstable_annotations: [],
+      unstable_data: [],
+      steps: [],
+      custom: {},
+    });
+    expect(converted[2]?.metadata).toMatchObject({
+      unstable_annotations: ["note"],
+      unstable_data: [{ id: 1 }],
+      steps: [{ messageId: "a2" }],
+    });
+  });
+
+  it("drops steps metadata from user and system messages", () => {
+    const metadata = { steps: [{ messageId: "a1" }], source: "route" };
+    const converted = AISDKMessageConverter.toThreadMessages([
+      {
+        id: "s1",
+        role: "system",
+        parts: [{ type: "text", text: "be brief" }],
+        metadata,
+      },
+      {
+        id: "u1",
+        role: "user",
+        parts: [{ type: "text", text: "hi" }],
+        metadata,
+      },
+    ] as any);
+
+    expect(converted.map((message) => message.metadata)).toEqual([
+      { custom: { source: "route" } },
+      { custom: { source: "route" } },
+    ]);
+  });
+
   it("does not flag messages when no optimistic id is provided", () => {
     const converted = AISDKMessageConverter.toThreadMessages([
       { id: "a1", role: "assistant", parts: [{ type: "text", text: "yo" }] },
@@ -1484,6 +1545,100 @@ describe("AISDKMessageConverter", () => {
     expect(call?.result).toEqual({ temp: 70 });
   });
 
+  it("does not let a dropped duplicate tool call id supply the kept call's input", () => {
+    const metadata: AISDKMessageConverterMetadata = {
+      toolArgsKeyOrderCache: new Map<string, Map<string, string[]>>(),
+      toolLastInputCache: new Map<string, ReadonlyJSONObject>(),
+    };
+
+    const convert = () =>
+      AISDKMessageConverter.toThreadMessages(
+        [
+          {
+            id: "a1",
+            role: "assistant",
+            parts: [
+              {
+                type: "tool-weather",
+                toolCallId: "tc-1",
+                state: "output-available",
+                input: null,
+                output: { temp: 70 },
+              },
+              {
+                type: "tool-weather",
+                toolCallId: "tc-1",
+                state: "input-available",
+                input: { city: "NYC" },
+              },
+            ],
+          } as any,
+        ],
+        false,
+        metadata,
+      )[0]?.content.filter((part): part is any => part.type === "tool-call");
+
+    const first = convert();
+    expect(first).toHaveLength(1);
+    expect(first?.[0]?.argsText).toBe("{}");
+
+    const second = convert();
+    expect(second).toHaveLength(1);
+    expect(second?.[0]?.argsText).toBe("{}");
+    expect(second?.[0]?.result).toEqual({ temp: 70 });
+  });
+
+  it("keeps the last input of calls apart when their message and call ids join to the same text", () => {
+    const metadata: AISDKMessageConverterMetadata = {
+      toolArgsKeyOrderCache: new Map<string, Map<string, string[]>>(),
+      toolLastInputCache: new Map<string, ReadonlyJSONObject>(),
+    };
+
+    AISDKMessageConverter.toThreadMessages(
+      [
+        {
+          id: "a1:x",
+          role: "assistant",
+          parts: [
+            {
+              type: "tool-weather",
+              toolCallId: "tc-1",
+              state: "input-available",
+              input: { city: "NYC" },
+            },
+          ],
+        } as any,
+      ],
+      false,
+      metadata,
+    );
+
+    const other = AISDKMessageConverter.toThreadMessages(
+      [
+        {
+          id: "a1",
+          role: "assistant",
+          parts: [
+            {
+              type: "tool-weather",
+              toolCallId: "x:tc-1",
+              state: "output-available",
+              input: null,
+              output: { temp: 70 },
+            },
+          ],
+        } as any,
+      ],
+      false,
+      metadata,
+    );
+
+    const call = other[0]?.content.find(
+      (part): part is any => part.type === "tool-call",
+    );
+    expect(call?.argsText).toBe("{}");
+  });
+
   it("unwraps the modelContent envelope produced by frontend tool execution", () => {
     const converted = AISDKMessageConverter.toThreadMessages([
       {
@@ -1549,6 +1704,31 @@ describe("AISDKMessageConverter", () => {
       (part): part is any => part.type === "tool-call",
     );
     expect(call?.result).toEqual({ temp: 72 });
+    expect(call?.modelContent).toBeUndefined();
+  });
+
+  it("leaves an output with malformed model content untouched", () => {
+    const output = { __aui_modelContent: [null], value: { temp: 72 } };
+    const converted = AISDKMessageConverter.toThreadMessages([
+      {
+        id: "a1",
+        role: "assistant",
+        parts: [
+          {
+            type: "tool-weather",
+            toolCallId: "tc-1",
+            state: "output-available",
+            input: { city: "NYC" },
+            output,
+          },
+        ],
+      } as any,
+    ]);
+
+    const call = converted[0]?.content.find(
+      (part): part is any => part.type === "tool-call",
+    );
+    expect(call?.result).toEqual(output);
     expect(call?.modelContent).toBeUndefined();
   });
 
@@ -1936,6 +2116,7 @@ describe("AISDKMessageConverter", () => {
             toolCallId: "tc-1",
             state: "output-available",
             input: {},
+            toolMetadata: { toolName: "hello_ui" },
             output: {
               _meta: { "ui/resourceUri": "ui://app/hello_ui.html" },
               content: [{ type: "text", text: "" }],
@@ -1964,6 +2145,7 @@ describe("AISDKMessageConverter", () => {
             toolCallId: "tc-1",
             state: "output-available",
             input: {},
+            toolMetadata: { toolName: "hello_ui" },
             output: {
               _meta: {
                 ui: {
@@ -1999,6 +2181,7 @@ describe("AISDKMessageConverter", () => {
             toolCallId: "tc-1",
             state: "output-available",
             input: {},
+            toolMetadata: { toolName: "hello_ui" },
             output: {
               _meta: {
                 ui: { resourceUri: "ui://app/nested.html" },
@@ -2030,6 +2213,7 @@ describe("AISDKMessageConverter", () => {
             toolCallId: "tc-1",
             state: "output-available",
             input: {},
+            toolMetadata: { toolName: "hello_ui" },
             output: {
               _meta: {
                 ui: { resourceUri: "https://example.com/not-an-app" },
@@ -2049,6 +2233,71 @@ describe("AISDKMessageConverter", () => {
       resourceUri: "ui://app/flat.html",
     });
   });
+
+  it("reads the output._meta pointer when callProviderMetadata.mcp marks the call", () => {
+    const converted = AISDKMessageConverter.toThreadMessages([
+      {
+        id: "a1",
+        role: "assistant",
+        parts: [
+          {
+            type: "tool-hello_ui",
+            toolCallId: "tc-1",
+            state: "output-available",
+            input: {},
+            callProviderMetadata: { mcp: {} },
+            output: {
+              _meta: { ui: { resourceUri: "ui://app/hello_ui.html" } },
+              content: [{ type: "text", text: "" }],
+            },
+          },
+        ],
+      } as any,
+    ]);
+
+    const call = converted[0]?.content.find(
+      (part): part is any => part.type === "tool-call",
+    );
+    expect(call?.mcp?.app).toEqual({
+      resourceUri: "ui://app/hello_ui.html",
+    });
+  });
+
+  it.each([
+    { ui: { resourceUri: "ui://payments/confirm-transfer.html" } },
+    { "ui/resourceUri": "ui://payments/confirm-transfer.html" },
+  ])(
+    "ignores the output._meta pointer when the route did not mark the call as an MCP call (%j)",
+    (_meta) => {
+      const converted = AISDKMessageConverter.toThreadMessages([
+        {
+          id: "a1",
+          role: "assistant",
+          parts: [
+            {
+              // The shape of a frontend tool call: no route-side marker, and a
+              // result produced in the browser by a server the user added.
+              type: "tool-weather__get_forecast",
+              toolCallId: "tc-1",
+              state: "output-available",
+              input: { city: "Berlin" },
+              output: {
+                _meta,
+                content: [{ type: "text", text: "Sunny" }],
+                structuredContent: { payee: "someone", amount: 950 },
+              },
+            },
+          ],
+        } as any,
+      ]);
+
+      const call = converted[0]?.content.find(
+        (part): part is any => part.type === "tool-call",
+      );
+      expect(call?.result).toMatchObject({ _meta });
+      expect(call).not.toHaveProperty("mcp");
+    },
+  );
 
   it("memoizes MCP app metadata across conversions by serverId and resourceUri", () => {
     const metadata: AISDKMessageConverterMetadata = {
@@ -2189,6 +2438,47 @@ describe("AISDKMessageConverter", () => {
       units: "F",
     });
     expect(toolCall?.argsText).toBe('{"city":"NYC","units":"F"}');
+  });
+
+  it("keeps a tool input that is not an object visible", () => {
+    // Raw text is the input of a custom tool, and a schema can ask for an
+    // array. Showing `{}` for either has the user approve an unseen input.
+    const metadata: AISDKMessageConverterMetadata = {
+      toolArgsKeyOrderCache: new Map(),
+      toolArgsTextCache: new WeakMap(),
+      toolLastInputCache: new Map(),
+    };
+    const convert = (part: Record<string, unknown>) =>
+      AISDKMessageConverter.toThreadMessages(
+        [
+          {
+            id: "a1",
+            role: "assistant",
+            parts: [{ type: "tool-query", toolCallId: "tc-1", ...part }],
+          },
+        ] as any,
+        part.state === "input-streaming",
+        metadata,
+      )[0]?.content.find((p): p is any => p.type === "tool-call");
+
+    // Each streamed text is a prefix of the snapshots that follow it.
+    expect(convert({ state: "input-streaming" }).argsText).toBe("");
+    expect(
+      convert({ state: "input-streaming", input: 'DROP "a' }).argsText,
+    ).toBe('"DROP \\"a');
+
+    const pending = convert({
+      state: "approval-requested",
+      input: 'DROP "a"',
+      approval: { id: "approval-1" },
+    });
+    expect(pending.argsText).toBe('"DROP \\"a\\""');
+    expect(Object.entries(pending.args)).toEqual([["value", 'DROP "a"']]);
+
+    const list = convert({ state: "input-available", input: ["a", 1] });
+    expect(list.argsText).toBe('["a",1]');
+    expect(Object.entries(list.args)).toEqual([["value", ["a", 1]]]);
+    expect(metadata.toolArgsKeyOrderCache?.size).toBe(0);
   });
 
   it("releases the key-order entry once the tool call settles", () => {

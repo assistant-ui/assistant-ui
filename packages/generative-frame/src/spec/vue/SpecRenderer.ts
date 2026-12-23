@@ -23,6 +23,7 @@ import {
   type ActionHandler,
   type ActionSource,
 } from "../actions";
+import { createFormulaBudget, type FormulaBudget } from "../calc";
 import type { Catalog } from "../catalog";
 import {
   evaluateCondition,
@@ -49,6 +50,7 @@ import {
   safePointer,
 } from "../tree";
 import type { Spec, SpecElement } from "../types";
+import { createWatchLimit, watchLimitError } from "../watch";
 
 export type SpecComponents = Record<string, Component>;
 export type SpecPlaceholderProps = {
@@ -139,7 +141,9 @@ type RenderContext = {
   readonly store: SpecStateStore;
   readonly state: Record<string, unknown>;
   readonly locale: string | undefined;
+  readonly budget: FormulaBudget;
   readonly dispatch: ActionDispatcher;
+  readonly mayRunWatches: () => boolean;
   readonly streaming: boolean;
   readonly placeholder: Component;
   readonly invalid: (element: SpecElement) => string | undefined;
@@ -215,7 +219,7 @@ const ElementBoundary = defineComponent({
   name: "SpecElementBoundary",
   props: {
     id: { type: String, required: true },
-    element: { type: Object as PropType<SpecElement>, required: true },
+    element: { type: null as unknown as PropType<SpecElement | undefined> },
   },
   setup(props, { slots }) {
     const ctx = inject<RenderContext>(renderContextKey)!;
@@ -238,22 +242,44 @@ const ElementBoundary = defineComponent({
           : h(ctx.placeholder, {
               id: props.id,
               reason: "error",
-              message: `${props.element.type} failed: ${error.value.message}`,
+              message: `${typeof props.element?.type === "string" ? props.element.type : `"${props.id}"`} failed: ${error.value.message}`,
             })
         : slots.default?.();
   },
 });
 
+const elementViewProps = {
+  id: { type: String, required: true },
+  scope: { type: Object as PropType<Scope>, required: true },
+  ancestors: {
+    type: Array as unknown as PropType<readonly string[]>,
+    required: true,
+  },
+} as const;
+
+// An element's props validation and `visible` condition read model-written data and can throw just as its component can, so they run under a boundary that belongs to the element and a failure stays with it instead of taking its parent or the host.
 const ElementView = defineComponent({
   name: "SpecElementView",
-  props: {
-    id: { type: String, required: true },
-    scope: { type: Object as PropType<Scope>, required: true },
-    ancestors: {
-      type: Array as unknown as PropType<readonly string[]>,
-      required: true,
-    },
+  props: elementViewProps,
+  setup(props) {
+    const ctx = inject<RenderContext>(renderContextKey)!;
+    return () =>
+      h(
+        ElementBoundary,
+        {
+          id: props.id,
+          element: Object.hasOwn(ctx.spec.elements, props.id)
+            ? ctx.spec.elements[props.id]
+            : undefined,
+        },
+        { default: () => h(CheckedElement, { ...props }) },
+      );
   },
+});
+
+const CheckedElement = defineComponent({
+  name: "SpecCheckedElement",
+  props: elementViewProps,
   setup(props) {
     const ctx = inject<RenderContext>(renderContextKey)!;
     let settled: SpecElement | undefined;
@@ -281,6 +307,7 @@ const ElementView = defineComponent({
           ...scope,
           state: ctx.state,
           locale: ctx.locale,
+          budget: ctx.budget,
         })
       )
         return null;
@@ -335,7 +362,20 @@ const ResolvedElement = defineComponent({
         ...props.scope,
         state: ctx.state,
         locale: ctx.locale,
+        budget: ctx.budget,
       });
+    // Components read `bindings` as a plain property, possibly once per entry of a list prop, so resolving and checking the props happens once per change and every read and the render share that result.
+    const resolution = computed(() => {
+      const current = resolved();
+      return {
+        current,
+        rejected: rejectedPropType(
+          ctx.catalog?.component(props.element.type)?.props,
+          current.props,
+          props.element.props,
+        ),
+      };
+    });
     let settled: ReturnType<typeof resolved> | undefined;
     provide<SpecElementContext>(elementContextKey, {
       get id() {
@@ -345,14 +385,8 @@ const ResolvedElement = defineComponent({
         return props.element;
       },
       get bindings() {
-        const current = resolved();
-        return rejectedPropType(
-          ctx.catalog?.component(props.element.type)?.props,
-          current.props,
-          props.element.props,
-        )
-          ? (settled?.bindings ?? {})
-          : current.bindings;
+        const { current, rejected } = resolution.value;
+        return rejected ? (settled?.bindings ?? {}) : current.bindings;
       },
       get state() {
         return ctx.store;
@@ -373,18 +407,25 @@ const ResolvedElement = defineComponent({
       (next, previous) => {
         const prior = new Map(previous.values);
         for (const [path, value] of next.values) {
+          // Two stores can hold different values with nobody writing, so a createStateStore store runs a watch only for a write it logged itself since the last look.
           if (
             prior.has(path) &&
             !Object.is(prior.get(path), value) &&
             (next.revision === undefined ||
-              previous.store !== next.store ||
-              previous.revision === undefined ||
-              wasStateStorePathWrittenSince(
-                next.store,
-                path,
-                previous.revision,
-              ))
-          )
+              (previous.store === next.store &&
+                previous.revision !== undefined &&
+                wasStateStorePathWrittenSince(
+                  next.store,
+                  path,
+                  previous.revision,
+                )))
+          ) {
+            if (!ctx.mayRunWatches()) {
+              const error = watchLimitError(props.id, path);
+              if (ctx.onError) ctx.onError(error, { elementId: props.id });
+              else console.warn("[generative-frame]", error.message);
+              continue;
+            }
             void ctx.dispatch(props.element.watch?.[path], {
               ...props.scope,
               locale: ctx.locale,
@@ -392,17 +433,13 @@ const ResolvedElement = defineComponent({
               trigger: path,
               kind: "watch",
             });
+          }
         }
       },
       { flush: "post" },
     );
     return () => {
-      const current = resolved();
-      const rejected = rejectedPropType(
-        ctx.catalog?.component(props.element.type)?.props,
-        current.props,
-        props.element.props,
-      );
+      const { current, rejected } = resolution.value;
       if (!rejected) settled = current;
       else if (!ctx.streaming)
         return h(ctx.placeholder, {
@@ -416,10 +453,12 @@ const ResolvedElement = defineComponent({
       const impl = props.impl as DeclaredOptions;
       const propNames = declaredNames(impl, "props");
       const emitNames = declaredNames(impl, "emits");
+      const offered = ctx.catalog?.component(props.element.type)?.events;
       const listens = (event: string) =>
-        emitNames.has(camelize(event)) ||
-        (event.startsWith("update:") &&
-          propNames.has(camelize(event.slice("update:".length))));
+        (!ctx.catalog || offered?.includes(event)) &&
+        (emitNames.has(camelize(event)) ||
+          (event.startsWith("update:") &&
+            propNames.has(camelize(event.slice("update:".length)))));
       const listeners: Record<string, (value: unknown) => void> = {};
       for (const event of Object.keys(props.element.on ?? {})) {
         if (!listens(event)) continue;
@@ -442,7 +481,15 @@ const ResolvedElement = defineComponent({
         const key = handlerKey(`update:${name}`);
         const action = listeners[key];
         listeners[key] = (value) => {
-          ctx.store.set(path, value, "replace");
+          // The spec chooses the bound path and the store throws when it cannot write there. A failed write is reported the way a failed action is, which leaves the element mounted just as the React renderer does.
+          try {
+            ctx.store.set(path, value, "replace");
+          } catch (error) {
+            const normalized =
+              error instanceof Error ? error : new Error(String(error));
+            if (ctx.onError) ctx.onError(normalized, { elementId: props.id });
+            else console.warn("[generative-frame]", normalized.message);
+          }
           action?.(value);
         };
       }
@@ -522,6 +569,12 @@ export const SpecRenderer = defineComponent({
       },
       { immediate: true, flush: "sync" },
     );
+    const watchLimit = createWatchLimit();
+    // This watcher flushes `pre`, ahead of the render and of the elements' `post` watchers, so every watch of one flush is counted in the same round.
+    let watchRound = snapshot.value;
+    watch(snapshot, (state) => {
+      watchRound = state;
+    });
     const checked = computed(() => ({
       spec: props.spec,
       state: snapshot.value,
@@ -532,6 +585,12 @@ export const SpecRenderer = defineComponent({
       const current = checked.value;
       if (!current.tooLarge) lastFit = current;
       return current.tooLarge && props.streaming ? lastFit : current;
+    });
+    // Each element renders by itself here, so one budget is kept for as long as the spec, state, and locale its results came from.
+    const budget = computed(() => {
+      void shown.value;
+      void props.locale;
+      return createFormulaBudget();
     });
     let cachedCatalog: Catalog | undefined;
     let cache = new WeakMap<SpecElement, string | null>();
@@ -581,6 +640,9 @@ export const SpecRenderer = defineComponent({
       get locale() {
         return props.locale;
       },
+      get budget() {
+        return budget.value;
+      },
       get dispatch() {
         const store = props.state ?? ownStore;
         if (
@@ -610,6 +672,7 @@ export const SpecRenderer = defineComponent({
         }
         return dispatcher;
       },
+      mayRunWatches: () => watchLimit(watchRound),
       get streaming() {
         return props.streaming;
       },

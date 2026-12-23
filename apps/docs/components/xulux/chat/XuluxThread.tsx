@@ -194,7 +194,7 @@ function XuluxLearnWelcome({
 function XuluxAssistantMessage(): ReactNode {
   return (
     <MessagePrimitive.Root className="py-2" data-role="assistant">
-      <div className="text-sm [&_[data-part-type=tool-call]+[data-part-type=text]]:mt-2.5">
+      <div className="text-sm [&>[data-part-type]+[data-part-type]:not([data-part-type=tool-call])]:mt-2.5 [&>[data-part-type]:not([data-part-type=tool-call])+[data-part-type=tool-call]]:mt-2.5">
         <MessagePrimitive.Parts>
           {({ part }) => {
             if (part.type === "text") {

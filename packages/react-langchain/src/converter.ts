@@ -406,7 +406,9 @@ const getReasoningText = (part: {
   readonly summary?: ReadonlyArray<{ readonly text?: string }>;
   readonly reasoning?: string;
 }): string => {
-  const summary = part.summary?.map((s) => s?.text ?? "").join("\n\n\n") ?? "";
+  const summary = Array.isArray(part.summary)
+    ? part.summary.map((s) => s?.text ?? "").join("\n\n\n")
+    : "";
   if (hasVisibleText(summary)) return summary;
   const reasoning = part.reasoning ?? "";
   return hasVisibleText(reasoning) ? reasoning : "";
@@ -426,7 +428,7 @@ export const createLangChainStreamingTimingAccessors = <
     messages: readonly TMessage[],
     messageId: string,
   ): TMessage | undefined =>
-    messages.find(
+    messages.findLast(
       (message) => getType(message) === "ai" && message.id === messageId,
     );
 
@@ -526,6 +528,13 @@ export const groupUIMessagesByParent = <
   }
   return map;
 };
+
+export {
+  applyUIUpdate,
+  isUIMessage,
+  isUIUpdate,
+  type UIUpdate,
+} from "./uiMessages";
 
 export {
   decideHitlToolApproval,

@@ -1,5 +1,44 @@
 # @assistant-ui/react-langchain
 
+## 0.1.2
+
+### Patch Changes
+
+- [#11522](https://github.com/assistant-ui/assistant-ui/pull/11522) [`051af34`](https://github.com/assistant-ui/assistant-ui/commit/051af3400680fbbdf0aa84365359320d0f903ac3) - keep Allow and Deny on the reviewed tool calls when a stream adds or replaces messages. discard earlier decisions if the tool or its arguments change. ([@okisdev](https://github.com/okisdev))
+- Updated dependencies [[`fd31040`](https://github.com/assistant-ui/assistant-ui/commit/fd31040d7ffe7940ee329713ed87068a8a8047ea), [`ce5662e`](https://github.com/assistant-ui/assistant-ui/commit/ce5662e45be531874a5127661f52219e10ccf1e5), [`051af34`](https://github.com/assistant-ui/assistant-ui/commit/051af3400680fbbdf0aa84365359320d0f903ac3), [`86d94a1`](https://github.com/assistant-ui/assistant-ui/commit/86d94a1281386959939421642243f1e18247cec3)]:
+  - @assistant-ui/core@0.3.44
+  - assistant-stream@0.3.64
+
+## 0.1.1
+
+### Patch Changes
+
+- [#11429](https://github.com/assistant-ui/assistant-ui/pull/11429) [`9ac7245`](https://github.com/assistant-ui/assistant-ui/commit/9ac7245a94e064b4716ef071f8a5097cf5c24d94) - LangGraph interrupts and tool approvals: ([@Yonom](https://github.com/Yonom))
+  
+  - When exactly one interrupt is pending and its `id` is a LangGraph interrupt id (32 hex characters), a non-null resume sent through a tool approval or `useLangGraphSendCommand` is keyed by that id (`{ [id]: value }`), so it only answers that interrupt (LangGraph still resolves a node's second `interrupt()` call through the task's first id, so a resume keyed to the first answers both); otherwise the resume is sent as given. A command already keyed by interrupt id is sent unchanged. `LangGraphInterruptState` declares the optional `id`.
+  - An interrupt stays pending when another task of the same run reports after it; interrupts raised in separate `updates` events are collected by `id`, and a frontend tool call a parallel task makes after the pause is held until the resume.
+  - A `humanInTheLoopMiddleware` review applies only to the calls of the message it gates; when a gated call shares its id with another call of that message, the review goes to the interrupt hooks instead of the approval card.
+  - Handling a frontend tool result no longer rescans the thread for each parallel call.
+- Updated dependencies [[`7721e7c`](https://github.com/assistant-ui/assistant-ui/commit/7721e7c27f5a65c923c87a8c312699fdbb21e550), [`e3f9c10`](https://github.com/assistant-ui/assistant-ui/commit/e3f9c108c75f4d18a60656bc0cf278f299ed933b), [`741bec0`](https://github.com/assistant-ui/assistant-ui/commit/741bec0f3e66c1a1e9475e3f27a0976f27e4fa8f), [`5f1d6a2`](https://github.com/assistant-ui/assistant-ui/commit/5f1d6a28f8f50213b83fbb2dbb5f07614f94210e), [`5500a1f`](https://github.com/assistant-ui/assistant-ui/commit/5500a1fee321495a19c20ff61dfaeff85690b529), [`a2ecb45`](https://github.com/assistant-ui/assistant-ui/commit/a2ecb45d24c71c09dc6253e1ca9a4795435ea447), [`5f1d6a2`](https://github.com/assistant-ui/assistant-ui/commit/5f1d6a28f8f50213b83fbb2dbb5f07614f94210e), [`ed7e589`](https://github.com/assistant-ui/assistant-ui/commit/ed7e5890d5b81427e4f8f97df4595c42d1ad3cce), [`7721e7c`](https://github.com/assistant-ui/assistant-ui/commit/7721e7c27f5a65c923c87a8c312699fdbb21e550), [`7721e7c`](https://github.com/assistant-ui/assistant-ui/commit/7721e7c27f5a65c923c87a8c312699fdbb21e550), [`7721e7c`](https://github.com/assistant-ui/assistant-ui/commit/7721e7c27f5a65c923c87a8c312699fdbb21e550), [`78a2d4e`](https://github.com/assistant-ui/assistant-ui/commit/78a2d4edee4e4a81d7ccb6824630b8ae39725322), [`53a39d2`](https://github.com/assistant-ui/assistant-ui/commit/53a39d250c0e7527b65211e20b69f9aea615941d), [`c8a93d2`](https://github.com/assistant-ui/assistant-ui/commit/c8a93d2974660f8df0f52ac5fceb43b90251435b), [`618c837`](https://github.com/assistant-ui/assistant-ui/commit/618c837eee251575f995a18fbdca7585ec60b708), [`7721e7c`](https://github.com/assistant-ui/assistant-ui/commit/7721e7c27f5a65c923c87a8c312699fdbb21e550), [`7721e7c`](https://github.com/assistant-ui/assistant-ui/commit/7721e7c27f5a65c923c87a8c312699fdbb21e550), [`5f1d6a2`](https://github.com/assistant-ui/assistant-ui/commit/5f1d6a28f8f50213b83fbb2dbb5f07614f94210e), [`a2ecb45`](https://github.com/assistant-ui/assistant-ui/commit/a2ecb45d24c71c09dc6253e1ca9a4795435ea447), [`5f1d6a2`](https://github.com/assistant-ui/assistant-ui/commit/5f1d6a28f8f50213b83fbb2dbb5f07614f94210e), [`5f1d6a2`](https://github.com/assistant-ui/assistant-ui/commit/5f1d6a28f8f50213b83fbb2dbb5f07614f94210e)]:
+  - assistant-stream@0.3.62
+  - @assistant-ui/core@0.3.43
+
+## 0.1.0
+
+### Minor Changes
+
+- [#11348](https://github.com/assistant-ui/assistant-ui/pull/11348) [`59fa30b`](https://github.com/assistant-ui/assistant-ui/commit/59fa30b3c04d0930f2de8b2da5bb439e870a3c55) - `useStreamRuntime` runs on `@langchain/react` 2.x, which it now requires: the peer range is `^2.1.0`, the first release whose `useChannel` reads the subgraphs below its target, and the `@langchain/langgraph-sdk` peer is gone because the runtime no longer imports the SDK. Stay on 0.0.43 while your app is on `@langchain/react` 1.x. Subagent transcripts and live generative UI keep working through the selector hooks `@langchain/react` exports, and regenerate and edit keep working. Live UI now also renders from nested subgraphs and from the subgraphs of subagents, while UI that a subagent pushes for a message in another subagent's transcript no longer renders there. Regenerate and edit find the checkpoint to fork from in the thread's history when you click, for the newest message too. When that checkpoint ends before a tool call's cancellation, as it does for the message sent after a cancelled call, they send the cancellation again rather than leaving the call unanswered. A failed history read now fails the edit or regenerate with its error, and a message sent while an edit or regenerate looks up its checkpoint cancels that edit or regenerate. The subagent snapshots that `useLangChainSubagents` returns, and that `useLangChainStream()` holds in `subagents`, are now the 2.x snapshots: a subagent's `status` can be `"incomplete"`, and its `namespace` is `["tools:<task call id>"]` until the stream knows it. Opening a thread with subagents reads each subagent's saved messages with one history request, plus up to seven lean history pages to find its namespace when its `task` tool message has no `artifact.checkpoint_ns`. `@langchain/react` 2.x works with any Agent Server, and needs Agent Server 0.20 or later for its full behavior. On older servers, live UI that a subagent pushes before its first message has rendered is not shown. Use the latest Agent Server where you can. ([@eliornl](https://github.com/eliornl))
+  
+  <!-- caret-break: intended -->
+
+### Patch Changes
+
+- [#11369](https://github.com/assistant-ui/assistant-ui/pull/11369) [`e74bdaf`](https://github.com/assistant-ui/assistant-ui/commit/e74bdaf4a88ab0e82773c8603ea77942fc23d9ba) - Give messages that are not streaming and have no queued tool reply the shared empty converter key, and find the streaming message for timing from the end of the thread, so a streamed token no longer rescans every message in the thread. ([@bnb](https://github.com/bnb))
+- Updated dependencies [[`9488a5b`](https://github.com/assistant-ui/assistant-ui/commit/9488a5b4127725fb89e969e2a5bbbc174e40f4b5), [`0dd1d48`](https://github.com/assistant-ui/assistant-ui/commit/0dd1d4857af4b101ccb2578d6df50f92604af69d), [`e8bea9c`](https://github.com/assistant-ui/assistant-ui/commit/e8bea9c6ce779c98f02de1c19d505400b6de8088), [`c8c066b`](https://github.com/assistant-ui/assistant-ui/commit/c8c066b740ba6ef289e30d80e915d82e5037f4bb), [`a126b0c`](https://github.com/assistant-ui/assistant-ui/commit/a126b0c12751fb25efcfc2a9c5f0a12fd7d317af), [`3830395`](https://github.com/assistant-ui/assistant-ui/commit/383039543b1130cc2c0d16c07c39d8166c8b66ea), [`c2d87df`](https://github.com/assistant-ui/assistant-ui/commit/c2d87df206498ef6864d5502cba496e81e40af36), [`86812fc`](https://github.com/assistant-ui/assistant-ui/commit/86812fc511cbde5b20e421eb973e4c8691bc478a), [`4c7bd6a`](https://github.com/assistant-ui/assistant-ui/commit/4c7bd6aa0211580c7dc979aa81fdd7d772587e46), [`977bad8`](https://github.com/assistant-ui/assistant-ui/commit/977bad86d3dd95eb5ec19d8d637308dab5932e54), [`1063384`](https://github.com/assistant-ui/assistant-ui/commit/1063384d52dbe1970d84205a07c7e3d5545df81d), [`1537dc8`](https://github.com/assistant-ui/assistant-ui/commit/1537dc81f8c28b81c6749da2fcb69a287f2c57a1)]:
+  - assistant-stream@0.3.61
+  - @assistant-ui/core@0.3.42
+  - assistant-cloud@0.3.3
+
 ## 0.0.43
 
 ### Patch Changes

@@ -52,10 +52,10 @@ export const isFinalResponse = (event: AdkEvent): boolean => {
   const parts = event.content?.parts;
   return (
     !event.partial &&
-    (parts?.length ?? 0) > 0 &&
-    !parts!.some((p) => p.functionCall) &&
-    !parts!.some((p) => p.functionResponse) &&
-    !parts![parts!.length - 1]?.codeExecutionResult
+    Array.isArray(parts) &&
+    parts.length > 0 &&
+    !parts.some((part) => part.functionCall || part.functionResponse) &&
+    !parts[parts.length - 1]?.codeExecutionResult
   );
 };
 
@@ -210,6 +210,21 @@ const getToolModelContent = (
 export const getAdkInvocationId = (event: Record<string, unknown>) =>
   "invocationId" in event ? event.invocationId : event.invocation_id;
 
+const normalizeEventPart = (raw: unknown) => {
+  if (!isRecord(raw)) return [];
+  const part = normalizeAdkPart(raw);
+  for (const fn of [part.functionCall, part.functionResponse]) {
+    if (
+      fn != null &&
+      (!isRecord(fn) || typeof fn.name !== "string" || !fn.name)
+    )
+      return [];
+  }
+  const call = part.functionCall;
+  if (isRecord(call) && call.args != null && !isRecord(call.args)) return [];
+  return [part];
+};
+
 export const normalizeAdkEvent = (event: AdkEvent): AdkEvent => {
   const e = event as Record<string, unknown>;
   const result: Record<string, unknown> = { ...e };
@@ -232,8 +247,8 @@ export const normalizeAdkEvent = (event: AdkEvent): AdkEvent => {
   if ("usage_metadata" in e && !("usageMetadata" in e))
     result.usageMetadata = e.usage_metadata;
 
-  if (result.actions) {
-    const a = result.actions as Record<string, unknown>;
+  if (isRecord(result.actions)) {
+    const a = result.actions;
     const na: Record<string, unknown> = { ...a };
     if (
       "rewind_before_invocation_id" in a &&
@@ -258,10 +273,12 @@ export const normalizeAdkEvent = (event: AdkEvent): AdkEvent => {
     result.actions = na;
   }
 
-  if (result.content && (result.content as Record<string, unknown>).parts) {
-    const content = result.content as Record<string, unknown>;
-    const parts = content.parts as Record<string, unknown>[];
-    result.content = { ...content, parts: parts.map(normalizeAdkPart) };
+  if (isRecord(result.content) && result.content.parts != null) {
+    const { parts } = result.content;
+    result.content = {
+      ...result.content,
+      parts: Array.isArray(parts) ? parts.flatMap(normalizeEventPart) : [],
+    };
   }
 
   return result as AdkEvent;
@@ -369,8 +386,13 @@ export class AdkEventAccumulator {
     }
 
     if (!parts?.length) {
-      // Track metadata even for content-less events (e.g. turnComplete)
       this.trackMessageMetadata(event);
+      // A turn can end without repeating the streamed text. Metadata alone
+      // must leave the current message open for the next chunk.
+      if (event.turnComplete) {
+        this.applyFinalStatus(event);
+        this.finalizeCurrentMessage();
+      }
       return this.getMessages();
     }
 
@@ -488,32 +510,22 @@ export class AdkEventAccumulator {
       return this.getMessages();
     }
 
-    // Check isFinalResponse (can be true even for partial events via skipSummarization/longRunningToolIds)
-    if (isFinalResponse(event) && this.currentMessageId) {
-      const msg = this.messagesMap.get(this.currentMessageId);
-      // Skip manual "complete" when longRunningToolIds is the sole reason for
-      // isFinalResponse — let auto-status apply requires-action for pending tool calls.
-      const isHitlOnly =
-        event.longRunningToolIds &&
-        event.longRunningToolIds.length > 0 &&
-        !event.actions?.skipSummarization;
-      if (msg && msg.type === "ai" && !msg.status && !isHitlOnly) {
-        const status = finishReasonToStatus(event.finishReason);
-        const updated: InProgressMessage = {
-          ...msg,
-          content: [...this.getContentArray(msg)],
-          status,
-        };
-        this.messagesMap.set(updated.id, updated);
-      }
-    }
-
-    // Non-partial event finalizes the current message
-    if (!event.partial || isFinalResponse(event)) {
-      this.finalizeCurrentMessage();
-    }
+    const final = isFinalResponse(event);
+    if (final) this.applyFinalStatus(event);
+    if (!event.partial || final) this.finalizeCurrentMessage();
 
     return this.getMessages();
+  }
+
+  private applyFinalStatus(event: AdkEvent): void {
+    if (!this.currentMessageId) return;
+    const msg = this.messagesMap.get(this.currentMessageId);
+    // Leave pending tool calls to auto-status (requires-action).
+    if (event.longRunningToolIds?.length && !event.actions?.skipSummarization)
+      return;
+    if (msg?.type === "ai" && !msg.status) {
+      this.setMessageStatus(msg, finishReasonToStatus(event.finishReason));
+    }
   }
 
   private processPart(

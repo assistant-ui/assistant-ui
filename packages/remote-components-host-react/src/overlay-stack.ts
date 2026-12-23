@@ -35,11 +35,11 @@ let listenersInstalled = false;
 export function pushOverlay(entry: OverlayEntry): () => void {
   stack.push(entry);
   installListeners();
-  if (entry.kind === "dialog") updateInert();
+  if (entry.kind === "dialog") refreshInert();
   return () => {
     const i = stack.indexOf(entry);
     if (i !== -1) stack.splice(i, 1);
-    if (entry.kind === "dialog") updateInert();
+    if (entry.kind === "dialog") refreshInert();
   };
 }
 
@@ -128,7 +128,7 @@ function installListeners(): void {
 const inertByUs = new Set<Element>();
 
 /** Makes everything except the topmost dialog's subtree inert. */
-function updateInert(): void {
+export function refreshInert(): void {
   if (typeof document === "undefined") return;
   for (const el of inertByUs) el.removeAttribute("inert");
   inertByUs.clear();
@@ -149,9 +149,4 @@ function updateInert(): void {
     child.setAttribute("inert", "");
     inertByUs.add(child);
   }
-}
-
-/** Re-applies inertness after containers mount (called by dialog views). */
-export function refreshInert(): void {
-  updateInert();
 }

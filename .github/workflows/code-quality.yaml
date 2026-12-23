@@ -58,13 +58,15 @@ on:
       - "scripts/check-vendored-tarballs.test.mjs"
       - "scripts/deploy-examples-changes.mjs"
       - "scripts/deploy-examples-changes.test.mjs"
+      - "scripts/vercel-ignore-unchanged.mjs"
+      - "scripts/vercel-ignore-unchanged.test.mjs"
       - "scripts/checkout-worker-release.mjs"
       - "scripts/checkout-worker-release.test.mjs"
       - "scripts/api-reference-inputs.mjs"
       - "scripts/api-reference-inputs.test.mjs"
       - "scripts/app-build-inputs.mjs"
       - "scripts/app-build-inputs.test.mjs"
-      - "scripts/article-appos-cache.test.mjs"
+      - "scripts/article-alto-cache.test.mjs"
       - "scripts/vscode-test-bed.test.mjs"
       - ".github/workflows/vscode-test-bed.yaml"
       - "scripts/root-install-selection.test.mjs"
@@ -190,6 +192,9 @@ jobs:
 
       - name: Test VS Code workflow input coverage
         run: node --test scripts/vscode-test-bed.test.mjs
+
+      - name: Test the Vercel ignore step
+        run: node --test scripts/vercel-ignore-unchanged.test.mjs
 
       - name: Test root install selection
         run: node --test scripts/root-install-selection.test.mjs
@@ -545,9 +550,9 @@ jobs:
         if: steps.app_build_inputs.outputs.run == 'true'
         run: pnpm install --frozen-lockfile
 
-      - name: Test article appOS cache
+      - name: Test article Alto cache
         if: steps.app_build_inputs.outputs.run == 'true'
-        run: node --test scripts/article-appos-cache.test.mjs
+        run: node --test scripts/article-alto-cache.test.mjs
 
       - name: Restore main's coverage Turbo cache, shard 0
         if: github.event_name == 'pull_request' && steps.app_build_inputs.outputs.run == 'true'

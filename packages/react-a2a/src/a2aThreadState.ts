@@ -163,7 +163,7 @@ export const reduceA2AThreadState = (
                 ({ artifactId }) => artifactId === artifact.artifactId,
               ),
           );
-      let next: A2AThreadState = {
+      const next: A2AThreadState = {
         ...state,
         currentTask: {
           ...task,
@@ -179,16 +179,33 @@ export const reduceA2AThreadState = (
         a2uiState: complete ? new Map() : state.a2uiState,
         a2uiMessageIds: complete ? new Set() : state.a2uiMessageIds,
       };
+      const a2uiMessageIds = new Set(next.a2uiMessageIds);
+      const partLists: (readonly A2APart[])[] = [];
+      const addMessage = ({ messageId, parts }: A2AMessage) => {
+        if (messageId) {
+          if (a2uiMessageIds.has(messageId)) return;
+          a2uiMessageIds.add(messageId);
+        }
+        partLists.push(parts);
+      };
       for (const message of history ?? []) {
-        if (message.role === "agent") next = applyMessage(next, message, true);
+        if (message.role === "agent") addMessage(message);
       }
       for (const artifact of artifactsToApply ?? []) {
-        next = applyParts(next, artifact.parts);
+        partLists.push(artifact.parts);
       }
-      if (task.status.message) {
-        next = applyMessage(next, task.status.message, true);
-      }
-      return next;
+      if (task.status.message) addMessage(task.status.message);
+      // The reducer copies each surface once per call; one call keeps the
+      // snapshot at one copy however many messages it carries.
+      const operations = partLists.flatMap(a2uiPartsToOperations);
+      return {
+        ...next,
+        a2uiMessageIds,
+        a2uiState:
+          operations.length === 0
+            ? next.a2uiState
+            : applyA2uiOperations(next.a2uiState, operations).state,
+      };
     }
     case "a2uiMessage":
       return applyMessage(state, action.message, action.replay ?? false);

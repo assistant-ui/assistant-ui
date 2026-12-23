@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // Prints the trust evidence for exact npm releases and whether each passes the
 // update-deps skill's rule: provenance, or a public upstream tag for that version,
-// on the commit its gitHead names when it names one.
+// on the commit its gitHead names when it names one. A bare or v-prefixed tag names
+// no package, so it counts only when the package's own package.json on that commit
+// carries the release: a monorepo's bare tag can belong to another package.
 //
 //   node scripts/trust-evidence.mjs [name@version ...]
 //
@@ -34,23 +36,39 @@ export function githubRepo(repository) {
   return match ? `${match[1]}/${match[2]}` : null;
 }
 
-// The tag shapes upstream repositories use for a package release.
+// The tag shapes upstream repositories use for a package release, the ones that
+// name the package first.
 export function candidateTags(name, version) {
   const unscoped = name.replace(/^@[^/]+\//, "");
   return [
     ...new Set([
       `${name}@${version}`,
-      `v${version}`,
-      version,
       `${unscoped}@${version}`,
       `${unscoped}-v${version}`,
+      `v${version}`,
+      version,
     ]),
   ];
+}
+
+function isBareTag(tagName, version) {
+  return tagName === version || tagName === `v${version}`;
+}
+
+export function packageJsonPath(repository) {
+  const directory = (repository?.directory ?? "").replace(/^\.?\/*|\/+$/g, "");
+  return directory ? `${directory}/package.json` : "package.json";
 }
 
 export function judge({ provenance, gitHead, tag }) {
   if (provenance) return { passes: true, reason: "provenance" };
   if (!tag) return { passes: false, reason: "no provenance, no tag" };
+  if (tag.mismatch) {
+    return {
+      passes: false,
+      reason: `tag ${tag.name} is not this release: ${tag.mismatch}`,
+    };
+  }
   if (gitHead && tag.commit !== gitHead) {
     return {
       passes: false,
@@ -82,12 +100,11 @@ async function getJson(fetchImpl, url, headers) {
   return response.json();
 }
 
-async function findTag(fetchImpl, repo, name, version, token) {
-  const headers = {
-    accept: "application/vnd.github+json",
-    ...(token ? { authorization: `Bearer ${token}` } : {}),
-  };
+async function findTag(fetchImpl, repo, manifestPath, name, version, token) {
+  const auth = token ? { authorization: `Bearer ${token}` } : {};
+  const headers = { accept: "application/vnd.github+json", ...auth };
   const api = `https://api.github.com/repos/${repo}/git`;
+  let rejected = null;
   for (const tagName of candidateTags(name, version)) {
     const ref = await getJson(
       fetchImpl,
@@ -100,9 +117,26 @@ async function findTag(fetchImpl, repo, name, version, token) {
       sha = (await getJson(fetchImpl, `${api}/tags/${sha}`, headers)).object
         .sha;
     }
+    if (isBareTag(tagName, version)) {
+      const pkg = await getJson(
+        fetchImpl,
+        `https://api.github.com/repos/${repo}/contents/${manifestPath.split("/").map(encodeURIComponent).join("/")}?ref=${sha}`,
+        { ...auth, accept: "application/vnd.github.raw+json" },
+      );
+      if (pkg?.name !== name || pkg?.version !== version) {
+        rejected ??= {
+          name: tagName,
+          commit: sha,
+          mismatch: pkg
+            ? `its ${manifestPath} is ${pkg.name}@${pkg.version}`
+            : `it has no ${manifestPath}`,
+        };
+        continue;
+      }
+    }
     return { name: tagName, commit: sha };
   }
-  return null;
+  return rejected;
 }
 
 export async function collectEvidence(
@@ -123,7 +157,16 @@ export async function collectEvidence(
     provenance: Boolean(manifest.dist?.attestations?.provenance),
     gitHead: manifest.gitHead ?? null,
     repo,
-    tag: repo ? await findTag(fetchImpl, repo, name, version, token) : null,
+    tag: repo
+      ? await findTag(
+          fetchImpl,
+          repo,
+          packageJsonPath(manifest.repository),
+          name,
+          version,
+          token,
+        )
+      : null,
   };
   return { ...evidence, ...judge(evidence) };
 }

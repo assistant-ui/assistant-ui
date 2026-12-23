@@ -2,6 +2,9 @@ const MAX_TEMPLATE_LENGTH = 10_000;
 const MAX_TEMPLATE_PARTS = 1_000;
 const MAX_FORMATTED_LENGTH = 100_000;
 const MAX_EXPRESSION_DEPTH = 32;
+const MAX_NUMBER_FORMATS = 256;
+// Each call reads its number, date, pattern, currency code or condition list from end to end, and one bound value can feed every call of a conversion.
+const MAX_ARGUMENT_LENGTH = 256;
 
 export type ExpressionPart =
   | string
@@ -15,6 +18,8 @@ export type ValueFunctionContext = {
   readonly resolve: (value: ExpressionPart) => unknown;
   readonly warn: (message: string) => void;
   readonly templates: Map<string, ExpressionPart[] | null>;
+  readonly numberFormats: Map<string, Intl.NumberFormat | null>;
+  readonly texts: WeakMap<object, string>;
 };
 
 export class ExpressionSyntaxError extends Error {}
@@ -227,11 +232,14 @@ export const parseExpressionTemplate = (template: string): ExpressionPart[] => {
 const isMissing = (value: unknown) =>
   value === undefined || value === null || value === "";
 
+const isShort = (value: string | readonly unknown[]) =>
+  value.length <= MAX_ARGUMENT_LENGTH;
+
 const toNumber = (value: unknown): number | undefined => {
   const number =
     typeof value === "number"
       ? value
-      : typeof value === "string" && value.trim() !== ""
+      : typeof value === "string" && isShort(value) && value.trim() !== ""
         ? Number(value)
         : Number.NaN;
   return Number.isFinite(number) ? number : undefined;
@@ -241,7 +249,7 @@ const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 const toDate = (value: unknown): Date | undefined => {
   if (typeof value === "number") return new Date(value);
-  if (typeof value !== "string") return undefined;
+  if (typeof value !== "string" || !isShort(value)) return undefined;
   const dateOnly = DATE_ONLY.exec(value);
   if (!dateOnly) return new Date(value);
   const [year, month, day] = dateOnly.slice(1).map(Number) as [
@@ -257,14 +265,19 @@ const toDate = (value: unknown): Date | undefined => {
     : undefined;
 };
 
-const toText = (value: unknown): string => {
+const toText = (value: unknown, texts: WeakMap<object, string>): string => {
   if (value === undefined || value === null) return "";
   if (typeof value !== "object") return String(value);
-  try {
-    return JSON.stringify(value) ?? "";
-  } catch {
-    return "";
+  let text = texts.get(value);
+  if (text === undefined) {
+    try {
+      text = JSON.stringify(value) ?? "";
+    } catch {
+      text = "";
+    }
+    texts.set(value, text);
   }
+  return text;
 };
 
 const cached = <T>(cache: Map<string, T>, key: string, create: () => T): T => {
@@ -277,7 +290,6 @@ const cached = <T>(cache: Map<string, T>, key: string, create: () => T): T => {
   return value;
 };
 
-const numberFormats = new Map<string, Intl.NumberFormat>();
 const dateFormats = new Map<string, Intl.DateTimeFormat>();
 const pluralRules = new Map<string, Intl.PluralRules>();
 
@@ -313,15 +325,23 @@ const formatAmount = (
       ? { minimumFractionDigits: decimals, maximumFractionDigits: decimals }
       : {}),
   };
-  try {
-    return cached(
-      numberFormats,
-      JSON.stringify(options),
-      () => new Intl.NumberFormat(undefined, options),
-    ).format(value);
-  } catch {
-    return invalidArguments(name, context);
+  const key = JSON.stringify(options);
+  let format = context.numberFormats.get(key);
+  if (format === undefined) {
+    if (context.numberFormats.size >= MAX_NUMBER_FORMATS) {
+      context.warn(
+        `A2UI function "${name}" was skipped because the surface uses more than ${MAX_NUMBER_FORMATS} number formats.`,
+      );
+      return undefined;
+    }
+    try {
+      format = new Intl.NumberFormat(undefined, options);
+    } catch {
+      format = null;
+    }
+    context.numberFormats.set(key, format);
   }
+  return format ? format.format(value) : invalidArguments(name, context);
 };
 
 const dateName = (
@@ -468,6 +488,7 @@ const VALUE_FUNCTIONS: Readonly<Record<string, ValueFunction>> = {
         typeof part === "object" && part !== null
           ? context.resolve(part)
           : part,
+        context.texts,
       );
       if (value.length > MAX_FORMATTED_LENGTH - length) {
         context.warn(
@@ -482,7 +503,7 @@ const VALUE_FUNCTIONS: Readonly<Record<string, ValueFunction>> = {
   },
   formatNumber: (args, context) => formatAmount("formatNumber", args, context),
   formatCurrency: (args, context) =>
-    typeof args["currency"] === "string"
+    typeof args["currency"] === "string" && isShort(args["currency"])
       ? formatAmount("formatCurrency", args, context, args["currency"])
       : invalidArguments("formatCurrency", context),
   formatDate: (args, context) => {
@@ -490,7 +511,12 @@ const VALUE_FUNCTIONS: Readonly<Record<string, ValueFunction>> = {
     if (isMissing(value)) return "";
     const format = args["format"];
     const date = toDate(value);
-    if (typeof format !== "string" || !date || Number.isNaN(date.getTime())) {
+    if (
+      typeof format !== "string" ||
+      !isShort(format) ||
+      !date ||
+      Number.isNaN(date.getTime())
+    ) {
       return invalidArguments("formatDate", context);
     }
     const formatted = formatDatePattern(date, format);
@@ -510,11 +536,11 @@ const VALUE_FUNCTIONS: Readonly<Record<string, ValueFunction>> = {
     return typeof selected === "string" ? selected : args["other"];
   },
   and: (args, context) =>
-    Array.isArray(args["values"])
+    Array.isArray(args["values"]) && isShort(args["values"])
       ? args["values"].every(Boolean)
       : invalidArguments("and", context),
   or: (args, context) =>
-    Array.isArray(args["values"])
+    Array.isArray(args["values"]) && isShort(args["values"])
       ? args["values"].some(Boolean)
       : invalidArguments("or", context),
   not: (args) => !args["value"],

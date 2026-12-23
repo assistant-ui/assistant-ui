@@ -1,4 +1,14 @@
-import { htmlBlockNames, htmlRawNames } from "micromark-util-html-tag-name";
+import { htmlRawNames } from "micromark-util-html-tag-name";
+import {
+  htmlBlockKind,
+  includesChar,
+  isAtxHeading,
+  isSpace,
+  isDigit,
+  isRuleLine,
+  listMarkerEnd,
+  onlyWhitespace,
+} from "./line-scanner";
 
 /**
  * Text transforms for the `preprocess` prop of `MarkdownTextPrimitive` and `StreamdownTextPrimitive`.
@@ -20,61 +30,11 @@ const TAB = 9;
 const CR = 13;
 const LESS_THAN = 60;
 const GT = 62;
-const SLASH = 47;
-const ASTERISK = 42;
-const PLUS = 43;
-const DASH = 45;
-const DOT = 46;
-const CLOSE_PAREN = 41;
-const BANG = 33;
-const HASH = 35;
-const DOUBLE_QUOTE = 34;
-const APOSTROPHE = 39;
 const DIGIT_ONE = 49;
 const COLON = 58;
-const EQUALS = 61;
 const LBRACKET = 91;
 const RBRACKET = 93;
 const CARET = 94;
-const QUESTION = 63;
-const UNDERSCORE = 95;
-
-const isSpace = (c: number) => c === SPACE || c === TAB || c === CR;
-const isDigit = (c: number) => c >= 48 && c <= 57;
-
-function includesChar(
-  text: string,
-  code: number,
-  from: number,
-  to: number,
-): boolean {
-  for (let i = from; i < to; i += 1) {
-    if (text.charCodeAt(i) === code) return true;
-  }
-  return false;
-}
-
-function onlyWhitespace(text: string, from: number, to: number): boolean {
-  for (let i = from; i < to; i += 1) {
-    if (!isSpace(text.charCodeAt(i))) return false;
-  }
-  return true;
-}
-
-function listMarkerEnd(text: string, from: number, lineEnd: number): number {
-  let end = from;
-  while (end < lineEnd && end - from < 9 && isDigit(text.charCodeAt(end))) {
-    end += 1;
-  }
-  const c = text.charCodeAt(end);
-  const isMarker =
-    end > from
-      ? c === DOT || c === CLOSE_PAREN
-      : c === DASH || c === ASTERISK || c === PLUS;
-  let next = end + 1;
-  while (next < lineEnd && isSpace(text.charCodeAt(next))) next += 1;
-  return !isMarker || next === end + 1 ? from : next;
-}
 
 function skipListMarkers(text: string, from: number, lineEnd: number): number {
   let content = from;
@@ -95,167 +55,6 @@ function columns(text: string, from: number, to: number): number {
 
 const HTML_CLOSERS = ["", "", "-->", "?>", ">"];
 const RAW_END_TAGS = htmlRawNames.map((name) => `</${name}>`);
-
-const isAsciiAlpha = (c: number) =>
-  (c >= 65 && c <= 90) || (c >= 97 && c <= 122);
-const isAttributeNameStart = (c: number) =>
-  isAsciiAlpha(c) || c === COLON || c === UNDERSCORE;
-
-function endsUnquotedValue(c: number): boolean {
-  return (
-    isSpace(c) ||
-    c === DOUBLE_QUOTE ||
-    c === APOSTROPHE ||
-    c === SLASH ||
-    c === LESS_THAN ||
-    c === EQUALS ||
-    c === GT ||
-    c === BACKTICK
-  );
-}
-
-const isAttributeNameChar = (c: number) =>
-  isAttributeNameStart(c) || isDigit(c) || c === DASH || c === DOT;
-
-function attributeEnd(text: string, from: number, lineEnd: number): number {
-  let i = from;
-  for (;;) {
-    while (i < lineEnd && isSpace(text.charCodeAt(i))) i += 1;
-    if (text.charCodeAt(i) !== EQUALS) return i;
-    i += 1;
-    while (i < lineEnd && isSpace(text.charCodeAt(i))) i += 1;
-    const c = text.charCodeAt(i);
-    if (
-      i === lineEnd ||
-      c === LESS_THAN ||
-      c === EQUALS ||
-      c === GT ||
-      c === BACKTICK
-    ) {
-      return -1;
-    }
-    if (c === DOUBLE_QUOTE || c === APOSTROPHE) {
-      i += 1;
-      while (i < lineEnd && text.charCodeAt(i) !== c) i += 1;
-      if (i === lineEnd) return -1;
-      const after = text.charCodeAt(i + 1);
-      return after === SLASH || after === GT || isSpace(after) ? i + 1 : -1;
-    }
-    while (i < lineEnd && !endsUnquotedValue(text.charCodeAt(i))) i += 1;
-  }
-}
-
-function completeTagEnds(
-  text: string,
-  from: number,
-  lineEnd: number,
-  closing: boolean,
-): boolean {
-  let i = from;
-  while (!closing) {
-    while (i < lineEnd && isSpace(text.charCodeAt(i))) i += 1;
-    if (text.charCodeAt(i) === SLASH) {
-      i += 1;
-      break;
-    }
-    if (!isAttributeNameStart(text.charCodeAt(i))) break;
-    i += 1;
-    while (i < lineEnd && isAttributeNameChar(text.charCodeAt(i))) i += 1;
-    i = attributeEnd(text, i, lineEnd);
-    if (i === -1) return false;
-  }
-  if (closing) {
-    while (i < lineEnd && isSpace(text.charCodeAt(i))) i += 1;
-  }
-  return (
-    i < lineEnd &&
-    text.charCodeAt(i) === GT &&
-    onlyWhitespace(text, i + 1, lineEnd)
-  );
-}
-
-function htmlBlockKind(
-  text: string,
-  from: number,
-  lineEnd: number,
-  complete: boolean,
-): number {
-  let i = from + 1;
-  const c = text.charCodeAt(i);
-  if (c === BANG) {
-    if (text.startsWith("--", i + 1)) return 2;
-    if (text.startsWith("[CDATA[", i + 1)) return 5;
-    return isAsciiAlpha(text.charCodeAt(i + 1)) ? 4 : 0;
-  }
-  if (c === QUESTION) return 3;
-  const closing = c === SLASH;
-  if (closing) i += 1;
-  if (!isAsciiAlpha(text.charCodeAt(i))) return 0;
-  const nameStart = i;
-  while (
-    i < lineEnd &&
-    (isAsciiAlpha(text.charCodeAt(i)) ||
-      isDigit(text.charCodeAt(i)) ||
-      text.charCodeAt(i) === DASH)
-  ) {
-    i += 1;
-  }
-  const after = text.charCodeAt(i);
-  if (i < lineEnd && after !== GT && after !== SLASH && !isSpace(after)) {
-    return 0;
-  }
-  const name = text.slice(nameStart, i).toLowerCase();
-  if (!closing && after !== SLASH && htmlRawNames.includes(name)) return 1;
-  if (htmlBlockNames.includes(name)) {
-    return after !== SLASH || text.charCodeAt(i + 1) === GT ? 6 : 0;
-  }
-  return complete && completeTagEnds(text, i, lineEnd, closing) ? 7 : 0;
-}
-
-function isAtxHeading(text: string, from: number, lineEnd: number): boolean {
-  let end = from;
-  while (end < lineEnd && text.charCodeAt(end) === HASH) end += 1;
-  return (
-    end > from &&
-    end - from <= 6 &&
-    (end === lineEnd || isSpace(text.charCodeAt(end)))
-  );
-}
-
-function isRuleLine(
-  text: string,
-  from: number,
-  lineEnd: number,
-  underline: boolean,
-): boolean {
-  const marker = text.charCodeAt(from);
-  if (
-    marker !== DASH &&
-    marker !== ASTERISK &&
-    marker !== UNDERSCORE &&
-    marker !== EQUALS
-  ) {
-    return false;
-  }
-  let count = 0;
-  let spaced = false;
-  let run = true;
-  for (let k = from; k < lineEnd; k += 1) {
-    const c = text.charCodeAt(k);
-    if (c === marker) {
-      count += 1;
-      if (spaced) run = false;
-    } else if (isSpace(c)) {
-      spaced = true;
-    } else {
-      return false;
-    }
-  }
-  return (
-    (marker !== EQUALS && count >= 3) ||
-    (underline && run && (marker === EQUALS || marker === DASH))
-  );
-}
 
 function htmlBlockEnds(
   text: string,
@@ -313,6 +112,11 @@ function htmlBlockRanges(text: string): {
   let mathQuoteDepth = 0;
   let mathItemIndent = 0;
   let mathQuoteIndents: number[] = [];
+  // Start of the next closer of each kind: 0 until searched, -1 once none is
+  // left. Lines are walked in order, so a position found for an earlier opener
+  // that still lies ahead is what a new search would return. Reusing it keeps
+  // openers that never close from each scanning the rest of the text.
+  const nextMathClose = { "\\]": 0, "[/math]": 0 };
   let inParagraph = false;
   let paragraphItemIndent = 0;
   let lastQuoteDepth = 0;
@@ -472,7 +276,7 @@ function htmlBlockRanges(text: string): {
         listItems.pop();
       }
     }
-    const listItem = listItems[listItems.length - 1];
+    const listItem = listItems.at(-1);
     const codeColumn = listItem?.footnote
       ? Number.POSITIVE_INFINITY
       : (listItem?.content ?? 0) + 4;
@@ -608,7 +412,12 @@ function htmlBlockRanges(text: string): {
         ? "[/math]"
         : "";
     if (mathClose !== "") {
-      const close = text.indexOf(mathClose, mathStart + mathClose.length);
+      const bodyStart = mathStart + mathClose.length;
+      let close = nextMathClose[mathClose];
+      if (close !== -1 && close < bodyStart) {
+        close = text.indexOf(mathClose, bodyStart);
+        nextMathClose[mathClose] = close;
+      }
       if (close !== -1) {
         mathEnd = close + mathClose.length;
         mathQuoteDepth = depth;
@@ -732,7 +541,10 @@ function rewriteOutsideBlocks(
   return out + rewriteSlice(cursor, text.length);
 }
 
-const LATEX_INLINE_DELIMITER = /\\{1,2}\(([^\n]+?)\\{1,2}\)/g;
+// An opener whose line holds no closer falls to the second alternative, which
+// takes the rest of that line with it. A closer for any later opener on the
+// line would have closed this one too, so none of them needs its own scan.
+const LATEX_INLINE_DELIMITER = /\\{1,2}\(([^\n]+?)\\{1,2}\)|\\{1,2}\([^\n]*/g;
 const LATEX_DISPLAY_MARKER = /\\{1,2}[[\]]/g;
 
 // A closer has to sit at its opener's blockquote depth, counted in markers so
@@ -1198,9 +1010,9 @@ function emitDisplayMath(
  */
 export function rewriteLatexBracketDelimiters(text: string): string {
   const inline = rewriteOutsideCode(text, (segment) =>
-    segment.replace(LATEX_INLINE_DELIMITER, (match: string, body: string) => {
-      const trimmed = body.trim();
-      return trimmed === "" ? match : `$${trimmed}$`;
+    segment.replace(LATEX_INLINE_DELIMITER, (match: string, body?: string) => {
+      const trimmed = body?.trim();
+      return trimmed ? `$${trimmed}$` : match;
     }),
   );
   return rewriteOutsideBlocks(inline, (block, blockStarts) => {
@@ -1566,7 +1378,7 @@ function verbatimRangeAt(
     if (ranges[middle]!.start <= index) low = middle + 1;
     else high = middle;
   }
-  const range = ranges[low - 1];
+  const range = low > 0 ? ranges[low - 1] : undefined;
   return range && index < range.end ? range : undefined;
 }
 
@@ -2068,6 +1880,7 @@ function endOfVerbatimRun(
 export function escapeCurrencyDollars(text: string): string {
   return rewriteOutsideBlocks(text, (slice, blockStarts) => {
     let out = "";
+    let copied = 0;
     let index = 0;
     const paragraphBreaks = slice.includes("`")
       ? findParagraphBreaks(slice)
@@ -2081,14 +1894,16 @@ export function escapeCurrencyDollars(text: string): string {
         paragraphBreaks,
       );
       if (verbatimEnd > index) {
-        out += slice.slice(index, verbatimEnd);
         index = verbatimEnd;
         continue;
       }
-      out += opensCurrencyAmount(slice, index) ? "\\$" : "$";
+      if (opensCurrencyAmount(slice, index)) {
+        out += `${slice.slice(copied, index)}\\`;
+        copied = index;
+      }
       index += 1;
     }
 
-    return out;
+    return out + slice.slice(copied);
   });
 }

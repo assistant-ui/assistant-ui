@@ -5,7 +5,7 @@ import type {
   LangChainToolCall,
 } from "./types";
 import { bufferToolResult } from "./bufferToolResults";
-import { hasToolResult } from "./messageHelpers";
+import { getToolResultIds, normalizeToolFields } from "./messageHelpers";
 import type { AppendMessage, CompleteAttachment } from "@assistant-ui/core";
 
 type ToolMessage = LangChainMessage & { type: "tool" };
@@ -241,13 +241,12 @@ export const reduceLangGraphThreadState = (
             runIdByMessageId.set(message.id, state.currentRunId);
           }
         }
+        const { tool_calls = [], tool_call_chunks = [] } =
+          normalizeToolFields(message);
         const toolCalls =
           message.type === "ai"
-            ? (message.tool_calls ?? [])
-            : [
-                ...(message.tool_calls ?? []),
-                ...(message.tool_call_chunks ?? []),
-              ];
+            ? tool_calls
+            : [...tool_calls, ...tool_call_chunks];
         for (const toolCall of toolCalls) {
           if (typeof toolCall !== "object" || toolCall === null || !toolCall.id)
             continue;
@@ -292,7 +291,7 @@ export const reduceLangGraphThreadState = (
             runConfigByMessageId.set(message.id, undefined);
           owner = runConfigByMessageId.get(message.id);
         }
-        for (const toolCall of message.tool_calls ?? []) {
+        for (const toolCall of normalizeToolFields(message).tool_calls ?? []) {
           if (typeof toolCall !== "object" || toolCall === null || !toolCall.id)
             continue;
           if (!runConfigByToolCallId.has(toolCall.id))
@@ -307,7 +306,7 @@ export const reduceLangGraphThreadState = (
       for (const message of action.history) {
         if (message.type !== "ai") continue;
         if (message.id) messageIds.add(message.id);
-        for (const toolCall of message.tool_calls ?? []) {
+        for (const toolCall of normalizeToolFields(message).tool_calls ?? []) {
           if (typeof toolCall === "object" && toolCall !== null && toolCall.id)
             toolCallIds.add(toolCall.id);
         }
@@ -348,8 +347,9 @@ export const reduceLangGraphThreadState = (
       let autoCancelledToolCallTokens:
         | Map<string, readonly LangChainMessage[]>
         | undefined;
+      const toolResultIds = getToolResultIds(action.messages);
       for (const id of state.autoCancelledToolCallTokens.keys()) {
-        if (hasToolResult(action.messages, id)) {
+        if (toolResultIds.has(id)) {
           autoCancelledToolCallTokens ??= new Map(
             state.autoCancelledToolCallTokens,
           );

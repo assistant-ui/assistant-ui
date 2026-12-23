@@ -1,37 +1,21 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import {
+  elementRegistryName,
+  getElement,
+} from "@/components/pages/elements/registry";
+import { ELEMENT_DEMOS } from "@/components/pages/elements/element-demos";
 import { expect, it } from "vitest";
 import { registry } from "../../../registry/src/registry";
 import { CATALOG_ITEMS } from "./index";
 import { assistantUi } from "./products/assistant-ui";
-
-const source = readFileSync(
-  join(process.cwd(), "components/pages/elements/registry.tsx"),
-  "utf8",
-);
-
-const entries = new Map(
-  source
-    .slice(source.indexOf("export const ELEMENT_SECTIONS"))
-    .split(/\n {8}slug: "/)
-    .slice(1)
-    .map((chunk) => {
-      const slug = chunk.slice(0, chunk.indexOf('"'));
-      const entry = chunk.slice(0, chunk.indexOf("\n      },"));
-      return [
-        slug,
-        entry.match(/\n {8}registryName:\s*"([^"]+)"/)?.[1] ??
-          `elements-${slug}`,
-      ] as const;
-    }),
-);
 
 it("previews every product with an element that has a demo", () => {
   const previews = CATALOG_ITEMS.flatMap((item) =>
     item.preview === undefined ? [] : [item.preview],
   );
   expect(previews.length).toBeGreaterThan(0);
-  expect(previews.filter((slug) => !entries.has(slug))).toEqual([]);
+  expect(
+    previews.filter((slug) => !getElement(slug) || !ELEMENT_DEMOS[slug]),
+  ).toEqual([]);
 });
 
 it("lists in the bundle exactly the elements the thread installs", () => {
@@ -46,6 +30,12 @@ it("lists in the bundle exactly the elements the thread installs", () => {
     }),
   ];
   expect(
-    (assistantUi.bundle ?? []).map((slug) => entries.get(slug)).sort(),
+    (assistantUi.bundle ?? [])
+      .map((slug) => {
+        const element = getElement(slug);
+        if (!element) throw new Error(`Unknown bundle element: ${slug}`);
+        return elementRegistryName(element);
+      })
+      .sort(),
   ).toEqual(installed.sort());
 });

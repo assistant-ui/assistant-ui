@@ -384,6 +384,35 @@ describe("toolCallContentToText", () => {
     expect(toolCallContentToText([])).toBeUndefined();
     expect(toolCallContentToText(null)).toBeUndefined();
   });
+
+  it("skips blocks whose text fields are not strings", () => {
+    expect(
+      toolCallContentToText([
+        { type: "content", content: { type: "text", text: 42 } },
+        {
+          type: "content",
+          content: {
+            type: "resource",
+            resource: { uri: "file:///a", text: { body: true } },
+          },
+        },
+        {
+          type: "content",
+          content: { type: "resource_link", uri: 42, name: "example" },
+        },
+        {
+          type: "content",
+          content: {
+            type: "resource_link",
+            uri: "https://example.com/report",
+            name: 42,
+          },
+        },
+        { type: "diff", path: "a.md", newText: { body: true } },
+        { type: "content", content: { type: "text", text: "kept" } },
+      ] as never),
+    ).toBe("[https://example.com/report](https://example.com/report)\nkept");
+  });
 });
 
 describe("buildToolCallPart", () => {
@@ -874,6 +903,103 @@ describe("appendContentBlock", () => {
       appendContentBlock([], { type: "hologram" } as never, "text"),
     ).toBeUndefined();
   });
+
+  it("ignores a text block whose text is not a string", () => {
+    expect(
+      appendContentBlock([], { type: "text", text: 42 } as never, "text"),
+    ).toBeUndefined();
+    expect(
+      appendContentBlock(
+        [],
+        { type: "resource", resource: { uri: "file:///a", text: 42 } } as never,
+        "text",
+      ),
+    ).toBeUndefined();
+  });
+
+  it("keeps a resource link whose mime type is not a string", () => {
+    expect(
+      appendContentBlock(
+        [],
+        {
+          type: "resource_link",
+          uri: "https://example.com/report",
+          name: "report",
+          mimeType: 42,
+        } as never,
+        "text",
+      ),
+    ).toEqual([
+      {
+        type: "file",
+        data: "https://example.com/report",
+        mimeType: "application/octet-stream",
+        sourceType: "url",
+        filename: "report",
+      },
+    ]);
+  });
+
+  it("keeps an embedded blob whose mime type is not a string", () => {
+    expect(
+      appendContentBlock(
+        [],
+        {
+          type: "resource",
+          resource: { uri: "file:///a", blob: "QUJD", mimeType: 42 },
+        } as never,
+        "text",
+      ),
+    ).toEqual([
+      { type: "file", data: "QUJD", mimeType: "application/octet-stream" },
+    ]);
+  });
+
+  it("keeps an audio block whose mime type is not a string", () => {
+    expect(
+      appendContentBlock(
+        [],
+        { type: "audio", data: "QUJD", mimeType: 42 } as never,
+        "text",
+      ),
+    ).toEqual([
+      { type: "file", data: "QUJD", mimeType: "application/octet-stream" },
+    ]);
+  });
+
+  it("ignores an image block whose mime type is empty", () => {
+    expect(
+      appendContentBlock(
+        [],
+        { type: "image", data: "QUJD", mimeType: "" },
+        "text",
+      ),
+    ).toBeUndefined();
+  });
+
+  it("ignores media blocks whose data fields are not strings", () => {
+    expect(
+      appendContentBlock(
+        [],
+        { type: "image", data: 42, mimeType: "image/png" } as never,
+        "text",
+      ),
+    ).toBeUndefined();
+    expect(
+      appendContentBlock(
+        [],
+        { type: "audio", data: 42, mimeType: "audio/wav" } as never,
+        "text",
+      ),
+    ).toBeUndefined();
+    expect(
+      appendContentBlock(
+        [],
+        { type: "resource_link", uri: 42, name: "report" } as never,
+        "text",
+      ),
+    ).toBeUndefined();
+  });
 });
 
 describe("tool call approvals", () => {
@@ -971,5 +1097,146 @@ describe("applyToolCallUpdate", () => {
       status: "in_progress",
     });
     expect(applyToolCallUpdate(content, { toolCallId: "t1" })).toBeUndefined();
+  });
+
+  it("ignores non-array locations and preserves earlier valid locations", () => {
+    const initial = toolCall([], {
+      toolCallId: "t1",
+      title: "edit",
+      status: "in_progress",
+      locations: [{ path: "src/app.ts", line: 12 }],
+    });
+    const updated = toolCall(initial, {
+      toolCallId: "t1",
+      status: "completed",
+      locations: { path: "bad.ts" },
+    });
+    const part = updated[0] as ToolCallMessagePart;
+    expect(part.providerMetadata?.acp).toMatchObject({
+      status: "completed",
+      locations: [{ path: "src/app.ts", line: 12 }],
+    });
+  });
+
+  it("skips malformed entries in locations without throwing", () => {
+    const content = toolCall([], {
+      toolCallId: "t1",
+      title: "edit",
+      locations: [
+        null,
+        "bad",
+        { line: 5 },
+        { path: "src/a.ts", line: "not-a-number" },
+        { path: "src/c.ts", line: Number.NaN },
+        { path: "src/d.ts", line: Number.POSITIVE_INFINITY },
+        { path: "src/b.ts", line: 42 },
+      ],
+    });
+    const part = content[0] as ToolCallMessagePart;
+    const acp = part.providerMetadata?.acp as { locations?: unknown };
+    expect(acp.locations).toEqual([
+      { path: "src/a.ts" },
+      { path: "src/c.ts" },
+      { path: "src/d.ts" },
+      { path: "src/b.ts", line: 42 },
+    ]);
+  });
+
+  it("ignores malformed name, kind, title and status on a new call", () => {
+    const content = toolCall([], {
+      toolCallId: "t1",
+      name: { toString: () => "web_search" },
+      kind: 42,
+      title: ["Searching"],
+      status: "done",
+    });
+    const part = content[0] as ToolCallMessagePart;
+    expect(part.toolName).toBe("tool_call");
+    expect(part.providerMetadata?.acp).toBeUndefined();
+    expect(part.result).toBeUndefined();
+  });
+
+  it("keeps earlier metadata when a later update sends malformed fields", () => {
+    const initial = toolCall([], {
+      toolCallId: "t1",
+      name: "web_search",
+      kind: "search",
+      title: "Searching",
+      status: "in_progress",
+    });
+    const updated = toolCall(initial, {
+      toolCallId: "t1",
+      name: 42,
+      kind: null,
+      title: { text: "Done" },
+      status: { state: "completed" },
+      rawOutput: "hits",
+    });
+    const part = updated[0] as ToolCallMessagePart;
+    expect(part.toolName).toBe("web_search");
+    expect(part.providerMetadata?.acp).toEqual({
+      name: "web_search",
+      kind: "search",
+      title: "Searching",
+      status: "in_progress",
+    });
+    expect(part.result).toBe("hits");
+    expect(part.isPreliminary).toBe(true);
+  });
+
+  it("keeps earlier metadata when a later update sends empty strings", () => {
+    const initial = toolCall([], {
+      toolCallId: "t1",
+      name: "web_search",
+      kind: "search",
+      title: "Searching",
+      status: "in_progress",
+    });
+    const updated = toolCall(initial, {
+      toolCallId: "t1",
+      name: "",
+      kind: "",
+      title: "",
+      rawOutput: "hits",
+    });
+    const part = updated[0] as ToolCallMessagePart;
+    expect(part.toolName).toBe("web_search");
+    expect(part.providerMetadata?.acp).toEqual({
+      name: "web_search",
+      kind: "search",
+      title: "Searching",
+      status: "in_progress",
+    });
+  });
+
+  it("falls through to a valid title when name and kind are malformed", () => {
+    const content = toolCall([], {
+      toolCallId: "t1",
+      name: ["web_search"],
+      kind: true,
+      title: "Searching recipes",
+      status: "pending",
+    });
+    const part = content[0] as ToolCallMessagePart;
+    expect(part.toolName).toBe("Searching recipes");
+    expect(part.providerMetadata?.acp).toEqual({
+      title: "Searching recipes",
+      status: "pending",
+    });
+  });
+
+  it("falls through to a valid title when kind is not an ACP ToolKind", () => {
+    const content = toolCall([], {
+      toolCallId: "t1",
+      kind: "bogus_kind",
+      title: "Searching recipes",
+      status: "pending",
+    });
+    const part = content[0] as ToolCallMessagePart;
+    expect(part.toolName).toBe("Searching recipes");
+    expect(part.providerMetadata?.acp).toEqual({
+      title: "Searching recipes",
+      status: "pending",
+    });
   });
 });

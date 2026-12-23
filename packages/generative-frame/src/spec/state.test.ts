@@ -1,6 +1,11 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { createStateStore, type SpecStateWrite } from "./state";
+import {
+  createStateStore,
+  getStateStoreRevision,
+  type SpecStateWrite,
+  wasStateStorePathWrittenSince,
+} from "./state";
 
 describe("createStateStore writes", () => {
   it("lists writes oldest first, a later write replacing one at the same path", () => {
@@ -20,6 +25,32 @@ describe("createStateStore writes", () => {
     store.set("/a", 1);
     expect(store.writes()).not.toBe(before);
     expect(before).toEqual([]);
+  });
+
+  it("replays many writes without changing the seeded state, a written value, or a state it returned", () => {
+    const value = { list: [1], nested: { a: 1 } };
+    const writes: SpecStateWrite[] = [
+      ["/form", value],
+      ["/form/nested/b", 2],
+      ["/form/list/-", 2],
+      ["/base/list/0", "x"],
+      ["/base/n", 1, "replace"],
+    ];
+    const initial = { base: { list: ["a"], n: 0 } };
+    const store = createStateStore(initial, { writes });
+    const expected = {
+      base: { list: ["x", "a"], n: 1 },
+      form: { list: [1, 2], nested: { a: 1, b: 2 } },
+    };
+    const first = store.getState();
+    expect(first).toEqual(expected);
+    const seeded = { base: { list: ["a"], n: 0 }, other: true };
+    store.seed(seeded);
+    expect(store.getState()).toEqual({ ...expected, other: true });
+    expect(first).toEqual(expected);
+    expect(initial).toEqual({ base: { list: ["a"], n: 0 } });
+    expect(seeded).toEqual({ base: { list: ["a"], n: 0 }, other: true });
+    expect(value).toEqual({ list: [1], nested: { a: 1 } });
   });
 
   it("keeps every append to `-` when seeding new state", () => {
@@ -225,6 +256,68 @@ describe("createStateStore writes", () => {
     ]);
   });
 
+  it("keeps what an insert moved when a path below its array is replaced, and drops it with the array", () => {
+    const row = () => ({ cells: [{ v: 0 }] });
+    const store = createStateStore({ rows: [row()] });
+    store.set("/rows/0/cells/0/v", 1);
+    store.set("/rows/0", row());
+    store.set("/rows/0/cells/0", { v: 0 });
+    store.set("/rows/0/cells/0/v", 2);
+    store.set("/rows/0/cells", []);
+    expect(store.writes()).toEqual([
+      ["/rows/0/cells/0/v", 1, "add", ["/rows", "/rows/0/cells"]],
+      ["/rows/0", row(), "add", ["/rows"]],
+      ["/rows/0/cells", [], "add", ["/rows"]],
+    ]);
+    store.set("/rows", []);
+    expect(store.writes()).toEqual([["/rows", []]]);
+  });
+
+  it("replaces the same writes after a seed dropped one", () => {
+    const base = () => ({ list: [{ done: false }] });
+    const store = createStateStore({ ...base(), gone: ["a"] });
+    store.set("/list/0/done", true);
+    store.set("/list/0", { done: false });
+    store.set("/list/0/done", true);
+    store.set("/gone/0", "edited", "replace");
+    store.seed(base());
+    store.set("/list/0/done", false);
+    expect(store.writes()).toEqual([
+      ["/list/0/done", true, "add", ["/list"]],
+      ["/list/0", { done: false }, "add", ["/list"]],
+      ["/list/0/done", false, "add", ["/list"]],
+    ]);
+    store.set("/list", []);
+    expect(store.writes()).toEqual([["/list", []]]);
+  });
+
+  it("keeps every append to `-` after a seed dropped another write", () => {
+    const store = createStateStore({ list: [], gone: ["a"] });
+    store.set("/list/-", "x");
+    store.set("/list/-", "y");
+    store.set("/gone/0", "edited", "replace");
+    store.seed({ list: [] });
+    store.set("/other", 1);
+    expect(store.writes()).toEqual([
+      ["/list/-", "x", "add", ["/list"]],
+      ["/list/-", "y", "add", ["/list"]],
+      ["/other", 1],
+    ]);
+  });
+
+  it("stays linear on many writes at different paths", () => {
+    const store = createStateStore();
+    const started = performance.now();
+    for (let row = 0; row < 10_000; row++) {
+      // Each digit is its own level, which keeps every object on a write's way at ten keys or fewer.
+      store.set(`/${[...String(row).padStart(4, "0")].join("/")}`, row);
+    }
+    expect(performance.now() - started).toBeLessThan(1_000);
+    expect(store.writes()).toHaveLength(10_000);
+    store.set("/0", {});
+    expect(store.writes()).toHaveLength(9_001);
+  });
+
   it("replays replacements and insertions without losing shifted edits", () => {
     const initial = { list: ["a", "b"] };
     const store = createStateStore(initial);
@@ -260,5 +353,66 @@ describe("createStateStore writes", () => {
     store.set("/map/-", 1);
     store.set("/map/-", 2);
     expect(store.writes()).toEqual([["/map/-", 2]]);
+  });
+
+  it("refuses a write deeper than 256 levels and keeps the state", () => {
+    const store = createStateStore({ list: [{}] });
+    expect(() => store.set(`/list/0/${"/".repeat(20_000)}`, 1)).toThrow(
+      /exceeds 256 levels/,
+    );
+    expect(store.getState()).toEqual({ list: [{}] });
+    expect(store.writes()).toEqual([]);
+  });
+});
+
+describe("wasStateStorePathWrittenSince", () => {
+  const writtenSince = (write: string, watched: string) => {
+    const store = createStateStore({ list: ["a"] });
+    store.set("/earlier/path", 0);
+    const revision = getStateStoreRevision(store)!;
+    store.set(write, 1);
+    return wasStateStorePathWrittenSince(store, watched, revision);
+  };
+
+  it.each([
+    { write: "/x/value", watched: "/x/value" },
+    { write: "/x/value", watched: "x/value" },
+    { write: "/x", watched: "/x/value/deep" },
+    { write: "/x/value/deep", watched: "/x" },
+    { write: "/x/value", watched: "" },
+    { write: "", watched: "/x/value" },
+    { write: "/list/0", watched: "/list/1" },
+    { write: "/list/-", watched: "/list" },
+    { write: "/a~1b/c", watched: "/a~1b" },
+  ])(
+    "reports a $write write for a watch on '$watched'",
+    ({ write, watched }) => {
+      expect(writtenSince(write, watched)).toBe(true);
+    },
+  );
+
+  it.each([
+    { write: "/x/value", watched: "/x/other" },
+    { write: "/x/value", watched: "/x/valued" },
+    { write: "/xy", watched: "/x" },
+    { write: "/x", watched: "/earlier/path" },
+    { write: "/a~1b", watched: "/a/b" },
+  ])(
+    "ignores a $write write for a watch on '$watched'",
+    ({ write, watched }) => {
+      expect(writtenSince(write, watched)).toBe(false);
+    },
+  );
+
+  it("ignores writes made at or before the revision", () => {
+    const store = createStateStore();
+    store.set("/x", {});
+    store.set("/x/value", 2);
+    const revision = getStateStoreRevision(store)!;
+    store.set("/y", 3);
+    expect(wasStateStorePathWrittenSince(store, "/x", revision)).toBe(false);
+    expect(wasStateStorePathWrittenSince(store, "/x/value", revision)).toBe(
+      false,
+    );
   });
 });

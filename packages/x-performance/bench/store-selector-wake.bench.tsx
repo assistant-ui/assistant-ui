@@ -12,7 +12,7 @@ import { describe, inject, test } from "vitest";
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
-import { flushTapSync, resource } from "@assistant-ui/tap";
+import { resource } from "@assistant-ui/tap";
 import {
   AuiConfig,
   AuiProvider,
@@ -59,8 +59,7 @@ const mount = (n: number) => {
   );
   let count = 0;
   return {
-    write: () =>
-      flushSync(() => flushTapSync(() => aui.thread.setCount(++count))),
+    write: () => flushSync(() => aui.thread.setCount(++count)),
     unmount: () => flushSync(() => root.unmount()),
   };
 };

@@ -18,15 +18,17 @@ export interface LaunchOptions {
 export function launch(options: LaunchOptions): void {
   const { pluginDir, skillName, prompt, dry } = options;
 
-  const claudeArgs: string[] = [];
+  const claudeArgs: string[] = ["--plugin-dir", pluginDir];
 
+  // `--` keeps a prompt starting with `-` from being read as an option, but
+  // `claude` still dispatches an operand equal to a subcommand name (`purge`,
+  // `install`), so a bare prompt that is not a slash command gets a leading
+  // space.
   if (skillName) {
-    claudeArgs.push(prompt ? `/${skillName} ${prompt}` : `/${skillName}`);
+    claudeArgs.push("--", prompt ? `/${skillName} ${prompt}` : `/${skillName}`);
   } else if (prompt) {
-    claudeArgs.push(prompt);
+    claudeArgs.push("--", prompt.startsWith("/") ? prompt : ` ${prompt}`);
   }
-
-  claudeArgs.push("--plugin-dir", pluginDir);
 
   if (dry) {
     const cmd = ["claude", ...claudeArgs];

@@ -2,6 +2,7 @@ import { useEffect, useRef, type ComponentProps } from "react";
 
 import { Box, Text, useFocus, useInput } from "ink";
 import stringWidth from "string-width";
+import { sanitizeTerminalText } from "@assistant-ui/core/internal";
 import {
   getGraphemeAt,
   textBufferReducer,
@@ -229,13 +230,13 @@ const TextInputInternal = ({
     <Box {...boxProps}>
       {!isFocused || isDisabled ? (
         <Text dimColor={isShowingPlaceholder}>
-          {hasText ? text : placeholder}
+          {hasText ? sanitizeTerminalText(text) : placeholder}
         </Text>
       ) : (
         <Text dimColor={isShowingPlaceholder}>
-          {before}
+          {sanitizeTerminalText(before)}
           <Text inverse>{atCursor}</Text>
-          {after}
+          {hasText ? sanitizeTerminalText(after) : placeholder}
         </Text>
       )}
     </Box>

@@ -38,7 +38,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@assistant-ui/core": "^0.3.39",
+    "@assistant-ui/core": "^0.3.42",
     "zod": "^4.6.7"
   },
   "peerDependencies": {
@@ -62,7 +62,7 @@
     "@types/react-dom": "^19.3.0",
     "jsdom": "^31.0.1",
     "react": "^19.3.1",
-    "react-hook-form": "^7.93.0",
+    "react-hook-form": "^7.94.0",
     "vitest": "^5.1.2"
   },
   "publishConfig": {

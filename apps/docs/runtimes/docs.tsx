@@ -13,7 +13,6 @@ import {
 import { DevToolsModal } from "@assistant-ui/react-devtools";
 import { feedbackAdapter } from "@/lib/feedback-adapter";
 import docsToolkit from "@/lib/docs-toolkit";
-import usageToolkit from "@/lib/usage-toolkit";
 import { DOCS_CHAT_SUGGESTIONS } from "@/lib/chat-example-prompts";
 import { MemoryInstructions } from "@/components/shared/memory";
 import {
@@ -35,7 +34,10 @@ export function DocsRuntimeProvider({
   followUps?: boolean;
   /** Only the landing page demo draws on the daily conversation budget. */
   countConversations?: boolean;
-  /** Tools this surface adds to the docs toolkit. */
+  /**
+   * Tools this surface adds to the docs toolkit. A counted surface passes the
+   * usage toolkit here, so every /docs page does not load it.
+   */
   toolkit?: Toolkit;
 }) {
   const { cloud, claims } = useDocsCloud();
@@ -60,12 +62,8 @@ export function DocsRuntimeProvider({
   });
 
   const toolkit = useMemo(
-    () => ({
-      ...docsToolkit,
-      ...(countConversations ? usageToolkit : {}),
-      ...surfaceToolkit,
-    }),
-    [countConversations, surfaceToolkit],
+    () => ({ ...docsToolkit, ...surfaceToolkit }),
+    [surfaceToolkit],
   );
 
   const config = AuiConfig({

@@ -41,7 +41,15 @@ export function SubProjectLayout({
         barClassName="mx-auto max-w-7xl"
       />
 
-      <div className={cn("flex-1", fullHeight && "min-h-0 overflow-hidden")}>
+      {/* Farm can wrap a layout's page in its own element, which a child's
+          h-full cannot see through, so the slot sizes its child directly. */}
+      <div
+        className={cn(
+          "flex-1",
+          fullHeight &&
+            "flex min-h-0 flex-col overflow-hidden *:min-h-0 *:flex-1",
+        )}
+      >
         {children}
       </div>
 

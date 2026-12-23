@@ -6,7 +6,7 @@
       "dependsOn": [
         "^build:dependency",
         "generate:type-docs",
-        "build:appos-examples",
+        "build:alto-examples",
         "build:remote-components",
         "//#docs-source-inputs"
       ],
@@ -32,22 +32,27 @@
         ".vercel/output/**",
         "generated/**",
         "public/rc/**",
-        "public/appos/**",
+        "public/alto/**",
         ".output/**",
         "build/**"
       ],
-      "passThroughEnv": ["DOCS_BUILD_CPUS"]
+      "passThroughEnv": [
+        "DOCS_BUILD_CPUS",
+        "VERCEL_GIT_PROVIDER",
+        "VERCEL_GIT_REPO_OWNER",
+        "VERCEL_GIT_REPO_SLUG"
+      ]
     },
-    "build:appos-examples": {
+    "build:alto-examples": {
       "dependsOn": ["^build:dependency"],
       "env": ["!NEXT_PUBLIC_*"],
       "inputs": [
-        "scripts/build-appos-examples.mjs",
-        "scripts/appos-example-hashes.mts",
+        "scripts/build-alto-examples.mjs",
+        "scripts/alto-example-hashes.mts",
         "lib/examples.ts",
         "package.json"
       ],
-      "outputs": ["public/appos/**", "generated/appos-examples.json"]
+      "outputs": ["public/alto/**", "generated/alto-examples.json"]
     },
     "build:remote-components": {
       "dependsOn": ["^build:dependency"],

@@ -142,15 +142,38 @@ The three pending buttons and the resolved badge are mutually exclusive: once `s
 An option with `confirm: true` (or a `{ title, description }` object) is a two-step commit: show its own confirmation before calling `respondToApproval`, matching what `option.grants` already promised.
 
 ```tsx
-const [confirmingId, setConfirmingId] = useState<string | null>(null);
-const confirming = approval.options?.find((o) => o.id === confirmingId);
+import { useState } from "react";
+import type { ToolApprovalResponse, ToolCallMessagePartProps } from "@assistant-ui/react";
 
-if (confirming) {
+function Confirmation({
+  approval,
+  answer,
+}: {
+  approval: NonNullable<ToolCallMessagePartProps["approval"]>;
+  answer: (response: ToolApprovalResponse) => Promise<void>;
+}) {
+  const [confirmingId, setConfirmingId] = useState<string | null>(null);
+  const confirming = approval.options?.find((o) => o.id === confirmingId);
+
+  if (!confirming) {
+    return approval.options?.map((option) => (
+      <button
+        type="button"
+        key={option.id}
+        onClick={() => option.confirm
+          ? setConfirmingId(option.id)
+          : void answer({ optionId: option.id })}
+      >
+        {option.label}
+      </button>
+    ));
+  }
+
   return (
     <div>
       <p>{typeof confirming.confirm === "object" ? confirming.confirm.title : `${confirming.label}?`}</p>
-      <button onClick={() => void answer({ optionId: confirming.id })}>Confirm</button>
-      <button onClick={() => setConfirmingId(null)}>Back</button>
+      <button type="button" onClick={() => void answer({ optionId: confirming.id })}>Confirm</button>
+      <button type="button" onClick={() => setConfirmingId(null)}>Back</button>
     </div>
   );
 }

@@ -16,7 +16,10 @@ import {
   ReasoningText,
   ReasoningTrigger,
 } from "@/components/assistant-ui/elements/reasoning.aui";
-import { ToolFallback } from "@/components/assistant-ui/elements/tool-fallback.aui";
+import {
+  getToolCallOutcome,
+  ToolFallback,
+} from "@/components/assistant-ui/elements/tool-fallback.aui";
 import {
   ToolGroupContent,
   ToolGroupRoot,
@@ -83,6 +86,51 @@ const DefaultToolGroup: FC<PropsWithChildren<{ group: ThreadGroupPart }>> = ({
   children,
 }) => {
   const [open, setOpen] = useState(false);
+  const outcomeKey = useAuiState((s) => {
+    let interrupted = 0;
+    let failed = 0;
+    for (const index of group.indices) {
+      const part = s.message.parts[index];
+      if (part?.type !== "tool-call") continue;
+      const outcome = getToolCallOutcome(part.status, part.isError);
+      if (outcome === "interrupted") interrupted += 1;
+      else if (outcome === "failed") failed += 1;
+    }
+    return `${interrupted}:${failed}`;
+  });
+  const [interruptedStr, failedStr] = outcomeKey.split(":");
+  const interrupted = Number(interruptedStr);
+  const failed = Number(failedStr);
+  const count = group.indices.length;
+  const baseLabel = `${count} tool ${count === 1 ? "call" : "calls"}`;
+  const label =
+    interrupted > 0 || failed > 0 ? (
+      <>
+        {baseLabel}
+        {interrupted > 0 && (
+          <>
+            {" · "}
+            <span
+              data-slot="tool-group-trigger-interrupted"
+              className="text-amber-600 dark:text-amber-400"
+            >
+              {interrupted} interrupted
+            </span>
+          </>
+        )}
+        {failed > 0 && (
+          <>
+            {" · "}
+            <span
+              data-slot="tool-group-trigger-failed"
+              className="text-destructive"
+            >
+              {failed} failed
+            </span>
+          </>
+        )}
+      </>
+    ) : undefined;
 
   return (
     <ToolGroupRoot
@@ -91,8 +139,9 @@ const DefaultToolGroup: FC<PropsWithChildren<{ group: ThreadGroupPart }>> = ({
       onOpenChange={setOpen}
     >
       <ToolGroupTrigger
-        count={group.indices.length}
+        count={count}
         active={group.status.type === "running"}
+        {...(label !== undefined && { label })}
       />
       <ToolGroupContent>{children}</ToolGroupContent>
     </ToolGroupRoot>

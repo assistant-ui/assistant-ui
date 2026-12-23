@@ -139,6 +139,27 @@ describe("cloud login", () => {
     expect(JSON.stringify(print.mock.calls)).not.toContain("refresh-token");
   });
 
+  it("prints the device code, approval URL and account without terminal control characters", async () => {
+    const config = await fixture();
+    login.start.mockResolvedValue({
+      userCode: "AB\u001b[2KCD",
+      verificationUriComplete:
+        "https://accounts.example.com/device?code=ABCD\u001b]52;c;ZXZpbA==\u0007",
+    });
+    login.wait.mockResolvedValue({
+      ...credentials,
+      user: { ...credentials.user, email: "user@example.com\u001b[1A" },
+    });
+    const print = vi.fn();
+    await loginToCloud(config, { noOpen: true, print });
+    expect(print.mock.calls).toEqual([
+      [
+        "Confirm code AB[2KCD at https://accounts.example.com/device?code=ABCD]52;c;ZXZpbA==",
+      ],
+      ["Signed in as user@example.com[1A."],
+    ]);
+  });
+
   it("persists rotated refresh credentials before another command uses them", async () => {
     const config = await fixture();
     await saveCloudCredentials(config, credentials);

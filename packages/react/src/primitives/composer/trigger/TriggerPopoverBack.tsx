@@ -8,6 +8,7 @@ import {
 } from "react";
 import { composeEventHandlers } from "radix-ui/internal";
 import { useTriggerPopoverScopeContext } from "./TriggerPopover";
+import { keepComposerFocus } from "./keepComposerFocus";
 
 export namespace ComposerPrimitiveTriggerPopoverBack {
   export type Element = ComponentRef<typeof Primitive.button>;
@@ -21,7 +22,7 @@ export namespace ComposerPrimitiveTriggerPopoverBack {
 export const ComposerPrimitiveTriggerPopoverBack = forwardRef<
   ComposerPrimitiveTriggerPopoverBack.Element,
   ComposerPrimitiveTriggerPopoverBack.Props
->(({ onClick, ...props }, forwardedRef) => {
+>(({ onClick, onMouseDown, ...props }, forwardedRef) => {
   const { activeCategoryId, isSearchMode, goBack, open } =
     useTriggerPopoverScopeContext();
 
@@ -33,6 +34,7 @@ export const ComposerPrimitiveTriggerPopoverBack = forwardRef<
       {...props}
       ref={forwardedRef}
       onClick={composeEventHandlers(onClick, goBack)}
+      onMouseDown={composeEventHandlers(onMouseDown, keepComposerFocus)}
     />
   );
 });

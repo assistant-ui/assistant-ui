@@ -4,15 +4,9 @@ import { parseCatalog } from "setup-agent/internal";
 import { useSyncExternalStore } from "react";
 import { DOCS_URL } from "@/lib/config";
 
-export { parseCatalog };
-
 /** The install guide the agent reads for a product. */
 export const installGuideUrl = (slug: string) =>
   `${DOCS_URL}/install.md?items=${encodeURIComponent(slug)}`;
-
-/** The docs page of a product listed on the Components page. */
-export const productPageUrl = (slug: string) =>
-  `${DOCS_URL}/components/${slug}`;
 
 type CatalogState = Map<string, string> | null | undefined;
 

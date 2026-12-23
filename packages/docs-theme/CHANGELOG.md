@@ -1,5 +1,13 @@
 # @assistant-ui/docs-theme
 
+## 0.0.8
+
+### Patch Changes
+
+- [#11350](https://github.com/assistant-ui/assistant-ui/pull/11350) [`32cdfda`](https://github.com/assistant-ui/assistant-ui/commit/32cdfda2948af984e2a568c31f898099e40cb978) - fix: reserve the table-of-contents column from the first paint so the article does not shift when the TOC is parsed. `DocsPageShell` reserves the column whenever `toc` is set, so pass `toc` only when the page has headings to list. ([@okisdev](https://github.com/okisdev))
+
+- [#11322](https://github.com/assistant-ui/assistant-ui/pull/11322) [`5a103d8`](https://github.com/assistant-ui/assistant-ui/commit/5a103d80eb09a8c84c8fc9895d1c78aad1b8faf5) - chore: update dependencies ([@Yonom](https://github.com/Yonom))
+
 ## 0.0.7
 
 ### Patch Changes

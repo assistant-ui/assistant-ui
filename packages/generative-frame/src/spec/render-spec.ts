@@ -43,6 +43,49 @@ export type CreateSpecToolsOptions = {
 export const SPEC_TOOL_RESULTS_RULE =
   'Results of earlier tool calls are in state under `/tools/<toolName>/<n>`, newest first: `0` is the latest call to that tool before this `render_spec` call, `1` the one before it, and so on. Show their values with `{ "$state": "/tools/<toolName>/<n>/..." }` rather than copying them, and never write `tools` in `state`. Indexes count back from each `render_spec` call, so when a patch follows another call to the same tool, update any binding that should keep showing the older result.';
 
+const MAX_ISSUES = 20;
+const MAX_ISSUE_TEXT = 300;
+
+// A substring can hold on to the whole string it was taken from, so the characters that stay are copied into a string of their own.
+const truncate = (text: string) =>
+  text.length > MAX_ISSUE_TEXT
+    ? `${Array.from(text.slice(0, MAX_ISSUE_TEXT)).join("")}…`
+    : text;
+
+/**
+ * The `issues` and `feedback` of a `render_spec` result. Issues repeat ids and
+ * pointers written by the model, and a result is kept in the thread, so only
+ * `MAX_ISSUES` issues are reported, errors before warnings, each text limited
+ * to `MAX_ISSUE_TEXT` characters.
+ */
+export function reportSpecIssues(
+  all: readonly SpecIssue[],
+): Pick<RenderSpecResult, "issues" | "feedback"> {
+  const kept =
+    all.length > MAX_ISSUES
+      ? [
+          ...all.filter((issue) => issue.severity === "error"),
+          ...all.filter((issue) => issue.severity !== "error"),
+        ].slice(0, MAX_ISSUES)
+      : all;
+  const issues = kept.map((issue) => ({
+    ...issue,
+    path: truncate(issue.path),
+    message: truncate(issue.message),
+    ...(issue.elementId !== undefined
+      ? { elementId: truncate(issue.elementId) }
+      : {}),
+  }));
+  const feedback = formatSpecIssues(issues);
+  return {
+    issues,
+    feedback:
+      all.length > MAX_ISSUES
+        ? `${feedback}\n\nThe spec has more issues than the ${MAX_ISSUES} shown. Fix these first.`
+        : feedback,
+  };
+}
+
 const TITLE_SCHEMA = {
   type: "string",
   description:
@@ -114,7 +157,8 @@ export function createSpecTools(
           message: "Pass `patches` or `spec`.",
         });
       }
-      issues.push(...validateSpec(spec, catalog).issues);
+      for (const issue of validateSpec(spec, catalog).issues)
+        issues.push(issue);
       const version = (previous?.version ?? 0) + 1;
       specs.set(input.title, { spec, version });
       return {
@@ -122,8 +166,7 @@ export function createSpecTools(
         title: input.title,
         version,
         elementCount: Object.keys(spec.elements ?? {}).length,
-        issues,
-        feedback: formatSpecIssues(issues),
+        ...reportSpecIssues(issues),
       };
     },
   };

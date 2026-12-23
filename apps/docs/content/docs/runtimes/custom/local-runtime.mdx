@@ -591,19 +591,27 @@ const toolkit = defineToolkit({
 The [server-side approval gate](/docs/tools/tool-approvals#server-side-approval-gates) is also supported on `LocalRuntime`, for actions your backend executes after the user authorizes them. Where a human tool asks the user to supply the tool result, an approval gate asks the user to allow or block an action the adapter performs. Emit `approval: { id }` on the tool call part and end the run with the same `requires-action` status:
 
 ```tsx
-return {
-  content: [
-    {
-      type: "tool-call",
-      toolCallId: data.toolCall.id,
-      toolName: data.toolCall.name,
-      args: data.toolCall.args,
-      argsText: JSON.stringify(data.toolCall.args),
-      approval: { id: data.toolCall.id },
-    },
-  ],
-  status: { type: "requires-action", reason: "tool-calls" },
-};
+import type { ChatModelRunResult } from "@assistant-ui/react";
+
+function requestApproval(toolCall: {
+  id: string;
+  name: string;
+  args: Record<string, string>;
+}): ChatModelRunResult {
+  return {
+    content: [
+      {
+        type: "tool-call",
+        toolCallId: toolCall.id,
+        toolName: toolCall.name,
+        args: toolCall.args,
+        argsText: JSON.stringify(toolCall.args),
+        approval: { id: toolCall.id },
+      },
+    ],
+    status: { type: "requires-action", reason: "tool-calls" },
+  };
+}
 ```
 
 A tool call with a pending approval pauses the run, whether or not the tool is listed in `unstable_humanToolNames`. Always emit gates in the pending state (`approval: { id }` with no `approved` field); a part that arrives already decided is treated as resolved and the runtime invokes the adapter again immediately. The stock [`ToolFallback`](/elements/tool-fallback) Allow and Deny buttons, or a custom renderer calling `respondToApproval({ approved, reason? })`, record the decision:

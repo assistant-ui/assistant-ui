@@ -112,6 +112,56 @@ describe("GenerativeUIRender", () => {
     expect(view.container.textContent).toBe("B:2A:1");
   });
 
+  it("falls back to the path when a node key is not a string or number", () => {
+    const key = { toString: null };
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    expect(
+      renderRoot(
+        [
+          { component: "Card", key, children: ["Sunny"] },
+          { component: "Missing", key },
+        ],
+        { Fallback },
+      ),
+    ).toBe("<section>Sunny</section><i>Missing</i>");
+    expect(error).not.toHaveBeenCalled();
+  });
+
+  it("renders sibling component children without key warnings", () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    expect(
+      renderRoot({
+        component: "Card",
+        children: [{ component: "Card" }, "and", { component: "Card" }],
+      }),
+    ).toBe("<section><section></section>and<section></section></section>");
+    expect(error).not.toHaveBeenCalled();
+  });
+
+  it("keeps a children prop when the node has no children", () => {
+    expect(
+      renderRoot({ component: "Card", props: { children: "Sunny" } }),
+    ).toBe("<section>Sunny</section>");
+  });
+
+  it("renders a node with a very long children list", () => {
+    const received: unknown[] = [];
+    const Count = ({ children }: { children?: ReactNode }) => {
+      received.push(children);
+      return <b />;
+    };
+
+    expect(
+      renderRoot(
+        { component: "Count", children: new Array(500_000).fill(0) },
+        { components: { Count } },
+      ),
+    ).toBe("<b></b>");
+    expect(received[0]).toHaveLength(500_000);
+  });
+
   it("stops rendering arrays beyond the recursion limit", () => {
     let root: GenerativeUINode = "too deep";
     for (let depth = 0; depth < 66; depth += 1) root = [root];

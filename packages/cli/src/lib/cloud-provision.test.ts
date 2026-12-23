@@ -111,6 +111,28 @@ describe("cloud provisioning", () => {
     expect(fetch.mock.calls[0]![1].body).not.toContain("private-token");
   });
 
+  it("reports a refused request without terminal control characters", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValue(
+          Response.json(
+            { message: "No harnesses left\u001b]52;c;ZXZpbA==\u0007\u001b[2K" },
+            { status: 402 },
+          ),
+        ),
+    );
+    await expect(
+      provisionCloudHarness("https://cloud.example.com", "token", {
+        ...input,
+        idempotency_key: "id",
+      }),
+    ).rejects.toThrow(
+      "Cloud setup failed (402): No harnesses left]52;c;ZXZpbA==[2K",
+    );
+  });
+
   it("rejects provisioning data that belongs to a different project", async () => {
     vi.stubGlobal(
       "fetch",

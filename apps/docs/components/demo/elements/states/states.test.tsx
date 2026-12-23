@@ -1,28 +1,17 @@
 // @vitest-environment jsdom
 
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { act, render } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { DEFAULT_ONLY_STATE_SLUGS, ELEMENT_STATES } from "./index";
+import { ELEMENTS } from "@/components/pages/elements/registry";
 import { GENERATIVE_ELEMENTS } from "@/lib/generative-elements";
 import { GENERATIVE_STATES } from "./generative";
 import { DEFAULT_STATE_KEY, type ElementStates } from "./types";
 
-const registrySource = readFileSync(
-  join(process.cwd(), "components/pages/elements/registry.tsx"),
-  "utf8",
-);
-const handwrittenSlugs = [
-  ...registrySource
-    .slice(registrySource.indexOf("export const ELEMENT_SECTIONS"))
-    .matchAll(/^\s+slug: "([^"]+)",$/gm),
-].map((match) => match[1]!);
-const catalogSlugs = [
-  ...handwrittenSlugs,
-  ...GENERATIVE_ELEMENTS.map((entry) => entry.slug),
-];
+const catalogSlugs = ELEMENTS.map((entry) => entry.slug);
 
 // jsdom lacks the layout APIs the elements observe; fixtures only need them to exist.
 class NoopObserver {
@@ -62,7 +51,6 @@ const loaded = (await Promise.all(
 
 describe("element states", () => {
   it("defines states for every catalog element", () => {
-    expect(handwrittenSlugs.length).toBeGreaterThan(100);
     const missing = catalogSlugs.filter((slug) => !ELEMENT_STATES[slug]);
     expect(missing).toEqual([]);
   });

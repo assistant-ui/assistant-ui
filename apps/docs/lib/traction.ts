@@ -130,6 +130,17 @@ export const PACKAGES: PackageInfo[] = [
     category: "tooling",
   },
   {
+    name: "@assistant-ui/trajectory",
+    description:
+      "Agent trajectories: converters, a transcript tree and its React renderer.",
+    category: "ui",
+  },
+  {
+    name: "unist-util-statepatch",
+    description: "Streams unist trees as statepatch operations.",
+    category: "tooling",
+  },
+  {
     name: "cmdfold",
     description: "Lays out long shell one-liners for review.",
     category: "tooling",

@@ -1600,13 +1600,31 @@ describe("state that is carried by more than colour", () => {
     expect(toggle.getAttribute("aria-disabled")).toBe("true");
   });
 
-  it("keeps the unread count on a static closed launcher", () => {
+  it("says how many messages are unread in the closed launcher toggle's name", () => {
+    const props = { greeting: "Hello", prompts: [], onToggle: () => {} };
+    const { container, rerender } = render(
+      <LauncherBubble {...props} open={false} unread={3} />,
+    );
+    const toggle = () => container.querySelector("button[aria-expanded]");
+
+    expect(toggle()?.getAttribute("aria-label")).toBe(
+      "Open the assistant, 3 unread",
+    );
+
+    rerender(<LauncherBubble {...props} open={false} unread={0} />);
+    expect(toggle()?.getAttribute("aria-label")).toBe("Open the assistant");
+
+    rerender(<LauncherBubble {...props} open unread={3} />);
+    expect(toggle()?.getAttribute("aria-label")).toBe("Close the assistant");
+  });
+
+  it("labels the unread count on a static closed launcher", () => {
     const { container } = render(
       <LauncherBubble open={false} unread={3} greeting="Hello" prompts={[]} />,
     );
 
     expect(container.querySelector("button")).toBeNull();
-    expect(container.textContent).toContain("3");
+    expect(container.textContent).toContain("3 unread");
   });
 
   it("keeps feedback's live region mounted before it has anything to say", () => {

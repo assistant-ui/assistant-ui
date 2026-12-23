@@ -4,7 +4,7 @@ import {
   surfaceToPresentToolCall,
   type A2uiSurfaceState,
 } from "@assistant-ui/generative-ui/a2ui";
-import jsonpatch, { type Operation } from "fast-json-patch";
+import { applyJsonPatch } from "../json-patch";
 import {
   A2UI_SURFACE_ACTIVITY_TYPE,
   MCP_APPS_ACTIVITY_TYPE,
@@ -85,13 +85,8 @@ export function handleActivityDelta(
   }
   if (event.patch.length === 0) return;
   try {
-    const result = jsonpatch.applyPatch(
-      existing.value,
-      event.patch as Operation[],
-      /* validateOperation */ true,
-      /* mutateDocument */ false,
-    );
-    if (!isPlainObject(result.newDocument)) {
+    const content = applyJsonPatch(existing.value, event.patch);
+    if (!isPlainObject(content)) {
       message.logger.debug?.(
         "[agui] activity delta produced non-object content",
         event,
@@ -99,7 +94,7 @@ export function handleActivityDelta(
       return;
     }
     existing.name = `agui-activity/${event.activityType}`;
-    existing.value = result.newDocument;
+    existing.value = content;
     message.emit();
   } catch (error) {
     message.logger.error?.("[agui] failed to apply activity delta", error);

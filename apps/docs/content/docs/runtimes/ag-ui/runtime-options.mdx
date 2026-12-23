@@ -68,6 +68,66 @@ An `mcp-apps` activity attaches to its tool call and does not become a data part
 
 Other activity snapshot types become data parts named `agui-activity/<type>`. Render them with a data renderer when your application recognizes the type. Repeated snapshots replace the existing part for the same activity rather than adding another part, and these UI-only data parts are not included in the next AG-UI run input. When `fromAgUiMessages` restores a backend messages snapshot, it attaches these parts to the preceding assistant message and replaces a part in place when a later activity record has the same id.
 
+### Rendering an activity
+
+For example, an agent whose run stops after a tool call times out can report which steps of the task finished. It sends the report as an activity before `RUN_ERROR`:
+
+```json
+{
+  "type": "ACTIVITY_SNAPSHOT",
+  "messageId": "progress_1",
+  "activityType": "PROGRESS_REPORT",
+  "content": {
+    "items": [
+      { "label": "Save email draft", "status": "done", "toolCallId": "call_1" },
+      { "label": "Send email to Anna", "status": "unknown", "toolCallId": "call_2" },
+      { "label": "Add meeting to calendar", "status": "not_done" }
+    ]
+  }
+}
+```
+
+The snapshot arrives after the tool calls, so its data part renders under the collapsed tool group, where the user sees it without opening the group. Register a renderer for the part's name and mount it once inside `AssistantRuntimeProvider`:
+
+```tsx
+import { makeAssistantDataUI } from "@assistant-ui/react";
+
+type ProgressReport = {
+  items: {
+    label: string;
+    status: "done" | "unknown" | "not_done";
+    toolCallId?: string;
+  }[];
+};
+
+export const ProgressReportUI = makeAssistantDataUI<ProgressReport>({
+  name: "agui-activity/PROGRESS_REPORT",
+  render: ({ data }) => {
+    const report: ProgressReport = data;
+    return (
+      <ul>
+        {report.items
+          .filter((item) => item.status !== "done")
+          .map((item, index) => (
+            <li key={`${index}-${item.label}`}>
+              {item.status === "unknown"
+                ? `Result unknown: ${item.label}. Check before you repeat it.`
+                : `Not started: ${item.label}`}
+            </li>
+          ))}
+      </ul>
+    );
+  },
+});
+```
+
+```tsx
+<AssistantRuntimeProvider runtime={runtime}>
+  <ProgressReportUI />
+  <Thread />
+</AssistantRuntimeProvider>
+```
+
 ## Loading conversation history
 
 If your backend exposes the persisted AG-UI messages of a conversation (for
@@ -336,9 +396,9 @@ During server cleanup, a tool approval that leaves other gates undecided is reco
 | `SUBAGENT_FINISHED` | Completes the nested message and records `result`; a `suspended` outcome marks it `requires-action`. |
 | `SUBAGENT_ERROR` | Marks the nested message errored with `message`, and records `code` as `errorCode`. |
 | `STATE_SNAPSHOT` | Replaces the agent's external state. |
-| `STATE_DELTA` | Applies a JSON Patch to the agent's state. |
+| `STATE_DELTA` | Applies a JSON Patch to the agent's state. A patch with `copy` operations is ignored once the state, the patch and the values it copies come to more than 1,000,000 characters of JSON. The copy of the state that `@ag-ui/client` keeps applies the same check and skips such a patch too. |
 | `ACTIVITY_SNAPSHOT` | For activity types other than `a2ui-surface` and `mcp-apps` (see above), appended to the in-flight assistant message as an `agui-activity/<activityType>` `data` part keyed by `messageId` (or by `activityType` when absent); a later snapshot for the same `messageId` replaces it unless `replace` is `false`. |
-| `ACTIVITY_DELTA` | Applies a JSON Patch to the activity part that the `ACTIVITY_SNAPSHOT` with the same `messageId` created. A delta with no matching snapshot, or whose patch fails to apply, is ignored. |
+| `ACTIVITY_DELTA` | Applies a JSON Patch to the activity part that the `ACTIVITY_SNAPSHOT` with the same `messageId` created. A delta with no matching snapshot, or whose patch fails to apply or copies past the limit given for `STATE_DELTA`, is ignored. |
 | `STEP_STARTED` / `STEP_FINISHED` | Received and ignored; the runtime has no step boundary to map them onto. |
 | `MESSAGES_SNAPSHOT` | Replaces the full message list (used for thread restore). |
 | `CUSTOM` | Appended to the in-flight assistant message as a `data` part. |

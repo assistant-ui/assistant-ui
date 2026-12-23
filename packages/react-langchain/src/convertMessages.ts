@@ -48,7 +48,19 @@ export type LangChainMessageConverterMetadata =
       string,
       NonNullable<ToolCallMessagePart["approval"]>
     >;
+    /** The message `toolApprovals` applies to; tool call ids may repeat in other messages. */
+    toolApprovalMessage?: LangChainBaseMessage | undefined;
   };
+
+const getToolApprovals = (
+  message: LangChainBaseMessage,
+  metadata: LangChainMessageConverterMetadata,
+) =>
+  // Callers that name no gated message keep applying the map to every message.
+  !("toolApprovalMessage" in metadata) ||
+  message === metadata.toolApprovalMessage
+    ? metadata.toolApprovals
+    : undefined;
 
 export const createLangChainMetadataKey =
   (): useExternalMessageConverter.GetMetadataKey<LangChainBaseMessage> =>
@@ -72,7 +84,8 @@ export const createLangChainMetadataKey =
       {
         select: (message, metadata) =>
           message ===
-          (metadata as LangChainMessageConverterMetadata).streamingMessage,
+            (metadata as LangChainMessageConverterMetadata).streamingMessage ||
+          undefined,
       },
       {
         select: (message, metadata) =>
@@ -84,8 +97,10 @@ export const createLangChainMetadataKey =
       },
       {
         select: (message, metadata) => {
-          const approvals = (metadata as LangChainMessageConverterMetadata)
-            .toolApprovals;
+          const approvals = getToolApprovals(
+            message,
+            metadata as LangChainMessageConverterMetadata,
+          );
           if (!approvals?.size || getMessageType(message) !== "ai")
             return undefined;
           return message.tool_calls?.flatMap((call) => {
@@ -217,7 +232,7 @@ export const convertLangChainBaseMessage = (
           .map((tc) => {
             const { args, argsText } = toolCallArgs(tc.args);
             const approval = tc.id
-              ? metadata.toolApprovals?.get(tc.id)
+              ? getToolApprovals(message, metadata)?.get(tc.id)
               : undefined;
             return {
               type: "tool-call" as const,

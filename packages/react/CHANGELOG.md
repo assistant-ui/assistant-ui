@@ -1,5 +1,71 @@
 # @assistant-ui/react
 
+## 0.15.45
+
+### Patch Changes
+
+- [#11508](https://github.com/assistant-ui/assistant-ui/pull/11508) [`5d04ab7`](https://github.com/assistant-ui/assistant-ui/commit/5d04ab7e1220e3a882b236d80656e4cc8d5242b4) - Account for the top-anchor reserve when reporting viewport bottom state. ([@rupic-app](https://github.com/apps/rupic-app))
+
+- [#11503](https://github.com/assistant-ui/assistant-ui/pull/11503) [`ae9678b`](https://github.com/assistant-ui/assistant-ui/commit/ae9678b4e8b5d3363c3d0c196eed2ec761d3bf8b) - Keep the smooth text reveal from stopping between the two code units of a surrogate pair, which rendered a lone surrogate (shown as U+FFFD) for a frame before the rest of the character arrived. ([@egg119](https://github.com/egg119))
+
+- [#11536](https://github.com/assistant-ui/assistant-ui/pull/11536) [`fc8db19`](https://github.com/assistant-ui/assistant-ui/commit/fc8db1992d9fcefbc37b681720828b7c43c8fbcb) - keep focus in the composer input when a trigger popover item, category or back button is clicked, so arrow keys, Enter and typing keep working afterwards. ([@maksimgm](https://github.com/maksimgm))
+- Updated dependencies [[`fd31040`](https://github.com/assistant-ui/assistant-ui/commit/fd31040d7ffe7940ee329713ed87068a8a8047ea), [`ce5662e`](https://github.com/assistant-ui/assistant-ui/commit/ce5662e45be531874a5127661f52219e10ccf1e5), [`051af34`](https://github.com/assistant-ui/assistant-ui/commit/051af3400680fbbdf0aa84365359320d0f903ac3), [`86d94a1`](https://github.com/assistant-ui/assistant-ui/commit/86d94a1281386959939421642243f1e18247cec3)]:
+  - @assistant-ui/core@0.3.44
+  - assistant-stream@0.3.64
+
+## 0.15.44
+
+### Patch Changes
+
+- [#11499](https://github.com/assistant-ui/assistant-ui/pull/11499) [`2bd7749`](https://github.com/assistant-ui/assistant-ui/commit/2bd774963a50a55aeedc9d0c64906e971d2744ef) - fix(cli): agents are pointed at `setup` with the exact command, told to run it in the background and to add `--unattended` when nobody answers, at the agent gate, at the top of `--help`, in the package description and in the `@assistant-ui/react` entry comment; `setup <url> stream` records the setup session again, so a setup resumed after a foreground call timed out still lets its `init`, `create` and `add` steps through ([@Yonom](https://github.com/Yonom))
+- Updated dependencies [[`e31f9e5`](https://github.com/assistant-ui/assistant-ui/commit/e31f9e548d997c16db2b77e219c9670a9cbf2268)]:
+  - assistant-stream@0.3.63
+
+## 0.15.43
+
+### Patch Changes
+
+- [#11458](https://github.com/assistant-ui/assistant-ui/pull/11458) [`feb5d35`](https://github.com/assistant-ui/assistant-ui/commit/feb5d35593e2e5ffe56bfe0ea5ea25bb839546d5) - docs: the package's type declarations and README tell coding agents to install the prestyled registry components (`npx assistant-ui@latest setup`, which runs `init` and `add thread`) for a standard chat UI and to build from the primitives only for a fully custom UI ([@Yonom](https://github.com/Yonom))
+
+## 0.15.42
+
+### Patch Changes
+
+- [#11421](https://github.com/assistant-ui/assistant-ui/pull/11421) [`5f1d6a2`](https://github.com/assistant-ui/assistant-ui/commit/5f1d6a28f8f50213b83fbb2dbb5f07614f94210e) - Tool arguments and WebMCP tool arguments are now validated when the Standard Schema is a function, as ArkType and Effect schemas are, and such a schema is converted to JSON Schema for the model and WebMCP. It was treated as plain JSON Schema, so values it rejects reached `execute` and the function itself was sent as the parameter schema. ([@Yonom](https://github.com/Yonom))
+
+- [#11419](https://github.com/assistant-ui/assistant-ui/pull/11419) [`07fffeb`](https://github.com/assistant-ui/assistant-ui/commit/07fffeb9031f2954d64a87db5ea020ea20d049c6) - fix(generative-frame): validate what a widget frame and a model's widget tool calls send to the host ([@Yonom](https://github.com/Yonom))
+  
+  - `widget.screenshot()` resolves only with a PNG data URL; `inspect()`, `error` and `log` apply the frame's diagnostics limits on the host.
+  - `onOpenLink` and the MCP Apps bridge's `openLink` receive the parsed URL that was checked.
+  - `previewWidget` and `preview_widget` ignore a non-numeric `width` and an unknown `appearance`; the toolkit's preview frame uses the host's `widget.csp` and `widget.css`.
+  - Malformed `edit_widget` edits and `loading_messages` items no longer throw during render.
+  - The widget toolkit replays a thread's widget calls once per update.
+  - A widget's render report is not handed to a call with the same id in another thread.
+- Updated dependencies [[`7721e7c`](https://github.com/assistant-ui/assistant-ui/commit/7721e7c27f5a65c923c87a8c312699fdbb21e550), [`e3f9c10`](https://github.com/assistant-ui/assistant-ui/commit/e3f9c108c75f4d18a60656bc0cf278f299ed933b), [`741bec0`](https://github.com/assistant-ui/assistant-ui/commit/741bec0f3e66c1a1e9475e3f27a0976f27e4fa8f), [`5f1d6a2`](https://github.com/assistant-ui/assistant-ui/commit/5f1d6a28f8f50213b83fbb2dbb5f07614f94210e), [`5500a1f`](https://github.com/assistant-ui/assistant-ui/commit/5500a1fee321495a19c20ff61dfaeff85690b529), [`a2ecb45`](https://github.com/assistant-ui/assistant-ui/commit/a2ecb45d24c71c09dc6253e1ca9a4795435ea447), [`5f1d6a2`](https://github.com/assistant-ui/assistant-ui/commit/5f1d6a28f8f50213b83fbb2dbb5f07614f94210e), [`ed7e589`](https://github.com/assistant-ui/assistant-ui/commit/ed7e5890d5b81427e4f8f97df4595c42d1ad3cce), [`7721e7c`](https://github.com/assistant-ui/assistant-ui/commit/7721e7c27f5a65c923c87a8c312699fdbb21e550), [`7721e7c`](https://github.com/assistant-ui/assistant-ui/commit/7721e7c27f5a65c923c87a8c312699fdbb21e550), [`7721e7c`](https://github.com/assistant-ui/assistant-ui/commit/7721e7c27f5a65c923c87a8c312699fdbb21e550), [`78a2d4e`](https://github.com/assistant-ui/assistant-ui/commit/78a2d4edee4e4a81d7ccb6824630b8ae39725322), [`53a39d2`](https://github.com/assistant-ui/assistant-ui/commit/53a39d250c0e7527b65211e20b69f9aea615941d), [`c8a93d2`](https://github.com/assistant-ui/assistant-ui/commit/c8a93d2974660f8df0f52ac5fceb43b90251435b), [`618c837`](https://github.com/assistant-ui/assistant-ui/commit/618c837eee251575f995a18fbdca7585ec60b708), [`7721e7c`](https://github.com/assistant-ui/assistant-ui/commit/7721e7c27f5a65c923c87a8c312699fdbb21e550), [`7721e7c`](https://github.com/assistant-ui/assistant-ui/commit/7721e7c27f5a65c923c87a8c312699fdbb21e550), [`5f1d6a2`](https://github.com/assistant-ui/assistant-ui/commit/5f1d6a28f8f50213b83fbb2dbb5f07614f94210e), [`a2ecb45`](https://github.com/assistant-ui/assistant-ui/commit/a2ecb45d24c71c09dc6253e1ca9a4795435ea447), [`5f1d6a2`](https://github.com/assistant-ui/assistant-ui/commit/5f1d6a28f8f50213b83fbb2dbb5f07614f94210e), [`5f1d6a2`](https://github.com/assistant-ui/assistant-ui/commit/5f1d6a28f8f50213b83fbb2dbb5f07614f94210e)]:
+  - assistant-stream@0.3.62
+  - @assistant-ui/core@0.3.43
+
+## 0.15.41
+
+### Patch Changes
+
+- [#11270](https://github.com/assistant-ui/assistant-ui/pull/11270) [`c75a474`](https://github.com/assistant-ui/assistant-ui/commit/c75a4746c433524741aa96f540d317036c5ce6c8) - Guard composer autofocus on mount and re-enable when focus is elsewhere. ([@rupic-app](https://github.com/apps/rupic-app))
+
+- [#11327](https://github.com/assistant-ui/assistant-ui/pull/11327) [`1670dc9`](https://github.com/assistant-ui/assistant-ui/commit/1670dc9936d19b49b8a1e5071b66c9856acec64e) - Expose `McpAppView` for hosts to render authorized MCP Apps with out-of-band metadata through existing React tool UI composition. ([@tbrandenburg](https://github.com/tbrandenburg))
+
+- [#11326](https://github.com/assistant-ui/assistant-ui/pull/11326) [`a4c607e`](https://github.com/assistant-ui/assistant-ui/commit/a4c607e7584a4fa924efa48a8f6e893b30d7cf26) - Allow MCP Apps to override widget output through `McpAppRenderer` options without changing the model-facing tool result. ([@tbrandenburg](https://github.com/tbrandenburg))
+
+- [#11322](https://github.com/assistant-ui/assistant-ui/pull/11322) [`5a103d8`](https://github.com/assistant-ui/assistant-ui/commit/5a103d80eb09a8c84c8fc9895d1c78aad1b8faf5) - chore: update dependencies ([@Yonom](https://github.com/Yonom))
+
+- [#11368](https://github.com/assistant-ui/assistant-ui/pull/11368) [`a523ae5`](https://github.com/assistant-ui/assistant-ui/commit/a523ae57f3f12304862dde47a12c1e223b089bb5) - Speed up Gemini Live microphone capture: the AudioWorklet and ScriptProcessor resamplers keep their low-pass filter state and output samples in typed arrays, and PCM16 encoding passes integer samples, so these per-chunk loops no longer deoptimize. Output is unchanged. ([@bnb](https://github.com/bnb))
+
+- [#11342](https://github.com/assistant-ui/assistant-ui/pull/11342) [`f118180`](https://github.com/assistant-ui/assistant-ui/commit/f11818025904dc2f34c4ecb79b57d1f2c455841a) - Accept `unsafeShimDomain` in the MCP Apps renderer's `sandbox` options, so widgets can load the Safe Content Frame shim from a self-hosted domain. ([@nkoson](https://github.com/nkoson))
+- Updated dependencies [[`9488a5b`](https://github.com/assistant-ui/assistant-ui/commit/9488a5b4127725fb89e969e2a5bbbc174e40f4b5), [`0dd1d48`](https://github.com/assistant-ui/assistant-ui/commit/0dd1d4857af4b101ccb2578d6df50f92604af69d), [`e8bea9c`](https://github.com/assistant-ui/assistant-ui/commit/e8bea9c6ce779c98f02de1c19d505400b6de8088), [`c8c066b`](https://github.com/assistant-ui/assistant-ui/commit/c8c066b740ba6ef289e30d80e915d82e5037f4bb), [`a126b0c`](https://github.com/assistant-ui/assistant-ui/commit/a126b0c12751fb25efcfc2a9c5f0a12fd7d317af), [`3830395`](https://github.com/assistant-ui/assistant-ui/commit/383039543b1130cc2c0d16c07c39d8166c8b66ea), [`c2d87df`](https://github.com/assistant-ui/assistant-ui/commit/c2d87df206498ef6864d5502cba496e81e40af36), [`86812fc`](https://github.com/assistant-ui/assistant-ui/commit/86812fc511cbde5b20e421eb973e4c8691bc478a), [`4c7bd6a`](https://github.com/assistant-ui/assistant-ui/commit/4c7bd6aa0211580c7dc979aa81fdd7d772587e46), [`977bad8`](https://github.com/assistant-ui/assistant-ui/commit/977bad86d3dd95eb5ec19d8d637308dab5932e54), [`1063384`](https://github.com/assistant-ui/assistant-ui/commit/1063384d52dbe1970d84205a07c7e3d5545df81d), [`1537dc8`](https://github.com/assistant-ui/assistant-ui/commit/1537dc81f8c28b81c6749da2fcb69a287f2c57a1), [`a0be4e9`](https://github.com/assistant-ui/assistant-ui/commit/a0be4e9bc5fb1f1ff2a210589c994e9ddd9d6a5b)]:
+  - assistant-stream@0.3.61
+  - @assistant-ui/core@0.3.42
+  - assistant-cloud@0.3.3
+  - @assistant-ui/tap@0.9.29
+
 ## 0.15.40
 
 ### Patch Changes

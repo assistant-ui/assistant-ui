@@ -160,7 +160,11 @@ export function AssistantComposerAction(): ReactNode {
     <>
       <AuiIf condition={(s) => !s.thread.isRunning}>
         <ComposerPrimitive.Send asChild>
-          <Button size="icon" className="size-7 rounded-full">
+          <Button
+            size="icon"
+            className="size-7 rounded-full"
+            aria-label="Send message"
+          >
             <ArrowUpIcon className="size-4" />
           </Button>
         </ComposerPrimitive.Send>
@@ -173,6 +177,7 @@ export function AssistantComposerAction(): ReactNode {
             variant="secondary"
             size="icon"
             className="size-7 rounded-full"
+            aria-label="Stop generating"
           >
             <SquareIcon className="size-3 fill-current" />
           </Button>

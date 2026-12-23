@@ -5,6 +5,10 @@ import {
   mountTopAnchorReserve,
   type TopAnchorStore,
 } from "./mountTopAnchorReserve";
+import {
+  getThreadViewportAutoScroll,
+  makeThreadViewportStore,
+} from "../../../context/stores/ThreadViewport";
 
 class ResizeObserverMock {
   static callbacks: (() => void)[] = [];
@@ -28,8 +32,18 @@ const defineReadonlyNumber = (
   Object.defineProperty(element, key, { configurable: true, value });
 };
 
-const makeStore = (state: ReturnType<TopAnchorStore["getState"]>) => {
+type TestStoreState = Omit<
+  ReturnType<TopAnchorStore["getState"]>,
+  "registerContentInset"
+>;
+
+const makeStore = (initialState: TestStoreState) => {
   const listeners = new Set<() => void>();
+  const registerContentInset = () => ({
+    setHeight: () => {},
+    unregister: () => {},
+  });
+  let state = { ...initialState, registerContentInset };
 
   return {
     store: {
@@ -39,8 +53,8 @@ const makeStore = (state: ReturnType<TopAnchorStore["getState"]>) => {
         return () => listeners.delete(listener);
       },
     } satisfies TopAnchorStore,
-    setState: (nextState: ReturnType<TopAnchorStore["getState"]>) => {
-      state = nextState;
+    setState: (nextState: TestStoreState) => {
+      state = { ...nextState, registerContentInset };
       for (const listener of listeners) listener();
     },
   };
@@ -95,6 +109,127 @@ describe("mountTopAnchorReserve", () => {
     expect(reserve).not.toBe(null);
     expect(reserve.previousElementSibling).toBe(target);
     expect(reserve.style.height).toBe("60px");
+  });
+
+  it("excludes the reserve from at-bottom state while a reply grows", () => {
+    const offsetHeightDescriptor = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      "offsetHeight",
+    );
+    Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
+      configurable: true,
+      get() {
+        return Number.parseFloat(this.style.height || "0px");
+      },
+    });
+
+    const viewport = document.createElement("div");
+    const anchor = document.createElement("div");
+    const target = document.createElement("div");
+    viewport.append(anchor, target);
+    document.body.append(viewport);
+
+    let naturalScrollHeight = 500;
+    Object.defineProperty(viewport, "clientHeight", {
+      configurable: true,
+      value: 560,
+    });
+    Object.defineProperty(viewport, "scrollHeight", {
+      configurable: true,
+      get: () => {
+        const reserve = viewport.querySelector<HTMLElement>(
+          "[data-aui-top-anchor-reserve]",
+        );
+        return (
+          naturalScrollHeight + Number.parseFloat(reserve?.style.height || "0")
+        );
+      },
+    });
+    defineReadonlyNumber(viewport, "offsetTop", 0);
+    defineReadonlyNumber(anchor, "offsetTop", 182);
+    defineReadonlyNumber(anchor, "offsetHeight", 64);
+    Object.defineProperty(anchor, "offsetParent", {
+      configurable: true,
+      value: viewport,
+    });
+    anchor.dataset.messageId = "msg-1";
+    viewport.scrollTo = vi.fn(({ top }) => {
+      viewport.scrollTop = Number(top);
+    });
+
+    const store = makeThreadViewportStore({ turnAnchor: "top" });
+    store.setState({
+      element: { viewport, anchor, target },
+      targetConfig: numericClamp,
+      topAnchorTurn: activeTopAnchorTurn,
+    });
+    const { controller } = getThreadViewportAutoScroll(store);
+    controller.attach(viewport);
+    const unmount = mountTopAnchorReserve(store);
+
+    try {
+      vi.runOnlyPendingTimers();
+      expect(viewport.scrollTop).toBe(0);
+      expect(store.getState().isAtBottom).toBe(true);
+
+      vi.runOnlyPendingTimers();
+
+      const reserve = viewport.querySelector<HTMLElement>(
+        "[data-aui-top-anchor-reserve]",
+      )!;
+      expect(reserve.style.height).toBe("242px");
+      expect(viewport.scrollTop).toBe(182);
+
+      const footerInset = store.getState().registerContentInset(() => 48);
+      footerInset.setHeight(48);
+      expect(store.getState().height.inset).toBe(290);
+      expect(store.getState().isAtBottom).toBe(true);
+
+      naturalScrollHeight = 676;
+      ResizeObserverMock.callbacks[0]!();
+      expect(viewport.scrollHeight).toBe(918);
+      expect(store.getState().isAtBottom).toBe(true);
+      expect(store.getState().height.inset).toBe(290);
+
+      ResizeObserverMock.callbacks[1]!();
+      vi.runOnlyPendingTimers();
+      expect(reserve.style.height).toBe("66px");
+      expect(store.getState().height.inset).toBe(114);
+      expect(store.getState().isAtBottom).toBe(true);
+
+      naturalScrollHeight = 840;
+      ResizeObserverMock.callbacks[0]!();
+      expect(store.getState().isAtBottom).toBe(false);
+
+      store.setState({
+        topAnchorTurn: null,
+        element: { viewport, anchor: null, target: null },
+        targetConfig: null,
+      });
+      vi.runOnlyPendingTimers();
+      expect(
+        viewport.querySelector("[data-aui-top-anchor-reserve]"),
+      ).toBeNull();
+      expect(store.getState().height.inset).toBe(48);
+
+      footerInset.unregister();
+      expect(store.getState().height.inset).toBe(0);
+
+      unmount();
+      expect(store.getState().height.inset).toBe(0);
+    } finally {
+      unmount();
+      controller.dispose();
+      if (offsetHeightDescriptor) {
+        Object.defineProperty(
+          HTMLElement.prototype,
+          "offsetHeight",
+          offsetHeightDescriptor,
+        );
+      } else {
+        Reflect.deleteProperty(HTMLElement.prototype, "offsetHeight");
+      }
+    }
   });
 
   it("preserves the reserve across a transient between-turns anchor gap", () => {

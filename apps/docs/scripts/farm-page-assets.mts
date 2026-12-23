@@ -50,6 +50,20 @@ export function firstLoadAssets(
         visit(path.posix.join(path.posix.dirname(file), specifier));
     }
   };
+  // A browser repairs a second document tag before React hydrates. Check the
+  // response itself, ignoring examples inside scripts, raw text and comments.
+  let documentSeen = false;
+  for (const [tag, name] of html.matchAll(
+    /<!--.*?-->|<(script|style|title|textarea)\b[^>]*>.*?<\/\1\s*>|<html(?=[\s>])/gis,
+  )) {
+    if (name || tag.startsWith("<!--")) continue;
+    if (documentSeen)
+      throw new Error(
+        "The response contains a nested HTML document. Check the streamed layout and its preload hints before hydration.",
+      );
+    documentSeen = true;
+  }
+
   for (const [tag, name] of html.matchAll(/<(script|link|img)\b[^>]*>/gi)) {
     const element = name!.toLowerCase();
     const attrs = Object.fromEntries(

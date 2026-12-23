@@ -339,6 +339,8 @@ Labels containing `]` or distinct IDs containing `}` use JSON-quoted fields so t
 
 The `name` field is omitted when the ID equals the label. Quotes and backslashes inside these fields follow JSON string escaping. Existing bracket-form directives keep their literal labels, IDs, and backslashes.
 
+A label or ID with a line break or any other control character is written with quoted fields as well. Inside a quoted field every `:` appears as `\u003a`, so nothing within a label or ID can be read as a separate directive. An empty label or ID, or one longer than 1024 characters, does not produce a mention: `parse` returns the serialized item as text.
+
 ### Custom Formatter
 
 Implement `DirectiveFormatter` to use a different format:
@@ -460,6 +462,27 @@ function MaxLengthPlugin({ maxLength }: { maxLength: number }) {
   <MaxLengthPlugin maxLength={2000} />
 </LexicalComposerInput>
 ```
+
+To register extra Lexical nodes, themes, or extension plugins with the editor, pass them through the `extensions` prop. Official extensions work directly, and a custom node setup can pass its own `defineExtension({ name, nodes, theme })` alongside plugin children. `AutoLinkExtension` comes from `@lexical/link`, which is not bundled — install it separately at the same version as your other Lexical packages (`lexical`, `@lexical/react`). It only creates automatic links for the matchers it is configured with, so pass matchers through `configExtension`:
+
+```tsx
+import { configExtension } from "lexical";
+import {
+  AutoLinkExtension,
+  autoLinkEmailMatcher,
+  autoLinkUrlMatcher,
+} from "@lexical/link";
+
+<LexicalComposerInput
+  extensions={[
+    configExtension(AutoLinkExtension, {
+      matchers: [autoLinkUrlMatcher, autoLinkEmailMatcher],
+    }),
+  ]}
+/>;
+```
+
+Extensions are captured on mount only, so inline arrays are safe and never recreate the editor; remount with a React `key` to apply different extensions. Carets inside inline elements registered this way (such as links) keep accurate runtime offsets for trigger popovers, and formatter changes skip their rebuild while inline elements are present so link nodes and their fields are never discarded. That skip has a side effect to be aware of: while inline elements are present, formatter changes don't convert existing directive text into chips. If a formatter registers or changes after text is already in the editor — for example an edit composer opened on a message that contains a URL, or the `formatter` prop changing while a link is present — directives already in the text stay raw until the inline element is gone.
 
 ## Rendering Mentions in Messages
 

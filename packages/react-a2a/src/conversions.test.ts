@@ -261,6 +261,14 @@ describe("A2UI data parts", () => {
       },
     ]);
   });
+
+  it("renders a deeply nested data part as compact JSON text", () => {
+    const nested = "[".repeat(200) + "]".repeat(200);
+
+    expect(a2aPartsToContent([{ data: JSON.parse(nested) }])).toEqual([
+      { type: "text", text: nested },
+    ]);
+  });
 });
 
 describe("inbound file part round trip", () => {

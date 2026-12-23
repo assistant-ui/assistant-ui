@@ -7,6 +7,7 @@ import {
   collectEvidence,
   githubRepo,
   judge,
+  packageJsonPath,
   parseSpec,
 } from "./trust-evidence.mjs";
 
@@ -60,14 +61,28 @@ test("githubRepo reads the registry's repository shapes", () => {
   assert.equal(githubRepo(undefined), null);
 });
 
-test("candidateTags covers the monorepo and single-package shapes", () => {
+test("candidateTags tries the tags that name the package before bare ones", () => {
   assert.deepEqual(candidateTags("@flue/react", "2.3.1"), [
     "@flue/react@2.3.1",
-    "v2.3.1",
-    "2.3.1",
     "react@2.3.1",
     "react-v2.3.1",
+    "v2.3.1",
+    "2.3.1",
   ]);
+});
+
+test("packageJsonPath reads the package's directory in its repository", () => {
+  assert.equal(
+    packageJsonPath({ url: "x", directory: "packages/oidc" }),
+    "packages/oidc/package.json",
+  );
+  assert.equal(
+    packageJsonPath({ url: "x", directory: "./packages/a/" }),
+    "packages/a/package.json",
+  );
+  assert.equal(packageJsonPath({ url: "x", directory: "." }), "package.json");
+  assert.equal(packageJsonPath({ url: "x" }), "package.json");
+  assert.equal(packageJsonPath("https://github.com/a/b"), "package.json");
 });
 
 test("judge passes provenance or a tag on gitHead, and fails a tag on another commit", () => {
@@ -115,6 +130,8 @@ test("collectEvidence follows an annotated tag to its commit", async () => {
     },
     [`${tagApi}/ref/tags/v1.0.0`]: { object: { type: "tag", sha: "7a9" } },
     [`${tagApi}/tags/7a9`]: { object: { type: "commit", sha: "c0ffee" } },
+    "https://api.github.com/repos/acme/widget/contents/package.json?ref=c0ffee":
+      { name: "widget", version: "1.0.0" },
   });
   const entry = await collectEvidence("widget@1.0.0", { fetchImpl });
   assert.equal(entry.passes, true);
@@ -135,6 +152,118 @@ test("collectEvidence fails a trusted-published release with no tag or provenanc
   assert.equal(entry.trustedPublisher, true);
   assert.equal(entry.reason, "no provenance, no tag");
   assert.equal(seen.filter((url) => url.startsWith(tagApi)).length, 5);
+});
+
+const vercelGit = "https://api.github.com/repos/vercel/vercel/git";
+const vercelContents = "https://api.github.com/repos/vercel/vercel/contents";
+
+test("collectEvidence rejects a monorepo's unrelated bare tag (@vercel/oidc 6.0.4)", async () => {
+  const { fetchImpl, seen } = stubFetch({
+    "https://registry.npmjs.org/@vercel%2Foidc/6.0.4": {
+      _npmUser: { name: "GitHub Actions", trustedPublisher: { id: "github" } },
+      repository: {
+        url: "git+https://github.com/vercel/vercel.git",
+        directory: "packages/oidc",
+      },
+      dist: {},
+    },
+    [`${vercelGit}/ref/tags/6.0.4`]: {
+      object: { type: "commit", sha: "2017aaa" },
+    },
+  });
+  const entry = await collectEvidence("@vercel/oidc@6.0.4", { fetchImpl });
+  assert.equal(entry.passes, false);
+  assert.equal(
+    entry.reason,
+    "tag 6.0.4 is not this release: it has no packages/oidc/package.json",
+  );
+  assert.ok(
+    seen.includes(`${vercelContents}/packages/oidc/package.json?ref=2017aaa`),
+  );
+});
+
+test("collectEvidence rejects a bare tag whose root package.json is another package", async () => {
+  const { fetchImpl } = stubFetch({
+    "https://registry.npmjs.org/@vercel%2Foidc/6.0.4": {
+      repository: { url: "git+https://github.com/vercel/vercel.git" },
+      dist: {},
+    },
+    [`${vercelGit}/ref/tags/6.0.4`]: {
+      object: { type: "commit", sha: "2017aaa" },
+    },
+    [`${vercelContents}/package.json?ref=2017aaa`]: {
+      name: "now",
+      version: "6.0.4",
+    },
+  });
+  const entry = await collectEvidence("@vercel/oidc@6.0.4", { fetchImpl });
+  assert.equal(entry.passes, false);
+  assert.equal(
+    entry.reason,
+    "tag 6.0.4 is not this release: its package.json is now@6.0.4",
+  );
+});
+
+test("collectEvidence accepts a single-package repo's bare tag on gitHead (chokidar 4.0.3)", async () => {
+  const gitHead = "1182965a0d3d884f15db423009262778ddba0ac4";
+  const { fetchImpl } = stubFetch({
+    "https://registry.npmjs.org/chokidar/4.0.3": {
+      _npmUser: { name: "paulmillr" },
+      repository: { url: "git+https://github.com/paulmillr/chokidar.git" },
+      gitHead,
+      dist: {},
+    },
+    "https://api.github.com/repos/paulmillr/chokidar/git/ref/tags/4.0.3": {
+      object: { type: "commit", sha: gitHead },
+    },
+    [`https://api.github.com/repos/paulmillr/chokidar/contents/package.json?ref=${gitHead}`]:
+      { name: "chokidar", version: "4.0.3" },
+  });
+  const entry = await collectEvidence("chokidar@4.0.3", { fetchImpl });
+  assert.equal(entry.passes, true);
+  assert.equal(entry.reason, "tag 4.0.3 on gitHead");
+});
+
+test("collectEvidence accepts a monorepo's v-tag when the package's directory carries the release (@flue/react 2.3.1)", async () => {
+  const { fetchImpl } = stubFetch({
+    "https://registry.npmjs.org/@flue%2Freact/2.3.1": {
+      repository: {
+        url: "https://github.com/withastro/flue",
+        directory: "packages/react",
+      },
+      dist: {},
+    },
+    "https://api.github.com/repos/withastro/flue/git/ref/tags/v2.3.1": {
+      object: { type: "commit", sha: "f1e" },
+    },
+    "https://api.github.com/repos/withastro/flue/contents/packages/react/package.json?ref=f1e":
+      { name: "@flue/react", version: "2.3.1" },
+  });
+  const entry = await collectEvidence("@flue/react@2.3.1", { fetchImpl });
+  assert.equal(entry.passes, true);
+  assert.equal(entry.reason, "tag v2.3.1");
+});
+
+test("collectEvidence takes a monorepo's name@version tag over a bare one without reading package.json", async () => {
+  const { fetchImpl, seen } = stubFetch({
+    "https://registry.npmjs.org/@vercel%2Foidc/6.0.4": {
+      repository: {
+        url: "git+https://github.com/vercel/vercel.git",
+        directory: "packages/oidc",
+      },
+      dist: {},
+    },
+    [`${vercelGit}/ref/tags/%40vercel/oidc%406.0.4`]: {
+      object: { type: "commit", sha: "abc" },
+    },
+    [`${vercelGit}/ref/tags/6.0.4`]: {
+      object: { type: "commit", sha: "2017aaa" },
+    },
+  });
+  const entry = await collectEvidence("@vercel/oidc@6.0.4", { fetchImpl });
+  assert.equal(entry.passes, true);
+  assert.equal(entry.reason, "tag @vercel/oidc@6.0.4");
+  assert.ok(!seen.some((url) => url.includes("/contents/")));
 });
 
 test("collectEvidence throws for a release the registry doesn't have", async () => {

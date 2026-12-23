@@ -81,6 +81,21 @@ describe("GorpStream serialization and deserialization", () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
 
+  it("rejects a deep update after the initial snapshot", async () => {
+    const stream = createGorpStream({
+      execute(controller) {
+        controller.enqueue([{ type: "set", path: [], value: {} }]);
+        controller.enqueue([
+          { type: "set", path: Array(512).fill("x"), value: [] },
+        ]);
+      },
+    });
+    const decoded = await encodeAndDecode(stream);
+    await expect(collectChunks(decoded)).rejects.toThrow(
+      "Stream chunk exceeds the maximum JSON nesting depth (512)",
+    );
+  });
+
   it("should discard an unterminated SSE event", async () => {
     const operations: GorpStreamChunk["operations"] = [
       { type: "set", path: ["status"], value: "complete" },

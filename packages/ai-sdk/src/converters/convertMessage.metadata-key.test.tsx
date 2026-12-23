@@ -98,6 +98,7 @@ const fieldChanges: {
     new Map([["a3", { type: "incomplete", reason: "error" } as const]]),
     ["a3"],
   ],
+  unknownOutcomeMessageIds: [new Set(["a3"]), ["a3"]],
   messageTiming: [
     {
       a7: {

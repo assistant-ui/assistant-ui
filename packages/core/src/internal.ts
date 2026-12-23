@@ -41,6 +41,7 @@ export { acquireScrollLock } from "./utils/acquireScrollLock";
 
 // Message utilities
 export { getThreadMessageText } from "./utils/text";
+export { sanitizeTerminalText } from "./utils/sanitizeTerminalText";
 export { getMessagePartKeys } from "./utils/getMessagePartKeys";
 export { nextEnabledTrigger } from "./utils/nextEnabledTrigger";
 export { isCompositionKey } from "./utils/isCompositionKey";
@@ -131,6 +132,8 @@ export {
 } from "./utils/wire-media";
 export {
   createToolCallCancellationStub,
+  matchPendingToolApproval,
+  type ToolApprovalBinding,
   scanPendingToolCalls,
   takeCompleteToolResultBatch,
 } from "./runtime/utils/pending-tool-calls";

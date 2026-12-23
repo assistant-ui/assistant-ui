@@ -591,6 +591,58 @@ describe("MessagePartRuntime retained tool actions", () => {
     expect(replacementCore.respondToToolApproval).not.toHaveBeenCalled();
   });
 
+  it("answers its own approval when the message reuses the tool call id", async () => {
+    const respondToToolApproval = vi.fn(async () => {});
+    const repeatedPart: MessagePartState = {
+      ...toolPart,
+      approval: { id: "approval-2" },
+    };
+    const core = {
+      getMessageById: () => ({
+        parentId: null,
+        message: { ...message, content: [toolPart, repeatedPart] },
+        index: 0,
+      }),
+      respondToToolApproval,
+    } as unknown as ThreadRuntimeCore;
+    const createPartRuntime = (index: number, part: MessagePartState) =>
+      new MessagePartRuntimeImpl(
+        {
+          path: {
+            ...messagePath,
+            ref: `threads.main.messages[0].content[${index}]`,
+            messagePartSelector: { type: "index" as const, index },
+          },
+          getState: () => part,
+          subscribe: () => () => {},
+        },
+        {
+          path: messagePath,
+          getState: () => message,
+          subscribe: () => () => {},
+        },
+        {
+          path: threadPath,
+          getState: () => core,
+          subscribe: () => () => {},
+          outerSubscribe: () => () => {},
+        },
+      );
+
+    expect(() =>
+      createPartRuntime(0, toolPart).respondToToolApproval({ approved: true }),
+    ).toThrow("Tool call has no pending approval");
+    expect(respondToToolApproval).not.toHaveBeenCalled();
+
+    await createPartRuntime(1, repeatedPart).respondToToolApproval({
+      approved: false,
+    });
+    expect(respondToToolApproval).toHaveBeenCalledExactlyOnceWith({
+      approvalId: "approval-2",
+      approved: false,
+    });
+  });
+
   it("rejects a second response after the original approval settles and the binding switches", async () => {
     let originalPart: MessagePartState = retainedToolPart;
     const respondToToolApproval = vi.fn(async () => {});

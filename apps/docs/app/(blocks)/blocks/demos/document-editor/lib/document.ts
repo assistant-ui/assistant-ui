@@ -106,8 +106,6 @@ export type DocumentComment = z.infer<typeof commentSchema>;
 
 export const commentsSchema = z.object({ comments: z.array(commentSchema) });
 
-export type CommentsState = z.infer<typeof commentsSchema>;
-
 export const COMMENTS_NAME = "comments";
 export const UPDATE_COMMENTS_TOOL = `update_${COMMENTS_NAME}`;
 
@@ -2148,7 +2146,6 @@ export function createDocumentStore(options: DocumentStoreOptions = {}) {
 }
 
 export type DocumentStore = ReturnType<typeof createDocumentStore>;
-export type DocumentActions = DocumentStore["actions"];
 
 export const documentStore = createDocumentStore();
 export const documentActions = documentStore.actions;

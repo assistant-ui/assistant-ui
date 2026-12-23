@@ -1,5 +1,23 @@
 # @assistant-ui/react-markdown
 
+## 0.14.29
+
+### Patch Changes
+
+- [#11430](https://github.com/assistant-ui/assistant-ui/pull/11430) [`ce11019`](https://github.com/assistant-ui/assistant-ui/commit/ce110196519b668949b5d829839278cfdbb52d4e) - `MarkdownTextPrimitive` shows markdown nested deeper than 100 levels as its source text, so a message made of a few thousand `>` or list markers no longer overflows the stack while rendering and takes the whole chat down with it. ([@Yonom](https://github.com/Yonom))
+
+- [#11430](https://github.com/assistant-ui/assistant-ui/pull/11430) [`ce11019`](https://github.com/assistant-ui/assistant-ui/commit/ce110196519b668949b5d829839278cfdbb52d4e) - Keep preprocessing linear for lines that open `\[` display math and never close it ([@Yonom](https://github.com/Yonom))
+
+- [#11430](https://github.com/assistant-ui/assistant-ui/pull/11430) [`ce11019`](https://github.com/assistant-ui/assistant-ui/commit/ce110196519b668949b5d829839278cfdbb52d4e) - Keep the inline bracket rewrite linear on a line with many unclosed `\(` openers ([@Yonom](https://github.com/Yonom))
+
+## 0.14.28
+
+### Patch Changes
+
+- [#11364](https://github.com/assistant-ui/assistant-ui/pull/11364) [`e0962a0`](https://github.com/assistant-ui/assistant-ui/commit/e0962a04f909781b8327dd6313acb72dd9fdf92b) - Speed up the `preprocess` helpers on streamed text: `escapeCurrencyDollars` copies unchanged runs in one slice instead of one character at a time, and the block scanner no longer reads index -1 of an empty array. ([@bnb](https://github.com/bnb))
+
+- [#11322](https://github.com/assistant-ui/assistant-ui/pull/11322) [`5a103d8`](https://github.com/assistant-ui/assistant-ui/commit/5a103d80eb09a8c84c8fc9895d1c78aad1b8faf5) - chore: update dependencies ([@Yonom](https://github.com/Yonom))
+
 ## 0.14.27
 
 ### Patch Changes

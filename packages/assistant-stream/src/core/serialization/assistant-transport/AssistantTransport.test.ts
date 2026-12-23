@@ -1,3 +1,4 @@
+import { AssistantMessageAccumulator } from "../../accumulators/assistant-message-accumulator";
 import { describe, expect, it, vi } from "vitest";
 import {
   AssistantTransportEncoder,
@@ -100,6 +101,69 @@ describe("AssistantTransportEncoder", () => {
 });
 
 describe("AssistantTransportDecoder", () => {
+  it.each([true, false])(
+    "rejects state paths beyond 512 containers even for a scalar (strict: %s)",
+    async (strict) => {
+      const stream = sseStream([
+        JSON.stringify({
+          type: "update-state",
+          operations: [
+            { type: "set", path: Array(513).fill("x"), value: true },
+          ],
+        }),
+      ]).pipeThrough(new AssistantMessageAccumulator({ strict }));
+
+      await expect(collectChunks(stream)).rejects.toThrow(
+        "Stream chunk exceeds the maximum JSON nesting depth (512)",
+      );
+    },
+  );
+
+  it.each([
+    null,
+    { type: "unknown-op", path: Array(513).fill("x"), value: true },
+    { type: "set", path: [...Array(512).fill("x"), null], value: true },
+    { type: "set", path: [...Array(512).fill("x"), "__proto__"], value: true },
+    { type: "append-text", path: Array(513).fill("x"), value: "text" },
+  ])(
+    "skips malformed state operations in lenient mode (case %#)",
+    async (op) => {
+      const error = vi.spyOn(console, "error").mockImplementation(() => {});
+      try {
+        const stream = sseStream([
+          JSON.stringify({
+            type: "update-state",
+            operations: [op, { type: "set", path: ["ok"], value: true }],
+          }),
+        ]).pipeThrough(new AssistantMessageAccumulator({ strict: false }));
+
+        const messages = await collectChunks(stream);
+        expect(messages.at(-1)?.metadata.unstable_state).toEqual({ ok: true });
+        expect(error).toHaveBeenCalledOnce();
+      } finally {
+        error.mockRestore();
+      }
+    },
+  );
+
+  it("rejects deeply nested tool argument text inside a shallow frame", async () => {
+    const stream = sseStream([
+      JSON.stringify({
+        type: "part-start",
+        path: [],
+        part: { type: "tool-call", toolCallId: "t1", toolName: "search" },
+      }),
+      JSON.stringify({
+        type: "text-delta",
+        path: [0],
+        textDelta: '{"v":' + "[".repeat(10000) + "]".repeat(10000) + "}",
+      }),
+    ]).pipeThrough(new AssistantMessageAccumulator());
+    await expect(collectChunks(stream)).rejects.toThrow(
+      "exceeds the maximum JSON nesting depth",
+    );
+  });
+
   it("decodes a valid chunk after a field prefixed by a second BOM", async () => {
     const chunk = {
       type: "text-delta",
@@ -431,6 +495,28 @@ describe("AssistantTransportDecoder", () => {
       { type: "text-delta", textDelta: "ok", path: [0] },
     ]);
     expect(warn).toHaveBeenCalledTimes(3);
+    warn.mockRestore();
+  });
+
+  it("keeps a tool-call approval carrying prototype-pollution keys and removes the keys", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const decodedChunks = await collectChunks(
+      sseStream([
+        '{"type":"tool-call-approval","approval":{"id":"a1","descriptor":{"amount":1,"__proto__":{"polluted":true}}},"path":[0]}',
+        '{"type":"result","result":{"ok":true,"constructor":{"prototype":{"polluted":true}}},"path":[0]}',
+      ]),
+    );
+
+    expect(decodedChunks).toEqual([
+      {
+        type: "tool-call-approval",
+        approval: { id: "a1", descriptor: { amount: 1 } },
+        path: [0],
+      },
+      { type: "result", result: { ok: true }, path: [0] },
+    ]);
+    expect(warn).not.toHaveBeenCalled();
+    expect(Object.prototype).not.toHaveProperty("polluted");
     warn.mockRestore();
   });
 

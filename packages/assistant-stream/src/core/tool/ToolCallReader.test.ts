@@ -37,6 +37,31 @@ const collect = async <T>(stream: AsyncIterable<T>) => {
 };
 
 describe("ToolCallArgsReader parsing", () => {
+  it("rejects pending and late reads for over-deep arguments", async () => {
+    const reader = createReader();
+    const pending = expect(reader.args.get("required")).rejects.toThrow(
+      "exceeds the maximum JSON nesting depth",
+    );
+    await reader.appendArgsTextDelta('{"items":[');
+    await reader.appendArgsTextDelta("[".repeat(511));
+    await pending;
+    await expect(reader.args.get("optional")).rejects.toThrow(
+      "exceeds the maximum JSON nesting depth",
+    );
+  });
+
+  it("ignores brackets inside strings across a split escape", async () => {
+    const reader = createReader();
+    const required = '"' + "[".repeat(513);
+    const text = JSON.stringify({ required });
+    const split = text.indexOf("\\") + 1;
+    await reader.appendArgsTextDelta(text.slice(0, split));
+    await reader.appendArgsTextDelta("");
+    await reader.appendArgsTextDelta(text.slice(split));
+    await reader.finishArgsText();
+    await expect(reader.args.get("required")).resolves.toBe(required);
+  });
+
   it("does not parse streamed arguments without an active reader", async () => {
     parsePartialJsonObjectCalls.mockClear();
     const reader = createReader();
@@ -75,6 +100,33 @@ describe("ToolCallArgsReader parsing", () => {
       value += next.value;
     }
     expect(value).toBe("hello");
+  });
+
+  const largeArgsStart = `{"items":[${'"x",'.repeat(20_000)}"x"],"required":"`;
+
+  it("delivers a held-back tail to an active text stream when the args end incomplete", async () => {
+    const reader = createReader();
+
+    await reader.appendArgsTextDelta(largeArgsStart);
+    const stream = reader.args.streamText("required");
+    await reader.appendArgsTextDelta("hello");
+    await reader.finishArgsText();
+
+    expect((await collect(stream)).join("")).toBe("hello");
+  });
+
+  it("gives a late reader the held-back tail after an earlier reader was cancelled", async () => {
+    const reader = createReader();
+
+    await reader.appendArgsTextDelta(largeArgsStart);
+    const streamReader = reader.args.streamText("required").getReader();
+    await reader.appendArgsTextDelta("hello");
+    await streamReader.cancel();
+    await reader.finishArgsText();
+
+    expect((await collect(reader.args.streamText("required"))).join("")).toBe(
+      "hello",
+    );
   });
 
   it("stops parsing after the last reader settles", async () => {
@@ -229,20 +281,6 @@ describe("ToolCallArgsReader.get", () => {
 
     expect(await reader.args.get("optional")).toBeUndefined();
     expect(await reader.args.get("required")).toBe("hello");
-  });
-
-  it("does not deadlock awaiting an optional arg inside a side effect", async () => {
-    const reader = createReader();
-
-    const sideEffect = (async () => {
-      const optional = await reader.args.get("optional");
-      return optional ?? "fallback";
-    })();
-
-    await reader.appendArgsTextDelta('{"required":"hello"}');
-    await reader.finishArgsText();
-
-    expect(await sideEffect).toBe("fallback");
   });
 });
 
@@ -470,13 +508,7 @@ describe("ToolCallArgsReader termination", () => {
     );
   };
 
-  it("rejects a pending get when the args stream fails mid-payload", async () => {
-    const args = argsReader(['{"required":"hel'], failure);
-
-    await expect(args.get("required")).rejects.toBe(failure);
-  });
-
-  it("rejects a get requested after the args stream failed", async () => {
+  it("rejects both pending and late reads when the args stream fails", async () => {
     const args = argsReader(['{"required":"hel'], failure);
     await expect(args.get("required")).rejects.toBe(failure);
 

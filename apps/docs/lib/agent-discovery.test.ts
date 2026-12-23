@@ -21,6 +21,7 @@ import { DESIGN_DOCUMENT } from "./design-law";
 import { getSkills } from "./agent-skills";
 import { DESIGN_SECTIONS } from "@/components/pages/design/registry-meta";
 import { BASE_URL } from "./constants";
+import { AGENT_CHAT_UI_HINT } from "./agent-setup-prompt";
 
 const PUBLIC_DISCOVERY_PATHS = [
   AGENT_DISCOVERY_ROUTES.agents,
@@ -142,6 +143,18 @@ describe("agent discovery", () => {
         `task-shaped skill for the area at hand (setup, tools, runtime, streaming, ...) from the Agent Skills index at ${BASE_URL}${AGENT_DISCOVERY_ROUTES.skillsIndex}`,
       );
     }
+  });
+
+  it("sends agents to the registry components before the primitives", () => {
+    for (const document of [SITE_SKILL_DOCUMENT, AGENTS_DOCUMENT]) {
+      expect(document).toContain(AGENT_CHAT_UI_HINT);
+    }
+    expect(AGENT_CHAT_UI_HINT).toContain(
+      "`npx assistant-ui@latest add thread`",
+    );
+    expect(AGENT_CHAT_UI_HINT).toContain(
+      "only when the user asks for a fully custom UI",
+    );
   });
 
   it("serves the design law with its frontmatter, registers, and kit roster", () => {

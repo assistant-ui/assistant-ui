@@ -593,36 +593,54 @@ export class ThreadRuntimeImpl implements ThreadRuntime {
       | { parentId: string | null; message: ThreadMessage; index: number }
       | undefined,
   ) {
+    let source: ThreadMessage | undefined;
+    let state: MessageRuntimeState | undefined;
     return new MessageRuntimeImpl(
       new ShallowMemoizeSubject({
         path,
         getState: () => {
           const { message, parentId, index } = callback() ?? {};
 
-          const { messages, speech: speechState } =
-            this._threadBinding.getState();
+          const thread = this._threadBinding.getState();
 
           if (!message || parentId === undefined || index === undefined)
             return SKIP_UPDATE;
 
-          const thread = this._threadBinding.getState();
-
           const branches = thread.getBranches(message.id);
+          const isLast = thread.messages.at(-1)?.id === message.id;
+          const branchNumber = branches.indexOf(message.id) + 1;
+          const speech =
+            thread.speech?.messageId === message.id ? thread.speech : undefined;
 
-          return {
+          // Every thread update reaches every mounted message, so an unchanged
+          // message keeps its state object instead of being spread again.
+          if (
+            state !== undefined &&
+            source === message &&
+            state.index === index &&
+            state.isLast === isLast &&
+            state.parentId === parentId &&
+            state.branchNumber === branchNumber &&
+            state.branchCount === branches.length &&
+            state.speech === speech
+          )
+            return state;
+
+          source = message;
+          state = {
             ...message,
             ...{ [symbolInnerMessage]: (message as any)[symbolInnerMessage] },
 
             index,
-            isLast: messages.at(-1)?.id === message.id,
+            isLast,
             parentId,
 
-            branchNumber: branches.indexOf(message.id) + 1,
+            branchNumber,
             branchCount: branches.length,
 
-            speech:
-              speechState?.messageId === message.id ? speechState : undefined,
+            speech,
           } satisfies MessageRuntimeState;
+          return state;
         },
         subscribe: (callback) => this._threadBinding.subscribe(callback),
       }),

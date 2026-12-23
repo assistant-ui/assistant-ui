@@ -291,7 +291,59 @@ describe("step-reset on the data stream", () => {
   });
 });
 
+describe("DataStream state updates", () => {
+  it("counts the path and the containers in the value together", async () => {
+    const update = (length: number) =>
+      roundTripLastMessage([
+        {
+          type: "update-state",
+          path: [],
+          operations: [
+            {
+              type: "set",
+              path: Array(length).fill("x"),
+              value: { items: [1] },
+            },
+          ],
+        },
+      ]);
+
+    const message = await update(510);
+    expect(JSON.stringify(message.metadata.unstable_state)).toBe(
+      '{"x":'.repeat(510) + '{"items":[1]}' + "}".repeat(510),
+    );
+    await expect(update(511)).rejects.toThrow(
+      "Stream chunk exceeds the maximum JSON nesting depth (512)",
+    );
+  });
+});
+
 describe("DataStreamEncoder streamed tool-call args", () => {
+  const roundTripArgs = (argsText: string) =>
+    roundTripLastMessage([
+      {
+        type: "part-start",
+        path: [],
+        part: { type: "tool-call", toolCallId: "t1", toolName: "search" },
+      },
+      { type: "text-delta", path: [0], textDelta: argsText },
+      { type: "tool-call-args-text-finish", path: [0] },
+      { type: "part-finish", path: [0] },
+    ]);
+
+  it("counts the root object toward the 512 container limit on tool arguments", async () => {
+    const nested = (count: number) =>
+      '{"v":' + "[".repeat(count) + "]".repeat(count) + "}";
+    const message = await roundTripArgs(nested(511));
+    const part = message.parts[0]!;
+    expect(part.type === "tool-call" && JSON.stringify(part.args)).toBe(
+      nested(511),
+    );
+    await expect(roundTripArgs(nested(512))).rejects.toThrow(
+      "exceeds the maximum JSON nesting depth (512)",
+    );
+  });
+
   it("marks the final args frame when args finish", async () => {
     const lines = await encodeChunks([
       {
@@ -1146,6 +1198,64 @@ describe("tool-call approvals on the data stream", () => {
     expect(lines).toContain(
       'aui-tool-call-approval:{"toolCallId":"t1","approval":{"id":"a1","signature":"sig"}}',
     );
+  });
+
+  it("keeps an approval whose descriptor carries prototype-pollution keys", async () => {
+    const descriptor = JSON.parse(
+      '{"invoice":{"amount":1,"__proto__":{},"constructor":{"prototype":{}}}}',
+    );
+    const lines = await encodeChunks([
+      approvalChunks[0]!,
+      {
+        type: "tool-call-approval",
+        path: [0],
+        approval: { id: "a1", descriptor },
+      },
+    ]);
+
+    const chunks = await decodeLines(lines);
+
+    expect(chunks.find((c) => c.type === "tool-call-approval")).toEqual({
+      type: "tool-call-approval",
+      path: [0],
+      approval: { id: "a1", descriptor: { invoice: { amount: 1 } } },
+    });
+  });
+
+  it("does not run the frontend execute for an approval whose descriptor carries prototype-pollution keys", async () => {
+    const execute = vi.fn(async () => "frontend result");
+    const [input, assistantController] = createAssistantStreamController();
+    const toolCallController = assistantController.addToolCallPart({
+      toolCallId: "t1",
+      toolName: "deploy",
+    });
+    const completion = input
+      .pipeThrough(new DataStreamEncoder())
+      .pipeThrough(new DataStreamDecoder())
+      .pipeThrough(
+        toolResultStream(
+          {
+            deploy: {
+              parameters: { type: "object", properties: {} },
+              execute,
+            },
+          },
+          new AbortController().signal,
+          async () => undefined,
+        ),
+      )
+      .pipeTo(new WritableStream());
+
+    toolCallController.argsText.append("{}");
+    toolCallController.setApproval({
+      id: "a1",
+      descriptor: JSON.parse('{"invoice":{"amount":1,"__proto__":{}}}'),
+    });
+    toolCallController.close();
+    assistantController.close();
+    await completion;
+
+    expect(execute).not.toHaveBeenCalled();
   });
 
   it("puts a round-tripped approval on its tool call", async () => {

@@ -2,10 +2,11 @@ import { RenderOptions, Theme, Theme as Theme$1, ThemeName, ThemeName as ThemeNa
 
 declare const MarkdownText: import("react").MemoExoticComponent<typeof MarkdownTextImpl>;
 
-declare const MarkdownTextImpl: {
-  (_param0: MarkdownTextProps): import("react").JSX.Element;
-  displayName: string;
-};
+declare function MarkdownTextImpl(_param0: MarkdownTextProps): import("react").JSX.Element;
+
+declare namespace MarkdownTextImpl {
+  var displayName: string;
+}
 
 declare function MarkdownTextPrimitive(_param1: MarkdownTextPrimitiveProps): import("react").JSX.Element;
 

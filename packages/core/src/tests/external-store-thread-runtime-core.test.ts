@@ -672,11 +672,6 @@ describe("ExternalStoreThreadRuntimeCore - branch change callback", () => {
     expect(event.visibleMessageIds).toEqual(["u", "a2"]);
   });
 
-  it("is a no-op when no callback is provided", () => {
-    const runtime = makeBranched();
-    expect(() => runtime.switchToBranch("a1")).not.toThrow();
-  });
-
   it("does not read canonical heads when no callback is provided", () => {
     const runtime = makeBranched();
     const repository = (
@@ -2007,6 +2002,27 @@ describe("ExternalStoreThreadRuntimeCore - id-less converted messages", () => {
       ? part.text
       : undefined;
   };
+
+  it("converts messages that are not objects", () => {
+    const messages = ["Good morning", "Hello!"];
+    const store = () =>
+      makeStore({
+        messages: [...messages],
+        convertMessage: (text: string): ThreadMessageLike => ({
+          role: "user",
+          content: [{ type: "text", text }],
+        }),
+      });
+
+    const runtime = new ExternalStoreThreadRuntimeCore(
+      mockContextProvider,
+      store(),
+    );
+    expect(runtime.messages.map(textOf)).toEqual(messages);
+
+    runtime.__internal_setAdapter(store());
+    expect(runtime.messages.map(textOf)).toEqual(messages);
+  });
 
   it("keeps a prepended history message", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});

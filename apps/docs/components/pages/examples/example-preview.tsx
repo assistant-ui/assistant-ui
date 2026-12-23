@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { AppOSExample } from "@/components/pages/examples/appos-example";
+import { AltoExample } from "@/components/pages/examples/alto-example";
 import { Base } from "@/components/pages/examples/base";
 import { ChatGPT } from "@/components/pages/examples/chatgpt";
 import { Claude } from "@/components/pages/examples/claude";
@@ -10,7 +10,7 @@ import { Perplexity } from "@/components/pages/examples/perplexity";
 import { DemoIframe } from "@/components/pages/docs/demo-iframe";
 import { ClickToLoadFrame } from "@/components/pages/examples/click-to-load-frame";
 import { DocsRuntimeProvider } from "@/runtimes/docs";
-import { getAppOSExampleSrc } from "@/lib/appos-examples";
+import { getAltoExampleSrc } from "@/lib/alto-examples";
 import { getExampleBySlug } from "@/lib/examples";
 
 function ThreadPreview({ children }: { children: ReactNode }) {
@@ -18,7 +18,7 @@ function ThreadPreview({ children }: { children: ReactNode }) {
 }
 
 export function hasExamplePreview(slug: string): boolean {
-  if (getExampleBySlug(slug)?.appos) return true;
+  if (getExampleBySlug(slug)?.alto) return true;
   switch (slug) {
     case "agentbase":
     case "modal":
@@ -38,16 +38,16 @@ export function hasExamplePreview(slug: string): boolean {
 
 export function ExamplePreview({ slug }: { slug: string }): ReactNode {
   const item = getExampleBySlug(slug);
-  if (item?.appos) {
-    const src = getAppOSExampleSrc(item.appos);
+  if (item?.alto) {
+    const src = getAltoExampleSrc(item.alto);
     if (!src)
       return (
         <p className="text-muted-foreground p-6 text-sm">
           The example isn&apos;t built. Run{" "}
-          <code>pnpm build:appos-examples</code> in apps/docs.
+          <code>pnpm build:alto-examples</code> in apps/docs.
         </p>
       );
-    return <AppOSExample src={src} title={`${item.title} example`} />;
+    return <AltoExample src={src} title={`${item.title} example`} />;
   }
   switch (slug) {
     case "agentbase":

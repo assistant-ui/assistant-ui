@@ -38,6 +38,29 @@ describe("Markdown", () => {
     );
   });
 
+  test.each([
+    [
+      "an autolink",
+      "<https://a.dev/%1b]8;;https://wrong.example%07label%1b]8;;%07>",
+      "\u001b[4mhttps://a.dev/label\u001b[24m\u001b[2m (https://a.dev/%1b%5D8;;https://wrong.example%07label%1b%5D8;;%07)\u001b[22m",
+    ],
+    [
+      "a bare URL",
+      "https://a.dev/%1b%5b8m hidden",
+      "\u001b[4mhttps://a.dev/\u001b[24m\u001b[2m (https://a.dev/%1b%5b8m)\u001b[22m hidden",
+    ],
+    [
+      "an image description",
+      "![<https://a.dev/%c2%9b8m>](/a.png)",
+      "[image: https://a.dev/]",
+    ],
+  ])(
+    "removes the control sequences the parser decodes in %s",
+    (_name, text, expected) => {
+      expect(render(<Markdown text={text} final />).lastFrame()).toBe(expected);
+    },
+  );
+
   test("renders blocks and inline runs with one blank line between blocks", () => {
     expect(
       frame(

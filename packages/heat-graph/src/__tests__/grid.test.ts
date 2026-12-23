@@ -139,6 +139,82 @@ describe("computeGrid", () => {
     expect(diffDays).toBeGreaterThanOrEqual(364);
     expect(diffDays).toBeLessThanOrEqual(371);
   });
+
+  it("keeps a range of ten years whole", () => {
+    const result = computeGrid({
+      data: [{ date: "2015-01-12", count: 5 }],
+      start: "2015-01-12", // Monday
+      end: "2025-01-18",
+      weekStart: "monday",
+    });
+
+    expect(result.cells).toHaveLength(3660);
+    expect(dateToKey(result.cells[0]!.date)).toBe("2015-01-12");
+    expect(result.cells[0]!.count).toBe(5);
+  });
+
+  it("holds a longer range to the ten years ending at end", () => {
+    const result = computeGrid({
+      data: [
+        { date: "2015-01-11", count: 3 },
+        { date: "2015-01-12", count: 5 },
+      ],
+      start: "1900-01-01",
+      end: "2025-01-18",
+      weekStart: "monday",
+    });
+
+    expect(result.cells).toHaveLength(3660);
+    expect(dateToKey(result.cells[0]!.date)).toBe("2015-01-12");
+    expect(result.cells[0]!.count).toBe(5);
+    expect(dateToKey(result.cells[result.cells.length - 1]!.date)).toBe(
+      "2025-01-18",
+    );
+    expect(result.totalWeeks).toBe(523);
+  });
+
+  it("returns no cells when a date cannot be parsed", () => {
+    expect(
+      computeGrid({ data: [], start: "invalid", end: "2025-01-18" }).cells,
+    ).toHaveLength(0);
+    expect(
+      computeGrid({ data: [], start: "2025-01-12", end: "invalid" }).cells,
+    ).toHaveLength(0);
+  });
+
+  it.each(["2025-02-30", "2025-13-01", "2025-00-10", "2025-01-00"])(
+    "returns no cells for the nonexistent calendar date %s",
+    (date) => {
+      expect(
+        computeGrid({ data: [], start: date, end: "2025-03-31" }).cells,
+      ).toHaveLength(0);
+      expect(
+        computeGrid({ data: [], start: "2025-01-01", end: date }).cells,
+      ).toHaveLength(0);
+    },
+  );
+
+  it("does not move a count from a nonexistent calendar date onto a real day", () => {
+    const result = computeGrid({
+      data: [{ date: "2025-02-30", count: 5 }],
+      start: "2025-03-01",
+      end: "2025-03-03",
+    });
+
+    expect(result.cells.every((cell) => cell.count === 0)).toBe(true);
+  });
+
+  it("keeps a year below 100 in its own century", () => {
+    const result = computeGrid({
+      data: [{ date: "0025-01-15", count: 5 }],
+      start: "0025-01-13",
+      end: "0025-01-19",
+      weekStart: "monday",
+    });
+
+    const counted = result.cells.find((cell) => cell.count === 5);
+    expect(counted && dateToKey(counted.date)).toBe("0025-01-15");
+  });
 });
 
 describe("computeGrid across a midnight DST transition", () => {

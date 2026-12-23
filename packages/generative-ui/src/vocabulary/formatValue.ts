@@ -6,6 +6,8 @@ type TableFormat = {
 
 const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
+const CURRENCY_CODE_PATTERN = /^[A-Za-z]{3}$/;
+
 const ISO_DATE_PATTERN =
   /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
 
@@ -85,6 +87,45 @@ export const formatFactDelta = (delta: string, trend: FactTrend): string => {
 export const isNumericTableFormat = (format: unknown): boolean =>
   isTableFormat(format) && format.kind !== "date";
 
+// An Intl formatter costs tens of microseconds to construct, and a date formatter also holds tens of kilobytes outside the JavaScript heap that garbage collection reclaims late, so every cell reuses a shared formatter. Dates take two of them.
+let utcDateFormatter: Intl.DateTimeFormat | undefined;
+let localDateFormatter: Intl.DateTimeFormat | undefined;
+
+const dateFormatter = (utc: boolean): Intl.DateTimeFormat =>
+  utc
+    ? (utcDateFormatter ??= new Intl.DateTimeFormat("en-US", {
+        dateStyle: "medium",
+        timeZone: "UTC",
+      }))
+    : (localDateFormatter ??= new Intl.DateTimeFormat("en-US", {
+        dateStyle: "medium",
+      }));
+
+/** Limits the number formatters kept alive when a spec rotates through many currency codes. */
+const NUMBER_FORMATTER_CAP = 500;
+const numberFormatters = new Map<string, Intl.NumberFormat>();
+
+const numberFormatter = (
+  style: "decimal" | "percent" | "currency",
+  decimals: number | undefined,
+  currency?: string,
+): Intl.NumberFormat => {
+  const key = `${style}:${decimals}:${currency}`;
+  let formatter = numberFormatters.get(key);
+  if (formatter === undefined) {
+    formatter = new Intl.NumberFormat("en-US", {
+      ...(decimals === undefined
+        ? {}
+        : { minimumFractionDigits: decimals, maximumFractionDigits: decimals }),
+      style,
+      ...(currency === undefined ? {} : { currency }),
+    });
+    if (numberFormatters.size >= NUMBER_FORMATTER_CAP) numberFormatters.clear();
+    numberFormatters.set(key, formatter);
+  }
+  return formatter;
+};
+
 export const formatValue = (value: unknown, format: unknown): string => {
   const raw = toRawText(value);
   try {
@@ -94,33 +135,29 @@ export const formatValue = (value: unknown, format: unknown): string => {
       const date = dateFromValue(value);
       return date === undefined
         ? raw
-        : new Intl.DateTimeFormat("en-US", {
-            dateStyle: "medium",
-            ...(typeof value === "string" && DATE_ONLY_PATTERN.test(value)
-              ? { timeZone: "UTC" }
-              : {}),
-          }).format(date);
+        : dateFormatter(
+            typeof value === "string" && DATE_ONLY_PATTERN.test(value),
+          ).format(date);
     }
 
     if (typeof value !== "number") return raw;
 
     const decimals = fractionDigits(format.decimals);
-    const digitOptions =
-      decimals === undefined
-        ? {}
-        : { minimumFractionDigits: decimals, maximumFractionDigits: decimals };
     if (format.kind === "currency") {
-      if (typeof format.currency !== "string") return raw;
-      return new Intl.NumberFormat("en-US", {
-        ...digitOptions,
-        style: "currency",
-        currency: format.currency,
-      }).format(value);
+      // Intl takes a currency code of exactly three ASCII letters, upper or lower case, so any other value stays raw with no throw per cell, and every casing of a code shares one formatter.
+      return typeof format.currency === "string" &&
+        CURRENCY_CODE_PATTERN.test(format.currency)
+        ? numberFormatter(
+            "currency",
+            decimals,
+            format.currency.toUpperCase(),
+          ).format(value)
+        : raw;
     }
-    return new Intl.NumberFormat("en-US", {
-      ...digitOptions,
-      ...(format.kind === "percent" ? { style: "percent" } : {}),
-    }).format(value);
+    return numberFormatter(
+      format.kind === "percent" ? "percent" : "decimal",
+      decimals,
+    ).format(value);
   } catch {
     return raw;
   }

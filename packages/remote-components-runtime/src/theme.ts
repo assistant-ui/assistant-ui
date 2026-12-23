@@ -124,8 +124,15 @@ function fontFaceRule(f: FontFaceSpec): string | null {
   return `@font-face { ${parts.join("; ")}; }`;
 }
 
-const SRC_ITEM =
-  /^\s*(?:url\(\s*"((?:[^"\\\n]|\\.)*)"\s*\)|local\(\s*"((?:[^"\\\n]|\\.)*)"\s*\))(\s+format\(\s*"[A-Za-z0-9-]+"\s*\))?(\s+tech\(\s*[A-Za-z0-9-]+\s*\))?\s*$/;
+// An accepted item is written to the stylesheet unchanged, so whitespace and
+// quoted strings follow the CSS tokeniser, not JS `\s` and `.`: LF, CR and FF
+// all end a string, and a `\s` character CSS does not count as whitespace
+// (NBSP, VT, U+2028, …) after `url(` starts an unquoted URL that ends at `)`.
+const WS = /[ \t\n\r\f]/.source;
+const STRING = /"((?:[^"\\\n\r\f]|\\[^\n\r\f])*)"/.source;
+const SRC_ITEM = new RegExp(
+  `^${WS}*(?:url\\(${WS}*${STRING}${WS}*\\)|local\\(${WS}*${STRING}${WS}*\\))(${WS}+format\\(${WS}*"[A-Za-z0-9-]+"${WS}*\\))?(${WS}+tech\\(${WS}*[A-Za-z0-9-]+${WS}*\\))?${WS}*$`,
+);
 
 /**
  * Accepts a comma-separated list of `url("…") [format("…")]` or

@@ -6,11 +6,11 @@ import { CurrentPageProvider } from "@/components/pages/docs/contexts/current-pa
 import { AssistantPanelProvider } from "@/components/pages/docs/assistant/context";
 import { AskAiBall } from "@/components/pages/docs/assistant/ball";
 import { AskAiWindow } from "@/components/pages/docs/assistant/window";
-import { isAssistantHiddenPath } from "@/lib/embedded-paths";
+import { isEmbeddedPath } from "@/lib/embedded-paths";
 
 export function SiteAssistant({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const hidden = isAssistantHiddenPath(pathname);
+  const hidden = isEmbeddedPath(pathname);
   return (
     <CurrentPageProvider>
       <AssistantPanelProvider>

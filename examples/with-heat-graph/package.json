@@ -10,7 +10,7 @@
   },
   "dependencies": {
     "heat-graph": "workspace:*",
-    "next": "^16.5.2",
+    "next": "^16.5.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
@@ -23,6 +23,6 @@
     "@types/react-dom": "^19.3.0",
     "postcss": "^8.5.35",
     "tailwindcss": "^4.3.5",
-    "typescript": "^7.0.2"
+    "typescript": "^7.1.2"
   }
 }

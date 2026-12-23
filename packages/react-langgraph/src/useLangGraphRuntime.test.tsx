@@ -18,7 +18,11 @@ import {
 import { getThreadMessageText } from "@assistant-ui/core/internal";
 import { useAui, useAuiState } from "@assistant-ui/store";
 import { useLangGraphRuntime } from "./useLangGraphRuntime";
-import { useLangGraphSend, useLangGraphSendCommand } from "./hooks";
+import {
+  useLangGraphSend,
+  useLangGraphSendCommand,
+  useLangGraphUIMessages,
+} from "./hooks";
 import { mockStreamCallbackFactory } from "./testUtils";
 import { settleOutsideAct } from "./tests/settleOutsideAct";
 import type { LangChainMessage } from "./types";
@@ -771,9 +775,15 @@ describe("useLangGraphRuntime", () => {
     await waitFor(() => expect(isLoadingResult.current).toBe(false));
   });
 
-  it("resumes the graph with a frontend tool result on loaded history whose tool_calls hold a null entry", async () => {
+  it("resumes a valid call past malformed tool lists and null entries in loaded history", async () => {
     const load = vi.fn(async () => ({
       messages: [
+        {
+          id: "prior",
+          type: "ai",
+          content: "hello",
+          tool_calls: {},
+        } as unknown as LangChainMessage,
         { id: "human-1", type: "human" as const, content: "weather?" },
         {
           id: "ai-1",
@@ -812,6 +822,8 @@ describe("useLangGraphRuntime", () => {
         expect.objectContaining({ type: "tool-call", toolCallId: "tc-1" }),
       ),
     );
+
+    expect(textsOf(runtimeResult.current)).toContain("hello");
 
     act(() => {
       runtimeResult.current.thread
@@ -1524,6 +1536,53 @@ describe("useLangGraphRuntime", () => {
       await expect(
         runtimeResult.current.threads.reloadMainThread(),
       ).rejects.toThrow("refetch failed");
+    });
+  });
+
+  it("keeps the thread rendering when a values snapshot's UI state holds invalid entries", async () => {
+    const chart = {
+      type: "ui",
+      id: "ui-1",
+      name: "chart",
+      props: { points: [1, 2, 3] },
+      metadata: { message_id: "ai-1" },
+    };
+    const streamMock = vi.fn().mockImplementation(() =>
+      mockStreamCallbackFactory([
+        metadataEvent,
+        {
+          event: "values",
+          data: {
+            messages: [
+              { id: "human-1", type: "human", content: "Show a chart" },
+              { id: "ai-1", type: "ai", content: "Here's a chart" },
+            ],
+            ui: [null, [], {}, { type: "remove-ui", id: "ui-1" }, chart],
+          },
+        },
+      ])(),
+    );
+
+    const { result: runtimeResult } = renderHook(() =>
+      useLangGraphRuntime({ stream: streamMock }),
+    );
+    const wrapper = wrapperFactory(runtimeResult.current);
+    const { result: uiMessages } = renderHook(() => useLangGraphUIMessages(), {
+      wrapper,
+    });
+    const { result: aui } = renderHook(() => useAui(), { wrapper });
+
+    await act(async () => {
+      aui.current.composer.setText("Show a chart");
+      await aui.current.composer.send();
+    });
+
+    await waitFor(() => {
+      expect(textsOf(runtimeResult.current)).toEqual([
+        "Show a chart",
+        "Here's a chart",
+      ]);
+      expect(uiMessages.current).toEqual([chart]);
     });
   });
 
@@ -3005,6 +3064,172 @@ describe("useLangGraphRuntime", () => {
         await waitFor(() => expect(execute).toHaveBeenCalledTimes(1));
         expect(streamMock.mock.calls[2]?.[1].runConfig).toEqual({
           configurable: { model_name: "configured-model" },
+        });
+      });
+
+      it("addresses a bare resume to the interrupt shown when it was sent", async () => {
+        const streamMock = vi.fn(async function* (
+          _messages: LangChainMessage[],
+          _config: { command?: unknown },
+        ) {
+          if (streamMock.mock.calls.length === 1) {
+            yield {
+              event: "updates",
+              data: {
+                __interrupt__: [
+                  {
+                    id: "0123456789abcdef0123456789abcdef",
+                    value: "approval-needed",
+                  },
+                ],
+              },
+            };
+          }
+        });
+        const { result: runtimeResult } = renderHook(() =>
+          useLangGraphRuntime({ stream: streamMock }),
+        );
+        const wrapper = wrapperWithTool(runtimeResult.current, async () => ({
+          ok: true,
+        }));
+        const { result: controls } = renderHook(
+          () => ({
+            send: useLangGraphSend(),
+            command: useLangGraphSendCommand(),
+          }),
+          { wrapper },
+        );
+
+        await act(async () => {
+          controls.current.send([{ type: "human", content: "hello" }], {});
+        });
+        await waitFor(() =>
+          expect(
+            (
+              runtimeResult.current.thread.getState().extras as {
+                interrupt?: unknown;
+              }
+            ).interrupt,
+          ).toEqual({
+            id: "0123456789abcdef0123456789abcdef",
+            value: "approval-needed",
+          }),
+        );
+
+        await act(async () => {
+          controls.current.command({ resume: "approved" });
+        });
+        await waitFor(() => expect(streamMock).toHaveBeenCalledTimes(2));
+        expect(streamMock.mock.calls[1]?.[1].command).toEqual({
+          resume: { "0123456789abcdef0123456789abcdef": "approved" },
+        });
+      });
+
+      it("passes a bare resume through when the interrupt id is not a LangGraph id", async () => {
+        const streamMock = vi.fn(async function* (
+          _messages: LangChainMessage[],
+          _config: { command?: unknown },
+        ) {
+          if (streamMock.mock.calls.length === 1) {
+            yield {
+              event: "updates",
+              data: {
+                __interrupt__: [{ id: "int-1", value: "approval-needed" }],
+              },
+            };
+          }
+        });
+        const { result: runtimeResult } = renderHook(() =>
+          useLangGraphRuntime({ stream: streamMock }),
+        );
+        const wrapper = wrapperWithTool(runtimeResult.current, async () => ({
+          ok: true,
+        }));
+        const { result: controls } = renderHook(
+          () => ({
+            send: useLangGraphSend(),
+            command: useLangGraphSendCommand(),
+          }),
+          { wrapper },
+        );
+
+        await act(async () => {
+          controls.current.send([{ type: "human", content: "hello" }], {});
+        });
+        await waitFor(() =>
+          expect(
+            (
+              runtimeResult.current.thread.getState().extras as {
+                interrupt?: unknown;
+              }
+            ).interrupt,
+          ).toEqual({ id: "int-1", value: "approval-needed" }),
+        );
+
+        await act(async () => {
+          controls.current.command({ resume: "approved" });
+        });
+        await waitFor(() => expect(streamMock).toHaveBeenCalledTimes(2));
+        expect(streamMock.mock.calls[1]?.[1].command).toEqual({
+          resume: "approved",
+        });
+      });
+
+      it("sends a null resume bare so the interrupt stays pending", async () => {
+        const streamMock = vi.fn(async function* (
+          _messages: LangChainMessage[],
+          _config: { command?: unknown },
+        ) {
+          if (streamMock.mock.calls.length === 1) {
+            yield {
+              event: "updates",
+              data: {
+                __interrupt__: [
+                  {
+                    id: "0123456789abcdef0123456789abcdef",
+                    value: "approval-needed",
+                  },
+                ],
+              },
+            };
+          }
+        });
+        const { result: runtimeResult } = renderHook(() =>
+          useLangGraphRuntime({ stream: streamMock }),
+        );
+        const wrapper = wrapperWithTool(runtimeResult.current, async () => ({
+          ok: true,
+        }));
+        const { result: controls } = renderHook(
+          () => ({
+            send: useLangGraphSend(),
+            command: useLangGraphSendCommand(),
+          }),
+          { wrapper },
+        );
+
+        await act(async () => {
+          controls.current.send([{ type: "human", content: "hello" }], {});
+        });
+        await waitFor(() =>
+          expect(
+            (
+              runtimeResult.current.thread.getState().extras as {
+                interrupt?: unknown;
+              }
+            ).interrupt,
+          ).toEqual({
+            id: "0123456789abcdef0123456789abcdef",
+            value: "approval-needed",
+          }),
+        );
+
+        await act(async () => {
+          controls.current.command({ resume: null });
+        });
+        await waitFor(() => expect(streamMock).toHaveBeenCalledTimes(2));
+        expect(streamMock.mock.calls[1]?.[1].command).toEqual({
+          resume: null,
         });
       });
 

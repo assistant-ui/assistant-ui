@@ -1,3 +1,4 @@
+import { isRecord } from "../convert/readers";
 import type { Action } from "../ir";
 import { resolveFieldReferences } from "../fieldReferences";
 import {
@@ -6,9 +7,6 @@ import {
   splitTemporalMinutes,
 } from "../temporal";
 import type { FieldMapping } from "./types";
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 const optionValue = (value: unknown): string | undefined =>
   isRecord(value) && typeof value["value"] === "string"
@@ -112,10 +110,11 @@ const stateFieldValue = (value: unknown, field: FieldMapping): unknown => {
   if (field.component === "Checkbox" && value["type"] === "checkboxes") {
     return checkboxValue(value, field.name);
   }
+  // An empty control arrives from Slack as `null`, and that emptiness is the user's value rather than a sign the control is absent.
   if (value["type"] === "plain_text_input") {
-    return typeof value["value"] === "string" ? value["value"] : undefined;
+    return typeof value["value"] === "string" ? value["value"] : "";
   }
-  return selectedValue(value, field);
+  return selectedValue(value, field) ?? "";
 };
 
 const fieldValuesFromState = (

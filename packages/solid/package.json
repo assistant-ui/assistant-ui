@@ -35,9 +35,9 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@assistant-ui/core": "^0.3.41",
+    "@assistant-ui/core": "^0.3.44",
     "@assistant-ui/store": "^0.3.26",
-    "@assistant-ui/tap": "^0.9.28"
+    "@assistant-ui/tap": "^0.9.29"
   },
   "peerDependencies": {
     "@solidjs/web": "^2.0.0",
@@ -45,11 +45,11 @@
   },
   "devDependencies": {
     "@assistant-ui/x-buildutils": "workspace:*",
-    "@solidjs/web": "^2.0.5",
+    "@solidjs/web": "^2.0.6",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "jsdom": "^31.0.1",
-    "solid-js": "^2.0.5",
+    "solid-js": "^2.0.6",
     "vitest": "^5.1.2"
   },
   "homepage": "https://www.assistant-ui.com/",

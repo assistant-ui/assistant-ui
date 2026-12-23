@@ -1,3 +1,4 @@
+import { isRecord } from "../convert/readers";
 import type {
   TeamsAdaptiveCard,
   TeamsCardAttachment,
@@ -32,6 +33,9 @@ export const TABLE_COLUMN_CAP = 20;
 /** The maximum number of choices in a Select, RadioGroup, or CheckboxGroup. */
 export const CHOICE_OPTION_CAP = 100;
 
+/** The maximum length of the name an input id is derived from, a bound Adaptive Cards do not set themselves: anything longer would be repeated in full in the id of every input sharing it and in each rename warning. */
+export const INPUT_ID_CAP = 255;
+
 /** The soft byte-count budget for a serialized card, past which a warning notes Teams' 100 KB bot message limit (the card is never truncated to fit it). */
 export const PAYLOAD_SOFT_CAP = 80000;
 
@@ -57,9 +61,6 @@ export function buildCard(body: TeamsCardElement[]): TeamsAdaptiveCard {
 export function buildAttachment(card: TeamsAdaptiveCard): TeamsCardAttachment {
   return { contentType: ATTACHMENT_CONTENT_TYPE, content: card };
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 /**
  * Nests an IR action under an `aui` key so `decodeSubmitData` can invert it

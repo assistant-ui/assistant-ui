@@ -1,7 +1,13 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { applyPatch, applyPatchOperation, checkPatchOperation } from "./patch";
-import { getAtPointer, joinPointer, parsePointer } from "./pointer";
+import {
+  getAtPointer,
+  joinPointer,
+  parsePointer,
+  type WriteBatch,
+} from "./pointer";
+import type { PatchOperation } from "./types";
 
 describe("JSON Pointer", () => {
   it("unescapes ~1 before ~0", () => {
@@ -40,6 +46,68 @@ describe("applyPatch", () => {
     expect(next.keep).toBe(doc.keep);
   });
 
+  it("copies a container once for the operations that share a batch", () => {
+    const doc = { state: { a: 0, list: [0] }, keep: { x: 1 } };
+    const before = structuredClone(doc);
+    const batch: WriteBatch = { copied: new WeakSet() };
+    const first = applyPatchOperation(
+      doc,
+      { op: "add", path: "/state/a", value: 1 },
+      {},
+      batch,
+    );
+    expect(first).not.toBe(doc);
+    expect(first.state).not.toBe(doc.state);
+    // A different batch, like the one `applyPatch` creates, makes its own copies.
+    expect(
+      applyPatch(first, [{ op: "add", path: "/state/a", value: 2 }]).state,
+    ).not.toBe(first.state);
+    for (const operation of [
+      { op: "replace", path: "/state/a", value: 3 },
+      { op: "add", path: "/state/list/-", value: 1 },
+      { op: "move", from: "/state/list/0", path: "/state/b" },
+      { op: "remove", path: "/state/a" },
+    ] as PatchOperation[]) {
+      const next = applyPatchOperation(first, operation, {}, batch);
+      expect(next).toBe(first);
+      expect(next.state).toBe(first.state);
+    }
+    expect(first).toEqual({ state: { list: [1], b: 0 }, keep: { x: 1 } });
+    expect(first.keep).toBe(doc.keep);
+    expect(doc).toEqual(before);
+  });
+
+  it("leaves the input and the operation values alone across many operations", () => {
+    const doc = { a: { list: [1] }, b: { c: 1 } };
+    const value = { items: [1], deep: { x: 1 } };
+    const before = structuredClone({ doc, value });
+    const operations: PatchOperation[] = [
+      { op: "add", path: "/a/list/-", value: 2 },
+      { op: "add", path: "/a/list/0", value: 0 },
+      { op: "add", path: "/v", value },
+      { op: "add", path: "/v/items/-", value: 2 },
+      { op: "replace", path: "/v/deep/x", value: 2 },
+      { op: "move", from: "/v/deep", path: "/b/deep" },
+      { op: "remove", path: "/b/c" },
+      { op: "copy", from: "/a", path: "/a2" },
+      { op: "add", path: "/a2/list/-", value: 3 },
+    ];
+    expect(applyPatch(doc, operations)).toEqual({
+      a: { list: [0, 1, 2] },
+      b: { deep: { x: 2 } },
+      v: { items: [1, 2] },
+      a2: { list: [0, 1, 2, 3] },
+    });
+    expect({ doc, value }).toEqual(before);
+    expect(() =>
+      applyPatch(doc, [
+        ...operations,
+        { op: "move", from: "/a/list/0", path: "/nope/x" },
+      ]),
+    ).toThrow();
+    expect({ doc, value }).toEqual(before);
+  });
+
   it("appends with - and inserts at an index", () => {
     const doc = { list: ["a", "c"] };
     expect(
@@ -68,6 +136,29 @@ describe("applyPatch", () => {
     expect(() =>
       applyPatchOperation(doc, { op: "move", from: "/a", path: "/a/inner" }),
     ).toThrow(/own children/);
+  });
+
+  it("refuses a copy that would grow the document past a million characters", () => {
+    const doubling = Array.from({ length: 40 }, () => ({
+      op: "copy" as const,
+      from: "/a",
+      path: "/a/-",
+    }));
+    expect(() => applyPatch({ a: [] }, doubling)).toThrow(/cannot grow/);
+    expect(applyPatch({ a: [] }, doubling.slice(0, 3))).toEqual({
+      a: [[], [[]], [[], [[]]]],
+    });
+
+    const doc = { text: "x".repeat(400_000) };
+    const copy = (path: string) =>
+      ({ op: "copy", from: "/text", path }) as const;
+    expect(applyPatch(doc, [copy("/b")])).toEqual({ ...doc, b: doc.text });
+    expect(() => applyPatch(doc, [copy("/b"), copy("/c")])).toThrow(
+      /cannot grow/,
+    );
+    expect(() =>
+      applyPatchOperation({ ...doc, b: doc.text }, copy("/c")),
+    ).toThrow(/cannot grow/);
   });
 
   it("tests values deeply", () => {
@@ -111,6 +202,20 @@ describe("applyPatch", () => {
         { createMissing: true },
       ),
     ).toThrow(/Forbidden/);
+  });
+
+  it("refuses a path deeper than 256 levels", () => {
+    const add = (path: string) =>
+      applyPatchOperation(
+        {},
+        { op: "add", path, value: 1 },
+        { createMissing: true },
+      );
+    expect(getAtPointer(add("/a".repeat(256)), "/a".repeat(256))).toBe(1);
+    expect(() => add("/a".repeat(257))).toThrow(/exceeds 256 levels/);
+    expect(() => add(`/state/${"/".repeat(20_000)}`)).toThrow(
+      /exceeds 256 levels/,
+    );
   });
 
   it("checks operation shape", () => {

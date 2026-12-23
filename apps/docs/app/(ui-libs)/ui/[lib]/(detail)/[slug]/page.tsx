@@ -2,7 +2,10 @@ import type { Metadata, PageProps } from "@farm.js/core";
 import { Link } from "@farm.js/core/client";
 import { notFound } from "@farm.js/core/navigation";
 import { ArrowLeftIcon, ArrowRightIcon } from "lucide-react";
-import { demoCanvasClass } from "@/components/demo/utils/canvas";
+import {
+  demoCanvasClass,
+  demoFrameClass,
+} from "@/components/demo/utils/canvas";
 import { ShadcnInstallTabs } from "@/components/pages/docs/fumadocs/install/package-manager-tabs";
 import { typeDeck, typePage } from "@/components/shared/type";
 import { UiLibDemo } from "@/components/ui-libs/demos";
@@ -102,7 +105,12 @@ export default async function UiLibEntryPage({
         </header>
 
         <figure className="mt-10">
-          <div className={cn(demoCanvasClass, "h-[420px]")}>
+          <div
+            className={cn(
+              entry.flush ? demoFrameClass : demoCanvasClass,
+              entry.tall ? "h-[min(85vh,820px)]" : "h-[420px]",
+            )}
+          >
             <UiLibDemo lib={lib.id} slug={entry.slug} />
           </div>
           <figcaption className="text-muted-foreground mt-2.5 text-xs">

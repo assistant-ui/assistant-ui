@@ -94,6 +94,11 @@ const storedToolCall: ThreadAssistantMessage = {
   },
 };
 
+const storedRunningAssistant: ThreadAssistantMessage = {
+  ...storedToolCall,
+  status: { type: "running" },
+};
+
 const storedInterrupt: ThreadAssistantMessage = {
   ...storedToolCall,
   status: { type: "requires-action", reason: "interrupt" },
@@ -142,6 +147,138 @@ function deferredHistory(messages: ThreadMessage[] = [storedUser]) {
       }),
   };
 }
+
+describe("AgUiThreadController restored running assistant settlement", () => {
+  it("settles an externally restored running assistant without a live run", () => {
+    const { core } = createCore();
+
+    core.applyExternalMessages([storedUser, storedRunningAssistant]);
+
+    expect(core.getMessages().at(-1)).toMatchObject({
+      id: storedRunningAssistant.id,
+      status: { type: "incomplete", reason: "cancelled" },
+    });
+  });
+
+  it("settles nested running sub-agent messages on externally restored assistants", () => {
+    const { core } = createCore();
+    const nestedRunning: ThreadAssistantMessage = {
+      id: "subagent-1",
+      role: "assistant",
+      createdAt: new Date(0),
+      content: [{ type: "text", text: "working..." }],
+      status: { type: "running" },
+      metadata: {
+        unstable_state: null,
+        unstable_annotations: [],
+        unstable_data: [],
+        steps: [],
+        custom: {},
+      },
+    };
+    const parentAssistant: ThreadAssistantMessage = {
+      ...storedToolCall,
+      status: { type: "complete", reason: "stop" },
+      content: [
+        {
+          type: "tool-call",
+          toolCallId: "tc-nested",
+          toolName: "delegate",
+          args: {},
+          argsText: "{}",
+          messages: [nestedRunning],
+        },
+      ],
+    };
+
+    core.applyExternalMessages([storedUser, parentAssistant]);
+
+    const restored = core.getMessages().at(-1) as ThreadAssistantMessage;
+    expect(restored.status).toEqual({ type: "complete", reason: "stop" });
+    expect(restored.content[0]).toMatchObject({
+      type: "tool-call",
+      messages: [
+        {
+          id: "subagent-1",
+          status: { type: "incomplete", reason: "cancelled" },
+        },
+      ],
+    });
+  });
+
+  it("keeps a running assistant when external messages resync an active run", async () => {
+    const runAgent = vi.fn(
+      async (
+        _input: unknown,
+        subscriber: AgUiSubscriber,
+        options: { signal: AbortSignal },
+      ) => {
+        subscriber.onTextMessageContentEvent?.({
+          event: { type: "TEXT_MESSAGE_CONTENT", delta: "partial" },
+        });
+        await new Promise<void>((resolve) =>
+          options.signal.addEventListener("abort", () => resolve(), {
+            once: true,
+          }),
+        );
+      },
+    );
+    const { core } = createCore(undefined, {
+      runAgent,
+      abortRun: vi.fn(),
+    } as unknown as AbstractAgent);
+
+    const running = core.append({ ...userMessage("question"), startRun: true });
+    await vi.waitFor(() => expect(core.isRunning()).toBe(true));
+    const assistant = core
+      .getMessages()
+      .findLast((message) => message.role === "assistant");
+    expect(assistant?.status).toEqual({ type: "running" });
+
+    core.applyExternalMessages(core.getMessages());
+
+    expect(core.getMessages().at(-1)?.status).toEqual({ type: "running" });
+    await core.cancel();
+    await running;
+  });
+
+  it("settles imported running assistants even while another run is active", async () => {
+    const runAgent = vi.fn(
+      async (
+        _input: unknown,
+        subscriber: AgUiSubscriber,
+        options: { signal: AbortSignal },
+      ) => {
+        subscriber.onTextMessageContentEvent?.({
+          event: { type: "TEXT_MESSAGE_CONTENT", delta: "partial" },
+        });
+        await new Promise<void>((resolve) =>
+          options.signal.addEventListener("abort", () => resolve(), {
+            once: true,
+          }),
+        );
+      },
+    );
+    const { core } = createCore(undefined, {
+      runAgent,
+      abortRun: vi.fn(),
+    } as unknown as AbstractAgent);
+
+    const running = core.append({ ...userMessage("question"), startRun: true });
+    await vi.waitFor(() => expect(core.isRunning()).toBe(true));
+
+    core.applyExternalMessages([storedUser, storedRunningAssistant], {
+      preserveRunning: false,
+    });
+
+    expect(core.getMessages().at(-1)).toMatchObject({
+      id: storedRunningAssistant.id,
+      status: { type: "incomplete", reason: "cancelled" },
+    });
+    await core.cancel();
+    await running;
+  });
+});
 
 describe("AgUiThreadController optimistic assistant identity", () => {
   it("keeps the assistant id when a run settles without a server id", async () => {
@@ -237,6 +374,30 @@ describe("AgUiThreadController optimistic assistant identity", () => {
       ).toBe(true);
     },
   );
+
+  it("exports an optimistic message once per wire id", () => {
+    const { core } = createCore();
+    const optimistic = (id: string, wireId: string): ThreadMessage => ({
+      ...storedToolCall,
+      id,
+      metadata: {
+        ...storedToolCall.metadata,
+        isOptimistic: true,
+        custom: { agui: { messageId: wireId } },
+      },
+    });
+    core.applyExternalMessages([
+      storedUser,
+      storedToolCall,
+      optimistic("shadow", "assistant"),
+      optimistic("pending", "pending-wire"),
+      optimistic("pending-copy", "pending-wire"),
+    ]);
+
+    expect(
+      core.getMessageRepository().messages.map(({ message }) => message.id),
+    ).toEqual(["restored", "assistant", "pending"]);
+  });
 
   it("recreates an adopted local id without marking it optimistic", async () => {
     let recreated!: ThreadAssistantMessage;
@@ -390,6 +551,71 @@ describe("AgUiThreadController optimistic assistant identity", () => {
 });
 
 describe("AgUiThreadController late history loading", () => {
+  it("settles running assistants loaded without a resumable run", async () => {
+    const { history, finish } = deferredHistory([
+      storedUser,
+      storedRunningAssistant,
+    ]);
+    const { core } = createCore(history, {
+      abortRun: vi.fn(),
+    } as unknown as AbstractAgent);
+    const loading = core.__internal_load();
+
+    finish();
+    await loading;
+
+    expect(core.getMessages().at(-1)).toMatchObject({
+      id: storedRunningAssistant.id,
+      status: { type: "incomplete", reason: "cancelled" },
+    });
+  });
+
+  it("settles stale saved running assistants while keeping the resumed run active", async () => {
+    const { history, finish } = deferredHistory([
+      storedUser,
+      storedRunningAssistant,
+    ]);
+    history.resume = async function* ({ abortSignal }) {
+      yield {
+        type: "text-delta",
+        path: [0],
+        delta: "resumed",
+      } as never;
+      await new Promise<void>((resolve) =>
+        abortSignal.addEventListener("abort", () => resolve(), {
+          once: true,
+        }),
+      );
+    };
+    const { core } = createCore(history, {
+      abortRun: vi.fn(),
+    } as unknown as AbstractAgent);
+    const loading = core.__internal_load();
+
+    finish(true);
+    await vi.waitFor(() => expect(core.isRunning()).toBe(true));
+    expect(
+      core
+        .getMessages()
+        .find((message) => message.id === storedRunningAssistant.id),
+    ).toMatchObject({
+      id: storedRunningAssistant.id,
+      status: { type: "incomplete", reason: "cancelled" },
+    });
+    expect(core.getMessages().at(-1)?.status).toEqual({ type: "running" });
+
+    await core.cancel();
+    await loading;
+    expect(
+      core
+        .getMessages()
+        .filter(
+          (message) =>
+            message.role === "assistant" && message.status.type === "running",
+        ),
+    ).toEqual([]);
+  });
+
   it("drops a queued send when loading is cancelled", async () => {
     const { history, finish } = deferredHistory();
     const runAgent = vi.fn(async () => {});

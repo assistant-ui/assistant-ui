@@ -1,6 +1,6 @@
 {
   "name": "@assistant-ui/react-mcp",
-  "version": "0.1.30",
+  "version": "0.1.31",
   "description": "MCP server configuration and connection primitives for @assistant-ui",
   "keywords": [
     "mcp",
@@ -39,9 +39,9 @@
     "@assistant-ui/core": "workspace:^",
     "@assistant-ui/store": "workspace:^",
     "@assistant-ui/tap": "workspace:^",
-    "@modelcontextprotocol/client": "^2.5.0",
-    "@modelcontextprotocol/core": "^2.5.0",
-    "@radix-ui/react-primitive": "^2.2.3",
+    "@modelcontextprotocol/client": "^2.6.0",
+    "@modelcontextprotocol/core": "^2.6.0",
+    "@radix-ui/react-primitive": "^2.2.4",
     "assistant-stream": "workspace:^"
   },
   "peerDependencies": {

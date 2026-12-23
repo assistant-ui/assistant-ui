@@ -24,12 +24,15 @@ import {
   FACT_FIELD_CAP,
   FACT_FIELD_TEXT_CAP,
   HEADER_TEXT_CAP,
+  IMAGE_ALT_TEXT_CAP,
+  IMAGE_URL_CAP,
   INPUT_LABEL_CAP,
   INTERACTIVE_TEXT_CAP,
   MARKDOWN_TEXT_BUDGET,
   MENTION_JOINER,
   MESSAGE_BLOCK_CAP,
   MODAL_BLOCK_CAP,
+  OPTION_VALUE_CAP,
   PLACEHOLDER_TEXT_CAP,
   RADIO_OPTION_CAP,
   SECTION_TEXT_CAP,
@@ -396,6 +399,23 @@ describe("toSlackBlocks", () => {
       expect(text.startsWith("```\n")).toBe(true);
       expect(text.endsWith("not code\n```")).toBe(true);
       expect(text.slice(4, -4)).not.toContain("```");
+    });
+
+    it("splits runs of five or more backticks inside the Diagram source so they cannot close the code block", () => {
+      for (const runLength of [4, 5, 6, 7, 9]) {
+        const fence = "`".repeat(runLength);
+        const code = `flowchart LR\n${fence}\nnot code`;
+        const { blocks } = toSlackBlocks({
+          $type: "Diagram",
+          code,
+        });
+        const text = (blocks[0] as { text: { text: string } }).text.text;
+        expect(text.startsWith("```\n")).toBe(true);
+        expect(text.endsWith("not code\n```")).toBe(true);
+        const inner = text.slice(4, -4);
+        expect(inner).not.toContain("```");
+        expect(inner.replaceAll(String.fromCharCode(0x200b), "")).toBe(code);
+      }
     });
 
     it("renders an escaped Diagram source and title", () => {
@@ -832,6 +852,47 @@ describe("toSlackBlocks", () => {
       ]);
       expect(warnings).toEqual([]);
     });
+
+    it(`clamps alt text to 2000 characters and warns`, () => {
+      const { blocks, warnings } = toSlackBlocks({
+        $type: "Image",
+        src: "https://x/y.png",
+        alt: "a".repeat(2001),
+      });
+      expect(blocks).toEqual([
+        {
+          type: "image",
+          image_url: "https://x/y.png",
+          alt_text: "a".repeat(2000),
+        },
+      ]);
+      expect(warnings).toEqual([
+        {
+          code: "clamped",
+          component: "Image",
+          detail: `image alt text was clamped to 2000 characters.`,
+        },
+      ]);
+    });
+
+    it(`drops an image whose URL is longer than 3000 characters`, () => {
+      const url = (length: number) =>
+        `https://x/${"y".repeat(length - "https://x/".length)}`;
+      const { blocks, warnings } = toSlackBlocks([
+        { $type: "Image", src: url(3000), alt: "Kept" },
+        { $type: "Image", src: url(3001), alt: "Too long" },
+      ]);
+      expect(blocks).toEqual([
+        { type: "image", image_url: url(3000), alt_text: "Kept" },
+      ]);
+      expect(warnings).toEqual([
+        {
+          code: "dropped",
+          component: "Image",
+          detail: `image was dropped because its URL is longer than 3000 characters.`,
+        },
+      ]);
+    });
   });
 
   describe("Divider", () => {
@@ -842,6 +903,25 @@ describe("toSlackBlocks", () => {
   });
 
   describe("Button", () => {
+    it("clamps a label without leaving half of a surrogate pair at the cap", () => {
+      const prefix = "a".repeat(INTERACTIVE_TEXT_CAP - 1);
+      const { blocks, warnings } = toSlackBlocks({
+        $type: "Button",
+        label: `${prefix}😀tail`,
+        $action: { type: "go" },
+      });
+      const text = (
+        (blocks[0] as SlackActionsBlock).elements[0] as SlackButtonElement
+      ).text.text;
+
+      expect(text).toBe(prefix);
+      expect(warnings).toContainEqual({
+        code: "clamped",
+        component: "Button",
+        detail: `label was clamped to ${INTERACTIVE_TEXT_CAP} characters.`,
+      });
+    });
+
     it("maps buttonStyle primary/danger to Slack style, omitting style otherwise", () => {
       const { blocks: primaryBlocks } = toSlackBlocks({
         $type: "Button",
@@ -990,6 +1070,248 @@ describe("toSlackBlocks", () => {
         detail:
           "value was dropped because the action payload was too large to round-trip.",
       });
+    });
+
+    it(`keeps a value whose serialized action payload is exactly ${BUTTON_VALUE_CAP} characters`, () => {
+      const payload = {
+        blob: "z".repeat(BUTTON_VALUE_CAP - '{"blob":""}'.length),
+      };
+      const { blocks, warnings } = toSlackBlocks({
+        $type: "Button",
+        label: "Go",
+        $action: { type: "go", ...payload },
+      });
+      expect((blocks[0] as SlackActionsBlock).elements[0]).toMatchObject({
+        value: JSON.stringify(payload),
+      });
+      expect(warnings).toEqual([]);
+    });
+
+    it("keeps a value whose action payload nests as deep as fits", () => {
+      let nested: unknown = [];
+      while (JSON.stringify({ nested: [nested] }).length <= BUTTON_VALUE_CAP) {
+        nested = [nested];
+      }
+      const { blocks, warnings } = toSlackBlocks({
+        $type: "Button",
+        label: "Go",
+        $action: { type: "go", nested },
+      });
+      expect((blocks[0] as SlackActionsBlock).elements[0]).toMatchObject({
+        value: JSON.stringify({ nested }),
+      });
+      expect(warnings).toEqual([]);
+    });
+
+    it.each([
+      [
+        "in its members",
+        {
+          boxed: new String("z".repeat(BUTTON_VALUE_CAP / 4)),
+          custom: { blob: "z".repeat(BUTTON_VALUE_CAP), toJSON: () => "short" },
+          callback: () => "z".repeat(BUTTON_VALUE_CAP),
+          missing: undefined,
+          sparse: new Array(BUTTON_VALUE_CAP / 8),
+        },
+      ],
+      [
+        "as a whole",
+        { blob: "z".repeat(BUTTON_VALUE_CAP), toJSON: () => ({ short: true }) },
+      ],
+    ])(
+      "keeps a value whose action payload serializes shorter than it is held %s",
+      (_name, payload) => {
+        const { blocks, warnings } = toSlackBlocks({
+          $type: "Button",
+          label: "Go",
+          $action: { type: "go", ...payload },
+        });
+        expect((blocks[0] as SlackActionsBlock).elements[0]).toMatchObject({
+          value: JSON.stringify(payload),
+        });
+        expect(warnings).toEqual([]);
+      },
+    );
+
+    const passwordInput = {
+      $type: "Input",
+      name: "password",
+      inputType: "password",
+    };
+    const twoButtonsSharing = (shared: unknown, inputs: unknown[] = []) =>
+      toSlackBlocks({
+        $type: "Col",
+        children: [
+          ...inputs,
+          { $type: "Button", label: "Go", $action: { type: "go", shared } },
+          { $type: "Button", label: "Back", $action: { type: "back", shared } },
+        ],
+      });
+    const expectBothValuesDroppedAsTooLarge = ({
+      blocks,
+      warnings,
+    }: ReturnType<typeof toSlackBlocks>) => {
+      const actions = blocks.at(-1) as SlackActionsBlock;
+      expect(actions.elements).toHaveLength(2);
+      for (const button of actions.elements) {
+        expect(button).not.toHaveProperty("value");
+      }
+      expect(
+        warnings.filter((warning) => warning.component === "Button"),
+      ).toEqual(
+        Array.from({ length: 2 }, () => ({
+          code: "dropped",
+          component: "Button",
+          detail:
+            "value was dropped because the action payload was too large to round-trip.",
+        })),
+      );
+    };
+
+    it.each([
+      ["", []],
+      [" beside a password input", [passwordInput]],
+    ])(
+      "stops reading an action payload once it is over the value limit%s",
+      (_name, inputs) => {
+        let reads = 0;
+        const shared = new Proxy(
+          Array.from({ length: 100 * BUTTON_VALUE_CAP }, () => []),
+          {
+            get(target, key, receiver) {
+              if (typeof key === "string" && /^\d+$/.test(key)) reads += 1;
+              return Reflect.get(target, key, receiver);
+            },
+          },
+        );
+        expectBothValuesDroppedAsTooLarge(twoButtonsSharing(shared, inputs));
+        expect(reads).toBeLessThanOrEqual(2 * BUTTON_VALUE_CAP);
+      },
+    );
+
+    it("lists the keys of a wide action payload once for the buttons that share it", () => {
+      let listings = 0;
+      const shared = new Proxy(
+        Object.fromEntries(
+          Array.from({ length: BUTTON_VALUE_CAP }, (_, index) => [
+            `key${index}`,
+            index,
+          ]),
+        ),
+        {
+          ownKeys(target) {
+            listings += 1;
+            return Reflect.ownKeys(target);
+          },
+        },
+      );
+      expectBothValuesDroppedAsTooLarge(twoButtonsSharing(shared));
+      expect(listings).toBe(1);
+    });
+
+    it("does not count an omitted password's fallback toward the value limit", () => {
+      const { blocks, warnings } = toSlackBlocks({
+        $type: "Col",
+        children: [
+          passwordInput,
+          {
+            $type: "Button",
+            label: "Submit",
+            $action: {
+              type: "submit",
+              password: {
+                $field: "password",
+                fallback: "z".repeat(BUTTON_VALUE_CAP),
+              },
+            },
+          },
+        ],
+      });
+      expect((blocks[1] as SlackActionsBlock).elements[0]).toMatchObject({
+        value: JSON.stringify({ password: { $field: "password" } }),
+      });
+      expect(
+        warnings.filter((warning) => warning.component === "Button"),
+      ).toEqual([]);
+    });
+  });
+
+  describe("option values", () => {
+    it.each(["Select", "RadioGroup", "CheckboxGroup"])(
+      "drops %s when all supplied options are discarded",
+      ($type) => {
+        const { blocks, warnings } = toSlackBlocks({
+          $type,
+          options: [{ label: "Too long", value: "x".repeat(151) }],
+          $action: { type: "pick" },
+        });
+        expect(blocks).toEqual([]);
+        expect(warnings).toMatchObject([{ code: "dropped", component: $type }]);
+      },
+    );
+
+    it.each(["Select", "RadioGroup", "CheckboxGroup"])(
+      `%s drops an option whose value is longer than ${OPTION_VALUE_CAP} characters`,
+      ($type) => {
+        const { blocks, warnings } = toSlackBlocks({
+          $type,
+          options: [
+            { label: "Kept", value: "v".repeat(OPTION_VALUE_CAP) },
+            { label: "Too long", value: "v".repeat(OPTION_VALUE_CAP + 1) },
+          ],
+          $action: { type: "pick" },
+        });
+        const element = (blocks[0] as SlackActionsBlock).elements[0] as
+          | SlackStaticSelectElement
+          | SlackRadioButtonsElement
+          | SlackCheckboxesElement;
+        expect(element.options).toEqual([
+          {
+            text: { type: "plain_text", text: "Kept" },
+            value: "v".repeat(OPTION_VALUE_CAP),
+          },
+        ]);
+        expect(warnings).toEqual([
+          {
+            code: "dropped",
+            component: $type,
+            detail: `1 option was dropped because its value is longer than ${OPTION_VALUE_CAP} characters.`,
+          },
+        ]);
+      },
+    );
+
+    it("reports overlong and malformed options apart", () => {
+      const tooLong = "v".repeat(OPTION_VALUE_CAP + 1);
+      const { blocks, warnings } = toSlackBlocks({
+        $type: "Select",
+        defaultValue: tooLong,
+        options: [
+          { label: "A", value: tooLong },
+          { label: "B", value: `${tooLong}b` },
+          { label: "C" },
+          { label: "D", value: "d" },
+        ],
+        $action: { type: "pick" },
+      });
+      const element = (blocks[0] as SlackActionsBlock)
+        .elements[0] as SlackStaticSelectElement;
+      expect(element.options).toEqual([
+        { text: { type: "plain_text", text: "D" }, value: "d" },
+      ]);
+      expect(element).not.toHaveProperty("initial_option");
+      expect(warnings).toEqual([
+        {
+          code: "dropped",
+          component: "Select",
+          detail: "1 option was dropped for want of a string label and value.",
+        },
+        {
+          code: "dropped",
+          component: "Select",
+          detail: `2 options were dropped because their values are longer than ${OPTION_VALUE_CAP} characters.`,
+        },
+      ]);
     });
   });
 
@@ -1657,6 +1979,32 @@ describe("toSlackBlocks", () => {
   });
 
   describe("Checkbox", () => {
+    it("drops a checkbox whose name is longer than 150 characters", () => {
+      const checkbox = (name: string) => ({
+        $type: "Checkbox",
+        label: "Agree",
+        name,
+        $action: { type: "toggle" },
+      });
+      const kept = toSlackBlocks(checkbox("n".repeat(150)));
+      expect(
+        (kept.blocks[0] as SlackActionsBlock)
+          .elements[0] as SlackCheckboxesElement,
+      ).toMatchObject({
+        options: [{ value: "n".repeat(150) }],
+      });
+      const dropped = toSlackBlocks(checkbox("n".repeat(151)));
+      expect(dropped.blocks).toEqual([]);
+      expect(dropped.warnings).toEqual([
+        {
+          code: "dropped",
+          component: "Checkbox",
+          detail:
+            "checkbox was dropped because its name is longer than 150 characters.",
+        },
+      ]);
+    });
+
     it("emits a single-option checkboxes element", () => {
       const { blocks } = toSlackBlocks({
         $type: "Checkbox",
@@ -2324,6 +2672,102 @@ describe("toSlackBlocks", () => {
       });
     });
 
+    it(`drops a hero image whose URL is longer than ${IMAGE_URL_CAP} characters and clamps its alt text`, () => {
+      const longUrl = `https://x/${"y".repeat(IMAGE_URL_CAP)}`;
+      const { blocks, warnings } = toSlackBlocks([
+        {
+          $type: "Card",
+          title: "Too long",
+          children: [{ $type: "Image", src: longUrl, alt: "Package" }],
+        },
+        {
+          $type: "Card",
+          title: "Long alt",
+          children: [
+            {
+              $type: "Image",
+              src: "https://x/y.png",
+              alt: "a".repeat(IMAGE_ALT_TEXT_CAP + 1),
+            },
+          ],
+        },
+      ]);
+      expect(blocks).toEqual([
+        { type: "card", title: { type: "mrkdwn", text: "Too long" } },
+        {
+          type: "card",
+          hero_image: {
+            type: "image",
+            image_url: "https://x/y.png",
+            alt_text: "a".repeat(IMAGE_ALT_TEXT_CAP),
+          },
+          title: { type: "mrkdwn", text: "Long alt" },
+        },
+      ]);
+      expect(warnings).toEqual([
+        {
+          code: "dropped",
+          component: "Card",
+          detail: `hero image was dropped because its URL is longer than ${IMAGE_URL_CAP} characters.`,
+        },
+        {
+          code: "clamped",
+          component: "Card",
+          detail: `hero image alt text was clamped to ${IMAGE_ALT_TEXT_CAP} characters.`,
+        },
+      ]);
+    });
+
+    it("drops a card whose only content is a hero image with an overlong URL", () => {
+      const { blocks, warnings } = toSlackBlocks({
+        $type: "Card",
+        children: [
+          {
+            $type: "Image",
+            src: `https://x/${"y".repeat(IMAGE_URL_CAP)}`,
+            alt: "Package",
+          },
+        ],
+      });
+      expect(blocks).toEqual([]);
+      expect(warnings).toEqual([
+        {
+          code: "dropped",
+          component: "Card",
+          detail: `hero image was dropped because its URL is longer than ${IMAGE_URL_CAP} characters.`,
+        },
+        {
+          code: "dropped",
+          component: "Card",
+          detail:
+            "A card with none of hero_image, title, body, or actions was dropped.",
+        },
+      ]);
+    });
+
+    it("reports an overlong image once when the card renders inline", () => {
+      const longUrl = `https://x/${"y".repeat(IMAGE_URL_CAP)}`;
+      const { blocks, warnings } = toSlackBlocks({
+        $type: "Card",
+        title: "Inline",
+        children: [
+          { $type: "Image", src: longUrl, alt: "Package" },
+          { $type: "Text", value: "One" },
+          { $type: "Text", value: "Two" },
+        ],
+      });
+      expect(blocks.some((block) => block.type === "image")).toBe(false);
+      expect(
+        warnings.filter((warning) => warning.detail.includes("URL")),
+      ).toEqual([
+        {
+          code: "dropped",
+          component: "Image",
+          detail: `image was dropped because its URL is longer than ${IMAGE_URL_CAP} characters.`,
+        },
+      ]);
+    });
+
     it("maps a clean card into a native card block with title, hero image, body, subtext, and actions", () => {
       const { blocks, warnings } = toSlackBlocks({
         $type: "Card",
@@ -2636,6 +3080,29 @@ describe("toSlackBlocks", () => {
         component: "Carousel",
         detail: "1 non-card child was dropped.",
       });
+    });
+
+    it("does not escape the Markdown of each non-card child it discards", () => {
+      const value = `<${"|".repeat(MARKDOWN_TEXT_BUDGET - 1)}`;
+      const start = performance.now();
+      const { blocks, warnings } = toSlackBlocks({
+        $type: "Carousel",
+        children: [
+          { $type: "Card", title: "Kept" },
+          ...Array.from({ length: 30 }, () => ({ $type: "Markdown", value })),
+        ],
+      });
+      expect(performance.now() - start).toBeLessThan(1000);
+      expect((blocks[0] as SlackCarouselBlock).elements).toEqual([
+        { type: "card", title: { type: "mrkdwn", text: "Kept" } },
+      ]);
+      expect(warnings).toEqual([
+        {
+          code: "dropped",
+          component: "Carousel",
+          detail: "30 non-card children were dropped.",
+        },
+      ]);
     });
 
     it("degrades a child card that cannot map cleanly instead of falling back to a block sequence", () => {
@@ -3520,6 +3987,27 @@ describe("toSlackBlocks", () => {
       expect(warnings.some((warning) => warning.component === "Markdown")).toBe(
         false,
       );
+    });
+
+    it("does not escape the Markdown of each non-item child it discards", () => {
+      const value = `<${"|".repeat(MARKDOWN_TEXT_BUDGET - 1)}`;
+      const start = performance.now();
+      const { blocks, warnings } = toSlackBlocks({
+        $type: "ListView",
+        children: Array.from({ length: 30 }, () => ({
+          $type: "Markdown",
+          value,
+        })),
+      });
+      expect(performance.now() - start).toBeLessThan(1000);
+      expect(blocks).toEqual([]);
+      expect(warnings).toEqual([
+        {
+          code: "dropped",
+          component: "ListView",
+          detail: "30 non-item children were dropped.",
+        },
+      ]);
     });
 
     it("reports a non-item child it filters out", () => {
@@ -4451,6 +4939,32 @@ describe("Slack mrkdwn escaping", () => {
         },
       },
     ]);
+  });
+
+  it("clamps after escaping without cutting a longer word down to a broadcast mention", () => {
+    const clampedText = (value: string) =>
+      (toSlackBlocks({ $type: "Text", value }).blocks[0] as SlackSectionBlock)
+        .text?.text;
+    const padding = "x".repeat(SECTION_TEXT_CAP - 9);
+
+    expect(clampedText(`${padding} @channels`)).toBe(`${padding} `);
+    expect(clampedText(`${padding.slice(1)}\n@Everyone1`)).toBe(
+      `${padding.slice(1)}\n`,
+    );
+    expect(clampedText(`${"x".repeat(SECTION_TEXT_CAP - 5)}@hereabouts`)).toBe(
+      `${"x".repeat(SECTION_TEXT_CAP - 5)}@here`,
+    );
+    expect(clampedText(`${padding} @channel`)).toBe(
+      `${padding} @${MENTION_JOINER}channe`,
+    );
+
+    const cardPadding = "x".repeat(CARD_BODY_CAP - 6);
+    const { blocks } = toSlackBlocks({
+      $type: "Card",
+      title: "Order",
+      children: [{ $type: "Text", value: `${cardPadding} @heresy` }],
+    });
+    expect((blocks[0] as SlackCardBlock).body?.text).toBe(`${cardPadding} `);
   });
 
   it("clamps after escaping without leaving a partial entity", () => {

@@ -11,6 +11,7 @@ import {
   type NormalizedUINode,
 } from "./ir";
 import { descend } from "./partialPath";
+import { setOwnProperty } from "./setOwnProperty";
 import type { GenerativeUILibrary, GenerativeUIRenderContext } from "./types";
 
 const DEFAULT_CONTEXT: GenerativeUIRenderContext = { status: "done" };
@@ -52,6 +53,8 @@ export type ChildKeyMemory = {
   readonly committed: ReadonlyMap<string, readonly ChildKey[]>;
   /** The React key each model-keyed child holds, by list path and `$key` as a JSON pair. */
   readonly keyed: Map<string, string>;
+  /** The short id that stands as the path of the lists under each child, by the child's list path and React key as a JSON pair. */
+  readonly paths: Map<string, string>;
   /** Each list's child keys from this render, committed once it commits. */
   readonly rendered: Map<string, ChildKey[]>;
 };
@@ -121,7 +124,7 @@ function renderNode(
           library,
           context,
           keys,
-          `${path}/${pathSegment(childKeys[index]!)}`,
+          keys ? childPath(keys, path, childKeys[index]!) : path,
           descend(partialPath, String(index)),
         )}
       </Fragment>
@@ -132,9 +135,16 @@ function renderNode(
     : null;
 }
 
-// A `$key` may hold `/`, so a list path escapes it the way a JSON Pointer token does.
-const pathSegment = (key: string) =>
-  key.replaceAll("~", "~0").replaceAll("/", "~1");
+// A list's path is a small number looked up by its parent's path and the React key of the child it hangs under, so its length never depends on a `$key`: a long one sits in the entries of the child that carries it and in none of those below.
+function childPath(keys: ChildKeyMemory, path: string, key: string): string {
+  const id = JSON.stringify([path, key]);
+  let child = keys.paths.get(id);
+  if (child === undefined) {
+    child = String(keys.paths.size + 1);
+    keys.paths.set(id, child);
+  }
+  return child;
+}
 
 // A keyed child keeps the key it first rendered with: the positional key of the keyless child it was while it streamed in, when its `$key` came after its `$type`. Keyed children claim their keys first, so a keyless sibling at that position takes another.
 function rememberedKeys(
@@ -150,10 +160,15 @@ function rememberedKeys(
     streaming: partialPath?.[0] === String(index),
   }));
   const taken = new Set<string>();
+  // Each key counts its own repeats and resumes from the last number it handed out, so a list whose siblings all share one key is still keyed in linear time.
+  const repeats = new Map<string, number>();
   const claim = (key: string) => {
-    while (taken.has(key)) key += "'";
-    taken.add(key);
-    return key;
+    let unique = key;
+    let repeat = repeats.get(key) ?? 0;
+    while (taken.has(unique)) unique = `${key}'${++repeat}`;
+    if (repeat > 0) repeats.set(key, repeat);
+    taken.add(unique);
+    return unique;
   };
   const assigned = children.map(({ kind, model }, index) => {
     if (model === undefined) return undefined;
@@ -204,10 +219,8 @@ function renderElement(
   // can never override them. `$action` is likewise reserved and stripped from
   // the prop bag during normalization, so it is re-injected here for components
   // that carry behavior (e.g. `Button`).
-  const props: Record<string, unknown> = {
-    ...withoutForeignValues(element.type, element.props, library),
-    $status: context.status,
-  };
+  const props = withoutForeignValues(element.type, element.props, library);
+  props["$status"] = context.status;
   if (context.dispatch !== undefined) {
     props["$dispatch"] = context.dispatch;
   }
@@ -296,18 +309,28 @@ function withoutForeignValues(
   library: GenerativeUILibrary,
 ): Record<string, unknown> {
   const propOwners = getPropOwners(library);
-  return Object.fromEntries(
-    Object.entries(props).filter(([key, value]) => {
-      const owners = propOwners.get(key);
-      if (owners === undefined || owners.size < 2) return true;
-      const own = owners.get(type);
-      if (own === undefined || own.safeParse(value).success) return true;
-      for (const [owner, schema] of owners) {
-        if (owner !== type && schema.safeParse(value).success) return false;
-      }
-      return true;
-    }),
-  );
+  const kept: Record<string, unknown> = {};
+  for (const key of Object.keys(props)) {
+    const value = props[key];
+    if (!isForeignValue(propOwners.get(key), type, value)) {
+      setOwnProperty(kept, key, value);
+    }
+  }
+  return kept;
+}
+
+function isForeignValue(
+  owners: Map<string, z.ZodType> | undefined,
+  type: string,
+  value: unknown,
+): boolean {
+  if (owners === undefined || owners.size < 2) return false;
+  const own = owners.get(type);
+  if (own === undefined || own.safeParse(value).success) return false;
+  for (const [owner, schema] of owners) {
+    if (owner !== type && schema.safeParse(value).success) return true;
+  }
+  return false;
 }
 
 /**

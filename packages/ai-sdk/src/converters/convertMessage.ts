@@ -32,10 +32,16 @@ import {
 } from "@assistant-ui/core";
 import { normalizeToolApprovalAnswers } from "./toolApprovalAnswers";
 import {
+  hasUnknownOutcome,
+  UNKNOWN_OUTCOME_MESSAGE_STATUS,
+} from "../utils/unknownToolOutcome";
+import {
   createExternalMessageMetadataKey,
   shallowArrayEqual,
   stableStringifyToolArgs,
+  stringifyToolCallInput,
   toReceivedFileAttachment,
+  toToolCallArgs,
 } from "@assistant-ui/core/internal";
 import { markPartialJsonObjectComplete } from "assistant-stream/internal";
 import {
@@ -58,11 +64,25 @@ const THREAD_METADATA_KEYS = new Set([
   "custom",
 ]);
 
-const toThreadMetadata = (metadata: unknown): MessageMetadata => {
+const THREAD_METADATA_LIST_KEYS = new Set([
+  "unstable_annotations",
+  "unstable_data",
+  "steps",
+]);
+
+const toThreadMetadata = (
+  metadata: unknown,
+  role: UIMessage["role"],
+): MessageMetadata => {
   if (!metadata || typeof metadata !== "object") return undefined;
   const result: Record<string, unknown> = {};
   const extra = Object.create(null) as Record<string, unknown>;
   for (const [key, value] of Object.entries(metadata)) {
+    // The AI SDK leaves message metadata untyped, so a stream or a stored row
+    // can put anything here. Core spreads these three fields as lists and
+    // rejects `steps` outside assistant messages; skip what would throw there.
+    if (THREAD_METADATA_LIST_KEYS.has(key) && !Array.isArray(value)) continue;
+    if (key === "steps" && role !== "assistant") continue;
     (THREAD_METADATA_KEYS.has(key) ? result : extra)[key] = value;
   }
   if (Object.keys(extra).length > 0) {
@@ -94,6 +114,8 @@ export type AISDKMessageConverterMetadata =
     cancelledStatusMessageIds?: ReadonlySet<string>;
     /** Statuses the history assigned on load, for messages whose run is interrupted or still written by another session. */
     runStatuses?: ReadonlyMap<string, MessageStatus>;
+    /** Messages holding a call a failed run left open, and the assistant messages joined after them. */
+    unknownOutcomeMessageIds?: ReadonlySet<string>;
     /** Id of the currently-streaming message, flagged optimistic (#4037). */
     optimisticMessageId?: string | undefined;
   };
@@ -174,6 +196,14 @@ function extractMcpAppMetadata(
   if (apps.length > 0) {
     a = { ...(apps[1] ?? {}), ...apps[0]! };
   } else {
+    // The result body belongs to whoever produced the result, which for a
+    // frontend tool is the browser or a server the user connected there. Its
+    // pointer is honoured only on a call the route marked as an MCP call.
+    if (
+      !(toolMetadata && typeof toolMetadata === "object") &&
+      !(mcp && typeof mcp === "object")
+    )
+      return undefined;
     // MCP-UI tools surface the pointer on result._meta: canonical nested
     // `ui.resourceUri`, or the deprecated flat `"ui/resourceUri"` key.
     const output = (part as { output?: unknown }).output;
@@ -519,13 +549,23 @@ function convertParts(
     return [];
   }
 
-  const converted = message.parts
+  // Only the first part carrying a given tool call id is converted. Converting
+  // a part writes the per-call caches below, and the part that stays reads
+  // them the next time it is converted, so a repeat has to be gone by then.
+  const seenToolCallIds = new Set<string>();
+  return message.parts
     .filter(
       (p) =>
         typeof p?.type === "string" &&
         p.type !== "step-start" &&
         (message.role !== "user" || p.type !== "file"),
     )
+    .filter((p) => {
+      if (!isToolUIPart(p) || p.toolCallId == null) return true;
+      if (seenToolCallIds.has(p.toolCallId)) return false;
+      seenToolCallIds.add(p.toolCallId);
+      return true;
+    })
     .map((part) => {
       if (part.type === "text") {
         const status = uiPartStateToStatus(part.state);
@@ -558,7 +598,9 @@ function convertParts(
       if (isToolUIPart(part)) {
         const toolName = getToolName(part) ?? "";
         const toolCallId = part.toolCallId;
-        const argsKeyOrderCacheKey = `${message.id}:${toolCallId}`;
+        // A JSON-encoded pair: whatever characters the two ids contain, a
+        // different message id or call id always gives a different key.
+        const argsKeyOrderCacheKey = JSON.stringify([message.id, toolCallId]);
 
         // A tool call that streamed complete arguments then failed schema
         // validation keeps them in `rawInput`, not `input`; reading `input`
@@ -569,6 +611,10 @@ function convertParts(
           | null
           | undefined;
         let args: ReadonlyJSONObject;
+        // Holds `argsText` whenever it is not the serialization of `args`. Raw
+        // text for a custom tool, or an array a schema asks for, is shown as
+        // its own JSON, so an approval displays the input the call runs with.
+        let inputText: string | undefined;
         if (
           rawInput != null &&
           typeof rawInput === "object" &&
@@ -576,8 +622,17 @@ function convertParts(
         ) {
           args = rawInput;
           metadata.toolLastInputCache?.set(argsKeyOrderCacheKey, args);
+        } else if (part.input != null) {
+          args = toToolCallArgs(part.input);
+          inputText = stringifyToolCallInput(part.input);
         } else {
-          args = metadata.toolLastInputCache?.get(argsKeyOrderCacheKey) ?? {};
+          const lastArgs =
+            metadata.toolLastInputCache?.get(argsKeyOrderCacheKey);
+          args = lastArgs ?? {};
+          // With no input yet the text starts empty, since streamed text only
+          // grows by appending and `{` opens nothing but an object.
+          if (lastArgs === undefined && part.state === "input-streaming")
+            inputText = "";
         }
 
         let result: unknown;
@@ -589,8 +644,12 @@ function convertParts(
           result = unwrapped.result;
           modelContent = unwrapped.modelContent;
         } else if (part.state === "output-error") {
-          isError = true;
-          result = { error: part.errorText };
+          // A call a failed run left open may have run. It keeps no result,
+          // so it reads as interrupted, not failed.
+          if (!hasUnknownOutcome(part)) {
+            isError = true;
+            result = { error: part.errorText };
+          }
         } else if (part.state === "output-denied") {
           isError = true;
           result = {
@@ -602,18 +661,22 @@ function convertParts(
 
         let argsText: string;
         if (part.state === "input-streaming") {
-          argsText = stableStringifyToolArgs(
-            metadata.toolArgsKeyOrderCache,
-            argsKeyOrderCacheKey,
-            args,
-          );
+          argsText =
+            inputText ??
+            stableStringifyToolArgs(
+              metadata.toolArgsKeyOrderCache,
+              argsKeyOrderCacheKey,
+              args,
+            );
           // strip closing delimiters added by the AI SDK's fix-json
           argsText = stripClosingDelimiters(argsText);
           // Re-parse so args carries the partial-JSON meta that marks which
           // field is still mid-arrival, like every argsText-based runtime.
           // The key-order cache appends new keys last, so the trailing field
           // of the stripped text is the streaming frontier.
-          args = parsePartialJsonObject(argsText) ?? args;
+          // The text of a wrapped input does not parse back to its wrapper.
+          if (inputText === undefined || part.input == null)
+            args = parsePartialJsonObject(argsText) ?? args;
         } else {
           // A settled part is re-converted whenever its message or the converter
           // metadata changes; the text frozen on its input object skips
@@ -629,11 +692,13 @@ function convertParts(
             argsText = frozenEntry.argsText;
             args = frozenEntry.args;
           } else {
-            argsText = stableStringifyToolArgs(
-              metadata.toolArgsKeyOrderCache,
-              argsKeyOrderCacheKey,
-              args,
-            );
+            argsText =
+              inputText ??
+              stableStringifyToolArgs(
+                metadata.toolArgsKeyOrderCache,
+                argsKeyOrderCacheKey,
+                args,
+              );
             // The input is final even while execution keeps the part running.
             // Other runtimes can synthesize complete JSON text from an
             // accumulating snapshot, so only this converter supplies the
@@ -778,15 +843,6 @@ function convertParts(
       return null;
     })
     .filter(Boolean) as MessageContent[number][];
-
-  const seenToolCallIds = new Set<string>();
-  return converted.filter((part) => {
-    if (part.type === "tool-call" && part.toolCallId != null) {
-      if (seenToolCallIds.has(part.toolCallId)) return false;
-      seenToolCallIds.add(part.toolCallId);
-    }
-    return true;
-  });
 }
 
 export const convertAISDKMessage: useExternalMessageConverter.Callback<
@@ -822,7 +878,7 @@ export const convertAISDKMessage: useExternalMessageConverter.Callback<
               { type: "image", image: part.url, ...common },
             );
           }),
-        metadata: toThreadMetadata(message.metadata),
+        metadata: toThreadMetadata(message.metadata, message.role),
       };
 
     case "system":
@@ -849,8 +905,20 @@ export const convertAISDKMessage: useExternalMessageConverter.Callback<
         metadata.runStatuses?.has(message.id)
           ? { status: metadata.runStatuses.get(message.id)! }
           : undefined),
+        // After the stored run status: the call it left open is settled, so
+        // the message no longer opens its error box, after a reload as well.
+        ...(message.role === "assistant" &&
+        (metadata.unknownOutcomeMessageIds?.has(message.id) ||
+          message.parts?.some(
+            (part) =>
+              typeof part?.type === "string" &&
+              isToolUIPart(part) &&
+              hasUnknownOutcome(part),
+          ))
+          ? { status: UNKNOWN_OUTCOME_MESSAGE_STATUS }
+          : undefined),
         metadata: {
-          ...toThreadMetadata(message.metadata),
+          ...toThreadMetadata(message.metadata, message.role),
           ...(timing && { timing }),
           ...(isOptimistic && { isOptimistic: true }),
         },
@@ -922,6 +990,11 @@ export const createAISDKMetadataKey =
       {
         select: (message, metadata) =>
           readMetadata(metadata).runStatuses?.get(message.id),
+      },
+      {
+        select: (message, metadata) =>
+          readMetadata(metadata).unknownOutcomeMessageIds?.has(message.id) ===
+          true,
       },
       {
         select: (message, metadata) =>

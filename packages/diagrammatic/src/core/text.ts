@@ -21,7 +21,9 @@ export function charsThatFit(width: number, fontSize: number): number {
  * `text` shortened to fit `width`, with a trailing ellipsis when it had to be
  * cut. A label that cannot fit even one character returns empty rather than
  * drawing a lone ellipsis, and nothing is ever drawn outside the box: silently
- * clipped text is the failure this exists to prevent.
+ * clipped text is the failure this exists to prevent. A cut that would split
+ * a surrogate pair drops its leading half, since half an emoji renders as
+ * U+FFFD.
  */
 export function truncate(
   text: string,
@@ -31,5 +33,9 @@ export function truncate(
   const fits = charsThatFit(width, fontSize);
   if (fits >= text.length) return text;
   if (fits < 2) return "";
-  return `${text.slice(0, fits - 1)}…`;
+  let end = fits - 1;
+  const last = text.charCodeAt(end - 1);
+  if (last >= 0xd800 && last <= 0xdbff) end -= 1;
+  if (end < 1) return "";
+  return `${text.slice(0, end)}…`;
 }

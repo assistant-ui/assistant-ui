@@ -59,7 +59,7 @@ function TooltipContent({
     <TooltipPrimitive.Portal container={container}> // [!code ++]
 ```
 
-Which other primitives can take the container depends on whether your shadcn style uses [Base UI or Radix UI](/docs/base-ui).
+Which other primitives can take the container depends on whether your shadcn style uses [Base UI or Radix UI](/docs/guides/base-ui).
 
 With Base UI, make the same change in `popover.tsx`, in `DialogPortal` in `dialog.tsx`, and in any other primitive you use that portals, such as `dropdown-menu.tsx` and `select.tsx`. Base UI looks up the focused element inside the shadow root, so dialogs, popovers, menus and selects move focus there the same way they do in `document.body`.
 

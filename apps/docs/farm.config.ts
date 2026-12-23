@@ -12,7 +12,6 @@ import { type AuiJson, resolveEnvironment } from "aui-auth";
 import { withDocs } from "@farming-labs/farmjs/config";
 import tailwindcss from "@tailwindcss/vite";
 import { aui } from "@assistant-ui/vite";
-import { CLIENT_OUTPUT } from "./scripts/client-chunks.mts";
 import { docsContent } from "./scripts/content/vite-plugin.mts";
 import { lazyChunkPreloads } from "./scripts/lazy-chunk-preloads.mts";
 import { shipRepoSource } from "./scripts/repo-source-output.mts";
@@ -112,7 +111,7 @@ const csp = (frameAncestors: string) =>
 // Next inlined these at build time in server and client code alike.
 const PUBLIC_ENV = [
   "NEXT_PUBLIC_APP_URL",
-  "NEXT_PUBLIC_APPOS_SANDBOX",
+  "NEXT_PUBLIC_ALTO_SANDBOX",
   "NEXT_PUBLIC_ASSISTANT_BASE_URL",
   "NEXT_PUBLIC_AUI_AI_PLAYGROUND_ENABLED",
   "NEXT_PUBLIC_AUTH_URL",
@@ -194,6 +193,23 @@ export default withDocs(
       {
         source: "/components/cart",
         destination: "/components",
+        permanent: true,
+      },
+      // trajectory-ui's removed blocks; Transcript took their place.
+      ...["trace", "trace-header", "waterfall"].map((block) => ({
+        source: `/ui/atif-ui/${block}`,
+        destination: "/ui/trajectory-ui/transcript",
+        permanent: true,
+      })),
+      // trajectory-ui's name before the rename.
+      {
+        source: "/ui/atif-ui",
+        destination: "/ui/trajectory-ui",
+        permanent: true,
+      },
+      {
+        source: "/ui/atif-ui/:path*",
+        destination: "/ui/trajectory-ui/:path*",
         permanent: true,
       },
       {
@@ -324,10 +340,7 @@ export default withDocs(
         tsconfigPaths: true,
         alias: [...devAliases, ...tsconfigAliases(process.cwd())],
       },
-      build: {
-        manifest: true,
-        rolldownOptions: { output: CLIENT_OUTPUT },
-      },
+      build: { manifest: true },
       define: {
         ...Object.fromEntries(
           Object.entries(publicEnv).map(([name, value]) => [
