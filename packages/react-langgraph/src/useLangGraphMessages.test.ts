@@ -2544,7 +2544,7 @@ describe("useLangGraphMessages", {}, () => {
     await act(() => result.current.sendMessage([], {}));
     const metadata = result.current.messageMetadata.get("one");
     expect(metadata?.timestamp).toBe(next);
-    expect(metadata?.nested).toEqual({ at: next });
+    expect((metadata?.nested as { at: Date }).at).toBe(next);
   });
 
   const seeded = () =>
@@ -2649,6 +2649,61 @@ describe("useLangGraphMessages", {}, () => {
     });
     expect(result.current.messageMetadata.get("first")).toEqual({ step: 1 });
   });
+
+  it.each(["during", "after"])(
+    "keeps only the newer metadata when a complete load finishes %s a send",
+    async (when) => {
+      const { result, rerender } = renderHook(
+        (stream) =>
+          useLangGraphMessages({ stream, appendMessage: appendLangChainChunk }),
+        { initialProps: seeded() },
+      );
+      await act(() => result.current.sendMessage([], {}));
+      const atLoad = result.current.messages;
+      let finish!: () => void;
+      const gate = new Promise<void>((resolve) => {
+        finish = resolve;
+      });
+      rerender(async function* () {
+        yield {
+          event: "messages" as const,
+          data: [{ id: "live", type: "ai", content: "new" }, { step: 3 }],
+        };
+        await gate;
+      });
+      let run!: Promise<void>;
+      act(() => {
+        run = result.current.sendMessage([], {});
+      });
+      await waitFor(() =>
+        expect(result.current.messageMetadata.has("live")).toBe(true),
+      );
+      const settle = () =>
+        act(async () => {
+          finish();
+          await run;
+        });
+      if (when === "after") await settle();
+      act(() =>
+        result.current.reconcileMessages(
+          [
+            { id: "first", type: "ai", content: "other thread" },
+            { id: "live", type: "ai", content: "old" },
+          ],
+          atLoad,
+          { snapshotIsComplete: true },
+        ),
+      );
+      if (when === "during") await settle();
+      expect(result.current.messages.map((m) => m.id)).toEqual([
+        "first",
+        "live",
+      ]);
+      expect([...result.current.messageMetadata]).toEqual([
+        ["live", { step: 3 }],
+      ]);
+    },
+  );
 
   it("keeps tuple metadata across sends but not across a complete thread load with reused ids", async () => {
     const stream = (id: string) =>

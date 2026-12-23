@@ -267,12 +267,11 @@ const mergeByServerOrder = <TMessage>(
 };
 
 const restoreMetadata = <TMessage extends { id?: string }>(
-  accumulator: LangGraphMessageAccumulator<TMessage>,
+  metadata: Map<string, LangGraphTupleMetadata>,
   messages: readonly TMessage[],
   previous: ReadonlyMap<string, LangGraphTupleMetadata>,
 ) => {
   if (!previous.size) return;
-  const metadata = accumulator.getMetadataMap();
   for (const { id } of messages) {
     if (!id) continue;
     const entry = previous.get(id);
@@ -391,10 +390,7 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
     snapshot: messageMetadata,
   });
   const publishMetadata = useCallback(
-    (accumulator?: LangGraphMessageAccumulator<TMessage>, id?: string) => {
-      const metadata =
-        accumulator?.getMetadataMap() ??
-        new Map<string, LangGraphTupleMetadata>();
+    (metadata: Map<string, LangGraphTupleMetadata>, id?: string) => {
       const previous = publishedMetadata.current;
       if (
         previous.source === metadata &&
@@ -410,15 +406,17 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
   );
   const replaceSnapshot = useCallback(
     (
-      accumulator: LangGraphMessageAccumulator<TMessage>,
+      accumulator: LangGraphMessageAccumulator<TMessage> | undefined,
       messages: TMessage[],
-      completeLoad = false,
+      retained: TMessage[] = messages,
     ) => {
-      const next = accumulator.replaceMessages(messages);
-      if (!completeLoad)
-        restoreMetadata(accumulator, next, publishedMetadata.current.snapshot);
+      const next = accumulator?.replaceMessages(messages) ?? messages;
+      const metadata =
+        accumulator?.getMetadataMap() ??
+        new Map<string, LangGraphTupleMetadata>();
+      restoreMetadata(metadata, retained, publishedMetadata.current.snapshot);
       setMessagesImmediate(next);
-      publishMetadata(accumulator);
+      publishMetadata(metadata);
     },
     [setMessagesImmediate, publishMetadata],
   );
@@ -479,10 +477,15 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
           initialUIMessages: uiMessagesRef.current,
           appendMessage,
         });
-        restoreMetadata(accumulator, previousMessages, priorMetadata);
+        restoreMetadata(
+          accumulator.getMetadataMap(),
+          previousMessages,
+          priorMetadata,
+        );
         activeAccumulatorRef.current = accumulator;
         setMessagesImmediate(accumulator.addMessages(newMessagesWithId));
-        if (removedMessageIds.size > 0) publishMetadata(accumulator);
+        if (removedMessageIds.size > 0)
+          publishMetadata(accumulator.getMetadataMap());
 
         // A stream that ignores its abortSignal can park before handing the
         // iterable over, which strands this the same way parking mid-chunk
@@ -525,7 +528,7 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
               }
               onMessages?.(chunk.data, config.runConfig);
               setMessagesImmediate(accumulator.addMessages(chunk.data));
-              publishMetadata(accumulator);
+              publishMetadata(accumulator.getMetadataMap());
               break;
             case LangGraphKnownEventTypes.Updates: {
               if (eventNamespace) {
@@ -545,7 +548,7 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
               if (extracted.length > 0) {
                 onMessages?.(extracted, config.runConfig);
                 setMessagesImmediate(accumulator.addMessages(extracted));
-                publishMetadata(accumulator);
+                publishMetadata(accumulator.getMetadataMap());
               }
               // Each parallel task sends its own update, and an interrupt is
               // answered only by a later run. A top-level update that carries
@@ -595,7 +598,7 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
                   if (newMessages.length > 0) {
                     onMessages?.(newMessages, config.runConfig);
                     setMessagesImmediate(accumulator.addMessages(newMessages));
-                    publishMetadata(accumulator);
+                    publishMetadata(accumulator.getMetadataMap());
                   }
                 } else {
                   onMessages?.(chunk.data.messages, config.runConfig);
@@ -650,7 +653,10 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
               );
               onMessages?.([merged], config.runConfig);
               setMessagesImmediate(accumulator.getMessages());
-              publishMetadata(accumulator, message.id || merged.id);
+              publishMetadata(
+                accumulator.getMetadataMap(),
+                message.id || merged.id,
+              );
               break;
             }
             case LangGraphKnownEventTypes.Metadata:
@@ -730,7 +736,7 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
             setMessagesImmediate(
               accumulator.reconcileMessages(lastValuesMessages),
             );
-            publishMetadata(accumulator);
+            publishMetadata(accumulator.getMetadataMap());
           } else {
             replaceSnapshot(accumulator, lastValuesMessages);
           }
@@ -807,11 +813,11 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
                 activeAccumulatorRef.current === accumulator
               ) {
                 restoreMetadata(
-                  accumulator,
+                  accumulator.getMetadataMap(),
                   messagesRef.current,
                   priorMetadata,
                 );
-                publishMetadata(accumulator);
+                publishMetadata(accumulator.getMetadataMap());
               }
             }
             onPreEventFailure?.();
@@ -883,14 +889,15 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
         isRunTouched,
         keepUnmatched: !snapshotIsComplete,
       });
-      if (accumulator) {
-        replaceSnapshot(accumulator, nextMessages, snapshotIsComplete);
-      } else {
-        setMessagesImmediate(nextMessages);
-        if (snapshotIsComplete) publishMetadata();
-      }
+      replaceSnapshot(
+        accumulator,
+        nextMessages,
+        snapshotIsComplete
+          ? currentMessages.filter(isRunTouched)
+          : nextMessages,
+      );
     },
-    [publishMetadata, replaceSnapshot, setMessagesImmediate],
+    [replaceSnapshot],
   );
 
   // Same load boundary as the messages: a snapshot taken before the run
