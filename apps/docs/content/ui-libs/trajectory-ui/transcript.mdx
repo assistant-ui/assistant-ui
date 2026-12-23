@@ -199,8 +199,11 @@ export function followClaudeCode(
   const read = foldLines(fold, readLine);
   const follower = followTrajectory(createTranscriptSource(fold));
 
-  // Call with the whole lines written to the log since the last call.
-  return (lines: string[]) => {
+  let tail = "";
+  return (chunk: string) => {
+    const lines = (tail + chunk).split("\n");
+    tail = lines.pop()!;
+    if (!lines.length) return;
     read(lines);
     send(JSON.stringify(follower.update()));
   };

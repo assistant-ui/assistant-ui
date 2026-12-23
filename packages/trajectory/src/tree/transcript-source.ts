@@ -34,9 +34,12 @@ export function createTranscriptSource(
         return fold.steps;
       },
       takeChanges() {
+        const hidden = now?.context.hidden;
         now = snapshot();
         const { changed, removed } = fold.takeChanges();
         for (const step of fold.steps) {
+          if (hidden?.get(step) !== now.context.hidden.get(step))
+            changed.add(step);
           if (!step.actions?.length) continue;
           const key = step.actions
             .map((action) => foldKeyOf(action, now.run, now.context))

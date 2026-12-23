@@ -305,7 +305,7 @@ export function traceFiles(
 
 /**
  * One agent log to one trajectory, a line at a time: what a converter runs over a whole log (foldText) and a live
- * reader runs as the log grows, so a log read in chunks cut anywhere gives the trajectory the log
+ * reader runs as the log grows, so a log read in batches of complete lines gives the trajectory the log
  * read whole gives. Claude Code's (claude-code-fold.ts), Antigravity's (antigravity.ts) and Codex's (codex.ts).
  */
 export interface LogFold {
@@ -328,7 +328,7 @@ export interface LogFold {
   readonly cost: number | undefined;
 }
 
-/** Feed complete lines to a fresh fold. A rewind reads earlier lines by their one-based number. */
+/** Feed complete lines to a fresh fold. Hold an unterminated tail until the next chunk, so replay uses the same one-based line numbers as the log. */
 export function foldLines(fold: LogFold, readLine: (number: number) => string) {
   let lineNumber = 0;
   return (lines: Iterable<string>) => {

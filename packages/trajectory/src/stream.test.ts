@@ -274,6 +274,37 @@ describe("createTranscriptSource over a Claude Code log", () => {
     expect(run.steps()[0]).toBe(prompt);
   });
 
+  it("hides an existing instruction row when a skill is added to the preceding message", () => {
+    const run = follow();
+    run.read(
+      user("u1", null, "Review"),
+      agent("a1", "u1", { type: "text", text: "Checking" }),
+      user(
+        "s1",
+        "a1",
+        "Base directory for this skill: /skills/review\n\nRead the diff.",
+        { isMeta: true },
+      ),
+    );
+    expect(run.steps()[2]!.hiddenBy).toBeUndefined();
+    run.read(
+      line("assistant", "a2", "s1", {
+        id: "m-a1",
+        role: "assistant",
+        model: "claude-opus-5",
+        content: [
+          {
+            type: "tool_use",
+            id: "skill",
+            name: "Skill",
+            input: { skill: "review" },
+          },
+        ],
+      }),
+    );
+    expect(run.steps()[2]!.hiddenBy).toBe("skill");
+  });
+
   it("takes a rewound notification back off its call, and replays the log when its branch returns", () => {
     const run = follow();
     run.read(...launch, notification);

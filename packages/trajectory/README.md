@@ -87,9 +87,14 @@ const fold = claudeCodeFold({ path, session });
 const read = foldLines(fold, readLine);
 const follower = followTrajectory(createTranscriptSource(fold));
 
-// In a statewire host, with the whole lines written to the log since the last call:
-read(lines);
-writeStatepatch(state, "tree", follower.update());
+let tail = "";
+function onChunk(chunk: string) {
+  const lines = (tail + chunk).split("\n");
+  tail = lines.pop()!;
+  if (!lines.length) return;
+  read(lines);
+  writeStatepatch(state, "tree", follower.update());
+}
 ```
 
 `foldLines` numbers complete lines as they arrive. When the session returns to an earlier branch, it calls `readLine` with each one-based line number to replay the log.
