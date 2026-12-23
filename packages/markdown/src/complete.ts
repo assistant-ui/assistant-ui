@@ -18,8 +18,8 @@ const OPENERS: [string, Wrapper[]][] = [
 // openers stops nesting here, as markdown-it bounds its own output.
 const MAX_DEPTH = 4;
 
-const isWordChar = (char: string | undefined) =>
-  char !== undefined && /[\p{L}\p{N}]/u.test(char);
+const followsWord = (text: string, index: number) =>
+  /[\p{L}\p{N}]$/u.test(text.slice(Math.max(0, index - 2), index));
 const isSpace = (char: string | undefined) =>
   char === undefined || /\s/.test(char);
 
@@ -41,17 +41,6 @@ const mergeText = (nodes: InlineNode[]): InlineNode[] =>
 
 type Opener = { index: number; run: string; wrappers: Wrapper[] | "code" };
 
-// A run that a space follows, or that follows a word character (`n*m`,
-// `vary*.`), stays literal; a run at the very end of the stream may still be an opener.
-const canOpen = (
-  previous: string | undefined,
-  next: string | undefined,
-  atEnd: boolean,
-) =>
-  next === undefined
-    ? atEnd || !isWordChar(previous)
-    : !isSpace(next) && !isWordChar(previous);
-
 // The parser already paired every delimiter it could, so a run left in a text
 // node on the final line opens something the stream has not closed yet.
 const findOpener = (node: TextNode, atEnd: boolean): Opener | undefined => {
@@ -71,9 +60,16 @@ const findOpener = (node: TextNode, atEnd: boolean): Opener | undefined => {
     const opener = OPENERS.find(([run]) => syntax.startsWith(run, index));
     if (!opener) continue;
     const [run, wrappers] = opener;
-    index += run.length - 1;
-    if (!canOpen(value[index - run.length], value[index + 1], atEnd)) continue;
-    return { index: index - run.length + 1, run, wrappers };
+    const end = index + run.length;
+    if (
+      (atEnd && end === value.length) ||
+      (!followsWord(value, index) &&
+        (end === value.length || !isSpace(value[end])))
+    ) {
+      return { index, run, wrappers };
+    }
+    index = end - 1;
+    while (syntax[index + 1] === char) index++;
   }
   return undefined;
 };
