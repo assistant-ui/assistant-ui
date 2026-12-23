@@ -2,4 +2,4 @@
 "@assistant-ui/core": patch
 ---
 
-refactor(core): share one aui/v0 encoder for the text, image, file, data, and audio parts of messages and attachments
+fix(core): avoid serializing invalid data in Cloud warnings. messages and attachments now share an aui/v0 encoder for their common parts.

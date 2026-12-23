@@ -264,7 +264,7 @@ const encodeSharedPart = (
     case "data": {
       if (!isJSONValue(part.data)) {
         const label = owner === "attachment" ? "attachment data" : "data part";
-        console.warn(`${label} is not JSON! ${JSON.stringify(part)}`);
+        console.warn(`${label} is not JSON!`);
       }
       return {
         type: "data",

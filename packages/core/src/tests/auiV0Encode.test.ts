@@ -2,6 +2,35 @@ import { describe, expect, it, vi } from "vitest";
 import { auiV0DecodeSafely, auiV0Encode } from "../react/runtimes/cloud/auiV0";
 
 describe("auiV0Encode", () => {
+  it("warns about non-JSON data on both paths without serializing it for the warning", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const part = { type: "data" as const, name: "sample", data: 1n };
+    try {
+      const encoded = auiV0Encode({
+        id: "local",
+        createdAt: new Date(0),
+        role: "user",
+        metadata: { custom: {} },
+        content: [part],
+        attachments: [
+          {
+            id: "a",
+            type: "file",
+            name: "data",
+            status: { type: "complete" },
+            content: [part],
+          },
+        ],
+      });
+      expect(encoded.content[0]).toEqual(part);
+      expect(encoded.attachments?.[0]?.content[0]).toEqual(part);
+      expect(warn).toHaveBeenCalledWith("attachment data is not JSON!");
+      expect(warn).toHaveBeenCalledWith("data part is not JSON!");
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   it("keeps attachment and message omission rules distinct for malformed media fields", () => {
     const content = [
       { type: "image", image: "image-url", providerMetadata: null },
