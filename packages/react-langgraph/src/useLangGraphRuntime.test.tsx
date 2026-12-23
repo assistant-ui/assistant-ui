@@ -819,6 +819,8 @@ describe("useLangGraphRuntime", () => {
       ),
     );
 
+    expect(textsOf(runtimeResult.current)).toContain("hello");
+
     act(() => {
       runtimeResult.current.thread
         .getMessageById("ai-1")
