@@ -1,6 +1,5 @@
 ---
 "@assistant-ui/core": patch
-"@assistant-ui/remote-components-host-react": patch
 ---
 
-refactor: reuse thread callbacks and overlay handlers without changing their lifecycle.
+refactor(core): reuse thread list and message submission handlers without changing commit timing.
