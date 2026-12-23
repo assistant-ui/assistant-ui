@@ -1531,7 +1531,7 @@ describe("useLangGraphRuntime", () => {
     });
   });
 
-  it("keeps the thread rendering when a values snapshot's UI state holds a non-object entry", async () => {
+  it("keeps the thread rendering when a values snapshot's UI state holds invalid entries", async () => {
     const chart = {
       type: "ui",
       id: "ui-1",
@@ -1549,7 +1549,7 @@ describe("useLangGraphRuntime", () => {
               { id: "human-1", type: "human", content: "Show a chart" },
               { id: "ai-1", type: "ai", content: "Here's a chart" },
             ],
-            ui: [null, chart],
+            ui: [null, [], {}, { type: "remove-ui", id: "ui-1" }, chart],
           },
         },
       ])(),
@@ -1559,19 +1559,14 @@ describe("useLangGraphRuntime", () => {
       useLangGraphRuntime({ stream: streamMock }),
     );
     const wrapper = wrapperFactory(runtimeResult.current);
-    const {
-      result: { current: send },
-    } = renderHook(() => useLangGraphSend(), { wrapper });
     const { result: uiMessages } = renderHook(() => useLangGraphUIMessages(), {
       wrapper,
     });
+    const { result: aui } = renderHook(() => useAui(), { wrapper });
 
-    // Wait two ticks for the runtime to be fully mounted
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    await new Promise((resolve) => setTimeout(resolve, 0));
-
-    act(() => {
-      send([{ type: "human", content: "Show a chart" }], {});
+    await act(async () => {
+      aui.current.composer.setText("Show a chart");
+      await aui.current.composer.send();
     });
 
     await waitFor(() => {
