@@ -94,10 +94,12 @@ class OpenAIStreamEncoder(StreamEncoder):
             if encoded_chunk:
                 failed = isinstance(chunk, (ErrorChunk, MessageFinishChunk))
                 yield encoded_chunk
+                if failed:
+                    yield "data: [DONE]\n\n"
 
         if not failed:
             yield self._create_chunk(finish_reason="stop")
-        yield "data: [DONE]\n\n"
+            yield "data: [DONE]\n\n"
 
 
 class OpenAIStreamResponse(AssistantStreamResponse):

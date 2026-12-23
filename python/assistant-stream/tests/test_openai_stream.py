@@ -99,7 +99,8 @@ async def test_openai_response_keeps_callback_exception_details_on_the_server():
         async for frame in _frames(callback):
             frames.append(frame)
 
-    (error,) = frames
+    error, done = frames
+    assert done == "[DONE]"
     assert json.loads(error)["error"]["message"] == "The run failed."
     assert "private detail" not in error
 
