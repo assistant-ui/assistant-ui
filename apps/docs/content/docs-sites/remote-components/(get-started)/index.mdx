@@ -98,7 +98,14 @@ After you [link the CLI](/remote-components/docs/cli#install), run it from the p
 pnpm exec remote-components build rating.tsx
 ```
 
-For a React app, add `"@assistant-ui/remote-components-react": "workspace:*"` to its dependencies. Add the runtime tag to `index.html` and read props with `useProps()`. In an existing Vite app, the [Vite plugin](/remote-components/docs/vite) turns each component file into its own page.
+For a React app that reads props with `useProps()`, add `"@assistant-ui/remote-components-react": "workspace:*"` to the app’s dependencies. Link and build the hooks from the repository root.
+
+```sh title="terminal"
+pnpm install
+pnpm turbo build --filter=@assistant-ui/remote-components-react
+```
+
+Add the runtime tag to `index.html` and import `useProps` in your component. In an existing Vite app, the [Vite plugin](/remote-components/docs/vite) turns each component file into its own page.
 
 ```tsx title="remotes/counter.tsx"
 import { useState } from "react";

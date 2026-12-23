@@ -7,7 +7,7 @@ description: Any server can serve remotes. The serving layer turns whatever HTML
 
 Follow the [workspace setup](/remote-components/docs#install) to link the private packages. Use `@assistant-ui/remote-components-host-react` in the host app and `@assistant-ui/remote-components-serve` on the server.
 
-For React pages, add `"@assistant-ui/remote-components-react": "workspace:*"` to the remote app’s dependencies. The [Vite plugin](/remote-components/docs/vite) is optional.
+For React pages, add `"@assistant-ui/remote-components-react": "workspace:*"` to the remote app’s dependencies. From the repository root, run `pnpm install` and `pnpm turbo build --filter=@assistant-ui/remote-components-react` to link and build the [React hooks](/remote-components/docs#with-react). The [Vite plugin](/remote-components/docs/vite) is optional.
 
 ## The serving layer
 
