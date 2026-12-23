@@ -1,7 +1,11 @@
 import { describe, it, expect, onTestFinished, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 
-import { useLangGraphMessages } from "./useLangGraphMessages";
+import {
+  useLangGraphMessages,
+  useLangGraphMessagesInternal,
+} from "./useLangGraphMessages";
+import { getServerMessageId } from "./LangGraphMessageAccumulator";
 import { appendLangChainChunk } from "./appendLangChainChunk";
 import type {
   LangChainMessage,
@@ -1270,6 +1274,87 @@ describe("useLangGraphMessages", {}, () => {
     });
   });
 
+  it("reports the stored tuple message for interleaved chunks and generated ids", async () => {
+    const reported: LangChainMessage[] = [];
+    const stream = mockStreamCallbackFactory([
+      {
+        event: "messages",
+        data: [{ type: "ai", id: "first", content: "Hel" }],
+      },
+      {
+        event: "messages",
+        data: [{ type: "ai", content: "other" }, { step: 1 }],
+      },
+      {
+        event: "messages",
+        data: [{ type: "ai", id: "first", content: "lo" }, {}],
+      },
+    ]);
+    const { result } = renderHook(() =>
+      useLangGraphMessagesInternal<LangChainMessage>({
+        stream,
+        appendMessage: appendLangChainChunk,
+        onMessages: (messages) => reported.push(...messages),
+      }),
+    );
+
+    await act(() => result.current.sendMessage([], {}));
+
+    const [first, other] = result.current.messages;
+    expect(first).toMatchObject({
+      id: "first",
+      content: [{ type: "text", text: "Hello" }],
+    });
+    expect(reported[2]).toBe(first);
+    expect(other).toMatchObject({
+      id: expect.any(String),
+      type: "ai",
+      content: "other",
+    });
+    expect(reported[1]).toBe(other);
+    expect(getServerMessageId(other!)).toBeUndefined();
+    expect(result.current.messageMetadata.get(other!.id!)).toEqual({ step: 1 });
+  });
+
+  it("keeps the published metadata map across unchanged tuples and final reconciliation", async () => {
+    let resume!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      resume = resolve;
+    });
+    const stream = async function* () {
+      const chunk = { type: "ai", id: "ai-1", content: "a" };
+      yield { event: "messages", data: [chunk, { step: 1, tags: ["agent"] }] };
+      await gate;
+      yield { event: "messages", data: [chunk, { tags: ["agent"] }] };
+      yield { event: "messages", data: [chunk] };
+      yield {
+        event: "values",
+        data: { messages: [{ ...chunk, content: "aaa" }] },
+      };
+    };
+    const { result } = renderHook(() =>
+      useLangGraphMessages({ stream, appendMessage: appendLangChainChunk }),
+    );
+    let run!: Promise<void>;
+    act(() => {
+      run = result.current.sendMessage([], {});
+    });
+    await waitFor(() =>
+      expect(result.current.messageMetadata.get("ai-1")).toEqual({
+        step: 1,
+        tags: ["agent"],
+      }),
+    );
+    const metadata = result.current.messageMetadata;
+    await act(async () => {
+      resume();
+      await run;
+    });
+
+    expect(result.current.messageMetadata).toBe(metadata);
+    expect(result.current.messages[0]?.content).toBe("aaa");
+  });
+
   it("fires onUpdates callback", async () => {
     let capturedUpdates: unknown;
 
@@ -2487,6 +2572,7 @@ describe("useLangGraphMessages", {}, () => {
 
     expect(result.current.messages).toHaveLength(1);
     expect(result.current.messages[0]!.type).toEqual("human");
+    expect(result.current.messageMetadata.has("ai-1")).toBe(false);
     expect(
       result.current.messages.find((m) => m.id === "ai-1"),
     ).toBeUndefined();
@@ -2538,6 +2624,7 @@ describe("useLangGraphMessages", {}, () => {
 
     expect(result.current.messages).toHaveLength(1);
     expect(result.current.messages[0]!.type).toEqual("human");
+    expect(result.current.messageMetadata.has("ai-1")).toBe(false);
     expect(
       result.current.messages.find((m) => m.id === "ai-1"),
     ).toBeUndefined();
@@ -2593,6 +2680,7 @@ describe("useLangGraphMessages", {}, () => {
     });
 
     expect(result.current.messages.map((m) => m.id)).toEqual(["sum-1"]);
+    expect(result.current.messageMetadata.size).toBe(0);
   });
 
   it("removes the referenced message when a messages tuple event carries a RemoveMessage", async () => {
@@ -2638,6 +2726,7 @@ describe("useLangGraphMessages", {}, () => {
 
     expect(result.current.messages).toHaveLength(1);
     expect(result.current.messages[0]!.type).toEqual("human");
+    expect(result.current.messageMetadata.has("ai-1")).toBe(false);
     expect(
       result.current.messages.find((m) => m.id === "ai-1"),
     ).toBeUndefined();
@@ -2697,6 +2786,7 @@ describe("useLangGraphMessages", {}, () => {
     });
 
     expect(result.current.messages.map((m) => m.id)).toEqual(["sum-1"]);
+    expect([...result.current.messageMetadata.keys()]).toEqual(["sum-1"]);
   });
 
   it("syncs messages from values event when no tuple events", async () => {

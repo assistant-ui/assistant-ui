@@ -1,4 +1,5 @@
 import { generateId } from "@assistant-ui/core";
+import { isJSONValueEqual } from "@assistant-ui/core/internal";
 import type {
   LangGraphTupleMetadata,
   RemoveUIMessage,
@@ -21,6 +22,12 @@ export const isRemoveMessage = (message: { id?: string }): boolean =>
 const generatedIds = new WeakSet<object>();
 export const getServerMessageId = (message: { id?: string | undefined }) =>
   generatedIds.has(message) ? undefined : message.id;
+
+export let addMessageTuple: <TMessage extends { id?: string }>(
+  accumulator: LangGraphMessageAccumulator<TMessage>,
+  message: TMessage,
+  metadata?: LangGraphTupleMetadata,
+) => TMessage;
 
 export class LangGraphMessageAccumulator<TMessage extends { id?: string }> {
   private messagesMap = new Map<string, TMessage>();
@@ -54,11 +61,12 @@ export class LangGraphMessageAccumulator<TMessage extends { id?: string }> {
   private upsertMessage(
     message: TMessage,
     previousSource: ReadonlyMap<string, TMessage> = this.messagesMap,
-  ): void {
+  ): TMessage {
     const id = message.id!;
     const next = this.appendMessage(previousSource.get(id), message);
     if (generatedIds.has(message)) generatedIds.add(next);
     this.messagesMap.set(id, next);
+    return next;
   }
 
   private applyRemove(messageId: string) {
@@ -71,17 +79,39 @@ export class LangGraphMessageAccumulator<TMessage extends { id?: string }> {
     this.metadataMap.delete(messageId);
   }
 
-  public addMessages(newMessages: TMessage[]) {
-    if (newMessages.length === 0) return this.getMessages();
+  static {
+    addMessageTuple = (accumulator, message, metadata) =>
+      accumulator.addMessage(message, metadata);
+  }
 
-    for (const message of newMessages.map(this.ensureMessageId)) {
-      const messageId = message.id!; // ensureMessageId guarantees id exists
-      if (isRemoveMessage(message)) {
-        this.applyRemove(messageId);
-        continue;
-      }
-      this.upsertMessage(message);
+  private addMessage(message: TMessage, metadata?: LangGraphTupleMetadata) {
+    const withId = this.ensureMessageId(message);
+    const id = withId.id!;
+    if (isRemoveMessage(withId)) {
+      this.applyRemove(id);
+      return withId;
     }
+
+    const merged = this.upsertMessage(withId);
+    if (metadata) {
+      const previous = this.metadataMap.get(id);
+      if (
+        !previous ||
+        Object.keys(metadata).some(
+          (key) =>
+            !Object.hasOwn(previous, key) ||
+            (!Object.is(previous[key], metadata[key]) &&
+              !isJSONValueEqual(previous[key], metadata[key])),
+        )
+      ) {
+        this.metadataMap.set(id, { ...previous, ...metadata });
+      }
+    }
+    return merged;
+  }
+
+  public addMessages(newMessages: TMessage[]) {
+    for (const message of newMessages) this.addMessage(message);
     return this.getMessages();
   }
 
@@ -89,19 +119,7 @@ export class LangGraphMessageAccumulator<TMessage extends { id?: string }> {
     message: TMessage,
     metadata: LangGraphTupleMetadata,
   ) {
-    const messageWithId = this.ensureMessageId(message);
-    const messageId = messageWithId.id!;
-
-    if (isRemoveMessage(messageWithId)) {
-      this.applyRemove(messageId);
-      return this.getMessages();
-    }
-
-    this.upsertMessage(messageWithId);
-
-    const existingMetadata = this.metadataMap.get(messageId);
-    this.metadataMap.set(messageId, { ...existingMetadata, ...metadata });
-
+    this.addMessage(message, metadata);
     return this.getMessages();
   }
 
