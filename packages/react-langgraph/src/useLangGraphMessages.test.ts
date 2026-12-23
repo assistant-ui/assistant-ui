@@ -966,6 +966,53 @@ describe("useLangGraphMessages", {}, () => {
     });
   });
 
+  it("keeps completed tool arguments when a full ai tuple has malformed chunks", async () => {
+    const call = { id: "t", name: "lookup", args: { q: "weather" } };
+    const stream = mockStreamCallbackFactory([
+      metadataEvent,
+      {
+        event: "messages",
+        data: [
+          {
+            id: "ai-1",
+            type: "AIMessageChunk",
+            content: "",
+            tool_call_chunks: [
+              { index: 0, id: "t", name: "lookup", args: '{"q":' },
+            ],
+          },
+          {},
+        ],
+      },
+      {
+        event: "messages",
+        data: [
+          {
+            id: "ai-1",
+            type: "ai",
+            content: "done",
+            tool_call_chunks: {},
+            tool_calls: [call],
+          },
+          {},
+        ],
+      },
+    ]);
+    const { result } = renderHook(() =>
+      useLangGraphMessages({ stream, appendMessage: appendLangChainChunk }),
+    );
+    await act(async () => {
+      await result.current.sendMessage(
+        [{ id: "human-1", type: "human", content: "hi" }],
+        {},
+      );
+    });
+    expect(result.current.messages[1]).toMatchObject({
+      content: "done",
+      tool_calls: [call],
+    });
+  });
+
   it("does not latch the tuple mode on a malformed messages event", async () => {
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
     onTestFinished(() => warnSpy.mockRestore());

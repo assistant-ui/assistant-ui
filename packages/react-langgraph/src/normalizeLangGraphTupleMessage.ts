@@ -42,6 +42,13 @@ const normalizeLangChainMessageChunk = (
   ) {
     return null;
   }
+  if (
+    value.type === "ai" &&
+    value.tool_call_chunks !== undefined &&
+    !Array.isArray(value.tool_call_chunks)
+  )
+    return null;
+
   const message = normalizeToolFields(value as LangChainMessageChunk);
   const normalizedToolCallChunks = message.tool_call_chunks?.flatMap(
     (chunk) => {
@@ -97,7 +104,7 @@ export const normalizeLangGraphTupleMessage = (
   if (isLangChainMessage(value)) {
     return {
       kind: "message",
-      message: value,
+      message: value.type === "ai" ? normalizeToolFields(value) : value,
     };
   }
 
