@@ -15,12 +15,6 @@ const hasRunningNestedReply = (
   return last?.role === "assistant" && last.status?.type === "running";
 };
 
-/** A pending tool call whose nested conversation is still streaming; the outer message stays running until the nested run settles. */
-export const isBackgroundToolCall = (
-  c: ThreadMessageLikeContentItem,
-): boolean =>
-  c.type === "tool-call" && c.result === undefined && hasRunningNestedReply(c);
-
 export type ToolCallState = {
   hasInterruptedToolCalls: boolean;
   hasPendingToolCalls: boolean;
