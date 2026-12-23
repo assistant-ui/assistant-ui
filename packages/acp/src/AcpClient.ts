@@ -147,7 +147,8 @@ const sessionModesOf = (
     (mode) =>
       isRecord(mode) &&
       typeof mode.id === "string" &&
-      typeof mode.name === "string",
+      typeof mode.name === "string" &&
+      (mode.description == null || typeof mode.description === "string"),
   );
   if (!availableModes) return undefined;
   return availableModes === modes.availableModes

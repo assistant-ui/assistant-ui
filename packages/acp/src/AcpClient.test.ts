@@ -1508,10 +1508,18 @@ describe("AcpClient", () => {
         sessionId: "s1",
         modes: {
           currentModeId: "code",
-          availableModes: [{ id: "code", name: "Code" }, null, "plan", {}],
+          availableModes: [
+            { id: "code", name: "Code" },
+            null,
+            "plan",
+            {},
+            { id: "a", name: "A", description: 42 },
+          ],
         },
         configOptions: [
           valid,
+          { ...valid, category: [] },
+          { ...valid, description: false },
           { type: "boolean", currentValue: true, id: "verbose" },
           { id: "model", name: "Model" },
           {},
