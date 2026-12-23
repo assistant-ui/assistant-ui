@@ -24,6 +24,7 @@ const generatedIds = new WeakSet<object>();
 export const getServerMessageId = (message: { id?: string | undefined }) =>
   generatedIds.has(message) ? undefined : message.id;
 
+// Tuple consumers need the stored message, including its generated id. The public accumulator methods return arrays.
 export let addMessageTuple: <TMessage extends { id?: string }>(
   accumulator: LangGraphMessageAccumulator<TMessage>,
   message: TMessage,

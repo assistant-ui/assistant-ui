@@ -2528,6 +2528,41 @@ describe("useLangGraphMessages", {}, () => {
     });
   });
 
+  it("keeps tuple metadata across sends but not across a complete thread load with reused ids", async () => {
+    const stream = (id: string) =>
+      mockStreamCallbackFactory([
+        {
+          event: "messages",
+          data: [{ type: "ai", id, content: "reply" }, { step: id }],
+        },
+      ]);
+    const { result, rerender } = renderHook(
+      (stream) =>
+        useLangGraphMessages({ stream, appendMessage: appendLangChainChunk }),
+      { initialProps: stream("first") },
+    );
+    await act(() => result.current.sendMessage([], {}));
+    rerender(stream("second"));
+    await act(() => result.current.sendMessage([], {}));
+    expect(result.current.messageMetadata.get("first")).toEqual({
+      step: "first",
+    });
+    expect(result.current.messageMetadata.get("second")).toEqual({
+      step: "second",
+    });
+    act(() =>
+      result.current.reconcileMessages(
+        [{ id: "first", type: "ai", content: "new thread" }],
+        result.current.messages,
+        { snapshotIsComplete: true },
+      ),
+    );
+    expect(result.current.messageMetadata.size).toBe(0);
+    rerender(stream("third"));
+    await act(() => result.current.sendMessage([], {}));
+    expect([...result.current.messageMetadata.keys()]).toEqual(["third"]);
+  });
+
   it("removes only the deleted message's metadata in a later run without tuples", async () => {
     const first = mockStreamCallbackFactory([
       {

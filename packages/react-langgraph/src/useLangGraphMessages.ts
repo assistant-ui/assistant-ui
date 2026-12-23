@@ -377,8 +377,10 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
     snapshot: messageMetadata,
   });
   const publishMetadata = useCallback(
-    (accumulator: LangGraphMessageAccumulator<TMessage>, id?: string) => {
-      const metadata = accumulator.getMetadataMap();
+    (accumulator?: LangGraphMessageAccumulator<TMessage>, id?: string) => {
+      const metadata =
+        accumulator?.getMetadataMap() ??
+        new Map<string, LangGraphTupleMetadata>();
       const previous = publishedMetadata.current;
       if (
         previous.source === metadata &&
@@ -850,7 +852,8 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
       setMessagesImmediate(
         accumulator?.replaceMessages(nextMessages) ?? nextMessages,
       );
-      if (accumulator) publishMetadata(accumulator);
+      if (accumulator || snapshotIsComplete)
+        publishMetadata(accumulator ?? undefined);
     },
     [publishMetadata, setMessagesImmediate],
   );
