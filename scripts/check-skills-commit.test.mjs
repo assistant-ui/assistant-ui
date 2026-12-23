@@ -4,10 +4,10 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { readSkillsCommit } from "./lib/skills-commit.mts";
 import {
   findSkillsCommitProblems,
   readPinnedCommits,
-  readSkillsCommit,
   runCheck,
   SKILLS_COMMIT_PINS,
 } from "./check-skills-commit.mjs";

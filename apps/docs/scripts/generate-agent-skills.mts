@@ -1,6 +1,6 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
-import { readSkillsCommit } from "../../../scripts/check-skills-commit.mjs";
+import { readSkillsCommit } from "../../../scripts/lib/skills-commit.mts";
 
 const REPO = "assistant-ui/skills";
 const COMMIT = readSkillsCommit();

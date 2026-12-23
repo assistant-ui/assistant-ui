@@ -1,12 +1,12 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { cliSkillFile, readSkillsCommit } from "./lib/skills-commit.mts";
 import { isExecutedAsMain } from "./lib/main.mjs";
 
 const repoRoot = path.resolve(import.meta.dirname, "..");
 
 const cli = {
-  file: "packages/cli/src/lib/agent-skill.ts",
-  pattern: /^export const SKILLS_COMMIT = "([0-9a-f]{40})";$/m,
+  file: cliSkillFile,
   describes: "the commit `assistant-ui agent` fetches",
 };
 
@@ -19,13 +19,6 @@ export const SKILLS_COMMIT_PINS = [
   })),
 ];
 
-export function readSkillsCommit(root = repoRoot) {
-  const source = readFileSync(path.join(root, cli.file), "utf8");
-  const commit = cli.pattern.exec(source)?.[1];
-  if (!commit) throw new Error(`Missing skills commit in ${cli.file}`);
-  return commit;
-}
-
 export function readPinnedCommits(root = repoRoot) {
   return SKILLS_COMMIT_PINS.map((pin) => {
     try {
@@ -33,7 +26,10 @@ export function readPinnedCommits(root = repoRoot) {
       const { source } = JSON.parse(
         readFileSync(path.join(root, pin.file), "utf8"),
       );
-      const commit = /^assistant-ui\/skills@([0-9a-f]{40})$/.exec(source)?.[1];
+      const commit =
+        typeof source === "string"
+          ? /^assistant-ui\/skills@([0-9a-f]{40})$/.exec(source)?.[1]
+          : undefined;
       return { ...pin, commit };
     } catch (error) {
       return { ...pin, commit: undefined, unreadable: error };
