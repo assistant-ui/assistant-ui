@@ -986,10 +986,13 @@ function commandsOf(line: string, depth = 0, caseArm = false): string[][] {
   const atCommandStart = () =>
     word === "" && commands[commands.length - 1]!.length === 0;
   const pastPattern = (i: number): number => {
-    const pattern = CASE_PATTERN.exec(line.slice(i))?.[0];
-    if (!pattern) return i;
-    inner.push(...substitutionsIn(pattern, depth));
-    return i + pattern.length;
+    let start = i;
+    while (start < line.length && /\s/.test(line[start]!)) start++;
+    if (line[start] === "(") start++;
+    const end = closeOf(line, start);
+    if (end < 0) return i;
+    inner.push(...substitutionsIn(line.slice(start, end - 1), depth));
+    return end;
   };
   /** A `$( )` from `i`: its commands go to `inner`, and the word keeps a placeholder, so `find $(…) -delete` stays one command. */
   const substitution = (i: number): number => {
@@ -1157,9 +1160,6 @@ function commandsOf(line: string, depth = 0, caseArm = false): string[][] {
   push();
   return [...commands, ...inner].filter((words) => words.length > 0);
 }
-
-/** A case arm's pattern and its `)`, blanks before it: words joined by `|`, optionally opened by `(`. */
-const CASE_PATTERN = /^\s*\(?\s*[^\s()|;&<>]+(?:\s*\|\s*[^\s()|;&<>]+)*\s*\)/;
 
 /**
  * Wrappers that run the command after them (`sudo -u www rm f`, `timeout -s

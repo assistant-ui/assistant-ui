@@ -52,6 +52,22 @@ describe("roleOf", () => {
     );
   });
 
+  it.each([
+    ["`git status`", "read"],
+    ["`printf ')'`", "read"],
+    ['(`git status`|"two words"', "read"],
+    ["`rm x`", "edit"],
+    ["$(git status)", "read"],
+    ["`pnpm build`", "neutral"],
+  ] as const)("scans the full case pattern %s", (pattern, role) => {
+    expect(
+      foldCommand("case x in " + pattern + ") echo match;; esac").role,
+    ).toBe(role);
+    expect(
+      foldCommand("case x in\n  " + pattern + ") echo match;;\nesac").role,
+    ).toBe(role);
+  });
+
   it("tells reads, edits and the rest apart", () => {
     expect(roleOf("grep -qiE 'a|b' $f &&")).toBe("read");
     expect(roleOf("rm -f RELAUNCH-NEXT.md;")).toBe("edit");
