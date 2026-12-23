@@ -13,6 +13,22 @@ const LEVEL_TINT = [
   "bg-blue-500 dark:bg-blue-400 forced-color-adjust-none",
 ] as const;
 
+// A date-only string names a local calendar day; one whose fields do not
+// round-trip (2025-02-30) names no day at all, matching the primitive.
+function parseDataDate(date: HeatGraphPrimitive.DataPoint["date"]): Date {
+  if (typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    const [year, month, day] = date.split("-").map(Number);
+    const value = new Date(2000, 0, 1);
+    value.setFullYear(year!, month! - 1, day);
+    return value.getFullYear() === year &&
+      value.getMonth() === month! - 1 &&
+      value.getDate() === day
+      ? value
+      : new Date(Number.NaN);
+  }
+  return new Date(date);
+}
+
 export function HeatGraph({ data }: { data: HeatGraphPrimitive.DataPoint[] }) {
   const [today, setToday] = useState<Date>();
   useIsomorphicLayoutEffect(() => {
@@ -21,11 +37,7 @@ export function HeatGraph({ data }: { data: HeatGraphPrimitive.DataPoint[] }) {
   const latestDataDate = useMemo(
     () =>
       data.reduce<Date | undefined>((latest, point) => {
-        const value =
-          typeof point.date === "string" &&
-          /^\d{4}-\d{2}-\d{2}$/.test(point.date)
-            ? new Date(`${point.date}T00:00:00`)
-            : new Date(point.date);
+        const value = parseDataDate(point.date);
         if (Number.isNaN(value.getTime())) return latest;
         return latest === undefined || value > latest ? value : latest;
       }, undefined),

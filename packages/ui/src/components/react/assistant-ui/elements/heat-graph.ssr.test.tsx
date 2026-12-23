@@ -46,3 +46,13 @@ it("keeps an empty graph empty in server HTML until mount", () => {
     365,
   );
 });
+
+it("ignores nonexistent dates when inferring the server window", () => {
+  const invalid = { date: "2025-02-30", count: 5 };
+  const valid = { date: "2025-02-28", count: 5 };
+  const html = renderToString(<HeatGraph data={[invalid]} />);
+  expect(html).not.toContain("aspect-square");
+  expect(renderToString(<HeatGraph data={[valid, invalid]} />)).toBe(
+    renderToString(<HeatGraph data={[valid]} />),
+  );
+});
