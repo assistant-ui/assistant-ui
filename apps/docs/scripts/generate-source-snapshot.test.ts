@@ -121,3 +121,25 @@ it("replaces a previous index with an empty one when git has no history", () => 
     ),
   ).toEqual({});
 });
+it("ships kit source dates from the checkout history when available", () => {
+  const cwd = path.resolve(import.meta.dirname, "../../..");
+  const git = (...args: string[]) =>
+    execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+  const source = "packages/ui/src/hooks/use-copy-to-clipboard.ts";
+  const shallow = git("rev-parse", "--is-shallow-repository") === "true";
+  // Borrow the checkout's commits while keeping the fixture's tiny index.
+  writeFileSync(
+    path.join(root, ".git/objects/info/alternates"),
+    git("rev-parse", "--path-format=absolute", "--git-path", "objects") + "\n",
+  );
+  const head = git("rev-parse", "HEAD");
+  execFileSync("git", ["update-ref", "HEAD", head], { cwd: root });
+  if (shallow) writeFileSync(path.join(root, ".git/shallow"), head + "\n");
+  expect(generate().status).toBe(0);
+  const times = JSON.parse(
+    readFileSync(path.join(docs, "generated/repo-file-times.json"), "utf8"),
+  );
+  if (shallow) expect(times).toEqual({});
+  else
+    expect(times[source]).toBe(git("log", "-1", "--format=%cI", "--", source));
+});

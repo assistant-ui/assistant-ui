@@ -61,8 +61,10 @@ export async function readRepoFileTimes(): Promise<RepoFileTimes> {
     return JSON.parse(
       await readFile(repoFileTimesPath(), "utf-8"),
     ) as RepoFileTimes;
-  } catch {
-    return {};
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT")
+      return {};
+    throw error;
   }
 }
 
@@ -86,14 +88,17 @@ export async function queryRepoFileTimes(root: string): Promise<RepoFileTimes> {
       "log",
       "--format=%x00%cI",
       "--name-only",
+      "-z",
       "--",
       "packages/ui/src",
     ]);
-    for (const commit of log.split("\0")) {
-      const [time, ...files] = commit.trim().split("\n");
+    for (const commit of log.slice(1).split("\0\0")) {
+      const [time, ...files] = commit.split("\0");
       if (!time) continue;
-      for (const file of files)
+      for (const entry of files) {
+        const file = entry.replace(/^\n/, "");
         if (file && !Object.hasOwn(times, file)) times[file] = time;
+      }
     }
   } catch {
     // Without git history the pages show no date.

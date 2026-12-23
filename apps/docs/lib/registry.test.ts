@@ -4,6 +4,11 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getLibraryItemUpdatedAt } from "./registry";
 
+vi.mock("@farm.js/core/cache", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@farm.js/core/cache")>()),
+  unstable_cache: (read: unknown) => read,
+}));
+
 const mocks = vi.hoisted(() => ({ getPages: () => [] }));
 vi.mock("./source", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./source")>()),
@@ -45,6 +50,13 @@ describe("getLibraryItemUpdatedAt in production", () => {
 
   it("still serves an item without a date when its index is missing", async () => {
     expect(await getLibraryItemUpdatedAt("use-copy-to-clipboard")).toBeNull();
+  });
+
+  it("reports a malformed date index", async () => {
+    await writeFile(path.join(root, "generated/repo-file-times.json"), "{");
+    await expect(
+      getLibraryItemUpdatedAt("use-copy-to-clipboard"),
+    ).rejects.toThrow(SyntaxError);
   });
 
   it("gives no date when the index was generated without history", async () => {
