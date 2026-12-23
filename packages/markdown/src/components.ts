@@ -6,9 +6,10 @@ export type RenderedNode = Exclude<
 >;
 
 export const isSameComponents = <T extends object>(a: T, b: T) => {
-  const keys = Object.keys(a) as (keyof T)[];
+  if (Object.getPrototypeOf(a) !== Object.getPrototypeOf(b)) return false;
+  const keys = Object.getOwnPropertyNames(a) as (keyof T)[];
   return (
-    keys.length === Object.keys(b).length &&
+    keys.length === Object.getOwnPropertyNames(b).length &&
     keys.every((key) => Object.hasOwn(b, key) && a[key] === b[key])
   );
 };
