@@ -412,36 +412,86 @@ describe("reduceAcpThreadState", () => {
     );
     expect(malformedCost.usage).toEqual({ used: 20, size: 100, cost: null });
 
-    const filtered = reduceAcpThreadState(
-      state,
-      update({
-        sessionUpdate: "plan",
-        entries: [null, entries[0], "step"],
-      } as never),
-    );
-    expect(filtered.plan).toEqual(entries);
-    const filteredCommands = reduceAcpThreadState(
-      state,
-      update({
-        sessionUpdate: "available_commands_update",
-        availableCommands: [null, commands[0]],
-      } as never),
-    );
-    expect(filteredCommands.availableCommands).toEqual(commands);
-    const filteredConfig = reduceAcpThreadState(
-      state,
-      update({
-        sessionUpdate: "config_option_update",
-        configOptions: [42, configOptions[0]],
-      } as never),
-    );
-    expect(filteredConfig.configOptions).toEqual(configOptions);
-
     const cleared = reduceAcpThreadState(
       state,
       update({ sessionUpdate: "session_info_update", title: null }),
     );
     expect(cleared.sessionTitle).toBeUndefined();
+  });
+
+  it.each([
+    [
+      "plan",
+      "entries",
+      "plan",
+      { content: "old", priority: "medium", status: "pending" },
+      { content: "new", priority: "high", status: "completed" },
+    ],
+    [
+      "available_commands_update",
+      "availableCommands",
+      "availableCommands",
+      { name: "help", description: "Help" },
+      { name: "list", description: "List" },
+    ],
+    [
+      "config_option_update",
+      "configOptions",
+      "configOptions",
+      { type: "boolean", id: "old", name: "Old", currentValue: false },
+      {
+        type: "select",
+        id: "model",
+        name: "Model",
+        currentValue: "a",
+        options: [
+          { group: "g", name: "Group", options: [{ name: "A", value: "a" }] },
+        ],
+      },
+    ],
+  ] as const)(
+    "distinguishes an empty %s update from invalid entries",
+    (sessionUpdate, key, field, previous, fresh) => {
+      const apply = (state: AcpThreadState, values: unknown[]) =>
+        reduceAcpThreadState(
+          state,
+          update({ sessionUpdate, [key]: values } as never),
+        );
+      const state = apply(createAcpThreadState(), [previous]);
+      expect(state[field]).toEqual([previous]);
+      expect(apply(state, [null, {}, 42])).toBe(state);
+      expect(apply(state, [null, fresh, {}])[field]).toEqual([fresh]);
+      expect(apply(state, [])[field]).toEqual([]);
+    },
+  );
+
+  it("keeps config options when every replacement has an invalid value or choices", () => {
+    const apply = (state: AcpThreadState, configOptions: unknown[]) =>
+      reduceAcpThreadState(
+        state,
+        update({
+          sessionUpdate: "config_option_update",
+          configOptions,
+        } as AcpSessionUpdate),
+      );
+    const option = {
+      type: "boolean",
+      id: "mode",
+      name: "Mode",
+      currentValue: true,
+    };
+    const state = apply(createAcpThreadState(), [option]);
+    expect(
+      apply(state, [
+        { ...option, currentValue: "true" },
+        {
+          ...option,
+          type: "select",
+          currentValue: "m",
+          options: [{ group: "g", name: "G", options: [null] }],
+        },
+      ]),
+    ).toBe(state);
   });
 
   it("keeps a running tool call open while its content streams", () => {

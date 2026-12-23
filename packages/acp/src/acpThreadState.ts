@@ -1,3 +1,4 @@
+import { isConfigOption, validEntries } from "./sessionMetadata";
 import type {
   CompleteAttachment,
   MessageStatus,
@@ -277,16 +278,6 @@ const withdrawChangedPermissions = (
   return next;
 };
 
-// A malformed list field is ignored; a list with malformed elements keeps
-// only its record elements, so hooks never expose null entries. A
-// well-formed list is returned as-is to preserve reference identity.
-const recordList = <T>(value: readonly T[]): readonly T[] | undefined => {
-  if (!Array.isArray(value)) return undefined;
-  return value.every(isRecord)
-    ? (value as readonly T[])
-    : value.filter((entry): entry is T => isRecord(entry));
-};
-
 const reduceSessionUpdate = (
   state: AcpThreadState,
   update: AcpSessionUpdate,
@@ -319,7 +310,14 @@ const reduceSessionUpdate = (
         : withdrawChangedPermissions(next, assistantId, update.toolCallId);
     }
     case "plan": {
-      const entries = recordList(update.entries);
+      const entries = validEntries(
+        update.entries,
+        (entry) =>
+          isRecord(entry) &&
+          typeof entry.content === "string" &&
+          ["high", "medium", "low"].includes(entry.priority) &&
+          ["pending", "in_progress", "completed"].includes(entry.status),
+      );
       return entries === undefined || state.plan === entries
         ? state
         : { ...state, plan: entries };
@@ -339,14 +337,20 @@ const reduceSessionUpdate = (
         ? state
         : { ...state, currentModeId: update.currentModeId };
     case "available_commands_update": {
-      const availableCommands = recordList(update.availableCommands);
+      const availableCommands = validEntries(
+        update.availableCommands,
+        (command) =>
+          isRecord(command) &&
+          typeof command.name === "string" &&
+          typeof command.description === "string",
+      );
       return availableCommands === undefined ||
         state.availableCommands === availableCommands
         ? state
         : { ...state, availableCommands };
     }
     case "config_option_update": {
-      const configOptions = recordList(update.configOptions);
+      const configOptions = validEntries(update.configOptions, isConfigOption);
       return configOptions === undefined ||
         state.configOptions === configOptions
         ? state
