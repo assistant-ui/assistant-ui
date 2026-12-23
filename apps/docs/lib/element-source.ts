@@ -2,12 +2,11 @@ import { unstable_cache } from "@farm.js/core/cache";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { codeToHtml } from "shiki";
+import { repoRoot } from "./repo-source";
 
-const SOURCE_ROOTS = [
-  [
-    ...(process.env.NODE_ENV === "production"
-      ? ["generated", ".repo-source"]
-      : ["..", ".."]),
+const sourceRoots = () => [
+  path.join(
+    repoRoot(),
     "packages",
     "ui",
     "src",
@@ -15,19 +14,16 @@ const SOURCE_ROOTS = [
     "react",
     "assistant-ui",
     "elements",
-  ],
-  ["components", "demo", "elements"],
-] as const;
+  ),
+  path.join(process.cwd(), "components", "demo", "elements"),
+];
 
 export const readElementSource = unstable_cache(
   async function readElementSource(file: string): Promise<string> {
     let cause: unknown;
-    for (const root of SOURCE_ROOTS) {
+    for (const root of sourceRoots()) {
       try {
-        const source = await fs.readFile(
-          path.join(process.cwd(), ...root, file),
-          "utf8",
-        );
+        const source = await fs.readFile(path.join(root, file), "utf8");
         return source.trimEnd();
       } catch (error) {
         cause = error;

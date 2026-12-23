@@ -106,3 +106,122 @@ it("writes no registry items when the registry has not been built", () => {
   expect(generate().status).toBe(0);
   expect(existsSync(path.join(docs, "generated/registry"))).toBe(false);
 });
+
+it("replaces a previous index with an empty one when git has no history", () => {
+  mkdirSync(path.join(docs, "generated"), { recursive: true });
+  writeFileSync(
+    path.join(docs, "generated/repo-file-times.json"),
+    '{"packages/ui/src/a.ts":"2020-01-01T00:00:00Z"}',
+  );
+
+  expect(generate().status).toBe(0);
+  expect(
+    JSON.parse(
+      readFileSync(path.join(docs, "generated/repo-file-times.json"), "utf8"),
+    ),
+  ).toEqual({});
+});
+it("ships kit source dates from the checkout history when available", () => {
+  const cwd = path.resolve(import.meta.dirname, "../../..");
+  const git = (...args: string[]) =>
+    execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+  const source = "packages/ui/src/hooks/use-copy-to-clipboard.ts";
+  const shallow = git("rev-parse", "--is-shallow-repository") === "true";
+  // Borrow the checkout's commits while keeping the fixture's tiny index.
+  writeFileSync(
+    path.join(root, ".git/objects/info/alternates"),
+    git("rev-parse", "--path-format=absolute", "--git-path", "objects") + "\n",
+  );
+  const head = git("rev-parse", "HEAD");
+  execFileSync("git", ["update-ref", "HEAD", head], { cwd: root });
+  if (shallow) writeFileSync(path.join(root, ".git/shallow"), head + "\n");
+  expect(generate().status).toBe(0);
+  const times = JSON.parse(
+    readFileSync(path.join(docs, "generated/repo-file-times.json"), "utf8"),
+  );
+  if (shallow) expect(times).toEqual({});
+  else
+    expect(times[source]).toBe(git("log", "-1", "--format=%cI", "--", source));
+});
+it.each([
+  ["github", "https://github.com/acme/ui.git"],
+  ["gitlab", "origin"],
+])(
+  "ships the recovered kit timestamp in a shallow %s build",
+  (provider, remote) => {
+    const source = "packages/ui/src/a.ts";
+    const date = "2026-02-03T04:05:06+00:00";
+    mkdirSync(path.join(root, "packages/ui/src"), { recursive: true });
+    writeFileSync(path.join(root, source), "export {};");
+    writeFileSync(
+      path.join(root, "git"),
+      `#!/bin/sh
+case "$1" in
+  ls-files) printf '%s\\0' '${source}' ;;
+  rev-parse)
+    if [ "$2" = "HEAD" ]; then echo head
+    elif [ -f fetched ]; then echo false
+    else echo true
+    fi ;;
+  fetch)
+    case " $* " in
+      *" ${remote} head "*) touch fetched ;;
+      *) exit 1 ;;
+    esac ;;
+  log) printf '\\0%s\\0\\n%s\\0' '${date}' '${source}' ;;
+  *) exit 1 ;;
+esac
+`,
+      { mode: 0o755 },
+    );
+    const result = spawnSync(process.execPath, [generator], {
+      cwd: docs,
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        PATH: root + path.delimiter + process.env.PATH,
+        VERCEL: "1",
+        VERCEL_ENV: "production",
+        VERCEL_GIT_PROVIDER: provider,
+        VERCEL_GIT_REPO_OWNER: "acme",
+        VERCEL_GIT_REPO_SLUG: "ui",
+      },
+    });
+    expect(result.status, result.stderr).toBe(0);
+    expect(
+      JSON.parse(
+        readFileSync(path.join(docs, "generated/repo-file-times.json"), "utf8"),
+      ),
+    ).toEqual({ [source]: date });
+  },
+);
+
+it("does not cache a Vercel snapshot when history recovery fails", () => {
+  writeFileSync(
+    path.join(root, "git"),
+    `#!/bin/sh
+case "$1" in
+  ls-files) printf 'source.txt\\0' ;;
+  rev-parse) echo true ;;
+  fetch) echo "missing revision" >&2; exit 1 ;;
+esac
+`,
+    { mode: 0o755 },
+  );
+  const result = spawnSync(process.execPath, [generator], {
+    cwd: docs,
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      PATH: root + path.delimiter + process.env.PATH,
+      VERCEL: "1",
+    },
+  });
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain("Could not restore source history");
+  expect(result.stderr).toContain("missing revision");
+  expect(existsSync(output)).toBe(false);
+  expect(existsSync(path.join(docs, "generated/repo-file-times.json"))).toBe(
+    false,
+  );
+});

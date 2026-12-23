@@ -13,6 +13,7 @@ import {
 import type { LLMRenderContext } from "@/lib/get-llm-text";
 import { describeDemo } from "@/lib/demo-description";
 import { DEFAULT_PLATFORM } from "@/lib/constants";
+import { repoRoot } from "@/lib/repo-source";
 import { rewritePlatformPackages } from "./platform/rewrite";
 
 type PreviewCodeProps = {
@@ -28,19 +29,8 @@ type PreviewCodeProps = {
   className?: string;
 };
 
-// The built server runs from Farm's output, which carries the app's sources
-// only in the repository snapshot (scripts/repo-source-output.mts).
 function appPath(file: string): string {
-  return process.env.NODE_ENV === "production"
-    ? path.join(
-        process.cwd(),
-        "generated",
-        ".repo-source",
-        "apps",
-        "docs",
-        file,
-      )
-    : path.join(process.cwd(), file);
+  return path.join(repoRoot(), "apps", "docs", file);
 }
 
 function buildPreviewCode(file: string, name: string): string {

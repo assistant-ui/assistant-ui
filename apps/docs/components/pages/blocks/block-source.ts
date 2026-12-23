@@ -2,6 +2,7 @@ import { unstable_cache } from "@farm.js/core/cache";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import type { BlockSource } from "@/lib/blocks";
+import { repoRoot } from "@/lib/repo-source";
 
 export type BlockFile = {
   path: string;
@@ -39,13 +40,7 @@ const ENV_TEMPLATE = ".env.example";
 export const readBlockSource = unstable_cache(
   async function readBlockSource(source: BlockSource): Promise<BlockFile[]> {
     return readBlockFiles(
-      path.join(
-        /* turbopackIgnore: true */ process.cwd(),
-        ...(process.env.NODE_ENV === "production"
-          ? ["generated", ".repo-source"]
-          : ["..", ".."]),
-        source.directory,
-      ),
+      path.join(repoRoot(), source.directory),
       source.include,
     );
   },
