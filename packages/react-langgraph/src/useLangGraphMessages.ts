@@ -8,6 +8,10 @@ import {
   type SetStateAction,
 } from "react";
 import { generateId } from "@assistant-ui/core";
+import {
+  isUIMessage,
+  isUIUpdate,
+} from "@assistant-ui/react-langchain/converter";
 import { useReplaySafeEffect } from "@assistant-ui/store/internal";
 import {
   isRemoveMessage,
@@ -29,7 +33,6 @@ import {
   type OnSubgraphErrorEventCallback,
   type OnInfoEventCallback,
   type OnMetadataEventCallback,
-  type RemoveUIMessage,
   type UIMessage,
 } from "./types";
 import { useAui } from "@assistant-ui/store";
@@ -37,7 +40,6 @@ import {
   abortableIterable,
   invokeUserCallback,
   isJSONValueEqual,
-  isRecord,
   openAbortableIterable,
 } from "@assistant-ui/core/internal";
 import { normalizeLangGraphTupleMessage } from "./normalizeLangGraphTupleMessage";
@@ -74,25 +76,6 @@ const parseEventType = (
     namespace: event.slice(pipeIndex + 1),
   };
 };
-
-const isUIEntry = (value: unknown): value is UIMessage | RemoveUIMessage =>
-  isRecord(value) &&
-  typeof value.id === "string" &&
-  (value.type === "ui" || value.type === "remove-ui");
-
-const isUIUpdate = (
-  value: unknown,
-): value is
-  | UIMessage
-  | RemoveUIMessage
-  | readonly (UIMessage | RemoveUIMessage)[] =>
-  Array.isArray(value) ? value.every(isUIEntry) : isUIEntry(value);
-
-const isUIMessage = (value: unknown): value is UIMessage =>
-  isUIEntry(value) &&
-  value.type === "ui" &&
-  typeof value.name === "string" &&
-  isRecord(value.props);
 
 export type LangGraphCommand = {
   /** The value the interrupted node's `interrupt()` call returns, such as a string or a `{ decisions }` object. */
