@@ -13,6 +13,7 @@ import type { RunConfig, ThreadMessage } from "../../types/message";
 import { BaseSubscribable } from "../../subscribable/subscribable";
 import {
   type AttachmentAdapter,
+  attachmentAccept,
   fileMatchesAccept,
 } from "../../adapters/attachment";
 import type {
@@ -88,7 +89,7 @@ export abstract class BaseComposerRuntimeCore
   }
 
   public get attachmentAccept(): string {
-    return this.getAttachmentAdapter()?.accept ?? "*";
+    return attachmentAccept(this.getAttachmentAdapter()?.accept);
   }
 
   private _attachments: readonly Attachment[] = [];
