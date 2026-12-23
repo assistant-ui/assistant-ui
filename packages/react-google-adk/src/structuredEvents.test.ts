@@ -142,6 +142,16 @@ describe("toAdkStructuredEvents", () => {
     ).toEqual([{ type: "content", content: "ok" }]);
   });
 
+  it("keeps content when actions is a scalar", () => {
+    expect(
+      toAdkStructuredEvents({
+        id: "evt-invalid-actions",
+        actions: 42,
+        content: { parts: [{ text: "answer" }] },
+      } as unknown as AdkEvent),
+    ).toEqual([{ type: "content", content: "answer" }]);
+  });
+
   it("preserves snake_case results and code execution in order", () => {
     const parts = [
       {
