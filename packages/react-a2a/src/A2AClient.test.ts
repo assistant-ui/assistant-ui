@@ -585,7 +585,38 @@ describe("A2AClient", () => {
       ["array artifact", { artifacts: [[]] }],
       ["history message", { history: [{ parts: [{ raw: 42 }] }] }],
       ["artifact", { artifacts: [{ parts: [{ metadata: [] }] }] }],
-    ])("rejects a task with malformed %s parts", async (_name, nested) => {
+      ["non-array artifacts", { artifacts: "bad" }],
+      ["non-array history", { history: {} }],
+      ["history role", { history: [{ role: 42, parts: [] }] }],
+      ["unknown history role", { history: [{ role: "banana" }] }],
+      ["history message id", { history: [{ message_id: 7 }] }],
+      [
+        "status message task id",
+        { status: { state: "completed", message: { task_id: 42 } } },
+      ],
+      [
+        "non-object status message",
+        { status: { state: "completed", message: "bad" } },
+      ],
+      ["artifact with non-array parts", { artifacts: [{ parts: "bad" }] }],
+      ["history entry with non-array parts", { history: [{ parts: "bad" }] }],
+      [
+        "status message with non-array parts",
+        { status: { state: "completed", message: { parts: "bad" } } },
+      ],
+      [
+        "artifact with non-array legacy content",
+        { artifacts: [{ content: "bad" }] },
+      ],
+      [
+        "history entry with non-array legacy content",
+        { history: [{ content: "bad" }] },
+      ],
+      [
+        "status message with non-array legacy content",
+        { status: { state: "completed", message: { content: "bad" } } },
+      ],
+    ])("rejects a task with malformed %s", async (_name, nested) => {
       fetchMock.mockResolvedValue(
         mockFetchResponse({
           task: {
@@ -599,6 +630,32 @@ describe("A2AClient", () => {
       await expect(client.sendMessage(userMessage)).rejects.toThrow(
         "Invalid A2A message:send response: expected a valid task or message payload.",
       );
+    });
+
+    it("keeps nested ProtoJSON defaults and normalizes legacy content without rewriting user data", async () => {
+      const data = { content: "opaque", parts: 42 };
+      fetchMock.mockResolvedValue(
+        mockFetchResponse({
+          task: {
+            id: "t1",
+            status: { state: "completed", message: null },
+            artifacts: null,
+            history: [
+              { role: "ROLE_AGENT", content: [{ data }] },
+              { role: null, parts: null },
+            ],
+          },
+        }),
+      );
+      await expect(client.sendMessage(userMessage)).resolves.toEqual({
+        id: "t1",
+        status: { state: "completed", message: null },
+        artifacts: null,
+        history: [
+          { role: "agent", parts: [{ data }] },
+          { role: null, parts: null },
+        ],
+      });
     });
 
     it.each([
@@ -2112,6 +2169,14 @@ describe("A2AClient", () => {
           "",
           'data: {"artifact_update":{}}',
           "",
+          'data: {"message":{"message_id":"m1","role":"ROLE_AGENT","content":"bad"}}',
+          "",
+          'data: {"artifact_update":{"artifact":{"artifact_id":"a1","content":"bad"}}}',
+          "",
+          'data: {"status_update":{"task_id":"t1","status":{"state":"working","message":{"role":42}}}}',
+          "",
+          'data: {"kind":"status-update","taskId":"t1","status":{"state":"working","message":{"parts":"bad"}}}',
+          "",
           `data: ${second}`,
           "",
           "",
@@ -2124,9 +2189,9 @@ describe("A2AClient", () => {
       }
 
       expect(events).toHaveLength(2);
-      expect(events.map((event) => event.type)).toEqual([
-        "statusUpdate",
-        "statusUpdate",
+      expect(events).toMatchObject([
+        { type: "statusUpdate", event: { status: { state: "working" } } },
+        { type: "statusUpdate", event: { status: { state: "completed" } } },
       ]);
     });
 
