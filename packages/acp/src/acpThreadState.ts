@@ -1,3 +1,4 @@
+import { isConfigOption, validEntries } from "./sessionMetadata";
 import type {
   CompleteAttachment,
   MessageStatus,
@@ -308,38 +309,74 @@ const reduceSessionUpdate = (
         ? state
         : withdrawChangedPermissions(next, assistantId, update.toolCallId);
     }
-    case "plan":
-      return state.plan === update.entries
+    case "plan": {
+      const entries = validEntries(
+        update.entries,
+        (entry) =>
+          isRecord(entry) &&
+          typeof entry.content === "string" &&
+          ["high", "medium", "low"].includes(entry.priority) &&
+          ["pending", "in_progress", "completed"].includes(entry.status),
+      );
+      return entries === undefined || state.plan === entries
         ? state
-        : { ...state, plan: update.entries };
+        : { ...state, plan: entries };
+    }
     case "session_info_update": {
       if (update.title === undefined) return state;
+      if (update.title !== null && typeof update.title !== "string")
+        return state;
       const title = update.title ?? undefined;
       return state.sessionTitle === title
         ? state
         : { ...state, sessionTitle: title };
     }
     case "current_mode_update":
-      return state.currentModeId === update.currentModeId
+      return typeof update.currentModeId !== "string" ||
+        state.currentModeId === update.currentModeId
         ? state
         : { ...state, currentModeId: update.currentModeId };
-    case "available_commands_update":
-      return state.availableCommands === update.availableCommands
+    case "available_commands_update": {
+      const availableCommands = validEntries(
+        update.availableCommands,
+        (command) =>
+          isRecord(command) &&
+          typeof command.name === "string" &&
+          typeof command.description === "string" &&
+          (command.input == null ||
+            (isRecord(command.input) &&
+              typeof command.input.hint === "string")),
+      );
+      return availableCommands === undefined ||
+        state.availableCommands === availableCommands
         ? state
-        : { ...state, availableCommands: update.availableCommands };
-    case "config_option_update":
-      return state.configOptions === update.configOptions
+        : { ...state, availableCommands };
+    }
+    case "config_option_update": {
+      const configOptions = validEntries(update.configOptions, isConfigOption);
+      return configOptions === undefined ||
+        state.configOptions === configOptions
         ? state
-        : { ...state, configOptions: update.configOptions };
-    case "usage_update":
+        : { ...state, configOptions };
+    }
+    case "usage_update": {
+      if (!Number.isFinite(update.used) || !Number.isFinite(update.size))
+        return state;
+      const cost =
+        isRecord(update.cost) &&
+        Number.isFinite(update.cost.amount) &&
+        typeof update.cost.currency === "string"
+          ? update.cost
+          : null;
       return {
         ...state,
         usage: {
           used: update.used,
           size: update.size,
-          cost: update.cost ?? null,
+          cost,
         },
       };
+    }
     default:
       return state;
   }
