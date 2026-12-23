@@ -88,16 +88,16 @@ const read = foldLines(fold, readLine);
 const follower = followTrajectory(createTranscriptSource(fold));
 
 let tail = "";
-function onChunk(chunk: string) {
-  const lines = (tail + chunk).split("\n");
-  tail = lines.pop()!;
+function onChunk(chunk: string | null) {
+  const lines = chunk === null ? (tail ? [tail] : []) : (tail + chunk).split("\n");
+  tail = chunk === null ? "" : lines.pop()!;
   if (!lines.length) return;
   read(lines);
   writeStatepatch(state, "tree", follower.update());
 }
 ```
 
-`foldLines` numbers complete lines as they arrive. When the session returns to an earlier branch, it calls `readLine` with each one-based line number to replay the log.
+Call `onChunk(null)` at the end of the log to flush a final record without a newline. `foldLines` numbers complete lines as they arrive. When the session returns to an earlier branch, it calls `readLine` with each one-based line number to replay the log.
 
 `createTranscriptSource` makes the transcript tree over a fold. It updates earlier calls when a later step carries a task notification or skill instructions. For nodes of your own, give `followTrajectory` the fold as its `source` and your own `step` and `root`.
 

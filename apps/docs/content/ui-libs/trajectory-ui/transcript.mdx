@@ -200,9 +200,9 @@ export function followClaudeCode(
   const follower = followTrajectory(createTranscriptSource(fold));
 
   let tail = "";
-  return (chunk: string) => {
-    const lines = (tail + chunk).split("\n");
-    tail = lines.pop()!;
+  return (chunk: string | null) => {
+    const lines = chunk === null ? (tail ? [tail] : []) : (tail + chunk).split("\n");
+    tail = chunk === null ? "" : lines.pop()!;
     if (!lines.length) return;
     read(lines);
     send(JSON.stringify(follower.update()));
@@ -210,7 +210,7 @@ export function followClaudeCode(
 }
 ```
 
-`createTranscriptSource` also updates a call when a later step adds to it, such as a background task's notification or a skill's instructions. When the session returns to an earlier branch, `foldLines` uses `readLine` to replay the log by one-based line number.
+Pass `null` to the returned function at the end of the log to flush a final record without a newline. `createTranscriptSource` also updates a call when a later step adds to it, such as a background task's notification or a skill's instructions. When the session returns to an earlier branch, `foldLines` uses `readLine` to replay the log by one-based line number.
 
 In the browser, apply each batch with `applyStatepatch` from `unist-util-statepatch` (`npm install unist-util-statepatch`). Every node the operations didn't touch keeps its identity, so the transcript redraws only the running step:
 
