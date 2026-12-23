@@ -31,8 +31,15 @@ describe("@assistant-ui/trajectory/react/tree", () => {
     const { files, packages } = await reachable("./tree.ts");
     expect(files).toContain(at("./transcript.tsx"));
     expect(files).not.toContain(at("../tree.ts"));
-    expect(files).not.toContain(at("../tree/highlight.ts"));
-    expect(files).not.toContain(at("../tree/convert.ts"));
+    const renderInputs = new Set([
+      at("../tree/nodes.ts"),
+      at("../tree/quotes.ts"),
+    ]);
+    expect(
+      [...files].filter(
+        (file) => file.startsWith(at("../tree/")) && !renderInputs.has(file),
+      ),
+    ).toEqual([]);
     expect(
       [...packages].filter((p) => /^(shiki|mdast-|micromark)/.test(p)),
     ).toEqual([]);
