@@ -72,10 +72,15 @@ async function main() {
         stdio: ["ignore", "pipe", "pipe"],
       }).trim();
     if (git("rev-parse", "--is-shallow-repository") === "true") {
-      const { VERCEL_GIT_REPO_OWNER: owner, VERCEL_GIT_REPO_SLUG: slug } =
-        process.env;
+      const {
+        VERCEL_GIT_PROVIDER: provider,
+        VERCEL_GIT_REPO_OWNER: owner,
+        VERCEL_GIT_REPO_SLUG: slug,
+      } = process.env;
       const remote =
-        owner && slug ? `https://github.com/${owner}/${slug}.git` : "origin";
+        (provider === "github" || !provider) && owner && slug
+          ? `https://github.com/${owner}/${slug}.git`
+          : "origin";
       try {
         git(
           "fetch",
@@ -87,19 +92,23 @@ async function main() {
           git("rev-parse", "HEAD"),
         );
       } catch {
-        console.warn("Could not restore source history for Library dates.");
+        throw new Error("Could not restore source history for Library dates.");
       }
     }
   }
 
-  await fs.rm(OUTPUT_PATH, { recursive: true, force: true });
-  await writeSnapshot(snapshot);
   const index = repoFileTimesPath();
   const temp = `${index}.${process.pid}.tmp`;
   const times = await queryRepoFileTimes(REPO_ROOT);
-  if (process.env.VERCEL_ENV === "production" && !Object.keys(times).length) {
-    console.warn("No kit history was available for the Library date index.");
+  if (
+    process.env.VERCEL === "1" &&
+    files.some((file) => file.startsWith("packages/ui/src/")) &&
+    !Object.keys(times).length
+  ) {
+    throw new Error("Cannot cache the Library snapshot without kit history.");
   }
+  await fs.rm(OUTPUT_PATH, { recursive: true, force: true });
+  await writeSnapshot(snapshot);
   try {
     await fs.writeFile(temp, JSON.stringify(times));
     await fs.rename(temp, index);

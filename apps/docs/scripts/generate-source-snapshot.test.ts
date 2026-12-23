@@ -143,3 +143,83 @@ it("ships kit source dates from the checkout history when available", () => {
   else
     expect(times[source]).toBe(git("log", "-1", "--format=%cI", "--", source));
 });
+it.each([
+  ["github", "https://github.com/acme/ui.git"],
+  ["gitlab", "origin"],
+])(
+  "ships the recovered kit timestamp in a shallow %s build",
+  (provider, remote) => {
+    const source = "packages/ui/src/a.ts";
+    const date = "2026-02-03T04:05:06+00:00";
+    mkdirSync(path.join(root, "packages/ui/src"), { recursive: true });
+    writeFileSync(path.join(root, source), "export {};");
+    writeFileSync(
+      path.join(root, "git"),
+      `#!/bin/sh
+case "$1" in
+  ls-files) printf '%s\\0' '${source}' ;;
+  rev-parse)
+    if [ "$2" = "HEAD" ]; then echo head
+    elif [ -f fetched ]; then echo false
+    else echo true
+    fi ;;
+  fetch)
+    case " $* " in
+      *" ${remote} head "*) touch fetched ;;
+      *) exit 1 ;;
+    esac ;;
+  log) printf '\\0%s\\0\\n%s\\0' '${date}' '${source}' ;;
+  *) exit 1 ;;
+esac
+`,
+      { mode: 0o755 },
+    );
+    const result = spawnSync(process.execPath, [generator], {
+      cwd: docs,
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        PATH: root + path.delimiter + process.env.PATH,
+        VERCEL: "1",
+        VERCEL_ENV: "production",
+        VERCEL_GIT_PROVIDER: provider,
+        VERCEL_GIT_REPO_OWNER: "acme",
+        VERCEL_GIT_REPO_SLUG: "ui",
+      },
+    });
+    expect(result.status, result.stderr).toBe(0);
+    expect(
+      JSON.parse(
+        readFileSync(path.join(docs, "generated/repo-file-times.json"), "utf8"),
+      ),
+    ).toEqual({ [source]: date });
+  },
+);
+
+it("does not cache a Vercel snapshot when history recovery fails", () => {
+  writeFileSync(
+    path.join(root, "git"),
+    `#!/bin/sh
+case "$1" in
+  ls-files) printf 'source.txt\\0' ;;
+  rev-parse) echo true ;;
+  fetch) exit 1 ;;
+esac
+`,
+    { mode: 0o755 },
+  );
+  const result = spawnSync(process.execPath, [generator], {
+    cwd: docs,
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      PATH: root + path.delimiter + process.env.PATH,
+      VERCEL: "1",
+    },
+  });
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain("Could not restore source history");
+  expect(existsSync(path.join(docs, "generated/repo-file-times.json"))).toBe(
+    false,
+  );
+});
