@@ -5,7 +5,11 @@ description: The optional Vite plugin adds the runtime tag, turns component file
 
 `@assistant-ui/remote-components-vite` is optional. A Vite app is already a remote once its `index.html` loads the runtime.
 
-Building one component without a Vite app? Use the [CLI](/remote-components/docs/cli): `npx remote-components build rating.tsx`.
+To build a single component without a Vite app, use the [workspace CLI](/remote-components/docs/cli).
+
+In the [assistant-ui monorepo](https://github.com/assistant-ui/assistant-ui), add `"@assistant-ui/remote-components-vite": "workspace:*"` to the app’s `devDependencies`. Run `pnpm install` and `pnpm turbo build --filter=@assistant-ui/remote-components-vite` from the repository root.
+
+Without the plugin, load the runtime in the page.
 
 ```html title="index.html"
 <!-- index.html of any Vite app -->
