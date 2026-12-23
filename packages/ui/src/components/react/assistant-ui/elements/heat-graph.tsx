@@ -20,12 +20,11 @@ export function HeatGraph({ data }: { data: HeatGraphPrimitive.DataPoint[] }) {
   }, [data]);
   const latestDataDate = useMemo(
     () =>
-      data.reduce<Date | undefined>((latest, point) => {
-        const value =
-          typeof point.date === "string" &&
-          /^\d{4}-\d{2}-\d{2}$/.test(point.date)
-            ? new Date(`${point.date}T00:00:00`)
-            : new Date(point.date);
+      data.reduce<Date | undefined>((latest, { date }) => {
+        const day =
+          typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date);
+        const value = new Date(day ? `${date}T00:00:00` : date);
+        if (day && value.getDate() !== Number(date.slice(-2))) return latest;
         if (Number.isNaN(value.getTime())) return latest;
         return latest === undefined || value > latest ? value : latest;
       }, undefined),
@@ -57,12 +56,11 @@ export function HeatGraph({ data }: { data: HeatGraphPrimitive.DataPoint[] }) {
 
 // A month is labelled over the first week that starts in it, so a month whose first week falls before the grid, and a month starting in the current week, stay unlabelled instead of colliding with a neighbour or running past the grid.
 function labelsMonth({ date, row }: HeatGraphPrimitive.CellData, end: Date) {
-  const weekLater = new Date(
-    date.getFullYear(),
-    date.getMonth(),
-    date.getDate() + 7,
-  );
-  return row === 0 && date.getDate() <= 7 && weekLater <= end;
+  if (row !== 0 || date.getDate() > 7) return false;
+  const weekLater = new Date(date);
+  weekLater.setDate(date.getDate() + 7);
+  weekLater.setHours(0, 0, 0, 0);
+  return weekLater <= end;
 }
 
 function MonthLabels({ end }: { end: Date }) {
