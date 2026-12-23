@@ -180,22 +180,30 @@ describe("toModelMessages", () => {
     },
   );
 
-  it("skips assistant messages without content and null content parts without throwing", () => {
-    expect(
-      toModelMessages([{ id: "a", role: "assistant" }] as never, {}),
-    ).toEqual([]);
-
-    expect(
-      toModelMessages(
-        [
-          {
-            id: "a2",
-            role: "assistant",
-            content: [null, { type: "text", text: "ok" }],
-          },
-        ] as never,
-        {},
-      ),
-    ).toEqual([{ role: "assistant", content: [{ type: "text", text: "ok" }] }]);
-  });
+  it.each([false, true])(
+    "skips malformed assistant content and retains valid parts (includeId=%s)",
+    (unstable_includeId) => {
+      const messages = [
+        null,
+        { id: "a", role: "assistant" },
+        { id: "b", role: "assistant", content: {} },
+        {
+          id: "c",
+          role: "assistant",
+          content: [null, { type: "text", text: "ok" }],
+        },
+      ];
+      expect(
+        toModelMessages(messages as unknown as ThreadMessage[], {
+          unstable_includeId,
+        }),
+      ).toEqual([
+        {
+          role: "assistant",
+          content: [{ type: "text", text: "ok" }],
+          ...(unstable_includeId && { unstable_id: "c" }),
+        },
+      ]);
+    },
+  );
 });
