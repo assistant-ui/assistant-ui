@@ -1501,6 +1501,11 @@ describe("AcpClient", () => {
       currentValue: "m",
       options: [{ name: "M", value: "m" }],
     };
+    const grouped = {
+      ...valid,
+      id: "grouped-model",
+      options: [{ group: "local", name: "Local", options: valid.options }],
+    };
     ws.receive({
       jsonrpc: "2.0",
       id: newSession.id!,
@@ -1518,6 +1523,7 @@ describe("AcpClient", () => {
         },
         configOptions: [
           valid,
+          grouped,
           { ...valid, category: [] },
           { ...valid, description: false },
           { type: "boolean", currentValue: true, id: "verbose" },
@@ -1533,7 +1539,7 @@ describe("AcpClient", () => {
       currentModeId: "code",
       availableModes: [{ id: "code", name: "Code" }],
     });
-    expect(client.configOptions).toEqual([valid]);
+    expect(client.configOptions).toEqual([valid, grouped]);
   });
 
   it.each([
