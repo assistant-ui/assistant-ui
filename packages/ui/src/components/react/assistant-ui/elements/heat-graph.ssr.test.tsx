@@ -56,3 +56,10 @@ it("ignores nonexistent dates when inferring the server window", () => {
     renderToString(<HeatGraph data={[valid]} />),
   );
 });
+
+it("labels months in a calendar year below 100", () => {
+  const html = renderToString(
+    <HeatGraph data={[{ date: "0025-01-15", count: 1 }]} />,
+  );
+  expect(html).toContain(">Jan<");
+});

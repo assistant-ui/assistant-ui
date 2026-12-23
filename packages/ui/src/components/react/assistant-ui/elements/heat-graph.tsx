@@ -13,22 +13,6 @@ const LEVEL_TINT = [
   "bg-blue-500 dark:bg-blue-400 forced-color-adjust-none",
 ] as const;
 
-// A date-only string names a local calendar day; one whose fields do not
-// round-trip (2025-02-30) names no day at all, matching the primitive.
-function parseDataDate(date: HeatGraphPrimitive.DataPoint["date"]): Date {
-  if (typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date)) {
-    const [year, month, day] = date.split("-").map(Number);
-    const value = new Date(2000, 0, 1);
-    value.setFullYear(year!, month! - 1, day);
-    return value.getFullYear() === year &&
-      value.getMonth() === month! - 1 &&
-      value.getDate() === day
-      ? value
-      : new Date(Number.NaN);
-  }
-  return new Date(date);
-}
-
 export function HeatGraph({ data }: { data: HeatGraphPrimitive.DataPoint[] }) {
   const [today, setToday] = useState<Date>();
   useIsomorphicLayoutEffect(() => {
@@ -36,8 +20,11 @@ export function HeatGraph({ data }: { data: HeatGraphPrimitive.DataPoint[] }) {
   }, [data]);
   const latestDataDate = useMemo(
     () =>
-      data.reduce<Date | undefined>((latest, point) => {
-        const value = parseDataDate(point.date);
+      data.reduce<Date | undefined>((latest, { date }) => {
+        const day =
+          typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date);
+        const value = new Date(day ? `${date}T00:00:00` : date);
+        if (day && value.getDate() !== Number(date.slice(-2))) return latest;
         if (Number.isNaN(value.getTime())) return latest;
         return latest === undefined || value > latest ? value : latest;
       }, undefined),
@@ -69,12 +56,11 @@ export function HeatGraph({ data }: { data: HeatGraphPrimitive.DataPoint[] }) {
 
 // A month is labelled over the first week that starts in it, so a month whose first week falls before the grid, and a month starting in the current week, stay unlabelled instead of colliding with a neighbour or running past the grid.
 function labelsMonth({ date, row }: HeatGraphPrimitive.CellData, end: Date) {
-  const weekLater = new Date(
-    date.getFullYear(),
-    date.getMonth(),
-    date.getDate() + 7,
-  );
-  return row === 0 && date.getDate() <= 7 && weekLater <= end;
+  if (row !== 0 || date.getDate() > 7) return false;
+  const weekLater = new Date(date);
+  weekLater.setDate(date.getDate() + 7);
+  weekLater.setHours(0, 0, 0, 0);
+  return weekLater <= end;
 }
 
 function MonthLabels({ end }: { end: Date }) {
