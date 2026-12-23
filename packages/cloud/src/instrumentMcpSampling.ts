@@ -83,8 +83,9 @@ export function wrapSamplingHandler(
       response.model ?? request.params.modelPreferences?.hints?.[0]?.name;
 
     // A count a provider computed from absent fields arrives as NaN, which
-    // serializes to null and fails the report validator; an invalid count
-    // falls back to the legacy name it may have been reported under.
+    // serializes to null and fails the report validator, whose counts run
+    // 0 to 100,000,000; an invalid count falls back to the legacy name it
+    // may have been reported under.
     const count = (
       ...candidates: (number | undefined)[]
     ): number | undefined => {
@@ -92,7 +93,8 @@ export function wrapSamplingHandler(
         if (
           candidate !== undefined &&
           Number.isFinite(candidate) &&
-          candidate >= 0
+          candidate >= 0 &&
+          Math.round(candidate) <= 100_000_000
         ) {
           return Math.round(candidate);
         }
