@@ -45,13 +45,20 @@ describe("isUIUpdate", () => {
     );
   });
 
-  it("rejects a ui update missing name or props", () => {
+  it("requires a name and a props record on UI updates", () => {
     expect(isUIUpdate({ type: "ui", id: "a" })).toBe(false);
     expect(isUIUpdate({ type: "ui", id: "a", name: "x" })).toBe(false);
     expect(isUIUpdate({ type: "ui", id: "a", props: {} })).toBe(false);
+    expect(isUIUpdate({ type: "ui", id: "a", name: "x", props: [] })).toBe(
+      false,
+    );
     expect(isUIUpdate({ type: "ui", id: "a", name: "x", props: null })).toBe(
       false,
     );
+  });
+
+  it("rejects nested batches instead of treating them as individual updates", () => {
+    expect(isUIUpdate([[ui("c")]])).toBe(false);
   });
 
   it("rejects an empty array", () => {
@@ -239,6 +246,22 @@ describe("reconcileUISnapshot", () => {
     expect(moved[0]).not.toBe(renamed[0]);
   });
 
+  it("skips null and invalid snapshot entries, keeping valid identity", () => {
+    const memo = createUISnapshotMemo();
+    const [chart] = reconcileUISnapshot(snapshot(ui("c")), memo);
+
+    const result = reconcileUISnapshot(
+      [null, { type: "ui", id: "bad" }, ...snapshot(ui("c"))],
+      memo,
+    );
+
+    expect(result).toEqual([ui("c")]);
+    expect(result[0]).toBe(chart);
+    expect(reconcileUISnapshot([null, ...snapshot(ui("c"))], memo)).toBe(
+      result,
+    );
+  });
+
   it("returns an empty list for a non-array snapshot", () => {
     const memo = createUISnapshotMemo();
     expect(reconcileUISnapshot(undefined, memo)).toEqual([]);
@@ -265,6 +288,34 @@ describe("mergeUIMessages", () => {
 
   it("keeps live and snapshot entries with distinct ids", () => {
     expect(mergeUIMessages([ui("a")], [ui("b")])).toEqual([ui("a"), ui("b")]);
+  });
+
+  it("skips null and invalid snapshot entries", () => {
+    expect(
+      mergeUIMessages([], [null, { type: "ui", id: "bad" }, ui("c")]),
+    ).toEqual([ui("c")]);
+  });
+
+  it("skips array snapshot entries without recursing into them", () => {
+    const arrayEntry = Object.assign([ui("x")], {
+      type: "ui",
+      id: "x",
+      name: "chart",
+      props: {},
+    });
+    let deep: unknown = ui("deep");
+    for (let i = 0; i < 100_000; i++) deep = [deep];
+
+    const entries = [
+      arrayEntry,
+      deep,
+      { type: "remove-ui", id: "gone" },
+      ui("c"),
+    ];
+    expect(reconcileUISnapshot(entries, createUISnapshotMemo())).toEqual([
+      ui("c"),
+    ]);
+    expect(mergeUIMessages([], entries)).toEqual([ui("c")]);
   });
 });
 
