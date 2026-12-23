@@ -69,6 +69,12 @@ export const CONTEXT_ELEMENT_CAP = 10;
 /** The character limit for one context element's text. */
 export const CONTEXT_TEXT_CAP = 3000;
 
+/** The character limit for an image's URL. */
+export const IMAGE_URL_CAP = 3000;
+
+/** The character limit for an image's alt text. */
+export const IMAGE_ALT_TEXT_CAP = 2000;
+
 /** The character limit for card titles and subtitles. */
 export const CARD_TITLE_CAP = 150;
 

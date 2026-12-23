@@ -49,6 +49,8 @@ import {
   FACT_FIELD_CAP,
   FACT_FIELD_TEXT_CAP,
   HEADER_TEXT_CAP,
+  IMAGE_ALT_TEXT_CAP,
+  IMAGE_URL_CAP,
   INPUT_LABEL_CAP,
   INTERACTIVE_TEXT_CAP,
   MARKDOWN_TEXT_BUDGET,
@@ -1141,8 +1143,43 @@ const collectText = (
   return [...own, ...collectText(element.children, depth + 1)];
 };
 
+/**
+ * The image block for an `Image` element's `src` and `alt`, with the alt text
+ * clamped. An image whose URL is longer than Slack accepts is dropped, since a
+ * shortened URL would point somewhere else.
+ */
+const imageFrom = (
+  props: Readonly<Record<string, unknown>>,
+  component: string,
+  field: string,
+  context: ConversionContext,
+): SlackImageBlock | undefined => {
+  const imageUrl = asString(props["src"]);
+  if (imageUrl.length > IMAGE_URL_CAP) {
+    warn(
+      context,
+      "dropped",
+      component,
+      `${field} was dropped because its URL is longer than ${IMAGE_URL_CAP} characters.`,
+    );
+    return undefined;
+  }
+  return {
+    type: "image",
+    image_url: imageUrl,
+    alt_text: clampText(
+      asString(props["alt"]),
+      IMAGE_ALT_TEXT_CAP,
+      component,
+      `${field} alt text`,
+      context,
+    ),
+  };
+};
+
 type CardFields = {
-  readonly heroImage: SlackImageBlock | undefined;
+  /** The props of the first `Image` child, which becomes the hero image. */
+  readonly heroImageProps: Readonly<Record<string, unknown>> | undefined;
   readonly bodyRaw: string | undefined;
   readonly subtextRaw: string | undefined;
   readonly leftover: readonly NormalizedUINode[];
@@ -1156,17 +1193,17 @@ type CardFields = {
  */
 const extractCardFields = (element: NormalizedUIElement): CardFields => {
   const children = normalizedList(element.children);
-  let heroImage: SlackImageBlock | undefined;
+  let heroImageProps: Readonly<Record<string, unknown>> | undefined;
   let bodyRaw: string | undefined;
   let subtextRaw: string | undefined;
   const leftover: NormalizedUINode[] = [];
   for (const child of children) {
-    if (heroImage === undefined && isElement(child) && child.type === "Image") {
-      heroImage = {
-        type: "image",
-        image_url: asString(child.props["src"]),
-        alt_text: asString(child.props["alt"]),
-      };
+    if (
+      heroImageProps === undefined &&
+      isElement(child) &&
+      child.type === "Image"
+    ) {
+      heroImageProps = child.props;
       continue;
     }
     if (
@@ -1188,16 +1225,20 @@ const extractCardFields = (element: NormalizedUIElement): CardFields => {
     if (isCardNoOp(child)) continue;
     leftover.push(child);
   }
-  return { heroImage, bodyRaw, subtextRaw, leftover };
+  return { heroImageProps, bodyRaw, subtextRaw, leftover };
 };
 
-/** Assembles a native card block, clamping its body and subtext text. */
+/** Assembles a native card block, clamping its hero image, body and subtext. */
 const assembleCleanCard = (
   titleText: string | undefined,
   fields: CardFields,
   buttons: readonly SlackButtonElement[],
   context: ConversionContext,
 ): SlackCardBlock => {
+  const heroImage =
+    fields.heroImageProps !== undefined
+      ? imageFrom(fields.heroImageProps, "Card", "hero image", context)
+      : undefined;
   const body: SlackTextObject | undefined =
     fields.bodyRaw !== undefined
       ? {
@@ -1237,7 +1278,7 @@ const assembleCleanCard = (
     );
   }
   return buildCardBlock({
-    ...(fields.heroImage !== undefined ? { heroImage: fields.heroImage } : {}),
+    ...(heroImage !== undefined ? { heroImage } : {}),
     ...(titleText !== undefined
       ? {
           title: {
@@ -1821,14 +1862,10 @@ const convertElement = (
       ];
     case "Fact":
       return convertFacts([element], context);
-    case "Image":
-      return [
-        {
-          type: "image",
-          image_url: asString(props["src"]),
-          alt_text: asString(props["alt"]),
-        },
-      ];
+    case "Image": {
+      const image = imageFrom(props, "Image", "image", context);
+      return image === undefined ? [] : [image];
+    }
     case "Divider":
       return [{ type: "divider" }];
     case "Button":
