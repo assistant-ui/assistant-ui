@@ -1,10 +1,18 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { gzipSync } from "node:zlib";
 import { checkPackedRelease } from "./check-packed-release.mjs";
+import { resolvePublishTargets } from "./resolve-publish-targets.mjs";
 
 const VERSION = "1.2.3";
 const targets = [
@@ -89,6 +97,72 @@ const check = (packDir, options = {}) =>
     targets: options.targets ?? targets,
     isPublished: publishedOn(options.published),
   });
+
+async function resolveTargets(t, packageName) {
+  const cwd = process.cwd();
+  const env = process.env;
+  const root = mkdtempSync(path.join(tmpdir(), "aui-publish-targets-"));
+  t.after(() => {
+    process.chdir(cwd);
+    process.env = env;
+    rmSync(root, { recursive: true, force: true });
+  });
+  process.chdir(root);
+  process.env = { ...env, PACKAGE: packageName, RUNNER_TEMP: root };
+  for (const { name } of targets) {
+    const dir = path.join("packages", path.basename(name));
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(path.join(dir, "package.json"), manifest(name));
+  }
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async () => new Response(null, { status: 404 }),
+  );
+  const outputs = {};
+  await resolvePublishTargets({
+    core: {
+      info() {},
+      setFailed: assert.fail,
+      setOutput(key, value) {
+        outputs[key] = value;
+      },
+    },
+  });
+  return { ...outputs, planFile: path.join(root, "publish-plan.json") };
+}
+
+test("recovery plans only the requested package even when another version is missing", async (t) => {
+  const outputs = await resolveTargets(t, "@fixture/b");
+  assert.deepEqual(JSON.parse(readFileSync(outputs.planFile, "utf8")), {
+    version: 1,
+    plan: [
+      [
+        {
+          kind: "publish",
+          name: "@fixture/b",
+          version: VERSION,
+          access: "public",
+          tag: "latest",
+        },
+      ],
+    ],
+  });
+  const options = { targets: JSON.parse(outputs.targetsJson) };
+  const selected = createPackDir([release("@fixture/b")]);
+  assert.deepEqual((await check(selected, options)).problems, []);
+  const packDir = createPackDir([release("@fixture/a"), release("@fixture/b")]);
+  const result = await check(packDir, options);
+  assert.deepEqual(result.problems, [
+    `@fixture/a@${VERSION} is not a release target`,
+  ]);
+});
+
+test("full releases leave publish planning to Changesets", async (t) => {
+  const outputs = await resolveTargets(t, "");
+  assert.equal(existsSync(outputs.planFile), false);
+  assert.equal(outputs.targetCount, "2");
+});
 
 test("keeps a plan that matches the release targets", async () => {
   const packDir = createPackDir([release("@fixture/a"), release("@fixture/b")]);
