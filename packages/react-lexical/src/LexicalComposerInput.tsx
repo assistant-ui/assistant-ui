@@ -30,7 +30,6 @@ import {
 import { mergeRegister } from "@lexical/utils";
 import { useAui, useAuiState } from "@assistant-ui/store";
 import type { Unstable_DirectiveFormatter } from "@assistant-ui/core";
-import { unstable_defaultDirectiveFormatter } from "@assistant-ui/core";
 import { isCompositionKey } from "@assistant-ui/core/internal";
 import {
   INTERNAL,
@@ -300,10 +299,6 @@ export const LexicalComposerInput = forwardRef<
         ? createComposerExtension(extensions)
         : composerExtension,
     );
-    const resolvedFormatter =
-      formatterProp === undefined
-        ? unstable_defaultDirectiveFormatter
-        : formatterProp;
     // Older @assistant-ui/react peers may still emit aria-expanded.
     const { "aria-expanded": _, ...ariaProps } =
       unstable_useTriggerPopoverAriaProps() as Unstable_TriggerPopoverAriaProps & {
@@ -343,7 +338,7 @@ export const LexicalComposerInput = forwardRef<
                 : {})}
               {...ariaProps}
             />
-            <SyncPlugin formatter={resolvedFormatter} />
+            <SyncPlugin formatter={formatterProp} />
             <DirectivePlugin {...directivePluginProps} />
             <KeyboardPlugin
               submitMode={submitMode}
