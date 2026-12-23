@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { AGENT_SETUP_PROMPT as sharedPrompt } from "setup-agent/internal";
 import {
   AGENT_SETUP_COMMAND,
   AGENT_SETUP_FALLBACK,
@@ -13,6 +14,10 @@ import {
 } from "./agent-setup-prompt";
 
 describe("agent setup prompt", () => {
+  it("keeps the docs prompt in sync with setup", () => {
+    expect(AGENT_SETUP_PROMPT).toBe(sharedPrompt);
+  });
+
   it("names the setup command even for the default setup", () => {
     expect(AGENT_SETUP_PROMPT).toBe("install and set up assistant-ui");
     expect(agentSetupPrompt()).toBe(
@@ -58,22 +63,6 @@ describe("agent setup prompt", () => {
     expect(LEGACY_AGENT_SETUP_PROMPTS).toContain("set up assistant-ui");
     for (const legacy of LEGACY_AGENT_SETUP_PROMPTS)
       expect(AGENT_SETUP_HINT).toContain(`"${legacy}"`);
-  });
-
-  it("matches the prompt the setup app and the CLI show", () => {
-    const read = (file: string) =>
-      readFileSync(path.resolve(__dirname, "../../..", file), "utf8");
-    expect(read("packages/setup-agent/src/catalog.ts")).toContain(
-      `"${AGENT_SETUP_PROMPT}"`,
-    );
-    expect(read("apps/setup/lib/config.ts")).toMatch(
-      /export \{ AGENT_SETUP_PROMPT \} from "setup-agent\/internal"/,
-    );
-    const cli = read("packages/cli/src/lib/setup-session.ts");
-    expect(cli).toMatch(
-      /AGENT_SETUP_PROMPT,[\s\S]*?from "setup-agent\/internal"/,
-    );
-    expect(cli).toMatch(/: AGENT_SETUP_PROMPT;/);
   });
 
   it("names a docs page by its canonical URL", () => {

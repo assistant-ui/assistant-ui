@@ -262,10 +262,6 @@ export const DEMO_DOWNLOAD_MANIFESTS: Record<
   },
 };
 
-export const DEMO_DOWNLOAD_SLUGS = Object.keys(
-  DEMO_DOWNLOAD_MANIFESTS,
-) as DemoDownloadSlug[];
-
 export function getDemoDownloadManifest(slug: string) {
   return DEMO_DOWNLOAD_MANIFESTS[slug as DemoDownloadSlug];
 }
