@@ -66,4 +66,65 @@ describe("toAdkStructuredEvents", () => {
       { type: "content", content: "still here" },
     ]);
   });
+
+  it("normalizes Python ADK snake_case wire events instead of dropping or misclassifying them", () => {
+    expect(
+      toAdkStructuredEvents({
+        id: "evt-snake-1",
+        author: "agent",
+        content: {
+          role: "model",
+          parts: [
+            { function_call: { id: "tc-1", name: "search", args: { q: "x" } } },
+          ],
+        },
+      } as unknown as AdkEvent),
+    ).toEqual([
+      {
+        type: "tool_call",
+        call: { id: "tc-1", name: "search", args: { q: "x" } },
+      },
+    ]);
+
+    expect(
+      toAdkStructuredEvents({
+        id: "evt-snake-2",
+        error_code: "RATE_LIMIT",
+        error_message: "Too many requests",
+        actions: {
+          requested_tool_confirmations: {
+            "tc-1": { hint: "Confirm?", confirmed: false },
+          },
+        },
+      } as unknown as AdkEvent),
+    ).toEqual([
+      {
+        type: "error",
+        errorCode: "RATE_LIMIT",
+        errorMessage: "Too many requests",
+      },
+      {
+        type: "tool_confirmation",
+        confirmations: {
+          "tc-1": { hint: "Confirm?", confirmed: false },
+        },
+      },
+    ]);
+  });
+
+  it("ignores malformed event and content.parts payloads without throwing", () => {
+    expect(toAdkStructuredEvents(null as unknown as AdkEvent)).toEqual([]);
+    expect(
+      toAdkStructuredEvents({
+        id: "evt-bad-1",
+        content: { parts: "not-an-array" },
+      } as unknown as AdkEvent),
+    ).toEqual([]);
+    expect(
+      toAdkStructuredEvents({
+        id: "evt-bad-2",
+        content: { parts: [null, 42, { text: "ok" }] },
+      } as unknown as AdkEvent),
+    ).toEqual([{ type: "content", content: "ok" }]);
+  });
 });

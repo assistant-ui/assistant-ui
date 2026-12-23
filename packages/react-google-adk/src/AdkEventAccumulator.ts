@@ -52,10 +52,14 @@ export const isFinalResponse = (event: AdkEvent): boolean => {
   const parts = event.content?.parts;
   return (
     !event.partial &&
-    (parts?.length ?? 0) > 0 &&
-    !parts!.some((p) => p.functionCall) &&
-    !parts!.some((p) => p.functionResponse) &&
-    !parts![parts!.length - 1]?.codeExecutionResult
+    Array.isArray(parts) &&
+    parts.length > 0 &&
+    !parts.some((p) => isRecord(p) && p.functionCall) &&
+    !parts.some((p) => isRecord(p) && p.functionResponse) &&
+    !(
+      isRecord(parts[parts.length - 1]) &&
+      parts[parts.length - 1]?.codeExecutionResult
+    )
   );
 };
 
@@ -232,8 +236,8 @@ export const normalizeAdkEvent = (event: AdkEvent): AdkEvent => {
   if ("usage_metadata" in e && !("usageMetadata" in e))
     result.usageMetadata = e.usage_metadata;
 
-  if (result.actions) {
-    const a = result.actions as Record<string, unknown>;
+  if (isRecord(result.actions)) {
+    const a = result.actions;
     const na: Record<string, unknown> = { ...a };
     if (
       "rewind_before_invocation_id" in a &&
@@ -258,10 +262,12 @@ export const normalizeAdkEvent = (event: AdkEvent): AdkEvent => {
     result.actions = na;
   }
 
-  if (result.content && (result.content as Record<string, unknown>).parts) {
-    const content = result.content as Record<string, unknown>;
-    const parts = content.parts as Record<string, unknown>[];
-    result.content = { ...content, parts: parts.map(normalizeAdkPart) };
+  if (isRecord(result.content) && Array.isArray(result.content.parts)) {
+    const content = result.content;
+    result.content = {
+      ...content,
+      parts: content.parts.filter(isRecord).map(normalizeAdkPart),
+    };
   }
 
   return result as AdkEvent;
