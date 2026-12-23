@@ -18,7 +18,11 @@ import {
 import { getThreadMessageText } from "@assistant-ui/core/internal";
 import { useAui, useAuiState } from "@assistant-ui/store";
 import { useLangGraphRuntime } from "./useLangGraphRuntime";
-import { useLangGraphSend, useLangGraphSendCommand } from "./hooks";
+import {
+  useLangGraphSend,
+  useLangGraphSendCommand,
+  useLangGraphUIMessages,
+} from "./hooks";
 import { mockStreamCallbackFactory } from "./testUtils";
 import { settleOutsideAct } from "./tests/settleOutsideAct";
 import type { LangChainMessage } from "./types";
@@ -1558,6 +1562,9 @@ describe("useLangGraphRuntime", () => {
     const {
       result: { current: send },
     } = renderHook(() => useLangGraphSend(), { wrapper });
+    const { result: uiMessages } = renderHook(() => useLangGraphUIMessages(), {
+      wrapper,
+    });
 
     // Wait two ticks for the runtime to be fully mounted
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -1567,12 +1574,13 @@ describe("useLangGraphRuntime", () => {
       send([{ type: "human", content: "Show a chart" }], {});
     });
 
-    await waitFor(() =>
+    await waitFor(() => {
       expect(textsOf(runtimeResult.current)).toEqual([
         "Show a chart",
         "Here's a chart",
-      ]),
-    );
+      ]);
+      expect(uiMessages.current).toEqual([chart]);
+    });
   });
 
   it("reloadMainThread preserves LangGraph graph state (values), and touches nothing when the reload rejects", async () => {
