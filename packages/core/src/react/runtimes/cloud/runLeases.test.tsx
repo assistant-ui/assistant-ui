@@ -860,12 +860,14 @@ describe("cloud run leases", () => {
     vi.useFakeTimers();
     const first = deferred<{ messages: CloudMessage[] }>();
     let reads = 0;
+    let refreshes = 0;
     messages.list.mockImplementation(async (_, query) => {
       if (query?.limit === RUN_STATE_PAGE_SIZE) {
         reads++;
         if (reads === 1) return first.promise;
         return { messages: rows.slice(1) };
       }
+      refreshes++;
       return { messages: rows };
     });
     const select = async (branchId: string) => {
@@ -887,6 +889,7 @@ describe("cloud run leases", () => {
     await act(async () => first.resolve({ messages: rows }));
     await tick();
     expect(reads).toBe(2);
+    expect(refreshes).toBe(0);
     expect(head()).toBe("other");
     unmount();
     await tick();

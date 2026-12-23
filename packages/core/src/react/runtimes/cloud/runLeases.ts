@@ -101,6 +101,7 @@ export const useCloudRunLeases = (
     if (!thread) return;
     let tracked: TrackedRun | undefined;
     let poll: Poll | undefined;
+    let latestPoll: Poll | undefined;
     let disposed = false;
     let sawServerRun = false;
 
@@ -113,7 +114,7 @@ export const useCloudRunLeases = (
         return;
       }
       if (!canRead()) return;
-      const repository = await adapter.load();
+      const repository = await adapter.load(canRead);
       if (!canRead()) return;
       if (poll) poll.updatedAt = undefined;
       thread.import(repository);
@@ -150,12 +151,16 @@ export const useCloudRunLeases = (
         updatedAt,
         timer: setTimeout(tick, delay),
       };
-      poll = current;
+      latestPoll = poll = current;
 
       async function tick() {
         if (current !== poll) return;
         const result = await adapter
-          .readRunState(message.id, () => current === poll)
+          .readRunState(
+            message.id,
+            () => current === poll,
+            () => !disposed && current === latestPoll,
+          )
           .catch(() => null);
         if (current !== poll) {
           if (!disposed && !poll && replyKey !== undefined) check();

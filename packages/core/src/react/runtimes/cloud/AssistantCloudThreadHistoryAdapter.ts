@@ -414,6 +414,7 @@ export class AssistantCloudThreadHistoryAdapter implements ThreadHistoryAdapter 
   public async readRunState(
     messageId: string,
     isCurrent: () => boolean,
+    canRenew: () => boolean,
   ): Promise<
     { state: CloudRunState | undefined; updatedAt: number } | undefined
   > {
@@ -436,7 +437,9 @@ export class AssistantCloudThreadHistoryAdapter implements ThreadHistoryAdapter 
     // A late read can renew the shared lease only if no subsequent read replaced it.
     if (
       isCurrent() ||
-      (run && previous === context.persistence.threadRunOf(remoteThreadId))
+      (run &&
+        canRenew() &&
+        previous === context.persistence.threadRunOf(remoteThreadId))
     )
       context.persistence.recordThreadRun(remoteThreadId, run ?? null, readAt);
     const row = messages.find((message) => message.id === remoteId);
@@ -613,14 +616,19 @@ export class AssistantCloudThreadHistoryAdapter implements ThreadHistoryAdapter 
     );
   }
 
-  async load() {
+  async load(isCurrent?: () => boolean) {
     this.servesThreadMessages = true;
     const threadListItem = this.historyScope.aui.threadListItem;
     const context = this.historyScope.capture(threadListItem);
     const remoteId = await resolveExistingRemoteId(threadListItem);
     this.historyScope.assertCurrent(context);
     if (!remoteId) return { messages: [] };
-    const messages = await context.persistence.load(remoteId, "aui/v0");
+    const messages = await context.persistence.load(
+      remoteId,
+      "aui/v0",
+      isCurrent,
+    );
+    if (isCurrent && !isCurrent()) return { messages: [] };
     this.historyScope.assertCurrent(context);
     // The cloud lists rows newest first, so walking them oldest first puts a
     // parent ahead of its children and a row orphaned by an unreadable parent

@@ -47,7 +47,7 @@ export interface MessageFormatAdapter<
 }
 
 export type GenericThreadHistoryAdapter<TMessage> = {
-  load(): Promise<MessageFormatRepository<TMessage>>;
+  load(isCurrent?: () => boolean): Promise<MessageFormatRepository<TMessage>>;
   /** Snapshot the current thread so later writes survive a switch. */
   pin?(): void;
   /**

@@ -1,5 +1,6 @@
 ---
 "@assistant-ui/core": patch
+"assistant-cloud": patch
 "@assistant-ui/ai-sdk": patch
 ---
 

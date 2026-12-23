@@ -206,7 +206,7 @@ export class FormattedCloudHistory {
           ),
         );
       },
-      async load() {
+      async load(isCurrent) {
         const pinned = pinCurrent();
         const live = scope.aui.threadListItem;
         if (!live.source || !live.getState().remoteId) return { messages: [] };
@@ -218,8 +218,10 @@ export class FormattedCloudHistory {
         const rows = await context.persistence.load(
           remoteId,
           formatAdapter.format,
+          isCurrent,
         );
         scope.assertCurrent(context);
+        if (isCurrent && !isCurrent()) return { messages: [] };
         // Rows come newest first; a row with a run carries the status it implies, which the runtime shows and never stores.
         const threadRun = loadedThreadRunOf(context.persistence, remoteId);
         const byRow = new Map(

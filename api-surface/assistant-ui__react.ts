@@ -2758,7 +2758,7 @@ type GenerativeUISpec = {
 };
 
 type GenericThreadHistoryAdapter<TMessage> = {
-  load(): Promise<MessageFormatRepository<TMessage>>;
+  load(isCurrent?: () => boolean): Promise<MessageFormatRepository<TMessage>>;
   pin?(): void;
   unstable_onReload?(listener: (isCurrent?: () => boolean) => Promise<void>): () => void;
   append(item: MessageFormatItem<TMessage>): Promise<void>;
