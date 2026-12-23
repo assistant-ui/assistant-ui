@@ -1,3 +1,4 @@
+import { escapedEnd, heredocAt } from "./layout.ts";
 import { inlineCodeOf } from "./parts.ts";
 
 /** What a command does to the files it touches. */
@@ -786,7 +787,7 @@ function gitRole(words: string[]): Role {
  * A line of several commands (`a && b | c`, a `$( )`) reads only when every
  * one of them does, and edits when any does.
  */
-export function roleOf(command: string): Role {
+export function roleOf(command: string, caseArm = false): Role {
   const first = command.split("\n", 1)[0]!.trim();
   // Strip quoted strings, heredocs/herestrings (`<<`, `<<<`), /dev/null sinks, and fd duplications (`2>&1`, `>&2`)
   // before checking for output redirections (`>`, `>>`, `>|`, `&>`, `2>`), with or without a leading space.
@@ -797,7 +798,7 @@ export function roleOf(command: string): Role {
   if (/(?:[0-9&]?>>?\|?)(?!&)/.test(stripped)) return "edit";
   let commands: string[][];
   try {
-    commands = commandsOf(first);
+    commands = commandsOf(first, 0, caseArm);
   } catch (error) {
     // Nested past what's worth reading: a plain line, neither read nor edit.
     if (error instanceof TooDeep) return "neutral";
@@ -850,6 +851,24 @@ function codeRole(language: string, code: string): Role {
 const MAX_DEPTH = 64;
 class TooDeep extends Error {}
 
+function backtickCommands(
+  line: string,
+  i: number,
+  depth: number,
+  doubleQuoted: boolean,
+): { end: number; commands: string[][] } {
+  const end = escapedEnd(line, i + 1, "`");
+  // Inside double quotes, an escaped double quote also loses its backslash.
+  const escapes = doubleQuoted ? /\\([`$"\\])/g : /\\([`$\\])/g;
+  const inner = line
+    .slice(i + 1, end < 0 ? undefined : end - 1)
+    .replace(escapes, "$1");
+  return {
+    end: end < 0 ? line.length : end,
+    commands: commandsOf(inner, depth + 1),
+  };
+}
+
 /** Past the `]]` that ends a test starting at `i`, quotes (`$'…'` with its escapes) and substitutions passed over; -1 when it isn't on the line. */
 function testEnd(line: string, i: number): number {
   let quote = "";
@@ -860,6 +879,12 @@ function testEnd(line: string, i: number): number {
       const close = closeOf(line, i + 2);
       if (close < 0) return -1;
       i = close - 1;
+      continue;
+    }
+    if ((quote === "" || quote === '"') && c === "`") {
+      const end = escapedEnd(line, i + 1, "`");
+      if (end < 0) return -1;
+      i = end - 1;
       continue;
     }
     if (quote) {
@@ -884,11 +909,21 @@ function closeOf(line: string, i: number): number {
   let quote = "";
   for (; i < line.length; i++) {
     const c = line[i]!;
+    if ((quote === "" || quote === '"') && c === "`") {
+      const end = escapedEnd(line, i + 1, "`");
+      if (end < 0) return -1;
+      i = end - 1;
+      continue;
+    }
     if (quote) {
       if (c === "\\" && quote === '"') i++;
       else if (c === quote) quote = "";
     } else if (c === "\\") i++;
-    else if (c === "'" || c === '"') quote = c;
+    else if (line.startsWith("$'", i)) {
+      const end = escapedEnd(line, i + 2, "'");
+      if (end < 0) return -1;
+      i = end - 1;
+    } else if (c === "'" || c === '"') quote = c;
     else if (c === "(") depth++;
     else if (c === ")" && --depth === 0) return i + 1;
   }
@@ -902,11 +937,19 @@ function substitutionsIn(text: string, depth: number): string[][] {
   let double = false;
   for (let j = 0; j < text.length; j++) {
     const c = text[j]!;
-    if (c === "'" && !double) single = !single;
+    if (!single && !double && text.startsWith("$'", j)) {
+      const end = escapedEnd(text, j + 2, "'");
+      if (end < 0) break;
+      j = end - 1;
+    } else if (c === "'" && !double) single = !single;
     else if (single) continue;
     else if (c === '"') double = !double;
     else if (c === "\\") j++;
-    else if (text.startsWith("$((", j)) j += 2;
+    else if (c === "`") {
+      const { end, commands } = backtickCommands(text, j, depth, double);
+      out.push(...commands);
+      j = end - 1;
+    } else if (text.startsWith("$((", j)) j += 2;
     else if (text.startsWith("$(", j)) {
       const close = closeOf(text, j + 2);
       out.push(
@@ -927,7 +970,7 @@ function substitutionsIn(text: string, depth: number): string[][] {
  * `||`, `|`, `;`, `&`, attached or not), quotes kept whole, and redirections
  * (`2>/dev/null`, `> out`, `<<< text`) left out with their targets.
  */
-function commandsOf(line: string, depth = 0): string[][] {
+function commandsOf(line: string, depth = 0, caseArm = false): string[][] {
   if (depth > MAX_DEPTH) throw new TooDeep();
   const commands: string[][] = [[]];
   /** The commands inside `$( )` and `( )` groups, after the line's own. */
@@ -942,10 +985,14 @@ function commandsOf(line: string, depth = 0): string[][] {
   };
   const atCommandStart = () =>
     word === "" && commands[commands.length - 1]!.length === 0;
-  /** Past a case arm's pattern (`completed*)`, `a|b)`, `(x)`) that starts at `i`, or `i`: a pattern runs nothing. */
   const pastPattern = (i: number): number => {
-    const m = CASE_PATTERN.exec(line.slice(i));
-    return m ? i + m[0].length : i;
+    let start = i;
+    while (start < line.length && /\s/.test(line[start]!)) start++;
+    if (line[start] === "(") start++;
+    const end = closeOf(line, start);
+    if (end < 0) return i;
+    inner.push(...substitutionsIn(line.slice(start, end - 1), depth));
+    return end;
   };
   /** A `$( )` from `i`: its commands go to `inner`, and the word keeps a placeholder, so `find $(…) -delete` stays one command. */
   const substitution = (i: number): number => {
@@ -958,8 +1005,21 @@ function commandsOf(line: string, depth = 0): string[][] {
     word += "$(…)";
     return end;
   };
-  for (let i = 0; i < line.length;) {
+  for (let i = caseArm ? pastPattern(0) : 0; i < line.length;) {
     const c = line[i]!;
+    if (c === "`" && quote !== "'") {
+      const { end, commands } = backtickCommands(line, i, depth, quote === '"');
+      inner.push(...commands);
+      word += "`…`";
+      i = end;
+      continue;
+    }
+    if (!quote && line.startsWith("$'", i)) {
+      const end = escapedEnd(line, i + 2, "'");
+      word += line.slice(i, end < 0 ? undefined : end);
+      i = end < 0 ? line.length : end;
+      continue;
+    }
     if (quote) {
       if (
         quote === '"' &&
@@ -1070,6 +1130,13 @@ function commandsOf(line: string, depth = 0): string[][] {
     if (redirect) {
       if (/^[0-9]+$/.test(word)) word = "";
       push();
+      if (redirect[0] === "<<" || redirect[0] === "<<-") {
+        const delimiter = heredocAt(line, i);
+        if (delimiter.heredoc) {
+          i = delimiter.end;
+          continue;
+        }
+      }
       i += redirect[0].length;
       // `>&2`, `<&0`: the target is a descriptor, read with it.
       const fd = /^[0-9-]+/.exec(line.slice(i));
@@ -1093,12 +1160,6 @@ function commandsOf(line: string, depth = 0): string[][] {
   push();
   return [...commands, ...inner].filter((words) => words.length > 0);
 }
-
-/** A case arm's pattern and its `)`, blanks before it: words joined by `|`, optionally opened by `(`. */
-const CASE_PATTERN = /^\s*\(?\s*[^\s()|;&<>]+(?:\s*\|\s*[^\s()|;&<>]+)*\s*\)/;
-
-/** A case arm's line (`completed*) break;;`) without its pattern: what the arm runs. */
-export const armOf = (line: string) => line.replace(CASE_PATTERN, "");
 
 /**
  * Wrappers that run the command after them (`sudo -u www rm f`, `timeout -s

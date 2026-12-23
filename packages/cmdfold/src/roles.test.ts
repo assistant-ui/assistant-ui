@@ -14,6 +14,60 @@ function placed(lines: string[]): PlacedCommand[] {
 }
 
 describe("roleOf", () => {
+  it.each([
+    "echo # `rm x`",
+    "echo $'`rm x`'",
+    "echo $'a\\'`rm x`'",
+    "[[ -n $'a\\'`rm x`' ]]",
+    "files=($'a\\'`rm x`')",
+    'echo "`printf \\"%s; rm x\\"`"',
+    ": <<`mktemp`\n`mktemp`\n",
+    ": <<-`mktemp`\n`mktemp`\n",
+    ': <<"`mktemp`"\n`mktemp`\n',
+  ])(
+    "keeps literal backticks and quoted arguments in %j as reads",
+    (command) => {
+      expect(foldCommand(command).role).toBe("read");
+    },
+  );
+
+  it.each(['echo "`rm x`"', ": <<<`rm x`", 'echo "`printf \\"%s\\"; rm x`"'])(
+    "counts substitutions in %j as edits",
+    (command) => {
+      expect(foldCommand(command).role).toBe("edit");
+    },
+  );
+
+  it.each([
+    "case x in `mktemp`) echo match;; esac",
+    "case x in a) echo a;; b|`mktemp`) echo b;; esac",
+    "case x in\n  `mktemp`) echo match;;\nesac",
+  ])("counts substitutions in case patterns in %j", (command) => {
+    expect(foldCommand(command).role).toBe("edit");
+  });
+
+  it("keeps single-quoted case patterns literal", () => {
+    expect(foldCommand("case x in '`mktemp`') echo match;; esac").role).toBe(
+      "read",
+    );
+  });
+
+  it.each([
+    ["`git status`", "read"],
+    ["`printf ')'`", "read"],
+    ['(`git status`|"two words"', "read"],
+    ["`rm x`", "edit"],
+    ["$(git status)", "read"],
+    ["`pnpm build`", "neutral"],
+  ] as const)("scans the full case pattern %s", (pattern, role) => {
+    expect(
+      foldCommand("case x in " + pattern + ") echo match;; esac").role,
+    ).toBe(role);
+    expect(
+      foldCommand("case x in\n  " + pattern + ") echo match;;\nesac").role,
+    ).toBe(role);
+  });
+
   it("tells reads, edits and the rest apart", () => {
     expect(roleOf("grep -qiE 'a|b' $f &&")).toBe("read");
     expect(roleOf("rm -f RELAUNCH-NEXT.md;")).toBe("edit");
@@ -615,6 +669,25 @@ describe("roleOf", () => {
       ["[[ '$(rm -rf x)' == literal ]]", "read"],
       ["cat <(rm -rf x)", "edit"],
       ["diff <(sort a) <(sort b)", "read"],
+      ["echo `rm -rf x`", "edit"],
+      ['echo "`rm -rf x`"', "edit"],
+      ["echo '`rm -rf x`'", "read"],
+      ["echo \\`rm -rf x\\`", "read"],
+      ["x=`grep -l x .`", "read"],
+      ["x=`rm -rf x`", "edit"],
+      ["`rm -rf x`", "edit"],
+      ["echo `ls`", "read"],
+      ["echo `pnpm build`", "neutral"],
+      ["echo ``", "read"],
+      ["echo `rm -rf x", "edit"],
+      ['echo "a \\`rm -rf x\\` b"', "read"],
+      ["echo `echo \\`rm -rf x\\``", "edit"],
+      ["[[ -n `rm -rf x` ]]", "edit"],
+      ["[[ -n `printf ]]` ]] && ls", "read"],
+      ["files=(`rm -rf x`)", "edit"],
+      ["echo $(( `rm -rf x` + 1 ))", "edit"],
+      ["cat <(`rm -rf x`)", "edit"],
+      ["echo $(`rm -rf x; printf )`)", "edit"],
     ] as const)
       expect([command, roleOf(command)]).toEqual([command, role]);
   });
@@ -623,6 +696,13 @@ describe("roleOf", () => {
     const deep = (n: number) =>
       "echo " + "$(".repeat(n) + "rm x" + ")".repeat(n);
     expect(roleOf(deep(20))).toBe("edit");
+    const nested = (n: number): string =>
+      n === 0
+        ? "rm x"
+        : `echo \`${nested(n - 1).replace(/([`$\\])/g, "\\$1")}\``;
+    // Each backtick level escapes the one inside, so depth grows only
+    // logarithmically with the line's length.
+    expect(roleOf(nested(6))).toBe("edit");
     expect(roleOf(deep(20000))).toBe("neutral");
     for (const open of ["(", "$(", "<(", "[[ $("])
       expect(() => roleOf(open.repeat(3500))).not.toThrow();
