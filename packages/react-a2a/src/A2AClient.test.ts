@@ -587,6 +587,13 @@ describe("A2AClient", () => {
       ["artifact", { artifacts: [{ parts: [{ metadata: [] }] }] }],
       ["non-array artifacts", { artifacts: "bad" }],
       ["non-array history", { history: {} }],
+      ["history role", { history: [{ role: 42, parts: [] }] }],
+      ["unknown history role", { history: [{ role: "banana" }] }],
+      ["history message id", { history: [{ message_id: 7 }] }],
+      [
+        "status message task id",
+        { status: { state: "completed", message: { task_id: 42 } } },
+      ],
       [
         "non-object status message",
         { status: { state: "completed", message: "bad" } },
@@ -609,7 +616,7 @@ describe("A2AClient", () => {
         "status message with non-array legacy content",
         { status: { state: "completed", message: { content: "bad" } } },
       ],
-    ])("rejects a task with malformed %s parts", async (_name, nested) => {
+    ])("rejects a task with malformed %s", async (_name, nested) => {
       fetchMock.mockResolvedValue(
         mockFetchResponse({
           task: {
@@ -623,6 +630,32 @@ describe("A2AClient", () => {
       await expect(client.sendMessage(userMessage)).rejects.toThrow(
         "Invalid A2A message:send response: expected a valid task or message payload.",
       );
+    });
+
+    it("keeps nested ProtoJSON defaults and normalizes legacy content without rewriting user data", async () => {
+      const data = { content: "opaque", parts: 42 };
+      fetchMock.mockResolvedValue(
+        mockFetchResponse({
+          task: {
+            id: "t1",
+            status: { state: "completed", message: null },
+            artifacts: null,
+            history: [
+              { role: "ROLE_AGENT", content: [{ data }] },
+              { role: null, parts: null },
+            ],
+          },
+        }),
+      );
+      await expect(client.sendMessage(userMessage)).resolves.toEqual({
+        id: "t1",
+        status: { state: "completed", message: null },
+        artifacts: null,
+        history: [
+          { role: "agent", parts: [{ data }] },
+          { role: null, parts: null },
+        ],
+      });
     });
 
     it.each([
@@ -2104,43 +2137,6 @@ describe("A2AClient", () => {
       expect((evt.event.status.message as any)?.content).toBeUndefined();
     });
 
-    it.each([
-      [
-        "artifact update",
-        {
-          artifact_update: {
-            task_id: "t1",
-            context_id: "ctx-1",
-            artifact: { artifact_id: "a1", content: "bad" },
-          },
-        },
-      ],
-      [
-        "message",
-        {
-          message: {
-            message_id: "m1",
-            role: "ROLE_AGENT",
-            content: "bad",
-          },
-        },
-      ],
-    ])(
-      "skips SSE %s events with non-array legacy content",
-      async (_name, payload) => {
-        fetchMock.mockResolvedValue(
-          mockSSEResponse([`data: ${JSON.stringify(payload)}`, "", ""]),
-        );
-
-        const events: A2AStreamEvent[] = [];
-        for await (const event of client.streamMessage(userMessage)) {
-          events.push(event);
-        }
-
-        expect(events).toHaveLength(0);
-      },
-    );
-
     it("skips malformed and unrecognized SSE events", async () => {
       const first = JSON.stringify({
         status_update: {
@@ -2173,6 +2169,14 @@ describe("A2AClient", () => {
           "",
           'data: {"artifact_update":{}}',
           "",
+          'data: {"message":{"message_id":"m1","role":"ROLE_AGENT","content":"bad"}}',
+          "",
+          'data: {"artifact_update":{"artifact":{"artifact_id":"a1","content":"bad"}}}',
+          "",
+          'data: {"status_update":{"task_id":"t1","status":{"state":"working","message":{"role":42}}}}',
+          "",
+          'data: {"kind":"status-update","taskId":"t1","status":{"state":"working","message":{"parts":"bad"}}}',
+          "",
           `data: ${second}`,
           "",
           "",
@@ -2185,9 +2189,9 @@ describe("A2AClient", () => {
       }
 
       expect(events).toHaveLength(2);
-      expect(events.map((event) => event.type)).toEqual([
-        "statusUpdate",
-        "statusUpdate",
+      expect(events).toMatchObject([
+        { type: "statusUpdate", event: { status: { state: "working" } } },
+        { type: "statusUpdate", event: { status: { state: "completed" } } },
       ]);
     });
 
