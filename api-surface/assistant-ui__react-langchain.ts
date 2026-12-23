@@ -24,11 +24,6 @@ type AppendMessage = Omit<ThreadMessage, "id"> & {
   steer?: boolean | undefined;
 };
 
-type ApprovalBatch = {
-  binding: ToolApprovalBinding | null;
-  gates: readonly HitlToolApprovalGate[];
-};
-
 type AsNumber<K> = K extends `${infer N extends number}` ? N | K : never;
 
 declare class AssistantCloud {
@@ -1779,12 +1774,6 @@ type ResumeRunConfig = StartRunConfig & {
   stream?: (options: ChatModelRunOptions) => AsyncGenerator<ChatModelRunResult, void, unknown>;
 };
 
-type ReviewedCall = {
-  readonly id: string;
-  readonly name: string;
-  readonly args: unknown;
-};
-
 type RunConfig = {
   readonly custom?: Record<string, unknown>;
 };
@@ -2278,12 +2267,6 @@ type ToolApprovalAnswer = {
   readonly text?: string;
 };
 
-type ToolApprovalBinding = {
-  readonly key: unknown;
-  readonly messageId: string | number;
-  readonly calls: readonly ReviewedCall[];
-};
-
 type ToolApprovalDisplay = "decision" | "questions" | "select" | "text";
 
 type ToolApprovalOption = {
@@ -2587,7 +2570,7 @@ declare const convertLangChainBaseMessage: (message: LangChainBaseMessage, metad
 declare const convertLangChainContentBlock: (part: LangChainContentBlock | LangChainMediaBlock) => ConvertedContentPart | null | undefined;
 
 declare namespace entry_converter_exports {
-  export { HitlResponse, HitlToolApprovalDecision, HitlToolApprovalGate, LangChainContentBlock, applyUIUpdate, convertLangChainContentBlock, createLangChainStreamingTimingAccessors, decideHitlToolApproval, getCustomMetadata, getHitlToolApprovalGates, getMessageContent, getMessageModality, getUIMessageParentId, groupUIMessagesByParent, isUIMessage, isUIUpdate, normalizeToolCallArgs, projectHitlToolApprovals, uiMessageToDataPart, useHitlToolApprovals, withAudioTranscript };
+  export { HitlResponse, HitlToolApprovalDecision, HitlToolApprovalGate, LangChainContentBlock, applyUIUpdate, convertLangChainContentBlock, createLangChainStreamingTimingAccessors, decideHitlToolApproval, getCustomMetadata, getHitlToolApprovalGates, getMessageContent, getMessageModality, getUIMessageParentId, groupUIMessagesByParent, isUIMessage, isUIUpdate, normalizeToolCallArgs, projectHitlToolApprovals, uiMessageToDataPart, withAudioTranscript };
 }
 
 declare const createLangChainStreamingTimingAccessors: <TMessage extends {
@@ -2737,28 +2720,6 @@ declare const useExternalMessageConverter: <T extends WeakKey>(_param4: {
   metadata?: useExternalMessageConverter.Metadata | undefined;
   getMetadataKey?: useExternalMessageConverter.GetMetadataKey<T> | undefined;
 }) => ThreadMessage[];
-
-declare const useHitlToolApprovals: (batch: ApprovalBatch, bindingRef: {
-  current: ToolApprovalBinding | null;
-}) => {
-  toolApprovals: ReadonlyMap<string, {
-    readonly id: string;
-    readonly prompt?: string;
-    readonly display?: ToolApprovalDisplay;
-    readonly allowFreeform?: boolean;
-    readonly dismissible?: boolean;
-    readonly approved?: boolean;
-    readonly reason?: string;
-    readonly isAutomatic?: boolean;
-    readonly options?: readonly ToolApprovalOption[];
-    readonly optionId?: string;
-    readonly text?: string;
-    readonly questions?: readonly ToolApprovalQuestion[];
-    readonly answers?: Readonly<Record<string, ToolApprovalAnswer>>;
-    readonly resolution?: "cancelled" | "expired";
-  }>;
-  respondToToolApproval: (_param5: ApprovalBatch, options: RespondToToolApprovalOptions, send: (response: HitlResponse) => Promise<void>) => Promise<void>;
-};
 
 declare const useLangChainError: () => unknown;
 

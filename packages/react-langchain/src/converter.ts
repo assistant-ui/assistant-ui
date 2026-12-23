@@ -531,8 +531,6 @@ export const groupUIMessagesByParent = <
 
 export { applyUIUpdate, isUIMessage, isUIUpdate } from "./uiMessages";
 
-export { useHitlToolApprovals } from "./useHitlToolApprovals";
-
 export {
   decideHitlToolApproval,
   getHitlToolApprovalGates,

@@ -3,4 +3,4 @@
 "@assistant-ui/react-langgraph": patch
 ---
 
-fix(react-langgraph): keep valid UI intact when malformed updates reuse its id and forward the rejected payloads to `onCustomEvent`. share UI updates and tool approval handling with the LangChain adapter.
+fix(react-langgraph): keep valid UI intact when malformed updates reuse its id and forward the rejected payloads to `onCustomEvent`. share UI validation and ordered updates with the LangChain adapter.
