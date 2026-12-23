@@ -72,6 +72,15 @@ describe("autoLevels", () => {
     expect(classify(0)).toBe(0);
   });
 
+  it("keeps the top level exact for huge level counts", () => {
+    const classify = autoLevels(1e20)([0, 10]);
+    expect(classify(10)).toBe(Number.MAX_SAFE_INTEGER - 1);
+    expect(classify(Number.POSITIVE_INFINITY)).toBe(
+      Number.MAX_SAFE_INTEGER - 1,
+    );
+    expect(Number.isSafeInteger(classify(5))).toBe(true);
+  });
+
   it("works with 2 levels", () => {
     const classify = autoLevels(2)([0, 10]);
     expect(classify(0)).toBe(0);
