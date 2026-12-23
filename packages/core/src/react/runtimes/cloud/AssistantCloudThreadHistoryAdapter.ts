@@ -413,6 +413,7 @@ export class AssistantCloudThreadHistoryAdapter implements ThreadHistoryAdapter 
    */
   public async readRunState(
     messageId: string,
+    isCurrent: () => boolean,
   ): Promise<
     { state: CloudRunState | undefined; updatedAt: number } | undefined
   > {
@@ -421,7 +422,7 @@ export class AssistantCloudThreadHistoryAdapter implements ThreadHistoryAdapter 
     const context = this.historyScope.capture(threadListItem);
     const remoteThreadId = await resolveExistingRemoteId(threadListItem);
     this.historyScope.assertCurrent(context);
-    if (!remoteThreadId) return undefined;
+    if (!remoteThreadId || !isCurrent()) return undefined;
     const remoteId =
       context.persistence.getResolvedRemoteId(messageId) ?? messageId;
     const { messages, run } = await context.cloud.threads.messages.list(
@@ -431,6 +432,7 @@ export class AssistantCloudThreadHistoryAdapter implements ThreadHistoryAdapter 
     // The server measured the run's quiet time when it answered.
     const readAt = Date.now();
     this.historyScope.assertCurrent(context);
+    if (!isCurrent()) return undefined;
     context.persistence.recordThreadRun(remoteThreadId, run ?? null, readAt);
     const row = messages.find((message) => message.id === remoteId);
     return row
