@@ -80,8 +80,9 @@ describe("autoLevels", () => {
     }
   });
 
-  it("keeps a single level when the ratio overflows", () => {
+  it("caps counts that overflow the calibrated range at the top level", () => {
     expect(autoLevels(1)([Number.MIN_VALUE])(1)).toBe(0);
+    expect(autoLevels(5)([Number.MIN_VALUE])(1)).toBe(4);
   });
 
   it("works with 2 levels", () => {
