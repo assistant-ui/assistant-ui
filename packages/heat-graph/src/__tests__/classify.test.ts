@@ -72,13 +72,16 @@ describe("autoLevels", () => {
     expect(classify(0)).toBe(0);
   });
 
-  it("keeps the top level exact for huge level counts", () => {
-    const classify = autoLevels(1e20)([0, 10]);
-    expect(classify(10)).toBe(Number.MAX_SAFE_INTEGER - 1);
-    expect(classify(Number.POSITIVE_INFINITY)).toBe(
-      Number.MAX_SAFE_INTEGER - 1,
-    );
-    expect(Number.isSafeInteger(classify(5))).toBe(true);
+  it("falls back to one level when the legend length is not representable", () => {
+    for (const levels of [2 ** 32, Number.MAX_VALUE]) {
+      const classify = autoLevels(levels)([0, 10]);
+      expect(classify(10)).toBe(0);
+      expect(classify(Number.POSITIVE_INFINITY)).toBe(0);
+    }
+  });
+
+  it("keeps a single level when the ratio overflows", () => {
+    expect(autoLevels(1)([Number.MIN_VALUE])(1)).toBe(0);
   });
 
   it("works with 2 levels", () => {

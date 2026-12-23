@@ -1,12 +1,10 @@
 import type { ClassifyFn } from "../types";
 
 export const autoLevels = (n: number): ClassifyFn => {
-  // A level indexes the color scale, so the count is a positive integer:
-  // fractional counts floor, and non-positive or non-finite counts collapse
-  // to a single level. The cap keeps `levels - 1` exact for huge counts.
-  const levels = Number.isFinite(n)
-    ? Math.min(Number.MAX_SAFE_INTEGER, Math.max(1, Math.floor(n)))
-    : 1;
+  // Legend uses the number of levels as an array length.
+  const top = n >= 2 && n < 2 ** 32 ? Math.floor(n) - 1 : 0;
+  if (top === 0) return () => () => 0;
+
   return (counts: number[]) => {
     let max = 0;
     for (const c of counts) {
@@ -15,11 +13,9 @@ export const autoLevels = (n: number): ClassifyFn => {
 
     return (count: number) => {
       if (!(count > 0)) return 0;
-      if (count === Number.POSITIVE_INFINITY) return levels - 1;
+      if (count === Number.POSITIVE_INFINITY) return top;
       if (max === 0) return 0;
-      if (count >= max) return levels - 1;
-      const level = Math.ceil((count / max) * (levels - 1));
-      return Math.min(level, levels - 1);
+      return Math.ceil(Math.min(count / max, 1) * top);
     };
   };
 };
