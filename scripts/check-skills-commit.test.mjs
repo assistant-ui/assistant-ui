@@ -67,6 +67,27 @@ test("rejects a stale Library reference snapshot", () => {
   });
 });
 
+test("rejects an array containing the expected source", () => {
+  withRepo([a, a, a], (root) => {
+    writeFileSync(
+      path.join(root, "apps/docs/lib/agent-skills.generated.json"),
+      JSON.stringify({ source: [`assistant-ui/skills@${a}`] }),
+    );
+    assert.equal(runCheck(root), false);
+  });
+});
+
+test("refuses ambiguous pins before generating snapshots", () => {
+  withRepo([a, a, a], (root) => {
+    const pin = SKILLS_COMMIT_PINS[0];
+    writeFileSync(
+      path.join(root, pin.file),
+      `/*\n${bodyFor(pin, b)}*/\n${bodyFor(pin, a)}`,
+    );
+    assert.throws(() => readSkillsCommit(root), /Expected one skills commit/);
+  });
+});
+
 test("rejects a constant bumped on its own", () => {
   withRepo([b, a, a], (root) => {
     const { mismatched } = findSkillsCommitProblems(readPinnedCommits(root));
@@ -112,7 +133,7 @@ test("reports a pin whose declaration it cannot match", () => {
   withRepo([undefined, a, a], (root) => {
     const { missing } = findSkillsCommitProblems(readPinnedCommits(root));
     assert.equal(missing.length, 1);
-    assert.throws(() => readSkillsCommit(root), /Missing skills commit/);
+    assert.throws(() => readSkillsCommit(root), /Expected one skills commit/);
     assert.equal(runCheck(root), false);
   });
 });
