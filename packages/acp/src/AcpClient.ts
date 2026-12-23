@@ -1,3 +1,4 @@
+import { isConfigOption, validEntries } from "./sessionMetadata";
 import type {
   LoadSessionResponse,
   NewSessionResponse,
@@ -136,27 +137,22 @@ const isPermissionRequest = (params: unknown): params is AcpPermissionRequest =>
   Array.isArray(params.options) &&
   params.options.every(isPermissionOption);
 
-// A malformed list field is dropped; a list with malformed elements keeps
-// only its record elements, so hooks never expose null entries. A
-// well-formed list is returned as-is to preserve reference identity.
-const recordList = <T>(value: unknown): readonly T[] | undefined => {
-  if (!Array.isArray(value)) return undefined;
-  return value.every(isRecord)
-    ? (value as readonly T[])
-    : value.filter((entry): entry is T => isRecord(entry));
-};
-
-const sessionModesOf = (modes: unknown): AcpSessionModeState | undefined => {
+const sessionModesOf = (
+  modes: AcpSessionModeState | null | undefined,
+): AcpSessionModeState | undefined => {
   if (!isRecord(modes) || typeof modes.currentModeId !== "string")
     return undefined;
-  const availableModes = recordList(modes.availableModes);
+  const availableModes = validEntries(
+    modes.availableModes,
+    (mode) =>
+      isRecord(mode) &&
+      typeof mode.id === "string" &&
+      typeof mode.name === "string",
+  );
+  if (!availableModes) return undefined;
   return availableModes === modes.availableModes
-    ? (modes as AcpSessionModeState)
-    : {
-        ...(modes as AcpSessionModeState),
-        availableModes: (availableModes ??
-          []) as AcpSessionModeState["availableModes"],
-      };
+    ? modes
+    : { ...modes, availableModes };
 };
 
 export class AcpClient {
@@ -260,7 +256,7 @@ export class AcpClient {
   }
 
   ensureSession(): Promise<string> {
-    if (this._sessionId) return Promise.resolve(this._sessionId);
+    if (this._sessionId !== undefined) return Promise.resolve(this._sessionId);
     if (!this.sessionPromise) {
       const opening = this.openSession(this.sessionGeneration).finally(() => {
         if (this.sessionPromise === opening) this.sessionPromise = undefined;
@@ -316,7 +312,8 @@ export class AcpClient {
 
   async cancel(): Promise<void> {
     this.settlePermissions({ outcome: "cancelled" });
-    if (!this._sessionId || this._connectionState !== "connected") return;
+    if (this._sessionId === undefined || this._connectionState !== "connected")
+      return;
     if (this.cancelSent) return;
     this.sendNotification("session/cancel", { sessionId: this._sessionId });
     this.cancelSent = true;
@@ -488,11 +485,7 @@ export class AcpClient {
           )
         : await this.loadSession(lost);
     if (!isRecord(session) || typeof session.sessionId !== "string") {
-      throw new Error(
-        `The agent returned a malformed session result for ${
-          lost === undefined ? "session/new" : "session/load"
-        }.`,
-      );
+      throw new Error("The agent returned a malformed session/new result.");
     }
     if (generation !== this.sessionGeneration) {
       this.retiredSessionIds.add(session.sessionId);
@@ -501,7 +494,10 @@ export class AcpClient {
     this._sessionId = session.sessionId;
     this.lostSessionId = undefined;
     this.sessionModes = sessionModesOf(session.modes);
-    this.sessionConfigOptions = recordList(session.configOptions);
+    this.sessionConfigOptions = validEntries(
+      session.configOptions,
+      isConfigOption,
+    );
     this.emitConnectionChange();
     return session.sessionId;
   }
@@ -545,6 +541,7 @@ export class AcpClient {
     } finally {
       this.restartLoadDeadline = undefined;
     }
+    if (!isRecord(loaded)) throw unusable("malformed session/load result");
     return { ...loaded, sessionId };
   }
 
