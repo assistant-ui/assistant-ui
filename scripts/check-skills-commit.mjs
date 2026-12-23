@@ -4,35 +4,40 @@ import { isExecutedAsMain } from "./lib/main.mjs";
 
 const repoRoot = path.resolve(import.meta.dirname, "..");
 
-// Each workspace keeps its own pin because neither can import the other, and the committed snapshot is a third pin because the docs build serves it without regenerating it.
+const cli = {
+  file: "packages/cli/src/lib/agent-skill.ts",
+  pattern: /^export const SKILLS_COMMIT = "([0-9a-f]{40})";$/m,
+  describes: "the commit `assistant-ui agent` fetches",
+};
+
 export const SKILLS_COMMIT_PINS = [
-  {
-    file: "packages/cli/src/lib/agent-skill.ts",
-    pattern: /^export const SKILLS_COMMIT = "([0-9a-f]{40})";$/m,
-    describes: "the commit `assistant-ui agent` fetches",
-  },
-  {
-    file: "apps/docs/scripts/generate-agent-skills.mts",
-    pattern: /^const COMMIT = "([0-9a-f]{40})";$/m,
-    describes: "the commit the agent-skills snapshot is generated from",
-  },
-  {
-    file: "apps/docs/lib/agent-skills.generated.json",
-    pattern: /"source": "assistant-ui\/skills@([0-9a-f]{40})"/,
-    describes: "the commit the committed snapshot was generated from",
+  cli,
+  ...["agent-skills", "agent-skill-references"].map((name) => ({
+    file: `apps/docs/lib/${name}.generated.json`,
+    describes: `the commit the ${name} snapshot was generated from`,
     regenerateWith: "pnpm -C apps/docs generate:agent-skills",
-  },
+  })),
 ];
 
-export function readPinnedCommits(root = repoRoot, pins = SKILLS_COMMIT_PINS) {
-  return pins.map((pin) => {
-    let source;
+export function readSkillsCommit(root = repoRoot) {
+  const source = readFileSync(path.join(root, cli.file), "utf8");
+  const commit = cli.pattern.exec(source)?.[1];
+  if (!commit) throw new Error(`Missing skills commit in ${cli.file}`);
+  return commit;
+}
+
+export function readPinnedCommits(root = repoRoot) {
+  return SKILLS_COMMIT_PINS.map((pin) => {
     try {
-      source = readFileSync(path.join(root, pin.file), "utf8");
+      if (pin === cli) return { ...pin, commit: readSkillsCommit(root) };
+      const { source } = JSON.parse(
+        readFileSync(path.join(root, pin.file), "utf8"),
+      );
+      const commit = /^assistant-ui\/skills@([0-9a-f]{40})$/.exec(source)?.[1];
+      return { ...pin, commit };
     } catch (error) {
       return { ...pin, commit: undefined, unreadable: error };
     }
-    return { ...pin, commit: pin.pattern.exec(source)?.[1] };
   });
 }
 
@@ -65,7 +70,7 @@ export function runCheck(root = repoRoot) {
       console.error(`  ${pin.commit}  ${pin.file} (${pin.describes})`);
     }
     console.error(
-      "\nSet every pin to one commit in the same change, or the CLI and the published snapshot serve different skills.",
+      "\nSet the CLI commit and regenerate both docs snapshots in the same change.",
     );
     for (const pin of pins) {
       if (pin.regenerateWith) {

@@ -7,6 +7,7 @@ import test from "node:test";
 import {
   findSkillsCommitProblems,
   readPinnedCommits,
+  readSkillsCommit,
   runCheck,
   SKILLS_COMMIT_PINS,
 } from "./check-skills-commit.mjs";
@@ -17,10 +18,8 @@ const b = "b".repeat(40);
 
 const bodyFor = (pin, commit) =>
   pin.file.endsWith(".json")
-    ? `{\n  "source": "assistant-ui/skills@${commit}",\n  "skills": []\n}\n`
-    : pin.file.includes("cli")
-      ? `export const SKILLS_COMMIT = "${commit}";\n`
-      : `const COMMIT = "${commit}";\n`;
+    ? JSON.stringify({ source: `assistant-ui/skills@${commit}` })
+    : `export const SKILLS_COMMIT = "${commit}";\n`;
 
 function createRepo(commits) {
   const root = mkdtempSync(path.join(tmpdir(), "aui-skills-commit-"));
@@ -57,16 +56,27 @@ test("accepts pins that agree", () => {
   });
 });
 
+test("rejects a stale Library reference snapshot", () => {
+  withRepo([a, a, a], (root) => {
+    const file = "apps/docs/lib/agent-skill-references.generated.json";
+    writeFileSync(
+      path.join(root, file),
+      JSON.stringify({ source: `assistant-ui/skills@${b}`, references: {} }),
+    );
+    assert.equal(runCheck(root), false);
+  });
+});
+
 test("rejects a constant bumped on its own", () => {
-  withRepo([a, b, a], (root) => {
+  withRepo([b, a, a], (root) => {
     const { mismatched } = findSkillsCommitProblems(readPinnedCommits(root));
-    assert.equal(mismatched.length, 1);
+    assert.equal(mismatched.length, 2);
     assert.equal(runCheck(root), false);
   });
 });
 
 test("rejects a snapshot left behind by a bump", () => {
-  withRepo([b, b, a], (root) => {
+  withRepo([b, a, b], (root) => {
     const { mismatched } = findSkillsCommitProblems(readPinnedCommits(root));
     assert.equal(mismatched.length, 1);
     assert.ok(mismatched[0].file.endsWith("agent-skills.generated.json"));
@@ -82,7 +92,7 @@ test("does not read a commit out of a commented-out example", () => {
       path.join(root, pin.file),
       `// export const SKILLS_COMMIT = "${b}";\nexport const SKILLS_COMMIT = "${a}";\n`,
     );
-    assert.equal(readPinnedCommits(root)[0].commit, a);
+    assert.equal(readSkillsCommit(root), a);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -99,10 +109,10 @@ test("reports a pin whose file is missing rather than crashing", () => {
 });
 
 test("reports a pin whose declaration it cannot match", () => {
-  withRepo([a, undefined, a], (root) => {
+  withRepo([undefined, a, a], (root) => {
     const { missing } = findSkillsCommitProblems(readPinnedCommits(root));
     assert.equal(missing.length, 1);
-    assert.equal(missing[0].unreadable, undefined);
+    assert.throws(() => readSkillsCommit(root), /Missing skills commit/);
     assert.equal(runCheck(root), false);
   });
 });
@@ -131,7 +141,7 @@ test("the executable reports drift and exits 1", () => {
     const result = runExecutable(root);
     assert.equal(result.status, 1);
     assert.match(result.stderr, /pinned inconsistently/);
-    assert.match(result.stderr, /Set every pin to one commit/);
+    assert.match(result.stderr, /regenerate both docs snapshots/);
   });
 });
 
