@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import type { AssistantClient } from "@assistant-ui/store";
 import type { ThreadMessage } from "../../../types";
+import { BaseThreadRuntimeCore } from "../../../runtime/base/base-thread-runtime-core";
 import {
   getMessageRunState,
   isEmptyReply,
@@ -72,6 +73,9 @@ const findMessage = (
   messageId: string,
 ): ThreadMessage | undefined =>
   readBranch(thread).find((message) => message.id === messageId);
+
+const isRemoteRun = (message: ThreadMessage) =>
+  getMessageRunState(message) === "in-progress";
 
 /**
  * Opens the thread's run lease as soon as a run starts, which the
@@ -240,14 +244,31 @@ export const useCloudRunLeases = (
       }, SETTLE_GRACE_MS);
     };
 
+    let scanned: readonly ThreadMessage[] = [];
+    let remoteIndex = 0;
+    const findRemoteRun = (branch: readonly ThreadMessage[]) => {
+      if (!(threadRuntimeCoreOf(thread) instanceof BaseThreadRuntimeCore))
+        return branch.find(isRemoteRun);
+      if (branch === scanned) return branch[remoteIndex];
+
+      const previous = scanned;
+      scanned = branch;
+      let index = 0;
+      while (index < branch.length && branch[index] === previous[index]) {
+        if (index === remoteIndex) return branch[index];
+        index++;
+      }
+      while (index < branch.length && !isRemoteRun(branch[index]!)) index++;
+      remoteIndex = index;
+      return branch[index];
+    };
+
     const check = () => {
       const writer = adapter.getRunWriter();
       if (!writer) return;
       const branch = readBranch(thread);
       const head = branch.at(-1);
-      const remoteRun = branch.find(
-        (message) => getMessageRunState(message) === "in-progress",
-      );
+      const remoteRun = findRemoteRun(branch);
       updateReplyState(writer, head, remoteRun);
       // The backend holds the lease and stores the reply.
       if (adapter.serverRuns) {
