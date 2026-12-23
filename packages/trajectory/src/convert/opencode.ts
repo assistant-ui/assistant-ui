@@ -16,6 +16,15 @@ const str = (value: unknown) => (typeof value === "string" ? value : undefined);
 const time = (value: unknown) =>
   typeof value === "number" ? new Date(value).toJSON() : undefined;
 
+function errorMessage(error: unknown) {
+  if (!isObj(error)) return str(error);
+  return (
+    (isObj(error.data) ? str(error.data.message) : undefined) ??
+    str(error.message) ??
+    str(error.name)
+  );
+}
+
 function outputOf(state: Json): OutputContentPart[] {
   const out: OutputContentPart[] = [];
   if (state.status === "completed" && typeof state.output === "string")
@@ -59,7 +68,7 @@ function actionOf(part: Json): Action | undefined {
   if (state.status !== "completed" && state.status !== "error") return action;
   if (state.status === "error") {
     action.errored = true;
-    const message = str(isObj(state.error) ? state.error.message : state.error);
+    const message = errorMessage(state.error);
     if (message) action.error = { message };
   } else if ((name === "bash" || name === "shell") && isObj(state.metadata)) {
     const { status, exit, signal, timeout, killed } = state.metadata;
@@ -129,13 +138,11 @@ function stepOf(message: Json): Step | undefined {
       step.stop_reason = "cancelled";
     } else if (info.error || info.finish === "error") {
       step.stop_reason = "errored";
-      if (isObj(info.error)) {
-        const error = isObj(info.error.data) ? info.error.data : info.error;
-        if (typeof error.message === "string" && error.message) {
-          step.error = { message: error.message };
-          if (!content.some((part) => part.text === error.message))
-            content.push({ type: "text", text: error.message });
-        }
+      const text = errorMessage(info.error);
+      if (text) {
+        step.error = { message: text };
+        if (!content.some((part) => part.text === text))
+          content.push({ type: "text", text });
       }
     } else if (info.finish === "length") step.stop_reason = "max_tokens";
     else if (info.finish === "content-filter") step.stop_reason = "refused";
@@ -167,7 +174,7 @@ export function fromOpenCode(session: unknown): TrajectoryDocument {
       if (message.outcome === "interrupted") status = "cancelled";
       if (message.outcome === "failed") {
         status = "failed";
-        const text = isObj(message.error) && str(message.error.message);
+        const text = errorMessage(message.error);
         if (text && text !== steps.at(-1)?.error?.message) {
           const at = isObj(message.time) && time(message.time.created);
           steps.push({

@@ -363,33 +363,39 @@ describe("fromOpenCode", () => {
     ).toBe("completed");
   });
 
-  it("skips unsupported or empty messages and preserves an assistant failure without text", () => {
-    const doc = fromOpenCode({
-      info: { id: "s" },
-      messages: [
-        null,
-        { type: "synthetic", text: "internal" },
-        {
-          type: "assistant",
-          finish: "stop",
-          content: [null, { type: "tool" }, { type: "step-finish" }],
-        },
-        {
-          info: {
-            role: "assistant",
-            error: { data: { message: "Unavailable" } },
+  it.each(["Unavailable", { data: { message: "Unavailable" } }])(
+    "skips unsupported or empty messages and preserves an assistant failure without text",
+    (error) => {
+      const doc = fromOpenCode({
+        info: { id: "s" },
+        messages: [
+          null,
+          { type: "synthetic", text: "internal" },
+          {
+            type: "assistant",
+            finish: "stop",
+            content: [null, { type: "tool" }, { type: "step-finish" }],
           },
-          parts: [],
-        },
-      ],
-    });
-    expect(doc.trajectories[0]).toMatchObject({
-      trajectory: { status: "failed" },
-      steps: [{ source: "agent", error: { message: "Unavailable" } }],
-    });
-    expect(toTree(doc)?.children[0]).toMatchObject({
-      children: [{ data: { part: "text" } }],
-    });
-    expect(fromOpenCode({ messages: [] }).trajectories).toEqual([]);
-  });
+          {
+            info: { role: "assistant", error },
+            parts: [],
+          },
+        ],
+      });
+      expect(doc.trajectories[0]).toMatchObject({
+        trajectory: { status: "failed" },
+        steps: [
+          {
+            source: "agent",
+            error: { message: "Unavailable" },
+            content: [{ text: "Unavailable" }],
+          },
+        ],
+      });
+      expect(toTree(doc)?.children[0]).toMatchObject({
+        children: [{ data: { part: "text" } }],
+      });
+      expect(fromOpenCode({ messages: [] }).trajectories).toEqual([]);
+    },
+  );
 });
