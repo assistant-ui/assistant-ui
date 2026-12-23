@@ -4570,6 +4570,23 @@ describe("useLangGraphMessages", {}, () => {
     ]);
   });
 
+  it("ignores invalid UI entries when reconciling loaded history", () => {
+    const { result } = renderHook(() =>
+      useLangGraphMessages({
+        stream: mockStreamCallbackFactory([]),
+        appendMessage: appendLangChainChunk,
+      }),
+    );
+    const card = { type: "ui", id: "ui-1", name: "card", props: {} };
+    act(() =>
+      result.current.reconcileUIMessages(
+        [null, { type: "ui", id: "bad" }, card] as unknown as UIMessage[],
+        [],
+      ),
+    );
+    expect(result.current.uiMessages).toEqual([card]);
+  });
+
   it("uses the server order when reconciling unchanged UI messages", () => {
     const { result } = renderHook(() =>
       useLangGraphMessages({

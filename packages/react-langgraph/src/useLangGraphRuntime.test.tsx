@@ -18,7 +18,11 @@ import {
 import { getThreadMessageText } from "@assistant-ui/core/internal";
 import { useAui, useAuiState } from "@assistant-ui/store";
 import { useLangGraphRuntime } from "./useLangGraphRuntime";
-import { useLangGraphSend, useLangGraphSendCommand } from "./hooks";
+import {
+  useLangGraphSend,
+  useLangGraphSendCommand,
+  useLangGraphUIMessages,
+} from "./hooks";
 import { mockStreamCallbackFactory } from "./testUtils";
 import { settleOutsideAct } from "./tests/settleOutsideAct";
 import type { LangChainMessage } from "./types";
@@ -1524,6 +1528,53 @@ describe("useLangGraphRuntime", () => {
       await expect(
         runtimeResult.current.threads.reloadMainThread(),
       ).rejects.toThrow("refetch failed");
+    });
+  });
+
+  it("keeps the thread rendering when a values snapshot's UI state holds invalid entries", async () => {
+    const chart = {
+      type: "ui",
+      id: "ui-1",
+      name: "chart",
+      props: { points: [1, 2, 3] },
+      metadata: { message_id: "ai-1" },
+    };
+    const streamMock = vi.fn().mockImplementation(() =>
+      mockStreamCallbackFactory([
+        metadataEvent,
+        {
+          event: "values",
+          data: {
+            messages: [
+              { id: "human-1", type: "human", content: "Show a chart" },
+              { id: "ai-1", type: "ai", content: "Here's a chart" },
+            ],
+            ui: [null, [], {}, { type: "remove-ui", id: "ui-1" }, chart],
+          },
+        },
+      ])(),
+    );
+
+    const { result: runtimeResult } = renderHook(() =>
+      useLangGraphRuntime({ stream: streamMock }),
+    );
+    const wrapper = wrapperFactory(runtimeResult.current);
+    const { result: uiMessages } = renderHook(() => useLangGraphUIMessages(), {
+      wrapper,
+    });
+    const { result: aui } = renderHook(() => useAui(), { wrapper });
+
+    await act(async () => {
+      aui.current.composer.setText("Show a chart");
+      await aui.current.composer.send();
+    });
+
+    await waitFor(() => {
+      expect(textsOf(runtimeResult.current)).toEqual([
+        "Show a chart",
+        "Here's a chart",
+      ]);
+      expect(uiMessages.current).toEqual([chart]);
     });
   });
 

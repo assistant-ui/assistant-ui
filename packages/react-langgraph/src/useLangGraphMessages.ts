@@ -37,6 +37,7 @@ import {
   abortableIterable,
   invokeUserCallback,
   isJSONValueEqual,
+  isRecord,
   openAbortableIterable,
 } from "@assistant-ui/core/internal";
 import { normalizeLangGraphTupleMessage } from "./normalizeLangGraphTupleMessage";
@@ -74,18 +75,24 @@ const parseEventType = (
   };
 };
 
+const isUIEntry = (value: unknown): value is UIMessage | RemoveUIMessage =>
+  isRecord(value) &&
+  typeof value.id === "string" &&
+  (value.type === "ui" || value.type === "remove-ui");
+
 const isUIUpdate = (
   value: unknown,
 ): value is
   | UIMessage
   | RemoveUIMessage
-  | readonly (UIMessage | RemoveUIMessage)[] => {
-  if (Array.isArray(value)) return value.every(isUIUpdate);
-  if (value == null || typeof value !== "object") return false;
-  const v = value as { type?: unknown; id?: unknown };
-  if (typeof v.id !== "string") return false;
-  return v.type === "ui" || v.type === "remove-ui";
-};
+  | readonly (UIMessage | RemoveUIMessage)[] =>
+  Array.isArray(value) ? value.every(isUIEntry) : isUIEntry(value);
+
+const isUIMessage = (value: unknown): value is UIMessage =>
+  isUIEntry(value) &&
+  value.type === "ui" &&
+  typeof value.name === "string" &&
+  isRecord(value.props);
 
 export type LangGraphCommand = {
   /** The value the interrupted node's `interrupt()` call returns, such as a string or a `{ decisions }` object. */
@@ -558,8 +565,9 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
                 }
               }
               if (Array.isArray(chunk.data?.[uiStateKey])) {
-                // values is a full state snapshot, replace UI list wholesale
-                const valuesUIMessages = chunk.data[uiStateKey] as UIMessage[];
+                const valuesUIMessages = (
+                  chunk.data[uiStateKey] as unknown[]
+                ).filter(isUIMessage);
                 lastValuesUIMessages = valuesUIMessages;
                 setUIMessagesImmediate(
                   accumulator.replaceUIMessages(valuesUIMessages),
@@ -880,12 +888,16 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
       );
       const baselineMessages = new Set(messagesAtLoadStart);
 
-      const nextMessages = mergeByServerOrder(serverMessages, currentMessages, {
-        idOf: (message) => message.id,
-        isRunTouched: (message) =>
-          !baselineIds.has(message.id) || !baselineMessages.has(message),
-        keepUnmatched: !snapshotIsComplete,
-      });
+      const nextMessages = mergeByServerOrder(
+        serverMessages.filter(isUIMessage),
+        currentMessages,
+        {
+          idOf: (message) => message.id,
+          isRunTouched: (message) =>
+            !baselineIds.has(message.id) || !baselineMessages.has(message),
+          keepUnmatched: !snapshotIsComplete,
+        },
+      );
       setUIMessagesImmediate(
         accumulator?.replaceUIMessages(nextMessages) ?? nextMessages,
       );
