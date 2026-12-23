@@ -239,6 +239,22 @@ describe("reconcileUISnapshot", () => {
     expect(moved[0]).not.toBe(renamed[0]);
   });
 
+  it("skips null and invalid snapshot entries, keeping valid identity", () => {
+    const memo = createUISnapshotMemo();
+    const [chart] = reconcileUISnapshot(snapshot(ui("c")), memo);
+
+    const result = reconcileUISnapshot(
+      [null, { type: "ui", id: "bad" }, ...snapshot(ui("c"))],
+      memo,
+    );
+
+    expect(result).toEqual([ui("c")]);
+    expect(result[0]).toBe(chart);
+    expect(reconcileUISnapshot([null, ...snapshot(ui("c"))], memo)).toBe(
+      result,
+    );
+  });
+
   it("returns an empty list for a non-array snapshot", () => {
     const memo = createUISnapshotMemo();
     expect(reconcileUISnapshot(undefined, memo)).toEqual([]);
@@ -265,6 +281,12 @@ describe("mergeUIMessages", () => {
 
   it("keeps live and snapshot entries with distinct ids", () => {
     expect(mergeUIMessages([ui("a")], [ui("b")])).toEqual([ui("a"), ui("b")]);
+  });
+
+  it("skips null and invalid snapshot entries", () => {
+    expect(
+      mergeUIMessages([], [null, { type: "ui", id: "bad" }, ui("c")]),
+    ).toEqual([ui("c")]);
   });
 });
 

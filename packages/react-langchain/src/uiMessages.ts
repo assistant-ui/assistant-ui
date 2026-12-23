@@ -102,6 +102,9 @@ export const foldUIUpdates = (
   return acc;
 };
 
+const isUIMessage = (value: unknown): value is UIMessage =>
+  isUIUpdate(value) && !Array.isArray(value) && value.type === "ui";
+
 export type UISnapshotMemo = {
   snapshot: unknown;
   entries: readonly UIMessage[];
@@ -132,8 +135,9 @@ export const reconcileUISnapshot = (
   }
   const previous = memo.entries;
   const previousById = new Map(previous.map((ui) => [ui.id, ui]));
-  let same = snapshot.length === previous.length;
-  const entries = (snapshot as UIMessage[]).map((ui, index) => {
+  const valid = snapshot.filter(isUIMessage);
+  let same = valid.length === previous.length;
+  const entries = valid.map((ui, index) => {
     const before = previousById.get(ui.id);
     const entry =
       before !== undefined && isJSONValueEqual(before, ui) ? before : ui;
@@ -158,7 +162,7 @@ export const mergeUIMessages = (
   const byId = new Map<string, UIMessage>();
   for (const ui of live) byId.set(ui.id, ui);
   if (Array.isArray(snapshot)) {
-    for (const ui of snapshot as UIMessage[]) byId.set(ui.id, ui);
+    for (const ui of snapshot.filter(isUIMessage)) byId.set(ui.id, ui);
   }
   return [...byId.values()];
 };
