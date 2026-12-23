@@ -49,6 +49,9 @@ class OpenAIStreamEncoder(StreamEncoder):
         }
         return f"data: {json.dumps(response, ensure_ascii=False)}\n\n"
 
+    def _is_fatal_error(self, chunk: AssistantStreamChunk) -> bool:
+        return chunk.type == "error" and chunk.severity not in ("warning", "info")
+
     def encode_chunk(self, chunk: AssistantStreamChunk) -> str:
         """
         Encodes the chunk into OpenAI's SSE format.
@@ -56,6 +59,17 @@ class OpenAIStreamEncoder(StreamEncoder):
         if chunk.type == "text-delta":
             # Construct the delta for text content
             return self._create_chunk({"content": chunk.text_delta})
+        elif self._is_fatal_error(chunk):
+            # OpenAI clients raise on a data frame that carries `error`.
+            response = {
+                "error": {
+                    "message": chunk.error,
+                    "type": "server_error",
+                    "param": None,
+                    "code": chunk.code,
+                }
+            }
+            return f"data: {json.dumps(response, ensure_ascii=False)}\n\n"
         else:
             # Handle unknown chunk types gracefully
             return ""
@@ -66,12 +80,15 @@ class OpenAIStreamEncoder(StreamEncoder):
         """
         Asynchronously encodes chunks into SSE-formatted strings.
         """
+        failed = False
         async for chunk in stream:
+            failed = failed or self._is_fatal_error(chunk)
             encoded_chunk = self.encode_chunk(chunk)
             if encoded_chunk:
                 yield encoded_chunk
 
-        yield self._create_chunk(finish_reason="stop")
+        if not failed:
+            yield self._create_chunk(finish_reason="stop")
         yield "data: [DONE]\n\n"
 
 
