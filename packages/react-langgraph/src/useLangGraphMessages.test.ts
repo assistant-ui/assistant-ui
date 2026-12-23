@@ -2695,9 +2695,9 @@ describe("useLangGraphMessages", {}, () => {
         ),
       );
       if (when === "during") await settle();
-      expect(result.current.messages.map((m) => m.id)).toEqual([
-        "first",
-        "live",
+      expect(result.current.messages).toMatchObject([
+        { id: "first", type: "ai", content: "other thread" },
+        { id: "live", type: "ai", content: "new" },
       ]);
       expect([...result.current.messageMetadata]).toEqual([
         ["live", { step: 3 }],
