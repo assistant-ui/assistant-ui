@@ -465,6 +465,15 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
           initialUIMessages: uiMessagesRef.current,
           appendMessage,
         });
+        const priorMetadata = publishedMetadata.current.snapshot;
+        if (priorMetadata.size > 0) {
+          const metadata = accumulator.getMetadataMap();
+          for (const { id } of previousMessages) {
+            if (!id) continue;
+            const prior = priorMetadata.get(id);
+            if (prior) metadata.set(id, prior);
+          }
+        }
         activeAccumulatorRef.current = accumulator;
         setMessagesImmediate(accumulator.addMessages(newMessagesWithId));
 
@@ -509,7 +518,7 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
               }
               onMessages?.(chunk.data, config.runConfig);
               setMessagesImmediate(accumulator.addMessages(chunk.data));
-              if (hasTupleMessageEvents) publishMetadata(accumulator);
+              publishMetadata(accumulator);
               break;
             case LangGraphKnownEventTypes.Updates: {
               if (eventNamespace) {
@@ -529,7 +538,7 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
               if (extracted.length > 0) {
                 onMessages?.(extracted, config.runConfig);
                 setMessagesImmediate(accumulator.addMessages(extracted));
-                if (hasTupleMessageEvents) publishMetadata(accumulator);
+                publishMetadata(accumulator);
               }
               // Each parallel task sends its own update, and an interrupt is
               // answered only by a later run. A top-level update that carries

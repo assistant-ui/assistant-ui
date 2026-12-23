@@ -2528,6 +2528,40 @@ describe("useLangGraphMessages", {}, () => {
     });
   });
 
+  it("removes only the deleted message's metadata in a later run without tuples", async () => {
+    const first = mockStreamCallbackFactory([
+      {
+        event: "messages",
+        data: [{ type: "ai", id: "ai-1", content: "remove" }, { step: 1 }],
+      },
+      {
+        event: "messages",
+        data: [{ type: "ai", id: "ai-2", content: "keep" }, { step: 2 }],
+      },
+    ]);
+    const second = mockStreamCallbackFactory([
+      {
+        event: "updates",
+        data: { messages: [{ type: "remove", id: "ai-1" }] },
+      },
+    ]);
+    const { result, rerender } = renderHook(
+      (stream) =>
+        useLangGraphMessages({ stream, appendMessage: appendLangChainChunk }),
+      { initialProps: first },
+    );
+    await act(() => result.current.sendMessage([], {}));
+    const previous = result.current.messageMetadata;
+    expect(previous.size).toBe(2);
+    rerender(second);
+    await act(() => result.current.sendMessage([], {}));
+    expect(result.current.messages.map((m) => m.id)).toEqual(["ai-2"]);
+    expect([...result.current.messageMetadata]).toEqual([
+      ["ai-2", { step: 2 }],
+    ]);
+    expect(previous.size).toBe(2);
+  });
+
   it("removes the referenced message when an updates event carries a RemoveMessage", async () => {
     const mockStreamCallback = mockStreamCallbackFactory([
       metadataEvent,
