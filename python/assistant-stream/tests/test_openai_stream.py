@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import pytest
 
 from assistant_stream import create_run
-from assistant_stream.assistant_stream_chunk import TextDeltaChunk
+from assistant_stream.assistant_stream_chunk import ErrorChunk, TextDeltaChunk
 from assistant_stream.serialization import OpenAIStreamResponse, openai_stream
 
 
@@ -65,6 +65,18 @@ async def test_openai_response_reports_only_the_first_fatal_error(severity):
         }
     }
     assert done == "[DONE]"
+
+
+@pytest.mark.anyio
+async def test_openai_response_does_not_send_stop_after_a_custom_error_type():
+    async def stream():
+        yield ErrorChunk(error="overloaded", type="provider-error")
+
+    response = OpenAIStreamResponse(stream(), heartbeat=False)
+    error, done = [frame async for frame in response.body_iterator]
+    assert isinstance(error, str)
+    assert json.loads(error.removeprefix("data: "))["error"]["message"] == "overloaded"
+    assert done == "data: [DONE]\n\n"
 
 
 @pytest.mark.anyio

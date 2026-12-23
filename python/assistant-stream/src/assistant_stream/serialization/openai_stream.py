@@ -2,6 +2,7 @@ from assistant_stream.assistant_stream_chunk import (
     AssistantStreamChunk,
     ErrorChunk,
     MessageFinishChunk,
+    TextDeltaChunk,
     _CallbackErrorChunk,
 )
 from assistant_stream.identifiers import generate_prefixed_id
@@ -56,7 +57,7 @@ class OpenAIStreamEncoder(StreamEncoder):
 
     def encode_chunk(self, chunk: AssistantStreamChunk) -> str:
         """Encode text and terminal errors as OpenAI SSE frames."""
-        if chunk.type == "text-delta":
+        if isinstance(chunk, TextDeltaChunk):
             return self._create_chunk({"content": chunk.text_delta})
 
         if isinstance(chunk, _CallbackErrorChunk) or (
@@ -91,7 +92,7 @@ class OpenAIStreamEncoder(StreamEncoder):
                 continue
             encoded_chunk = self.encode_chunk(chunk)
             if encoded_chunk:
-                failed = chunk.type in ("error", "message-finish")
+                failed = isinstance(chunk, (ErrorChunk, MessageFinishChunk))
                 yield encoded_chunk
 
         if not failed:
