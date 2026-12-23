@@ -226,6 +226,13 @@ describe("mapSessionInfo", () => {
     expect(titleOf(`${"a".repeat(58)}😀 tail`)).toBe(`${"a".repeat(58)}😀`);
   });
 
+  it("preserves a lone surrogate that the title cut did not split", () => {
+    const lone = "a".repeat(59) + "\ud83d";
+    for (const firstMessage of [lone, lone + "x"]) {
+      expect(mapSessionInfo({ ...base, firstMessage }).title).toBe(lone);
+    }
+  });
+
   it("preserves Pi handles and merges live status over the catalog default", () => {
     const meta = mapSessionInfo(base, { liveStatus: "running" });
     expect(meta).toMatchObject({
