@@ -485,6 +485,34 @@ function live(upTo: number, lines: string[] = LOG.split("\n")) {
 }
 
 describe("claudeCodeFold", () => {
+  it.each([
+    [false, "completed"],
+    [true, "failed"],
+  ] as const)(
+    "honors a terminal result with is_error=%s until the next turn",
+    (is_error, status) => {
+      const log = [
+        user(0, "u", null, "run"),
+        assistant(1, "a", "u", "m", [{ type: "text", text: "working" }]),
+        JSON.stringify({
+          type: "result",
+          is_error,
+          subtype: is_error ? "error_max_turns" : "success",
+        }),
+        JSON.stringify({ type: "ai-title", aiTitle: "Run" }),
+      ].join("\n");
+      const doc = claudeCode.convert(new Map([[MAIN, log]]));
+      expect(doc.trajectories[0]!.trajectory.status).toBe(status);
+      const fold = foldText(
+        claudeCodeFold({ path: MAIN, session: SESSION }),
+        log,
+      );
+      expect(fold.trajectory().trajectory.status).toBe(status);
+      fold.line(user(5, "u2", "a", "resume"), 5);
+      expect(fold.trajectory().trajectory.status).toBe("running");
+    },
+  );
+
   it("builds the winning path's steps", () => {
     const t = foldText(
       claudeCodeFold({ path: MAIN, session: SESSION, persisted }),

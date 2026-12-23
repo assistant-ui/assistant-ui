@@ -1125,8 +1125,18 @@ export function claudeCodeFold(options: ClaudeCodeFoldOptions): ClaudeCodeFold {
     }
   };
 
+  let outcome: "completed" | "failed" | undefined;
+
   /** The lines that aren't steps but say something of the trajectory: when a model call started, titles, cost. */
   const note = (o: Json) => {
+    if (o.type === "result" && typeof o.is_error === "boolean")
+      outcome = o.is_error ? "failed" : "completed";
+    else if (
+      o.type === "user" ||
+      o.type === "assistant" ||
+      queuedPrompt(o) !== undefined
+    )
+      outcome = undefined;
     if (o.type === "api-request") {
       if (str(o.id) && str(o.timestamp)) requests.set(o.id, o.timestamp);
     } else if (o.type === "custom-title") custom = str(o.customTitle) ?? custom;
@@ -1266,6 +1276,7 @@ export function claudeCodeFold(options: ClaudeCodeFoldOptions): ClaudeCodeFold {
         session_id: session,
         trajectory_id: sub ? sub.id : session,
         trajectory: {
+          ...(outcome && { status: outcome }),
           ...(sub && {
             parent_trajectory_id: sub.parent,
             parent_reason: "subagent",
