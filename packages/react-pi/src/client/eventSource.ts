@@ -87,8 +87,7 @@ export interface PiEventStreamOptions {
   maxStreamEventLength?: number | undefined;
 }
 
-const defaultReconnectDelay = () =>
-  new Promise<void>((resolve) => setTimeout(resolve, 1000));
+const DEFAULT_RECONNECT_DELAY_MS = 1000;
 
 const isOptionalString = (value: unknown): boolean =>
   value === undefined || typeof value === "string";
@@ -253,7 +252,7 @@ export const createPiEventStreamConnection = (
     headers,
     expectedThreadId,
     snapshotRecoveryUrl,
-    reconnectDelay = defaultReconnectDelay,
+    reconnectDelay,
     maxStreamLineLength,
     maxStreamEventLength,
   } = options;
@@ -283,9 +282,14 @@ export const createPiEventStreamConnection = (
 
     return new Promise<void>((resolve) => {
       let pending = true;
+      let delayTimer: ReturnType<typeof setTimeout> | undefined;
       const finish = () => {
         if (!pending) return;
         pending = false;
+        if (delayTimer !== undefined) {
+          clearTimeout(delayTimer);
+          delayTimer = undefined;
+        }
         if (interruptReconnectWait === finish) {
           interruptReconnectWait = undefined;
         }
@@ -293,12 +297,21 @@ export const createPiEventStreamConnection = (
       };
       interruptReconnectWait = finish;
 
+      const scheduleDefaultDelay = () => {
+        delayTimer = setTimeout(finish, DEFAULT_RECONNECT_DELAY_MS);
+      };
+
+      if (!reconnectDelay) {
+        scheduleDefaultDelay();
+        return;
+      }
+
       void Promise.resolve()
         .then(reconnectDelay)
         .then(finish, (error: unknown) => {
           if (!pending || closed) return;
           reportError(error);
-          void defaultReconnectDelay().then(finish);
+          if (pending) scheduleDefaultDelay();
         });
     });
   };

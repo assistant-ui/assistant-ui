@@ -1413,4 +1413,74 @@ describe("openPiEventStream", () => {
     expect(onError).not.toHaveBeenCalled();
     expect(cancel).toHaveBeenCalledOnce();
   });
+
+  it("clears the default reconnect timer when close() interrupts the backoff wait", async () => {
+    vi.useFakeTimers();
+    try {
+      const connection = createPiEventStreamConnection({
+        url: "/events",
+        fetchImpl: (async () => sseResponse([])) as unknown as typeof fetch,
+        onEvent: () => {},
+      });
+
+      await vi.advanceTimersByTimeAsync(0);
+      expect(vi.getTimerCount()).toBe(1);
+      connection.close();
+      await connection.finished;
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each(["close", "reconnect"] as const)(
+    "does not schedule a fallback after onError calls %s",
+    async (action) => {
+      vi.useFakeTimers();
+      try {
+        const delayError = new Error("backoff failed");
+        const fetchImpl = vi.fn(async () => sseResponse([]));
+        const onError = vi.fn(() => {
+          if (fetchImpl.mock.calls.length === 1) connection[action]();
+          else connection.close();
+        });
+        const connection = createPiEventStreamConnection({
+          url: "/events",
+          fetchImpl: fetchImpl as unknown as typeof fetch,
+          onEvent: () => {},
+          reconnectDelay: () => Promise.reject(delayError),
+          onError,
+        });
+        await connection.finished;
+        expect(onError).toHaveBeenCalledWith(delayError);
+        expect(fetchImpl).toHaveBeenCalledTimes(action === "close" ? 1 : 2);
+        expect(vi.getTimerCount()).toBe(0);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
+  it("clears the fallback reconnect timer when close() interrupts after a rejecting reconnectDelay", async () => {
+    vi.useFakeTimers();
+    try {
+      const onError = vi.fn();
+      const connection = createPiEventStreamConnection({
+        url: "/events",
+        fetchImpl: (async () => sseResponse([])) as unknown as typeof fetch,
+        reconnectDelay: () => Promise.reject(new Error("backoff failed")),
+        onEvent: () => {},
+        onError,
+      });
+
+      await vi.advanceTimersByTimeAsync(0);
+      expect(vi.getTimerCount()).toBe(1);
+      expect(onError).toHaveBeenCalledOnce();
+      connection.close();
+      await connection.finished;
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
