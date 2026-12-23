@@ -3286,6 +3286,9 @@ describe("useLangGraphMessages", {}, () => {
             { id: "ai-1", type: "ai" as const, content: "Here's a chart" },
           ],
           ui: [
+            null,
+            { type: "remove-ui", id: "ui-1" },
+            { type: "ui", id: "ui-1", name: "chart", props: [] },
             {
               type: "ui",
               id: "ui-1",
@@ -3650,6 +3653,33 @@ describe("useLangGraphMessages", {}, () => {
       expect(onCustomEvent).toHaveBeenCalledTimes(1);
     });
     expect(result.current.uiMessages).toHaveLength(0);
+  });
+
+  it("passes malformed custom updates through without replacing valid UI of the same id", async () => {
+    const card = { type: "ui", id: "card", name: "chart", props: { value: 1 } };
+    const malformed = [
+      { type: "ui", id: card.id },
+      { ...card, props: [] },
+      [
+        { type: "remove-ui", id: card.id },
+        { ...card, name: null },
+      ],
+      [],
+    ];
+    const onCustomEvent = vi.fn();
+    const stream = mockStreamCallbackFactory(
+      [card, ...malformed].map((data) => ({ event: "custom", data })),
+    );
+    const { result } = renderHook(() =>
+      useLangGraphMessages({ stream, eventHandlers: { onCustomEvent } }),
+    );
+
+    await act(() => result.current.sendMessage([], {}));
+
+    expect(result.current.uiMessages).toEqual([card]);
+    expect(onCustomEvent.mock.calls).toEqual(
+      malformed.map((data) => ["custom", data]),
+    );
   });
 
   it("accepts an array payload of UI updates on the custom channel", async () => {

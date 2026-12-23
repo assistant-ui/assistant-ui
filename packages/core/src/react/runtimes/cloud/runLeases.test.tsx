@@ -843,6 +843,59 @@ describe("cloud run leases", () => {
     expect(text()).toEqual([{ type: "text", text: "three" }]);
   });
 
+  it("keeps one poll on the selected branch after an earlier read returns", async () => {
+    const active = { status: "running", last_heartbeat_ms_ago: 0 } as const;
+    const rows = [
+      replyRow([], active),
+      { ...replyRow([]), id: "idle" },
+      { ...replyRow([], active), id: "other" },
+      userRow,
+    ];
+    const { cloud, messages } = makeCloud(rows, threadRun(0, "msg_2"));
+    const { getRuntime, getAui, unmount } = await renderRuntime(cloud);
+    await actSettled(() => getRuntime().threads.switchToThread("remote-1"));
+    const head = () => getAui().thread.getState().messages.at(-1)?.id;
+    await waitFor(() => expect(head()).toBe("msg_2"));
+
+    vi.useFakeTimers();
+    const first = deferred<{ messages: CloudMessage[] }>();
+    let reads = 0;
+    let refreshes = 0;
+    messages.list.mockImplementation(async (_, query) => {
+      if (query?.limit === RUN_STATE_PAGE_SIZE) {
+        reads++;
+        if (reads === 1) return first.promise;
+        return { messages: rows.slice(1) };
+      }
+      refreshes++;
+      return { messages: rows };
+    });
+    const select = async (branchId: string) => {
+      await act(async () =>
+        getRuntime().thread.getMessageByIndex(1).switchToBranch({ branchId }),
+      );
+      expect(head()).toBe(branchId);
+    };
+    const tick = () =>
+      act(async () => {
+        await vi.advanceTimersByTimeAsync(10_000);
+      });
+    await select("idle");
+    await select("msg_2");
+    await tick();
+    expect(reads).toBe(1);
+    await select("idle");
+    await select("other");
+    await act(async () => first.resolve({ messages: rows }));
+    await tick();
+    expect(reads).toBe(2);
+    expect(refreshes).toBe(0);
+    expect(head()).toBe("other");
+    unmount();
+    await tick();
+    expect(reads).toBe(2);
+  });
+
   it("follows a run another session drives until it goes quiet, refreshes on request, and flips back on a late beat", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const textRow = (

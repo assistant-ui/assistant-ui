@@ -1,5 +1,6 @@
 import { generateId } from "@assistant-ui/core";
 import { isJSONValueEqual } from "@assistant-ui/core/internal";
+import { applyUIUpdate } from "@assistant-ui/react-langchain/converter";
 import type {
   LangGraphTupleMetadata,
   RemoveUIMessage,
@@ -156,30 +157,7 @@ export class LangGraphMessageAccumulator<TMessage extends { id?: string }> {
       | RemoveUIMessage
       | readonly (UIMessage | RemoveUIMessage)[],
   ): UIMessage[] {
-    const events = Array.isArray(update)
-      ? update
-      : [update as UIMessage | RemoveUIMessage];
-    let newState = this.uiMessages.slice();
-    for (const event of events) {
-      if (event.type === "remove-ui") {
-        newState = newState.filter((ui) => ui.id !== event.id);
-        continue;
-      }
-      // newState.findIndex (not state): forward semantics avoids upstream batch aliasing
-      const index = newState.findIndex((ui) => ui.id === event.id);
-      if (index !== -1) {
-        const shouldMerge =
-          typeof event.metadata === "object" &&
-          event.metadata != null &&
-          event.metadata.merge === true;
-        newState[index] = shouldMerge
-          ? { ...event, props: { ...newState[index]!.props, ...event.props } }
-          : event;
-      } else {
-        newState.push(event);
-      }
-    }
-    this.uiMessages = newState;
+    this.uiMessages = applyUIUpdate(this.uiMessages, update);
     return this.getUIMessages();
   }
 

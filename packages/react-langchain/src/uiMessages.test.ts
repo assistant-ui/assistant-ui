@@ -61,8 +61,9 @@ describe("isUIUpdate", () => {
     expect(isUIUpdate([[ui("c")]])).toBe(false);
   });
 
-  it("rejects an empty array", () => {
+  it("rejects empty and sparse batches", () => {
     expect(isUIUpdate([])).toBe(false);
+    expect(isUIUpdate(new Array(1))).toBe(false);
   });
 });
 
@@ -336,6 +337,19 @@ describe("foldUIUpdates", () => {
       evt({ type: "remove-ui", id: "a" }),
     ]);
     expect(result).toEqual([ui("b")]);
+  });
+
+  it("keeps the last valid entry when a malformed update reuses its id", () => {
+    const chart = ui("a", { value: 1 });
+    const events = [
+      evt(chart),
+      evt({ ...chart, props: null }),
+      evt([
+        { type: "remove-ui", id: chart.id },
+        { ...chart, name: 1 },
+      ]),
+    ];
+    expect(foldUIUpdates(events)).toEqual([chart]);
   });
 
   it("ignores non-UI custom events", () => {
