@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { PendingAttachment } from "../types/attachment";
 import {
   type AttachmentAdapter,
+  CompositeAttachmentAdapter,
   fileMatchesAccept,
   SimpleImageAttachmentAdapter,
   SimpleTextAttachmentAdapter,
@@ -38,6 +39,29 @@ describe("fileMatchesAccept", () => {
       ),
     ).toBe(true);
   });
+});
+
+describe("CompositeAttachmentAdapter", () => {
+  it.each(["*/*", "text/plain, */*"])(
+    "uses %s as a fallback after explicit matches",
+    async (accept) => {
+      const fallback = new SimpleTextAttachmentAdapter();
+      fallback.accept = accept;
+      const adapter = new CompositeAttachmentAdapter([
+        fallback,
+        new SimpleImageAttachmentAdapter(),
+      ]);
+      const image = new File(["png"], "pixel.png", { type: "image/png" });
+      const unknown = new File(["text"], "note");
+      expect(await adapter.add({ file: image })).toMatchObject({
+        type: "image",
+      });
+      expect(await adapter.add({ file: unknown })).toMatchObject({
+        type: "document",
+      });
+      expect(adapter.accept).toBe("*");
+    },
+  );
 });
 
 describe("SimpleTextAttachmentAdapter", () => {

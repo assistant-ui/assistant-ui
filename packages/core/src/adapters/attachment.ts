@@ -190,12 +190,23 @@ const getFileText = async (
   return readWithFileReader((reader) => reader.readAsText(file), signal);
 };
 
+export function attachmentAccept(accept: string | undefined) {
+  return accept === undefined ||
+    accept.split(",").some((type) => type.trim() === "*/*")
+    ? "*"
+    : accept;
+}
+
 export function fileMatchesAccept(
   file: { name: string; type: string },
   acceptString: string,
 ) {
+  return matchFile(file, acceptString) !== undefined;
+}
+
+function matchFile(file: { name: string; type: string }, acceptString: string) {
   if (acceptString === "*") {
-    return true;
+    return "match" as const;
   }
 
   const allowedTypes = acceptString
@@ -205,28 +216,30 @@ export function fileMatchesAccept(
   const fileName = file.name.toLowerCase();
   const fileMimeType = file.type.split(";", 1)[0]!.trim().toLowerCase();
 
+  let fallback = false;
   for (const type of allowedTypes) {
     if (type === "*/*") {
-      return true;
+      fallback = true;
+      continue;
     }
 
     if (type.startsWith(".") && fileName.endsWith(type)) {
-      return true;
+      return "match" as const;
     }
 
     if (type.includes("/") && type === fileMimeType) {
-      return true;
+      return "match" as const;
     }
 
     if (type.endsWith("/*")) {
       const generalType = type.split("/")[0]!;
       if (fileMimeType.startsWith(`${generalType}/`)) {
-        return true;
+        return "match" as const;
       }
     }
   }
 
-  return false;
+  return fallback ? "fallback" : undefined;
 }
 
 export function toReceivedFileAttachment(
@@ -321,47 +334,43 @@ export class CompositeAttachmentAdapter implements AttachmentAdapter {
 
       this.accept = "*";
     } else {
-      this.accept = adapters.map((a) => a.accept).join(",");
+      this.accept = attachmentAccept(adapters.map((a) => a.accept).join(","));
     }
   }
 
-  public add(state: { file: File }) {
+  private adapterFor(file: { name: string; type: string }) {
+    let fallback: AttachmentAdapter | undefined;
     for (const adapter of this._adapters) {
-      if (fileMatchesAccept(state.file, adapter.accept)) {
-        return adapter.add(state);
-      }
+      const match = matchFile(file, adapter.accept);
+      if (match === "match") return adapter;
+      if (match === "fallback") fallback ??= adapter;
     }
-    throw new Error("No matching adapter found for file");
+    return fallback;
+  }
+
+  public add(state: { file: File }) {
+    const adapter = this.adapterFor(state.file);
+    if (!adapter) throw new Error("No matching adapter found for file");
+    return adapter.add(state);
   }
 
   public async send(
     attachment: PendingAttachment,
     options?: { signal?: AbortSignal },
   ) {
-    const adapters = this._adapters.slice();
-    for (const adapter of adapters) {
-      if (fileMatchesAccept(attachment.file, adapter.accept)) {
-        return adapter.send(attachment, options);
-      }
-    }
-    throw new Error("No matching adapter found for attachment");
+    const adapter = this.adapterFor(attachment.file);
+    if (!adapter) throw new Error("No matching adapter found for attachment");
+    return adapter.send(attachment, options);
   }
 
   public async remove(attachment: Attachment) {
-    const adapters = this._adapters.slice();
-    for (const adapter of adapters) {
-      if (
-        fileMatchesAccept(
-          attachment.file ?? {
-            name: attachment.name,
-            type: attachment.contentType ?? "",
-          },
-          adapter.accept,
-        )
-      ) {
-        return adapter.remove(attachment);
-      }
-    }
-    throw new Error("No matching adapter found for attachment");
+    const adapter = this.adapterFor(
+      attachment.file ?? {
+        name: attachment.name,
+        type: attachment.contentType ?? "",
+      },
+    );
+    if (!adapter) throw new Error("No matching adapter found for attachment");
+    return adapter.remove(attachment);
   }
 }
