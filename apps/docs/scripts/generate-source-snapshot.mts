@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { promises as fs } from "node:fs";
 import path from "node:path";
+import { queryRepoFileTimes, repoFileTimesPath } from "../lib/repo-source.ts";
 import {
   SNAPSHOT_BYTE_BUDGET,
   formatBudgetError,
@@ -64,6 +65,10 @@ async function main() {
 
   await fs.rm(OUTPUT_PATH, { recursive: true, force: true });
   await writeSnapshot(snapshot);
+  await fs.writeFile(
+    repoFileTimesPath(),
+    JSON.stringify(await queryRepoFileTimes(REPO_ROOT)),
+  );
 
   // The registry builds before the docs (turbo's ^build). Without it there is
   // nothing to copy, and the server output step names what is missing.

@@ -106,3 +106,18 @@ it("writes no registry items when the registry has not been built", () => {
   expect(generate().status).toBe(0);
   expect(existsSync(path.join(docs, "generated/registry"))).toBe(false);
 });
+
+it("replaces a previous index with an empty one when git has no history", () => {
+  mkdirSync(path.join(docs, "generated"), { recursive: true });
+  writeFileSync(
+    path.join(docs, "generated/repo-file-times.json"),
+    '{"packages/ui/src/a.ts":"2020-01-01T00:00:00Z"}',
+  );
+
+  expect(generate().status).toBe(0);
+  expect(
+    JSON.parse(
+      readFileSync(path.join(docs, "generated/repo-file-times.json"), "utf8"),
+    ),
+  ).toEqual({});
+});

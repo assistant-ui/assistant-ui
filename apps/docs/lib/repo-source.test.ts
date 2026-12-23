@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createRepoSourceReader,
+  repoRoot,
   repoSourceRoot,
   snapshotSourceReader,
 } from "./repo-source";
@@ -53,16 +54,35 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
   await Promise.all(
     roots.splice(0).map((root) => rm(root, { recursive: true })),
   );
 });
 
 describe("repoSourceRoot", () => {
-  it("resolves a dotted generated tree that source globs skip", () => {
-    expect(repoSourceRoot()).toBe(
-      path.join(process.cwd(), "generated", ".repo-source"),
-    );
+  it.each(["development", "production"])(
+    "resolves the dotted generated tree that source globs skip in %s",
+    (env) => {
+      vi.stubEnv("NODE_ENV", env);
+
+      expect(repoSourceRoot()).toBe(
+        path.join(process.cwd(), "generated", ".repo-source"),
+      );
+    },
+  );
+});
+
+describe("repoRoot", () => {
+  it.each([
+    ["development", "/repo"],
+    ["production", "/repo/apps/docs/generated/.repo-source"],
+  ])("resolves the sources a %s server can read", (env, expected) => {
+    vi.stubEnv("NODE_ENV", env);
+    vi.spyOn(process, "cwd").mockReturnValue("/repo/apps/docs");
+
+    expect(repoRoot()).toBe(path.normalize(expected));
   });
 });
 
