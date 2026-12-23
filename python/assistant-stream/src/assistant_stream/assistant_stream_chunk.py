@@ -208,6 +208,10 @@ class ErrorChunk:
     severity: Literal["critical", "warning", "info"] | None = None
 
 
+class _CallbackErrorChunk(ErrorChunk):
+    """An unhandled exception whose message may contain server details."""
+
+
 # Define ObjectStream operation types as TypedDict
 class ObjectStreamSetOperation(TypedDict):
     path: List[str]
