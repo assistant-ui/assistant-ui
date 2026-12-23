@@ -1,8 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { setupPrompt } from "../../../packages/cli/src/lib/setup-session";
-import { AGENT_SETUP_PROMPT as appPrompt } from "../../setup/lib/config";
+import { AGENT_SETUP_PROMPT as sharedPrompt } from "setup-agent/internal";
 import {
   AGENT_SETUP_COMMAND,
   AGENT_SETUP_FALLBACK,
@@ -15,9 +14,8 @@ import {
 } from "./agent-setup-prompt";
 
 describe("agent setup prompt", () => {
-  it("matches the setup prompt shared by the CLI and setup app", () => {
-    expect(setupPrompt()).toBe(AGENT_SETUP_PROMPT);
-    expect(appPrompt).toBe(AGENT_SETUP_PROMPT);
+  it("keeps the docs prompt in sync with setup", () => {
+    expect(AGENT_SETUP_PROMPT).toBe(sharedPrompt);
   });
 
   it("names the setup command even for the default setup", () => {
