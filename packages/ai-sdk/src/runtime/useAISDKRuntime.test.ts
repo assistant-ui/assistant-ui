@@ -561,7 +561,7 @@ describe("useAISDKRuntime", () => {
 
   describe("a call a failed run left open", () => {
     const UNKNOWN =
-      "The run stopped before this call returned, so it may or may not have run. Check before you repeat it.";
+      "[assistant-ui:unknown-outcome] The run stopped before this call returned, so it may or may not have run. Check before you repeat it.";
 
     const failedRun = (
       state: "input-available" | "input-streaming",
@@ -647,7 +647,8 @@ describe("useAISDKRuntime", () => {
       const part = chat.messages[1].parts[0];
       expect(part).toMatchObject({ state: "output-error", errorText: UNKNOWN });
       expect(part.toolMetadata).toBeUndefined();
-      const [, , tool] = await convertToModelMessages(chat.messages);
+      const checked = await validateUIMessages({ messages: chat.messages });
+      const [, , tool] = await convertToModelMessages(checked);
       expect(tool).toMatchObject({
         role: "tool",
         content: [
@@ -683,7 +684,7 @@ describe("useAISDKRuntime", () => {
               toolCallId: "tc-1",
               state: "output-error",
               input: { to: "anna@example.com" },
-              errorText: UNKNOWN,
+              errorText: "[assistant-ui:unknown-outcome] Earlier wording.",
             },
           ],
         },
@@ -743,21 +744,6 @@ describe("useAISDKRuntime", () => {
     });
 
     it("keeps the error box closed when the history stored the run as failed", async () => {
-      let setRunStatuses:
-        | ((statuses: Map<string, unknown>) => void)
-        | undefined;
-      vi.mocked(useExternalHistory).mockImplementation(((
-        ...args: unknown[]
-      ) => {
-        setRunStatuses = args.at(-1) as typeof setRunStatuses;
-        return {
-          isLoading: false,
-          deleteMessage: vi.fn().mockResolvedValue(undefined),
-          markRunCancelled: vi.fn(),
-          persistToolInteractions: vi.fn().mockResolvedValue(undefined),
-          persistToolApprovalResponses: vi.fn().mockResolvedValue(undefined),
-        };
-      }) as never);
       const chat = createChatHelpers([
         {
           id: "u1",
@@ -780,7 +766,7 @@ describe("useAISDKRuntime", () => {
       ]);
       const { result } = renderHook(() => useAISDKRuntime(chat));
       act(() => {
-        setRunStatuses!(
+        vi.mocked(useExternalHistory).mock.calls.at(-1)![11]!(
           new Map([["a1", { type: "incomplete", reason: "error" }]]),
         );
       });
@@ -864,28 +850,54 @@ describe("useAISDKRuntime", () => {
       );
     });
 
+    it("uses a failure restored by history when the original tool call is still open", async () => {
+      const chat = failedRun("input-available");
+      chat.error = null;
+      chat.status = "ready";
+      await sendFollowUp(chat, () => {
+        act(() => {
+          vi.mocked(useExternalHistory).mock.calls.at(-1)![11]!(
+            new Map([["a1", { type: "incomplete", reason: "error" }]]),
+          );
+        });
+      });
+      expect(chat.messages[1].parts[0].errorText).toBe(UNKNOWN);
+    });
+
+    it("does not assign an earlier pending call to a later failure", async () => {
+      const chat = failedRun("input-available", [
+        {
+          id: "u2",
+          role: "user",
+          parts: [{ type: "text", text: "Check my calendar" }],
+        },
+        {
+          id: "a2",
+          role: "assistant",
+          parts: [
+            {
+              type: "tool-calendar",
+              toolCallId: "tc-2",
+              state: "input-available",
+              input: {},
+            },
+          ],
+        },
+      ]);
+      await sendFollowUp(chat);
+      expect(chat.messages[1].parts[0].errorText).toBe(
+        "User cancelled tool call by sending a new message.",
+      );
+      expect(chat.messages[3].parts[0].errorText).toBe(UNKNOWN);
+    });
+
     it("still cancels an open call from a stored run the user stopped, when a later run fails", async () => {
-      let setRunStatuses:
-        | ((statuses: Map<string, unknown>) => void)
-        | undefined;
-      vi.mocked(useExternalHistory).mockImplementation(((
-        ...args: unknown[]
-      ) => {
-        setRunStatuses = args.at(-1) as typeof setRunStatuses;
-        return {
-          isLoading: false,
-          deleteMessage: vi.fn().mockResolvedValue(undefined),
-          markRunCancelled: vi.fn(),
-          persistToolInteractions: vi.fn().mockResolvedValue(undefined),
-          persistToolApprovalResponses: vi.fn().mockResolvedValue(undefined),
-        };
-      }) as never);
       const chat = failedRun("input-available");
       chat.error = null;
       chat.status = "ready";
       const { result, rerender } = renderHook(() => useAISDKRuntime(chat));
       act(() => {
-        setRunStatuses!(
+        vi.mocked(useExternalHistory).mock.calls.at(-1)![11]!(
           new Map([["a1", { type: "incomplete", reason: "cancelled" }]]),
         );
       });
@@ -908,27 +920,12 @@ describe("useAISDKRuntime", () => {
     });
 
     it("gives the unknown outcome when the provider resumes a stored stopped run and the resumed run fails", async () => {
-      let setRunStatuses:
-        | ((statuses: Map<string, unknown>) => void)
-        | undefined;
-      vi.mocked(useExternalHistory).mockImplementation(((
-        ...args: unknown[]
-      ) => {
-        setRunStatuses = args.at(-1) as typeof setRunStatuses;
-        return {
-          isLoading: false,
-          deleteMessage: vi.fn().mockResolvedValue(undefined),
-          markRunCancelled: vi.fn(),
-          persistToolInteractions: vi.fn().mockResolvedValue(undefined),
-          persistToolApprovalResponses: vi.fn().mockResolvedValue(undefined),
-        };
-      }) as never);
       const chat = failedRun("input-available");
       chat.error = null;
       chat.status = "ready";
       const { result, rerender } = renderHook(() => useAISDKRuntime(chat));
       act(() => {
-        setRunStatuses!(
+        vi.mocked(useExternalHistory).mock.calls.at(-1)![11]!(
           new Map([["a1", { type: "incomplete", reason: "cancelled" }]]),
         );
       });

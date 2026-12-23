@@ -780,7 +780,11 @@ const runtime = useAISDKRuntime(chat, {
 });
 ```
 
-When enabled (the default), sending a new message marks any pending interactive tool calls as failed with an error indicating the user cancelled them. A backend call whose arguments were complete when its run failed is not reported as cancelled, since the backend may have run it: the model reads that the call may or may not have run, and the call stays interrupted in the UI. This applies to every tool that is not registered on the client as a `frontend` or `human` tool, since the runtime cannot tell a server tool from one the client only renders. To keep a confirmation tool cancelled, register it with `type: "human"`. A client tool whose `execute` already started keeps its own result and receives the cancellation through its abort signal. Set it to `false` to leave pending tool calls untouched when the user sends a new message.
+By default, sending a new message cancels pending interactive tool calls. A client tool that has already started receives an abort signal and keeps its own result. Set `cancelPendingToolCallsOnSend` to `false` to leave pending calls untouched.
+
+If a run fails after a tool receives its arguments, the backend may already have executed it. The next message tells the model to check the outcome before repeating the call. The UI keeps the call interrupted. This applies to tools outside the client's `frontend` and `human` registrations, including tools that the client only renders. Register a confirmation tool with `type: "human"` to keep cancellation behavior.
+
+To preserve this distinction across reloads, a history adapter must support updating the stored message or restore the failed run status. An append-only history without run statuses cannot recover the failure from the original open call.
 
 ## Adapter support
 

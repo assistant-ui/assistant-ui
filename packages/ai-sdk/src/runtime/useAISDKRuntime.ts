@@ -73,23 +73,18 @@ import { useExternalHistory } from "./useExternalHistory";
 import { toExportedMessageRepository } from "./formattedHistory";
 import {
   NO_CANCELLED_MESSAGE_IDS,
-  NO_SUPERSEDED_APPROVAL_PROJECTION,
+  NO_TOOL_MESSAGE_PROJECTION,
   getChatRuntimeState,
   toApprovalResponses,
   subscribeToChatRuntimeState,
   notifyChatRuntimeState,
-  getSupersededApprovalProjection,
+  getToolMessageProjection,
 } from "./aiSDKOwnerState";
 import { useGeneratedSuggestions } from "./useGeneratedSuggestions";
 import { useStreamingTiming } from "./useStreamingTiming";
 import { useMessageQueue } from "./useMessageQueue";
 import { aiSDKExtras } from "../aiSDKExtras";
-import {
-  getUnknownOutcomeMessageIds,
-  isFailedRunStatus,
-  isStoppedRunStatus,
-  UNKNOWN_OUTCOME_ERROR_TEXT,
-} from "../utils/unknownToolOutcome";
+import { UNKNOWN_OUTCOME_ERROR_TEXT } from "../utils/unknownToolOutcome";
 
 export type CustomToCreateMessageFunction = <
   UI_MESSAGE extends UIMessage = UIMessage,
@@ -450,19 +445,22 @@ export const useAISDKRuntime = <UI_MESSAGE extends UIMessage = UIMessage>(
       : NO_CANCELLED_MESSAGE_IDS;
   const supportsRichToolApprovalResponses =
     customOnRespondToToolApproval != null;
-  const supersededApprovalProjectionRef = useRef(
-    NO_SUPERSEDED_APPROVAL_PROJECTION,
-  );
-  const supersededApprovalProjection = useMemo(
+  const toolMessageProjectionRef = useRef(NO_TOOL_MESSAGE_PROJECTION);
+  const toolMessageProjection = useMemo(
     () => {
-      const projection = getSupersededApprovalProjection(
+      const projection = getToolMessageProjection(
         chatHelpers.messages,
         hostApprovalIdsRef.current,
         joinStrategy,
         isRunning,
       );
-      const previous = supersededApprovalProjectionRef.current;
+      const previous = toolMessageProjectionRef.current;
       if (
+        projection.unknownOutcomeMessageIds.size ===
+          previous.unknownOutcomeMessageIds.size &&
+        [...projection.unknownOutcomeMessageIds].every((id) =>
+          previous.unknownOutcomeMessageIds.has(id),
+        ) &&
         projection.approvalIds.size === previous.approvalIds.size &&
         projection.statusMessageIds.size === previous.statusMessageIds.size &&
         [...projection.approvalIds].every((id) =>
@@ -474,7 +472,7 @@ export const useAISDKRuntime = <UI_MESSAGE extends UIMessage = UIMessage>(
       )
         return previous;
 
-      supersededApprovalProjectionRef.current = projection;
+      toolMessageProjectionRef.current = projection;
       return projection;
     },
     // oxlint-disable-next-line react/exhaustive-deps -- hostApprovalIdsRef changes alongside toolApprovalResponses, which invalidates the projection
@@ -526,22 +524,17 @@ export const useAISDKRuntime = <UI_MESSAGE extends UIMessage = UIMessage>(
       ? lastMessage.id
       : undefined;
 
-  // A resumed message's stored run status describes the run before the
-  // resume, so the unknown-outcome checks below stop reading it.
-  const resumedMessagesRef = useRef({
-    chatId: chatHelpers.id,
-    ids: new Set<string>(),
-  });
-  if (resumedMessagesRef.current.chatId !== chatHelpers.id) {
-    resumedMessagesRef.current = { chatId: chatHelpers.id, ids: new Set() };
-  }
-
   useEffect(() => {
     const wasProviderRunning = wasProviderRunningRef.current;
     wasProviderRunningRef.current = providerIsRunning;
     if (wasProviderRunning || !resumedMessageId) return;
     retractCancellation(chatHelpers.id, resumedMessageId);
-    resumedMessagesRef.current.ids.add(resumedMessageId);
+    setRunStatuses((previous) => {
+      if (!previous.has(resumedMessageId)) return previous;
+      const next = new Map(previous);
+      next.delete(resumedMessageId);
+      return next;
+    });
   }, [
     providerIsRunning,
     resumedMessageId,
@@ -549,15 +542,7 @@ export const useAISDKRuntime = <UI_MESSAGE extends UIMessage = UIMessage>(
     retractCancellation,
   ]);
 
-  // Keyed by the ids, so a streamed chunk that changes no id keeps the set.
-  const unknownOutcomeKey = JSON.stringify(
-    getUnknownOutcomeMessageIds(chatHelpers.messages, joinStrategy !== "none"),
-  );
-  const unknownOutcomeMessageIds = useMemo(
-    () => new Set(JSON.parse(unknownOutcomeKey) as string[]),
-    [unknownOutcomeKey],
-  );
-
+  const { unknownOutcomeMessageIds } = toolMessageProjection;
   const [getConverterMetadataKey] = useState(createAISDKMetadataKey);
   const messages = useExternalMessageConverter({
     callback: convertAISDKMessage,
@@ -576,9 +561,8 @@ export const useAISDKRuntime = <UI_MESSAGE extends UIMessage = UIMessage>(
         toolArtifacts,
         toolInteractions,
         supportsRichToolApprovalResponses,
-        cancelledToolApprovalIds: supersededApprovalProjection.approvalIds,
-        cancelledStatusMessageIds:
-          supersededApprovalProjection.statusMessageIds,
+        cancelledToolApprovalIds: toolMessageProjection.approvalIds,
+        cancelledStatusMessageIds: toolMessageProjection.statusMessageIds,
         ...(optimisticMessageId && { optimisticMessageId }),
         ...(chatHelpers.error && {
           error: toChatError(chatHelpers.error),
@@ -599,7 +583,7 @@ export const useAISDKRuntime = <UI_MESSAGE extends UIMessage = UIMessage>(
         cancelledMessageIds,
         toolApprovalResponses,
         supportsRichToolApprovalResponses,
-        supersededApprovalProjection,
+        toolMessageProjection,
         toolArtifacts,
         toolInteractions,
         runStatuses,
@@ -681,78 +665,36 @@ export const useAISDKRuntime = <UI_MESSAGE extends UIMessage = UIMessage>(
     [chatId, chatMessages, chatStatus, runtimeError],
   );
 
-  // The calls a run left open with complete arguments, recorded when its
-  // error arrives. The host may clear the error, or stage messages after the
-  // failed one, before the user sends the next message.
-  const failedRunRef = useRef<{
-    chatId: string;
-    error: unknown;
-    toolCallIds: Set<string>;
-  }>({ chatId: chatHelpers.id, error: undefined, toolCallIds: new Set() });
+  // A host can clear the error or stage a message before the next send.
+  const failedRun = useRef<
+    { chatId: string; error: Error; messageIds: Set<string> } | undefined
+  >(undefined);
   useEffect(() => {
-    if (failedRunRef.current.chatId !== chatHelpers.id) {
-      failedRunRef.current = {
-        chatId: chatHelpers.id,
-        error: undefined,
-        toolCallIds: new Set(),
-      };
-    }
-    const failedRun = failedRunRef.current;
     const error = chatHelpers.error;
-    if (!error || error === failedRun.error) return;
-    failedRun.error = error;
-    const resumedIds = resumedMessagesRef.current.ids;
-    for (const message of chatHelpers.messages) {
-      if (message.role !== "assistant") continue;
-      // A run the user stopped keeps its calls cancelled.
-      if (
-        cancelledMessageIds.has(message.id) ||
-        (!resumedIds.has(message.id) &&
-          isStoppedRunStatus(runStatuses.get(message.id)))
-      )
+    if (failedRun.current?.chatId !== chatId || providerIsRunning)
+      failedRun.current = undefined;
+    if (providerIsRunning || !error || failedRun.current?.error === error)
+      return;
+    const messageIds = new Set<string>();
+    for (let i = chatMessages.length - 1; i >= 0; i--) {
+      const message = chatMessages[i]!;
+      if (message.role !== "assistant") {
+        if (messageIds.size) break;
         continue;
-      for (const part of message.parts ?? []) {
-        if (
-          typeof part?.type === "string" &&
-          isToolUIPart(part) &&
-          part.state === "input-available"
-        )
-          failedRun.toolCallIds.add(part.toolCallId);
       }
+      messageIds.add(message.id);
     }
-  }, [
-    chatHelpers.id,
-    chatHelpers.error,
-    chatHelpers.messages,
-    cancelledMessageIds,
-    runStatuses,
-  ]);
+    failedRun.current = { chatId, error, messageIds };
+  }, [chatId, chatMessages, chatHelpers.error, providerIsRunning]);
 
   const completePendingToolCalls = async () => {
     if (!cancelPendingToolCallsOnSend) return;
 
-    // The runtime auto-aborts in-flight tool invocations when a new run
-    // is dispatched (append() / startRun()), so this only has to mark the
-    // abandoned tools cancelled in the UI message list. Every non-terminal
-    // tool call qualifies wherever it sits: the run that produced it is over,
-    // and a staged `startRun: false` message can sit between it and the tail.
-    // Uses setMessages to avoid triggering sendAutomaticallyWhen.
+    // setMessages settles abandoned calls without triggering sendAutomaticallyWhen.
     chatHelpers.setMessages((messages) => {
       let hasChanges = false;
 
-      // A run that failed, rather than one the user stopped, can leave a
-      // backend call open after its arguments were complete. The backend may
-      // have run that call, so it is not cancelled: its outcome is unknown.
-      // A tool registered here runs in the browser or waits on the user, and
-      // its execute keeps its result once it starts, so it is still cancelled.
-      // A provider tool is registered here too, but the provider runs it.
-      const failedRunToolCallIds = failedRunRef.current.toolCallIds;
-      const resumedIds = resumedMessagesRef.current.ids;
-      const failedRunMessageIds = new Set<string>();
-      for (const [messageId, status] of runStatuses) {
-        if (!resumedIds.has(messageId) && isFailedRunStatus(status))
-          failedRunMessageIds.add(messageId);
-      }
+      const failed = failedRun.current;
       const runsOnBackend = (toolName: string) => {
         const tool =
           runtimeRef.current.thread?.getModelContext().tools?.[toolName];
@@ -761,11 +703,14 @@ export const useAISDKRuntime = <UI_MESSAGE extends UIMessage = UIMessage>(
 
       const next = messages.map((message) => {
         if (message.role !== "assistant") return message;
-        const stopped =
-          cancelledMessageIds.has(message.id) ||
-          (!resumedIds.has(message.id) &&
-            isStoppedRunStatus(runStatuses.get(message.id)));
-        const runFailed = failedRunMessageIds.has(message.id);
+        const stored = runStatuses.get(message.id);
+        const runFailed =
+          !cancelledMessageIds.has(message.id) &&
+          (stored
+            ? stored.type === "incomplete" &&
+              (stored.reason === "error" || stored.reason === "other")
+            : failed?.chatId === chatHelpers.id &&
+              failed.messageIds.has(message.id));
 
         let messageChanged = false;
         const parts = message.parts?.map((part) => {
@@ -781,8 +726,7 @@ export const useAISDKRuntime = <UI_MESSAGE extends UIMessage = UIMessage>(
           messageChanged = true;
           const { approval: _approval, ...rest } = part;
           if (
-            !stopped &&
-            (runFailed || failedRunToolCallIds.has(part.toolCallId)) &&
+            runFailed &&
             part.state === "input-available" &&
             runsOnBackend(getToolName(part))
           ) {
@@ -1294,7 +1238,7 @@ export const useAISDKRuntime = <UI_MESSAGE extends UIMessage = UIMessage>(
       );
     },
     onRespondToToolApproval: (response) => {
-      if (supersededApprovalProjection.approvalIds.has(response.approvalId))
+      if (toolMessageProjection.approvalIds.has(response.approvalId))
         return Promise.reject(
           new Error(
             `Tool approval ${response.approvalId} is not waiting for a response.`,
