@@ -201,8 +201,20 @@ describe("CheckoutSessionBridge before the catalog has loaded", () => {
     expect(fetchCatalog).toHaveBeenCalledOnce();
   });
 
+  it("aborts an unsuccessful response before retrying the catalog", async () => {
+    fetchCatalog.mockResolvedValueOnce(new Response(CATALOG, { status: 503 }));
+    render(<CheckoutSessionBridge session={session} onChange={vi.fn()} />);
+
+    await advance(0);
+    expectPending();
+    expect(fetchCatalog.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+
+    await advance(5_000);
+    expectSettled();
+    expect(fetchCatalog.mock.calls[1]?.[1]?.signal?.aborted).toBe(false);
+  });
+
   it.each<[string, () => Promise<Response>]>([
-    ["is refused", async () => new Response(CATALOG, { status: 503 })],
     [
       "cannot be reached",
       () => Promise.reject(new TypeError("Failed to fetch")),
