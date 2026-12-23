@@ -28,13 +28,6 @@ const generatedIds = new WeakSet<object>();
 export const getServerMessageId = (message: { id?: string | undefined }) =>
   generatedIds.has(message) ? undefined : message.id;
 
-// Tuple consumers need the stored message, including its generated id. The public accumulator methods return arrays.
-export let addMessageTuple: <TMessage extends { id?: string }>(
-  accumulator: LangGraphMessageAccumulator<TMessage>,
-  message: TMessage,
-  metadata?: LangGraphTupleMetadata,
-) => TMessage;
-
 export class LangGraphMessageAccumulator<TMessage extends { id?: string }> {
   private messagesMap = new Map<string, TMessage>();
   private metadataMap = new Map<string, LangGraphTupleMetadata>();
@@ -85,12 +78,8 @@ export class LangGraphMessageAccumulator<TMessage extends { id?: string }> {
     this.metadataMap.delete(messageId);
   }
 
-  static {
-    addMessageTuple = (accumulator, message, metadata) =>
-      accumulator.addMessage(message, metadata);
-  }
-
-  private addMessage(message: TMessage, metadata?: LangGraphTupleMetadata) {
+  /** @internal */
+  public addMessageTuple(message: TMessage, metadata?: LangGraphTupleMetadata) {
     const withId = this.ensureMessageId(message);
     const id = withId.id!;
     if (isRemoveMessage(withId)) {
@@ -116,7 +105,7 @@ export class LangGraphMessageAccumulator<TMessage extends { id?: string }> {
   }
 
   public addMessages(newMessages: TMessage[]) {
-    for (const message of newMessages) this.addMessage(message);
+    for (const message of newMessages) this.addMessageTuple(message);
     return this.getMessages();
   }
 
@@ -124,7 +113,7 @@ export class LangGraphMessageAccumulator<TMessage extends { id?: string }> {
     message: TMessage,
     metadata: LangGraphTupleMetadata,
   ) {
-    this.addMessage(message, metadata);
+    this.addMessageTuple(message, metadata);
     return this.getMessages();
   }
 

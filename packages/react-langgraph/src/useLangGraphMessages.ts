@@ -14,7 +14,6 @@ import {
 } from "@assistant-ui/react-langchain/converter";
 import { useReplaySafeEffect } from "@assistant-ui/store/internal";
 import {
-  addMessageTuple,
   isRemoveMessage,
   LangGraphMessageAccumulator,
   REMOVE_ALL_MESSAGES,
@@ -646,8 +645,7 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
 
               const message =
                 normalizedTupleMessage.message as unknown as TMessage;
-              const merged = addMessageTuple(
-                accumulator,
+              const merged = accumulator.addMessageTuple(
                 message,
                 tupleMetadataWithNamespace,
               );
