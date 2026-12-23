@@ -288,6 +288,19 @@ describe("mergeUIMessages", () => {
       mergeUIMessages([], [null, { type: "ui", id: "bad" }, ui("c")]),
     ).toEqual([ui("c")]);
   });
+
+  it("skips array snapshot entries without recursing into them", () => {
+    const arrayEntry = Object.assign([ui("x")], {
+      type: "ui",
+      id: "x",
+      name: "chart",
+      props: {},
+    });
+    let deep: unknown = ui("deep");
+    for (let i = 0; i < 100_000; i++) deep = [deep];
+
+    expect(mergeUIMessages([], [arrayEntry, deep, ui("c")])).toEqual([ui("c")]);
+  });
 });
 
 describe("foldUIUpdates", () => {

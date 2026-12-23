@@ -102,8 +102,24 @@ export const foldUIUpdates = (
   return acc;
 };
 
-const isUIMessage = (value: unknown): value is UIMessage =>
-  isUIUpdate(value) && (value as UIUpdate).type === "ui";
+const isUIMessage = (value: unknown): value is UIMessage => {
+  if (value == null || typeof value !== "object" || Array.isArray(value)) {
+    return false;
+  }
+  const v = value as {
+    type?: unknown;
+    id?: unknown;
+    name?: unknown;
+    props?: unknown;
+  };
+  return (
+    v.type === "ui" &&
+    typeof v.id === "string" &&
+    typeof v.name === "string" &&
+    typeof v.props === "object" &&
+    v.props !== null
+  );
+};
 
 export type UISnapshotMemo = {
   snapshot: unknown;
