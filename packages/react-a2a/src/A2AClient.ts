@@ -324,9 +324,12 @@ const isPart = (value: unknown): value is A2APart =>
 // A nested collection or message that is present and not null reaches
 // callers typed as an array or record, so a wrong shape must not pass as
 // an omitted field. Null and omitted values keep their ProtoJSON meaning.
+// Legacy `content` arrays are normalized to `parts` before validation, so a
+// surviving non-null `content` is a malformed legacy field.
 const hasValidNestedParts = (value: unknown): boolean =>
   value == null ||
   (isRecord(value) &&
+    value.content == null &&
     (value.parts == null ||
       (Array.isArray(value.parts) && value.parts.every(isPart))));
 
@@ -362,6 +365,7 @@ const isTask = (value: unknown): value is A2ATask =>
 
 const isMessage = (value: unknown): value is A2AMessage =>
   isRecord(value) &&
+  value.content == null &&
   typeof value.messageId === "string" &&
   value.messageId.length > 0 &&
   hasOptionalStringIds(value, ["contextId", "taskId"]) &&
@@ -448,6 +452,7 @@ const toWrappedStatusUpdate = (
 
 const isArtifact = (value: unknown): value is Record<string, unknown> =>
   isRecord(value) &&
+  value.content == null &&
   typeof value.artifactId === "string" &&
   hasOptionalStringIds(value, ARTIFACT_STRING_FIELDS) &&
   Array.isArray(value.parts) &&

@@ -597,6 +597,18 @@ describe("A2AClient", () => {
         "status message with non-array parts",
         { status: { state: "completed", message: { parts: "bad" } } },
       ],
+      [
+        "artifact with non-array legacy content",
+        { artifacts: [{ content: "bad" }] },
+      ],
+      [
+        "history entry with non-array legacy content",
+        { history: [{ content: "bad" }] },
+      ],
+      [
+        "status message with non-array legacy content",
+        { status: { state: "completed", message: { content: "bad" } } },
+      ],
     ])("rejects a task with malformed %s parts", async (_name, nested) => {
       fetchMock.mockResolvedValue(
         mockFetchResponse({
@@ -2091,6 +2103,43 @@ describe("A2AClient", () => {
       ]);
       expect((evt.event.status.message as any)?.content).toBeUndefined();
     });
+
+    it.each([
+      [
+        "artifact update",
+        {
+          artifact_update: {
+            task_id: "t1",
+            context_id: "ctx-1",
+            artifact: { artifact_id: "a1", content: "bad" },
+          },
+        },
+      ],
+      [
+        "message",
+        {
+          message: {
+            message_id: "m1",
+            role: "ROLE_AGENT",
+            content: "bad",
+          },
+        },
+      ],
+    ])(
+      "skips SSE %s events with non-array legacy content",
+      async (_name, payload) => {
+        fetchMock.mockResolvedValue(
+          mockSSEResponse([`data: ${JSON.stringify(payload)}`, "", ""]),
+        );
+
+        const events: A2AStreamEvent[] = [];
+        for await (const event of client.streamMessage(userMessage)) {
+          events.push(event);
+        }
+
+        expect(events).toHaveLength(0);
+      },
+    );
 
     it("skips malformed and unrecognized SSE events", async () => {
       const first = JSON.stringify({
