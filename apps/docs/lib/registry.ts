@@ -702,7 +702,7 @@ function packageItems(): LibraryItem[] {
     category: PACKAGES_CATEGORY.slug,
     theme: null,
     section: "packages",
-    command: `npm install ${npm}`,
+    command: npm ? `npm install ${npm}` : null,
     link: { label: "Live page", href: `/${slug}` },
     examples: [],
   }));

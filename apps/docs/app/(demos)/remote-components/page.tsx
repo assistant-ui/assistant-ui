@@ -29,7 +29,7 @@ export default function Rating({
   );
 }`;
 
-const STEP_BUILD = `$ npx remote-components build rating.tsx
+const STEP_BUILD = `$ pnpm exec remote-components build rating.tsx
 dist/rating.html`;
 
 const STEP_HOST = `import { useState } from "react";
@@ -145,7 +145,7 @@ export default function RemoteComponentsPage() {
             Read the docs
           </Link>
           <span className="text-muted-foreground text-sm">
-            The packages are not on npm yet.
+            The packages are private to the assistant-ui monorepo.
           </span>
         </div>
       </header>

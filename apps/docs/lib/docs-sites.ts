@@ -9,7 +9,7 @@ type SubProject = {
     name?: string;
     description?: string;
     tier: "major" | "minor";
-    npm: string;
+    npm: string | null;
     placement: "top" | "bottom";
   };
 };
@@ -78,7 +78,7 @@ export const SUB_PROJECT_REGISTRY = {
       description:
         "HTML pages from other origins, rendered as inline components.",
       tier: "major",
-      npm: "@assistant-ui/remote-components-host-react",
+      npm: null,
       placement: "top",
     },
   },
