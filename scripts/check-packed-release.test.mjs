@@ -158,6 +158,32 @@ test("recovery plans only the requested package even when another version is mis
   ]);
 });
 
+test("npm recovery passes the summary's plan artifact to Changesets pack", () => {
+  const workflow = readFileSync(
+    new URL("../.github/workflows/npm-publish.yaml", import.meta.url),
+    "utf8",
+  );
+  const summary = workflow.split(/^  summary:$/m)[1].split(/^  build:$/m)[0];
+  const build = workflow.split(/^  build:$/m)[1].split(/^  publish:$/m)[0];
+  const upload = summary
+    .split(/^      - /m)
+    .find((step) => step.includes("uses: actions/upload-artifact@"));
+  const pack = build
+    .split(/^      - /m)
+    .find((step) => step.includes("uses: changesets/action/pack@"));
+  assert.ok(upload?.includes("env.PACKAGE != ''"));
+  assert.ok(upload.includes("id: plan\n"));
+  assert.ok(upload.includes("path: ${{ runner.temp }}/publish-plan.json"));
+  assert.ok(
+    summary.includes("plan_artifact_id: ${{ steps.plan.outputs.artifact-id }}"),
+  );
+  assert.ok(
+    pack?.includes(
+      "publish-plan-artifact-id: ${{ needs.summary.outputs.plan_artifact_id }}",
+    ),
+  );
+});
+
 test("full releases leave publish planning to Changesets", async (t) => {
   const outputs = await resolveTargets(t, "");
   assert.equal(existsSync(outputs.planFile), false);
