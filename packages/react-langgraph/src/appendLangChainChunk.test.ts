@@ -1529,6 +1529,7 @@ describe("appendLangChainChunk content", () => {
         },
       ];
       const malformed = [
+        {},
         { type: "text", index: 0, text: "!", citations: 42 },
         { type: "reasoning", index: 1, summary: {} },
       ];
