@@ -4,6 +4,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import {
   useLangGraphMessages,
   useLangGraphMessagesInternal,
+  type LangGraphStreamCallback,
 } from "./useLangGraphMessages";
 import { getServerMessageId } from "./LangGraphMessageAccumulator";
 import { appendLangChainChunk } from "./appendLangChainChunk";
@@ -5273,4 +5274,104 @@ describe("useLangGraphMessages", {}, () => {
       "ui-2",
     ]);
   });
+});
+
+describe("removals across cancellation and idle reconciliation", () => {
+  it.each(["ai-1", "__remove_all__"])(
+    "keeps a same-payload re-add after %s when cancelled",
+    async (removedId) => {
+      const handled = Promise.withResolvers<void>();
+      const replacement: LangChainMessage = {
+        id: "ai-1",
+        type: "ai",
+        content: "replacement",
+      };
+      const stream: LangGraphStreamCallback<LangChainMessage> =
+        async function* (_messages, config) {
+          yield {
+            event: "messages",
+            data: [
+              {
+                id: "ai-1",
+                type: "AIMessageChunk",
+                content: "old",
+                tool_call_chunks: [],
+              },
+              { langgraph_node: "old" },
+            ],
+          };
+          yield {
+            event: "values",
+            data: {
+              messages: [
+                {
+                  id: removedId,
+                  type: "remove",
+                  content: [],
+                } as unknown as LangChainMessage,
+                replacement,
+              ],
+            },
+          };
+          handled.resolve();
+          await new Promise<void>((resolve) => {
+            if (config.abortSignal.aborted) resolve();
+            else
+              config.abortSignal.addEventListener("abort", () => resolve(), {
+                once: true,
+              });
+          });
+        };
+      const { result } = renderHook(() =>
+        useLangGraphMessages({ stream, appendMessage: appendLangChainChunk }),
+      );
+      let sending = Promise.resolve();
+      act(() => {
+        sending = result.current.sendMessage([], {});
+      });
+      await act(async () => {
+        await handled.promise;
+        result.current.cancel();
+        await sending;
+      });
+      expect(result.current.messages).toEqual([replacement]);
+      expect(result.current.messageMetadata.size).toBe(0);
+    },
+  );
+
+  it.each([
+    { removedId: "m2", expected: ["m1"] },
+    { removedId: "__remove_all__", expected: [] },
+  ])(
+    "applies $removedId during an idle history reconcile",
+    ({ removedId, expected }) => {
+      const { result } = renderHook(() =>
+        useLangGraphMessages({
+          stream: mockStreamCallbackFactory([]),
+          appendMessage: appendLangChainChunk,
+        }),
+      );
+      const baseline: LangChainMessage[] = [
+        { id: "m1", type: "human", content: "keep" },
+        { id: "m2", type: "ai", content: "remove" },
+      ];
+      act(() => {
+        result.current.setMessages(baseline);
+        result.current.reconcileMessages(
+          [
+            baseline[0]!,
+            {
+              id: removedId,
+              type: "remove",
+              content: [],
+            } as unknown as LangChainMessage,
+          ],
+          baseline,
+        );
+      });
+      expect(result.current.messages.map((message) => message.id)).toEqual(
+        expected,
+      );
+    },
+  );
 });

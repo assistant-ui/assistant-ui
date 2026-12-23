@@ -288,9 +288,14 @@ const extractNewMessagesFromValues = <TMessage extends { id?: string }>(
       .map((m) => m.id)
       .filter(Boolean),
   );
-  return valuesMessages.filter(
-    (m) => isRemoveMessage(m) || (m.id && !existing.has(m.id)),
-  );
+  return valuesMessages.filter((message) => {
+    if (isRemoveMessage(message)) {
+      if (message.id === REMOVE_ALL_MESSAGES) existing.clear();
+      else if (message.id) existing.delete(message.id);
+      return true;
+    }
+    return Boolean(message.id && !existing.has(message.id));
+  });
 };
 
 const DEFAULT_APPEND_MESSAGE = <TMessage>(
@@ -411,7 +416,13 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
       messages: TMessage[],
       retained?: TMessage[],
     ) => {
-      const next = accumulator?.replaceMessages(messages) ?? messages;
+      const next =
+        accumulator?.replaceMessages(messages) ??
+        (messages.some(isRemoveMessage)
+          ? new LangGraphMessageAccumulator<TMessage>({
+              initialMessages: messages,
+            }).getMessages()
+          : messages);
       const metadata =
         accumulator?.getMetadataMap() ??
         new Map<string, LangGraphTupleMetadata>();
