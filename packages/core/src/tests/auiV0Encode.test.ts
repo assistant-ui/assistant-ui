@@ -2,6 +2,40 @@ import { describe, expect, it, vi } from "vitest";
 import { auiV0DecodeSafely, auiV0Encode } from "../react/runtimes/cloud/auiV0";
 
 describe("auiV0Encode", () => {
+  it("keeps attachment and message omission rules distinct for malformed media fields", () => {
+    const content = [
+      { type: "image", image: "image-url", providerMetadata: null },
+      {
+        type: "file",
+        data: "data",
+        mimeType: "text/plain",
+        sourceType: "",
+        filename: "",
+      },
+    ] as never;
+    const encoded = auiV0Encode({
+      id: "local",
+      createdAt: new Date(0),
+      role: "user",
+      metadata: { custom: {} },
+      content,
+      attachments: [
+        {
+          id: "a",
+          type: "file",
+          name: "parts",
+          status: { type: "complete" },
+          content,
+        },
+      ],
+    });
+    expect(encoded.attachments?.[0]?.content).toStrictEqual(content);
+    expect(encoded.content).toStrictEqual([
+      { type: "image", image: "image-url" },
+      { type: "file", data: "data", mimeType: "text/plain", filename: "" },
+    ]);
+  });
+
   it("round-trips optional identities on attachment text, image, file, and data parts", () => {
     const parts = [
       { type: "text" as const, id: "text-1", text: "hello" },
