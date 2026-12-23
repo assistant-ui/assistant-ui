@@ -2528,6 +2528,128 @@ describe("useLangGraphMessages", {}, () => {
     });
   });
 
+  it("keeps non-JSON tuple values by identity, including nested dates", async () => {
+    const original = new Date(0);
+    const next = new Date(1000);
+    const message = { type: "ai", id: "one", content: "a" };
+    const stream = mockStreamCallbackFactory(
+      [original, next].map((timestamp) => ({
+        event: "messages" as const,
+        data: [message, { timestamp, nested: { at: timestamp } }],
+      })),
+    );
+    const { result } = renderHook(() =>
+      useLangGraphMessages({ stream, appendMessage: appendLangChainChunk }),
+    );
+    await act(() => result.current.sendMessage([], {}));
+    const metadata = result.current.messageMetadata.get("one");
+    expect(metadata?.timestamp).toBe(next);
+    expect(metadata?.nested).toEqual({ at: next });
+  });
+
+  const seeded = () =>
+    mockStreamCallbackFactory(
+      ["first", "second"].map((id) => ({
+        event: "messages" as const,
+        data: [{ id, type: "ai", content: "a" }, { step: id }],
+      })),
+    );
+
+  it("publishes a submitted removal even if there are no stream events", async () => {
+    const { result, rerender } = renderHook(
+      (stream) =>
+        useLangGraphMessages({ stream, appendMessage: appendLangChainChunk }),
+      { initialProps: seeded() },
+    );
+    await act(() => result.current.sendMessage([], {}));
+    rerender(mockStreamCallbackFactory([]));
+    await act(() =>
+      result.current.sendMessage(
+        [{ type: "remove", id: "first", content: [] }],
+        {},
+      ),
+    );
+    expect([...result.current.messageMetadata.keys()]).toEqual(["second"]);
+  });
+
+  it("restores submitted metadata when a removal rolls back", async () => {
+    const { result, rerender } = renderHook(
+      (stream) =>
+        useLangGraphMessages({ stream, appendMessage: appendLangChainChunk }),
+      { initialProps: seeded() },
+    );
+    await act(() => result.current.sendMessage([], {}));
+    rerender(async function* () {
+      throw new Error("offline");
+    });
+    await act(async () => {
+      await expect(
+        result.current.sendMessage(
+          [{ type: "remove", id: "first", content: [] }],
+          {},
+        ),
+      ).rejects.toThrow("offline");
+    });
+    expect(result.current.messageMetadata.get("first")).toEqual({
+      step: "first",
+    });
+  });
+
+  it("carries only surviving metadata into a values-only turn", async () => {
+    const { result, rerender } = renderHook(
+      (stream) =>
+        useLangGraphMessages({ stream, appendMessage: appendLangChainChunk }),
+      { initialProps: seeded() },
+    );
+    await act(() => result.current.sendMessage([], {}));
+    rerender(
+      mockStreamCallbackFactory([
+        {
+          event: "values",
+          data: { messages: [{ id: "second", type: "ai", content: "b" }] },
+        },
+      ]),
+    );
+    await act(() => result.current.sendMessage([], {}));
+    expect([...result.current.messageMetadata]).toEqual([
+      ["second", { step: "second" }],
+    ]);
+  });
+
+  it("preserves tuple metadata through a partial reload during a send", async () => {
+    let finish!: () => void;
+    const done = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const stream = async function* () {
+      yield {
+        event: "messages",
+        data: [{ id: "first", type: "ai", content: "a" }, { step: 1 }],
+      };
+      await done;
+    };
+    const { result } = renderHook(() =>
+      useLangGraphMessages({ stream, appendMessage: appendLangChainChunk }),
+    );
+    let send!: Promise<void>;
+    act(() => {
+      send = result.current.sendMessage([], {});
+    });
+    await waitFor(() =>
+      expect(result.current.messageMetadata.get("first")).toEqual({ step: 1 }),
+    );
+    act(() =>
+      result.current.reconcileMessages([], result.current.messages, {
+        snapshotIsComplete: false,
+      }),
+    );
+    await act(async () => {
+      finish();
+      await send;
+    });
+    expect(result.current.messageMetadata.get("first")).toEqual({ step: 1 });
+  });
+
   it("keeps tuple metadata across sends but not across a complete thread load with reused ids", async () => {
     const stream = (id: string) =>
       mockStreamCallbackFactory([

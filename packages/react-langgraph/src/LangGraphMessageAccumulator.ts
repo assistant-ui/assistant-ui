@@ -1,5 +1,5 @@
 import { generateId } from "@assistant-ui/core";
-import { isJSONValueEqual } from "@assistant-ui/core/internal";
+import { shallowEqual } from "@assistant-ui/store/client";
 import { applyUIUpdate } from "@assistant-ui/react-langchain/converter";
 import type {
   LangGraphTupleMetadata,
@@ -19,6 +19,10 @@ export type LangGraphStateAccumulatorConfig<TMessage> = {
 export const REMOVE_ALL_MESSAGES = "__remove_all__";
 export const isRemoveMessage = (message: { id?: string }): boolean =>
   (message as Record<string, unknown>).type === "remove";
+
+const sameMetadataValue = (left: unknown, right: unknown) =>
+  Object.is(left, right) ||
+  (Array.isArray(left) && Array.isArray(right) && shallowEqual(left, right));
 
 const generatedIds = new WeakSet<object>();
 export const getServerMessageId = (message: { id?: string | undefined }) =>
@@ -102,8 +106,7 @@ export class LangGraphMessageAccumulator<TMessage extends { id?: string }> {
         Object.keys(metadata).some(
           (key) =>
             !Object.hasOwn(previous, key) ||
-            (!Object.is(previous[key], metadata[key]) &&
-              !isJSONValueEqual(previous[key], metadata[key])),
+            !sameMetadataValue(previous[key], metadata[key]),
         )
       ) {
         this.metadataMap.set(id, { ...previous, ...metadata });

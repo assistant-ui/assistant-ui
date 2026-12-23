@@ -266,6 +266,20 @@ const mergeByServerOrder = <TMessage>(
   return merged;
 };
 
+const restoreMetadata = <TMessage extends { id?: string }>(
+  accumulator: LangGraphMessageAccumulator<TMessage>,
+  messages: readonly TMessage[],
+  previous: ReadonlyMap<string, LangGraphTupleMetadata>,
+) => {
+  if (!previous.size) return;
+  const metadata = accumulator.getMetadataMap();
+  for (const { id } of messages) {
+    if (!id) continue;
+    const entry = previous.get(id);
+    if (entry) metadata.set(id, entry);
+  }
+};
+
 const extractNewMessagesFromValues = <TMessage extends { id?: string }>(
   valuesMessages: TMessage[],
   accumulator: LangGraphMessageAccumulator<TMessage>,
@@ -394,6 +408,20 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
     },
     [],
   );
+  const replaceSnapshot = useCallback(
+    (
+      accumulator: LangGraphMessageAccumulator<TMessage>,
+      messages: TMessage[],
+      completeLoad = false,
+    ) => {
+      const next = accumulator.replaceMessages(messages);
+      if (!completeLoad)
+        restoreMetadata(accumulator, next, publishedMetadata.current.snapshot);
+      setMessagesImmediate(next);
+      publishMetadata(accumulator);
+    },
+    [setMessagesImmediate, publishMetadata],
+  );
   const abortControllerRef = useRef<AbortController | null>(null);
 
   const {
@@ -421,6 +449,7 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
       const abortController = new AbortController();
       abortControllerRef.current = abortController;
       let accumulator: LangGraphMessageAccumulator<TMessage> | undefined;
+      const priorMetadata = publishedMetadata.current.snapshot;
       let previousMessages: TMessage[] = [];
       let submittedMessageIds = new Set<string>();
       let removedMessageIds = new Set<string>();
@@ -450,17 +479,10 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
           initialUIMessages: uiMessagesRef.current,
           appendMessage,
         });
-        const priorMetadata = publishedMetadata.current.snapshot;
-        if (priorMetadata.size > 0) {
-          const metadata = accumulator.getMetadataMap();
-          for (const { id } of previousMessages) {
-            if (!id) continue;
-            const prior = priorMetadata.get(id);
-            if (prior) metadata.set(id, prior);
-          }
-        }
+        restoreMetadata(accumulator, previousMessages, priorMetadata);
         activeAccumulatorRef.current = accumulator;
         setMessagesImmediate(accumulator.addMessages(newMessagesWithId));
+        if (removedMessageIds.size > 0) publishMetadata(accumulator);
 
         // A stream that ignores its abortSignal can park before handing the
         // iterable over, which strands this the same way parking mid-chunk
@@ -577,9 +599,7 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
                   }
                 } else {
                   onMessages?.(chunk.data.messages, config.runConfig);
-                  setMessagesImmediate(
-                    accumulator.replaceMessages(chunk.data.messages),
-                  );
+                  replaceSnapshot(accumulator, chunk.data.messages);
                 }
               }
               if (Array.isArray(chunk.data?.[uiStateKey])) {
@@ -706,12 +726,14 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
 
         // Final reconcile: use the last values snapshot as authoritative state
         if (lastValuesMessages && !abortController.signal.aborted) {
-          setMessagesImmediate(
-            hasTupleMessageEvents
-              ? accumulator.reconcileMessages(lastValuesMessages)
-              : accumulator.replaceMessages(lastValuesMessages),
-          );
-          publishMetadata(accumulator);
+          if (hasTupleMessageEvents) {
+            setMessagesImmediate(
+              accumulator.reconcileMessages(lastValuesMessages),
+            );
+            publishMetadata(accumulator);
+          } else {
+            replaceSnapshot(accumulator, lastValuesMessages);
+          }
         }
         if (lastValuesUIMessages && !abortController.signal.aborted) {
           setUIMessagesImmediate(
@@ -780,6 +802,17 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
                   ),
                 );
               }
+              if (
+                removedMessageIds.size &&
+                activeAccumulatorRef.current === accumulator
+              ) {
+                restoreMetadata(
+                  accumulator,
+                  messagesRef.current,
+                  priorMetadata,
+                );
+                publishMetadata(accumulator);
+              }
             }
             onPreEventFailure?.();
             finalMessages = messagesRef.current;
@@ -801,6 +834,7 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
     [
       aui,
       publishMetadata,
+      replaceSnapshot,
       setMessagesImmediate,
       setUIMessagesImmediate,
       appendMessage,
@@ -849,13 +883,14 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
         isRunTouched,
         keepUnmatched: !snapshotIsComplete,
       });
-      setMessagesImmediate(
-        accumulator?.replaceMessages(nextMessages) ?? nextMessages,
-      );
-      if (accumulator || snapshotIsComplete)
-        publishMetadata(accumulator ?? undefined);
+      if (accumulator) {
+        replaceSnapshot(accumulator, nextMessages, snapshotIsComplete);
+      } else {
+        setMessagesImmediate(nextMessages);
+        if (snapshotIsComplete) publishMetadata();
+      }
     },
-    [publishMetadata, setMessagesImmediate],
+    [publishMetadata, replaceSnapshot, setMessagesImmediate],
   );
 
   // Same load boundary as the messages: a snapshot taken before the run
