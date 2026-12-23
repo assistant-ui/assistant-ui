@@ -1600,15 +1600,6 @@ describe("state that is carried by more than colour", () => {
     expect(toggle.getAttribute("aria-disabled")).toBe("true");
   });
 
-  it("keeps the unread count on a static closed launcher", () => {
-    const { container } = render(
-      <LauncherBubble open={false} unread={3} greeting="Hello" prompts={[]} />,
-    );
-
-    expect(container.querySelector("button")).toBeNull();
-    expect(container.textContent).toContain("3");
-  });
-
   it("says how many messages are unread in the closed launcher toggle's name", () => {
     const props = { greeting: "Hello", prompts: [], onToggle: () => {} };
     const { container, rerender } = render(
@@ -1632,6 +1623,7 @@ describe("state that is carried by more than colour", () => {
       <LauncherBubble open={false} unread={3} greeting="Hello" prompts={[]} />,
     );
 
+    expect(container.querySelector("button")).toBeNull();
     expect(container.textContent).toContain("3 unread");
   });
 
