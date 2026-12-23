@@ -263,10 +263,10 @@ export const normalizeAdkEvent = (event: AdkEvent): AdkEvent => {
   }
 
   if (isRecord(result.content) && Array.isArray(result.content.parts)) {
-    const content = result.content;
+    const { parts } = result.content;
     result.content = {
-      ...content,
-      parts: content.parts.filter(isRecord).map(normalizeAdkPart),
+      ...result.content,
+      parts: parts.filter(isRecord).map(normalizeAdkPart),
     };
   }
 
