@@ -3245,6 +3245,21 @@ describe("useLangGraphMessages", {}, () => {
       },
       {
         event: "messages",
+        data: [
+          {
+            id: "a",
+            type: "ai",
+            content: [
+              { type: "text", text: "" },
+              { type: "input_json_delta" },
+              { type: "tool_use" },
+            ],
+          },
+          {},
+        ],
+      },
+      {
+        event: "messages",
         data: [{ id: "b", type: "remove", content: [] }, {}],
       },
       {

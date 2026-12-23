@@ -42,6 +42,7 @@ import {
   isJSONValueEqual,
   openAbortableIterable,
 } from "@assistant-ui/core/internal";
+import { hasStreamedContent } from "./appendLangChainChunk";
 import { normalizeLangGraphTupleMessage } from "./normalizeLangGraphTupleMessage";
 
 const DEFAULT_UI_STATE_KEY = "ui";
@@ -659,9 +660,9 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
               const message =
                 normalizedTupleMessage.message as unknown as TMessage;
               if (
-                normalizedTupleMessage.kind === "message" ||
-                normalizedTupleMessage.message.content?.length ||
-                normalizedTupleMessage.message.tool_call_chunks?.length
+                lastValuesMessages &&
+                (normalizedTupleMessage.kind === "message" ||
+                  hasStreamedContent(normalizedTupleMessage.message))
               ) {
                 recordUpdate(message);
               }
