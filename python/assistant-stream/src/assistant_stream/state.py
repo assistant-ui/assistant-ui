@@ -5,6 +5,7 @@ operations (deep_apply/lookup path semantics) batched for emission. Only the
 server side of the wire is implemented (ops-only, no ack).
 """
 
+import json
 import threading
 from collections.abc import ItemsView, ValuesView
 from typing import Any, Callable, List, Optional, Protocol, Sequence, Union
@@ -96,8 +97,13 @@ class AssistantState:
         return self._state
 
     def apply(self, operations: Sequence[StateOperation]) -> None:
+        self._apply_detached([_detach_operation(op) for op in operations])
+
+    def _apply_detached(self, operations: Sequence[StateOperation]) -> None:
+        state = self._state
         for op in operations:
-            self._state = deep_apply(self._state, op["path"], op)
+            state = deep_apply(state, op["path"], op)
+        self._state = state
 
     def lookup(self, path: Sequence[str]) -> Any:
         return lookup_state(self._state, path)
@@ -118,13 +124,13 @@ class StateDraft:
 
     def add_operations(self, operations: List[StateOperation]) -> None:
         operations = [
-            {**op, "value": _detach_value(op["value"])} if op["type"] == "set" else op
+            _detach_operation(op)
             for op in operations
             if not self._is_writeback(op)
         ]
         if not operations:
             return
-        self._state.apply(operations)
+        self._state._apply_detached(operations)
         self._on_operations(operations)
 
     def _is_writeback(self, op: StateOperation) -> bool:
@@ -144,7 +150,7 @@ class StateDraft:
             [
                 {
                     "type": "append-text",
-                    "path": [str(segment) for segment in path],
+                    "path": [_state_key(segment) for segment in path],
                     "value": value,
                 }
             ]
@@ -157,7 +163,7 @@ class _IterationDraft(StateDraft):
         self._parent_path = path
         self._expected = value
         snapshot = AssistantState()
-        snapshot.apply([{"type": "set", "path": [], "value": value}])
+        snapshot._apply_detached([{"type": "set", "path": [], "value": value}])
         super().__init__(snapshot, self._forward)
 
     def add_operations(self, operations: List[StateOperation]) -> None:
@@ -217,6 +223,20 @@ class Flusher:
             self._emit(operations)
 
 
+def _state_key(key: Any) -> str:
+    if isinstance(key, str):
+        return key
+    if key is None or isinstance(key, (int, float)):
+        return json.dumps(key)
+    return str(key)
+
+
+def _detach_operation(op: StateOperation) -> StateOperation:
+    if op["type"] == "set":
+        return {**op, "value": _detach_value(op["value"])}
+    return op
+
+
 def _detach_value(value: Any) -> Any:
     """Rebuild containers so state never aliases a value the caller retains."""
     if isinstance(value, StateProxy):
@@ -226,7 +246,13 @@ def _detach_value(value: Any) -> Any:
             )
         value = value._get_value()
     if isinstance(value, dict):
-        return {key: _detach_value(item) for key, item in value.items()}
+        result = {}
+        for key, item in value.items():
+            name = _state_key(key)
+            if name in result:
+                raise ValueError(f"Duplicate state key after JSON conversion: {name!r}")
+            result[name] = _detach_value(item)
+        return result
     if isinstance(value, list):
         return [_detach_value(item) for item in value]
     if isinstance(value, tuple):
@@ -280,7 +306,7 @@ class StateProxy:
                 raise KeyError(key)
             return str(index)
 
-        str_key = str(key)
+        str_key = _state_key(key)
         if require_existing and (
             not isinstance(current_value, dict) or str_key not in current_value
         ):
@@ -473,7 +499,7 @@ class StateProxy:
 
     def _iterated_value(self, key: Union[str, int], value: Any) -> Any:
         if isinstance(value, (dict, list)):
-            draft = _IterationDraft(self._manager, self._path + [str(key)], value)
+            draft = _IterationDraft(self._manager, self._path + [_state_key(key)], value)
             return type(self)(draft, [])
         return value
 
