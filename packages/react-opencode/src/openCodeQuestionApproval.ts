@@ -59,7 +59,12 @@ export const projectAnsweredOpenCodeQuestionApproval = (entry: {
 
   questionsOf(entry.request).forEach((info, index) => {
     const labels = new Set(optionsOf(info).map((option) => option.label));
-    const values = entry.answers[index] ?? [];
+    const rawValues = Array.isArray(entry.answers)
+      ? entry.answers[index]
+      : undefined;
+    const values = Array.isArray(rawValues)
+      ? rawValues.filter((value): value is string => typeof value === "string")
+      : [];
     const optionIds = values.filter((value) => labels.has(value));
     const text = values
       .filter((value) => !labels.has(value) && value.trim())
