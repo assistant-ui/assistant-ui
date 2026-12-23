@@ -340,6 +340,33 @@ describe("createRunReport", () => {
     });
   });
 
+  it("normalizes step timestamps and the total step count", () => {
+    const report = createRunReport({
+      threadId: "thread",
+      status: "completed",
+      steps: [
+        { startMs: -5, endMs: 42.6 },
+        { startMs: Number.NaN, endMs: Number.POSITIVE_INFINITY },
+      ],
+    });
+    expect(report.steps).toEqual([{ start_ms: 0, end_ms: 43 }, {}]);
+    expect(report.total_steps).toBe(2);
+    expect(
+      createRunReport({
+        threadId: "thread",
+        status: "completed",
+        totalSteps: Number.NaN,
+      }),
+    ).toEqual({ thread_id: "thread", status: "completed" });
+    expect(
+      createRunReport({
+        threadId: "thread",
+        status: "completed",
+        totalSteps: 3.6,
+      }).total_steps,
+    ).toBe(4);
+  });
+
   it("normalizes tags and limits them to twenty 64-character values", () => {
     const longTag = "a".repeat(70);
     const tags = [" one ", "", "one", longTag];
@@ -780,6 +807,31 @@ describe("normalizeRunTelemetryUsage", () => {
         inputTokenDetails: { cacheReadTokens: 5 },
       }),
     ).toEqual({ cachedInputTokens: 5 });
+  });
+
+  it("drops non-finite and negative counts and rounds fractional ones", () => {
+    expect(
+      normalizeRunTelemetryUsage({
+        inputTokens: Number.NaN,
+        outputTokens: -3,
+        reasoningTokens: Number.POSITIVE_INFINITY,
+        cachedInputTokens: 2.6,
+      }),
+    ).toEqual({ cachedInputTokens: 3 });
+    expect(
+      normalizeRunTelemetryUsage({ inputTokens: Number.NaN }),
+    ).toBeUndefined();
+  });
+
+  it("falls back to a legacy count when the current one is invalid", () => {
+    expect(
+      normalizeRunTelemetryUsage({
+        inputTokens: Number.NaN,
+        promptTokens: 90,
+        reasoningTokens: -1,
+        outputTokenDetails: { reasoningTokens: 4 },
+      }),
+    ).toEqual({ inputTokens: 90, reasoningTokens: 4 });
   });
 
   it("returns undefined when no count is present", () => {

@@ -399,8 +399,10 @@ function createRunReportStep(
     step.cached_input_tokens = usage.cachedInputTokens;
   }
   if (init.toolCalls !== undefined) step.tool_calls = init.toolCalls;
-  if (init.startMs !== undefined) step.start_ms = init.startMs;
-  if (init.endMs !== undefined) step.end_ms = init.endMs;
+  const startMs = normalizeRunReportMilliseconds(init.startMs);
+  if (startMs !== undefined) step.start_ms = startMs;
+  const endMs = normalizeRunReportMilliseconds(init.endMs);
+  if (endMs !== undefined) step.end_ms = endMs;
   if (init.finishReason !== undefined) {
     step.finish_reason = clampText(init.finishReason, 32);
   }
@@ -487,8 +489,9 @@ export function createRunReport(init: RunReportInit): AssistantCloudRunReport {
   if (init.steps !== undefined) {
     report.steps = init.steps.map(createRunReportStep);
     report.total_steps = init.steps.length;
-  } else if (init.totalSteps !== undefined) {
-    report.total_steps = init.totalSteps;
+  } else {
+    const totalSteps = normalizeRunReportMilliseconds(init.totalSteps);
+    if (totalSteps !== undefined) report.total_steps = totalSteps;
   }
   if (init.toolCalls !== undefined) report.tool_calls = init.toolCalls;
   const durationMs = normalizeRunReportMilliseconds(init.durationMs);
@@ -523,27 +526,55 @@ export function createRunReport(init: RunReportInit): AssistantCloudRunReport {
 export function normalizeRunTelemetryUsage(
   usage: RunTelemetryUsageInit,
 ): RunTelemetryUsage | undefined {
-  const inputTokens = usage.inputTokens ?? usage.promptTokens;
-  const outputTokens = usage.outputTokens ?? usage.completionTokens;
+  // A count a provider computed from absent fields arrives as NaN, which
+  // serializes to null and fails the report validator; an invalid count
+  // falls back to the next name the provider may have reported it under.
+  const inputTokens = normalizeTokenCount(
+    usage.inputTokens,
+    usage.promptTokens,
+  );
+  const outputTokens = normalizeTokenCount(
+    usage.outputTokens,
+    usage.completionTokens,
+  );
   // AI SDK v7 moved these under token detail objects; v6 kept them top-level.
-  const reasoningTokens =
-    usage.reasoningTokens ?? usage.outputTokenDetails?.reasoningTokens;
-  const cachedInputTokens =
-    usage.cachedInputTokens ?? usage.inputTokenDetails?.cacheReadTokens;
+  const reasoningTokens = normalizeTokenCount(
+    usage.reasoningTokens,
+    usage.outputTokenDetails?.reasoningTokens,
+  );
+  const cachedInputTokens = normalizeTokenCount(
+    usage.cachedInputTokens,
+    usage.inputTokenDetails?.cacheReadTokens,
+  );
 
   if (
-    inputTokens == null &&
-    outputTokens == null &&
-    reasoningTokens == null &&
-    cachedInputTokens == null
+    inputTokens === undefined &&
+    outputTokens === undefined &&
+    reasoningTokens === undefined &&
+    cachedInputTokens === undefined
   ) {
     return undefined;
   }
 
   return {
-    ...(inputTokens != null ? { inputTokens } : undefined),
-    ...(outputTokens != null ? { outputTokens } : undefined),
-    ...(reasoningTokens != null ? { reasoningTokens } : undefined),
-    ...(cachedInputTokens != null ? { cachedInputTokens } : undefined),
+    ...(inputTokens !== undefined ? { inputTokens } : undefined),
+    ...(outputTokens !== undefined ? { outputTokens } : undefined),
+    ...(reasoningTokens !== undefined ? { reasoningTokens } : undefined),
+    ...(cachedInputTokens !== undefined ? { cachedInputTokens } : undefined),
   };
+}
+
+function normalizeTokenCount(
+  ...candidates: (number | undefined)[]
+): number | undefined {
+  for (const candidate of candidates) {
+    if (
+      candidate !== undefined &&
+      Number.isFinite(candidate) &&
+      candidate >= 0
+    ) {
+      return Math.round(candidate);
+    }
+  }
+  return undefined;
 }
