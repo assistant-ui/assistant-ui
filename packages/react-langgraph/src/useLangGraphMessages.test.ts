@@ -3241,6 +3241,10 @@ describe("useLangGraphMessages", {}, () => {
       },
       {
         event: "messages",
+        data: [{ id: "a", type: "ai", content: "" }, { step: 3 }],
+      },
+      {
+        event: "messages",
         data: [{ id: "b", type: "remove", content: [] }, {}],
       },
       {
@@ -3262,7 +3266,7 @@ describe("useLangGraphMessages", {}, () => {
       ["d", "done"],
     ]);
     expect(result.current.messageMetadata.has("b")).toBe(false);
-    expect(result.current.messageMetadata.get("a")).toEqual({ step: 1 });
+    expect(result.current.messageMetadata.get("a")).toEqual({ step: 3 });
   });
 
   it("drops a pending values snapshot when an update clears history", async () => {
@@ -4362,7 +4366,9 @@ describe("useLangGraphMessages", {}, () => {
       },
       {
         event: "values",
-        data: { messages: [{ id: "ai-1", type: "ai", content: "Starting" }] },
+        data: {
+          messages: [{ id: "ai-1", type: "ai", content: "Full response" }],
+        },
       },
       {
         event: "error",
@@ -4377,15 +4383,22 @@ describe("useLangGraphMessages", {}, () => {
       }),
     );
 
+    const complete = vi.fn();
     await act(() =>
-      result.current.sendMessage([{ type: "human", content: "go" }], {}),
+      result.current.sendMessage(
+        [{ type: "human", content: "go" }],
+        {},
+        complete,
+      ),
     );
 
     expect(result.current.messages).toHaveLength(2);
     expect(result.current.messages[1]).toMatchObject({
       id: "ai-1",
+      content: "Full response",
       status: { type: "incomplete", reason: "error", error: errorData },
     });
+    expect(complete).toHaveBeenCalledWith(result.current.messages);
   });
 
   it("leaves the previous turn's reply intact when a run errors before any AI output", async () => {

@@ -658,7 +658,13 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
 
               const message =
                 normalizedTupleMessage.message as unknown as TMessage;
-              recordUpdate(message);
+              if (
+                normalizedTupleMessage.kind === "message" ||
+                normalizedTupleMessage.message.content?.length ||
+                normalizedTupleMessage.message.tool_call_chunks?.length
+              ) {
+                recordUpdate(message);
+              }
               const merged = accumulator.addMessageTuple(
                 message,
                 tupleMetadataWithNamespace,
@@ -705,7 +711,13 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
                       error: chunk.data,
                     },
                   };
-                  recordUpdate(errorMessage);
+                  if (lastValuesMessages) {
+                    lastValuesMessages = lastValuesMessages.map((entry) =>
+                      entry.id === lastAiMessage.id
+                        ? { ...entry, status: errorMessage.status }
+                        : entry,
+                    );
+                  }
                   setMessagesImmediate(accumulator.addMessages([errorMessage]));
                 }
               } else {
