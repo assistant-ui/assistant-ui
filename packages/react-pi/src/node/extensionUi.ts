@@ -171,7 +171,7 @@ export const createSupervisorUiBridge = (
       let timer: ReturnType<typeof setTimeout> | undefined;
       const onAbort = () => finish(dismissValue);
       const cleanup = () => {
-        if (timer) clearTimeout(timer);
+        if (timer !== undefined) clearTimeout(timer);
         opts?.signal?.removeEventListener("abort", onAbort);
       };
       const finish = (value: T) => {
@@ -189,21 +189,11 @@ export const createSupervisorUiBridge = (
         dismiss: () => finish(dismissValue),
       });
 
-      if (opts?.signal) {
-        opts.signal.addEventListener("abort", onAbort);
+      opts?.signal?.addEventListener("abort", onAbort);
+      if (request.timeoutMs !== undefined) {
+        timer = setTimeout(() => finish(dismissValue), request.timeoutMs);
       }
-      const timeoutMs = validTimeoutMs(opts?.timeout);
-      if (timeoutMs !== undefined) {
-        timer = setTimeout(() => finish(dismissValue), timeoutMs);
-      }
-      try {
-        deps.emitRequest(request);
-      } catch (error) {
-        settled = true;
-        pendingById.delete(request.id);
-        cleanup();
-        throw error;
-      }
+      deps.emitRequest(request);
     });
   };
 

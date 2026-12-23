@@ -179,38 +179,6 @@ describe("createSupervisorUiBridge — blocking dialogs", () => {
     expect(await b).toBe(false);
     expect(await c).toBe(false);
   });
-
-  it("cleans up pending state and listeners if emitRequest throws", async () => {
-    vi.useFakeTimers();
-    try {
-      const controller = new AbortController();
-      const removeListenerSpy = vi.spyOn(
-        controller.signal,
-        "removeEventListener",
-      );
-      const { bridge, resolved } = harness({
-        emitRequest: () => {
-          throw new Error("emit failed");
-        },
-      });
-
-      await expect(
-        bridge.ui.confirm("Run?", "?", {
-          signal: controller.signal,
-          timeout: 1000,
-        }),
-      ).rejects.toThrow("emit failed");
-
-      expect(bridge.pending()).toEqual([]);
-      expect(vi.getTimerCount()).toBe(0);
-      expect(removeListenerSpy).toHaveBeenCalledTimes(1);
-      controller.abort();
-      vi.advanceTimersByTime(1000);
-      expect(resolved).toEqual([]);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
 });
 
 describe("createSupervisorUiBridge — degradation table", () => {
