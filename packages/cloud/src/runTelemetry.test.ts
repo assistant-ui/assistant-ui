@@ -116,6 +116,11 @@ describe("describeRunError", () => {
       errorCode: "c".repeat(64),
     });
   });
+
+  it("clamps a message without leaving half a surrogate pair", () => {
+    const error = new Error(`${"m".repeat(2047)}😀`);
+    expect(describeRunError(error)).toEqual({ error: "m".repeat(2047) });
+  });
 });
 
 describe("createRunReport", () => {
@@ -455,6 +460,15 @@ describe("truncateRunTelemetryText", () => {
 
   it("clamps text over the cap", () => {
     expect(truncateRunTelemetryText("a".repeat(MAX + 1))).toHaveLength(MAX);
+  });
+
+  it("clamps without leaving half a surrogate pair behind", () => {
+    expect(truncateRunTelemetryText(`${"a".repeat(MAX - 1)}😀`)).toBe(
+      "a".repeat(MAX - 1),
+    );
+    expect(truncateRunTelemetryText(`${"a".repeat(MAX - 2)}😀b`)).toBe(
+      `${"a".repeat(MAX - 2)}😀`,
+    );
   });
 });
 

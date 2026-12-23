@@ -68,6 +68,17 @@ const MAX_RUN_ERROR_CODE_LENGTH = 64;
 const MAX_RUN_ERROR_LENGTH = 2048;
 
 /**
+ * Cuts a string to at most `max` UTF-16 code units without splitting a
+ * surrogate pair, whose half would render as U+FFFD.
+ */
+const clampText = (value: string, max: number): string => {
+  if (value.length <= max) return value;
+  const code = value.charCodeAt(max - 1);
+  const end = code >= 0xd800 && code <= 0xdbff ? max - 1 : max;
+  return value.slice(0, end);
+};
+
+/**
  * Reads the message, code and outcome the runs endpoint stores for a failed
  * run. The code is the error's HTTP `statusCode` when it carries one, else its
  * `code`, else its class name. The outcome comes from the HTTP status.
@@ -103,7 +114,7 @@ export function describeRunError(error: unknown): {
     statusCode !== undefined ? outcomeForStatusCode(statusCode) : undefined;
   return {
     ...(message
-      ? { error: message.slice(0, MAX_RUN_ERROR_LENGTH) }
+      ? { error: clampText(message, MAX_RUN_ERROR_LENGTH) }
       : undefined),
     ...(code
       ? { errorCode: code.slice(0, MAX_RUN_ERROR_CODE_LENGTH) }
@@ -126,8 +137,7 @@ const outcomeForStatusCode = (
  * field.
  */
 export function truncateRunTelemetryText(value: string): string {
-  if (value.length <= MAX_TELEMETRY_TEXT_LENGTH) return value;
-  return value.slice(0, MAX_TELEMETRY_TEXT_LENGTH);
+  return clampText(value, MAX_TELEMETRY_TEXT_LENGTH);
 }
 
 function safeStringify(value: unknown): string | undefined {
