@@ -33,11 +33,6 @@ vi.mock("@/lib/cloud-projects-client", async (importOriginal) => ({
   },
 }));
 
-vi.mock("next/navigation", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("next/navigation")>()),
-  usePathname: () => "/components/setup",
-}));
-
 import {
   CloudProjectInputCard,
   asksForCloudProject,

@@ -10,10 +10,6 @@ export { parseCatalog };
 export const installGuideUrl = (slug: string) =>
   `${DOCS_URL}/install.md?items=${encodeURIComponent(slug)}`;
 
-/** The docs page of a product listed on the Components page. */
-export const productPageUrl = (slug: string) =>
-  `${DOCS_URL}/components/${slug}`;
-
 type CatalogState = Map<string, string> | null | undefined;
 
 const listeners = new Set<() => void>();
