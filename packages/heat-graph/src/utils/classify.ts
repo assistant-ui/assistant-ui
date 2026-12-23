@@ -2,9 +2,6 @@ import type { ClassifyFn } from "../types";
 
 export const autoLevels = (n: number): ClassifyFn => {
   return (counts: number[]) => {
-    // A non-finite count must not set the scale: Infinity would flatten
-    // every finite count to level 0, and classifying it (or NaN) against
-    // any maximum yields a NaN level no color scale can index.
     let max = 0;
     for (const c of counts) {
       if (Number.isFinite(c) && c > max) max = c;

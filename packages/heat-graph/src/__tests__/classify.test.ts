@@ -50,9 +50,14 @@ describe("autoLevels", () => {
     expect(classify(Number.NaN)).toBe(0);
     expect(classify(Number.POSITIVE_INFINITY)).toBe(4);
     expect(classify(Number.NEGATIVE_INFINITY)).toBe(0);
-    // The finite maximum still sets the scale.
     expect(classify(10)).toBe(4);
     expect(classify(5)).toBe(2);
+  });
+
+  it("keeps an infinite count at the top level without a positive finite maximum", () => {
+    const classify = autoLevels(5)([0, Number.POSITIVE_INFINITY]);
+    expect(classify(Number.POSITIVE_INFINITY)).toBe(4);
+    expect(classify(0)).toBe(0);
   });
 
   it("works with 2 levels", () => {
