@@ -67,6 +67,12 @@ export function deriveRunOutcome(
 const MAX_RUN_ERROR_CODE_LENGTH = 64;
 const MAX_RUN_ERROR_LENGTH = 2048;
 
+const clampText = (value: string, max: number): string => {
+  if (value.length <= max) return value;
+  const splitsPair = value.codePointAt(max - 1)! > 0xffff;
+  return value.slice(0, splitsPair ? max - 1 : max);
+};
+
 /**
  * Reads the message, code and outcome the runs endpoint stores for a failed
  * run. The code is the error's HTTP `statusCode` when it carries one, else its
@@ -103,10 +109,10 @@ export function describeRunError(error: unknown): {
     statusCode !== undefined ? outcomeForStatusCode(statusCode) : undefined;
   return {
     ...(message
-      ? { error: message.slice(0, MAX_RUN_ERROR_LENGTH) }
+      ? { error: clampText(message, MAX_RUN_ERROR_LENGTH) }
       : undefined),
     ...(code
-      ? { errorCode: code.slice(0, MAX_RUN_ERROR_CODE_LENGTH) }
+      ? { errorCode: clampText(code, MAX_RUN_ERROR_CODE_LENGTH) }
       : undefined),
     ...(outcome ? { outcome } : undefined),
   };
@@ -126,8 +132,7 @@ const outcomeForStatusCode = (
  * field.
  */
 export function truncateRunTelemetryText(value: string): string {
-  if (value.length <= MAX_TELEMETRY_TEXT_LENGTH) return value;
-  return value.slice(0, MAX_TELEMETRY_TEXT_LENGTH);
+  return clampText(value, MAX_TELEMETRY_TEXT_LENGTH);
 }
 
 function safeStringify(value: unknown): string | undefined {
@@ -397,7 +402,7 @@ function createRunReportStep(
   if (init.startMs !== undefined) step.start_ms = init.startMs;
   if (init.endMs !== undefined) step.end_ms = init.endMs;
   if (init.finishReason !== undefined) {
-    step.finish_reason = init.finishReason.slice(0, 32);
+    step.finish_reason = clampText(init.finishReason, 32);
   }
   if (init.input !== undefined) {
     step.input = truncateRunTelemetryText(init.input);
@@ -412,7 +417,7 @@ function normalizeRunReportTags(
   const result: string[] = [];
   const seen = new Set<string>();
   for (const tag of tags) {
-    const normalized = tag.trim().slice(0, 64).trim();
+    const normalized = clampText(tag.trim(), 64).trim();
     if (!normalized || seen.has(normalized)) continue;
     seen.add(normalized);
     result.push(normalized);
