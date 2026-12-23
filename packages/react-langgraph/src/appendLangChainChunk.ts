@@ -1,4 +1,5 @@
 import { isRecord } from "@assistant-ui/core/internal";
+import { normalizeToolFields } from "./messageHelpers";
 import type {
   LangChainMessage,
   LangChainMessageChunk,
@@ -105,8 +106,8 @@ const mergeStreamedToolCallArgs = (
   prev: AiMessage,
   curr: AiMessage,
 ): AiMessage => {
-  const prevToolCalls = Array.isArray(prev.tool_calls) ? prev.tool_calls : [];
-  const currToolCalls = Array.isArray(curr.tool_calls) ? curr.tool_calls : [];
+  const prevToolCalls = prev.tool_calls ?? [];
+  const currToolCalls = curr.tool_calls ?? [];
   if (prevToolCalls.length === 0 || currToolCalls.length === 0) return curr;
 
   let changed = false;
@@ -138,19 +139,14 @@ export const appendLangChainChunk = (
   prev: LangChainMessage | undefined,
   curr: LangChainMessage | LangChainMessageChunk,
 ): LangChainMessage => {
-  if (curr.type !== "AIMessageChunk") {
-    if (prev?.type === "ai" && curr.type === "ai") {
-      return mergeStreamedToolCallArgs(prev, curr);
-    }
-    return curr;
+  if (curr.type !== "ai" && curr.type !== "AIMessageChunk") return curr;
+  curr = normalizeToolFields(curr);
+  if (prev?.type === "ai") prev = normalizeToolFields(prev);
+  if (curr.type === "ai") {
+    return prev?.type === "ai" ? mergeStreamedToolCallArgs(prev, curr) : curr;
   }
 
-  const toolCallChunks = (
-    Array.isArray(curr.tool_call_chunks) ? curr.tool_call_chunks : []
-  ).filter(
-    (chunk) =>
-      typeof chunk === "object" && chunk !== null && !Array.isArray(chunk),
-  );
+  const toolCallChunks = (curr.tool_call_chunks ?? []).filter(isRecord);
 
   if (!prev || prev.type !== "ai") {
     const { id, tool_call_chunks: _chunks, ...message } = curr;
@@ -280,9 +276,7 @@ export const appendLangChainChunk = (
     }
   }
 
-  const newToolCalls = [
-    ...(Array.isArray(prev.tool_calls) ? prev.tool_calls : []),
-  ];
+  const newToolCalls = [...(prev.tool_calls ?? [])];
   for (const chunk of toolCallChunks) {
     let idx = newToolCalls.findIndex(
       (tc) => tc?.id != null && tc.id !== "" && tc.id === chunk.id,

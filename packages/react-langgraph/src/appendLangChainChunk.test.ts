@@ -5,6 +5,7 @@ import {
   getPartialJsonObjectMeta,
   parsePartialJsonObject,
 } from "assistant-stream/utils";
+import { getPendingToolCalls } from "./messageHelpers";
 import { appendLangChainChunk } from "./appendLangChainChunk";
 import { convertLangChainMessages } from "./convertLangChainMessages";
 import { normalizeLangGraphTupleMessage } from "./normalizeLangGraphTupleMessage";
@@ -1635,15 +1636,50 @@ describe("appendLangChainChunk content", () => {
     );
     expect(chunked.tool_calls).toEqual([]);
 
-    const completed = appendAi(
-      { id: "ai-1", type: "ai", content: "hi", tool_calls: [] },
-      {
-        id: "ai-1",
-        type: "ai",
-        content: "hi",
-        tool_calls: "nope",
-      } as unknown as AiMessage,
-    );
-    expect(completed.content).toBe("hi");
+    const malformed = {
+      id: "ai-1",
+      type: "ai",
+      content: "hi",
+      tool_calls: "nope",
+    } as unknown as AiMessage;
+    const previous: AiMessage = {
+      id: "ai-1",
+      type: "ai",
+      content: "hi",
+      tool_calls: [{ id: "a", name: "search", args: {} }],
+    };
+    for (const message of [
+      appendAi(previous, malformed),
+      appendAi(undefined, malformed),
+      appendAi(undefined, { ...malformed, type: "AIMessageChunk" }),
+    ]) {
+      expect(message.tool_calls).toBeUndefined();
+      expect(convert(message, {}).content).toEqual([
+        { type: "text", text: "hi" },
+      ]);
+      expect(getPendingToolCalls([message])).toEqual([]);
+    }
+    expect(convert(malformed, {}).content).toEqual([
+      { type: "text", text: "hi" },
+    ]);
+    expect(getPendingToolCalls([malformed])).toEqual([]);
+  });
+
+  it("keeps completed tool calls when their chunks are malformed", () => {
+    const call = { id: "a", name: "search", args: {} };
+    const incoming = {
+      type: "ai",
+      id: "ai-1",
+      content: "ok",
+      tool_calls: [call],
+      tool_call_chunks: {},
+    } as unknown as AiMessage;
+    const completed = appendAi(undefined, incoming);
+    expect(completed.tool_call_chunks).toBeUndefined();
+    expect(convert(completed, {}).content).toMatchObject([
+      { type: "text", text: "ok" },
+      { type: "tool-call", toolCallId: "a" },
+    ]);
+    expect(getPendingToolCalls([completed])).toEqual([call]);
   });
 });

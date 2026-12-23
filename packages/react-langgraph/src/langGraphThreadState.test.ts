@@ -114,6 +114,20 @@ describe("reduceLangGraphThreadState", () => {
     expect(pruned.attachmentsByMessageId).toBe(staged.attachmentsByMessageId);
   });
 
+  it("retains message ownership when tool lists are malformed", () => {
+    const malformed = {
+      ...ai("m", []),
+      tool_calls: {},
+    } as unknown as LangChainMessage;
+    const state = reduceLangGraphThreadState(createLangGraphThreadState(), {
+      type: "messages.remember",
+      messages: [malformed, ai("valid", ["t"])],
+      runConfig: "run",
+    });
+    expect(state.runConfigByMessageId.get("m")).toBe("run");
+    expect(state.runConfigByToolCallId.get("t")).toBe("run");
+  });
+
   it("records new message and tool ownership without replacing existing owners", () => {
     const initial = createLangGraphThreadState();
     const started = reduceLangGraphThreadState(initial, {
