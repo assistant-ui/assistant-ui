@@ -82,12 +82,33 @@ export function wrapSamplingHandler(
     const modelId =
       response.model ?? request.params.modelPreferences?.hints?.[0]?.name;
 
-    const inputTokens =
-      response.usage?.inputTokens ?? response.usage?.promptTokens;
-    const outputTokens =
-      response.usage?.outputTokens ?? response.usage?.completionTokens;
-    const reasoningTokens = response.usage?.reasoningTokens;
-    const cachedInputTokens = response.usage?.cachedInputTokens;
+    // A count a provider computed from absent fields arrives as NaN, which
+    // serializes to null and fails the report validator; an invalid count
+    // falls back to the legacy name it may have been reported under.
+    const count = (
+      ...candidates: (number | undefined)[]
+    ): number | undefined => {
+      for (const candidate of candidates) {
+        if (
+          candidate !== undefined &&
+          Number.isFinite(candidate) &&
+          candidate >= 0
+        ) {
+          return Math.round(candidate);
+        }
+      }
+      return undefined;
+    };
+    const inputTokens = count(
+      response.usage?.inputTokens,
+      response.usage?.promptTokens,
+    );
+    const outputTokens = count(
+      response.usage?.outputTokens,
+      response.usage?.completionTokens,
+    );
+    const reasoningTokens = count(response.usage?.reasoningTokens);
+    const cachedInputTokens = count(response.usage?.cachedInputTokens);
 
     const data: SamplingCallData = {
       ...(modelId ? { model_id: modelId } : undefined),
