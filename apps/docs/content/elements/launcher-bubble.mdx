@@ -143,7 +143,7 @@ export function SupportLauncher() {
     {onStart && <button>{/* "Start a conversation" */}</button>}
   </div>
   {onToggle ? (
-    <button aria-expanded aria-label="Open the assistant | Close the assistant">
+    <button aria-expanded aria-label="Open the assistant[, N unread] | Close the assistant">
       {/* message-circle and X layered in the same cell */}
       <span>{/* unread count, only while closed and unread > 0 */}</span>
     </button>
