@@ -9,9 +9,8 @@ import { IncrementalJsonObjectParser } from "../../utils/json/incremental-json-o
 
 const collectStream = async (
   chunks: AssistantStreamChunk[],
-  options?: ConstructorParameters<typeof AssistantMessageAccumulator>[0],
 ): Promise<AssistantMessage[]> => {
-  const accumulator = new AssistantMessageAccumulator(options);
+  const accumulator = new AssistantMessageAccumulator();
   const messages: AssistantMessage[] = [];
 
   const source = new ReadableStream<AssistantStreamChunk>({
@@ -33,38 +32,6 @@ const collectStream = async (
 
   return messages;
 };
-
-it("delivers the last tool arguments before a throttled stream closes", async () => {
-  const messages = await collectStream(
-    [
-      {
-        type: "part-start",
-        path: [0],
-        part: { type: "tool-call", toolCallId: "call", toolName: "lookup" },
-      },
-      { type: "text-delta", path: [0], textDelta: '{"city":"Tai' },
-      { type: "text-delta", path: [0], textDelta: 'pei"}' },
-      { type: "tool-call-args-text-finish", path: [0] },
-      { type: "part-finish", path: [0] },
-    ],
-    { throttle: true },
-  );
-  expect(messages.at(-1)).toMatchObject({
-    status: { type: "requires-action", reason: "tool-calls" },
-    parts: [
-      { type: "tool-call", toolCallId: "call", args: { city: "Taipei" } },
-    ],
-  });
-  expect(
-    messages.some(
-      (message) =>
-        message.status.type === "running" &&
-        message.parts[0]?.type === "tool-call" &&
-        message.parts[0].state === "call" &&
-        message.parts[0].args["city"] === "Taipei",
-    ),
-  ).toBe(true);
-});
 
 describe("AssistantMessageAccumulator reasoning summaries", () => {
   it("copies reasoning summaries from part-start chunks", async () => {

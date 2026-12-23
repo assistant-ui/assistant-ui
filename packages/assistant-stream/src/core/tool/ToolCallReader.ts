@@ -300,6 +300,7 @@ export class ToolCallArgsReaderImpl<
     let nextIndex = 0;
     return this.streamField(fieldPath, (array, controller, args) => {
       if (!Array.isArray(array)) return false;
+      // The parser's single partial path can only leave the trailing array element incomplete.
       for (; nextIndex < array.length; nextIndex++) {
         if (
           getPartialJsonObjectFieldState(args, [...fieldPath, nextIndex]) !==
