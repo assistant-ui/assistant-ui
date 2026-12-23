@@ -321,24 +321,32 @@ const isPart = (value: unknown): value is A2APart =>
   hasOptionalStringFields(value, PART_STRING_FIELDS) &&
   (value.metadata === undefined || isRecord(value.metadata));
 
+// A nested collection or message that is present and not null reaches
+// callers typed as an array or record, so a wrong shape must not pass as
+// an omitted field. Null and omitted values keep their ProtoJSON meaning.
 const hasValidNestedParts = (value: unknown): boolean =>
-  !isRecord(value) || !Array.isArray(value.parts) || value.parts.every(isPart);
+  value == null ||
+  (isRecord(value) &&
+    (value.parts == null ||
+      (Array.isArray(value.parts) && value.parts.every(isPart))));
 
 const hasValidNestedPartsInCollection = (value: unknown): boolean =>
-  !Array.isArray(value) ||
-  value.every((entry) => isRecord(entry) && hasValidNestedParts(entry));
+  value == null ||
+  (Array.isArray(value) &&
+    value.every((entry) => isRecord(entry) && hasValidNestedParts(entry)));
 
 // Applications print an artifact's id, name and description as text, trusting
 // their string types, so each that is present and not null must be a string.
 const ARTIFACT_STRING_FIELDS = ["artifactId", "name", "description"] as const;
 
 const hasValidNestedArtifactFields = (value: unknown): boolean =>
-  !Array.isArray(value) ||
-  value.every(
-    (artifact) =>
-      !isRecord(artifact) ||
-      hasOptionalStringIds(artifact, ARTIFACT_STRING_FIELDS),
-  );
+  value == null ||
+  (Array.isArray(value) &&
+    value.every(
+      (artifact) =>
+        isRecord(artifact) &&
+        hasOptionalStringIds(artifact, ARTIFACT_STRING_FIELDS),
+    ));
 
 const isTask = (value: unknown): value is A2ATask =>
   isRecord(value) &&

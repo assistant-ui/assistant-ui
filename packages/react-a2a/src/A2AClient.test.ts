@@ -585,6 +585,18 @@ describe("A2AClient", () => {
       ["array artifact", { artifacts: [[]] }],
       ["history message", { history: [{ parts: [{ raw: 42 }] }] }],
       ["artifact", { artifacts: [{ parts: [{ metadata: [] }] }] }],
+      ["non-array artifacts", { artifacts: "bad" }],
+      ["non-array history", { history: {} }],
+      [
+        "non-object status message",
+        { status: { state: "completed", message: "bad" } },
+      ],
+      ["artifact with non-array parts", { artifacts: [{ parts: "bad" }] }],
+      ["history entry with non-array parts", { history: [{ parts: "bad" }] }],
+      [
+        "status message with non-array parts",
+        { status: { state: "completed", message: { parts: "bad" } } },
+      ],
     ])("rejects a task with malformed %s parts", async (_name, nested) => {
       fetchMock.mockResolvedValue(
         mockFetchResponse({
