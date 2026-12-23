@@ -1,7 +1,6 @@
 import type { AssistantStreamChunk } from "../AssistantStreamChunk";
 import type { PartProviderMetadata } from "../utils/types";
 import { closeIfOpen, enqueueIfOpen } from "../utils/stream/controller-guards";
-import { createControllerStreamPair } from "../utils/stream/createControllerStream";
 
 export type TextStreamController = {
   append(textDelta: string, providerMetadata?: PartProviderMetadata): void;
@@ -78,13 +77,6 @@ export class TextStreamControllerImpl implements TextStreamController {
     closeIfOpen(this._controller);
   }
 }
-
-export const createTextStreamController = (options: TextStreamOptions = {}) => {
-  return createControllerStreamPair<
-    AssistantStreamChunk,
-    TextStreamControllerImpl
-  >((controller) => new TextStreamControllerImpl(controller, options));
-};
 
 /**
  * Discards a text part without emitting `part-finish`. The truncation stays

@@ -1,6 +1,9 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { createAssistantStream } from "./assistant-stream";
-import { createTextStreamController, type TextStreamController } from "./text";
+import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
+import {
+  createAssistantStream,
+  createAssistantStreamController,
+} from "./assistant-stream";
+import type { TextStreamController } from "./text";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -8,49 +11,52 @@ afterEach(() => {
 
 describe("TextStreamController", () => {
   it("does not require internal truncation on the public interface", () => {
-    // A consumer implementing the public controller must not have to provide
-    // the internal truncation method.
-    const controller: TextStreamController = {
-      append: () => {},
-      close: () => {},
-    };
-    expect(typeof controller.close).toBe("function");
+    expectTypeOf<
+      Pick<TextStreamController, "append" | "close">
+    >().toExtend<TextStreamController>();
   });
 
-  it("throws when appending after close", () => {
-    const [stream, controller] = createTextStreamController();
-    void stream;
+  it("throws when appending after close", async () => {
+    const [stream, controller] = createAssistantStreamController();
+    const part = controller.addTextPart();
+    part.close();
+    expect(() => part.append("late")).toThrow(TypeError);
     controller.close();
-    expect(() => controller.append("late")).toThrow(TypeError);
+    await stream.pipeTo(new WritableStream());
   });
 
-  it("drops appends after close with strict: false", () => {
+  it("drops appends after close with strict: false", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    const [stream, controller] = createTextStreamController({ strict: false });
-    void stream;
+    const [stream, controller] = createAssistantStreamController({
+      strict: false,
+    });
+    const part = controller.addTextPart();
+    part.close();
+    expect(() => part.append("late")).not.toThrow();
+    part.append("later");
     controller.close();
-    expect(() => controller.append("late")).not.toThrow();
+    const reader = stream.getReader();
+    expect((await reader.read()).value?.type).toBe("part-start");
+    expect((await reader.read()).value?.type).toBe("part-finish");
+    expect((await reader.read()).done).toBe(true);
     expect(error).toHaveBeenCalledOnce();
-    error.mockRestore();
   });
 });
 
 describe("TextStreamController after consumer cancel", () => {
-  it("drops appends silently", async () => {
-    const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    const [stream, controller] = createTextStreamController();
-    await stream.cancel();
-    expect(() => controller.append("late")).not.toThrow();
-    expect(error).not.toHaveBeenCalled();
-  });
-
-  it("drops appends silently with strict: false", async () => {
-    const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    const [stream, controller] = createTextStreamController({ strict: false });
-    await stream.cancel();
-    expect(() => controller.append("late")).not.toThrow();
-    expect(error).not.toHaveBeenCalled();
-  });
+  it.each([true, false])(
+    "silently drops appends and allows close with strict: %s",
+    async (strict) => {
+      const error = vi.spyOn(console, "error").mockImplementation(() => {});
+      const [stream, controller] = createAssistantStreamController({ strict });
+      const part = controller.addTextPart();
+      await stream.cancel();
+      expect(() => part.append("late")).not.toThrow();
+      expect(() => part.close()).not.toThrow();
+      expect(error).not.toHaveBeenCalled();
+      controller.close();
+    },
+  );
 
   it("drops appends on a text part silently after the reader cancels", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -64,18 +70,6 @@ describe("TextStreamController after consumer cancel", () => {
     await reader.cancel("consumer stopped");
     expect(() => part.append("late")).not.toThrow();
     expect(error).not.toHaveBeenCalled();
-  });
-
-  it("closes without throwing", async () => {
-    const [stream, controller] = createTextStreamController();
-    await stream.cancel();
-    expect(() => controller.close()).not.toThrow();
-  });
-
-  it("closes without throwing with strict: false", async () => {
-    const [stream, controller] = createTextStreamController({ strict: false });
-    await stream.cancel();
-    expect(() => controller.close()).not.toThrow();
   });
 
   it("closes a text part without throwing after the reader cancels", async () => {

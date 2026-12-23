@@ -1,6 +1,6 @@
 import type { AssistantStreamChunk } from "../../AssistantStreamChunk";
 import { Counter } from "../Counter";
-import { createPathMergeMapper } from "./path-utils";
+import { createPathMergeMapper, type PartIndexReference } from "./path-utils";
 import { promiseWithResolvers } from "../../../utils/promiseWithResolvers";
 
 export type MergeStreamFinishOrder = {
@@ -41,11 +41,6 @@ type MergeStreamItem = {
   pathMapper?:
     | ((chunk: AssistantStreamChunk) => AssistantStreamChunk)
     | undefined;
-};
-
-type PartIndexReference = {
-  value: number | undefined;
-  promise: Promise<number>;
 };
 
 type PartIndexReservation = {
