@@ -32,6 +32,7 @@ import {
   MENTION_JOINER,
   MESSAGE_BLOCK_CAP,
   MODAL_BLOCK_CAP,
+  OPTION_VALUE_CAP,
   PLACEHOLDER_TEXT_CAP,
   RADIO_OPTION_CAP,
   SECTION_TEXT_CAP,
@@ -1235,6 +1236,85 @@ describe("toSlackBlocks", () => {
     });
   });
 
+  describe("option values", () => {
+    it.each(["Select", "RadioGroup", "CheckboxGroup"])(
+      "drops %s when all supplied options are discarded",
+      ($type) => {
+        const { blocks, warnings } = toSlackBlocks({
+          $type,
+          options: [{ label: "Too long", value: "x".repeat(151) }],
+          $action: { type: "pick" },
+        });
+        expect(blocks).toEqual([]);
+        expect(warnings).toMatchObject([{ code: "dropped", component: $type }]);
+      },
+    );
+
+    it.each(["Select", "RadioGroup", "CheckboxGroup"])(
+      `%s drops an option whose value is longer than ${OPTION_VALUE_CAP} characters`,
+      ($type) => {
+        const { blocks, warnings } = toSlackBlocks({
+          $type,
+          options: [
+            { label: "Kept", value: "v".repeat(OPTION_VALUE_CAP) },
+            { label: "Too long", value: "v".repeat(OPTION_VALUE_CAP + 1) },
+          ],
+          $action: { type: "pick" },
+        });
+        const element = (blocks[0] as SlackActionsBlock).elements[0] as
+          | SlackStaticSelectElement
+          | SlackRadioButtonsElement
+          | SlackCheckboxesElement;
+        expect(element.options).toEqual([
+          {
+            text: { type: "plain_text", text: "Kept" },
+            value: "v".repeat(OPTION_VALUE_CAP),
+          },
+        ]);
+        expect(warnings).toEqual([
+          {
+            code: "dropped",
+            component: $type,
+            detail: `1 option was dropped because its value is longer than ${OPTION_VALUE_CAP} characters.`,
+          },
+        ]);
+      },
+    );
+
+    it("reports overlong and malformed options apart", () => {
+      const tooLong = "v".repeat(OPTION_VALUE_CAP + 1);
+      const { blocks, warnings } = toSlackBlocks({
+        $type: "Select",
+        defaultValue: tooLong,
+        options: [
+          { label: "A", value: tooLong },
+          { label: "B", value: `${tooLong}b` },
+          { label: "C" },
+          { label: "D", value: "d" },
+        ],
+        $action: { type: "pick" },
+      });
+      const element = (blocks[0] as SlackActionsBlock)
+        .elements[0] as SlackStaticSelectElement;
+      expect(element.options).toEqual([
+        { text: { type: "plain_text", text: "D" }, value: "d" },
+      ]);
+      expect(element).not.toHaveProperty("initial_option");
+      expect(warnings).toEqual([
+        {
+          code: "dropped",
+          component: "Select",
+          detail: "1 option was dropped for want of a string label and value.",
+        },
+        {
+          code: "dropped",
+          component: "Select",
+          detail: `2 options were dropped because their values are longer than ${OPTION_VALUE_CAP} characters.`,
+        },
+      ]);
+    });
+  });
+
   describe("Select", () => {
     it("reports options dropped for want of a string label and value", () => {
       const { blocks, warnings } = toSlackBlocks({
@@ -1899,6 +1979,32 @@ describe("toSlackBlocks", () => {
   });
 
   describe("Checkbox", () => {
+    it("drops a checkbox whose name is longer than 150 characters", () => {
+      const checkbox = (name: string) => ({
+        $type: "Checkbox",
+        label: "Agree",
+        name,
+        $action: { type: "toggle" },
+      });
+      const kept = toSlackBlocks(checkbox("n".repeat(150)));
+      expect(
+        (kept.blocks[0] as SlackActionsBlock)
+          .elements[0] as SlackCheckboxesElement,
+      ).toMatchObject({
+        options: [{ value: "n".repeat(150) }],
+      });
+      const dropped = toSlackBlocks(checkbox("n".repeat(151)));
+      expect(dropped.blocks).toEqual([]);
+      expect(dropped.warnings).toEqual([
+        {
+          code: "dropped",
+          component: "Checkbox",
+          detail:
+            "checkbox was dropped because its name is longer than 150 characters.",
+        },
+      ]);
+    });
+
     it("emits a single-option checkboxes element", () => {
       const { blocks } = toSlackBlocks({
         $type: "Checkbox",
