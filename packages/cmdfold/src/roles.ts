@@ -787,7 +787,7 @@ function gitRole(words: string[]): Role {
  * A line of several commands (`a && b | c`, a `$( )`) reads only when every
  * one of them does, and edits when any does.
  */
-export function roleOf(command: string): Role {
+export function roleOf(command: string, caseArm = false): Role {
   const first = command.split("\n", 1)[0]!.trim();
   // Strip quoted strings, heredocs/herestrings (`<<`, `<<<`), /dev/null sinks, and fd duplications (`2>&1`, `>&2`)
   // before checking for output redirections (`>`, `>>`, `>|`, `&>`, `2>`), with or without a leading space.
@@ -798,7 +798,7 @@ export function roleOf(command: string): Role {
   if (/(?:[0-9&]?>>?\|?)(?!&)/.test(stripped)) return "edit";
   let commands: string[][];
   try {
-    commands = commandsOf(first);
+    commands = commandsOf(first, 0, caseArm);
   } catch (error) {
     // Nested past what's worth reading: a plain line, neither read nor edit.
     if (error instanceof TooDeep) return "neutral";
@@ -970,7 +970,7 @@ function substitutionsIn(text: string, depth: number): string[][] {
  * `||`, `|`, `;`, `&`, attached or not), quotes kept whole, and redirections
  * (`2>/dev/null`, `> out`, `<<< text`) left out with their targets.
  */
-function commandsOf(line: string, depth = 0): string[][] {
+function commandsOf(line: string, depth = 0, caseArm = false): string[][] {
   if (depth > MAX_DEPTH) throw new TooDeep();
   const commands: string[][] = [[]];
   /** The commands inside `$( )` and `( )` groups, after the line's own. */
@@ -985,10 +985,11 @@ function commandsOf(line: string, depth = 0): string[][] {
   };
   const atCommandStart = () =>
     word === "" && commands[commands.length - 1]!.length === 0;
-  /** Past a case arm's pattern (`completed*)`, `a|b)`, `(x)`) that starts at `i`, or `i`: a pattern runs nothing. */
   const pastPattern = (i: number): number => {
-    const m = CASE_PATTERN.exec(line.slice(i));
-    return m ? i + m[0].length : i;
+    const pattern = CASE_PATTERN.exec(line.slice(i))?.[0];
+    if (!pattern) return i;
+    inner.push(...substitutionsIn(pattern, depth));
+    return i + pattern.length;
   };
   /** A `$( )` from `i`: its commands go to `inner`, and the word keeps a placeholder, so `find $(…) -delete` stays one command. */
   const substitution = (i: number): number => {
@@ -1001,7 +1002,7 @@ function commandsOf(line: string, depth = 0): string[][] {
     word += "$(…)";
     return end;
   };
-  for (let i = 0; i < line.length;) {
+  for (let i = caseArm ? pastPattern(0) : 0; i < line.length;) {
     const c = line[i]!;
     if (c === "`" && quote !== "'") {
       const { end, commands } = backtickCommands(line, i, depth, quote === '"');
@@ -1159,9 +1160,6 @@ function commandsOf(line: string, depth = 0): string[][] {
 
 /** A case arm's pattern and its `)`, blanks before it: words joined by `|`, optionally opened by `(`. */
 const CASE_PATTERN = /^\s*\(?\s*[^\s()|;&<>]+(?:\s*\|\s*[^\s()|;&<>]+)*\s*\)/;
-
-/** A case arm's line (`completed*) break;;`) without its pattern: what the arm runs. */
-export const armOf = (line: string) => line.replace(CASE_PATTERN, "");
 
 /**
  * Wrappers that run the command after them (`sudo -u www rm f`, `timeout -s

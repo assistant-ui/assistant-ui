@@ -38,6 +38,20 @@ describe("roleOf", () => {
     },
   );
 
+  it.each([
+    "case x in `mktemp`) echo match;; esac",
+    "case x in a) echo a;; b|`mktemp`) echo b;; esac",
+    "case x in\n  `mktemp`) echo match;;\nesac",
+  ])("counts substitutions in case patterns in %j", (command) => {
+    expect(foldCommand(command).role).toBe("edit");
+  });
+
+  it("keeps single-quoted case patterns literal", () => {
+    expect(foldCommand("case x in '`mktemp`') echo match;; esac").role).toBe(
+      "read",
+    );
+  });
+
   it("tells reads, edits and the rest apart", () => {
     expect(roleOf("grep -qiE 'a|b' $f &&")).toBe("read");
     expect(roleOf("rm -f RELAUNCH-NEXT.md;")).toBe("edit");
