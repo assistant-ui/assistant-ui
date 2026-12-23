@@ -91,8 +91,10 @@ async function main() {
           remote,
           git("rev-parse", "HEAD"),
         );
-      } catch {
-        throw new Error("Could not restore source history for Library dates.");
+      } catch (cause) {
+        throw new Error("Could not restore source history for Library dates.", {
+          cause,
+        });
       }
     }
   }

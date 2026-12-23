@@ -203,7 +203,7 @@ it("does not cache a Vercel snapshot when history recovery fails", () => {
 case "$1" in
   ls-files) printf 'source.txt\\0' ;;
   rev-parse) echo true ;;
-  fetch) exit 1 ;;
+  fetch) echo "missing revision" >&2; exit 1 ;;
 esac
 `,
     { mode: 0o755 },
@@ -219,6 +219,8 @@ esac
   });
   expect(result.status).toBe(1);
   expect(result.stderr).toContain("Could not restore source history");
+  expect(result.stderr).toContain("missing revision");
+  expect(existsSync(output)).toBe(false);
   expect(existsSync(path.join(docs, "generated/repo-file-times.json"))).toBe(
     false,
   );
