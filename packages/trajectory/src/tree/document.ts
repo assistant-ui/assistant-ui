@@ -207,6 +207,7 @@ export const trajectoryActionFailed = (action: Action) =>
 const FIRST_STRING_ARGUMENTS = [
   "command",
   "file_path",
+  "filePath",
   "path",
   "pattern",
   "query",

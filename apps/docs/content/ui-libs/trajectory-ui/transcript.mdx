@@ -161,7 +161,21 @@ const text = await readFile(join(homedir(), ".claude/projects", path), "utf8");
 const document = claudeCode.convert(new Map([[path, text]]));
 ```
 
-Pass a subagent's log (`<project>/<session id>/subagents/agent-<id>.jsonl`) in the same map and it shows under the call that started it. `converters` holds the converters by agent name (Claude Code and Antigravity); `codex` and `fromTracehub` are exported beside them.
+Pass a subagent's log (`<project>/<session id>/subagents/agent-<id>.jsonl`) in the same map and it shows under the call that started it. `converters` holds the converters by agent name (Claude Code and Antigravity). The same entry point exports `codex`, `fromTracehub`, and `fromOpenCode`.
+
+### Import an OpenCode session
+
+Save the output of `opencode session export <session-id>` to `session.json`. OpenCode 1.x uses `opencode export <session-id>`. Pass the parsed JSON to `fromOpenCode` without installing an SDK or connecting to the OpenCode database.
+
+```ts
+import { readFile } from "node:fs/promises";
+import { fromOpenCode } from "@assistant-ui/trajectory/convert";
+
+const text = await readFile("session.json", "utf8");
+const document = fromOpenCode(JSON.parse(text));
+```
+
+The transcript preserves user and assistant text, tool calls, text results, and errors in order. Pending calls and calls without a recorded text result keep an unknown status unless the export reports an error.
 
 ## Streaming a run as it grows
 
@@ -337,7 +351,7 @@ All other `<div>` attributes are forwarded to the root element.
 | Entry point | Exports |
 |---|---|
 | `@assistant-ui/trajectory` | `parseTrajectory(text)` (a trajectories JSONL document, `trajectory-v1` or ATIF v2), `readAtif`, and the format's types (`TrajectoryDocument`, `Step`, `Action`…). `trajectory-ui-core` re-exports this entry. |
-| `@assistant-ui/trajectory/convert` | `claudeCode`, `antigravity`, `codex` and `fromTracehub` converters, `converters` by agent name, the line-at-a-time folds (`claudeCodeFold`, `codexFold`, `antigravityFold`), `documentMeta`, and `BAKEOFF_NAMESPACE`. |
+| `@assistant-ui/trajectory/convert` | `claudeCode`, `antigravity`, `codex`, `fromOpenCode`, and `fromTracehub` converters, `converters` by agent name, the line-at-a-time folds (`claudeCodeFold`, `codexFold`, `antigravityFold`), `documentMeta`, and `BAKEOFF_NAMESPACE`. |
 | `@assistant-ui/trajectory/tree` | `toTree(document)`, `highlight(tree)`, `toHast(tree)` (plain hast for a static page), per-step conversion for a cache or a stream (`treeContext`, `stepToTree`, `headerOf`, `foldKeyOf`, `TREE_VERSION`), and the command helpers the tree is made with (`piecesOf`, `attachBefore`, `writtenText`, `statementsOf`, `statementState`). |
 | `@assistant-ui/trajectory/stream` | `followTrajectory` (statepatch operations as a fold grows). |
 | `@assistant-ui/trajectory/stream/statewire` | `writeStatepatch` (into a statewire host's state). |

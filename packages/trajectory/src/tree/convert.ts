@@ -362,10 +362,12 @@ function editsOf(action: Action): Edit[] {
     const record = edit as Record<string, unknown>;
     const before =
       str(record["old_string"]) ??
+      str(record["oldString"]) ??
       str(record["old_str"]) ??
       str(record["Target"]);
     const after =
       str(record["new_string"]) ??
+      str(record["newString"]) ??
       str(record["new_str"]) ??
       str(record["Replacement"]);
     return before === undefined && after === undefined
@@ -630,6 +632,7 @@ function filePathOf(action: Action): string | undefined {
     action.canonical?.file_write?.path ??
     action.canonical?.file_read?.path ??
     str(args["file_path"]) ??
+    str(args["filePath"]) ??
     str(args["path"]) ??
     str(args["absolute_path"]) ??
     str(args["Path"]) ??
