@@ -514,7 +514,6 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
           }
           updatedSinceValues.add(message.id);
         };
-        let lastValuesUIMessages: UIMessage[] | null = null;
         for await (const chunk of abortableIterable(
           response,
           abortController.signal,
@@ -622,7 +621,6 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
                 const valuesUIMessages = (
                   chunk.data[uiStateKey] as unknown[]
                 ).filter(isUIMessage);
-                lastValuesUIMessages = valuesUIMessages;
                 setUIMessagesImmediate(
                   accumulator.replaceUIMessages(valuesUIMessages),
                 );
@@ -764,11 +762,6 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
           );
           setMessagesImmediate(accumulator.reconcileMessages(pending));
           publishMetadata(accumulator.getMetadataMap());
-        }
-        if (lastValuesUIMessages && !abortController.signal.aborted) {
-          setUIMessagesImmediate(
-            accumulator.replaceUIMessages(lastValuesUIMessages),
-          );
         }
       } catch (error) {
         if (
