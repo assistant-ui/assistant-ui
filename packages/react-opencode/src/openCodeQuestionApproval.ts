@@ -51,6 +51,11 @@ export const projectOpenCodeQuestionApproval = (
   }),
 });
 
+export const normalizeQuestionAnswer = (values: unknown): QuestionAnswer =>
+  Array.isArray(values)
+    ? values.filter((value): value is string => typeof value === "string")
+    : [];
+
 export const projectAnsweredOpenCodeQuestionApproval = (entry: {
   request: OpenCodeQuestionRequest;
   answers: readonly QuestionAnswer[];
@@ -59,7 +64,7 @@ export const projectAnsweredOpenCodeQuestionApproval = (entry: {
 
   questionsOf(entry.request).forEach((info, index) => {
     const labels = new Set(optionsOf(info).map((option) => option.label));
-    const values = entry.answers[index] ?? [];
+    const values = normalizeQuestionAnswer(entry.answers?.[index]);
     const optionIds = values.filter((value) => labels.has(value));
     const text = values
       .filter((value) => !labels.has(value) && value.trim())
