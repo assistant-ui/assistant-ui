@@ -10,7 +10,11 @@ describe("fromOpenCode", () => {
       messages: [
         {
           info: { role: "user", id: "msg_1" },
-          parts: [{ type: "text", text: "Read the file" }],
+          parts: [
+            { type: "text", text: "Read the file" },
+            { type: "text", synthetic: true, text: "Called the Read tool" },
+            { type: "text", synthetic: true, text: "file contents" },
+          ],
         },
         {
           info: { role: "assistant", id: "msg_2", finish: "tool-calls" },
@@ -185,6 +189,180 @@ describe("fromOpenCode", () => {
     ]);
   });
 
+  it.each([
+    {
+      part: { tool: "plot", callID: "plot" },
+      result: {
+        output: "",
+        attachments: [
+          {
+            type: "file",
+            mime: "image/png",
+            filename: "plot.png",
+            url: "file:///plot.png",
+          },
+        ],
+      },
+    },
+    {
+      part: { name: "plot", id: "plot" },
+      result: {
+        content: [
+          {
+            type: "file",
+            mime: "image/png",
+            name: "plot.png",
+            uri: "file:///plot.png",
+          },
+        ],
+      },
+    },
+  ])("preserves file results without needing text", ({ part, result }) => {
+    const call = {
+      type: "tool",
+      ...part,
+      state: { status: "completed", ...result },
+    };
+    const doc = fromOpenCode({
+      info: { id: "s" },
+      messages: [
+        "tool" in part
+          ? { info: { role: "assistant" }, parts: [call] }
+          : { type: "assistant", content: [call] },
+      ],
+    });
+    expect(doc.trajectories[0]?.steps[0]?.actions?.[0]?.output?.at(-1)).toEqual(
+      {
+        type: "image",
+        text: "plot.png",
+        source: {
+          media_type: "image/png",
+          uri: "file:///plot.png",
+          filename: "plot.png",
+        },
+      },
+    );
+    expect(toTree(doc)?.children[0]).toMatchObject({
+      children: [{ status: "done" }],
+    });
+  });
+
+  it("uses the command outcome even when the shell tool itself completed", () => {
+    const input = { command: "npm test" };
+    const doc = fromOpenCode({
+      info: { id: "s" },
+      messages: [
+        {
+          info: { role: "assistant" },
+          parts: [
+            {
+              type: "tool",
+              callID: "test",
+              tool: "bash",
+              state: {
+                status: "completed",
+                input,
+                metadata: { exit: 1 },
+                output: "1 failed",
+              },
+            },
+          ],
+        },
+        {
+          type: "assistant",
+          content: [{ timeout: true }, { status: "running" }, { exit: 0 }].map(
+            (metadata, i) => ({
+              type: "tool",
+              id: String(i),
+              name: "shell",
+              state: {
+                status: "completed",
+                input,
+                metadata,
+                content: [{ type: "text", text: "log" }],
+              },
+            }),
+          ),
+        },
+      ],
+    });
+    expect(doc.trajectories[0]?.steps[0]?.actions?.[0]).toMatchObject({
+      canonical: { shell_command: { command: "npm test", exit_code: 1 } },
+      output: [{ text: "1 failed" }],
+    });
+    expect(toTree(doc)?.children).toMatchObject([
+      { children: [{ status: "failed" }] },
+      {
+        children: [
+          { status: "failed" },
+          { status: "unknown" },
+          { status: "done" },
+        ],
+      },
+    ]);
+  });
+
+  it.each([
+    {
+      info: {
+        role: "assistant",
+        error: { name: "MessageAbortedError", data: { message: "Aborted" } },
+      },
+      parts: [],
+    },
+    {
+      type: "assistant",
+      error: { type: "aborted", message: "Step interrupted" },
+      content: [{ type: "text", text: "Partial" }],
+    },
+  ])("distinguishes cancellation from a failed response", (message) => {
+    const doc = fromOpenCode({ info: { id: "s" }, messages: [message] });
+    expect(doc.trajectories[0]?.trajectory.status).toBe("cancelled");
+  });
+
+  it.each(["length", "content-filter"])(
+    "preserves an empty terminal %s response",
+    (finish) => {
+      const doc = fromOpenCode({
+        info: { id: "s" },
+        messages: [{ type: "assistant", finish, content: [] }],
+      });
+      expect(doc.trajectories[0]?.trajectory.status).toBe("failed");
+    },
+  );
+
+  it("applies the 2.x idle outcome only to the turn it ends", () => {
+    const messages = [
+      { type: "user", text: "Run it" },
+      {
+        type: "idle",
+        outcome: "failed",
+        error: { type: "unknown", message: "Quota exhausted" },
+      },
+    ];
+    const read = (more: unknown[]) =>
+      fromOpenCode({ info: { id: "s" }, messages: [...messages, ...more] })
+        .trajectories[0]!;
+    const failed = read([]);
+    expect(failed.trajectory.status).toBe("failed");
+    expect(failed.steps.at(-1)).toMatchObject({
+      source: "system",
+      content: [{ text: "Quota exhausted" }],
+    });
+    const retry = { type: "user", text: "Retry" };
+    expect(read([retry]).trajectory.status).toBe("running");
+    expect(
+      read([retry, { type: "idle", outcome: "interrupted" }]).trajectory.status,
+    ).toBe("cancelled");
+    expect(
+      read([
+        retry,
+        { type: "assistant", content: [{ type: "text", text: "Done" }] },
+        { type: "idle", outcome: "succeeded" },
+      ]).trajectory.status,
+    ).toBe("completed");
+  });
+
   it("skips unsupported or empty messages and preserves an assistant failure without text", () => {
     const doc = fromOpenCode({
       info: { id: "s" },
@@ -208,6 +386,9 @@ describe("fromOpenCode", () => {
     expect(doc.trajectories[0]).toMatchObject({
       trajectory: { status: "failed" },
       steps: [{ source: "agent", error: { message: "Unavailable" } }],
+    });
+    expect(toTree(doc)?.children[0]).toMatchObject({
+      children: [{ data: { part: "text" } }],
     });
     expect(fromOpenCode({ messages: [] }).trajectories).toEqual([]);
   });

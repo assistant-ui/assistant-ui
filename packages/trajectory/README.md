@@ -36,11 +36,13 @@ const document = claudeCode.convert(files);
 
 Each log converter is a fold that reads a line at a time (`claudeCodeFold`, `codexFold`, `antigravityFold`), so a reader following a log as it grows gets the document `convert` gives for the same lines. Converters write schema version `trajectory-v1`.
 
-For OpenCode, save the JSON from `opencode session export <session-id>` (1.x uses `opencode export <session-id>`) and pass the parsed object to `fromOpenCode`.
+For OpenCode, save the JSON from `opencode session export <session-id>` (1.x uses `opencode export <session-id>`) to `session.json` and pass the parsed object to `fromOpenCode`.
 
 ```ts
+import { readFile } from "node:fs/promises";
 import { fromOpenCode } from "@assistant-ui/trajectory/convert";
 
+const text = await readFile("session.json", "utf8");
 const document = fromOpenCode(JSON.parse(text));
 ```
 

@@ -175,7 +175,7 @@ const text = await readFile("session.json", "utf8");
 const document = fromOpenCode(JSON.parse(text));
 ```
 
-The transcript preserves user and assistant text, tool calls, text results, and errors in order. Pending calls and calls without a recorded text result keep an unknown status unless the export reports an error.
+The transcript preserves user and assistant text, tool calls, results, and errors in order. File results retain their URI in the document and show their filename or media type in the transcript. Pending calls and calls without a recorded result keep an unknown status unless the export reports an error.
 
 ## Streaming a run as it grows
 
