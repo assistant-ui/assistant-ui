@@ -146,6 +146,45 @@ describe("thread run state before the reply is stored", () => {
     },
   );
 
+  it("refreshes an expired lease even if its short read fails", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const cloud = makeCloud([userRow], threadRun(0));
+    const { hooks } = await renderRuntime(cloud, { staleAfter: 3_000 });
+    await waitFor(() => expect(hooks.runState).toBe("in-progress"));
+    const list = vi.mocked(cloud.threads.messages.list);
+    list.mockRejectedValueOnce(new Error("offline"));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3_500);
+    });
+    expect(hooks.runState).toBe("in-progress");
+  });
+
+  it("can rediscover a live lease after leaving its branch during a short read", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const other = { ...userRow, id: "other" };
+    const cloud = makeCloud([userRow, other], threadRun(0));
+    const { hooks, getAui } = await renderRuntime(cloud, { staleAfter: 3_000 });
+    await waitFor(() => expect(hooks.runState).toBe("in-progress"));
+    const next = deferred<{ messages: CloudMessage[]; run: ThreadRun }>();
+    vi.mocked(cloud.threads.messages.list).mockReturnValueOnce(next.promise);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3_500);
+    });
+    const select = (branchId: string) =>
+      act(async () =>
+        getAui().thread.__internal_getRuntime!()
+          .getMessageByIndex(0)
+          .switchToBranch({ branchId }),
+      );
+    await select("other");
+    expect(getAui().thread.getState().messages[0]?.id).toBe("other");
+    await act(async () =>
+      next.resolve({ messages: [userRow, other], run: threadRun(0) }),
+    );
+    await select("msg_1");
+    expect(hooks.runState).toBe("in-progress");
+  });
+
   it("reads a thread another tab is answering with short reads, and reads it whole once the reply is stored", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const cloud = makeCloud([userRow], threadRun(0));

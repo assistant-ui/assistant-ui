@@ -108,7 +108,7 @@ export const useCloudRunLeases = (
       const canRead = () =>
         !disposed && (!owner || owner === poll) && !thread.getState().isRunning;
       if (!canRead()) return;
-      if (await adapter.reloadFormatted()) {
+      if (await adapter.reloadFormatted(canRead)) {
         if (poll && canRead()) poll.updatedAt = undefined;
         return;
       }
@@ -157,8 +157,11 @@ export const useCloudRunLeases = (
         const result = await adapter
           .readRunState(message.id, () => current === poll)
           .catch(() => null);
-        if (current !== poll) return;
-        if (result !== null) {
+        if (current !== poll) {
+          if (!disposed && !poll && replyKey !== undefined) check();
+          return;
+        }
+        if (result !== null || replyKey !== undefined) {
           const pending =
             replyKey !== undefined
               ? adapter.replyRunPending(message, replyKey)

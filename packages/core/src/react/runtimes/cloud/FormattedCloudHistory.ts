@@ -40,7 +40,9 @@ type TelemetryOptions = Parameters<
 export class FormattedCloudHistory {
   runWriter: CloudRunWriter | undefined;
   pinnedItem: (() => CloudThreadListItem | undefined) | undefined;
-  private readonly reloadListeners = new Set<() => Promise<void>>();
+  private readonly reloadListeners = new Set<
+    (isCurrent?: () => boolean) => Promise<void>
+  >();
 
   withFormat<TMessage, TStorageFormat extends Record<string, unknown>>(
     scope: CloudHistoryScope,
@@ -262,9 +264,9 @@ export class FormattedCloudHistory {
     };
   }
 
-  async reload(): Promise<boolean> {
+  async reload(isCurrent: () => boolean): Promise<boolean> {
     const listeners = [...this.reloadListeners];
-    await Promise.all(listeners.map((listener) => listener()));
+    await Promise.all(listeners.map((listener) => listener(isCurrent)));
     return listeners.length > 0;
   }
 }

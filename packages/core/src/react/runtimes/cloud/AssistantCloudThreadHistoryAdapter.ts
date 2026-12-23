@@ -307,8 +307,8 @@ export class AssistantCloudThreadHistoryAdapter implements ThreadHistoryAdapter 
   }
 
   /** Re-reads a formatted thread through the runtime that loaded it; false when none listens. */
-  public reloadFormatted(): Promise<boolean> {
-    return this.formatted.reload();
+  public reloadFormatted(isCurrent: () => boolean): Promise<boolean> {
+    return this.formatted.reload(isCurrent);
   }
 
   async append({ parentId, message }: ExportedMessageRepositoryItem) {
@@ -425,6 +425,7 @@ export class AssistantCloudThreadHistoryAdapter implements ThreadHistoryAdapter 
     if (!remoteThreadId || !isCurrent()) return undefined;
     const remoteId =
       context.persistence.getResolvedRemoteId(messageId) ?? messageId;
+    const previous = context.persistence.threadRunOf(remoteThreadId);
     const { messages, run } = await context.cloud.threads.messages.list(
       remoteThreadId,
       { limit: RUN_STATE_PAGE_SIZE },
@@ -432,8 +433,12 @@ export class AssistantCloudThreadHistoryAdapter implements ThreadHistoryAdapter 
     // The server measured the run's quiet time when it answered.
     const readAt = Date.now();
     this.historyScope.assertCurrent(context);
-    if (!isCurrent()) return undefined;
-    context.persistence.recordThreadRun(remoteThreadId, run ?? null, readAt);
+    // A late read can renew the shared lease only if no subsequent read replaced it.
+    if (
+      isCurrent() ||
+      (run && previous === context.persistence.threadRunOf(remoteThreadId))
+    )
+      context.persistence.recordThreadRun(remoteThreadId, run ?? null, readAt);
     const row = messages.find((message) => message.id === remoteId);
     return row
       ? {

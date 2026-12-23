@@ -864,6 +864,7 @@ describe("cloud run leases", () => {
       if (query?.limit === RUN_STATE_PAGE_SIZE) {
         reads++;
         if (reads === 1) return first.promise;
+        return { messages: rows.slice(1) };
       }
       return { messages: rows };
     });
@@ -886,6 +887,7 @@ describe("cloud run leases", () => {
     await act(async () => first.resolve({ messages: rows }));
     await tick();
     expect(reads).toBe(2);
+    expect(head()).toBe("other");
     unmount();
     await tick();
     expect(reads).toBe(2);
