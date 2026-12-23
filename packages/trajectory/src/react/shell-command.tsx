@@ -19,14 +19,14 @@ import {
 } from "../tree/nodes.ts";
 import { anchorAt, CallResponse } from "./call-response.tsx";
 import {
-  COMMAND_CODE,
+  CommandCode,
   copyExact,
   DiffLineRow,
   GUIDE,
   tidy,
 } from "./command-lines.tsx";
 import { glued, plain } from "./command-text.ts";
-import { cn, CodeBlock, linesOf, TokenSpan, type Token } from "./content.tsx";
+import { cn, linesOf, TokenSpan, type Token } from "./content.tsx";
 import { ICON, ROW, ROW_BASE, STATE_COLOR } from "./rows.tsx";
 import { sedSpansIn, type SedSpan, type Substitution } from "./sed.ts";
 
@@ -491,7 +491,7 @@ function CommandPiece({
   const texts = value.split("\n");
   const { kinds, block } = piece;
   const drawn = (
-    <CodeBlock className={COMMAND_CODE} tabStop={false}>
+    <CommandCode>
       {lines.map((tokens, i) => {
         const line = piece.lines[i] ?? [0, 4, []];
         if (kinds !== undefined) {
@@ -579,7 +579,7 @@ function CommandPiece({
           </span>
         );
       })}
-    </CodeBlock>
+    </CommandCode>
   );
   if (!block) return drawn;
   return (

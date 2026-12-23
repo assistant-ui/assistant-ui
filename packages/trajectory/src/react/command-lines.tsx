@@ -98,8 +98,18 @@ function selectedText(range: Range): string {
   return plain(out);
 }
 
-export const COMMAND_CODE =
-  "relative z-[1] [&_pre]:m-0! [&_pre]:rounded-none! [&_pre]:border-0! [&_pre]:bg-transparent! [&_pre]:p-0! [&_pre]:font-mono [&_pre]:text-[12.5px]! [&_pre]:leading-5! [&_pre]:whitespace-pre-wrap! [&_pre]:overflow-visible! [&_pre]:[overflow-wrap:anywhere] [&_pre]:[word-break:normal] [&_pre]:[hyphens:none]";
+export function CommandCode({ children }: { children: ReactNode }) {
+  return (
+    <span className="aui-shiki-base relative z-[1] block [&_.line]:px-0!">
+      <code
+        className="shiki shiki-themes github-light github-dark-dimmed m-0! block overflow-visible! rounded-none! border-0! bg-transparent! p-0! font-mono text-[12.5px]! leading-5! [overflow-wrap:anywhere] [word-break:normal] [hyphens:none] whitespace-pre-wrap!"
+        style={{ color: "light-dark(#24292e, #adbac7)" }}
+      >
+        {children}
+      </code>
+    </span>
+  );
+}
 
 export const GUIDE = "pointer-events-none absolute w-px bg-muted-foreground/20";
 

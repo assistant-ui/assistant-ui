@@ -10,7 +10,7 @@ import {
   type Code,
   type Hunk,
 } from "../tree/nodes.ts";
-import { COMMAND_CODE, copyExact, DiffLineRow } from "./command-lines.tsx";
+import { CommandCode, copyExact, DiffLineRow } from "./command-lines.tsx";
 import { glued } from "./command-text.ts";
 import {
   CodeBlock,
@@ -28,7 +28,7 @@ function InlineDiffHunk({ hunk }: { hunk: Hunk }) {
   );
   const texts = text.split("\n");
   return (
-    <CodeBlock className={COMMAND_CODE} tabStop={false}>
+    <CommandCode>
       {lines.map((tokens, i) => (
         <DiffLineRow
           key={i}
@@ -38,7 +38,7 @@ function InlineDiffHunk({ hunk }: { hunk: Hunk }) {
           text={texts[i] ?? ""}
         />
       ))}
-    </CodeBlock>
+    </CommandCode>
   );
 }
 

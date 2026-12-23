@@ -11,9 +11,9 @@ import {
   type Shell,
   type Terminal,
 } from "../tree/nodes.ts";
-import { COMMAND_CODE, copyExact } from "./command-lines.tsx";
+import { CommandCode, copyExact } from "./command-lines.tsx";
 import { glued } from "./command-text.ts";
-import { cn, CodeBlock, CodeView, linesOf, TokenSpan } from "./content.tsx";
+import { cn, CodeView, linesOf, TokenSpan } from "./content.tsx";
 import { WrappedCode } from "./file-diff.tsx";
 import { ResponsePopover, type ResponseAnchor } from "./response-popover.tsx";
 import { Folded, Section, SMALL_TEXT, STATE_COLOR } from "./rows.tsx";
@@ -158,7 +158,7 @@ function TerminalResponse({
           $
         </span>
         <div onCopy={(event) => copyExact(event, command)}>
-          <CodeBlock className={COMMAND_CODE} tabStop={false}>
+          <CommandCode>
             {lines.map((tokens, i) => (
               <Fragment key={i}>
                 {i > 0 ? "\n" : null}
@@ -171,7 +171,7 @@ function TerminalResponse({
                 </span>
               </Fragment>
             ))}
-          </CodeBlock>
+          </CommandCode>
         </div>
       </div>
       {out ? <pre className={cn(pre, "text-foreground/90")}>{out}</pre> : null}
@@ -187,7 +187,7 @@ function TerminalResponse({
             ? ` ${sizeOf(redirect.bytes)}`
             : ""}{" "}
           to <span className="font-mono">{redirect.path}</span>
-          {redirect.fd === "stderr" && redirect.bytes
+          {redirect.fd === "stderr" && redirect.bytes !== undefined
             ? ` (${sizeOf(redirect.bytes)})`
             : ""}
         </p>

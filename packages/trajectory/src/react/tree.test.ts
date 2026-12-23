@@ -33,6 +33,15 @@ describe("@assistant-ui/trajectory/react/tree", () => {
     expect(files).not.toContain(at("../tree.ts"));
     expect(files).not.toContain(at("../tree/highlight.ts"));
     expect(files).not.toContain(at("../tree/convert.ts"));
+    for (const module of [
+      "action",
+      "call",
+      "context",
+      "file-diff",
+      "label",
+      "tasks",
+    ])
+      expect(files).not.toContain(at(`../tree/${module}.ts`));
     expect(
       [...packages].filter((p) => /^(shiki|mdast-|micromark)/.test(p)),
     ).toEqual([]);
