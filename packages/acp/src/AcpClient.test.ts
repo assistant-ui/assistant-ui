@@ -315,7 +315,14 @@ describe("AcpClient", () => {
           currentModeId: "code",
           availableModes: [{ id: "code", name: "Code" }],
         },
-        configOptions: [{ type: "boolean", currentValue: true, id: "verbose" }],
+        configOptions: [
+          {
+            type: "boolean",
+            currentValue: true,
+            id: "verbose",
+            name: "Verbose",
+          },
+        ],
       },
     });
 
@@ -325,7 +332,7 @@ describe("AcpClient", () => {
       availableModes: [{ id: "code", name: "Code" }],
     });
     expect(client.configOptions).toEqual([
-      { type: "boolean", currentValue: true, id: "verbose" },
+      { type: "boolean", currentValue: true, id: "verbose", name: "Verbose" },
     ]);
 
     ws.close();
@@ -621,6 +628,46 @@ describe("AcpClient", () => {
     await expect(reloaded).resolves.toBe("s1");
     expect(client.sessionId).toBe("s1");
     expect(next.sent.some((f) => f.method === "session/new")).toBe(false);
+  });
+
+  it.each([[null], [42], [[]]] as const)(
+    "rejects a malformed session/load result %j and retries the lost session",
+    async (result) => {
+      const client = mockClient();
+      const ws = await withSession(client);
+      ws.close();
+      const pending = client.ensureSession();
+      const next = lastWs();
+      await completeHandshake(next);
+      const loads = () => next.sent.filter((f) => f.method === "session/load");
+      const first = await until(() => loads()[0]);
+      next.receive({ jsonrpc: "2.0", id: first.id!, result });
+      await expect(pending).rejects.toThrow(/malformed session\/load/i);
+      expect(client.sessionId).toBeUndefined();
+      const retry = client.ensureSession();
+      const second = await until(() => loads()[1]);
+      expect(second.params).toMatchObject({ sessionId: "s1" });
+      next.receive({ jsonrpc: "2.0", id: second.id!, result: {} });
+      await expect(retry).resolves.toBe("s1");
+    },
+  );
+
+  it("reuses and cancels a session whose id is the empty string", async () => {
+    const client = mockClient();
+    const pending = client.ensureSession();
+    await connectClient(client);
+    const ws = lastWs();
+    const req = await until(() =>
+      ws.sent.find((f) => f.method === "session/new"),
+    );
+    ws.receive({ jsonrpc: "2.0", id: req.id!, result: { sessionId: "" } });
+    await expect(pending).resolves.toBe("");
+    await client.cancel();
+    expect(ws.sent.at(-1)).toMatchObject({
+      method: "session/cancel",
+      params: { sessionId: "" },
+    });
+    await expect(client.ensureSession()).resolves.toBe("");
   });
 
   it("keeps the modes and config options a session/load response reports", async () => {
@@ -1405,5 +1452,137 @@ describe("AcpClient", () => {
 
     expect(client.sessionId).toBeUndefined();
     expect(client.connectionState).toBe("disconnected");
+  });
+
+  it("rejects a malformed initialize result instead of crashing on it", async () => {
+    const client = mockClient();
+    const pending = client.connect();
+    const ws = lastWs();
+    ws.open();
+    const init = await until(() =>
+      ws.sent.find((f) => f.method === "initialize"),
+    );
+    ws.receive({ jsonrpc: "2.0", id: init.id!, result: null });
+
+    await expect(pending).rejects.toThrow(/malformed initialize/i);
+    expect(ws.closed).toBe(true);
+    expect(client.connectionState).toBe("disconnected");
+  });
+
+  it("rejects a malformed session/new result instead of adopting it", async () => {
+    for (const result of [null, { sessionId: 42 }, {}]) {
+      const client = mockClient();
+      const pending = client.ensureSession();
+      await connectClient(client);
+      const ws = lastWs();
+      const newSession = await until(() =>
+        ws.sent.find((f) => f.method === "session/new"),
+      );
+      ws.receive({ jsonrpc: "2.0", id: newSession.id!, result });
+
+      await expect(pending).rejects.toThrow(/malformed session/i);
+      expect(client.sessionId).toBeUndefined();
+      client.dispose();
+    }
+  });
+
+  it("drops malformed modes and config options from session/new", async () => {
+    const client = mockClient();
+    const pending = client.ensureSession();
+    await connectClient(client);
+    const ws = lastWs();
+    const newSession = await until(() =>
+      ws.sent.find((f) => f.method === "session/new"),
+    );
+    const valid = {
+      id: "model",
+      name: "Model",
+      type: "select",
+      currentValue: "m",
+      options: [{ name: "M", value: "m" }],
+    };
+    const grouped = {
+      ...valid,
+      id: "grouped-model",
+      options: [{ group: "local", name: "Local", options: valid.options }],
+    };
+    ws.receive({
+      jsonrpc: "2.0",
+      id: newSession.id!,
+      result: {
+        sessionId: "s1",
+        modes: {
+          currentModeId: "code",
+          availableModes: [
+            { id: "code", name: "Code" },
+            null,
+            "plan",
+            {},
+            { id: "a", name: "A", description: 42 },
+          ],
+        },
+        configOptions: [
+          valid,
+          grouped,
+          { ...valid, category: [] },
+          { ...valid, description: false },
+          { type: "boolean", currentValue: true, id: "verbose" },
+          { id: "model", name: "Model" },
+          {},
+          null,
+        ],
+      },
+    });
+
+    await expect(pending).resolves.toBe("s1");
+    expect(client.modes).toEqual({
+      currentModeId: "code",
+      availableModes: [{ id: "code", name: "Code" }],
+    });
+    expect(client.configOptions).toEqual([valid, grouped]);
+  });
+
+  it.each([
+    { currentModeId: 7, availableModes: [] },
+    { currentModeId: "code" },
+  ])("ignores an invalid session/new mode state %j", async (modes) => {
+    const client = mockClient();
+    const pending = client.ensureSession();
+    await connectClient(client);
+    const ws = lastWs();
+    const newSession = await until(() =>
+      ws.sent.find((f) => f.method === "session/new"),
+    );
+    ws.receive({
+      jsonrpc: "2.0",
+      id: newSession.id!,
+      result: {
+        sessionId: "s1",
+        modes,
+        configOptions: "model",
+      },
+    });
+
+    await expect(pending).resolves.toBe("s1");
+    expect(client.modes).toBeUndefined();
+    expect(client.configOptions).toBeUndefined();
+  });
+
+  it("defaults malformed prompt results and preserves new stop reasons", async () => {
+    const client = mockClient();
+    const ws = await withSession(client);
+    for (const [result, expected] of [
+      [null, "end_turn"],
+      [{ stopReason: 42 }, "end_turn"],
+      [{ stopReason: "future_reason" }, "future_reason"],
+    ] as const) {
+      const index = ws.sent.filter((f) => f.method === "session/prompt").length;
+      const prompted = client.prompt([{ type: "text", text: "hi" }]);
+      const prompt = await until(
+        () => ws.sent.filter((f) => f.method === "session/prompt")[index],
+      );
+      ws.receive({ jsonrpc: "2.0", id: prompt.id!, result });
+      await expect(prompted).resolves.toBe(expected);
+    }
   });
 });
