@@ -62,13 +62,14 @@ append_langgraph_event(controller.state, namespace, "messages", chunk)
 
 #### Updates events (`type="updates"`)
 
-The payload is the `{node_name: {channel: value}}` dict that LangGraph yields in `"updates"` mode.
+The payload is the `{node_name: {channel: value}}` dict that LangGraph yields in `"updates"` mode. When a node writes the same channel more than once, as a `ToolNode` can when it runs tools in parallel, its value is a list of `{channel: value}` dicts instead.
 
 The function will:
 
 - Write each channel value directly onto the state (`state[channel] = value`), so the node name is not retained.
 - Skip the `messages` channel, since messages are handled by message events.
-- Skip a node whose value is not a dict.
+- Apply a list of updates in order, so the last write to a channel wins.
+- Skip an update that is not a dict.
 
 ```python
 updates = {"weather_agent": {"status": "completed", "temperature": 72}}

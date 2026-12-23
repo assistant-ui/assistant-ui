@@ -220,6 +220,27 @@ async def test_updates_event_skips_non_dict_nodes() -> None:
 
 
 @pytest.mark.anyio
+async def test_updates_event_applies_every_update_of_a_node() -> None:
+    manager = _manager({})
+
+    append_langgraph_event(
+        manager.state,
+        (),
+        "updates",
+        {
+            "tools": [
+                {"weather": "sunny"},
+                {"messages": ["ignored"]},
+                {"news": "none"},
+                {"messages": ["ignored"]},
+            ]
+        },
+    )
+
+    assert manager.state_data == {"weather": "sunny", "news": "none"}
+
+
+@pytest.mark.anyio
 async def test_unknown_event_type_is_ignored() -> None:
     manager = _manager({"existing": "value"})
 
