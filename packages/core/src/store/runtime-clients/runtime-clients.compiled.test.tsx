@@ -15,15 +15,18 @@ import type {
   AttachmentRuntime,
   AttachmentState,
 } from "../../runtime/api/attachment-runtime";
+import type { ComposerRuntime } from "../../runtime/api/composer-runtime";
 import type {
   MessagePartRuntime,
   MessagePartState,
 } from "../../runtime/api/message-part-runtime";
 import type { ThreadListItemRuntime } from "../../runtime/api/thread-list-item-runtime";
+import type { QueueItemState } from "../../runtime/queue/queue-item";
 import type { ThreadMessageLike } from "../../runtime/utils/thread-message-like";
 import type { ExternalStoreAdapter } from "../../runtimes/external-store/external-store-adapter";
 import { ExternalStoreRuntimeCore } from "../../runtimes/external-store/external-store-runtime-core";
 import { AttachmentRuntimeClient } from "./attachment-runtime-client";
+import { ComposerClient } from "./composer-runtime-client";
 import { MessagePartClient } from "./message-part-runtime-client";
 import { MessageClient } from "./message-runtime-client";
 import { ThreadListItemClient } from "./thread-list-item-runtime-client";
@@ -280,5 +283,92 @@ describe("compiled runtime clients", () => {
 
     await collectUntilCleared(firstRef);
     expect(firstRef.deref()).toBeUndefined();
+  });
+
+  it("ComposerClient releases the first render's queue items after a subsequent update", async () => {
+    type ComposerRuntimeState = ReturnType<ComposerRuntime["getState"]>;
+    const makeItem = (id: string, text: string): QueueItemState => ({
+      id,
+      prompt: text,
+      parts: [{ type: "text", text }],
+    });
+    const makeState = (
+      text: string,
+      item: QueueItemState,
+    ): ComposerRuntimeState => ({
+      type: "thread",
+      text,
+      role: "user",
+      attachments: [],
+      runConfig: {},
+      isEditing: false,
+      canCancel: false,
+      canSend: true,
+      attachmentAccept: "",
+      isEmpty: text === "",
+      dictation: undefined,
+      lastDictationEnd: undefined,
+      quote: undefined,
+      queue: [item],
+      submission: undefined,
+      inTransit: [],
+    });
+
+    const mount = () => {
+      const listeners = new Set<() => void>();
+      let currentState = makeState("first", makeItem("q1", "first"));
+      const firstItemRef = new WeakRef(currentState.queue[0]!);
+      const runtime = {
+        getState: () => currentState,
+        subscribe: (cb: () => void) => {
+          listeners.add(cb);
+          return () => listeners.delete(cb);
+        },
+        unstable_on: () => () => {},
+        setText: vi.fn(),
+        setRole: vi.fn(),
+        setRunConfig: vi.fn(),
+        addAttachment: vi.fn(async () => {}),
+        reset: vi.fn(async () => {}),
+        clearAttachments: vi.fn(async () => {}),
+        send: vi.fn(),
+        cancel: vi.fn(),
+        startDictation: vi.fn(),
+        stopDictation: vi.fn(),
+        setQuote: vi.fn(),
+        moveQueueItem: vi.fn(),
+        removeQueueItem: vi.fn(),
+      } as unknown as ComposerRuntime;
+      const client = mountConfig(
+        AuiConfig({
+          composer: ComposerClient({
+            runtime,
+            threadIdRef: { current: "thread-1" },
+          }),
+        }),
+      );
+      const setState = (next: ComposerRuntimeState) => {
+        act(() => {
+          flushTapSync(() => {
+            currentState = next;
+            for (const listener of listeners) listener();
+          });
+        });
+      };
+      return { client, firstItemRef, setState };
+    };
+
+    const { client, firstItemRef, setState } = mount();
+    expect(client.composer().getState().queue).toMatchObject([{ id: "q1" }]);
+
+    const nextItem = makeItem("q2", "second");
+    setState(makeState("second", nextItem));
+    expect(client.composer().getState().text).toBe("second");
+    expect(client.composer().getState().queue).toEqual([nextItem]);
+    expect(client.composer().queueItem({ id: "q2" }).getState()).toBe(nextItem);
+    expect(client.composer().queueItem({ index: 0 }).getState()).toBe(nextItem);
+
+    await collectUntilCleared(firstItemRef);
+    expect(firstItemRef.deref()).toBeUndefined();
   });
 });
