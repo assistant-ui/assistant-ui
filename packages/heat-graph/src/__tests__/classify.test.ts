@@ -60,6 +60,18 @@ describe("autoLevels", () => {
     expect(classify(0)).toBe(0);
   });
 
+  it("keeps levels integral when the level count is not a positive integer", () => {
+    for (const n of [0, -3, Number.NaN, Number.POSITIVE_INFINITY]) {
+      const classify = autoLevels(n)([0, 10]);
+      expect(classify(10)).toBe(0);
+      expect(classify(Number.POSITIVE_INFINITY)).toBe(0);
+    }
+    const classify = autoLevels(2.5)([0, 10]);
+    expect(classify(10)).toBe(1);
+    expect(classify(5)).toBe(1);
+    expect(classify(0)).toBe(0);
+  });
+
   it("works with 2 levels", () => {
     const classify = autoLevels(2)([0, 10]);
     expect(classify(0)).toBe(0);
