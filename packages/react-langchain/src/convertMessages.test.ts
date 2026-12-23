@@ -936,6 +936,23 @@ describe("convertLangChainBaseMessage reasoning content parts", () => {
     expect(convert("  ")).toEqual([{ type: "reasoning", text: "Check net" }]);
   });
 
+  it("falls back to the reasoning string when summary is not an array", () => {
+    const result = convertLangChainBaseMessage(
+      aiMessage([
+        {
+          type: "reasoning",
+          summary: "not a list",
+          reasoning: "thinking out loud",
+        },
+      ]),
+      {},
+    );
+
+    expect(contentOf(result)).toEqual([
+      { type: "reasoning", text: "thinking out loud" },
+    ]);
+  });
+
   it("tolerates null entries inside the summary array", () => {
     const result = convertLangChainBaseMessage(
       aiMessage([
