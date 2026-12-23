@@ -34,9 +34,7 @@ export function toAdkStructuredEvents(event: AdkEvent): AdkStructuredEvent[] {
           type: "tool_call",
           call: {
             name: part.functionCall.name,
-            args: isRecord(part.functionCall.args)
-              ? part.functionCall.args
-              : {},
+            args: part.functionCall.args ?? {},
           },
         };
         if (part.functionCall.id != null) call.call.id = part.functionCall.id;

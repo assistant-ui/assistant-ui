@@ -296,6 +296,13 @@ describe("AdkEventAccumulator - function calls", () => {
     expect(accumulator.processEvent(malformed as unknown as AdkEvent)).toEqual(
       [],
     );
+    const badCall = {
+      id: "bad-call",
+      content: { parts: [{ functionCall: { name: "search", args: "bad" } }] },
+    };
+    expect(accumulator.processEvent(badCall as unknown as AdkEvent)).toEqual(
+      [],
+    );
     expect(accumulator.processEvent(makeTextEvent("ok"))).toMatchObject([
       { type: "ai", content: [{ type: "text", text: "ok" }] },
     ]);

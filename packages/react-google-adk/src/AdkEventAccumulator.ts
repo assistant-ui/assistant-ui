@@ -210,6 +210,21 @@ const getToolModelContent = (
 export const getAdkInvocationId = (event: Record<string, unknown>) =>
   "invocationId" in event ? event.invocationId : event.invocation_id;
 
+const normalizeEventPart = (raw: unknown) => {
+  if (!isRecord(raw)) return [];
+  const part = normalizeAdkPart(raw);
+  for (const fn of [part.functionCall, part.functionResponse]) {
+    if (
+      fn != null &&
+      (!isRecord(fn) || typeof fn.name !== "string" || !fn.name)
+    )
+      return [];
+  }
+  const call = part.functionCall;
+  if (isRecord(call) && call.args != null && !isRecord(call.args)) return [];
+  return [part];
+};
+
 export const normalizeAdkEvent = (event: AdkEvent): AdkEvent => {
   const e = event as Record<string, unknown>;
   const result: Record<string, unknown> = { ...e };
@@ -262,13 +277,7 @@ export const normalizeAdkEvent = (event: AdkEvent): AdkEvent => {
     const { parts } = result.content;
     result.content = {
       ...result.content,
-      parts: Array.isArray(parts)
-        ? parts.flatMap((part) => {
-            if (!isRecord(part)) return [];
-            const normalized = normalizeAdkPart(part);
-            return Object.keys(normalized).length ? [normalized] : [];
-          })
-        : [],
+      parts: Array.isArray(parts) ? parts.flatMap(normalizeEventPart) : [],
     };
   }
 

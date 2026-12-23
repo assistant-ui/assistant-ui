@@ -117,7 +117,7 @@ describe("toAdkStructuredEvents", () => {
     expect(
       toAdkStructuredEvents({
         id: "bad-call",
-        content: { parts: [{ function_call: {} }] },
+        content: { parts: [{ function_call: {}, extra: true }] },
       } as unknown as AdkEvent),
     ).toEqual([]);
     expect(
@@ -133,7 +133,7 @@ describe("toAdkStructuredEvents", () => {
           parts: [
             null,
             42,
-            { function_call: {} },
+            { function_call: { name: "search", args: 42 } },
             { function_response: { response: 1 } },
             { text: "ok" },
           ],

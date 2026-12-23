@@ -20,12 +20,6 @@ export const normalizeAdkPart = (
   renameField(result, "file_data", "fileData");
   renameField(result, "executable_code", "executableCode");
   renameField(result, "code_execution_result", "codeExecutionResult");
-  for (const key of ["functionCall", "functionResponse"]) {
-    const fn = result[key];
-    if (fn === undefined) continue;
-    if (!isRecord(fn) || typeof fn.name !== "string" || !fn.name)
-      delete result[key];
-  }
   if (isRecord(result.inlineData)) {
     const data = { ...result.inlineData };
     renameField(data, "mime_type", "mimeType");
