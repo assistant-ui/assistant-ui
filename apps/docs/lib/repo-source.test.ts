@@ -4,6 +4,8 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createRepoSourceReader,
+  parseRepoFileTimes,
+  readRepoFileTimes,
   repoRoot,
   repoSourceRoot,
   snapshotSourceReader,
@@ -227,5 +229,66 @@ describe("snapshotSourceReader", () => {
     await expect(reader.readFile("../../etc/passwd")).rejects.toThrow(
       /Unsafe repo source path/,
     );
+  });
+});
+
+it("keeps the newest date and unquoted paths in a NUL delimited log", () => {
+  const file = 'packages/ui/src/"你好"\nfile.ts';
+  const first = "2026-02-03T04:05:06+00:00";
+  const second = "2026-01-02T03:04:05+00:00";
+  expect(
+    parseRepoFileTimes(
+      `\0${first}\0\n${file}\0\0${second}\0\n${file}\0packages/ui/src/b.ts\0`,
+    ),
+  ).toEqual({ [file]: first, "packages/ui/src/b.ts": second });
+});
+
+describe("production Library date index", () => {
+  let root: string;
+
+  beforeEach(async () => {
+    root = await mkdtemp(path.join(tmpdir(), "registry-"));
+    await mkdir(path.join(root, "generated/.repo-source"), { recursive: true });
+    vi.stubEnv("NODE_ENV", "production");
+    vi.spyOn(process, "cwd").mockReturnValue(root);
+  });
+
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+    await rm(root, { recursive: true, force: true });
+  });
+
+  const writeFileTimes = (times: Record<string, string>) =>
+    writeFile(
+      path.join(root, "generated/repo-file-times.json"),
+      JSON.stringify(times),
+    );
+
+  it("dates an item from the index shipped beside the snapshot", async () => {
+    await writeFileTimes({
+      "packages/ui/src/hooks/use-copy-to-clipboard.ts":
+        "2026-02-03T04:05:06+00:00",
+    });
+
+    expect(await readRepoFileTimes()).toEqual({
+      "packages/ui/src/hooks/use-copy-to-clipboard.ts":
+        "2026-02-03T04:05:06+00:00",
+    });
+  });
+
+  it("still serves an item without a date when its index is missing", async () => {
+    expect(await readRepoFileTimes()).toEqual({});
+  });
+
+  it("reports a malformed date index", async () => {
+    await writeFile(path.join(root, "generated/repo-file-times.json"), "{");
+    await expect(readRepoFileTimes()).rejects.toThrow(SyntaxError);
+  });
+
+  it("gives no date when the index was generated without history", async () => {
+    await writeFileTimes({});
+
+    expect(await readRepoFileTimes()).toEqual({});
   });
 });

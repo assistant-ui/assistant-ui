@@ -80,28 +80,33 @@ export async function queryRepoFileTimes(root: string): Promise<RepoFileTimes> {
       encoding: "utf8",
       maxBuffer: 64 * 1024 * 1024,
     }).then(({ stdout }) => stdout.trim());
-  const times: RepoFileTimes = {};
   try {
     if ((await git(["rev-parse", "--is-shallow-repository"])) !== "false")
-      return times;
+      return {};
     const log = await git([
       "log",
       "--format=%x00%cI",
       "--name-only",
+      "--no-renames",
       "-z",
       "--",
       "packages/ui/src",
     ]);
-    for (const commit of log.slice(1).split("\0\0")) {
-      const [time, ...files] = commit.split("\0");
-      if (!time) continue;
-      for (const entry of files) {
-        const file = entry.replace(/^\n/, "");
-        if (file && !Object.hasOwn(times, file)) times[file] = time;
-      }
-    }
+    return parseRepoFileTimes(log);
   } catch {
-    // Without git history the pages show no date.
+    return {};
+  }
+}
+
+export function parseRepoFileTimes(log: string): RepoFileTimes {
+  const times: RepoFileTimes = {};
+  for (const commit of log.slice(1).split("\0\0")) {
+    const [time, ...files] = commit.split("\0");
+    if (!time) continue;
+    for (const entry of files) {
+      const file = entry.replace(/^\n/, "");
+      if (file && !Object.hasOwn(times, file)) times[file] = time;
+    }
   }
   return times;
 }

@@ -72,6 +72,10 @@ async function main() {
         stdio: ["ignore", "pipe", "pipe"],
       }).trim();
     if (git("rev-parse", "--is-shallow-repository") === "true") {
+      const { VERCEL_GIT_REPO_OWNER: owner, VERCEL_GIT_REPO_SLUG: slug } =
+        process.env;
+      const remote =
+        owner && slug ? `https://github.com/${owner}/${slug}.git` : "origin";
       try {
         git(
           "fetch",
@@ -79,7 +83,7 @@ async function main() {
           "--no-tags",
           "--unshallow",
           "--filter=blob:none",
-          "origin",
+          remote,
           git("rev-parse", "HEAD"),
         );
       } catch {
