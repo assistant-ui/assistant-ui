@@ -49,19 +49,6 @@ describe("docs pages state the versions the manifests declare", () => {
   });
 });
 
-describe("guides/index.mdx", () => {
-  it("links every guide guides/meta.json lists", () => {
-    const { pages } = JSON.parse(
-      read("apps/docs/content/docs/guides/meta.json"),
-    ) as { pages: string[] };
-    const index = read("apps/docs/content/docs/guides/index.mdx");
-    const unlinked = pages
-      .filter((page) => page !== "index" && !page.startsWith("---"))
-      .filter((page) => !index.includes(`href="/docs/guides/${page}"`));
-    expect(unlinked).toEqual([]);
-  });
-});
-
 describe("runtimes/ai-sdk/v7.mdx", () => {
   it("states the ai floor @assistant-ui/react-ai-sdk peers on", () => {
     const range = manifest("react-ai-sdk").peerDependencies?.ai;

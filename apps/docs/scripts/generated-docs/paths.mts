@@ -14,7 +14,6 @@ export const GENERATIVE_UI_PKG = path.join(
   "packages/generative-ui/src",
 );
 export const CORE_PKG = path.join(REPO_ROOT, "packages/core/src");
-export const PRIMITIVES_DIR = path.join(REACT_PKG, "primitives");
 export const REACT_INDEX = path.join(REACT_PKG, "index.ts");
 export const GENERATIVE_UI_REACT_INDEX = path.join(
   GENERATIVE_UI_PKG,
