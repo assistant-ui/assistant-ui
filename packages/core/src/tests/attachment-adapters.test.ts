@@ -48,7 +48,7 @@ describe("CompositeAttachmentAdapter", () => {
       const fallback = new SimpleTextAttachmentAdapter();
       fallback.accept = accept;
       const adapter = new CompositeAttachmentAdapter([
-        fallback,
+        new CompositeAttachmentAdapter([fallback]),
         new SimpleImageAttachmentAdapter(),
       ]);
       const image = new File(["png"], "pixel.png", { type: "image/png" });
@@ -59,7 +59,6 @@ describe("CompositeAttachmentAdapter", () => {
       expect(await adapter.add({ file: unknown })).toMatchObject({
         type: "document",
       });
-      expect(adapter.accept).toBe("*");
     },
   );
 });

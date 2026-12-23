@@ -334,7 +334,7 @@ export class CompositeAttachmentAdapter implements AttachmentAdapter {
 
       this.accept = "*";
     } else {
-      this.accept = attachmentAccept(adapters.map((a) => a.accept).join(","));
+      this.accept = adapters.map((a) => a.accept).join(",");
     }
   }
 
