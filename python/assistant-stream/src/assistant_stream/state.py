@@ -228,7 +228,7 @@ def _state_key(key: Any) -> str:
         return key
     if key is None or isinstance(key, (int, float)):
         return json.dumps(key)
-    raise TypeError(f"Unsupported state key type: {type(key).__name__}")
+    return str(key)
 
 
 def _detach_operation(op: StateOperation) -> StateOperation:

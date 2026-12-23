@@ -1,4 +1,5 @@
 from typing import Any
+from uuid import UUID
 
 import pytest
 
@@ -282,9 +283,15 @@ def test_colliding_keys_are_rejected_before_mutation(key: Any, wire_key: str) ->
     assert ops == []
 
 
-def test_rejects_keys_that_cannot_be_encoded_as_json_object_keys() -> None:
-    with pytest.raises(TypeError, match="Unsupported state key type"):
-        AssistantState({("a", "b"): "value"})
+def test_draft_resolves_uuid_keys_by_their_string_representation() -> None:
+    run_id = UUID(int=1)
+    state = AssistantState({"runs": {}})
+    ops: list[dict[str, Any]] = []
+    runs = state.draft(ops.extend)["runs"]
+    runs[run_id] = "ready"
+    assert run_id in runs
+    assert runs.get(run_id) == runs[str(run_id)] == "ready"
+    assert ops == [{"type": "set", "path": ["runs", str(run_id)], "value": "ready"}]
 
 
 def test_apply_normalizes_nested_keys_for_subsequent_draft_writes() -> None:
