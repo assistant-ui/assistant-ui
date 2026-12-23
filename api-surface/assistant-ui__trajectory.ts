@@ -825,7 +825,7 @@ declare const TOKEN_CLASSES: readonly (readonly [
 
 declare const TRAJECTORY_SCHEMA_VERSION = "trajectory-v1";
 
-declare const TREE_VERSION = 2;
+declare const TREE_VERSION = 3;
 
 interface Task {
   background: boolean;
@@ -1086,7 +1086,7 @@ declare const codexSessionDocument: (trajectories: TrajectoryWithSteps[], sessio
 declare function convert(files: ReadonlyMap<string, string>): TrajectoryDocument;
 
 declare namespace entry_convert_exports {
-  export { AgentFiles, AntigravityFoldOptions, BAKEOFF_NAMESPACE, BakeoffCommand, ClaudeCodeFold, ClaudeCodeFoldOptions, CodexFoldOptions, Converter, FileRole, FileSummary, LogFold, NAMESPACE, TracehubMessage, TracehubSession, TracehubTurn, Usage, agentFiles, antigravity, antigravityFold, antigravitySessionDocument, claudeCode, claudeCodeFold, sessionDocument as claudeCodeSessionDocument, subagentOf as claudeCodeSubagentOf, codex, codexFold, codexSessionDocument, converters, documentMeta, emptySummary, finish, foldText, fromTracehub, interrupted, isoTime, link, modelsOf, oneLogDocument, sessionOf, stretchTimes, traceFiles, usageOf };
+  export { AgentFiles, AntigravityFoldOptions, BAKEOFF_NAMESPACE, BakeoffCommand, ClaudeCodeFold, ClaudeCodeFoldOptions, CodexFoldOptions, Converter, FileRole, FileSummary, LogFold, NAMESPACE, TracehubMessage, TracehubSession, TracehubTurn, Usage, agentFiles, antigravity, antigravityFold, antigravitySessionDocument, claudeCode, claudeCodeFold, sessionDocument as claudeCodeSessionDocument, subagentOf as claudeCodeSubagentOf, codex, codexFold, codexSessionDocument, converters, documentMeta, emptySummary, finish, foldText, fromOpenCode, fromTracehub, interrupted, isoTime, link, modelsOf, oneLogDocument, sessionOf, stretchTimes, traceFiles, usageOf };
 }
 
 declare const converters: Record<string, Converter>;
@@ -1102,6 +1102,8 @@ declare function foldKeyOf(action: Action, entry: TrajectoryWithSteps, context: 
 declare function foldText<F extends LogFold>(fold: F, text: string): F;
 
 declare function followTrajectory<N, R>(_param3: FollowOptions<N, R>): TrajectoryFollower<R>;
+
+declare function fromOpenCode(session: unknown): TrajectoryDocument;
 
 declare function fromTracehub(session: TracehubSession): TrajectoryDocument;
 

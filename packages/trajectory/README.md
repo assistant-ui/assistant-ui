@@ -32,9 +32,19 @@ import { claudeCode, converters } from "@assistant-ui/trajectory/convert";
 const document = claudeCode.convert(files);
 ```
 
-`files` maps each of a session's files, by its path in the agent's store, to its text. `converters` holds the converters by agent name (Claude Code and Antigravity), and `codex` and `fromTracehub` (a TraceHub upload) are exported beside them.
+`files` maps each of a session's files, by its path in the agent's store, to its text. `converters` holds the converters by agent name (Claude Code and Antigravity). The same entry point exports `codex`, `fromTracehub` (a TraceHub upload), and `fromOpenCode` (one parsed session export).
 
 Each log converter is a fold that reads a line at a time (`claudeCodeFold`, `codexFold`, `antigravityFold`), so a reader following a log as it grows gets the document `convert` gives for the same lines. Converters write schema version `trajectory-v1`.
+
+For OpenCode, save the JSON from `opencode session export <session-id>` (1.x uses `opencode export <session-id>`) to `session.json` and pass the parsed object to `fromOpenCode`.
+
+```ts
+import { readFile } from "node:fs/promises";
+import { fromOpenCode } from "@assistant-ui/trajectory/convert";
+
+const text = await readFile("session.json", "utf8");
+const document = fromOpenCode(JSON.parse(text));
+```
 
 ## The transcript tree
 
