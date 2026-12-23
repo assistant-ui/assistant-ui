@@ -852,43 +852,43 @@ describe("toSlackBlocks", () => {
       expect(warnings).toEqual([]);
     });
 
-    it(`clamps alt text to ${IMAGE_ALT_TEXT_CAP} characters and warns`, () => {
+    it(`clamps alt text to 2000 characters and warns`, () => {
       const { blocks, warnings } = toSlackBlocks({
         $type: "Image",
         src: "https://x/y.png",
-        alt: "a".repeat(IMAGE_ALT_TEXT_CAP + 1),
+        alt: "a".repeat(2001),
       });
       expect(blocks).toEqual([
         {
           type: "image",
           image_url: "https://x/y.png",
-          alt_text: "a".repeat(IMAGE_ALT_TEXT_CAP),
+          alt_text: "a".repeat(2000),
         },
       ]);
       expect(warnings).toEqual([
         {
           code: "clamped",
           component: "Image",
-          detail: `image alt text was clamped to ${IMAGE_ALT_TEXT_CAP} characters.`,
+          detail: `image alt text was clamped to 2000 characters.`,
         },
       ]);
     });
 
-    it(`drops an image whose URL is longer than ${IMAGE_URL_CAP} characters`, () => {
+    it(`drops an image whose URL is longer than 3000 characters`, () => {
       const url = (length: number) =>
         `https://x/${"y".repeat(length - "https://x/".length)}`;
       const { blocks, warnings } = toSlackBlocks([
-        { $type: "Image", src: url(IMAGE_URL_CAP), alt: "Kept" },
-        { $type: "Image", src: url(IMAGE_URL_CAP + 1), alt: "Too long" },
+        { $type: "Image", src: url(3000), alt: "Kept" },
+        { $type: "Image", src: url(3001), alt: "Too long" },
       ]);
       expect(blocks).toEqual([
-        { type: "image", image_url: url(IMAGE_URL_CAP), alt_text: "Kept" },
+        { type: "image", image_url: url(3000), alt_text: "Kept" },
       ]);
       expect(warnings).toEqual([
         {
           code: "dropped",
           component: "Image",
-          detail: `image was dropped because its URL is longer than ${IMAGE_URL_CAP} characters.`,
+          detail: `image was dropped because its URL is longer than 3000 characters.`,
         },
       ]);
     });
