@@ -1527,6 +1527,54 @@ describe("useLangGraphRuntime", () => {
     });
   });
 
+  it("keeps the thread rendering when a values snapshot's UI state holds a non-object entry", async () => {
+    const chart = {
+      type: "ui",
+      id: "ui-1",
+      name: "chart",
+      props: { points: [1, 2, 3] },
+      metadata: { message_id: "ai-1" },
+    };
+    const streamMock = vi.fn().mockImplementation(() =>
+      mockStreamCallbackFactory([
+        metadataEvent,
+        {
+          event: "values",
+          data: {
+            messages: [
+              { id: "human-1", type: "human", content: "Show a chart" },
+              { id: "ai-1", type: "ai", content: "Here's a chart" },
+            ],
+            ui: [null, chart],
+          },
+        },
+      ])(),
+    );
+
+    const { result: runtimeResult } = renderHook(() =>
+      useLangGraphRuntime({ stream: streamMock }),
+    );
+    const wrapper = wrapperFactory(runtimeResult.current);
+    const {
+      result: { current: send },
+    } = renderHook(() => useLangGraphSend(), { wrapper });
+
+    // Wait two ticks for the runtime to be fully mounted
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    act(() => {
+      send([{ type: "human", content: "Show a chart" }], {});
+    });
+
+    await waitFor(() =>
+      expect(textsOf(runtimeResult.current)).toEqual([
+        "Show a chart",
+        "Here's a chart",
+      ]),
+    );
+  });
+
   it("reloadMainThread preserves LangGraph graph state (values), and touches nothing when the reload rejects", async () => {
     const load = vi
       .fn<() => Promise<LoadResult>>()

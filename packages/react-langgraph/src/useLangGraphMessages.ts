@@ -558,8 +558,16 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
                 }
               }
               if (Array.isArray(chunk.data?.[uiStateKey])) {
-                // values is a full state snapshot, replace UI list wholesale
-                const valuesUIMessages = chunk.data[uiStateKey] as UIMessage[];
+                // values is a full state snapshot, replace UI list wholesale.
+                // Unlike custom events, the snapshot is not checked by
+                // isUIUpdate, so drop entries that are not objects before they
+                // reach the readers that expect a UIMessage.
+                const valuesUIMessages = (
+                  chunk.data[uiStateKey] as unknown[]
+                ).filter(
+                  (entry): entry is UIMessage =>
+                    typeof entry === "object" && entry !== null,
+                );
                 lastValuesUIMessages = valuesUIMessages;
                 setUIMessagesImmediate(
                   accumulator.replaceUIMessages(valuesUIMessages),
