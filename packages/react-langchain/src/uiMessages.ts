@@ -1,5 +1,5 @@
 import type { Channel } from "@langchain/react";
-import { isJSONValueEqual } from "@assistant-ui/core/internal";
+import { isJSONValueEqual, isRecord } from "@assistant-ui/core/internal";
 import type { RemoveUIMessage, UIMessage } from "./types";
 
 /** Channels the generative-UI fold reads, at the root and per subagent. */
@@ -7,26 +7,20 @@ export const UI_CUSTOM_CHANNELS: readonly Channel[] = ["custom"];
 
 export type UIUpdate = UIMessage | RemoveUIMessage;
 
+const isUIEntry = (value: unknown): value is UIUpdate =>
+  isRecord(value) &&
+  typeof value.id === "string" &&
+  (value.type === "remove-ui" ||
+    (value.type === "ui" &&
+      typeof value.name === "string" &&
+      isRecord(value.props)));
+
 export const isUIUpdate = (
   value: unknown,
-): value is UIUpdate | readonly UIUpdate[] => {
-  if (Array.isArray(value)) return value.length > 0 && value.every(isUIUpdate);
-  if (value == null || typeof value !== "object") return false;
-  const v = value as {
-    type?: unknown;
-    id?: unknown;
-    name?: unknown;
-    props?: unknown;
-  };
-  if (typeof v.id !== "string") return false;
-  if (v.type === "remove-ui") return true;
-  return (
-    v.type === "ui" &&
-    typeof v.name === "string" &&
-    typeof v.props === "object" &&
-    v.props !== null
-  );
-};
+): value is UIUpdate | readonly UIUpdate[] =>
+  Array.isArray(value)
+    ? value.length > 0 && value.every(isUIEntry)
+    : isUIEntry(value);
 
 export const applyUIUpdate = (
   list: readonly UIMessage[],
@@ -102,24 +96,8 @@ export const foldUIUpdates = (
   return acc;
 };
 
-const isUIMessage = (value: unknown): value is UIMessage => {
-  if (value == null || typeof value !== "object" || Array.isArray(value)) {
-    return false;
-  }
-  const v = value as {
-    type?: unknown;
-    id?: unknown;
-    name?: unknown;
-    props?: unknown;
-  };
-  return (
-    v.type === "ui" &&
-    typeof v.id === "string" &&
-    typeof v.name === "string" &&
-    typeof v.props === "object" &&
-    v.props !== null
-  );
-};
+const isUIMessage = (value: unknown): value is UIMessage =>
+  isUIEntry(value) && value.type === "ui";
 
 export type UISnapshotMemo = {
   snapshot: unknown;
@@ -178,7 +156,9 @@ export const mergeUIMessages = (
   const byId = new Map<string, UIMessage>();
   for (const ui of live) byId.set(ui.id, ui);
   if (Array.isArray(snapshot)) {
-    for (const ui of snapshot.filter(isUIMessage)) byId.set(ui.id, ui);
+    for (const ui of snapshot) {
+      if (isUIMessage(ui)) byId.set(ui.id, ui);
+    }
   }
   return [...byId.values()];
 };
