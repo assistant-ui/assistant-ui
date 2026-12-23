@@ -19,12 +19,17 @@ import { useRemoteThreadListRuntime } from "../useRemoteThreadListRuntime";
 import { useCloudThreadListAdapter } from "./useCloudThreadListAdapter";
 import { actionBarResumeDisabled } from "../../../store/primitive-predicates";
 import { getMessageRunState } from "../../../runtime/utils/run-state";
+import { ExportedMessageRepository } from "../../../runtime/utils/message-repository";
+import type { MessageStatus } from "../../../types/message";
 import { threadRuntimeCoreOf } from "../../../runtime/api/thread-runtime";
 import { MessageByIndexProvider } from "../../providers/MessageByIndexProvider";
 import { useActionBarRefreshRun } from "../../primitive-hooks/useActionBarRefreshRun";
 import { useActionBarResume } from "../../primitive-hooks/useActionBarResume";
 import { useAuiState } from "@assistant-ui/store";
-import { RUN_STATE_PAGE_SIZE } from "./AssistantCloudThreadHistoryAdapter";
+import {
+  AssistantCloudThreadHistoryAdapter,
+  RUN_STATE_PAGE_SIZE,
+} from "./AssistantCloudThreadHistoryAdapter";
 import { useThreadResume } from "../../primitive-hooks/useThreadResume";
 
 type RunResult = { content: { type: "text"; text: string }[] };
@@ -734,6 +739,63 @@ describe("cloud run leases", () => {
       expect(messages.delete).toHaveBeenCalledTimes(1);
     },
   );
+
+  it("skips unchanged run states as the reply grows and polls the first earlier run when history changes", async () => {
+    const { cloud } = makeCloud([userRow]);
+    const { getRuntime } = await renderRuntime(cloud);
+    await actSettled(() => getRuntime().threads.switchToThread("remote-1"));
+    const thread = getRuntime().thread;
+    await waitFor(() => expect(thread.getState().messages).toHaveLength(1));
+    vi.useFakeTimers();
+    const poll = vi
+      .spyOn(AssistantCloudThreadHistoryAdapter.prototype, "readRunState")
+      .mockResolvedValue({
+        state: { status: "in-progress", staleInMs: 1_000 },
+        updatedAt: 0,
+      });
+    let reads = 0;
+    const status = (code: string): MessageStatus => ({
+      type: "incomplete",
+      reason: "error",
+      error: {
+        get code() {
+          reads++;
+          return code;
+        },
+      },
+    });
+    const stale = status("run_stale");
+    const { messages } = ExportedMessageRepository.fromArray([
+      { id: "first", role: "assistant", content: "", status: stale },
+      { role: "user", content: "continue" },
+      { id: "second", role: "assistant", content: "", status: stale },
+      { role: "user", content: "again" },
+      { role: "assistant", content: "one" },
+    ]);
+    const publish = () => act(async () => thread.import({ messages }));
+    await publish();
+    expect(reads).toBeGreaterThan(0);
+    reads = 0;
+    const head = messages.at(-1)!;
+    head.message = {
+      ...head.message,
+      content: [{ type: "text", text: "one, two" }] as const,
+    };
+    await publish();
+    expect(reads).toBe(0);
+
+    for (const index of [0, 2]) {
+      const item = messages[index]!;
+      item.message = { ...item.message, status: status("run_in_progress") };
+    }
+    await publish();
+    reads = 0;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4_000);
+    });
+    expect(poll.mock.calls.map(([id]) => id)).toEqual(["first", "first"]);
+    expect(reads).toBe(0);
+  });
 
   it("shows a stored reply another tab is still writing as in progress on the reply", async () => {
     const { cloud } = makeCloud(
