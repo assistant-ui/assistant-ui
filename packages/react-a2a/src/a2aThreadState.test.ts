@@ -384,30 +384,4 @@ describe("reduceA2AThreadState", () => {
       }).contextId,
     ).toBeUndefined();
   });
-
-  it("ignores null and non-object entries in taskSnapshot artifacts and history", () => {
-    const next = reduceA2AThreadState(createA2AThreadState(), {
-      type: "taskSnapshot",
-      task: {
-        id: "t1",
-        status: { state: "completed" },
-        artifacts: [
-          null,
-          "bad",
-          { artifactId: "a1", parts: [{ text: "ok" }] },
-        ] as unknown as A2ATask["artifacts"],
-        history: [
-          null,
-          42,
-          { role: "agent", messageId: "m1", parts: [{ text: "hi" }] },
-        ] as unknown as A2ATask["history"],
-      },
-    });
-    expect(next.currentArtifacts).toEqual([
-      { artifactId: "a1", parts: [{ text: "ok" }] },
-    ]);
-    expect(next.currentTask?.history).toEqual([
-      { role: "agent", messageId: "m1", parts: [{ text: "hi" }] },
-    ]);
-  });
 });

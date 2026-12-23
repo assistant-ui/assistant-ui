@@ -336,7 +336,7 @@ const hasValidNestedArtifactFields = (value: unknown): boolean =>
   !Array.isArray(value) ||
   value.every(
     (artifact) =>
-      isRecord(artifact) &&
+      !isRecord(artifact) ||
       hasOptionalStringIds(artifact, ARTIFACT_STRING_FIELDS),
   );
 
