@@ -306,7 +306,7 @@ export class RunAggregator {
             ? event.outcome.pendingToolCallIds
             : undefined;
         const hasUnresolvedToolCalls =
-          pendingToolCallIds && pendingToolCallIds.length > 0
+          pendingToolCallIds !== undefined
             ? pendingToolCallIds.some((id) => {
                 const call = this.message.buffer.toolCalls.get(id);
                 return call !== undefined && call.result === undefined;
