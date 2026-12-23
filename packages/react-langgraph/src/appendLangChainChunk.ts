@@ -1,3 +1,4 @@
+import { isRecord } from "@assistant-ui/core/internal";
 import type {
   LangChainMessage,
   LangChainMessageChunk,
@@ -24,11 +25,7 @@ const findByIndex = (
   if (index === undefined) return -1;
   return content.findIndex(
     (part) =>
-      typeof part === "object" &&
-      part !== null &&
-      part.type === item.type &&
-      "index" in part &&
-      part.index === index,
+      part.type === item.type && "index" in part && part.index === index,
   );
 };
 
@@ -157,9 +154,7 @@ export const appendLangChainChunk = (
         ? prev.content.flatMap((part): AiContentBlock[] =>
             typeof part === "string"
               ? [{ type: "text" as const, text: part }]
-              : typeof part === "object" &&
-                  part !== null &&
-                  !Array.isArray(part)
+              : isRecord(part)
                 ? [part]
                 : [],
           )
@@ -177,12 +172,7 @@ export const appendLangChainChunk = (
     for (const part of curr.content) {
       const item =
         typeof part === "string" ? { type: "text" as const, text: part } : part;
-      if (
-        typeof item !== "object" ||
-        item === null ||
-        Array.isArray(item) ||
-        !("type" in item)
-      ) {
+      if (!isRecord(item) || !("type" in item)) {
         continue;
       }
 

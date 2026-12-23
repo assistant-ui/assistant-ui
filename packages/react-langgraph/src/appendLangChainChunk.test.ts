@@ -1509,8 +1509,10 @@ describe("appendLangChainChunk updates-event partial_json", () => {
     );
     expect(final).toBe(toolMessage);
   });
+});
 
-  it("skips null and primitive entries in incoming chunk content without throwing", () => {
+describe("appendLangChainChunk content", () => {
+  it("skips malformed entries in incoming chunk content", () => {
     const result = appendAi(undefined, {
       id: "ai-1",
       type: "AIMessageChunk",
@@ -1519,6 +1521,7 @@ describe("appendLangChainChunk updates-event partial_json", () => {
         undefined,
         42,
         true,
+        [],
         { type: "text", text: "hello" },
       ] as unknown as AiMessage["content"],
     });
@@ -1526,12 +1529,12 @@ describe("appendLangChainChunk updates-event partial_json", () => {
     expect(result.content).toEqual([{ type: "text", text: "hello" }]);
   });
 
-  it("drops null and primitive entries from previous content before indexed lookup", () => {
+  it("drops malformed entries from previous content before indexed lookup", () => {
     const result = appendAi(
       {
         id: "ai-1",
         type: "ai",
-        content: [null, undefined, 42] as unknown as AiMessage["content"],
+        content: [null, undefined, 42, []] as unknown as AiMessage["content"],
       },
       {
         id: "ai-1",
