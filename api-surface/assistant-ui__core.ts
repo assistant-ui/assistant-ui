@@ -901,6 +901,13 @@ type AttachmentState$1 = AttachmentRuntimeState;
 
 type AttachmentStatus = PendingAttachmentStatus | CompleteAttachmentStatus;
 
+type AttachmentsComponentConfig = {
+  Image?: ComponentType | undefined;
+  Document?: ComponentType | undefined;
+  File?: ComponentType | undefined;
+  Attachment?: ComponentType | undefined;
+};
+
 type AuiConfig = AuiConfig.Input & {
   readonly [auiConfigBrand]: true;
 };
@@ -1414,13 +1421,6 @@ declare abstract class ComposerAttachmentRuntime<Source extends "edit-composer" 
   remove(): Promise<void>;
 }
 
-type ComposerAttachmentsComponentConfig = {
-  Image?: ComponentType | undefined;
-  Document?: ComponentType | undefined;
-  File?: ComponentType | undefined;
-  Attachment?: ComponentType | undefined;
-};
-
 declare const ComposerClient: Resource<ClientOutput<"composer">, [
   {
     threadIdRef: {
@@ -1512,7 +1512,7 @@ type ComposerMethods = {
 declare namespace ComposerPrimitiveAttachmentByIndex {
   type Props = {
     index: number;
-    components?: ComposerAttachmentsComponentConfig;
+    components?: AttachmentsComponentConfig;
   };
 }
 
@@ -1520,7 +1520,7 @@ declare const ComposerPrimitiveAttachmentByIndex: FC<ComposerPrimitiveAttachment
 
 declare namespace ComposerPrimitiveAttachments {
   type Props = {
-    components: ComposerAttachmentsComponentConfig;
+    components: AttachmentsComponentConfig;
     children?: never;
   } | {
     children: (value: {
@@ -2952,13 +2952,6 @@ type MessageAttachmentState = CompleteAttachment & {
   readonly source: "message";
 };
 
-type MessageAttachmentsComponentConfig = {
-  Image?: ComponentType | undefined;
-  Document?: ComponentType | undefined;
-  File?: ComponentType | undefined;
-  Attachment?: ComponentType | undefined;
-};
-
 declare const MessageByIndexProvider: FC<PropsWithChildren<{
   index: number;
 }>>;
@@ -3192,7 +3185,7 @@ type MessagePartTiming = {
 declare namespace MessagePrimitiveAttachmentByIndex {
   type Props = {
     index: number;
-    components?: MessageAttachmentsComponentConfig;
+    components?: AttachmentsComponentConfig;
   };
 }
 
@@ -3200,7 +3193,7 @@ declare const MessagePrimitiveAttachmentByIndex: FC<MessagePrimitiveAttachmentBy
 
 declare namespace MessagePrimitiveAttachments {
   type Props = {
-    components: MessageAttachmentsComponentConfig;
+    components: AttachmentsComponentConfig;
     children?: never;
   } | {
     children: (value: {
