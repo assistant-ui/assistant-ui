@@ -707,8 +707,7 @@ export const useAISDKRuntime = <UI_MESSAGE extends UIMessage = UIMessage>(
         const runFailed =
           !cancelledMessageIds.has(message.id) &&
           (stored
-            ? stored.type === "incomplete" &&
-              (stored.reason === "error" || stored.reason === "other")
+            ? stored.type === "incomplete" && stored.reason !== "cancelled"
             : failed?.chatId === chatHelpers.id &&
               failed.messageIds.has(message.id));
 

@@ -850,19 +850,28 @@ describe("useAISDKRuntime", () => {
       );
     });
 
-    it("uses a failure restored by history when the original tool call is still open", async () => {
-      const chat = failedRun("input-available");
-      chat.error = null;
-      chat.status = "ready";
-      await sendFollowUp(chat, () => {
-        act(() => {
-          vi.mocked(useExternalHistory).mock.calls.at(-1)![11]!(
-            new Map([["a1", { type: "incomplete", reason: "error" }]]),
-          );
+    it.each([
+      "error",
+      "other",
+      "length",
+      "content-filter",
+      "tool-calls",
+    ] as const)(
+      "uses the stored %s interruption for an open backend call",
+      async (reason) => {
+        const chat = failedRun("input-available");
+        chat.error = null;
+        chat.status = "ready";
+        await sendFollowUp(chat, () => {
+          act(() => {
+            vi.mocked(useExternalHistory).mock.calls.at(-1)![11]!(
+              new Map([["a1", { type: "incomplete", reason }]]),
+            );
+          });
         });
-      });
-      expect(chat.messages[1].parts[0].errorText).toBe(UNKNOWN);
-    });
+        expect(chat.messages[1].parts[0].errorText).toBe(UNKNOWN);
+      },
+    );
 
     it("does not assign an earlier pending call to a later failure", async () => {
       const chat = failedRun("input-available", [
