@@ -20,17 +20,16 @@ export function toAdkStructuredEvents(event: AdkEvent): AdkStructuredEvent[] {
   }
 
   const parts = normalized.content?.parts;
-  if (Array.isArray(parts)) {
+  if (parts) {
     for (const part of parts) {
-      if (!isRecord(part)) continue;
-      if (part.text != null) {
+      if (typeof part.text === "string") {
         if (part.thought) {
           result.push({ type: "thought", content: part.text });
         } else {
           result.push({ type: "content", content: part.text });
         }
       }
-      if (isRecord(part.functionCall)) {
+      if (part.functionCall) {
         const call: AdkStructuredEvent & { type: "tool_call" } = {
           type: "tool_call",
           call: {
@@ -43,7 +42,7 @@ export function toAdkStructuredEvents(event: AdkEvent): AdkStructuredEvent[] {
         if (part.functionCall.id != null) call.call.id = part.functionCall.id;
         result.push(call);
       }
-      if (isRecord(part.functionResponse)) {
+      if (part.functionResponse) {
         const tr: AdkStructuredEvent & { type: "tool_result" } = {
           type: "tool_result",
           result: {
@@ -55,7 +54,7 @@ export function toAdkStructuredEvents(event: AdkEvent): AdkStructuredEvent[] {
           tr.result.id = part.functionResponse.id;
         result.push(tr);
       }
-      if (isRecord(part.executableCode)) {
+      if (typeof part.executableCode?.code === "string") {
         const ce: AdkStructuredEvent & { type: "call_code" } = {
           type: "call_code",
           code: { code: part.executableCode.code },
@@ -64,7 +63,7 @@ export function toAdkStructuredEvents(event: AdkEvent): AdkStructuredEvent[] {
           ce.code.language = part.executableCode.language;
         result.push(ce);
       }
-      if (isRecord(part.codeExecutionResult)) {
+      if (typeof part.codeExecutionResult?.output === "string") {
         const cr: AdkStructuredEvent & { type: "code_result" } = {
           type: "code_result",
           result: { output: part.codeExecutionResult.output },
@@ -76,7 +75,7 @@ export function toAdkStructuredEvents(event: AdkEvent): AdkStructuredEvent[] {
     }
   }
 
-  if (normalized.actions?.requestedToolConfirmations) {
+  if (isRecord(normalized.actions?.requestedToolConfirmations)) {
     result.push({
       type: "tool_confirmation",
       confirmations: normalized.actions.requestedToolConfirmations,

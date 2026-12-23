@@ -54,12 +54,8 @@ export const isFinalResponse = (event: AdkEvent): boolean => {
     !event.partial &&
     Array.isArray(parts) &&
     parts.length > 0 &&
-    !parts.some((p) => isRecord(p) && p.functionCall) &&
-    !parts.some((p) => isRecord(p) && p.functionResponse) &&
-    !(
-      isRecord(parts[parts.length - 1]) &&
-      parts[parts.length - 1]?.codeExecutionResult
-    )
+    !parts.some((part) => part.functionCall || part.functionResponse) &&
+    !parts[parts.length - 1]?.codeExecutionResult
   );
 };
 
@@ -262,11 +258,17 @@ export const normalizeAdkEvent = (event: AdkEvent): AdkEvent => {
     result.actions = na;
   }
 
-  if (isRecord(result.content) && Array.isArray(result.content.parts)) {
+  if (isRecord(result.content) && result.content.parts != null) {
     const { parts } = result.content;
     result.content = {
       ...result.content,
-      parts: parts.filter(isRecord).map(normalizeAdkPart),
+      parts: Array.isArray(parts)
+        ? parts.flatMap((part) => {
+            if (!isRecord(part)) return [];
+            const normalized = normalizeAdkPart(part);
+            return Object.keys(normalized).length ? [normalized] : [];
+          })
+        : [],
     };
   }
 

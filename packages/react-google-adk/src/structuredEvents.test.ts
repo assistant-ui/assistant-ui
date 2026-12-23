@@ -116,6 +116,12 @@ describe("toAdkStructuredEvents", () => {
     expect(toAdkStructuredEvents(null as unknown as AdkEvent)).toEqual([]);
     expect(
       toAdkStructuredEvents({
+        id: "bad-call",
+        content: { parts: [{ function_call: {} }] },
+      } as unknown as AdkEvent),
+    ).toEqual([]);
+    expect(
+      toAdkStructuredEvents({
         id: "evt-bad-1",
         content: { parts: "not-an-array" },
       } as unknown as AdkEvent),
@@ -123,8 +129,39 @@ describe("toAdkStructuredEvents", () => {
     expect(
       toAdkStructuredEvents({
         id: "evt-bad-2",
-        content: { parts: [null, 42, { text: "ok" }] },
+        content: {
+          parts: [
+            null,
+            42,
+            { function_call: {} },
+            { function_response: { response: 1 } },
+            { text: "ok" },
+          ],
+        },
       } as unknown as AdkEvent),
     ).toEqual([{ type: "content", content: "ok" }]);
+  });
+
+  it("preserves snake_case results and code execution in order", () => {
+    const parts = [
+      {
+        function_response: { id: "t", name: "lookup", response: { ok: true } },
+      },
+      { executable_code: { code: "print(1)" } },
+      { code_execution_result: { output: "1" } },
+    ];
+    expect(
+      toAdkStructuredEvents({
+        id: "e",
+        content: { parts },
+      } as unknown as AdkEvent),
+    ).toEqual([
+      {
+        type: "tool_result",
+        result: { id: "t", name: "lookup", response: { ok: true } },
+      },
+      { type: "call_code", code: { code: "print(1)" } },
+      { type: "code_result", result: { output: "1" } },
+    ]);
   });
 });
