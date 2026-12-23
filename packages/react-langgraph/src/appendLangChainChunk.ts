@@ -35,6 +35,25 @@ const normalizeBlock = (
   return part;
 };
 
+const streamedBlock = (part: AiContentBlock | string) => {
+  const block = normalizeBlock(part);
+  return block?.type === "tool_use" || block?.type === "input_json_delta"
+    ? undefined
+    : block;
+};
+
+export const hasStreamedContent = (chunk: LangChainMessageChunk): boolean => {
+  if (chunk.tool_call_chunks?.length) return true;
+  if (!Array.isArray(chunk.content)) return !!chunk.content;
+  return chunk.content.some((part) => {
+    const block = streamedBlock(part);
+    if (!block) return false;
+    if (block.type === "text" || block.type === "text_delta")
+      return !!block.text || !!block.citations?.length;
+    return true;
+  });
+};
+
 // Mirrors `_mergeLists` in @langchain/core: an indexed block names a slot in the
 // accumulated content, so a repeated chunk for that index updates the block
 // rather than appending a duplicate.
@@ -183,7 +202,7 @@ export const appendLangChainChunk = (
     }
   } else if (Array.isArray(curr.content)) {
     for (const part of curr.content) {
-      const item = normalizeBlock(part);
+      const item = streamedBlock(part);
       if (!item) continue;
 
       const lastIndex = newContent.length - 1;
@@ -264,7 +283,7 @@ export const appendLangChainChunk = (
             ...(summary.length > 0 && { summary }),
           };
         }
-      } else if (item.type !== "tool_use" && item.type !== "input_json_delta") {
+      } else {
         const index = findByIndex(newContent, item);
         const existing = newContent[index];
         if (existing) {
