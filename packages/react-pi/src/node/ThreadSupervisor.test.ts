@@ -725,6 +725,40 @@ describe("PiThreadSupervisor", () => {
     expect(session.setThinkingLevel).not.toHaveBeenCalled();
   });
 
+  it("only emits a resolution for a dialog the supervisor announced", async () => {
+    const session = createLiveSession(async () => {});
+    sdk.create.mockReturnValue({});
+    sdk.createAgentSession.mockResolvedValue({ session });
+    const supervisor = new PiThreadSupervisor({ workspacePath: "/ws" });
+    await supervisor.createThread();
+    const ui = vi.mocked(session.bindExtensions).mock.calls[0]![0].uiContext!;
+    const events: string[] = [];
+    const unsubscribe = supervisor.subscribe(
+      "t1",
+      (event) => {
+        events.push(event.type);
+        if (event.type === "extension_ui_request") {
+          void supervisor.respondToHostUiRequest("t1", {
+            requestId: event.request.id,
+            confirmed: true,
+          });
+        }
+      },
+      { includeSnapshot: false },
+    );
+    try {
+      await Promise.resolve();
+      await expect(
+        ui.confirm("Cancelled", "Run?", { signal: AbortSignal.abort() }),
+      ).resolves.toBe(false);
+      await expect(ui.confirm("Next", "Run?")).resolves.toBe(true);
+      expect(events).toEqual(["extension_ui_request", "extension_ui_resolved"]);
+    } finally {
+      unsubscribe();
+      await supervisor.dispose();
+    }
+  });
+
   it("disposes a session when subscribing fails", async () => {
     const subscriptionError = new Error("subscription failed");
     let pendingConfirmation!: Promise<boolean>;

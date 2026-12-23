@@ -141,6 +141,16 @@ type PendingEntry = {
 const valueOrUndefined = (response: PiHostUiResponse): string | undefined =>
   "value" in response ? response.value : undefined;
 
+const MAX_TIMEOUT_MS = 2_147_483_647;
+
+const validTimeoutMs = (timeout: number | undefined): number | undefined =>
+  timeout !== undefined &&
+  Number.isFinite(timeout) &&
+  timeout > 0 &&
+  timeout <= MAX_TIMEOUT_MS
+    ? timeout
+    : undefined;
+
 export const createSupervisorUiBridge = (
   deps: SupervisorUiBridgeDeps,
 ): SupervisorUiBridge => {
@@ -155,13 +165,13 @@ export const createSupervisorUiBridge = (
     dismissValue: T,
     opts: DialogOpts,
   ): Promise<T> => {
-    if (closed) return Promise.resolve(dismissValue);
+    if (closed || opts?.signal?.aborted) return Promise.resolve(dismissValue);
     return new Promise<T>((resolvePromise) => {
       let settled = false;
       let timer: ReturnType<typeof setTimeout> | undefined;
       const onAbort = () => finish(dismissValue);
       const cleanup = () => {
-        if (timer) clearTimeout(timer);
+        if (timer !== undefined) clearTimeout(timer);
         opts?.signal?.removeEventListener("abort", onAbort);
       };
       const finish = (value: T) => {
@@ -179,15 +189,9 @@ export const createSupervisorUiBridge = (
         dismiss: () => finish(dismissValue),
       });
 
-      if (opts?.signal) {
-        if (opts.signal.aborted) {
-          finish(dismissValue);
-          return;
-        }
-        opts.signal.addEventListener("abort", onAbort);
-      }
-      if (opts?.timeout && opts.timeout > 0) {
-        timer = setTimeout(() => finish(dismissValue), opts.timeout);
+      opts?.signal?.addEventListener("abort", onAbort);
+      if (request.timeoutMs !== undefined) {
+        timer = setTimeout(() => finish(dismissValue), request.timeoutMs);
       }
       deps.emitRequest(request);
     });
@@ -197,9 +201,10 @@ export const createSupervisorUiBridge = (
    * the JSON-safe payload stays clean under `exactOptionalPropertyTypes`. */
   const correlation = (opts: DialogOpts) => {
     const toolCallId = deps.currentToolCallId();
+    const timeoutMs = validTimeoutMs(opts?.timeout);
     return {
       ...(toolCallId ? { toolCallId } : {}),
-      ...(opts?.timeout ? { timeoutMs: opts.timeout } : {}),
+      ...(timeoutMs !== undefined ? { timeoutMs } : {}),
     };
   };
 
