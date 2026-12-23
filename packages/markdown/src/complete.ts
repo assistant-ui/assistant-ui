@@ -18,8 +18,9 @@ const OPENERS: [string, Wrapper[]][] = [
 // openers stops nesting here, as markdown-it bounds its own output.
 const MAX_DEPTH = 4;
 
+// Node 26 can miss astral letters and numbers in an end-anchored Unicode character class.
 const followsWord = (text: string, index: number) =>
-  /[\p{L}\p{N}]$/u.test(text.slice(Math.max(0, index - 2), index));
+  /(?:\p{L}|\p{N})$/u.test(text.slice(Math.max(0, index - 2), index));
 const isSpace = (char: string | undefined) =>
   char === undefined || /\s/.test(char);
 
