@@ -406,9 +406,6 @@ const getReasoningText = (part: {
   readonly summary?: ReadonlyArray<{ readonly text?: string }>;
   readonly reasoning?: string;
 }): string => {
-  // A non-spec payload can carry `summary` as something other than an array;
-  // the chunk accumulator normalizes it to `[]`, so a message that arrives
-  // whole (a `values` snapshot or loaded history) falls back the same way.
   const summary = Array.isArray(part.summary)
     ? part.summary.map((s) => s?.text ?? "").join("\n\n\n")
     : "";
