@@ -2,12 +2,14 @@ import type { UIMessage } from "@ai-sdk/react";
 import type { RespondToToolApprovalOptions } from "@assistant-ui/core";
 import type { JoinStrategy } from "@assistant-ui/core/react";
 import { isToolUIPart } from "ai";
+import { hasUnknownOutcome } from "../utils/unknownToolOutcome";
 
 export const NO_CANCELLED_MESSAGE_IDS: ReadonlySet<string> = new Set();
 
-export const NO_SUPERSEDED_APPROVAL_PROJECTION = Object.freeze({
+export const NO_TOOL_MESSAGE_PROJECTION = Object.freeze({
   approvalIds: Object.freeze(new Set<string>()),
   statusMessageIds: Object.freeze(new Set<string>()),
+  unknownOutcomeMessageIds: Object.freeze(new Set<string>()),
 });
 
 const NO_TOOL_APPROVAL_RESPONSES: ReadonlyMap<
@@ -81,7 +83,7 @@ export const notifyChatRuntimeState = (owner: object) => {
   }
 };
 
-export const getSupersededApprovalProjection = <UI_MESSAGE extends UIMessage>(
+export const getToolMessageProjection = <UI_MESSAGE extends UIMessage>(
   messages: readonly UI_MESSAGE[],
   hostApprovalIds: ReadonlySet<string>,
   joinStrategy: JoinStrategy | undefined,
@@ -89,6 +91,8 @@ export const getSupersededApprovalProjection = <UI_MESSAGE extends UIMessage>(
 ) => {
   const approvalIds = new Set<string>();
   const statusMessageIds = new Set<string>();
+  const unknownOutcomeMessageIds = new Set<string>();
+  let interrupted = false;
   const lastIndex = messages.length - 1;
   let lastAssistant: UI_MESSAGE | undefined;
   let hasSupersededApproval = false;
@@ -129,6 +133,9 @@ export const getSupersededApprovalProjection = <UI_MESSAGE extends UIMessage>(
     ) {
       statusMessageIds.add(lastAssistant.id);
     }
+    if (interrupted && lastAssistant)
+      unknownOutcomeMessageIds.add(lastAssistant.id);
+    interrupted = false;
     lastAssistant = undefined;
     hasSupersededApproval = false;
     previousWasVoice = false;
@@ -148,12 +155,9 @@ export const getSupersededApprovalProjection = <UI_MESSAGE extends UIMessage>(
     }
 
     for (const part of message.parts ?? []) {
-      if (
-        typeof part?.type !== "string" ||
-        !isToolUIPart(part) ||
-        part.state !== "approval-requested"
-      )
-        continue;
+      if (typeof part?.type !== "string" || !isToolUIPart(part)) continue;
+      if (hasUnknownOutcome(part)) interrupted = true;
+      if (part.state !== "approval-requested") continue;
 
       const approval = part.approval;
       if (!approval) continue;
@@ -175,8 +179,12 @@ export const getSupersededApprovalProjection = <UI_MESSAGE extends UIMessage>(
   }
   flush();
 
-  if (approvalIds.size === 0 && statusMessageIds.size === 0)
-    return NO_SUPERSEDED_APPROVAL_PROJECTION;
+  if (
+    approvalIds.size === 0 &&
+    statusMessageIds.size === 0 &&
+    unknownOutcomeMessageIds.size === 0
+  )
+    return NO_TOOL_MESSAGE_PROJECTION;
 
-  return { approvalIds, statusMessageIds };
+  return { approvalIds, statusMessageIds, unknownOutcomeMessageIds };
 };
