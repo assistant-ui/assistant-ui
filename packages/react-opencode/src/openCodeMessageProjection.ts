@@ -859,9 +859,8 @@ type ProjectedGroup = {
   projected: OpenCodeProjectedThreadMessage | null;
 };
 
-// Keyed by the last server message of a group. The reducer replaces a message
-// object whenever it changes, so a finished turn keeps its key while another
-// message streams.
+// The first message stays put as a turn grows. Keying by the last would
+// retain every merged prefix for as long as the thread holds its messages.
 const projectedGroupCache = new WeakMap<
   OpenCodeServerMessage,
   ProjectedGroup
@@ -884,12 +883,13 @@ const projectServerMessageGroup = (
   state: OpenCodeThreadState,
   group: readonly OpenCodeServerMessage[],
   messageTiming: Record<string, MessageTiming>,
+  cache: typeof projectedGroupCache | undefined,
 ): OpenCodeProjectedThreadMessage | null => {
-  const last = group.at(-1)!;
+  const first = group[0]!;
   const { permissions, questions } = state.interactions;
-  const timing = messageTiming[last.id];
+  const timing = messageTiming[group.at(-1)!.id];
 
-  const cached = projectedGroupCache.get(last);
+  const cached = cache?.get(first);
   if (
     cached &&
     shallowArrayEqual(cached.group, group) &&
@@ -906,7 +906,7 @@ const projectServerMessageGroup = (
 
   const message = mergeServerMessages(group);
   const projected = projectServerMessage(state, message, timing);
-  projectedGroupCache.set(last, {
+  cache?.set(first, {
     group,
     permissions,
     questions,
@@ -944,6 +944,14 @@ export function projectOpenCodeThreadMessages(
   state: OpenCodeThreadState,
   messageTiming: Record<string, MessageTiming> = {},
 ): OpenCodeProjectedThreadMessage[] {
+  return projectMessages(state, messageTiming);
+}
+
+function projectMessages(
+  state: OpenCodeThreadState,
+  messageTiming: Record<string, MessageTiming>,
+  cache?: typeof projectedGroupCache,
+): OpenCodeProjectedThreadMessage[] {
   const serverMessageGroups = groupServerMessages(
     state.messageOrder.flatMap((messageId: string) => {
       const message = state.messagesById[messageId];
@@ -952,7 +960,9 @@ export function projectOpenCodeThreadMessages(
   );
 
   const serverMessages = serverMessageGroups
-    .map((group) => projectServerMessageGroup(state, group, messageTiming))
+    .map((group) =>
+      projectServerMessageGroup(state, group, messageTiming, cache),
+    )
     .filter(
       (message): message is OpenCodeProjectedThreadMessage => message !== null,
     );
@@ -987,9 +997,11 @@ export function projectOpenCodeThreadRepository(
   state: OpenCodeThreadState,
   messageTiming: Record<string, MessageTiming> = {},
 ): ExportedMessageRepository {
-  const messages = projectOpenCodeThreadMessages(state, messageTiming).map(
-    toThreadMessage,
-  );
+  const messages = projectMessages(
+    state,
+    messageTiming,
+    projectedGroupCache,
+  ).map(toThreadMessage);
 
   return {
     messages: messages.map((message, index) => ({

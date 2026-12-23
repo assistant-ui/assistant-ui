@@ -2032,6 +2032,63 @@ describe("projectOpenCodeThreadRepository", () => {
   const part = (messageID: string, id: string, rest: object) =>
     ({ id, sessionID: "ses_1", messageID, ...rest }) as never;
 
+  it("keeps the public projection independent of the repository cache", () => {
+    const message = {
+      id: "m",
+      info: assistantInfo("m", 1, "stop"),
+      parts: [part("m", "p", { type: "text", text: "Before" })],
+      shadowParts: undefined,
+    };
+    const state = {
+      ...createOpenCodeThreadState("ses_1"),
+      messageOrder: ["m"],
+      messagesById: { m: message },
+    };
+
+    expect(projectOpenCodeThreadMessages(state)[0]?.content).toMatchObject([
+      { text: "Before" },
+    ]);
+    message.parts = [part("m", "p", { type: "text", text: "After" })];
+    expect(projectOpenCodeThreadMessages(state)[0]?.content).toMatchObject([
+      { text: "After" },
+    ]);
+    expect(
+      projectOpenCodeThreadRepository(state).messages[0]?.message.content,
+    ).toMatchObject([{ text: "After" }]);
+  });
+
+  it("replaces the cached prefix when consecutive assistant steps extend a turn", () => {
+    const step = (id: string, created: number) => ({
+      id,
+      info: assistantInfo(id, created, "stop"),
+      parts: [part(id, id, { type: "text", text: id })],
+      shadowParts: undefined,
+    });
+    const initial = {
+      ...createOpenCodeThreadState("ses_1"),
+      messageOrder: ["first"],
+      messagesById: { first: step("first", 1) },
+    };
+    const before =
+      projectOpenCodeThreadRepository(initial).messages[0]!.message;
+    const extended = {
+      ...initial,
+      messageOrder: ["first", "last"],
+      messagesById: { ...initial.messagesById, last: step("last", 2) },
+    };
+    const merged = projectOpenCodeThreadRepository(extended).messages;
+    expect(merged).toMatchObject([
+      {
+        parentId: null,
+        message: { id: "last", content: [{ text: "first" }, { text: "last" }] },
+      },
+    ]);
+    const restored =
+      projectOpenCodeThreadRepository(initial).messages[0]!.message;
+    expect(restored).toEqual(before);
+    expect(restored).not.toBe(before);
+  });
+
   it("reuses settled messages while a delta streams until their own inputs change", () => {
     const childState = createOpenCodeThreadState("ses_child");
     const initial: OpenCodeThreadState = {
