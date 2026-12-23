@@ -775,9 +775,15 @@ describe("useLangGraphRuntime", () => {
     await waitFor(() => expect(isLoadingResult.current).toBe(false));
   });
 
-  it("resumes the graph with a frontend tool result on loaded history whose tool_calls hold a null entry", async () => {
+  it("resumes a valid call past malformed tool lists and null entries in loaded history", async () => {
     const load = vi.fn(async () => ({
       messages: [
+        {
+          id: "prior",
+          type: "ai",
+          content: "hello",
+          tool_calls: {},
+        } as unknown as LangChainMessage,
         { id: "human-1", type: "human" as const, content: "weather?" },
         {
           id: "ai-1",
@@ -816,6 +822,8 @@ describe("useLangGraphRuntime", () => {
         expect.objectContaining({ type: "tool-call", toolCallId: "tc-1" }),
       ),
     );
+
+    expect(textsOf(runtimeResult.current)).toContain("hello");
 
     act(() => {
       runtimeResult.current.thread

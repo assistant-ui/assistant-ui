@@ -77,6 +77,7 @@ import {
   getPendingToolCallGroups,
   getPendingToolCalls,
   getToolResultIds,
+  normalizeToolFields,
   hasToolResult,
   truncateLangChainMessages,
 } from "./messageHelpers";
@@ -1038,7 +1039,11 @@ const useLangGraphRuntimeImpl = (
           }
           // A refetch touches nothing else: the load boundary already decides
           // what a run started since keeps, so it needs no reset and no cancel.
-          const { messages, interrupts, uiMessages } = await load(externalId, {
+          const {
+            messages: loadedMessages,
+            interrupts,
+            uiMessages,
+          } = await load(externalId, {
             signal,
           });
           if (signal.aborted) return;
@@ -1046,6 +1051,9 @@ const useLangGraphRuntimeImpl = (
           // Only an initial load is the whole thread; a refetch can race
           // output the server has not stored yet.
           const opts = { snapshotIsComplete: purpose === "initial" };
+          const messages = loadedMessages.map((message) =>
+            message.type === "ai" ? normalizeToolFields(message) : message,
+          );
           reconcileMessages(messages, messagesAtLoadStart, opts);
           seedMessageOwnership(messages);
           reconcileUIMessages(uiMessages ?? [], uiMessagesAtLoadStart, opts);

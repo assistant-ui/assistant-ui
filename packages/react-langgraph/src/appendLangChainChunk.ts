@@ -1,4 +1,5 @@
 import { isRecord } from "@assistant-ui/core/internal";
+import { normalizeToolFields } from "./messageHelpers";
 import type {
   LangChainMessage,
   LangChainMessageChunk,
@@ -138,16 +139,14 @@ export const appendLangChainChunk = (
   prev: LangChainMessage | undefined,
   curr: LangChainMessage | LangChainMessageChunk,
 ): LangChainMessage => {
-  if (curr.type !== "AIMessageChunk") {
-    if (prev?.type === "ai" && curr.type === "ai") {
-      return mergeStreamedToolCallArgs(prev, curr);
-    }
-    return curr;
+  if (curr.type !== "ai" && curr.type !== "AIMessageChunk") return curr;
+  curr = normalizeToolFields(curr);
+  if (prev?.type === "ai") prev = normalizeToolFields(prev);
+  if (curr.type === "ai") {
+    return prev?.type === "ai" ? mergeStreamedToolCallArgs(prev, curr) : curr;
   }
 
-  const toolCallChunks = (curr.tool_call_chunks ?? []).filter(
-    (chunk) => typeof chunk === "object" && chunk !== null,
-  );
+  const toolCallChunks = (curr.tool_call_chunks ?? []).filter(isRecord);
 
   if (!prev || prev.type !== "ai") {
     const { id, tool_call_chunks: _chunks, ...message } = curr;
