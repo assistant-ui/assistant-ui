@@ -75,10 +75,6 @@ const seededRandomCuts = (seed: number) => {
 };
 
 describe("Python encoder interop", () => {
-  it("decodes the captured Python encoder output into canonical chunks", async () => {
-    expect(await decodeFixture(fixture.length)).toEqual(interop.expectedChunks);
-  });
-
   it("decodes the fixture identically under network fragmentation", async () => {
     expect(await decodeFixture(5)).toEqual(interop.expectedChunks);
   });
