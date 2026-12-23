@@ -57,10 +57,11 @@ export function toModelMessages(
 ): ModelMessage[] {
   const approvals = new Map<string, DecidedApproval>();
   for (const message of messages) {
-    if (message.role !== "assistant") continue;
+    if (message.role !== "assistant" || !Array.isArray(message.content))
+      continue;
     for (const part of message.content) {
       // The data stream decoder keeps the server's approval fields verbatim.
-      if (part.type === "tool-call" && part.approval?.approved !== undefined)
+      if (part?.type === "tool-call" && part.approval?.approved !== undefined)
         approvals.set(part.toolCallId, part.approval as DecidedApproval);
     }
   }

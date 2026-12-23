@@ -179,4 +179,23 @@ describe("toModelMessages", () => {
       ]);
     },
   );
+
+  it("skips assistant messages without content and null content parts without throwing", () => {
+    expect(
+      toModelMessages([{ id: "a", role: "assistant" }] as never, {}),
+    ).toEqual([]);
+
+    expect(
+      toModelMessages(
+        [
+          {
+            id: "a2",
+            role: "assistant",
+            content: [null, { type: "text", text: "ok" }],
+          },
+        ] as never,
+        {},
+      ),
+    ).toEqual([{ role: "assistant", content: [{ type: "text", text: "ok" }] }]);
+  });
 });
