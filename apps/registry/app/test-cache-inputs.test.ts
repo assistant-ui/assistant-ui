@@ -118,13 +118,12 @@ it("invalidates registry test caches when their external contract sources change
   git("add", added);
   expectInvalidated(added);
   git("rm", "--quiet", "--force", added);
-  git("rm", "--quiet", expoSource);
-  expectInvalidated(expoSource);
-  git("restore", "--source=HEAD", "--staged", "--worktree", expoSource);
-
   for (const directory of ["node_modules", ".next", "dist", "build"]) {
     write(`examples/with-expo/${directory}/generated.ts`, "ignored artifact");
   }
   write("apps/docs/components/unrelated.tsx", "unrelated docs edit");
   expect(plan()).toEqual(before);
+
+  git("rm", "--quiet", expoSource);
+  expectInvalidated(expoSource);
 }, 30_000);
