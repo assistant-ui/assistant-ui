@@ -24,6 +24,7 @@ const externalSources = [
   "packages/react-ink/src/index.ts",
   "api-surface/assistant-ui__react.ts",
   "scripts/lib/experimental-annotations.mjs",
+  "apps/setup/lib/config.ts",
 ];
 
 type PlannedTask = { taskId: string; hash: string };
