@@ -579,6 +579,10 @@ describe("A2AClient", () => {
           },
         },
       ],
+      ["null history entry", { history: [null] }],
+      ["null artifact", { artifacts: [null] }],
+      ["non-object artifact", { artifacts: ["bad"] }],
+      ["array artifact", { artifacts: [[]] }],
       ["history message", { history: [{ parts: [{ raw: 42 }] }] }],
       ["artifact", { artifacts: [{ parts: [{ metadata: [] }] }] }],
     ])("rejects a task with malformed %s parts", async (_name, nested) => {
