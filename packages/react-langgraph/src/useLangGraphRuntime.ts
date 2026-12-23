@@ -15,12 +15,10 @@ import type {
   UseLangGraphRuntimeOptions,
 } from "./types";
 import {
-  decideHitlToolApproval,
   getHitlToolApprovalGates,
   getMessageModality,
   groupUIMessagesByParent,
-  projectHitlToolApprovals,
-  type HitlToolApprovalDecision,
+  useHitlToolApprovals,
 } from "@assistant-ui/react-langchain/converter";
 import {
   pickExternalStoreSharedOptions,
@@ -87,8 +85,6 @@ const EMPTY_QUEUE_ITEMS: readonly QueueItemState[] = Object.freeze([]);
 const subscribeNoop = () => () => {};
 
 const STOPPED = Symbol("stopped");
-
-const NO_DECISIONS: ReadonlyMap<string, HitlToolApprovalDecision> = new Map();
 
 const getToolApprovalBatch = (
   interrupts: readonly LangGraphInterruptState[] | undefined,
@@ -457,25 +453,9 @@ const useLangGraphRuntimeImpl = (
       ),
     [interrupts, messages],
   );
-  useInsertionEffect(() => {
-    toolApprovalBindingRef.current = toolApprovalBatch.binding;
-  }, [toolApprovalBatch.binding]);
-
-  const [heldToolApprovals, setHeldToolApprovals] = useState<{
-    binding: ToolApprovalBinding | null;
-    decisions: ReadonlyMap<string, HitlToolApprovalDecision>;
-  } | null>(null);
-  const heldToolApprovalsRef = useRef(heldToolApprovals);
-  const toolApprovals = useMemo(
-    () =>
-      projectHitlToolApprovals(
-        toolApprovalBatch.gates,
-        heldToolApprovals !== null &&
-          heldToolApprovals.binding === toolApprovalBatch.binding
-          ? heldToolApprovals.decisions
-          : NO_DECISIONS,
-      ),
-    [toolApprovalBatch.gates, toolApprovalBatch.binding, heldToolApprovals],
+  const { toolApprovals, respondToToolApproval } = useHitlToolApprovals(
+    toolApprovalBatch,
+    toolApprovalBindingRef,
   );
 
   const converterMetadata = useMemo(
@@ -1233,41 +1213,24 @@ const useLangGraphRuntimeImpl = (
       const pending = interruptsRef.current;
       const current = pending?.length === 1 ? pending[0] : undefined;
       if (current === undefined) return;
-      const { gates, binding } = getToolApprovalBatch(
-        pending,
-        langGraphMessagesRef.current,
-        toolApprovalBindingRef.current,
-      );
-      toolApprovalBindingRef.current = binding;
-      const held = heldToolApprovalsRef.current;
-      const { decisions, response } = decideHitlToolApproval(
-        gates,
-        held !== null && held.binding === binding
-          ? held.decisions
-          : NO_DECISIONS,
+      return respondToToolApproval(
+        getToolApprovalBatch(
+          pending,
+          langGraphMessagesRef.current,
+          toolApprovalBindingRef.current,
+        ),
         options,
+        (response) =>
+          handleSendMessage([], {
+            command: {
+              // An unkeyed resume also answers interrupts raised after this review.
+              resume:
+                current.id !== undefined && isInterruptId(current.id)
+                  ? { [current.id]: response }
+                  : response,
+            },
+          }),
       );
-      const next = { binding, decisions };
-      heldToolApprovalsRef.current = next;
-      setHeldToolApprovals(next);
-      if (!response) return;
-      try {
-        // An unkeyed resume goes to every interrupt waiting when it arrives,
-        // even one raised after this answer; the id addresses the reviewed one.
-        await handleSendMessage([], {
-          command: {
-            resume:
-              current.id !== undefined && isInterruptId(current.id)
-                ? { [current.id]: response }
-                : response,
-          },
-        });
-      } finally {
-        if (heldToolApprovalsRef.current === next) {
-          heldToolApprovalsRef.current = null;
-          setHeldToolApprovals(null);
-        }
-      }
     },
     onEdit: getCheckpointId
       ? async (msg) => {

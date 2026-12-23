@@ -529,6 +529,10 @@ export const groupUIMessagesByParent = <
   return map;
 };
 
+export { applyUIUpdate, isUIMessage, isUIUpdate } from "./uiMessages";
+
+export { useHitlToolApprovals } from "./useHitlToolApprovals";
+
 export {
   decideHitlToolApproval,
   getHitlToolApprovalGates,
