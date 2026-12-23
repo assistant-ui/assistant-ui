@@ -69,13 +69,17 @@ const MAX_RUN_ERROR_LENGTH = 2048;
 
 /**
  * Cuts a string to at most `max` UTF-16 code units without splitting a
- * surrogate pair, whose half would render as U+FFFD.
+ * surrogate pair, whose half would render as U+FFFD. A high surrogate at the
+ * cut is only backed up when the next code unit is its low half; a lone high
+ * surrogate the source already carried is kept.
  */
 const clampText = (value: string, max: number): string => {
   if (value.length <= max) return value;
-  const code = value.charCodeAt(max - 1);
-  const end = code >= 0xd800 && code <= 0xdbff ? max - 1 : max;
-  return value.slice(0, end);
+  const last = value.charCodeAt(max - 1);
+  const next = value.charCodeAt(max);
+  const splitsPair =
+    last >= 0xd800 && last <= 0xdbff && next >= 0xdc00 && next <= 0xdfff;
+  return value.slice(0, splitsPair ? max - 1 : max);
 };
 
 /**

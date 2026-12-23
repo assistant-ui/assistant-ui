@@ -121,6 +121,13 @@ describe("describeRunError", () => {
     const error = new Error(`${"m".repeat(2047)}😀`);
     expect(describeRunError(error)).toEqual({ error: "m".repeat(2047) });
   });
+
+  it("keeps a high surrogate the cut does not split", () => {
+    const error = new Error(`${"m".repeat(2047)}\ud83dx`);
+    expect(describeRunError(error)).toEqual({
+      error: `${"m".repeat(2047)}\ud83d`,
+    });
+  });
 });
 
 describe("createRunReport", () => {
@@ -469,6 +476,11 @@ describe("truncateRunTelemetryText", () => {
     expect(truncateRunTelemetryText(`${"a".repeat(MAX - 2)}😀b`)).toBe(
       `${"a".repeat(MAX - 2)}😀`,
     );
+  });
+
+  it("keeps a high surrogate the cut does not split", () => {
+    const lone = `${"a".repeat(MAX - 1)}\ud83d`;
+    expect(truncateRunTelemetryText(`${lone}b`)).toBe(lone);
   });
 });
 
