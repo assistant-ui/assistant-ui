@@ -504,6 +504,15 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
         let hasTupleMessageEvents = false;
         let runInterrupts: readonly LangGraphInterruptState[] = [];
         let lastValuesMessages: TMessage[] | null = null;
+        const updatedSinceValues = new Set<string>();
+        const recordUpdate = (message: TMessage) => {
+          if (!lastValuesMessages || !message.id) return;
+          if (message.id === REMOVE_ALL_MESSAGES && isRemoveMessage(message)) {
+            lastValuesMessages = null;
+            return;
+          }
+          updatedSinceValues.add(message.id);
+        };
         let lastValuesUIMessages: UIMessage[] | null = null;
         for await (const chunk of abortableIterable(
           response,
@@ -526,6 +535,7 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
                 break;
               }
               onMessages?.(chunk.data, config.runConfig);
+              if (lastValuesMessages) chunk.data.forEach(recordUpdate);
               setMessagesImmediate(accumulator.addMessages(chunk.data));
               publishMetadata(accumulator.getMetadataMap());
               break;
@@ -546,6 +556,7 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
               );
               if (extracted.length > 0) {
                 onMessages?.(extracted, config.runConfig);
+                if (lastValuesMessages) extracted.forEach(recordUpdate);
                 setMessagesImmediate(accumulator.addMessages(extracted));
                 publishMetadata(accumulator.getMetadataMap());
               }
@@ -590,6 +601,7 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
               if (Array.isArray(chunk.data?.messages)) {
                 lastValuesMessages = chunk.data.messages;
                 if (hasTupleMessageEvents) {
+                  updatedSinceValues.clear();
                   const newMessages = extractNewMessagesFromValues(
                     chunk.data.messages,
                     accumulator,
@@ -602,6 +614,7 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
                 } else {
                   onMessages?.(chunk.data.messages, config.runConfig);
                   replaceSnapshot(accumulator, chunk.data.messages);
+                  lastValuesMessages = null;
                 }
               }
               if (Array.isArray(chunk.data?.[uiStateKey])) {
@@ -645,6 +658,7 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
 
               const message =
                 normalizedTupleMessage.message as unknown as TMessage;
+              recordUpdate(message);
               const merged = accumulator.addMessageTuple(
                 message,
                 tupleMetadataWithNamespace,
@@ -691,6 +705,7 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
                       error: chunk.data,
                     },
                   };
+                  recordUpdate(errorMessage);
                   setMessagesImmediate(accumulator.addMessages([errorMessage]));
                 }
               } else {
@@ -728,16 +743,14 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
           }
         }
 
-        // Final reconcile: use the last values snapshot as authoritative state
+        // Tuple streams defer overlapping snapshot entries until completion so an
+        // aborted run keeps its partial output.
         if (lastValuesMessages && !abortController.signal.aborted) {
-          if (hasTupleMessageEvents) {
-            setMessagesImmediate(
-              accumulator.reconcileMessages(lastValuesMessages),
-            );
-            publishMetadata(accumulator.getMetadataMap());
-          } else {
-            replaceSnapshot(accumulator, lastValuesMessages);
-          }
+          const pending = lastValuesMessages.filter(
+            (message) => !message.id || !updatedSinceValues.has(message.id),
+          );
+          setMessagesImmediate(accumulator.reconcileMessages(pending));
+          publishMetadata(accumulator.getMetadataMap());
         }
         if (lastValuesUIMessages && !abortController.signal.aborted) {
           setUIMessagesImmediate(
