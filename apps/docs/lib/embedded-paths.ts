@@ -25,7 +25,3 @@ export function isEmbeddedPath(pathname: string): boolean {
     path.endsWith("/") ? pathname.startsWith(path) : pathname === path,
   );
 }
-
-export function isAssistantHiddenPath(pathname: string): boolean {
-  return isEmbeddedPath(pathname);
-}
