@@ -1,3 +1,4 @@
+import { isRecord } from "@assistant-ui/core/internal";
 import type {
   LangChainMessage,
   LangChainMessageChunk,
@@ -12,6 +13,26 @@ import {
 
 type AiMessage = Extract<LangChainMessage, { type: "ai" }>;
 type AiContentBlock = Exclude<AiMessage["content"], string>[number];
+
+const normalizeBlock = (
+  part: AiContentBlock | string,
+): AiContentBlock | undefined => {
+  if (typeof part === "string") return { type: "text", text: part };
+  if (!isRecord(part) || !("type" in part)) return undefined;
+  if (
+    (part.type === "text" || part.type === "text_delta") &&
+    part.citations !== undefined &&
+    !Array.isArray(part.citations)
+  )
+    return { ...part, citations: [] };
+  if (
+    part.type === "reasoning" &&
+    part.summary !== undefined &&
+    !Array.isArray(part.summary)
+  )
+    return { ...part, summary: [] };
+  return part;
+};
 
 // Mirrors `_mergeLists` in @langchain/core: an indexed block names a slot in the
 // accumulated content, so a repeated chunk for that index updates the block
@@ -146,15 +167,11 @@ export const appendLangChainChunk = (
     }
   }
 
-  const newContent =
+  const newContent: AiContentBlock[] =
     typeof prev.content === "string"
       ? [{ type: "text" as const, text: prev.content }]
       : Array.isArray(prev.content)
-        ? prev.content.map((part) =>
-            typeof part === "string"
-              ? { type: "text" as const, text: part }
-              : part,
-          )
+        ? prev.content.flatMap((part) => normalizeBlock(part) ?? [])
         : [];
 
   if (typeof curr?.content === "string") {
@@ -167,11 +184,8 @@ export const appendLangChainChunk = (
     }
   } else if (Array.isArray(curr.content)) {
     for (const part of curr.content) {
-      const item =
-        typeof part === "string" ? { type: "text" as const, text: part } : part;
-      if (!("type" in item)) {
-        continue;
-      }
+      const item = normalizeBlock(part);
+      if (!item) continue;
 
       const lastIndex = newContent.length - 1;
       if (item.type === "text" || item.type === "text_delta") {

@@ -1510,3 +1510,86 @@ describe("appendLangChainChunk updates-event partial_json", () => {
     expect(final).toBe(toolMessage);
   });
 });
+
+describe("appendLangChainChunk content", () => {
+  it.each(["incoming", "previous"])(
+    "ignores non-array citations and summaries in %s content",
+    (side) => {
+      const valid = [
+        {
+          type: "text",
+          index: 0,
+          text: "Answer",
+          citations: [{ cited_text: "A" }],
+        },
+        {
+          type: "reasoning",
+          index: 1,
+          summary: [{ type: "summary_text", text: "Step" }],
+        },
+      ];
+      const malformed = [
+        {},
+        { type: "text", index: 0, text: "!", citations: 42 },
+        { type: "reasoning", index: 1, summary: {} },
+      ];
+      const result = appendAi(
+        {
+          type: "ai",
+          id: "ai-1",
+          content: (side === "previous"
+            ? malformed
+            : valid) as AiMessage["content"],
+        },
+        {
+          type: "AIMessageChunk",
+          id: "ai-1",
+          content: (side === "incoming"
+            ? malformed
+            : valid) as AiMessage["content"],
+        },
+      );
+      expect(result.content).toMatchObject([
+        {
+          text: side === "incoming" ? "Answer!" : "!Answer",
+          citations: [{ cited_text: "A" }],
+        },
+        { summary: [{ text: "Step" }] },
+      ]);
+    },
+  );
+
+  it("skips malformed entries in incoming chunk content", () => {
+    const result = appendAi(undefined, {
+      id: "ai-1",
+      type: "AIMessageChunk",
+      content: [
+        null,
+        undefined,
+        42,
+        true,
+        [],
+        { type: "text", text: "hello" },
+      ] as unknown as AiMessage["content"],
+    });
+
+    expect(result.content).toEqual([{ type: "text", text: "hello" }]);
+  });
+
+  it("drops malformed entries from previous content before indexed lookup", () => {
+    const result = appendAi(
+      {
+        id: "ai-1",
+        type: "ai",
+        content: [null, undefined, 42, []] as unknown as AiMessage["content"],
+      },
+      {
+        id: "ai-1",
+        type: "AIMessageChunk",
+        content: [{ type: "text", index: 0, text: "hello" }],
+      },
+    );
+
+    expect(result.content).toEqual([{ type: "text", index: 0, text: "hello" }]);
+  });
+});
