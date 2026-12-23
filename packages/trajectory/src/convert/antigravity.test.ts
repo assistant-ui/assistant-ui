@@ -218,4 +218,18 @@ describe("antigravity", () => {
     expect(summary.first).toBe("2026-12-18T10:00:00.000Z");
     expect(summary.last).toBe("2026-12-18T10:00:08.000Z");
   });
+
+  it("ignores non-object JSON lines in summarize without throwing", () => {
+    const summary = emptySummary();
+    for (const line of ["null", "42", '"text"', "[]", "{invalid"]) {
+      antigravity.summarize(summary, line);
+    }
+    expect(summary.lines).toBe(0);
+    expect(summary.usage).toEqual({
+      input: 0,
+      output: 0,
+      cacheRead: 0,
+      cacheWrite: 0,
+    });
+  });
 });
