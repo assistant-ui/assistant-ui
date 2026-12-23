@@ -2,12 +2,12 @@ import { useEffect, useRef, type ComponentProps } from "react";
 
 import { Box, Text, useFocus, useInput } from "ink";
 import stringWidth from "string-width";
+import { sanitizeTerminalText } from "@assistant-ui/core/internal";
 import {
   getGraphemeAt,
   textBufferReducer,
   useTextBuffer,
 } from "./useTextBuffer";
-import { sanitizeTerminalText } from "../../sanitizeTerminalText";
 
 export type TextInputProps = ComponentProps<typeof Box> & {
   value: string;
