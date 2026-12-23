@@ -3756,71 +3756,58 @@ describe("useLangGraphMessages", {}, () => {
     });
   });
 
-  it("reconciles UI state to the final values snapshot when stream ends", async () => {
-    const mockStreamCallback = mockStreamCallbackFactory([
-      metadataEvent,
-      // Early values snapshot with one UI message
-      {
-        event: "values",
-        data: {
-          messages: [{ id: "ai-1", type: "ai" as const, content: "..." }],
-          ui: [
-            {
-              type: "ui",
-              id: "ui-1",
-              name: "progress",
-              props: { pct: 10 },
-              metadata: { message_id: "ai-1" },
-            },
-          ],
-        },
-      },
-      // Mid-stream custom event mutating UI
+  it("keeps UI changes received after the last values snapshot", async () => {
+    const progress = {
+      type: "ui",
+      id: "a",
+      name: "progress",
+      props: { pct: 10, label: "upload" },
+    };
+    const done = { type: "ui", id: "c", name: "result", props: { ok: true } };
+    const stream = mockStreamCallbackFactory([
+      { event: "values", data: { ui: [progress, { ...progress, id: "b" }] } },
       {
         event: "custom",
-        data: {
-          type: "ui",
-          id: "ui-1",
-          name: "progress",
-          props: { pct: 50 },
-          metadata: { message_id: "ai-1", merge: true },
-        },
+        data: [
+          { ...progress, props: { pct: 60 }, metadata: { merge: true } },
+          { type: "remove-ui", id: "b" },
+          done,
+        ],
       },
-      // Final authoritative values snapshot
-      {
-        event: "values",
-        data: {
-          messages: [{ id: "ai-1", type: "ai" as const, content: "done" }],
-          ui: [
-            {
-              type: "ui",
-              id: "ui-1",
-              name: "progress",
-              props: { pct: 100 },
-              metadata: { message_id: "ai-1" },
-            },
-          ],
-        },
-      },
+      { event: "values", data: { messages: [] } },
     ]);
+    const { result } = renderHook(() => useLangGraphMessages({ stream }));
+    await act(() => result.current.sendMessage([], {}));
 
-    const { result } = renderHook(() =>
-      useLangGraphMessages({
-        stream: mockStreamCallback,
-        appendMessage: appendLangChainChunk,
-      }),
-    );
+    expect(result.current.uiMessages).toEqual([
+      {
+        ...progress,
+        props: { pct: 60, label: "upload" },
+        metadata: { merge: true },
+      },
+      done,
+    ]);
+  });
 
-    act(() => {
-      result.current.sendMessage([{ type: "human", content: "progress" }], {});
-    });
-
-    // After the stream completes, final reconcile applies — the authoritative
-    // values snapshot overwrites any intermediate custom-event mutations.
-    await waitFor(() => {
-      expect(result.current.uiMessages).toHaveLength(1);
-      expect(result.current.uiMessages[0]!.props).toEqual({ pct: 100 });
-    });
+  it("replaces live UI when a newer values snapshot arrives", async () => {
+    const progress = {
+      type: "ui",
+      id: "a",
+      name: "progress",
+      props: { pct: 10 },
+    };
+    const final = { ...progress, props: { pct: 100 } };
+    const stream = mockStreamCallbackFactory([
+      { event: "values", data: { ui: [progress] } },
+      {
+        event: "custom",
+        data: { ...progress, props: { pct: 50 }, metadata: { merge: true } },
+      },
+      { event: "values", data: { ui: [final] } },
+    ]);
+    const { result } = renderHook(() => useLangGraphMessages({ stream }));
+    await act(() => result.current.sendMessage([], {}));
+    expect(result.current.uiMessages).toEqual([final]);
   });
 
   it("keeps UI messages accessible when the parent AI message arrives later", async () => {
