@@ -131,6 +131,10 @@ export class LangGraphMessageAccumulator<TMessage extends { id?: string }> {
     this.metadataMap.clear();
 
     for (const message of newMessages.map(this.ensureMessageId)) {
+      if (isRemoveMessage(message)) {
+        this.applyRemove(message.id!);
+        continue;
+      }
       this.upsertMessage(message, previous);
     }
     return this.getMessages();
@@ -139,6 +143,10 @@ export class LangGraphMessageAccumulator<TMessage extends { id?: string }> {
   // upsert-only: tuple-only messages (e.g. subgraph internals absent from parent `values`) are preserved
   public reconcileMessages(serverMessages: TMessage[]): TMessage[] {
     for (const message of serverMessages.map(this.ensureMessageId)) {
+      if (isRemoveMessage(message)) {
+        this.applyRemove(message.id!);
+        continue;
+      }
       this.upsertMessage(message);
     }
     return this.getMessages();

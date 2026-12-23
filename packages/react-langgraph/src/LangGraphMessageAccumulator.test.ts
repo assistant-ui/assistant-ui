@@ -491,4 +491,51 @@ describe("LangGraphMessageAccumulator values-path appendMessage", () => {
       reconcileAccumulator.reconcileMessages([aiMessage, humanMessage]),
     ).toEqual([aiMessage, humanMessage]);
   });
+
+  it("honors type:remove and REMOVE_ALL_MESSAGES in reconcileMessages", () => {
+    const acc = new LangGraphMessageAccumulator<LangChainMessage>();
+    acc.addMessageWithMetadata(
+      { id: "ai-1", type: "ai", content: "first" },
+      { langgraph_node: "agent" },
+    );
+    acc.addMessageWithMetadata(
+      { id: "ai-2", type: "ai", content: "second" },
+      { langgraph_node: "agent" },
+    );
+
+    const afterSingle = acc.reconcileMessages([
+      { id: "ai-1", type: "remove" } as unknown as LangChainMessage,
+    ]);
+    expect(afterSingle.map((m) => m.id)).toEqual(["ai-2"]);
+    expect(acc.getMetadataMap().get("ai-1")).toBeUndefined();
+    expect(acc.getMetadataMap().get("ai-2")).toEqual({
+      langgraph_node: "agent",
+    });
+
+    const afterAll = acc.reconcileMessages([
+      { id: "__remove_all__", type: "remove" } as unknown as LangChainMessage,
+      { id: "sum-1", type: "ai", content: "summary" },
+    ]);
+    expect(afterAll.map((m) => m.id)).toEqual(["sum-1"]);
+    expect(acc.getMetadataMap().size).toBe(0);
+  });
+
+  it("honors type:remove and REMOVE_ALL_MESSAGES in replaceMessages", () => {
+    const acc = new LangGraphMessageAccumulator<LangChainMessage>();
+    acc.addMessages([{ id: "old", type: "ai", content: "old" }]);
+
+    const afterSingle = acc.replaceMessages([
+      { id: "m1", type: "human", content: "hi" },
+      { id: "m2", type: "ai", content: "drop me" },
+      { id: "m2", type: "remove" } as unknown as LangChainMessage,
+    ]);
+    expect(afterSingle.map((m) => m.id)).toEqual(["m1"]);
+
+    const afterAll = acc.replaceMessages([
+      { id: "m1", type: "human", content: "hi" },
+      { id: "__remove_all__", type: "remove" } as unknown as LangChainMessage,
+      { id: "sum-1", type: "ai", content: "summary" },
+    ]);
+    expect(afterAll.map((m) => m.id)).toEqual(["sum-1"]);
+  });
 });
