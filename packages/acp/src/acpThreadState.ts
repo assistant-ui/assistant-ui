@@ -342,7 +342,10 @@ const reduceSessionUpdate = (
         (command) =>
           isRecord(command) &&
           typeof command.name === "string" &&
-          typeof command.description === "string",
+          typeof command.description === "string" &&
+          (command.input == null ||
+            (isRecord(command.input) &&
+              typeof command.input.hint === "string")),
       );
       return availableCommands === undefined ||
         state.availableCommands === availableCommands

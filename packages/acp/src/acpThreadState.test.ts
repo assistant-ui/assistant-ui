@@ -465,6 +465,28 @@ describe("reduceAcpThreadState", () => {
     },
   );
 
+  it("only accepts command inputs with a text hint", () => {
+    const command = {
+      name: "find",
+      description: "Find",
+      input: { hint: "text" },
+    };
+    const apply = (state: AcpThreadState, input: unknown) =>
+      reduceAcpThreadState(
+        state,
+        update({
+          sessionUpdate: "available_commands_update",
+          availableCommands: [{ ...command, input }],
+        } as never),
+      );
+    const state = apply(createAcpThreadState(), command.input);
+    expect(state.availableCommands).toEqual([command]);
+    expect(apply(state, { hint: 7 })).toBe(state);
+    expect(apply(state, null).availableCommands).toEqual([
+      { ...command, input: null },
+    ]);
+  });
+
   it("keeps config options when every replacement has an invalid value or choices", () => {
     const apply = (state: AcpThreadState, configOptions: unknown[]) =>
       reduceAcpThreadState(
@@ -484,6 +506,14 @@ describe("reduceAcpThreadState", () => {
     expect(
       apply(state, [
         { ...option, currentValue: "true" },
+        { ...option, description: 7 },
+        { ...option, category: [] },
+        {
+          ...option,
+          type: "select",
+          currentValue: "m",
+          options: [{ name: "M", value: "m", description: {} }],
+        },
         {
           ...option,
           type: "select",
