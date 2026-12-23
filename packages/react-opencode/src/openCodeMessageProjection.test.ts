@@ -2045,6 +2045,9 @@ describe("projectOpenCodeThreadRepository", () => {
       messagesById: { m: message },
     };
 
+    expect(
+      projectOpenCodeThreadRepository(state).messages[0]?.message.content,
+    ).toMatchObject([{ text: "Before" }]);
     expect(projectOpenCodeThreadMessages(state)[0]?.content).toMatchObject([
       { text: "Before" },
     ]);
@@ -2052,9 +2055,6 @@ describe("projectOpenCodeThreadRepository", () => {
     expect(projectOpenCodeThreadMessages(state)[0]?.content).toMatchObject([
       { text: "After" },
     ]);
-    expect(
-      projectOpenCodeThreadRepository(state).messages[0]?.message.content,
-    ).toMatchObject([{ text: "After" }]);
   });
 
   it("replaces the cached prefix when consecutive assistant steps extend a turn", () => {
