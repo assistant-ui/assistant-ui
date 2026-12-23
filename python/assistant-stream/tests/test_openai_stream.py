@@ -37,29 +37,24 @@ async def test_openai_response_keeps_completion_timestamp_across_chunks(monkeypa
     assert chunks[-1]["choices"][0]["finish_reason"] == "stop"
 
 
-async def _collect(callback):
-    frames: list[str] = []
-    raised = None
+async def _frames(callback):
     response = OpenAIStreamResponse(create_run(callback), heartbeat=False)
-    try:
-        async for frame in response.body_iterator:
-            assert isinstance(frame, str)
-            frames.append(frame.removeprefix("data: ").rstrip())
-    except RuntimeError as error:
-        raised = error
-    return frames, raised
+    async for frame in response.body_iterator:
+        assert isinstance(frame, str)
+        yield frame.removeprefix("data: ").rstrip()
 
 
 @pytest.mark.anyio
-async def test_openai_response_reports_an_error_instead_of_stop():
+@pytest.mark.parametrize("severity", [None, "critical"])
+async def test_openai_response_reports_only_the_first_fatal_error(severity):
     async def callback(controller):
         controller.append_text("partial")
-        controller.add_error("model overloaded", code="overloaded")
+        controller.add_error("model overloaded", code="overloaded", severity=severity)
+        controller.append_text("late")
+        controller.add_error("another error")
+        controller.add_message_finish("error")
 
-    frames, raised = await _collect(callback)
-
-    assert raised is None
-    text, error, done = frames
+    text, error, done = [frame async for frame in _frames(callback)]
     assert json.loads(text)["choices"][0]["delta"] == {"content": "partial"}
     assert json.loads(error) == {
         "error": {
@@ -73,14 +68,28 @@ async def test_openai_response_reports_an_error_instead_of_stop():
 
 
 @pytest.mark.anyio
-async def test_openai_response_reports_a_raised_error_before_the_stream_breaks():
+async def test_openai_response_reports_a_failed_message_without_an_error_chunk():
     async def callback(controller):
-        raise RuntimeError("boom")
+        controller.add_message_finish("error")
 
-    frames, raised = await _collect(callback)
+    error, done = [frame async for frame in _frames(callback)]
+    assert json.loads(error)["error"]["message"] == "The run failed."
+    assert done == "[DONE]"
 
-    assert str(raised) == "boom"
-    assert [json.loads(frame)["error"]["message"] for frame in frames] == ["boom"]
+
+@pytest.mark.anyio
+async def test_openai_response_keeps_callback_exception_details_on_the_server():
+    async def callback(controller):
+        raise RuntimeError("private detail")
+
+    frames = []
+    with pytest.raises(RuntimeError, match="private detail"):
+        async for frame in _frames(callback):
+            frames.append(frame)
+
+    (error,) = frames
+    assert json.loads(error)["error"]["message"] == "The run failed."
+    assert "private detail" not in error
 
 
 @pytest.mark.anyio
@@ -90,10 +99,7 @@ async def test_openai_response_still_stops_after_a_non_fatal_error(severity):
         controller.add_error("slow provider", severity=severity)
         controller.append_text("answer")
 
-    frames, raised = await _collect(callback)
-
-    assert raised is None
-    text, finish, done = frames
+    text, finish, done = [frame async for frame in _frames(callback)]
     assert json.loads(text)["choices"][0]["delta"] == {"content": "answer"}
     assert json.loads(finish)["choices"][0]["finish_reason"] == "stop"
     assert done == "[DONE]"

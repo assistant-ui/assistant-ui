@@ -1,4 +1,9 @@
-from assistant_stream.assistant_stream_chunk import AssistantStreamChunk
+from assistant_stream.assistant_stream_chunk import (
+    AssistantStreamChunk,
+    ErrorChunk,
+    MessageFinishChunk,
+    _CallbackErrorChunk,
+)
 from assistant_stream.identifiers import generate_prefixed_id
 import json
 import time
@@ -49,30 +54,29 @@ class OpenAIStreamEncoder(StreamEncoder):
         }
         return f"data: {json.dumps(response, ensure_ascii=False)}\n\n"
 
-    def _is_fatal_error(self, chunk: AssistantStreamChunk) -> bool:
-        return chunk.type == "error" and chunk.severity not in ("warning", "info")
-
     def encode_chunk(self, chunk: AssistantStreamChunk) -> str:
-        """
-        Encodes the chunk into OpenAI's SSE format.
-        """
+        """Encode text and terminal errors as OpenAI SSE frames."""
         if chunk.type == "text-delta":
-            # Construct the delta for text content
             return self._create_chunk({"content": chunk.text_delta})
-        elif self._is_fatal_error(chunk):
-            # OpenAI clients raise on a data frame that carries `error`.
-            response = {
-                "error": {
-                    "message": chunk.error,
-                    "type": "server_error",
-                    "param": None,
-                    "code": chunk.code,
-                }
-            }
-            return f"data: {json.dumps(response, ensure_ascii=False)}\n\n"
+
+        if isinstance(chunk, _CallbackErrorChunk) or (
+            isinstance(chunk, MessageFinishChunk) and chunk.finish_reason == "error"
+        ):
+            message, code = "The run failed.", None
+        elif isinstance(chunk, ErrorChunk) and chunk.severity not in ("warning", "info"):
+            message, code = chunk.error, chunk.code
         else:
-            # Handle unknown chunk types gracefully
             return ""
+
+        response = {
+            "error": {
+                "message": message,
+                "type": "server_error",
+                "param": None,
+                "code": code,
+            }
+        }
+        return f"data: {json.dumps(response, ensure_ascii=False)}\n\n"
 
     async def encode_stream(
         self, stream: AsyncGenerator[AssistantStreamChunk, None]
@@ -82,9 +86,12 @@ class OpenAIStreamEncoder(StreamEncoder):
         """
         failed = False
         async for chunk in stream:
-            failed = failed or self._is_fatal_error(chunk)
+            # Drain the run so cleanup and callback exceptions still reach the server.
+            if failed:
+                continue
             encoded_chunk = self.encode_chunk(chunk)
             if encoded_chunk:
+                failed = chunk.type in ("error", "message-finish")
                 yield encoded_chunk
 
         if not failed:
