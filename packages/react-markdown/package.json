@@ -30,12 +30,19 @@
     "./preprocess": {
       "types": "./dist/preprocess.d.ts",
       "default": "./dist/preprocess.js"
+    },
+    "./internal": {
+      "types": "./dist/internal.d.ts",
+      "default": "./dist/internal.js"
     }
   },
   "typesVersions": {
     "*": {
       "code-fence": [
         "./dist/code-fence.d.ts"
+      ],
+      "internal": [
+        "./dist/internal.d.ts"
       ],
       "preprocess": [
         "./dist/preprocess.d.ts"
