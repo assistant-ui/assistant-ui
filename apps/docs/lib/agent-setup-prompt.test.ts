@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { AGENT_SETUP_PROMPT as setupPrompt } from "../../../packages/setup-agent/src/catalog";
 import {
   AGENT_SETUP_COMMAND,
   AGENT_SETUP_FALLBACK,
@@ -13,6 +14,10 @@ import {
 } from "./agent-setup-prompt";
 
 describe("agent setup prompt", () => {
+  it("matches the setup prompt shared by the CLI and setup app", () => {
+    expect(AGENT_SETUP_PROMPT).toBe(setupPrompt);
+  });
+
   it("names the setup command even for the default setup", () => {
     expect(AGENT_SETUP_PROMPT).toBe("install and set up assistant-ui");
     expect(agentSetupPrompt()).toBe(
