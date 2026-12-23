@@ -28,6 +28,11 @@ export const isUIUpdate = (
   );
 };
 
+const isUISnapshotEntry = (value: unknown): value is UIMessage =>
+  !Array.isArray(value) &&
+  isUIUpdate(value) &&
+  (value as { type?: unknown }).type === "ui";
+
 export const applyUIUpdate = (
   list: readonly UIMessage[],
   update: UIUpdate | readonly UIUpdate[],
@@ -132,8 +137,9 @@ export const reconcileUISnapshot = (
   }
   const previous = memo.entries;
   const previousById = new Map(previous.map((ui) => [ui.id, ui]));
-  let same = snapshot.length === previous.length;
-  const entries = (snapshot as UIMessage[]).map((ui, index) => {
+  const snapshotEntries = snapshot.filter(isUISnapshotEntry);
+  let same = snapshotEntries.length === previous.length;
+  const entries = snapshotEntries.map((ui, index) => {
     const before = previousById.get(ui.id);
     const entry =
       before !== undefined && isJSONValueEqual(before, ui) ? before : ui;
@@ -158,7 +164,9 @@ export const mergeUIMessages = (
   const byId = new Map<string, UIMessage>();
   for (const ui of live) byId.set(ui.id, ui);
   if (Array.isArray(snapshot)) {
-    for (const ui of snapshot as UIMessage[]) byId.set(ui.id, ui);
+    for (const entry of snapshot) {
+      if (isUISnapshotEntry(entry)) byId.set(entry.id, entry);
+    }
   }
   return [...byId.values()];
 };
