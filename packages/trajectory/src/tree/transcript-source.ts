@@ -1,8 +1,14 @@
 import type { LogFold } from "../convert/shared.ts";
 import type { FollowOptions } from "../stream.ts";
 import { TRAJECTORY_SCHEMA_VERSION } from "../parse.ts";
-import type { Step } from "../types.ts";
-import { foldKeyOf, headerOf, stepToTree, treeContext } from "./convert.ts";
+import type { Step, TrajectoryDocument } from "../types.ts";
+import {
+  foldKeyOf,
+  headerOf,
+  stepToTree,
+  totalsOf,
+  treeContext,
+} from "./convert.ts";
 import type { StepNode, TrajectoryNode } from "./nodes.ts";
 
 /** Supplies `followTrajectory` with a transcript that includes later notifications and skill instructions on earlier calls. */
@@ -11,14 +17,14 @@ export function createTranscriptSource(
 ): FollowOptions<StepNode, TrajectoryNode> {
   const snapshot = () => {
     const run = fold.trajectory();
-    const context = treeContext({
+    const document: TrajectoryDocument = {
       meta: {
         schema_version: TRAJECTORY_SCHEMA_VERSION,
         document_type: "trajectories",
       },
       trajectories: [run],
-    });
-    return { run, context };
+    };
+    return { run, context: treeContext(document), totals: totalsOf(document) };
   };
   let now: ReturnType<typeof snapshot>;
   const keys = new WeakMap<Step, string>();
@@ -44,6 +50,7 @@ export function createTranscriptSource(
     step: (step, index) => stepToTree(step, index, now.run, now.context),
     root: (children) => ({
       ...(headerOf(now.run) as TrajectoryNode),
+      totals: now.totals,
       children,
     }),
   };

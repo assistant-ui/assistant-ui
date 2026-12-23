@@ -127,6 +127,7 @@ describe("followTrajectory", () => {
         path: ["children", 2],
         value: tree.step(fold.steps[2]!, 2),
       },
+      { op: "replace", path: ["totals", "steps"], value: 3 },
     ]);
     expect(conversions).toBe(6);
     expect(follower.update()).toEqual([]);
@@ -142,6 +143,7 @@ describe("followTrajectory", () => {
     fold.drop(1);
     expect(follower.update()).toEqual([
       { op: "remove", path: ["children", 1] },
+      { op: "replace", path: ["totals", "steps"], value: 2 },
     ]);
     expect(follower.tree!.children[1]).toBe(kept);
   });
@@ -205,7 +207,7 @@ describe("createTranscriptSource over a Claude Code log", () => {
           meta: documentMeta("test"),
           trajectories: [whole.trajectory()],
         });
-        expect(client!.children).toEqual(tree!.children);
+        expect(client).toEqual(tree);
       },
     };
   };
