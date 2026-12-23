@@ -26,7 +26,10 @@ export const loadCatalog = async () => {
       cache: "no-store",
       signal: controller.signal,
     });
-    if (!response.ok) return;
+    if (!response.ok) {
+      controller.abort();
+      return;
+    }
     const names = parseCatalog(await response.text());
     if (names.size === 0) return;
     catalog = names;
