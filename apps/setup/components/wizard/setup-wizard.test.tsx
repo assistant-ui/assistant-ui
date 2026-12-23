@@ -110,7 +110,7 @@ const footer = () => within(screen.getByRole("contentinfo"));
 
 const captureEvents = () => {
   const capture = vi.fn();
-  window.posthog = { capture };
+  vi.stubGlobal("posthog", { capture });
   return (event: string) =>
     capture.mock.calls
       .filter(([name]) => name === event)
@@ -1999,6 +1999,7 @@ describe("SetupWizard analytics", () => {
     onTestFinished,
   }) => {
     const events = captureEvents();
+    vi.stubGlobal("navigator", { ...navigator, locks: undefined });
     const closedAtSessionEnd: unknown[][] = [];
     onTestFinished(
       subscribeCheckoutSession(() => {
