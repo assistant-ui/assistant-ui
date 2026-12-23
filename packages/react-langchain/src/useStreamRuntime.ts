@@ -32,7 +32,10 @@ import {
   useExternalMessageConverter,
   useRemoteThreadListRuntime,
 } from "@assistant-ui/core/react";
-import { useLatestRef } from "@assistant-ui/core/react/internal";
+import {
+  useLatestRef,
+  useToolApprovalDecisions,
+} from "@assistant-ui/core/react/internal";
 import { useAui, useAuiState } from "@assistant-ui/store";
 import { useChannel, useStream } from "@langchain/react";
 import type {
@@ -73,15 +76,7 @@ import {
   decideHitlToolApproval,
   getHitlToolApprovalGates,
   projectHitlToolApprovals,
-  type HitlToolApprovalDecision,
 } from "./hitlToolApprovals";
-
-const NO_DECISIONS: ReadonlyMap<string, HitlToolApprovalDecision> = new Map();
-
-type HeldToolApprovals = {
-  readonly binding: ToolApprovalBinding | null;
-  readonly decisions: ReadonlyMap<string, HitlToolApprovalDecision>;
-};
 
 export const runConfigToSubmitOptions = (
   runConfig: AppendMessage["runConfig"],
@@ -282,23 +277,11 @@ const useStreamThreadRuntime = (
       ),
     [stream.interrupts, stream.messages],
   );
-  useInsertionEffect(() => {
-    toolApprovalBindingRef.current = toolApprovalBatch.binding;
-  }, [toolApprovalBatch.binding]);
-
-  const [heldToolApprovals, setHeldToolApprovals] =
-    useState<HeldToolApprovals | null>(null);
-  const heldToolApprovalsRef = useRef(heldToolApprovals);
-  const toolApprovals = useMemo(
-    () =>
-      projectHitlToolApprovals(
-        toolApprovalBatch.gates,
-        heldToolApprovals !== null &&
-          heldToolApprovals.binding === toolApprovalBatch.binding
-          ? heldToolApprovals.decisions
-          : NO_DECISIONS,
-      ),
-    [toolApprovalBatch.gates, toolApprovalBatch.binding, heldToolApprovals],
+  const { toolApprovals, respondToToolApproval } = useToolApprovalDecisions(
+    toolApprovalBatch,
+    toolApprovalBindingRef,
+    projectHitlToolApprovals,
+    decideHitlToolApproval,
   );
 
   const toolApprovalMessage = useMemo(() => {
@@ -719,39 +702,23 @@ const useStreamThreadRuntime = (
     onRespondToToolApproval: async (options) => {
       const current = streamRef.current;
       const interrupt = current.interrupts[0];
-      const { gates, binding } = getToolApprovalBatch(
-        current.interrupts,
-        current.messages as readonly LangChainBaseMessage[],
-        toolApprovalBindingRef.current,
-      );
-      toolApprovalBindingRef.current = binding;
-      const held = heldToolApprovalsRef.current;
-      const { decisions, response } = decideHitlToolApproval(
-        gates,
-        held !== null && held.binding === binding
-          ? held.decisions
-          : NO_DECISIONS,
+      return respondToToolApproval(
+        getToolApprovalBatch(
+          current.interrupts,
+          current.messages as readonly LangChainBaseMessage[],
+          toolApprovalBindingRef.current,
+        ),
         options,
-      );
-      const next = { binding, decisions };
-      heldToolApprovalsRef.current = next;
-      setHeldToolApprovals(next);
-      if (!response) return;
-      try {
-        await current.respond(
-          response,
-          withActiveRunConfig(
-            interrupt?.id === undefined
-              ? undefined
-              : { interruptId: interrupt.id },
+        (response) =>
+          current.respond(
+            response,
+            withActiveRunConfig(
+              interrupt?.id === undefined
+                ? undefined
+                : { interruptId: interrupt.id },
+            ),
           ),
-        );
-      } finally {
-        if (heldToolApprovalsRef.current === next) {
-          heldToolApprovalsRef.current = null;
-          setHeldToolApprovals(null);
-        }
-      }
+      );
     },
     onReload: async (parentId, config) => {
       const forkGeneration = supersedeFork();

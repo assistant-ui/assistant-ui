@@ -1158,6 +1158,11 @@ declare abstract class BaseThreadRuntimeCore extends BaseSubscribable implements
   unstable_on<E extends ThreadRuntimeEventType>(event: E, callback: ThreadRuntimeEventCallback<E>): Unsubscribe$1;
 }
 
+type Batch<Gate> = {
+  binding: ToolApprovalBinding | null;
+  gates: readonly Gate[];
+};
+
 declare const ChainOfThoughtByIndicesProvider: FC<PropsWithChildren<{
   startIndex: number;
   endIndex: number;
@@ -1812,6 +1817,11 @@ type DataRenderersState = {
   renderers: Record<string, DataMessagePartComponent[]>;
   fallbacks: DataMessagePartComponent[];
 };
+
+type Decisions = ReadonlyMap<string, {
+  readonly approved: boolean;
+  readonly reason?: string;
+}>;
 
 type DeepPartial<T> = T extends readonly any[] ? readonly DeepPartial<T[number]>[] : T extends {
   [key: string]: any;
@@ -7150,7 +7160,7 @@ declare namespace entry_internal_exports {
 }
 
 declare namespace entry_react_internal_exports {
-  export { MessageIf, MessageIfProps, ThreadIf, ThreadIfProps, ThreadMessageComponent, useLatestRef, useThreadResume };
+  export { MessageIf, MessageIfProps, ThreadIf, ThreadIfProps, ThreadMessageComponent, useLatestRef, useThreadResume, useToolApprovalDecisions };
 }
 
 declare namespace entry_store_internal_exports {
@@ -7655,6 +7665,16 @@ declare const useThreadResume: () => {
 };
 
 declare const useThreadSelectionEvents: (mainThreadId: string) => void;
+
+declare function useToolApprovalDecisions<Gate, Approval, Response>(batch: Batch<Gate>, bindingRef: {
+  current: ToolApprovalBinding | null;
+}, project: (gates: readonly Gate[], decisions: Decisions) => Approval, decide: (gates: readonly Gate[], decisions: Decisions, options: RespondToToolApprovalOptions) => {
+  decisions: Decisions;
+  response: Response | undefined;
+}): {
+  toolApprovals: Approval;
+  respondToToolApproval: (_param30: Batch<Gate>, options: RespondToToolApprovalOptions, send: (response: Response) => Promise<void>) => Promise<void>;
+};
 
 declare const useToolArgsStatus: <TArgs extends Record<string, unknown> = Record<string, unknown>>() => ToolArgsStatus<TArgs>;
 
