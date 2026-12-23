@@ -126,7 +126,8 @@ function sumUsage(usages: readonly RunTelemetryUsage[]): RunTelemetryUsage {
 
 /**
  * The usage a message reports: `metadata.usage` when the integration copied
- * the run total there, else the sum over `metadata.steps[].usage`.
+ * the run total there, with any count it lacks filled from the sum over
+ * `metadata.steps[].usage`, else that sum alone.
  */
 function messageUsage(
   metadata: Record<string, unknown> | undefined,
@@ -134,12 +135,23 @@ function messageUsage(
   const total = isRecord(metadata?.usage)
     ? normalizeRunTelemetryUsage(metadata.usage as RunTelemetryUsageInit)
     : undefined;
-  if (total) return total;
   const perStep = stepUsages(metadata).flatMap((usage) => {
     const normalized = usage ? normalizeRunTelemetryUsage(usage) : undefined;
     return normalized ? [normalized] : [];
   });
-  return perStep.length > 0 ? sumUsage(perStep) : undefined;
+  const summed = perStep.length > 0 ? sumUsage(perStep) : undefined;
+  if (!total) return summed;
+  if (!summed) return total;
+  const inputTokens = total.inputTokens ?? summed.inputTokens;
+  const outputTokens = total.outputTokens ?? summed.outputTokens;
+  const reasoningTokens = total.reasoningTokens ?? summed.reasoningTokens;
+  const cachedInputTokens = total.cachedInputTokens ?? summed.cachedInputTokens;
+  return {
+    ...(inputTokens !== undefined ? { inputTokens } : undefined),
+    ...(outputTokens !== undefined ? { outputTokens } : undefined),
+    ...(reasoningTokens !== undefined ? { reasoningTokens } : undefined),
+    ...(cachedInputTokens !== undefined ? { cachedInputTokens } : undefined),
+  };
 }
 
 /**

@@ -168,6 +168,21 @@ describe("extractAISDKRunTelemetry", () => {
     ]);
   });
 
+  it("fills a count missing from the message total from the step sums", () => {
+    const message = assistant([{ type: "text", text: "done" }], {
+      usage: { inputTokens: Number.NaN, outputTokens: 5 },
+      steps: [
+        { usage: { inputTokens: 4, outputTokens: 2 } },
+        { usage: { inputTokens: 6, reasoningTokens: 3 } },
+      ],
+    });
+    expect(extractAISDKRunTelemetry([message])?.usage).toEqual({
+      inputTokens: 10,
+      outputTokens: 5,
+      reasoningTokens: 3,
+    });
+  });
+
   it("attaches sampling calls from the row that made the tool call", () => {
     const rows: AISDKMessageLike[] = [
       {
