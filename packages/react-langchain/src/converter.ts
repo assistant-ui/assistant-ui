@@ -529,7 +529,12 @@ export const groupUIMessagesByParent = <
   return map;
 };
 
-export { applyUIUpdate, isUIMessage, isUIUpdate } from "./uiMessages";
+export {
+  applyUIUpdate,
+  isUIMessage,
+  isUIUpdate,
+  type UIUpdate,
+} from "./uiMessages";
 
 export {
   decideHitlToolApproval,

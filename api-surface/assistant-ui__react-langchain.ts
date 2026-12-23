@@ -2570,7 +2570,7 @@ declare const convertLangChainBaseMessage: (message: LangChainBaseMessage, metad
 declare const convertLangChainContentBlock: (part: LangChainContentBlock | LangChainMediaBlock) => ConvertedContentPart | null | undefined;
 
 declare namespace entry_converter_exports {
-  export { HitlResponse, HitlToolApprovalDecision, HitlToolApprovalGate, LangChainContentBlock, applyUIUpdate, convertLangChainContentBlock, createLangChainStreamingTimingAccessors, decideHitlToolApproval, getCustomMetadata, getHitlToolApprovalGates, getMessageContent, getMessageModality, getUIMessageParentId, groupUIMessagesByParent, isUIMessage, isUIUpdate, normalizeToolCallArgs, projectHitlToolApprovals, uiMessageToDataPart, withAudioTranscript };
+  export { HitlResponse, HitlToolApprovalDecision, HitlToolApprovalGate, LangChainContentBlock, UIUpdate, applyUIUpdate, convertLangChainContentBlock, createLangChainStreamingTimingAccessors, decideHitlToolApproval, getCustomMetadata, getHitlToolApprovalGates, getMessageContent, getMessageModality, getUIMessageParentId, groupUIMessagesByParent, isUIMessage, isUIUpdate, normalizeToolCallArgs, projectHitlToolApprovals, uiMessageToDataPart, withAudioTranscript };
 }
 
 declare const createLangChainStreamingTimingAccessors: <TMessage extends {
