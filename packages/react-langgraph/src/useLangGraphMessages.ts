@@ -288,7 +288,9 @@ const extractNewMessagesFromValues = <TMessage extends { id?: string }>(
       .map((m) => m.id)
       .filter(Boolean),
   );
-  return valuesMessages.filter((m) => m.id && !existing.has(m.id));
+  return valuesMessages.filter(
+    (m) => isRemoveMessage(m) || (m.id && !existing.has(m.id)),
+  );
 };
 
 const DEFAULT_APPEND_MESSAGE = <TMessage>(
@@ -407,13 +409,21 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
     (
       accumulator: LangGraphMessageAccumulator<TMessage> | undefined,
       messages: TMessage[],
-      retained: TMessage[] = messages,
+      retained?: TMessage[],
     ) => {
       const next = accumulator?.replaceMessages(messages) ?? messages;
       const metadata =
         accumulator?.getMetadataMap() ??
         new Map<string, LangGraphTupleMetadata>();
-      restoreMetadata(metadata, retained, publishedMetadata.current.snapshot);
+      const previous = messages.some(isRemoveMessage)
+        ? new Map(publishedMetadata.current.snapshot)
+        : publishedMetadata.current.snapshot;
+      for (const message of messages) {
+        if (!isRemoveMessage(message)) continue;
+        if (message.id === REMOVE_ALL_MESSAGES) previous.clear();
+        else if (message.id) previous.delete(message.id);
+      }
+      restoreMetadata(metadata, retained ?? next, previous);
       setMessagesImmediate(next);
       publishMetadata(metadata);
     },
@@ -588,7 +598,11 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
               if (chunk.data === null || typeof chunk.data !== "object") break;
               setValues(chunk.data);
               if (Array.isArray(chunk.data?.messages)) {
-                lastValuesMessages = chunk.data.messages;
+                lastValuesMessages = chunk.data.messages.some(isRemoveMessage)
+                  ? new LangGraphMessageAccumulator<TMessage>({
+                      initialMessages: chunk.data.messages,
+                    }).getMessages()
+                  : chunk.data.messages;
                 if (hasTupleMessageEvents) {
                   const newMessages = extractNewMessagesFromValues(
                     chunk.data.messages,

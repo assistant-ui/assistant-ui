@@ -133,6 +133,8 @@ export class LangGraphMessageAccumulator<TMessage extends { id?: string }> {
     for (const message of newMessages.map(this.ensureMessageId)) {
       if (isRemoveMessage(message)) {
         this.applyRemove(message.id!);
+        if (message.id === REMOVE_ALL_MESSAGES) previous.clear();
+        else previous.delete(message.id!);
         continue;
       }
       this.upsertMessage(message, previous);

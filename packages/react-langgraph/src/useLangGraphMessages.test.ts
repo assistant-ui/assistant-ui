@@ -3978,6 +3978,152 @@ describe("useLangGraphMessages", {}, () => {
     expect(result.current.uiMessages).toHaveLength(0);
   });
 
+  it.each([
+    {
+      name: "targeted removal",
+      snapshot: [
+        { id: "ai-1", type: "remove", content: [] },
+        { id: "ai-2", type: "ai", content: "keep" },
+      ],
+      ids: ["ai-2"],
+      metadataIds: ["ai-2"],
+    },
+    {
+      name: "clear followed by id reuse",
+      snapshot: [
+        { id: "__remove_all__", type: "remove", content: [] },
+        { id: "ai-1", type: "ai", content: "summary" },
+      ],
+      ids: ["ai-1"],
+      metadataIds: [],
+    },
+  ])(
+    "does not restore invalidated metadata after $name",
+    async ({ snapshot, ids, metadataIds }) => {
+      const stream = vi
+        .fn()
+        .mockImplementationOnce(
+          mockStreamCallbackFactory([
+            {
+              event: "messages",
+              data: [
+                {
+                  id: "ai-1",
+                  type: "AIMessageChunk",
+                  content: "first",
+                  tool_call_chunks: [],
+                },
+                { langgraph_node: "first" },
+              ],
+            },
+            {
+              event: "messages",
+              data: [
+                {
+                  id: "ai-2",
+                  type: "AIMessageChunk",
+                  content: "second",
+                  tool_call_chunks: [],
+                },
+                { langgraph_node: "second" },
+              ],
+            },
+          ]),
+        )
+        .mockImplementationOnce(
+          mockStreamCallbackFactory([
+            {
+              event: "values",
+              data: { messages: snapshot as unknown as LangChainMessage[] },
+            },
+          ]),
+        );
+      const { result } = renderHook(() =>
+        useLangGraphMessages({ stream, appendMessage: appendLangChainChunk }),
+      );
+
+      await act(async () => {
+        await result.current.sendMessage([], {});
+      });
+      expect([...result.current.messageMetadata.keys()]).toEqual([
+        "ai-1",
+        "ai-2",
+      ]);
+      await act(async () => {
+        await result.current.sendMessage([], {});
+      });
+
+      expect(result.current.messages.map((message) => message.id)).toEqual(ids);
+      expect([...result.current.messageMetadata.keys()]).toEqual(metadataIds);
+      if (metadataIds.length) {
+        expect(result.current.messageMetadata.get("ai-2")).toMatchObject({
+          langgraph_node: "second",
+        });
+      }
+    },
+  );
+
+  it.each(["ai-1", "__remove_all__"])(
+    "does not replay %s over a later tuple reply",
+    async (removedId) => {
+      const stream = mockStreamCallbackFactory([
+        {
+          event: "messages",
+          data: [
+            {
+              id: "ai-1",
+              type: "AIMessageChunk",
+              content: "early",
+              tool_call_chunks: [],
+            },
+            { langgraph_node: "early" },
+          ],
+        },
+        {
+          event: "values",
+          data: {
+            messages: [
+              {
+                id: removedId,
+                type: "remove",
+                content: [],
+              } as unknown as LangChainMessage,
+              { id: "summary", type: "ai", content: "summary" },
+            ],
+          },
+        },
+        {
+          event: "messages",
+          data: [
+            {
+              id: "ai-1",
+              type: "AIMessageChunk",
+              content: "late",
+              tool_call_chunks: [],
+            },
+            { langgraph_node: "late" },
+          ],
+        },
+      ]);
+      const { result } = renderHook(() =>
+        useLangGraphMessages({ stream, appendMessage: appendLangChainChunk }),
+      );
+
+      await act(async () => {
+        await result.current.sendMessage([], {});
+      });
+
+      expect(result.current.messages.map((message) => message.id)).toEqual([
+        "summary",
+        "ai-1",
+      ]);
+      expect(result.current.messages[1]!.content).toBe("late");
+      expect(result.current.messageMetadata.get("ai-1")).toMatchObject({
+        langgraph_node: "late",
+      });
+    },
+  );
+
   it("preserves metadata through final values reconcile when tuple events present", async () => {
     const mockStreamCallback = mockStreamCallbackFactory([
       metadataEvent,

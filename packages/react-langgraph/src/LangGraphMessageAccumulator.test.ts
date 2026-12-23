@@ -419,6 +419,21 @@ describe("LangGraphMessageAccumulator values-path appendMessage", () => {
     });
   });
 
+  it.each(["ai-1", "__remove_all__"])(
+    "does not carry removed streamed state into a reused id after %s",
+    (removedId) => {
+      const acc = createAccumulator();
+      acc.addMessages([streamedChunk() as unknown as LangChainMessage]);
+      const replacement = fullAiMessage();
+
+      expect(
+        acc.replaceMessages([
+          { id: removedId, type: "remove" } as unknown as LangChainMessage,
+          replacement,
+        ]),
+      ).toEqual([replacement]);
+    },
+  );
   it("carries streamed partial_json through reconcileMessages", () => {
     const acc = createAccumulator();
     acc.addMessages([streamedChunk() as unknown as LangChainMessage]);
