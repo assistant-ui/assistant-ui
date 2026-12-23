@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import type { UIMessage } from "ai";
 import { renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import { isConsentRequired } from "@/lib/consent";
@@ -333,10 +334,36 @@ it("omits sendAutomaticallyWhen unless the surface opts in", async () => {
   expect("sendAutomaticallyWhen" in options()).toBe(false);
 });
 
-it("sets sendAutomaticallyWhen for a surface that opts in", async () => {
+it("continues after a browser tool but stops when the last step answered", () => {
   renderHook(() => useDocsChatRuntime({ sendAutomatically: true }));
-
-  expect(typeof options().sendAutomaticallyWhen).toBe("function");
+  const shouldContinue = options()
+    .sendAutomaticallyWhen as typeof import("ai").lastAssistantMessageIsCompleteWithToolCalls;
+  const toolStep: UIMessage["parts"] = [
+    { type: "step-start" },
+    {
+      type: "tool-search_images",
+      toolCallId: "c1",
+      state: "output-available",
+      input: { query: "x" },
+      output: [],
+    },
+  ];
+  const message: UIMessage = { id: "a1", role: "assistant", parts: toolStep };
+  expect(shouldContinue({ messages: [message] })).toBe(true);
+  expect(
+    shouldContinue({
+      messages: [
+        {
+          ...message,
+          parts: [
+            ...toolStep,
+            { type: "step-start" },
+            { type: "text", text: "Here is what I found." },
+          ],
+        },
+      ],
+    }),
+  ).toBe(false);
 });
 
 it("omits api and cloud when the surface supplies neither", async () => {

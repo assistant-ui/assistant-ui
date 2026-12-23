@@ -1388,9 +1388,7 @@ describe("SetupWizard", () => {
     fireEvent.click(footer().getByRole("button", { name: "Back" }));
     expect(heading()).toBe("The plan");
     expect(screen.getByText("Install chat")).toBeDefined();
-    expect(
-      screen.queryByRole("button", { name: "Approve and install" }),
-    ).toBeNull();
+    expect(screen.queryByRole("button", { name: "Install" })).toBeNull();
 
     // The plan is the first page; nothing came before the agent's work.
     expect(footer().getByRole("button", { name: "Back" })).toHaveProperty(
@@ -1399,6 +1397,7 @@ describe("SetupWizard", () => {
     );
     fireEvent.click(footer().getByRole("button", { name: "Next" }));
     expect(heading()).toBe("Installing");
+    expect(commands["checkout/plan"]).not.toHaveBeenCalled();
 
     fireEvent.click(footer().getByRole("button", { name: "Back" }));
     expect(heading()).toBe("The plan");
