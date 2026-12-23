@@ -319,9 +319,12 @@ export const useFlatListAutoScroll = <T>({
   // native scroll echo is bridged and throttled, so waiting for it lets a
   // fast stream observe stale metrics and drop out of following.
   const scrollToBottom = useCallback(
-    (animated: boolean) => {
+    (animated: boolean, resetOffsetBaseline = false) => {
       const { contentHeight, viewportHeight } = metricsRef.current;
       const offset = inverted ? 0 : Math.max(0, contentHeight - viewportHeight);
+      if (resetOffsetBaseline) {
+        lastScrollEventOffsetRef.current = inverted ? Infinity : 0;
+      }
       metricsRef.current.scrollY = offset;
       isAtBottomRef.current = true;
       flatListRef.current?.scrollToOffset({ offset, animated });
@@ -345,7 +348,7 @@ export const useFlatListAutoScroll = <T>({
         viewportHeight > 0
       ) {
         pendingScrollToBottomRef.current = false;
-        scrollToBottom(pending.animated);
+        scrollToBottom(pending.animated, true);
         return;
       }
       if (!wasAtBottom) return;
@@ -358,7 +361,7 @@ export const useFlatListAutoScroll = <T>({
         previousViewportHeight !== 0 &&
         viewportHeight !== previousViewportHeight
       ) {
-        scrollToBottom(pending ? pending.animated : false);
+        scrollToBottom(pending ? pending.animated : false, true);
       } else {
         isAtBottomRef.current = true;
       }

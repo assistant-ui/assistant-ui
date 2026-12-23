@@ -22,6 +22,7 @@ const h = vi.hoisted(() => ({
     optional: {},
   },
   flatListProps: null as Record<string, unknown> | null,
+  events: {} as Record<string, Set<() => void>>,
   scrollToOffset: vi.fn(),
   loadEarlier: vi.fn(async () => {}),
 }));
@@ -60,12 +61,21 @@ vi.mock("react-native", async (importOriginal) => {
 
 vi.mock("@assistant-ui/store", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@assistant-ui/store")>();
+  const React = await import("react");
   return {
     ...actual,
     useAui: () => ({ thread: { loadEarlier: h.loadEarlier }, optional: {} }),
     useAuiState: <T,>(selector: (state: AssistantState) => T) =>
       selector(h.state as unknown as AssistantState),
-    useAuiEvent: () => {},
+    useAuiEvent: (selector: string, callback: () => void) => {
+      React.useEffect(() => {
+        const callbacks = (h.events[selector] ??= new Set());
+        callbacks.add(callback);
+        return () => {
+          callbacks.delete(callback);
+        };
+      }, [selector, callback]);
+    },
   };
 });
 
@@ -114,6 +124,11 @@ const headerStyle = (props: Record<string, unknown>) =>
   StyleSheet.flatten(props.ListHeaderComponentStyle as StyleProp<ViewStyle>);
 
 const reachedInfo = { distanceFromEnd: 0 };
+const emit = async (selector: string) => {
+  await act(async () => {
+    for (const callback of h.events[selector] ?? []) callback();
+  });
+};
 
 describe("ThreadRowsFlatList", () => {
   let container: HTMLDivElement;
@@ -142,6 +157,7 @@ describe("ThreadRowsFlatList", () => {
     h.state.thread.hasEarlier = false;
     h.state.thread.isLoadingEarlier = false;
     h.flatListProps = null;
+    h.events = {};
     h.scrollToOffset.mockReset();
     h.loadEarlier.mockReset();
     container = document.createElement("div");
@@ -248,6 +264,51 @@ describe("ThreadRowsFlatList", () => {
     (props.onEndReached as (info: typeof reachedInfo) => void)(reachedInfo);
     expect(onEndReached).toHaveBeenCalledWith(reachedInfo);
     expect(h.loadEarlier).toHaveBeenCalledOnce();
+  });
+
+  it("keeps following after an inverted viewport reflow", async () => {
+    await mount({ inverted: true });
+    const props = getProps();
+    const onLayout = props.onLayout as (event: unknown) => void;
+    const onScroll = props.onScroll as (event: unknown) => void;
+    const onContentSizeChange = props.onContentSizeChange as (
+      width: number,
+      height: number,
+    ) => void;
+    await act(async () => {
+      onLayout({ nativeEvent: { layout: { height: 100 } } });
+      onScroll({
+        nativeEvent: {
+          contentOffset: { y: 0 },
+          contentSize: { height: 300, width: 0 },
+          layoutMeasurement: { height: 100, width: 0 },
+        },
+      });
+      onContentSizeChange(0, 300);
+    });
+
+    await emit("thread.runStart");
+    await act(async () => {
+      onLayout({ nativeEvent: { layout: { height: 60 } } });
+    });
+    h.scrollToOffset.mockClear();
+    await act(async () => {
+      onScroll({
+        nativeEvent: {
+          contentOffset: { y: 100 },
+          contentSize: { height: 300, width: 0 },
+          layoutMeasurement: { height: 60, width: 0 },
+        },
+      });
+    });
+    await act(async () => {
+      onContentSizeChange(0, 360);
+    });
+
+    expect(h.scrollToOffset).toHaveBeenCalledWith({
+      animated: true,
+      offset: 0,
+    });
   });
 
   it("keeps a passed list header and floors its style at the anchor height", async () => {

@@ -1165,6 +1165,35 @@ describe("ThreadMessages", () => {
       });
     });
 
+    it("keeps following after viewport reflow", async () => {
+      const props = await mountPinned();
+
+      await emit("thread.runStart");
+      await act(async () => {
+        props.onLayout?.({
+          nativeEvent: { layout: { height: 60 } },
+        });
+      });
+      h.scrollToOffset.mockClear();
+      await act(async () => {
+        props.onScroll?.({
+          nativeEvent: {
+            contentOffset: { y: 150 },
+            contentSize: { height: 300, width: 0 },
+            layoutMeasurement: { height: 60, width: 0 },
+          },
+        });
+      });
+      await act(async () => {
+        props.onContentSizeChange?.(0, 360);
+      });
+
+      expect(h.scrollToOffset).toHaveBeenCalledWith({
+        animated: true,
+        offset: 300,
+      });
+    });
+
     it("ignores a layout event with an unchanged viewport height", async () => {
       const props = await mountPinned();
 
