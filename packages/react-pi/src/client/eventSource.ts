@@ -311,7 +311,7 @@ export const createPiEventStreamConnection = (
         .then(finish, (error: unknown) => {
           if (!pending || closed) return;
           reportError(error);
-          scheduleDefaultDelay();
+          if (pending) scheduleDefaultDelay();
         });
     });
   };
