@@ -117,6 +117,11 @@ describe("describeRunError", () => {
     });
   });
 
+  it("does not split surrogate pairs in error codes", () => {
+    const prefix = "c".repeat(63);
+    expect(describeRunError({ code: prefix + "😀" }).errorCode).toBe(prefix);
+  });
+
   it("clamps a message without leaving half a surrogate pair", () => {
     const error = new Error(`${"m".repeat(2047)}😀`);
     expect(describeRunError(error)).toEqual({ error: "m".repeat(2047) });
@@ -131,6 +136,19 @@ describe("describeRunError", () => {
 });
 
 describe("createRunReport", () => {
+  it("keeps finish reasons and tags intact at surrogate pair boundaries", () => {
+    const tag = "t".repeat(63);
+    const reason = "r".repeat(31);
+    const report = createRunReport({
+      threadId: "thread-1",
+      status: "completed",
+      steps: [{ finishReason: reason + "😀" }],
+      telemetry: { tags: [tag + "😀", tag] },
+    });
+    expect(report.steps?.[0]?.finish_reason).toBe(reason);
+    expect(report.tags).toEqual([tag]);
+  });
+
   it("serializes the user message ID only when supplied", async () => {
     expect(
       createRunReport({

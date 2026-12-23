@@ -67,18 +67,9 @@ export function deriveRunOutcome(
 const MAX_RUN_ERROR_CODE_LENGTH = 64;
 const MAX_RUN_ERROR_LENGTH = 2048;
 
-/**
- * Cuts a string to at most `max` UTF-16 code units without splitting a
- * surrogate pair, whose half would render as U+FFFD. A high surrogate at the
- * cut is only backed up when the next code unit is its low half; a lone high
- * surrogate the source already carried is kept.
- */
 const clampText = (value: string, max: number): string => {
   if (value.length <= max) return value;
-  const last = value.charCodeAt(max - 1);
-  const next = value.charCodeAt(max);
-  const splitsPair =
-    last >= 0xd800 && last <= 0xdbff && next >= 0xdc00 && next <= 0xdfff;
+  const splitsPair = value.codePointAt(max - 1)! > 0xffff;
   return value.slice(0, splitsPair ? max - 1 : max);
 };
 
@@ -121,7 +112,7 @@ export function describeRunError(error: unknown): {
       ? { error: clampText(message, MAX_RUN_ERROR_LENGTH) }
       : undefined),
     ...(code
-      ? { errorCode: code.slice(0, MAX_RUN_ERROR_CODE_LENGTH) }
+      ? { errorCode: clampText(code, MAX_RUN_ERROR_CODE_LENGTH) }
       : undefined),
     ...(outcome ? { outcome } : undefined),
   };
@@ -411,7 +402,7 @@ function createRunReportStep(
   if (init.startMs !== undefined) step.start_ms = init.startMs;
   if (init.endMs !== undefined) step.end_ms = init.endMs;
   if (init.finishReason !== undefined) {
-    step.finish_reason = init.finishReason.slice(0, 32);
+    step.finish_reason = clampText(init.finishReason, 32);
   }
   if (init.input !== undefined) {
     step.input = truncateRunTelemetryText(init.input);
@@ -426,7 +417,7 @@ function normalizeRunReportTags(
   const result: string[] = [];
   const seen = new Set<string>();
   for (const tag of tags) {
-    const normalized = tag.trim().slice(0, 64).trim();
+    const normalized = clampText(tag.trim(), 64).trim();
     if (!normalized || seen.has(normalized)) continue;
     seen.add(normalized);
     result.push(normalized);
