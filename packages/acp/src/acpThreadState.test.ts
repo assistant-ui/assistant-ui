@@ -401,16 +401,21 @@ describe("reduceAcpThreadState", () => {
       cost: { amount: 1.5, currency: "USD" },
     });
 
-    const malformedCost = reduceAcpThreadState(
-      state,
-      update({
-        sessionUpdate: "usage_update",
-        used: 20,
-        size: 100,
-        cost: { amount: "1.5", currency: "USD" },
-      } as never),
-    );
-    expect(malformedCost.usage).toEqual({ used: 20, size: 100, cost: null });
+    for (const cost of [
+      { amount: "1.5", currency: "USD" },
+      { amount: 1.5, currency: 7 },
+    ]) {
+      const next = reduceAcpThreadState(
+        state,
+        update({
+          sessionUpdate: "usage_update",
+          used: 20,
+          size: 100,
+          cost,
+        } as never),
+      );
+      expect(next.usage).toEqual({ used: 20, size: 100, cost: null });
+    }
 
     const cleared = reduceAcpThreadState(
       state,
