@@ -14,6 +14,30 @@ function placed(lines: string[]): PlacedCommand[] {
 }
 
 describe("roleOf", () => {
+  it.each([
+    "echo # `rm x`",
+    "echo $'`rm x`'",
+    "echo $'a\\'`rm x`'",
+    "[[ -n $'a\\'`rm x`' ]]",
+    "files=($'a\\'`rm x`')",
+    'echo "`printf \\"%s; rm x\\"`"',
+    ": <<`mktemp`\n`mktemp`\n",
+    ": <<-`mktemp`\n`mktemp`\n",
+    ': <<"`mktemp`"\n`mktemp`\n',
+  ])(
+    "keeps literal backticks and quoted arguments in %j as reads",
+    (command) => {
+      expect(foldCommand(command).role).toBe("read");
+    },
+  );
+
+  it.each(['echo "`rm x`"', ": <<<`rm x`", 'echo "`printf \\"%s\\"; rm x`"'])(
+    "counts substitutions in %j as edits",
+    (command) => {
+      expect(foldCommand(command).role).toBe("edit");
+    },
+  );
+
   it("tells reads, edits and the rest apart", () => {
     expect(roleOf("grep -qiE 'a|b' $f &&")).toBe("read");
     expect(roleOf("rm -f RELAUNCH-NEXT.md;")).toBe("edit");
