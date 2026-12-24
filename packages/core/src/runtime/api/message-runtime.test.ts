@@ -472,6 +472,28 @@ describe("MessageRuntimeImpl paths", () => {
   });
 });
 
+describe("a subscribed message snapshot", () => {
+  it("answers repeated reads without looking the message up again", () => {
+    const core = new ExternalStoreRuntimeCore({
+      messages: [{ ...message, id: "answer", attachments: [] }],
+      onNew: async () => {},
+    });
+    const runtime = new AssistantRuntimeImpl(core).thread.getMessageById(
+      "answer",
+    );
+    const unsubscribe = runtime.subscribe(() => {});
+    const lookup = vi.spyOn(
+      core.threads.getMainThreadRuntimeCore(),
+      "getMessageById",
+    );
+
+    const snapshot = runtime.getState();
+    expect(runtime.getState()).toBe(snapshot);
+    expect(lookup).not.toHaveBeenCalled();
+    unsubscribe();
+  });
+});
+
 describe("MessageRuntimeImpl.reload when the runtime rejects", () => {
   afterEach(() => {
     vi.restoreAllMocks();

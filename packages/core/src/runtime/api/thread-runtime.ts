@@ -597,16 +597,17 @@ export class ThreadRuntimeImpl implements ThreadRuntime {
       | { parentId: string | null; message: ThreadMessage; index: number }
       | undefined,
   ) {
+    let thread: ThreadRuntimeCore | undefined;
     let source: ThreadMessage | undefined;
     let state: MessageRuntimeState | undefined;
     return new MessageRuntimeImpl(
       new ShallowMemoizeSubject({
         path,
-        isStale: () => source !== callback()?.message,
+        isStale: () => thread !== this._threadBinding.getState(),
         getState: () => {
           const { message, parentId, index } = callback() ?? {};
 
-          const thread = this._threadBinding.getState();
+          thread = this._threadBinding.getState();
 
           if (!message || parentId === undefined || index === undefined)
             return SKIP_UPDATE;
