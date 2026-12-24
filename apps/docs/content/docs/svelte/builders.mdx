@@ -208,4 +208,4 @@ Attachments, errors, and archiving or deleting threads have no builder. Read the
 {#if error}<p role="alert">{error}</p>{/if}
 ```
 
-`addAttachment` rejects when the attachment adapter does not accept the file or fails to read it. Catch the rejection for each file, so that one refused file does not stop the others.
+`addAttachment` rejects when the attachment adapter does not accept the file or its `add()` throws. Catch the rejection for each file, so that one refused file does not stop the others.
