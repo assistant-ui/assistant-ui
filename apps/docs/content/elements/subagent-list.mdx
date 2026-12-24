@@ -37,16 +37,20 @@ export const toolkit = defineToolkit({
 Read every part of the current message, keep the `dispatch_subagent` calls, and fold them into the props `SubagentList` expects. `summarize_findings` becomes the trailing summary card when it is present at all.
 
 ```tsx title="components/assistant-ui/elements/thread.aui.tsx"
-import { MessagePrimitive, useAuiState } from "@assistant-ui/react";
+import { MessagePrimitive, useAuiState, type PartState } from "@assistant-ui/react";
 import { SubagentList } from "@/components/assistant-ui/elements/subagent-list";
+
+type ToolCallPart = Extract<PartState, { type: "tool-call" }>;
 
 function SubagentProgress() {
   const parts = useAuiState((s) => s.message.parts);
   const calls = parts.filter(
-    (p) => p.type === "tool-call" && p.toolName === "dispatch_subagent",
+    (p): p is ToolCallPart =>
+      p.type === "tool-call" && p.toolName === "dispatch_subagent",
   );
   const summaryCall = parts.find(
-    (p) => p.type === "tool-call" && p.toolName === "summarize_findings",
+    (p): p is ToolCallPart =>
+      p.type === "tool-call" && p.toolName === "summarize_findings",
   );
   if (calls.length === 0) return null;
 
