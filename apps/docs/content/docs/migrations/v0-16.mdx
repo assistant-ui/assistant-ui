@@ -9,7 +9,7 @@ In v0.16, five type names in `@assistant-ui/react` describe store selections. Th
 
 If you use [AI SDK 6](/docs/runtimes/ai-sdk/v6-legacy), migrate to [AI SDK 7](/docs/runtimes/ai-sdk/v7) before upgrading the web package. The v6 adapter `@assistant-ui/react-ai-sdk@1.3.40` pulls in Core and Store 0.2, which would install alongside the 0.3 versions used by web 0.16.
 
-Run the [`update` command](/docs/cli#update) from the directory that holds your `package.json`. It moves `@assistant-ui/react` to 0.16 together with your other `@assistant-ui/*` packages, `assistant-stream` and `assistant-cloud`. Updating the web package alone can leave an extension whose peer range ends at 0.15.
+Run the [`update` command](/docs/cli#update) from the directory that holds your `package.json`. It installs the latest releases of `@assistant-ui/react`, your other `@assistant-ui/*` packages, `assistant-stream` and `assistant-cloud` together. Updating the web package alone can leave an extension whose peer range ends at 0.15. To stay on 0.16 once a later release is out, install `@assistant-ui/react@^0.16.0` and choose the versions below by hand.
 
 ```bash
 npx assistant-ui@latest update
