@@ -1,10 +1,5 @@
 ---
-"@assistant-ui/core": minor
-"@assistant-ui/react-native": minor
-"@assistant-ui/react-ink": minor
-"@assistant-ui/react": minor
+"@assistant-ui/core": patch
 ---
 
-read the selected thread's ID and metadata from `runtime.threads.mainItem.getState()` or a specific thread's item from `runtime.threads.getItemById(id).getState()`. `ThreadRuntimeState` no longer includes `threadId` or `metadata`. `threadId` on events and `metadata` on messages are unchanged.
-
-<!-- caret-break: intended -->
+read event IDs from the bound thread list item while keeping `ThreadRuntimeState.threadId` and `metadata` available. `ThreadClient` accepts an optional `threadListItem` and still supports the runtime-only call.

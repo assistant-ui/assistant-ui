@@ -82,10 +82,7 @@ const BenchProvider: React.FC<{
   }, [core]);
 
   const config = AuiConfig({
-    thread: ThreadClient({
-      runtime: threadRuntime,
-      threadListItem: READONLY_THREAD_LIST_ITEM_BINDING,
-    }),
+    thread: ThreadClient({ runtime: threadRuntime }),
     composer: Derived({
       source: "thread",
       query: {},

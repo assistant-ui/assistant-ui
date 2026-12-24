@@ -58,19 +58,17 @@ const MessageClientById = resource(useMessageClientById);
 // Module scope prevents stable methods and subscriptions from sharing the V8 context that holds a render's messages.
 const useThreadRuntimeBinding = (
   runtime: ThreadRuntime,
-  threadListItem: ThreadListItemRuntimeBinding,
+  threadListItem: ThreadListItemRuntimeBinding | undefined,
   isRunning: boolean,
 ) => {
   const emit = useAssistantEmit();
-  const itemId = useMemo(
-    () => ({
-      subscribe: (onChange: () => void) => threadListItem.subscribe(onChange),
-      getState: () => threadListItem.getState().id,
-    }),
-    [threadListItem],
+  const threadIdRef = useMemo(
+    () =>
+      liveRef(
+        () => threadListItem?.getState().id ?? runtime.getState().threadId,
+      ),
+    [runtime, threadListItem],
   );
-  const selectedThreadId = useSubscribable(itemId);
-  const threadIdRef = useMemo(() => liveRef(itemId.getState), [itemId]);
 
   useEffect(() => {
     const unsubscribers: Unsubscribe[] = [];
@@ -126,7 +124,6 @@ const useThreadRuntimeBinding = (
   );
 
   return {
-    threadId: selectedThreadId,
     threadIdRef,
     isSuggestion,
     append: (message: CreateAppendMessage) => {
@@ -191,11 +188,11 @@ const useThreadClient = ({
   threadListItem,
 }: {
   runtime: ThreadRuntime;
-  threadListItem: ThreadListItemRuntimeBinding;
+  threadListItem?: ThreadListItemRuntimeBinding;
 }): ClientOutput<"thread"> => {
   const runtimeState = useSubscribable(runtime);
+  const threadId = threadListItem?.getState().id ?? runtimeState.threadId;
   const {
-    threadId,
     threadIdRef,
     isSuggestion,
     append,

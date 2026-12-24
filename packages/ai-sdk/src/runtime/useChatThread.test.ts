@@ -96,7 +96,7 @@ describe("useChatThread", () => {
     );
     try {
       handle.subscribe(() => {});
-      expect(runtime?.threads.mainItem.getState().id).toBe(threadId);
+      expect(runtime?.thread.getState().threadId).toBe(threadId);
     } finally {
       handle.destroy();
     }

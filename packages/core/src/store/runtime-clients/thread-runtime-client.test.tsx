@@ -10,7 +10,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ThreadListItemRuntimeState } from "../../runtime/api/bindings";
 import type { ThreadRuntimeCore } from "../../runtime/interfaces/thread-runtime-core";
 import { EMPTY_THREAD_CORE } from "../../runtimes/remote-thread-list/empty-thread-core";
-import { ThreadRuntimeImpl } from "../../runtime/api/thread-runtime";
+import {
+  ThreadRuntimeImpl,
+  type ThreadListItemRuntimeBinding,
+} from "../../runtime/api/thread-runtime";
 import type { ExternalStoreAdapter } from "../../runtimes/external-store/external-store-adapter";
 import { ExternalStoreThreadRuntimeCore } from "../../runtimes/external-store/external-store-thread-runtime-core";
 import type { ThreadMessage } from "../../types/message";
@@ -43,6 +46,7 @@ const userMessage = {
 const renderThreadClient = (
   core: ThreadRuntimeCore,
   configureRuntime?: (runtime: ThreadRuntimeImpl) => void,
+  item?: ThreadListItemRuntimeBinding,
 ) => {
   const runtime = new ThreadRuntimeImpl(
     {
@@ -64,7 +68,7 @@ const renderThreadClient = (
       config={AuiConfig({
         thread: ThreadClient({
           runtime,
-          threadListItem: runtime.__internal_threadBinding.threadListItem,
+          ...(item && { threadListItem: item }),
         }),
       })}
       ref={(client: AssistantClient | null) => {
@@ -323,6 +327,41 @@ describe("ThreadClient", () => {
     ]);
   });
 
+  it.each([
+    { source: "runtime", bound: false, expected: "thread-1" },
+    { source: "live list item", bound: true, expected: "next" },
+  ])("attributes a send to the $source", async ({ bound, expected }) => {
+    const core = new ExternalStoreThreadRuntimeCore(
+      { getModelContext: () => ({}) },
+      { messages: [], onNew: vi.fn() },
+    );
+    let id = "first";
+    const item = {
+      path,
+      getState: () => ({ ...threadListItem, id }),
+      subscribe: () => () => {},
+    };
+    const { client, unmount } = renderThreadClient(
+      core,
+      undefined,
+      bound ? item : undefined,
+    );
+    const listener = vi.fn();
+    const unsubscribe = client.on(
+      { scope: "*", event: "composer.send" },
+      listener,
+    );
+    id = "next";
+    await act(async () => client.thread.append("hello"));
+    expect(listener).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        threadId: expected,
+      }),
+    );
+    unsubscribe();
+    unmount();
+  });
+
   it("attempts every event cleanup when one unsubscribe throws", () => {
     const core = new ExternalStoreThreadRuntimeCore(
       { getModelContext: () => ({}) },
@@ -335,12 +374,7 @@ describe("ThreadClient", () => {
     const cleanupError = new Error("cleanup failed");
     const cleanupOrder: number[] = [];
     let subscriptionCount = 0;
-    const itemCleanup = vi.fn();
     const { unmount } = renderThreadClient(core, (runtime) => {
-      vi.spyOn(
-        runtime.__internal_threadBinding.threadListItem,
-        "subscribe",
-      ).mockReturnValue(itemCleanup);
       vi.spyOn(runtime, "unstable_on").mockImplementation((() => {
         const index = subscriptionCount++;
         return () => {
@@ -351,7 +385,6 @@ describe("ThreadClient", () => {
     });
 
     expect(() => unmount()).toThrow(cleanupError);
-    expect(itemCleanup).toHaveBeenCalledOnce();
     expect(subscriptionCount).toBeGreaterThan(1);
     expect(cleanupOrder).toEqual(
       Array.from({ length: subscriptionCount }, (_, index) => index),

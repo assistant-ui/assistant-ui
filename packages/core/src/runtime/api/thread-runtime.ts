@@ -18,6 +18,7 @@ import {
 } from "./message-runtime";
 import { NestedSubscriptionSubject } from "../../subscribable/subscribable";
 import {
+  runCleanups,
   ShallowMemoizeSubject,
   SKIP_UPDATE,
 } from "../../subscribable/subscribable";
@@ -107,6 +108,19 @@ export type ThreadListItemRuntimeBinding = SubscribableWithState<
 >;
 
 export type ThreadRuntimeState = {
+  /**
+   * The thread ID.
+   * @deprecated Read `id` from the corresponding thread list item. For the selected thread, use `runtime.threads.mainItem.getState().id`.
+   */
+  readonly threadId: string;
+
+  /**
+   * The thread metadata.
+   *
+   * @deprecated Read the corresponding thread list item with `runtime.threads.getItemById(id).getState()` or `runtime.threads.mainItem.getState()` for the selected thread.
+   */
+  readonly metadata: ThreadListItemRuntimeState;
+
   /**
    * Whether typing into the composer, adding attachments, sending, and editing messages are disabled for the thread.
    */
@@ -204,9 +218,12 @@ export const getThreadRuntimeCoreIsRunning = (
 
 export const getThreadState = (
   runtime: ThreadRuntimeCore,
+  threadListItemState: ThreadListItemRuntimeState,
 ): ThreadRuntimeState => {
   const isRunning = getThreadRuntimeCoreIsRunning(runtime);
   return Object.freeze({
+    threadId: threadListItemState.id,
+    metadata: threadListItemState,
     capabilities: runtime.capabilities,
     isDisabled: runtime.isDisabled,
     isSendDisabled: runtime.isSendDisabled,
@@ -375,8 +392,16 @@ export class ThreadRuntimeImpl implements ThreadRuntime {
   ) {
     const stateBinding = new ShallowMemoizeSubject({
       path: threadBinding.path,
-      getState: () => getThreadState(threadBinding.getState()),
-      subscribe: (callback) => threadBinding.subscribe(callback),
+      getState: () =>
+        getThreadState(
+          threadBinding.getState(),
+          threadListItemBinding.getState(),
+        ),
+      subscribe: (callback) => {
+        const sub1 = threadBinding.subscribe(callback);
+        const sub2 = threadListItemBinding.subscribe(callback);
+        return () => runCleanups([sub1, sub2]);
+      },
     });
 
     this._stateBinding = stateBinding;

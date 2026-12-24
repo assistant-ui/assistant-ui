@@ -71,7 +71,7 @@ it("keeps a thread handle subscribed past its thread's removal while another thr
     ),
   );
   expect(notified).not.toHaveBeenCalled();
-  expect(removed.getState()).toBe(before);
+  expect(removed.getState().threadId).toBe(before.threadId);
 
   unsubscribe();
 });

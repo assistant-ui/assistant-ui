@@ -38,9 +38,9 @@ The root of `@assistant-ui/core` retains its deprecated runtime aliases. Import 
 
 ## Read thread identity from the list item
 
-The runtime snapshot no longer includes `threadId` or `metadata`. The list item owns the title, mount state and IDs. Subscribe to the item for those changes. A thread subscription still reports message and run changes.
+The deprecated `threadId` and `metadata` fields remain on `ThreadRuntimeState` in v0.16. You can migrate these reads independently of the type names. Subscribe to the corresponding list item for changes to its title, mount state and IDs. Existing thread subscriptions still receive metadata updates.
 
-| Before | After |
+| Deprecated read | Recommended read |
 | --- | --- |
 | `runtime.thread.getState().threadId` | `runtime.threads.mainItem.getState().id` |
 | `runtime.thread.getState().metadata` | `runtime.threads.mainItem.getState()` |
@@ -57,7 +57,9 @@ await item.rename("Trip plans");
 const title = item.getState().title;
 ```
 
-For the latest reply, read `s.thread.runState`. Use `s.thread.isRunning` to check whether this client can stop a run. The deprecated `s.message.runState` remains available for individual replies.
+## Distinguish reply status from cancellation
+
+Read `s.thread.runState` for the latest reply. A local run takes precedence over a stale reply. Check `s.thread.isRunning && s.thread.capabilities.cancel` to tell whether this client can stop the run. For a composer cancel button, use `s.composer.canCancel`, which also covers a pending submission. The deprecated `s.message.runState` remains available for individual replies.
 
 ## Check your migration
 

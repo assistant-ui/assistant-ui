@@ -547,11 +547,7 @@ describe("RemoteThreadList", () => {
           threads: RemoteThreadList({
             adapter: makeAdapter(),
             backgroundThreads,
-            thread: () =>
-              ThreadClient({
-                runtime: runtime.thread,
-                threadListItem: runtime.threads.mainItem,
-              }),
+            thread: () => ThreadClient({ runtime: runtime.thread }),
           }),
         }),
       );

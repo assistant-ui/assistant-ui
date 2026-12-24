@@ -133,7 +133,7 @@ describe("thread switch events", () => {
 
     await waitFor(() =>
       expect(listener).toHaveBeenCalledExactlyOnceWith({
-        threadId: runtime.threads.mainItem.getState().id,
+        threadId: runtime.thread.getState().threadId,
         operation: "append",
         messageIds: [runtime.thread.getState().messages[0]!.id],
         message: error.message,
@@ -458,36 +458,56 @@ describe("ThreadListRuntime.getById", () => {
     await switchTo(runtime, "thread-a");
 
     const threadB = runtime.threads.getById(threadBId);
+    expect(threadB.getState()).toMatchObject({
+      threadId: threadBId,
+      messages: [{ id: "message-b" }],
+      metadata: {
+        id: threadBId,
+        remoteId: "thread-b",
+        title: "B",
+        isMain: false,
+      },
+    });
+    expect(runtime.thread.getState()).toMatchObject({
+      messages: [{ id: "message-a" }],
+      metadata: { remoteId: "thread-a", isMain: true },
+    });
+
     const itemB = runtime.threads.getItemById(threadBId);
-    expect(threadB.getState().messages).toMatchObject([{ id: "message-b" }]);
-    expect(runtime.thread.getState().messages).toMatchObject([
-      { id: "message-a" },
-    ]);
-    expect(runtime.threads.mainItem.getState()).toMatchObject({
-      remoteId: "thread-a",
-      isMain: true,
+    let observedItem = itemB.getState();
+    const unsubscribeItem = itemB.subscribe(() => {
+      observedItem = itemB.getState();
     });
-    let observed = itemB.getState();
-    expect(observed).toMatchObject({
-      id: threadBId,
-      remoteId: "thread-b",
-      title: "B",
-      isMain: false,
-    });
-    const unsubscribe = itemB.subscribe(() => {
-      observed = itemB.getState();
+    let observed = threadB.getState();
+    const unsubscribe = threadB.subscribe(() => {
+      observed = threadB.getState();
     });
     try {
       await act(async () => {
         await itemB.rename("Renamed B");
       });
-      expect(observed).toMatchObject({ title: "Renamed B", isMain: false });
+      expect(observed.metadata).toEqual(observedItem);
+      expect(observed).toMatchObject({
+        threadId: threadBId,
+        messages: [{ id: "message-b" }],
+        metadata: { title: "Renamed B", isMain: false },
+      });
+
       await switchTo(runtime, "thread-b");
-      expect(observed).toMatchObject({ title: "Renamed B", isMain: true });
+      expect(observed.metadata).toEqual(observedItem);
+      expect(observed.metadata).toMatchObject({
+        title: "Renamed B",
+        isMain: true,
+      });
       await switchTo(runtime, "thread-a");
-      expect(observed).toMatchObject({ title: "Renamed B", isMain: false });
-      expect(threadB.getState().messages).toMatchObject([{ id: "message-b" }]);
+      expect(observed.metadata).toEqual(observedItem);
+      expect(observed).toMatchObject({
+        threadId: threadBId,
+        messages: [{ id: "message-b" }],
+        metadata: { title: "Renamed B", isMain: false },
+      });
     } finally {
+      unsubscribeItem();
       unsubscribe();
     }
   });
