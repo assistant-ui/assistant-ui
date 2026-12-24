@@ -344,7 +344,7 @@ function LoadMoreSentinel() {
 }
 ```
 
-The effect observes again when `loaded` changes, so pages keep loading until the list fills its container. Leave `isLoadingMore` out of the effect: a page that fails while the sentinel is visible would otherwise be requested again in a loop. A failed page is requested again the next time the sentinel scrolls into view.
+The effect observes again when `loaded` changes, so pages keep loading until the list fills its container. Leave `isLoadingMore` out of the effect: a page that fails while the sentinel is visible would otherwise be requested again in a loop. After a page that fails or adds no threads, the next request waits until the sentinel scrolls into view again.
 
 ### ThreadListItemPrimitive
 

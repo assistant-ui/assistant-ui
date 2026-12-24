@@ -227,7 +227,7 @@ function CheckedComposer({ canSubmit }: { canSubmit: () => boolean }) {
   const canSend = useAuiState(
     (s) =>
       s.composer.canSend &&
-      (!s.thread.isRunning || s.thread.capabilities.queue),
+      (!s.thread.isRunning || s.thread.capabilities.queue || s.thread.voice !== undefined),
   );
 
   return (
@@ -245,7 +245,7 @@ function CheckedComposer({ canSubmit }: { canSubmit: () => boolean }) {
 }
 ```
 
-The `Cmd/Ctrl+Shift+Enter` steer hotkey also sends without submitting the form.
+On a runtime with a message queue, the `Cmd/Ctrl+Shift+Enter` steer hotkey also sends without submitting the form.
 
 ### Gate Sending on External State
 

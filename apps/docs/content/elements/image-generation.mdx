@@ -25,8 +25,10 @@ import { ImageGeneration } from "@/components/assistant-ui/elements/image-genera
 export default defineToolkit({
   generate_image: {
     execute: externalTool(),
-    render: ({ args, status, result }) =>
-      result?.imageUrl ? (
+    render: ({ args, status, result, isError }) =>
+      isError || status.type === "incomplete" ? (
+        <p role="alert">The image could not be generated.</p>
+      ) : result?.imageUrl ? (
         <img src={result.imageUrl} alt={args.prompt ?? ""} />
       ) : (
         <ImageGeneration
@@ -38,7 +40,7 @@ export default defineToolkit({
 });
 ```
 
-`imageUrl` stands for the field your tool returns. A failed call has none and leaves the frame on its gradient; check `isError` to show a message instead.
+`imageUrl` stands for the field your tool returns.
 
 `execute: externalTool()` marks a tool a backend route or image provider runs, not the browser: the compiler drops it from the client bundle and keeps only `render`.
 
@@ -218,7 +220,8 @@ Both lanes take `className` on the root. The "1024 × 1024" label and the prompt
 |------|------|-------------|
 | `args` | `{ prompt?: string }` | Model-supplied arguments. Partial while streaming. |
 | `status.type` | `"running" \| "complete" \| "incomplete" \| "requires-action"` | Lifecycle of the call. `"running"` is the only state that should show the generating dots. |
-| `result` | your tool's result | Set once the call returns. Holds the image to render in place of this element. |
+| `result` | your tool's result | Set once the call returns. Holds the image to render in place of this element, or the error of a failed call. |
+| `isError` | `boolean \| undefined` | Whether `result` is an error. |
 
 See [Tool UI](/docs/tools/tool-ui) for the full tool-call part shape.
 
