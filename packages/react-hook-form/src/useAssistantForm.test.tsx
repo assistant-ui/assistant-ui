@@ -1136,6 +1136,46 @@ describe("useAssistantForm", () => {
       expect(submitted).not.toHaveBeenCalled();
     });
 
+    it("submits nothing when a nameless field points at another form", async () => {
+      const submitted = vi.fn((event: FormEvent<HTMLFormElement>) =>
+        event.preventDefault(),
+      );
+      const SignupForm = () => {
+        const form = useAssistantForm({
+          defaultValues: { country: "NZ", email: "ada@example.com" },
+        });
+        return (
+          <form onSubmit={submitted}>
+            <Controller
+              control={form.control}
+              name="country"
+              render={({ field: { name: _name, ...field } }) => (
+                <input {...field} />
+              )}
+            />
+            <Controller
+              control={form.control}
+              name="email"
+              render={({ field }) => <input {...field} />}
+            />
+          </form>
+        );
+      };
+      render(
+        <>
+          <form onSubmit={submitted}>
+            <input name="country" />
+          </form>
+          <SignupForm />
+        </>,
+      );
+
+      await expect(executeSubmitForm()).resolves.toMatchObject({
+        success: false,
+      });
+      expect(submitted).not.toHaveBeenCalled();
+    });
+
     it("prefers the form of a registered field over a lookup by name", async () => {
       const newsletterSubmitted = vi.fn((event: FormEvent<HTMLFormElement>) =>
         event.preventDefault(),

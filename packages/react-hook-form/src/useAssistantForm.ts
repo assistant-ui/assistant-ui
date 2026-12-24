@@ -67,7 +67,8 @@ const findFormElement = (
       controlledNames.push(name);
     }
   }
-  // Another form can use the same field name, so a name counts only when all of its controls have one owner.
+  // Another form can use the same field names, so a name counts only when all of its controls have one owner, and every such name has to agree on it.
+  let formElement: HTMLFormElement | null = null;
   for (const name of controlledNames) {
     const owners = new Set(
       getElementsByFieldName(name)
@@ -75,9 +76,11 @@ const findFormElement = (
         .map(getFormOwner),
     );
     const [owner] = owners;
-    if (owner && owners.size === 1) return owner;
+    if (!owner || owners.size !== 1) continue;
+    if (formElement && formElement !== owner) return null;
+    formElement = owner;
   }
-  return null;
+  return formElement;
 };
 
 const requestFormApproval = async (
