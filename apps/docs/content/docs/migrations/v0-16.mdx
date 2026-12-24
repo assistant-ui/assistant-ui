@@ -24,7 +24,7 @@ function readThread(aui: AssistantClient, runtime: AssistantRuntime) {
 }
 ```
 
-For example, change a web function parameter typed as `ThreadState` to `ThreadRuntimeState` if its caller passes `runtime.thread.getState()`. You can make that change on [v0.15.22 or later](/docs/migrations/v0-15#prepare-for-the-v016-state-types). Leave the short name in place if the caller passes `useAuiState((s) => s.thread)`.
+For example, change a web function parameter typed as `ThreadState` to `ThreadRuntimeState` if its caller passes `runtime.thread.getState()`. The explicit runtime names have been available since `@assistant-ui/react` 0.15.22, so you can update those annotations before upgrading. Leave the short name in place if the caller passes `useAuiState((s) => s.thread)`.
 
 | Store selection | Runtime snapshot | What to check |
 | --- | --- | --- |
