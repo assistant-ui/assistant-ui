@@ -105,6 +105,89 @@ describe("fromAgUiEvents", () => {
     expect(conversation.tree.status).toBe("idle");
   });
 
+  const p = (value: string) => ({
+    type: "element",
+    tagName: "p",
+    properties: {},
+    children: [{ type: "text", value }],
+  });
+  const run = async (
+    list: ({ type: EventType } & Record<string, unknown>)[],
+  ) => {
+    async function* source(): AsyncGenerator<BaseEvent> {
+      for (const event of list) yield event as BaseEvent;
+    }
+    const conversation = new Conversation("c", { flushMs: 0 });
+    await readFrames(conversation.run("Hi", fromAgUiEvents(source())));
+    return { children: conversation.tree.children[1]!.children };
+  };
+
+  it("reads chunks whose id comes only on the first one", async () => {
+    const { children } = await run([
+      {
+        type: EventType.REASONING_MESSAGE_CHUNK,
+        messageId: "think",
+        delta: "Look ",
+      },
+      { type: EventType.REASONING_MESSAGE_CHUNK, delta: "it up." },
+      {
+        type: EventType.TOOL_CALL_CHUNK,
+        toolCallId: "a",
+        toolCallName: "get_weather",
+        delta: '{"city":',
+      },
+      { type: EventType.TOOL_CALL_CHUNK, delta: '"Paris"}' },
+      {
+        type: EventType.TOOL_CALL_CHUNK,
+        toolCallId: "b",
+        toolCallName: "stop",
+      },
+      { type: EventType.TOOL_CALL_RESULT, toolCallId: "a", content: "sunny" },
+      { type: EventType.TEXT_MESSAGE_CHUNK, messageId: "m", delta: "It's " },
+      { type: EventType.CUSTOM, name: "ping", value: 1 },
+      { type: EventType.TEXT_MESSAGE_CHUNK, delta: "warm." },
+      { type: EventType.TEXT_MESSAGE_CHUNK, messageId: "n", delta: "Bye." },
+    ]);
+    expect(children).toEqual([
+      { type: "reasoning", children: [p("Look it up.")] },
+      {
+        type: "tool-call",
+        id: "a",
+        name: "get_weather",
+        args: { city: "Paris" },
+        status: "done",
+        children: [{ type: "tool-result", value: "sunny" }],
+      },
+      {
+        type: "tool-call",
+        id: "b",
+        name: "stop",
+        args: {},
+        status: "running",
+        children: [],
+      },
+      { type: "prose", children: [p("It's warm.")] },
+      { type: "prose", children: [p("Bye.")] },
+    ]);
+  });
+
+  it("leaves out every part of another role's message", async () => {
+    const { children } = await run([
+      { type: EventType.TEXT_MESSAGE_START, messageId: "u", role: "user" },
+      { type: EventType.TEXT_MESSAGE_CONTENT, messageId: "u", delta: "secret" },
+      { type: EventType.TEXT_MESSAGE_END, messageId: "u" },
+      {
+        type: EventType.TEXT_MESSAGE_CHUNK,
+        messageId: "s",
+        role: "system",
+        delta: "secret",
+      },
+      { type: EventType.TEXT_MESSAGE_CHUNK, delta: "secret" },
+      { type: EventType.TEXT_MESSAGE_CHUNK, messageId: "m", delta: "Hello." },
+    ]);
+    expect(children).toEqual([{ type: "prose", children: [p("Hello.")] }]);
+  });
+
   it("ends the run in error on RUN_ERROR, and tells only the server why", async () => {
     async function* failing(): AsyncGenerator<BaseEvent> {
       yield { type: EventType.RUN_ERROR, message: "boom" } as BaseEvent;

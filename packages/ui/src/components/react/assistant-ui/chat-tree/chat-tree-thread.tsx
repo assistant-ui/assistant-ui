@@ -26,7 +26,11 @@ import {
   type ReactNode,
 } from "react";
 import { useTreeNode, type TreeComponents } from "react-unist-statepatch";
+import { hastComponents } from "react-unist-statepatch/hast";
 import { cn } from "@/lib/utils";
+
+/** Drops an unsafe URL, and opens another page in a new tab. */
+const SafeLink = hastComponents["a"]!;
 
 type Props<N = unknown> = { node: N; children?: ReactNode } & Record<
   string,
@@ -240,17 +244,13 @@ const HAST: TreeComponents = {
   h5: tag("h5", "mt-3 mb-1 text-sm font-semibold first:mt-0 last:mb-0"),
   h6: tag("h6", "mt-3 mb-1 text-sm font-medium first:mt-0 last:mb-0"),
   p: tag("p", "my-3 leading-relaxed first:mt-0 last:mb-0"),
-  a: ({ node: _, className, ...props }: Props) => (
-    <a
+  a: ({ className, ...props }: Props) => (
+    <SafeLink
+      {...props}
       className={cn(
         "text-primary hover:text-primary/80 underline underline-offset-2",
         className as string,
       )}
-      {...(!String(props["href"] ?? "").startsWith("#") && {
-        target: "_blank",
-        rel: "noopener noreferrer",
-      })}
-      {...props}
     />
   ),
   blockquote: tag(
