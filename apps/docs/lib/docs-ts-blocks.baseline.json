@@ -884,10 +884,6 @@
     "TS2657 <ComposerPrimitive.Input asChild>",
     "TS2657 <ThreadPrimitive.Root>"
   ],
-  "apps/docs/content/docs/primitives/error.mdx": [
-    "TS2657 <ErrorPrimitive.Message />",
-    "TS2657 <ErrorPrimitive.Root role=\"alert\">"
-  ],
   "apps/docs/content/docs/primitives/message.mdx": [
     "TS2304 <FollowUpCard />",
     "TS2304 Fallback: MyDataFallback,",
