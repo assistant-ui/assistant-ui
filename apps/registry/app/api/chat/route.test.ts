@@ -16,8 +16,9 @@ const mocks = vi.hoisted(() => ({
         abortSignal?: AbortSignal;
         messages: ModelMessage[];
         tools?: ToolSet;
-      }) => { toUIMessageStreamResponse: () => Response }
+      }) => { toUIMessageStreamResponse: (options?: unknown) => Response }
     >(),
+  toUIMessageStreamResponse: vi.fn<(options?: unknown) => Response>(),
   getMcpTools: vi.fn<() => Promise<ToolSet>>(),
   getMcpClient:
     vi.fn<() => Promise<{ listResources: () => Promise<unknown> }>>(),
@@ -60,8 +61,11 @@ const tools = {
 
 beforeEach(() => {
   mocks.convertToModelMessages.mockResolvedValue(modelMessages);
+  mocks.toUIMessageStreamResponse.mockImplementation(
+    () => new Response("streamed answer"),
+  );
   mocks.streamText.mockImplementation(() => ({
-    toUIMessageStreamResponse: () => new Response("streamed answer"),
+    toUIMessageStreamResponse: mocks.toUIMessageStreamResponse,
   }));
   mocks.getMcpTools.mockResolvedValue({});
   mocks.getMcpClient.mockResolvedValue({
@@ -146,6 +150,10 @@ describe.each(routes)("$name chat route", ({ path, hasTools, resumable }) => {
       if (resumable) {
         expect(options.abortSignal).toBeUndefined();
         expect(mocks.resume).toHaveBeenCalledTimes(1);
+        expect(mocks.toUIMessageStreamResponse).toHaveBeenCalledWith({
+          originalMessages: messages,
+          generateMessageId: expect.any(Function),
+        });
         expect(response.headers.get(RESUMABLE_STREAM_ID_HEADER)).toBe(
           mocks.resume.mock.calls[0]![0],
         );
