@@ -812,7 +812,7 @@ import { convertLangChainBaseMessage } from "@assistant-ui/react-langchain";
 
 ## Cloud persistence
 
-Pass an `AssistantCloud` instance to persist the thread list across sessions. `useStream({ threadId: externalId })` loads state from the LangGraph server, not from Assistant Cloud. The runtime copies settled messages to Assistant Cloud for the dashboard; set `telemetry: { messages: false }` on the cloud client to disable that copy.
+Pass an `AssistantCloud` instance to persist the thread list across sessions, and a `create` that makes the LangGraph thread with `@langchain/langgraph-sdk` (`npm install @langchain/langgraph-sdk`). `useStream({ threadId: externalId })` loads state from the LangGraph server, not from Assistant Cloud. The runtime copies settled messages to Assistant Cloud for the dashboard; set `telemetry: { messages: false }` on the cloud client to disable that copy.
 
 ```tsx
 import { useStreamRuntime } from "@assistant-ui/react-langchain";
