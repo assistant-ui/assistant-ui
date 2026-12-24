@@ -780,6 +780,7 @@ export class OpenCodeThreadController implements OpenCodeThreadControllerLike {
     parts: readonly Record<string, unknown>[],
     pending: PendingUserMessage,
     options?: OpenCodeUserMessageOptions,
+    variant?: string,
   ) {
     this.runLeases.begin();
     this.dispatch({ type: "run.started" });
@@ -795,6 +796,7 @@ export class OpenCodeThreadController implements OpenCodeThreadControllerLike {
           ...(options?.model ? { model: options.model } : {}),
           ...(options?.agent ? { agent: options.agent } : {}),
           ...(options?.noReply ? { noReply: options.noReply } : {}),
+          ...(variant ? { variant } : {}),
         },
         OPEN_CODE_REQUEST_OPTIONS,
       );
@@ -897,13 +899,18 @@ export class OpenCodeThreadController implements OpenCodeThreadControllerLike {
       toPendingParts(promptParts),
     );
     this.dispatch({ type: "local.message.queued", pending });
-    await this.promptMessage(promptParts.map(toPromptPart), pending, {
-      model:
-        options?.model ??
-        (model && { providerID: model.providerID, modelID: model.modelID }),
-      agent: options?.agent ?? agent,
-      noReply: options?.noReply,
-    });
+    await this.promptMessage(
+      promptParts.map(toPromptPart),
+      pending,
+      {
+        model:
+          options?.model ??
+          (model && { providerID: model.providerID, modelID: model.modelID }),
+        agent: options?.agent ?? agent,
+        noReply: options?.noReply,
+      },
+      options?.model ? undefined : model?.variant,
+    );
   }
 
   public async cancel() {

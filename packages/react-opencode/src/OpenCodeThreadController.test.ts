@@ -6126,6 +6126,7 @@ describe("OpenCodeThreadController", () => {
           ],
           model: { providerID: "openai", modelID: "gpt" },
           agent: "plan",
+          variant: "high",
         },
         { throwOnError: true },
       );
@@ -6138,10 +6139,9 @@ describe("OpenCodeThreadController", () => {
 
       await controller.regenerate("msg_1", { model, agent: "build" });
 
-      expect(session.promptAsync.mock.calls[0]![0]).toMatchObject({
-        model,
-        agent: "build",
-      });
+      const prompt = session.promptAsync.mock.calls[0]![0];
+      expect(prompt).toMatchObject({ model, agent: "build" });
+      expect(prompt).not.toHaveProperty("variant");
     });
 
     it("replaces the old turn with the new one the server reports", async () => {

@@ -37,6 +37,7 @@ const mocks = vi.hoisted(() => ({
     load: vi.fn().mockResolvedValue(undefined),
     sendMessage: vi.fn().mockResolvedValue(undefined),
     regenerate: vi.fn().mockResolvedValue(undefined),
+    sendStagedMessage: vi.fn().mockResolvedValue(false),
     replyToPermission: vi.fn().mockResolvedValue(undefined),
     replyToQuestion: vi.fn().mockResolvedValue(undefined),
     rejectQuestion: vi.fn().mockResolvedValue(undefined),
@@ -76,7 +77,7 @@ vi.mock("./OpenCodeThreadController", async (importOriginal) => {
     refresh = vi.fn().mockResolvedValue(undefined);
     sendMessage = mocks.controller.sendMessage;
     stageMessage = vi.fn().mockResolvedValue(undefined);
-    sendStagedMessage = vi.fn().mockResolvedValue(false);
+    sendStagedMessage = mocks.controller.sendStagedMessage;
     regenerate = mocks.controller.regenerate;
     cancel = vi.fn().mockResolvedValue(undefined);
     revert = vi.fn().mockResolvedValue(undefined);
@@ -133,6 +134,7 @@ afterEach(() => {
   mocks.controller.load.mockReset().mockResolvedValue(undefined);
   mocks.controller.sendMessage.mockReset().mockResolvedValue(undefined);
   mocks.controller.regenerate.mockReset().mockResolvedValue(undefined);
+  mocks.controller.sendStagedMessage.mockReset().mockResolvedValue(false);
   mocks.controller.replyToPermission.mockReset().mockResolvedValue(undefined);
   mocks.controller.replyToQuestion.mockReset().mockResolvedValue(undefined);
   mocks.controller.rejectQuestion.mockReset().mockResolvedValue(undefined);
@@ -287,6 +289,14 @@ describe("useOpenCodeRuntime", () => {
       "msg-user",
       { model: defaultModel, agent: "build" },
     );
+
+    mocks.controller.sendStagedMessage.mockResolvedValueOnce(true);
+    await adapter.onReload!("local:staged");
+    expect(mocks.controller.sendStagedMessage).toHaveBeenLastCalledWith(
+      "local:staged",
+      { model: defaultModel, agent: "build" },
+    );
+    expect(mocks.controller.regenerate).toHaveBeenCalledOnce();
 
     const error = new Error("session busy");
     mocks.controller.regenerate.mockRejectedValueOnce(error);
