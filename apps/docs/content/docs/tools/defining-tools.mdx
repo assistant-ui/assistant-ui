@@ -374,7 +374,7 @@ function TaskBoardToolOverrides({ setTasks }) {
 
 ## Rendering a tool call
 
-`render` receives the live `args`, `result`, and `status` of the call and returns a React node. For a one-line status instead of a component, use `renderText` with a `running` and/or `complete` value, each a string or an `({ args, result }) => …` function:
+`render` receives the live `args`, `result`, and `status` of the call and returns a React node. For a one-line status instead of a component, use `renderText` with a `running` and/or `complete` value. Each is a string or a function: `running` receives `{ args }`, and `complete` receives `{ args, result }`, where `result` is `undefined` for a call that ended without one:
 
 ```tsx
 renderText: {
