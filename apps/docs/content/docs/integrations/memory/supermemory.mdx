@@ -52,7 +52,23 @@ Keep it on the server. Every supermemory call in this guide runs in a route hand
 
 ### Wrap the model in your route
 
-Resolve the user from your session, then wrap the model with that user's namespace and the thread id. Only the model changes: keep your tools and the rest of your route as they are.
+Turn the signed-in user into a namespace. The chat route and the memory routes below share this helper:
+
+```ts title="lib/user-namespace.ts"
+import { createHash } from "node:crypto";
+import { auth } from "@/auth";
+
+// Take the user from the session, never from the request body.
+export async function userNamespace() {
+  const session = await auth();
+  if (!session?.user?.id) return undefined;
+  // Hashed, so an id of any length or alphabet is a valid namespace.
+  const hash = createHash("sha256").update(session.user.id).digest("base64url");
+  return `user_${hash}`;
+}
+```
+
+Then wrap the model with that namespace and the thread id. Only the model changes: keep your tools and the rest of your route as they are.
 
 ```ts title="app/api/chat/route.ts"
 import { openai } from "@ai-sdk/openai";
@@ -64,14 +80,13 @@ import {
 } from "ai";
 import type { UIMessage } from "ai";
 import { withSupermemory } from "@supermemory/tools/ai-sdk";
-import { auth } from "@/auth";
+import { userNamespace } from "@/lib/user-namespace";
 
 export const maxDuration = 30;
 
 export async function POST(req: Request) {
-  // Take the user from the session, never from the request body.
-  const session = await auth();
-  if (!session?.user?.id) return new Response("Unauthorized", { status: 401 });
+  const namespace = await userNamespace();
+  if (!namespace) return new Response("Unauthorized", { status: 401 });
 
   const {
     id,
@@ -80,7 +95,7 @@ export async function POST(req: Request) {
   }: { id: string; messages: UIMessage[]; system?: string } = await req.json();
 
   const model = withSupermemory(openai("gpt-6-luna"), {
-    namespace: `user_${session.user.id}`,
+    namespace,
     id, // the assistant-ui thread id: one document per thread
     mode: "full",
   });
@@ -98,7 +113,7 @@ export async function POST(req: Request) {
 }
 ```
 
-`auth()` here is [Auth.js](/docs/integrations/auth/next-auth)'s session lookup, which leaves `id` off the session until you add the callback from its page. Without a database adapter, Auth.js makes a new `user.id` at every OAuth sign-in, so each one would start an empty memory: in the `jwt` callback, set `token.id` to `${account.provider}:${account.providerAccountId}` when `account` is present. With [Clerk](/docs/integrations/auth/clerk), use `const { userId } = await auth()` from `@clerk/nextjs/server` instead; with [better-auth](/docs/integrations/auth/better-auth), read `session.user.id` from `auth.api.getSession({ headers: await headers() })`. Never take the id from the request body, which would let any caller read and write another user's memories.
+`auth()` here is [Auth.js](/docs/integrations/auth/next-auth)'s session lookup, which leaves `id` off the session until you add the callbacks from its page. With [Clerk](/docs/integrations/auth/clerk), use `const { userId } = await auth()` from `@clerk/nextjs/server` instead; with [better-auth](/docs/integrations/auth/better-auth), read `session.user.id` from `auth.api.getSession({ headers: await headers() })`. Never take the user id from the request body, which would let any caller read and write another user's memories. The thread `id` can come from it, because supermemory looks up document ids only inside the namespace.
 
 `mode` picks what goes into the prompt:
 
@@ -130,14 +145,9 @@ The [Memory element](/elements/memory-chips) renders one chip per fact with a fo
 
 ```ts title="app/api/memories/route.ts"
 import { Supermemory } from "supermemory";
-import { auth } from "@/auth";
+import { userNamespace } from "@/lib/user-namespace";
 
 const client = new Supermemory(); // reads SUPERMEMORY_API_KEY
-
-async function userNamespace() {
-  const session = await auth();
-  return session?.user?.id ? `user_${session.user.id}` : undefined;
-}
 
 export async function GET() {
   const namespace = await userNamespace();
@@ -185,10 +195,14 @@ export function MemoryPanel() {
 
 function UserMemories() {
   const [chips, setChips] = useState<MemoryChip[]>([]);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     fetch("/api/memories")
-      .then((res) => (res.ok ? res.json() : []))
+      .then((res) => {
+        if (!res.ok) throw new Error(`Loading memories failed: ${res.status}`);
+        return res.json();
+      })
       .then((memories: { id: string; memory: string }[]) =>
         setChips(
           memories.map(
@@ -199,7 +213,8 @@ function UserMemories() {
             }),
           ),
         ),
-      );
+      )
+      .catch(() => setFailed(true));
   }, []);
 
   const forget = async (id: string) => {
@@ -213,6 +228,7 @@ function UserMemories() {
     if (!res?.ok && chip) setChips((current) => [...current, chip]);
   };
 
+  if (failed) return <p role="alert">Couldn't load your memories.</p>;
   return <MemoryChips chips={chips} onForget={forget} />;
 }
 ```
@@ -229,11 +245,11 @@ The conversation itself stays stored as that thread's document. When the user de
 
 ## Choose the namespace
 
-The namespace is the memory boundary, so pick it to match what should be shared. Namespaces allow letters, digits, `_`, `:` and `-`, up to 100 characters, so build them from stable ids, not emails, and encode ids that contain anything else, such as Auth0's `auth0|123`.
+The namespace is the memory boundary, so pick it to match what should be shared. Namespaces allow letters, digits, `_`, `:` and `-`, up to 100 characters. Build them from stable ids, not emails, and hash ids that may contain anything else, such as Auth0's `auth0|123`, as the helper does.
 
-- **One per user**, `user_${userId}`: the default above. Every thread the user opens shares one memory.
-- **One per user and assistant**, `user_${userId}:support`: when one app hosts several assistants that should not share what they learn.
-- **One per organization member**, `org_${orgId}:user_${userId}`: for multi-tenant apps, such as Clerk Organizations, where the same person can belong to two customers. Put the organization id in the memory panel's `key` too.
+- **One per user**, `user_${hash}`: the default above. Every thread the user opens shares one memory.
+- **One per user and assistant**, `user_${hash}:support`: when one app hosts several assistants that should not share what they learn.
+- **One per organization member**, `org_${orgId}:user_${hash}`: for multi-tenant apps, such as Clerk Organizations, where the same person can belong to two customers. Put the organization id in the memory panel's `key` too.
 
 `withSupermemory` reads and writes one namespace per call. Keep shared company knowledge in its own namespace and search it separately rather than mixing it into a user's memory.
 
