@@ -658,7 +658,6 @@
   "apps/docs/content/docs/migrations/react-compatibility.mdx": [
     "TS2300 const Button = forwardRef<",
     "TS2300 function Button({",
-    "TS2304 <CollapsiblePrimitive.Root data-slot=\"collapsible\" ref={ref} {...props} />",
     "TS2304 VariantProps<typeof buttonVariants> & {",
     "TS2304 VariantProps<typeof buttonVariants> & {",
     "TS2304 VariantProps<typeof buttonVariants> & {",
@@ -668,8 +667,7 @@
     "TS2304 className={cn(buttonVariants({ variant, size, className }))}",
     "TS2304 className={cn(buttonVariants({ variant, size, className }))}",
     "TS2304 const Comp = asChild ? Slot.Root : \"button\";",
-    "TS2304 const Comp = asChild ? Slot.Root : \"button\";",
-    "TS2503 CollapsiblePrimitive.Root.Props"
+    "TS2304 const Comp = asChild ? Slot.Root : \"button\";"
   ],
   "apps/docs/content/docs/migrations/react-langgraph-v0-7.mdx": [
     "TS2304 const state = await getThreadState(externalId);",

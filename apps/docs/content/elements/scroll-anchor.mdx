@@ -54,7 +54,7 @@ import { ArrowDownIcon } from "lucide-react";
 
 <StandaloneMode>
 
-Standalone, `ScrollAnchor` owns the whole simulation: it appends `messages` on a timer, decides when it's pinned, and shows the pill itself.
+Standalone, `ScrollAnchor` owns the whole simulation: it appends `messages` on a timer, decides when it's pinned, and shows the pill itself. It does not respond to the reader's own scrolling, so use it for a demo or a landing page and `ThreadPrimitive.Viewport` for a chat.
 
 <Steps>
   <Step>

@@ -54,6 +54,25 @@ export function Providers({ children }: { children: React.ReactNode }) {
 }
 ```
 
+In a Base UI style, this provider does not reach the message action menu in [Thread](/elements/thread) or the item menu in [Thread list](/elements/thread-list), which are Radix menus in either style. Install `radix-ui` and add its provider too:
+
+```tsx title="app/providers.tsx"
+"use client";
+
+import { Direction } from "radix-ui";
+import { DirectionProvider } from "@/components/ui/direction";
+
+export function Providers({ children }: { children: React.ReactNode }) {
+  return (
+    <DirectionProvider dir="rtl">
+      <Direction.DirectionProvider dir="rtl">
+        {children}
+      </Direction.DirectionProvider>
+    </DirectionProvider>
+  );
+}
+```
+
 For apps that need to switch direction at runtime, drive `dir` from state and also update `document.documentElement.dir` to keep Tailwind's `[dir=rtl]` selector in sync.
 
 ## How it works

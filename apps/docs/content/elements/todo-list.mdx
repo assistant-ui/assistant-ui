@@ -18,7 +18,7 @@ Nothing in the runtime tracks a todo list on its own. The list is ordinary tool 
 
 A frontend tool is enough here: the model needs somewhere to write the plan, and the renderer reads it from `args`.
 
-```tsx title="app/toolkit.ts"
+```tsx title="app/toolkit.tsx"
 import { defineToolkit } from "@assistant-ui/react";
 import { z } from "zod";
 import { TodoList } from "@/components/assistant-ui/elements/todo-list";
