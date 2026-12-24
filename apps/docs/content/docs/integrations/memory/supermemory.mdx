@@ -222,6 +222,8 @@ The namespace is the memory boundary, so pick it to match what should be shared.
 Buckets are named sections of a profile. Each has a description that guides which memories land in it, so one assistant can read only the part it needs and a memory panel can group chips by topic.
 
 ```ts
+const namespace = "<the signed-in user's namespace>";
+
 // Once per namespace, after its first conversation is saved.
 await client.profiles.setBuckets(namespace, {
   buckets: {
