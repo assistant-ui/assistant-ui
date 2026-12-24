@@ -158,8 +158,12 @@
         position: absolute;
         inset-block: 0;
         left: calc(-1 * (var(--_gradient-width) + var(--_xy-offset-px)));
-        /* A box narrower than the band crops it. */
-        width: max(100%, var(--_gradient-width));
+        /* A box narrower than the band crops it, so padding makes up the rest. The
+         * content box stays the host's width, which `translate` resolves against. */
+        box-sizing: content-box;
+        width: 100%;
+        padding-right: max(0px, var(--_gradient-width) - 100%);
+        transform-box: content-box;
         pointer-events: none;
         background: linear-gradient(
             calc(90deg + var(--shimmer-angle)),
