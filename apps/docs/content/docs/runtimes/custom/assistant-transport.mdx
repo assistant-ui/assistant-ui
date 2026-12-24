@@ -413,7 +413,7 @@ The state converter transforms your agent state into assistant-ui's message form
 (
   state: T,
   connectionMetadata: {
-    pendingCommands: Command[],          // commands not yet sent
+    pendingCommands: Command[],          // in flight or queued
     isSending: boolean,                  // a request is in flight
     toolStatuses: Record<string, ToolExecutionStatus>,
   },
@@ -474,17 +474,43 @@ Retrieve the original message format anywhere via `messageConverter.toOriginalMe
 
 ### Optimistic updates from commands
 
-The converter also receives `connectionMetadata.pendingCommands`. Use it to show optimistic UI before the backend responds:
+The converter also receives `connectionMetadata.pendingCommands`: the commands in flight, until the first state change of their response arrives, and the ones queued behind them. Use it to show optimistic UI before the backend responds. `c.message` holds `parts`, not the `content` of a `ThreadMessage`, so convert it together with the messages in your state:
 
 ```ts
-const converter = (state: State, connectionMetadata: ConnectionMetadata) => {
+import {
+  unstable_createMessageConverter as createMessageConverter,
+  type AssistantTransportConnectionMetadata,
+  type ThreadMessageLike,
+} from "@assistant-ui/react";
+
+type AgentMessage = {
+  id?: string;
+  role: "user" | "assistant";
+  parts: Exclude<ThreadMessageLike["content"], string>;
+};
+
+type State = { messages: AgentMessage[] };
+
+const messageConverter = createMessageConverter((message: AgentMessage) => ({
+  id: message.id,
+  role: message.role,
+  content: message.parts,
+}));
+
+const converter = (
+  state: State,
+  connectionMetadata: AssistantTransportConnectionMetadata,
+) => {
   const optimisticMessages = connectionMetadata.pendingCommands
     .filter((c) => c.type === "add-message")
     .map((c) => c.message);
 
   return {
-    messages: [...state.messages, ...optimisticMessages],
-    isRunning: connectionMetadata.isSending || false,
+    messages: messageConverter.toThreadMessages(
+      [...state.messages, ...optimisticMessages],
+      connectionMetadata.isSending,
+    ),
+    isRunning: connectionMetadata.isSending,
   };
 };
 ```
@@ -676,19 +702,24 @@ For `AssistantTransport`, do not pass a `stream` parameter; the runtime uses the
 
 ## Accessing runtime state
 
-`useAssistantTransportState` reads the current agent state from any component:
+`useAssistantTransportState` reads the current agent state, or the part of it a selector returns. It throws until the thread has mounted, which includes the first render and server rendering, so outside of a message render the component once `s.thread.isLoading` is false:
 
-```ts
-import { useAssistantTransportState } from "@assistant-ui/react";
+```tsx
+import { useAssistantTransportState, useAuiState } from "@assistant-ui/react";
 
-function MyComponent() {
+function AgentState() {
   const state = useAssistantTransportState();
-  return <div>{JSON.stringify(state)}</div>;
+  const messages = useAssistantTransportState((state) => state.messages);
+  return (
+    <div>
+      {messages.length} messages: {JSON.stringify(state)}
+    </div>
+  );
 }
 
-function MessageCount() {
-  const messages = useAssistantTransportState((state) => state.messages);
-  return <div>Message count: {messages.length}</div>;
+function MyComponent() {
+  const isLoading = useAuiState((s) => s.thread.isLoading);
+  return isLoading ? null : <AgentState />;
 }
 ```
 
@@ -734,39 +765,61 @@ function MyMessageComponent() {
 ```tsx
 "use client";
 
+import type { ReactNode } from "react";
 import {
   AssistantRuntimeProvider,
-  AssistantTransportConnectionMetadata,
+  unstable_createMessageConverter as createMessageConverter,
   useAssistantTransportRuntime,
+  type AssistantTransportConnectionMetadata,
+  type ThreadMessageLike,
 } from "@assistant-ui/react";
 
-type State = { messages: Message[] };
+type AgentMessage = {
+  id?: string;
+  role: "user" | "assistant";
+  parts: Exclude<ThreadMessageLike["content"], string>;
+};
+
+type State = {
+  messages: AgentMessage[];
+  status?: string;
+  lastError?: string;
+};
+
+const messageConverter = createMessageConverter((message: AgentMessage) => ({
+  id: message.id,
+  role: message.role,
+  content: message.parts,
+}));
 
 const converter = (
   state: State,
   connectionMetadata: AssistantTransportConnectionMetadata,
 ) => {
-  const optimistic = connectionMetadata.pendingCommands
+  const optimisticMessages = connectionMetadata.pendingCommands
     .filter((c) => c.type === "add-message")
     .map((c) => c.message);
 
   return {
-    messages: [...state.messages, ...optimistic],
-    isRunning: connectionMetadata.isSending || false,
+    messages: messageConverter.toThreadMessages(
+      [...state.messages, ...optimisticMessages],
+      connectionMetadata.isSending,
+    ),
+    isRunning: connectionMetadata.isSending,
   };
 };
 
-export function MyRuntimeProvider({ children }) {
-  const runtime = useAssistantTransportRuntime({
+export function MyRuntimeProvider({ children }: { children: ReactNode }) {
+  const runtime = useAssistantTransportRuntime<State>({
     initialState: { messages: [] },
     api: "http://localhost:8010/assistant",
     converter,
     headers: async () => ({ Authorization: "Bearer token" }),
     body: { "custom-field": "custom-value" },
-    onError: (error, { commands, updateState }) => {
+    onError: (error, { updateState }) => {
       updateState((s) => ({ ...s, lastError: error.message }));
     },
-    onCancel: ({ commands, updateState }) => {
+    onCancel: ({ updateState }) => {
       updateState((s) => ({ ...s, status: "cancelled" }));
     },
   });
@@ -830,14 +883,17 @@ for command in request.commands:
 ### Optimistic updates
 
 ```ts
-const converter = (state: State, connectionMetadata: ConnectionMetadata) => {
+const converter = (
+  state: State,
+  connectionMetadata: AssistantTransportConnectionMetadata,
+) => {
   const customCommands = connectionMetadata.pendingCommands.filter(
     (c) => c.type === "my-custom-command",
   );
   return {
-    messages: state.messages,
+    messages: messageConverter.toThreadMessages(state.messages),
     state: { ...state, customData: customCommands.map((c) => c.data) },
-    isRunning: connectionMetadata.isSending || false,
+    isRunning: connectionMetadata.isSending,
   };
 };
 ```
