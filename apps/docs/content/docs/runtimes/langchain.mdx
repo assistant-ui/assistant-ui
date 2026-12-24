@@ -797,7 +797,6 @@ function App() {
   const runtime = useStreamRuntime({
     assistantId: "agent",
     apiUrl: "http://localhost:2024",
-    create, // see the quickstart
   });
 
   return (
@@ -844,8 +843,12 @@ Pass an `AssistantCloud` instance to persist the thread list across sessions. `u
 const runtime = useStreamRuntime({
   cloud,
   assistantId: "agent",
-  apiUrl: "http://localhost:2024",
-  create, // see the quickstart; without it, an opened thread shows no messages
+  apiUrl,
+  // Without `create`, an opened thread shows no messages.
+  create: async () => {
+    const { thread_id } = await client.threads.create();
+    return { externalId: thread_id };
+  },
 });
 ```
 
@@ -857,7 +860,6 @@ If your graph stores messages under a non-default key, pass `messagesKey` so the
 const runtime = useStreamRuntime({
   assistantId: "agent",
   apiUrl: "http://localhost:2024",
-  create, // see the quickstart
   messagesKey: "chat_messages",
 });
 ```
