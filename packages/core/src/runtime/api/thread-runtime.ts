@@ -379,6 +379,7 @@ export class ThreadRuntimeImpl implements ThreadRuntime {
 
   private readonly _threadBinding: ThreadRuntimeCoreBinding & {
     getStateState(): ThreadRuntimeState;
+    readonly threadListItem: ThreadListItemRuntimeBinding;
   };
   private readonly _stateBinding: ShallowMemoizeSubject<
     ThreadRuntimeState,
@@ -408,6 +409,7 @@ export class ThreadRuntimeImpl implements ThreadRuntime {
       path: threadBinding.path,
       getState: () => threadBinding.getState(),
       getStateState: () => stateBinding.getState(),
+      threadListItem: threadListItemBinding,
       outerSubscribe: (callback) => threadBinding.outerSubscribe(callback),
       subscribe: (callback) => threadBinding.subscribe(callback),
     };
