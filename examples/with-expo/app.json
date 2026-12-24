@@ -27,7 +27,7 @@
       "favicon": "./assets/images/favicon.png"
     },
     "plugins": [
-      "expo-router",
+      ["expo-router", { "apiRoutes": true }],
       [
         "expo-splash-screen",
         {
