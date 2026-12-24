@@ -12,15 +12,12 @@ type InputHandler = (
 ) => void;
 
 let inputHandler: InputHandler | undefined;
-let inputOptions: { isActive?: boolean } | undefined;
 
 const sendInput = (input: string, key: Parameters<InputHandler>[1]) => {
   if (!inputHandler) {
     throw new Error("Pressable test input handler was not registered");
   }
-  if (inputOptions?.isActive) {
-    inputHandler(input, key);
-  }
+  inputHandler(input, key);
 };
 
 vi.mock("ink", async (importOriginal) => {
@@ -28,9 +25,8 @@ vi.mock("ink", async (importOriginal) => {
   return {
     ...actual,
     useFocus: (options: { isActive?: boolean }) => mockUseFocus(options),
-    useInput: (handler: InputHandler, options?: { isActive?: boolean }) => {
+    useInput: (handler: InputHandler) => {
       inputHandler = handler;
-      inputOptions = options;
     },
   };
 });
@@ -40,7 +36,6 @@ import { Pressable } from "../primitives/internal/Pressable";
 afterEach(() => {
   cleanup();
   inputHandler = undefined;
-  inputOptions = undefined;
 });
 
 describe("Pressable", () => {
@@ -54,7 +49,6 @@ describe("Pressable", () => {
       </Pressable>,
     );
 
-    expect(inputOptions).toEqual({ isActive: true });
     sendInput("", { return: true });
 
     expect(onPress).toHaveBeenCalledTimes(1);
@@ -70,7 +64,6 @@ describe("Pressable", () => {
       </Pressable>,
     );
 
-    expect(inputOptions).toEqual({ isActive: true });
     sendInput(" ", {});
 
     expect(onPress).toHaveBeenCalledTimes(1);
@@ -87,7 +80,6 @@ describe("Pressable", () => {
     );
 
     expect(mockUseFocus).toHaveBeenCalledWith({ isActive: false });
-    expect(inputOptions).toEqual({ isActive: false });
     sendInput("", { return: true });
     sendInput(" ", {});
 
@@ -104,7 +96,6 @@ describe("Pressable", () => {
       </Pressable>,
     );
 
-    expect(inputOptions).toEqual({ isActive: false });
     sendInput("", { return: true });
     sendInput(" ", {});
 

@@ -1,4 +1,9 @@
-import type { ComponentProps, ReactNode } from "react";
+import {
+  useInsertionEffect,
+  useRef,
+  type ComponentProps,
+  type ReactNode,
+} from "react";
 import { Box, useFocus, useInput } from "ink";
 
 export type PressableState = {
@@ -20,15 +25,21 @@ export const Pressable = ({
 }: PressableProps) => {
   const isDisabled = !!disabled;
   const { isFocused } = useFocus({ isActive: !isDisabled });
+  const canPressRef = useRef(false);
 
-  useInput(
-    (input, key) => {
-      if ((key.return || input === " ") && onPress) {
-        onPress();
-      }
-    },
-    { isActive: isFocused && !isDisabled },
-  );
+  // Ink subscribes useInput in a passive effect, after the focused frame is painted; gating here keeps input active across focus changes so a key pressed right after focus is not dropped.
+  useInsertionEffect(() => {
+    canPressRef.current = isFocused && !isDisabled;
+  }, [isFocused, isDisabled]);
+
+  useInput((input, key) => {
+    if (!canPressRef.current) {
+      return;
+    }
+    if ((key.return || input === " ") && onPress) {
+      onPress();
+    }
+  });
 
   return (
     <Box {...boxProps}>
