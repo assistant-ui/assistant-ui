@@ -226,6 +226,7 @@ import { ComposerPrimitive, useAuiState } from "@assistant-ui/react";
 function CheckedComposer({ canSubmit }: { canSubmit: () => boolean }) {
   const canSend = useAuiState(
     (s) =>
+      !s.thread.isDisabled &&
       s.composer.canSend &&
       (!s.thread.isRunning || s.thread.capabilities.queue || s.thread.voice !== undefined),
   );
