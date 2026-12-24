@@ -69,7 +69,7 @@ When a backend that outlives the tab runs the agent, that backend holds the leas
 | Ends with a stored reply whose lease is fresh | The reply has the error code `run_in_progress`, and `s.thread.runState` is `"in-progress"`. `ActionBarPrimitive.RefreshRun` re-reads it. |
 | Ends with a stored reply whose lease went stale | An ordinary error with the code `run_stale`, and `s.thread.runState` is undefined. Regenerate answers again on a new branch. |
 
-`s.message.runState` is deprecated: it reads the same per message, with `"stale"` for an empty reply where `s.thread.runState` reads `"interrupted"`, and it will be removed in the next minor release.
+Use `s.thread.runState` for the latest reply. For a specific message, the deprecated `s.message.runState` remains available in v0.16. A new reply can be running while an earlier message still shows an error. An empty reply with an expired lease reads `"stale"` on the message and `"interrupted"` on the thread if it is the latest reply. A reply with visible content and an expired lease is an ordinary error. On the web, [custom error cards](/docs/primitives/error#read-the-state-of-one-reply) can use the state supplied by `ErrorPrimitive.Root`.
 
 The adapter re-reads a thread that another tab is answering around the moment it would cross `staleAfter`, and at least every 10 seconds, so it turns into the stored answer, or into the interrupted state, without a reload. A run that comes back late keeps writing its own reply as long as no newer run took the thread, or, with Assistant Cloud v0.2.14 or newer, as a branch once one did. The AI SDK runtime shows the same states, and its Refresh and polling re-read the thread through the runtime.
 

@@ -6,7 +6,7 @@ platforms: ["react"]
 
 import { ErrorPrimitiveSample } from "@/components/pages/docs/samples/error-primitive";
 
-The Error primitive renders error states on messages using an accessible `role="alert"` container with automatic error text extraction. `Root` always renders its container; `Message` only renders when the message has an error. Wrap in `MessagePrimitive.Error` if you need the entire block to be conditional.
+The Error primitive announces message errors as alerts and active remote replies as status updates. `Root` always renders its container; `Message` only renders when the message has an error. Wrap in `MessagePrimitive.Error` if you need the entire block to be conditional.
 
 To let people try again, put `ActionBarPrimitive.Reload` next to the message: it asks for the failed reply again. [Error state](/elements/error-state) is a ready-made banner with that retry button.
 
@@ -61,7 +61,7 @@ Runtime setup: primitives require runtime context. Wrap your UI in `AssistantRun
 
 ### Auto-Rendering on Error
 
-`Message` checks the message status and only renders when `status.type === "incomplete"` and `status.reason === "error"`. `Root` always renders its `<div role="alert">` container. For fully conditional rendering, wrap in `<MessagePrimitive.Error>`.
+`Message` checks the message status and only renders when `status.type === "incomplete"` and `status.reason === "error"`. `Root` always renders its container. For fully conditional rendering, wrap in `<MessagePrimitive.Error>`.
 
 ### Automatic Error Text
 
@@ -83,7 +83,7 @@ Runtime setup: primitives require runtime context. Wrap your UI in `AssistantRun
 
 ```tsx
 // ErrorPrimitive: accessible, auto-reads error text
-<ErrorPrimitive.Root role="alert">
+<ErrorPrimitive.Root>
   <ErrorPrimitive.Message />
 </ErrorPrimitive.Root>
 
@@ -94,6 +94,39 @@ Runtime setup: primitives require runtime context. Wrap your UI in `AssistantRun
 ```
 
 ## Patterns
+
+### Read the state of one reply
+
+Use the `render` prop to pass the role and `data-run-state` to a custom card. Forward both props and the ref to the element. A new run can change the thread's status while this message still needs to announce its own error.
+
+```tsx
+import { forwardRef, type ComponentPropsWithoutRef } from "react";
+import { ErrorPrimitive, MessagePrimitive } from "@assistant-ui/react";
+
+type CardProps = ComponentPropsWithoutRef<"div"> & {
+  "data-run-state"?: "in-progress" | "stale";
+};
+
+const ReplyCard = forwardRef<HTMLDivElement, CardProps>((props, ref) => (
+  <div {...props} ref={ref}>
+    {props["data-run-state"] === "in-progress" ? (
+      "Waiting for the other session"
+    ) : (
+      <ErrorPrimitive.Message />
+    )}
+  </div>
+));
+
+function ReplyError() {
+  return (
+    <MessagePrimitive.Error>
+      <ErrorPrimitive.Root render={<ReplyCard />} />
+    </MessagePrimitive.Error>
+  );
+}
+```
+
+An empty interrupted reply has `data-run-state="stale"`. A reply that already has content keeps its error alert without the attribute.
 
 ### Styled Error Alert
 

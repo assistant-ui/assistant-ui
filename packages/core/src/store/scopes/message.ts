@@ -48,7 +48,7 @@ export type MessageState = ThreadMessage & {
    * reply's run: `in-progress` while that run is alive, `stale` once it
    * stopped before finishing.
    *
-   * @deprecated Use `s.thread.runState`, which reads `interrupted` where this reads `stale`. This will be removed in the next minor release.
+   * @deprecated For the latest reply, use `s.thread.runState`, which reads `interrupted` for an empty stale reply. This field remains available for individual messages in 0.16.
    */
   readonly runState?: MessageRunState | undefined;
 };
