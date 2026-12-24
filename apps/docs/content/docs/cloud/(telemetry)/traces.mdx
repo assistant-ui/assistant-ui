@@ -65,7 +65,12 @@ Enable the AI SDK's OpenTelemetry integration and attach the trace id to the str
 ```ts title="app/api/chat/route.ts"
 import { OpenTelemetry } from "@ai-sdk/otel";
 import { openai } from "@ai-sdk/openai";
-import { convertToModelMessages, streamText } from "ai";
+import {
+  convertToModelMessages,
+  createUIMessageStreamResponse,
+  streamText,
+  toUIMessageStream,
+} from "ai";
 import { withAssistantCloudTraceMetadata } from "assistant-cloud/telemetry";
 
 export async function POST(request: Request) {
@@ -77,8 +82,11 @@ export async function POST(request: Request) {
     telemetry: { integrations: [new OpenTelemetry()] },
   });
 
-  return result.toUIMessageStreamResponse({
-    messageMetadata: withAssistantCloudTraceMetadata(),
+  return createUIMessageStreamResponse({
+    stream: toUIMessageStream({
+      stream: result.stream,
+      messageMetadata: withAssistantCloudTraceMetadata(),
+    }),
   });
 }
 ```
@@ -212,7 +220,13 @@ The result is one run with a trace waterfall. Open it from the Runs page to insp
 A tool that calls another model is a sampling call. With server tracing enabled, a chat span nested under a tool span is attached automatically. Without server tracing, collect calls while the tool runs and send them through message metadata.
 
 ```ts title="app/api/chat/route.ts"
-import { convertToModelMessages, streamText, tool } from "ai";
+import {
+  convertToModelMessages,
+  createUIMessageStreamResponse,
+  streamText,
+  tool,
+  toUIMessageStream,
+} from "ai";
 import { openai } from "@ai-sdk/openai";
 import { z } from "zod";
 import {
@@ -245,13 +259,16 @@ export async function POST(req: Request) {
     tools: aiSDKTools,
   });
 
-  return result.toUIMessageStreamResponse({
-    messageMetadata: ({ part }) => {
-      if (part.type === "finish") {
-        return { usage: part.totalUsage, samplingCalls };
-      }
-      return undefined;
-    },
+  return createUIMessageStreamResponse({
+    stream: toUIMessageStream({
+      stream: result.stream,
+      messageMetadata: ({ part }) => {
+        if (part.type === "finish") {
+          return { usage: part.totalUsage, samplingCalls };
+        }
+        return undefined;
+      },
+    }),
   });
 }
 ```

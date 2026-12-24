@@ -34,7 +34,7 @@ sequenceDiagram
 
 The first request becomes the producer and writes every byte to the store as it streams. A reconnect is a consumer: it reads what the store already has, then follows the producer until it finalizes.
 
-If your responses are short or you do not care about reload survival, the standard `streamText().toUIMessageStreamResponse()` path is enough.
+If your responses are short or you do not care about reload survival, returning `createUIMessageStreamResponse()` with `toUIMessageStream()` is enough.
 
 ## Setup
 

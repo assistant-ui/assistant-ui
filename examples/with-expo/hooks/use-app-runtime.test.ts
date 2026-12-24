@@ -1,5 +1,5 @@
 import type { ChatTransport, UIMessage } from "ai";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => ({
   transport: undefined as ChatTransport<UIMessage> | undefined,
@@ -18,6 +18,12 @@ vi.mock("@assistant-ui/ai-sdk", async (importOriginal) => ({
     h.transport = options.transport;
   },
 }));
+
+// The first load of the AI SDK can outlast a test's timeout on a busy machine.
+beforeAll(async () => {
+  await import("./use-app-runtime");
+  vi.resetModules();
+}, 60_000);
 
 afterEach(() => {
   vi.resetModules();

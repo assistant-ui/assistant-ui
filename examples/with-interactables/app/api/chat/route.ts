@@ -1,4 +1,10 @@
-import { streamText, convertToModelMessages, stepCountIs } from "ai";
+import {
+  convertToModelMessages,
+  createUIMessageStreamResponse,
+  isStepCount,
+  streamText,
+  toUIMessageStream,
+} from "ai";
 import type { UIMessage } from "ai";
 import {
   frontendTools,
@@ -55,10 +61,12 @@ export async function POST(req: Request) {
     // Vercel AI Gateway, or Alto's AI when the docs run the app).
     model: "openai/gpt-6-luna",
     messages: modelMessages,
-    stopWhen: stepCountIs(10),
-    ...(system ? { system } : {}),
+    stopWhen: isStepCount(10),
+    ...(system ? { instructions: system } : {}),
     ...(aiSDKTools ? { tools: aiSDKTools } : {}),
   } as Parameters<typeof streamText>[0]);
 
-  return result.toUIMessageStreamResponse();
+  return createUIMessageStreamResponse({
+    stream: toUIMessageStream({ stream: result.stream }),
+  });
 }

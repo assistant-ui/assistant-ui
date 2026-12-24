@@ -73,8 +73,8 @@ const tools = {
 const result = streamText({
   model: gateway(isModelId(model) ? model : DEFAULT_MODEL),
   messages: await convertToModelMessages(messages, { tools }),
-  stopWhen: stepCountIs(10),
-  ...(system ? { system } : {}),
+  stopWhen: isStepCount(10),
+  ...(system ? { instructions: system } : {}),
   tools,
 });
 ```

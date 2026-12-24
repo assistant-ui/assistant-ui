@@ -1,5 +1,10 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { jsonSchema, type ModelMessage, type ToolSet } from "ai";
+import {
+  jsonSchema,
+  type ModelMessage,
+  type TextStreamPart,
+  type ToolSet,
+} from "ai";
 import { RESUMABLE_STREAM_ID_HEADER } from "assistant-stream/resumable";
 
 const mocks = vi.hoisted(() => ({
@@ -16,9 +21,8 @@ const mocks = vi.hoisted(() => ({
         abortSignal?: AbortSignal;
         messages: ModelMessage[];
         tools?: ToolSet;
-      }) => { toUIMessageStreamResponse: (options?: unknown) => Response }
+      }) => { stream: ReadableStream<TextStreamPart<ToolSet>> }
     >(),
-  toUIMessageStreamResponse: vi.fn<(options?: unknown) => Response>(),
   getMcpTools: vi.fn<() => Promise<ToolSet>>(),
   getMcpClient:
     vi.fn<() => Promise<{ listResources: () => Promise<unknown> }>>(),
@@ -61,11 +65,20 @@ const tools = {
 
 beforeEach(() => {
   mocks.convertToModelMessages.mockResolvedValue(modelMessages);
-  mocks.toUIMessageStreamResponse.mockImplementation(
-    () => new Response("streamed answer"),
-  );
   mocks.streamText.mockImplementation(() => ({
-    toUIMessageStreamResponse: mocks.toUIMessageStreamResponse,
+    stream: new ReadableStream({
+      start: (controller) => {
+        controller.enqueue({ type: "start" });
+        controller.enqueue({ type: "text-start", id: "text-1" });
+        controller.enqueue({
+          type: "text-delta",
+          id: "text-1",
+          text: "streamed answer",
+        });
+        controller.enqueue({ type: "text-end", id: "text-1" });
+        controller.close();
+      },
+    }),
   }));
   mocks.getMcpTools.mockResolvedValue({});
   mocks.getMcpClient.mockResolvedValue({
@@ -150,10 +163,6 @@ describe.each(routes)("$name chat route", ({ path, hasTools, resumable }) => {
       if (resumable) {
         expect(options.abortSignal).toBeUndefined();
         expect(mocks.resume).toHaveBeenCalledTimes(1);
-        expect(mocks.toUIMessageStreamResponse).toHaveBeenCalledWith({
-          originalMessages: messages,
-          generateMessageId: expect.any(Function),
-        });
         expect(response.headers.get(RESUMABLE_STREAM_ID_HEADER)).toBe(
           mocks.resume.mock.calls[0]![0],
         );
@@ -165,7 +174,11 @@ describe.each(routes)("$name chat route", ({ path, hasTools, resumable }) => {
       controller.abort();
       expect(request.signal.aborted).toBe(true);
       if (!resumable) expect(options.abortSignal?.aborted).toBe(true);
-      expect(await response.text()).toBe("streamed answer");
+      const body = await response.text();
+      expect(body).toContain("streamed answer");
+      if (resumable) {
+        expect(body).toMatch(/"type":"start","messageId":"[^"]+"/);
+      }
     },
   );
 

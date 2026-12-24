@@ -94,7 +94,12 @@ In the route that calls `streamText`, enable the OpenTelemetry integration and p
 ```ts
 import { OpenTelemetry } from "@ai-sdk/otel";
 import { openai } from "@ai-sdk/openai";
-import { convertToModelMessages, streamText } from "ai";
+import {
+  convertToModelMessages,
+  createUIMessageStreamResponse,
+  streamText,
+  toUIMessageStream,
+} from "ai";
 import { withAssistantCloudTraceMetadata } from "assistant-cloud/telemetry";
 
 export async function POST(request: Request) {
@@ -105,8 +110,11 @@ export async function POST(request: Request) {
     telemetry: { integrations: [new OpenTelemetry()] },
   });
 
-  return result.toUIMessageStreamResponse({
-    messageMetadata: withAssistantCloudTraceMetadata(),
+  return createUIMessageStreamResponse({
+    stream: toUIMessageStream({
+      stream: result.stream,
+      messageMetadata: withAssistantCloudTraceMetadata(),
+    }),
   });
 }
 ```

@@ -1,14 +1,16 @@
 import { createOpenAI } from "@ai-sdk/openai";
 import { frontendTools } from "@assistant-ui/ai-sdk";
 import {
-  type JSONSchema7,
-  streamText,
   convertToModelMessages,
   createUIMessageStream,
+  createUIMessageStreamResponse,
+  isStepCount,
+  type JSONSchema7,
   JsonToSseTransformStream,
-  type UIMessage,
+  streamText,
   tool,
-  stepCountIs,
+  toUIMessageStream,
+  type UIMessage,
   zodSchema,
 } from "ai";
 import { RESUMABLE_STREAM_ID_HEADER } from "assistant-stream/resumable";
@@ -110,12 +112,18 @@ async function buildOpenAIBody({
   const result = streamText({
     model: openai("gpt-6-luna"),
     messages: await convertToModelMessages(messages, { tools: aiSDKTools }),
-    ...(system ? { system } : {}),
-    stopWhen: stepCountIs(10),
+    ...(system ? { instructions: system } : {}),
+    stopWhen: isStepCount(10),
     tools: aiSDKTools,
   });
 
-  const response = result.toUIMessageStreamResponse();
+  const response = createUIMessageStreamResponse({
+    stream: toUIMessageStream({
+      stream: result.stream,
+      originalMessages: messages,
+      generateMessageId: () => crypto.randomUUID(),
+    }),
+  });
   if (!response.body) throw new Error("expected response body");
   return response.body;
 }

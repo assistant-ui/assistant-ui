@@ -2266,14 +2266,11 @@
     "TS2303 type PickableModel,",
     "TS2304 <ModelSelectorContent searchable />",
     "TS2304 <ModelSelectorTrigger variant=\"ghost\" size=\"lg\" />",
-    "TS2304 const result = streamText({",
-    "TS2304 messages: await convertToModelMessages(messages),",
     "TS2459 ModelPicker,",
     "TS2459 ModelPicker,",
     "TS2459 type PickableModel,",
     "TS2459 type PickableModel,",
     "TS2552 <ModelSelector models={models} searchable />",
-    "TS2552 model: openai(config?.modelName ?? \"gpt-6-luna\"),",
     "TS2657 <button role=\"combobox\" aria-haspopup=\"listbox\" data-slot=\"model-selector-trigger\" />",
     "TS7006 <DropdownMenuTrigger>{efforts.find((e) => e.id === effort)?.name ?? \"Select\"}</DropdownMenuTrigger>",
     "TS7006 {efforts.map((option) => ("
@@ -2773,8 +2770,8 @@
     "TS2657 <p className=\"relative z-10 mb-6 text-center text-4xl\">How can I help you today?</p>"
   ],
   "apps/docs/content/examples/generative-ui.mdx": [
-    "TS18004 ...(system ? { system } : {}),",
-    "TS2304 ...(system ? { system } : {}),",
+    "TS2304 ...(system ? { instructions: system } : {}),",
+    "TS2304 ...(system ? { instructions: system } : {}),",
     "TS2304 ...defaultGenerativeUILibrary,",
     "TS2304 ...defineGenerativeComponents({",
     "TS2304 ...frontendTools(clientTools ?? {}),",
@@ -2799,7 +2796,7 @@
     "TS2304 sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithToolCalls,",
     "TS2304 spec: createSpecToolkit(catalog, {",
     "TS2304 specPrompt: { customRules: photoRules },",
-    "TS2304 stopWhen: stepCountIs(10),",
+    "TS2304 stopWhen: isStepCount(10),",
     "TS2304 tools: Tools({ toolkit: widgets.toolkit }),",
     "TS2304 useWidgetInstructions(widgets.tools);",
     "TS2552 messages: await convertToModelMessages(messages, { tools }),",
@@ -2836,9 +2833,6 @@
     "TS2304 {m.id === model ? <Check /> : <m.Icon />}"
   ],
   "apps/docs/content/examples/mem0.mdx": [
-    "TS2304 async function storeMemory(userId: string, messages: Message[]) {",
-    "TS2304 const result = streamText({",
-    "TS2552 model: openai(\"gpt-6-luna\"),",
     "TS7006 return results.map((m) => m.memory).join(\"\\n\");"
   ],
   "apps/docs/content/examples/perplexity.mdx": [

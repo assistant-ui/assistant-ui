@@ -182,7 +182,13 @@ The same import resolves to the server build inside a route handler. Wrap it in 
 
 ```ts title="app/api/chat/route.ts"
 import { AISDKToolkit } from "@assistant-ui/ai-sdk";
-import { streamText, convertToModelMessages, stepCountIs } from "ai";
+import {
+  convertToModelMessages,
+  createUIMessageStreamResponse,
+  isStepCount,
+  streamText,
+  toUIMessageStream,
+} from "ai";
 import { openai } from "@ai-sdk/openai";
 import toolkit from "../../toolkit";
 
@@ -198,10 +204,12 @@ export async function POST(req: Request) {
     model: openai("gpt-6-luna"),
     messages: await convertToModelMessages(messages, { tools: aiSDKTools }),
     tools: aiSDKTools,
-    stopWhen: stepCountIs(10),
+    stopWhen: isStepCount(10),
   });
 
-  return result.toUIMessageStreamResponse();
+  return createUIMessageStreamResponse({
+    stream: toUIMessageStream({ stream: result.stream }),
+  });
 }
 ```
 

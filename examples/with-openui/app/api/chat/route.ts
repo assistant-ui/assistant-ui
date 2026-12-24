@@ -52,7 +52,7 @@ export async function POST(req: Request) {
     abortSignal: req.signal,
     model: openai("gpt-6-luna"),
     messages: await convertToModelMessages(messages, { tools: aiSDKTools }),
-    ...(system ? { system } : {}),
+    ...(system ? { instructions: system } : {}),
     tools: aiSDKTools,
   });
 
