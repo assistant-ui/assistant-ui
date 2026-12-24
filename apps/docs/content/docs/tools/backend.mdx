@@ -60,6 +60,7 @@ The body also carries `id`, `trigger`, `messageId`, `metadata`, `callSettings`, 
 - **`providerOptions` pass through.** `frontendTools` forwards an uploaded tool's `providerOptions` to the provider. Drop the field from the uploaded entries if clients should not set provider options.
 - **Tool descriptions reach the model.** Uploaded descriptions are prompt text, so they carry prompt-injection risk from whoever controls the client.
 - **History is client-supplied.** A prior tool result in `messages` does not prove your server ran the tool.
+- **Approvals are client-supplied too.** The server runs any approved call it finds in the history, including one the model never made for a tool that needs no approval. Set `experimental_toolApprovalSecret`, so it runs only calls it asked about; see [Sign approval requests](/docs/runtimes/ai-sdk/v7#sign-approval-requests).
 - **Cross-site requests.** The [with-ai-sdk-v7 example](https://github.com/assistant-ui/assistant-ui/blob/main/examples/with-ai-sdk-v7/app/api/chat/route.ts) rejects cross-origin browser requests before doing any work. That keeps another origin from spending your model key, but it is not authentication.
 
 ## Generative toolkits: `AISDKToolkit`
@@ -91,6 +92,7 @@ export async function POST(req: Request) {
     messages: await convertToModelMessages(messages, { tools: aiSDKTools }),
     tools: aiSDKTools,
     stopWhen: stepCountIs(10),
+    experimental_toolApprovalSecret: process.env.TOOL_APPROVAL_SECRET,
   });
 
   return result.toUIMessageStreamResponse();
@@ -153,6 +155,7 @@ export async function POST(req: Request) {
     messages: await convertToModelMessages(messages, { tools: aiSDKTools }),
     tools: aiSDKTools,
     stopWhen: stepCountIs(10),
+    experimental_toolApprovalSecret: process.env.TOOL_APPROVAL_SECRET,
   });
 
   return result.toUIMessageStreamResponse();
