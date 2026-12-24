@@ -882,8 +882,18 @@ export class OpenCodeThreadController implements OpenCodeThreadControllerLike {
     }
     const { agent, model } = message.info;
 
+    const runLease = this.runLeases.begin();
     this.dispatch({ type: "run.started" });
-    await this.revert(messageId);
+    try {
+      await this.revert(messageId);
+    } finally {
+      // The server has no run to abort yet, so it need not report the end of a
+      // cancel that arrives here.
+      if (this.state.runState.type === "cancelling") {
+        this.dispatch({ type: "session.idle", sessionId: this.sessionId });
+      }
+    }
+    if (!runLease.isCurrent()) return;
 
     // Reverting only marks the messages; the server deletes them, and answers
     // again, when the next prompt arrives.
@@ -914,7 +924,7 @@ export class OpenCodeThreadController implements OpenCodeThreadControllerLike {
   }
 
   public async cancel() {
-    const runLease = this.runLeases.current();
+    const runLease = this.runLeases.begin();
     this.dispatch({ type: "run.cancelling" });
     try {
       await this.client.session.abort(

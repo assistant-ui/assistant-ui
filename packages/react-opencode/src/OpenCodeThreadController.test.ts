@@ -6167,6 +6167,23 @@ describe("OpenCodeThreadController", () => {
       expect(controller.getState().pendingUserMessages).toEqual({});
     });
 
+    it("sends nothing when the run is cancelled before the revert ends", async () => {
+      const revert = createDeferred<unknown>();
+      const { controller, session } = await createLoadedController({
+        revert: vi.fn(() => revert.promise),
+        abort: vi.fn().mockResolvedValue({}),
+      });
+
+      const regenerating = controller.regenerate("msg_1");
+      await controller.cancel();
+      revert.resolve({});
+      await regenerating;
+
+      expect(session.promptAsync).not.toHaveBeenCalled();
+      expect(controller.getState().runState).toEqual({ type: "idle" });
+      expect(controller.getState().pendingUserMessages).toEqual({});
+    });
+
     it("sends nothing when the revert fails", async () => {
       const error = new Error("session busy");
       const { controller, session } = await createLoadedController({
