@@ -4,7 +4,7 @@ import {
   type ComponentProps,
   type ReactNode,
 } from "react";
-import { Box, useFocus, useInput } from "ink";
+import { Box, useFocus, useInput, useStdin } from "ink";
 
 export type PressableState = {
   isFocused: boolean;
@@ -25,6 +25,7 @@ export const Pressable = ({
 }: PressableProps) => {
   const isDisabled = !!disabled;
   const { isFocused } = useFocus({ isActive: !isDisabled });
+  const { isRawModeSupported } = useStdin();
   const canPressRef = useRef(false);
 
   // Ink subscribes useInput in a passive effect, after the focused frame is painted; gating here keeps input active across focus changes so a key pressed right after focus is not dropped.
@@ -32,14 +33,18 @@ export const Pressable = ({
     canPressRef.current = isFocused && !isDisabled;
   }, [isFocused, isDisabled]);
 
-  useInput((input, key) => {
-    if (!canPressRef.current) {
-      return;
-    }
-    if ((key.return || input === " ") && onPress) {
-      onPress();
-    }
-  });
+  useInput(
+    (input, key) => {
+      if (!canPressRef.current) {
+        return;
+      }
+      if ((key.return || input === " ") && onPress) {
+        onPress();
+      }
+    },
+    // Ink's useInput throws when it enables raw mode on a stdin that does not support it.
+    { isActive: isRawModeSupported && !isDisabled },
+  );
 
   return (
     <Box {...boxProps}>
