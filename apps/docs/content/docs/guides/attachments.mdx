@@ -582,10 +582,16 @@ const handleMultipleFiles = async (files: FileList) => {
   const filesToAdd = Array.from(files).slice(0, maxFiles);
 
   for (const file of filesToAdd) {
-    await aui.composer.addAttachment(file);
+    try {
+      await aui.composer.addAttachment(file);
+    } catch {
+      // composer.attachmentAddError reports the reason.
+    }
   }
 };
 ```
+
+`addAttachment()` rejects for a file that the adapter refuses. Catching the rejection for each file keeps one refused file from stopping the others.
 
 ## Backend Integration
 
