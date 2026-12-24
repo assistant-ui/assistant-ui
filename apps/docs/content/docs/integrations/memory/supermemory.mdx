@@ -16,7 +16,7 @@ flowchart LR
     route -->|"recall + save"| sm["supermemory<br/>(one namespace per user)"]
 ```
 
-The client needs no changes: `AssistantChatTransport` already sends the thread id as `id` in the request body. On the server, `withSupermemory` from `@supermemory/tools` wraps the model:
+The client needs no changes: `AssistantChatTransport` already sends the thread id as `id` in the request body (if your own `prepareSendMessagesRequest` returns a `body`, keep `id` in it). On the server, `withSupermemory` from `@supermemory/tools` wraps the model:
 
 - **Before the call** it adds the user's profile and the memories relevant to the newest user message to the prompt.
 - **After the reply streams** it saves the conversation as one document keyed by the thread id. Each later turn of that thread updates the same document.
@@ -98,7 +98,7 @@ export async function POST(req: Request) {
 }
 ```
 
-`auth()` here is [Auth.js](/docs/integrations/auth/next-auth)'s session lookup, which leaves `id` off the session until you add the callback from its page. With [Clerk](/docs/integrations/auth/clerk), use `const { userId } = await auth()` from `@clerk/nextjs/server` instead; with [better-auth](/docs/integrations/auth/better-auth), read `session.user.id` from `auth.api.getSession({ headers: await headers() })`. Never take the id from the request body, which would let any caller read and write another user's memories.
+`auth()` here is [Auth.js](/docs/integrations/auth/next-auth)'s session lookup, which leaves `id` off the session until you add the callback from its page. Without a database adapter, Auth.js makes a new `user.id` at every OAuth sign-in, so each one would start an empty memory: in the `jwt` callback, set `token.id` to `${account.provider}:${account.providerAccountId}` when `account` is present. With [Clerk](/docs/integrations/auth/clerk), use `const { userId } = await auth()` from `@clerk/nextjs/server` instead; with [better-auth](/docs/integrations/auth/better-auth), read `session.user.id` from `auth.api.getSession({ headers: await headers() })`. Never take the id from the request body, which would let any caller read and write another user's memories.
 
 `mode` picks what goes into the prompt:
 
@@ -227,11 +227,11 @@ The conversation itself stays stored as that thread's document. When the user de
 
 ## Choose the namespace
 
-The namespace is the memory boundary, so pick it to match what should be shared. Namespaces allow letters, digits, `_`, `:` and `-`, up to 100 characters, so build them from stable ids, not emails.
+The namespace is the memory boundary, so pick it to match what should be shared. Namespaces allow letters, digits, `_`, `:` and `-`, up to 100 characters, so build them from stable ids, not emails, and encode ids that contain anything else, such as Auth0's `auth0|123`.
 
 - **One per user**, `user_${userId}`: the default above. Every thread the user opens shares one memory.
 - **One per user and assistant**, `user_${userId}:support`: when one app hosts several assistants that should not share what they learn.
-- **One per organization member**, `org_${orgId}:user_${userId}`: for multi-tenant apps, such as Clerk Organizations, where the same person can belong to two customers.
+- **One per organization member**, `org_${orgId}:user_${userId}`: for multi-tenant apps, such as Clerk Organizations, where the same person can belong to two customers. Put the organization id in the memory panel's `key` too.
 
 `withSupermemory` reads and writes one namespace per call. Keep shared company knowledge in its own namespace and search it separately rather than mixing it into a user's memory.
 
