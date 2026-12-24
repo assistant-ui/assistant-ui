@@ -17,7 +17,9 @@ const languageOf = (code: Element): string | undefined => {
 
 /** Tokens by language and code (null for a language the highlighter leaves alone): a block that is done streaming is highlighted once. */
 const TOKENS = new Map<string, number[] | null>();
-const TOKENS_LIMIT = 1000;
+/** The code the cache may hold, in characters: a block that streams adds an entry per frame. */
+const TOKENS_LIMIT = 1_000_000;
+let tokensSize = 0;
 
 function codesOf(nodes: readonly (RootContent | ElementContent)[]): Element[] {
   const out: Element[] = [];
@@ -43,8 +45,13 @@ export async function highlightCodes(
   if (!fresh.length) return;
   await highlight({ type: "root", children: fresh.map((f) => f.code) });
   for (const { code, key } of fresh) {
-    if (TOKENS.size >= TOKENS_LIMIT) TOKENS.delete(TOKENS.keys().next().value!);
+    if (!TOKENS.has(key)) tokensSize += key.length;
     TOKENS.set(key, code.data?.tokens ?? null);
+    for (const oldest of TOKENS.keys()) {
+      if (tokensSize <= TOKENS_LIMIT) break;
+      TOKENS.delete(oldest);
+      tokensSize -= oldest.length;
+    }
   }
 }
 

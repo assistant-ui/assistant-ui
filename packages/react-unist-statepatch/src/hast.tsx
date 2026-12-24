@@ -37,15 +37,15 @@ export function hastPropsOf(node: Node): Record<string, unknown> | undefined {
   if (node.type !== "element") return undefined;
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries((node as Element).properties)) {
-    if (value === undefined || value === null || value === false) continue;
+    if (value === undefined || value === null) continue;
+    // React keeps a box checked when `checked` goes away instead of turning false.
+    if (value === false && key !== "checked") continue;
     if (isReactProp(key)) continue;
     const name = /^data[A-Z]/.test(key)
       ? key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)
       : /^aria[A-Z]/.test(key)
         ? `aria-${key.slice(4).toLowerCase()}`
-        : key === "align"
-          ? "data-align"
-          : key;
+        : key;
     out[name] = Array.isArray(value) ? value.join(" ") : value;
   }
   return out;
@@ -121,7 +121,7 @@ export const hastComponents: TreeComponents = {
     </a>
   ),
   img: ({ node: _, children: __, ...props }: TreeComponentProps) => (
-    <img referrerPolicy="no-referrer" {...withSafeUrl(props, "src")} />
+    <img {...withSafeUrl(props, "src")} referrerPolicy="no-referrer" />
   ),
   input: ({ node: _, children: __, ...props }: TreeComponentProps) => (
     <input {...props} readOnly />

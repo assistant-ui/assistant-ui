@@ -43,8 +43,12 @@ async function* events(): AsyncGenerator<BaseEvent> {
 
 describe("fromAgUiEvents", () => {
   it("writes AG-UI events into the same tree as the AI SDK's", async () => {
-    const conversation = new Conversation("c");
-    await readFrames(conversation.run("Weather?", fromAgUiEvents(events())));
+    const conversation = new Conversation("c", { flushMs: 0 });
+    const frames = await readFrames(
+      conversation.run("Weather?", fromAgUiEvents(events())),
+    );
+    // Each event that changes the tree is a frame of its own.
+    expect(frames.length).toBeGreaterThan(8);
     const assistant = conversation.tree.children[1]!;
     expect(assistant.children).toEqual([
       {

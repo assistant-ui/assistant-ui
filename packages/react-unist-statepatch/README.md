@@ -15,7 +15,7 @@ npm install react-unist-statepatch
 ```tsx
 import { TreeRenderer, TreeStore } from "react-unist-statepatch";
 
-const store = new TreeStore(tree, { key: (node) => node.id });
+const store = new TreeStore(tree, { key: (node) => node["id"] });
 socket.onmessage = (event) => store.apply(JSON.parse(event.data));
 
 <TreeRenderer

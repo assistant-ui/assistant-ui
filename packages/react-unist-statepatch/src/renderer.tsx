@@ -118,15 +118,22 @@ const NodeView = memo(function NodeView({ path }: { path: string }) {
   const read = () => store.nodeAt(indexes);
   const node = useSyncExternalStore(subscribe, read, read);
   if (node === undefined) return null;
-  const Component = components[nameOf(node)];
+  const name = nameOf(node);
+  const Component = Object.hasOwn(components, name)
+    ? components[name]
+    : undefined;
   const children = childrenOf(node, path);
   if (Component)
     return (
-      <Component node={node} {...propsOf?.(node)}>
+      <Component {...propsOf?.(node)} node={node}>
         {children}
       </Component>
     );
   const value = (node as Partial<Literal>).value;
-  if (children === undefined && typeof value === "string") return value;
+  if (
+    children === undefined &&
+    (typeof value === "string" || typeof value === "number")
+  )
+    return value;
   return <>{children}</>;
 });

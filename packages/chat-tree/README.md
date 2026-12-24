@@ -16,6 +16,8 @@ npm install @assistant-ui/chat-tree
 
 ```ts
 import { ConversationStore, fromUIMessageStream } from "@assistant-ui/chat-tree/server";
+import { streamText } from "ai";
+import { model } from "@/lib/ai"; // your model
 
 const conversations = new ConversationStore();
 
@@ -44,9 +46,10 @@ Before this faces users:
 ```tsx
 import { ChatTreeRenderer, useTreeChat } from "@assistant-ui/chat-tree/react";
 
-const { tree, status, send } = useTreeChat({ api: "/api/chat", id });
-
-<ChatTreeRenderer tree={tree} components={{ message: Message, "tool-call": ToolCall }} />;
+function Chat({ id }: { id: string }) {
+  const { tree, status, send } = useTreeChat({ api: "/api/chat", id });
+  return <ChatTreeRenderer tree={tree} components={{ message: Message, "tool-call": ToolCall }} />;
+}
 ```
 
 Raw HTML in the model's markdown is dropped, and a link or image to anything but an `http(s):`, `mailto:` or `#` URL stays text. Remote images do load; override `img` to stop that.

@@ -155,5 +155,5 @@ it("draws a trajectory while its text grows, redrawing the text node and its par
   );
   expect(view.container.querySelector("p[data-kind=shell]")).not.toBeNull();
   expect(perAppend.length).toBeGreaterThan(10);
-  expect(Math.max(...perAppend)).toBe(2);
+  expect(new Set(perAppend)).toEqual(new Set([2]));
 });

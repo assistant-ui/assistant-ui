@@ -68,10 +68,12 @@ describe("useTreeChat", () => {
   });
 
   it("starts from an empty tree for another conversation, and stops following the first", async () => {
-    const { signals } = serve(async (builder, changed) => {
+    let finish = () => {};
+    const { store, signals } = serve(async (builder, changed) => {
       builder.appendText("prose", "0", "Hi");
       await changed();
-      await new Promise(() => {});
+      await new Promise<void>((resolve) => (finish = resolve));
+      builder.appendText("prose", "0", " there");
     });
     const { result, rerender, unmount } = renderHook(
       ({ id }) => useTreeChat({ api: "/api", id }),
@@ -82,9 +84,66 @@ describe("useTreeChat", () => {
     await waitFor(() => expect(result.current.status).toBe("running"));
     rerender({ id: "b" });
     await waitFor(() => expect(result.current.status).toBe("idle"));
+    await act(async () => {
+      finish();
+      await vi.waitFor(() => expect(store.get("a").running).toBe(false));
+    });
+    expect(textOf(store.get("a").tree)).toContain("Hi there");
     expect(result.current.tree.get()?.children).toEqual([]);
     unmount();
     expect(signals.every((signal) => signal.aborted)).toBe(true);
+  });
+
+  it("reads the rest of a run in a new stream when the connection breaks", async () => {
+    let finish = () => {};
+    const { store } = serve(async (builder, changed) => {
+      builder.appendText("prose", "0", "Hi");
+      await changed();
+      await new Promise<void>((resolve) => (finish = resolve));
+      builder.appendText("prose", "0", " there");
+    });
+    const served = fetch;
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      const response = await served(url, init);
+      if (init.method !== "POST") {
+        setTimeout(() => finish(), 5);
+        return response;
+      }
+      const reader = response.body!.getReader();
+      let reads = 0;
+      return new Response(
+        new ReadableStream<Uint8Array>({
+          async pull(controller) {
+            if (reads++ === 2) return controller.error(new Error("offline"));
+            controller.enqueue((await reader.read()).value!);
+          },
+        }),
+      );
+    });
+    const { result } = renderHook(() => useTreeChat({ api: "/api", id: "a" }));
+    await waitFor(() => expect(result.current.status).toBe("idle"));
+    await act(() => result.current.send("Hello"));
+    expect(result.current.status).toBe("idle");
+    expect(result.current.tree.get()).toEqual(store.get("a").tree);
+    expect(textOf(result.current.tree.get())).toContain("Hi there");
+  });
+
+  it("keeps the endpoint's own query", async () => {
+    serve(async () => {});
+    const { result } = renderHook(() =>
+      useTreeChat({ api: "/api?team=1", id: "a b" }),
+    );
+    await waitFor(() => expect(result.current.status).toBe("idle"));
+    expect(vi.mocked(fetch).mock.calls[0]![0]).toBe("/api?team=1&id=a%20b");
+  });
+
+  it("says when the conversation could not load", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("", { status: 500 })),
+    );
+    const { result } = renderHook(() => useTreeChat({ api: "/api", id: "a" }));
+    await waitFor(() => expect(result.current.status).toBe("error"));
   });
 
   it("rejects a message the server refuses", async () => {

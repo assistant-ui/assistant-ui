@@ -114,12 +114,7 @@ describe("streamed, the same hast as a whole parse once the text ends", () => {
         children: [{ type: "text", value: "[^" }],
       },
     ]);
-    expect(drawn[3]).toMatchObject([
-      {
-        children: [{ value: "Claim" }, { tagName: "sup" }, { value: " more." }],
-      },
-      { tagName: "section" },
-    ]);
+    expect(drawn[3]).toEqual(await proseOf("Claim[^1] more.\n\n[^1]: Wiki"));
     expect(await parse(text, true)).toEqual(await proseOf(text));
   });
 
@@ -193,7 +188,13 @@ describe("draws", () => {
     const tight = "- *a*\n  *b*";
     const [li] = ((await stream(tight, 2))[0] as { children: unknown[] })
       .children as { children: unknown[] }[];
-    expect(li!.children).toHaveLength(3);
+    const em = (value: string) => ({
+      type: "element",
+      tagName: "em",
+      properties: {},
+      children: [t(value)],
+    });
+    expect(li!.children).toEqual([em("a"), t("\n"), em("b")]);
   });
 });
 

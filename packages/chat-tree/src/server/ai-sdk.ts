@@ -59,7 +59,10 @@ export const fromUIMessageStream =
           builder.setToolResult(chunk.toolCallId, { error: chunk.errorText });
           break;
         case "tool-output-available":
-          builder.setToolResult(chunk.toolCallId, { value: chunk.output });
+          builder.setToolResult(chunk.toolCallId, {
+            value: chunk.output,
+            preliminary: chunk.preliminary ?? false,
+          });
           break;
         case "tool-output-error":
           builder.setToolResult(chunk.toolCallId, { error: chunk.errorText });

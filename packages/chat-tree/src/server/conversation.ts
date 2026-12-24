@@ -153,10 +153,11 @@ export class Conversation {
   }
 
   response(init: ResponseInit = {}): Response {
-    return new Response(this.follow(), {
-      ...init,
-      headers: { ...TREE_STREAM_HEADERS, ...init.headers },
+    const headers = new Headers(TREE_STREAM_HEADERS);
+    new Headers(init.headers).forEach((value, name) => {
+      headers.set(name, value);
     });
+    return new Response(this.follow(), { ...init, headers });
   }
 }
 

@@ -195,6 +195,67 @@ describe("TreeRenderer", () => {
     );
   });
 
+  it("redraws a parent when one of its children is replaced by another node", () => {
+    const store = new TreeStore(list(["a"], ["b"]));
+    const { components, renders } = counting();
+    render(<TreeRenderer tree={store} components={components} />);
+    renders.length = 0;
+    act(() =>
+      store.apply([
+        {
+          op: "replace",
+          path: ["children", 1],
+          value: { type: "word", value: "z" },
+        },
+      ]),
+    );
+    expect(renders).toContain("list");
+    expect(renders).toContain("word:z");
+    expect(renders).not.toContain("word:a");
+  });
+
+  it("draws a node named like an object's own method, and a number, by the fallback", () => {
+    const tree = {
+      type: "constructor",
+      children: [{ type: "count", value: 3 }],
+    } as Node;
+    expect(render(<TreeRenderer tree={tree} />).container.innerHTML).toBe("3");
+  });
+
+  it("unchecks a task's box, and keeps a table cell's alignment", () => {
+    const el = (tagName: string, properties: object) => ({
+      type: "element",
+      tagName,
+      properties,
+      children: [],
+    });
+    const store = new TreeStore({
+      type: "root",
+      children: [el("input", { type: "checkbox", checked: true })],
+    } as Node);
+    const hast = {
+      nameOf: hastNameOf,
+      propsOf: hastPropsOf,
+      components: hastComponents,
+    };
+    const view = render(<TreeRenderer tree={store} {...hast} />);
+    const box = view.container.querySelector("input")!;
+    expect(box.checked).toBe(true);
+    act(() =>
+      store.apply([
+        {
+          op: "replace",
+          path: ["children", 0, "properties", "checked"],
+          value: false,
+        },
+      ]),
+    );
+    expect(view.container.querySelector("input")!.checked).toBe(false);
+    expect(hastPropsOf(el("td", { align: "right" }))).toEqual({
+      align: "right",
+    });
+  });
+
   it("draws hostile hast without its handlers, markup, style or script URLs", () => {
     const el = (tagName: string, properties: object, children: Node[] = []) =>
       ({ type: "element", tagName, properties, children }) as Node;
@@ -214,7 +275,11 @@ describe("TreeRenderer", () => {
               el("a", { href: " java\nscript:alert(1)" }),
               el("a", { href: "/docs?a=b:c" }),
               el("img", { src: "data:text/html,x", alt: "a" }),
-              el("img", { src: "https://a.example/b.png", alt: "b" }),
+              el("img", {
+                src: "https://a.example/b.png",
+                alt: "b",
+                referrerPolicy: "unsafe-url",
+              }),
             ],
           } as Node
         }
@@ -226,8 +291,8 @@ describe("TreeRenderer", () => {
     const tab = 'target="_blank" rel="noopener noreferrer"';
     expect(view.container.innerHTML).toBe(
       `<p></p>x<a ${tab}></a><a href="/docs?a=b:c" ${tab}></a>` +
-        '<img referrerpolicy="no-referrer" alt="a">' +
-        '<img referrerpolicy="no-referrer" alt="b" src="https://a.example/b.png">',
+        '<img alt="a" referrerpolicy="no-referrer">' +
+        '<img alt="b" referrerpolicy="no-referrer" src="https://a.example/b.png">',
     );
   });
 });

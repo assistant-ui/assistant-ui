@@ -42,7 +42,7 @@ describe("ChatTreeRenderer", () => {
     ).not.toBeNull();
     // An append to a paragraph's text redraws that text node alone; inside code, the code element.
     expect(perAppend.length).toBeGreaterThan(100);
-    expect(Math.max(...perAppend)).toBe(1);
+    expect(new Set(perAppend)).toEqual(new Set([1]));
   });
 
   it("redraws only what a mount onto a held tree changes", async () => {

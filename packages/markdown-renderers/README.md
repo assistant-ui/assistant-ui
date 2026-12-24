@@ -12,7 +12,7 @@ import { Markdown } from "@assistant-ui/markdown-renderers/react";
 <Markdown text={text} final={status !== "running"} />;
 ```
 
-`Markdown` renders the tree as HTML elements with no wrapper. While a message streams, a block whose source is unchanged keeps its object, so only the blocks that changed render again. Pass `final` once the message is complete, so syntax left open at its end is no longer closed provisionally.
+`Markdown` renders the tree as HTML elements with no wrapper. While a message streams, a block whose source is unchanged keeps its object, so only the blocks that changed render again; a text with link reference definitions is parsed whole each time. Pass `final` once the message is complete, so syntax left open at its end is no longer closed provisionally.
 
 `components` replaces how a node type renders. Each component receives the `node` and, for a node with children, its rendered `children`; a table's component receives its rendered head and body.
 

@@ -49,4 +49,19 @@ describe("ConversationBuilder", () => {
     await builder.parse();
     expect(contentOf(builder)[0]).toMatchObject({ args: { n: 2 } });
   });
+
+  it("runs a call on through its preliminary results", () => {
+    const builder = start();
+    builder.setToolArgs("t", "search", {});
+    builder.setToolResult("t", { value: "half", preliminary: true });
+    expect(contentOf(builder)[0]).toMatchObject({
+      status: "running",
+      children: [{ value: "half" }],
+    });
+    builder.setToolResult("t", { value: "all" });
+    expect(contentOf(builder)[0]).toMatchObject({
+      status: "done",
+      children: [{ value: "all" }],
+    });
+  });
 });

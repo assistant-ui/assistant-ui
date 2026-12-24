@@ -31,7 +31,7 @@ import {
 const children = markdownToHast(text);
 
 const session = createMarkdownHastSession();
-const { children, fresh } = session.update(text, { final: done });
+const update = session.update(text, { final: done }); // { children, fresh }
 ```
 
 `markdownToHast` gives the tree as [hast](https://github.com/syntax-tree/hast) elements, for a server or a static page: the shape `mdast-util-to-hast` gives, without the newline text nodes between blocks, and with raw HTML left out. Math is a `code` element with the `language-math` class, and `math-inline` in a line or `math-display` in a block, as `mdast-util-math` gives it. GFM footnotes (`[^1]` and `[^1]: note`) are parsed here only, in the shape `mdast-util-to-hast` gives them: a numbered `sup` link per reference, and a `section` of the referenced notes at the end. Their ids start with `idPrefix` (`user-content-` by default); give each text drawn on one page its own, or a second text's `[^1]` links to the first one's note.

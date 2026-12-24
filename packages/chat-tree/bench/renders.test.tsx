@@ -59,7 +59,7 @@ it("renders per frame", async () => {
   const { frames, conversation } = await askWeather({ answer: ANSWER });
   const serverMs = performance.now() - started;
   const wire = frames.map((ops) => `data: ${JSON.stringify(ops)}\n\n`).join("");
-  const bytes = wire.length;
+  const bytes = new TextEncoder().encode(wire).byteLength;
   const gzip = (
     await new Response(
       new Response(wire).body!.pipeThrough(new CompressionStream("gzip")),
@@ -124,7 +124,7 @@ it("renders per frame", async () => {
   console.log(
     [
       `answer: ${ANSWER.length} chars; ${frames.length} frames, ${(bytes / 1024).toFixed(1)} KB (gzip ${(gzip / 1024).toFixed(1)} KB); final tree ${nodes} nodes`,
-      `server: ${serverMs.toFixed(0)} ms for the run, ${(serverMs / frames.length).toFixed(2)} ms per frame (parse, highlight, diff)`,
+      `server: ${serverMs.toFixed(0)} ms for the run, ${(serverMs / frames.length).toFixed(2)} ms per frame (model, parse, highlight, diff, decode)`,
       "",
       "| | renders per frame: mean / p50 / p95 / max | ms per frame (jsdom): mean / p50 / p95 |",
       "|---|---|---|",

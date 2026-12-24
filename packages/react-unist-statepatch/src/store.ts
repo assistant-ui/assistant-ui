@@ -118,12 +118,12 @@ export class TreeStore<T extends Node = Node> {
       const index = indexes.at(-1)!;
       const at = this.slotAt(parent, out);
       if (!at) return;
+      for (const listener of at.own) out.add(listener);
       if (op.op === "replace") {
         const child = at.children.get(index);
         if (child) everything(child, out);
         return;
       }
-      for (const listener of at.own) out.add(listener);
       // Siblings after it moved: each now shows another node.
       for (const [i, child] of at.children)
         if (i >= index) everything(child, out);

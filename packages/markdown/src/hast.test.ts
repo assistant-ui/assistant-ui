@@ -43,7 +43,10 @@ describe("markdownToHast", () => {
             properties: { className: ["task-list-item"] },
             children: [checkbox(true), t(" "), t("a")],
           },
-          { children: [checkbox(false), t(" "), t("b")] },
+          {
+            properties: { className: ["task-list-item"] },
+            children: [checkbox(false), t(" "), t("b")],
+          },
         ],
       },
     ]);
@@ -246,7 +249,10 @@ describe("createMarkdownHastSession footnotes", () => {
       p(t("Claim[^1].")),
     ]);
     const defined = session.update("Claim[^1].\n\n[^1]: Wiki");
-    expect(defined.children).toHaveLength(2);
+    expect(defined.children).toMatchObject([
+      { children: [t("Claim"), { tagName: "sup" }, t(".")] },
+      { tagName: "section" },
+    ]);
     expect(defined.fresh).toContain(defined.children[1]);
     expect(session.update("Claim[^1].\n\n[^1]: Wiki").children[1]).toBe(
       defined.children[1],

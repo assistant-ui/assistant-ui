@@ -234,14 +234,19 @@ export class ConversationBuilder {
     }));
   }
 
-  setToolResult(id: string, result: { value: unknown } | { error: string }) {
+  /** Sets a call's result, which ends it unless `preliminary`: then it runs on until the next one. */
+  setToolResult(
+    id: string,
+    result: { value: unknown; preliminary?: boolean } | { error: string },
+  ): void {
     const node: ToolResultNode =
       "error" in result
         ? { type: "tool-result", error: result.error }
         : { type: "tool-result", value: result.value };
     this.update<ToolCallNode>(`call:${id}`, (call) => ({
       ...call,
-      status: "error" in result ? "failed" : "done",
+      status:
+        "error" in result ? "failed" : result.preliminary ? "running" : "done",
       children: [node],
     }));
   }

@@ -194,9 +194,10 @@ function CodeBlock({ node, children }: Props<Hast>) {
           aria-label={copied ? "Copied" : "Copy"}
           className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 rounded-sm p-1 outline-none focus-visible:ring-2"
           onClick={() => {
-            void navigator.clipboard?.writeText(textOf(node)).then(() => {
-              setCopied(true);
-            });
+            navigator.clipboard?.writeText(textOf(node)).then(
+              () => setCopied(true),
+              () => {},
+            );
           }}
         >
           {copied ? (
@@ -278,11 +279,11 @@ const HAST: TreeComponents = {
   ),
   th: tag(
     "th",
-    "bg-muted px-3 py-1.5 text-start font-medium first:rounded-ss-lg last:rounded-se-lg data-[align=center]:text-center data-[align=right]:text-right",
+    "bg-muted px-3 py-1.5 text-start font-medium first:rounded-ss-lg last:rounded-se-lg [&[align=center]]:text-center [&[align=right]]:text-right",
   ),
   td: tag(
     "td",
-    "border-muted-foreground/20 border-s border-b px-3 py-1.5 text-start last:border-e data-[align=center]:text-center data-[align=right]:text-right",
+    "border-muted-foreground/20 border-s border-b px-3 py-1.5 text-start last:border-e [&[align=center]]:text-center [&[align=right]]:text-right",
   ),
   tr: tag(
     "tr",
@@ -320,17 +321,19 @@ function useStickToBottom() {
 
 function Composer({ chat }: { chat: TreeChat }) {
   const [text, setText] = useState("");
-  const busy = chat.status === "running";
+  const [sending, setSending] = useState(false);
+  const busy = sending || chat.status === "running";
   const submit = (event?: FormEvent) => {
     event?.preventDefault();
     const value = text.trim();
     if (!value || busy) return;
     setText("");
-    chat.send(value).catch(() => {
+    setSending(true);
+    chat
+      .send(value)
       // A message the server did not take goes back to the composer.
-      if (chat.tree.get()?.status !== "running")
-        setText((typed) => typed || value);
-    });
+      .catch(() => setText((typed) => typed || value))
+      .finally(() => setSending(false));
   };
   return (
     <form
@@ -448,18 +451,21 @@ export function ChatTreeThread({
             </div>
           )}
           {waiting && (
-            <p className="text-muted-foreground mb-6 px-2 text-sm">
+            <p
+              role="status"
+              className="text-muted-foreground mb-6 px-2 text-sm"
+            >
               <span className="animate-pulse motion-reduce:animate-none">
                 Thinking…
               </span>
             </p>
           )}
-          {conversation?.status === "error" && (
+          {chat.status === "error" && (
             <p
               role="alert"
               className="border-destructive bg-destructive/10 text-destructive dark:bg-destructive/5 mb-6 rounded-md border p-3 text-sm dark:text-red-200"
             >
-              {conversation.error ?? "Something went wrong."}
+              {conversation?.error ?? "Something went wrong."}
             </p>
           )}
           <div className="bg-background sticky bottom-0 mt-auto pb-4 md:pb-6">

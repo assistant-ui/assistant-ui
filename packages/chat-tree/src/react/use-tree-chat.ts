@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ConversationNode, ConversationStatus } from "../nodes.ts";
 import { TreeStore, useTreeNode } from "react-unist-statepatch";
 import { decodeFrames, diffOptions } from "../wire.ts";
@@ -9,6 +9,7 @@ import { decodeFrames, diffOptions } from "../wire.ts";
 export interface TreeChat {
   /** The conversation's tree, kept current by the server's frames: pass it to `ChatTreeRenderer`. */
   tree: TreeStore<ConversationNode>;
+  /** `connecting` until the conversation loads, `error` if it could not or its last run failed. */
   status: ConversationStatus | "connecting";
   /** Sends the user's message; the answer streams into `tree`. */
   send: (text: string) => Promise<void>;
@@ -59,18 +60,28 @@ export function useTreeChat({
     [api, id],
   );
   const root = useTreeNode<ConversationNode>(tree);
+  /** The tree whose load failed. */
+  const [failed, setFailed] = useState<typeof tree>();
   /** The stream `tree` follows: one at a time, since two of the same run would apply each frame twice. */
   const following = useRef<AbortController>(undefined);
+
+  const load = useCallback(
+    async (signal: AbortSignal) => {
+      const url = `${api}${api.includes("?") ? "&" : "?"}id=${encodeURIComponent(id)}`;
+      await follow(tree, bodyOf(await fetch(url, { signal })), signal);
+    },
+    [api, id, tree],
+  );
 
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
     following.current = controller;
-    fetch(`${api}?id=${encodeURIComponent(id)}`, { signal })
-      .then((response) => follow(tree, bodyOf(response), signal))
-      .catch(() => {});
+    load(signal).catch(() => {
+      if (!signal.aborted) setFailed(tree);
+    });
     return () => following.current?.abort();
-  }, [api, id, tree]);
+  }, [load, tree]);
 
   const send = useCallback(
     async (text: string) => {
@@ -89,10 +100,16 @@ export function useTreeChat({
       if (before?.signal.aborted) return controller.abort();
       before?.abort();
       following.current = controller;
-      await follow(tree, body, signal);
+      try {
+        await follow(tree, body, signal);
+      } catch {
+        // The connection broke, not the run: the rest of it is in a new stream.
+        await load(signal);
+      }
     },
-    [api, id, tree],
+    [api, id, tree, load],
   );
 
-  return { tree, status: root?.status ?? "connecting", send };
+  const unloaded = failed === tree ? "error" : "connecting";
+  return { tree, status: root?.status ?? unloaded, send };
 }

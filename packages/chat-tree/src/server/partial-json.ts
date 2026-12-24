@@ -36,6 +36,8 @@ export function parsePartialJson(text: string): unknown {
   // The text as it stands, with an open string closed.
   let tail = text;
   if (inString) tail += escaped ? '\\"' : '"';
+  // A number cut off at its point or exponent, as far as it is one.
+  else tail = tail.replace(/(\d)(?:\.|(?:\.\d+)?[eE][+-]?)$/, "$1");
   attempts.push(tail + closers.slice().reverse().join(""));
   // Up to the last complete member, when the one after it is half written.
   attempts.push(safe + safeClosers.slice().reverse().join(""));

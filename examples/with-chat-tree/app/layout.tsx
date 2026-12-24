@@ -18,7 +18,7 @@ export default function RootLayout({
         <script
           // The dark class before the first paint: the system's setting, or ?theme=dark.
           dangerouslySetInnerHTML={{
-            __html: `document.documentElement.classList.toggle("dark", new URLSearchParams(location.search).get("theme") === "dark" || (!location.search.includes("theme=") && matchMedia("(prefers-color-scheme: dark)").matches))`,
+            __html: `const theme = new URLSearchParams(location.search).get("theme"); document.documentElement.classList.toggle("dark", theme === "dark" || (theme === null && matchMedia("(prefers-color-scheme: dark)").matches))`,
           }}
         />
       </head>

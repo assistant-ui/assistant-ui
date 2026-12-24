@@ -52,6 +52,7 @@ declare class ConversationBuilder {
   setToolArgs(id: string, name: string, args?: unknown): void;
   setToolResult(id: string, result: {
     value: unknown;
+    preliminary?: boolean;
   } | {
     error: string;
   }): void;

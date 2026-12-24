@@ -86,11 +86,27 @@ describe("Conversation", () => {
   });
 
   it("gives a client that joins mid-run the tree so far in one mount, then the rest", async () => {
-    const { conversation, frames } = await askWeather({ flushMs: 0 });
+    const conversation = new Conversation("c", { flushMs: 0 });
+    let joined: Response | undefined;
+    const run = conversation.run("Hi", async (builder, changed) => {
+      builder.appendText("prose", "t", "One");
+      await changed();
+      joined = conversation.response({ headers: new Headers({ "x-a": "1" }) });
+      builder.appendText("prose", "t", " two");
+      await changed();
+    });
+    await readFrames(run);
+    expect(joined!.headers.get("x-a")).toBe("1");
+    expect(joined!.headers.get("content-type")).toBe("text/event-stream");
+    const [mount, ...rest] = await readFrames(joined!);
+    expect(JSON.stringify(mount)).toContain("One");
+    expect(JSON.stringify(mount)).not.toContain("two");
+    expect(rest.length).toBeGreaterThan(0);
+    expect(replay([mount!, ...rest])).toEqual(conversation.tree);
     // After the run, a follower gets the whole conversation as one mount and nothing else.
-    const late = await readFrames(conversation.response());
-    expect(late).toEqual([[{ op: "mount", value: conversation.tree }]]);
-    expect(replay(frames)).toEqual(conversation.tree);
+    expect(await readFrames(conversation.response())).toEqual([
+      [{ op: "mount", value: conversation.tree }],
+    ]);
   });
 
   it("sends the same tree when frames are batched", async () => {
@@ -213,6 +229,7 @@ describe("Conversation", () => {
       );
       await vi.runAllTimersAsync();
       // 3 seconds of text: a frame each 300 ms, beside the mount, the message and the end.
+      expect((await frames).length).toBeGreaterThan(5);
       expect((await frames).length).toBeLessThanOrEqual(14);
       expect(replay(await frames)).toEqual(conversation.tree);
     } finally {
