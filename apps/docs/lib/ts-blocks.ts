@@ -659,11 +659,32 @@ let packages: ReturnType<typeof packageExports> | undefined;
 const SECTION_PACKAGES: [RegExp, string][] = [
   [/\/react-native\//, "@assistant-ui/react-native"],
   [/\/vue\//, "@assistant-ui/vue"],
+  [/\/solid\//, "@assistant-ui/solid"],
+  [/\/svelte\//, "@assistant-ui/svelte"],
   [/\/ink\//, "@assistant-ui/react-ink"],
   [/\/api-reference\/generative-ui\//, "@assistant-ui/generative-ui/react"],
 ];
 
-const NATIVE_PAGES = /\/react-native\/|\/examples\/expo\.mdx$/;
+/** Pages whose blocks need compiler settings of their own. */
+const PAGE_FAMILIES: {
+  name: string;
+  pages: RegExp;
+  compilerOptions: { customConditions?: string[]; jsxImportSource?: string };
+}[] = [
+  // React Native pages resolve packages as Metro does
+  {
+    name: "native",
+    pages: /\/react-native\/|\/examples\/expo\.mdx$/,
+    compilerOptions: { customConditions: ["react-native"] },
+  },
+  {
+    name: "solid",
+    pages: /\/docs\/solid\//,
+    compilerOptions: { jsxImportSource: "@solidjs/web" },
+  },
+  // Svelte declares its runes as globals
+  { name: "svelte", pages: /\/docs\/svelte\//, compilerOptions: {} },
+];
 
 const UNRESOLVED = /TS(2304|2552|2503|18004) [^']*'([^']+)'/;
 
@@ -739,15 +760,15 @@ export async function checkTsBlocks(
     const valid = parsed.filter(({ names }) => !names.syntax.length);
     const checked = valid.map(({ block }) => block);
     const names = valid.map(({ names }) => names);
-    // React Native pages resolve packages as Metro does
-    const native = NATIVE_PAGES.test(page);
+    const family = PAGE_FAMILIES.find(({ pages }) => pages.test(page));
+    const jsxPackage = family?.compilerOptions.jsxImportSource;
+    if (jsxPackage && !located.has(jsxPackage))
+      located.set(jsxPackage, locatePackage(jsxPackage, workspace, closure));
     const program = valid.some(({ block }) =>
       /^\s*declare (module|global)\b/m.test(block.code),
     )
-      ? `${native ? "native__" : ""}${slug(page).replace(/\//g, "__")}`
-      : native
-        ? "native"
-        : "main";
+      ? `${family ? `${family.name}__` : ""}${slug(page).replace(/\//g, "__")}`
+      : (family?.name ?? "main");
     const integration = INTEGRATION_PAGES.get(path.resolve(ROOT, page));
     const integrationPackage = integration?.packageName;
     if (integrationPackage) {
@@ -978,9 +999,9 @@ export async function checkTsBlocks(
           types: ["node"],
           typeRoots: [path.join(DOCS, "node_modules/@types")],
           paths,
-          ...(program.startsWith("native")
-            ? { customConditions: ["react-native"] }
-            : {}),
+          ...PAGE_FAMILIES.find(
+            ({ name }) => program === name || program.startsWith(`${name}__`),
+          )?.compilerOptions,
         },
         files: [
           "reader-supplied.d.ts",

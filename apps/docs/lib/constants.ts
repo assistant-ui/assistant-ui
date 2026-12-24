@@ -8,7 +8,14 @@ export const STATUS_URL = "https://status.assistant-ui.com";
 export const SURFACES = ["react", "rn", "ink"] as const;
 export type Surface = (typeof SURFACES)[number];
 
-export const PLATFORMS = [...SURFACES, "vue", "tap", "cloud"] as const;
+export const PLATFORMS = [
+  ...SURFACES,
+  "vue",
+  "solid",
+  "svelte",
+  "tap",
+  "cloud",
+] as const;
 export type Platform = (typeof PLATFORMS)[number];
 
 export const DEFAULT_PLATFORM: Surface = "react";
@@ -18,6 +25,8 @@ export const PLATFORM_LABELS: Record<Platform, string> = {
   rn: "React Native",
   ink: "React Ink",
   vue: "Vue",
+  solid: "Solid",
+  svelte: "Svelte",
   tap: "Tap",
   cloud: "assistant-cloud",
 };
@@ -74,6 +83,8 @@ export type NavGlyphKind =
   | "native"
   | "ink"
   | "vue"
+  | "solid"
+  | "svelte"
   | "cloud"
   | "playground"
   | "shimmer"
@@ -153,6 +164,20 @@ export const PLATFORM_LINKS: DropdownItem[] = [
     description: "Vue and Nuxt apps on the same runtime",
     external: false,
     glyph: "vue",
+  },
+  {
+    label: "Solid",
+    href: "/docs/solid",
+    description: "Solid apps on the same runtime",
+    external: false,
+    glyph: "solid",
+  },
+  {
+    label: "Svelte",
+    href: "/docs/svelte",
+    description: "Svelte apps on the same runtime",
+    external: false,
+    glyph: "svelte",
   },
 ];
 

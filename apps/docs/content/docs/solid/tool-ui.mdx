@@ -1,0 +1,215 @@
+---
+title: Tool UI
+description: Render tool calls and data parts with Solid components, and answer tool calls that wait for the user.
+---
+
+`MessagePrimitiveParts` renders a registered component for each matching tool call. The component receives one `tool` prop of type `ToolUIProps`.
+
+## Write a tool UI component
+
+```tsx title="src/WeatherToolUI.tsx"
+import type { ToolUIProps } from "@assistant-ui/solid";
+import { Show } from "solid-js";
+
+type Weather = { temperature: number; condition: string };
+
+export const WeatherToolUI = (props: { tool: ToolUIProps }) => {
+  const city = () => (props.tool.part.args as { city?: string }).city;
+  const result = () => props.tool.part.result as Weather | undefined;
+
+  return (
+    <div>
+      <strong>{city() ?? "Weather"}</strong>{" "}
+      <Show when={result()} fallback="Loading">
+        {(weather) => (
+          <>
+            {weather().temperature}°C, {weather().condition}
+          </>
+        )}
+      </Show>
+    </div>
+  );
+};
+```
+
+Read the fields through `props.tool`, because the prop changes while the call streams. The `tool` object has these fields:
+
+| Field | Description |
+|---|---|
+| `part` | The call: `toolName`, `args`, `argsText`, `result`, `isError`, `status`, `approval`, and `interrupt`. |
+| `addResult(result)` | Supplies a result for a call without one. |
+| `resume(payload)` | Continues a call that waits for human input. |
+| `respondToApproval(response)` | Answers a server approval request. Returns a promise that rejects when the answer cannot be recorded. |
+
+## Register it
+
+`Tools` and `defineToolkit` come from `@assistant-ui/core`, so add it to the app:
+
+```sh
+pnpm add @assistant-ui/core
+```
+
+An entry with `type: "backend"` and only a `render` draws a tool that your server defines and runs. The renderer needs a cast, because the shared toolkit types `render` as a React component:
+
+```tsx title="src/AssistantWithTools.tsx"
+import { AISDKChat } from "@assistant-ui/ai-sdk";
+import {
+  Tools,
+  defineToolkit,
+  type ToolCallMessagePartComponent,
+} from "@assistant-ui/core/react";
+import { AuiConfig, AuiProvider } from "@assistant-ui/solid";
+import type { ParentProps } from "solid-js";
+import { WeatherToolUI } from "./WeatherToolUI";
+
+const toolkit = defineToolkit({
+  weather: {
+    type: "backend",
+    render: WeatherToolUI as unknown as ToolCallMessagePartComponent,
+  },
+});
+
+export const AssistantWithTools = (props: ParentProps) => {
+  const config = AuiConfig({
+    threads: AISDKChat(),
+    tools: Tools({ toolkit }),
+  });
+
+  return <AuiProvider config={config}>{props.children}</AuiProvider>;
+};
+```
+
+For a tool without a registered component, pass a `tool-call` or `default` component to `MessagePrimitiveParts`. Without one, the call renders nothing:
+
+```tsx title="src/PartsWithFallback.tsx"
+import { MessagePrimitiveParts, useAuiState } from "@assistant-ui/solid";
+
+const ToolFallback = () => {
+  const name = useAuiState((s) =>
+    s.part.type === "tool-call" ? s.part.toolName : "",
+  );
+  const status = useAuiState((s) => s.part.status.type);
+
+  return (
+    <p>
+      {name()}: {status()}
+    </p>
+  );
+};
+
+export const PartsWithFallback = () => (
+  <MessagePrimitiveParts components={{ "tool-call": ToolFallback }} />
+);
+```
+
+## Answer an approval
+
+A tool that needs approval pauses until the user answers. This component handles a plain allow or deny request:
+
+```tsx title="src/ApprovalToolUI.tsx"
+import type { ToolUIProps } from "@assistant-ui/solid";
+import { createSignal, Show } from "solid-js";
+
+export const ApprovalToolUI = (props: { tool: ToolUIProps }) => {
+  const [isSending, setIsSending] = createSignal(false);
+  const [error, setError] = createSignal("");
+
+  const waiting = () => {
+    const { approval, status } = props.tool.part;
+    return (
+      status.type === "requires-action" &&
+      approval !== undefined &&
+      approval.approved === undefined &&
+      approval.resolution === undefined
+    );
+  };
+
+  const respond = async (approved: boolean) => {
+    setIsSending(true);
+    setError("");
+    try {
+      await props.tool.respondToApproval({ approved });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setIsSending(false);
+    }
+  };
+
+  return (
+    <div>
+      <p>{props.tool.part.approval?.prompt ?? props.tool.part.toolName}</p>
+      <Show when={waiting()}>
+        <button
+          type="button"
+          disabled={isSending()}
+          onClick={() => respond(true)}
+        >
+          Allow
+        </button>
+        <button
+          type="button"
+          disabled={isSending()}
+          onClick={() => respond(false)}
+        >
+          Deny
+        </button>
+      </Show>
+      <Show when={error()}>
+        <p role="alert">{error()}</p>
+      </Show>
+    </div>
+  );
+};
+```
+
+The AI SDK runtime sends the answer to your route only when `sendAutomaticallyWhen` returns true. This one covers approvals and tool results:
+
+```ts
+import { AISDKChat } from "@assistant-ui/ai-sdk";
+import {
+  lastAssistantMessageIsCompleteWithApprovalResponses,
+  lastAssistantMessageIsCompleteWithToolCalls,
+} from "ai";
+
+const threads = AISDKChat({
+  sendAutomaticallyWhen: (options) =>
+    lastAssistantMessageIsCompleteWithApprovalResponses(options) ||
+    lastAssistantMessageIsCompleteWithToolCalls(options),
+});
+```
+
+`tool.resume` continues a call that a browser tool paused with `human()`. For any other call, pass `onResumeToolCall` to `AISDKChat` and continue the call there; without it, `tool.resume` throws.
+
+An approval decides what runs on your server, so read [Server-side approval gates](/docs/tools/tool-approvals#server-side-approval-gates) before you rely on one.
+
+## Data parts
+
+A data part that your server streams, such as `data-chart`, renders through a component registered for its name. The component receives one `data` prop of type `DataUIProps`, whose `part` holds the `name` and the `data`:
+
+```tsx title="src/RegisterDataUI.tsx"
+import type { DataMessagePartComponent } from "@assistant-ui/core/react";
+import { useAui, type DataUIProps } from "@assistant-ui/solid";
+import { onCleanup, onSettled } from "solid-js";
+
+const Chart = (props: { data: DataUIProps<{ points: number[] }> }) => (
+  <pre>{props.data.part.data.points.join(", ")}</pre>
+);
+
+export const RegisterDataUI = () => {
+  const aui = useAui();
+  let unregister: (() => void) | undefined;
+
+  onSettled(() => {
+    unregister = aui.dataRenderers.setDataUI(
+      "chart",
+      Chart as unknown as DataMessagePartComponent,
+    );
+  });
+  onCleanup(() => unregister?.());
+
+  return null;
+};
+```
+
+Render `RegisterDataUI` under the `AuiProvider`. For the other names, register a component with `aui.dataRenderers.setFallbackDataUI`, or pass a `data` or `default` component to `MessagePrimitiveParts`. Without either, a data part renders nothing.
