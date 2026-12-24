@@ -43,6 +43,8 @@ jobs:
           JS
           )
           test -n "$peers"
+          # Both SDK entries expose runtimes to web providers through Core without a web peer.
+          peers="$peers packages/ai-sdk packages/react-ai-sdk"
           filters=()
           for dir in $peers; do
             filters+=("--filter=./$dir")

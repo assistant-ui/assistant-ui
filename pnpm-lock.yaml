@@ -5848,6 +5848,9 @@ importers:
         specifier: ^7.0.101
         version: 7.1.9(zod@4.6.7)
     devDependencies:
+      '@assistant-ui/react':
+        specifier: workspace:*
+        version: link:../react
       '@assistant-ui/x-buildutils':
         specifier: workspace:*
         version: link:../x-buildutils
