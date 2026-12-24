@@ -125,7 +125,9 @@
   animation: tw-shimmer 1s linear 0s infinite backwards;
   animation-duration: calc((var(--_duration) + var(--_repeat-delay)) * 1ms);
 
-  @supports (-webkit-mask-clip: text) {
+  /* WebKit, the only engine with the -apple-system-body font, leaves the band of
+   * an inline host unmasked, so it keeps the gradient. */
+  @supports (-webkit-mask-clip: text) and (not (font: -apple-system-body)) {
     &:where(:not(.shimmer-bg)) {
       position: relative;
     }
@@ -139,7 +141,7 @@
       animation: none;
     }
 
-    @supports (-webkit-mask-clip: text) {
+    @supports (-webkit-mask-clip: text) and (not (font: -apple-system-body)) {
       animation: none;
       /* A text-clipped background makes Chrome re-record the text mask when the
        * text changes. */
@@ -156,7 +158,8 @@
         position: absolute;
         inset-block: 0;
         left: calc(-1 * (var(--_gradient-width) + var(--_xy-offset-px)));
-        width: 100%;
+        /* A box narrower than the band crops it. */
+        width: max(100%, var(--_gradient-width));
         pointer-events: none;
         background: linear-gradient(
             calc(90deg + var(--shimmer-angle)),
