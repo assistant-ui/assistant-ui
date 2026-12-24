@@ -6,6 +6,7 @@ import { type ToolCallMessagePartComponent } from "@assistant-ui/core/react";
 import { useAui } from "@assistant-ui/store";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import {
+  type Control,
   type Field,
   type FieldPath,
   type FieldValues,
@@ -35,6 +36,74 @@ type ToolExecutionContext = Parameters<
 
 /** `items[0].name` and `items.0.name` name the same react-hook-form field. */
 const toFieldPath = (name: string) => name.replace(/\[(\d+)\]/g, ".$1");
+
+const getFieldReference = (field: Field | undefined): unknown =>
+  Array.isArray(field?._f?.refs) ? field._f.refs[0] : field?._f?.ref;
+
+/** Searches the whole page, because a `Controller` field stores a methods-only proxy instead of the element. */
+const getElementsByFieldName = (name: string): HTMLElement[] =>
+  typeof document === "undefined" ? [] : [...document.getElementsByName(name)];
+
+const VALIDITY_PROBE = "assistant-ui:useAssistantForm";
+
+/**
+ * The proxy a `Controller` field stores still forwards `setCustomValidity` to
+ * its element, so a message set for an instant tells that element apart from
+ * every other one on the page, also when it has no `name` or shares it. An
+ * element the page query cannot reach loses a message it already had.
+ */
+const findControlledElement = (field: Field): HTMLElement | null => {
+  const proxy = field._f.ref as Partial<HTMLInputElement>;
+  if (typeof proxy.setCustomValidity !== "function") return null;
+  const candidates = [
+    ...document.querySelectorAll<HTMLInputElement>(
+      "input, select, textarea, button",
+    ),
+  ];
+  const messages = candidates.map(({ validity, validationMessage }) =>
+    validity.customError ? validationMessage : undefined,
+  );
+  try {
+    proxy.setCustomValidity(VALIDITY_PROBE);
+  } catch {
+    // Older react-hook-form versions forward the call to any element, such as
+    // a wrapper `div` that has no such method.
+    return null;
+  }
+  const index = candidates.findIndex(
+    ({ validity, validationMessage }, i) =>
+      validity.customError &&
+      (messages[i] === undefined || validationMessage === VALIDITY_PROBE),
+  );
+  proxy.setCustomValidity(messages[index] ?? "");
+  return candidates[index] ?? null;
+};
+
+const getFormOwner = (element: HTMLElement): HTMLFormElement | null => {
+  if (!("form" in element)) return element.closest("form");
+  return typeof HTMLFormElement !== "undefined" &&
+    element.form instanceof HTMLFormElement
+    ? element.form
+    : null;
+};
+
+const findFormElement = (
+  control: Pick<Control, "_fields" | "_names">,
+): HTMLFormElement | null => {
+  if (typeof HTMLElement === "undefined") return null;
+  for (const name of control._names.mount) {
+    const field: Field | undefined = get(control._fields, name);
+    if (!field?._f) continue;
+    const fieldReference = getFieldReference(field);
+    const element =
+      fieldReference instanceof HTMLElement
+        ? fieldReference
+        : findControlledElement(field);
+    const form = element && getFormOwner(element);
+    if (form) return form;
+  }
+  return null;
+};
 
 const requestFormApproval = async (
   human: ToolExecutionContext["human"],
@@ -281,18 +350,12 @@ export const useAssistantForm = <
       for (const name of control._names.mount) {
         const field: Field | undefined = get(control._fields, name);
         if (typeof HTMLElement === "undefined") break;
-        const fieldReference: unknown = Array.isArray(field?._f?.refs)
-          ? field._f.refs[0]
-          : field?._f?.ref;
-        // A `Controller` field stores a methods-only proxy instead of the
-        // element, so look its input up by name. This searches the whole
-        // page; a sensitive input with the same name elsewhere fails closed.
+        const fieldReference = getFieldReference(field);
+        // A sensitive input with the same name elsewhere fails closed.
         const elements: unknown[] =
           fieldReference instanceof HTMLElement
             ? [fieldReference]
-            : typeof document === "undefined"
-              ? []
-              : [...document.getElementsByName(name)];
+            : getElementsByFieldName(name);
         if (!elements.some(isSensitiveElement)) continue;
         const path = toFieldPath(name);
         detectedSensitiveFieldsRef.current.add(path);
@@ -327,9 +390,7 @@ export const useAssistantForm = <
                 message: `The form has no field named "${args.name}" that can be set.`,
               };
             }
-            const fieldReference: unknown = Array.isArray(field?._f?.refs)
-              ? field?._f?.refs[0]
-              : field?._f?.ref;
+            const fieldReference = getFieldReference(field);
             const current: unknown = getValues(name as Path<TFieldValues>);
             const next = holdsStringValue(fieldReference, current, args.value)
               ? String(args.value)
@@ -379,32 +440,7 @@ export const useAssistantForm = <
                 message: "The form is already submitting.",
               };
             }
-            const { _names, _fields } = control;
-            let formElement: HTMLFormElement | null = null;
-            for (const name of _names.mount) {
-              const field: Field | undefined = get(_fields, name);
-              if (field?._f) {
-                const fieldReference: unknown = Array.isArray(field._f.refs)
-                  ? field._f.refs[0]
-                  : field._f.ref;
-
-                if (
-                  typeof HTMLElement !== "undefined" &&
-                  fieldReference instanceof HTMLElement
-                ) {
-                  if ("form" in fieldReference) {
-                    formElement =
-                      typeof HTMLFormElement !== "undefined" &&
-                      fieldReference.form instanceof HTMLFormElement
-                        ? fieldReference.form
-                        : null;
-                  } else {
-                    formElement = fieldReference.closest("form");
-                  }
-                  if (formElement) break;
-                }
-              }
-            }
+            const formElement = findFormElement(control);
 
             if (formElement) {
               if (!formElement.noValidate && !formElement.reportValidity()) {
