@@ -274,3 +274,40 @@ The new event also fires in situations where the deprecated pair did not: `InMem
 
 - File issues at https://github.com/assistant-ui/assistant-ui/issues
 - See the [deprecation policy](/docs/migrations/deprecation-policy) for the support window
+
+## Prepare for the v0.16 state types
+
+You can prepare on `@assistant-ui/react@0.15.22` or later. In v0.16, five short type names in the web package will describe the state returned by `useAuiState` and the `aui` client, as they already do on React Native and Ink.
+
+For values from a runtime's `getState()`, use `ThreadRuntimeState`, `MessageRuntimeState`, `ComposerRuntimeState`, `AttachmentRuntimeState` and `ThreadListItemRuntimeState`. For store selections, let TypeScript infer the type.
+
+```ts
+import {
+  type ThreadRuntime,
+  type ThreadRuntimeState,
+  useAuiState,
+} from "@assistant-ui/react";
+
+function readSnapshot(thread: ThreadRuntime): ThreadRuntimeState {
+  return thread.getState();
+}
+
+function ThreadTitle() {
+  return useAuiState((s) => s.threadListItem.title) ?? "New thread";
+}
+```
+
+Read the selected thread's ID and metadata from `runtime.threads.mainItem.getState()`. When work belongs to a specific thread, capture its list item before awaiting a result. A user can select another thread while you wait.
+
+```ts
+const item = runtime.threads.getItemById(threadId);
+const { id, remoteId } = item.getState();
+```
+
+Use the local `id` for thread events. The server's `remoteId` can be absent until initialization. Keep the `threadId` on events and the `metadata` on individual messages.
+
+Preview the existing migrations with `npx assistant-ui upgrade --dry --print`. The command leaves these five names alone. Check aliases, generic arguments and re-exports by following the value to its source. Some runtime values also satisfy the store type, so a successful typecheck can miss a change.
+
+```text
+Find ThreadState, MessageState, ComposerState, AttachmentState and ThreadListItemState imported from @assistant-ui/react, including aliases and re-exports. Trace each value. Use the explicit RuntimeState name for runtime snapshots and infer store selections. Keep background work bound to its original thread list item. Flag ambiguous uses for review. Typecheck and test switching threads during a pending action.
+```
