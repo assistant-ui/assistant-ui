@@ -257,7 +257,7 @@ Follow the [Ink setup](/docs/ink).
 | Option | Type | Description |
 | --- | --- | --- |
 | `cloud` | `AssistantCloud` | Optional. Uses Assistant Cloud for the thread list and a copy of settled messages for the dashboard. |
-| `create` | `() => Promise<{ externalId: string \| undefined }>` | Optional. Creates a thread in your backend. |
+| `create` | `() => Promise<{ externalId: string \| undefined }>` | Creates a thread on the LangGraph server and returns its id as `externalId`. Optional, except with `cloud`: without the id, a thread opened from Assistant Cloud shows no messages. |
 | `delete` | `(threadId: string) => Promise<void>` | Optional. When Cloud owns the thread list, called before a thread is deleted and given its Cloud thread id; read that thread's `external_id` to delete the backend thread, as [LangGraph](/docs/cloud/langgraph) shows. |
 | `onThreadIdChange` | `(threadId: string \| undefined) => void` | Optional. Called when the active thread's canonical ID changes. |
 | `unstable_threadListAdapter` | `RemoteThreadListAdapter` | Optional. Replaces the Cloud thread list adapter. |
@@ -812,14 +812,24 @@ import { convertLangChainBaseMessage } from "@assistant-ui/react-langchain";
 
 ## Cloud persistence
 
-Pass an `AssistantCloud` instance to persist the thread list across sessions. `useStream({ threadId: externalId })` loads state from the LangGraph server, not from Assistant Cloud. The runtime copies settled messages to Assistant Cloud for the dashboard; set `telemetry: { messages: false }` on the cloud client to disable that copy.
+Pass an `AssistantCloud` instance to persist the thread list across sessions, and a `create` that makes the LangGraph thread with `@langchain/langgraph-sdk` (`npm install @langchain/langgraph-sdk`). `useStream({ threadId: externalId })` loads state from the LangGraph server, not from Assistant Cloud. The runtime copies settled messages to Assistant Cloud for the dashboard; set `telemetry: { messages: false }` on the cloud client to disable that copy.
 
 ```tsx
+import { useStreamRuntime } from "@assistant-ui/react-langchain";
+import { Client } from "@langchain/langgraph-sdk";
+
+const apiUrl = "http://localhost:2024";
+const client = new Client({ apiUrl });
+
 // see "AssistantCloud" in /docs/concepts/threads for cloud setup
 const runtime = useStreamRuntime({
   cloud,
   assistantId: "agent",
-  apiUrl: "http://localhost:2024",
+  apiUrl,
+  create: async () => {
+    const { thread_id } = await client.threads.create();
+    return { externalId: thread_id };
+  },
 });
 ```
 
@@ -843,7 +853,6 @@ Both packages connect assistant-ui to LangGraph backends. They are independent a
 | --- | --- | --- |
 | Wraps | `@langchain/langgraph-sdk` (raw SDK) | `@langchain/react` (`useStream` hook) |
 | Age | Sept 2024 onward | April 2026 onward |
-| Version | `0.14.x` | `0.0.x` |
 | Built on | `useExternalStoreRuntime` | `useExternalStoreRuntime` |
 | `create-assistant-ui` template | No template | `-t langchain` |
 

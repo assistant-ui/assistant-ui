@@ -752,7 +752,7 @@ const useStreamThreadRuntime = (
           return;
         }
 
-        const threadId = externalId;
+        const threadId = externalId ?? streamRef.current.threadId;
         if (!threadId || parentId == null) return;
         const s = streamRef.current;
         const fork = planForkTranscripts(parentId);
@@ -814,7 +814,7 @@ const useStreamThreadRuntime = (
           return;
         }
 
-        const threadId = externalId;
+        const threadId = externalId ?? streamRef.current.threadId;
         if (!threadId) return;
         const s = streamRef.current;
         const fork = planForkTranscripts(message.parentId);
@@ -876,7 +876,8 @@ const useStreamThreadRuntime = (
  * @example
  * ```tsx
  * import { useStreamRuntime } from "@assistant-ui/react-langchain";
- * import { AssistantRuntimeProvider, Thread } from "@assistant-ui/react";
+ * import { AssistantRuntimeProvider } from "@assistant-ui/react";
+ * import { Thread } from "@/components/assistant-ui/elements/thread.aui";
  *
  * function App() {
  *   const runtime = useStreamRuntime({
