@@ -85,7 +85,7 @@ const config = AuiConfig({
 </template>
 ```
 
-The endpoint must authenticate the user and return a token accepted by the cloud project. The [auth provider guide](/docs/cloud/auth-providers) covers provider JWTs and server minted cloud tokens.
+The client caches the user's token and the provider keeps the loaded threads, so mount this component with `:key="userId"` if users can switch accounts without a page reload. The endpoint must authenticate the user and return a token accepted by the cloud project. The [auth provider guide](/docs/cloud/auth-providers) covers provider JWTs and server minted cloud tokens.
 
 ## What is stored
 

@@ -218,7 +218,7 @@ Models are grouped by catalog model and provider, while retaining the reported m
 ```tsx
 const cloud = new AssistantCloud({
   baseUrl: process.env.NEXT_PUBLIC_ASSISTANT_BASE_URL!,
-  authToken: getToken,
+  anonymous: true,
   telemetry: {
     beforeReport: (report) => {
       if (report.thread_id === internalTestThread) return null;

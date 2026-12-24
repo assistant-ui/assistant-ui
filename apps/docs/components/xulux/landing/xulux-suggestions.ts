@@ -425,13 +425,22 @@ The first message creates a Cloud thread, completed messages are persisted as th
 4. Use your organization or project membership to decide which workspace the user can access.
 
 \`\`\`tsx
+import { useState } from "react";
 import { AssistantCloud } from "@assistant-ui/react";
 
-const cloud = new AssistantCloud({
-  baseUrl: process.env.NEXT_PUBLIC_ASSISTANT_BASE_URL!,
-  authToken: () => getTokenFromYourProvider(),
-});
+function useCloud() {
+  const [cloud] = useState(
+    () =>
+      new AssistantCloud({
+        baseUrl: process.env.NEXT_PUBLIC_ASSISTANT_BASE_URL!,
+        authToken: () => getTokenFromYourProvider(),
+      }),
+  );
+  return cloud;
+}
 \`\`\`
+
+The client caches its user’s token, so give the component that calls \`useCloud\` a \`key\` with the signed-in user’s id. An account switch then creates a new client.
 
 For custom workspace rules, create a backend token endpoint. That endpoint should verify your application session, calculate the allowed workspace, use the server-side Assistant Cloud API key to mint a short-lived token, and return only that token to the browser.
 

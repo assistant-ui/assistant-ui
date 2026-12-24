@@ -122,7 +122,6 @@
     "TS7006 get: (aui) => aui.thread.message({ index: 0 }),"
   ],
   "apps/docs/content/docs/cloud/(auth)/anonymous-sessions.mdx": [
-    "TS2304 authToken: getAccessToken,",
     "TS2304 const account = await requireSignedInAccount(request);"
   ],
   "apps/docs/content/docs/cloud/(auth)/api-keys.mdx": [
@@ -216,7 +215,6 @@
     "TS2552 thread_id: threadId,"
   ],
   "apps/docs/content/docs/cloud/(telemetry)/run-reports.mdx": [
-    "TS2304 authToken: getToken,",
     "TS2304 if (report.thread_id === internalTestThread) return null;"
   ],
   "apps/docs/content/docs/cloud/(telemetry)/scores.mdx": [
@@ -232,9 +230,6 @@
   ],
   "apps/docs/content/docs/cloud/quickstart.mdx": [
     "TS2339 baseUrl: import.meta.env.VITE_ASSISTANT_BASE_URL,"
-  ],
-  "apps/docs/content/docs/cloud/settings/model-prices.mdx": [
-    "TS2304 authToken: getAccessToken,"
   ],
   "apps/docs/content/docs/concepts/adapters.mdx": [
     "TS18004 adapters: { attachments, history, speech, feedback, suggestion },",
@@ -575,20 +570,14 @@
     "TS1108 if (!userId) return new Response(null, { status: 401 });"
   ],
   "apps/docs/content/docs/integrations/auth/next-auth.mdx": [
-    "TS7031 async jwt({ token, user }) {",
-    "TS7031 async jwt({ token, user }) {",
+    "TS7031 async jwt({ token, account }) {",
+    "TS7031 async jwt({ token, account }) {",
     "TS7031 async session({ session, token }) {",
     "TS7031 async session({ session, token }) {"
   ],
   "apps/docs/content/docs/integrations/gateways/index.mdx": [
     "TS2304 abortSignal: req.signal,",
     "TS2552 messages: await convertToModelMessages(messages),"
-  ],
-  "apps/docs/content/docs/integrations/observability/langsmith.mdx": [
-    "TS18004 metadata: { userId, threadId },",
-    "TS2304 abortSignal: req.signal,",
-    "TS2552 messages: await ai.convertToModelMessages(messages),",
-    "TS2552 metadata: { userId, threadId },"
   ],
   "apps/docs/content/docs/integrations/persistence/custom-adapter.mdx": [
     "TS1005 async update(item, localMessageId) {",

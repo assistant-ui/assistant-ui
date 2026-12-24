@@ -62,7 +62,7 @@ if (run) {
 Send AI SDK 7 GenAI spans to Assistant Cloud from a Next.js app. The AI SDK emits spans through `@ai-sdk/otel`, and the `assistant-cloud/telemetry` entry needs the OpenTelemetry packages installed next to it:
 
 ```sh
-npm i @vercel/otel @ai-sdk/otel @opentelemetry/api @opentelemetry/sdk-trace-base @opentelemetry/exporter-trace-otlp-http
+npm i @vercel/otel @ai-sdk/otel @opentelemetry/api@^1.9.0 @opentelemetry/sdk-trace-base@^2.1.0 @opentelemetry/exporter-trace-otlp-http@^0.223.0
 ```
 
 Register the span processor in `instrumentation.ts` so it starts once per server process:
@@ -111,7 +111,7 @@ export async function POST(request: Request) {
 }
 ```
 
-[Traces](https://www.assistant-ui.com/docs/cloud/traces) covers the exporter options, the span filter, and how Assistant Cloud merges a trace with the browser's run report.
+[Traces](https://www.assistant-ui.com/docs/cloud/traces) covers servers other than Next.js, the exporter options, the span filter, and how Assistant Cloud merges a trace with the browser's run report.
 
 ## Authentication
 

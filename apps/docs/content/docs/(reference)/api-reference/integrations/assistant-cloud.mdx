@@ -22,7 +22,7 @@ import { assistantCloud_AssistantCloud, assistantCloud_AssistantCloudEvents, ass
 | `runs` | `report(report)`, `stream({ thread_id, assistant_id, messages })` |
 | `events` | `track({ kind, thread_id?, message_id?, run_id?, value?, props? })`; events are batched and flushed after two seconds of quiet, at twenty waiting and when the page hides |
 | `scores` | `create({ name, data_type, value?, string_value?, comment?, thread_id?, message_id?, run_id? })` |
-| `files` | `generatePresignedUploadUrl({ filename, content_type?, content_length? })`, `generatePresignedDownloadUrl({ key } \| { url })` |
+| `files` | `generatePresignedUploadUrl({ filename })`, `generatePresignedDownloadUrl({ key } \| { url })` |
 | `auth.tokens` | `create()`, a user token minted with an API key |
 | `projects.threads` | the project wide thread and message reads of an API key |
 | `telemetry` | the normalized telemetry configuration |

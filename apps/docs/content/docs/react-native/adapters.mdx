@@ -14,16 +14,32 @@ By default, `useLocalRuntime` stores threads and messages in memory only, so the
 The simplest way to add persistence. Pass a `cloud` option to `useLocalRuntime`:
 
 ```tsx
-import { useLocalRuntime } from "@assistant-ui/react-native";
+import { useState, type ReactNode } from "react";
+import {
+  AssistantRuntimeProvider,
+  useLocalRuntime,
+} from "@assistant-ui/react-native";
 import { AssistantCloud } from "assistant-cloud";
 
-const cloud = new AssistantCloud({
-  baseUrl: process.env.EXPO_PUBLIC_ASSISTANT_BASE_URL!,
-  authToken: () => fetchTokenFromYourBackend(),
-});
+export function ChatProvider({ children }: { children: ReactNode }) {
+  const [cloud] = useState(
+    () =>
+      new AssistantCloud({
+        baseUrl: process.env.EXPO_PUBLIC_ASSISTANT_BASE_URL!,
+        authToken: () => fetchTokenFromYourBackend(),
+      }),
+  );
+  const runtime = useLocalRuntime(chatModel, { cloud });
 
-const runtime = useLocalRuntime(chatModel, { cloud });
+  return (
+    <AssistantRuntimeProvider runtime={runtime}>
+      {children}
+    </AssistantRuntimeProvider>
+  );
+}
 ```
+
+Render it as `<ChatProvider key={userId}>`. The client caches its user's token, so each signed-in user needs a new one.
 
 Set `EXPO_PUBLIC_ASSISTANT_BASE_URL` in `.env` as the [Cloud quickstart](/docs/cloud/quickstart) describes.
 
