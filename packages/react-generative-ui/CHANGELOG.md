@@ -1,5 +1,13 @@
 # @assistant-ui/react-generative-ui
 
+## 0.1.18
+
+### Patch Changes
+
+- [#11655](https://github.com/assistant-ui/assistant-ui/pull/11655) [`5eb0e30`](https://github.com/assistant-ui/assistant-ui/commit/5eb0e309f556ce1034bb589ea9e419587a4ecd31) - support both the 0.15 and 0.16 lines of `@assistant-ui/react`, keeping the existing minimum version for each integration. ([@okisdev](https://github.com/okisdev))
+- Updated dependencies [[`5eb0e30`](https://github.com/assistant-ui/assistant-ui/commit/5eb0e309f556ce1034bb589ea9e419587a4ecd31)]:
+  - @assistant-ui/generative-ui@0.0.19
+
 ## 0.1.17
 
 ### Patch Changes

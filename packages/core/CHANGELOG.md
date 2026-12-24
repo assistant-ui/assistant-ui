@@ -1,5 +1,17 @@
 # @assistant-ui/core
 
+## 0.3.46
+
+### Patch Changes
+
+- [#11652](https://github.com/assistant-ui/assistant-ui/pull/11652) [`42e6d1e`](https://github.com/assistant-ui/assistant-ui/commit/42e6d1ed492e10a9c45ddd3f73959c14f6c2d4df) - clarify that the deprecated message `runState` stays available in `@assistant-ui/react` 0.16 for consumers that need the state of an individual reply. ([@okisdev](https://github.com/okisdev))
+
+- [#11658](https://github.com/assistant-ui/assistant-ui/pull/11658) [`1ca2746`](https://github.com/assistant-ui/assistant-ui/commit/1ca27469a31d68bd6290ac9b3deb7cd5a36fae3b) - keep tool approvals, results, resumptions and recorded interactions on their original thread when a subscriber responds during a thread switch. ([@okisdev](https://github.com/okisdev))
+
+- [#11651](https://github.com/assistant-ui/assistant-ui/pull/11651) [`d787dd1`](https://github.com/assistant-ui/assistant-ui/commit/d787dd1839904d76116067a8095ca40fbbbfa3c9) - read the thread ID for a pending tool response from its own thread list item, including after the user switches threads. ([@okisdev](https://github.com/okisdev))
+
+- [#11650](https://github.com/assistant-ui/assistant-ui/pull/11650) [`69bf7b0`](https://github.com/assistant-ui/assistant-ui/commit/69bf7b083fc2731289356a731cf798f4c15442fa) - point the deprecated thread ID and metadata fields to the corresponding thread list item. ([@okisdev](https://github.com/okisdev))
+
 ## 0.3.45
 
 ### Patch Changes
