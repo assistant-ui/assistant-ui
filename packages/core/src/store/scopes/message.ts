@@ -48,7 +48,7 @@ export type MessageState = ThreadMessage & {
    * reply's run. An active run reads `in-progress`. An expired run reads
    * `stale` only for an empty reply.
    *
-   * @deprecated For the latest reply, use `s.thread.runState`, which reads `interrupted` for an empty stale reply. This field remains available for individual messages in `@assistant-ui/react` 0.16.
+   * @deprecated For the latest reply, use `s.thread.runState`. A local run takes precedence over a stale reply. With no local run, an empty stale last reply reads `interrupted` on the thread. This field remains available for individual messages in `@assistant-ui/react` 0.16.
    */
   readonly runState?: MessageRunState | undefined;
 };
