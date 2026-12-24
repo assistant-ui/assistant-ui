@@ -45,7 +45,7 @@ The base URL is region-specific: `https://cloud.langfuse.com` (EU), `https://us.
 
 <InstallCommand npm={["@langfuse/vercel-ai-sdk", "@langfuse/tracing", "@langfuse/otel", "@vercel/otel"]} />
 
-`@langfuse/vercel-ai-sdk` is the integration for AI SDK 7. `@langfuse/tracing` provides the helpers that label traces with user, session, and trace name. `@langfuse/otel` provides the span processor. `@vercel/otel` starts OpenTelemetry in Next.js. The Langfuse packages need Node.js 22 or newer.
+`@langfuse/vercel-ai-sdk` is the integration for AI SDK 7. `@langfuse/tracing` provides the helpers that label traces with user, session, and trace name. `@langfuse/otel` provides the span processor. `@vercel/otel` starts OpenTelemetry in Next.js. The Langfuse packages need Node.js 22 or newer, and the route below needs Next.js 15.1 or newer for `after`.
 
 </Step>
 <Step>
@@ -96,13 +96,13 @@ import { propagateAttributes } from "@langfuse/tracing";
 import { after } from "next/server";
 
 export async function POST(req: Request) {
-  const { messages }: { messages: UIMessage[] } = await req.json();
+  const { id, messages }: { id: string; messages: UIMessage[] } =
+    await req.json();
 
   const userId = "<resolve from your session>";
-  const sessionId = "<resolve from your thread state>";
 
   const result = await propagateAttributes(
-    { traceName: "chat-completion", userId, sessionId },
+    { traceName: "chat-completion", userId, sessionId: id },
     async () =>
       streamText({
         abortSignal: req.signal,
@@ -119,7 +119,7 @@ export async function POST(req: Request) {
 }
 ```
 
-`traceName` becomes the trace label in the Langfuse dashboard. `userId` and `sessionId` are the canonical Langfuse filter dimensions; pass real values from your auth and thread state, not literal strings. `useChatRuntime` sends the thread id as `id` in the request body.
+`traceName` becomes the trace label in the Langfuse dashboard. `userId` and `sessionId` are the canonical Langfuse filter dimensions. `useChatRuntime` sends the thread id as `id`; resolve `userId` from your auth, not a literal string.
 
 </Step>
 <Step>
@@ -142,7 +142,7 @@ If nothing appears, check the server logs for OTel errors and confirm `LANGFUSE_
 
 - **Serverless flush.** On serverless platforms the function can stop before OTel sends its buffer, dropping traces. `after()` in the route runs once the streamed response has finished, and keeps the function alive until `flushTraces` has sent them. A server that keeps running sends the buffer on its own.
 - **Other Node.js servers.** Start OpenTelemetry with `NodeSDK` from `@opentelemetry/sdk-node` in a file that loads before any AI SDK call: `new NodeSDK({ spanProcessors: [langfuse] }).start()`, then the same `registerTelemetry` call. Install `@opentelemetry/sdk-node@^0.223.0`; Langfuse supports versions below 0.300. There, a processor exported from that file can be imported and flushed directly.
-- **AI SDK 6.** Leave out `@langfuse/vercel-ai-sdk` and `registerTelemetry`, and set `experimental_telemetry: { isEnabled: true }` on each call instead.
+- **AI SDK 6 or older.** Leave out `@langfuse/vercel-ai-sdk` and `registerTelemetry`, and set `experimental_telemetry: { isEnabled: true }` on each call instead.
 - **Self-hosting.** Point `LANGFUSE_BASE_URL` at your self-hosted instance. The integration is otherwise identical.
 - **Sampling.** For high-traffic apps, pass a `traceSampler` to `registerOTel` to keep cost predictable. Langfuse can also sample at the project level.
 

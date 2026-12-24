@@ -26,7 +26,7 @@ export const Assistant = () => {
   const { getToken, userId, orgId } = useAuth();
   const { user } = useUser();
   // The client caches its user's token, so an account switch needs a new one.
-  const scope = userId ? `${userId}:${orgId ?? ""}` : null;
+  const scope = userId === null ? null : `${userId ?? ""}:${orgId ?? ""}`;
 
   const cloud = useMemo(
     () =>

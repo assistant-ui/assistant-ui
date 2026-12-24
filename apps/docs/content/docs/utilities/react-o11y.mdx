@@ -341,7 +341,10 @@ export function RunningTrace({
   renderedAt: number;
 }) {
   const config = AuiConfig({ span: SpanResource({ spans }) });
-  const min = Math.min(renderedAt, ...spans.map((span) => span.startedAt));
+  const min = spans.reduce(
+    (earliest, span) => Math.min(earliest, span.startedAt),
+    renderedAt,
+  );
 
   return (
     <AuiProvider extends={null} config={config}>

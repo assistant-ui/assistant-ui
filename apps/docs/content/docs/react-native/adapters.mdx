@@ -39,7 +39,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 }
 ```
 
-Render it as `<ChatProvider key={userId}>`. The client caches its user's token, so each signed-in user needs a new one.
+The client caches its token, so give `ChatProvider` a `key` of the user's id, plus the workspace or organization id where users can switch it.
 
 Set `EXPO_PUBLIC_ASSISTANT_BASE_URL` in `.env` as the [Cloud quickstart](/docs/cloud/quickstart) describes.
 

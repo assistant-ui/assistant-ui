@@ -304,7 +304,7 @@ export function CloudRuntimeProvider({
 }
 ```
 
-`getCloudToken` stands for your app's Assistant Cloud sign-in. The client caches its user's token, so render the provider with `key={userId}` to give each signed-in user a new one. `headers` carries the same user's session credentials (for example `Authorization: Bearer ...`) so the durable server's `owner` and `cloud` user read the same user and pick up rotated tokens when `headers` updates.
+`getCloudToken` stands for your app's Assistant Cloud sign-in. The client caches its token, so give the provider a `key` of the user's id, plus the workspace or organization id where users can switch it. `headers` carries the same user's session credentials (for example `Authorization: Bearer ...`) so the durable server's `owner` and `cloud` user read the same user and pick up rotated tokens when `headers` updates.
 
 `create` saves the thread's first id as the cloud thread's `external_id`, so the agent sends the same thread id to the durable server before and after a reload, and the server finds the Cloud thread by it.
 

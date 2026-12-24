@@ -221,7 +221,7 @@ export const POST = async () => {
 };
 ```
 
-In the browser, key the client to the signed-in user and organization, so an account switch creates a new one:
+In the browser, key the client to the signed-in user and organization, as in the Clerk example above. `getToken()` comes first because it waits for Clerk to load and is `null` when signed out:
 
 ```tsx title="use-cloud.ts"
 "use client";
@@ -231,20 +231,20 @@ import { useAuth } from "@clerk/nextjs";
 import { AssistantCloud } from "@assistant-ui/react";
 
 function useCloud() {
-  const { userId, orgId } = useAuth();
+  const { getToken, userId, orgId } = useAuth();
   const scope = userId === null ? null : `${userId ?? ""}:${orgId ?? ""}`;
   return useMemo(
     () => new AssistantCloud({
       baseUrl: process.env.NEXT_PUBLIC_ASSISTANT_BASE_URL!,
       authToken: async () => {
-        if (scope === null) return null;
+        if (scope === null || !(await getToken())) return null;
         const response = await fetch("/api/assistant-ui-token", {
           method: "POST",
         });
         return response.ok ? response.text() : null;
       },
     }),
-    [scope],
+    [getToken, scope],
   );
 }
 ```

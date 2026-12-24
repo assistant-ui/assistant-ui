@@ -15,7 +15,7 @@ Server spans also stand on their own. A trace can create a run, price its model 
 ### Install the OpenTelemetry packages
 
 ```sh
-npm i assistant-cloud @vercel/otel @ai-sdk/otel @opentelemetry/api@^1.9.0 @opentelemetry/sdk-trace-base@^2.1.0 @opentelemetry/exporter-trace-otlp-http@^0.223.0
+npm i assistant-cloud @vercel/otel @ai-sdk/otel @opentelemetry/api@~1.9.0 @opentelemetry/sdk-trace-base@^2.1.0 @opentelemetry/exporter-trace-otlp-http@^0.223.0
 ```
 
 Keep these ranges. The newest `@opentelemetry/exporter-trace-otlp-http` needs an `@opentelemetry/api` that `@opentelemetry/sdk-trace-base` does not accept, and npm refuses the two together with `ERESOLVE`.
@@ -88,20 +88,21 @@ export async function POST(request: Request) {
 Next.js runs every route handler inside a span, which supplies the trace id. On a server that does not, start one around the handler. Without an active span the message carries no trace id, and the report and the trace stay two separate runs:
 
 ```ts title="server.ts"
+import { createServer } from "node:http";
 import { trace } from "@opentelemetry/api";
 import { handleChat } from "./chat";
 
 const tracer = trace.getTracer("chat");
 
-export const chat = (request: Request) =>
-  tracer.startActiveSpan("POST /api/chat", async (span) => {
-    try {
-      return await handleChat(request);
-    } finally {
-      span.end();
-    }
-  });
+createServer((req, res) =>
+  tracer.startActiveSpan("POST /api/chat", (span) => {
+    res.on("close", () => span.end());
+    return handleChat(req, res);
+  }),
+).listen(3000);
 ```
+
+End the span when the response closes, not when the handler returns. When a trace's first span ends, `@vercel/otel` ends every span still open in it, and the run loses its output and token usage.
 
 </Step>
 </Steps>

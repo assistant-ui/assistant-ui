@@ -53,7 +53,7 @@ Nothing is sent unless `LANGSMITH_TRACING` is `true`. `LANGSMITH_PROJECT` contro
 
 ### Trace the chat route
 
-Pass `LangSmithTelemetry` in the call's `telemetry` option, with one `Client` for the module.
+Pass `LangSmithTelemetry` in the call's `telemetry` option, with one `Client` for the module. `after` needs Next.js 15.1 or newer.
 
 ```ts title="app/api/chat/route.ts"
 import { openai } from "@ai-sdk/openai";
@@ -79,11 +79,13 @@ export async function POST(req: Request) {
     model: openai("gpt-6-luna"),
     messages: await convertToModelMessages(messages),
     telemetry: {
-      integrations: LangSmithTelemetry({
-        client,
-        name: "chat-completion",
-        metadata: { thread_id: id },
-      }),
+      integrations: [
+        LangSmithTelemetry({
+          client,
+          name: "chat-completion",
+          metadata: { thread_id: id },
+        }),
+      ],
     },
   });
 
@@ -106,14 +108,21 @@ To trace all AI SDK calls without an option on each, register the integration on
 
 ```ts title="instrumentation.ts"
 import { registerTelemetry } from "ai";
+import { Client } from "langsmith";
 import { LangSmithTelemetry } from "langsmith/experimental/vercel";
 
+declare global {
+  var flushTraces: (() => Promise<void>) | undefined;
+}
+
 export function register() {
-  registerTelemetry(LangSmithTelemetry());
+  const client = new Client();
+  registerTelemetry(LangSmithTelemetry({ client }));
+  globalThis.flushTraces = () => client.awaitPendingTraceBatches();
 }
 ```
 
-A call with its own `telemetry.integrations` uses those in place of the registered ones.
+On serverless platforms, call `after(() => globalThis.flushTraces?.())` in each route. The function is on `globalThis` because Next.js bundles `instrumentation.ts` and your routes separately. A call with its own `telemetry.integrations` uses those in place of the registered ones.
 
 </Step>
 <Step>
