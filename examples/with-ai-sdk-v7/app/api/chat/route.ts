@@ -72,6 +72,7 @@ export async function POST(req: Request) {
     ...(system ? { system } : {}),
     stopWhen: stepCountIs(10),
     tools: aiSDKTools,
+    experimental_toolApprovalSecret: process.env.TOOL_APPROVAL_SECRET,
   });
 
   return createUIMessageStreamResponse({

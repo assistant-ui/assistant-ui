@@ -43,9 +43,10 @@ export async function POST(req: Request) {
   }
 
   const mcpTools = await getMCPTools();
+  // MCP tools go last, so an uploaded tool cannot replace one of the same name.
   const aiSDKTools = {
-    ...mcpTools,
     ...request.frontendTools,
+    ...mcpTools,
   };
 
   const result = streamText({
