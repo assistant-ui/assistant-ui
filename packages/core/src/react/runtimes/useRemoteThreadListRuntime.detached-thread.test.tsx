@@ -28,11 +28,7 @@ const Provider = ({ children }: PropsWithChildren) => <>{children}</>;
 type TestMessage = { id: string; role: "user"; content: string };
 const MESSAGES: TestMessage[] = [{ id: "m", role: "user", content: "hello" }];
 
-// Detach stops a thread's runtime and leaves it listed. A thread handle's
-// subscriber (the cloud run lease tracker, an app's own) unsubscribes in an
-// effect, after the runtime stopped; detach itself and a run that starts on
-// another thread in between reach it. Detach notifies it once, as its thread
-// is no longer mounted; the handle keeps reading the runtime it had.
+// Unmounting leaves the item listed and the retained runtime readable until its last subscriber disconnects.
 it.each([true, false])(
   "keeps a thread handle on its runtime past its thread's detach while another thread runs (legacy provider: %s)",
   async (legacy) => {
@@ -84,21 +80,25 @@ it.each([true, false])(
     );
 
     const detached = runtime.threads.getById("detached");
+    const item = runtime.threads.getItemById("detached");
     const before = detached.getState();
     expect(before.messages).toHaveLength(1);
-    expect(before.metadata.isMounted).toBe(true);
-    const notified = vi.fn();
-    const unsubscribe = detached.subscribe(notified);
+    expect(item.getState().isMounted).toBe(true);
+    const itemChanged = vi.fn();
+    const threadChanged = vi.fn();
+    const unsubscribeItem = item.subscribe(itemChanged);
+    const unsubscribe = detached.subscribe(threadChanged);
 
-    act(() => runtime.threads.getItemById("detached").detach());
+    act(() => item.detach());
     await waitFor(() => expectNoRuntime("detached"));
     expect(runtime.threads.getState().threadIds).toContain(
       runtime.threads.getItemById("detached").getState().id,
     );
     const afterDetach = detached.getState();
-    expect(afterDetach.metadata.isMounted).toBe(false);
+    expect(item.getState().isMounted).toBe(false);
     expect(afterDetach.messages).toBe(before.messages);
-    expect(notified).toHaveBeenCalledTimes(1);
+    expect(itemChanged).toHaveBeenCalledTimes(1);
+    expect(threadChanged).not.toHaveBeenCalled();
 
     act(() => setRunning.get("other")!(true));
     await waitFor(() =>
@@ -106,9 +106,11 @@ it.each([true, false])(
         true,
       ),
     );
-    expect(notified).toHaveBeenCalledTimes(1);
+    expect(itemChanged).toHaveBeenCalledTimes(1);
+    expect(threadChanged).not.toHaveBeenCalled();
     expect(detached.getState()).toBe(afterDetach);
 
+    unsubscribeItem();
     unsubscribe();
   },
 );

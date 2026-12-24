@@ -61,7 +61,12 @@ const renderThreadClient = (
   const captured: { current: AssistantClient | null } = { current: null };
   const App = () => (
     <AuiProvider
-      config={AuiConfig({ thread: ThreadClient({ runtime }) })}
+      config={AuiConfig({
+        thread: ThreadClient({
+          runtime,
+          threadListItem: runtime.__internal_threadBinding.threadListItem,
+        }),
+      })}
       ref={(client: AssistantClient | null) => {
         captured.current = client;
       }}
@@ -330,7 +335,12 @@ describe("ThreadClient", () => {
     const cleanupError = new Error("cleanup failed");
     const cleanupOrder: number[] = [];
     let subscriptionCount = 0;
+    const itemCleanup = vi.fn();
     const { unmount } = renderThreadClient(core, (runtime) => {
+      vi.spyOn(
+        runtime.__internal_threadBinding.threadListItem,
+        "subscribe",
+      ).mockReturnValue(itemCleanup);
       vi.spyOn(runtime, "unstable_on").mockImplementation((() => {
         const index = subscriptionCount++;
         return () => {
@@ -341,6 +351,7 @@ describe("ThreadClient", () => {
     });
 
     expect(() => unmount()).toThrow(cleanupError);
+    expect(itemCleanup).toHaveBeenCalledOnce();
     expect(subscriptionCount).toBeGreaterThan(1);
     expect(cleanupOrder).toEqual(
       Array.from({ length: subscriptionCount }, (_, index) => index),

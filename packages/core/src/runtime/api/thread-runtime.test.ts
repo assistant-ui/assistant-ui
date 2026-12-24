@@ -136,15 +136,14 @@ describe("ThreadRuntime.append when the send rejects", () => {
 });
 
 describe("ThreadRuntime state subscriptions", () => {
-  it("tears down every source before reconnecting after an error", () => {
+  it("reconnects after a cleanup error without subscribing to list item metadata", () => {
     const core = new ReadonlyThreadRuntimeCore();
     const cleanupError = new Error("thread cleanup failed");
     const threadCleanup = vi.fn(() => {
       throw cleanupError;
     });
-    const itemCleanup = vi.fn();
+    const subscribeItem = vi.fn(() => () => {});
     let threadSubscriptions = 0;
-    let itemSubscriptions = 0;
     const path = {
       ref: "test.thread",
       threadSelector: { type: "main" as const },
@@ -171,20 +170,17 @@ describe("ThreadRuntime state subscriptions", () => {
           status: "regular",
           title: undefined,
         }),
-        subscribe: () => {
-          itemSubscriptions += 1;
-          return itemCleanup;
-        },
+        subscribe: subscribeItem,
       } satisfies ThreadListItemRuntimeBinding,
     );
 
     const unsubscribe = runtime.subscribe(() => {});
     expect(() => unsubscribe()).toThrow(cleanupError);
-    expect(itemCleanup).toHaveBeenCalledOnce();
+    expect(threadCleanup).toHaveBeenCalledOnce();
 
     runtime.subscribe(() => {});
     expect(threadSubscriptions).toBe(2);
-    expect(itemSubscriptions).toBe(2);
+    expect(subscribeItem).not.toHaveBeenCalled();
   });
 });
 
