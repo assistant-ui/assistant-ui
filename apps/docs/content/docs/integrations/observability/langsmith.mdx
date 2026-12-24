@@ -112,17 +112,17 @@ import { Client } from "langsmith";
 import { LangSmithTelemetry } from "langsmith/experimental/vercel";
 
 declare global {
-  var flushTraces: (() => Promise<void>) | undefined;
+  var flushLangSmith: (() => Promise<void>) | undefined;
 }
 
 export function register() {
   const client = new Client();
   registerTelemetry(LangSmithTelemetry({ client }));
-  globalThis.flushTraces = () => client.awaitPendingTraceBatches();
+  globalThis.flushLangSmith = () => client.awaitPendingTraceBatches();
 }
 ```
 
-On serverless platforms, call `after(() => globalThis.flushTraces?.())` in each route. The function is on `globalThis` because Next.js bundles `instrumentation.ts` and your routes separately. A call with its own `telemetry.integrations` uses those in place of the registered ones.
+On serverless platforms, call `after(() => globalThis.flushLangSmith?.())` in each route. The function is on `globalThis` because Next.js bundles `instrumentation.ts` and your routes separately. A call with its own `telemetry.integrations` uses those in place of the registered ones.
 
 </Step>
 <Step>
