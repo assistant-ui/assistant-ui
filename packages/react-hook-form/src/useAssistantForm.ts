@@ -49,7 +49,8 @@ const VALIDITY_PROBE = "assistant-ui:useAssistantForm";
 /**
  * The proxy a `Controller` field stores still forwards `setCustomValidity` to
  * its element, so a message set for an instant tells that element apart from
- * every other one on the page, also when it has no `name` or shares it.
+ * every other one on the page, also when it has no `name` or shares it. An
+ * element the page query cannot reach loses a message it already had.
  */
 const findControlledElement = (field: Field): HTMLElement | null => {
   const proxy = field._f.ref as Partial<HTMLInputElement>;
@@ -62,7 +63,13 @@ const findControlledElement = (field: Field): HTMLElement | null => {
   const messages = candidates.map(({ validity, validationMessage }) =>
     validity.customError ? validationMessage : undefined,
   );
-  proxy.setCustomValidity(VALIDITY_PROBE);
+  try {
+    proxy.setCustomValidity(VALIDITY_PROBE);
+  } catch {
+    // Older react-hook-form versions forward the call to any element, such as
+    // a wrapper `div` that has no such method.
+    return null;
+  }
   const index = candidates.findIndex(
     ({ validity, validationMessage }, i) =>
       validity.customError &&

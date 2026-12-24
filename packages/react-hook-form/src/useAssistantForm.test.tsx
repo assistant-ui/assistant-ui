@@ -1150,6 +1150,36 @@ describe("useAssistantForm", () => {
       expect(otherSubmitted).not.toHaveBeenCalled();
     });
 
+    it("goes on to the next field when a proxy cannot reach a form control", async () => {
+      const Fields = () => {
+        const form = useAssistantForm({
+          defaultValues: { country: "NZ", email: "ada@example.com" },
+        });
+        return (
+          <>
+            <Controller
+              control={form.control}
+              name="country"
+              render={({ field: { ref } }) => (
+                <div
+                  ref={() =>
+                    ref({
+                      setCustomValidity: () => {
+                        throw new TypeError("not a function");
+                      },
+                    })
+                  }
+                />
+              )}
+            />
+            <input {...form.register("email")} />
+          </>
+        );
+      };
+
+      await expectRegisteredFieldsToSubmit(Fields);
+    });
+
     it("leaves the custom validity of every element as it was", async () => {
       const { container } = render(
         <form onSubmit={(event) => event.preventDefault()} noValidate>
