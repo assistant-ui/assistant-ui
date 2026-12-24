@@ -488,7 +488,7 @@ const modelId = useAuiState(
 
 ## Attachments
 
-Attachments work through the standard [attachment adapter](/docs/concepts/adapters#attachment-adapter). Pass it via `useChatRuntime`:
+Attachments work without setup: the runtime's built-in adapter accepts any file and sends it to your route as a data URL file part. To restrict file types or upload files elsewhere, pass your own [attachment adapter](/docs/concepts/adapters#attachment-adapter):
 
 ```tsx
 const runtime = useChatRuntime({
@@ -554,7 +554,9 @@ The runtime passes its options to every thread it opens, so each new thread star
 
 ## Persisting chat history
 
-By default, messages live only in memory and reset on reload. To persist and restore history per thread, provide a `ThreadHistoryAdapter` via `adapters.history`.
+By default, messages live only in memory and reset on reload. To persist and restore them, keep the threads in a [thread list adapter](/docs/integrations/persistence/thread-list-adapters) and let it supply a `ThreadHistoryAdapter` for the messages of each thread.
+
+The runtime loads a thread's history once the thread has a `remoteId`, which the thread list adapter assigns. A history adapter passed directly, as `useChatRuntime({ adapters: { history } })`, saves messages, but a reloaded page starts on a new thread without a `remoteId`, so nothing is loaded.
 
 Voice transcripts from a connected voice session are appended to the `useChat` messages as they finalize, carrying `metadata.modality: "voice"`, and the history adapter stores each one as it lands, so a voice only session persists and reloads like typed turns. The transcript is appended as a `UIMessage` of your message type, so a custom metadata type must allow the `modality` field, and `custom` when the transcript carries custom metadata. Because the transcripts live in the `useChat` messages, later `sendMessage` and `regenerate` calls send them in the request body like any other turn, so a long voice session grows the context of the next typed turn.
 
@@ -569,41 +571,75 @@ For server-side cloud persistence without writing an adapter, see the [Assistant
 ```tsx
 "use client";
 
+import { useMemo, type ReactNode } from "react";
+import {
+  AssistantRuntimeProvider,
+  useAui,
+  useRemoteThreadListRuntime,
+  type RemoteThreadListAdapter,
+  type ThreadHistoryAdapter,
+} from "@assistant-ui/react";
 import { useChatRuntime } from "@assistant-ui/ai-sdk";
-import type { ThreadHistoryAdapter } from "@assistant-ui/react";
+import { threadStore } from "./thread-store"; // list, initialize, rename, ...
 
-const historyAdapter: ThreadHistoryAdapter = {
-  // Required by the type — unused by useChatRuntime.
-  async load() {
-    return { headId: null, messages: [] };
-  },
-  async append() {},
+function useThreadAdapters() {
+  const aui = useAui();
+  const history = useMemo<ThreadHistoryAdapter>(
+    () => ({
+      // Required by the type, unused by useChatRuntime.
+      async load() {
+        return { messages: [] };
+      },
+      async append() {},
 
-  // fmt encodes UIMessage <-> storage rows (ai-sdk/v6 format).
-  withFormat: (fmt) => ({
-    async load() {
-      const rows = await fetch("/api/history").then((r) => r.json());
-      return { messages: rows.map(fmt.decode) };
-    },
-    async append(item) {
-      await fetch("/api/history", {
-        method: "POST",
-        body: JSON.stringify({
-          id: fmt.getId(item.message),
-          parent_id: item.parentId,
-          format: fmt.format,
-          content: fmt.encode(item),
-        }),
-      });
-    },
-  }),
+      // fmt encodes UIMessage <-> storage rows (ai-sdk/v6 format).
+      withFormat: (fmt) => ({
+        async load() {
+          const { remoteId } = aui.threadListItem.getState();
+          if (!remoteId) return { messages: [] };
+          const rows = await fetch(`/api/threads/${remoteId}/messages`).then(
+            (r) => r.json(),
+          );
+          return { messages: rows.map(fmt.decode) };
+        },
+        async append(item) {
+          const { remoteId } = await aui.threadListItem.initialize();
+          await fetch(`/api/threads/${remoteId}/messages`, {
+            method: "POST",
+            body: JSON.stringify({
+              id: fmt.getId(item.message),
+              parent_id: item.parentId,
+              format: fmt.format,
+              content: fmt.encode(item),
+            }),
+          });
+        },
+      }),
+    }),
+    [aui],
+  );
+  return useMemo(() => ({ history }), [history]);
+}
+
+const adapter: RemoteThreadListAdapter = {
+  ...threadStore,
+  unstable_useAdapters: useThreadAdapters,
 };
 
-function Chat() {
-  const runtime = useChatRuntime({ adapters: { history: historyAdapter } });
-  // ...
+export function ChatProvider({ children }: { children: ReactNode }) {
+  const runtime = useRemoteThreadListRuntime({
+    runtimeHook: () => useChatRuntime(),
+    adapter,
+  });
+  return (
+    <AssistantRuntimeProvider runtime={runtime}>
+      {children}
+    </AssistantRuntimeProvider>
+  );
 }
 ```
+
+`threadStore` holds the thread methods of the adapter; [Save chat history in your own database](/docs/recipes/chat-history) shows them with a database and the API routes.
 
 Each persisted row follows `{ id, parent_id, format, content }`. `fmt.encode` produces the `content` payload and `fmt.decode` reverses it, so your backend never needs to know about `UIMessage` internals.
 
@@ -781,9 +817,24 @@ const chat = useChat();
 const runtime = useAISDKRuntime(chat);
 ```
 
-`useAISDKRuntime` does not provide `cloud` or the higher-level adapter slots; those are part of `useChatRuntime`. If you need both access to the `useChat` state and cloud thread support, use `useChatRuntime` and read the chat state through assistant-ui hooks.
+`useChat` sends requests through the AI SDK's own transport, which includes neither `system` nor `tools`. To forward them, give `useChat` an `AssistantChatTransport` and connect it to the runtime with `setRuntime`:
 
-`useAISDKRuntime` accepts `joinStrategy`, `onResume`, `onRespondToToolApproval`, `messageRepository`, `unstable_onBranchChange`, and `unstable_enableMessageQueue` (see [Runtime options](#runtime-options)) plus one option of its own, `cancelPendingToolCallsOnSend`:
+```tsx
+import { useState } from "react";
+import { AssistantChatTransport } from "@assistant-ui/ai-sdk";
+
+function useMyRuntime() {
+  const [transport] = useState(() => new AssistantChatTransport());
+  const chat = useChat({ transport });
+  const runtime = useAISDKRuntime(chat);
+  transport.setRuntime(runtime);
+  return runtime;
+}
+```
+
+`useAISDKRuntime` runs a single thread and does not provide `cloud`; the thread list is part of `useChatRuntime`. If you need both access to the `useChat` state and cloud thread support, use `useChatRuntime` and read the chat state through assistant-ui hooks.
+
+`useAISDKRuntime` accepts `adapters`, `joinStrategy`, `onResume`, `onRespondToToolApproval`, `messageRepository`, `unstable_onBranchChange`, and `unstable_enableMessageQueue` (see [Runtime options](#runtime-options)) plus one option of its own, `cancelPendingToolCallsOnSend`:
 
 ```tsx
 const runtime = useAISDKRuntime(chat, {
@@ -805,7 +856,7 @@ To preserve this distinction across reloads, a history adapter must support upda
 | Speech | `adapters.speech` |
 | Dictation | `adapters.dictation` |
 | Feedback | `adapters.feedback` |
-| History | `adapters.history` (must implement `withFormat`) |
+| History | `adapters.history`, supplied by a [thread list adapter](#persisting-chat-history) (must implement `withFormat`) |
 | threadList | Via `cloud` (managed) or [RemoteThreadListRuntime](/docs/integrations/persistence/thread-list-adapters#remotethreadlistruntime-custom-database) (custom DB) |
 
 ## Key changes from v5
