@@ -151,6 +151,7 @@ GET    /threads/:id             → PiThreadSnapshot      (read-only snapshot)
 PATCH  /threads/:id             → 204                   (body: { title })
 POST   /threads/:id/messages    → 204                   (body: { input })
 POST   /threads/:id/cancel      → 204
+POST   /threads/:id/queue/clear → { steering, followUp } (the cleared text)
 GET    /models                  → PiModelInfo[]
 POST   /threads/:id/model       → 204                   (body: { provider, modelId })
 POST   /threads/:id/thinking    → 204                   (body: { level })
@@ -247,15 +248,14 @@ streaming **throws**. The runtime exposes Pi's native queue to assistant-ui
 (`capabilities.queue`), so the standard composer keeps accepting input during a
 run and derives the right behavior:
 
-| State / action                 | Behavior                                             |
-| ------------------------------ | ---------------------------------------------------- |
-| idle + submit                  | `prompt()`                                           |
-| running + Enter                | follow-up (`streamingBehavior: "followUp"`) — queued |
-| running + Cmd/Ctrl+Shift+Enter | steer (`streamingBehavior: "steer"`)                 |
+| State / action                                  | Behavior                                    |
+| ----------------------------------------------- | ------------------------------------------- |
+| idle + submit                                   | `prompt()`                                  |
+| running + Enter or Cmd/Ctrl+Shift+Enter         | steer (`streamingBehavior: "steer"`)        |
+| running + `aui.composer.send({ steer: false })` | follow-up (`streamingBehavior: "followUp"`) |
 
-To force steer from your own composer, send with `steer: true` or set
-`message.runConfig.custom.streamingBehavior = "steer"`. While running, an
-omitted behavior defaults to `"followUp"`.
+A follow-up waits until the run ends. The composer has no shortcut for it, so
+offer it from your own control.
 
 Queued messages live in Pi's queue, **not** the transcript — Pi appends the
 user message only when the queue flushes. The runtime mirrors them as queue

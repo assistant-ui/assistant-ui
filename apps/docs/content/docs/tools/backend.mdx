@@ -227,7 +227,7 @@ const runtime = useChatRuntime({
 | Data stream (`useDataStreamRuntime`) | Uploaded as `tools` in the request body | [Data stream](/docs/runtimes/custom/data-stream#frontend-tools) |
 | Assistant transport | Uploaded as `tools` in the request body | [Assistant transport](/docs/runtimes/custom/assistant-transport) |
 | AG-UI | Sent as the run input's `tools` | [AG-UI](/docs/runtimes/ag-ui/overview) |
-| `LocalRuntime` | Passed to your adapter as `context.tools` | [LocalRuntime](/docs/runtimes/custom/local-runtime) |
+| `LocalRuntime` | Passed to your adapter as `context.tools`. Your adapter also runs a tool's browser `execute` | [LocalRuntime](/docs/runtimes/custom/local-runtime) |
 | LangGraph, Google ADK, LangChain, A2A | Not read from the model context. Define tools on the agent | [LangGraph](/docs/runtimes/langgraph/overview), [Google ADK](/docs/runtimes/google-adk/hooks) |
 
 On a runtime that does not upload schemas, a toolkit supplies renderers and, for calls the agent hands to the client, browser execution. Attach a renderer to a tool the agent already defines with `type: "backend"` in a plain toolkit or `execute: externalTool()` in a generative one; see [Defining Tools](/docs/tools/defining-tools#tool-kinds).

@@ -94,20 +94,21 @@ const threadListAdapter: RemoteThreadListAdapter = {
     };
   },
 
-  async generateTitle(_remoteId, messages) {
-    // Generate a simple title from the first user message
-    return createAssistantStream(async (controller) => {
-      const firstUserMessage = messages.find((m) => m.role === "user");
-      if (firstUserMessage) {
-        const content = firstUserMessage.content
-          .filter((c) => c.type === "text")
-          .map((c) => c.text)
-          .join(" ");
-        const title = content.slice(0, 50) + (content.length > 50 ? "..." : "");
-        controller.appendText(title);
-      } else {
-        controller.appendText("New Chat");
-      }
+  async generateTitle(remoteId, messages) {
+    const content = messages
+      .find((m) => m.role === "user")
+      ?.content.filter((c) => c.type === "text")
+      .map((c) => c.text)
+      .join(" ");
+    const title = content
+      ? content.slice(0, 50) + (content.length > 50 ? "..." : "")
+      : "New Chat";
+    const thread = threadsStore.get(remoteId);
+    if (thread) {
+      thread.title = title;
+    }
+    return createAssistantStream((controller) => {
+      controller.appendText(title);
     });
   },
 };

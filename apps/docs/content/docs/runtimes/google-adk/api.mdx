@@ -95,6 +95,7 @@ import {
 One-liner API route handler that combines request parsing and SSE streaming:
 
 ```ts
+import { StreamingMode } from "@google/adk";
 import { requireUser } from "./auth"; // Your authentication helper
 
 export const POST = createAdkApiRoute({
@@ -104,6 +105,7 @@ export const POST = createAdkApiRoute({
     if (!clientSessionId) throw new Error("Missing ADK session ID");
     return clientSessionId;
   },
+  resolveRunConfig: () => ({ streamingMode: StreamingMode.SSE }),
 });
 ```
 
@@ -116,6 +118,10 @@ within the server process.
 Authenticate the request when resolving `userId`, because a client-provided
 session ID is an identifier rather than authorization. Static IDs are intended
 only for local, single-user development.
+
+`resolveRunConfig` returns the ADK `RunConfig` for each run. Without
+`streamingMode: StreamingMode.SSE`, ADK sends each reply as one event when it is
+complete.
 
 ### adkEventStream
 
@@ -163,11 +169,17 @@ untrusted input. Custom routes using `parseAdkRequest` must validate
 both values by default; opt in only after validating them on the server:
 
 ```ts
+import { createAdkApiRoute } from "@assistant-ui/react-google-adk/server";
+import { StreamingMode } from "@google/adk";
+
 export const POST = createAdkApiRoute({
   runner,
   userId,
   sessionId,
-  resolveRunConfig: () => ({ maxLlmCalls: 10 }),
+  resolveRunConfig: () => ({
+    streamingMode: StreamingMode.SSE,
+    maxLlmCalls: 10,
+  }),
   resolveStateDelta: (_req, delta) => validateSessionState(delta),
 });
 ```
