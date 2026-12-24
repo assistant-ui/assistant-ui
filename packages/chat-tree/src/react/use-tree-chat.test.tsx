@@ -128,6 +128,38 @@ describe("useTreeChat", () => {
     expect(textOf(result.current.tree.get())).toContain("Hi there");
   });
 
+  it("reads a run it joined again when that stream breaks", async () => {
+    let finish = () => {};
+    const { store } = serve(async () => {});
+    void store.get("a").run("Hello", async (builder) => {
+      await new Promise<void>((resolve) => (finish = resolve));
+      builder.appendText("prose", "0", "Hi there");
+    });
+    const served = fetch;
+    let loads = 0;
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      const response = await served(url, init);
+      if (loads++ > 0) {
+        setTimeout(() => finish(), 5);
+        return response;
+      }
+      const reader = response.body!.getReader();
+      let reads = 0;
+      return new Response(
+        new ReadableStream<Uint8Array>({
+          async pull(controller) {
+            if (reads++ === 1) return controller.error(new Error("offline"));
+            controller.enqueue((await reader.read()).value!);
+          },
+        }),
+      );
+    });
+    const { result } = renderHook(() => useTreeChat({ api: "/api", id: "a" }));
+    await waitFor(() => expect(result.current.status).toBe("idle"));
+    expect(textOf(result.current.tree.get())).toContain("Hi there");
+    expect(loads).toBe(2);
+  });
+
   it("says when a stream is lost and cannot be read again", async () => {
     const { store } = serve(async () => {});
     const { result } = renderHook(() => useTreeChat({ api: "/api", id: "a" }));
@@ -147,6 +179,7 @@ describe("useTreeChat", () => {
     );
     await act(() => result.current.send("Again"));
     expect(result.current.status).toBe("idle");
+    expect(textOf(result.current.tree.get())).toContain("Again");
   });
 
   it("keeps the endpoint's own query", async () => {

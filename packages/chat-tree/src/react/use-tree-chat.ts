@@ -77,9 +77,15 @@ export function useTreeChat({
     const controller = new AbortController();
     const { signal } = controller;
     following.current = controller;
-    load(signal).catch(() => {
-      if (!signal.aborted) setFailed(tree);
-    });
+    load(signal)
+      .catch((error) => {
+        // A stream that broke after its mount can be read again; one that never came cannot.
+        if (signal.aborted || tree.get() === undefined) throw error;
+        return load(signal);
+      })
+      .catch(() => {
+        if (!signal.aborted) setFailed(tree);
+      });
     return () => following.current?.abort();
   }, [load, tree]);
 
