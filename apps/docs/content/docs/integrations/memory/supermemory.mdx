@@ -156,7 +156,9 @@ export async function DELETE(req: Request) {
   if (!namespace) return new Response(null, { status: 401 });
 
   const { id }: { id: string } = await req.json();
-  await client.memories.forget(namespace, { ids: [id] });
+  // Success can still list ids it couldn't forget, so check errors.
+  const { errors } = await client.memories.forget(namespace, { ids: [id] });
+  if (errors.length > 0) return Response.json({ errors }, { status: 404 });
   return new Response(null, { status: 204 });
 }
 ```
@@ -191,12 +193,15 @@ export function MemoryPanel() {
       );
   }, []);
 
-  const forget = (id: string) => {
-    setChips((current) => current.filter((chip) => chip.id !== id));
-    void fetch("/api/memories", {
+  const forget = async (id: string) => {
+    const chip = chips.find((c) => c.id === id);
+    setChips((current) => current.filter((c) => c.id !== id));
+    const res = await fetch("/api/memories", {
       method: "DELETE",
       body: JSON.stringify({ id }),
-    });
+    }).catch(() => undefined);
+    // Put the chip back if the memory wasn't forgotten.
+    if (!res?.ok && chip) setChips((current) => [...current, chip]);
   };
 
   return <MemoryChips chips={chips} onForget={forget} />;
@@ -205,7 +210,9 @@ export function MemoryPanel() {
 
 This is the element's standalone mode. If you also show fresh chips from `remember` tool calls in runtime mode, put this list ahead of them, as the element's [merge example](/elements/memory-chips#merge-in-memories-from-before-this-turn) does.
 
-Forgetting removes a memory from recall. The conversation it came from stays stored as that thread's document; when the user deletes the thread, delete the document too with `client.documents.delete(namespace, { ids: [threadId] })`, for example from your [thread list adapter](/docs/integrations/persistence/thread-list-adapters)'s delete.
+Forgetting removes a memory from recall, and continuing the thread doesn't bring it back: each turn saves the conversation under the same id, and supermemory only processes what's new. If the user says it again, a new memory can form from that message.
+
+The conversation itself stays stored as that thread's document. When the user deletes the thread, delete the document too with `client.documents.delete(namespace, { ids: [threadId] })`, for example from your [thread list adapter](/docs/integrations/persistence/thread-list-adapters)'s delete. Check `errors` in its result the same way: a document that is still processing can't be deleted yet, so retry it once it's done.
 
 ## Choose the namespace
 
@@ -227,8 +234,8 @@ const namespace = "<the signed-in user's namespace>";
 // Once per namespace, after its first conversation is saved.
 await client.profiles.setBuckets(namespace, {
   buckets: {
-    preferences: "How the user likes answers: tone, length, format, language",
-    projects: "What the user is building, its stack, and current goals",
+    projects: "What the user is building, its stack, and where it stands",
+    goals: "What the user wants to learn or get done next",
   },
 });
 
@@ -236,7 +243,7 @@ const { profile } = await client.profile(namespace, { buckets: ["projects"] });
 profile.buckets.projects; // [{ id, memory }]
 ```
 
-A namespace exists once something is saved to it, and `setBuckets` returns 404 before that, so set buckets after the user's first conversation rather than at sign-up. It updates the buckets you send and leaves the others alone, so running it again is safe. A coding copilot can then read `projects` only, and the memory panel can render one `MemoryChips` per bucket.
+A namespace exists once something is saved to it, and `setBuckets` returns 404 before that, so set buckets after the user's first conversation rather than at sign-up. It updates the buckets you send and leaves the others alone, so running it again is safe. A coding copilot can then read `projects` only, and the memory panel can render one `MemoryChips` per bucket. Every namespace also has a built-in `preferences` bucket for what the user says they prefer, so there's no need to define it.
 
 ## Notes
 
