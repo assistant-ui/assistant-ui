@@ -6176,6 +6176,7 @@ describe("OpenCodeThreadController", () => {
 
       const regenerating = controller.regenerate("msg_1");
       await controller.cancel();
+      await controller.cancel();
       revert.resolve({});
       await regenerating;
 

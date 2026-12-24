@@ -933,9 +933,11 @@ export class OpenCodeThreadController implements OpenCodeThreadControllerLike {
   }
 
   public async cancel() {
-    const interrupted = this.resend?.run.isCurrent() ? this.resend : undefined;
+    const { resend } = this;
+    const interruptsResend =
+      resend?.run.isCurrent() || resend?.cancel?.isCurrent();
     const runLease = this.runLeases.begin();
-    if (interrupted) interrupted.cancel = runLease;
+    if (resend && interruptsResend) resend.cancel = runLease;
     this.dispatch({ type: "run.cancelling" });
     try {
       await this.client.session.abort(
