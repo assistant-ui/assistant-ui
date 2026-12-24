@@ -60,6 +60,7 @@ export function useMcpOAuthCallback(
   // body must not run completeAuth twice for the same URL, otherwise the
   // single-use OAuth code is double-redeemed and the second attempt 4xxs.
   const startedRef = useRef<string | null>(null);
+  const currentUrlRef = useRef<string | null>(null);
   const optsRef = useRef(opts);
   useInsertionEffect(() => {
     optsRef.current = opts;
@@ -68,6 +69,7 @@ export function useMcpOAuthCallback(
   useEffect(() => {
     const url =
       opts.url ?? (typeof window !== "undefined" ? window.location.href : null);
+    currentUrlRef.current = url;
     if (!url) return;
     // Connectors exist from the start. A custom server has no entry to complete
     // against until storage has loaded.
@@ -83,10 +85,10 @@ export function useMcpOAuthCallback(
     // completeAuth is still in flight. That attempt keeps running, so it
     // publishes only while its own URL is still the one being attempted;
     // otherwise an older failure would overwrite the newer attempt's success.
-    // The check is against `startedRef` rather than a teardown flag so that
+    // The check is against the current URL rather than a teardown flag so that
     // Strict Mode's unmount-remount, which starts no new attempt, still
     // publishes the result of the one already running.
-    const superseded = () => startedRef.current !== url;
+    const superseded = () => currentUrlRef.current !== url;
 
     void (async () => {
       let serverId: string | null = null;
