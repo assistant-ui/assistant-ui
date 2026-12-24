@@ -492,6 +492,44 @@ describe("a subscribed message snapshot", () => {
     expect(lookup).not.toHaveBeenCalled();
     unsubscribe();
   });
+
+  it("follows an update of its thread that an earlier listener acts on", () => {
+    const submit = vi.fn();
+    const answer = { ...message, id: "answer", attachments: [] };
+    const adapter = (messages: readonly ThreadAssistantMessage[]) => ({
+      messages,
+      onNew: async () => {},
+      adapters: { feedback: { submit } },
+    });
+    const core = new ExternalStoreRuntimeCore(adapter([answer]));
+    const thread = new AssistantRuntimeImpl(core).thread;
+    const runtime = thread.getMessageByIndex(0);
+    let part: unknown;
+    const stopThread = thread.subscribe(() => {
+      runtime.submitFeedback({ type: "positive" });
+      part = runtime.getMessagePartByToolCallId("call-2").getState();
+    });
+    const stopMessage = runtime.subscribe(() => {});
+
+    const inserted = createAssistantMessage(
+      [
+        {
+          type: "tool-call",
+          toolCallId: "call-2",
+          toolName: "search",
+          args: {},
+          argsText: "{}",
+        },
+      ],
+      { type: "complete", reason: "stop" },
+    );
+    core.setAdapter(adapter([{ ...inserted, id: "inserted" }, answer]));
+    stopMessage();
+    stopThread();
+
+    expect(submit.mock.calls[0]?.[0].message.id).toBe("inserted");
+    expect(part).toMatchObject({ toolCallId: "call-2", toolName: "search" });
+  });
 });
 
 describe("MessageRuntimeImpl.reload when the runtime rejects", () => {
