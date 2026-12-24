@@ -57,7 +57,10 @@ export async function POST(req: Request) {
     ...(system === undefined ? {} : { system }),
   });
 
-  const body = result.toUIMessageStreamResponse().body;
+  const body = result.toUIMessageStreamResponse({
+    originalMessages: messages,
+    generateMessageId: () => crypto.randomUUID(),
+  }).body;
   if (!body) {
     throw new Error("UI message stream response has no body");
   }

@@ -892,7 +892,7 @@ const converter = (
   );
   return {
     messages: messageConverter.toThreadMessages(state.messages),
-    state: { customData: customCommands.map((c) => c.data) },
+    state: { ...state, customData: customCommands.map((c) => c.data) },
     isRunning: connectionMetadata.isSending,
   };
 };
