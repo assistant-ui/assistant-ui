@@ -308,6 +308,9 @@ importers:
       '@radix-ui/react-primitive':
         specifier: ^2.2.4
         version: 2.2.4(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@solidjs/web':
+        specifier: ^2.0.6
+        version: 2.0.6(solid-js@2.0.6)
       '@standard-schema/spec':
         specifier: ^1.1.0
         version: 1.1.0
@@ -362,12 +365,18 @@ importers:
       remend:
         specifier: ^1.5.2
         version: 1.5.2
+      solid-js:
+        specifier: ^2.0.6
+        version: 2.0.6
       statewire:
         specifier: ^0.33.0
         version: 0.33.1(@modelcontextprotocol/server@2.6.0)(@types/react@19.3.4)(react@19.3.1)(ws@8.23.4)
       streamdown:
         specifier: ^2.8.1
         version: 2.8.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@11.0.0)
+      svelte:
+        specifier: ^5.62.0
+        version: 5.62.0
       vite:
         specifier: ^8.4.4
         version: 8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1)
