@@ -73,7 +73,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("useMcpOAuthCallback for a custom server", () => {
+describe("useMcpOAuthCallback while stored servers load", () => {
   it("completes auth once the stored servers have loaded", async () => {
     const onComplete = vi.fn();
     const onError = vi.fn();
@@ -93,6 +93,32 @@ describe("useMcpOAuthCallback for a custom server", () => {
       new URL(callbackUrl).searchParams,
     );
     expect(onComplete).toHaveBeenCalledExactlyOnceWith("docs");
+  });
+
+  it("completes auth for a connector without waiting", async () => {
+    const ConnectorWrapper = ({ children }: PropsWithChildren) => {
+      const config = AuiConfig({
+        mcp: McpManagerResource({
+          storage: McpCustomStorage(storage),
+          connectors: [
+            {
+              id: docsServer.id,
+              name: docsServer.name,
+              url: docsServer.url,
+              auth: docsServer.auth,
+            },
+          ],
+        }),
+      });
+      return <AuiProvider config={config}>{children}</AuiProvider>;
+    };
+    const { result } = renderHook(
+      () => useMcpOAuthCallback({ url: callbackUrl }),
+      { wrapper: ConnectorWrapper },
+    );
+
+    await waitFor(() => expect(result.current.status).toBe("done"));
+    expect(mocks.finishAuth).toHaveBeenCalledOnce();
   });
 
   it("reports a server that storage does not hold", async () => {

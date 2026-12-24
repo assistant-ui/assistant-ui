@@ -10,6 +10,15 @@ import { useAui, useAuiState } from "@assistant-ui/store";
 import { decodeServerIdFromState } from "../auth/createOAuthProvider";
 import { invokeMcpCallback } from "../utils/invokeMcpCallback";
 
+const getCallbackServerId = (url: string): string | null => {
+  try {
+    const state = new URL(url).searchParams.get("state");
+    return state && decodeServerIdFromState(state);
+  } catch {
+    return null;
+  }
+};
+
 export const createMcpOAuthCallbackError = (
   err: unknown,
   serverId: string | null,
@@ -41,7 +50,6 @@ export function useMcpOAuthCallback(
   opts: UseMcpOAuthCallbackOptions = {},
 ): UseMcpOAuthCallbackResult {
   const aui = useAui();
-  // A custom server has no entry to complete against until storage has loaded.
   const isHydrated = useAuiState((s) => s.optional.mcp?.isHydrated ?? true);
   const [result, setResult] = useState<UseMcpOAuthCallbackResult>({
     status: "idle",
@@ -58,10 +66,16 @@ export function useMcpOAuthCallback(
   });
 
   useEffect(() => {
-    if (!isHydrated) return;
     const url =
       opts.url ?? (typeof window !== "undefined" ? window.location.href : null);
     if (!url) return;
+    // Connectors exist from the start. A custom server has no entry to complete
+    // against until storage has loaded.
+    if (!isHydrated) {
+      const serverId = getCallbackServerId(url);
+      const { connectors } = aui.mcp.getState();
+      if (!connectors.some(({ id }) => id === serverId)) return;
+    }
     if (startedRef.current === url) return;
     startedRef.current = url;
 

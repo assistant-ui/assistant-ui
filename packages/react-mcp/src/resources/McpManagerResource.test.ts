@@ -198,6 +198,10 @@ describe("McpManagerResource server ids", () => {
       url: "https://example.com/docs/mcp",
       auth: { type: "none" },
     });
+    const settled = vi.fn();
+    void added.then(settled);
+    await Promise.resolve();
+    expect(settled).not.toHaveBeenCalled();
     root.unmount();
 
     await expect(added).resolves.toEqual(expect.any(String));
