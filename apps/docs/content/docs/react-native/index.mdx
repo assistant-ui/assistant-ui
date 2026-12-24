@@ -28,7 +28,7 @@ The app posts to its own API route, `app/api/chat+api.ts`. Create a `.env` file 
 OPENAI_API_KEY="sk-..."
 ```
 
-To use a chat backend of your own instead, set `EXPO_PUBLIC_CHAT_ENDPOINT_URL` to the full URL of its route.
+Expo serves that route during development, to devices too. A released app needs a hosted one: set `EXPO_PUBLIC_CHAT_ENDPOINT_URL` to its full URL. The same variable points the app at a chat backend of your own.
 
   </Step>
   <Step>
