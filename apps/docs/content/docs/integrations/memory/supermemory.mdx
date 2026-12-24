@@ -219,6 +219,8 @@ function UserMemories() {
 
 Keying the list by user id remounts it when the account changes: signing out clears it, and a response still in flight for the previous account never shows up for the next one. `useSession` needs the `<SessionProvider>` from the [Auth.js page](/docs/integrations/auth/next-auth). With Clerk, take the id from `useUser()`; with better-auth, from `authClient.useSession()`.
 
+If users can switch accounts without a page load, key the component that calls `useChatRuntime` the same way. Otherwise the open conversation stays, and the next message saves it into the new user's memory.
+
 This is the element's standalone mode. If you also show fresh chips from `remember` tool calls in runtime mode, put this list ahead of them, as the element's [merge example](/elements/memory-chips#merge-in-memories-from-before-this-turn) does.
 
 Forgetting removes a memory from recall, and continuing the thread doesn't bring it back: each turn saves the conversation under the same id, and supermemory only processes what's new. If the user says it again, a new memory can form from that message.
