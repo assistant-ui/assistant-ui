@@ -119,7 +119,7 @@ export async function POST(req: Request) {
 }
 ```
 
-`stopWhen` lets the model read an MCP result and answer. Without it the AI SDK stops after one step, so the tool runs and the assistant says nothing; see [Multi-step tool calls](/docs/tools/backend#multi-step-tool-calls). The toolkit is built inside the handler, so each request opens its own connections and `close()` ends them. [Connection lifecycle](#connection-lifecycle) covers the alternative of one toolkit at module scope. Set `TOOL_APPROVAL_SECRET` to at least 32 random characters, so the server runs only MCP calls it asked about; see [Sign approval requests](/docs/runtimes/ai-sdk/v7#sign-approval-requests).
+`stopWhen` lets the model read an MCP result and answer. Without it the AI SDK stops after one step, so the tool runs and the assistant says nothing; see [Multi-step tool calls](/docs/tools/backend#multi-step-tool-calls). The toolkit is built inside the handler, so each request opens its own connections and `close()` ends them. [Connection lifecycle](#connection-lifecycle) covers the alternative of one toolkit at module scope. Set `TOOL_APPROVAL_SECRET` to at least 32 random characters, so a client cannot have the server run an MCP call that the model never made; see [Sign approval requests](/docs/runtimes/ai-sdk/v7#sign-approval-requests).
 
 To expose your own tools next to the MCP ones, import your `"use generative"` toolkit and merge: `new AISDKToolkit({ toolkit: { ...toolkit, ...mcpToolkit } })`. See [Backend tools](/docs/tools/backend) for the rest of the route (request body, browser tools, multi-modal results).
 
