@@ -49,22 +49,22 @@ npm init -y
 
 ### Install dependencies
 
-If you need to recreate a v6 installation, use the matching package versions below. Keep the two `@assistant-ui` versions exact in `package.json`. Remove any `^` or `~` prefix your package manager adds and regenerate the lockfile.
+If you need to recreate a v6 installation, use the matching package versions below. Keep the three `@assistant-ui` versions exact in `package.json`. Remove any `^` or `~` prefix your package manager adds and regenerate the lockfile. `@assistant-ui/tap` is an indirect dependency, but with 0.9.13 or later these versions stop showing new messages.
 
 <PlatformTabs>
 <Tab value="React">
 
-<InstallCommand npm={["@assistant-ui/react@0.14.26", "@assistant-ui/react-ai-sdk@1.3.40", "ai@^6", "@ai-sdk/react@^3", "@ai-sdk/openai@^3", "zod@^4"]} />
+<InstallCommand npm={["@assistant-ui/react@0.14.26", "@assistant-ui/react-ai-sdk@1.3.40", "@assistant-ui/tap@0.9.12", "ai@^6", "@ai-sdk/react@^3", "@ai-sdk/openai@^3", "zod@^4"]} />
 
 </Tab>
 <Tab value="React Native">
 
-<InstallCommand expo={["@assistant-ui/react-native@0.1.29", "@assistant-ui/react-ai-sdk@1.3.40", "ai@^6", "@ai-sdk/react@^3", "@ai-sdk/openai@^3", "zod@^4"]} />
+<InstallCommand expo={["@assistant-ui/react-native@0.1.29", "@assistant-ui/react-ai-sdk@1.3.40", "@assistant-ui/tap@0.9.12", "ai@^6", "@ai-sdk/react@^3", "@ai-sdk/openai@^3", "zod@^4"]} />
 
 </Tab>
 <Tab value="React Ink">
 
-<InstallCommand npm={["@assistant-ui/react-ink@0.0.31", "@assistant-ui/react-ai-sdk@1.3.40", "ai@^6", "@ai-sdk/react@^3", "@ai-sdk/openai@^3", "zod@^4", "ink@^6", "react@^19"]} />
+<InstallCommand npm={["@assistant-ui/react-ink@0.0.31", "@assistant-ui/react-ai-sdk@1.3.40", "@assistant-ui/tap@0.9.12", "ai@^6", "@ai-sdk/react@^3", "@ai-sdk/openai@^3", "zod@^4", "ink@^6", "react@^19"]} />
 
 </Tab>
 </PlatformTabs>

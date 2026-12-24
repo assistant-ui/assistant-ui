@@ -276,8 +276,6 @@
     "TS2339 const state = aui.scope.getState();",
     "TS2339 const value = useAuiState((s) => s.scope.property);",
     "TS2345 useAuiEvent(\"source.event\", (e) => {});",
-    "TS2451 const aui = useAui();",
-    "TS2451 const aui = useAui();",
     "TS2451 const role = useAuiState((s) => s.message.role);",
     "TS2451 const role = useAuiState((s) => s.optional.message?.role ?? \"none\");",
     "TS2552 aui.composer.addAttachment(file); // File object",
