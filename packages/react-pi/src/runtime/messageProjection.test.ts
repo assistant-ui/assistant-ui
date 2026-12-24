@@ -686,6 +686,43 @@ describe("messageProjection", () => {
     expect(parts[1]).toMatchObject({ type: "text", text: "visible note" });
   });
 
+  it("leaves system messages out of the thread without splitting a turn", () => {
+    const system = (extra: Partial<PiAgentMessage> = {}): PiAgentMessage => ({
+      role: "system",
+      content: "",
+      timestamp: 1,
+      ...extra,
+    });
+    const messages: PiAgentMessage[] = [
+      system({ content: "You are a coding agent." }),
+      { role: "user", content: "add a tool", timestamp: 2 },
+      assistant([toolCall("tc1", "install", {})], { stopReason: "toolUse" }),
+      {
+        role: "toolResult",
+        toolCallId: "tc1",
+        toolName: "install",
+        content: [{ type: "text", text: "ok" }],
+        isError: false,
+        timestamp: 3,
+      },
+      system({ toolsAdded: [{ name: "search" }] }),
+      assistant([{ type: "text", text: "done" }]),
+    ];
+
+    const out = projectPiThreadMessages(input(messages));
+    expect(out.map((message) => message.role)).toEqual(["user", "assistant"]);
+    expect(contentParts(out[1]!).map((part) => part.type)).toEqual([
+      "tool-call",
+      "text",
+    ]);
+
+    const projector = new PiThreadMessageProjector();
+    for (let length = 1; length <= messages.length; length++) {
+      const step = input(messages.slice(0, length));
+      expect(projector.project(step)).toEqual(projectPiThreadMessages(step));
+    }
+  });
+
   it("projects unknown roles to a pi-unsupported-message data part", () => {
     const out = projectPiThreadMessages(
       input([{ role: "futuristic_role", foo: "bar" } as PiAgentMessage]),
