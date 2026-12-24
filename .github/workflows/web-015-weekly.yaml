@@ -69,3 +69,14 @@ jobs:
           use_published_dist packages/generative-frame generative-frame@0.0.15 9c2f86f59c19ae3f0c55d8633c803f167d69cd53cc35a029734c27ea52074cf5
           pnpm -C packages/generative-ui typecheck
           pnpm -C packages/generative-ui exec vitest run src/spec
+
+  report:
+    name: Report
+    needs: web-015
+    if: ${{ !cancelled() && github.event_name == 'schedule' }}
+    permissions:
+      issues: write
+    uses: ./.github/workflows/scheduled-failure-issue.yaml
+    with:
+      title: Web 0.15 peer tests are failing
+      failed: ${{ needs['web-015'].result != 'success' }}

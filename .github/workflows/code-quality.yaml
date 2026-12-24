@@ -90,8 +90,9 @@ on:
       - ".github/workflows/durable-example-tests.yaml"
       - ".github/workflows/ag-ui-example-tests.yaml"
       - "scripts/typecheck.sh"
-      - "scripts/react18-weekly.test.mjs"
+      - "scripts/weekly-peer-tests.test.mjs"
       - ".github/workflows/react18-weekly.yaml"
+      - ".github/workflows/web-015-weekly.yaml"
       - "scripts/scheduled-failure-issue.test.mjs"
       - ".github/workflows/scheduled-failure-issue.yaml"
       - "scripts/ci-has-tasks.mjs"
@@ -239,7 +240,7 @@ jobs:
         run: node scripts/check-vendored-tarballs.mjs
 
       - name: Test scheduled failure issue reporting
-        run: node --test scripts/scheduled-failure-issue.test.mjs scripts/react18-weekly.test.mjs
+        run: node --test scripts/scheduled-failure-issue.test.mjs scripts/weekly-peer-tests.test.mjs
 
   knip:
     name: Knip
