@@ -53,7 +53,7 @@ import {
   shouldUseAnonymousSessionFetch,
 } from "./anonymous-session-fetch";
 
-const CHAT_API = process.env.EXPO_PUBLIC_CHAT_ENDPOINT_URL ?? "/api/chat";
+const CHAT_API = process.env.EXPO_PUBLIC_CHAT_ENDPOINT_URL || "/api/chat";
 
 export function useAppRuntime() {
   const transport = useMemo(
@@ -197,7 +197,7 @@ module.exports = withUniwindConfig(
 );
 ```
 
-The route turns the uploaded schemas into AI SDK tools with `frontendTools`. Both tools run on the device, so the server stream ends at each tool call and the result comes back in a new request: `sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithToolCalls` in the runtime above sends it once every call in the last message has a result. `stopWhen` matters only once you add a tool the server executes; see [Multi-step tool calls](/docs/tools/backend#multi-step-tool-calls).
+`app.json` passes `apiRoutes: true` to the `expo-router` plugin, because Expo serves no API routes for a static web output by default. The route turns the uploaded schemas into AI SDK tools with `frontendTools` and passes the uploaded `system` text on as `instructions`. Both tools run on the device, so the server stream ends at each tool call and the result comes back in a new request: `sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithToolCalls` in the runtime above sends it once every call in the last message has a result. `stopWhen` matters only once you add a tool the server executes; see [Multi-step tool calls](/docs/tools/backend#multi-step-tool-calls).
 
 ```ts title="app/api/chat+api.ts"
 import { frontendTools } from "@assistant-ui/ai-sdk";
@@ -211,7 +211,7 @@ import {
 
 export async function POST(req: Request) {
   // The full file first refuses cross-origin requests.
-  const { messages, tools } = await req.json();
+  const { messages, system, tools } = await req.json();
 
   const aiSDKTools = frontendTools(tools ?? {});
   const prunedMessages = pruneMessages({
@@ -222,6 +222,7 @@ export async function POST(req: Request) {
   const result = streamText({
     abortSignal: req.signal,
     model: openai("gpt-6-luna"),
+    instructions: system,
     messages: prunedMessages,
     maxOutputTokens: 15000,
     stopWhen: stepCountIs(10),

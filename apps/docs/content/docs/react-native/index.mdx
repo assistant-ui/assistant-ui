@@ -20,13 +20,15 @@ cd my-chat-app
   </Step>
   <Step>
 
-### Configure API endpoint
+### Set your API key
 
-Create a `.env` file pointing to your chat API:
+The app posts to its own API route, `app/api/chat+api.ts`. Create a `.env` file with the key the route uses:
 
 ```
-EXPO_PUBLIC_CHAT_ENDPOINT_URL="http://localhost:3000/api/chat"
+OPENAI_API_KEY="sk-..."
 ```
+
+To use a chat backend of your own instead, set `EXPO_PUBLIC_CHAT_ENDPOINT_URL` to the full URL of its route.
 
   </Step>
   <Step>

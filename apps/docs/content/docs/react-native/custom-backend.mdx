@@ -48,6 +48,8 @@ export function useAppRuntime() {
 }
 ```
 
+On Expo SDK 54 and 55, import `fetch` from `expo/fetch` in this file. The global `fetch` has no `response.body` there; see [Stream on Expo SDK 54 and 55](/docs/react-native/existing-app#stream-on-expo-sdk-54-and-55).
+
 This gives you:
 
 - Streaming chat responses from your API

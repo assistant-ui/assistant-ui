@@ -33,7 +33,7 @@ export async function POST(req: Request) {
   }
 
   const body = await req.json();
-  const { messages, tools } = body;
+  const { messages, system, tools } = body;
 
   const model = openai("gpt-6-luna");
 
@@ -46,6 +46,7 @@ export async function POST(req: Request) {
   const result = streamText({
     abortSignal: req.signal,
     model,
+    instructions: system,
     messages: prunedMessages,
     maxOutputTokens: 15000,
     stopWhen: stepCountIs(10),

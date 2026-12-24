@@ -22,7 +22,7 @@ The chat is powered by `@assistant-ui/react-native` with the AI SDK runtime (`@a
    cp .env.example .env
    ```
 
-   The bundled API route (`app/api/chat+api.ts`) needs `OPENAI_API_KEY`. To point the app at a separately hosted backend instead, set `EXPO_PUBLIC_CHAT_ENDPOINT_URL`. Browser deployments use `/api/anonymous-session` when the hosted backend supports it and otherwise send the request normally. Native deployments should use a backend intended for their app.
+   The bundled API route (`app/api/chat+api.ts`) needs `OPENAI_API_KEY`; `apiRoutes` in `app.json` turns API routes on, which Expo leaves off for a static web output. To point the app at a separately hosted backend instead, set `EXPO_PUBLIC_CHAT_ENDPOINT_URL`. Browser deployments use `/api/anonymous-session` when the hosted backend supports it and otherwise send the request normally. Native deployments should use a backend intended for their app.
 
 3. Start the app:
 
