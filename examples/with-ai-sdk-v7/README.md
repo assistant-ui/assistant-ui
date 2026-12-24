@@ -17,7 +17,8 @@ Create `.env.local`:
 
 ```sh
 OPENAI_API_KEY=your-api-key-here
-TOOL_APPROVAL_SECRET=your-random-string   # openssl rand -hex 32
+# The output of: openssl rand -hex 32
+TOOL_APPROVAL_SECRET=
 ```
 
 ### Run

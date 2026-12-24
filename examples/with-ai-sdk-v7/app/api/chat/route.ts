@@ -65,6 +65,7 @@ export async function POST(req: Request) {
       },
     }),
   };
+  const approvalSecret = process.env.TOOL_APPROVAL_SECRET;
   const result = streamText({
     abortSignal: req.signal,
     model: openai("gpt-6-luna"),
@@ -72,7 +73,9 @@ export async function POST(req: Request) {
     ...(system ? { system } : {}),
     stopWhen: stepCountIs(10),
     tools: aiSDKTools,
-    experimental_toolApprovalSecret: process.env.TOOL_APPROVAL_SECRET,
+    ...(approvalSecret
+      ? { experimental_toolApprovalSecret: approvalSecret }
+      : {}),
   });
 
   return createUIMessageStreamResponse({

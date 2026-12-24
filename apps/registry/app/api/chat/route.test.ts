@@ -236,7 +236,7 @@ describe.each(
   });
 });
 
-it("preserves MCP tools and lets frontend tools override matching names in both calls", async () => {
+it("keeps MCP tools ahead of uploaded tools with the same name in both calls", async () => {
   const serverTool = {
     description: "Server tool",
     inputSchema: jsonSchema({ type: "object", properties: {} }),
@@ -254,8 +254,7 @@ it("preserves MCP tools and lets frontend tools override matching names in both 
   const [stream] = mocks.streamText.mock.calls[0]!;
   expect(conversion?.tools).toBe(stream.tools);
   expect(stream.tools?.serverOnly).toBe(serverTool);
-  expect(stream.tools?.lookup).not.toBe(serverTool);
-  expect(stream.tools?.lookup?.toModelOutput).toBeTypeOf("function");
+  expect(stream.tools?.lookup).toBe(serverTool);
 });
 
 describe.each(mcpRoutes)("mcp template $name route", ({ path, body }) => {
