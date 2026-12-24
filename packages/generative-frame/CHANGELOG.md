@@ -1,5 +1,11 @@
 # generative-frame
 
+## 0.0.15
+
+### Patch Changes
+
+- [#11631](https://github.com/assistant-ui/assistant-ui/pull/11631) [`2c860d2`](https://github.com/assistant-ui/assistant-ui/commit/2c860d22b0b7df7068f8feb7e7a98be496ce67b0) - chore(generative-frame): remove unused internal font constants and the redundant prop description helper. ([@okisdev](https://github.com/okisdev))
+
 ## 0.0.14
 
 ### Patch Changes

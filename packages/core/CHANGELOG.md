@@ -1,5 +1,30 @@
 # @assistant-ui/core
 
+## 0.3.45
+
+### Patch Changes
+
+- [#11578](https://github.com/assistant-ui/assistant-ui/pull/11578) [`80726d5`](https://github.com/assistant-ui/assistant-ui/commit/80726d5d80c10c1231d3ad8e28db2b5605ee6cc3) - fix: attachment adapters with `accept: "*/*"` accept every file ([@baggelisp](https://github.com/baggelisp))
+
+- [#11612](https://github.com/assistant-ui/assistant-ui/pull/11612) [`c25b82f`](https://github.com/assistant-ui/assistant-ui/commit/c25b82faaa5fa1c903cf5a45cc3d90f8ca3d73bf) - fix(core): avoid serializing invalid data in Cloud warnings. messages and attachments now share an aui/v0 encoder for their common parts. ([@okisdev](https://github.com/okisdev))
+
+- [#11604](https://github.com/assistant-ui/assistant-ui/pull/11604) [`70fab1f`](https://github.com/assistant-ui/assistant-ui/commit/70fab1f1fa367ba79b9db48cc9ca08a7b4fb0273) - fix(core): keep a single Cloud poll on the selected branch when an earlier read finishes after a switch. formatted history reloads can check that the branch is still current before importing it. ([@okisdev](https://github.com/okisdev))
+
+- [#11616](https://github.com/assistant-ui/assistant-ui/pull/11616) [`80752d7`](https://github.com/assistant-ui/assistant-ui/commit/80752d7df7dac9be1ba18726301ba5956db72f71) - skip repeated checks of unchanged message run states while Cloud polls or a reply streams ([@okisdev](https://github.com/okisdev))
+
+- [#11624](https://github.com/assistant-ui/assistant-ui/pull/11624) [`2bf979d`](https://github.com/assistant-ui/assistant-ui/commit/2bf979dbc05bbfde3d78aee33e1eba3ff0f9397a) - refactor(core): reuse thread list and message submission handlers without changing commit timing. ([@okisdev](https://github.com/okisdev))
+
+- [#11615](https://github.com/assistant-ui/assistant-ui/pull/11615) [`f099dc6`](https://github.com/assistant-ui/assistant-ui/commit/f099dc6d7901aaae4e6c9edf89c53bf1f9176c99) - share pending approval decisions between the LangChain and LangGraph runtimes. each review keeps its own answers until submission completes. ([@okisdev](https://github.com/okisdev))
+
+- [#11625](https://github.com/assistant-ui/assistant-ui/pull/11625) [`7e3eb28`](https://github.com/assistant-ui/assistant-ui/commit/7e3eb2891ede9823375d46d91385332e20c18e7d) - refactor(core): share attachment component selection and rendering between the composer and message primitives ([@okisdev](https://github.com/okisdev))
+
+- [#11628](https://github.com/assistant-ui/assistant-ui/pull/11628) [`ad61ede`](https://github.com/assistant-ui/assistant-ui/commit/ad61edecc33eac5c1eb164f2f998b2fdd64c0ec7) - share terminal control filtering between Ink primitives and Markdown rendering. ([@okisdev](https://github.com/okisdev))
+
+- [#11619](https://github.com/assistant-ui/assistant-ui/pull/11619) [`5f60534`](https://github.com/assistant-ui/assistant-ui/commit/5f6053401c2b8e3e2319e125945678f531b9261d) - refactor(core): use the shared tool call scan for background status checks. ([@okisdev](https://github.com/okisdev))
+- Updated dependencies [[`cf47ac2`](https://github.com/assistant-ui/assistant-ui/commit/cf47ac2b34a249328a3d6155489d742babb1ef04), [`70fab1f`](https://github.com/assistant-ui/assistant-ui/commit/70fab1f1fa367ba79b9db48cc9ca08a7b4fb0273), [`0d6283c`](https://github.com/assistant-ui/assistant-ui/commit/0d6283c3d3f4726d96b722f94ec40c65064ce287), [`cff4991`](https://github.com/assistant-ui/assistant-ui/commit/cff499122e187a2b90d567fb423e284d1de544f5), [`4d52d9e`](https://github.com/assistant-ui/assistant-ui/commit/4d52d9e7011d46a13ec3e3f44776b35bb5f401ed)]:
+  - assistant-stream@0.3.65
+  - assistant-cloud@0.3.4
+
 ## 0.3.44
 
 ### Patch Changes

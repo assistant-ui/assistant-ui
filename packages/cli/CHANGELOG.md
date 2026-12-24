@@ -1,5 +1,15 @@
 # assistant-ui
 
+## 0.0.144
+
+### Patch Changes
+
+- [#11532](https://github.com/assistant-ui/assistant-ui/pull/11532) [`c7dff07`](https://github.com/assistant-ui/assistant-ui/commit/c7dff07ad4339494f01e71bd076d85c84387843c) - chore: update dependencies ([@Yonom](https://github.com/Yonom))
+
+- [#11571](https://github.com/assistant-ui/assistant-ui/pull/11571) [`2cbc312`](https://github.com/assistant-ui/assistant-ui/commit/2cbc31298853743dce995ecc7c64e5c738aae4df) - `assistant-ui agent` installs the assistant-ui skills from assistant-ui/skills@ed37b96 ([@Yonom](https://github.com/Yonom))
+
+- [#11537](https://github.com/assistant-ui/assistant-ui/pull/11537) [`decb51b`](https://github.com/assistant-ui/assistant-ui/commit/decb51bb39347058d45a09f132ef2d67e15c3546) - fix: keep the published React and Next.js handler declarations usable with TypeScript 7.1 and update the bundled starter to the same compiler. ([@Yonom](https://github.com/Yonom))
+
 ## 0.0.143
 
 ### Patch Changes
