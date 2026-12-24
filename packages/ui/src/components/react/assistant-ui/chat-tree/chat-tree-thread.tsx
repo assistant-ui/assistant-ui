@@ -27,6 +27,7 @@ import {
 } from "react";
 import { useTreeNode, type TreeComponents } from "react-unist-statepatch";
 import { hastComponents } from "react-unist-statepatch/hast";
+import { useCopyToClipboard } from "@/hooks/use-copy-to-clipboard";
 import { cn } from "@/lib/utils";
 
 /** Drops an unsafe URL, and opens another page in a new tab. */
@@ -177,13 +178,7 @@ function CodeBlock({ node, children }: Props<Hast>) {
         className.find((c) => String(c).startsWith("language-")) ?? "",
       ).slice("language-".length)
     : "";
-  /** Copies made since the mark last cleared; each one shows it anew. */
-  const [copied, setCopied] = useState(0);
-  useEffect(() => {
-    if (copied === 0) return;
-    const timer = setTimeout(() => setCopied(0), 1500);
-    return () => clearTimeout(timer);
-  }, [copied]);
+  const { isCopied, copyToClipboard } = useCopyToClipboard();
   return (
     <div data-slot="chat-tree-code-block" className="my-3 first:mt-0 last:mb-0">
       <div className="border-border/50 bg-muted/50 flex items-center justify-between rounded-t-xl border border-b-0 px-3.5 py-1.5 text-xs">
@@ -192,16 +187,11 @@ function CodeBlock({ node, children }: Props<Hast>) {
         </span>
         <button
           type="button"
-          aria-label={copied ? "Copied" : "Copy"}
+          aria-label={isCopied ? "Copied" : "Copy"}
           className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 rounded-sm p-1 outline-none focus-visible:ring-2"
-          onClick={() => {
-            navigator.clipboard?.writeText(textOf(node)).then(
-              () => setCopied((n) => n + 1),
-              () => {},
-            );
-          }}
+          onClick={() => copyToClipboard(textOf(node))}
         >
-          {copied ? (
+          {isCopied ? (
             <CheckIcon className="size-3.5" />
           ) : (
             <CopyIcon className="size-3.5" />

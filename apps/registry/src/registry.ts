@@ -1142,6 +1142,9 @@ const chatTreeRegistryItems: RegistryItem[] = [
       "react-unist-statepatch",
       "lucide-react",
     ],
+    registryDependencies: [
+      "https://r.assistant-ui.com/use-copy-to-clipboard.json",
+    ],
   },
 ];
 
