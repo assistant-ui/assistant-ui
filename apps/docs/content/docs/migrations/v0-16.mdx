@@ -38,10 +38,14 @@ The root of `@assistant-ui/core` retains its deprecated runtime aliases. Import 
 
 ## Check your migration
 
-Run `npx assistant-ui upgrade --dry --print` to preview earlier migrations. The CLI leaves these five names unchanged. A global rename could change a correctly typed store selection on a later run. TypeScript can also accept a runtime snapshot as a store value if it has all the required fields. Check wrapper functions, generic type arguments, aliases and re-exports even when the build passes.
+Run `npx assistant-ui@latest upgrade --dry --print` to preview earlier migrations. The CLI leaves these five names unchanged. A global rename could change a correctly typed store selection on a later run. TypeScript can also accept a runtime snapshot as a store value if it has all the required fields. Check wrapper functions, generic type arguments, aliases and re-exports even when the build passes.
 
 Use this checklist when reviewing a migration.
 
 ```text
-Trace each use of ThreadState, MessageState, ComposerState, AttachmentState and ThreadListItemState imported from @assistant-ui/react back to the value it describes. Include aliases, generics and re-exports. Use the matching RuntimeState type for runtime snapshots. Keep short names for store selections, ThreadsState.main and message render props. Flag ambiguous uses. Typecheck and test the affected components.
+Review ThreadState, MessageState, ComposerState, AttachmentState and ThreadListItemState from @assistant-ui/react.
+1. Trace values through aliases, generics and re-exports.
+2. Use the matching RuntimeState type for runtime snapshots.
+3. Keep short names for store selections, ThreadsState.main and message render props.
+4. Flag ambiguous uses. Typecheck and test the affected components.
 ```
