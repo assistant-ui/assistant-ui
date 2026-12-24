@@ -590,7 +590,7 @@ const content = useAuiState((s) => s.message.content);
 
 **Scopes from an outer `AuiProvider` are missing**
 
-`AssistantRuntimeProvider` starts its own client and inherits nothing from an `AuiProvider` above it. It ignores the outer provider without an error, so tools or suggestions configured there never show up:
+`AssistantRuntimeProvider` starts its own client and, by default, inherits nothing from an `AuiProvider` above it. It ignores the outer provider without an error, so tools or suggestions configured there never show up:
 
 ```tsx
 import {
@@ -616,7 +616,7 @@ const config = AuiConfig({ tools: Tools({ toolkit }) });
 </AssistantRuntimeProvider>;
 ```
 
-To add scopes to part of the tree, render `<AuiProvider extends={aui} config={config}>` below the runtime provider, with `aui` from `useAui()`.
+To inherit everything the outer client has, pass it on instead: `<AssistantRuntimeProvider aui={aui} runtime={runtime}>`, with `aui` from `useAui()` in a component below the outer provider. To add scopes to part of the tree, render `<AuiProvider extends={aui} config={config}>` below the runtime provider, with `aui` from `useAui()`.
 
 **An action lands in the wrong thread**
 
