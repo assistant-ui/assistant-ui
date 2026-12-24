@@ -1,0 +1,303 @@
+---
+title: supermemory
+description: "Remember each user across threads with supermemory, and show and forget those memories with the Memory element."
+---
+
+[supermemory](https://supermemory.ai) is a memory API for AI apps. It extracts facts about the user from your conversations, keeps a profile per user, and serves the relevant parts back on the next turn.
+
+Pick supermemory when a new thread should already know things about the user, like their preferences or the project they're working on. Saving and reopening the threads themselves is [persistence](/docs/integrations/persistence/thread-list-adapters).
+
+## How it works
+
+```mermaid
+flowchart LR
+    client["useChatRuntime"] -->|"messages + thread id"| route["your API route"]
+    route -->|"withSupermemory(model)"| provider["LLM provider"]
+    route -->|"recall + save"| sm["supermemory<br/>(one namespace per user)"]
+```
+
+The client needs no changes: `AssistantChatTransport` already sends the thread id as `id` in the request body (if your own `prepareSendMessagesRequest` returns a `body`, keep `id` in it). On the server, `withSupermemory` from `@supermemory/tools` wraps the model:
+
+- **Before the call** it adds the user's profile and the memories relevant to the newest user message to the prompt.
+- **After the reply streams** it saves the conversation as one document keyed by the thread id. Each later turn of that thread updates the same document.
+
+Memory is scoped by a namespace that you derive from the signed-in user. A namespace is one isolated memory: nothing in one namespace is visible from another.
+
+## Setup
+
+<Steps>
+<Step>
+
+### Get an API key
+
+Create a key in the [supermemory console](https://console.supermemory.ai) and add it to your server environment.
+
+```sh title=".env.local"
+SUPERMEMORY_API_KEY=sm_...
+```
+
+Keep it on the server. Every supermemory call in this guide runs in a route handler.
+
+</Step>
+<Step>
+
+### Install the packages
+
+<InstallCommand npm={["@supermemory/tools", "supermemory"]} />
+
+`@supermemory/tools` provides `withSupermemory` for the AI SDK (v5, v6 and v7). `supermemory` is the API client the memory panel below uses.
+
+</Step>
+<Step>
+
+### Wrap the model in your route
+
+Turn the signed-in user into a namespace. The chat route and the memory routes below share this helper:
+
+```ts title="lib/user-namespace.ts"
+import { createHash } from "node:crypto";
+import { auth } from "@/auth";
+
+// Take the user from the session, never from the request body.
+export async function userNamespace() {
+  const session = await auth();
+  if (!session?.user?.id) return undefined;
+  // Hashed, so an id of any length or alphabet is a valid namespace.
+  const hash = createHash("sha256").update(session.user.id).digest("base64url");
+  return `user_${hash}`;
+}
+```
+
+Then wrap the model with that namespace and the thread id. Only the model changes: keep your tools and the rest of your route as they are.
+
+```ts title="app/api/chat/route.ts"
+import { openai } from "@ai-sdk/openai";
+import {
+  streamText,
+  convertToModelMessages,
+  createUIMessageStreamResponse,
+  toUIMessageStream,
+} from "ai";
+import type { UIMessage } from "ai";
+import { withSupermemory } from "@supermemory/tools/ai-sdk";
+import { userNamespace } from "@/lib/user-namespace";
+
+export const maxDuration = 30;
+
+export async function POST(req: Request) {
+  const namespace = await userNamespace();
+  if (!namespace) return new Response("Unauthorized", { status: 401 });
+
+  const {
+    id,
+    messages,
+    system,
+  }: { id: string; messages: UIMessage[]; system?: string } = await req.json();
+
+  const model = withSupermemory(openai("gpt-6-luna"), {
+    namespace,
+    id, // the assistant-ui thread id: one document per thread
+    mode: "full",
+  });
+
+  const result = streamText({
+    abortSignal: req.signal,
+    model,
+    instructions: system,
+    messages: await convertToModelMessages(messages),
+  });
+
+  return createUIMessageStreamResponse({
+    stream: toUIMessageStream({ stream: result.stream }),
+  });
+}
+```
+
+`auth()` here is [Auth.js](/docs/integrations/auth/next-auth)'s session lookup, which leaves `id` off the session until you add the callbacks from its page. They also keep it the same at every sign-in, so the user returns to the same memory. With [Clerk](/docs/integrations/auth/clerk), use `const { userId } = await auth()` from `@clerk/nextjs/server` instead; with [better-auth](/docs/integrations/auth/better-auth), read `session.user.id` from `auth.api.getSession({ headers: await headers() })`. Never take the user id from the request body, which would let any caller read and write another user's memories. The thread `id` can come from it, because supermemory looks up document ids only inside the namespace.
+
+`mode` picks what goes into the prompt:
+
+| `mode` | Adds |
+| --- | --- |
+| `"profile"` | The user's profile |
+| `"query"` | Memories relevant to the newest user message |
+| `"full"` | Both |
+
+Build the wrapped model inside the handler, since the namespace and thread id come from the request.
+
+</Step>
+<Step>
+
+### Run and verify
+
+1. Sign in and tell the assistant something durable in one thread, for example "I'm vegetarian and I write TypeScript."
+2. Memories form in the background after the reply streams and the thread is saved, usually within about a minute.
+3. Open a new thread and ask "What should I cook tonight?" The answer should account for what it learned.
+
+To see what it extracted, add the memory panel below.
+
+</Step>
+</Steps>
+
+## Show and forget what it remembers
+
+The [Memory element](/elements/memory-chips) renders one chip per fact with a forget button. In standalone mode you hold the list, so it can show the user's supermemory profile. Two routes back it, both scoped to the signed-in user:
+
+```ts title="app/api/memories/route.ts"
+import { Supermemory } from "supermemory";
+import { userNamespace } from "@/lib/user-namespace";
+
+const client = new Supermemory(); // reads SUPERMEMORY_API_KEY
+
+export async function GET() {
+  const namespace = await userNamespace();
+  if (!namespace) return new Response(null, { status: 401 });
+
+  const { profile } = await client.profile(namespace);
+  // Keep single memories. aggregated_ ids are summaries of several.
+  const memories = [...profile.static, ...profile.dynamic].filter(
+    (memory) => !memory.id.startsWith("aggregated_"),
+  );
+  return Response.json(memories);
+}
+
+export async function DELETE(req: Request) {
+  const namespace = await userNamespace();
+  if (!namespace) return new Response(null, { status: 401 });
+
+  const { id }: { id?: unknown } = await req.json();
+  if (typeof id !== "string" || !id) return new Response(null, { status: 400 });
+  // Success can still list ids it couldn't forget, so check errors.
+  const { errors } = await client.memories.forget(namespace, { ids: [id] });
+  if (errors.length > 0) return Response.json({ errors }, { status: 404 });
+  return new Response(null, { status: 204 });
+}
+```
+
+`profile.static` holds durable facts (identity, long-term preferences) and `profile.dynamic` recent context (current goals and projects). Each item is `{ id, memory }`.
+
+```tsx title="components/memory-panel.tsx"
+"use client";
+
+import { useSession } from "next-auth/react";
+import { useEffect, useState } from "react";
+import {
+  MemoryChips,
+  type MemoryChip,
+} from "@/components/assistant-ui/elements/memory-chips";
+
+export function MemoryPanel() {
+  const { data } = useSession();
+  const userId = data?.user?.id;
+  // Remount per account so one user's chips never show for the next.
+  return userId ? <UserMemories key={userId} /> : null;
+}
+
+function UserMemories() {
+  const [chips, setChips] = useState<MemoryChip[]>([]);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    fetch("/api/memories")
+      .then((res) => {
+        if (!res.ok) throw new Error(`Loading memories failed: ${res.status}`);
+        return res.json();
+      })
+      .then((memories: { id: string; memory: string }[]) =>
+        setChips(
+          memories.map(
+            (memory): MemoryChip => ({
+              id: memory.id,
+              text: memory.memory,
+              change: "existing",
+            }),
+          ),
+        ),
+      )
+      .catch(() => setFailed(true));
+  }, []);
+
+  const forget = async (id: string) => {
+    const chip = chips.find((c) => c.id === id);
+    setChips((current) => current.filter((c) => c.id !== id));
+    const res = await fetch("/api/memories", {
+      method: "DELETE",
+      body: JSON.stringify({ id }),
+    }).catch(() => undefined);
+    // Put the chip back if the memory wasn't forgotten.
+    if (!res?.ok && chip) setChips((current) => [...current, chip]);
+  };
+
+  if (failed) return <p role="alert">Couldn't load your memories.</p>;
+  return <MemoryChips chips={chips} onForget={forget} />;
+}
+```
+
+Keying the list by user id remounts it when the account changes: signing out clears it, and a response still in flight for the previous account never shows up for the next one. `useSession` needs the `<SessionProvider>` from the [Auth.js page](/docs/integrations/auth/next-auth). With Clerk, take the id from `useUser()`; with better-auth, from `authClient.useSession()`.
+
+If users can switch accounts without a page load, key the component that calls `useChatRuntime` the same way. Otherwise the open conversation stays, and the next message saves it into the new user's memory.
+
+This is the element's standalone mode. If you also show fresh chips from `remember` tool calls in runtime mode, put this list ahead of them, as the element's [merge example](/elements/memory-chips#merge-in-memories-from-before-this-turn) does.
+
+Forgetting removes a memory from recall, and continuing the thread doesn't bring it back: each turn saves the conversation under the same id, and supermemory only processes what's new. If the user says it again, a new memory can form from that message.
+
+The conversation itself stays stored as that thread's document. When the user deletes the thread, delete the document too with `client.documents.delete(namespace, { ids: [threadId] })`, for example from your [thread list adapter](/docs/integrations/persistence/thread-list-adapters)'s delete. Check `errors` in its result the same way: a document that is still processing can't be deleted yet, so retry it once it's done.
+
+## Choose the namespace
+
+The namespace is the memory boundary, so pick it to match what should be shared. Namespaces allow letters, digits, `_`, `:` and `-`, up to 100 characters. Build them from stable ids, not emails, and hash ids that may contain anything else, such as Auth0's `auth0|123`, as the helper does.
+
+- **One per user**, `user_${hash}`: the default above. Every thread the user opens shares one memory.
+- **One per user and assistant**, `user_${hash}:support`: when one app hosts several assistants that should not share what they learn.
+- **One per organization member**, `org_${orgId}:user_${hash}`: for multi-tenant apps, such as Clerk Organizations, where the same person can belong to two customers. Put the organization id in the `key` of the memory panel and the chat too.
+
+`withSupermemory` reads and writes one namespace per call. Keep shared company knowledge in its own namespace and search it separately rather than mixing it into a user's memory.
+
+## Profile buckets
+
+Buckets are named sections of a profile. Each has a description that guides which memories land in it, so one assistant can read only the part it needs and a memory panel can group chips by topic.
+
+```ts
+const namespace = "<the signed-in user's namespace>";
+
+// Once per namespace, after its first conversation is saved.
+await client.profiles.setBuckets(namespace, {
+  buckets: {
+    projects: "What the user is building, its stack, and where it stands",
+    goals: "What the user wants to learn or get done next",
+  },
+});
+
+const { profile } = await client.profile(namespace, { buckets: ["projects"] });
+profile.buckets.projects; // [{ id, memory }]
+```
+
+A namespace exists once something is saved to it, and `setBuckets` returns 404 before that, so set buckets after the user's first conversation rather than at sign-up. It updates the buckets you send and leaves the others alone, so running it again is safe. A coding copilot can then read `projects` only, and the memory panel can render one `MemoryChips` per bucket. Every namespace also has a built-in `preferences` bucket for what the user says they prefer, so there's no need to define it.
+
+## Notes
+
+- **Memory is best effort by default.** If supermemory is unreachable or slow, the turn runs without memories and the next user message retries (`skipMemoryOnError` defaults to `true`). Set it to `false` to fail the request instead.
+- **Serverless hosts can drop the last save.** As of `@supermemory/tools` 3.3.2 the response doesn't wait for the save, so a host that stops the function when the response ends can cut it off; the next message in that thread saves the whole conversation again.
+- **Chats that should not be remembered.** For a temporary or incognito thread, pass `addMemory: "never"`: the profile still personalizes the answer, and nothing from the thread is saved.
+- **Tool calls.** The saved conversation leaves out tool calls and results unless you pass `includeToolCalls: true`, because large tool payloads add noise to what gets extracted.
+- **Stable thread ids.** With a [thread list adapter](/docs/integrations/persistence/thread-list-adapters) or [Assistant Cloud](/docs/cloud), `id` is the thread's remote id, so a conversation stays one document across devices and reloads.
+
+## Related
+
+<Cards>
+  <Card
+    title="Memory element"
+    description="The chip list with a forget button that the memory panel renders."
+    href="/elements/memory-chips"
+  />
+  <Card
+    title="Thread list adapters"
+    description="Stable thread ids, and the delete hook for removing a thread's document."
+    href="/docs/integrations/persistence/thread-list-adapters"
+  />
+  <Card
+    title="AI SDK runtime"
+    description="The runtime and route this guide wraps."
+    href="/docs/runtimes/ai-sdk/v7"
+  />
+</Cards>
