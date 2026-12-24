@@ -2723,7 +2723,7 @@ type LanguageModelV1CallSettings = {
 declare class LazyMemoizeSubject<TState extends object, TPath> extends BaseSubject implements SubscribableWithState<TState, TPath> {
   #private;
   get path(): TPath;
-  constructor(binding: SubscribableWithState<TState | SKIP_UPDATE, TPath>);
+  constructor(binding: MemoizedBinding<TState, TPath>);
   getState: () => TState;
   protected _connect(): Unsubscribe$1;
 }
@@ -2937,6 +2937,10 @@ type McpToolkitEntry = McpServerConfig | {
 
 type McpToolkitToolConfig = {
   disabled?: boolean | undefined;
+};
+
+type MemoizedBinding<TState, TPath> = SubscribableWithState<TState | SKIP_UPDATE, TPath> & {
+  isStale?: (state: TState) => boolean;
 };
 
 declare const MessageAttachmentByIndexProvider: FC<PropsWithChildren<{
@@ -4666,7 +4670,7 @@ type SerializedTool = {
 declare class ShallowMemoizeSubject<TState extends object, TPath> extends BaseSubject implements SubscribableWithState<TState, TPath> {
   #private;
   get path(): TPath;
-  constructor(binding: SubscribableWithState<TState | SKIP_UPDATE, TPath>);
+  constructor(binding: MemoizedBinding<TState, TPath>);
   getState: () => TState;
   protected _connect(): Unsubscribe$1;
 }

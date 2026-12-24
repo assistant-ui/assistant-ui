@@ -392,6 +392,8 @@ export class ThreadRuntimeImpl implements ThreadRuntime {
   ) {
     const stateBinding = new ShallowMemoizeSubject({
       path: threadBinding.path,
+      isStale: (state) =>
+        state.threadId !== threadListItemBinding.getState().id,
       getState: () =>
         getThreadState(
           threadBinding.getState(),
@@ -600,6 +602,7 @@ export class ThreadRuntimeImpl implements ThreadRuntime {
     return new MessageRuntimeImpl(
       new ShallowMemoizeSubject({
         path,
+        isStale: () => source !== callback()?.message,
         getState: () => {
           const { message, parentId, index } = callback() ?? {};
 

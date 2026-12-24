@@ -168,6 +168,7 @@ export class ThreadListRuntimeImpl implements ThreadListRuntime {
     const stateBinding = new LazyMemoizeSubject({
       path: {},
       getState: () => getThreadListState(_core),
+      isStale: (state) => state.mainThreadId !== _core.mainThreadId,
       subscribe: (callback) => _core.subscribe(callback),
     });
 
@@ -183,6 +184,7 @@ export class ThreadListRuntimeImpl implements ThreadListRuntime {
         getState: () => {
           return getThreadListItemState(this._core, this._core.mainThreadId);
         },
+        isStale: (item) => item.id !== _core.mainThreadId,
         subscribe: (callback) => this._core.subscribe(callback),
       }),
       this._core,
