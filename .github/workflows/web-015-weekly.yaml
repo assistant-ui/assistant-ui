@@ -43,6 +43,8 @@ jobs:
           JS
           )
           test -n "$peers"
+          # The SDK compatibility entry tests the web provider without declaring a web peer.
+          peers="$peers packages/react-ai-sdk"
           filters=()
           for dir in $peers; do
             filters+=("--filter=./$dir")
