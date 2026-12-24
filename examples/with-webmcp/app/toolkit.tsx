@@ -17,7 +17,7 @@ export default defineToolkit({
     renderText: {
       running: "Adding task…",
       complete: ({ result }) =>
-        result?.title ? `Added task "${result.title}"` : "No task added",
+        result ? `Added task "${result.title}"` : "No task added",
     },
   },
   list_tasks: {

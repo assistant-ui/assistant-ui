@@ -31,7 +31,7 @@ const EditableInput = makeAssistantVisible(Input, {
 ```
 
 <Callout type="warn">
-The component has to spread the props it does not use, `ref` included, onto one DOM element. The assistant reads the HTML through the `ref`, and finds the element to click or edit by a `data-click-id` or `data-edit-id` prop. A component that drops them exposes no HTML, and a click or edit returns `Element not found`. On React 18, [forward the ref](/docs/migrations/react-compatibility#react-18) with `forwardRef`.
+The component has to spread the props it does not use, `ref` included, onto one DOM element. The assistant reads the HTML through the `ref`, and finds the element to click or edit by a `data-click-id` or `data-edit-id` prop. Without the `ref` it exposes no HTML, and without the data attribute a click or edit returns `Element not found`. On React 18, [forward the ref](/docs/migrations/react-compatibility#react-18) with `forwardRef`.
 </Callout>
 
 ## API Reference

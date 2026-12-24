@@ -69,7 +69,7 @@ export const toolkit = defineToolkit({
 });
 ```
 
-`approval.approved` is `undefined` until answered, so that is the only window in which `respondToApproval` is legal. `{ approved }` answers any allow or deny gate. An `optionId` records which of the host's declared options was chosen, and `respondToApproval` throws when the request does not declare that option, so the card offers "Always allow" only for a request with an `allow-always` option. On the AI SDK runtime, options reach the renderer only while [`onRespondToToolApproval`](/docs/runtimes/ai-sdk/v7#onrespondtotoolapproval) is set. See [Approval options](/docs/tools/tool-approvals#approval-options) for declaring them.
+`approval.approved` is `undefined` until answered, so that is the only window in which `respondToApproval` is legal. `{ approved }` answers any allow or deny gate. An `optionId` records which of the host's declared options was chosen, and `respondToApproval` throws when the request does not declare that option, so the card offers "Always allow" only for a request with an `allow-always` option. On the AI SDK runtime, options reach the renderer only while [`onRespondToToolApproval`](/docs/runtimes/ai-sdk/v7#onrespondtotoolapproval) is set. That handler then takes over every approval answer, so it has to pass ordinary ones on with `respondViaAISDK`. See [Approval options](/docs/tools/tool-approvals#approval-options) for declaring them.
 
   </Step>
   <Step>
