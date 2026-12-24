@@ -1,0 +1,51 @@
+---
+title: Migration to v0.16
+description: Distinguish store selections from runtime snapshots on the web, React Native and Ink.
+---
+
+In v0.16, five type names in `@assistant-ui/react` describe store selections. This brings the web package in line with React Native and Ink. The runtime API still works. If your application relies on type inference, you can usually leave those selections alone.
+
+## Identify the source of each value
+
+Use the short names for values from `useAuiState` and the `aui` client. Use the explicit runtime names for snapshots from a runtime object. Both clients and runtimes have a `getState()` method, so check the object you call it on.
+
+```ts
+import type {
+  AssistantClient,
+  AssistantRuntime,
+  ThreadRuntimeState,
+  ThreadState,
+} from "@assistant-ui/react";
+
+function readThread(aui: AssistantClient, runtime: AssistantRuntime) {
+  const selection: ThreadState = aui.thread.getState();
+  const snapshot: ThreadRuntimeState = runtime.thread.getState();
+  return { selection, snapshot };
+}
+```
+
+For example, change a web function parameter typed as `ThreadState` to `ThreadRuntimeState` if its caller passes `runtime.thread.getState()`. The explicit runtime names have been available since `@assistant-ui/react` 0.15.22, so you can update those annotations before upgrading. Leave the short name in place if the caller passes `useAuiState((s) => s.thread)`.
+
+| Store selection | Runtime snapshot | What to check |
+| --- | --- | --- |
+| `ThreadState` | `ThreadRuntimeState` | The store includes `isEmpty`, `tasks`, `composer` and store messages. |
+| `MessageState` | `MessageRuntimeState` | The store includes `parts`, `composer`, `isCopied`, `isHovering` and optional `submission`. |
+| `ComposerState` | `ComposerRuntimeState` | An edit composer runtime exposes `parentId` and `sourceId`. |
+| `AttachmentState` | `AttachmentRuntimeState` | The runtime exposes `source`. |
+| `ThreadListItemState` | `ThreadListItemRuntimeState` | The runtime exposes `isMain`. In the store, compare the item ID with `s.threads.mainThreadId`. |
+
+The root of `@assistant-ui/core` retains its deprecated runtime aliases. Import store types from `@assistant-ui/core/store` when using Core directly.
+
+## Check your migration
+
+Run `npx assistant-ui@latest upgrade --dry --print` to preview earlier migrations. The CLI leaves these five names unchanged. A global rename could change a correctly typed store selection on a later run. TypeScript can also accept a runtime snapshot as a store value if it has all the required fields. Check wrapper functions, generic type arguments, aliases and re-exports even when the build passes.
+
+Use this checklist when reviewing a migration.
+
+```text
+Review ThreadState, MessageState, ComposerState, AttachmentState and ThreadListItemState from @assistant-ui/react.
+1. Trace values through aliases, generics and re-exports.
+2. Use the matching RuntimeState type for runtime snapshots.
+3. Keep short names for store selections, ThreadsState.main and message render props.
+4. Flag ambiguous uses. Typecheck and test the affected components.
+```
