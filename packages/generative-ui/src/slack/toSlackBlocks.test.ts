@@ -1978,6 +1978,27 @@ describe("toSlackBlocks", () => {
     });
   });
 
+  // Slack requires at least one character in a text object: https://docs.slack.dev/reference/block-kit/composition-objects/text-object
+  it.each([
+    [
+      "placeholder",
+      { $type: "Input", placeholder: "Delivery note", name: "note" },
+      "Delivery note",
+    ],
+    ["name", { $type: "Input", label: "", name: "note" }, "note"],
+    ["component", { $type: "Input" }, "Input"],
+    ["name", { $type: "Slider", min: 0, max: 5, name: "guests" }, "guests"],
+    ["component", { $type: "Slider", min: 0, max: 5 }, "Slider"],
+  ])("labels an unlabeled control by its %s: %j", (_source, control, label) => {
+    const { blocks, warnings } = toSlackBlocks(control);
+
+    expect(blocks[0]).toMatchObject({
+      type: "input",
+      label: { type: "plain_text", text: label },
+    });
+    expect(warnings).toEqual([]);
+  });
+
   describe("Checkbox", () => {
     it("drops a checkbox whose name is longer than 150 characters", () => {
       const checkbox = (name: string) => ({

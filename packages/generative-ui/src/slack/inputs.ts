@@ -7,18 +7,28 @@ import { fieldBlockId } from "./fieldBlockId";
 import { clampText, plainText } from "./text";
 import type { SlackBlock } from "./types";
 
+/** Slack requires a label of at least one character on an input block, and the vocabulary leaves `label` optional. */
+const inputLabel = (
+  { type, props }: NormalizedUIElement,
+  context: ConversionContext,
+): string =>
+  clampText(
+    asString(props["label"]) ||
+      asString(props["placeholder"]) ||
+      asString(props["name"]) ||
+      type,
+    INPUT_LABEL_CAP,
+    type,
+    "label",
+    context,
+  );
+
 export const convertSlider = (
   element: NormalizedUIElement,
   context: ConversionContext,
 ): SlackBlock[] => {
   const { props } = element;
-  const label = clampText(
-    asString(props["label"]),
-    INPUT_LABEL_CAP,
-    "Slider",
-    "label",
-    context,
-  );
+  const label = inputLabel(element, context);
   const min = asFiniteNumber(props["min"]);
   const max = asFiniteNumber(props["max"]);
   const step = asFiniteNumber(props["step"]);
@@ -73,13 +83,7 @@ export const convertInput = (
       },
     ];
   }
-  const label = clampText(
-    asString(props["label"]),
-    INPUT_LABEL_CAP,
-    "Input",
-    "label",
-    context,
-  );
+  const label = inputLabel(element, context);
   const placeholder = clampText(
     asString(props["placeholder"]),
     PLACEHOLDER_TEXT_CAP,
