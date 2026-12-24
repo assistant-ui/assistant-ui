@@ -36,6 +36,8 @@ const mocks = vi.hoisted(() => ({
   controller: {
     load: vi.fn().mockResolvedValue(undefined),
     sendMessage: vi.fn().mockResolvedValue(undefined),
+    regenerate: vi.fn().mockResolvedValue(undefined),
+    sendStagedMessage: vi.fn().mockResolvedValue(false),
     replyToPermission: vi.fn().mockResolvedValue(undefined),
     replyToQuestion: vi.fn().mockResolvedValue(undefined),
     rejectQuestion: vi.fn().mockResolvedValue(undefined),
@@ -75,7 +77,8 @@ vi.mock("./OpenCodeThreadController", async (importOriginal) => {
     refresh = vi.fn().mockResolvedValue(undefined);
     sendMessage = mocks.controller.sendMessage;
     stageMessage = vi.fn().mockResolvedValue(undefined);
-    sendStagedMessage = vi.fn().mockResolvedValue(false);
+    sendStagedMessage = mocks.controller.sendStagedMessage;
+    regenerate = mocks.controller.regenerate;
     cancel = vi.fn().mockResolvedValue(undefined);
     revert = vi.fn().mockResolvedValue(undefined);
     unrevert = vi.fn().mockResolvedValue(undefined);
@@ -100,6 +103,7 @@ type ApprovalAdapter = {
 
 type RuntimeAdapter = ApprovalAdapter & {
   onNew?: (message: { role: "user"; content: [] }) => Promise<void> | void;
+  onReload?: (parentId: string | null) => Promise<void> | void;
   messageRepository?: { messages: unknown[] };
 };
 
@@ -129,6 +133,8 @@ afterEach(() => {
     .mockResolvedValue({ data: { id: "session-1" } });
   mocks.controller.load.mockReset().mockResolvedValue(undefined);
   mocks.controller.sendMessage.mockReset().mockResolvedValue(undefined);
+  mocks.controller.regenerate.mockReset().mockResolvedValue(undefined);
+  mocks.controller.sendStagedMessage.mockReset().mockResolvedValue(false);
   mocks.controller.replyToPermission.mockReset().mockResolvedValue(undefined);
   mocks.controller.replyToQuestion.mockReset().mockResolvedValue(undefined);
   mocks.controller.rejectQuestion.mockReset().mockResolvedValue(undefined);
@@ -259,6 +265,43 @@ describe("useOpenCodeRuntime", () => {
     await act(async () => root!.render(createElement(App)));
 
     expect(mocks.controller.sendMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it("regenerates a reply with the default model and agent", async () => {
+    mocks.state = createOpenCodeThreadState("session-1");
+    const defaultModel = { providerID: "openai", modelID: "gpt" };
+    const onError = vi.fn();
+    const App = () => {
+      useOpenCodeRuntime({
+        client: stubClient,
+        defaultModel,
+        defaultAgent: "build",
+        onError,
+      });
+      return null;
+    };
+    root = createRoot(document.createElement("div"));
+    await act(async () => root!.render(createElement(App)));
+    const adapter = mocks.adapters.at(-1) as RuntimeAdapter;
+
+    await adapter.onReload!("msg-user");
+    expect(mocks.controller.regenerate).toHaveBeenCalledExactlyOnceWith(
+      "msg-user",
+      { model: defaultModel, agent: "build" },
+    );
+
+    mocks.controller.sendStagedMessage.mockResolvedValueOnce(true);
+    await adapter.onReload!("local:staged");
+    expect(mocks.controller.sendStagedMessage).toHaveBeenLastCalledWith(
+      "local:staged",
+      { model: defaultModel, agent: "build" },
+    );
+    expect(mocks.controller.regenerate).toHaveBeenCalledOnce();
+
+    const error = new Error("session busy");
+    mocks.controller.regenerate.mockRejectedValueOnce(error);
+    await expect(adapter.onReload!("msg-user")).rejects.toBe(error);
+    expect(onError).toHaveBeenCalledExactlyOnceWith(error);
   });
 
   it("sends after core starts initialize and status leaves new", async () => {

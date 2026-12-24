@@ -341,7 +341,7 @@ const sanitizeReasoningText = (text: string | undefined) =>
     .replaceAll("\\t", "\t")
     .trim();
 
-const convertFilePart = (part: Extract<Part, { type: "file" }>) => {
+export const convertFilePart = (part: Extract<Part, { type: "file" }>) => {
   const mimeType = part.mime ?? "application/octet-stream";
   if (mimeType.startsWith("image/")) {
     return {

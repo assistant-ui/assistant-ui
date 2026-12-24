@@ -112,6 +112,7 @@ const NOOP_CONTROLLER: OpenCodeThreadControllerLike = {
   sendMessage: async () => {},
   stageMessage: async () => {},
   sendStagedMessage: async () => false,
+  regenerate: async () => {},
   cancel: async () => {},
   revert: async () => {},
   unrevert: async () => {},
@@ -262,16 +263,13 @@ const useOpenCodeThreadStore = (
       onReload: async (parentId: string | null) => {
         if (!parentId) return;
         try {
-          const sentStagedMessage = await controller.sendStagedMessage(
-            parentId,
-            {
-              model: options.defaultModel,
-              agent: options.defaultAgent,
-            },
-          );
-          if (sentStagedMessage) return;
+          const sendOptions = {
+            model: options.defaultModel,
+            agent: options.defaultAgent,
+          };
+          if (await controller.sendStagedMessage(parentId, sendOptions)) return;
 
-          await controller.revert(parentId);
+          await controller.regenerate(parentId, sendOptions);
         } catch (error) {
           invokeErrorCallback(options.onError, error);
           throw error;
