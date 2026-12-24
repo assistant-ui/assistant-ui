@@ -121,4 +121,6 @@ const threads = AISDKChat({
 });
 ```
 
+`resumeToolCall` continues a call that a browser tool paused with `human()`. For any other call, pass `onResumeToolCall` to `AISDKChat` and continue the call there; without it, `resumeToolCall` throws.
+
 An approval decides what runs on your server, so read [Server-side approval gates](/docs/tools/tool-approvals#server-side-approval-gates) before you rely on one.
