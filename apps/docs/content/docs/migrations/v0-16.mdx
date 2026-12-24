@@ -29,6 +29,8 @@ pnpm why @assistant-ui/store
 pnpm why @assistant-ui/tap
 ```
 
+Updating extensions alone can leave two compatible Core patches in a pnpm lockfile. If `pnpm why` shows multiple copies, align any direct version pins first. When the ranges overlap, run `pnpm dedupe`, review the lockfile changes and check the dependency tree again.
+
 To roll back, restore your previous manifest and lockfile together. Reinstall with `npm ci`, `pnpm install --frozen-lockfile` or your package manager's frozen install command.
 
 ## Identify the source of each value
