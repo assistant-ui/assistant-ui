@@ -246,7 +246,7 @@ function CheckedComposer({ canSubmit }: { canSubmit: () => boolean }) {
 }
 ```
 
-On a runtime with a message queue, the `Cmd/Ctrl+Shift+Enter` steer hotkey also sends without submitting the form, whenever sending is possible.
+The `Cmd/Ctrl+Shift+Enter` steer hotkey also sends without submitting the form. It works while the input is enabled, on a runtime with a message queue, when `s.composer.canSend` is true and `submitMode` is not `"none"`.
 
 ### Gate Sending on External State
 
