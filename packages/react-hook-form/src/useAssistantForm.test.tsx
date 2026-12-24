@@ -1164,6 +1164,7 @@ describe("useAssistantForm", () => {
                 <div
                   ref={() =>
                     ref({
+                      focus: () => {},
                       setCustomValidity: () => {
                         throw new TypeError("not a function");
                       },
@@ -1172,7 +1173,11 @@ describe("useAssistantForm", () => {
                 />
               )}
             />
-            <input {...form.register("email")} />
+            <Controller
+              control={form.control}
+              name="email"
+              render={({ field }) => <input {...field} />}
+            />
           </>
         );
       };
