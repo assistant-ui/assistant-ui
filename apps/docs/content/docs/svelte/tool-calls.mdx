@@ -47,15 +47,21 @@ Inside the component, `s.part` is the call. It carries `toolName`, `args`, `args
   const waiting = $derived(
     call.current?.status.type === "requires-action" &&
       call.current.approval !== undefined &&
-      call.current.approval.approved === undefined,
+      call.current.approval.approved === undefined &&
+      call.current.approval.resolution === undefined,
   );
+  let isSending = $state(false);
   let error = $state("");
 
   const respond = async (approved: boolean) => {
+    isSending = true;
+    error = "";
     try {
       await aui.part.respondToToolApproval({ approved });
     } catch (cause) {
       error = cause instanceof Error ? cause.message : String(cause);
+    } finally {
+      isSending = false;
     }
   };
 </script>
@@ -65,8 +71,20 @@ Inside the component, `s.part` is the call. It carries `toolName`, `args`, `args
     <strong>{call.current.toolName}</strong>
     <code>{call.current.argsText}</code>
     {#if waiting}
-      <button type="button" onclick={() => respond(true)}>Allow</button>
-      <button type="button" onclick={() => respond(false)}>Deny</button>
+      <button
+        type="button"
+        disabled={isSending}
+        onclick={() => respond(true)}
+      >
+        Allow
+      </button>
+      <button
+        type="button"
+        disabled={isSending}
+        onclick={() => respond(false)}
+      >
+        Deny
+      </button>
     {:else if call.current.result !== undefined}
       <pre>{JSON.stringify(call.current.result, null, 2)}</pre>
     {:else}
@@ -87,14 +105,19 @@ The handle's client answers a call that waits for the user:
 | `aui.part.addToolResult(result)` | A call without a result, such as a form the user fills in. |
 | `aui.part.resumeToolCall(payload)` | An interrupted call that waits for a payload. |
 
-The AI SDK runtime sends the answer to your route only when `sendAutomaticallyWhen` returns true. Pass `lastAssistantMessageIsCompleteWithApprovalResponses` from `ai` for approvals, and `lastAssistantMessageIsCompleteWithToolCalls` for results that `addToolResult` supplies:
+The AI SDK runtime sends the answer to your route only when `sendAutomaticallyWhen` returns true. This one covers approvals and tool results:
 
 ```ts
 import { AISDKChat } from "@assistant-ui/ai-sdk";
-import { lastAssistantMessageIsCompleteWithApprovalResponses } from "ai";
+import {
+  lastAssistantMessageIsCompleteWithApprovalResponses,
+  lastAssistantMessageIsCompleteWithToolCalls,
+} from "ai";
 
 const threads = AISDKChat({
-  sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
+  sendAutomaticallyWhen: (options) =>
+    lastAssistantMessageIsCompleteWithApprovalResponses(options) ||
+    lastAssistantMessageIsCompleteWithToolCalls(options),
 });
 ```
 

@@ -79,7 +79,7 @@ export const AssistantWithTools = (props: ParentProps) => {
 };
 ```
 
-A tool without a registered component renders the `tool-call` component of `MessagePrimitiveParts`, then its `default` component:
+For a tool without a registered component, pass a `tool-call` or `default` component to `MessagePrimitiveParts`. Without one, the call renders nothing:
 
 ```tsx title="src/PartsWithFallback.tsx"
 import { MessagePrimitiveParts, useAuiState } from "@assistant-ui/solid";
@@ -111,16 +111,28 @@ import type { ToolUIProps } from "@assistant-ui/solid";
 import { createSignal, Show } from "solid-js";
 
 export const ApprovalToolUI = (props: { tool: ToolUIProps }) => {
+  const [isSending, setIsSending] = createSignal(false);
   const [error, setError] = createSignal("");
-  const waiting = () =>
-    props.tool.part.status.type === "requires-action" &&
-    props.tool.part.approval?.approved === undefined;
+
+  const waiting = () => {
+    const { approval, status } = props.tool.part;
+    return (
+      status.type === "requires-action" &&
+      approval !== undefined &&
+      approval.approved === undefined &&
+      approval.resolution === undefined
+    );
+  };
 
   const respond = async (approved: boolean) => {
+    setIsSending(true);
+    setError("");
     try {
       await props.tool.respondToApproval({ approved });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setIsSending(false);
     }
   };
 
@@ -128,10 +140,18 @@ export const ApprovalToolUI = (props: { tool: ToolUIProps }) => {
     <div>
       <p>{props.tool.part.approval?.prompt ?? props.tool.part.toolName}</p>
       <Show when={waiting()}>
-        <button type="button" onClick={() => respond(true)}>
+        <button
+          type="button"
+          disabled={isSending()}
+          onClick={() => respond(true)}
+        >
           Allow
         </button>
-        <button type="button" onClick={() => respond(false)}>
+        <button
+          type="button"
+          disabled={isSending()}
+          onClick={() => respond(false)}
+        >
           Deny
         </button>
       </Show>
@@ -143,14 +163,19 @@ export const ApprovalToolUI = (props: { tool: ToolUIProps }) => {
 };
 ```
 
-The AI SDK runtime sends the answer to your route only when `sendAutomaticallyWhen` returns true. Pass `lastAssistantMessageIsCompleteWithApprovalResponses` from `ai` for approvals, and `lastAssistantMessageIsCompleteWithToolCalls` for results that `addResult` supplies:
+The AI SDK runtime sends the answer to your route only when `sendAutomaticallyWhen` returns true. This one covers approvals and tool results:
 
 ```ts
 import { AISDKChat } from "@assistant-ui/ai-sdk";
-import { lastAssistantMessageIsCompleteWithApprovalResponses } from "ai";
+import {
+  lastAssistantMessageIsCompleteWithApprovalResponses,
+  lastAssistantMessageIsCompleteWithToolCalls,
+} from "ai";
 
 const threads = AISDKChat({
-  sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
+  sendAutomaticallyWhen: (options) =>
+    lastAssistantMessageIsCompleteWithApprovalResponses(options) ||
+    lastAssistantMessageIsCompleteWithToolCalls(options),
 });
 ```
 
@@ -158,4 +183,31 @@ An approval decides what runs on your server, so read [Server-side approval gate
 
 ## Data parts
 
-A component registered in the `dataRenderers` scope receives one `data` prop of type `DataUIProps`, whose `part` holds the `name` and `data` that the server streamed. Without a registered renderer, a data part renders the `data` component of `MessagePrimitiveParts`.
+A data part that your server streams, such as `data-chart`, renders through a component registered for its name. The component receives one `data` prop of type `DataUIProps`, whose `part` holds the `name` and the `data`:
+
+```tsx title="src/RegisterDataUI.tsx"
+import type { DataMessagePartComponent } from "@assistant-ui/core/react";
+import { useAui, type DataUIProps } from "@assistant-ui/solid";
+import { onCleanup, onSettled } from "solid-js";
+
+const Chart = (props: { data: DataUIProps<{ points: number[] }> }) => (
+  <pre>{props.data.part.data.points.join(", ")}</pre>
+);
+
+export const RegisterDataUI = () => {
+  const aui = useAui();
+  let unregister: (() => void) | undefined;
+
+  onSettled(() => {
+    unregister = aui.dataRenderers.setDataUI(
+      "chart",
+      Chart as unknown as DataMessagePartComponent,
+    );
+  });
+  onCleanup(() => unregister?.());
+
+  return null;
+};
+```
+
+Render `RegisterDataUI` under the `AuiProvider`. For the other names, register a component with `aui.dataRenderers.setFallbackDataUI`, or pass a `data` or `default` component to `MessagePrimitiveParts`. Without either, a data part renders nothing.

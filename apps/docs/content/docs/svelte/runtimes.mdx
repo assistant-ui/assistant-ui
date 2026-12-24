@@ -106,6 +106,8 @@ export default defineConfig({
 });
 ```
 
+This config is for a Vite app without SvelteKit, like the example. In a SvelteKit app, keep the `sveltekit()` plugin and add only `resolve.alias`.
+
 Do not add the alias to an app that uses `@assistant-ui/ai-sdk`, because the AI SDK needs the real `react`.
 
 ## Server rendering
