@@ -125,9 +125,9 @@
   animation: tw-shimmer 1s linear 0s infinite backwards;
   animation-duration: calc((var(--_duration) + var(--_repeat-delay)) * 1ms);
 
-  /* WebKit, the only engine with the -apple-system-body font, leaves the band of
-   * an inline host unmasked, so it keeps the gradient. */
-  @supports (-webkit-mask-clip: text) and (not (font: -apple-system-body)) {
+  /* WebKit, the only engine with -webkit-nbsp-mode, leaves the band of an inline
+   * host unmasked, so it keeps the gradient. */
+  @supports (-webkit-mask-clip: text) and (not (-webkit-nbsp-mode: space)) {
     &:where(:not(.shimmer-bg)) {
       position: relative;
     }
@@ -141,7 +141,7 @@
       animation: none;
     }
 
-    @supports (-webkit-mask-clip: text) and (not (font: -apple-system-body)) {
+    @supports (-webkit-mask-clip: text) and (not (-webkit-nbsp-mode: space)) {
       animation: none;
       /* A text-clipped background makes Chrome re-record the text mask when the
        * text changes. */
@@ -157,15 +157,12 @@
         content: "";
         position: absolute;
         inset-block: 0;
-        left: calc(-1 * (var(--_gradient-width) + var(--_xy-offset-px)));
-        /* A box narrower than the band crops it, so padding makes up the rest. The
-         * content box stays the host's width, which `translate` resolves against. */
-        box-sizing: content-box;
+        left: calc(-50% - var(--_gradient-width) / 2 - var(--_xy-offset-px));
         width: 100%;
-        padding-right: max(0px, var(--_gradient-width) - 100%);
-        transform-box: content-box;
         pointer-events: none;
-        background: linear-gradient(
+        /* `translate` resolves against this box, so it keeps the host's width; the
+         * border image paints a band wider than the host outside it. */
+        border-image: linear-gradient(
             calc(90deg + var(--shimmer-angle)),
             transparent calc(50% - var(--_spread) * 0.5),
             color-mix(in oklch, var(--_overlay), transparent 96%)
@@ -199,7 +196,7 @@
               calc(50% + var(--_spread) * 0.44),
             transparent calc(50% + var(--_spread) * 0.5)
           )
-          0 0 / var(--_gradient-width) 100% no-repeat;
+          0 fill / 0 / 0 calc(var(--_gradient-width) / 2);
 
         @media (prefers-reduced-motion: no-preference) {
           will-change: translate;
