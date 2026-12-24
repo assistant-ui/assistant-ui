@@ -83,7 +83,7 @@ The same project publishes an AI SDK provider, `openai-oauth-provider`, which ne
 
 ## Eve agents
 
-Eve's `defineAgent` accepts a provider-authored AI SDK `LanguageModel`, so the same provider works in an Eve agent config:
+Eve's `defineAgent` accepts a provider-authored AI SDK `LanguageModel`, so the same provider works in an Eve agent config. Install `@ai-sdk/openai` in the agent project:
 
 ```ts title="agent/agent.ts"
 import { createOpenAI } from "@ai-sdk/openai";

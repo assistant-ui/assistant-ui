@@ -169,6 +169,9 @@ untrusted input. Custom routes using `parseAdkRequest` must validate
 both values by default; opt in only after validating them on the server:
 
 ```ts
+import { createAdkApiRoute } from "@assistant-ui/react-google-adk/server";
+import { StreamingMode } from "@google/adk";
+
 export const POST = createAdkApiRoute({
   runner,
   userId,

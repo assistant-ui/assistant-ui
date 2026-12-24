@@ -92,7 +92,7 @@ The fold stamps an approval onto that tool part and sets the message status to `
 
 Two wire details matter. The `tool_use_id` is the tool-use event id, not an Anthropic `toolu_` id. A denial reaches the agent as the tool's result, so the agent sees the rejection and can choose another action.
 
-Custom client-executed tools use the same `requires_action` stop, and the client runs them and answers with a `user.custom_tool_result`. They run without a confirmation by default. If a custom tool has its own `always_ask` policy, its `agent.custom_tool_use` event carries `evaluated_permission: "ask"`: send the `user.tool_confirmation` first, then the result once the user allows the call. The quickstart's inline chart tool uses the default: the session pauses, the card renders the chart from the tool's input, and the client answers so the agent continues.
+The client runs custom tools itself and answers with a `user.custom_tool_result`. The `evaluated_permission` of the `agent.custom_tool_use` event says what to do first: on `allow`, run the tool; on `ask`, send a `user.tool_confirmation` and run it once the user allows the call; on `deny`, do not run it. The quickstart's inline chart tool needs no confirmation: the session pauses, the card renders the chart from the tool's input, and the client answers so the agent continues.
 
 ## Token streaming
 
@@ -106,6 +106,8 @@ The Anthropic API key stays server-side; the browser talks only to your own rout
 
 ## Run the reference
 
+Install `ant`, Anthropic's [command-line tool](https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart), then:
+
 ```bash
 git clone https://github.com/anthropics/claude-quickstarts
 cd claude-quickstarts/managed-agents/assistant-ui
@@ -114,7 +116,5 @@ ant auth login                  # or export ANTHROPIC_API_KEY and add it to .env
 ant apply agents environments   # one-time: creates the agent and environment, records their IDs in claude-lock.json
 npm run dev                     # drop sample_data/sales.csv into the chat
 ```
-
-`ant` is Anthropic's [command-line tool](https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart).
 
 The quickstart's [README](https://github.com/anthropics/claude-quickstarts/tree/main/managed-agents/assistant-ui#readme) walks through every file: the reducer, the session controller, the thread list adapter, the tool cards, and the attachment adapter that uploads composer files into the session sandbox. For the platform itself, start with Anthropic's [Managed Agents overview](https://platform.claude.com/docs/en/managed-agents/overview) and [events reference](https://platform.claude.com/docs/en/managed-agents/events-and-streaming).

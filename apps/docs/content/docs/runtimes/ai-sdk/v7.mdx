@@ -821,7 +821,8 @@ const runtime = useAISDKRuntime(chat);
 
 ```tsx
 import { useState } from "react";
-import { AssistantChatTransport } from "@assistant-ui/ai-sdk";
+import { useChat } from "@ai-sdk/react";
+import { AssistantChatTransport, useAISDKRuntime } from "@assistant-ui/ai-sdk";
 
 function useMyRuntime() {
   const [transport] = useState(() => new AssistantChatTransport());
