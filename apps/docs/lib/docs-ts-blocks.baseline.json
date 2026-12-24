@@ -1539,8 +1539,8 @@
     "TS7006 get: (aui) => aui.thread.message({ index: 0 }),"
   ],
   "apps/docs/content/docs/store/methods.mdx": [
-    "TS2304 analytics.register(thread);",
-    "TS2304 return () => analytics.unregister(thread);",
+    "TS2304 analytics.register(item);",
+    "TS2304 return () => analytics.unregister(item);",
     "TS2339 const count = aui.counter.getState().count;",
     "TS2339 const count = useAuiState((s) => s.counter.count);",
     "TS2451 const count = aui.counter.getState().count;",
