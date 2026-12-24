@@ -108,9 +108,9 @@ function MyMessage() {
 function ChatScreen() {
   return (
     <ThreadPrimitive.Root style={{ flex: 1 }}>
-      <ThreadPrimitive.MessagesFlatList>
+      <ThreadPrimitive.Messages>
         {() => <MyMessage />}
-      </ThreadPrimitive.MessagesFlatList>
+      </ThreadPrimitive.Messages>
       <ComposerPrimitive.Root>
         <ComposerPrimitive.Input placeholder="Message..." />
         <ComposerPrimitive.Send>

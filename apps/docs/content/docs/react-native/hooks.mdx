@@ -174,8 +174,6 @@ function ToolProvider({ children }: { children: React.ReactNode }) {
 }
 ```
 
-The tool's result reaches the model only if the app sends another request, so set `sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithToolCalls` on `useChatRuntime`; see [Register the toolkit](/docs/tools/defining-tools#register-the-toolkit).
-
 The device build marks a frontend tool's schema as already known by your server, so the app does not upload it. The model learns about `get_weather` only if a server of yours imports the same file. A route that builds its tools with `frontendTools(tools)`, as an Expo API route does, never sees that schema; compile with `aui: { backendless: true }` so the app uploads it. See [Running without your own backend](/docs/tools/defining-tools#running-without-your-own-backend) and [Client-defined tools](/docs/tools/backend#client-defined-tools-frontendtools).
 
 ### useAssistantDataUI

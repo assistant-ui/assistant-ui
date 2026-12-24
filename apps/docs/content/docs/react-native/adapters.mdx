@@ -9,43 +9,6 @@ Adapters customize runtime behavior. They can be passed as options to `useLocalR
 
 By default, `useLocalRuntime` stores threads and messages in memory only, so they are lost when the app restarts. To persist data, use one of these approaches:
 
-### On the device
-
-`createLocalStorageAdapter` from `@assistant-ui/core/react` is a ready-made `RemoteThreadListAdapter` that keeps the thread list and every thread's messages in an async key-value store, such as AsyncStorage:
-
-```sh
-npx expo install @react-native-async-storage/async-storage @assistant-ui/core
-```
-
-```tsx title="hooks/use-app-runtime.ts"
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import {
-  createLocalStorageAdapter,
-  createSimpleTitleAdapter,
-} from "@assistant-ui/core/react";
-import {
-  useLocalRuntime,
-  useRemoteThreadListRuntime,
-} from "@assistant-ui/react-native";
-import { myChatAdapter } from "@/adapters/my-chat-adapter";
-
-const threads = createLocalStorageAdapter({
-  storage: AsyncStorage,
-  titleGenerator: createSimpleTitleAdapter(),
-});
-
-export function useAppRuntime() {
-  return useRemoteThreadListRuntime({
-    adapter: threads,
-    runtimeHook: function useThreadRuntime() {
-      return useLocalRuntime(myChatAdapter);
-    },
-  });
-}
-```
-
-With the AI SDK, call `useChatRuntime` in `runtimeHook` instead. `createSimpleTitleAdapter` titles each thread with its first message. AsyncStorage does not encrypt what it stores.
-
 ### Assistant Cloud
 
 The simplest way to add persistence. Pass a `cloud` option to `useLocalRuntime`:

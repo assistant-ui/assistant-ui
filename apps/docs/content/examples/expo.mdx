@@ -73,7 +73,7 @@ export function useAppRuntime() {
 }
 ```
 
-The hosted docs endpoint issues signed anonymous sessions to browser demos. Native builds skip that browser-only bootstrap and should use the bundled API route or another backend intended for the app.
+The hosted docs endpoint issues signed anonymous sessions to browser demos. Native builds skip that browser-only bootstrap. Expo serves the bundled API route to them during development; a released app needs a hosted route intended for it, set as a full URL in `EXPO_PUBLIC_CHAT_ENDPOINT_URL`.
 
 ### App Layout
 
