@@ -98,7 +98,7 @@ export async function POST(req: Request) {
 }
 ```
 
-`auth()` stands for your auth library's session lookup ([Clerk](/docs/integrations/auth/clerk), [better-auth](/docs/integrations/auth/better-auth), [Auth.js](/docs/integrations/auth/next-auth)). It must return a stable user id; Auth.js leaves `id` off the session until you add the callback from its page. Never take the id from the request body, which would let any caller read and write another user's memories.
+`auth()` here is [Auth.js](/docs/integrations/auth/next-auth)'s session lookup, which leaves `id` off the session until you add the callback from its page. With [Clerk](/docs/integrations/auth/clerk), use `const { userId } = await auth()` from `@clerk/nextjs/server` instead; with [better-auth](/docs/integrations/auth/better-auth), read `session.user.id` from `auth.api.getSession({ headers: await headers() })`. Never take the id from the request body, which would let any caller read and write another user's memories.
 
 `mode` picks what goes into the prompt:
 
@@ -155,7 +155,8 @@ export async function DELETE(req: Request) {
   const namespace = await userNamespace();
   if (!namespace) return new Response(null, { status: 401 });
 
-  const { id }: { id: string } = await req.json();
+  const { id }: { id?: unknown } = await req.json();
+  if (typeof id !== "string" || !id) return new Response(null, { status: 400 });
   // Success can still list ids it couldn't forget, so check errors.
   const { errors } = await client.memories.forget(namespace, { ids: [id] });
   if (errors.length > 0) return Response.json({ errors }, { status: 404 });
@@ -168,6 +169,7 @@ export async function DELETE(req: Request) {
 ```tsx title="components/memory-panel.tsx"
 "use client";
 
+import { useSession } from "next-auth/react";
 import { useEffect, useState } from "react";
 import {
   MemoryChips,
@@ -175,6 +177,13 @@ import {
 } from "@/components/assistant-ui/elements/memory-chips";
 
 export function MemoryPanel() {
+  const { data } = useSession();
+  const userId = data?.user?.id;
+  // Remount per account so one user's chips never show for the next.
+  return userId ? <UserMemories key={userId} /> : null;
+}
+
+function UserMemories() {
   const [chips, setChips] = useState<MemoryChip[]>([]);
 
   useEffect(() => {
@@ -207,6 +216,8 @@ export function MemoryPanel() {
   return <MemoryChips chips={chips} onForget={forget} />;
 }
 ```
+
+Keying the list by user id remounts it when the account changes: signing out clears it, and a response still in flight for the previous account never shows up for the next one. `useSession` needs the `<SessionProvider>` from the [Auth.js page](/docs/integrations/auth/next-auth). With Clerk, take the id from `useUser()`; with better-auth, from `authClient.useSession()`.
 
 This is the element's standalone mode. If you also show fresh chips from `remember` tool calls in runtime mode, put this list ahead of them, as the element's [merge example](/elements/memory-chips#merge-in-memories-from-before-this-turn) does.
 
