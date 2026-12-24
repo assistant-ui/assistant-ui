@@ -82,6 +82,24 @@ const createRuntime = () => {
 };
 
 describe("thread switch events", () => {
+  it("publishes the selected item and its messages together during a switch", async () => {
+    const runtime = createRuntime();
+    const snapshots: string[][] = [];
+    const stop = runtime.thread.subscribe(() => {
+      const thread = runtime.thread.getState();
+      snapshots.push([
+        runtime.threads.mainItem.getState().id,
+        thread.threadId,
+        thread.messages[0]!.id,
+      ]);
+    });
+
+    await runtime.threads.switchToThread("t2");
+    stop();
+
+    expect(snapshots).toEqual([["t2", "t2", "m2"]]);
+  });
+
   it("forwards a history write failure to a store event listener", async () => {
     const error = new Error("append failed");
     const listener = vi.fn();
