@@ -46,17 +46,17 @@ Shared adapters (attachments, speech, dictation, voice, feedback) work the same 
 <PlatformTabs>
 <Tab value="React">
 
-<InstallCommand npm={["@assistant-ui/react", "@assistant-ui/react-langchain", "@langchain/react", "@langchain/langgraph-sdk"]} />
+<InstallCommand npm={["@assistant-ui/react", "@assistant-ui/react-langchain", "@langchain/react"]} />
 
 </Tab>
 <Tab value="React Native">
 
-<InstallCommand expo={["@assistant-ui/react-native", "@assistant-ui/react-langchain", "@langchain/react", "@langchain/langgraph-sdk"]} />
+<InstallCommand expo={["@assistant-ui/react-native", "@assistant-ui/react-langchain", "@langchain/react"]} />
 
 </Tab>
 <Tab value="React Ink">
 
-<InstallCommand npm={["@assistant-ui/react-ink", "@assistant-ui/react-langchain", "@langchain/react", "@langchain/langgraph-sdk", "ink", "react"]} />
+<InstallCommand npm={["@assistant-ui/react-ink", "@assistant-ui/react-langchain", "@langchain/react", "ink", "react"]} />
 
 </Tab>
 </PlatformTabs>
@@ -75,19 +75,11 @@ Shared adapters (attachments, speech, dictation, voice, feedback) work the same 
 import { Thread } from "@/components/assistant-ui/elements/thread.aui";
 import { AssistantRuntimeProvider } from "@assistant-ui/react";
 import { useStreamRuntime } from "@assistant-ui/react-langchain";
-import { Client } from "@langchain/langgraph-sdk";
-
-const apiUrl = process.env["NEXT_PUBLIC_LANGGRAPH_API_URL"]!;
-const client = new Client({ apiUrl });
 
 export function MyAssistant() {
   const runtime = useStreamRuntime({
     assistantId: process.env["NEXT_PUBLIC_LANGGRAPH_ASSISTANT_ID"]!,
-    apiUrl,
-    create: async () => {
-      const { thread_id } = await client.threads.create();
-      return { externalId: thread_id };
-    },
+    apiUrl: process.env["NEXT_PUBLIC_LANGGRAPH_API_URL"],
   });
 
   return (
@@ -105,19 +97,11 @@ export function MyAssistant() {
 import { Thread } from "@/components/assistant-ui/elements/thread.aui";
 import { AssistantRuntimeProvider } from "@assistant-ui/react-native";
 import { useStreamRuntime } from "@assistant-ui/react-langchain";
-import { Client } from "@langchain/langgraph-sdk";
-
-const apiUrl = process.env.EXPO_PUBLIC_LANGGRAPH_API_URL!;
-const client = new Client({ apiUrl });
 
 export function MyAssistant() {
   const runtime = useStreamRuntime({
     assistantId: process.env.EXPO_PUBLIC_LANGGRAPH_ASSISTANT_ID!,
-    apiUrl,
-    create: async () => {
-      const { thread_id } = await client.threads.create();
-      return { externalId: thread_id };
-    },
+    apiUrl: process.env.EXPO_PUBLIC_LANGGRAPH_API_URL,
   });
 
   return (
@@ -135,19 +119,11 @@ export function MyAssistant() {
 import { Thread } from "./thread.js";
 import { AssistantRuntimeProvider } from "@assistant-ui/react-ink";
 import { useStreamRuntime } from "@assistant-ui/react-langchain";
-import { Client } from "@langchain/langgraph-sdk";
-
-const apiUrl = process.env.LANGGRAPH_API_URL!;
-const client = new Client({ apiUrl });
 
 export function MyAssistant() {
   const runtime = useStreamRuntime({
     assistantId: process.env.LANGGRAPH_ASSISTANT_ID!,
-    apiUrl,
-    create: async () => {
-      const { thread_id } = await client.threads.create();
-      return { externalId: thread_id };
-    },
+    apiUrl: process.env.LANGGRAPH_API_URL,
   });
 
   return (
@@ -281,7 +257,7 @@ Follow the [Ink setup](/docs/ink).
 | Option | Type | Description |
 | --- | --- | --- |
 | `cloud` | `AssistantCloud` | Optional. Uses Assistant Cloud for the thread list and a copy of settled messages for the dashboard. |
-| `create` | `() => Promise<{ externalId: string \| undefined }>` | Creates a thread on the LangGraph server and returns its id as `externalId`. Pass it unless `unstable_threadListAdapter` supplies the id. Without the id, regenerate and edit do nothing, and a thread opened from Assistant Cloud shows no messages. |
+| `create` | `() => Promise<{ externalId: string \| undefined }>` | Creates a thread on the LangGraph server and returns its id as `externalId`. Optional, except with `cloud`: without the id, a thread opened from Assistant Cloud shows no messages. |
 | `delete` | `(threadId: string) => Promise<void>` | Optional. When Cloud owns the thread list, called before a thread is deleted and given its Cloud thread id; read that thread's `external_id` to delete the backend thread, as [LangGraph](/docs/cloud/langgraph) shows. |
 | `onThreadIdChange` | `(threadId: string \| undefined) => void` | Optional. Called when the active thread's canonical ID changes. |
 | `unstable_threadListAdapter` | `RemoteThreadListAdapter` | Optional. Replaces the Cloud thread list adapter. |
@@ -839,12 +815,17 @@ import { convertLangChainBaseMessage } from "@assistant-ui/react-langchain";
 Pass an `AssistantCloud` instance to persist the thread list across sessions. `useStream({ threadId: externalId })` loads state from the LangGraph server, not from Assistant Cloud. The runtime copies settled messages to Assistant Cloud for the dashboard; set `telemetry: { messages: false }` on the cloud client to disable that copy.
 
 ```tsx
+import { useStreamRuntime } from "@assistant-ui/react-langchain";
+import { Client } from "@langchain/langgraph-sdk";
+
+const apiUrl = "http://localhost:2024";
+const client = new Client({ apiUrl });
+
 // see "AssistantCloud" in /docs/concepts/threads for cloud setup
 const runtime = useStreamRuntime({
   cloud,
   assistantId: "agent",
   apiUrl,
-  // Without `create`, an opened thread shows no messages.
   create: async () => {
     const { thread_id } = await client.threads.create();
     return { externalId: thread_id };
@@ -908,13 +889,13 @@ Per-message streaming timing is attached automatically to `message.metadata.timi
 
 `react-langchain` is the newer, thinner wrapper. It delegates to upstream `useStream` rather than re-implementing the stream plumbing.
 
-Regenerate and edit need only the thread's LangGraph id, which `create` or a thread list adapter returns as `externalId`. Clicking regenerate resolves the server checkpoint to fork from (a `stream.client.threads.getHistory(threadId)` id match, read when you click), then re-runs with `submit(null, { forkFrom })`. It works on checkpoint-enabled backends (for example LangGraph Cloud); when the thread has no LangGraph id or no checkpoint resolves, regenerate is a no-op. `react-langgraph` instead requires a user-supplied `getCheckpointId` callback. Editing a message forks from the same checkpoint and submits the edited human content instead of re-running the prior turn; editing the first message forks from the thread's initial checkpoint to restart it.
+Regenerate works without configuration. Clicking regenerate resolves the server checkpoint to fork from (a `stream.client.threads.getHistory(threadId)` id match, read when you click), then re-runs with `submit(null, { forkFrom })`. It works on checkpoint-enabled backends (for example LangGraph Cloud); when no checkpoint resolves, regenerate is a no-op. `react-langgraph` instead requires a user-supplied `getCheckpointId` callback. Editing a message forks from the same checkpoint and submits the edited human content instead of re-running the prior turn; editing the first message forks from the thread's initial checkpoint to restart it.
 
 ### Hook name mapping
 
 | `react-langgraph` | `react-langchain` | Notes |
 | --- | --- | --- |
-| `useLangGraphRuntime` | `useStreamRuntime` | Options extend upstream `UseStreamOptions`; no `stream` / `load` to write. |
+| `useLangGraphRuntime` | `useStreamRuntime` | Options extend upstream `UseStreamOptions`; no `stream` / `create` / `load` to write. |
 | `useLangGraphInterruptState` | `useLangChainInterruptState` | Same return shape. |
 | `useLangGraphSendCommand` | `useLangChainSendCommand` | Submits a `useStream` command (`{ resume?, goto?, update? }`) via `useLangChainSubmit(null, { command })`. To carry a response payload, prefer `useLangChainRespond`. |
 | `useLangGraphSend` | `useLangChainSend` | Submits messages via `useStream().submit({ [messagesKey]: messages }, options)`. |
