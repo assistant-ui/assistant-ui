@@ -173,10 +173,18 @@ Attachments, errors, and archiving or deleting threads have no builder. Read the
   const aui = useAui();
   const attachments = useAuiState((s) => s.composer.attachments);
   const supported = useAuiState((s) => s.thread.capabilities.attachments);
+  let error = $state("");
 
   const add = async (event: Event & { currentTarget: HTMLInputElement }) => {
     const input = event.currentTarget;
-    for (const file of input.files ?? []) await aui.composer.addAttachment(file);
+    error = "";
+    for (const file of input.files ?? []) {
+      try {
+        await aui.composer.addAttachment(file);
+      } catch (cause) {
+        error = cause instanceof Error ? cause.message : String(cause);
+      }
+    }
     input.value = "";
   };
 </script>
@@ -197,4 +205,7 @@ Attachments, errors, and archiving or deleting threads have no builder. Read the
     </li>
   {/each}
 </ul>
+{#if error}<p role="alert">{error}</p>{/if}
 ```
+
+`addAttachment` rejects when the attachment adapter does not accept the file or fails to read it. Catch the rejection for each file, so that one refused file does not stop the others.
