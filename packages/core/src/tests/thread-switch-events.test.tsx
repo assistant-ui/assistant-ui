@@ -37,7 +37,10 @@ const useTestThreadRuntime = () =>
     onNew: async () => {},
   });
 
-const createRuntime = () => {
+const createRuntime = (
+  onNew?: (threadId: string) => void,
+  onFeedback?: (threadId: string, messageId: string) => void,
+) => {
   const threads = [
     {
       id: "t1",
@@ -50,54 +53,80 @@ const createRuntime = () => {
       messages: [{ id: "m2", role: "user" as const, text: "b" }],
     },
   ];
-  let currentId = "t1";
-  const makeAdapter = (): ExternalStoreAdapter<DemoMessage> => ({
-    messages: threads.find((t) => t.id === currentId)!.messages,
+  const makeAdapter = (id: string): ExternalStoreAdapter<DemoMessage> => ({
+    messages: threads.find((t) => t.id === id)!.messages,
     convertMessage: (m) => ({
       id: m.id,
       role: m.role,
       content: [{ type: "text", text: m.text }],
     }),
-    onNew: async () => {},
+    onNew: async () => onNew?.(id),
     adapters: {
+      feedback: { submit: ({ message }) => onFeedback?.(id, message.id) },
       threadList: {
-        threadId: currentId,
+        threadId: id,
         threads: threads.map((t) => ({
           status: "regular" as const,
           id: t.id,
           title: t.title,
         })),
-        onSwitchToThread: (threadId: string) => {
-          currentId = threadId;
-          sync();
-        },
+        onSwitchToThread: (threadId) => core.setAdapter(makeAdapter(threadId)),
         onSwitchToNewThread: () => {},
       },
     },
   });
-  const core = new ExternalStoreRuntimeCore(makeAdapter());
-  const runtime = new AssistantRuntimeImpl(core);
-  const sync = () => core.setAdapter(makeAdapter());
-  return runtime;
+  const core = new ExternalStoreRuntimeCore(makeAdapter("t1"));
+  return new AssistantRuntimeImpl(core);
 };
 
 describe("thread switch events", () => {
+  it("routes fresh actions to the new thread when a list listener runs first", async () => {
+    const sent = vi.fn();
+    const feedback = vi.fn();
+    const runtime = createRuntime(sent, feedback);
+    const seen: string[] = [];
+    const message = runtime.thread.getMessageByIndex(0);
+    const stopList = runtime.threads.subscribe(() => {
+      if (runtime.threads.getState().mainThreadId !== "t2") return;
+      seen.push(
+        runtime.threads.mainItem.getState().id,
+        runtime.thread.getState().threadId,
+      );
+      message.submitFeedback({ type: "positive" });
+      runtime.thread.append("reply");
+    });
+    const stopThread = runtime.thread.subscribe(() => {});
+    const stopMessage = message.subscribe(() => {});
+
+    await runtime.threads.switchToThread("t2");
+    stopMessage();
+    stopThread();
+    stopList();
+    expect(sent).toHaveBeenCalledExactlyOnceWith("t2");
+    expect(feedback).toHaveBeenCalledExactlyOnceWith("t2", "m2");
+    expect(seen).toEqual(["t2", "t2"]);
+  });
+
   it("publishes the selected item and its messages together during a switch", async () => {
     const runtime = createRuntime();
     const snapshots: string[][] = [];
     const stop = runtime.thread.subscribe(() => {
       const thread = runtime.thread.getState();
       snapshots.push([
+        runtime.threads.getState().mainThreadId,
         runtime.threads.mainItem.getState().id,
         thread.threadId,
         thread.messages[0]!.id,
       ]);
     });
 
+    const stopList = runtime.threads.subscribe(() => {});
+    expect(runtime.threads.getState().mainThreadId).toBe("t1");
     await runtime.threads.switchToThread("t2");
+    stopList();
     stop();
 
-    expect(snapshots).toEqual([["t2", "t2", "m2"]]);
+    expect(snapshots).toEqual([["t2", "t2", "t2", "m2"]]);
   });
 
   it("forwards a history write failure to a store event listener", async () => {

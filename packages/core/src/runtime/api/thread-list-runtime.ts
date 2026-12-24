@@ -2,10 +2,11 @@ import type { Unsubscribe } from "../../types/unsubscribe";
 import {
   LazyMemoizeSubject,
   NestedSubscriptionSubject,
+} from "../../subscribable/subscribable";
+import {
   SKIP_UPDATE,
   ShallowMemoizeSubject,
 } from "../../subscribable/subscribable";
-import { shallowEqual } from "../../utils/shallowEqual";
 import type {
   ThreadListRuntimeCore,
   ThreadListRuntimeEvent,
@@ -167,43 +168,25 @@ export class ThreadListRuntimeImpl implements ThreadListRuntime {
     const stateBinding = new LazyMemoizeSubject({
       path: {},
       getState: () => getThreadListState(_core),
+      isStale: (state) => state.mainThreadId !== _core.mainThreadId,
       subscribe: (callback) => _core.subscribe(callback),
     });
 
     this._getState = stateBinding.getState.bind(stateBinding);
     this._stateBinding = stateBinding;
 
-    // A switch can synchronously dispatch a retained tool response. Its item
-    // and runtime must change together, regardless of subscription order.
-    let lastItem: ThreadListItemRuntimeState | undefined;
-    const selection = new ShallowMemoizeSubject({
-      path: {},
-      getState: () => {
-        const item = getThreadListItemState(_core, _core.mainThreadId);
-        if (item === SKIP_UPDATE) return SKIP_UPDATE;
-        if (!lastItem || !shallowEqual(lastItem, item)) lastItem = item;
-        return { item: lastItem, runtime: _core.getMainThreadRuntimeCore() };
-      },
-      subscribe: (callback) => _core.subscribe(callback),
-    });
-
     this._mainThreadListItemRuntime = new ThreadListItemRuntimeImpl(
-      {
+      new ShallowMemoizeSubject({
         path: {
           ref: `threadItems[main]`,
           threadSelector: { type: "main" },
         },
-        getState: () => selection.getState().item,
-        subscribe: (callback) => {
-          let current = selection.getState().item;
-          return selection.subscribe(() => {
-            const next = selection.getState().item;
-            if (next === current) return;
-            current = next;
-            callback();
-          });
+        getState: () => {
+          return getThreadListItemState(this._core, this._core.mainThreadId);
         },
-      },
+        isStale: (item) => item.id !== _core.mainThreadId,
+        subscribe: (callback) => this._core.subscribe(callback),
+      }),
       this._core,
     );
 
@@ -213,8 +196,8 @@ export class ThreadListRuntimeImpl implements ThreadListRuntime {
           ref: "threads.main",
           threadSelector: { type: "main" },
         },
-        getState: () => selection.getState().runtime,
-        subscribe: (callback) => selection.subscribe(callback),
+        getState: () => _core.getMainThreadRuntimeCore(),
+        subscribe: (callback) => _core.subscribe(callback),
       }),
       this._mainThreadListItemRuntime,
     );

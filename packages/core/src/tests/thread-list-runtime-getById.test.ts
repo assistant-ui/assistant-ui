@@ -268,10 +268,14 @@ describe("a tool call retained from a thread list runtime", () => {
     expect(respondB).not.toHaveBeenCalled();
   });
 
-  it("follows a replacement runtime for the same item without announcing an item change", async () => {
+  it("uses a replacement runtime in the first list callback without announcing an item change", async () => {
     const { list, runtimes, notify, respondA } = mountThreads();
     const part = list.main.getMessageByIndex(0).getMessagePartByIndex(0);
     const itemChanged = vi.fn();
+    let response: Promise<void> | undefined;
+    const stopList = list.subscribe(() => {
+      response = part.respondToToolApproval({ approved: true });
+    });
     const stop = list.mainItem.subscribe(itemChanged);
     const replacement = vi.fn();
     runtimes.set(
@@ -283,8 +287,9 @@ describe("a tool call retained from a thread list runtime", () => {
       }).threads.getMainThreadRuntimeCore(),
     );
     notify();
-    await part.respondToToolApproval({ approved: true });
+    await response;
     stop();
+    stopList();
 
     expect(replacement).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ approvalId: "approval-replacement" }),
