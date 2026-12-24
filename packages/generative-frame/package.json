@@ -97,7 +97,7 @@
   },
   "peerDependencies": {
     "@assistant-ui/core": "^0.3.26",
-    "@assistant-ui/react": "^0.15.0",
+    "@assistant-ui/react": "^0.15.0 || ^0.16.0",
     "@assistant-ui/react-native": "^0.1.47",
     "@assistant-ui/vue": "^0.0.9",
     "@types/react": "*",

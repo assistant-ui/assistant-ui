@@ -62,7 +62,7 @@
     "@assistant-ui/generative-ui": "^0.0.18"
   },
   "peerDependencies": {
-    "@assistant-ui/react": "^0.15.0",
+    "@assistant-ui/react": "^0.15.0 || ^0.16.0",
     "@types/react": "*",
     "react": "^18 || ^19",
     "zod": "^4.0.0"
