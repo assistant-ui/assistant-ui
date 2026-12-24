@@ -57,9 +57,11 @@ await item.rename("Trip plans");
 const title = item.getState().title;
 ```
 
-The AI SDK adapter's `onThreadIdChange` reports the selected thread's settled remote ID. It can receive `undefined` before the server assigns one. For local event handling, keep using the list item's `id`.
+With `cloud` configured, `AISDKThreads` calls `onThreadIdChange` with the settled remote ID or `undefined` before initialization. It ignores the callback for in-memory lists and does not echo changes driven by the controlled `threadId` option. Use the list item's `id` for local events.
 
 ## Check your migration
+
+When reviewing state selectors, use `s.thread.runState` for the [latest reply](/docs/cloud/messages#interrupted-runs). The deprecated `s.message.runState` still describes an individual reply. Use `s.composer.canCancel` for the [composer's cancel button](/docs/primitives/composer#cancel), which can also cancel a pending submission.
 
 Run `npx assistant-ui@latest upgrade --dry --print` to preview earlier migrations. The CLI leaves these five names unchanged. A global rename could change a correctly typed store selection on a later run. TypeScript can also accept a runtime snapshot as a store value if it has all the required fields. Check wrapper functions, generic type arguments, aliases and re-exports even when the build passes.
 

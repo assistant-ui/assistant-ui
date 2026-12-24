@@ -59,8 +59,9 @@ export type AISDKThreadsOptions<UI_MESSAGE extends UIMessage = UIMessage> =
      */
     threadId?: string | undefined;
     /**
-     * Reports the selected Cloud thread's settled remote ID, or `undefined`
-     * before initialization. Local thread events use the list item's `id`.
+     * With `cloud`, reports the selected thread's settled remote ID or
+     * `undefined` before initialization. Changes driven by the controlled
+     * `threadId` are not echoed. Ignored without `cloud`.
      */
     onThreadIdChange?: ((threadId: string | undefined) => void) | undefined;
   };
