@@ -191,6 +191,22 @@ describe("Conversation", () => {
     });
   });
 
+  it("drops a follower that stops reading, and only that one", async () => {
+    const conversation = new Conversation("c", { flushMs: 0 });
+    let stuck: Response | undefined;
+    const run = conversation.run("Hi", async (builder, changed) => {
+      stuck = conversation.response();
+      for (let i = 0; i < 1100; i++) {
+        builder.appendText("prose", "t", "a");
+        await changed();
+        // Lets the reader of the first response keep up.
+        if (i % 50 === 0) await new Promise((resolve) => setTimeout(resolve));
+      }
+    });
+    expect(replay(await readFrames(run))).toEqual(conversation.tree);
+    await expect(readFrames(stuck!)).rejects.toThrow("too slowly");
+  });
+
   it("keeps a second run's followers when it starts as the first one ends", async () => {
     const conversation = new Conversation("c3");
     const first = conversation.run("a", async (builder) => {

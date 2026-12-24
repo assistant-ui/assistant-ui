@@ -13,12 +13,15 @@ export interface ConversationOptions {
    * next one wait up to a second longer.
    */
   flushMs?: number;
-  /** Called with what a failed run threw; the browser only learns that the run failed. Defaults to `console.error`. */
+  /** Called with what a failed run or frame threw; the browser only learns that the run failed. Defaults to `console.error`. */
   onError?: (error: unknown) => void;
 }
 
 /** What a conversation's `error` says: the thrown message can hold what a user should not read. */
 const RUN_FAILED = "Something went wrong.";
+
+/** Frames a follower may leave unread before it is dropped; it can come back to a mount of the tree. */
+const MAX_UNREAD_FRAMES = 1000;
 
 /**
  * One conversation on the server: its tree, and the clients that follow it.
@@ -82,7 +85,7 @@ export class Conversation {
     this.timer = undefined;
     this.waiting = false;
     const sent = this.flushing.then(() => this.send());
-    this.flushing = sent.catch(() => {});
+    this.flushing = sent.catch((error) => this.onError(error));
     return sent;
   }
 
@@ -96,7 +99,14 @@ export class Conversation {
     this.cost = performance.now() - start;
     if (ops.length === 0) return;
     const frame = encodeFrame(ops);
-    for (const follower of this.followers) follower.enqueue(frame);
+    for (const follower of this.followers) {
+      if ((follower.desiredSize ?? 0) > -MAX_UNREAD_FRAMES) {
+        follower.enqueue(frame);
+        continue;
+      }
+      this.followers.delete(follower);
+      follower.error(new Error("chat-tree: the client reads too slowly"));
+    }
   }
 
   /**

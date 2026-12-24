@@ -251,6 +251,20 @@ describe("TreeRenderer", () => {
       ]),
     );
     expect(view.container.querySelector("input")!.checked).toBe(false);
+    for (const op of [
+      { op: "replace", value: true } as const,
+      { op: "remove" } as const,
+    ])
+      act(() =>
+        store.apply([
+          { ...op, path: ["children", 0, "properties", "checked"] },
+        ]),
+      );
+    expect(view.container.querySelector("input")!.checked).toBe(false);
+    expect(
+      hastPropsOf(el("li", { ariaExpanded: false, hidden: false })),
+    ).toEqual({ "aria-expanded": false });
+    expect(hastPropsOf({ type: "element", tagName: "p" } as Node)).toEqual({});
     expect(hastPropsOf(el("td", { align: "right" }))).toEqual({
       align: "right",
     });

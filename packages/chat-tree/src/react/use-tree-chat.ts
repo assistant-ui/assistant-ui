@@ -104,7 +104,8 @@ export function useTreeChat({
       );
       // The page left this conversation while the request was on its way.
       if (before?.signal.aborted) return controller.abort();
-      before?.abort();
+      // Not `before`: a message sent as the page mounts comes before the load.
+      following.current?.abort();
       following.current = controller;
       setFailed(undefined);
       try {

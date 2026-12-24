@@ -9,5 +9,6 @@ Set `OPENAI_API_KEY` in `.env.local` for a real model; without it the route stre
 
 ```bash
 pnpm install
+pnpm turbo build --filter="with-chat-tree^..."
 pnpm dev
 ```

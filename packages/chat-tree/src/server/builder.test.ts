@@ -50,6 +50,16 @@ describe("ConversationBuilder", () => {
     expect(contentOf(builder)[0]).toMatchObject({ args: { n: 2 } });
   });
 
+  it("holds results as the client reads them, and refuses what JSON cannot hold", () => {
+    const builder = start();
+    builder.setToolArgs("t", "search", {});
+    builder.setToolResult("t", { value: { at: new Date(0), n: NaN } });
+    expect(contentOf(builder)[0]).toMatchObject({
+      children: [{ value: { at: "1970-01-01T00:00:00.000Z", n: null } }],
+    });
+    expect(() => builder.setToolResult("t", { value: 1n })).toThrow(TypeError);
+  });
+
   it("runs a call on through its preliminary results", () => {
     const builder = start();
     builder.setToolArgs("t", "search", {});

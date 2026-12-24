@@ -385,6 +385,10 @@ export function ChatTreeThread({
 }: ChatTreeThreadProps) {
   const conversation = useTreeNode<ConversationNode>(chat.tree);
   const { viewport, content } = useStickToBottom();
+  /** A new key per conversation, so one's draft is never sent to another. */
+  const [composer, setComposer] = useState({ tree: chat.tree, key: 0 });
+  if (composer.tree !== chat.tree)
+    setComposer({ tree: chat.tree, key: composer.key + 1 });
   const components = useMemo<TreeComponents>(
     () => ({
       conversation: ({ children }: Props) => (
@@ -394,7 +398,9 @@ export function ChatTreeThread({
       prose: Prose,
       reasoning: Reasoning,
       "tool-call": (props: Props<ToolCallNode>) => {
-        const Tool = tools?.[props.node.name];
+        const { name } = props.node;
+        const Tool =
+          tools && Object.hasOwn(tools, name) ? tools[name] : undefined;
         return Tool ? <Tool node={props.node} /> : <ToolCallCard {...props} />;
       },
       "tool-result": ToolResult,
@@ -460,7 +466,7 @@ export function ChatTreeThread({
             </p>
           )}
           <div className="bg-background sticky bottom-0 mt-auto pb-4 md:pb-6">
-            <Composer chat={chat} />
+            <Composer key={composer.key} chat={chat} />
           </div>
         </div>
       </div>

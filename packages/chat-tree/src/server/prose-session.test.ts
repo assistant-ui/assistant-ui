@@ -222,11 +222,11 @@ it("scopes footnote ids per text, so two messages' [^1] each link to their own n
     ids(builder.tree.children[m]!.children[0]),
   );
   expect(first).toEqual([
-    "user-content-0-0-fnref-1",
-    "#user-content-0-0-fn-1",
-    "user-content-0-0-footnote-label",
-    "user-content-0-0-fn-1",
-    "#user-content-0-0-fnref-1",
+    "user-content-c-0-0-fnref-1",
+    "#user-content-c-0-0-fn-1",
+    "user-content-c-0-0-footnote-label",
+    "user-content-c-0-0-fn-1",
+    "#user-content-c-0-0-fnref-1",
   ]);
-  expect(second).toEqual(first!.map((id) => id.replace("0-0", "2-0")));
+  expect(second).toEqual(first!.map((id) => id.replace("c-0-0", "c-2-0")));
 });

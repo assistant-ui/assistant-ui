@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, renderHook, waitFor } from "@testing-library/react";
+import { useLayoutEffect } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ConversationNode } from "../nodes.ts";
 import { ConversationStore } from "../server/conversation.ts";
@@ -64,6 +65,28 @@ describe("useTreeChat", () => {
       finish();
       await sent;
     });
+    expect(result.current.tree.get()).toEqual(store.get("a").tree);
+  });
+
+  it("stops the load for a message sent as the page mounts", async () => {
+    const { store, signals } = serve(async (builder, changed) => {
+      builder.appendText("prose", "0", "Hi");
+      await changed();
+      builder.appendText("prose", "0", " there");
+    });
+    let sent: Promise<void> | undefined;
+    const { result } = renderHook(() => {
+      const chat = useTreeChat({ api: "/api", id: "a" });
+      // A layout effect runs before the hook's own effect starts the load.
+      useLayoutEffect(() => {
+        sent ??= chat.send("Hello");
+      });
+      return chat;
+    });
+    await act(async () => {
+      await sent;
+    });
+    expect(signals.map((signal) => signal.aborted)).toEqual([false, true]);
     expect(result.current.tree.get()).toEqual(store.get("a").tree);
   });
 

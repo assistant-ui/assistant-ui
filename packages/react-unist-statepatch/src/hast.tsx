@@ -28,6 +28,10 @@ const isReactProp = (key: string): boolean =>
   key === "children" ||
   key === "node";
 
+/** Properties whose `false` is not the same as leaving them out. */
+const SAYS_FALSE =
+  /^(?:(?:aria|data)[A-Z].*|checked|contentEditable|draggable|spellCheck)$/;
+
 /**
  * hast properties as React props: class lists joined, `data*` and `aria*` spelled as attributes (`ariaDescribedBy` as `aria-describedby`). Event handlers, `style` and React's own props are left out.
  *
@@ -36,10 +40,11 @@ const isReactProp = (key: string): boolean =>
 export function hastPropsOf(node: Node): Record<string, unknown> | undefined {
   if (node.type !== "element") return undefined;
   const out: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries((node as Element).properties)) {
+  for (const [key, value] of Object.entries(
+    (node as Partial<Element>).properties ?? {},
+  )) {
     if (value === undefined || value === null) continue;
-    // React keeps a box checked when `checked` goes away instead of turning false.
-    if (value === false && key !== "checked") continue;
+    if (value === false && !SAYS_FALSE.test(key)) continue;
     if (isReactProp(key)) continue;
     const name = /^data[A-Z]/.test(key)
       ? key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)
@@ -124,6 +129,13 @@ export const hastComponents: TreeComponents = {
     <img {...withSafeUrl(props, "src")} referrerPolicy="no-referrer" />
   ),
   input: ({ node: _, children: __, ...props }: TreeComponentProps) => (
-    <input {...props} readOnly />
+    // React keeps a box checked when `checked` goes away instead of turning false.
+    <input
+      {...props}
+      {...(/^(?:checkbox|radio)$/.test(String(props["type"])) && {
+        checked: props["checked"] === true,
+      })}
+      readOnly
+    />
   ),
 };

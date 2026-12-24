@@ -24,6 +24,10 @@ interface Text {
   ended: boolean;
 }
 
+/** `value` as the client will read it; what JSON cannot hold throws here, in the run, not while its frame is made. */
+const asJson = (value: unknown): unknown =>
+  value === undefined ? undefined : JSON.parse(JSON.stringify(value) ?? "null");
+
 let generated = 0;
 const nextId = (prefix: string) =>
   `${prefix}-${Date.now().toString(36)}-${(generated++).toString(36)}`;
@@ -48,7 +52,7 @@ export class ConversationBuilder {
   private pending = new Set<Text>();
   /** Calls whose args grew since the last parse. */
   private readonly pendingArgs = new Set<string>();
-  /** A parser for the text at `id`, its path in the tree (`message-index`), which scopes its footnote ids. */
+  /** A parser for the text at `id`, its conversation and path in the tree (`id-message-index`), which scopes its footnote ids. */
   private readonly parser: (id: string) => ProseParser;
 
   constructor(
@@ -151,7 +155,9 @@ export class ConversationBuilder {
           message,
           index,
           markdown: "",
-          parse: this.parser(`${message}-${index}`),
+          parse: this.parser(
+            `${encodeURIComponent(this.tree.id)}-${message}-${index}`,
+          ),
           ended: false,
         }),
       );
@@ -229,7 +235,7 @@ export class ConversationBuilder {
     else this.pendingArgs.delete(id);
     this.update<ToolCallNode>(`call:${id}`, (call) => ({
       ...call,
-      ...(args !== undefined && { args }),
+      ...(args !== undefined && { args: asJson(args) }),
       status: "running",
     }));
   }
@@ -242,7 +248,7 @@ export class ConversationBuilder {
     const node: ToolResultNode =
       "error" in result
         ? { type: "tool-result", error: result.error }
-        : { type: "tool-result", value: result.value };
+        : { type: "tool-result", value: asJson(result.value) };
     this.update<ToolCallNode>(`call:${id}`, (call) => ({
       ...call,
       status:

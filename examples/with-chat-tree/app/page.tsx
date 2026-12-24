@@ -8,7 +8,7 @@ import { useState } from "react";
 
 /** get_weather's own UI: the call's args while it runs, its result as a card. */
 function WeatherCard({ node }: { node: ToolCallNode }) {
-  const args = node.args as { city?: string };
+  const args = node.args as { city?: string } | null;
   if (node.status === "failed")
     return (
       <p className="text-destructive text-sm">{node.children[0]?.error}</p>
@@ -28,7 +28,7 @@ function WeatherCard({ node }: { node: ToolCallNode }) {
       )}
       <div>
         <p className="text-muted-foreground text-xs">Weather in</p>
-        <p className="font-medium">{args.city ?? "…"}</p>
+        <p className="font-medium">{args?.city ?? "…"}</p>
       </div>
       {result && (
         <p className="ms-auto text-2xl font-semibold tabular-nums">

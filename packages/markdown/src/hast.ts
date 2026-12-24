@@ -22,7 +22,7 @@ export type MarkdownHastOptions = {
 
 /** Experimental: any release can change it. */
 export type MarkdownHastUpdate = {
-  /** The text's blocks as hast; a settled block keeps its objects from the update before. */
+  /** The text's blocks as hast; a settled block keeps its objects from the update before, unless the text has reference or footnote definitions, which are parsed whole. */
   children: ElementContent[];
   /** The blocks in `children` made by this update, for work done once per block, such as highlighting code. */
   fresh: ElementContent[];
