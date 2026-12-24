@@ -36,7 +36,32 @@ For example, change a web function parameter typed as `ThreadState` to `ThreadRu
 
 The root of `@assistant-ui/core` retains its deprecated runtime aliases. Import store types from `@assistant-ui/core/store` when using Core directly.
 
+## Read thread identity from the list item
+
+The deprecated `threadId` and `metadata` fields remain on `ThreadRuntimeState` in v0.16. You can migrate these reads independently of the type names. Subscribe to the corresponding list item for changes to its title, mount state and IDs. Existing thread subscriptions still receive metadata updates.
+
+| Deprecated read | Recommended read |
+| --- | --- |
+| `runtime.thread.getState().threadId` | `runtime.threads.mainItem.getState().id` |
+| `runtime.thread.getState().metadata` | `runtime.threads.mainItem.getState()` |
+| `runtime.threads.getById(id).getState().metadata` | `runtime.threads.getItemById(id).getState()` |
+
+In a component, use `useAuiState((s) => s.threadListItem.id)` within the corresponding item scope. The local `id` identifies the thread before the server assigns a `remoteId`. Event payloads still include `threadId`, and individual messages still carry `metadata`.
+
+If an operation continues after the user switches threads, keep the original thread's item. For example, this reads the updated title for the same thread after a rename.
+
+```ts
+const id = runtime.threads.mainItem.getState().id;
+const item = runtime.threads.getItemById(id);
+await item.rename("Trip plans");
+const title = item.getState().title;
+```
+
+With `cloud` configured, `AISDKThreads` calls `onThreadIdChange` with the settled remote ID or `undefined` before initialization. It ignores the callback for in-memory lists and does not echo changes driven by the controlled `threadId` option. Use the list item's `id` for local events.
+
 ## Check your migration
+
+When reviewing state selectors, use `s.thread.runState` for the [latest reply](/docs/cloud/messages#interrupted-runs). The deprecated `s.message.runState` still describes an individual reply. Use `s.composer.canCancel` for the [composer's cancel button](/docs/primitives/composer#cancel), which can also cancel a pending submission.
 
 Run `npx assistant-ui@latest upgrade --dry --print` to preview earlier migrations. The CLI leaves these five names unchanged. A global rename could change a correctly typed store selection on a later run. TypeScript can also accept a runtime snapshot as a store value if it has all the required fields. Check wrapper functions, generic type arguments, aliases and re-exports even when the build passes.
 
@@ -47,5 +72,6 @@ Review ThreadState, MessageState, ComposerState, AttachmentState and ThreadListI
 1. Trace values through aliases, generics and re-exports.
 2. Use the matching RuntimeState type for runtime snapshots.
 3. Keep short names for store selections, ThreadsState.main and message render props.
-4. Flag ambiguous uses. Typecheck and test the affected components.
+4. Read identity and metadata from the corresponding thread list item. Preserve event IDs and message metadata.
+5. Flag ambiguous uses. Typecheck and test the affected components.
 ```

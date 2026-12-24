@@ -300,7 +300,7 @@ const item = runtime.threads.getItemById(threadId);
 const { id, remoteId } = item.getState();
 ```
 
-Use the local `id` for thread events. The server's `remoteId` can be absent until initialization. Keep the `threadId` on events and the `metadata` on individual messages.
+Use the local `id` for thread events. The server's `remoteId` can be absent until initialization. The `threadId` on events and the `metadata` on individual messages are unaffected. The deprecated fields on thread snapshots remain available in v0.16.
 
 Preview the existing migrations with `npx assistant-ui@latest upgrade --dry --print`. The command leaves these five names alone. Check aliases, generic arguments and re-exports by following the value to its source. Some runtime values also satisfy the store type, so a successful typecheck can miss a change.
 

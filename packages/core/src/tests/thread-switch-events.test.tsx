@@ -473,14 +473,20 @@ describe("ThreadListRuntime.getById", () => {
       metadata: { remoteId: "thread-a", isMain: true },
     });
 
+    const itemB = runtime.threads.getItemById(threadBId);
+    let observedItem = itemB.getState();
+    const unsubscribeItem = itemB.subscribe(() => {
+      observedItem = itemB.getState();
+    });
     let observed = threadB.getState();
     const unsubscribe = threadB.subscribe(() => {
       observed = threadB.getState();
     });
     try {
       await act(async () => {
-        await runtime.threads.getItemById(threadBId).rename("Renamed B");
+        await itemB.rename("Renamed B");
       });
+      expect(observed.metadata).toEqual(observedItem);
       expect(observed).toMatchObject({
         threadId: threadBId,
         messages: [{ id: "message-b" }],
@@ -488,17 +494,20 @@ describe("ThreadListRuntime.getById", () => {
       });
 
       await switchTo(runtime, "thread-b");
+      expect(observed.metadata).toEqual(observedItem);
       expect(observed.metadata).toMatchObject({
         title: "Renamed B",
         isMain: true,
       });
       await switchTo(runtime, "thread-a");
+      expect(observed.metadata).toEqual(observedItem);
       expect(observed).toMatchObject({
         threadId: threadBId,
         messages: [{ id: "message-b" }],
         metadata: { title: "Renamed B", isMain: false },
       });
     } finally {
+      unsubscribeItem();
       unsubscribe();
     }
   });
