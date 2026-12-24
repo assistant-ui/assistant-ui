@@ -4876,7 +4876,7 @@ importers:
         specifier: ^2.15.0
         version: 2.15.0(@modelcontextprotocol/server@2.6.0)(zod@4.6.7)
       '@assistant-ui/core':
-        specifier: ^0.3.46
+        specifier: ^0.3.47
         version: link:../core
       assistant-stream:
         specifier: ^0.3.65
@@ -4941,7 +4941,7 @@ importers:
         specifier: ^4.0.205
         version: 4.0.205(react@19.3.1)(zod@4.6.7)
       '@assistant-ui/core':
-        specifier: ^0.3.46
+        specifier: ^0.3.47
         version: link:../core
       '@assistant-ui/store':
         specifier: ^0.3.26
@@ -5744,10 +5744,10 @@ importers:
   packages/react-a2a:
     dependencies:
       '@assistant-ui/core':
-        specifier: ^0.3.46
+        specifier: ^0.3.47
         version: link:../core
       '@assistant-ui/generative-ui':
-        specifier: ^0.0.19
+        specifier: ^0.0.20
         version: link:../generative-ui
       '@assistant-ui/tap':
         specifier: workspace:^
@@ -5793,10 +5793,10 @@ importers:
         specifier: ^1.0.5
         version: 1.0.5(zod@4.6.7)
       '@assistant-ui/core':
-        specifier: ^0.3.46
+        specifier: ^0.3.47
         version: link:../core
       '@assistant-ui/generative-ui':
-        specifier: ^0.0.19
+        specifier: ^0.0.20
         version: link:../generative-ui
       '@assistant-ui/tap':
         specifier: workspace:^
@@ -5851,7 +5851,7 @@ importers:
   packages/react-ai-sdk:
     dependencies:
       '@assistant-ui/ai-sdk':
-        specifier: ^0.0.25
+        specifier: ^0.0.26
         version: link:../ai-sdk
       ai:
         specifier: ^7.0.101
@@ -5998,7 +5998,7 @@ importers:
   packages/react-generative-ui:
     dependencies:
       '@assistant-ui/generative-ui':
-        specifier: ^0.0.19
+        specifier: ^0.0.20
         version: link:../generative-ui
     devDependencies:
       '@assistant-ui/react':
@@ -6032,7 +6032,7 @@ importers:
   packages/react-google-adk:
     dependencies:
       '@assistant-ui/core':
-        specifier: ^0.3.45
+        specifier: ^0.3.47
         version: link:../core
       '@assistant-ui/tap':
         specifier: workspace:^
@@ -6078,7 +6078,7 @@ importers:
   packages/react-hook-form:
     dependencies:
       '@assistant-ui/core':
-        specifier: ^0.3.45
+        specifier: ^0.3.47
         version: link:../core
       '@assistant-ui/tap':
         specifier: workspace:^
@@ -6121,7 +6121,7 @@ importers:
   packages/react-ink:
     dependencies:
       '@assistant-ui/core':
-        specifier: ^0.3.45
+        specifier: ^0.3.47
         version: link:../core
       '@assistant-ui/store':
         specifier: ^0.3.26
@@ -6179,7 +6179,7 @@ importers:
   packages/react-ink-markdown:
     dependencies:
       '@assistant-ui/core':
-        specifier: ^0.3.46
+        specifier: ^0.3.47
         version: link:../core
       '@assistant-ui/tap':
         specifier: workspace:^
@@ -6222,7 +6222,7 @@ importers:
   packages/react-langchain:
     dependencies:
       '@assistant-ui/core':
-        specifier: ^0.3.45
+        specifier: ^0.3.47
         version: link:../core
       '@assistant-ui/tap':
         specifier: workspace:^
@@ -6549,7 +6549,7 @@ importers:
   packages/react-opencode:
     dependencies:
       '@assistant-ui/core':
-        specifier: ^0.3.46
+        specifier: ^0.3.47
         version: link:../core
       '@assistant-ui/tap':
         specifier: workspace:^
@@ -7037,7 +7037,7 @@ importers:
   packages/solid:
     dependencies:
       '@assistant-ui/core':
-        specifier: ^0.3.46
+        specifier: ^0.3.47
         version: link:../core
       '@assistant-ui/store':
         specifier: ^0.3.26
@@ -7104,7 +7104,7 @@ importers:
   packages/svelte:
     dependencies:
       '@assistant-ui/core':
-        specifier: ^0.3.46
+        specifier: ^0.3.47
         version: link:../core
       '@assistant-ui/store':
         specifier: ^0.3.26

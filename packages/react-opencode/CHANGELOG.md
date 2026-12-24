@@ -1,5 +1,13 @@
 # @assistant-ui/react-opencode
 
+## 0.2.42
+
+### Patch Changes
+
+- [#11666](https://github.com/assistant-ui/assistant-ui/pull/11666) [`9515390`](https://github.com/assistant-ui/assistant-ui/commit/9515390aacef7bff723a73c9d663f476a3d85350) - regenerating a reply reverts the turn and sends its message again, so OpenCode answers. It used to undo the turn's file changes and stop there. ([@okisdev](https://github.com/okisdev))
+- Updated dependencies [[`3619d12`](https://github.com/assistant-ui/assistant-ui/commit/3619d1200338da0098fbd3f9c4e71c682a00478c)]:
+  - @assistant-ui/core@0.3.47
+
 ## 0.2.41
 
 ### Patch Changes

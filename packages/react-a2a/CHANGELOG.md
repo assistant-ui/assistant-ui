@@ -1,5 +1,13 @@
 # @assistant-ui/react-a2a
 
+## 0.2.62
+
+### Patch Changes
+
+- Updated dependencies [[`3619d12`](https://github.com/assistant-ui/assistant-ui/commit/3619d1200338da0098fbd3f9c4e71c682a00478c), [`39768a3`](https://github.com/assistant-ui/assistant-ui/commit/39768a3271f49c13d2133f626d54a884878c23a5)]:
+  - @assistant-ui/core@0.3.47
+  - @assistant-ui/generative-ui@0.0.20
+
 ## 0.2.61
 
 ### Patch Changes

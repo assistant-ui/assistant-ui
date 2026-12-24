@@ -1,6 +1,6 @@
 {
   "name": "@assistant-ui/react-ai-sdk",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "description": "Vercel AI SDK adapter for assistant-ui",
   "keywords": [
     "ai-sdk",
@@ -44,7 +44,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@assistant-ui/ai-sdk": "^0.0.25"
+    "@assistant-ui/ai-sdk": "^0.0.26"
   },
   "peerDependencies": {
     "@types/react": "*",
