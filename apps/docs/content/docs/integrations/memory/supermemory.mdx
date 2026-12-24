@@ -113,7 +113,7 @@ export async function POST(req: Request) {
 }
 ```
 
-`auth()` here is [Auth.js](/docs/integrations/auth/next-auth)'s session lookup, which leaves `id` off the session until you add the callbacks from its page. With [Clerk](/docs/integrations/auth/clerk), use `const { userId } = await auth()` from `@clerk/nextjs/server` instead; with [better-auth](/docs/integrations/auth/better-auth), read `session.user.id` from `auth.api.getSession({ headers: await headers() })`. Never take the user id from the request body, which would let any caller read and write another user's memories. The thread `id` can come from it, because supermemory looks up document ids only inside the namespace.
+`auth()` here is [Auth.js](/docs/integrations/auth/next-auth)'s session lookup, which leaves `id` off the session until you add the callbacks from its page. They also keep it the same at every sign-in, so the user returns to the same memory. With [Clerk](/docs/integrations/auth/clerk), use `const { userId } = await auth()` from `@clerk/nextjs/server` instead; with [better-auth](/docs/integrations/auth/better-auth), read `session.user.id` from `auth.api.getSession({ headers: await headers() })`. Never take the user id from the request body, which would let any caller read and write another user's memories. The thread `id` can come from it, because supermemory looks up document ids only inside the namespace.
 
 `mode` picks what goes into the prompt:
 
@@ -249,7 +249,7 @@ The namespace is the memory boundary, so pick it to match what should be shared.
 
 - **One per user**, `user_${hash}`: the default above. Every thread the user opens shares one memory.
 - **One per user and assistant**, `user_${hash}:support`: when one app hosts several assistants that should not share what they learn.
-- **One per organization member**, `org_${orgId}:user_${hash}`: for multi-tenant apps, such as Clerk Organizations, where the same person can belong to two customers. Put the organization id in the memory panel's `key` too.
+- **One per organization member**, `org_${orgId}:user_${hash}`: for multi-tenant apps, such as Clerk Organizations, where the same person can belong to two customers. Put the organization id in the `key` of the memory panel and the chat too.
 
 `withSupermemory` reads and writes one namespace per call. Keep shared company knowledge in its own namespace and search it separately rather than mixing it into a user's memory.
 
