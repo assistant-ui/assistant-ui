@@ -50,6 +50,23 @@ const Wrapper = ({ children }: PropsWithChildren) => {
   return <AuiProvider config={config}>{children}</AuiProvider>;
 };
 
+const ConnectorWrapper = ({ children }: PropsWithChildren) => {
+  const config = AuiConfig({
+    mcp: McpManagerResource({
+      storage: McpCustomStorage(storage),
+      connectors: [
+        {
+          id: docsServer.id,
+          name: docsServer.name,
+          url: docsServer.url,
+          auth: docsServer.auth,
+        },
+      ],
+    }),
+  });
+  return <AuiProvider config={config}>{children}</AuiProvider>;
+};
+
 beforeEach(() => {
   mocks.finishAuth.mockClear();
   storage = {
@@ -96,22 +113,6 @@ describe("useMcpOAuthCallback while stored servers load", () => {
   });
 
   it("completes auth for a connector without waiting", async () => {
-    const ConnectorWrapper = ({ children }: PropsWithChildren) => {
-      const config = AuiConfig({
-        mcp: McpManagerResource({
-          storage: McpCustomStorage(storage),
-          connectors: [
-            {
-              id: docsServer.id,
-              name: docsServer.name,
-              url: docsServer.url,
-              auth: docsServer.auth,
-            },
-          ],
-        }),
-      });
-      return <AuiProvider config={config}>{children}</AuiProvider>;
-    };
     const { result } = renderHook(
       () => useMcpOAuthCallback({ url: callbackUrl }),
       { wrapper: ConnectorWrapper },
@@ -119,6 +120,23 @@ describe("useMcpOAuthCallback while stored servers load", () => {
 
     await waitFor(() => expect(result.current.status).toBe("done"));
     expect(mocks.finishAuth).toHaveBeenCalledOnce();
+  });
+
+  it("drops the result of an earlier URL while the current one waits", async () => {
+    const auth = Promise.withResolvers<void>();
+    mocks.finishAuth.mockReturnValueOnce(auth.promise);
+    const onComplete = vi.fn();
+    const { result, rerender } = renderHook(
+      ({ url }) => useMcpOAuthCallback({ url, onComplete }),
+      { wrapper: ConnectorWrapper, initialProps: { url: callbackUrl } },
+    );
+    await waitFor(() => expect(mocks.finishAuth).toHaveBeenCalledOnce());
+
+    rerender({ url: callbackUrl.replace("ZG9jcw", "b3RoZXI") });
+    await act(async () => auth.resolve());
+
+    expect(onComplete).not.toHaveBeenCalled();
+    expect(result.current.status).toBe("running");
   });
 
   it("reports a server that storage does not hold", async () => {
