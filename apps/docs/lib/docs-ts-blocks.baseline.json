@@ -320,26 +320,17 @@
     "TS2693 targetOrigin?: string, // Defaults to window.location.origin",
     "TS2693 toolName: string,"
   ],
-  "apps/docs/content/docs/copilots/make-assistant-visible.mdx": [
-    "TS2552 const EditableInput = makeAssistantVisible(Input, {",
-    "TS7031 const Button = ({ onClick, children }) => (",
-    "TS7031 const Button = ({ onClick, children }) => (",
-    "TS7031 const Input = ({ label, ...props }) => ("
-  ],
   "apps/docs/content/docs/copilots/model-context.mdx": [
     "TS2304 const ReadableComponent = makeAssistantVisible(MyComponent);",
     "TS2304 const result = await searchDatabase(query);",
     "TS2304 getModelContext: () => ({ system: longReferenceText, priority: -1 }),"
   ],
   "apps/docs/content/docs/copilots/motivation.mdx": [
-    "TS2304 <SmartButton onClick={() => handleRefund(transaction.id)}>",
     "TS2552 <TransactionHistory transactions={transactions} />",
     "TS2552 return <TransactionHistory transactions={transactions} />;",
     "TS7006 const handleRefund = (transactionId) => {",
     "TS7006 {transactions.map((transaction) => (",
-    "TS7006 {transactions.map((transaction) => (",
     "TS7031 function SmartTransactionHistory({ userProfile }) {",
-    "TS7031 function TransactionHistory({ transactions }) {",
     "TS7031 function TransactionHistory({ transactions }) {"
   ],
   "apps/docs/content/docs/guides/attachments.mdx": [

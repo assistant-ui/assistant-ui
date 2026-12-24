@@ -14,7 +14,7 @@ Keep `present`, alone or registered next to spec mode, for anything below, since
 
 - [A2UI](/docs/tools/a2ui) surfaces arrive as synthesized `present` calls, so an app that receives them needs `present` on the client.
 - `promptUser()` waits for the user, sends the answer back as the tool result, and locks the answered controls. A spec handler's return value is discarded.
-- `Text`, `Caption`, and `Markdown` grow as their props stream in. In spec mode each element appears whole once its patch line arrives.
+- A component with `streamProperties` renders while its props are still arriving. Of the built-in ones, that is `Text`, `Caption`, and `Markdown`, and only when no component around them waits, as `Card` and `Col` do. In spec mode each element appears whole once its patch line arrives.
 
 For answers that need a widget or plain Markdown instead, see [Choosing an answer format](/docs/tools/generative-ui-formats).
 
@@ -66,7 +66,7 @@ As the `patches` of a `render_spec` call titled `order_1042`, one operation per 
 | `present()` renders inline unless `display: "standalone"` | `createWidgetToolkit` renders `render_spec`, `show_widget`, and `edit_widget` standalone unless `display: "inline"` |
 | Props reach components unchecked | `render_spec` checks the spec against the catalog and returns the issues, and the renderer shows a placeholder for an element whose props fail |
 
-[Events and bindings](/docs/tools/generative-ui#events-and-bindings) lists the events each vocabulary component emits and what `$event` holds for each, and [Your own components](/docs/tools/generative-ui#your-own-components) shows how a component declares its own.
+The catalog describes your `actions` to the model, so spec mode needs no instructions that name the action types, as `present` does. [Events and bindings](/docs/tools/generative-ui#events-and-bindings) lists the events each vocabulary component emits and what `$event` holds for each, and [Your own components](/docs/tools/generative-ui#your-own-components) shows how a component declares its own.
 
 ## Slack and Teams
 
