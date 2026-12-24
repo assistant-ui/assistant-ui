@@ -5,6 +5,8 @@
 "@assistant-ui/react-generative-ui": patch
 "@assistant-ui/react-lexical": patch
 "@assistant-ui/react-markdown": patch
+"@assistant-ui/react-opencode": patch
+"@assistant-ui/react-pi": patch
 "@assistant-ui/react-streamdown": patch
 "@assistant-ui/react-syntax-highlighter": patch
 ---

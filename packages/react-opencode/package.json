@@ -55,7 +55,7 @@
     "assistant-cloud": "*"
   },
   "peerDependencies": {
-    "@assistant-ui/react": "^0.15.0",
+    "@assistant-ui/react": "^0.15.0 || ^0.16.0",
     "@assistant-ui/store": "workspace:^",
     "@assistant-ui/tap": "workspace:^",
     "@types/react": "*",

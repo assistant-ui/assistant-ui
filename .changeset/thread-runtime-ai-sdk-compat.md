@@ -1,7 +1,5 @@
 ---
-"@assistant-ui/react-ai-sdk": major
+"@assistant-ui/react-ai-sdk": minor
 ---
 
-pair this compatibility entry point with `@assistant-ui/react` 0.16. `@assistant-ui/react` 0.15 users can keep version 1.4.29. `@assistant-ui/ai-sdk` provides the same exports directly.
-
-<!-- caret-break: intended -->
+re-export `@assistant-ui/ai-sdk` 0.0.25 for AI SDK 7. `@assistant-ui/react-ai-sdk` imports work with both the 0.15 and 0.16 web packages.

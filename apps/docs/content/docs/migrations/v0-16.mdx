@@ -5,27 +5,29 @@ description: Distinguish store selections from runtime snapshots on the web, Rea
 
 In v0.16, five type names in `@assistant-ui/react` describe store selections. This brings the web package in line with React Native and Ink. The runtime API still works. If your application relies on type inference, you can usually leave those selections alone.
 
-## Upgrade the runtime and UI together
+## Upgrade your web packages
 
-Install the matching runtime adapter when moving to `@assistant-ui/react` 0.16 and `@assistant-ui/core` 0.4. Update any direct Core dependencies in the same install. If you use React Native or Ink, the corresponding versions are `@assistant-ui/react-native` 0.2 and `@assistant-ui/react-ink` 0.1.
+Update `@assistant-ui/react` to 0.16. Core stays on the 0.3 line. If you depend on Core directly, update it alongside the web package so both resolve the same copy. React Native and Ink already use the short names for store selections.
 
-| Integration | Package | Compatible release line |
-| --- | --- | --- |
-| AI SDK | `@assistant-ui/ai-sdk` | 0.0.25 |
-| AI SDK compatibility package | `@assistant-ui/react-ai-sdk` | 2.0 |
-| A2A | `@assistant-ui/react-a2a` | 0.3 |
-| AG UI | `@assistant-ui/react-ag-ui` | 0.2 |
-| Data stream | `@assistant-ui/react-data-stream` | 0.13 |
-| LangChain | `@assistant-ui/react-langchain` | 0.2 |
-| LangGraph | `@assistant-ui/react-langgraph` | 0.15 |
-| React Hook Form | `@assistant-ui/react-hook-form` | 0.13 |
-| MCP | `@assistant-ui/react-mcp` | 0.2 |
-| OpenCode | `@assistant-ui/react-opencode` | 0.3 |
-| Pi | `@assistant-ui/react-pi` | 0.0.41 |
+For AI SDK 7, `@assistant-ui/react-ai-sdk` 1.5.0 re-exports `@assistant-ui/ai-sdk` 0.0.25. You can keep your existing imports or use the direct package. Both work with the 0.15 and 0.16 web packages and require `ai@^7.0.101`. If you use AI SDK 6, keep the [v6 adapter pin](/docs/runtimes/ai-sdk/v6-legacy) until you migrate your AI SDK packages and integration to [AI SDK 7](/docs/runtimes/ai-sdk/v7).
 
-If you import from `@assistant-ui/react-ai-sdk`, upgrade that package to 2.0 or switch the imports to `@assistant-ui/ai-sdk` 0.0.25. Both provide the same exports for AI SDK 7. Applications staying on `@assistant-ui/react` 0.15 can keep `@assistant-ui/react-ai-sdk` 1.4.29.
+If you use Pi, upgrade `@assistant-ui/react-pi` to 0.0.41 for the 0.16 peer range. For Streamdown, update `@assistant-ui/react-streamdown` to 0.3.28 and `@assistant-ui/react-markdown` to 0.14.31 together. For other extensions, update to a release whose peer range includes your web version.
 
-If TypeScript reports missing `threadId` and `metadata` when you pass a runtime to `AssistantRuntimeProvider`, check which version of Core the adapter installed. Use `npm ls @assistant-ui/core @assistant-ui/store @assistant-ui/tap` to check for multiple versions. To roll back, restore the previous manifest and lockfile together.
+If a provider and its runtime disagree about types or context, check for duplicate packages.
+
+```bash
+npm ls @assistant-ui/core @assistant-ui/store @assistant-ui/tap
+```
+
+With pnpm, inspect each dependency.
+
+```bash
+pnpm why @assistant-ui/core
+pnpm why @assistant-ui/store
+pnpm why @assistant-ui/tap
+```
+
+To roll back, restore your previous manifest and lockfile together. Reinstall with `npm ci`, `pnpm install --frozen-lockfile` or your package manager's frozen install command.
 
 ## Identify the source of each value
 
