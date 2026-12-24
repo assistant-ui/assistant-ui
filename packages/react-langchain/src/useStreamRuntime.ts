@@ -876,12 +876,22 @@ const useStreamThreadRuntime = (
  * @example
  * ```tsx
  * import { useStreamRuntime } from "@assistant-ui/react-langchain";
- * import { AssistantRuntimeProvider, Thread } from "@assistant-ui/react";
+ * import { AssistantRuntimeProvider } from "@assistant-ui/react";
+ * import { Client } from "@langchain/langgraph-sdk";
+ * import { Thread } from "@/components/assistant-ui/elements/thread.aui";
+ *
+ * const apiUrl = "http://localhost:2024";
+ * const client = new Client({ apiUrl });
  *
  * function App() {
  *   const runtime = useStreamRuntime({
  *     assistantId: "agent",
- *     apiUrl: "http://localhost:2024",
+ *     apiUrl,
+ *     // Regenerate and edit need the id of the LangGraph thread.
+ *     create: async () => {
+ *       const { thread_id } = await client.threads.create();
+ *       return { externalId: thread_id };
+ *     },
  *   });
  *
  *   return (

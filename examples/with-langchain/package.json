@@ -13,6 +13,7 @@
     "@assistant-ui/react-langchain": "workspace:*",
     "@assistant-ui/react-markdown": "workspace:*",
     "@assistant-ui/ui": "workspace:*",
+    "@langchain/langgraph-sdk": "^1.18.3",
     "@langchain/react": "^2.1.1",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",

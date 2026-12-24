@@ -207,11 +207,12 @@ export function TransactionConfirmationPending(props: TransactionConfirmation) {
 
 ### Bind approval UI
 
-```tsx title="@/app/assistant.tsx" {8,15-18}
+```tsx title="@/app/assistant.tsx" {9,16-19}
 "use client";
 
 import { AssistantRuntimeProvider, AuiConfig, defineToolkit, Tools } from "@assistant-ui/react";
 import { useStreamRuntime } from "@assistant-ui/react-langchain";
+import { Client } from "@langchain/langgraph-sdk";
 
 import { Thread } from "@/components/assistant-ui/elements/thread.aui";
 import { PriceSnapshotToolUI } from "@/components/tools/price-snapshot/PriceSnapshotTool";
@@ -238,6 +239,12 @@ export function Assistant() {
   const runtime = useStreamRuntime({
     assistantId: process.env.NEXT_PUBLIC_LANGGRAPH_ASSISTANT_ID!,
     apiUrl,
+    create: async () => {
+      const { thread_id } = await new Client(
+        apiUrl ? { apiUrl } : {},
+      ).threads.create();
+      return { externalId: thread_id };
+    },
   });
   const config = AuiConfig({ tools: Tools({ toolkit }) });
 

@@ -58,6 +58,8 @@ export default function App() {
     docs: "/docs/runtimes/langchain",
     changed: [2, 6, 7, 8],
     caption: "Connects to your deployed assistant by id.",
+    excerptNote:
+      "Abridged excerpt. Pass `create` to regenerate and edit messages.",
     code: `import { AssistantRuntimeProvider } from "@assistant-ui/react";
 import { useStreamRuntime } from "@assistant-ui/react-langchain";
 import { Thread } from "@/components/assistant-ui/thread";
