@@ -90,7 +90,7 @@ Next.js runs every route handler inside a span, which supplies the trace id. On 
 ```ts title="server.ts"
 import { createServer } from "node:http";
 import { trace } from "@opentelemetry/api";
-import { handleChat } from "./chat";
+import { handleChat } from "./chat"; // reads req and streams the answer to res
 
 const tracer = trace.getTracer("chat");
 
