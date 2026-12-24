@@ -27,6 +27,15 @@ if (fs.existsSync(CLIENT_DIR) && fs.existsSync(SERVER_DIR)) {
   }
 }
 
+// A page without scripts still renders, but nothing on it responds.
+if (
+  !/<script[^>]* src=/.test(
+    fs.readFileSync(path.join(DIST, "index.html"), "utf8"),
+  )
+) {
+  throw new Error("The exported index.html loads no scripts.");
+}
+
 if (!fs.existsSync(NODE_MODULES_DIR)) {
   console.log("No __node_modules assets to flatten.");
   process.exit(0);
