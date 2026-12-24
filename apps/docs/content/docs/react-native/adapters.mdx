@@ -44,7 +44,7 @@ export function useAppRuntime() {
 }
 ```
 
-With the AI SDK, call `useChatRuntime` in `runtimeHook` instead. `createSimpleTitleAdapter` titles each thread with its first message. AsyncStorage does not encrypt what it stores.
+With the AI SDK, call `useChatRuntime` in `runtimeHook` instead. `createSimpleTitleAdapter` titles each thread with its first user message. AsyncStorage does not encrypt what it stores, and only one JavaScript runtime at a time may write to it.
 
 ### Assistant Cloud
 
