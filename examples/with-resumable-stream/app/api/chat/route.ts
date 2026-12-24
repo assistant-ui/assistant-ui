@@ -118,7 +118,11 @@ async function buildOpenAIBody({
   });
 
   const response = createUIMessageStreamResponse({
-    stream: toUIMessageStream({ stream: result.stream }),
+    stream: toUIMessageStream({
+      stream: result.stream,
+      originalMessages: messages,
+      generateMessageId: () => crypto.randomUUID(),
+    }),
   });
   if (!response.body) throw new Error("expected response body");
   return response.body;

@@ -2833,7 +2833,6 @@
     "TS2304 {m.id === model ? <Check /> : <m.Icon />}"
   ],
   "apps/docs/content/examples/mem0.mdx": [
-    "TS2304 async function storeMemory(userId: string, messages: Message[]) {",
     "TS7006 return results.map((m) => m.memory).join(\"\\n\");"
   ],
   "apps/docs/content/examples/perplexity.mdx": [
