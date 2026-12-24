@@ -6,9 +6,18 @@ import {
   useRef,
   useState,
 } from "react";
-import { useAui } from "@assistant-ui/store";
+import { useAui, useAuiState } from "@assistant-ui/store";
 import { decodeServerIdFromState } from "../auth/createOAuthProvider";
 import { invokeMcpCallback } from "../utils/invokeMcpCallback";
+
+const getCallbackServerId = (url: string): string | null => {
+  try {
+    const state = new URL(url).searchParams.get("state");
+    return state && decodeServerIdFromState(state);
+  } catch {
+    return null;
+  }
+};
 
 export const createMcpOAuthCallbackError = (
   err: unknown,
@@ -41,6 +50,7 @@ export function useMcpOAuthCallback(
   opts: UseMcpOAuthCallbackOptions = {},
 ): UseMcpOAuthCallbackResult {
   const aui = useAui();
+  const isHydrated = useAuiState((s) => s.optional.mcp?.isHydrated ?? true);
   const [result, setResult] = useState<UseMcpOAuthCallbackResult>({
     status: "idle",
     serverId: null,
@@ -50,6 +60,7 @@ export function useMcpOAuthCallback(
   // body must not run completeAuth twice for the same URL, otherwise the
   // single-use OAuth code is double-redeemed and the second attempt 4xxs.
   const startedRef = useRef<string | null>(null);
+  const currentUrlRef = useRef<string | null>(null);
   const optsRef = useRef(opts);
   useInsertionEffect(() => {
     optsRef.current = opts;
@@ -58,7 +69,15 @@ export function useMcpOAuthCallback(
   useEffect(() => {
     const url =
       opts.url ?? (typeof window !== "undefined" ? window.location.href : null);
+    currentUrlRef.current = url;
     if (!url) return;
+    // Connectors exist from the start. A custom server has no entry to complete
+    // against until storage has loaded.
+    if (!isHydrated) {
+      const serverId = getCallbackServerId(url);
+      const { connectors } = aui.mcp.getState();
+      if (!connectors.some(({ id }) => id === serverId)) return;
+    }
     if (startedRef.current === url) return;
     startedRef.current = url;
 
@@ -66,10 +85,10 @@ export function useMcpOAuthCallback(
     // completeAuth is still in flight. That attempt keeps running, so it
     // publishes only while its own URL is still the one being attempted;
     // otherwise an older failure would overwrite the newer attempt's success.
-    // The check is against `startedRef` rather than a teardown flag so that
+    // The check is against the current URL rather than a teardown flag so that
     // Strict Mode's unmount-remount, which starts no new attempt, still
     // publishes the result of the one already running.
-    const superseded = () => startedRef.current !== url;
+    const superseded = () => currentUrlRef.current !== url;
 
     void (async () => {
       let serverId: string | null = null;
@@ -96,7 +115,7 @@ export function useMcpOAuthCallback(
 
       invokeMcpCallback("onComplete", optsRef.current.onComplete, serverId);
     })();
-  }, [aui, opts.url]);
+  }, [aui, isHydrated, opts.url]);
 
   return result;
 }

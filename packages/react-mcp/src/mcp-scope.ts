@@ -6,8 +6,11 @@ export type MCPAuthConfig =
   | {
       type: "oauth";
       scopes?: string[] | undefined;
+      /** Ignored. Endpoints come from the authorization server's metadata. */
       authorizationEndpoint?: string | undefined;
+      /** Ignored. Endpoints come from the authorization server's metadata. */
       tokenEndpoint?: string | undefined;
+      /** Ignored. Endpoints come from the authorization server's metadata. */
       registrationEndpoint?: string | undefined;
       clientId?: string | undefined;
       clientSecret?: string | undefined;
@@ -126,6 +129,11 @@ export type MCPManagerMethods = {
   connector: (query: { index: number }) => MCPServerMethods;
   /** Convenience: equivalent to `server({ kind: "custom", index })`. */
   customServer: (query: { index: number }) => MCPServerMethods;
+  /**
+   * Resolves to the new server's id once the server is mounted, so
+   * `server({ id })` finds it. In a tree that Suspense hides or that unmounts
+   * first, it resolves without that.
+   */
   addCustomServer: (input: {
     name: string;
     url: string;
