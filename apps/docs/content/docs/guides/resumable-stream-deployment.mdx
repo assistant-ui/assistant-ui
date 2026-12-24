@@ -100,8 +100,8 @@ In long-lived Node servers (a custom Express app, a container) `waitUntil` can b
 Streams expire 24 hours after the last write. The default suits typical chat workloads where a user might reload after lunch, but every deployment should pick a number deliberately.
 
 - Shorten when chunks contain sensitive payloads (PII, drafts, internal documents). A 5 to 30 minute window usually covers reload survival without leaving recoverable bytes around.
-- Extend for long-running agent tasks that may legitimately stretch past a day. Set the TTL above the worst-case task duration so the producer can still finalize.
-- Match TTLs across layers. The store TTL, the owner-binding TTL, and any signed cookie that references `streamId` should expire together; otherwise one outlives the other and either leaks or 404s unexpectedly.
+- Extend when the producer can stay silent for longer than the TTL, for example during a slow tool call. Every write restarts the TTL, so it has to cover the longest gap between two writes, not the whole task. A stream that expires in such a gap cannot be written or finalized.
+- Match TTLs across layers. The owner-binding key and any signed cookie that references `streamId` are written once and do not restart with the stream, so give them the stream's TTL plus the longest run. If they expire first, a resume of a live stream answers 404.
 
 Configure on the store for the global default and on the context for a per-deployment override:
 
