@@ -30,6 +30,10 @@ export type UseChatRuntimeOptions<UI_MESSAGE extends UIMessage = UIMessage> =
      * Provide it from the first render and change it when that scope changes.
      */
     scopeId?: string | undefined;
+    /**
+     * Reports the selected thread's settled remote ID, or `undefined` before
+     * initialization. Use the list item's `id` for local thread events.
+     */
     onThreadIdChange?: ((threadId: string | undefined) => void) | undefined;
   };
 

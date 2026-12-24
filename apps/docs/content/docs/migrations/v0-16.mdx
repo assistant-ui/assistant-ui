@@ -57,9 +57,7 @@ await item.rename("Trip plans");
 const title = item.getState().title;
 ```
 
-## Distinguish reply status from cancellation
-
-Read `s.thread.runState` for the latest reply. A local run takes precedence over a stale reply. Check `s.thread.isRunning && s.thread.capabilities.cancel` to tell whether this client can stop the run. For a composer cancel button, use `s.composer.canCancel`, which also covers a pending submission. The deprecated `s.message.runState` remains available for individual replies.
+The AI SDK adapter's `onThreadIdChange` reports the selected thread's settled remote ID. It can receive `undefined` before the server assigns one. For local event handling, keep using the list item's `id`.
 
 ## Check your migration
 

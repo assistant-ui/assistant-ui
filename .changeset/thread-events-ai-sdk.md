@@ -2,4 +2,4 @@
 "@assistant-ui/ai-sdk": patch
 ---
 
-use the thread list item for the thread ID on runtime events.
+clarify when `onThreadIdChange` reports a remote ID and how to identify the local thread in `useChatRuntime` and `AISDKThreads`.

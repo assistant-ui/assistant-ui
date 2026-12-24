@@ -59,7 +59,8 @@ export type AISDKThreadsOptions<UI_MESSAGE extends UIMessage = UIMessage> =
      */
     threadId?: string | undefined;
     /**
-     * Called with the settled remote id when the cloud list changes thread.
+     * Reports the selected Cloud thread's settled remote ID, or `undefined`
+     * before initialization. Local thread events use the list item's `id`.
      */
     onThreadIdChange?: ((threadId: string | undefined) => void) | undefined;
   };
@@ -179,12 +180,7 @@ const useAISDKChatThread = <UI_MESSAGE extends UIMessage = UIMessage>({
     [runtime],
   );
 
-  return useResource(
-    ThreadClient({
-      runtime: runtime.thread,
-      threadListItem: runtime.threads.mainItem,
-    }),
-  );
+  return useResource(ThreadClient({ runtime: runtime.thread }));
 };
 
 const AISDKChatThread = resource(useAISDKChatThread);

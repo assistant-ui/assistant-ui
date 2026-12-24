@@ -5015,7 +5015,6 @@ type ThreadAssistantMessagePart = TextMessagePart | ReasoningMessagePart | ToolC
 declare const ThreadClient: Resource<ClientOutput<"thread">, [
   {
     runtime: ThreadRuntime;
-    threadListItem?: ThreadListItemRuntimeBinding;
   }
 ]>;
 

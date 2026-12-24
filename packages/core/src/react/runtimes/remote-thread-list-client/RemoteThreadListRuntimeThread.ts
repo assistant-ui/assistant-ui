@@ -81,12 +81,7 @@ const useStableClientThreadRuntime = (options: ThreadOptions) => {
 
 const useRemoteThreadListRuntimeThread = (options: ThreadOptions) => {
   const runtime = useStableClientThreadRuntime(options);
-  return useResource(
-    ThreadClient({
-      runtime,
-      threadListItem: runtime.__internal_threadBinding.threadListItem,
-    }),
-  );
+  return useResource(ThreadClient({ runtime }));
 };
 
 export const RemoteThreadListRuntimeThread = resource(

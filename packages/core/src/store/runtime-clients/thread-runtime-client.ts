@@ -3,7 +3,6 @@ import type { Unsubscribe } from "../../types/unsubscribe";
 import type { ThreadRuntimeEventType } from "../../runtime/interfaces/thread-runtime-core";
 import type {
   CreateAppendMessage,
-  ThreadListItemRuntimeBinding,
   ThreadRuntime,
 } from "../../runtime/api/thread-runtime";
 import { useMemo, useEffect, useCallback, type RefObject } from "react";
@@ -58,23 +57,9 @@ const MessageClientById = resource(useMessageClientById);
 // Module scope prevents stable methods and subscriptions from sharing the V8 context that holds a render's messages.
 const useThreadRuntimeBinding = (
   runtime: ThreadRuntime,
-  threadListItem: ThreadListItemRuntimeBinding | undefined,
   isRunning: boolean,
 ) => {
   const emit = useAssistantEmit();
-  const itemId = useMemo(
-    () => ({
-      subscribe: (onChange: () => void) =>
-        threadListItem?.subscribe(onChange) ?? (() => {}),
-      getState: () => threadListItem?.getState().id,
-    }),
-    [threadListItem],
-  );
-  const boundId = useSubscribable(itemId);
-  const threadIdRef = useMemo(
-    () => liveRef(() => itemId.getState() ?? runtime.getState().threadId),
-    [runtime, itemId],
-  );
 
   useEffect(() => {
     const unsubscribers: Unsubscribe[] = [];
@@ -88,7 +73,7 @@ const useThreadRuntimeBinding = (
 
     for (const event of threadEvents) {
       const unsubscribe = runtime.unstable_on(event, () => {
-        const threadId = threadIdRef.current || "unknown";
+        const threadId = runtime.getState()?.threadId || "unknown";
         emit(`thread.${event}`, {
           threadId,
         });
@@ -98,7 +83,7 @@ const useThreadRuntimeBinding = (
 
     unsubscribers.push(
       runtime.unstable_on("historyWriteError", (payload) => {
-        const threadId = threadIdRef.current || "unknown";
+        const threadId = runtime.getState()?.threadId || "unknown";
         // payload.error omitted: raw Error is not store-serializable; use runtime.unstable_on for it.
         emit("thread.historyWriteError", {
           threadId,
@@ -108,18 +93,22 @@ const useThreadRuntimeBinding = (
         });
       }),
       runtime.unstable_on("toolApprovalAnswered", (payload) => {
-        const threadId = threadIdRef.current || "unknown";
+        const threadId = runtime.getState()?.threadId || "unknown";
         emit("thread.toolApprovalAnswered", { threadId, ...payload });
       }),
     );
 
     return () => runCleanups(unsubscribers);
-  }, [runtime, threadIdRef, emit]);
+  }, [runtime, emit]);
 
+  const threadIdRef = useMemo(
+    () => liveRef(() => runtime.getState()!.threadId),
+    [runtime],
+  );
   const emitThreadEvent = (
     event: "thread.cancelRun" | "thread.voiceStarted",
   ) => {
-    emit(event, { threadId: threadIdRef.current });
+    emit(event, { threadId: runtime.getState()!.threadId });
   };
   const isSuggestion = useCallback(
     (text: string) =>
@@ -130,7 +119,6 @@ const useThreadRuntimeBinding = (
   );
 
   return {
-    boundId,
     threadIdRef,
     isSuggestion,
     append: (message: CreateAppendMessage) => {
@@ -143,7 +131,7 @@ const useThreadRuntimeBinding = (
           .map((part) => (part.type === "text" ? part.text : ""))
           .join("");
         emit("composer.send", {
-          threadId: threadIdRef.current,
+          threadId: runtime.getState()!.threadId,
           ...composerSendPayload(
             text.length,
             appended.attachments?.length ?? 0,
@@ -192,22 +180,18 @@ const createMessageAccessor =
 
 const useThreadClient = ({
   runtime,
-  threadListItem,
 }: {
   runtime: ThreadRuntime;
-  threadListItem?: ThreadListItemRuntimeBinding;
 }): ClientOutput<"thread"> => {
   const runtimeState = useSubscribable(runtime);
   const {
-    boundId,
     threadIdRef,
     isSuggestion,
     append,
     cancelRun,
     loadEarlier,
     connectVoice,
-  } = useThreadRuntimeBinding(runtime, threadListItem, runtimeState.isRunning);
-  const threadId = boundId ?? runtimeState.threadId;
+  } = useThreadRuntimeBinding(runtime, runtimeState.isRunning);
 
   const composer = useClientResource(
     ComposerClient({
@@ -252,10 +236,10 @@ const useThreadClient = ({
           runtime,
           id: m.id,
           threadIdRef,
-          threadId,
+          threadId: runtimeState.threadId,
           isLast,
         }),
-        [runtime, m.id, threadIdRef, threadId, isLast],
+        [runtime, m.id, threadIdRef, runtimeState.threadId, isLast],
       );
     }),
     ...pending.map((row, index) =>
