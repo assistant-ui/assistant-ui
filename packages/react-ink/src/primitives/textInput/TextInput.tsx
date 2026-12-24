@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ComponentProps } from "react";
 
+import * as ink from "ink";
 import { Box, Text, useFocus, useInput } from "ink";
 import stringWidth from "string-width";
 import { sanitizeTerminalText } from "@assistant-ui/core/internal";
@@ -8,6 +9,9 @@ import {
   textBufferReducer,
   useTextBuffer,
 } from "./useTextBuffer";
+
+// Ink 6, which has no `usePaste`, reports Backspace as `delete`.
+const reportsBackspaceAsDelete = !("usePaste" in ink);
 
 export type TextInputProps = ComponentProps<typeof Box> & {
   value: string;
@@ -192,7 +196,7 @@ const TextInputInternal = ({
         return;
       }
 
-      if (key.backspace) {
+      if (key.backspace || (key.delete && reportsBackspaceAsDelete)) {
         commitAction({ type: "delete-backward" });
         return;
       }
