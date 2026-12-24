@@ -11,6 +11,10 @@ import { ThreadRuntimeImpl } from "../../../runtime/api/thread-runtime";
 import type { ThreadListItemCoreState } from "../../../runtime/interfaces/thread-list-runtime-core";
 import { RemoteThreadList } from "../../client/RemoteThreadList";
 import { EMPTY_THREAD_CORE } from "../../../runtimes/remote-thread-list/empty-thread-core";
+import {
+  ShallowMemoizeSubject,
+  SKIP_UPDATE,
+} from "../../../subscribable/subscribable";
 import { ClientThreadListRuntimeCore } from "./ClientThreadListRuntimeCore";
 
 const waitFor = (assertion: () => void) =>
@@ -160,6 +164,7 @@ describe("ClientThreadListRuntimeCore", () => {
       ref: "threads[local]",
       threadSelector: { type: "threadId" as const, threadId: "local" },
     };
+    let currentItem: ThreadListItemRuntimeState | undefined = bodyItem;
     const runtime = new ThreadRuntimeImpl(
       {
         path,
@@ -167,7 +172,11 @@ describe("ClientThreadListRuntimeCore", () => {
         subscribe: () => () => {},
         outerSubscribe: () => () => {},
       },
-      { path, getState: () => bodyItem, subscribe: () => () => {} },
+      new ShallowMemoizeSubject({
+        path,
+        getState: () => currentItem ?? SKIP_UPDATE,
+        subscribe: () => () => {},
+      }),
     );
     let threadItems = [listed];
     let hasBody = false;
@@ -197,7 +206,13 @@ describe("ClientThreadListRuntimeCore", () => {
     hasBody = true;
     expect(facade.getItemById("local")).toBe(bodyItem);
 
+    currentItem = { ...bodyItem, title: "Updated" };
+    expect(facade.getItemById("local")?.title).toBe("Updated");
+    currentItem = undefined;
+    expect(facade.getItemById("local")?.title).toBe("Updated");
+
     hasBody = false;
+    expect(facade.getItemById("local")).toBe(pending);
     threadItems = [listed];
     expect(facade.getItemById("local")).toBeUndefined();
 
