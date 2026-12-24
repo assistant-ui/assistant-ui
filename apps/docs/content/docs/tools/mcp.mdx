@@ -332,6 +332,8 @@ export async function POST(req: Request) {
 }
 ```
 
+This route needs the same `TOOL_APPROVAL_SECRET` as the one [above](#connect-in-the-route).
+
 For stdio here, install `@modelcontextprotocol/sdk` and pass `new StdioClientTransport({ command, args })` as the `transport`. The MCP client uses Node APIs, so keep it server-side.
 
 If your server calls `sampling/createMessage`, assistant-cloud users can trace it with [`wrapSamplingHandler`](/docs/cloud/traces) and [`createSamplingCollector`](/docs/cloud/traces).
