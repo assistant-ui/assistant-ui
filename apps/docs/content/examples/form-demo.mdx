@@ -57,7 +57,12 @@ The form tools run in the browser, so `sendAutomaticallyWhen` sends their result
 ```ts
 // app/api/chat/route.ts
 import { frontendTools } from "@assistant-ui/ai-sdk";
-import { convertToModelMessages, streamText } from "ai";
+import {
+  convertToModelMessages,
+  createUIMessageStreamResponse,
+  streamText,
+  toUIMessageStream,
+} from "ai";
 
 export const maxDuration = 30;
 
@@ -70,11 +75,13 @@ export async function POST(req: Request) {
     abortSignal: req.signal,
     model: "openai/gpt-6-luna",
     messages: await convertToModelMessages(messages, { tools: aiSDKTools }),
-    system,
+    instructions: system,
     tools: aiSDKTools,
   });
 
-  return result.toUIMessageStreamResponse();
+  return createUIMessageStreamResponse({
+    stream: toUIMessageStream({ stream: result.stream }),
+  });
 }
 ```
 

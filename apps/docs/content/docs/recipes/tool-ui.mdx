@@ -24,9 +24,11 @@ The complete app is [`examples/recipe-tool-ui`](https://github.com/assistant-ui/
 import { openai } from "@ai-sdk/openai";
 import {
   convertToModelMessages,
-  stepCountIs,
+  createUIMessageStreamResponse,
+  isStepCount,
   streamText,
   tool,
+  toUIMessageStream,
   type UIMessage,
 } from "ai";
 import { z } from "zod";
@@ -63,10 +65,12 @@ export async function POST(req: Request) {
     model: openai("gpt-6-luna"),
     messages: await convertToModelMessages(messages, { tools }),
     tools,
-    stopWhen: stepCountIs(5),
+    stopWhen: isStepCount(5),
   });
 
-  return result.toUIMessageStreamResponse();
+  return createUIMessageStreamResponse({
+    stream: toUIMessageStream({ stream: result.stream }),
+  });
 }
 ```
 
@@ -156,7 +160,7 @@ export default function Home() {
 - `status.type` is `"running"` while the tool runs and `"complete"` once the result is in. `"incomplete"` means it failed or was cancelled. `result` stays `undefined` until the server returns.
 - `args` fill in while the model writes the call, so treat every field as possibly missing until the result arrives.
 - `display: "standalone"` shows the card on its own. Without it, backend tool calls fold into a collapsed "tool call" group.
-- `stopWhen: stepCountIs(5)` lets the model answer in text after the tool returns. Without a stop condition the AI SDK runs a single step and ends at the tool result.
+- `stopWhen: isStepCount(5)` lets the model answer in text after the tool returns. Without a stop condition the AI SDK runs a single step and ends at the tool result.
 - For a tool that runs in the browser instead, because it needs the user's location or local state, see [Defining tools](/docs/tools/defining-tools).
 - To let the model compose its own UI from a set of components, rather than one component per tool, see [Generative UI](/docs/tools/generative-ui).
 

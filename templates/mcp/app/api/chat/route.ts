@@ -1,5 +1,11 @@
 import { openai } from "@ai-sdk/openai";
-import { type ToolSet, streamText, convertToModelMessages } from "ai";
+import {
+  convertToModelMessages,
+  createUIMessageStreamResponse,
+  streamText,
+  type ToolSet,
+  toUIMessageStream,
+} from "ai";
 import {
   answersToolApproval,
   readChatRequest,
@@ -53,7 +59,7 @@ export async function POST(req: Request) {
     abortSignal: req.signal,
     model: openai.responses("gpt-6-luna"),
     messages: await convertToModelMessages(messages, { tools: aiSDKTools }),
-    system,
+    instructions: system,
     tools: aiSDKTools,
     experimental_toolApprovalSecret: approvalSecret,
     providerOptions: {
@@ -64,9 +70,12 @@ export async function POST(req: Request) {
     },
   });
 
-  return result.toUIMessageStreamResponse({
-    sendReasoning: true,
-    onError: (error) =>
-      error instanceof Error ? error.message : String(error),
+  return createUIMessageStreamResponse({
+    stream: toUIMessageStream({
+      stream: result.stream,
+      sendReasoning: true,
+      onError: (error) =>
+        error instanceof Error ? error.message : String(error),
+    }),
   });
 }

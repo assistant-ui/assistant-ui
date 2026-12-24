@@ -63,6 +63,12 @@ async function getRelevantMemories(userId: string, query: string) {
 
 ```tsx
 // In your API route
+import { openai } from "@ai-sdk/openai";
+import {
+  createUIMessageStreamResponse,
+  streamText,
+  toUIMessageStream,
+} from "ai";
 import { auth } from "@/auth";
 
 export async function POST(req: Request) {
@@ -89,14 +95,16 @@ Use this context to personalize your responses.`;
   const result = streamText({
     abortSignal: req.signal,
     model: openai("gpt-6-luna"),
-    system: systemPrompt,
+    instructions: systemPrompt,
     messages,
   });
 
   // Store new memories after response
   await storeMemory(userId, messages);
 
-  return result.toUIMessageStreamResponse();
+  return createUIMessageStreamResponse({
+    stream: toUIMessageStream({ stream: result.stream }),
+  });
 }
 ```
 

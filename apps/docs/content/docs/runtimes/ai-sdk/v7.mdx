@@ -277,14 +277,14 @@ Register frontend tools with `Tools({ toolkit })` on the provider's `config` ([R
 
 ## Multi-step tool calls
 
-AI SDK v7 supports running multiple tool-call rounds in a single request via `stopWhen`. Use `stepCountIs(N)` to cap iterations:
+AI SDK v7 supports running multiple tool-call rounds in a single request via `stopWhen`. Use `isStepCount(N)` to cap iterations:
 
 ```ts title="@/app/api/chat/route.ts"
 import { openai } from "@ai-sdk/openai";
 import {
   streamText,
   convertToModelMessages,
-  stepCountIs,
+  isStepCount,
   createUIMessageStreamResponse,
   toUIMessageStream,
 } from "ai";
@@ -301,7 +301,7 @@ export async function POST(req: Request) {
     model: openai("gpt-6-luna"),
     messages: await convertToModelMessages(messages, { tools: aiSDKTools }),
     tools: aiSDKTools,
-    stopWhen: stepCountIs(10), // cap at 10 tool-call iterations
+    stopWhen: isStepCount(10), // cap at 10 tool-call iterations
   });
 
   return createUIMessageStreamResponse({
@@ -310,7 +310,7 @@ export async function POST(req: Request) {
 }
 ```
 
-Without a `stopWhen`, AI SDK runs a single inference step. Set `stepCountIs` (or one of AI SDK's other stop conditions) when your tools chain multiple calls.
+Without a `stopWhen`, AI SDK runs a single inference step. Set `isStepCount` (or one of AI SDK's other stop conditions) when your tools chain multiple calls.
 
 ## Server-side tool approval
 

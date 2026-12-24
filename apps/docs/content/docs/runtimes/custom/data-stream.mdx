@@ -25,7 +25,7 @@ stream for compatibility.
 
 | Protocol | Detection | Matching backend |
 | --- | --- | --- |
-| `"ui-message-stream"` | `x-vercel-ai-ui-message-stream: v1`, otherwise fallback | AI SDK v5+'s `result.toUIMessageStreamResponse()` (SSE) |
+| `"ui-message-stream"` | `x-vercel-ai-ui-message-stream: v1`, otherwise fallback | AI SDK v5+'s UI message stream response (SSE) |
 | `"data-stream"` | `x-vercel-ai-data-stream: v1` | `createAssistantStreamResponse` from `assistant-stream`, `DataStreamResponse` from the Python `assistant-stream` package, or AI SDK v4's `toDataStreamResponse()` (Vercel data stream v1) |
 
 Set `protocol` explicitly only for custom endpoints that do not preserve or

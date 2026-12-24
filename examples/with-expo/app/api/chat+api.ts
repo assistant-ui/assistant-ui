@@ -2,9 +2,11 @@ import { frontendTools } from "@assistant-ui/ai-sdk";
 import { openai } from "@ai-sdk/openai";
 import {
   convertToModelMessages,
+  createUIMessageStreamResponse,
+  isStepCount,
   pruneMessages,
-  stepCountIs,
   streamText,
+  toUIMessageStream,
 } from "ai";
 
 // Refuses cross-origin browser requests so another origin cannot spend this app's model key or drive its tools. This is not authentication: add your own before you deploy the app publicly.
@@ -49,9 +51,11 @@ export async function POST(req: Request) {
     instructions: system,
     messages: prunedMessages,
     maxOutputTokens: 15000,
-    stopWhen: stepCountIs(10),
+    stopWhen: isStepCount(10),
     tools: aiSDKTools,
   });
 
-  return result.toUIMessageStreamResponse();
+  return createUIMessageStreamResponse({
+    stream: toUIMessageStream({ stream: result.stream }),
+  });
 }
