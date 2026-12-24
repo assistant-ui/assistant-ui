@@ -7,7 +7,11 @@ import {
 import { describe, expect, it, vi } from "vitest";
 import { makeAdapter } from "../../../tests/remote-thread-list-test-helpers";
 import type { ThreadListItemRuntimeState } from "../../../runtime/api/bindings";
-import { ThreadRuntimeImpl } from "../../../runtime/api/thread-runtime";
+import { ThreadListRuntimeImpl } from "../../../runtime/api/thread-list-runtime";
+import {
+  ThreadRuntimeImpl,
+  type ThreadRuntime,
+} from "../../../runtime/api/thread-runtime";
 import type { ThreadListItemCoreState } from "../../../runtime/interfaces/thread-list-runtime-core";
 import { RemoteThreadList } from "../../client/RemoteThreadList";
 import { EMPTY_THREAD_CORE } from "../../../runtimes/remote-thread-list/empty-thread-core";
@@ -218,5 +222,42 @@ describe("ClientThreadListRuntimeCore", () => {
 
     facade.__internal_dispose();
     await ensured;
+  });
+
+  it("reads a retained list-backed body after its row leaves the list", () => {
+    const item: ThreadListItemCoreState = {
+      id: "original",
+      remoteId: "remote",
+      externalId: undefined,
+      status: "regular",
+    };
+    let items = [item];
+    let body: ThreadRuntime | undefined;
+    const threads = {
+      getState: () => ({ mainThreadId: item.id, threadItems: items }),
+      __internal_getThreadBody: (id: string) =>
+        body && id === item.id
+          ? { __internal_getRuntime: () => body }
+          : undefined,
+    };
+    const facade = new ClientThreadListRuntimeCore(
+      "test",
+      {
+        getClient: () => ({ threads }),
+        subscribe: () => () => {},
+        destroy: () => {},
+      } as unknown as AssistantClientHandle,
+      () => ({}) as never,
+      false,
+    );
+    try {
+      body = new ThreadListRuntimeImpl(facade).getById(item.id);
+      items = [];
+      expect(facade.getItemById(item.id)).toMatchObject(item);
+      body = undefined;
+      expect(facade.getItemById(item.id)).toBeUndefined();
+    } finally {
+      facade.__internal_dispose();
+    }
   });
 });

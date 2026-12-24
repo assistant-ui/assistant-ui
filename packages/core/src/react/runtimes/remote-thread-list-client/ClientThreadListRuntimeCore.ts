@@ -51,6 +51,7 @@ export class ClientThreadListRuntimeCore implements ThreadListRuntimeCore {
   }
   private cachedItems: readonly ThreadListItemCoreState[] | undefined;
   private cachedItemMap: Record<string, ThreadListItemCoreState> | undefined;
+  private readonly readingBodyItems = new Set<string>();
   private readonly pendingItems = new Map<
     string,
     {
@@ -200,18 +201,25 @@ export class ClientThreadListRuntimeCore implements ThreadListRuntimeCore {
 
   public getItemById(threadId: string) {
     const items = this.state.threadItems;
-    const pending = this.pendingItems.get(threadId);
     const item = items.find(
       (item) => item.id === threadId || item.remoteId === threadId,
     );
     if (item) return item;
+    const pending = this.pendingItems.get(threadId);
+    const fallback = pending?.source === items ? pending.item : undefined;
+    // A list-backed binding can ask this core for the same item while reading its snapshot.
+    if (this.readingBodyItems.has(threadId)) return fallback;
     const runtime = this.aui.threads
       .__internal_getThreadBody?.(threadId)
       ?.__internal_getRuntime?.() as ThreadRuntimeImpl | undefined;
-    return (
-      runtime?.__internal_threadBinding?.threadListItem.getState() ??
-      (pending?.source === items ? pending.item : undefined)
-    );
+    const binding = runtime?.__internal_threadBinding?.threadListItem;
+    if (!binding) return fallback;
+    this.readingBodyItems.add(threadId);
+    try {
+      return binding.getState();
+    } finally {
+      this.readingBodyItems.delete(threadId);
+    }
   }
 
   public switchToThread(threadId: string, options?: { unarchive?: boolean }) {
