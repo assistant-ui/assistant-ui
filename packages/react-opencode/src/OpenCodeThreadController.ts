@@ -1,6 +1,7 @@
 import type { AppendMessage, ThreadUserMessagePart } from "@assistant-ui/react";
 import type {
   OpencodeClient,
+  Part,
   PermissionRequest,
   QuestionRequest,
   SessionStatus,
@@ -37,6 +38,7 @@ import {
   toMediaWireUrl,
 } from "@assistant-ui/core/internal";
 import { OPEN_CODE_REQUEST_OPTIONS } from "./openCodeRequestOptions";
+import { convertFilePart } from "./openCodeMessageProjection";
 import { serializeOpenCodeParts } from "./serializeUserParts";
 import { OpenCodeChildSessions } from "./OpenCodeChildSessions";
 import { OpenCodeInteractionRecovery } from "./OpenCodeInteractionRecovery";
@@ -108,6 +110,28 @@ const getPromptParts = (message: AppendMessage) => {
 
   return promptParts;
 };
+
+const isPromptPart = (part: Part) =>
+  // The server derives synthetic text from the prompt's files and adds it again
+  // when they are sent.
+  (part.type === "text" && !part.synthetic) ||
+  part.type === "file" ||
+  part.type === "agent" ||
+  part.type === "subtask";
+
+const toPromptPart = ({
+  id: _id,
+  sessionID: _sessionID,
+  messageID: _messageID,
+  ...part
+}: Part): Record<string, unknown> => part;
+
+const toPendingParts = (parts: readonly Part[]): ThreadUserMessagePart[] =>
+  parts.flatMap((part): ThreadUserMessagePart[] => {
+    if (part.type === "text") return [{ type: "text", text: part.text }];
+    if (part.type === "file") return [convertFilePart(part)];
+    return [];
+  });
 
 const getRecordValue = (
   record: Record<string, unknown>,
@@ -735,11 +759,10 @@ export class OpenCodeThreadController implements OpenCodeThreadControllerLike {
     return this.load(true);
   }
 
-  private createPendingMessage(message: AppendMessage): PendingUserMessage {
-    const parts = flattenMessageParts(
-      message,
-    ) as readonly ThreadUserMessagePart[];
-
+  private createPendingMessage(
+    message: Pick<AppendMessage, "parentId" | "sourceId" | "runConfig">,
+    parts: readonly ThreadUserMessagePart[],
+  ): PendingUserMessage {
     return {
       clientId: generateId(),
       sessionId: this.sessionId,
@@ -754,7 +777,7 @@ export class OpenCodeThreadController implements OpenCodeThreadControllerLike {
   }
 
   private async promptMessage(
-    message: AppendMessage,
+    parts: readonly Record<string, unknown>[],
     pending: PendingUserMessage,
     options?: OpenCodeUserMessageOptions,
   ) {
@@ -768,7 +791,7 @@ export class OpenCodeThreadController implements OpenCodeThreadControllerLike {
           // The SDK currently infers a narrower payload shape than the runtime
           // accepts here, so we cast at the boundary instead of widening types
           // throughout the caller stack.
-          parts: getPromptParts(message) as never,
+          parts: parts as never,
           ...(options?.model ? { model: options.model } : {}),
           ...(options?.agent ? { agent: options.agent } : {}),
           ...(options?.noReply ? { noReply: options.noReply } : {}),
@@ -793,9 +816,12 @@ export class OpenCodeThreadController implements OpenCodeThreadControllerLike {
       throw new Error("OpenCode only supports sending user messages");
     }
 
-    const pending = this.createPendingMessage(message);
+    const pending = this.createPendingMessage(
+      message,
+      flattenMessageParts(message) as readonly ThreadUserMessagePart[],
+    );
     this.dispatch({ type: "local.message.queued", pending });
-    await this.promptMessage(message, pending, options);
+    await this.promptMessage(getPromptParts(message), pending, options);
   }
 
   public async stageMessage(
@@ -806,7 +832,10 @@ export class OpenCodeThreadController implements OpenCodeThreadControllerLike {
       throw new Error("OpenCode only supports sending user messages");
     }
 
-    const pending = this.createPendingMessage(message);
+    const pending = this.createPendingMessage(
+      message,
+      flattenMessageParts(message) as readonly ThreadUserMessagePart[],
+    );
     this.stagedMessages.set(`local:${pending.clientId}`, {
       message,
       options,
@@ -830,12 +859,51 @@ export class OpenCodeThreadController implements OpenCodeThreadControllerLike {
     }
 
     await this.promptMessage(
-      staged.message,
+      getPromptParts(staged.message),
       staged.pending,
       options ?? staged.options,
     );
     this.stagedMessages.delete(parentId);
     return true;
+  }
+
+  public async regenerate(
+    messageId: string,
+    options?: OpenCodeUserMessageOptions,
+  ) {
+    const message = this.state.messagesById[messageId];
+    const promptParts = message?.parts.filter(isPromptPart) ?? [];
+    if (message?.info?.role !== "user" || promptParts.length === 0) {
+      throw new Error(
+        "OpenCode can only regenerate the reply to a sent user message",
+      );
+    }
+    const { agent, model } = message.info;
+
+    this.dispatch({ type: "run.started" });
+    await this.revert(messageId);
+
+    // Reverting only marks the messages; the server deletes them, and answers
+    // again, when the next prompt arrives.
+    const pending = this.createPendingMessage(
+      {
+        parentId:
+          this.state.messageOrder[
+            this.state.messageOrder.indexOf(messageId) - 1
+          ] ?? null,
+        sourceId: messageId,
+        runConfig: undefined,
+      },
+      toPendingParts(promptParts),
+    );
+    this.dispatch({ type: "local.message.queued", pending });
+    await this.promptMessage(promptParts.map(toPromptPart), pending, {
+      model:
+        options?.model ??
+        (model && { providerID: model.providerID, modelID: model.modelID }),
+      agent: options?.agent ?? agent,
+      noReply: options?.noReply,
+    });
   }
 
   public async cancel() {
