@@ -1039,6 +1039,181 @@ describe("useAssistantForm", () => {
     });
   });
 
+  describe("controlled fields", () => {
+    const ControlledFields = ({ owner }: { owner?: string }) => {
+      const form = useAssistantForm({
+        defaultValues: { email: "ada@example.com", name: "Ada" },
+      });
+      return (
+        <>
+          {(["email", "name"] as const).map((name) => (
+            <Controller
+              key={name}
+              control={form.control}
+              name={name}
+              render={({ field }) => (
+                <input {...field} {...(owner ? { form: owner } : {})} />
+              )}
+            />
+          ))}
+        </>
+      );
+    };
+
+    it("submits a form whose fields are all controlled", async () => {
+      await expectRegisteredFieldsToSubmit(() => <ControlledFields />);
+    });
+
+    it("submits the explicit owner of controlled fields", async () => {
+      const submitted = vi.fn((event: FormEvent<HTMLFormElement>) =>
+        event.preventDefault(),
+      );
+      render(
+        <>
+          <ControlledFields owner="owner" />
+          <form id="owner" onSubmit={submitted} />
+        </>,
+      );
+
+      await expect(executeSubmitForm()).resolves.toEqual({ success: true });
+      expect(submitted).toHaveBeenCalledOnce();
+    });
+
+    it("skips a field name that another form on the page also uses", async () => {
+      const newsletterSubmitted = vi.fn((event: FormEvent<HTMLFormElement>) =>
+        event.preventDefault(),
+      );
+      render(
+        <form onSubmit={newsletterSubmitted}>
+          <input name="email" />
+        </form>,
+      );
+
+      await expectRegisteredFieldsToSubmit(() => <ControlledFields />);
+      expect(newsletterSubmitted).not.toHaveBeenCalled();
+    });
+
+    it("submits nothing when every field name belongs to several forms", async () => {
+      const submitted = vi.fn((event: FormEvent<HTMLFormElement>) =>
+        event.preventDefault(),
+      );
+      render(
+        <>
+          <form onSubmit={submitted}>
+            <input name="email" />
+            <input name="name" />
+          </form>
+          <form onSubmit={submitted}>
+            <ControlledFields />
+          </form>
+        </>,
+      );
+
+      await expect(executeSubmitForm()).resolves.toEqual({
+        success: false,
+        message: "Unable retrieve the form element. This is a coding error.",
+      });
+      expect(submitted).not.toHaveBeenCalled();
+    });
+
+    it("submits nothing when a controlled field is outside a form and another form uses its name", async () => {
+      const submitted = vi.fn((event: FormEvent<HTMLFormElement>) =>
+        event.preventDefault(),
+      );
+      render(
+        <>
+          <form onSubmit={submitted}>
+            <input name="email" />
+            <input name="name" />
+          </form>
+          <ControlledFields />
+        </>,
+      );
+
+      await expect(executeSubmitForm()).resolves.toMatchObject({
+        success: false,
+      });
+      expect(submitted).not.toHaveBeenCalled();
+    });
+
+    it("prefers the form of a registered field over a lookup by name", async () => {
+      const newsletterSubmitted = vi.fn((event: FormEvent<HTMLFormElement>) =>
+        event.preventDefault(),
+      );
+      render(
+        <form onSubmit={newsletterSubmitted}>
+          <input name="email" />
+        </form>,
+      );
+
+      await expectRegisteredFieldsToSubmit(() => {
+        const form = useAssistantForm({
+          defaultValues: { email: "ada@example.com", name: "Ada" },
+        });
+        return (
+          <>
+            <Controller
+              control={form.control}
+              name="email"
+              render={({ field: { name: _name, ...field } }) => (
+                <input {...field} />
+              )}
+            />
+            <input {...form.register("name")} />
+          </>
+        );
+      });
+      expect(newsletterSubmitted).not.toHaveBeenCalled();
+    });
+
+    it("does not look up the name of an unmounted field", async () => {
+      const submitted = vi.fn((event: FormEvent<HTMLFormElement>) =>
+        event.preventDefault(),
+      );
+      const Step = ({ visible }: { visible: boolean }) => {
+        const form = useAssistantForm({ defaultValues: { email: "" } });
+        return visible ? (
+          <Controller
+            control={form.control}
+            name="email"
+            render={({ field }) => <input {...field} />}
+          />
+        ) : null;
+      };
+      const { rerender } = render(<Step visible />);
+      rerender(<Step visible={false} />);
+      render(
+        <form onSubmit={submitted}>
+          <input name="email" />
+        </form>,
+      );
+
+      await expect(executeSubmitForm()).resolves.toMatchObject({
+        success: false,
+      });
+      expect(submitted).not.toHaveBeenCalled();
+    });
+
+    it("ignores elements that share a field's name but are not form controls", async () => {
+      const meta = document.createElement("meta");
+      meta.name = "name";
+      document.head.append(meta);
+      onTestFinished(() => meta.remove());
+      const NameField = () => {
+        const form = useAssistantForm({ defaultValues: { name: "Ada" } });
+        return (
+          <Controller
+            control={form.control}
+            name="name"
+            render={({ field }) => <input {...field} />}
+          />
+        );
+      };
+
+      await expectRegisteredFieldsToSubmit(NameField);
+    });
+  });
+
   it("validates external controls before submitting their owner", async () => {
     const submitted = vi.fn((event: FormEvent<HTMLFormElement>) =>
       event.preventDefault(),
