@@ -222,11 +222,22 @@ it("scopes footnote ids per text, so two messages' [^1] each link to their own n
     ids(builder.tree.children[m]!.children[0]),
   );
   expect(first).toEqual([
-    "user-content-c-0-0-fnref-1",
-    "#user-content-c-0-0-fn-1",
-    "user-content-c-0-0-footnote-label",
-    "user-content-c-0-0-fn-1",
-    "#user-content-c-0-0-fnref-1",
+    "user-content-c:0-0-fnref-1",
+    "#user-content-c:0-0-fn-1",
+    "user-content-c:0-0-footnote-label",
+    "user-content-c:0-0-fn-1",
+    "#user-content-c:0-0-fnref-1",
   ]);
-  expect(second).toEqual(first!.map((id) => id.replace("c-0-0", "c-2-0")));
+  expect(second).toEqual(first!.map((id) => id.replace("c:0-0", "c:2-0")));
+});
+
+it("gives every conversation id footnote ids of its own", async () => {
+  const idsOf = async (id: string) => {
+    const builder = new ConversationBuilder(emptyConversation(id));
+    builder.appendText("prose", "t", "Claim[^1].\n\n[^1]: note");
+    await builder.parse();
+    return JSON.stringify(builder.tree.children[0]!.children);
+  };
+  const ids = ["c", "c-0", "c:0", "\ud83d"];
+  expect(new Set(await Promise.all(ids.map(idsOf))).size).toBe(ids.length);
 });

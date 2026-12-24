@@ -52,7 +52,7 @@ export class ConversationBuilder {
   private pending = new Set<Text>();
   /** Calls whose args grew since the last parse. */
   private readonly pendingArgs = new Set<string>();
-  /** A parser for the text at `id`, its conversation and path in the tree (`id-message-index`), which scopes its footnote ids. */
+  /** A parser for the text at `id`, its conversation and path in the tree (`id:message-index`), which scopes its footnote ids. */
   private readonly parser: (id: string) => ProseParser;
 
   constructor(
@@ -156,7 +156,7 @@ export class ConversationBuilder {
           index,
           markdown: "",
           parse: this.parser(
-            `${encodeURIComponent(this.tree.id)}-${message}-${index}`,
+            `${encodeURIComponent(this.tree.id.replace(/\p{Surrogate}/gu, "\ufffd"))}:${message}-${index}`,
           ),
           ended: false,
         }),

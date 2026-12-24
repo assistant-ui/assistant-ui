@@ -64,6 +64,8 @@ export function useTreeChat({
   const [failed, setFailed] = useState<typeof tree>();
   /** The stream `tree` follows: one at a time, since two of the same run would apply each frame twice. */
   const following = useRef<AbortController>(undefined);
+  /** The tree on the page, so an answer that comes after the page left its conversation is dropped. */
+  const shown = useRef<typeof tree>(undefined);
 
   const load = useCallback(
     async (signal: AbortSignal) => {
@@ -77,6 +79,7 @@ export function useTreeChat({
     const controller = new AbortController();
     const { signal } = controller;
     following.current = controller;
+    shown.current = tree;
     load(signal)
       .catch((error) => {
         // A stream that broke after its mount can be read again; one that never came cannot.
@@ -86,12 +89,14 @@ export function useTreeChat({
       .catch(() => {
         if (!signal.aborted) setFailed(tree);
       });
-    return () => following.current?.abort();
+    return () => {
+      shown.current = undefined;
+      following.current?.abort();
+    };
   }, [load, tree]);
 
   const send = useCallback(
     async (text: string) => {
-      const before = following.current;
       const controller = new AbortController();
       const { signal } = controller;
       const body = bodyOf(
@@ -102,9 +107,7 @@ export function useTreeChat({
           signal,
         }),
       );
-      // The page left this conversation while the request was on its way.
-      if (before?.signal.aborted) return controller.abort();
-      // Not `before`: a message sent as the page mounts comes before the load.
+      if (shown.current !== tree) return controller.abort();
       following.current?.abort();
       following.current = controller;
       setFailed(undefined);

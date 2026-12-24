@@ -191,6 +191,27 @@ describe("Conversation", () => {
     });
   });
 
+  it("sends later frames after one failed, even when onError throws", async () => {
+    const onError = vi.fn(() => {
+      throw new Error("reporter");
+    });
+    const conversation = new Conversation("c", { flushMs: 1, onError });
+    const parse = conversation.builder.parse.bind(conversation.builder);
+    const frames = readFrames(
+      conversation.run("Hi", async (builder, changed) => {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        vi.spyOn(builder, "parse").mockRejectedValueOnce(new Error("frame"));
+        builder.appendText("prose", "t", "One");
+        void changed();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        builder.parse = parse;
+      }),
+    );
+    expect(replay(await frames)).toEqual(conversation.tree);
+    expect(JSON.stringify(conversation.tree)).toContain("One");
+    expect(onError).toHaveBeenCalledExactlyOnceWith(new Error("frame"));
+  });
+
   it("drops a follower that stops reading, and only that one", async () => {
     const conversation = new Conversation("c", { flushMs: 0 });
     let stuck: Response | undefined;

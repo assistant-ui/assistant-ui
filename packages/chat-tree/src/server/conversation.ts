@@ -85,7 +85,7 @@ export class Conversation {
     this.timer = undefined;
     this.waiting = false;
     const sent = this.flushing.then(() => this.send());
-    this.flushing = sent.catch((error) => this.onError(error));
+    this.flushing = sent.catch((error) => this.onError(error)).catch(() => {});
     return sent;
   }
 

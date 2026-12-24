@@ -132,7 +132,7 @@ export const hastComponents: TreeComponents = {
     // React keeps a box checked when `checked` goes away instead of turning false.
     <input
       {...props}
-      {...(/^(?:checkbox|radio)$/.test(String(props["type"])) && {
+      {...(/^(?:checkbox|radio)$/i.test(String(props["type"])) && {
         checked: props["checked"] === true,
       })}
       readOnly

@@ -90,6 +90,40 @@ describe("useTreeChat", () => {
     expect(result.current.tree.get()).toEqual(store.get("a").tree);
   });
 
+  it("leaves another conversation alone when an answer comes after the page left its own", async () => {
+    serve(async (builder) => {
+      builder.appendText("prose", "0", "Hi");
+    });
+    const served = fetch;
+    let answer = () => {};
+    const signals: AbortSignal[] = [];
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      if (init.method === "POST")
+        await new Promise<void>((resolve) => (answer = resolve));
+      else signals.push(init.signal!);
+      return served(url, init);
+    });
+    let sent: Promise<void> | undefined;
+    const { result, rerender } = renderHook(
+      ({ id }) => {
+        const chat = useTreeChat({ api: "/api", id });
+        useLayoutEffect(() => {
+          sent ??= chat.send("Hello");
+        });
+        return chat;
+      },
+      { initialProps: { id: "a" } },
+    );
+    rerender({ id: "b" });
+    await waitFor(() => expect(result.current.status).toBe("idle"));
+    await act(async () => {
+      answer();
+      await sent;
+    });
+    expect(signals.map((signal) => signal.aborted)).toEqual([true, false]);
+    expect(result.current.tree.get()?.children).toEqual([]);
+  });
+
   it("starts from an empty tree for another conversation, and stops following the first", async () => {
     let finish = () => {};
     const { store, signals } = serve(async (builder, changed) => {

@@ -58,6 +58,9 @@ describe("ConversationBuilder", () => {
       children: [{ value: { at: "1970-01-01T00:00:00.000Z", n: null } }],
     });
     expect(() => builder.setToolResult("t", { value: 1n })).toThrow(TypeError);
+    builder.setToolArgs("u", "search", { n: NaN });
+    expect(contentOf(builder)[1]).toMatchObject({ args: { n: null } });
+    expect(() => builder.setToolArgs("u", "search", 1n)).toThrow(TypeError);
   });
 
   it("runs a call on through its preliminary results", () => {
