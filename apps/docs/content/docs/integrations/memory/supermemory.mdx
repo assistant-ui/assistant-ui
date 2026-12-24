@@ -1,11 +1,11 @@
 ---
 title: supermemory
-description: "Long-term memory for assistant-ui chats with supermemory: each user's profile and relevant memories in every turn, one document per thread, and a forget button on what it remembers."
+description: "Remember each user across threads with supermemory, and show and forget those memories with the Memory element."
 ---
 
-[supermemory](https://supermemory.ai) is a memory API for AI apps. It reads your conversations, extracts facts about the user, keeps a profile per user, and serves the relevant parts back on the next turn.
+[supermemory](https://supermemory.ai) is a memory API for AI apps. It extracts facts about the user from your conversations, keeps a profile per user, and serves the relevant parts back on the next turn.
 
-Persistence stores a thread's messages. Memory is what the assistant knows about the user across every thread: their preferences, their work, what they told it last week. Pick supermemory when a new thread should already know the user.
+Pick supermemory when a new thread should already know things about the user, like their preferences or the project they're working on. Saving and reopening the threads themselves is [persistence](/docs/integrations/persistence/thread-list-adapters).
 
 ## How it works
 
@@ -19,7 +19,7 @@ flowchart LR
 The client needs no changes: `AssistantChatTransport` already sends the thread id as `id` in the request body. On the server, `withSupermemory` from `@supermemory/tools` wraps the model:
 
 - **Before the call** it adds the user's profile and the memories relevant to the newest user message to the prompt.
-- **After the reply streams** it saves the conversation as one document keyed by the thread id, so a thread stays one evolving document instead of a pile of fragments.
+- **After the reply streams** it saves the conversation as one document keyed by the thread id. Each later turn of that thread updates the same document.
 
 Memory is scoped by a namespace that you derive from the signed-in user. A namespace is one isolated memory: nothing in one namespace is visible from another.
 
@@ -108,7 +108,7 @@ export async function POST(req: Request) {
 | `"query"` | Memories relevant to the newest user message |
 | `"full"` | Both |
 
-Create the wrapped model inside the handler, once per request, since the namespace and thread id come from the request.
+Build the wrapped model inside the handler, since the namespace and thread id come from the request.
 
 </Step>
 <Step>
@@ -144,7 +144,7 @@ export async function GET() {
   if (!namespace) return new Response(null, { status: 401 });
 
   const { profile } = await client.profile(namespace);
-  // aggregated_ ids are summaries of several memories, not one memory to forget.
+  // Keep single memories. aggregated_ ids are summaries of several.
   const memories = [...profile.static, ...profile.dynamic].filter(
     (memory) => !memory.id.startsWith("aggregated_"),
   );
@@ -222,7 +222,7 @@ The namespace is the memory boundary, so pick it to match what should be shared.
 Buckets are named sections of a profile. Each has a description that guides which memories land in it, so one assistant can read only the part it needs and a memory panel can group chips by topic.
 
 ```ts
-// Once per namespace, after its first conversation is saved (404 before that).
+// Once per namespace, after its first conversation is saved.
 await client.profiles.setBuckets(namespace, {
   buckets: {
     preferences: "How the user likes answers: tone, length, format, language",
