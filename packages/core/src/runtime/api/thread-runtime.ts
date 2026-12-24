@@ -110,14 +110,14 @@ export type ThreadListItemRuntimeBinding = SubscribableWithState<
 export type ThreadRuntimeState = {
   /**
    * The thread ID.
-   * @deprecated This field is deprecated and will be removed in 0.12.0. Use `useThreadListItem().id` instead.
+   * @deprecated Read `id` from the corresponding thread list item. For the selected thread, use `runtime.threads.mainItem.getState().id`.
    */
   readonly threadId: string;
 
   /**
    * The thread metadata.
    *
-   * @deprecated Use `useThreadListItem()` instead. This field is deprecated and will be removed in 0.12.0.
+   * @deprecated Read the corresponding thread list item with `runtime.threads.getItemById(id).getState()` or `runtime.threads.mainItem.getState()` for the selected thread.
    */
   readonly metadata: ThreadListItemRuntimeState;
 
