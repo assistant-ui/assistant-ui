@@ -146,10 +146,10 @@ Verify: start the dev server, open the chat page, and confirm the DevTools launc
     `${needsAiSdkRoute}
 
 1. Ask the user for LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY, and their region's LANGFUSE_BASE_URL (https://cloud.langfuse.com for EU, https://us.cloud.langfuse.com for US, or a self-hosted URL). Write them to .env.local. Never invent keys.
-2. Install \`@langfuse/tracing @langfuse/otel @opentelemetry/sdk-node\`. ${packageManager}
-3. Create instrumentation.ts at the project root (or src/ if the app lives there) exactly as the docs page above shows: export \`langfuseSpanProcessor = new LangfuseSpanProcessor()\` and start a \`NodeSDK\` with it inside \`register()\`, skipping when \`process.env.NEXT_RUNTIME !== "nodejs"\`. If an instrumentation file exists, add the span processor to it. On Next.js 14 or earlier also set \`experimental.instrumentationHook = true\`.
-4. In the chat route, add \`experimental_telemetry: { isEnabled: true }\` to \`streamText\` and wrap the call in \`propagateAttributes({ traceName, userId, sessionId }, async () => streamText(...))\` from @langfuse/tracing. Take \`userId\` from the project's auth and \`sessionId\` from the thread id when the code has them; omit them rather than shipping placeholder strings.
-5. If the app deploys to a serverless platform, call \`await langfuseSpanProcessor.forceFlush()\` as the "Serverless flush" note describes.
+2. Check the installed \`ai\` major. On 7, install \`@langfuse/vercel-ai-sdk @langfuse/tracing @langfuse/otel @vercel/otel\`. On 6 or older, leave out \`@langfuse/vercel-ai-sdk\`, skip \`registerTelemetry\` in step 3, and set \`experimental_telemetry: { isEnabled: true }\` on each AI SDK call instead. ${packageManager}
+3. On a Node.js server other than Next.js, follow the "Other Node.js servers" note on the docs page above instead of this step and step 5. In Next.js, create instrumentation.ts at the project root (or src/ if the app lives there) exactly as that page shows: inside \`register()\`, create the \`LangfuseSpanProcessor\`, pass it to \`registerOTel\` after \`"auto"\`, call \`registerTelemetry(new LangfuseVercelAiSdkIntegration())\`, and set \`globalThis.flushTraces\`. If an instrumentation file exists, add the span processor to its setup, and keep a single OpenTelemetry integration in \`registerTelemetry\`, because two record every span twice.
+4. In the chat route, wrap \`streamText\` in \`propagateAttributes({ traceName, userId, sessionId }, async () => streamText(...))\` from @langfuse/tracing. Take \`userId\` from the project's auth and \`sessionId\` from the thread id, which \`useChatRuntime\` sends as \`id\` in the request body; omit them rather than shipping placeholder strings.
+5. If the app deploys to a serverless platform, call \`after(() => globalThis.flushTraces?.())\` in the route (Next.js 15.1 or newer). Do not import the processor from instrumentation.ts; the route would flush a second, unused instance.
 6. Restart the dev server so instrumentation.ts and the new environment variables load.
 
 Verify: send a message and confirm a trace named after \`traceName\` appears in the Langfuse project within seconds, with a span per LLM call. Nothing appearing usually means the keys are not loaded in the server runtime or the region URL is wrong.`,
@@ -159,11 +159,11 @@ Verify: send a message and confirm a trace named after \`traceName\` appears in 
     `${needsAiSdkRoute} With @assistant-ui/react-langgraph on LangGraph Cloud, tracing is built in and this guide is not needed.
 
 1. Ask the user for a LangSmith API key and the project name to trace into. Write LANGSMITH_TRACING=true, LANGSMITH_API_KEY=<key>, and LANGSMITH_PROJECT=<name> to .env.local. Never invent a key.
-2. Install \`langsmith\`. ${packageManager}
-3. In the chat route, change the AI SDK import to \`import * as ai from "ai";\`, add \`import { wrapAISDK } from "langsmith/experimental/vercel";\`, and take \`const { streamText } = wrapAISDK(ai);\` at module scope. \`convertToModelMessages\` is not wrapped; call it as \`ai.convertToModelMessages\`. Wrap \`generateText\`, \`generateObject\`, and \`streamObject\` the same way if the route uses them.
-4. Optional: pass \`providerOptions: { langsmith: createLangSmithProviderOptions({ name, metadata }) }\` with a real user id and thread id when the code has them; do not ship literal placeholder strings.
-5. If the app deploys to a serverless platform, add \`await new Client().awaitPendingTraceBatches()\` with \`Client\` from langsmith, as the "Serverless flush" note on the docs page above shows.
-6. Do not also set \`experimental_telemetry\`; \`wrapAISDK\` is LangSmith's own path. Restart the dev server.
+2. Check the installed \`ai\` major. On 5 or 6, use \`wrapAISDK\` as LangSmith's AI SDK guide shows and skip steps 3 to 6, which need AI SDK 7. On every version install \`langsmith ws\`, because Next.js cannot bundle \`langsmith\` without \`ws\`. ${packageManager}
+3. In the chat route, create \`const client = new Client();\` (from langsmith) at module scope and pass \`telemetry: { integrations: [LangSmithTelemetry({ client, name, metadata })] }\` to \`streamText\`, with \`LangSmithTelemetry\` from langsmith/experimental/vercel. Do the same for other AI SDK calls in the route.
+4. In \`metadata\`, set \`thread_id\` to the \`id\` that \`useChatRuntime\` sends in the request body, and a real user id when the code has one; do not ship literal placeholder strings.
+5. If the app deploys to a serverless platform, call \`after(() => client.awaitPendingTraceBatches())\` (Next.js 15.1 or newer) in the route with that same client, as the docs page above shows.
+6. If the project already registers a telemetry integration, list it in the same \`integrations\` array, because the call's own list replaces the registered ones. Restart the dev server.
 
 Verify: send a message and confirm a run appears in the LangSmith project within seconds with inputs, outputs, and token usage. No run usually means LANGSMITH_TRACING is not "true" in the server environment or the key is for a different workspace.`,
   ],

@@ -258,7 +258,7 @@ export function Chat() {
 </Tab>
 </PlatformTabs>
 
-Keep the client in a `useMemo`: it holds the cached token, and the runtime keys its thread list on the instance.
+Keep the client in a `useMemo`: it holds the cached token, and the runtime keys its thread list on the instance. The React example keys it to the signed-in user and organization; on React Native and Ink, give the component a `key` of the user's id, plus the workspace or organization id where users can switch it.
 
 </Step>
 <Step>

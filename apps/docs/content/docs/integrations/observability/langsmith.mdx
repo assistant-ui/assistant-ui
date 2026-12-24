@@ -1,6 +1,6 @@
 ---
 title: LangSmith
-description: Trace AI SDK calls into LangSmith with the wrapAISDK helper.
+description: Trace AI SDK calls into LangSmith with its AI SDK telemetry integration.
 ---
 
 import { LangfuseIcon } from "@/components/icons/langfuse";
@@ -15,11 +15,11 @@ This page covers the **AI SDK** path. If you use [`@assistant-ui/react-langgraph
 
 ## How it works
 
-LangSmith provides a wrapper around the `ai` namespace. You call `wrapAISDK(ai)`, get back the same exports (`generateText`, `streamText`, `generateObject`, `streamObject`), and use those in place of the originals. Every call is then traced.
+LangSmith provides `LangSmithTelemetry`, a telemetry integration for AI SDK 7. The AI SDK reports each call to it, and it sends the call, its model steps and its tool calls to LangSmith. It does not use OpenTelemetry.
 
 ```mermaid
 flowchart LR
-    route["your route"] --> stream["wrapped streamText"] --> client["LangSmith client"] --> langsmith["LangSmith"]
+    route["your route"] --> stream["AI SDK streamText"] --> integration["LangSmithTelemetry"] --> client["LangSmith client"] --> langsmith["LangSmith"]
 ```
 
 ## Setup
@@ -37,71 +37,92 @@ LANGSMITH_API_KEY=lsv2_pt_...
 LANGSMITH_PROJECT=assistant-ui
 ```
 
-`LANGSMITH_PROJECT` controls which project receives traces; the default project applies if you omit it. See LangSmith's [project configuration guide](https://docs.langchain.com/langsmith/log-traces-to-project) for details.
+Nothing is sent unless `LANGSMITH_TRACING` is `true`. `LANGSMITH_PROJECT` controls which project receives traces; the default project applies if you omit it. See LangSmith's [project configuration guide](https://docs.langchain.com/langsmith/log-traces-to-project) for details.
 
 </Step>
 <Step>
 
 ### Install the LangSmith SDK
 
-<InstallCommand npm={["langsmith"]} />
+<InstallCommand npm={["langsmith", "ws"]} />
+
+`ws` is an optional dependency of `langsmith`. Without it, `next build` stops with `Can't resolve 'ws'`.
 
 </Step>
 <Step>
 
-### Wrap the AI SDK
+### Trace the chat route
 
-`wrapAISDK` re-exports `generateText`, `streamText`, `generateObject`, and `streamObject` with tracing enabled. Use the wrapped versions in your route.
+Pass `LangSmithTelemetry` in the call's `telemetry` option, with one `Client` for the module. `after` needs Next.js 15.1 or newer.
 
 ```ts title="app/api/chat/route.ts"
-import * as ai from "ai";
-import { wrapAISDK } from "langsmith/experimental/vercel";
 import { openai } from "@ai-sdk/openai";
+import {
+  convertToModelMessages,
+  createUIMessageStreamResponse,
+  streamText,
+  toUIMessageStream,
+} from "ai";
 import type { UIMessage } from "ai";
+import { Client } from "langsmith";
+import { LangSmithTelemetry } from "langsmith/experimental/vercel";
+import { after } from "next/server";
 
-const { streamText } = wrapAISDK(ai);
+const client = new Client();
 
 export async function POST(req: Request) {
-  const { messages }: { messages: UIMessage[] } = await req.json();
+  const { id, messages }: { id: string; messages: UIMessage[] } =
+    await req.json();
 
   const result = streamText({
     abortSignal: req.signal,
     model: openai("gpt-6-luna"),
-    messages: await ai.convertToModelMessages(messages),
+    messages: await convertToModelMessages(messages),
+    telemetry: {
+      integrations: [
+        LangSmithTelemetry({
+          client,
+          name: "chat-completion",
+          metadata: { thread_id: id },
+        }),
+      ],
+    },
   });
 
-  return ai.createUIMessageStreamResponse({
-    stream: ai.toUIMessageStream({ stream: result.stream }),
+  after(() => client.awaitPendingTraceBatches());
+
+  return createUIMessageStreamResponse({
+    stream: toUIMessageStream({ stream: result.stream }),
   });
 }
 ```
 
-`convertToModelMessages` and the response helpers are not part of the wrapper, so call them from `ai` directly.
+`name` becomes the run name in LangSmith, and traces filter by the metadata fields. `thread_id` groups the traces of one conversation into a LangSmith thread; `useChatRuntime` sends the thread id as `id` in the request body. Add the user id from your auth, not a literal string.
 
 </Step>
 <Step>
 
-### Add metadata for grouping (optional)
+### Trace every call (optional)
 
-Pass a `langsmith` provider option to tag traces with user, session, or run identifiers. Use `createLangSmithProviderOptions` to build the value:
+To trace all AI SDK calls without an option on each, register the integration once at startup. In Next.js this goes in `instrumentation.ts`:
 
-```ts
-import { createLangSmithProviderOptions } from "langsmith/experimental/vercel";
+```ts title="instrumentation.ts"
+import { registerTelemetry } from "ai";
+import { Client } from "langsmith";
+import { LangSmithTelemetry } from "langsmith/experimental/vercel";
 
-const result = streamText({
-  abortSignal: req.signal,
-  model: openai("gpt-6-luna"),
-  messages: await ai.convertToModelMessages(messages),
-  providerOptions: {
-    langsmith: createLangSmithProviderOptions({
-      name: "chat-completion",
-      metadata: { userId, threadId },
-    }),
-  },
-});
+declare global {
+  var flushLangSmith: (() => Promise<void>) | undefined;
+}
+
+export function register() {
+  const client = new Client();
+  registerTelemetry(LangSmithTelemetry({ client }));
+  globalThis.flushLangSmith = () => client.awaitPendingTraceBatches();
+}
 ```
 
-`name` becomes the run name in LangSmith. Traces filter by the metadata fields you pass; resolve `userId` and `threadId` from your auth and thread state, don't ship literal strings.
+On serverless platforms, call `after(() => globalThis.flushLangSmith?.())` in each route. The function is on `globalThis` because Next.js bundles `instrumentation.ts` and your routes separately. A call with its own `telemetry.integrations` uses those in place of the registered ones.
 
 </Step>
 <Step>
@@ -110,7 +131,7 @@ const result = streamText({
 
 Send a message. The trace should appear in your LangSmith project within seconds. Confirm:
 
-- A new run named according to `name` (or the default `streamText`).
+- A new run named according to `name`.
 - Inputs (messages), outputs (completion), token usage, and latency are populated.
 - Metadata fields appear as filters.
 
@@ -119,19 +140,10 @@ Send a message. The trace should appear in your LangSmith project within seconds
 
 ## Notes
 
-- **Serverless flush.** Serverless functions exit before LangSmith flushes batched traces. Before returning, force the flush with the `Client` from `langsmith`:
-
-  ```ts
-  import { Client } from "langsmith";
-  const client = new Client();
-  // ...inside your route handler, after streamText:
-  await client.awaitPendingTraceBatches();
-  ```
-
-  Without this you will lose traces on Vercel, AWS Lambda, and similar platforms.
-- **`experimental_telemetry` vs `wrapAISDK`.** The AI SDK has a generic `experimental_telemetry` flag that emits OpenTelemetry spans (used by [Langfuse](/docs/integrations/observability/langfuse)). `wrapAISDK` is LangSmith's own path; you do not need to set `experimental_telemetry` when using it.
-- **LangGraph users.** If your backend is LangGraph Cloud, prefer the LangGraph runtime; tracing is built in. Use `wrapAISDK` only when calling AI SDK directly outside of LangGraph.
-- **Version requirements.** LangSmith documents AI SDK v5 as the minimum and `langsmith >= 0.3.63`. The wrapper continues to work against v6 in practice; if you hit an incompatibility, check LangSmith's release notes.
+- **Serverless flush.** Serverless functions can stop before LangSmith sends its batched traces. `after()` in the route runs once the streamed response has finished, and keeps the function alive until the batch is sent. `awaitPendingTraceBatches()` covers only its own client, so pass that client to `LangSmithTelemetry`.
+- **Together with OpenTelemetry.** To also send spans to [Langfuse](/docs/integrations/observability/langfuse) or [Assistant Cloud](/docs/integrations/observability/assistant-cloud), list that integration next to `LangSmithTelemetry` in the call's `integrations` array, or register both at startup.
+- **LangGraph users.** If your backend is LangGraph Cloud, prefer the LangGraph runtime; tracing is built in. Use `LangSmithTelemetry` only when calling AI SDK directly outside of LangGraph.
+- **Version requirements.** `LangSmithTelemetry` needs AI SDK 7 and `langsmith >= 0.7.2`. On AI SDK 5 or 6, use `wrapAISDK` from the same entry point; LangSmith's [AI SDK guide](https://docs.langchain.com/langsmith/trace-with-vercel-ai-sdk) shows it.
 
 ## Related
 
