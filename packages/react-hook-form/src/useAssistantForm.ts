@@ -44,6 +44,34 @@ const getFieldReference = (field: Field | undefined): unknown =>
 const getElementsByFieldName = (name: string): HTMLElement[] =>
   typeof document === "undefined" ? [] : [...document.getElementsByName(name)];
 
+const VALIDITY_PROBE = "assistant-ui:useAssistantForm";
+
+/**
+ * The proxy a `Controller` field stores still forwards `setCustomValidity` to
+ * its element, so a message set for an instant tells that element apart from
+ * every other one on the page, also when it has no `name` or shares it.
+ */
+const findControlledElement = (field: Field): HTMLElement | null => {
+  const proxy = field._f.ref as Partial<HTMLInputElement>;
+  if (typeof proxy.setCustomValidity !== "function") return null;
+  const candidates = [
+    ...document.querySelectorAll<HTMLInputElement>(
+      "input, select, textarea, button",
+    ),
+  ];
+  const messages = candidates.map(({ validity, validationMessage }) =>
+    validity.customError ? validationMessage : undefined,
+  );
+  proxy.setCustomValidity(VALIDITY_PROBE);
+  const index = candidates.findIndex(
+    ({ validity, validationMessage }, i) =>
+      validity.customError &&
+      (messages[i] === undefined || validationMessage === VALIDITY_PROBE),
+  );
+  proxy.setCustomValidity(messages[index] ?? "");
+  return candidates[index] ?? null;
+};
+
 const getFormOwner = (element: HTMLElement): HTMLFormElement | null => {
   if (!("form" in element)) return element.closest("form");
   return typeof HTMLFormElement !== "undefined" &&
@@ -56,31 +84,18 @@ const findFormElement = (
   control: Pick<Control, "_fields" | "_names">,
 ): HTMLFormElement | null => {
   if (typeof HTMLElement === "undefined") return null;
-  const controlledNames: string[] = [];
   for (const name of control._names.mount) {
     const field: Field | undefined = get(control._fields, name);
+    if (!field?._f) continue;
     const fieldReference = getFieldReference(field);
-    if (fieldReference instanceof HTMLElement) {
-      const form = getFormOwner(fieldReference);
-      if (form) return form;
-    } else if (field?._f?.mount) {
-      controlledNames.push(name);
-    }
+    const element =
+      fieldReference instanceof HTMLElement
+        ? fieldReference
+        : findControlledElement(field);
+    const form = element && getFormOwner(element);
+    if (form) return form;
   }
-  // Another form can use the same field names, so a name counts only when all of its controls have one owner, and every such name has to agree on it.
-  let formElement: HTMLFormElement | null = null;
-  for (const name of controlledNames) {
-    const owners = new Set(
-      getElementsByFieldName(name)
-        .filter((element) => element.matches("input, select, textarea"))
-        .map(getFormOwner),
-    );
-    const [owner] = owners;
-    if (!owner || owners.size !== 1) continue;
-    if (formElement && formElement !== owner) return null;
-    formElement = owner;
-  }
-  return formElement;
+  return null;
 };
 
 const requestFormApproval = async (
