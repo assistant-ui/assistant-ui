@@ -1,0 +1,110 @@
+// @vitest-environment jsdom
+
+import type { PropsWithChildren } from "react";
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { AuiConfig, AuiProvider } from "@assistant-ui/store";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { MCPCustomServerRecord } from "../mcp-scope";
+import { McpManagerResource } from "../resources/McpManagerResource";
+import { McpCustomStorage } from "../resources/storage/McpCustomStorage";
+import type { MCPStorage } from "../resources/storage/types";
+import { useMcpOAuthCallback } from "./useMcpOAuthCallback";
+
+const mocks = vi.hoisted(() => ({
+  finishAuth: vi.fn(async (_params: URLSearchParams) => {}),
+}));
+
+vi.mock("@modelcontextprotocol/client", async (importOriginal) => ({
+  ...(await importOriginal()),
+  Client: class {
+    async connect() {}
+    async listTools() {
+      return { tools: [] };
+    }
+    setRequestHandler() {}
+  },
+  StreamableHTTPClientTransport: class {
+    finishAuth = mocks.finishAuth;
+    async close() {}
+  },
+}));
+
+const state = "aui-mcp:ZG9jcw.nonce";
+const callbackUrl = `https://app.example.com/mcp/callback?code=code&state=${encodeURIComponent(state)}`;
+
+const docsServer: MCPCustomServerRecord = {
+  id: "docs",
+  name: "Docs",
+  url: "https://mcp.example.com/docs",
+  auth: { type: "oauth" },
+  createdAt: 1,
+};
+
+let resolveServers!: (records: MCPCustomServerRecord[]) => void;
+let storage: MCPStorage;
+
+const Wrapper = ({ children }: PropsWithChildren) => {
+  const config = AuiConfig({
+    mcp: McpManagerResource({ storage: McpCustomStorage(storage) }),
+  });
+  return <AuiProvider config={config}>{children}</AuiProvider>;
+};
+
+beforeEach(() => {
+  mocks.finishAuth.mockClear();
+  storage = {
+    scopeId: "account:a",
+    loadCustomServers: () =>
+      new Promise((resolve) => {
+        resolveServers = resolve;
+      }),
+    saveCustomServers: async () => {},
+    loadAuthState: async () => ({
+      serverUrl: docsServer.url,
+      codeVerifier: "verifier",
+      state,
+    }),
+    saveAuthState: async () => {},
+    clearAuthState: async () => {},
+  };
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe("useMcpOAuthCallback for a custom server", () => {
+  it("completes auth once the stored servers have loaded", async () => {
+    const onComplete = vi.fn();
+    const onError = vi.fn();
+    const { result } = renderHook(
+      () => useMcpOAuthCallback({ url: callbackUrl, onComplete, onError }),
+      { wrapper: Wrapper },
+    );
+    await act(async () => {});
+
+    expect(onError).not.toHaveBeenCalled();
+    expect(mocks.finishAuth).not.toHaveBeenCalled();
+
+    await act(async () => resolveServers([docsServer]));
+
+    await waitFor(() => expect(result.current.status).toBe("done"));
+    expect(mocks.finishAuth).toHaveBeenCalledExactlyOnceWith(
+      new URL(callbackUrl).searchParams,
+    );
+    expect(onComplete).toHaveBeenCalledExactlyOnceWith("docs");
+  });
+
+  it("reports a server that storage does not hold", async () => {
+    const onError = vi.fn();
+    const { result } = renderHook(
+      () => useMcpOAuthCallback({ url: callbackUrl, onError }),
+      { wrapper: Wrapper },
+    );
+    await act(async () => resolveServers([]));
+
+    await waitFor(() => expect(result.current.status).toBe("error"));
+    expect(result.current.serverId).toBe("docs");
+    expect(onError).toHaveBeenCalledOnce();
+  });
+});

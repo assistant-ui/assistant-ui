@@ -6,8 +6,11 @@ export type MCPAuthConfig =
   | {
       type: "oauth";
       scopes?: string[] | undefined;
+      /** Has no effect. Endpoints come from the authorization server's metadata. */
       authorizationEndpoint?: string | undefined;
+      /** Has no effect. Endpoints come from the authorization server's metadata. */
       tokenEndpoint?: string | undefined;
+      /** Has no effect. Endpoints come from the authorization server's metadata. */
       registrationEndpoint?: string | undefined;
       clientId?: string | undefined;
       clientSecret?: string | undefined;
@@ -126,6 +129,7 @@ export type MCPManagerMethods = {
   connector: (query: { index: number }) => MCPServerMethods;
   /** Convenience: equivalent to `server({ kind: "custom", index })`. */
   customServer: (query: { index: number }) => MCPServerMethods;
+  /** Resolves to the new server's id once `server({ id })` can find it. */
   addCustomServer: (input: {
     name: string;
     url: string;

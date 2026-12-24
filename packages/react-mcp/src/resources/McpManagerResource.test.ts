@@ -172,6 +172,37 @@ describe("McpManagerResource server ids", () => {
     }
   });
 
+  it("resolves an added server once it can be looked up", async () => {
+    const root = mount([]);
+
+    try {
+      const id = await root.getValue().addCustomServer({
+        name: "Docs",
+        url: "https://example.com/docs/mcp",
+        auth: { type: "none" },
+      });
+
+      expect(root.getValue().server({ id }).getState()).toMatchObject({
+        id,
+        name: "Docs",
+      });
+    } finally {
+      root.unmount();
+    }
+  });
+
+  it("resolves an added server when the manager unmounts first", async () => {
+    const root = mount([]);
+    const added = root.getValue().addCustomServer({
+      name: "Docs",
+      url: "https://example.com/docs/mcp",
+      auth: { type: "none" },
+    });
+    root.unmount();
+
+    await expect(added).resolves.toEqual(expect.any(String));
+  });
+
   it("passes custom server cache configuration to its client", async () => {
     mocks.Client.mockClear();
     const root = mount([]);

@@ -6,7 +6,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { useAui } from "@assistant-ui/store";
+import { useAui, useAuiState } from "@assistant-ui/store";
 import { decodeServerIdFromState } from "../auth/createOAuthProvider";
 import { invokeMcpCallback } from "../utils/invokeMcpCallback";
 
@@ -41,6 +41,8 @@ export function useMcpOAuthCallback(
   opts: UseMcpOAuthCallbackOptions = {},
 ): UseMcpOAuthCallbackResult {
   const aui = useAui();
+  // A custom server has no entry to complete against until storage has loaded.
+  const isHydrated = useAuiState((s) => s.optional.mcp?.isHydrated ?? true);
   const [result, setResult] = useState<UseMcpOAuthCallbackResult>({
     status: "idle",
     serverId: null,
@@ -56,6 +58,7 @@ export function useMcpOAuthCallback(
   });
 
   useEffect(() => {
+    if (!isHydrated) return;
     const url =
       opts.url ?? (typeof window !== "undefined" ? window.location.href : null);
     if (!url) return;
@@ -96,7 +99,7 @@ export function useMcpOAuthCallback(
 
       invokeMcpCallback("onComplete", optsRef.current.onComplete, serverId);
     })();
-  }, [aui, opts.url]);
+  }, [aui, isHydrated, opts.url]);
 
   return result;
 }

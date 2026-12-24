@@ -96,7 +96,7 @@ describe("McpCustomServersResource", () => {
     });
 
     try {
-      root.getValue().updateCustomServers((records) => [...records, local]);
+      void root.getValue().addCustomServer(local);
       resolveLoad([persisted]);
       await vi.waitFor(() => expect(root.getValue().isHydrated).toBe(true));
       expect(root.getValue().customServers).toEqual([persisted, local]);
