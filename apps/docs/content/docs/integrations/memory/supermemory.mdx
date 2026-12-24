@@ -259,6 +259,7 @@ A namespace exists once something is saved to it, and `setBuckets` returns 404 b
 ## Notes
 
 - **Memory is best effort by default.** If supermemory is unreachable or slow, the turn runs without memories and the next user message retries (`skipMemoryOnError` defaults to `true`). Set it to `false` to fail the request instead.
+- **Serverless hosts can drop the last save.** As of `@supermemory/tools` 3.3.2 the response doesn't wait for the save, so a host that stops the function when the response ends can cut it off; the next message in that thread saves the whole conversation again.
 - **Chats that should not be remembered.** For a temporary or incognito thread, pass `addMemory: "never"`: the profile still personalizes the answer, and nothing from the thread is saved.
 - **Tool calls.** The saved conversation leaves out tool calls and results unless you pass `includeToolCalls: true`, because large tool payloads add noise to what gets extracted.
 - **Stable thread ids.** With a [thread list adapter](/docs/integrations/persistence/thread-list-adapters) or [Assistant Cloud](/docs/cloud), `id` is the thread's remote id, so a conversation stays one document across devices and reloads.
