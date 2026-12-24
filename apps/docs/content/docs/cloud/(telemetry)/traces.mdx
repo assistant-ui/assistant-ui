@@ -85,7 +85,7 @@ export async function POST(request: Request) {
 
 `assistantCloudTraceMetadata()` reads the active span context and returns `{ traceId }` only for a valid context. `withAssistantCloudTraceMetadata(messageMetadata?)` preserves your callback and merges that value only into the stream's `start` part. The browser then reads `traceId` from the persisted message and sends it as `trace_id` in its [run report](/docs/cloud/run-reports).
 
-Next.js runs every route handler inside a span, which supplies the trace id. On a server that does not, start one around the handler. Without an active span the message carries no trace id, and the report and the trace stay two separate runs:
+Next.js runs every route handler inside a span, which supplies the trace id. On a server that does not, register the same exporter in a file that loads first, and start a span around the handler. Without an active span the message carries no trace id, and the report and the trace stay two separate runs:
 
 ```ts title="server.ts"
 import { createServer } from "node:http";
