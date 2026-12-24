@@ -1,5 +1,13 @@
 # @assistant-ui/react-ink
 
+## 0.0.60
+
+### Patch Changes
+
+- [#11665](https://github.com/assistant-ui/assistant-ui/pull/11665) [`29285a2`](https://github.com/assistant-ui/assistant-ui/commit/29285a292db7a51134aec714848826d19a09f4e6) - remove the character before the cursor on Backspace in `TextInput` and `ComposerPrimitive.Input` with Ink 6. Ink 6 reports Backspace and Delete as the same key, so Delete does the same there. ([@okisdev](https://github.com/okisdev))
+- Updated dependencies [[`3619d12`](https://github.com/assistant-ui/assistant-ui/commit/3619d1200338da0098fbd3f9c4e71c682a00478c)]:
+  - @assistant-ui/core@0.3.47
+
 ## 0.0.59
 
 ### Patch Changes

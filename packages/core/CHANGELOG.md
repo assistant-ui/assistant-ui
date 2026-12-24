@@ -1,5 +1,11 @@
 # @assistant-ui/core
 
+## 0.3.47
+
+### Patch Changes
+
+- [#11678](https://github.com/assistant-ui/assistant-ui/pull/11678) [`3619d12`](https://github.com/assistant-ui/assistant-ui/commit/3619d1200338da0098fbd3f9c4e71c682a00478c) - document that `generateTitle` has to store the title itself, and stream replies in the `createAdkApiRoute` example. ([@okisdev](https://github.com/okisdev))
+
 ## 0.3.46
 
 ### Patch Changes

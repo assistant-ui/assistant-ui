@@ -1,5 +1,13 @@
 # @assistant-ui/react-pi
 
+## 0.0.42
+
+### Patch Changes
+
+- [#11667](https://github.com/assistant-ui/assistant-ui/pull/11667) [`19ced3c`](https://github.com/assistant-ui/assistant-ui/commit/19ced3c1114ce30d810acc8a5f0f17959c588e08) - threads on Pi 1.10 no longer start with an empty assistant message, and a tool change during a run no longer splits the answer in two. ([@okisdev](https://github.com/okisdev))
+- Updated dependencies [[`3619d12`](https://github.com/assistant-ui/assistant-ui/commit/3619d1200338da0098fbd3f9c4e71c682a00478c)]:
+  - @assistant-ui/core@0.3.47
+
 ## 0.0.41
 
 ### Patch Changes

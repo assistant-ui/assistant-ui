@@ -1,5 +1,11 @@
 # generative-frame
 
+## 0.0.17
+
+### Patch Changes
+
+- [#11670](https://github.com/assistant-ui/assistant-ui/pull/11670) [`b2b2d5a`](https://github.com/assistant-ui/assistant-ui/commit/b2b2d5a7bfb134e4fa5416b84f784a963e5ca116) - `toAISDKTools(tools, { jsonSchema })` type-checks with the `jsonSchema` helper of the AI SDK ([@okisdev](https://github.com/okisdev))
+
 ## 0.0.16
 
 ### Patch Changes

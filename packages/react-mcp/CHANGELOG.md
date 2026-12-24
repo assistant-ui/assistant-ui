@@ -1,5 +1,13 @@
 # @assistant-ui/react-mcp
 
+## 0.1.33
+
+### Patch Changes
+
+- [#11672](https://github.com/assistant-ui/assistant-ui/pull/11672) [`58d02d2`](https://github.com/assistant-ui/assistant-ui/commit/58d02d22f963a9d9d5e7b6ff7eeb5c7baa2ae78a) - fix sign-in for servers the user added. `McpOAuthCallback` and `useMcpOAuthCallback` wait for stored servers to load, and `addCustomServer` waits until the new server is mounted, so `server({ id })` finds it. ([@okisdev](https://github.com/okisdev))
+- Updated dependencies [[`3619d12`](https://github.com/assistant-ui/assistant-ui/commit/3619d1200338da0098fbd3f9c4e71c682a00478c)]:
+  - @assistant-ui/core@0.3.47
+
 ## 0.1.32
 
 ### Patch Changes

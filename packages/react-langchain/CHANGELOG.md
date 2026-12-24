@@ -1,5 +1,13 @@
 # @assistant-ui/react-langchain
 
+## 0.1.4
+
+### Patch Changes
+
+- [#11673](https://github.com/assistant-ui/assistant-ui/pull/11673) [`472fd7a`](https://github.com/assistant-ui/assistant-ui/commit/472fd7af4db702971892ab8e4a972bbb657b2575) - regenerating and editing messages work without `create`, on the thread the stream created itself. ([@okisdev](https://github.com/okisdev))
+- Updated dependencies [[`3619d12`](https://github.com/assistant-ui/assistant-ui/commit/3619d1200338da0098fbd3f9c4e71c682a00478c)]:
+  - @assistant-ui/core@0.3.47
+
 ## 0.1.3
 
 ### Patch Changes

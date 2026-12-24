@@ -1,5 +1,13 @@
 # @assistant-ui/ai-sdk
 
+## 0.0.26
+
+### Patch Changes
+
+- [#11684](https://github.com/assistant-ui/assistant-ui/pull/11684) [`09c8ebf`](https://github.com/assistant-ui/assistant-ui/commit/09c8ebf264949a879daa00d857d322f7e2ee636a) - use the AI SDK 7 response helpers in the `injectQuoteContext` and `unstable_injectInteractableContext` examples. ([@okisdev](https://github.com/okisdev))
+- Updated dependencies [[`3619d12`](https://github.com/assistant-ui/assistant-ui/commit/3619d1200338da0098fbd3f9c4e71c682a00478c)]:
+  - @assistant-ui/core@0.3.47
+
 ## 0.0.25
 
 ### Patch Changes

@@ -1,5 +1,13 @@
 # @assistant-ui/generative-ui
 
+## 0.0.20
+
+### Patch Changes
+
+- [#11669](https://github.com/assistant-ui/assistant-ui/pull/11669) [`39768a3`](https://github.com/assistant-ui/assistant-ui/commit/39768a3271f49c13d2133f626d54a884878c23a5) - give a Slack `Input` or `Slider` without a `label` its placeholder, name, or component name as the label, since Slack requires at least one character ([@okisdev](https://github.com/okisdev))
+- Updated dependencies [[`b2b2d5a`](https://github.com/assistant-ui/assistant-ui/commit/b2b2d5a7bfb134e4fa5416b84f784a963e5ca116)]:
+  - generative-frame@0.0.17
+
 ## 0.0.19
 
 ### Patch Changes

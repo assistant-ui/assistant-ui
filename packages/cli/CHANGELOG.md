@@ -1,5 +1,11 @@
 # assistant-ui
 
+## 0.0.145
+
+### Patch Changes
+
+- [#11684](https://github.com/assistant-ui/assistant-ui/pull/11684) [`09c8ebf`](https://github.com/assistant-ui/assistant-ui/commit/09c8ebf264949a879daa00d857d322f7e2ee636a) - use the AI SDK 7 response helpers in the cloud harness starter. ([@okisdev](https://github.com/okisdev))
+
 ## 0.0.144
 
 ### Patch Changes
