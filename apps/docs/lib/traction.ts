@@ -64,7 +64,7 @@ export const PACKAGE_CATEGORIES: Record<
   },
   platforms: {
     label: "Platform bindings",
-    description: "Native, terminal, Vue, and VS Code bindings.",
+    description: "Native, terminal, Vue, Solid, Svelte, and VS Code bindings.",
   },
   ui: {
     label: "UI & rendering",
@@ -259,6 +259,16 @@ export const PACKAGES: PackageInfo[] = [
   {
     name: "@assistant-ui/vue",
     description: "Vue bindings.",
+    category: "platforms",
+  },
+  {
+    name: "@assistant-ui/solid",
+    description: "Solid bindings.",
+    category: "platforms",
+  },
+  {
+    name: "@assistant-ui/svelte",
+    description: "Svelte bindings.",
     category: "platforms",
   },
   {
