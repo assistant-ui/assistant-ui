@@ -6184,6 +6184,32 @@ describe("OpenCodeThreadController", () => {
       expect(controller.getState().pendingUserMessages).toEqual({});
     });
 
+    it("leaves the cancel of a later message alone when the revert ends", async () => {
+      const revert = createDeferred<unknown>();
+      const laterAbort = createDeferred<unknown>();
+      const { controller } = await createLoadedController({
+        revert: vi.fn(() => revert.promise),
+        abort: vi
+          .fn()
+          .mockResolvedValueOnce({})
+          .mockReturnValueOnce(laterAbort.promise),
+      });
+
+      const regenerating = controller.regenerate("msg_1");
+      await controller.cancel();
+      await controller.sendMessage({
+        role: "user",
+        content: [{ type: "text", text: "later" }],
+      } as never);
+      const cancelling = controller.cancel();
+      revert.resolve({});
+      await regenerating;
+
+      expect(controller.getState().runState).toEqual({ type: "cancelling" });
+      laterAbort.resolve({});
+      await cancelling;
+    });
+
     it("sends nothing when the revert fails", async () => {
       const error = new Error("session busy");
       const { controller, session } = await createLoadedController({
