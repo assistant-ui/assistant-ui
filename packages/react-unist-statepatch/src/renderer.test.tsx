@@ -288,11 +288,28 @@ describe("TreeRenderer", () => {
         components={hastComponents}
       />,
     );
-    const tab = 'target="_blank" rel="noopener noreferrer"';
-    expect(view.container.innerHTML).toBe(
-      `<p></p>x<a ${tab}></a><a href="/docs?a=b:c" ${tab}></a>` +
-        '<img alt="a" referrerpolicy="no-referrer">' +
-        '<img alt="b" referrerpolicy="no-referrer" src="https://a.example/b.png">',
-    );
+    // Attributes by name: React 18 and 19 write them in different orders.
+    const drawn = [...view.container.children].map((child) => [
+      child.tagName.toLowerCase(),
+      Object.fromEntries(
+        [...child.attributes].map(({ name, value }) => [name, value]),
+      ),
+    ]);
+    const tab = { target: "_blank", rel: "noopener noreferrer" };
+    expect(drawn).toEqual([
+      ["p", {}],
+      ["a", tab],
+      ["a", { href: "/docs?a=b:c", ...tab }],
+      ["img", { alt: "a", referrerpolicy: "no-referrer" }],
+      [
+        "img",
+        {
+          src: "https://a.example/b.png",
+          alt: "b",
+          referrerpolicy: "no-referrer",
+        },
+      ],
+    ]);
+    expect(view.container.textContent).toBe("x");
   });
 });

@@ -177,10 +177,11 @@ function CodeBlock({ node, children }: Props<Hast>) {
         className.find((c) => String(c).startsWith("language-")) ?? "",
       ).slice("language-".length)
     : "";
-  const [copied, setCopied] = useState(false);
+  /** Copies made since the mark last cleared; each one shows it anew. */
+  const [copied, setCopied] = useState(0);
   useEffect(() => {
-    if (!copied) return;
-    const timer = setTimeout(() => setCopied(false), 1500);
+    if (copied === 0) return;
+    const timer = setTimeout(() => setCopied(0), 1500);
     return () => clearTimeout(timer);
   }, [copied]);
   return (
@@ -195,7 +196,7 @@ function CodeBlock({ node, children }: Props<Hast>) {
           className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 rounded-sm p-1 outline-none focus-visible:ring-2"
           onClick={() => {
             navigator.clipboard?.writeText(textOf(node)).then(
-              () => setCopied(true),
+              () => setCopied((n) => n + 1),
               () => {},
             );
           }}

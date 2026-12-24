@@ -122,12 +122,14 @@ describe("fromAgUiEvents", () => {
       for (const event of list) yield event as BaseEvent;
     }
     const conversation = new Conversation("c", { flushMs: 0 });
-    await readFrames(conversation.run("Hi", fromAgUiEvents(source())));
-    return { children: conversation.tree.children[1]!.children };
+    const frames = await readFrames(
+      conversation.run("Hi", fromAgUiEvents(source())),
+    );
+    return { children: conversation.tree.children[1]!.children, frames };
   };
 
   it("reads chunks whose id comes only on the first one", async () => {
-    const { children } = await run([
+    const { children, frames } = await run([
       {
         type: EventType.REASONING_MESSAGE_CHUNK,
         messageId: "think",
@@ -173,6 +175,8 @@ describe("fromAgUiEvents", () => {
       { type: "prose", children: [p("It's warm.")] },
       { type: "prose", children: [p("Bye.")] },
     ]);
+    // Every chunk is drawn as it comes, not only at the end.
+    expect(frames.length).toBeGreaterThan(8);
   });
 
   it("leaves out every part of another role's message", async () => {

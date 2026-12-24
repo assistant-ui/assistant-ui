@@ -9,7 +9,7 @@ import { decodeFrames, diffOptions } from "../wire.ts";
 export interface TreeChat {
   /** The conversation's tree, kept current by the server's frames: pass it to `ChatTreeRenderer`. */
   tree: TreeStore<ConversationNode>;
-  /** `connecting` until the conversation loads, `error` if it could not or its last run failed. */
+  /** `connecting` until the conversation loads, `error` if its stream was lost or its last run failed. */
   status: ConversationStatus | "connecting";
   /** Sends the user's message; the answer streams into `tree`. */
   send: (text: string) => Promise<void>;
@@ -60,7 +60,7 @@ export function useTreeChat({
     [api, id],
   );
   const root = useTreeNode<ConversationNode>(tree);
-  /** The tree whose load failed. */
+  /** The tree whose stream was lost and could not be loaded again. */
   const [failed, setFailed] = useState<typeof tree>();
   /** The stream `tree` follows: one at a time, since two of the same run would apply each frame twice. */
   const following = useRef<AbortController>(undefined);
@@ -100,16 +100,19 @@ export function useTreeChat({
       if (before?.signal.aborted) return controller.abort();
       before?.abort();
       following.current = controller;
+      setFailed(undefined);
       try {
         await follow(tree, body, signal);
       } catch {
         // The connection broke, not the run: the rest of it is in a new stream.
-        await load(signal);
+        await load(signal).catch(() => {
+          if (!signal.aborted) setFailed(tree);
+        });
       }
     },
     [api, id, tree, load],
   );
 
-  const unloaded = failed === tree ? "error" : "connecting";
-  return { tree, status: root?.status ?? unloaded, send };
+  const status = failed === tree ? "error" : (root?.status ?? "connecting");
+  return { tree, status, send };
 }
