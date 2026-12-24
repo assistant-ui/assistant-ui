@@ -432,13 +432,16 @@ const SKILL_DESCRIPTIONS: Record<string, string> = {
   runtime:
     "Explains the runtime, the state and actions behind every chat surface.",
   setup: "Installs assistant-ui with the CLI and connects it to your backend.",
+  solid: "Builds chat interfaces for Solid apps.",
   streaming:
     "Covers the streaming protocols and backend helpers in assistant-stream.",
+  svelte: "Builds chat interfaces for Svelte and SvelteKit apps.",
   "thread-list":
     "Builds and customizes the list of conversations and its sidebar.",
   tools: "Defines tools the model can call and shows their calls in the chat.",
   update:
     "Upgrades an existing app to the current assistant-ui and AI SDK versions.",
+  vue: "Builds chat interfaces for Vue and Nuxt apps.",
 };
 
 /** Used for a skill that has no line in `SKILL_DESCRIPTIONS` yet. */
