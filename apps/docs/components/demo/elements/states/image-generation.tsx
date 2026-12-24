@@ -19,7 +19,7 @@ export const states = defineStates([
   {
     key: "success",
     label: "Done",
-    note: "The finished image with its prompt and a regenerate button.",
+    note: "The finished frame with its prompt and a regenerate button.",
     Component: () => (
       <ImageGeneration prompt={PROMPT} generating={false} onRegenerate={noop} />
     ),
