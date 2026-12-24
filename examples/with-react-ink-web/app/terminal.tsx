@@ -77,12 +77,15 @@ export default function InkTerminal() {
     [getStreams],
   );
 
-  // wterm encodes the Backspace key as \x7f, which the bundled ink 6 parses
-  // as key.delete (forward delete); rewrite to \x08, which it parses as
-  // backspace. \x03 (Ctrl+C) is dropped so it stays free for copy.
+  // The bundled ink 6 parses both Backspace (\x7f) and Delete (\x1b[3~) as
+  // key.delete. \x08, which it parses as backspace, and Ctrl+D (\x04) keep them
+  // apart. \x03 (Ctrl+C) is dropped so it stays free for copy.
   const handleData = useCallback(
     (data: string) => {
-      const mapped = data.replaceAll("\x7f", "\x08").replaceAll("\x03", "");
+      const mapped = data
+        .replaceAll("\x7f", "\x08")
+        .replaceAll("\x1b[3~", "\x04")
+        .replaceAll("\x03", "");
       if (mapped.length === 0) return;
       getStreams().pushInput(mapped);
     },
