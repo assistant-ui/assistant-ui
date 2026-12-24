@@ -62,12 +62,18 @@ const useThreadRuntimeBinding = (
   isRunning: boolean,
 ) => {
   const emit = useAssistantEmit();
+  const itemId = useMemo(
+    () => ({
+      subscribe: (onChange: () => void) =>
+        threadListItem?.subscribe(onChange) ?? (() => {}),
+      getState: () => threadListItem?.getState().id,
+    }),
+    [threadListItem],
+  );
+  const boundId = useSubscribable(itemId);
   const threadIdRef = useMemo(
-    () =>
-      liveRef(
-        () => threadListItem?.getState().id ?? runtime.getState().threadId,
-      ),
-    [runtime, threadListItem],
+    () => liveRef(() => itemId.getState() ?? runtime.getState().threadId),
+    [runtime, itemId],
   );
 
   useEffect(() => {
@@ -124,6 +130,7 @@ const useThreadRuntimeBinding = (
   );
 
   return {
+    boundId,
     threadIdRef,
     isSuggestion,
     append: (message: CreateAppendMessage) => {
@@ -191,8 +198,8 @@ const useThreadClient = ({
   threadListItem?: ThreadListItemRuntimeBinding;
 }): ClientOutput<"thread"> => {
   const runtimeState = useSubscribable(runtime);
-  const threadId = threadListItem?.getState().id ?? runtimeState.threadId;
   const {
+    boundId,
     threadIdRef,
     isSuggestion,
     append,
@@ -200,6 +207,7 @@ const useThreadClient = ({
     loadEarlier,
     connectVoice,
   } = useThreadRuntimeBinding(runtime, threadListItem, runtimeState.isRunning);
+  const threadId = boundId ?? runtimeState.threadId;
 
   const composer = useClientResource(
     ComposerClient({

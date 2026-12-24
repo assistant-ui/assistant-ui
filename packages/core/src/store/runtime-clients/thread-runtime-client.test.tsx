@@ -18,6 +18,7 @@ import type { ExternalStoreAdapter } from "../../runtimes/external-store/externa
 import { ExternalStoreThreadRuntimeCore } from "../../runtimes/external-store/external-store-thread-runtime-core";
 import type { ThreadMessage } from "../../types/message";
 import { ThreadClient } from "./thread-runtime-client";
+import { WritableSubscribable } from "../../subscribable/subscribable";
 
 const path = {
   ref: "threads.main",
@@ -360,6 +361,37 @@ describe("ThreadClient", () => {
     );
     unsubscribe();
     unmount();
+  });
+
+  it("refreshes message event identity when only the supplied item changes", async () => {
+    const core = new ExternalStoreThreadRuntimeCore(
+      { getModelContext: () => ({}) },
+      { messages: [userMessage], onNew: vi.fn() },
+    );
+    const item = new WritableSubscribable(threadListItem);
+    const { client, unmount } = renderThreadClient(core, undefined, {
+      path,
+      subscribe: item.subscribe,
+      getState: item.getState,
+    });
+    const listener = vi.fn();
+    const unsubscribe = client.on(
+      { scope: "*", event: "message.copied" },
+      listener,
+    );
+    try {
+      await act(async () => item.setState({ ...threadListItem, id: "next" }));
+      await act(async () =>
+        client.thread.message({ index: 0 }).setIsCopied(true),
+      );
+      expect(listener).toHaveBeenCalledExactlyOnceWith({
+        threadId: "next",
+        messageId: "u1",
+      });
+    } finally {
+      unsubscribe();
+      unmount();
+    }
   });
 
   it("attempts every event cleanup when one unsubscribe throws", () => {
