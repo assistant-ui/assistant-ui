@@ -1,6 +1,5 @@
 ---
 "generative-frame": patch
-"@assistant-ui/generative-ui": patch
 "@assistant-ui/react-devtools": patch
 "@assistant-ui/react-generative-ui": patch
 "@assistant-ui/react-lexical": patch

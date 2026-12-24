@@ -31,10 +31,6 @@ jobs:
       - name: Test integrations against the published web package
         run: |
           set -euo pipefail
-          archive=$(npm pack @assistant-ui/react@0.15.46 --ignore-scripts --silent --pack-destination "$RUNNER_TEMP")
-          echo "0662b58f253b5ddb11fc9641a73da59d58f28f6f41e45a78412dc519c72b695f  $RUNNER_TEMP/$archive" | shasum -a 256 -c
-          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP"
-
           peers=$(node --input-type=module <<'JS'
           import { globSync, readFileSync } from "node:fs";
           for (const file of globSync("packages/*/package.json")) {
@@ -53,10 +49,23 @@ jobs:
           done
           pnpm turbo build "${filters[@]}"
 
-          # Keep the workspace's React, Core, Store and Tap instances while replacing the web JS and declarations.
-          mv packages/react/dist "$RUNNER_TEMP/workspace-dist"
-          mv "$RUNNER_TEMP/package/dist" packages/react/dist
+          # Keep React and the shared workspace runtimes while swapping in published JS and declarations.
+          use_published_dist() {
+            local package_dir=$1 package_spec=$2 digest=$3 tmp archive
+            tmp=$(mktemp -d "$RUNNER_TEMP/peer.XXXXXXXX")
+            archive=$(npm pack "$package_spec" --ignore-scripts --silent --pack-destination "$tmp")
+            echo "$digest  $tmp/$archive" | shasum -a 256 -c
+            tar -xzf "$tmp/$archive" -C "$tmp"
+            mv "$package_dir/dist" "$tmp/workspace-dist"
+            mv "$tmp/package/dist" "$package_dir/dist"
+          }
+
+          use_published_dist packages/react @assistant-ui/react@0.15.46 0662b58f253b5ddb11fc9641a73da59d58f28f6f41e45a78412dc519c72b695f
           for dir in $peers; do
             pnpm -C "$dir" typecheck
             pnpm -C "$dir" test
           done
+
+          use_published_dist packages/generative-frame generative-frame@0.0.15 9c2f86f59c19ae3f0c55d8633c803f167d69cd53cc35a029734c27ea52074cf5
+          pnpm -C packages/generative-ui typecheck
+          pnpm -C packages/generative-ui exec vitest run src/spec
