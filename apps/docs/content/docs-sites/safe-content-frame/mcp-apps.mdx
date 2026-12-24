@@ -3,9 +3,9 @@ title: Usage with MCP Apps
 description: Which Safe Content Frame options the assistant-ui MCP Apps renderer exposes, and what each does to a widget's frame.
 ---
 
-[MCP Apps](https://apps.extensions.modelcontextprotocol.io/) lets a Model Context Protocol server ship an HTML widget alongside a tool, which the chat host renders inline when the tool is called. assistant-ui's `McpAppRenderer` mounts that widget in an iframe built with `SafeContentFrame`, so each widget gets its own hashed cross-origin domain and cannot reach the host page. [How it works](/safe-content-frame/docs/how-it-works) explains how the domain is chosen.
+[MCP Apps](https://apps.extensions.modelcontextprotocol.io/) lets a Model Context Protocol server ship an HTML widget alongside a tool, which the chat host renders inline when the tool is called. By default, assistant-ui's `McpAppRenderer` mounts that widget in an iframe built with `SafeContentFrame`, so each widget gets its own hashed cross-origin domain and cannot reach the host page. [How it works](/safe-content-frame/docs/how-it-works) explains how the domain is chosen.
 
-The [MCP Apps guide](/docs/tools/mcp-apps) owns setup, the backend route, the [bridge protocol](/docs/tools/mcp-apps#bridge-protocol), which drops any message not sent by the widget's own window and origin, and [Sandbox and security](/docs/tools/mcp-apps#sandbox-and-security). This page lists the frame options.
+The [MCP Apps guide](/docs/tools/mcp-apps) owns setup, the backend route, the [bridge protocol](/docs/tools/mcp-apps#bridge-protocol), which drops any message not sent by the widget's own window and origin, and [Sandbox and security](/docs/tools/mcp-apps#sandbox-and-security). This page covers the default shim. [Offline desktop hosts](/docs/tools/mcp-apps#offline-desktop-hosts) can instead supply a local document factory, which bypasses Safe Content Frame and accepts only the two container styles alongside it.
 
 ## Frame options
 
@@ -24,7 +24,7 @@ McpAppRenderer({
 
 | Field | Default | Effect |
 | --- | --- | --- |
-| `sandbox` | none | Extra iframe sandbox flags. The iframe always carries `allow-same-origin allow-scripts`. |
+| `sandbox` | none | Extra flags for the SafeContentFrame iframe, which already carries `allow-same-origin allow-scripts`. Local documents do not accept this option. |
 | `enableBrowserCaching` | `false` | Derives the salt from the content, so repeated renders reuse one origin and its HTTP cache. Without it, each render uses a random salt. |
 | `salt` | random per render | Sets the salt yourself, for tests or a stable origin. |
 | `product` | `"assistant-ui-mcp-app"` | Scopes the hashed origin. |
@@ -37,7 +37,7 @@ Each option is described in the [API reference](/safe-content-frame/docs/api-ref
 
 Skip `allow-forms`. The widget document carries a content security policy with `form-action 'none'`, so a submitted form is blocked whatever the sandbox allows. Add `allow-popups` only when the widget itself opens windows; a link opened through the bridge's [`openLink`](/docs/tools/mcp-apps#bridge-protocol) goes through your handler instead.
 
-The frame settings in `sandbox` (`className` and `style` aside) are read once when the frame mounts. Changing them takes effect when the app's resource URI changes and the frame is rebuilt.
+The frame settings in `sandbox` (`className` and `style` aside) are read once when the frame mounts. Switching to local documents rebuilds the frame. Changing the factory reference alone preserves the current document.
 
 ## Next
 

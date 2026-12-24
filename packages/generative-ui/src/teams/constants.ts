@@ -1,3 +1,4 @@
+import { isRecord } from "../convert/readers";
 import type {
   TeamsAdaptiveCard,
   TeamsCardAttachment,
@@ -60,9 +61,6 @@ export function buildCard(body: TeamsCardElement[]): TeamsAdaptiveCard {
 export function buildAttachment(card: TeamsAdaptiveCard): TeamsCardAttachment {
   return { contentType: ATTACHMENT_CONTENT_TYPE, content: card };
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 /**
  * Nests an IR action under an `aui` key so `decodeSubmitData` can invert it

@@ -29,6 +29,7 @@ const slot = (): Slot => ({
 export const indexesOf = (path: string): number[] =>
   path === "" ? [] : path.split(".").map(Number);
 
+/** Experimental: any release can change it. */
 export interface TreeStoreOptions {
   /** What tells a list's nodes apart beside their type when a mount is applied as a diff (`diffTrees`'s `key`). */
   key?: DiffOptions["key"];
@@ -40,6 +41,8 @@ export interface TreeStoreOptions {
  * node's listeners are called, not its ancestors': a text that grows tells
  * its text node, a new paragraph tells its parent, and a component that
  * draws a whole subtree (a highlighted code block) subscribes deep.
+ *
+ * Experimental: any release can change it.
  */
 export class TreeStore<T extends Node = Node> {
   private tree: T | undefined;

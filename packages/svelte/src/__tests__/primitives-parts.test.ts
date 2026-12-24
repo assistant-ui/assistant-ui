@@ -9,7 +9,8 @@ import { useAuiState } from "../useAuiState";
 import { messageParts } from "../primitives/messageParts";
 import { threadMessages } from "../primitives/threadMessages";
 import Host from "./fixtures/Host.svelte";
-import { createEchoRuntime, type AnyClient } from "./clients";
+import PartThread from "./fixtures/PartThread.svelte";
+import { createEchoRuntime, flushEvents, type AnyClient } from "./clients";
 
 const toolCall = (overrides?: Record<string, unknown>) => ({
   type: "tool-call",
@@ -203,6 +204,34 @@ describe("messageParts", () => {
     expect(report).toHaveBeenCalledWith(
       expect.stringContaining("messageParts.item: index 1"),
     );
+
+    flushSync(() => void unmount(app));
+  });
+
+  it("stays quiet when messages with observed parts leave the thread", async () => {
+    const report = vi.spyOn(console, "error").mockImplementation(() => {});
+    const echo = createEchoRuntime();
+    echo.setMessages([
+      { id: "a0", role: "assistant", text: "", parts: [toolCall()] },
+    ]);
+    const target = document.createElement("div");
+    const app = mount(PartThread, {
+      target,
+      props: {
+        setup: () =>
+          provideAui(AuiConfig({ threads: RuntimeAdapter(echo.runtime) })),
+      },
+    });
+    flushSync();
+    expect(target.textContent).toContain("get_weather");
+
+    flushTapSync(() => echo.setMessages([]));
+    await tick();
+    await flushEvents();
+    await flushEvents();
+
+    expect(target.textContent).not.toContain("get_weather");
+    expect(report).not.toHaveBeenCalled();
 
     flushSync(() => void unmount(app));
   });

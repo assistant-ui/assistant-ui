@@ -1279,6 +1279,18 @@ describe("ExternalThread attachments", () => {
     );
   });
 
+  it("exposes a MIME wildcard to the file picker as unrestricted", () => {
+    const aui = renderThreadWithProps({
+      attachmentAdapter: {
+        accept: "*/*",
+        add: vi.fn(),
+        send: vi.fn(),
+        remove: vi.fn(),
+      },
+    });
+    expect(aui().thread.composer().getState().attachmentAccept).toBe("*");
+  });
+
   it("rejects files that do not match the adapter accept string", async () => {
     const add = vi.fn(async () => ({}) as never);
     const aui = renderThreadWithProps({

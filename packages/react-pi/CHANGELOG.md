@@ -1,5 +1,35 @@
 # @assistant-ui/react-pi
 
+## 0.0.42
+
+### Patch Changes
+
+- [#11667](https://github.com/assistant-ui/assistant-ui/pull/11667) [`19ced3c`](https://github.com/assistant-ui/assistant-ui/commit/19ced3c1114ce30d810acc8a5f0f17959c588e08) - threads on Pi 1.10 no longer start with an empty assistant message, and a tool change during a run no longer splits the answer in two. ([@okisdev](https://github.com/okisdev))
+- Updated dependencies [[`3619d12`](https://github.com/assistant-ui/assistant-ui/commit/3619d1200338da0098fbd3f9c4e71c682a00478c)]:
+  - @assistant-ui/core@0.3.47
+
+## 0.0.41
+
+### Patch Changes
+
+- [#11655](https://github.com/assistant-ui/assistant-ui/pull/11655) [`5eb0e30`](https://github.com/assistant-ui/assistant-ui/commit/5eb0e309f556ce1034bb589ea9e419587a4ecd31) - support both the 0.15 and 0.16 lines of `@assistant-ui/react`, keeping the existing minimum version for each integration. ([@okisdev](https://github.com/okisdev))
+- Updated dependencies [[`42e6d1e`](https://github.com/assistant-ui/assistant-ui/commit/42e6d1ed492e10a9c45ddd3f73959c14f6c2d4df), [`1ca2746`](https://github.com/assistant-ui/assistant-ui/commit/1ca27469a31d68bd6290ac9b3deb7cd5a36fae3b), [`d787dd1`](https://github.com/assistant-ui/assistant-ui/commit/d787dd1839904d76116067a8095ca40fbbbfa3c9), [`69bf7b0`](https://github.com/assistant-ui/assistant-ui/commit/69bf7b083fc2731289356a731cf798f4c15442fa)]:
+  - @assistant-ui/core@0.3.46
+
+## 0.0.40
+
+### Patch Changes
+
+- [#11569](https://github.com/assistant-ui/assistant-ui/pull/11569) [`4379785`](https://github.com/assistant-ui/assistant-ui/commit/4379785c4d765c909e7bc9a1b30f3bb194555c7f) - fix(react-pi): clear pending reconnect backoff timer when closing or reconnecting event stream ([@embrace897](https://github.com/embrace897))
+
+- [#11567](https://github.com/assistant-ui/assistant-ui/pull/11567) [`6c48905`](https://github.com/assistant-ui/assistant-ui/commit/6c489052ce9f7bdd638ea33213f47b2c43d665e2) - fix: keep an emoji whole when a thread title is cut from a session's first message, instead of ending the title in a replacement character. ([@Karthik-beta](https://github.com/Karthik-beta))
+
+- [#11556](https://github.com/assistant-ui/assistant-ui/pull/11556) [`a3d2db2`](https://github.com/assistant-ui/assistant-ui/commit/a3d2db2ec9dc6bb4a27c236232b1905419ca010f) - fix(react-pi): dismiss pre-aborted dialogs silently and omit invalid timeouts from host UI requests ([@embrace897](https://github.com/embrace897))
+- Updated dependencies [[`80726d5`](https://github.com/assistant-ui/assistant-ui/commit/80726d5d80c10c1231d3ad8e28db2b5605ee6cc3), [`cf47ac2`](https://github.com/assistant-ui/assistant-ui/commit/cf47ac2b34a249328a3d6155489d742babb1ef04), [`c25b82f`](https://github.com/assistant-ui/assistant-ui/commit/c25b82faaa5fa1c903cf5a45cc3d90f8ca3d73bf), [`70fab1f`](https://github.com/assistant-ui/assistant-ui/commit/70fab1f1fa367ba79b9db48cc9ca08a7b4fb0273), [`80752d7`](https://github.com/assistant-ui/assistant-ui/commit/80752d7df7dac9be1ba18726301ba5956db72f71), [`0d6283c`](https://github.com/assistant-ui/assistant-ui/commit/0d6283c3d3f4726d96b722f94ec40c65064ce287), [`2bf979d`](https://github.com/assistant-ui/assistant-ui/commit/2bf979dbc05bbfde3d78aee33e1eba3ff0f9397a), [`f099dc6`](https://github.com/assistant-ui/assistant-ui/commit/f099dc6d7901aaae4e6c9edf89c53bf1f9176c99), [`7e3eb28`](https://github.com/assistant-ui/assistant-ui/commit/7e3eb2891ede9823375d46d91385332e20c18e7d), [`ad61ede`](https://github.com/assistant-ui/assistant-ui/commit/ad61edecc33eac5c1eb164f2f998b2fdd64c0ec7), [`cff4991`](https://github.com/assistant-ui/assistant-ui/commit/cff499122e187a2b90d567fb423e284d1de544f5), [`5f60534`](https://github.com/assistant-ui/assistant-ui/commit/5f6053401c2b8e3e2319e125945678f531b9261d), [`4d52d9e`](https://github.com/assistant-ui/assistant-ui/commit/4d52d9e7011d46a13ec3e3f44776b35bb5f401ed)]:
+  - @assistant-ui/core@0.3.45
+  - assistant-stream@0.3.65
+  - assistant-cloud@0.3.4
+
 ## 0.0.39
 
 ### Patch Changes

@@ -154,6 +154,7 @@ function buildLiveHandlers(
 }
 
 export function McpAppFrame({
+  onFrameError,
   app,
   resource,
   input,
@@ -240,12 +241,11 @@ export function McpAppFrame({
       },
     });
 
-    // Safety net: if the widget never sends notifications/initialized (broken
-    // or non-spec-compliant), flush the queue anyway so the host doesn't
-    // appear hung.
+    // Only the shim can receive queued data without an initialization handshake.
     initTimeoutId = setTimeout(() => {
       initTimeoutId = null;
-      flushPending();
+      if (host.onInitializationTimeout) host.onInitializationTimeout();
+      else flushPending();
     }, INIT_TIMEOUT_MS);
 
     const bridge = createMcpAppBridge({
@@ -315,10 +315,17 @@ export function McpAppFrame({
       contentKey={
         app.serverId ? `${app.serverId} ${resource.uri}` : resource.uri
       }
-      sandbox={{ ...sandbox, product: sandbox?.product ?? DEFAULT_PRODUCT }}
+      sandbox={
+        sandbox?.unsafeCreateLocalDocument
+          ? sandbox
+          : { ...sandbox, product: sandbox?.product ?? DEFAULT_PRODUCT }
+      }
       maxHeight={maxHeight}
       createBridge={createBridge}
-      onError={(err) => liveRef.current.handlers?.onError?.(err)}
+      onError={(err) => {
+        onFrameError?.(err);
+        return liveRef.current.handlers?.onError?.(err);
+      }}
       containerProps={{
         "data-mcp-app-resource": app.resourceUri,
         "data-mcp-app-prefers-border": resource.meta?.prefersBorder

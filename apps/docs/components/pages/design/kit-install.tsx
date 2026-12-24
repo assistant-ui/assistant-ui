@@ -3,6 +3,7 @@ import path from "node:path";
 import { Flavored } from "@/components/pages/docs/contexts/flavor.server";
 import { ComponentSourceFromFile } from "@/components/pages/docs/fumadocs/install/component-source";
 import { PackageManagerTabs } from "@/components/pages/docs/fumadocs/install/package-manager-tabs";
+import { repoRoot } from "@/lib/repo-source";
 
 const IGNORED_DEPS = new Set([
   "react",
@@ -12,13 +13,8 @@ const IGNORED_DEPS = new Set([
 ]);
 
 function readFlavor(name: string, flavor: "base" | "radix") {
-  // The built server runs from Farm's output, which carries the repository as
-  // the snapshot of its tracked files (scripts/repo-source-output.mts).
   const filePath = path.join(
-    process.cwd(),
-    ...(process.env.NODE_ENV === "production"
-      ? ["generated", ".repo-source"]
-      : ["..", ".."]),
+    repoRoot(),
     "packages/ui/src/components/react/ui",
     flavor,
     `${name}.tsx`,

@@ -40,7 +40,9 @@ type TelemetryOptions = Parameters<
 export class FormattedCloudHistory {
   runWriter: CloudRunWriter | undefined;
   pinnedItem: (() => CloudThreadListItem | undefined) | undefined;
-  private readonly reloadListeners = new Set<() => Promise<void>>();
+  private readonly reloadListeners = new Set<
+    (isCurrent?: () => boolean) => Promise<void>
+  >();
 
   withFormat<TMessage, TStorageFormat extends Record<string, unknown>>(
     scope: CloudHistoryScope,
@@ -204,7 +206,7 @@ export class FormattedCloudHistory {
           ),
         );
       },
-      async load() {
+      async load(isCurrent) {
         const pinned = pinCurrent();
         const live = scope.aui.threadListItem;
         if (!live.source || !live.getState().remoteId) return { messages: [] };
@@ -216,8 +218,10 @@ export class FormattedCloudHistory {
         const rows = await context.persistence.load(
           remoteId,
           formatAdapter.format,
+          isCurrent,
         );
         scope.assertCurrent(context);
+        if (isCurrent && !isCurrent()) return { messages: [] };
         // Rows come newest first; a row with a run carries the status it implies, which the runtime shows and never stores.
         const threadRun = loadedThreadRunOf(context.persistence, remoteId);
         const byRow = new Map(
@@ -262,9 +266,9 @@ export class FormattedCloudHistory {
     };
   }
 
-  async reload(): Promise<boolean> {
+  async reload(isCurrent: () => boolean): Promise<boolean> {
     const listeners = [...this.reloadListeners];
-    await Promise.all(listeners.map((listener) => listener()));
+    await Promise.all(listeners.map((listener) => listener(isCurrent)));
     return listeners.length > 0;
   }
 }

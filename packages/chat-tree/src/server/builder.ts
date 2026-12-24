@@ -35,6 +35,8 @@ const nextId = (prefix: string) =>
  * change. Text arrives as markdown and is kept here; the tree holds it as
  * hast once `parse` runs, which a conversation calls once per frame, so the
  * deltas of a frame are parsed together.
+ *
+ * Experimental: any release can change it.
  */
 export class ConversationBuilder {
   tree: ConversationNode;
@@ -245,6 +247,7 @@ export class ConversationBuilder {
   }
 }
 
+/** Experimental: any release can change it. */
 export const emptyConversation = (id: string): ConversationNode => ({
   type: "conversation",
   id,

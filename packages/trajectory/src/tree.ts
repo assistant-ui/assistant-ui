@@ -19,6 +19,7 @@ export {
   type TreeContext,
   type ToTreeOptions,
 } from "./tree/convert.ts";
+export { createTranscriptSource } from "./tree/transcript-source.ts";
 export { highlight } from "./tree/highlight.ts";
 export {
   attachBefore,

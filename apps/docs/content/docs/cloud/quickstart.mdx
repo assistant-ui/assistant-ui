@@ -186,7 +186,12 @@ There is no `localStorage` in a terminal, so an anonymous identity lasts one pro
 The browser cannot see which model answered or how many tokens it used. Add a `messageMetadata` callback to your route so the run report carries them:
 
 ```ts title="app/api/chat/route.ts"
-import { convertToModelMessages, streamText } from "ai";
+import {
+  convertToModelMessages,
+  createUIMessageStreamResponse,
+  streamText,
+  toUIMessageStream,
+} from "ai";
 import { openai } from "@ai-sdk/openai";
 
 export async function POST(req: Request) {
@@ -198,16 +203,19 @@ export async function POST(req: Request) {
     messages: await convertToModelMessages(messages),
   });
 
-  return result.toUIMessageStreamResponse({
-    messageMetadata: ({ part }) => {
-      if (part.type === "finish") {
-        return { usage: part.totalUsage, finishReason: part.finishReason };
-      }
-      if (part.type === "finish-step") {
-        return { modelId: part.response.modelId, provider: model.provider };
-      }
-      return undefined;
-    },
+  return createUIMessageStreamResponse({
+    stream: toUIMessageStream({
+      stream: result.stream,
+      messageMetadata: ({ part }) => {
+        if (part.type === "finish") {
+          return { usage: part.totalUsage, finishReason: part.finishReason };
+        }
+        if (part.type === "finish-step") {
+          return { modelId: part.response.modelId, provider: model.provider };
+        }
+        return undefined;
+      },
+    }),
   });
 }
 ```

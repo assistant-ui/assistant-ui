@@ -1,5 +1,32 @@
 # @assistant-ui/generative-ui
 
+## 0.0.20
+
+### Patch Changes
+
+- [#11669](https://github.com/assistant-ui/assistant-ui/pull/11669) [`39768a3`](https://github.com/assistant-ui/assistant-ui/commit/39768a3271f49c13d2133f626d54a884878c23a5) - give a Slack `Input` or `Slider` without a `label` its placeholder, name, or component name as the label, since Slack requires at least one character ([@okisdev](https://github.com/okisdev))
+- Updated dependencies [[`b2b2d5a`](https://github.com/assistant-ui/assistant-ui/commit/b2b2d5a7bfb134e4fa5416b84f784a963e5ca116)]:
+  - generative-frame@0.0.17
+
+## 0.0.19
+
+### Patch Changes
+
+- [#11655](https://github.com/assistant-ui/assistant-ui/pull/11655) [`5eb0e30`](https://github.com/assistant-ui/assistant-ui/commit/5eb0e309f556ce1034bb589ea9e419587a4ecd31) - support `@assistant-ui/react` 0.15 and 0.16 and accept `generative-frame` 0.0.15 and 0.0.16. `generative-frame` 0.0.16 supports the web 0.16 integration. ([@okisdev](https://github.com/okisdev))
+
+## 0.0.18
+
+### Patch Changes
+
+- [#11611](https://github.com/assistant-ui/assistant-ui/pull/11611) [`ba24915`](https://github.com/assistant-ui/assistant-ui/commit/ba2491549180863812a033e52a9cea373dcb059b) - refactor(generative-ui): share Slack and Teams conversion helpers and split the Slack converter into focused modules ([@okisdev](https://github.com/okisdev))
+
+- [#11563](https://github.com/assistant-ui/assistant-ui/pull/11563) [`e248e4b`](https://github.com/assistant-ui/assistant-ui/commit/e248e4b224f574fa22627a5c07c019b768fd8280) - fix(generative-ui): keep Slack image URLs and alt text within Slack's limits ([@partik03](https://github.com/partik03))
+
+- [#11559](https://github.com/assistant-ui/assistant-ui/pull/11559) [`7be74af`](https://github.com/assistant-ui/assistant-ui/commit/7be74aff20de126bb610a81ee5fb1dbce0f5a9d2) - fix(generative-ui): drop Slack options whose value is longer than 150 characters ([@partik03](https://github.com/partik03))
+- Updated dependencies [[`cf47ac2`](https://github.com/assistant-ui/assistant-ui/commit/cf47ac2b34a249328a3d6155489d742babb1ef04), [`2c860d2`](https://github.com/assistant-ui/assistant-ui/commit/2c860d22b0b7df7068f8feb7e7a98be496ce67b0), [`cff4991`](https://github.com/assistant-ui/assistant-ui/commit/cff499122e187a2b90d567fb423e284d1de544f5), [`4d52d9e`](https://github.com/assistant-ui/assistant-ui/commit/4d52d9e7011d46a13ec3e3f44776b35bb5f401ed)]:
+  - assistant-stream@0.3.65
+  - generative-frame@0.0.15
+
 ## 0.0.17
 
 ### Patch Changes

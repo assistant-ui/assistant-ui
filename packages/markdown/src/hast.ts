@@ -12,6 +12,7 @@ import { createSession, type MarkdownSessionUpdateOptions } from "./session";
 import { createMarkdownItTokenizer } from "./tokenizer/markdown-it";
 import type { Tokenizer } from "./tokenizer/types";
 
+/** Experimental: any release can change it. */
 export type MarkdownHastOptions = {
   /** Whether a link or image may point at `url`, after the parser's own URL check; one it may not draws as plain text, as written. */
   allowUrl?: (url: string) => boolean;
@@ -19,6 +20,7 @@ export type MarkdownHastOptions = {
   idPrefix?: string;
 };
 
+/** Experimental: any release can change it. */
 export type MarkdownHastUpdate = {
   /** The text's blocks as hast; a settled block keeps its objects from the update before. */
   children: ElementContent[];
@@ -26,6 +28,7 @@ export type MarkdownHastUpdate = {
   fresh: ElementContent[];
 };
 
+/** Experimental: any release can change it. */
 export type MarkdownHastSession = {
   /** The full text of a message as hast, parsed as `MarkdownSession.update` parses it. */
   update(
@@ -305,7 +308,11 @@ const footnoteSection = (
     ),
   ]);
 
-/** Markdown as hast elements, in the shape mdast-util-to-hast gives without the newlines between blocks. Raw HTML is left out. */
+/**
+ * Markdown as hast elements, in the shape mdast-util-to-hast gives without the newlines between blocks. Raw HTML is left out.
+ *
+ * Experimental: any release can change it.
+ */
 export const markdownToHast = (
   text: string,
   options: MarkdownHastOptions = {},
@@ -322,6 +329,8 @@ export const markdownToHast = (
  * A streaming message as hast: each update parses with a `MarkdownSession`
  * and converts only the blocks it did not convert before, so a settled block
  * keeps its hast objects and a diff of two updates skips it.
+ *
+ * Experimental: any release can change it.
  */
 export const createMarkdownHastSession = (
   options: MarkdownHastOptions = {},

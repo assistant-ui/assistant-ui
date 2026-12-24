@@ -1,5 +1,11 @@
 # @assistant-ui/docs-theme
 
+## 0.0.9
+
+### Patch Changes
+
+- [#11532](https://github.com/assistant-ui/assistant-ui/pull/11532) [`c7dff07`](https://github.com/assistant-ui/assistant-ui/commit/c7dff07ad4339494f01e71bd076d85c84387843c) - chore: update dependencies ([@Yonom](https://github.com/Yonom))
+
 ## 0.0.8
 
 ### Patch Changes

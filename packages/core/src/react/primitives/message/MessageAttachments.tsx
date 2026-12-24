@@ -1,28 +1,21 @@
 import { getAttachmentKeys } from "../../../utils/getAttachmentKeys";
 import type { Attachment } from "../../../types/attachment";
-import {
-  type ComponentType,
-  type FC,
-  type ReactNode,
-  memo,
-  useMemo,
-} from "react";
+import { type FC, type ReactNode, memo, useMemo } from "react";
 import { RenderChildrenWithAccessor, useAuiState } from "@assistant-ui/store";
 import { useShallowSelector } from "@assistant-ui/store/internal";
 import { MessageAttachmentByIndexProvider } from "../../providers/AttachmentByIndexProvider";
-
-type MessageAttachmentsComponentConfig = {
-  Image?: ComponentType | undefined;
-  Document?: ComponentType | undefined;
-  File?: ComponentType | undefined;
-  Attachment?: ComponentType | undefined;
-};
+import {
+  AttachmentComponent,
+  type AttachmentsComponentConfig,
+  areAttachmentComponentsEqual,
+  renderAttachment,
+} from "../attachment/AttachmentComponent";
 
 export namespace MessagePrimitiveAttachments {
   export type Props =
     | {
         /** @deprecated Use the children render function instead. */
-        components: MessageAttachmentsComponentConfig;
+        components: AttachmentsComponentConfig;
         children?: never;
       }
     | {
@@ -36,38 +29,10 @@ export namespace MessagePrimitiveAttachments {
       };
 }
 
-const getComponent = (
-  components: MessageAttachmentsComponentConfig | undefined,
-  attachment: Attachment,
-) => {
-  const type = attachment.type;
-  switch (type) {
-    case "image":
-      return components?.Image ?? components?.Attachment;
-    case "document":
-      return components?.Document ?? components?.Attachment;
-    case "file":
-      return components?.File ?? components?.Attachment;
-    default:
-      return components?.Attachment;
-  }
-};
-
-const AttachmentComponent: FC<{
-  components: MessageAttachmentsComponentConfig | undefined;
-}> = ({ components }) => {
-  const attachment = useAuiState((s) => s.attachment);
-  if (!attachment) return null;
-
-  const Component = getComponent(components, attachment);
-  if (!Component) return null;
-  return <Component />;
-};
-
 export namespace MessagePrimitiveAttachmentByIndex {
   export type Props = {
     index: number;
-    components?: MessageAttachmentsComponentConfig;
+    components?: AttachmentsComponentConfig;
   };
 }
 
@@ -85,10 +50,7 @@ export const MessagePrimitiveAttachmentByIndex: FC<MessagePrimitiveAttachmentByI
     },
     (prev, next) =>
       prev.index === next.index &&
-      prev.components?.Image === next.components?.Image &&
-      prev.components?.Document === next.components?.Document &&
-      prev.components?.File === next.components?.File &&
-      prev.components?.Attachment === next.components?.Attachment,
+      areAttachmentComponentsEqual(prev.components, next.components),
   );
 
 MessagePrimitiveAttachmentByIndex.displayName =
@@ -133,11 +95,7 @@ export const MessagePrimitiveAttachments: FC<
   if (components) {
     return (
       <MessagePrimitiveAttachmentsInner>
-        {({ attachment }) => {
-          const Component = getComponent(components, attachment);
-          if (!Component) return null;
-          return <Component />;
-        }}
+        {({ attachment }) => renderAttachment(components, attachment)}
       </MessagePrimitiveAttachmentsInner>
     );
   }

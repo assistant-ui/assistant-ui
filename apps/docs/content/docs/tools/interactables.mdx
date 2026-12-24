@@ -176,7 +176,12 @@ The client uploads the update tool in the request body's `tools`. Convert it wit
 
 ```ts title="app/api/chat/route.ts"
 import { openai } from "@ai-sdk/openai";
-import { convertToModelMessages, streamText } from "ai";
+import {
+  convertToModelMessages,
+  createUIMessageStreamResponse,
+  streamText,
+  toUIMessageStream,
+} from "ai";
 import {
   frontendTools,
   unstable_injectInteractableContext as injectInteractableContext, // [!code ++]
@@ -195,7 +200,9 @@ export async function POST(req: Request) {
     tools: aiSDKTools,
   });
 
-  return result.toUIMessageStreamResponse();
+  return createUIMessageStreamResponse({
+    stream: toUIMessageStream({ stream: result.stream }),
+  });
 }
 ```
 

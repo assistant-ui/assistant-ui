@@ -3,7 +3,7 @@ import {
   streamText,
   convertToModelMessages,
   tool,
-  stepCountIs,
+  isStepCount,
   zodSchema,
   createUIMessageStream,
   JsonToSseTransformStream,
@@ -156,7 +156,7 @@ async function streamModel(
     // Reasoning model so the chain-of-thought group has real content.
     model: openai("gpt-6-luna"),
     messages: await convertToModelMessages(messages, { tools: aiSDKTools }),
-    stopWhen: stepCountIs(10),
+    stopWhen: isStepCount(10),
     tools: aiSDKTools,
     providerOptions: {
       openai: {

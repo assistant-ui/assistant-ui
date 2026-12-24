@@ -227,6 +227,22 @@ describe("toAISDKTools", () => {
       sdkTools.show_widget.execute({ title: "t", widget_code: "<p>x</p>" }),
     ).resolves.toMatchObject({ ok: true });
   });
+
+  it("takes the AI SDK's helper, which types JSON Schema with mutable arrays", () => {
+    type SdkJsonSchema = {
+      type?: string | string[];
+      required?: string[];
+      enum?: unknown[];
+    };
+    const jsonSchema = <T = unknown>(
+      schema: SdkJsonSchema | PromiseLike<SdkJsonSchema>,
+    ): { schema: typeof schema; value?: T } => ({ schema });
+    const tools = createWidgetTools();
+
+    const { inputSchema } = toAISDKTools(tools, { jsonSchema }).show_widget;
+
+    expect(inputSchema.schema).toBe(tools.show_widget.inputSchema);
+  });
 });
 
 const catalog = defineCatalog({

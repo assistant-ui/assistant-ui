@@ -6,8 +6,8 @@ import {
   type Theme,
 } from "markdansi";
 import { memo, useCallback, useSyncExternalStore } from "react";
+import { sanitizeTerminalText } from "@assistant-ui/core/internal";
 import { filterHyperlinks, hasRefusedHyperlink } from "./filterHyperlinks";
-import { sanitizeTerminalText } from "./sanitizeTerminalText";
 
 export type MarkdownTextProps = {
   /** The markdown text to render. */

@@ -1,4 +1,5 @@
 import { describe, it, expect, onTestFinished, vi } from "vitest";
+import { projectOpenCodeThreadMessages } from "./openCodeMessageProjection";
 import { OpenCodeThreadController } from "./OpenCodeThreadController";
 import { STREAM_RECONNECTED_EVENT_TYPE } from "./OpenCodeEventSource";
 import { rejectWhenThrowing } from "./testUtils";
@@ -3671,6 +3672,67 @@ describe("OpenCodeThreadController", () => {
     ).toBeUndefined();
   });
 
+  it("keeps answer positions when a question reply contains invalid values", async () => {
+    const eventSource = createEventSource();
+    const { info } = createTaskMessage("ses_1", "assistant-1", []);
+    const part = {
+      id: "part-1",
+      callID: "call-1",
+      sessionID: "ses_1",
+      messageID: info.id,
+      type: "tool",
+      tool: "request_user_input",
+      state: { status: "pending", input: {}, raw: "" },
+    };
+    const client = createReconnectClient({
+      messages: vi.fn().mockResolvedValue({ data: [{ info, parts: [part] }] }),
+    });
+    const controller = new OpenCodeThreadController(
+      client as never,
+      () => eventSource,
+      "ses_1",
+    );
+    onTestFinished(controller.subscribe(vi.fn()));
+    await controller.load();
+    const request = createQuestionRequest({
+      tool: { messageID: info.id, callID: part.callID },
+      questions: [
+        { question: "Files?", header: "Files", options: [] },
+        {
+          question: "Continue?",
+          header: "Confirm",
+          options: [{ label: "Yes", description: "Proceed" }],
+        },
+      ],
+    });
+    eventSource.emit({
+      type: "question.asked",
+      sessionId: "ses_1",
+      properties: request,
+      raw: {},
+    });
+    eventSource.emit({
+      type: "question.replied",
+      sessionId: "ses_1",
+      properties: {
+        requestID: request.id,
+        answers: ["bad", [null, 42, "Yes", "notes"]],
+      },
+      raw: {},
+    });
+    const state = controller.getState();
+    expect(state.interactions.questions.answered[request.id]?.answers).toEqual([
+      [],
+      ["Yes", "notes"],
+    ]);
+    expect(projectOpenCodeThreadMessages(state)[0]?.content[0]).toMatchObject({
+      approval: {
+        approved: true,
+        answers: { "1": { optionIds: ["Yes"], text: "notes" } },
+      },
+    });
+  });
+
   it("does not restore a question answered while reconnect recovery is pending", async () => {
     const eventSource = createEventSource();
     const questions = createDeferred<{ data: QuestionRequest[] }>();
@@ -5948,6 +6010,231 @@ describe("OpenCodeThreadController", () => {
       abort.reject(error);
       await expect(cancellation).rejects.toBe(error);
       expect(controller.getState().runState.type).toBe("idle");
+    });
+  });
+
+  describe("regenerate", () => {
+    const part = (id: string, messageID: string, fields: object) => ({
+      id,
+      sessionID: "ses_1",
+      messageID,
+      ...fields,
+    });
+    const userInfo = (id: string, created: number) => ({
+      id,
+      sessionID: "ses_1",
+      role: "user",
+      time: { created },
+      agent: "plan",
+      model: { providerID: "openai", modelID: "gpt", variant: "high" },
+    });
+    const history = [
+      {
+        info: userInfo("msg_1", 1),
+        parts: [
+          part("prt_1", "msg_1", { type: "text", text: "summarize this" }),
+          part("prt_2", "msg_1", {
+            type: "text",
+            text: "Called the Read tool",
+            synthetic: true,
+          }),
+          part("prt_3", "msg_1", {
+            type: "file",
+            mime: "text/plain",
+            filename: "notes.txt",
+            url: "data:text/plain;base64,aGk=",
+          }),
+          part("prt_4", "msg_1", { type: "agent", name: "explore" }),
+        ],
+      },
+      {
+        info: {
+          ...createTaskMessage("ses_1", "msg_2", []).info,
+          parentID: "msg_1",
+          time: { created: 2 },
+        },
+        parts: [part("prt_5", "msg_2", { type: "text", text: "old answer" })],
+      },
+    ];
+
+    const createLoadedController = async (
+      session: Record<string, unknown> = {},
+    ) => {
+      const calls: string[] = [];
+      const eventSource = createEventSource();
+      const client = createReconnectClient({
+        messages: vi.fn().mockResolvedValue({ data: history }),
+      });
+      Object.assign(client.session, {
+        revert: vi.fn(async () => {
+          calls.push("revert");
+          return {};
+        }),
+        promptAsync: vi.fn(async () => {
+          calls.push("prompt");
+          return {};
+        }),
+        ...session,
+      });
+      const controller = new OpenCodeThreadController(
+        client as never,
+        () => eventSource,
+        "ses_1",
+      );
+      onTestFinished(controller.subscribe(() => {}));
+      await controller.load();
+      return {
+        calls,
+        controller,
+        eventSource,
+        session: client.session as unknown as Record<
+          "revert" | "promptAsync",
+          ReturnType<typeof vi.fn>
+        >,
+      };
+    };
+
+    const texts = (controller: OpenCodeThreadController) =>
+      projectOpenCodeThreadMessages(controller.getState()).map((message) =>
+        (message.content as readonly { text?: string }[])
+          .map((entry) => entry.text)
+          .join(""),
+      );
+
+    it("reverts the turn, then sends its message again as it was sent", async () => {
+      const { calls, controller, session } = await createLoadedController();
+
+      await controller.regenerate("msg_1");
+
+      expect(calls).toEqual(["revert", "prompt"]);
+      expect(session.revert).toHaveBeenCalledWith(
+        { sessionID: "ses_1", messageID: "msg_1" },
+        { throwOnError: true },
+      );
+      expect(session.promptAsync).toHaveBeenCalledWith(
+        {
+          sessionID: "ses_1",
+          parts: [
+            { type: "text", text: "summarize this" },
+            {
+              type: "file",
+              mime: "text/plain",
+              filename: "notes.txt",
+              url: "data:text/plain;base64,aGk=",
+            },
+            { type: "agent", name: "explore" },
+          ],
+          model: { providerID: "openai", modelID: "gpt" },
+          agent: "plan",
+          variant: "high",
+        },
+        { throwOnError: true },
+      );
+      expect(controller.getState().runState.type).toBe("streaming");
+    });
+
+    it("answers with the model and agent the app selects", async () => {
+      const { controller, session } = await createLoadedController();
+      const model = { providerID: "anthropic", modelID: "claude" };
+
+      await controller.regenerate("msg_1", { model, agent: "build" });
+
+      const prompt = session.promptAsync.mock.calls[0]![0];
+      expect(prompt).toMatchObject({ model, agent: "build" });
+      expect(prompt).not.toHaveProperty("variant");
+    });
+
+    it("replaces the old turn with the new one the server reports", async () => {
+      const { controller, eventSource } = await createLoadedController();
+      await controller.regenerate("msg_1");
+
+      const emit = (type: string, properties: Record<string, unknown>) =>
+        eventSource.emit({
+          type,
+          sessionId: "ses_1",
+          properties: { sessionID: "ses_1", ...properties },
+          raw: undefined,
+        } as OpenCodeServerEvent);
+      emit("message.removed", { messageID: "msg_1" });
+      emit("message.removed", { messageID: "msg_2" });
+      expect(texts(controller)).toEqual(["summarize this"]);
+
+      emit("message.updated", { info: userInfo("msg_3", Date.now()) });
+      emit("message.part.updated", {
+        part: part("prt_6", "msg_3", { type: "text", text: "summarize this" }),
+      });
+      expect(texts(controller)).toEqual(["summarize this"]);
+      expect(controller.getState().pendingUserMessages).toEqual({});
+    });
+
+    it("sends nothing when the run is cancelled before the revert ends", async () => {
+      const revert = createDeferred<unknown>();
+      const { controller, session } = await createLoadedController({
+        revert: vi.fn(() => revert.promise),
+        abort: vi.fn().mockResolvedValue({}),
+      });
+
+      const regenerating = controller.regenerate("msg_1");
+      await controller.cancel();
+      await controller.cancel();
+      revert.resolve({});
+      await regenerating;
+
+      expect(session.promptAsync).not.toHaveBeenCalled();
+      expect(controller.getState().runState).toEqual({ type: "idle" });
+      expect(controller.getState().pendingUserMessages).toEqual({});
+    });
+
+    it("leaves the cancel of a later message alone when the revert ends", async () => {
+      const revert = createDeferred<unknown>();
+      const laterAbort = createDeferred<unknown>();
+      const { controller } = await createLoadedController({
+        revert: vi.fn(() => revert.promise),
+        abort: vi
+          .fn()
+          .mockResolvedValueOnce({})
+          .mockReturnValueOnce(laterAbort.promise),
+      });
+
+      const regenerating = controller.regenerate("msg_1");
+      await controller.cancel();
+      await controller.sendMessage({
+        role: "user",
+        content: [{ type: "text", text: "later" }],
+      } as never);
+      const cancelling = controller.cancel();
+      revert.resolve({});
+      await regenerating;
+
+      expect(controller.getState().runState).toEqual({ type: "cancelling" });
+      laterAbort.resolve({});
+      await cancelling;
+    });
+
+    it("sends nothing when the revert fails", async () => {
+      const error = new Error("session busy");
+      const { controller, session } = await createLoadedController({
+        revert: vi.fn().mockRejectedValue(error),
+      });
+
+      await expect(controller.regenerate("msg_1")).rejects.toBe(error);
+
+      expect(session.promptAsync).not.toHaveBeenCalled();
+      expect(controller.getState().runState).toEqual({ type: "error", error });
+      expect(controller.getState().pendingUserMessages).toEqual({});
+    });
+
+    it("reverts nothing for a message it cannot send again", async () => {
+      const { controller, session } = await createLoadedController();
+
+      await expect(controller.regenerate("msg_2")).rejects.toThrow(
+        "sent user message",
+      );
+      await expect(controller.regenerate("missing")).rejects.toThrow(
+        "sent user message",
+      );
+
+      expect(session.revert).not.toHaveBeenCalled();
     });
   });
 

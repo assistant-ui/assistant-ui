@@ -321,44 +321,47 @@ const isPart = (value: unknown): value is A2APart =>
   hasOptionalStringFields(value, PART_STRING_FIELDS) &&
   (value.metadata === undefined || isRecord(value.metadata));
 
-const hasValidNestedParts = (value: unknown): boolean =>
-  !isRecord(value) || !Array.isArray(value.parts) || value.parts.every(isPart);
+// Legacy content arrays have already become parts. A remaining non-null content field is malformed.
+const hasValidNestedParts = (
+  value: unknown,
+): value is Record<string, unknown> =>
+  isRecord(value) &&
+  value.content == null &&
+  (value.parts == null ||
+    (Array.isArray(value.parts) && value.parts.every(isPart)));
 
-const hasValidNestedPartsInCollection = (value: unknown): boolean =>
-  !Array.isArray(value) || value.every(hasValidNestedParts);
+const isNestedMessage = (value: unknown): value is Record<string, unknown> =>
+  hasValidNestedParts(value) &&
+  hasOptionalStringIds(value, ["messageId", "contextId", "taskId"]) &&
+  (value.role == null || isRole(value.role));
 
-// Applications print an artifact's id, name and description as text, trusting
-// their string types, so each that is present and not null must be a string.
-const ARTIFACT_STRING_FIELDS = ["artifactId", "name", "description"] as const;
+const isTaskStatus = (value: unknown): boolean =>
+  isRecord(value) &&
+  isTaskState(value.state) &&
+  (value.message == null || isNestedMessage(value.message));
 
-const hasValidNestedArtifactFields = (value: unknown): boolean =>
-  !Array.isArray(value) ||
-  value.every(
-    (artifact) =>
-      !isRecord(artifact) ||
-      hasOptionalStringIds(artifact, ARTIFACT_STRING_FIELDS),
-  );
+const isNestedArtifact = (value: unknown): value is Record<string, unknown> =>
+  hasValidNestedParts(value) &&
+  hasOptionalStringIds(value, ["artifactId", "name", "description"]);
 
 const isTask = (value: unknown): value is A2ATask =>
   isRecord(value) &&
   typeof value.id === "string" &&
   value.id.length > 0 &&
   hasOptionalStringIds(value, ["contextId"]) &&
-  isRecord(value.status) &&
-  isTaskState(value.status.state) &&
-  hasValidNestedParts(value.status.message) &&
-  hasValidNestedPartsInCollection(value.artifacts) &&
-  hasValidNestedArtifactFields(value.artifacts) &&
-  hasValidNestedPartsInCollection(value.history);
+  isTaskStatus(value.status) &&
+  (value.artifacts == null ||
+    (Array.isArray(value.artifacts) &&
+      value.artifacts.every(isNestedArtifact))) &&
+  (value.history == null ||
+    (Array.isArray(value.history) && value.history.every(isNestedMessage)));
 
 const isMessage = (value: unknown): value is A2AMessage =>
-  isRecord(value) &&
+  isNestedMessage(value) &&
   typeof value.messageId === "string" &&
   value.messageId.length > 0 &&
-  hasOptionalStringIds(value, ["contextId", "taskId"]) &&
-  isRole(value.role) &&
-  Array.isArray(value.parts) &&
-  value.parts.every(isPart);
+  value.role != null &&
+  Array.isArray(value.parts);
 
 // Legacy wrappers use ProtoJSON, where omitted and null fields decode to proto
 // defaults. Normalize those defaults before enforcing semantic requirements.
@@ -416,9 +419,7 @@ const isStatusUpdate = (
   typeof value.taskId === "string" &&
   (allowEmptyTaskId || value.taskId.length > 0) &&
   hasOptionalStringIds(value, ["contextId"]) &&
-  isRecord(value.status) &&
-  isTaskState(value.status.state) &&
-  hasValidNestedParts(value.status.message);
+  isTaskStatus(value.status);
 
 const toWrappedStatusUpdate = (
   value: unknown,
@@ -438,11 +439,9 @@ const toWrappedStatusUpdate = (
 };
 
 const isArtifact = (value: unknown): value is Record<string, unknown> =>
-  isRecord(value) &&
+  isNestedArtifact(value) &&
   typeof value.artifactId === "string" &&
-  hasOptionalStringIds(value, ARTIFACT_STRING_FIELDS) &&
-  Array.isArray(value.parts) &&
-  value.parts.every(isPart);
+  Array.isArray(value.parts);
 
 const isArtifactUpdate = (value: unknown): value is Record<string, unknown> =>
   isRecord(value) &&

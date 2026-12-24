@@ -1,5 +1,35 @@
 # @assistant-ui/ai-sdk
 
+## 0.0.26
+
+### Patch Changes
+
+- [#11684](https://github.com/assistant-ui/assistant-ui/pull/11684) [`09c8ebf`](https://github.com/assistant-ui/assistant-ui/commit/09c8ebf264949a879daa00d857d322f7e2ee636a) - use the AI SDK 7 response helpers in the `injectQuoteContext` and `unstable_injectInteractableContext` examples. ([@okisdev](https://github.com/okisdev))
+- Updated dependencies [[`3619d12`](https://github.com/assistant-ui/assistant-ui/commit/3619d1200338da0098fbd3f9c4e71c682a00478c)]:
+  - @assistant-ui/core@0.3.47
+
+## 0.0.25
+
+### Patch Changes
+
+- [#11654](https://github.com/assistant-ui/assistant-ui/pull/11654) [`e41491e`](https://github.com/assistant-ui/assistant-ui/commit/e41491efd008a208f65c08c981109a19881cfc2c) - clarify when `onThreadIdChange` reports a remote ID and how to identify the local thread in `useChatRuntime` and `AISDKThreads`. ([@okisdev](https://github.com/okisdev))
+- Updated dependencies [[`42e6d1e`](https://github.com/assistant-ui/assistant-ui/commit/42e6d1ed492e10a9c45ddd3f73959c14f6c2d4df), [`1ca2746`](https://github.com/assistant-ui/assistant-ui/commit/1ca27469a31d68bd6290ac9b3deb7cd5a36fae3b), [`d787dd1`](https://github.com/assistant-ui/assistant-ui/commit/d787dd1839904d76116067a8095ca40fbbbfa3c9), [`69bf7b0`](https://github.com/assistant-ui/assistant-ui/commit/69bf7b083fc2731289356a731cf798f4c15442fa)]:
+  - @assistant-ui/core@0.3.46
+
+## 0.0.24
+
+### Patch Changes
+
+- [#11565](https://github.com/assistant-ui/assistant-ui/pull/11565) [`94474a5`](https://github.com/assistant-ui/assistant-ui/commit/94474a5cc361471fe1ddd4c6c8e51ee9ebc5be5c) - When a run fails after a backend tool call's arguments were complete, the next message no longer reports that call as cancelled by the user. The model reads that the call may or may not have run, and the call stays interrupted in the UI instead of turning failed. ([@AlexRixten](https://github.com/AlexRixten))
+
+- [#11604](https://github.com/assistant-ui/assistant-ui/pull/11604) [`70fab1f`](https://github.com/assistant-ui/assistant-ui/commit/70fab1f1fa367ba79b9db48cc9ca08a7b4fb0273) - fix(core): keep a single Cloud poll on the selected branch when an earlier read finishes after a switch. formatted history reloads can check that the branch is still current before importing it. ([@okisdev](https://github.com/okisdev))
+
+- [#11532](https://github.com/assistant-ui/assistant-ui/pull/11532) [`c7dff07`](https://github.com/assistant-ui/assistant-ui/commit/c7dff07ad4339494f01e71bd076d85c84387843c) - chore: update dependencies ([@Yonom](https://github.com/Yonom))
+- Updated dependencies [[`80726d5`](https://github.com/assistant-ui/assistant-ui/commit/80726d5d80c10c1231d3ad8e28db2b5605ee6cc3), [`cf47ac2`](https://github.com/assistant-ui/assistant-ui/commit/cf47ac2b34a249328a3d6155489d742babb1ef04), [`c25b82f`](https://github.com/assistant-ui/assistant-ui/commit/c25b82faaa5fa1c903cf5a45cc3d90f8ca3d73bf), [`70fab1f`](https://github.com/assistant-ui/assistant-ui/commit/70fab1f1fa367ba79b9db48cc9ca08a7b4fb0273), [`80752d7`](https://github.com/assistant-ui/assistant-ui/commit/80752d7df7dac9be1ba18726301ba5956db72f71), [`0d6283c`](https://github.com/assistant-ui/assistant-ui/commit/0d6283c3d3f4726d96b722f94ec40c65064ce287), [`2bf979d`](https://github.com/assistant-ui/assistant-ui/commit/2bf979dbc05bbfde3d78aee33e1eba3ff0f9397a), [`f099dc6`](https://github.com/assistant-ui/assistant-ui/commit/f099dc6d7901aaae4e6c9edf89c53bf1f9176c99), [`7e3eb28`](https://github.com/assistant-ui/assistant-ui/commit/7e3eb2891ede9823375d46d91385332e20c18e7d), [`ad61ede`](https://github.com/assistant-ui/assistant-ui/commit/ad61edecc33eac5c1eb164f2f998b2fdd64c0ec7), [`cff4991`](https://github.com/assistant-ui/assistant-ui/commit/cff499122e187a2b90d567fb423e284d1de544f5), [`5f60534`](https://github.com/assistant-ui/assistant-ui/commit/5f6053401c2b8e3e2319e125945678f531b9261d), [`4d52d9e`](https://github.com/assistant-ui/assistant-ui/commit/4d52d9e7011d46a13ec3e3f44776b35bb5f401ed)]:
+  - @assistant-ui/core@0.3.45
+  - assistant-stream@0.3.65
+  - assistant-cloud@0.3.4
+
 ## 0.0.23
 
 ### Patch Changes

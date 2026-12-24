@@ -1,0 +1,104 @@
+---
+title: Runtimes
+description: "Choose how the Solid primitives get their messages: the AI SDK or your own store."
+---
+
+A runtime fills the `threads` key of `AuiConfig`. `AuiProvider` makes its messages and actions available to the Solid primitives.
+
+| Runtime | Threads | Messages |
+|---|---|---|
+| [`AISDKChat`](#aisdkchat) | One thread | One client-side AI SDK chat |
+| [`AISDKThreads`](#aisdkthreads) | A thread list in memory | One client-side AI SDK chat per thread |
+| [`RuntimeAdapter`](#your-own-store) | Supplied by your runtime | Your own store |
+
+## AISDKChat
+
+`AISDKChat` creates one thread. Its default transport posts to `/api/chat`. Pass a transport to use another URL:
+
+```tsx title="src/Assistant.tsx"
+import { AISDKChat, AssistantChatTransport } from "@assistant-ui/ai-sdk";
+import { AuiConfig, AuiProvider } from "@assistant-ui/solid";
+import type { ParentProps } from "solid-js";
+
+export const Assistant = (props: ParentProps) => {
+  const config = AuiConfig({
+    threads: AISDKChat({
+      transport: new AssistantChatTransport({
+        api: "https://api.example.com/chat",
+      }),
+    }),
+  });
+
+  return <AuiProvider config={config}>{props.children}</AuiProvider>;
+};
+```
+
+A server on another origin has to allow the app's origin in its CORS settings.
+
+## AISDKThreads
+
+`AISDKThreads` creates a list with one AI SDK chat per thread. The list and the messages stay in memory until the page reloads. Render the list with the thread list primitives:
+
+```tsx title="src/Threads.tsx"
+import { AISDKThreads } from "@assistant-ui/ai-sdk";
+import {
+  AuiConfig,
+  AuiProvider,
+  ThreadListItemPrimitiveRoot,
+  ThreadListItemPrimitiveTitle,
+  ThreadListItemPrimitiveTrigger,
+  ThreadListPrimitiveItems,
+  ThreadListPrimitiveNew,
+  ThreadListPrimitiveRoot,
+} from "@assistant-ui/solid";
+import type { ParentProps } from "solid-js";
+
+export const Threads = (props: ParentProps) => {
+  const config = AuiConfig({ threads: AISDKThreads() });
+
+  return (
+    <AuiProvider config={config}>
+      <ThreadListPrimitiveRoot>
+        <ThreadListPrimitiveNew>New chat</ThreadListPrimitiveNew>
+        <ThreadListPrimitiveItems>
+          <ThreadListItemPrimitiveRoot>
+            <ThreadListItemPrimitiveTrigger>
+              <ThreadListItemPrimitiveTitle fallback="New chat" />
+            </ThreadListItemPrimitiveTrigger>
+          </ThreadListItemPrimitiveRoot>
+        </ThreadListPrimitiveItems>
+      </ThreadListPrimitiveRoot>
+      {props.children}
+    </AuiProvider>
+  );
+};
+```
+
+The open thread's trigger carries `data-active="true"` and `aria-current="true"`, so you can style it.
+
+## Your own store
+
+`RuntimeAdapter` from `@assistant-ui/core/store` mounts a runtime that reads messages your own code owns. The [`with-solid` example](https://github.com/assistant-ui/assistant-ui/tree/main/examples/with-solid) builds one on an external store in [`src/runtime.ts`](https://github.com/assistant-ui/assistant-ui/blob/main/examples/with-solid/src/runtime.ts), with editing, regenerating, and a thread list.
+
+This path does not need React. Add `@assistant-ui/core` and `@assistant-ui/tap`, then alias `react` to the standalone shim so that the shared runtime code resolves without it:
+
+```sh
+pnpm add @assistant-ui/core @assistant-ui/tap
+```
+
+```ts title="vite.config.ts"
+import solid from "@solidjs/vite-plugin";
+import { defineConfig } from "vite";
+
+export default defineConfig({
+  plugins: [solid()],
+  resolve: {
+    alias: {
+      "react/compiler-runtime": "@assistant-ui/tap/standalone-shim/compiler-runtime",
+      react: "@assistant-ui/tap/standalone-shim",
+    },
+  },
+});
+```
+
+Do not add the alias to an app that uses `@assistant-ui/ai-sdk`, because the AI SDK needs the real `react`.

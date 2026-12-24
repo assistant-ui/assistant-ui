@@ -161,7 +161,21 @@ const text = await readFile(join(homedir(), ".claude/projects", path), "utf8");
 const document = claudeCode.convert(new Map([[path, text]]));
 ```
 
-Pass a subagent's log (`<project>/<session id>/subagents/agent-<id>.jsonl`) in the same map and it shows under the call that started it. `converters` holds the converters by agent name (Claude Code and Antigravity); `codex` and `fromTracehub` are exported beside them.
+Pass a subagent's log (`<project>/<session id>/subagents/agent-<id>.jsonl`) in the same map and it shows under the call that started it. `converters` holds the converters by agent name (Claude Code and Antigravity). The same entry point exports `codex`, `fromTracehub`, and `fromOpenCode`.
+
+### Import an OpenCode session
+
+Save the output of `opencode session export <session-id>` to `session.json`. OpenCode 1.x uses `opencode export <session-id>`. Pass the parsed JSON to `fromOpenCode` without installing an SDK or connecting to the OpenCode database.
+
+```ts
+import { readFile } from "node:fs/promises";
+import { fromOpenCode } from "@assistant-ui/trajectory/convert";
+
+const text = await readFile("session.json", "utf8");
+const document = fromOpenCode(JSON.parse(text));
+```
+
+The transcript preserves user and assistant text, tool calls, results, and errors in order. File results retain their URI in the document and show their filename or media type in the transcript. Pending calls and calls without a recorded result keep an unknown status unless the export reports an error.
 
 ## Streaming a run as it grows
 
@@ -170,37 +184,33 @@ A run that is still going streams as [statepatch](https://www.npmjs.com/package/
 On the server, follow the log with its converter's fold. `followTrajectory` returns the operations since its last update: the first mounts the whole tree, later ones append a running step's text, add new calls, and replace only a finished call's status and output.
 
 ```ts title="server"
-import { claudeCodeFold, documentMeta } from "@assistant-ui/trajectory/convert";
+import { claudeCodeFold, foldLines } from "@assistant-ui/trajectory/convert";
 import { followTrajectory } from "@assistant-ui/trajectory/stream";
-import { headerOf, stepToTree, treeContext } from "@assistant-ui/trajectory/tree";
+import { createTranscriptSource } from "@assistant-ui/trajectory/tree";
 
 // Follows one Claude Code log (its path in ~/.claude/projects) and sends each batch of operations.
 export function followClaudeCode(
   path: string,
   sessionId: string,
+  readLine: (number: number) => string,
   send: (data: string) => void,
 ) {
   const fold = claudeCodeFold({ path, session: sessionId });
-  const documentOf = () => ({
-    meta: documentMeta("claude-code"),
-    trajectories: [fold.trajectory()],
-  });
-  let context = treeContext(documentOf());
-  const follower = followTrajectory({
-    source: fold,
-    step: (step, index) => stepToTree(step, index, fold.trajectory(), context),
-    root: (children) => ({ ...headerOf(fold.trajectory()), children }),
-  });
+  const read = foldLines(fold, readLine);
+  const follower = followTrajectory(createTranscriptSource(fold));
 
-  let lineNumber = 0;
-  // Call with the lines appended to the log since the last call.
-  return (lines: string[]) => {
-    for (const line of lines) fold.line(line, ++lineNumber);
-    context = treeContext(documentOf());
+  let tail = "";
+  return (chunk: string | null) => {
+    const lines = chunk === null ? (tail ? [tail] : []) : (tail + chunk).split("\n");
+    tail = chunk === null ? "" : lines.pop()!;
+    if (!lines.length) return;
+    read(lines);
     send(JSON.stringify(follower.update()));
   };
 }
 ```
+
+Pass `null` to the returned function at the end of the log to flush a final record without a newline. `createTranscriptSource` also updates a call when a later step adds to it, such as a background task's notification or a skill's instructions. When the session returns to an earlier branch, `foldLines` uses `readLine` to replay the log by one-based line number.
 
 In the browser, apply each batch with `applyStatepatch` from `unist-util-statepatch` (`npm install unist-util-statepatch`). Every node the operations didn't touch keeps its identity, so the transcript redraws only the running step:
 
@@ -337,8 +347,8 @@ All other `<div>` attributes are forwarded to the root element.
 | Entry point | Exports |
 |---|---|
 | `@assistant-ui/trajectory` | `parseTrajectory(text)` (a trajectories JSONL document, `trajectory-v1` or ATIF v2), `readAtif`, and the format's types (`TrajectoryDocument`, `Step`, `Action`…). `trajectory-ui-core` re-exports this entry. |
-| `@assistant-ui/trajectory/convert` | `claudeCode`, `antigravity`, `codex` and `fromTracehub` converters, `converters` by agent name, the line-at-a-time folds (`claudeCodeFold`, `codexFold`, `antigravityFold`), `documentMeta`, and `BAKEOFF_NAMESPACE`. |
-| `@assistant-ui/trajectory/tree` | `toTree(document)`, `highlight(tree)`, `toHast(tree)` (plain hast for a static page), per-step conversion for a cache or a stream (`treeContext`, `stepToTree`, `headerOf`, `foldKeyOf`, `TREE_VERSION`), and the command helpers the tree is made with (`piecesOf`, `attachBefore`, `writtenText`, `statementsOf`, `statementState`). |
+| `@assistant-ui/trajectory/convert` | `claudeCode`, `antigravity`, `codex`, `fromOpenCode`, and `fromTracehub` converters, `converters` by agent name, the line-at-a-time folds (`claudeCodeFold`, `codexFold`, `antigravityFold`), `foldLines` (reads a growing log into a fold), `documentMeta`, and `BAKEOFF_NAMESPACE`. |
+| `@assistant-ui/trajectory/tree` | `toTree(document)`, `highlight(tree)`, `toHast(tree)` (plain hast for a static page), `createTranscriptSource(fold)` (the transcript tree for `followTrajectory`), per-step conversion for a cache (`treeContext`, `stepToTree`, `headerOf`, `foldKeyOf`, `TREE_VERSION`), and the command helpers the tree is made with (`piecesOf`, `attachBefore`, `writtenText`, `statementsOf`, `statementState`). |
 | `@assistant-ui/trajectory/stream` | `followTrajectory` (statepatch operations as a fold grows). |
 | `@assistant-ui/trajectory/stream/statewire` | `writeStatepatch` (into a statewire host's state). |
 | `@assistant-ui/trajectory/react` | `TrajectoryTranscript`, `preloadTrajectoryTranscript` and `TrajectoryTreeTranscript`. `trajectory-ui-transcript` re-exports `TrajectoryTranscript` and `preloadTrajectoryTranscript`. |

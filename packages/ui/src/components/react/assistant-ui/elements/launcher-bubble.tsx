@@ -59,6 +59,7 @@ export function LauncherBubble({
           )}
         >
           {unread}
+          <span className="sr-only"> unread</span>
         </span>
       )}
     </>
@@ -135,7 +136,13 @@ export function LauncherBubble({
         <button
           type="button"
           aria-expanded={open}
-          aria-label={open ? "Close the assistant" : "Open the assistant"}
+          aria-label={
+            open
+              ? "Close the assistant"
+              : unread > 0
+                ? `Open the assistant, ${unread} unread`
+                : "Open the assistant"
+          }
           onClick={onToggle}
           className={cn(
             inkButton,

@@ -1,0 +1,115 @@
+---
+title: Runtimes
+description: "Choose how the Svelte builders get their messages: the AI SDK or your own store."
+---
+
+A runtime fills the `threads` key of `AuiConfig`. `provideAui` makes its messages and actions available to the components below it.
+
+| Runtime | Threads | Messages |
+|---|---|---|
+| [`AISDKChat`](#aisdkchat) | One thread | One client-side AI SDK chat |
+| [`AISDKThreads`](#aisdkthreads) | A thread list in memory | One client-side AI SDK chat per thread |
+| [`RuntimeAdapter`](#your-own-store) | Supplied by your runtime | Your own store |
+
+## AISDKChat
+
+`AISDKChat` creates one thread. Its default transport posts to `/api/chat`. Pass a transport to use another URL:
+
+```svelte title="src/lib/Assistant.svelte"
+<script lang="ts">
+  import { AISDKChat, AssistantChatTransport } from "@assistant-ui/ai-sdk";
+  import { AuiConfig, provideAui } from "@assistant-ui/svelte";
+  import type { Snippet } from "svelte";
+
+  let { children }: { children: Snippet } = $props();
+
+  provideAui(
+    AuiConfig({
+      threads: AISDKChat({
+        transport: new AssistantChatTransport({
+          api: "https://api.example.com/chat",
+        }),
+      }),
+    }),
+  );
+</script>
+
+{@render children()}
+```
+
+A server on another origin has to allow the app's origin in its CORS settings.
+
+## AISDKThreads
+
+`AISDKThreads` creates a list with one AI SDK chat per thread. The list and the messages stay in memory until the page reloads. Provide it in the page as `threads: AISDKThreads()`, then render the list with the thread list builders:
+
+```svelte title="src/lib/ThreadList.svelte"
+<script lang="ts">
+  import { threadList, threadListNew } from "@assistant-ui/svelte";
+  import ThreadRow from "./ThreadRow.svelte";
+
+  const threads = threadList();
+  const newThread = threadListNew();
+</script>
+
+<button {...newThread.props}>New chat</button>
+{#each threads.ids as _, index}
+  <ThreadRow item={threads.item(index)} />
+{/each}
+```
+
+```svelte title="src/lib/ThreadRow.svelte"
+<script lang="ts">
+  import {
+    threadListItemTrigger,
+    useAuiState,
+    type ThreadListItem,
+  } from "@assistant-ui/svelte";
+
+  let { item }: { item: ThreadListItem } = $props();
+
+  // The handle belongs to this position in the list and never changes.
+  // svelte-ignore state_referenced_locally
+  const scope = { item };
+
+  const trigger = threadListItemTrigger(scope);
+  const title = useAuiState((s) => s.threadListItem.title, scope);
+</script>
+
+<button {...trigger.props}>{title.current || "New chat"}</button>
+```
+
+The open thread's button carries `data-active="true"` and `aria-current="true"`, so you can style it.
+
+## Your own store
+
+`RuntimeAdapter` from `@assistant-ui/core/store` mounts a runtime that reads messages your own code owns. The [`with-svelte` example](https://github.com/assistant-ui/assistant-ui/tree/main/examples/with-svelte) builds one on an external store in [`src/runtime.ts`](https://github.com/assistant-ui/assistant-ui/blob/main/examples/with-svelte/src/runtime.ts), with editing, regenerating, and a thread list.
+
+This path does not need React. Add `@assistant-ui/core` and `@assistant-ui/tap`, then alias `react` to the standalone shim so that the shared runtime code resolves without it:
+
+```sh
+pnpm add @assistant-ui/core @assistant-ui/tap
+```
+
+```ts title="vite.config.ts"
+import { svelte } from "@sveltejs/vite-plugin-svelte";
+import { defineConfig } from "vite";
+
+export default defineConfig({
+  plugins: [svelte()],
+  resolve: {
+    alias: {
+      "react/compiler-runtime": "@assistant-ui/tap/standalone-shim/compiler-runtime",
+      react: "@assistant-ui/tap/standalone-shim",
+    },
+  },
+});
+```
+
+This config is for a Vite app without SvelteKit, like the example. In a SvelteKit app, keep the `sveltekit()` plugin and add only `resolve.alias`.
+
+Do not add the alias to an app that uses `@assistant-ui/ai-sdk`, because the AI SDK needs the real `react`.
+
+## Server rendering
+
+Turn server rendering off for the pages that call `provideAui`, with `export const ssr = false` in their `+page.ts` or `+layout.ts`. The chat lives in the browser, and the server would build a runtime for each request only to discard it. Provider credentials and `streamText` stay in a `+server.ts` route.

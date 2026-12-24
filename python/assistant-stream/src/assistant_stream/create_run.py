@@ -12,6 +12,7 @@ from assistant_stream.assistant_stream_chunk import (
     ToolResultChunk,
     DataChunk,
     ErrorChunk,
+    _CallbackErrorChunk,
     SourceChunk,
     FileChunk,
     AnnotationsChunk,
@@ -63,7 +64,7 @@ async def create_run(
         except BaseException as e:
             callback_failed = True
             if isinstance(e, Exception):
-                controller.add_error(str(e))
+                controller._flush_and_put_chunk(_CallbackErrorChunk(error=str(e)))
             raise
         finally:
             # Flush any pending state updates before disposing

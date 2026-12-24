@@ -1,6 +1,6 @@
 {
   "name": "@assistant-ui/react-opencode",
-  "version": "0.2.39",
+  "version": "0.2.42",
   "description": "OpenCode runtime adapter for assistant-ui",
   "keywords": [
     "opencode",
@@ -50,12 +50,12 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@assistant-ui/core": "^0.3.44",
+    "@assistant-ui/core": "^0.3.47",
     "@opencode-ai/sdk": "^1.19.6",
     "assistant-cloud": "*"
   },
   "peerDependencies": {
-    "@assistant-ui/react": "^0.15.0",
+    "@assistant-ui/react": "^0.15.0 || ^0.16.0",
     "@assistant-ui/store": "workspace:^",
     "@assistant-ui/tap": "workspace:^",
     "@types/react": "*",

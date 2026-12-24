@@ -270,6 +270,48 @@ The new event also fires in situations where the deprecated pair did not: `InMem
 - `useMessagePartText` / `useMessagePartReasoning` / `useMessagePartSource` / `useMessagePartImage` / `useMessagePartFile` / `useMessagePartData`: use `useAuiState` to select and narrow `s.part`.
 - The `components` prop on primitives: replaced by the children render function pattern (see the [v0.14 guide](/docs/migrations/v0-14)).
 
+## Prepare for the v0.16 state types
+
+You can prepare on `@assistant-ui/react@0.15.22` or later. In v0.16, five short type names in the web package will describe the state returned by `useAuiState` and the `aui` client, as they already do on React Native and Ink.
+
+For values from a runtime's `getState()`, use `ThreadRuntimeState`, `MessageRuntimeState`, `ComposerRuntimeState`, `AttachmentRuntimeState` and `ThreadListItemRuntimeState`. For store selections, let TypeScript infer the type.
+
+```ts
+import {
+  type ThreadRuntime,
+  type ThreadRuntimeState,
+  useAuiState,
+} from "@assistant-ui/react";
+
+function readSnapshot(thread: ThreadRuntime): ThreadRuntimeState {
+  return thread.getState();
+}
+
+function ThreadTitle() {
+  return useAuiState((s) => s.threadListItem.title) ?? "New thread";
+}
+```
+
+Read the selected thread's ID and metadata from `runtime.threads.mainItem.getState()`. When work belongs to a specific thread, capture its list item before awaiting a result. A user can select another thread while you wait.
+
+```ts
+const threadId = runtime.threads.mainItem.getState().id;
+const item = runtime.threads.getItemById(threadId);
+const { id, remoteId } = item.getState();
+```
+
+Use the local `id` for thread events. The server's `remoteId` can be absent until initialization. The `threadId` on events and the `metadata` on individual messages are unaffected. The deprecated fields on thread snapshots remain available in v0.16.
+
+Preview the existing migrations with `npx assistant-ui@latest upgrade --dry --print`. The command leaves these five names alone. Check aliases, generic arguments and re-exports by following the value to its source. Some runtime values also satisfy the store type, so a successful typecheck can miss a change.
+
+```text
+Review imports of ThreadState, MessageState, ComposerState, AttachmentState and ThreadListItemState from @assistant-ui/react.
+1. Trace each value through aliases, generics and re-exports.
+2. Give runtime snapshots explicit RuntimeState names. Infer store selections.
+3. Keep background work bound to the original thread list item.
+4. Flag ambiguous uses. Typecheck and test switching during a pending action.
+```
+
 ## Getting Help
 
 - File issues at https://github.com/assistant-ui/assistant-ui/issues

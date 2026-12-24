@@ -3,6 +3,7 @@
 import { Profiler } from "react";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { AGENT_SETUP_PROMPT } from "setup-agent/internal";
 import { createMockTransport } from "statewire/testing";
 import { fireEvent } from "@testing-library/react";
 import { CheckoutProvider } from "./checkout-provider";
@@ -143,7 +144,7 @@ describe("agent link sequence", () => {
       screen.getByRole("button", {
         name: "Copy the setup prompt for your coding agent",
       }).textContent,
-    ).toBe("install and set up assistant-ui");
+    ).toBe(AGENT_SETUP_PROMPT);
     expect(
       screen
         .getByRole("link", { name: "Install manually" })

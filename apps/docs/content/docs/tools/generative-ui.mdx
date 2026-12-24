@@ -4,7 +4,7 @@ description: Let the model compose an interface at runtime from a component voca
 platforms: ["react"]
 ---
 
-With generative UI, you ship a **vocabulary** of components and the model assembles them at runtime, instead of you writing one component per tool. The model reaches the vocabulary in one of two ways. In [spec mode](#spec-mode) it streams a flat spec with state, bindings, and conditions, and gets validation issues back to fix. With the `present` tool it sends one JSON tree. Start with spec mode for a new app; use `present` for [A2UI](/docs/tools/a2ui) surfaces, for `promptUser()`, and for text that grows as it streams.
+With generative UI, you ship a **vocabulary** of components and the model assembles them at runtime, instead of you writing one component per tool. The model reaches the vocabulary in one of two ways. In [spec mode](#spec-mode) it streams a flat spec with state, bindings, and conditions, and gets validation issues back to fix. With the `present` tool it sends one JSON tree. Start with spec mode for a new app; use `present` for [A2UI](/docs/tools/a2ui) surfaces, for `promptUser()`, and for components that render while their props stream in.
 
 The package ships a default vocabulary of 35 components (cards, facts, tables, charts, tabs, steps, timelines, citations, diagrams, maps, forms, controls), so the shortest useful setup registers one tool and writes no components at all.
 
@@ -15,7 +15,7 @@ assistant-ui uses "generative UI" for more than one thing. Two questions separat
 | Pattern | API | Best for |
 |---------|-----|----------|
 | **[Spec mode](#spec-mode)** (recommended) | `toSpecCatalog` + `createSpecToolkit` | The model composes dashboards, forms, and plans from a vocabulary you ship, with state and validation |
-| **The `present` tool** | `JSONGenerativeUI` + `present` | A2UI surfaces, waiting on the user with `promptUser()`, and text that streams in |
+| **The `present` tool** | `JSONGenerativeUI` + `present` | A2UI surfaces, waiting on the user with `promptUser()`, and components that render from partial props |
 | **[Tool UI](/docs/tools/tool-ui)** | toolkit `render` | A widget tied to a tool you already know about (forms, pickers, charts) |
 | **[Generative UI primitive](/docs/tools/generative-ui-primitive)** | `MessagePrimitive.GenerativeUI` + allowlist | A backend that already emits `generative-ui` message parts |
 | **[LangGraph data UI](/docs/runtimes/langgraph/generative-ui)** | `makeAssistantDataUI` + `ui_message` | LangGraph agents emitting UI on the LangGraph stream |
@@ -131,7 +131,13 @@ The route imports the same toolkit module. The compiler resolves that import to 
 ```ts title="app/api/chat/route.ts"
 import { openai } from "@ai-sdk/openai";
 import { AISDKToolkit } from "@assistant-ui/ai-sdk";
-import { convertToModelMessages, stepCountIs, streamText } from "ai";
+import {
+  convertToModelMessages,
+  createUIMessageStreamResponse,
+  isStepCount,
+  streamText,
+  toUIMessageStream,
+} from "ai";
 import toolkit from "@/app/toolkit";
 
 const aiToolkit = new AISDKToolkit({ toolkit });
@@ -145,11 +151,13 @@ export async function POST(req: Request) {
     abortSignal: req.signal,
     model: openai("gpt-6-luna"),
     messages: await convertToModelMessages(messages, { tools: aiSDKTools }),
-    stopWhen: stepCountIs(10),
+    stopWhen: isStepCount(10),
     tools: aiSDKTools,
   });
 
-  return result.toUIMessageStreamResponse();
+  return createUIMessageStreamResponse({
+    stream: toUIMessageStream({ stream: result.stream }),
+  });
 }
 ```
 
@@ -248,7 +256,7 @@ const generative = new JSONGenerativeUI({
 });
 ```
 
-Set `streamProperties: true` alongside `properties` to receive partially-filled props while the model is still writing them. `render` then sees `Partial<P>` and an injected `$status` of `"streaming"`, and the full props once it turns `"done"`. Components opt out by default and render only once their props are complete.
+Set `streamProperties: true` alongside `properties` to receive partially-filled props while the model is still writing them. `render` then sees `Partial<P>` and an injected `$status` of `"streaming"`, and the full props once it turns `"done"`. Components opt out by default and render only once the whole call has arrived, along with everything inside them. Of the built-in components, `Text`, `Caption`, and `Markdown` opt in, so they grow as they stream at the root of the tree, but not inside a `Card` or `Col`.
 
 <Callout type="warn">
 Inside a `"use generative"` module, a `"use client"` module may be referenced **only** as the `render` value of an inline `defineGenerativeComponents` literal. The compiler drops `render` and the imports only it uses from the server build; referencing such a module from `properties`, `description`, a spread, or a top-level constant leaks a client reference into the server graph and breaks schema generation. `defaultGenerativeUILibrary` is safe on both builds.
@@ -283,6 +291,12 @@ const generative = new JSONGenerativeUI({
   "label": "Buy",
   "_action": { "type": "purchase", "sku": "pro-plan" }
 }
+```
+
+The `present` and `prompt_user` schemas do not list the action types you register, so describe each one and its payload in your model's instructions:
+
+```text
+A Button in `present` may carry "_action": { "type": "purchase", "sku": "<the product's sku>" }. Use no other action type.
 ```
 
 Without a registry, the tree still renders and model-emitted actions degrade to a no-op. Unknown action types are ignored and warn in development.
@@ -464,7 +478,7 @@ import { toSpecCatalog } from "@assistant-ui/generative-ui/spec";
 import { z } from "zod";
 import { Stars } from "@/components/stars";
 
-const Rating: GenerativeUIComponent<{ value: number }> = {
+const Rating: GenerativeUIComponent = {
   description: "A 1 to 5 star rating the user can change.",
   properties: z.object({ value: z.number().describe("Stars, from 1 to 5.") }),
   events: ["rate"],

@@ -189,9 +189,11 @@ export const mapSessionInfo = (
   info: SessionInfo,
   opts?: { liveStatus?: PiThreadStatus },
 ): PiThreadMetadata => {
+  const limit = 60;
+  const splitsPair = (info.firstMessage.codePointAt(limit - 1) ?? 0) > 0xffff;
   const title =
     info.name?.trim() ||
-    info.firstMessage.slice(0, 60).trim() ||
+    info.firstMessage.slice(0, splitsPair ? limit - 1 : limit).trim() ||
     baseName(info.path);
   return {
     id: info.id,

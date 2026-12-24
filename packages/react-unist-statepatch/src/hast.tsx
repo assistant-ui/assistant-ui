@@ -12,6 +12,8 @@ import type { TreeComponentProps, TreeComponents } from "./renderer.tsx";
  * <TreeRenderer tree={store} nameOf={hastNameOf} propsOf={hastPropsOf}
  *   components={{ ...hastComponents, h2: MyHeading }} />
  * ```
+ *
+ * Experimental: any release can change it.
  */
 export const hastNameOf = (node: Node): string =>
   node.type === "element" ? (node as Element).tagName : node.type;
@@ -26,7 +28,11 @@ const isReactProp = (key: string): boolean =>
   key === "children" ||
   key === "node";
 
-/** hast properties as React props: class lists joined, `data*` and `aria*` spelled as attributes (`ariaDescribedBy` as `aria-describedby`). Event handlers, `style` and React's own props are left out. */
+/**
+ * hast properties as React props: class lists joined, `data*` and `aria*` spelled as attributes (`ariaDescribedBy` as `aria-describedby`). Event handlers, `style` and React's own props are left out.
+ *
+ * Experimental: any release can change it.
+ */
 export function hastPropsOf(node: Node): Record<string, unknown> | undefined {
   if (node.type !== "element") return undefined;
   const out: Record<string, unknown> = {};
@@ -103,6 +109,7 @@ const tag = (name: string) =>
     return createElement(name, props, children as ReactNode);
   };
 
+/** Experimental: any release can change it. */
 export const hastComponents: TreeComponents = {
   ...Object.fromEntries(TAGS.map((name) => [name, tag(name)])),
   a: ({ node: _, children, ...props }: TreeComponentProps) => (

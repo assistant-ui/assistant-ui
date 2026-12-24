@@ -15,6 +15,7 @@ import {
 } from "react-unist-statepatch/hast";
 import type { Node, Parent } from "unist";
 
+/** Experimental: any release can change it. */
 export type ChatTreeRendererProps = Omit<
   TreeRendererProps,
   "nameOf" | "propsOf"
@@ -26,6 +27,8 @@ const DEFAULT_DEEP = ["code"];
  * `TreeRenderer` set up for the chat tree: hast by tag name, every other node
  * by type (`message`, `tool-call`), the safe tags drawn as themselves, and
  * code colored by its `data.tokens`. `deep` defaults to `["code"]`.
+ *
+ * Experimental: any release can change it.
  */
 export function ChatTreeRenderer({
   components,
@@ -47,7 +50,11 @@ export function ChatTreeRenderer({
   );
 }
 
-/** A code element's text, colored by its `data.tokens`: each token class as `--aui-tok-<class>`, github-light and dimmed by default. */
+/**
+ * A code element's text, colored by its `data.tokens`: each token class as `--aui-tok-<class>`, github-light and dimmed by default.
+ *
+ * Experimental: any release can change it.
+ */
 export function CodeTokens({
   node,
   children: _,

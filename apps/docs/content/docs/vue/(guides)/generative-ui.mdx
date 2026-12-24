@@ -44,7 +44,7 @@ onScopeDispose(
 </template>
 ```
 
-With `execution: "frontend"`, the tool validates each spec in the browser and returns the issues for the model to fix, and earlier tool results are in the spec's state. With `"backend"`, define `render_spec` on the server with `createSpecTools(catalog)` and put the catalog guidance, `catalog.prompt()`, in its system prompt instead of `guidance`: earlier tool results reach a spec's state only in frontend execution, so the rule `guidance` adds for them does not apply.
+With `execution: "frontend"`, the tool validates each spec in the browser and returns the issues for the model to fix, and earlier tool results are in the spec's state. The issues reach the model only when the runtime sets `sendAutomaticallyWhen`, as for any [frontend tool](/docs/vue/tools#frontend-tools). With `"backend"`, define `render_spec` on the server with `createSpecTools(catalog)` and put the catalog guidance, `catalog.prompt()`, in its system prompt instead of `guidance`. Earlier tool results are then not in the spec's state, unless you pass `toolResults: true` to `createSpecToolkit` and add `SPEC_TOOL_RESULTS_RULE` from `generative-frame/spec/tools` to the server's rules; see [frontend and backend execution](/generative-frame/docs/assistant-ui#frontend-and-backend-execution).
 
 ## What the toolkit handles
 

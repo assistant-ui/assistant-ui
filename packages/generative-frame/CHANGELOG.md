@@ -1,5 +1,23 @@
 # generative-frame
 
+## 0.0.17
+
+### Patch Changes
+
+- [#11670](https://github.com/assistant-ui/assistant-ui/pull/11670) [`b2b2d5a`](https://github.com/assistant-ui/assistant-ui/commit/b2b2d5a7bfb134e4fa5416b84f784a963e5ca116) - `toAISDKTools(tools, { jsonSchema })` type-checks with the `jsonSchema` helper of the AI SDK ([@okisdev](https://github.com/okisdev))
+
+## 0.0.16
+
+### Patch Changes
+
+- [#11655](https://github.com/assistant-ui/assistant-ui/pull/11655) [`5eb0e30`](https://github.com/assistant-ui/assistant-ui/commit/5eb0e309f556ce1034bb589ea9e419587a4ecd31) - support both the 0.15 and 0.16 lines of `@assistant-ui/react`, keeping the existing minimum version for each integration. ([@okisdev](https://github.com/okisdev))
+
+## 0.0.15
+
+### Patch Changes
+
+- [#11631](https://github.com/assistant-ui/assistant-ui/pull/11631) [`2c860d2`](https://github.com/assistant-ui/assistant-ui/commit/2c860d22b0b7df7068f8feb7e7a98be496ce67b0) - chore(generative-frame): remove unused internal font constants and the redundant prop description helper. ([@okisdev](https://github.com/okisdev))
+
 ## 0.0.14
 
 ### Patch Changes

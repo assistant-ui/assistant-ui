@@ -181,6 +181,40 @@ describe("computeGrid", () => {
       computeGrid({ data: [], start: "2025-01-12", end: "invalid" }).cells,
     ).toHaveLength(0);
   });
+
+  it.each(["2025-02-30", "2025-13-01", "2025-00-10", "2025-01-00"])(
+    "returns no cells for the nonexistent calendar date %s",
+    (date) => {
+      expect(
+        computeGrid({ data: [], start: date, end: "2025-03-31" }).cells,
+      ).toHaveLength(0);
+      expect(
+        computeGrid({ data: [], start: "2025-01-01", end: date }).cells,
+      ).toHaveLength(0);
+    },
+  );
+
+  it("does not move a count from a nonexistent calendar date onto a real day", () => {
+    const result = computeGrid({
+      data: [{ date: "2025-02-30", count: 5 }],
+      start: "2025-03-01",
+      end: "2025-03-03",
+    });
+
+    expect(result.cells.every((cell) => cell.count === 0)).toBe(true);
+  });
+
+  it("keeps a year below 100 in its own century", () => {
+    const result = computeGrid({
+      data: [{ date: "0025-01-15", count: 5 }],
+      start: "0025-01-13",
+      end: "0025-01-19",
+      weekStart: "monday",
+    });
+
+    const counted = result.cells.find((cell) => cell.count === 5);
+    expect(counted && dateToKey(counted.date)).toBe("0025-01-15");
+  });
 });
 
 describe("computeGrid across a midnight DST transition", () => {

@@ -29,6 +29,7 @@ import {
 import skillReferences from "./agent-skill-references.generated.json";
 import { getSkill, getSkills } from "./agent-skills";
 import { SUB_PROJECT_REGISTRY } from "./docs-sites";
+import { readRepoFileTimes, repoRoot } from "./repo-source";
 import { source } from "./source";
 
 export type RegistryFile = {
@@ -537,14 +538,6 @@ const execFileAsync = promisify(execFile);
 
 const isProduction = process.env.NODE_ENV === "production";
 
-// The built server runs from Farm's output, which carries the repository as
-// the snapshot of its tracked files (scripts/repo-source-output.mts).
-const repoRoot = () =>
-  path.join(
-    process.cwd(),
-    ...(isProduction ? ["generated", ".repo-source"] : ["..", ".."]),
-  );
-
 /** The tracked files under templates/ and examples/, from the repository root. */
 async function listStarterFiles(): Promise<string[]> {
   if (isProduction) {
@@ -709,7 +702,7 @@ function packageItems(): LibraryItem[] {
     category: PACKAGES_CATEGORY.slug,
     theme: null,
     section: "packages",
-    command: `npm install ${npm}`,
+    command: npm ? `npm install ${npm}` : null,
     link: { label: "Live page", href: `/${slug}` },
     examples: [],
   }));
@@ -817,39 +810,9 @@ export async function getLibraryItem(
   return (await getLibraryItems(tab.slug)).find((item) => item.slug === slug);
 }
 
-/**
- * When each repository file last changed, newest commit first. Empty in a
- * shallow clone, whose oldest commit would otherwise date every file it holds.
- */
 const getFileUpdatedTimes = unstable_cache(
-  async function getFileUpdatedTimes(): Promise<Record<string, string>> {
-    const git = (args: string[]) =>
-      execFileAsync("git", args, {
-        cwd: repoRoot(),
-        encoding: "utf8",
-        maxBuffer: 64 * 1024 * 1024,
-      }).then(({ stdout }) => stdout.trim());
-    const times: Record<string, string> = {};
-    try {
-      if ((await git(["rev-parse", "--is-shallow-repository"])) !== "false")
-        return times;
-      const log = await git([
-        "log",
-        "--format=%x00%cI",
-        "--name-only",
-        "--",
-        "packages/ui/src",
-      ]);
-      for (const commit of log.split("\0")) {
-        const [time, ...files] = commit.trim().split("\n");
-        if (!time) continue;
-        for (const file of files)
-          if (file && !Object.hasOwn(times, file)) times[file] = time;
-      }
-    } catch {
-      // Without git history the pages show no date.
-    }
-    return times;
+  async function getFileUpdatedTimes() {
+    return readRepoFileTimes();
   },
   ["lib/registry.ts#getFileUpdatedTimes"],
   { revalidate: false },

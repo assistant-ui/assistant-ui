@@ -33,11 +33,6 @@ vi.mock("@/lib/cloud-projects-client", async (importOriginal) => ({
   },
 }));
 
-vi.mock("next/navigation", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("next/navigation")>()),
-  usePathname: () => "/components/setup",
-}));
-
 import {
   CloudProjectInputCard,
   asksForCloudProject,
@@ -122,7 +117,8 @@ describe("CloudProjectInputCard", () => {
     expect(mocks.enabled).not.toContain(true);
   });
 
-  it("lists the signed-in visitor's projects and answers with the chosen one's URL", async () => {
+  it("lists the signed-in visitor's projects and answers with the chosen one's URL without analytics", async () => {
+    expect(window.posthog).toBeUndefined();
     mocks.session = { status: "signed-in", user };
     mocks.projects = {
       status: "ready",
@@ -413,15 +409,6 @@ describe("CloudProjectInputCard analytics", () => {
     expect(events("setup_cloud_project_picked")).toEqual([
       { choice: "sign_in_clicked", project_count: 0 },
     ]);
-  });
-
-  it("picks an existing project without PostHog running", async () => {
-    mocks.session = { status: "signed-in", user };
-    mocks.projects = twoOrgs;
-    const { answer } = setup();
-    fireEvent.click(screen.getByRole("radio", { name: /Support desk/ }));
-    fireEvent.click(next());
-    await waitFor(() => expect(answer).toHaveBeenCalled());
   });
 });
 

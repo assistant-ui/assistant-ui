@@ -2,17 +2,16 @@
 
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { useIsomorphicLayoutEffect } from "../utils/useIsomorphicLayoutEffect";
-import {
-  isShimLoadError,
-  type RenderedFrame,
-  SafeContentFrame,
-  type SandboxOption,
-} from "safe-content-frame";
+import type { RenderedFrame, SandboxOption } from "safe-content-frame";
 import { invokeUserCallback } from "@assistant-ui/core/internal";
+import { frameMode, prepareFrame, type PreparedFrame } from "./render-frame";
 
-const DEFAULT_PRODUCT = "assistant-ui-sandbox";
 const DEFAULT_MAX_HEIGHT = 800;
-const LOAD_TIMEOUT_MS = 10_000;
+
+export type LocalDocument = {
+  url: string;
+  dispose: () => void;
+};
 
 export type SandboxHostConfig = {
   sandbox?: SandboxOption[];
@@ -25,6 +24,15 @@ export type SandboxHostConfig = {
    * suffix on the Public Suffix List.
    */
   unsafeShimDomain?: string;
+  /**
+   * Serve CSP-prepared HTML through a trusted desktop host's custom protocol.
+   * The host must restrict navigation, isolate the guest and revoke access on disposal.
+   * The factory is read at mount. Change the React key to replace the document.
+   */
+  unsafeCreateLocalDocument?: (
+    html: string,
+    signal: AbortSignal,
+  ) => Promise<LocalDocument>;
   product?: string;
   className?: string;
   style?: CSSProperties;
@@ -38,6 +46,7 @@ export type SandboxHostFrame = Pick<
 
 export type SandboxHostApi = {
   setHeight: (height: number) => void;
+  onInitializationTimeout?: () => void;
 };
 
 export type SandboxBridge = {
@@ -64,8 +73,12 @@ export function isSandboxFrameMessage(
   event: MessageEvent,
   frame: { iframe: HTMLIFrameElement; origin: string },
 ): boolean {
+  const source = frame.iframe.contentWindow;
   return (
-    event.source === frame.iframe.contentWindow && event.origin === frame.origin
+    frame.iframe.isConnected &&
+    source !== null &&
+    event.source === source &&
+    event.origin === frame.origin
   );
 }
 
@@ -85,6 +98,7 @@ export function SandboxHost({
   onError,
   containerProps,
 }: SandboxHostProps) {
+  const mode = frameMode(sandbox);
   const containerRef = useRef<HTMLDivElement>(null);
   const [contentHeight, setContentHeight] = useState<number | undefined>(
     undefined,
@@ -104,11 +118,10 @@ export function SandboxHost({
     const container = containerRef.current;
     if (!container) return;
 
-    let cancelled = false;
-    let frame: RenderedFrame | null = null;
+    let frame: PreparedFrame | null = null;
     let bridge: SandboxBridge | null = null;
-    let onMessage: ((event: MessageEvent) => void) | null = null;
     const renderController = new AbortController();
+    const { signal } = renderController;
 
     const { content: liveContent, sandbox: sb } = liveRef.current;
 
@@ -122,43 +135,27 @@ export function SandboxHost({
       );
     };
 
-    let scf: SafeContentFrame;
-    try {
-      scf = new SafeContentFrame(sb?.product ?? DEFAULT_PRODUCT, {
-        ...(sb?.sandbox !== undefined && { sandbox: sb.sandbox }),
-        ...(sb?.useShadowDom !== undefined && {
-          useShadowDom: sb.useShadowDom,
-        }),
-        ...(sb?.enableBrowserCaching !== undefined && {
-          enableBrowserCaching: sb.enableBrowserCaching,
-        }),
-        ...(sb?.salt !== undefined && { salt: sb.salt }),
-        ...(sb?.unsafeShimDomain !== undefined && {
-          unsafeShimDomain: sb.unsafeShimDomain,
-        }),
-      });
-    } catch (err) {
-      reportError(err);
-      return;
-    }
-
-    const renderOpts = {
-      signal: renderController.signal,
-      ...(sb?.unsafeDocumentWrite !== undefined && {
-        unsafeDocumentWrite: sb.unsafeDocumentWrite,
-      }),
+    const fail = (error: unknown) => {
+      if (signal.aborted) return;
+      try {
+        cleanup();
+      } catch (cleanupError) {
+        reportError(cleanupError);
+      }
+      reportError(error);
     };
 
-    scf
-      .renderHtml(liveContent.html, container, renderOpts)
+    void prepareFrame(container, liveContent.html, sb, signal, fail)
       .then((rendered) => {
-        if (cancelled) {
+        if (signal.aborted) {
           rendered.dispose();
           return;
         }
         frame = rendered;
-
         const hostApi: SandboxHostApi = {
+          ...(rendered.onInitializationTimeout && {
+            onInitializationTimeout: rendered.onInitializationTimeout,
+          }),
           setHeight: (height) => {
             if (
               typeof height === "number" &&
@@ -179,35 +176,21 @@ export function SandboxHost({
           hostApi,
         );
 
-        // Single owner of the window listener; the cross-origin guard runs
-        // here so the bridge only sees frame-validated messages.
-        onMessage = (event) => {
-          if (!isSandboxFrameMessage(event, rendered)) return;
-          bridge?.onMessage(event);
-        };
-        window.addEventListener("message", onMessage);
-
-        // renderHtml resolves at iframe load, which a shim that was never
-        // served also reaches, so a completed render is only known once the
-        // frame says so. render-timeout is excluded because the shim is
-        // running and the guest may still paint, and reporting it would leave
-        // a host that renders an error state showing one over a frame that
-        // recovers.
-        rendered.fullyLoadedPromiseWithTimeout(LOAD_TIMEOUT_MS).catch((err) => {
-          if (cancelled) return;
-          if (isShimLoadError(err) && err.code === "render-timeout") return;
-          reportError(err);
-        });
+        window.addEventListener(
+          "message",
+          (event) => {
+            if (!signal.aborted && isSandboxFrameMessage(event, rendered)) {
+              bridge?.onMessage(event);
+            }
+          },
+          { signal },
+        );
+        rendered.start(reportError);
       })
-      .catch((err) => {
-        if (cancelled) return;
-        frame?.dispose();
-        frame = null;
-        reportError(err);
-      });
+      .catch(fail);
 
-    return () => {
-      cancelled = true;
+    function cleanup() {
+      if (signal.aborted) return;
       let cleanupFailed = false;
       let cleanupError: unknown;
       const runCleanup = (cleanup: () => void) => {
@@ -223,24 +206,19 @@ export function SandboxHost({
         }
       };
 
-      if (onMessage) {
-        const listener = onMessage;
-        onMessage = null;
-        runCleanup(() => window.removeEventListener("message", listener));
-      }
-      const bridgeToDispose = bridge;
+      renderController.abort();
+      runCleanup(() => bridge?.dispose());
+      runCleanup(() => frame?.dispose());
       bridge = null;
-      if (bridgeToDispose) runCleanup(() => bridgeToDispose.dispose());
-      runCleanup(() => renderController.abort());
-      const frameToDispose = frame;
       frame = null;
-      if (frameToDispose) runCleanup(() => frameToDispose.dispose());
-      runCleanup(() => setContentHeight(undefined));
+      setContentHeight(undefined);
 
       if (cleanupFailed) throw cleanupError;
-    };
-    // oxlint-disable-next-line react/exhaustive-deps -- re-init only on contentKey change; live values flow through liveRef
-  }, [contentKey]);
+    }
+
+    return cleanup;
+    // oxlint-disable-next-line react/exhaustive-deps -- other options are captured at mount
+  }, [contentKey, mode]);
 
   const resolvedHeight =
     contentHeight != null ? Math.min(contentHeight, maxHeight) : undefined;

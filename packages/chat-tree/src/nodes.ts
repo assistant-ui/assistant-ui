@@ -11,8 +11,10 @@ import type { Node, Parent } from "unist";
  * `data.tokens` (`[gap, length, class]` triples), as in the trajectory tree.
  */
 
+/** Experimental: any release can change it. */
 export type ConversationStatus = "idle" | "running" | "error";
 
+/** Experimental: any release can change it. */
 export interface ConversationNode extends Parent {
   type: "conversation";
   id: string;
@@ -21,6 +23,7 @@ export interface ConversationNode extends Parent {
   children: MessageNode[];
 }
 
+/** Experimental: any release can change it. */
 export interface MessageNode extends Parent {
   type: "message";
   id: string;
@@ -28,24 +31,41 @@ export interface MessageNode extends Parent {
   children: ContentNode[];
 }
 
+/** Experimental: any release can change it. */
 export type ContentNode = ProseNode | ReasoningNode | ToolCallNode;
 
-/** What the model wrote, as hast (markdown parsed on the server). */
+/**
+ * What the model wrote, as hast (markdown parsed on the server).
+ *
+ * Experimental: any release can change it.
+ */
 export interface ProseNode extends Parent {
   type: "prose";
   children: ElementContent[];
 }
 
-/** What the model thought, as hast. */
+/**
+ * What the model thought, as hast.
+ *
+ * Experimental: any release can change it.
+ */
 export interface ReasoningNode extends Parent {
   type: "reasoning";
   children: ElementContent[];
 }
 
-/** `streaming` while its args arrive, `running` until its result does. The trajectory tree's `done` and `failed` end it. */
+/**
+ * `streaming` while its args arrive, `running` until its result does. The trajectory tree's `done` and `failed` end it.
+ *
+ * Experimental: any release can change it.
+ */
 export type ToolCallStatus = "streaming" | "running" | "done" | "failed";
 
-/** A tool call: its args as parsed so far, and its result once it has one. */
+/**
+ * A tool call: its args as parsed so far, and its result once it has one.
+ *
+ * Experimental: any release can change it.
+ */
 export interface ToolCallNode extends Parent {
   type: "tool-call";
   id: string;
@@ -55,12 +75,14 @@ export interface ToolCallNode extends Parent {
   children: [] | [ToolResultNode];
 }
 
+/** Experimental: any release can change it. */
 export interface ToolResultNode extends Node {
   type: "tool-result";
   value?: unknown;
   error?: string;
 }
 
+/** Experimental: any release can change it. */
 export type ChatTreeNode =
   | ConversationNode
   | MessageNode

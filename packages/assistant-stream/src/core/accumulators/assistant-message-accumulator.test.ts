@@ -1577,57 +1577,6 @@ describe("AssistantMessageAccumulator step-reset", () => {
     ]);
   });
 
-  it("preserves initialMessage parts and only drops streamed parts", async () => {
-    const messages: AssistantMessage[] = [];
-    const accumulator = new AssistantMessageAccumulator({
-      initialMessage: seededMessage(),
-    });
-    await new ReadableStream<AssistantStreamChunk>({
-      start(controller) {
-        controller.enqueue({
-          type: "part-start",
-          path: [2],
-          part: { type: "text" },
-        });
-        controller.enqueue({
-          type: "text-delta",
-          path: [2],
-          textDelta: "BAD",
-        });
-        controller.enqueue({ type: "step-reset", path: [] });
-        controller.enqueue({
-          type: "part-start",
-          path: [3],
-          part: { type: "text" },
-        });
-        controller.enqueue({
-          type: "text-delta",
-          path: [3],
-          textDelta: "OK",
-        });
-        controller.enqueue({
-          type: "message-finish",
-          path: [],
-          finishReason: "stop",
-          usage: { inputTokens: 0, outputTokens: 0 },
-        });
-        controller.close();
-      },
-    })
-      .pipeThrough(accumulator)
-      .pipeTo(
-        new WritableStream({
-          write(message) {
-            messages.push(message);
-          },
-        }),
-      );
-
-    expect(
-      messages.at(-1)!.parts.map((part) => (part as { text?: string }).text),
-    ).toEqual(["SEED-1", "SEED-2", "OK"]);
-  });
-
   it("resolves a streamed part at its absolute index when the initial message has parts", async () => {
     const messages = await accumulateWithSeed([
       { type: "part-start", path: [2], part: { type: "text" } },

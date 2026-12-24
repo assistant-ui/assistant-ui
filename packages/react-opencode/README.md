@@ -11,6 +11,13 @@
 npm install @assistant-ui/react @assistant-ui/react-opencode
 ```
 
+The adapter needs an OpenCode 1.x server. An OpenCode 2 server has a different API. Start one in the project the agent works on:
+
+```bash
+npm install -g opencode-ai@1
+opencode serve --port 4096
+```
+
 ## Usage
 
 ```tsx
@@ -20,7 +27,7 @@ import { Thread } from "@/components/assistant-ui/elements/thread.aui";
 
 export function App() {
   const runtime = useOpenCodeRuntime({
-    apiUrl: "http://localhost:4096",
+    baseUrl: "http://localhost:4096",
   });
 
   return (

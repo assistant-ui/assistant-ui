@@ -9,7 +9,7 @@ platforms: ["react"]
   its wire format, so update the server and the client together.
 </Callout>
 
-The chat tree moves the work of a chat UI to the server. The server turns what a model streams into a tree of semantic nodes (a message, the prose in it, a tool call and its result), parses markdown into hast and highlights code there, and streams the tree as [statepatch](https://www.npmjs.com/package/statewire) operations. The client applies those operations and draws the tree with components you choose, much as react-markdown draws markdown. There are no thread messages and no runtime on the client: the tree is the state.
+The chat tree moves the work of a chat UI to the server. The server turns what a model streams into a tree of semantic nodes (a message, the prose in it, a tool call and its result), parses markdown into hast and highlights code there, and streams the tree as [statepatch](https://www.npmjs.com/package/unist-util-statepatch) operations. The client applies those operations and draws the tree with components you choose, much as react-markdown draws markdown. There are no thread messages and no runtime on the client: the tree is the state.
 
 It is like a client that streams HTML from the server, with a different schema: the client receives semantics and chooses the UI, and the server does all the parsing and format conversion.
 

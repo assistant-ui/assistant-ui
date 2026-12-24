@@ -2,7 +2,11 @@ import type { StatepatchOp } from "unist-util-statepatch";
 
 export type { StatepatchOp };
 
-/** The wire: server-sent events, each one frame, a JSON array of statepatch operations. A stream starts with a mount. */
+/**
+ * The wire: server-sent events, each one frame, a JSON array of statepatch operations. A stream starts with a mount.
+ *
+ * Experimental: any release can change it.
+ */
 export const TREE_STREAM_HEADERS = {
   "content-type": "text/event-stream",
   "cache-control": "no-cache",
@@ -11,10 +15,15 @@ export const TREE_STREAM_HEADERS = {
 
 const encoder = new TextEncoder();
 
+/** Experimental: any release can change it. */
 export const encodeFrame = (ops: readonly StatepatchOp[]): Uint8Array =>
   encoder.encode(`data: ${JSON.stringify(ops)}\n\n`);
 
-/** Reads a tree stream's frames: each event's `data` lines, parsed as a list of operations. */
+/**
+ * Reads a tree stream's frames: each event's `data` lines, parsed as a list of operations.
+ *
+ * Experimental: any release can change it.
+ */
 export function decodeFrames(
   body: ReadableStream<Uint8Array>,
 ): ReadableStream<StatepatchOp[]> {
@@ -60,7 +69,11 @@ export function decodeFrames(
   );
 }
 
-/** Messages and tool calls are matched by their `id` beside their type, so one inserted shifts its siblings instead of rewriting them. */
+/**
+ * Messages and tool calls are matched by their `id` beside their type, so one inserted shifts its siblings instead of rewriting them.
+ *
+ * Experimental: any release can change it.
+ */
 export const diffOptions = {
   key: (node: { id?: unknown }) => node.id,
 } as const;

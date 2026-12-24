@@ -1,4 +1,5 @@
 from typing import Any
+from uuid import UUID
 
 import pytest
 
@@ -247,6 +248,85 @@ def test_draft_setdefault_preserves_existing_normalized_key() -> None:
     items.append("next")
     assert state.state == {"tasks": {"7": ["kept", "next"]}}
     assert ops == [{"type": "set", "path": ["tasks", "7", "1"], "value": "next"}]
+
+
+@pytest.mark.parametrize(
+    "key, wire_key", [(7, "7"), (True, "true"), (False, "false"), (None, "null"), (1.5, "1.5")]
+)
+def test_initial_state_with_non_string_keys_resolves_by_key(key: Any, wire_key: str) -> None:
+    state = AssistantState({"votes": {key: "up"}})
+    draft = state.draft(lambda _: None)
+
+    assert state.state == {"votes": {wire_key: "up"}}
+    assert draft["votes"][key] == "up"
+    assert draft["votes"].get(key) == "up"
+    assert key in draft["votes"]
+
+
+@pytest.mark.parametrize("key, wire_key", [(7, "7"), (True, "true"), (None, "null")])
+def test_colliding_keys_are_rejected_before_mutation(key: Any, wire_key: str) -> None:
+    invalid = [{"votes": {wire_key: "kept", key: "conflict"}}]
+    with pytest.raises(ValueError, match="Duplicate state key"):
+        AssistantState(invalid)
+
+    ops: list[dict[str, Any]] = []
+    state = AssistantState({"count": 1})
+    draft = state.draft(ops.extend)
+    with pytest.raises(ValueError, match="Duplicate state key"):
+        draft["batch"] = invalid
+    with pytest.raises(ValueError, match="Duplicate state key"):
+        state.apply([
+            {"type": "set", "path": ["count"], "value": 2},
+            {"type": "set", "path": ["batch"], "value": invalid},
+        ])
+    assert state.state == {"count": 1}
+    assert ops == []
+
+
+def test_draft_resolves_uuid_keys_by_their_string_representation() -> None:
+    run_id = UUID(int=1)
+    state = AssistantState({"runs": {}})
+    ops: list[dict[str, Any]] = []
+    runs = state.draft(ops.extend)["runs"]
+    runs[run_id] = "ready"
+    assert run_id in runs
+    assert runs.get(run_id) == runs[str(run_id)] == "ready"
+    assert ops == [{"type": "set", "path": ["runs", str(run_id)], "value": "ready"}]
+
+
+def test_apply_normalizes_nested_keys_for_subsequent_draft_writes() -> None:
+    state = AssistantState()
+    state.apply([{"type": "set", "path": [], "value": {"votes": {7: "up"}}}])
+    draft = state.draft(lambda _: None)
+    assert draft["votes"][7] == "up"
+    draft["votes"][7] = "down"
+    assert state.state == {"votes": {"7": "down"}}
+
+
+def test_draft_overwrites_int_key_of_assigned_dict() -> None:
+    ops: list[dict[str, Any]] = []
+    state = AssistantState({})
+    draft = state.draft(ops.extend)
+
+    draft["votes"] = {7: "up"}
+    draft["votes"][7] = "down"
+
+    assert state.state == {"votes": {"7": "down"}}
+    assert ops == [
+        {"type": "set", "path": ["votes"], "value": {"7": "up"}},
+        {"type": "set", "path": ["votes", "7"], "value": "down"},
+    ]
+
+
+def test_draft_iterates_and_writes_dict_assigned_with_int_keys() -> None:
+    state = AssistantState({})
+    draft = state.draft(lambda _: None)
+    draft["users"] = {7: {"active": False}}
+
+    for user in draft["users"].values():
+        user["active"] = True
+
+    assert state.state == {"users": {"7": {"active": True}}}
 
 
 @pytest.mark.parametrize("key", ["7", 7])

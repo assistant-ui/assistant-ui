@@ -1,5 +1,33 @@
 # @assistant-ui/react-a2a
 
+## 0.2.62
+
+### Patch Changes
+
+- Updated dependencies [[`3619d12`](https://github.com/assistant-ui/assistant-ui/commit/3619d1200338da0098fbd3f9c4e71c682a00478c), [`39768a3`](https://github.com/assistant-ui/assistant-ui/commit/39768a3271f49c13d2133f626d54a884878c23a5)]:
+  - @assistant-ui/core@0.3.47
+  - @assistant-ui/generative-ui@0.0.20
+
+## 0.2.61
+
+### Patch Changes
+
+- Updated dependencies [[`5eb0e30`](https://github.com/assistant-ui/assistant-ui/commit/5eb0e309f556ce1034bb589ea9e419587a4ecd31), [`42e6d1e`](https://github.com/assistant-ui/assistant-ui/commit/42e6d1ed492e10a9c45ddd3f73959c14f6c2d4df), [`1ca2746`](https://github.com/assistant-ui/assistant-ui/commit/1ca27469a31d68bd6290ac9b3deb7cd5a36fae3b), [`d787dd1`](https://github.com/assistant-ui/assistant-ui/commit/d787dd1839904d76116067a8095ca40fbbbfa3c9), [`69bf7b0`](https://github.com/assistant-ui/assistant-ui/commit/69bf7b083fc2731289356a731cf798f4c15442fa)]:
+  - @assistant-ui/generative-ui@0.0.19
+  - @assistant-ui/core@0.3.46
+
+## 0.2.60
+
+### Patch Changes
+
+- [#11576](https://github.com/assistant-ui/assistant-ui/pull/11576) [`001d88d`](https://github.com/assistant-ui/assistant-ui/commit/001d88d9f27a7c8ac17e2b913c36286de2d0e327) - fix(react-a2a): rejects non-object task artifacts and history entries ([@nawazish2](https://github.com/nawazish2))
+
+- [#11583](https://github.com/assistant-ui/assistant-ui/pull/11583) [`66c12d0`](https://github.com/assistant-ui/assistant-ui/commit/66c12d05b55951c84fadf80fee008ecc8f2592df) - fix(react-a2a): rejects tasks with non-array artifacts or history, a non-object status message, or non-array nested parts ([@jimmyallinai](https://github.com/jimmyallinai))
+- Updated dependencies [[`80726d5`](https://github.com/assistant-ui/assistant-ui/commit/80726d5d80c10c1231d3ad8e28db2b5605ee6cc3), [`cf47ac2`](https://github.com/assistant-ui/assistant-ui/commit/cf47ac2b34a249328a3d6155489d742babb1ef04), [`c25b82f`](https://github.com/assistant-ui/assistant-ui/commit/c25b82faaa5fa1c903cf5a45cc3d90f8ca3d73bf), [`70fab1f`](https://github.com/assistant-ui/assistant-ui/commit/70fab1f1fa367ba79b9db48cc9ca08a7b4fb0273), [`80752d7`](https://github.com/assistant-ui/assistant-ui/commit/80752d7df7dac9be1ba18726301ba5956db72f71), [`2bf979d`](https://github.com/assistant-ui/assistant-ui/commit/2bf979dbc05bbfde3d78aee33e1eba3ff0f9397a), [`f099dc6`](https://github.com/assistant-ui/assistant-ui/commit/f099dc6d7901aaae4e6c9edf89c53bf1f9176c99), [`7e3eb28`](https://github.com/assistant-ui/assistant-ui/commit/7e3eb2891ede9823375d46d91385332e20c18e7d), [`ad61ede`](https://github.com/assistant-ui/assistant-ui/commit/ad61edecc33eac5c1eb164f2f998b2fdd64c0ec7), [`ba24915`](https://github.com/assistant-ui/assistant-ui/commit/ba2491549180863812a033e52a9cea373dcb059b), [`e248e4b`](https://github.com/assistant-ui/assistant-ui/commit/e248e4b224f574fa22627a5c07c019b768fd8280), [`7be74af`](https://github.com/assistant-ui/assistant-ui/commit/7be74aff20de126bb610a81ee5fb1dbce0f5a9d2), [`cff4991`](https://github.com/assistant-ui/assistant-ui/commit/cff499122e187a2b90d567fb423e284d1de544f5), [`5f60534`](https://github.com/assistant-ui/assistant-ui/commit/5f6053401c2b8e3e2319e125945678f531b9261d), [`4d52d9e`](https://github.com/assistant-ui/assistant-ui/commit/4d52d9e7011d46a13ec3e3f44776b35bb5f401ed)]:
+  - @assistant-ui/core@0.3.45
+  - assistant-stream@0.3.65
+  - @assistant-ui/generative-ui@0.0.18
+
 ## 0.2.59
 
 ### Patch Changes

@@ -12,6 +12,7 @@ import type {
   ThreadUserMessagePart,
 } from "./types";
 import { nullProtoRecord } from "@assistant-ui/core/internal";
+import { normalizeQuestionAnswer } from "./openCodeQuestionApproval";
 import { serializeOpenCodeParts } from "./serializeUserParts";
 
 const PENDING_MATCH_WINDOW_MS = 2 * 60 * 1000;
@@ -655,7 +656,9 @@ export const reduceOpenCodeThreadStateInternal = (
       const answered = nullProtoRecord(state.interactions.questions.answered);
       answered[event.questionId] = {
         request,
-        answers: event.answers,
+        answers: Array.isArray(event.answers)
+          ? event.answers.map(normalizeQuestionAnswer)
+          : [],
         respondedAt: Date.now(),
       };
 

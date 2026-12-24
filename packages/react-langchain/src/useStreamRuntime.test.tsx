@@ -78,6 +78,7 @@ beforeEach(() => {
 });
 
 type MockStream = {
+  threadId: string | null;
   messages: LangChainBaseMessage[];
   isLoading: boolean;
   isThreadLoading: boolean;
@@ -108,6 +109,7 @@ const message = (
 const createMockStream = (
   messages: LangChainBaseMessage[] = [],
 ): MockStream => ({
+  threadId: null,
   messages,
   isLoading: false,
   isThreadLoading: false,
@@ -1317,6 +1319,62 @@ describe("useStreamRuntime fork ownership", () => {
         { forkFrom: "cp-ai1" },
       );
     });
+    view.unmount();
+    runtime.unmount();
+  });
+
+  it("reloads and edits on the thread the stream created itself", async () => {
+    const question = message("u1", "human", "question");
+    const stream = createMockStream([question, message("a1", "ai", "answer")]);
+    stream.threadId = "stream-thread";
+    const getHistory = vi.fn(async () => [
+      {
+        values: { messages: [question] },
+        checkpoint: { checkpoint_id: "cp-before-a1" },
+      },
+      {
+        values: { messages: [] },
+        checkpoint: { checkpoint_id: "cp-start" },
+      },
+    ]);
+    stream.client = { threads: { getHistory } };
+    const runtime = renderRuntime(stream);
+    const view = render(
+      <AssistantRuntimeProvider runtime={runtime.result.current}>
+        {null}
+      </AssistantRuntimeProvider>,
+    );
+
+    await act(async () => {
+      runtime.result.current.thread.getMessageById("a1").reload();
+      await Promise.resolve();
+    });
+    await waitFor(() =>
+      expect(stream.submit).toHaveBeenLastCalledWith(null, {
+        forkFrom: "cp-before-a1",
+      }),
+    );
+    expect(getHistory).toHaveBeenLastCalledWith(
+      "stream-thread",
+      expect.anything(),
+    );
+
+    await act(async () => {
+      runtime.result.current.thread.append({
+        role: "user",
+        parentId: null,
+        sourceId: "u1",
+        content: [{ type: "text", text: "edited" }],
+      });
+      await Promise.resolve();
+    });
+    await waitFor(() =>
+      expect(stream.submit).toHaveBeenLastCalledWith(
+        { messages: [{ type: "human", content: "edited" }] },
+        { forkFrom: "cp-start" },
+      ),
+    );
+    expect(stream.submit).toHaveBeenCalledTimes(2);
     view.unmount();
     runtime.unmount();
   });

@@ -204,10 +204,11 @@ export const trajectoryActionFailed = (action: Action) =>
   action.error !== undefined ||
   (action.canonical?.shell_command?.exit_code ?? 0) !== 0;
 
+export const FILE_PATH_ARGUMENTS = ["file_path", "filePath", "path"] as const;
+
 const FIRST_STRING_ARGUMENTS = [
   "command",
-  "file_path",
-  "path",
+  ...FILE_PATH_ARGUMENTS,
   "pattern",
   "query",
   "url",

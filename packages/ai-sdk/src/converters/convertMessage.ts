@@ -32,6 +32,10 @@ import {
 } from "@assistant-ui/core";
 import { normalizeToolApprovalAnswers } from "./toolApprovalAnswers";
 import {
+  hasUnknownOutcome,
+  UNKNOWN_OUTCOME_MESSAGE_STATUS,
+} from "../utils/unknownToolOutcome";
+import {
   createExternalMessageMetadataKey,
   shallowArrayEqual,
   stableStringifyToolArgs,
@@ -110,6 +114,8 @@ export type AISDKMessageConverterMetadata =
     cancelledStatusMessageIds?: ReadonlySet<string>;
     /** Statuses the history assigned on load, for messages whose run is interrupted or still written by another session. */
     runStatuses?: ReadonlyMap<string, MessageStatus>;
+    /** Messages holding a call a failed run left open, and the assistant messages joined after them. */
+    unknownOutcomeMessageIds?: ReadonlySet<string>;
     /** Id of the currently-streaming message, flagged optimistic (#4037). */
     optimisticMessageId?: string | undefined;
   };
@@ -638,8 +644,12 @@ function convertParts(
           result = unwrapped.result;
           modelContent = unwrapped.modelContent;
         } else if (part.state === "output-error") {
-          isError = true;
-          result = { error: part.errorText };
+          // A call a failed run left open may have run. It keeps no result,
+          // so it reads as interrupted, not failed.
+          if (!hasUnknownOutcome(part)) {
+            isError = true;
+            result = { error: part.errorText };
+          }
         } else if (part.state === "output-denied") {
           isError = true;
           result = {
@@ -895,6 +905,18 @@ export const convertAISDKMessage: useExternalMessageConverter.Callback<
         metadata.runStatuses?.has(message.id)
           ? { status: metadata.runStatuses.get(message.id)! }
           : undefined),
+        // After the stored run status: the call it left open is settled, so
+        // the message no longer opens its error box, after a reload as well.
+        ...(message.role === "assistant" &&
+        (metadata.unknownOutcomeMessageIds?.has(message.id) ||
+          message.parts?.some(
+            (part) =>
+              typeof part?.type === "string" &&
+              isToolUIPart(part) &&
+              hasUnknownOutcome(part),
+          ))
+          ? { status: UNKNOWN_OUTCOME_MESSAGE_STATUS }
+          : undefined),
         metadata: {
           ...toThreadMetadata(message.metadata, message.role),
           ...(timing && { timing }),
@@ -968,6 +990,11 @@ export const createAISDKMetadataKey =
       {
         select: (message, metadata) =>
           readMetadata(metadata).runStatuses?.get(message.id),
+      },
+      {
+        select: (message, metadata) =>
+          readMetadata(metadata).unknownOutcomeMessageIds?.has(message.id) ===
+          true,
       },
       {
         select: (message, metadata) =>

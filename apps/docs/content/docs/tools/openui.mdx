@@ -33,7 +33,7 @@ Alongside an existing `@assistant-ui/react` setup, add the integration and its O
 
 <InstallCommand npm={["@openuidev/assistant-ui", "@openuidev/react-ui", "@openuidev/react-lang", "@openuidev/react-headless", "zustand@^4.5.5"]} />
 
-The package also expects `zod` and React 18 or 19, which an assistant-ui app already has. The current OpenUI peers support AI SDK 6 and 7 and require Zustand 4.
+The package also expects `zod` and React 18 or 19, which an assistant-ui app already has. The current OpenUI peers support AI SDK 6 and 7 and require Zustand 4. `@openuidev/assistant-ui` 0.2 lists `@assistant-ui/react` `^0.15.0` as its peer, so npm refuses to install it next to 0.16; add `--legacy-peer-deps` until OpenUI widens the range.
 
 </Step>
 
@@ -131,7 +131,7 @@ export async function POST(req: Request) {
     abortSignal: req.signal,
     model: openai("gpt-6-luna"),
     messages: await convertToModelMessages(messages, { tools: aiSDKTools }),
-    ...(system ? { system } : {}),
+    ...(system ? { instructions: system } : {}),
     tools: aiSDKTools,
   });
 

@@ -1,6 +1,6 @@
 {
   "name": "unist-util-statepatch",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "unist utility to stream a tree as statepatch operations: apply them with structural sharing, and diff two trees into them",
   "keywords": [
     "unist",

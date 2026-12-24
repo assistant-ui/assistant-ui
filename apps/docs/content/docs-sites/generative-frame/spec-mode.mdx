@@ -341,7 +341,7 @@ import { createSpecTools, toAISDKTools } from "generative-frame/spec/tools";
 const tools = createSpecTools(catalog);
 const result = streamText({
   model,
-  system: `${basePrompt}\n\n${catalog.prompt()}`,
+  instructions: `${basePrompt}\n\n${catalog.prompt()}`,
   messages,
   tools: toAISDKTools(tools, { jsonSchema }),
 });

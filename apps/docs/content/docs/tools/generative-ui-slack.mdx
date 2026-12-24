@@ -124,6 +124,8 @@ type SlackConversionWarning = {
 
 `RadioGroup` and `CheckboxGroup` option descriptions map to Slack option `description` text.
 
+Slack requires a label on every `input` block, so an `Input` or `Slider` without a `label` shows its `placeholder`, else its `name`, else its component name.
+
 Slack has no undo surface, so a Button with `undoable` fires immediately.
 
 An unknown component and a bare string child are both handled: the unknown one is dropped with a warning, and the string becomes a `section`.

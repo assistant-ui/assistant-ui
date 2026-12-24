@@ -1,9 +1,24 @@
 import { flushTapSync, resource } from "@assistant-ui/tap";
-import { AuiConfig, createAssistantClient } from "@assistant-ui/store/client";
+import {
+  AuiConfig,
+  createAssistantClient,
+  type AssistantClientHandle,
+} from "@assistant-ui/store/client";
 import { describe, expect, it, vi } from "vitest";
 import { makeAdapter } from "../../../tests/remote-thread-list-test-helpers";
+import type { ThreadListItemRuntimeState } from "../../../runtime/api/bindings";
+import { ThreadListRuntimeImpl } from "../../../runtime/api/thread-list-runtime";
+import {
+  ThreadRuntimeImpl,
+  type ThreadRuntime,
+} from "../../../runtime/api/thread-runtime";
+import type { ThreadListItemCoreState } from "../../../runtime/interfaces/thread-list-runtime-core";
 import { RemoteThreadList } from "../../client/RemoteThreadList";
 import { EMPTY_THREAD_CORE } from "../../../runtimes/remote-thread-list/empty-thread-core";
+import {
+  ShallowMemoizeSubject,
+  SKIP_UPDATE,
+} from "../../../subscribable/subscribable";
 import { ClientThreadListRuntimeCore } from "./ClientThreadListRuntimeCore";
 
 const waitFor = (assertion: () => void) =>
@@ -128,5 +143,121 @@ describe("ClientThreadListRuntimeCore", () => {
 
     facade.__internal_dispose();
     handle.destroy();
+  });
+
+  it("resolves an unlisted item from the thread body's list item, then from the pending thread until the list changes", async () => {
+    const listed: ThreadListItemCoreState = {
+      id: "listed",
+      remoteId: "remote-listed",
+      externalId: undefined,
+      status: "regular",
+    };
+    const pending: ThreadListItemCoreState = {
+      id: "local",
+      remoteId: undefined,
+      externalId: undefined,
+      status: "new",
+    };
+    const bodyItem: ThreadListItemRuntimeState = {
+      ...pending,
+      isMain: false,
+      isRunning: false,
+      isMounted: true,
+    };
+    const path = {
+      ref: "threads[local]",
+      threadSelector: { type: "threadId" as const, threadId: "local" },
+    };
+    let currentItem: ThreadListItemRuntimeState | undefined = bodyItem;
+    const runtime = new ThreadRuntimeImpl(
+      {
+        path,
+        getState: () => EMPTY_THREAD_CORE,
+        subscribe: () => () => {},
+        outerSubscribe: () => () => {},
+      },
+      new ShallowMemoizeSubject({
+        path,
+        getState: () => currentItem ?? SKIP_UPDATE,
+        subscribe: () => () => {},
+      }),
+    );
+    let threadItems = [listed];
+    let hasBody = false;
+    const threads = {
+      getState: () => ({ threadItems }),
+      __internal_getThreadBody: (id: string) =>
+        hasBody && id === "local"
+          ? { __internal_getRuntime: () => runtime }
+          : undefined,
+    };
+    const facade = new ClientThreadListRuntimeCore(
+      "test",
+      {
+        getClient: () => ({ threads }),
+        subscribe: () => () => {},
+        destroy: () => {},
+      } as unknown as AssistantClientHandle,
+      () => ({}) as never,
+      false,
+    );
+
+    expect(facade.getItemById("local")).toBeUndefined();
+    const ensured = facade.__internal_ensureThread(pending).catch(() => {});
+    expect(facade.getItemById("local")).toBe(pending);
+    expect(facade.getItemById("remote-listed")).toBe(listed);
+
+    hasBody = true;
+    expect(facade.getItemById("local")).toBe(bodyItem);
+
+    currentItem = { ...bodyItem, title: "Updated" };
+    expect(facade.getItemById("local")?.title).toBe("Updated");
+    currentItem = undefined;
+    expect(facade.getItemById("local")?.title).toBe("Updated");
+
+    hasBody = false;
+    expect(facade.getItemById("local")).toBe(pending);
+    threadItems = [listed];
+    expect(facade.getItemById("local")).toBeUndefined();
+
+    facade.__internal_dispose();
+    await ensured;
+  });
+
+  it("reads a retained list-backed body after its row leaves the list", () => {
+    const item: ThreadListItemCoreState = {
+      id: "original",
+      remoteId: "remote",
+      externalId: undefined,
+      status: "regular",
+    };
+    let items = [item];
+    let body: ThreadRuntime | undefined;
+    const threads = {
+      getState: () => ({ mainThreadId: item.id, threadItems: items }),
+      __internal_getThreadBody: (id: string) =>
+        body && id === item.id
+          ? { __internal_getRuntime: () => body }
+          : undefined,
+    };
+    const facade = new ClientThreadListRuntimeCore(
+      "test",
+      {
+        getClient: () => ({ threads }),
+        subscribe: () => () => {},
+        destroy: () => {},
+      } as unknown as AssistantClientHandle,
+      () => ({}) as never,
+      false,
+    );
+    try {
+      body = new ThreadListRuntimeImpl(facade).getById(item.id);
+      items = [];
+      expect(facade.getItemById(item.id)).toMatchObject(item);
+      body = undefined;
+      expect(facade.getItemById(item.id)).toBeUndefined();
+    } finally {
+      facade.__internal_dispose();
+    }
   });
 });

@@ -1,0 +1,84 @@
+name: Web 0.15 peer tests
+
+on:
+  schedule:
+    - cron: "41 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web-015:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # ratchet:pnpm/setup@v3.2.0
+        with:
+          cache: false
+          install: false
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Test integrations against the published web package
+        run: |
+          set -euo pipefail
+          peers=$(node --input-type=module <<'JS'
+          import { globSync, readFileSync } from "node:fs";
+          for (const file of globSync("packages/*/package.json")) {
+            const pkg = JSON.parse(readFileSync(file, "utf8"));
+            const range = pkg.peerDependencies?.["@assistant-ui/react"];
+            if (!pkg.private && range?.includes("^0.15.") && range.includes("||")) {
+              console.log(file.slice(0, -"/package.json".length));
+            }
+          }
+          JS
+          )
+          test -n "$peers"
+          # The SDK compatibility entry tests the web provider without declaring a web peer.
+          peers="$peers packages/react-ai-sdk"
+          filters=()
+          for dir in $peers; do
+            filters+=("--filter=./$dir")
+          done
+          pnpm turbo build "${filters[@]}"
+
+          # Keep React and the shared workspace runtimes while swapping in published JS and declarations.
+          use_published_dist() {
+            local package_dir=$1 package_spec=$2 digest=$3 tmp archive
+            tmp=$(mktemp -d "$RUNNER_TEMP/peer.XXXXXXXX")
+            archive=$(npm pack "$package_spec" --ignore-scripts --silent --pack-destination "$tmp")
+            echo "$digest  $tmp/$archive" | shasum -a 256 -c
+            tar -xzf "$tmp/$archive" -C "$tmp"
+            mv "$package_dir/dist" "$tmp/workspace-dist"
+            mv "$tmp/package/dist" "$package_dir/dist"
+          }
+
+          use_published_dist packages/react @assistant-ui/react@0.15.46 0662b58f253b5ddb11fc9641a73da59d58f28f6f41e45a78412dc519c72b695f
+          for dir in $peers; do
+            pnpm -C "$dir" typecheck
+            pnpm -C "$dir" test
+          done
+
+          use_published_dist packages/generative-frame generative-frame@0.0.15 9c2f86f59c19ae3f0c55d8633c803f167d69cd53cc35a029734c27ea52074cf5
+          pnpm -C packages/generative-ui typecheck
+          pnpm -C packages/generative-ui exec vitest run src/spec
+
+  report:
+    name: Report
+    needs: web-015
+    if: ${{ !cancelled() && github.event_name == 'schedule' }}
+    permissions:
+      issues: write
+    uses: ./.github/workflows/scheduled-failure-issue.yaml
+    with:
+      title: Web 0.15 peer tests are failing
+      failed: ${{ needs['web-015'].result != 'success' }}

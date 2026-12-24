@@ -8,6 +8,8 @@ type Event = BaseEvent & Record<string, any>;
  * Writes an AG-UI event stream into the conversation's tree, for
  * `Conversation.run`. State, activity, subagent and custom events have no
  * node yet and are skipped.
+ *
+ * Experimental: any release can change it.
  */
 export const fromAgUiEvents =
   (events: AsyncIterable<BaseEvent>) =>

@@ -6,7 +6,7 @@ import {
   convertToModelMessages,
   type UIMessage,
   tool,
-  stepCountIs,
+  isStepCount,
   zodSchema,
   createUIMessageStreamResponse,
   toUIMessageStream,
@@ -65,13 +65,17 @@ export async function POST(req: Request) {
       },
     }),
   };
+  const approvalSecret = process.env.TOOL_APPROVAL_SECRET;
   const result = streamText({
     abortSignal: req.signal,
     model: openai("gpt-6-luna"),
     messages: await convertToModelMessages(messages, { tools: aiSDKTools }),
-    ...(system ? { system } : {}),
-    stopWhen: stepCountIs(10),
+    ...(system ? { instructions: system } : {}),
+    stopWhen: isStepCount(10),
     tools: aiSDKTools,
+    ...(approvalSecret
+      ? { experimental_toolApprovalSecret: approvalSecret }
+      : {}),
   });
 
   return createUIMessageStreamResponse({

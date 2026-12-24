@@ -1,5 +1,30 @@
 # @assistant-ui/react-langgraph
 
+## 0.14.47
+
+### Patch Changes
+
+- [#11575](https://github.com/assistant-ui/assistant-ui/pull/11575) [`d20d814`](https://github.com/assistant-ui/assistant-ui/commit/d20d814c1b53a084fdb1d4ce183634aa6505f7a3) - fix(react-langgraph): skips null and primitive entries in LangChain chunk content ([@nawazish2](https://github.com/nawazish2))
+
+- [#11595](https://github.com/assistant-ui/assistant-ui/pull/11595) [`9791a87`](https://github.com/assistant-ui/assistant-ui/commit/9791a8735d99974b4f8a5e62506dcfd0d1378ec1) - fix(react-langgraph): ignores non-array tool_call_chunks and tool_calls instead of throwing ([@jimmyallinai](https://github.com/jimmyallinai))
+
+- [#11636](https://github.com/assistant-ui/assistant-ui/pull/11636) [`66b5438`](https://github.com/assistant-ui/assistant-ui/commit/66b5438586dd97abda3dc2b9a007ba4defd1d63a) - fix(react-langgraph): keep messages added, changed or removed after a values snapshot when the stream finishes. ([@okisdev](https://github.com/okisdev))
+
+- [#11614](https://github.com/assistant-ui/assistant-ui/pull/11614) [`1052a55`](https://github.com/assistant-ui/assistant-ui/commit/1052a55137548105f0cad7e21362af7afff50f57) - fix(react-langgraph): report the merged message for streamed tuples with generated ids and clear metadata when a message is removed. keep earlier messages’ metadata across tuple and update-only turns, clear it on complete history loads and reuse unchanged snapshots between chunks. ([@okisdev](https://github.com/okisdev))
+
+- [#11641](https://github.com/assistant-ui/assistant-ui/pull/11641) [`0a89637`](https://github.com/assistant-ui/assistant-ui/commit/0a8963776303d310b7af01ccfbfca4c60330b0b4) - fix(react-langgraph): keep live card updates and removals received after the last UI snapshot when a stream ends. ([@okisdev](https://github.com/okisdev))
+
+- [#11610](https://github.com/assistant-ui/assistant-ui/pull/11610) [`fdaac1b`](https://github.com/assistant-ui/assistant-ui/commit/fdaac1b3b2fa02deca8a4447b650bf92826d5e44) - fix(react-langgraph): keep valid UI intact when malformed updates reuse its id and forward the rejected payloads to `onCustomEvent`. empty batches and batches containing any invalid entry follow the same path, with a warning when no handler is installed. the LangChain converter exports the shared validators, ordered reducer and `UIUpdate` type. ([@okisdev](https://github.com/okisdev))
+
+- [#11591](https://github.com/assistant-ui/assistant-ui/pull/11591) [`bddf000`](https://github.com/assistant-ui/assistant-ui/commit/bddf00059432c3d20ccce9ed83f7aa46bc0bcb30) - fix(react-langgraph): skips non-object entries in a values snapshot's UI state instead of crashing the thread ([@sameerkali](https://github.com/sameerkali))
+
+- [#11615](https://github.com/assistant-ui/assistant-ui/pull/11615) [`f099dc6`](https://github.com/assistant-ui/assistant-ui/commit/f099dc6d7901aaae4e6c9edf89c53bf1f9176c99) - share pending approval decisions between the LangChain and LangGraph runtimes. each review keeps its own answers until submission completes. ([@okisdev](https://github.com/okisdev))
+- Updated dependencies [[`80726d5`](https://github.com/assistant-ui/assistant-ui/commit/80726d5d80c10c1231d3ad8e28db2b5605ee6cc3), [`cf47ac2`](https://github.com/assistant-ui/assistant-ui/commit/cf47ac2b34a249328a3d6155489d742babb1ef04), [`c25b82f`](https://github.com/assistant-ui/assistant-ui/commit/c25b82faaa5fa1c903cf5a45cc3d90f8ca3d73bf), [`70fab1f`](https://github.com/assistant-ui/assistant-ui/commit/70fab1f1fa367ba79b9db48cc9ca08a7b4fb0273), [`80752d7`](https://github.com/assistant-ui/assistant-ui/commit/80752d7df7dac9be1ba18726301ba5956db72f71), [`0d6283c`](https://github.com/assistant-ui/assistant-ui/commit/0d6283c3d3f4726d96b722f94ec40c65064ce287), [`2bf979d`](https://github.com/assistant-ui/assistant-ui/commit/2bf979dbc05bbfde3d78aee33e1eba3ff0f9397a), [`2f8bd5c`](https://github.com/assistant-ui/assistant-ui/commit/2f8bd5cdf5e0f3f40e9f506ac2be75ff74a0b856), [`1c801a4`](https://github.com/assistant-ui/assistant-ui/commit/1c801a4fb3fae45a525b862ec241a99ff0046fa9), [`fdaac1b`](https://github.com/assistant-ui/assistant-ui/commit/fdaac1b3b2fa02deca8a4447b650bf92826d5e44), [`f099dc6`](https://github.com/assistant-ui/assistant-ui/commit/f099dc6d7901aaae4e6c9edf89c53bf1f9176c99), [`7e3eb28`](https://github.com/assistant-ui/assistant-ui/commit/7e3eb2891ede9823375d46d91385332e20c18e7d), [`ad61ede`](https://github.com/assistant-ui/assistant-ui/commit/ad61edecc33eac5c1eb164f2f998b2fdd64c0ec7), [`cff4991`](https://github.com/assistant-ui/assistant-ui/commit/cff499122e187a2b90d567fb423e284d1de544f5), [`5f60534`](https://github.com/assistant-ui/assistant-ui/commit/5f6053401c2b8e3e2319e125945678f531b9261d), [`4d52d9e`](https://github.com/assistant-ui/assistant-ui/commit/4d52d9e7011d46a13ec3e3f44776b35bb5f401ed)]:
+  - @assistant-ui/core@0.3.45
+  - assistant-stream@0.3.65
+  - assistant-cloud@0.3.4
+  - @assistant-ui/react-langchain@0.1.3
+
 ## 0.14.46
 
 ### Patch Changes

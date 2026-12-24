@@ -9,21 +9,74 @@ Adapters customize runtime behavior. They can be passed as options to `useLocalR
 
 By default, `useLocalRuntime` stores threads and messages in memory only, so they are lost when the app restarts. To persist data, use one of these approaches:
 
+### On the device
+
+`createLocalStorageAdapter` from `@assistant-ui/core/react` is a ready-made `RemoteThreadListAdapter` that keeps the thread list and every thread's messages in an async key-value store, such as AsyncStorage:
+
+```sh
+npx expo install @react-native-async-storage/async-storage @assistant-ui/core
+```
+
+```tsx title="hooks/use-app-runtime.ts"
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import {
+  createLocalStorageAdapter,
+  createSimpleTitleAdapter,
+} from "@assistant-ui/core/react";
+import {
+  useLocalRuntime,
+  useRemoteThreadListRuntime,
+} from "@assistant-ui/react-native";
+import { myChatAdapter } from "@/adapters/my-chat-adapter";
+
+const threads = createLocalStorageAdapter({
+  storage: AsyncStorage,
+  titleGenerator: createSimpleTitleAdapter(),
+});
+
+export function useAppRuntime() {
+  return useRemoteThreadListRuntime({
+    adapter: threads,
+    runtimeHook: function useThreadRuntime() {
+      return useLocalRuntime(myChatAdapter);
+    },
+  });
+}
+```
+
+With the AI SDK, call `useChatRuntime` in `runtimeHook` instead. `createSimpleTitleAdapter` titles each thread with its first user message. AsyncStorage does not encrypt what it stores, and only one JavaScript runtime at a time may write to it.
+
 ### Assistant Cloud
 
 The simplest way to add persistence. Pass a `cloud` option to `useLocalRuntime`:
 
 ```tsx
-import { useLocalRuntime } from "@assistant-ui/react-native";
+import { useState, type ReactNode } from "react";
+import {
+  AssistantRuntimeProvider,
+  useLocalRuntime,
+} from "@assistant-ui/react-native";
 import { AssistantCloud } from "assistant-cloud";
 
-const cloud = new AssistantCloud({
-  baseUrl: process.env.EXPO_PUBLIC_ASSISTANT_BASE_URL!,
-  authToken: () => fetchTokenFromYourBackend(),
-});
+export function ChatProvider({ children }: { children: ReactNode }) {
+  const [cloud] = useState(
+    () =>
+      new AssistantCloud({
+        baseUrl: process.env.EXPO_PUBLIC_ASSISTANT_BASE_URL!,
+        authToken: () => fetchTokenFromYourBackend(),
+      }),
+  );
+  const runtime = useLocalRuntime(chatModel, { cloud });
 
-const runtime = useLocalRuntime(chatModel, { cloud });
+  return (
+    <AssistantRuntimeProvider runtime={runtime}>
+      {children}
+    </AssistantRuntimeProvider>
+  );
+}
 ```
+
+The client caches its token, so give `ChatProvider` a `key` of the user's id, plus the workspace or organization id where users can switch it.
 
 Set `EXPO_PUBLIC_ASSISTANT_BASE_URL` in `.env` as the [Cloud quickstart](/docs/cloud/quickstart) describes.
 
@@ -89,8 +142,8 @@ const myAdapter: RemoteThreadListAdapter = {
 
 | | ChatModelAdapter + `useLocalRuntime` | RemoteThreadListAdapter + `useRemoteThreadListRuntime` |
 |---|---|---|
-| **Thread storage** | In-memory (or cloud) | Your backend |
-| **Message storage** | In-memory (can add history adapter) | In-memory (can add history adapter for server-side) |
-| **Cross-device sync** | Only with cloud | Yes |
+| **Thread storage** | In-memory (or cloud) | Your backend, or the device with `createLocalStorageAdapter` |
+| **Message storage** | In-memory (can add history adapter) | In-memory (can add history adapter for server-side); on the device with `createLocalStorageAdapter` |
+| **Cross-device sync** | Only with cloud | With your backend; not with `createLocalStorageAdapter` |
 | **Setup complexity** | Minimal | Moderate |
-| **Best for** | Single-device apps, prototypes | Production apps with user accounts |
+| **Best for** | Prototypes, or apps that use cloud | Production apps with user accounts, or single-device apps that keep their chats |

@@ -179,4 +179,31 @@ describe("toModelMessages", () => {
       ]);
     },
   );
+
+  it.each([false, true])(
+    "skips malformed assistant content and retains valid parts (includeId=%s)",
+    (unstable_includeId) => {
+      const messages = [
+        null,
+        { id: "a", role: "assistant" },
+        { id: "b", role: "assistant", content: {} },
+        {
+          id: "c",
+          role: "assistant",
+          content: [null, { type: "text", text: "ok" }],
+        },
+      ];
+      expect(
+        toModelMessages(messages as unknown as ThreadMessage[], {
+          unstable_includeId,
+        }),
+      ).toEqual([
+        {
+          role: "assistant",
+          content: [{ type: "text", text: "ok" }],
+          ...(unstable_includeId && { unstable_id: "c" }),
+        },
+      ]);
+    },
+  );
 });

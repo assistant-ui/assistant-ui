@@ -249,6 +249,10 @@ export default defineConfig({
         find: /^react\/compiler-runtime$/,
         replacement: "@assistant-ui/tap/standalone-shim/compiler-runtime",
       },
+      {
+        find: /^react\/jsx-runtime$/,
+        replacement: "@assistant-ui/tap/standalone-shim/jsx-runtime",
+      },
       { find: /^react$/, replacement: "@assistant-ui/tap/standalone-shim" },
     ],
   },

@@ -1,5 +1,15 @@
 # assistant-stream
 
+## 0.3.65
+
+### Patch Changes
+
+- [#11622](https://github.com/assistant-ui/assistant-ui/pull/11622) [`cf47ac2`](https://github.com/assistant-ui/assistant-ui/commit/cf47ac2b34a249328a3d6155489d742babb1ef04) - simplify stream controller creation and remove unused internal path and part helpers. ([@okisdev](https://github.com/okisdev))
+
+- [#11555](https://github.com/assistant-ui/assistant-ui/pull/11555) [`cff4991`](https://github.com/assistant-ui/assistant-ui/commit/cff499122e187a2b90d567fb423e284d1de544f5) - fix: reject streamed state updates that would nest objects and arrays more than 512 levels deep, counting both the path and the value. ([@okisdev](https://github.com/okisdev))
+
+- [#11607](https://github.com/assistant-ui/assistant-ui/pull/11607) [`4d52d9e`](https://github.com/assistant-ui/assistant-ui/commit/4d52d9e7011d46a13ec3e3f44776b35bb5f401ed) - refactor(assistant-stream): share completion, cancellation and error handling across tool argument streams. ([@okisdev](https://github.com/okisdev))
+
 ## 0.3.64
 
 ### Patch Changes

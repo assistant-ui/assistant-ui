@@ -245,6 +245,8 @@ With this setup:
 
 The adapter mirrors the reducer in `@langchain/langgraph-sdk/react-ui`:
 
+- The `custom` channel accepts a single UI update or a nonempty array of updates. If any entry is malformed, the adapter leaves the UI unchanged and passes the entire payload to `onCustomEvent`. Empty arrays follow the same path. Without a handler, the adapter logs an unhandled event warning.
+- A `values` event that includes the UI array replaces the cards when it arrives. Later `custom` updates remain in effect when the stream ends, including removals.
 - UI messages are keyed by their own `id`. Pushing the same id again **replaces** the existing entry.
 - Passing `metadata: { merge: true }` shallow-merges `props` onto the previous entry.
 - Emitting `{ type: "remove-ui", id }` (via `delete_ui_message` or `ui.delete(id)`) removes the entry.

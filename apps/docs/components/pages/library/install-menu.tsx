@@ -102,7 +102,7 @@ export function InstallMenu({
           disabled={!build}
           render={
             <TooltipIconButton
-              tooltip={build ? "Install" : "Not offered by assistant-ui create"}
+              tooltip={build ? "Install" : "No install command"}
               side={side}
               className={control}
             />

@@ -794,6 +794,13 @@ declare const AttachmentThumb: FC<AttachmentThumbProps>;
 
 type AttachmentThumbProps = TextProps;
 
+type AttachmentsComponentConfig = {
+  Image?: ComponentType | undefined;
+  Document?: ComponentType | undefined;
+  File?: ComponentType | undefined;
+  Attachment?: ComponentType | undefined;
+};
+
 type AuiConfig = AuiConfig.Input & {
   readonly [auiConfigBrand]: true;
 };
@@ -1262,13 +1269,6 @@ declare abstract class ComposerAttachmentRuntime<Source extends "edit-composer" 
 
 declare const ComposerAttachments: import("react").FC<ComposerPrimitiveAttachments.Props>;
 
-type ComposerAttachmentsComponentConfig = {
-  Image?: ComponentType | undefined;
-  Document?: ComponentType | undefined;
-  File?: ComponentType | undefined;
-  Attachment?: ComponentType | undefined;
-};
-
 type ComposerAttachmentsProps = ComposerPrimitiveAttachments.Props;
 
 declare const ComposerCancel: ForwardRefExoticComponent<ComposerCancelProps & RefAttributes<ComponentRef<typeof Pressable>>>;
@@ -1291,7 +1291,7 @@ type ComposerInputProps = Omit<TextInputProps, "onChangeText" | "value"> & {
 declare namespace ComposerPrimitiveAttachmentByIndex {
   type Props = {
     index: number;
-    components?: ComposerAttachmentsComponentConfig;
+    components?: AttachmentsComponentConfig;
   };
 }
 
@@ -1299,7 +1299,7 @@ declare const ComposerPrimitiveAttachmentByIndex: FC<ComposerPrimitiveAttachment
 
 declare namespace ComposerPrimitiveAttachments {
   type Props = {
-    components: ComposerAttachmentsComponentConfig;
+    components: AttachmentsComponentConfig;
     children?: never;
   } | {
     children: (value: {
@@ -2083,9 +2083,9 @@ type GenerativeUISpec = {
 };
 
 type GenericThreadHistoryAdapter<TMessage> = {
-  load(): Promise<MessageFormatRepository<TMessage>>;
+  load(isCurrent?: () => boolean): Promise<MessageFormatRepository<TMessage>>;
   pin?(): void;
-  unstable_onReload?(listener: () => Promise<void>): () => void;
+  unstable_onReload?(listener: (isCurrent?: () => boolean) => Promise<void>): () => void;
   append(item: MessageFormatItem<TMessage>): Promise<void>;
   update?(item: MessageFormatItem<TMessage>, localMessageId: string): Promise<void>;
   delete?(items: MessageFormatItem<TMessage>[]): Promise<void>;
@@ -2295,13 +2295,6 @@ type MessageAttachmentState = CompleteAttachment & {
 
 declare const MessageAttachments: import("react").FC<MessagePrimitiveAttachments.Props>;
 
-type MessageAttachmentsComponentConfig = {
-  Image?: ComponentType | undefined;
-  Document?: ComponentType | undefined;
-  File?: ComponentType | undefined;
-  Attachment?: ComponentType | undefined;
-};
-
 type MessageAttachmentsProps = MessagePrimitiveAttachments.Props;
 
 declare const MessageByIndexProvider: FC<PropsWithChildren<{
@@ -2487,7 +2480,7 @@ type MessagePartTiming = {
 declare namespace MessagePrimitiveAttachmentByIndex {
   type Props = {
     index: number;
-    components?: MessageAttachmentsComponentConfig;
+    components?: AttachmentsComponentConfig;
   };
 }
 
@@ -2495,7 +2488,7 @@ declare const MessagePrimitiveAttachmentByIndex: FC<MessagePrimitiveAttachmentBy
 
 declare namespace MessagePrimitiveAttachments {
   type Props = {
-    components: MessageAttachmentsComponentConfig;
+    components: AttachmentsComponentConfig;
     children?: never;
   } | {
     children: (value: {
@@ -4384,6 +4377,7 @@ declare class ThreadRuntimeImpl implements ThreadRuntime {
     outerSubscribe(callback: () => void): Unsubscribe$1;
   } & {
     getStateState(): ThreadRuntimeState;
+    readonly threadListItem: ThreadListItemRuntimeBinding;
   };
   constructor(threadBinding: ThreadRuntimeCoreBinding, threadListItemBinding: ThreadListItemRuntimeBinding);
   protected __internal_bindMethods(): void;

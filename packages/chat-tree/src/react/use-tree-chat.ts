@@ -5,6 +5,7 @@ import type { ConversationNode, ConversationStatus } from "../nodes.ts";
 import { TreeStore, useTreeNode } from "react-unist-statepatch";
 import { decodeFrames, diffOptions } from "../wire.ts";
 
+/** Experimental: any release can change it. */
 export interface TreeChat {
   /** The conversation's tree, kept current by the server's frames: pass it to `ChatTreeRenderer`. */
   tree: TreeStore<ConversationNode>;
@@ -41,6 +42,8 @@ async function follow(
  * A conversation the server keeps at `api`: loads it (and follows a run
  * already going), and sends messages to it. `POST api` takes
  * `{ id, text }`; `GET api?id=` answers with the tree so far.
+ *
+ * Experimental: any release can change it.
  */
 export function useTreeChat({
   api,

@@ -144,6 +144,41 @@ describe("createSupervisorUiBridge — blocking dialogs", () => {
     const { bridge } = harness();
     expect(bridge.resolve({ requestId: "nope", confirmed: true })).toBe(false);
   });
+
+  it("auto-dismisses an already-aborted signal without emitting request or resolved events", async () => {
+    const { bridge, emitted, resolved } = harness();
+    const controller = new AbortController();
+    controller.abort();
+
+    const answer = bridge.ui.confirm("Run?", "ok?", {
+      signal: controller.signal,
+      timeout: 5000,
+    });
+
+    expect(await answer).toBe(false);
+    expect(emitted).toEqual([]);
+    expect(resolved).toEqual([]);
+    expect(bridge.pending()).toEqual([]);
+  });
+
+  it("omits non-positive, non-finite, or overflowing timeoutMs from the emitted request", async () => {
+    const { bridge, emitted } = harness();
+
+    const a = bridge.ui.confirm("Neg?", "?", { timeout: -100 });
+    const b = bridge.ui.confirm("Inf?", "?", {
+      timeout: Number.POSITIVE_INFINITY,
+    });
+    const c = bridge.ui.confirm("Overflow?", "?", { timeout: 3e9 });
+
+    expect("timeoutMs" in emitted[0]!).toBe(false);
+    expect("timeoutMs" in emitted[1]!).toBe(false);
+    expect("timeoutMs" in emitted[2]!).toBe(false);
+
+    bridge.dismissAll();
+    expect(await a).toBe(false);
+    expect(await b).toBe(false);
+    expect(await c).toBe(false);
+  });
 });
 
 describe("createSupervisorUiBridge — degradation table", () => {

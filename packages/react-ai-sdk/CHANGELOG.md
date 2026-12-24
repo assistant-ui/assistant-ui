@@ -1,5 +1,32 @@
 # @assistant-ui/react-ai-sdk
 
+## 1.5.1
+
+### Patch Changes
+
+- Updated dependencies [[`09c8ebf`](https://github.com/assistant-ui/assistant-ui/commit/09c8ebf264949a879daa00d857d322f7e2ee636a)]:
+  - @assistant-ui/ai-sdk@0.0.26
+
+## 1.5.0
+
+### Minor Changes
+
+- [#11655](https://github.com/assistant-ui/assistant-ui/pull/11655) [`5eb0e30`](https://github.com/assistant-ui/assistant-ui/commit/5eb0e309f556ce1034bb589ea9e419587a4ecd31) - re-export `@assistant-ui/ai-sdk` 0.0.25 for AI SDK 7. `@assistant-ui/react-ai-sdk` imports work with both the 0.15 and 0.16 web packages. ([@okisdev](https://github.com/okisdev))
+  
+  <!-- caret-break: intended -->
+
+### Patch Changes
+
+- Updated dependencies [[`e41491e`](https://github.com/assistant-ui/assistant-ui/commit/e41491efd008a208f65c08c981109a19881cfc2c)]:
+  - @assistant-ui/ai-sdk@0.0.25
+
+## 1.4.29
+
+### Patch Changes
+
+- Updated dependencies [[`94474a5`](https://github.com/assistant-ui/assistant-ui/commit/94474a5cc361471fe1ddd4c6c8e51ee9ebc5be5c), [`70fab1f`](https://github.com/assistant-ui/assistant-ui/commit/70fab1f1fa367ba79b9db48cc9ca08a7b4fb0273), [`c7dff07`](https://github.com/assistant-ui/assistant-ui/commit/c7dff07ad4339494f01e71bd076d85c84387843c)]:
+  - @assistant-ui/ai-sdk@0.0.24
+
 ## 1.4.28
 
 ### Patch Changes

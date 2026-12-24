@@ -68,7 +68,13 @@ The default transport sends `system` and tool definitions in the body. `frontend
 ```ts title="server/api/chat.post.ts"
 import { openai } from "@ai-sdk/openai";
 import { frontendTools, type FrontendTools } from "@assistant-ui/ai-sdk";
-import { convertToModelMessages, streamText, type UIMessage } from "ai";
+import {
+  convertToModelMessages,
+  createUIMessageStreamResponse,
+  streamText,
+  toUIMessageStream,
+  type UIMessage,
+} from "ai";
 
 export default defineEventHandler(async (event) => {
   const abortController = new AbortController();
@@ -90,11 +96,13 @@ export default defineEventHandler(async (event) => {
     abortSignal: abortController.signal,
     model: openai("gpt-6-luna"),
     messages: await convertToModelMessages(messages, { tools: aiSDKTools }),
-    system,
+    instructions: system,
     tools: aiSDKTools,
   });
 
-  return result.toUIMessageStreamResponse();
+  return createUIMessageStreamResponse({
+    stream: toUIMessageStream({ stream: result.stream }),
+  });
 });
 ```
 

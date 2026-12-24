@@ -1,0 +1,224 @@
+---
+title: Quickstart
+description: Build a streaming SvelteKit chat with assistant-ui and the AI SDK.
+---
+
+This guide adds a streaming chat to a SvelteKit app. The browser runs the chat, and a SvelteKit route calls the model. It uses SvelteKit 3.
+
+<Steps>
+  <Step>
+
+### Create the app
+
+Skip this step if you already have a SvelteKit app with Svelte 5.29 or newer.
+
+```sh
+pnpm dlx sv create my-chat --template minimal --types ts --no-add-ons
+cd my-chat
+```
+
+  </Step>
+  <Step>
+
+### Install the packages
+
+Install the Svelte binding, the AI SDK runtime, and an AI SDK provider:
+
+```sh
+pnpm add @assistant-ui/svelte @assistant-ui/ai-sdk ai react @ai-sdk/openai
+```
+
+The AI SDK runtime runs on `react`. It is an optional peer of `@assistant-ui/ai-sdk`, so it does not install on its own. React renders nothing.
+
+Add your provider key to `.env` and declare it for SvelteKit:
+
+```sh title=".env"
+OPENAI_API_KEY="sk-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+```
+
+```ts title="src/env.ts"
+import { defineEnvVars } from "@sveltejs/kit/env";
+
+export const variables = defineEnvVars({
+  OPENAI_API_KEY: {
+    schema: (value) => value,
+  },
+});
+```
+
+  </Step>
+  <Step>
+
+### Add the streaming route
+
+The route receives UI messages and returns an AI SDK UI message stream:
+
+```ts title="src/routes/api/chat/+server.ts"
+import { createOpenAI } from "@ai-sdk/openai";
+import {
+  convertToModelMessages,
+  createUIMessageStreamResponse,
+  streamText,
+  toUIMessageStream,
+  type UIMessage,
+} from "ai";
+import type { RequestHandler } from "@sveltejs/kit";
+import { OPENAI_API_KEY } from "$app/env/private";
+
+export const POST: RequestHandler = async ({ request }) => {
+  const { messages, system } = (await request.json()) as {
+    messages: UIMessage[];
+    system?: string;
+  };
+
+  const openai = createOpenAI({ apiKey: OPENAI_API_KEY });
+  const result = streamText({
+    abortSignal: request.signal,
+    model: openai("gpt-6-luna"),
+    messages: await convertToModelMessages(messages),
+    instructions: system,
+  });
+
+  return createUIMessageStreamResponse({
+    stream: toUIMessageStream({ stream: result.stream }),
+  });
+};
+```
+
+  </Step>
+  <Step>
+
+### Create the assistant client
+
+`AISDKChat()` creates one streaming thread. Its default transport posts to `/api/chat`. Call `provideAui` in the page, and use the builders in the components below it:
+
+```svelte title="src/routes/+page.svelte"
+<script lang="ts">
+  import { AISDKChat } from "@assistant-ui/ai-sdk";
+  import { AuiConfig, provideAui } from "@assistant-ui/svelte";
+  import Thread from "../lib/Thread.svelte";
+
+  provideAui(AuiConfig({ threads: AISDKChat() }));
+</script>
+
+<Thread />
+```
+
+Turn off server rendering for the page. The chat lives in the browser, and the server would build a runtime for each request only to discard it:
+
+```ts title="src/routes/+page.ts"
+export const ssr = false;
+```
+
+  </Step>
+  <Step>
+
+### Render the chat
+
+```svelte title="src/lib/Thread.svelte"
+<script lang="ts">
+  import {
+    composerCancel,
+    composerInput,
+    composerSend,
+    threadMessages,
+    threadViewport,
+    useAuiState,
+  } from "@assistant-ui/svelte";
+  import Message from "./Message.svelte";
+
+  const messages = threadMessages();
+  const viewport = threadViewport();
+  const input = composerInput();
+  const send = composerSend();
+  const cancel = composerCancel();
+  const isRunning = useAuiState((s) => s.thread.isRunning);
+</script>
+
+<div {@attach viewport.attach} class="viewport">
+  {#each messages.items as _, index}
+    <Message item={messages.item(index)} />
+  {/each}
+</div>
+
+<div class="composer">
+  <textarea {...input.props} aria-label="Message" placeholder="Message..."
+  ></textarea>
+  {#if isRunning.current}
+    <button {...cancel.props}>Stop</button>
+  {:else}
+    <button {...send.props}>Send</button>
+  {/if}
+</div>
+
+<style>
+  .viewport {
+    height: 80dvh;
+    overflow-y: auto;
+  }
+  .composer {
+    display: flex;
+    gap: 8px;
+  }
+  textarea {
+    flex: 1;
+  }
+</style>
+```
+
+Each message gets its `item` handle, which scopes the builders and `useAuiState` to that message:
+
+```svelte title="src/lib/Message.svelte"
+<script lang="ts">
+  import {
+    messageParts,
+    useAuiState,
+    type MessageItem,
+  } from "@assistant-ui/svelte";
+
+  let { item }: { item: MessageItem } = $props();
+
+  // The handle belongs to this position in the list and never changes.
+  // svelte-ignore state_referenced_locally
+  const scope = { item };
+
+  const parts = messageParts(scope);
+  const role = useAuiState((s) => s.message.role, scope);
+  const failed = useAuiState(
+    (s) =>
+      s.message.role === "assistant" &&
+      s.message.status.type === "incomplete" &&
+      s.message.status.reason === "error",
+    scope,
+  );
+</script>
+
+<article data-role={role.current}>
+  <strong>{role.current === "user" ? "You" : "Assistant"}</strong>
+  {#each parts.items as part}
+    {#if part.type === "text"}
+      <p>{part.text}</p>
+    {/if}
+  {/each}
+  {#if failed.current}
+    <p role="alert">Something went wrong.</p>
+  {/if}
+</article>
+
+<style>
+  p {
+    white-space: pre-line;
+  }
+</style>
+```
+
+Keep both `{#each}` blocks unkeyed. A handle belongs to a position, so a keyed row that moves would keep the handle of its old position.
+
+Start the app with `pnpm dev`, then send a message.
+
+  </Step>
+</Steps>
+
+## Next steps
+
+Add editing, branches, and suggestions with the other [builders](/docs/svelte/builders), keep several conversations with [`AISDKThreads`](/docs/svelte/runtimes#aisdkthreads), and render [tool calls](/docs/svelte/tool-calls). The [`with-sveltekit` example](https://github.com/assistant-ui/assistant-ui/tree/main/examples/with-sveltekit) is a complete, styled app.

@@ -1,5 +1,22 @@
 # @assistant-ui/react-ink-markdown
 
+## 0.0.61
+
+### Patch Changes
+
+- Updated dependencies [[`29285a2`](https://github.com/assistant-ui/assistant-ui/commit/29285a292db7a51134aec714848826d19a09f4e6), [`3619d12`](https://github.com/assistant-ui/assistant-ui/commit/3619d1200338da0098fbd3f9c4e71c682a00478c)]:
+  - @assistant-ui/react-ink@0.0.60
+  - @assistant-ui/core@0.3.47
+
+## 0.0.60
+
+### Patch Changes
+
+- [#11628](https://github.com/assistant-ui/assistant-ui/pull/11628) [`ad61ede`](https://github.com/assistant-ui/assistant-ui/commit/ad61edecc33eac5c1eb164f2f998b2fdd64c0ec7) - share terminal control filtering between Ink primitives and Markdown rendering. ([@okisdev](https://github.com/okisdev))
+- Updated dependencies [[`80726d5`](https://github.com/assistant-ui/assistant-ui/commit/80726d5d80c10c1231d3ad8e28db2b5605ee6cc3), [`c25b82f`](https://github.com/assistant-ui/assistant-ui/commit/c25b82faaa5fa1c903cf5a45cc3d90f8ca3d73bf), [`70fab1f`](https://github.com/assistant-ui/assistant-ui/commit/70fab1f1fa367ba79b9db48cc9ca08a7b4fb0273), [`80752d7`](https://github.com/assistant-ui/assistant-ui/commit/80752d7df7dac9be1ba18726301ba5956db72f71), [`2bf979d`](https://github.com/assistant-ui/assistant-ui/commit/2bf979dbc05bbfde3d78aee33e1eba3ff0f9397a), [`f099dc6`](https://github.com/assistant-ui/assistant-ui/commit/f099dc6d7901aaae4e6c9edf89c53bf1f9176c99), [`7e3eb28`](https://github.com/assistant-ui/assistant-ui/commit/7e3eb2891ede9823375d46d91385332e20c18e7d), [`ad61ede`](https://github.com/assistant-ui/assistant-ui/commit/ad61edecc33eac5c1eb164f2f998b2fdd64c0ec7), [`5f60534`](https://github.com/assistant-ui/assistant-ui/commit/5f6053401c2b8e3e2319e125945678f531b9261d)]:
+  - @assistant-ui/core@0.3.45
+  - @assistant-ui/react-ink@0.0.59
+
 ## 0.0.59
 
 ### Patch Changes

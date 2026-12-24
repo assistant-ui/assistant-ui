@@ -60,6 +60,7 @@ The body also carries `id`, `trigger`, `messageId`, `metadata`, `callSettings`, 
 - **`providerOptions` pass through.** `frontendTools` forwards an uploaded tool's `providerOptions` to the provider. Drop the field from the uploaded entries if clients should not set provider options.
 - **Tool descriptions reach the model.** Uploaded descriptions are prompt text, so they carry prompt-injection risk from whoever controls the client.
 - **History is client-supplied.** A prior tool result in `messages` does not prove your server ran the tool.
+- **Approvals are client-supplied too.** The server runs any approved call it finds in the history, including one the model never made for a tool that needs no approval. Set `experimental_toolApprovalSecret`, so it runs only calls it asked about; see [Sign approval requests](/docs/runtimes/ai-sdk/v7#sign-approval-requests).
 - **Cross-site requests.** The [with-ai-sdk-v7 example](https://github.com/assistant-ui/assistant-ui/blob/main/examples/with-ai-sdk-v7/app/api/chat/route.ts) rejects cross-origin browser requests before doing any work. That keeps another origin from spending your model key, but it is not authentication.
 
 ## Generative toolkits: `AISDKToolkit`
@@ -68,7 +69,14 @@ Inside a route handler, the import of a [`"use generative"` file](/docs/tools/de
 
 ```ts title="app/api/chat/route.ts"
 import { AISDKToolkit, type FrontendTools } from "@assistant-ui/ai-sdk";
-import { streamText, convertToModelMessages, stepCountIs, type UIMessage } from "ai";
+import {
+  convertToModelMessages,
+  createUIMessageStreamResponse,
+  isStepCount,
+  streamText,
+  toUIMessageStream,
+  type UIMessage,
+} from "ai";
 import { openai } from "@ai-sdk/openai";
 import toolkit from "../../toolkit";
 
@@ -87,13 +95,16 @@ export async function POST(req: Request) {
   const result = streamText({
     abortSignal: req.signal,
     model: openai("gpt-6-luna"),
-    system,
+    instructions: system,
     messages: await convertToModelMessages(messages, { tools: aiSDKTools }),
     tools: aiSDKTools,
-    stopWhen: stepCountIs(10),
+    stopWhen: isStepCount(10),
+    experimental_toolApprovalSecret: process.env.TOOL_APPROVAL_SECRET,
   });
 
-  return result.toUIMessageStreamResponse();
+  return createUIMessageStreamResponse({
+    stream: toUIMessageStream({ stream: result.stream }),
+  });
 }
 ```
 
@@ -125,10 +136,12 @@ For tools that are not in a compiled toolkit, the client uploads their JSON Sche
 ```ts title="app/api/chat/route.ts"
 import { frontendTools } from "@assistant-ui/ai-sdk";
 import {
-  streamText,
   convertToModelMessages,
-  stepCountIs,
+  createUIMessageStreamResponse,
+  isStepCount,
+  streamText,
   tool,
+  toUIMessageStream,
   zodSchema,
 } from "ai";
 import { openai } from "@ai-sdk/openai";
@@ -149,13 +162,16 @@ export async function POST(req: Request) {
   const result = streamText({
     abortSignal: req.signal,
     model: openai("gpt-6-luna"),
-    system,
+    instructions: system,
     messages: await convertToModelMessages(messages, { tools: aiSDKTools }),
     tools: aiSDKTools,
-    stopWhen: stepCountIs(10),
+    stopWhen: isStepCount(10),
+    experimental_toolApprovalSecret: process.env.TOOL_APPROVAL_SECRET,
   });
 
-  return result.toUIMessageStreamResponse();
+  return createUIMessageStreamResponse({
+    stream: toUIMessageStream({ stream: result.stream }),
+  });
 }
 ```
 
@@ -200,7 +216,7 @@ Without `{ tools }`, earlier results are sent as a JSON blob and `toModelOutput`
 
 Two loops decide whether the model sees a tool result and continues:
 
-- **Server tools** (backend and MCP tools, and any tool with an `execute` in your route) run inside `streamText`. Set `stopWhen`, for example `stepCountIs(10)`, so the model can read a result and answer or call again in the same request. Without it the AI SDK runs a single step and the assistant says nothing after the tool runs. See [AI SDK v7 multi-step tool calls](/docs/runtimes/ai-sdk/v7#multi-step-tool-calls).
+- **Server tools** (backend and MCP tools, and any tool with an `execute` in your route) run inside `streamText`. Set `stopWhen`, for example `isStepCount(10)`, so the model can read a result and answer or call again in the same request. Without it the AI SDK runs a single step and the assistant says nothing after the tool runs. See [AI SDK v7 multi-step tool calls](/docs/runtimes/ai-sdk/v7#multi-step-tool-calls).
 - **Browser and human tools** finish after the response ends. The client sends the result back only when `sendAutomaticallyWhen` returns true, and the runtime defaults to never.
 
 ```tsx
@@ -224,7 +240,7 @@ const runtime = useChatRuntime({
 | Data stream (`useDataStreamRuntime`) | Uploaded as `tools` in the request body | [Data stream](/docs/runtimes/custom/data-stream#frontend-tools) |
 | Assistant transport | Uploaded as `tools` in the request body | [Assistant transport](/docs/runtimes/custom/assistant-transport) |
 | AG-UI | Sent as the run input's `tools` | [AG-UI](/docs/runtimes/ag-ui/overview) |
-| `LocalRuntime` | Passed to your adapter as `context.tools` | [LocalRuntime](/docs/runtimes/custom/local-runtime) |
+| `LocalRuntime` | Passed to your adapter as `context.tools`. Your adapter also runs a tool's browser `execute` | [LocalRuntime](/docs/runtimes/custom/local-runtime) |
 | LangGraph, Google ADK, LangChain, A2A | Not read from the model context. Define tools on the agent | [LangGraph](/docs/runtimes/langgraph/overview), [Google ADK](/docs/runtimes/google-adk/hooks) |
 
 On a runtime that does not upload schemas, a toolkit supplies renderers and, for calls the agent hands to the client, browser execution. Attach a renderer to a tool the agent already defines with `type: "backend"` in a plain toolkit or `execute: externalTool()` in a generative one; see [Defining Tools](/docs/tools/defining-tools#tool-kinds).
@@ -238,7 +254,7 @@ Compiler errors and `has no runtime implementation` at import come from the tool
 | The model never calls a frontend or human tool from a `"use generative"` file | A compiled client does not upload its schema, so the route must import the same file: `new AISDKToolkit({ toolkit })`. A route that only calls `frontendTools(tools)` never sees it. (Interactables are the exception: their `update_*` tools are uploaded, so `frontendTools(tools ?? {})` is enough for them; see [Interactables](/docs/tools/interactables).) Without your own backend, compile with [`backendless`](/docs/tools/defining-tools#running-without-your-own-backend) |
 | The model never calls a frontend tool from a plain `defineToolkit` | An entry with no `execute`, or with `disabled`, is not uploaded. Add an `execute` or remove `disabled`. A compiled stub is different: the route advertises it, and the call waits for a mounted `useAuiToolOverrides` |
 | The tool runs in the browser and the chat stops | Set `sendAutomaticallyWhen` on `useChatRuntime` |
-| A server tool runs and the assistant says nothing afterwards | Add `stopWhen: stepCountIs(10)` to `streamText` |
+| A server tool runs and the assistant says nothing afterwards | Add `stopWhen: isStepCount(10)` to `streamText` |
 | An image or PDF reaches the model as a JSON blob | Pass `{ tools }` to `convertToModelMessages` |
 | `frontendTools() expected tools to be an object keyed by tool name.` | `tools` is missing from the body. Pass `tools ?? {}` |
 | `frontendTools() expected tool "x" to include a JSON Schema parameters object.` | An uploaded entry has no `parameters`. Check any custom `body` or `prepareSendMessagesRequest` that overwrites `tools` |

@@ -3,6 +3,7 @@ import type { ConversationNode } from "../nodes.ts";
 import { diffOptions, encodeFrame, TREE_STREAM_HEADERS } from "../wire.ts";
 import { ConversationBuilder, emptyConversation } from "./builder.ts";
 
+/** Experimental: any release can change it. */
 export interface ConversationOptions {
   /**
    * Waits this many milliseconds after a change before sending it, so the
@@ -24,6 +25,8 @@ const RUN_FAILED = "Something went wrong.";
  * A client's stream starts with a mount of the tree as sent so far, then
  * gets every frame until the run going ends; a client that reconnects mid-run
  * (or a second tab) needs nothing replayed.
+ *
+ * Experimental: any release can change it.
  */
 export class Conversation {
   readonly builder: ConversationBuilder;
@@ -157,7 +160,11 @@ export class Conversation {
   }
 }
 
-/** Conversations by id, in memory: one server process, nothing persisted. */
+/**
+ * Conversations by id, in memory: one server process, nothing persisted.
+ *
+ * Experimental: any release can change it.
+ */
 export class ConversationStore {
   private readonly conversations = new Map<string, Conversation>();
   private readonly options: ConversationOptions;

@@ -5,6 +5,8 @@ import type { ConversationBuilder } from "./builder.ts";
  * Writes an AI SDK UI message stream (`streamText(...).toUIMessageStream()`)
  * into the conversation's tree, for `Conversation.run`. Sources, files and
  * data parts have no node yet and are skipped.
+ *
+ * Experimental: any release can change it.
  */
 export const fromUIMessageStream =
   (stream: ReadableStream<UIMessageChunk>) =>

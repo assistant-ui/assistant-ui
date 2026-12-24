@@ -110,14 +110,14 @@ export type ThreadListItemRuntimeBinding = SubscribableWithState<
 export type ThreadRuntimeState = {
   /**
    * The thread ID.
-   * @deprecated This field is deprecated and will be removed in 0.12.0. Use `useThreadListItem().id` instead.
+   * @deprecated Read `id` from the corresponding thread list item. For the selected thread, use `runtime.threads.mainItem.getState().id`.
    */
   readonly threadId: string;
 
   /**
    * The thread metadata.
    *
-   * @deprecated Use `useThreadListItem()` instead. This field is deprecated and will be removed in 0.12.0.
+   * @deprecated Read the corresponding thread list item with `runtime.threads.getItemById(id).getState()` or `runtime.threads.mainItem.getState()` for the selected thread.
    */
   readonly metadata: ThreadListItemRuntimeState;
 
@@ -379,6 +379,7 @@ export class ThreadRuntimeImpl implements ThreadRuntime {
 
   private readonly _threadBinding: ThreadRuntimeCoreBinding & {
     getStateState(): ThreadRuntimeState;
+    readonly threadListItem: ThreadListItemRuntimeBinding;
   };
   private readonly _stateBinding: ShallowMemoizeSubject<
     ThreadRuntimeState,
@@ -391,6 +392,8 @@ export class ThreadRuntimeImpl implements ThreadRuntime {
   ) {
     const stateBinding = new ShallowMemoizeSubject({
       path: threadBinding.path,
+      isStale: (state) =>
+        state.threadId !== threadListItemBinding.getState().id,
       getState: () =>
         getThreadState(
           threadBinding.getState(),
@@ -408,6 +411,7 @@ export class ThreadRuntimeImpl implements ThreadRuntime {
       path: threadBinding.path,
       getState: () => threadBinding.getState(),
       getStateState: () => stateBinding.getState(),
+      threadListItem: threadListItemBinding,
       outerSubscribe: (callback) => threadBinding.outerSubscribe(callback),
       subscribe: (callback) => threadBinding.subscribe(callback),
     };
@@ -593,21 +597,28 @@ export class ThreadRuntimeImpl implements ThreadRuntime {
       | { parentId: string | null; message: ThreadMessage; index: number }
       | undefined,
   ) {
+    let thread: ThreadRuntimeCore | undefined;
+    let messages: readonly ThreadMessage[] | undefined;
     let source: ThreadMessage | undefined;
     let state: MessageRuntimeState | undefined;
     return new MessageRuntimeImpl(
       new ShallowMemoizeSubject({
         path,
+        isStale: () => {
+          const current = this._threadBinding.getState();
+          return thread !== current || messages !== current.messages;
+        },
         getState: () => {
           const { message, parentId, index } = callback() ?? {};
 
-          const thread = this._threadBinding.getState();
+          thread = this._threadBinding.getState();
+          messages = thread.messages;
 
           if (!message || parentId === undefined || index === undefined)
             return SKIP_UPDATE;
 
           const branches = thread.getBranches(message.id);
-          const isLast = thread.messages.at(-1)?.id === message.id;
+          const isLast = messages.at(-1)?.id === message.id;
           const branchNumber = branches.indexOf(message.id) + 1;
           const speech =
             thread.speech?.messageId === message.id ? thread.speech : undefined;

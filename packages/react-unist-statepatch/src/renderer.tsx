@@ -20,17 +20,24 @@ import { indexesOf, TreeStore } from "./store.ts";
  * A component redraws when its node's own fields or its list of children
  * change, not when something deeper does: draw descendants through
  * `children`, or list the component's name in `deep` to read them from `node`.
+ *
+ * Experimental: any release can change it.
  */
 export type TreeComponentProps<N extends Node = Node> = {
   node: N;
   children?: ReactNode;
 } & Record<string, unknown>;
 
-/** Components by the name `nameOf` gives a node: its type, unless you say otherwise. */
+/**
+ * Components by the name `nameOf` gives a node: its type, unless you say otherwise.
+ *
+ * Experimental: any release can change it.
+ */
 export type TreeComponents = Partial<
   Record<string, ComponentType<TreeComponentProps<any>>>
 >;
 
+/** Experimental: any release can change it. */
 export interface TreeRendererProps {
   /** A store that frames keep current, or a tree to draw as it is. */
   tree: TreeStore | Node;
@@ -64,6 +71,8 @@ const typeOf = (node: Node) => node.type;
  * node's type. A node with no component draws its children, or its `value`
  * if it is a literal. Given a `TreeStore`, each node subscribes to its own
  * path, so a frame redraws only the nodes it changed.
+ *
+ * Experimental: any release can change it.
  */
 export function TreeRenderer({
   tree,

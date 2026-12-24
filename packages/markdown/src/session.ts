@@ -8,11 +8,13 @@ import { closeOpenBlock } from "./complete";
 import { markdownTokenizer } from "./parse";
 import type { Tokenizer } from "./tokenizer/types";
 
+/** Experimental: any release can change it. */
 export type MarkdownSessionUpdateOptions = {
   /** The message is complete, so nothing left open at its end is closed provisionally. */
   final?: boolean;
 };
 
+/** Experimental: any release can change it. */
 export type MarkdownSession = {
   /** Parses the full text of a message; when the text extends the previous update, only the blocks that can still change are parsed again, and every earlier block is returned as the same object. Until `final`, emphasis, code spans, and links left open at the end of the text render as closed. */
   update(text: string, options?: MarkdownSessionUpdateOptions): RootNode;
@@ -175,5 +177,6 @@ export const createSession = (tokenizer: Tokenizer): MarkdownSession => {
   };
 };
 
+/** Experimental: any release can change it. */
 export const createMarkdownSession = (): MarkdownSession =>
   createSession(markdownTokenizer);

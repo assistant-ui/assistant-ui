@@ -286,6 +286,28 @@ describe("AdkEventAccumulator - reasoning/thought", () => {
 });
 
 describe("AdkEventAccumulator - function calls", () => {
+  it("ignores malformed parts and keeps the next text event", () => {
+    const accumulator = new AdkEventAccumulator();
+    const malformed = {
+      id: "bad",
+      author: "agent",
+      content: { parts: "invalid" },
+    };
+    expect(accumulator.processEvent(malformed as unknown as AdkEvent)).toEqual(
+      [],
+    );
+    const badCall = {
+      id: "bad-call",
+      content: { parts: [{ functionCall: { name: "search", args: "bad" } }] },
+    };
+    expect(accumulator.processEvent(badCall as unknown as AdkEvent)).toEqual(
+      [],
+    );
+    expect(accumulator.processEvent(makeTextEvent("ok"))).toMatchObject([
+      { type: "ai", content: [{ type: "text", text: "ok" }] },
+    ]);
+  });
+
   it("creates a tool_calls entry from a functionCall part", () => {
     const acc = new AdkEventAccumulator();
     const msgs = acc.processEvent(

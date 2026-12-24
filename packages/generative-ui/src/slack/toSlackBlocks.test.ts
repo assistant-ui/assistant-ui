@@ -24,12 +24,15 @@ import {
   FACT_FIELD_CAP,
   FACT_FIELD_TEXT_CAP,
   HEADER_TEXT_CAP,
+  IMAGE_ALT_TEXT_CAP,
+  IMAGE_URL_CAP,
   INPUT_LABEL_CAP,
   INTERACTIVE_TEXT_CAP,
   MARKDOWN_TEXT_BUDGET,
   MENTION_JOINER,
   MESSAGE_BLOCK_CAP,
   MODAL_BLOCK_CAP,
+  OPTION_VALUE_CAP,
   PLACEHOLDER_TEXT_CAP,
   RADIO_OPTION_CAP,
   SECTION_TEXT_CAP,
@@ -849,6 +852,47 @@ describe("toSlackBlocks", () => {
       ]);
       expect(warnings).toEqual([]);
     });
+
+    it(`clamps alt text to 2000 characters and warns`, () => {
+      const { blocks, warnings } = toSlackBlocks({
+        $type: "Image",
+        src: "https://x/y.png",
+        alt: "a".repeat(2001),
+      });
+      expect(blocks).toEqual([
+        {
+          type: "image",
+          image_url: "https://x/y.png",
+          alt_text: "a".repeat(2000),
+        },
+      ]);
+      expect(warnings).toEqual([
+        {
+          code: "clamped",
+          component: "Image",
+          detail: `image alt text was clamped to 2000 characters.`,
+        },
+      ]);
+    });
+
+    it(`drops an image whose URL is longer than 3000 characters`, () => {
+      const url = (length: number) =>
+        `https://x/${"y".repeat(length - "https://x/".length)}`;
+      const { blocks, warnings } = toSlackBlocks([
+        { $type: "Image", src: url(3000), alt: "Kept" },
+        { $type: "Image", src: url(3001), alt: "Too long" },
+      ]);
+      expect(blocks).toEqual([
+        { type: "image", image_url: url(3000), alt_text: "Kept" },
+      ]);
+      expect(warnings).toEqual([
+        {
+          code: "dropped",
+          component: "Image",
+          detail: `image was dropped because its URL is longer than 3000 characters.`,
+        },
+      ]);
+    });
   });
 
   describe("Divider", () => {
@@ -1189,6 +1233,85 @@ describe("toSlackBlocks", () => {
       expect(
         warnings.filter((warning) => warning.component === "Button"),
       ).toEqual([]);
+    });
+  });
+
+  describe("option values", () => {
+    it.each(["Select", "RadioGroup", "CheckboxGroup"])(
+      "drops %s when all supplied options are discarded",
+      ($type) => {
+        const { blocks, warnings } = toSlackBlocks({
+          $type,
+          options: [{ label: "Too long", value: "x".repeat(151) }],
+          $action: { type: "pick" },
+        });
+        expect(blocks).toEqual([]);
+        expect(warnings).toMatchObject([{ code: "dropped", component: $type }]);
+      },
+    );
+
+    it.each(["Select", "RadioGroup", "CheckboxGroup"])(
+      `%s drops an option whose value is longer than ${OPTION_VALUE_CAP} characters`,
+      ($type) => {
+        const { blocks, warnings } = toSlackBlocks({
+          $type,
+          options: [
+            { label: "Kept", value: "v".repeat(OPTION_VALUE_CAP) },
+            { label: "Too long", value: "v".repeat(OPTION_VALUE_CAP + 1) },
+          ],
+          $action: { type: "pick" },
+        });
+        const element = (blocks[0] as SlackActionsBlock).elements[0] as
+          | SlackStaticSelectElement
+          | SlackRadioButtonsElement
+          | SlackCheckboxesElement;
+        expect(element.options).toEqual([
+          {
+            text: { type: "plain_text", text: "Kept" },
+            value: "v".repeat(OPTION_VALUE_CAP),
+          },
+        ]);
+        expect(warnings).toEqual([
+          {
+            code: "dropped",
+            component: $type,
+            detail: `1 option was dropped because its value is longer than ${OPTION_VALUE_CAP} characters.`,
+          },
+        ]);
+      },
+    );
+
+    it("reports overlong and malformed options apart", () => {
+      const tooLong = "v".repeat(OPTION_VALUE_CAP + 1);
+      const { blocks, warnings } = toSlackBlocks({
+        $type: "Select",
+        defaultValue: tooLong,
+        options: [
+          { label: "A", value: tooLong },
+          { label: "B", value: `${tooLong}b` },
+          { label: "C" },
+          { label: "D", value: "d" },
+        ],
+        $action: { type: "pick" },
+      });
+      const element = (blocks[0] as SlackActionsBlock)
+        .elements[0] as SlackStaticSelectElement;
+      expect(element.options).toEqual([
+        { text: { type: "plain_text", text: "D" }, value: "d" },
+      ]);
+      expect(element).not.toHaveProperty("initial_option");
+      expect(warnings).toEqual([
+        {
+          code: "dropped",
+          component: "Select",
+          detail: "1 option was dropped for want of a string label and value.",
+        },
+        {
+          code: "dropped",
+          component: "Select",
+          detail: `2 options were dropped because their values are longer than ${OPTION_VALUE_CAP} characters.`,
+        },
+      ]);
     });
   });
 
@@ -1855,7 +1978,54 @@ describe("toSlackBlocks", () => {
     });
   });
 
+  // Slack requires at least one character in a text object: https://docs.slack.dev/reference/block-kit/composition-objects/text-object
+  it.each([
+    [
+      "placeholder",
+      { $type: "Input", placeholder: "Delivery note", name: "note" },
+      "Delivery note",
+    ],
+    ["name", { $type: "Input", label: "", name: "note" }, "note"],
+    ["component", { $type: "Input" }, "Input"],
+    ["name", { $type: "Slider", min: 0, max: 5, name: "guests" }, "guests"],
+    ["component", { $type: "Slider", min: 0, max: 5 }, "Slider"],
+  ])("labels an unlabeled control by its %s: %j", (_source, control, label) => {
+    const { blocks, warnings } = toSlackBlocks(control);
+
+    expect(blocks[0]).toMatchObject({
+      type: "input",
+      label: { type: "plain_text", text: label },
+    });
+    expect(warnings).toEqual([]);
+  });
+
   describe("Checkbox", () => {
+    it("drops a checkbox whose name is longer than 150 characters", () => {
+      const checkbox = (name: string) => ({
+        $type: "Checkbox",
+        label: "Agree",
+        name,
+        $action: { type: "toggle" },
+      });
+      const kept = toSlackBlocks(checkbox("n".repeat(150)));
+      expect(
+        (kept.blocks[0] as SlackActionsBlock)
+          .elements[0] as SlackCheckboxesElement,
+      ).toMatchObject({
+        options: [{ value: "n".repeat(150) }],
+      });
+      const dropped = toSlackBlocks(checkbox("n".repeat(151)));
+      expect(dropped.blocks).toEqual([]);
+      expect(dropped.warnings).toEqual([
+        {
+          code: "dropped",
+          component: "Checkbox",
+          detail:
+            "checkbox was dropped because its name is longer than 150 characters.",
+        },
+      ]);
+    });
+
     it("emits a single-option checkboxes element", () => {
       const { blocks } = toSlackBlocks({
         $type: "Checkbox",
@@ -2521,6 +2691,102 @@ describe("toSlackBlocks", () => {
         component: "Card",
         detail: "A reshaped carousel card's controls were dropped.",
       });
+    });
+
+    it(`drops a hero image whose URL is longer than ${IMAGE_URL_CAP} characters and clamps its alt text`, () => {
+      const longUrl = `https://x/${"y".repeat(IMAGE_URL_CAP)}`;
+      const { blocks, warnings } = toSlackBlocks([
+        {
+          $type: "Card",
+          title: "Too long",
+          children: [{ $type: "Image", src: longUrl, alt: "Package" }],
+        },
+        {
+          $type: "Card",
+          title: "Long alt",
+          children: [
+            {
+              $type: "Image",
+              src: "https://x/y.png",
+              alt: "a".repeat(IMAGE_ALT_TEXT_CAP + 1),
+            },
+          ],
+        },
+      ]);
+      expect(blocks).toEqual([
+        { type: "card", title: { type: "mrkdwn", text: "Too long" } },
+        {
+          type: "card",
+          hero_image: {
+            type: "image",
+            image_url: "https://x/y.png",
+            alt_text: "a".repeat(IMAGE_ALT_TEXT_CAP),
+          },
+          title: { type: "mrkdwn", text: "Long alt" },
+        },
+      ]);
+      expect(warnings).toEqual([
+        {
+          code: "dropped",
+          component: "Card",
+          detail: `hero image was dropped because its URL is longer than ${IMAGE_URL_CAP} characters.`,
+        },
+        {
+          code: "clamped",
+          component: "Card",
+          detail: `hero image alt text was clamped to ${IMAGE_ALT_TEXT_CAP} characters.`,
+        },
+      ]);
+    });
+
+    it("drops a card whose only content is a hero image with an overlong URL", () => {
+      const { blocks, warnings } = toSlackBlocks({
+        $type: "Card",
+        children: [
+          {
+            $type: "Image",
+            src: `https://x/${"y".repeat(IMAGE_URL_CAP)}`,
+            alt: "Package",
+          },
+        ],
+      });
+      expect(blocks).toEqual([]);
+      expect(warnings).toEqual([
+        {
+          code: "dropped",
+          component: "Card",
+          detail: `hero image was dropped because its URL is longer than ${IMAGE_URL_CAP} characters.`,
+        },
+        {
+          code: "dropped",
+          component: "Card",
+          detail:
+            "A card with none of hero_image, title, body, or actions was dropped.",
+        },
+      ]);
+    });
+
+    it("reports an overlong image once when the card renders inline", () => {
+      const longUrl = `https://x/${"y".repeat(IMAGE_URL_CAP)}`;
+      const { blocks, warnings } = toSlackBlocks({
+        $type: "Card",
+        title: "Inline",
+        children: [
+          { $type: "Image", src: longUrl, alt: "Package" },
+          { $type: "Text", value: "One" },
+          { $type: "Text", value: "Two" },
+        ],
+      });
+      expect(blocks.some((block) => block.type === "image")).toBe(false);
+      expect(
+        warnings.filter((warning) => warning.detail.includes("URL")),
+      ).toEqual([
+        {
+          code: "dropped",
+          component: "Image",
+          detail: `image was dropped because its URL is longer than ${IMAGE_URL_CAP} characters.`,
+        },
+      ]);
     });
 
     it("maps a clean card into a native card block with title, hero image, body, subtext, and actions", () => {

@@ -19,7 +19,7 @@ flowchart LR
     client --> runtime --> api --> provider
 ```
 
-`@assistant-ui/ai-sdk` wraps the AI SDK's `useChat` hook and exposes it as an assistant-ui runtime. The runtime owns conversation state on the client; your `/api/chat` route calls `streamText` and returns its result as a UI message stream with `toUIMessageStreamResponse()`. Everything else (tools, attachments, observability, gateways, custom persistence) layers on top of this base.
+`@assistant-ui/ai-sdk` wraps the AI SDK's `useChat` hook and exposes it as an assistant-ui runtime. The runtime owns conversation state on the client; your `/api/chat` route calls `streamText` and returns its result as a UI message stream, with `toUIMessageStream()` inside `createUIMessageStreamResponse()`. Everything else (tools, attachments, observability, gateways, custom persistence) layers on top of this base.
 
 ## When to use it
 
@@ -48,7 +48,7 @@ For reload-safe streaming (persist an in-flight response so the client can recon
 
 Both ship in the same package.
 
-- **`useChatRuntime`** (recommended) wraps the AI SDK's `useChat` hook and adds cloud thread support, the standard adapter slots, and `AssistantChatTransport` (which forwards system messages and frontend tools by default). Use this unless you have a reason not to.
+- **`useChatRuntime`** (recommended) wraps the AI SDK's `useChat` hook and adds a thread list, cloud thread support, and `AssistantChatTransport` (which forwards system messages and frontend tools by default). Use this unless you have a reason not to.
 - **`useAISDKRuntime`** is a lower-level hook that takes an existing `useChat` instance you control directly. Use it when you need to share the chat instance with non-assistant-ui code or wire in a custom transport that does not inherit from `AssistantChatTransport`.
 
 ## Next

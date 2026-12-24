@@ -1,6 +1,6 @@
 {
   "name": "@assistant-ui/react-generative-ui",
-  "version": "0.1.16",
+  "version": "0.1.19",
   "description": "Generative UI components for assistant-ui",
   "keywords": [
     "generative-ui",
@@ -59,10 +59,10 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@assistant-ui/generative-ui": "^0.0.17"
+    "@assistant-ui/generative-ui": "^0.0.20"
   },
   "peerDependencies": {
-    "@assistant-ui/react": "^0.15.0",
+    "@assistant-ui/react": "^0.15.0 || ^0.16.0",
     "@types/react": "*",
     "react": "^18 || ^19",
     "zod": "^4.0.0"

@@ -11,11 +11,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ComponentViewer } from "./component-viewer";
 import { textPreset } from "./component-viewer-entries";
 
-vi.mock("next/navigation", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("next/navigation")>()),
-  useRouter: () => ({ push: vi.fn() }),
-}));
-
 Element.prototype.scrollIntoView = vi.fn();
 
 afterEach(() => {
