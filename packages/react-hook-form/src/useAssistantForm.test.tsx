@@ -1234,11 +1234,16 @@ describe("useAssistantForm", () => {
       expect(submitted).not.toHaveBeenCalled();
     });
 
-    it("ignores elements that share a field's name but are not form controls", async () => {
+    it("ignores elements that share a field's name but are not fields", async () => {
       const meta = document.createElement("meta");
       meta.name = "name";
       document.head.append(meta);
       onTestFinished(() => meta.remove());
+      render(
+        <form>
+          <button name="name">Sort by name</button>
+        </form>,
+      );
       const NameField = () => {
         const form = useAssistantForm({ defaultValues: { name: "Ada" } });
         return (

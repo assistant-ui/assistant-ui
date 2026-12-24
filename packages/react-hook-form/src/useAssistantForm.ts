@@ -72,7 +72,7 @@ const findFormElement = (
   for (const name of controlledNames) {
     const owners = new Set(
       getElementsByFieldName(name)
-        .filter((element) => "form" in element)
+        .filter((element) => element.matches("input, select, textarea"))
         .map(getFormOwner),
     );
     const [owner] = owners;
