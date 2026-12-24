@@ -78,7 +78,7 @@
     "assistant-stream": "^0.3.65"
   },
   "peerDependencies": {
-    "@assistant-ui/react": "^0.15.0",
+    "@assistant-ui/react": "^0.15.0 || ^0.16.0",
     "@types/react": "*",
     "generative-frame": "^0.0.15",
     "react": "^18 || ^19",

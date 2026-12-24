@@ -5,6 +5,28 @@ description: Distinguish store selections from runtime snapshots on the web, Rea
 
 In v0.16, five type names in `@assistant-ui/react` describe store selections. This brings the web package in line with React Native and Ink. The runtime API still works. If your application relies on type inference, you can usually leave those selections alone.
 
+## Upgrade the runtime and UI together
+
+Install the matching runtime adapter when moving to `@assistant-ui/react` 0.16 and `@assistant-ui/core` 0.4. Update any direct Core dependencies in the same install. If you use React Native or Ink, the corresponding versions are `@assistant-ui/react-native` 0.2 and `@assistant-ui/react-ink` 0.1.
+
+| Integration | Package | Compatible release line |
+| --- | --- | --- |
+| AI SDK | `@assistant-ui/ai-sdk` | 0.0.25 |
+| AI SDK compatibility package | `@assistant-ui/react-ai-sdk` | 2.0 |
+| A2A | `@assistant-ui/react-a2a` | 0.3 |
+| AG UI | `@assistant-ui/react-ag-ui` | 0.2 |
+| Data stream | `@assistant-ui/react-data-stream` | 0.13 |
+| LangChain | `@assistant-ui/react-langchain` | 0.2 |
+| LangGraph | `@assistant-ui/react-langgraph` | 0.15 |
+| React Hook Form | `@assistant-ui/react-hook-form` | 0.13 |
+| MCP | `@assistant-ui/react-mcp` | 0.2 |
+| OpenCode | `@assistant-ui/react-opencode` | 0.3 |
+| Pi | `@assistant-ui/react-pi` | 0.0.41 |
+
+If you import from `@assistant-ui/react-ai-sdk`, upgrade that package to 2.0 or switch the imports to `@assistant-ui/ai-sdk` 0.0.25. Both provide the same exports for AI SDK 7. Applications staying on `@assistant-ui/react` 0.15 can keep `@assistant-ui/react-ai-sdk` 1.4.29.
+
+If TypeScript reports missing `threadId` and `metadata` when you pass a runtime to `AssistantRuntimeProvider`, check which version of Core the adapter installed. Use `npm ls @assistant-ui/core @assistant-ui/store @assistant-ui/tap` to check for multiple versions. To roll back, restore the previous manifest and lockfile together.
+
 ## Identify the source of each value
 
 Use the short names for values from `useAuiState` and the `aui` client. Use the explicit runtime names for snapshots from a runtime object. Both clients and runtimes have a `getState()` method, so check the object you call it on.
