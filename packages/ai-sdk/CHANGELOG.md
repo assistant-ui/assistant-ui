@@ -1,5 +1,13 @@
 # @assistant-ui/ai-sdk
 
+## 0.0.25
+
+### Patch Changes
+
+- [#11654](https://github.com/assistant-ui/assistant-ui/pull/11654) [`e41491e`](https://github.com/assistant-ui/assistant-ui/commit/e41491efd008a208f65c08c981109a19881cfc2c) - clarify when `onThreadIdChange` reports a remote ID and how to identify the local thread in `useChatRuntime` and `AISDKThreads`. ([@okisdev](https://github.com/okisdev))
+- Updated dependencies [[`42e6d1e`](https://github.com/assistant-ui/assistant-ui/commit/42e6d1ed492e10a9c45ddd3f73959c14f6c2d4df), [`1ca2746`](https://github.com/assistant-ui/assistant-ui/commit/1ca27469a31d68bd6290ac9b3deb7cd5a36fae3b), [`d787dd1`](https://github.com/assistant-ui/assistant-ui/commit/d787dd1839904d76116067a8095ca40fbbbfa3c9), [`69bf7b0`](https://github.com/assistant-ui/assistant-ui/commit/69bf7b083fc2731289356a731cf798f4c15442fa)]:
+  - @assistant-ui/core@0.3.46
+
 ## 0.0.24
 
 ### Patch Changes

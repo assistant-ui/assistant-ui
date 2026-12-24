@@ -1,6 +1,6 @@
 {
   "name": "@assistant-ui/generative-ui",
-  "version": "0.0.18",
+  "version": "0.0.19",
   "description": "Framework-neutral generative UI for assistant-ui",
   "keywords": [
     "generative-ui",

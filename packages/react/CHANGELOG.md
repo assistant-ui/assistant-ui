@@ -1,5 +1,21 @@
 # @assistant-ui/react
 
+## 0.16.0
+
+### Minor Changes
+
+- [#8029](https://github.com/assistant-ui/assistant-ui/pull/8029) [`3413d8b`](https://github.com/assistant-ui/assistant-ui/commit/3413d8be6b33618817c9dfb07685bddcf928e0b9) - `ThreadState`, `MessageState`, `ComposerState`, `AttachmentState` and `ThreadListItemState` now describe store selections on the web, matching React Native and Ink. `ThreadRuntimeState` and the other explicit `*RuntimeState` types have described runtime snapshots since 0.15.22. ([@okisdev](https://github.com/okisdev))
+  
+  keep the short names for store selections. for values read from runtime objects, use the explicit runtime types. the deprecated `ThreadRuntimeState.threadId`, `ThreadRuntimeState.metadata` and `s.message.runState` remain available in 0.16. see the [migration guide](https://www.assistant-ui.com/docs/migrations/v0-16) for examples and a checklist.
+  
+  <!-- caret-break: intended -->
+
+### Patch Changes
+
+- [#11658](https://github.com/assistant-ui/assistant-ui/pull/11658) [`1ca2746`](https://github.com/assistant-ui/assistant-ui/commit/1ca27469a31d68bd6290ac9b3deb7cd5a36fae3b) - keep tool approvals, results, resumptions and recorded interactions on their original thread when a subscriber responds during a thread switch. ([@okisdev](https://github.com/okisdev))
+- Updated dependencies [[`42e6d1e`](https://github.com/assistant-ui/assistant-ui/commit/42e6d1ed492e10a9c45ddd3f73959c14f6c2d4df), [`1ca2746`](https://github.com/assistant-ui/assistant-ui/commit/1ca27469a31d68bd6290ac9b3deb7cd5a36fae3b), [`d787dd1`](https://github.com/assistant-ui/assistant-ui/commit/d787dd1839904d76116067a8095ca40fbbbfa3c9), [`69bf7b0`](https://github.com/assistant-ui/assistant-ui/commit/69bf7b083fc2731289356a731cf798f4c15442fa)]:
+  - @assistant-ui/core@0.3.46
+
 ## 0.15.46
 
 ### Patch Changes
