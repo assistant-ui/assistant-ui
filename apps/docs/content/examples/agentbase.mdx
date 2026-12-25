@@ -1,13 +1,33 @@
 ---
 title: "Agentbase: a full chat app built with assistant-ui"
-description: A complete chat app built from every layer of assistant-ui, live in the page. Elements, primitives, the AI SDK runtime, and Assistant Cloud.
+description: Try Agentbase, then build a chat app with a thread sidebar, saved conversations, appearance settings, and tools.
 ---
 
-Agentbase is a complete chat app built from every layer of assistant-ui: [elements](/elements), [primitives](/docs/primitives), the [AI SDK runtime](/docs/runtimes/ai-sdk/v7), and [Assistant Cloud](/docs/cloud), on its own Next.js backend. Start it above, or open it at [aui-agentbase.vercel.app](https://aui-agentbase.vercel.app/).
+[Open Agentbase](https://aui-agentbase.vercel.app/) or start it above. Try switching threads, changing the theme in **Settings › Appearance**, and choosing tools in **Connectors**.
 
-## One app, every layer
+## Build your own
 
-- **A theme you set yourself**: Settings › Appearance changes the whole look, from colours, type, and corners to code highlighting
-- **Accounts on Assistant Cloud**: chats are saved to an anonymous Cloud session, and the full app adds sign-in to an account
-- **Tools in a toolkit**: image generation, web search with sources, documents, generative widgets, and more, each switched on or off in Connectors
-- **40+ elements**: from the thread and its tool UIs to the command palette, charts, and the schedule timeline
+Agentbase runs as a hosted app. Its source isn't included in the public examples. The [Cloud template](https://github.com/assistant-ui/assistant-ui/tree/main/templates/cloud) gives you a runnable Next.js app with a sidebar, a composer, and saved conversations.
+
+```bash
+npx assistant-ui@latest create my-chat -t cloud
+cd my-chat
+```
+
+Create an [Assistant Cloud project](/docs/cloud/quickstart). In `.env.local`, set `NEXT_PUBLIC_ASSISTANT_BASE_URL` to the project's Frontend API URL and `OPENAI_API_KEY` to your OpenAI key. Keep the key on the server. Run `npm run dev`, send a message, then reload the page and reopen the thread from the sidebar.
+
+### Share one runtime
+
+In [app/assistant.tsx](https://github.com/assistant-ui/assistant-ui/blob/main/templates/cloud/app/assistant.tsx), `useChatRuntime` connects the [AI SDK runtime](/docs/runtimes/ai-sdk/v7) to two services. `AssistantChatTransport` sends messages to [the chat route](https://github.com/assistant-ui/assistant-ui/blob/main/templates/cloud/app/api/chat/route.ts). The `cloud` client saves conversations for the anonymous session. For accounts, see the [Clerk template](https://github.com/assistant-ui/assistant-ui/blob/main/templates/cloud-clerk/app/assistant.tsx).
+
+Place [ThreadListSidebar](/elements/thread-list-sidebar) and [Thread](/elements/thread) inside a `SidebarProvider` under the same `AssistantRuntimeProvider`. Selecting a conversation in the sidebar changes the messages and composer in the main panel. Keep the sidebar trigger in the header so the list stays reachable on a narrow screen.
+
+### Add appearance settings
+
+Start with the [theme variables](https://github.com/assistant-ui/assistant-ui/blob/main/templates/cloud/app/globals.css). Apply the selected `--background`, `--foreground`, `--primary`, and `--radius` values to the container around both panels. Save the selection in your app and restore it on load. A [model picker](/elements/composer-model-picker) belongs in the composer. Pass the choice to your chat route and select an allowed model there.
+
+### Choose which tools to offer
+
+Build a [toolkit](/docs/tools/defining-tools) from the tools the user enables. Pass `Tools({ toolkit })` to `AuiConfig` as its `tools` entry and give that config to `AssistantRuntimeProvider`. Use [tool UI](/docs/tools/tool-ui) to render results in the thread. The [artifacts example](https://github.com/assistant-ui/assistant-ui/tree/main/examples/with-artifacts) opens a document beside the conversation. The [generative UI example](https://github.com/assistant-ui/assistant-ui/tree/main/examples/with-generative-ui) renders widgets inside a reply.
+
+Your app supplies the settings and connector controls. For [backend tools](/docs/tools/backend) such as image generation, check permissions and keep provider credentials in the server handler.
