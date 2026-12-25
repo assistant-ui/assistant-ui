@@ -1,10 +1,9 @@
-import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({
-  loginToCloud: vi.fn(),
-  runCloudCommand: vi.fn(),
-}));
+const mocks = vi.hoisted(() => {
+  vi.stubGlobal("__AUI_PACKAGE_VERSION__", "1.2.3");
+  return { loginToCloud: vi.fn(), runCloudCommand: vi.fn() };
+});
 
 vi.mock("./lib/cloud-auth", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./lib/cloud-auth")>()),
@@ -17,10 +16,6 @@ vi.mock("./lib/cloud-remote", async (importOriginal) => ({
 }));
 
 import { buildProgram } from "./program";
-
-const { version } = JSON.parse(
-  readFileSync(new URL("../package.json", import.meta.url), "utf8"),
-) as { version: string };
 
 describe("buildProgram", () => {
   afterEach(() => {
@@ -38,7 +33,7 @@ describe("buildProgram", () => {
       await expect(
         program.parseAsync([flag], { from: "user" }),
       ).rejects.toMatchObject({ code: "commander.version", exitCode: 0 });
-      expect(writeOut.mock.calls).toEqual([[`${version}\n`]]);
+      expect(writeOut.mock.calls).toEqual([["1.2.3\n"]]);
     },
   );
 

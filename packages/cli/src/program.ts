@@ -6,18 +6,19 @@ import { init } from "./commands/init";
 import { update } from "./commands/update";
 import { mcp } from "./commands/mcp";
 import { agent } from "./commands/agent";
-import { getCliVersion, info } from "./commands/info";
+import { info } from "./commands/info";
 import { doctor } from "./commands/doctor";
 import { cloud } from "./commands/cloud";
 import { setup } from "./commands/setup";
 import { addAgentGate } from "./lib/agent-gate";
+import { CLI_VERSION } from "./lib/cli-version";
 import { addAgentSetupHelp, addAgentSetupHint } from "./lib/agent-setup-hint";
 
 export function buildProgram() {
   const program = new Command()
     .name("assistant-ui")
     .description("add components and dependencies to your project")
-    .version(getCliVersion())
+    .version(CLI_VERSION)
     // Flags after a subcommand stay with it: `cloud` forwards `--version`, and
     // `cloud login` has its own `--no-open`.
     .enablePositionalOptions()
