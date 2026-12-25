@@ -1,4 +1,4 @@
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, fireEvent, render } from "@testing-library/react";
 import { TerminalIcon } from "lucide-react";
 import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -23,6 +23,7 @@ import { ContextBreakdown } from "../elements/context-breakdown";
 import { CostMeter } from "../elements/cost-meter";
 import { DataTable } from "../elements/data-table";
 import { DocumentReference } from "../elements/document-reference";
+import { EditMessage } from "../elements/edit-message";
 import { FeedbackDialog } from "../elements/feedback-dialog";
 import { File } from "../elements/file";
 import { FileTree } from "../elements/file-tree";
@@ -1491,6 +1492,22 @@ describe("state that is carried by more than colour", () => {
     ).toHaveLength(1);
     expect(stop).toBe(send);
     expect(stop?.disabled).toBe(true);
+  });
+
+  it("does not send a whitespace-only edit from EditMessage", () => {
+    const onSave = vi.fn();
+    const props = { discardedReplies: 0, editing: true, onSave };
+    const { getByRole, rerender } = render(<EditMessage {...props} value="" />);
+    const send = getByRole("button", { name: "Send" });
+
+    fireEvent.click(send);
+    rerender(<EditMessage {...props} value="   " />);
+    fireEvent.click(send);
+    expect(onSave).not.toHaveBeenCalled();
+
+    rerender(<EditMessage {...props} value="Draft" />);
+    fireEvent.click(send);
+    expect(onSave).toHaveBeenCalledOnce();
   });
 
   it("labels a pending grant without an action handler", () => {

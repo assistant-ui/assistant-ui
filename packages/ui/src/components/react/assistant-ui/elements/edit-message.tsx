@@ -99,9 +99,10 @@ export function EditMessage({
         <button
           type="button"
           onClick={onSave}
+          disabled={value.trim() === ""}
           className={cn(
             inkButton,
-            "flex h-8 items-center rounded-full px-3.5 text-xs font-medium",
+            "flex h-8 items-center rounded-full px-3.5 text-xs font-medium disabled:pointer-events-none disabled:opacity-40",
           )}
         >
           Send

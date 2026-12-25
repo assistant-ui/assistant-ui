@@ -227,7 +227,7 @@ Both lanes take `className` on the root. The bubble and the textarea read the `f
 | `discardedReplies` | `number` | required | Shown in the branch notice when greater than `0`. |
 | `editing` | `boolean` | required | Switches between the bubble and the composer. |
 | `onValueChange` | `(value: string) => void` | | Called as the textarea changes. |
-| `onSave` | `() => void` | | Called when Send is pressed. |
+| `onSave` | `() => void` | | Called when Send is pressed. Send is disabled while `value` is empty or only whitespace. |
 | `onCancel` | `() => void` | | Called when Cancel is pressed. |
 | `onStartEdit` | `() => void` | | Called when the bubble is clicked. |
 | `className` | `string` | | Merged onto the root. |
