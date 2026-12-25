@@ -1,7 +1,9 @@
+import { PassThrough } from "node:stream";
+import { stripVTControlCharacters } from "node:util";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useState } from "react";
 import { cleanup, render } from "ink-testing-library";
-import { Box, Text } from "ink";
+import { Box, Text, render as renderInk } from "ink";
 import { ComposerTextInput, TextInput } from "./TextInput";
 
 const settle = async () => {
@@ -10,6 +12,28 @@ const settle = async () => {
 };
 
 afterEach(cleanup);
+
+const pressOnCursorFrame = async (
+  { stdin, stdout, lastFrame }: ReturnType<typeof render>,
+  focus: () => void,
+  key: string,
+) => {
+  await vi.waitFor(() => expect(lastFrame()).toBe("draft!"));
+  const write = stdout.write;
+  stdout.write = (frame) => {
+    write(frame);
+    if (stripVTControlCharacters(frame) === "draft !") {
+      stdout.write = write;
+      stdin.write(key);
+    }
+  };
+  try {
+    focus();
+    await vi.waitFor(() => expect(stdout.write).toBe(write));
+  } finally {
+    stdout.write = write;
+  }
+};
 
 it("keeps the first character typed as the cursor appears", async () => {
   const change = vi.fn();
@@ -29,25 +53,55 @@ it("keeps the first character typed as the cursor appears", async () => {
       </Box>
     );
   };
-  const { stdin, stdout, lastFrame } = render(<App />);
-  await vi.waitFor(() => expect(lastFrame()).toBe("draft!"));
-  const write = stdout.write;
-  stdout.write = (frame) => {
-    write(frame);
-    if (frame === "draft !") {
-      stdout.write = write;
-      stdin.write("x");
-    }
-  };
+  const app = render(<App />);
+  await pressOnCursorFrame(app, () => app.stdin.write("\t"), "x");
+  app.stdin.write("y");
+  await vi.waitFor(() =>
+    expect(change.mock.calls).toEqual([["draftx"], ["draftxy"]]),
+  );
+});
+
+it("uses the current submit callback on the frame that enables the composer", async () => {
+  const before = vi.fn();
+  const after = vi.fn();
+  const composer = (disabled: boolean) => (
+    <Box>
+      <ComposerTextInput
+        value="draft"
+        isDisabled={disabled}
+        onChange={vi.fn()}
+        onSubmit={disabled ? before : after}
+        submitOnEnter
+      />
+      <Text>!</Text>
+    </Box>
+  );
+  const app = render(composer(true));
+  await pressOnCursorFrame(app, () => app.rerender(composer(false)), "\r");
+  expect(before).not.toHaveBeenCalled();
+  expect(after).toHaveBeenCalledExactlyOnceWith("draft");
+});
+
+it("renders an auto-focused input without raw mode on piped stdin", async () => {
+  const stdout = new PassThrough();
+  let output = "";
+  stdout.on("data", (chunk) => {
+    output += String(chunk);
+  });
+  const instance = renderInk(<TextInput value="draft" onChange={vi.fn()} />, {
+    stdin: new PassThrough(),
+    stdout,
+    stderr: stdout,
+    debug: true,
+    patchConsole: false,
+    exitOnCtrlC: false,
+  });
   try {
-    stdin.write("\t");
-    await vi.waitFor(() => expect(stdout.write).toBe(write));
-    stdin.write("y");
-    await vi.waitFor(() => expect(change).toHaveBeenLastCalledWith("draftxy"));
-    expect(change).toHaveBeenNthCalledWith(1, "draftx");
-    expect(change).toHaveBeenNthCalledWith(2, "draftxy");
+    await instance.waitUntilRenderFlush();
+    expect(output).toContain("draft");
+    expect(output).not.toContain("Raw mode is not supported");
   } finally {
-    stdout.write = write;
+    instance.unmount();
   }
 });
 
