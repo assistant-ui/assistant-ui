@@ -30,7 +30,6 @@ import {
 import { mergeRegister } from "@lexical/utils";
 import { useAui, useAuiState } from "@assistant-ui/store";
 import type { Unstable_DirectiveFormatter } from "@assistant-ui/core";
-import { unstable_defaultDirectiveFormatter } from "@assistant-ui/core";
 import { isCompositionKey } from "@assistant-ui/core/internal";
 import {
   INTERNAL,
@@ -83,7 +82,7 @@ export type LexicalComposerInputProps = Omit<
   directivePluginProps?: DirectivePluginProps | undefined;
   /** Custom component for rendering directive chips inline. */
   directiveChip?: FC<DirectiveChipProps> | undefined;
-  /** Custom formatter for serializing/parsing directives. `null` disables prop and default parsing; registered trigger formatters still apply. `undefined` uses the default formatter. */
+  /** An explicit formatter parses first, followed by registered trigger formatters and the default formatter for remaining text. Pass `null` to use only registered formatters. */
   formatter?: Unstable_DirectiveFormatter | null | undefined;
   /** Extra Lexical extensions registered with the composer editor, for custom nodes, themes, and extension plugins (for example `AutoLinkExtension` or a `defineExtension({ name, nodes, theme })` for a custom node). Captured on mount only: changing this prop after mount has no effect, so remount with a React `key` to apply different extensions. Inline arrays are safe and do not recreate the editor. */
   extensions?: readonly AnyLexicalExtensionArgument[] | undefined;
@@ -281,7 +280,7 @@ export const LexicalComposerInput = forwardRef<
       autoFocus = false,
       directivePluginProps,
       directiveChip,
-      formatter: formatterProp,
+      formatter,
       extensions,
       "aria-label": ariaLabel,
       "aria-labelledby": ariaLabelledBy,
@@ -300,10 +299,6 @@ export const LexicalComposerInput = forwardRef<
         ? createComposerExtension(extensions)
         : composerExtension,
     );
-    const resolvedFormatter =
-      formatterProp === undefined
-        ? unstable_defaultDirectiveFormatter
-        : formatterProp;
     // Older @assistant-ui/react peers may still emit aria-expanded.
     const { "aria-expanded": _, ...ariaProps } =
       unstable_useTriggerPopoverAriaProps() as Unstable_TriggerPopoverAriaProps & {
@@ -343,7 +338,7 @@ export const LexicalComposerInput = forwardRef<
                 : {})}
               {...ariaProps}
             />
-            <SyncPlugin formatter={resolvedFormatter} />
+            <SyncPlugin formatter={formatter} />
             <DirectivePlugin {...directivePluginProps} />
             <KeyboardPlugin
               submitMode={submitMode}
