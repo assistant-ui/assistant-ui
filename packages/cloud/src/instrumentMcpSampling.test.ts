@@ -33,6 +33,36 @@ describe("wrapSamplingHandler", () => {
     ]);
   });
 
+  it.each([
+    {
+      model: "actual",
+      hints: [{ name: "hint" }],
+      expected: { model_id: "actual" },
+    },
+    {
+      model: "",
+      hints: [{ name: "" }, { name: "first" }, { name: "second" }],
+      expected: { model_id: "first" },
+    },
+    { model: "", hints: [{}, { name: "" }], expected: {} },
+  ])(
+    "records the response model or first named hint for %j",
+    async ({ model, hints, expected }) => {
+      const collector = createSamplingCollector();
+      const handler = wrapSamplingHandler(
+        async () => ({ model, content: "hello" }),
+        collector.collect,
+      );
+      await handler({
+        ...request,
+        params: { ...request.params, modelPreferences: { hints } },
+      });
+      expect(collector.getCalls()).toStrictEqual([
+        { ...expected, duration_ms: expect.any(Number) },
+      ]);
+    },
+  );
+
   it("omits invalid usage counts and falls back to legacy names", async () => {
     const collector = createSamplingCollector();
     const response = {

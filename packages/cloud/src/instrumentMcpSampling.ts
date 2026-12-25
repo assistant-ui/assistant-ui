@@ -82,7 +82,8 @@ export function wrapSamplingHandler(
     const durationMs = Date.now() - startTime;
 
     const modelId =
-      response.model ?? request.params.modelPreferences?.hints?.[0]?.name;
+      response.model ||
+      request.params.modelPreferences?.hints?.find((hint) => hint?.name)?.name;
 
     const data: SamplingCallData = {
       ...(modelId ? { model_id: modelId } : undefined),
