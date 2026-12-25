@@ -964,6 +964,32 @@ describe("extractRunTelemetryModelId", () => {
     ).toBe("b");
   });
 
+  it("treats an empty model ID as missing and keeps falling back", () => {
+    expect(
+      extractRunTelemetryModelId({
+        modelId: "",
+        custom: { modelId: "custom" },
+        steps: [{ response: { modelId: "step" } }],
+      }),
+    ).toBe("custom");
+    expect(
+      extractRunTelemetryModelId({
+        custom: { modelId: "" },
+        steps: [
+          { response: { modelId: "" } },
+          { response: { modelId: "step" } },
+        ],
+      }),
+    ).toBe("step");
+    expect(
+      extractRunTelemetryModelId({
+        modelId: "",
+        custom: { modelId: "" },
+        steps: [{ response: { modelId: "" } }],
+      }),
+    ).toBeUndefined();
+  });
+
   it("returns undefined when no channel carries one", () => {
     expect(extractRunTelemetryModelId(undefined)).toBeUndefined();
     expect(extractRunTelemetryModelId({})).toBeUndefined();

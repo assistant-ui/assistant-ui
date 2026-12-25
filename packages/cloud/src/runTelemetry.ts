@@ -272,9 +272,11 @@ export function extractRunTelemetryModelId(
   metadata: Record<string, unknown> | undefined,
 ): string | undefined {
   if (!metadata) return undefined;
-  if (typeof metadata.modelId === "string") return metadata.modelId;
+  if (typeof metadata.modelId === "string" && metadata.modelId !== "")
+    return metadata.modelId;
   const custom = metadata.custom as Record<string, unknown> | undefined;
-  if (typeof custom?.modelId === "string") return custom.modelId;
+  if (typeof custom?.modelId === "string" && custom.modelId !== "")
+    return custom.modelId;
 
   const steps: unknown = metadata.steps;
   if (!Array.isArray(steps)) return undefined;
@@ -283,7 +285,7 @@ export function extractRunTelemetryModelId(
     const response = (step as Record<string, unknown>).response;
     if (!response || typeof response !== "object") continue;
     const modelId = (response as Record<string, unknown>).modelId;
-    if (typeof modelId === "string") return modelId;
+    if (typeof modelId === "string" && modelId !== "") return modelId;
   }
   return undefined;
 }
