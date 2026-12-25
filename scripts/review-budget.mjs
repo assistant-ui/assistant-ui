@@ -26,7 +26,9 @@ export async function countReviews(
     // The API returns at most 1000 filtered runs; past that, fail closed.
     if (data.total_count > 1000) return { author: Infinity, repo: Infinity };
     for (const run of data.workflow_runs) {
-      if (run.id === runId) continue;
+      // A skipped run had no review; asking for its jobs too, hundreds a day,
+      // runs into GitHub's rate limit.
+      if (run.id === runId || run.conclusion === "skipped") continue;
       const { data: jobs } = await github.rest(
         "GET",
         `repos/${repo}/actions/runs/${run.id}/jobs?filter=latest`,
