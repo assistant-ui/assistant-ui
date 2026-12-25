@@ -337,7 +337,7 @@ describe("adapter conversions", () => {
       { id: "tool-1", role: "tool", toolCallId: "call-1", content: parts },
     ]);
 
-    const toolPart = (messages[0]?.content as unknown[])[0];
+    const toolPart = messages[0]?.content?.[0];
     expect(toolPart).toMatchObject({
       type: "tool-call",
       toolCallId: "call-1",
