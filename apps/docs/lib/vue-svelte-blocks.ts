@@ -11,13 +11,20 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-
-const ROOT = path.resolve(
-  path.dirname(fileURLToPath(import.meta.url)),
-  "../../..",
-);
-const DOCS = path.join(ROOT, "apps/docs");
+import {
+  DOCS,
+  docsBuildClosure,
+  extractFences,
+  isBare,
+  type Location,
+  locatePackage,
+  packageName,
+  READER_FILE,
+  ROOT,
+  sanitizeTitle,
+  slug,
+  workspacePackages,
+} from "./ts-blocks";
 
 export type FrameworkBlock = {
   page: string;
@@ -37,120 +44,36 @@ type CompanionBlock = {
   code: string;
 };
 
-const FENCE = /^(\s*)(`{3,}|~{3,})\s*([\w-]*)(.*)$/;
-
 export function extractTitledBlocks(
   page: string,
   source: string,
 ): { blocks: FrameworkBlock[]; companions: CompanionBlock[] } {
-  const lines = source.split("\n");
   const blocks: FrameworkBlock[] = [];
   const companions: CompanionBlock[] = [];
-  for (let i = 0; i < lines.length; i++) {
-    const open = FENCE.exec(lines[i]!);
-    if (!open) continue;
-    const [, indent, fence, lang, meta] = open as unknown as string[];
-    const body: string[] = [];
-    let j = i + 1;
-    for (; j < lines.length; j++) {
-      const line = lines[j]!;
-      const trimmed = line.trim();
-      if (
-        trimmed.startsWith(fence![0]!.repeat(fence!.length)) &&
-        /^[`~]+$/.test(trimmed) &&
-        trimmed[0] === fence![0]
-      )
-        break;
-      body.push(line.startsWith(indent!) ? line.slice(indent!.length) : line);
+  for (const fence of extractFences(source)) {
+    if (!fence.title || fence.fragment) continue;
+    if (fence.lang === "vue" || fence.lang === "svelte") {
+      blocks.push({
+        page,
+        line: fence.line,
+        lang: fence.lang,
+        title: fence.title,
+        code: fence.code,
+      });
+    } else if (
+      fence.lang === "ts" ||
+      fence.lang === "tsx" ||
+      fence.lang === "typescript"
+    ) {
+      companions.push({
+        lang:
+          fence.lang === "tsx" || fence.title.endsWith(".tsx") ? "tsx" : "ts",
+        title: fence.title,
+        code: fence.code,
+      });
     }
-    const title = /title="([^"]+)"/.exec(meta!)?.[1];
-    const fragment = /(^|\s)fragment(\s|$)/.test(meta!);
-    if (title && !fragment) {
-      if (lang === "vue" || lang === "svelte") {
-        blocks.push({
-          page,
-          line: i + 2,
-          lang,
-          title,
-          code: body.join("\n"),
-        });
-      } else if (lang === "ts" || lang === "tsx" || lang === "typescript") {
-        companions.push({
-          lang: lang === "tsx" || title.endsWith(".tsx") ? "tsx" : "ts",
-          title,
-          code: body.join("\n"),
-        });
-      }
-    }
-    i = j;
   }
   return { blocks, companions };
-}
-
-function workspacePackages() {
-  const found = new Map<string, string>();
-  for (const group of ["packages", "examples", "templates", "apps"]) {
-    const dir = path.join(ROOT, group);
-    if (!existsSync(dir)) continue;
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      if (!entry.isDirectory()) continue;
-      const manifest = path.join(dir, entry.name, "package.json");
-      if (!existsSync(manifest)) continue;
-      const { name } = JSON.parse(readFileSync(manifest, "utf8"));
-      if (name && !found.has(name)) found.set(name, path.join(dir, entry.name));
-    }
-  }
-  return found;
-}
-
-function docsBuildClosure(workspace: Map<string, string>) {
-  const seen = new Set<string>();
-  const queue = ["@assistant-ui/docs-site"];
-  while (queue.length) {
-    const name = queue.pop()!;
-    if (seen.has(name) || !workspace.has(name)) continue;
-    seen.add(name);
-    const manifest = JSON.parse(
-      readFileSync(path.join(workspace.get(name)!, "package.json"), "utf8"),
-    );
-    const fields =
-      name === "@assistant-ui/docs-site"
-        ? ["dependencies", "devDependencies"]
-        : ["dependencies"];
-    for (const field of fields)
-      for (const [dep, version] of Object.entries(manifest[field] ?? {}))
-        if (String(version).startsWith("workspace:")) queue.push(dep);
-  }
-  return seen;
-}
-
-type Location = "docs" | { link: string } | { src: string } | undefined;
-
-function locatePackage(
-  name: string,
-  workspace: Map<string, string>,
-  closure: Set<string>,
-): Location {
-  if (existsSync(path.join(DOCS, "node_modules", name, "package.json")))
-    return "docs";
-  if (workspace.has(name))
-    return closure.has(name)
-      ? { link: workspace.get(name)! }
-      : { src: path.join(workspace.get(name)!, "src") };
-  for (const member of workspace.values()) {
-    const candidate = path.join(member, "node_modules", name);
-    if (existsSync(path.join(candidate, "package.json")))
-      return { link: candidate };
-  }
-  for (const member of workspace.values()) {
-    const types = path.join(
-      member,
-      "node_modules/@types",
-      name.startsWith("@") ? name.slice(1).replace("/", "__") : name,
-    );
-    if (existsSync(path.join(types, "package.json"))) return { link: types };
-  }
-  return undefined;
 }
 
 function findTool(
@@ -176,40 +99,94 @@ function findTool(
   );
 }
 
-const isBare = (specifier: string) =>
-  !specifier.startsWith(".") &&
-  !specifier.startsWith("/") &&
-  !specifier.startsWith("@/") &&
-  !specifier.startsWith("~/") &&
-  !specifier.startsWith("$");
-
-const packageName = (specifier: string) =>
-  specifier.startsWith("@")
-    ? specifier.split("/").slice(0, 2).join("/")
-    : specifier.split("/")[0]!;
-
 const IMPORT_RE =
-  /(?:import|export)\s+(?:type\s+)?(?:[\s\S]*?\s+from\s+)?["']([^"']+)["']/g;
+  /\bimport\s*\(\s*["']([^"']+)["']\s*\)|(?:import|export)\s+(?:type\s+)?(?:[\s\S]*?\s+from\s+)?["']([^"']+)["']/g;
 
 function extractSpecifiers(code: string): string[] {
   const found: string[] = [];
   for (const match of code.matchAll(IMPORT_RE)) {
-    if (match[1]) found.push(match[1]);
+    const spec = match[1] ?? match[2];
+    if (spec) found.push(spec);
   }
   return found;
 }
 
-const slug = (page: string) =>
-  page
-    .replace(/^apps\/docs\/content\//, "")
-    .replace(/\.mdx?$/, "")
-    .replace(/[^\w/-]+/g, "_");
+function replaceSpecifiers(
+  code: string,
+  replacements: Map<string, string>,
+): string {
+  if (!replacements.size) return code;
+  return code.replace(IMPORT_RE, (full, g1?: string, g2?: string) => {
+    const spec = g1 ?? g2;
+    const next = spec ? replacements.get(spec) : undefined;
+    if (!spec || !next) return full;
+    const idx = full.lastIndexOf(spec);
+    return `${full.slice(0, idx - 1)}${JSON.stringify(next)}${full.slice(idx + spec.length + 1)}`;
+  });
+}
 
-function sanitizeRel(title: string): string {
-  return title
-    .split("/")
-    .filter((part) => part && part !== "." && part !== "..")
-    .join("/");
+const RESOLVE_SUFFIXES = [
+  "",
+  ".ts",
+  ".tsx",
+  ".mts",
+  ".cts",
+  ".vue",
+  ".svelte",
+  "/index.ts",
+  "/index.tsx",
+  "/index.mts",
+  "/index.cts",
+  "/index.vue",
+  "/index.svelte",
+];
+
+const JS_EXTENSION_MAP: [RegExp, string[]][] = [
+  [/\.js$/, [".ts", ".tsx"]],
+  [/\.jsx$/, [".tsx"]],
+  [/\.mjs$/, [".mts"]],
+  [/\.cjs$/, [".cts"]],
+];
+
+function normalizeFrameworkRel(title: string, lang: "vue" | "svelte"): string {
+  const rel = sanitizeTitle(title) || "__block";
+  return rel.endsWith(`.${lang}`) ? rel : `${rel}.${lang}`;
+}
+
+function normalizeCompanionRel(title: string, lang: "ts" | "tsx"): string {
+  let rel = sanitizeTitle(title) || "__block";
+  if (!/\.(tsx?|mts|cts)$/.test(rel)) rel = `${rel}.${lang}`;
+  if (lang === "tsx") rel = rel.replace(/\.(ts|mts|cts)$/, ".tsx");
+  return rel;
+}
+
+function candidateBases(
+  pageDir: string,
+  fromFile: string,
+  spec: string,
+): string[] {
+  if (spec.startsWith("~/") || spec.startsWith("@/")) {
+    const sub = spec.slice(2);
+    return [path.join(pageDir, "app", sub), path.join(pageDir, sub)];
+  }
+  if (spec.startsWith(".")) {
+    return [path.resolve(path.dirname(fromFile), spec)];
+  }
+  if (spec.startsWith("/")) {
+    return [path.join(pageDir, spec.slice(1))];
+  }
+  return [];
+}
+
+function expandCandidatePaths(base: string): string[] {
+  const clean = base.replace(/\/+$/, "");
+  const out = RESOLVE_SUFFIXES.map((suffix) => clean + suffix);
+  for (const [pattern, replacements] of JS_EXTENSION_MAP) {
+    if (pattern.test(clean)) {
+      for (const ext of replacements) out.push(clean.replace(pattern, ext));
+    }
+  }
+  return out;
 }
 
 export async function checkVueSvelteBlocks(
@@ -246,6 +223,7 @@ export async function checkVueSvelteBlocks(
 
     const allBlocks: FrameworkBlock[] = [];
     const fileToBlock = new Map<string, FrameworkBlock>();
+    const companionFileSet = new Set<string>();
     const vuePages: { pageDir: string; tsconfig: string }[] = [];
     const sveltePages: { pageDir: string; tsconfig: string }[] = [];
 
@@ -258,14 +236,11 @@ export async function checkVueSvelteBlocks(
       mkdirSync(pageDir, { recursive: true });
 
       const usedFiles = new Set<string>();
-      const writtenFiles = new Set<string>();
-      const pageSpecifiers = new Set<string>();
       const vueFiles: string[] = [];
       const svelteFiles: string[] = [];
       const companionFiles: string[] = [];
 
-      const writeBlockFile = (relRaw: string, code: string) => {
-        let rel = sanitizeRel(relRaw);
+      const allocFile = (rel: string) => {
         let file = path.join(pageDir, rel);
         let n = 0;
         while (usedFiles.has(file)) {
@@ -275,63 +250,131 @@ export async function checkVueSvelteBlocks(
         if (!file.startsWith(`${dir}${path.sep}`))
           throw new Error(`refusing to write outside ${dir}: ${file}`);
         usedFiles.add(file);
-        writtenFiles.add(file);
-        mkdirSync(path.dirname(file), { recursive: true });
-        writeFileSync(file, code);
-        for (const spec of extractSpecifiers(code)) pageSpecifiers.add(spec);
         return file;
       };
 
+      const writtenBlockFiles = new Set<string>();
+      const blockEntries: {
+        block: FrameworkBlock;
+        file: string;
+        specifiers: string[];
+      }[] = [];
       for (const block of blocks) {
-        const file = writeBlockFile(block.title, block.code);
+        const file = allocFile(normalizeFrameworkRel(block.title, block.lang));
         fileToBlock.set(file, block);
+        writtenBlockFiles.add(file);
         if (block.lang === "vue") vueFiles.push(file);
         else svelteFiles.push(file);
+        blockEntries.push({
+          block,
+          file,
+          specifiers: extractSpecifiers(block.code),
+        });
       }
 
-      const referencedAppStems = new Set<string>();
-      for (const spec of pageSpecifiers) {
-        if (spec.startsWith("~/") || spec.startsWith("@/")) {
-          referencedAppStems.add(spec.slice(2));
-        }
-      }
-
+      const companionByPath = new Map<string, CompanionBlock[]>();
       for (const companion of companions) {
-        const clean = sanitizeRel(companion.title);
-        const withoutApp = clean.replace(/^app\//, "").replace(/\.tsx?$/, "");
-        if (
-          referencedAppStems.has(withoutApp) ||
-          referencedAppStems.has(clean.replace(/\.tsx?$/, ""))
-        ) {
-          const file = writeBlockFile(companion.title, companion.code);
-          companionFiles.push(file);
-        }
+        const canonical = path.join(
+          pageDir,
+          normalizeCompanionRel(companion.title, companion.lang),
+        );
+        const list = companionByPath.get(canonical) ?? [];
+        list.push(companion);
+        companionByPath.set(canonical, list);
       }
 
-      const stubModules = new Set<string>();
-      for (const spec of pageSpecifiers) {
-        if (isBare(spec)) {
-          if (!spec.startsWith("node:")) ensurePkg(packageName(spec));
-          continue;
-        }
-        if (spec.startsWith("$")) {
-          stubModules.add(spec);
-          continue;
-        }
-        if (spec.startsWith("~/") || spec.startsWith("@/")) {
-          const stem = spec.slice(2);
-          const candidates = [
-            path.join(pageDir, "app", stem),
-            path.join(pageDir, "app", `${stem}.ts`),
-            path.join(pageDir, "app", `${stem}.tsx`),
-            path.join(pageDir, stem),
-            path.join(pageDir, `${stem}.ts`),
-            path.join(pageDir, `${stem}.tsx`),
-          ];
-          if (!candidates.some((c) => writtenFiles.has(c))) {
-            stubModules.add(spec);
+      const resolvePageModule = (
+        fromFile: string,
+        spec: string,
+      ):
+        | { kind: "block"; file: string }
+        | { kind: "companion"; file: string }
+        | { kind: "missing"; target?: string } => {
+        const bases = candidateBases(pageDir, fromFile, spec);
+        for (const base of bases) {
+          for (const candidate of expandCandidatePaths(base)) {
+            if (writtenBlockFiles.has(candidate))
+              return { kind: "block", file: candidate };
+            if (companionByPath.has(candidate))
+              return { kind: "companion", file: candidate };
           }
         }
+        return bases[0]
+          ? { kind: "missing", target: bases[0] }
+          : { kind: "missing" };
+      };
+
+      const stubModules = new Set<string>();
+      const rewritesByFile = new Map<string, Map<string, string>>();
+      const selectedCompanionKeys = new Set<string>();
+      const selectedCompanions: { file: string; code: string }[] = [];
+      const queue: { file: string; specifiers: string[] }[] = blockEntries.map(
+        ({ file, specifiers }) => ({ file, specifiers }),
+      );
+
+      while (queue.length) {
+        const item = queue.shift()!;
+        for (const spec of item.specifiers) {
+          if (spec.startsWith("$")) {
+            stubModules.add(spec);
+            continue;
+          }
+          if (isBare(spec)) {
+            if (!spec.startsWith("node:")) ensurePkg(packageName(spec));
+            continue;
+          }
+          const resolved = resolvePageModule(item.file, spec);
+          if (resolved.kind === "block") continue;
+          if (resolved.kind === "companion") {
+            if (!selectedCompanionKeys.has(resolved.file)) {
+              selectedCompanionKeys.add(resolved.file);
+              for (const comp of companionByPath.get(resolved.file)!) {
+                const compFile = allocFile(
+                  normalizeCompanionRel(comp.title, comp.lang),
+                );
+                companionFileSet.add(compFile);
+                companionFiles.push(compFile);
+                selectedCompanions.push({ file: compFile, code: comp.code });
+                queue.push({
+                  file: compFile,
+                  specifiers: extractSpecifiers(comp.code),
+                });
+              }
+            }
+            continue;
+          }
+          if (spec.startsWith("~/") || spec.startsWith("@/")) {
+            stubModules.add(spec);
+          } else if (resolved.target) {
+            const relTarget = path
+              .relative(pageDir, resolved.target)
+              .replaceAll("\\", "/");
+            const stubSpec = `${READER_FILE}${relTarget}`;
+            let map = rewritesByFile.get(item.file);
+            if (!map) {
+              map = new Map();
+              rewritesByFile.set(item.file, map);
+            }
+            map.set(spec, stubSpec);
+            stubModules.add(stubSpec);
+          }
+        }
+      }
+
+      const writePageFile = (file: string, code: string) => {
+        mkdirSync(path.dirname(file), { recursive: true });
+        const replacements = rewritesByFile.get(file);
+        writeFileSync(
+          file,
+          replacements ? replaceSpecifiers(code, replacements) : code,
+        );
+      };
+
+      for (const { block, file } of blockEntries) {
+        writePageFile(file, block.code);
+      }
+      for (const { file, code } of selectedCompanions) {
+        writePageFile(file, code);
       }
 
       if (stubModules.size) {
@@ -379,6 +422,7 @@ export async function checkVueSvelteBlocks(
               skipLibCheck: true,
               noEmit: true,
               resolveJsonModule: true,
+              allowImportingTsExtensions: true,
               types: ["node"],
               paths,
             },
@@ -405,6 +449,7 @@ export async function checkVueSvelteBlocks(
               skipLibCheck: true,
               noEmit: true,
               resolveJsonModule: true,
+              allowImportingTsExtensions: true,
               types: ["node"],
               paths,
             },
@@ -450,6 +495,10 @@ export async function checkVueSvelteBlocks(
 
     const errorsByBlock = new Map<FrameworkBlock, string[]>();
     const checkerErrors: string[] = [];
+    const isCheckerFile = (file: string) =>
+      file.startsWith(`${dir}${path.sep}`) &&
+      !file.startsWith(`${modules}${path.sep}`) &&
+      !companionFileSet.has(file);
 
     const runVueTsc = (tsconfig: string) =>
       new Promise<string>((resolve, reject) => {
@@ -516,8 +565,7 @@ export async function checkVueSvelteBlocks(
               if (!block) {
                 current = undefined;
                 currentBlock = undefined;
-                if (file.startsWith(dir) && !file.endsWith(".ts"))
-                  checkerErrors.push(line);
+                if (isCheckerFile(file)) checkerErrors.push(line);
                 continue;
               }
               const list = errorsByBlock.get(block) ?? [];
@@ -560,7 +608,7 @@ export async function checkVueSvelteBlocks(
             const file = path.resolve(next.pageDir, diag.filename);
             const block = fileToBlock.get(file);
             if (!block) {
-              if (file.startsWith(dir))
+              if (isCheckerFile(file))
                 checkerErrors.push(`${diag.filename}: ${diag.message}`);
               continue;
             }

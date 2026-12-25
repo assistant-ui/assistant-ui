@@ -24,11 +24,11 @@ import {
   INTEGRATION_PACKAGES,
 } from "../scripts/generated-docs/paths.mts";
 
-const ROOT = path.resolve(
+export const ROOT = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "../../..",
 );
-const DOCS = path.join(ROOT, "apps/docs");
+export const DOCS = path.join(ROOT, "apps/docs");
 
 export type TsBlock = {
   page: string;
@@ -47,9 +47,17 @@ export type TsBlockResult = TsBlock & {
 
 const FENCE = /^(\s*)(`{3,}|~{3,})\s*([\w-]*)(.*)$/;
 
-export function extractTsBlocks(page: string, source: string): TsBlock[] {
+export type FenceBlock = {
+  line: number;
+  lang: string;
+  title?: string;
+  fragment: boolean;
+  code: string;
+};
+
+export function extractFences(source: string): FenceBlock[] {
   const lines = source.split("\n");
-  const blocks: TsBlock[] = [];
+  const blocks: FenceBlock[] = [];
   for (let i = 0; i < lines.length; i++) {
     const open = FENCE.exec(lines[i]!);
     if (!open) continue;
@@ -60,32 +68,45 @@ export function extractTsBlocks(page: string, source: string): TsBlock[] {
       const line = lines[j]!;
       const trimmed = line.trim();
       if (
-        trimmed.startsWith(fence![0]!.repeat(fence!.length)) &&
-        /^[`~]+$/.test(trimmed) &&
-        trimmed[0] === fence![0]
+        trimmed.length >= fence!.length &&
+        trimmed === fence![0]!.repeat(trimmed.length)
       )
         break;
       body.push(line.startsWith(indent!) ? line.slice(indent!.length) : line);
     }
+    const title = /title="([^"]+)"/.exec(meta!)?.[1];
+    blocks.push({
+      line: i + 2,
+      lang: lang!,
+      ...(title ? { title } : {}),
+      fragment: /(^|\s)fragment(\s|$)/.test(meta!),
+      code: body.join("\n"),
+    });
+    i = j;
+  }
+  return blocks;
+}
+
+export function extractTsBlocks(page: string, source: string): TsBlock[] {
+  const blocks: TsBlock[] = [];
+  for (const fence of extractFences(source)) {
     const kind =
-      lang === "tsx"
+      fence.lang === "tsx"
         ? "tsx"
-        : lang === "ts" || lang === "typescript"
+        : fence.lang === "ts" || fence.lang === "typescript"
           ? "ts"
           : undefined;
     if (kind) {
-      const title = /title="([^"]+)"/.exec(meta!)?.[1];
       blocks.push({
         page,
-        line: i + 2,
+        line: fence.line,
         // a block titled `x.tsx` parses as TSX, as the reader's file would
-        lang: title?.endsWith(".tsx") ? "tsx" : kind,
-        ...(title ? { title } : {}),
-        fragment: /(^|\s)fragment(\s|$)/.test(meta!),
-        code: body.join("\n"),
+        lang: fence.title?.endsWith(".tsx") ? "tsx" : kind,
+        ...(fence.title ? { title: fence.title } : {}),
+        fragment: fence.fragment,
+        code: fence.code,
       });
     }
-    i = j;
   }
   return blocks;
 }
@@ -286,18 +307,18 @@ function readNames(block: TsBlock): Names {
   return names;
 }
 
-const isBare = (specifier: string) =>
+export const isBare = (specifier: string) =>
   !specifier.startsWith(".") &&
   !specifier.startsWith("/") &&
   !specifier.startsWith("@/") &&
   !specifier.startsWith("~/");
 
-const packageName = (specifier: string) =>
+export const packageName = (specifier: string) =>
   specifier.startsWith("@")
     ? specifier.split("/").slice(0, 2).join("/")
     : specifier.split("/")[0]!;
 
-function workspacePackages() {
+export function workspacePackages() {
   const found = new Map<string, string>();
   for (const group of ["packages", "examples", "templates", "apps"]) {
     const dir = path.join(ROOT, group);
@@ -315,7 +336,7 @@ function workspacePackages() {
 
 /** Workspace packages CI builds before the docs tests: the docs site's
  *  workspace dependencies, transitively. */
-function docsBuildClosure(workspace: Map<string, string>) {
+export function docsBuildClosure(workspace: Map<string, string>) {
   const seen = new Set<string>();
   const queue = ["@assistant-ui/docs-site"];
   while (queue.length) {
@@ -332,12 +353,12 @@ function docsBuildClosure(workspace: Map<string, string>) {
   return seen;
 }
 
-type Location = "docs" | { link: string } | { src: string } | undefined;
+export type Location = "docs" | { link: string } | { src: string } | undefined;
 
 /** Finds an installed copy of a package: the docs site's; a workspace
  *  package, built if CI builds it before the docs tests and as source if not;
  *  or one a workspace member installs. */
-function locatePackage(
+export function locatePackage(
   name: string,
   workspace: Map<string, string>,
   closure: Set<string>,
@@ -364,14 +385,20 @@ function locatePackage(
   return undefined;
 }
 
-const slug = (page: string) =>
+export const slug = (page: string) =>
   page
     .replace(/^apps\/docs\/content\//, "")
     .replace(/\.mdx?$/, "")
     .replace(/[^\w/-]+/g, "_");
 
+export const sanitizeTitle = (title: string) =>
+  title
+    .split("/")
+    .filter((part) => part && part !== "." && part !== "..")
+    .join("/");
+
 /** The module name an import of a reader file no block shows turns into. */
-const READER_FILE = "reader-file:";
+export const READER_FILE = "reader-file:";
 
 const EXTENSIONS = [".tsx", ".ts", "/index.tsx", "/index.ts", ""];
 
@@ -793,10 +820,7 @@ export async function checkTsBlocks(
     const fileOf = checked.map((block, i) => {
       // a title names a file inside the page's folder, never above it
       let rel = block.title
-        ? block.title
-            .split("/")
-            .filter((part) => part && part !== "." && part !== "..")
-            .join("/")
+        ? sanitizeTitle(block.title)
         : `__block${i}.${block.lang}`;
       if (!/\.(tsx?|mts|cts)$/.test(rel)) rel = `${rel}.__${i}.${block.lang}`;
       // the fence's language decides how it parses, whatever the title says
