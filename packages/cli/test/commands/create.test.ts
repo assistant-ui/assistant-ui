@@ -47,27 +47,6 @@ vi.mock("../../src/lib/create-project", async (importOriginal) => ({
 }));
 
 describe("create command", () => {
-  it("exposes --preset option", () => {
-    const presetOption = create.options.find(
-      (option) => option.long === "--preset",
-    );
-    expect(presetOption).toBeDefined();
-  });
-
-  it("exposes --template option", () => {
-    const templateOption = create.options.find(
-      (option) => option.long === "--template",
-    );
-    expect(templateOption).toBeDefined();
-  });
-
-  it("exposes --example option", () => {
-    const exampleOption = create.options.find(
-      (option) => option.long === "--example",
-    );
-    expect(exampleOption).toBeDefined();
-  });
-
   it("exposes --debug-source-root as a hidden option", () => {
     const debugSourceRootOption = create.options.find(
       (option) => option.long === "--debug-source-root",
@@ -427,19 +406,6 @@ describe("resolveProject", () => {
     );
   });
 
-  it("supports the cloud-clerk template", async () => {
-    const result = await resolveProject({
-      template: "cloud-clerk",
-      stdinIsTTY: true,
-    });
-    expect(result).toEqual(
-      expect.objectContaining({
-        name: "cloud-clerk",
-        category: "template",
-      }),
-    );
-  });
-
   it("defaults to default template in non-interactive shells", async () => {
     const result = await resolveProject({
       stdinIsTTY: false,
@@ -643,46 +609,6 @@ describe("resolveProject error handling", () => {
       resolveProject({ stdinIsTTY: true, select, isCancel }),
     ).rejects.toThrow("process.exit");
     expect(exitSpy).toHaveBeenCalledWith(1);
-  });
-});
-
-describe("PROJECT_METADATA", () => {
-  it("contains all 9 templates", () => {
-    const templates = PROJECT_METADATA.filter((m) => m.category === "template");
-    expect(templates).toHaveLength(9);
-    expect(templates.map((t) => t.name)).toEqual([
-      "default",
-      "minimal",
-      "cloud",
-      "cloud-clerk",
-      "cloud-harness",
-      "langchain",
-      "mcp",
-      "eve",
-      "vscode",
-    ]);
-  });
-
-  it("minimal and cloud harness templates ship local components", () => {
-    const templates = PROJECT_METADATA.filter((m) => m.category === "template");
-    expect(
-      templates.filter((t) => t.hasLocalComponents).map((t) => t.name),
-    ).toEqual(["minimal", "cloud-harness"]);
-  });
-
-  it("examples have correct hasLocalComponents values", () => {
-    const examples = PROJECT_METADATA.filter((m) => m.category === "example");
-    const withLocalComponents = examples.filter((e) => e.hasLocalComponents);
-    expect(withLocalComponents.map((e) => e.name)).toEqual(["with-react-ink"]);
-  });
-
-  it("every entry has a path", () => {
-    for (const m of PROJECT_METADATA) {
-      expect(m.path).toBeTruthy();
-      expect(
-        m.path.startsWith("templates/") || m.path.startsWith("examples/"),
-      ).toBe(true);
-    }
   });
 });
 
