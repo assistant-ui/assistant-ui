@@ -21,7 +21,6 @@ import {
   resolveProject,
   resolveScaffoldSelector,
   resolveProjectDirectoryGuidance,
-  PROJECT_METADATA,
   projectNamePromptOptions,
 } from "../../src/commands/create";
 import type * as createProject from "../../src/lib/create-project";
