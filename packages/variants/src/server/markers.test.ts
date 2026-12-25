@@ -327,24 +327,21 @@ It's live below.
     ).toMatchObject({ ok: true });
   });
 
-  it("keeps tags after escaped backticks live", () => {
-    const escaped =
-      "\\` literal\n" +
-      '<Variants id="g"><Variant id="v" /></Variants>\n`code`\n';
-    expect(countGroups(escaped, "g", true)).toBe(1);
-    expect(scanTags(escaped, true).map((tag) => tag.id)).toEqual(["g", "v"]);
-
-    const tildeFence =
-      "~~~tsx `x`\n" + '<Variants id="g" />\n~~~\n<Variants id="live" />\n';
-    expect(scanTags(tildeFence, true).map((tag) => tag.id)).toEqual(["live"]);
-
-    const escapedBackslash = '\\\\`<Variants id="g" />`\n';
-    expect(countGroups(escapedBackslash, "g", true)).toBe(0);
+  it.each([
+    [
+      '\\` literal\n<Variants id="g"><Variant id="v" /></Variants>\n`code`',
+      ["g", "v"],
+    ],
+    ['\\\\`<Variants id="g" />`', []],
+    ['`x```<Variants id="g" />`', []],
+  ])("finds live MDX tags in %s", (source, ids) => {
+    expect(scanTags(source, true).map((tag) => tag.id)).toEqual(ids);
   });
 
   it.each([
     ["```mdx", "```tsx", "```"],
     ["~~~mdx", "~~~\u00a0", "  ~~~~\t"],
+    ["~~~tsx `x`", "code", "~~~"],
     ["````mdx", "```", "````"],
     ["~~~mdx", "```", "~~~"],
   ])("keeps %s examples inside the fence at %s", (open, sample, close) => {

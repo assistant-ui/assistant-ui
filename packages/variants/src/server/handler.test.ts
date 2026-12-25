@@ -439,6 +439,32 @@ describe("notes round trip", () => {
     ).toBe(400);
   });
 
+  it("writes notes only to the live MDX group when a code span shows the same group", async () => {
+    const file = join(root, "src", "example.mdx");
+    const example = '\\``x```<Variants id="g"></Variants>```';
+    const add = () =>
+      call(
+        request("POST", "/notes", {
+          body: { group: "g", note: "live", id: "n-12345678" },
+        }),
+      );
+    await writeFile(file, example);
+    expect((await add()).status).toBe(404);
+    expect(await readFile(file, "utf8")).toBe(example);
+
+    const source = example + '\n\n<Variants id="g"></Variants>';
+    await writeFile(file, source);
+    expect((await add()).status).toBe(201);
+    expect((await readFile(file, "utf8")).startsWith(example)).toBe(true);
+    expect((await call(request("GET", "/notes?groups=g"))).body).toMatchObject({
+      notes: [{ id: "n-12345678", group: "g", note: "live" }],
+    });
+    expect(
+      (await call(request("DELETE", "/notes/n-12345678?group=g"))).status,
+    ).toBe(200);
+    expect(await readFile(file, "utf8")).toBe(source);
+  });
+
   it("reports missing, duplicated and invalid targets", async () => {
     expect(
       (
