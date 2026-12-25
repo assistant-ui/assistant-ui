@@ -12,8 +12,13 @@ const LEVELS: readonly ConsoleLevel[] = [
   "debug",
 ];
 
-const truncate = (text: string) =>
-  text.length > MAX_MESSAGE ? `${text.slice(0, MAX_MESSAGE)}…` : text;
+/** Shortens `text` to `MAX_MESSAGE` code units without splitting a surrogate pair at the cap. */
+const truncate = (text: string) => {
+  if (text.length <= MAX_MESSAGE) return text;
+  let end = MAX_MESSAGE;
+  if (text.codePointAt(end - 1)! > 0xffff) end -= 1;
+  return `${text.slice(0, end)}…`;
+};
 
 export const formatValue = (value: unknown): string => {
   if (typeof value === "string") return value;

@@ -841,6 +841,38 @@ describe("createWidget", () => {
     expect(onError).toHaveBeenCalledOnce();
   });
 
+  it("keeps a shortened frame message from splitting a surrogate pair", async () => {
+    const onError = vi.fn();
+    const onLog = vi.fn();
+    const { fake, widget } = setup({ onError, onLog });
+    const long = `${"a".repeat(999)}😀tail`;
+    const cut = `${"a".repeat(999)}…`;
+    const frame = await fake.connect(0, {
+      onRequest: (method) =>
+        method === METHODS.inspect
+          ? {
+              kind: "html",
+              ended: true,
+              size: { width: 320, height: 0 },
+              blank: false,
+              errors: [{ kind: "error", message: long }],
+              console: [{ level: "warn", message: long }],
+            }
+          : undefined,
+    });
+
+    const inspection = await widget.inspect();
+    expect(inspection.errors).toEqual([{ kind: "error", message: cut }]);
+    expect(inspection.console).toEqual([{ level: "warn", message: cut }]);
+
+    frame.notify(METHODS.error, { kind: "error", message: long });
+    frame.notify(METHODS.log, { level: "warn", message: long });
+    await vi.waitFor(() =>
+      expect(onLog).toHaveBeenCalledWith({ level: "warn", message: cut }),
+    );
+    expect(onError).toHaveBeenCalledWith({ kind: "error", message: cut });
+  });
+
   it("morphs in place on replace, but remounts once scripts have run", async () => {
     const { fake, widget, container } = setup();
     const calls: unknown[] = [];
