@@ -328,8 +328,20 @@ It's live below.
   });
 
   it.each([
+    [
+      '\\` literal\n<Variants id="g"><Variant id="v" /></Variants>\n`code`',
+      ["g", "v"],
+    ],
+    ['\\\\`<Variants id="g" />`', []],
+    ['`x```<Variants id="g" />`', []],
+  ])("finds live MDX tags in %s", (source, ids) => {
+    expect(scanTags(source, true).map((tag) => tag.id)).toEqual(ids);
+  });
+
+  it.each([
     ["```mdx", "```tsx", "```"],
     ["~~~mdx", "~~~\u00a0", "  ~~~~\t"],
+    ["~~~tsx `x`", "code", "~~~"],
     ["````mdx", "```", "````"],
     ["~~~mdx", "```", "~~~"],
   ])("keeps %s examples inside the fence at %s", (open, sample, close) => {

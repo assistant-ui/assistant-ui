@@ -240,13 +240,22 @@ export const tokenize = (source: string, mdx = false): Token[] => {
         tokens.push({ kind: "close", name: closing, start, end: i });
         if (name !== undefined) return;
       } else if (char === "<" && jsxAt(i)) element(markdown);
-      else if (markdown && char === "`") {
+      else if (
+        markdown &&
+        char === "\\" &&
+        (source[i + 1] === "\\" || source[i + 1] === "`")
+      ) {
+        i += 2;
+      } else if (markdown && char === "`") {
         let run = 1;
         while (source[i + run] === "`") run++;
         const delimiter = "`".repeat(run);
         let close = source.indexOf(delimiter, i + run);
-        while (close !== -1 && source[close + run] === "`")
-          close = source.indexOf(delimiter, close + run + 1);
+        while (close !== -1 && source[close + run] === "`") {
+          close += run;
+          while (source[close] === "`") close++;
+          close = source.indexOf(delimiter, close);
+        }
         i = close === -1 ? i + run : close + run;
       } else i++;
     }
