@@ -2,4 +2,4 @@
 "@assistant-ui/react-ink": patch
 ---
 
-Pressable handles Enter and Space pressed right after it gains keyboard focus, instead of dropping the key before its input subscription is attached.
+route Enter and Space to the newly focused Pressable without submitting or editing the previous input. render actions without requesting raw mode on piped stdin.

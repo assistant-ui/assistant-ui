@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Text } from "ink";
 import { cleanup, render } from "ink-testing-library";
 import { afterEach, expect, it, vi } from "vitest";
@@ -7,11 +8,12 @@ import {
   useExternalStoreRuntime,
 } from "@assistant-ui/core/react";
 import { ActionBarCopy } from "../actionBar/ActionBarCopy";
+import { TextInput } from "../textInput/TextInput";
 import { MessageRoot } from "./MessageRoot";
 
 afterEach(cleanup);
 
-const renderCopyAction = (copy: (text: string) => void) => {
+const renderCopyAction = (copy: (text: string) => void, input?: ReactNode) => {
   const App = () => {
     const runtime = useExternalStoreRuntime({
       messages: [{ id: "m1", role: "assistant" as const, content: "hello" }],
@@ -22,6 +24,7 @@ const renderCopyAction = (copy: (text: string) => void) => {
       <AssistantRuntimeProvider runtime={runtime}>
         <MessageByIndexProvider index={0}>
           <MessageRoot>
+            {input}
             <ActionBarCopy copyToClipboard={copy}>
               {({ isFocused }) => <Text>{isFocused ? "[Copy]" : "Copy"}</Text>}
             </ActionBarCopy>
@@ -48,25 +51,40 @@ it("keeps a message action visible before keyboard focus and activates it on Ent
   expect(copy).toHaveBeenCalledTimes(1);
 });
 
-it("copies exactly once when Enter arrives as the focused frame is painted", async () => {
+it.each([
+  ["Enter", "\r"],
+  ["Space", " "],
+])("routes %s only to Copy as its focused frame is painted", async (_, key) => {
   const copy = vi.fn();
-  const { lastFrame, stdin, stdout } = renderCopyAction(copy);
+  const onSubmit = vi.fn();
+  const onChange = vi.fn();
+  const { lastFrame, stdin, stdout } = renderCopyAction(
+    copy,
+    <TextInput
+      value="draft"
+      onChange={onChange}
+      onSubmit={onSubmit}
+      submitOnEnter
+    />,
+  );
 
-  await vi.waitFor(() => expect(lastFrame()).toBe("Copy"));
+  await vi.waitFor(() => expect(lastFrame()).toBe("draft Copy"));
   const write = stdout.write;
-  let sentEnter = false;
-  stdout.write = (frame: string) => {
+  stdout.write = (frame) => {
     write(frame);
-    if (!sentEnter && frame === "[Copy]") {
-      sentEnter = true;
-      stdin.write("\r");
+    if (frame.includes("[Copy]")) {
+      stdout.write = write;
+      stdin.write(key);
     }
   };
-  stdin.write("\t");
-  await vi.waitFor(() => expect(lastFrame()).toBe("[Copy]"));
-  stdout.write = write;
-  await vi.waitFor(() => expect(copy).toHaveBeenCalledWith("hello"));
-  await settle();
-  expect(sentEnter).toBe(true);
-  expect(copy).toHaveBeenCalledTimes(1);
+  try {
+    stdin.write("\t");
+    await vi.waitFor(() => expect(copy).toHaveBeenCalledWith("hello"));
+    await settle();
+    expect(copy).toHaveBeenCalledTimes(1);
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(onChange).not.toHaveBeenCalled();
+  } finally {
+    stdout.write = write;
+  }
 });

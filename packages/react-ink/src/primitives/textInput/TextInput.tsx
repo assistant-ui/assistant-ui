@@ -2,6 +2,7 @@ import { useEffect, useRef, type ComponentProps } from "react";
 
 import { Box, Text, useFocus, useInput } from "ink";
 import stringWidth from "string-width";
+import { useLatestRef } from "@assistant-ui/core/react/internal";
 import { sanitizeTerminalText } from "@assistant-ui/core/internal";
 import {
   getGraphemeAt,
@@ -35,6 +36,7 @@ const TextInputInternal = ({
   ...boxProps
 }: TextInputInternalProps) => {
   const { isFocused } = useFocus({ autoFocus });
+  const acceptsInput = useLatestRef(isFocused && !isDisabled);
   const { text, cursorOffset, preferredColumn, dispatchAction, setText } =
     useTextBuffer(value);
   const bufferStateRef = useRef({ text, cursorOffset, preferredColumn });
@@ -90,7 +92,7 @@ const TextInputInternal = ({
 
   useInput(
     (input, key) => {
-      if (isDisabled) return;
+      if (!acceptsInput.current) return;
 
       const extendedKey = key as typeof key & {
         home?: boolean;
