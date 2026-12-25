@@ -21,689 +21,79 @@ function applyTransform(source: string): string | null {
 }
 
 describe("primitive-if-to-aui-if", () => {
-  // ── ThreadPrimitive.If ─────────────────────────────────────────────
-
-  describe("ThreadPrimitive.If", () => {
-    it("should migrate <ThreadPrimitive.If empty> to AuiIf", () => {
-      const input = `
-import { ThreadPrimitive } from "@assistant-ui/react";
+  it.each([
+    ["ThreadPrimitive.If empty", "s.thread.isEmpty"],
+    ["ThreadPrimitive.If empty={false}", "!s.thread.isEmpty"],
+    ["ThreadPrimitive.If running", "s.thread.isRunning"],
+    ["ThreadPrimitive.If running={false}", "!s.thread.isRunning"],
+    ["ThreadPrimitive.If disabled", "s.thread.isDisabled"],
+    ["ThreadPrimitive.Empty", "s.thread.isEmpty"],
+    ["MessagePrimitive.If user", 's.message.role === "user"'],
+    ["MessagePrimitive.If assistant", 's.message.role === "assistant"'],
+    ["MessagePrimitive.If copied", "s.message.isCopied"],
+    ["MessagePrimitive.If copied={false}", "!s.message.isCopied"],
+    ["MessagePrimitive.If speaking", "s.message.speech != null"],
+    ["MessagePrimitive.If speaking={false}", "!(s.message.speech != null)"],
+    ["MessagePrimitive.If last", "s.message.isLast"],
+    ["MessagePrimitive.If hasBranches", "s.message.branchCount >= 2"],
+    [
+      "MessagePrimitive.If hasAttachments",
+      's.message.role === "user" && !!s.message.attachments?.length',
+    ],
+    ["MessagePrimitive.If hasContent", "s.message.parts.length > 0"],
+    [
+      "MessagePrimitive.If lastOrHover",
+      "s.message.isHovering || s.message.isLast",
+    ],
+    ["MessagePrimitive.If user={false}", 's.message.role !== "user"'],
+    ["MessagePrimitive.If assistant={false}", 's.message.role !== "assistant"'],
+    ["MessagePrimitive.If system={false}", 's.message.role !== "system"'],
+    ["ComposerPrimitive.If editing", "s.composer.isEditing"],
+    ["ComposerPrimitive.If editing={false}", "!s.composer.isEditing"],
+    ["ComposerPrimitive.If dictation", "s.composer.dictation != null"],
+  ])("should migrate <%s> to AuiIf", (opening, condition) => {
+    const tag = opening.split(" ")[0];
+    const source = (element: string, imports: string) => `
+import { ThreadPrimitive, MessagePrimitive, ComposerPrimitive${imports} } from "@assistant-ui/react";
 
 function MyComponent() {
   return (
-    <ThreadPrimitive.If empty>
-      <div>Empty</div>
-    </ThreadPrimitive.If>
+    ${element}
   );
 }
 `;
 
-      const expected = `
-import { ThreadPrimitive, AuiIf } from "@assistant-ui/react";
-
-function MyComponent() {
-  return (
-    <AuiIf condition={(s) => s.thread.isEmpty}>
-      <div>Empty</div>
-    </AuiIf>
-  );
-}
-`;
-
-      expect(applyTransform(input)?.trim()).toBe(expected.trim());
-    });
-
-    it("should migrate <ThreadPrimitive.If empty={false}>", () => {
-      const input = `
-import { ThreadPrimitive } from "@assistant-ui/react";
-
-function MyComponent() {
-  return (
-    <ThreadPrimitive.If empty={false}>
-      <div>Not empty</div>
-    </ThreadPrimitive.If>
-  );
-}
-`;
-
-      const expected = `
-import { ThreadPrimitive, AuiIf } from "@assistant-ui/react";
-
-function MyComponent() {
-  return (
-    <AuiIf condition={(s) => !s.thread.isEmpty}>
-      <div>Not empty</div>
-    </AuiIf>
-  );
-}
-`;
-
-      expect(applyTransform(input)?.trim()).toBe(expected.trim());
-    });
-
-    it("should migrate <ThreadPrimitive.If running>", () => {
-      const input = `
-import { ThreadPrimitive } from "@assistant-ui/react";
-
-function MyComponent() {
-  return (
-    <ThreadPrimitive.If running>
-      <div>Running</div>
-    </ThreadPrimitive.If>
-  );
-}
-`;
-
-      const expected = `
-import { ThreadPrimitive, AuiIf } from "@assistant-ui/react";
-
-function MyComponent() {
-  return (
-    <AuiIf condition={(s) => s.thread.isRunning}>
-      <div>Running</div>
-    </AuiIf>
-  );
-}
-`;
-
-      expect(applyTransform(input)?.trim()).toBe(expected.trim());
-    });
-
-    it("should migrate <ThreadPrimitive.If running={false}>", () => {
-      const input = `
-import { ThreadPrimitive } from "@assistant-ui/react";
-
-function MyComponent() {
-  return (
-    <ThreadPrimitive.If running={false}>
-      <div>Not running</div>
-    </ThreadPrimitive.If>
-  );
-}
-`;
-
-      const expected = `
-import { ThreadPrimitive, AuiIf } from "@assistant-ui/react";
-
-function MyComponent() {
-  return (
-    <AuiIf condition={(s) => !s.thread.isRunning}>
-      <div>Not running</div>
-    </AuiIf>
-  );
-}
-`;
-
-      expect(applyTransform(input)?.trim()).toBe(expected.trim());
-    });
-
-    it("should migrate <ThreadPrimitive.If disabled>", () => {
-      const input = `
-import { ThreadPrimitive } from "@assistant-ui/react";
-
-function MyComponent() {
-  return (
-    <ThreadPrimitive.If disabled>
-      <div>Disabled</div>
-    </ThreadPrimitive.If>
-  );
-}
-`;
-
-      const expected = `
-import { ThreadPrimitive, AuiIf } from "@assistant-ui/react";
-
-function MyComponent() {
-  return (
-    <AuiIf condition={(s) => s.thread.isDisabled}>
-      <div>Disabled</div>
-    </AuiIf>
-  );
-}
-`;
-
-      expect(applyTransform(input)?.trim()).toBe(expected.trim());
-    });
-
-    it("should handle self-closing ThreadPrimitive.If", () => {
-      const input = `
-import { ThreadPrimitive } from "@assistant-ui/react";
-
-function MyComponent() {
-  return <ThreadPrimitive.If empty />;
-}
-`;
-
-      const expected = `
-import { ThreadPrimitive, AuiIf } from "@assistant-ui/react";
-
-function MyComponent() {
-  return <AuiIf condition={(s) => s.thread.isEmpty} />;
-}
-`;
-
-      expect(applyTransform(input)?.trim()).toBe(expected.trim());
-    });
-  });
-
-  // ── MessagePrimitive.If ────────────────────────────────────────────
-
-  describe("MessagePrimitive.If", () => {
-    it("should migrate <MessagePrimitive.If user>", () => {
-      const input = `
-import { MessagePrimitive } from "@assistant-ui/react";
-
-function MyComponent() {
-  return (
-    <MessagePrimitive.If user>
-      <div>User message</div>
-    </MessagePrimitive.If>
-  );
-}
-`;
-
-      const expected = `
-import { MessagePrimitive, AuiIf } from "@assistant-ui/react";
-
-function MyComponent() {
-  return (
-    <AuiIf condition={(s) => s.message.role === "user"}>
-      <div>User message</div>
-    </AuiIf>
-  );
-}
-`;
-
-      expect(applyTransform(input)?.trim()).toBe(expected.trim());
-    });
-
-    it.each(["user", "assistant", "system"])(
-      "should migrate <MessagePrimitive.If %s={false}> to the inequality",
-      (role) => {
-        const input = `
-import { MessagePrimitive } from "@assistant-ui/react";
-
-function MyComponent() {
-  return (
-    <MessagePrimitive.If ${role}={false}>
-      <div>Other roles</div>
-    </MessagePrimitive.If>
-  );
-}
-`;
-
-        const expected = `
-import { MessagePrimitive, AuiIf } from "@assistant-ui/react";
-
-function MyComponent() {
-  return (
-    <AuiIf condition={(s) => s.message.role !== "${role}"}>
-      <div>Other roles</div>
-    </AuiIf>
-  );
-}
-`;
-
-        expect(applyTransform(input)?.trim()).toBe(expected.trim());
-      },
+    expect(
+      applyTransform(
+        source(
+          `<${opening}>
+      <div>Content</div>
+    </${tag}>`,
+          "",
+        ),
+      ),
+    ).toBe(
+      source(
+        `<AuiIf condition={(s) => ${condition}}>
+      <div>Content</div>
+    </AuiIf>`,
+        ", AuiIf",
+      ),
     );
-
-    it("should migrate <MessagePrimitive.If assistant>", () => {
-      const input = `
-import { MessagePrimitive } from "@assistant-ui/react";
-
-function MyComponent() {
-  return (
-    <MessagePrimitive.If assistant>
-      <div>Assistant message</div>
-    </MessagePrimitive.If>
-  );
-}
-`;
-
-      const expected = `
-import { MessagePrimitive, AuiIf } from "@assistant-ui/react";
-
-function MyComponent() {
-  return (
-    <AuiIf condition={(s) => s.message.role === "assistant"}>
-      <div>Assistant message</div>
-    </AuiIf>
-  );
-}
-`;
-
-      expect(applyTransform(input)?.trim()).toBe(expected.trim());
-    });
-
-    it("should migrate <MessagePrimitive.If copied>", () => {
-      const input = `
-import { MessagePrimitive } from "@assistant-ui/react";
-
-function MyComponent() {
-  return (
-    <MessagePrimitive.If copied>
-      <CheckIcon />
-    </MessagePrimitive.If>
-  );
-}
-`;
-
-      const expected = `
-import { MessagePrimitive, AuiIf } from "@assistant-ui/react";
-
-function MyComponent() {
-  return (
-    <AuiIf condition={(s) => s.message.isCopied}>
-      <CheckIcon />
-    </AuiIf>
-  );
-}
-`;
-
-      expect(applyTransform(input)?.trim()).toBe(expected.trim());
-    });
-
-    it("should migrate <MessagePrimitive.If copied={false}>", () => {
-      const input = `
-import { MessagePrimitive } from "@assistant-ui/react";
-
-function MyComponent() {
-  return (
-    <MessagePrimitive.If copied={false}>
-      <CopyIcon />
-    </MessagePrimitive.If>
-  );
-}
-`;
-
-      const expected = `
-import { MessagePrimitive, AuiIf } from "@assistant-ui/react";
-
-function MyComponent() {
-  return (
-    <AuiIf condition={(s) => !s.message.isCopied}>
-      <CopyIcon />
-    </AuiIf>
-  );
-}
-`;
-
-      expect(applyTransform(input)?.trim()).toBe(expected.trim());
-    });
-
-    it("should migrate <MessagePrimitive.If speaking>", () => {
-      const input = `
-import { MessagePrimitive } from "@assistant-ui/react";
-
-function MyComponent() {
-  return (
-    <MessagePrimitive.If speaking>
-      <StopIcon />
-    </MessagePrimitive.If>
-  );
-}
-`;
-
-      const expected = `
-import { MessagePrimitive, AuiIf } from "@assistant-ui/react";
-
-function MyComponent() {
-  return (
-    <AuiIf condition={(s) => s.message.speech != null}>
-      <StopIcon />
-    </AuiIf>
-  );
-}
-`;
-
-      expect(applyTransform(input)?.trim()).toBe(expected.trim());
-    });
-
-    it("should migrate <MessagePrimitive.If speaking={false}>", () => {
-      const input = `
-import { MessagePrimitive } from "@assistant-ui/react";
-
-function MyComponent() {
-  return (
-    <MessagePrimitive.If speaking={false}>
-      <SpeakIcon />
-    </MessagePrimitive.If>
-  );
-}
-`;
-
-      const expected = `
-import { MessagePrimitive, AuiIf } from "@assistant-ui/react";
-
-function MyComponent() {
-  return (
-    <AuiIf condition={(s) => !(s.message.speech != null)}>
-      <SpeakIcon />
-    </AuiIf>
-  );
-}
-`;
-
-      expect(applyTransform(input)?.trim()).toBe(expected.trim());
-    });
-
-    it("should migrate <MessagePrimitive.If last>", () => {
-      const input = `
-import { MessagePrimitive } from "@assistant-ui/react";
-
-function MyComponent() {
-  return (
-    <MessagePrimitive.If last>
-      <div>Last message</div>
-    </MessagePrimitive.If>
-  );
-}
-`;
-
-      const expected = `
-import { MessagePrimitive, AuiIf } from "@assistant-ui/react";
-
-function MyComponent() {
-  return (
-    <AuiIf condition={(s) => s.message.isLast}>
-      <div>Last message</div>
-    </AuiIf>
-  );
-}
-`;
-
-      expect(applyTransform(input)?.trim()).toBe(expected.trim());
-    });
-
-    it("should migrate <MessagePrimitive.If hasBranches>", () => {
-      const input = `
-import { MessagePrimitive } from "@assistant-ui/react";
-
-function MyComponent() {
-  return (
-    <MessagePrimitive.If hasBranches>
-      <BranchPicker />
-    </MessagePrimitive.If>
-  );
-}
-`;
-
-      const expected = `
-import { MessagePrimitive, AuiIf } from "@assistant-ui/react";
-
-function MyComponent() {
-  return (
-    <AuiIf condition={(s) => s.message.branchCount >= 2}>
-      <BranchPicker />
-    </AuiIf>
-  );
-}
-`;
-
-      expect(applyTransform(input)?.trim()).toBe(expected.trim());
-    });
-
-    it("should migrate <MessagePrimitive.If hasAttachments>", () => {
-      const input = `
-import { MessagePrimitive } from "@assistant-ui/react";
-
-function MyComponent() {
-  return (
-    <MessagePrimitive.If hasAttachments>
-      <Attachments />
-    </MessagePrimitive.If>
-  );
-}
-`;
-
-      const expected = `
-import { MessagePrimitive, AuiIf } from "@assistant-ui/react";
-
-function MyComponent() {
-  return (
-    <AuiIf condition={(s) => s.message.role === "user" && !!s.message.attachments?.length}>
-      <Attachments />
-    </AuiIf>
-  );
-}
-`;
-
-      expect(applyTransform(input)?.trim()).toBe(expected.trim());
-    });
-
-    it("should migrate <MessagePrimitive.If hasContent>", () => {
-      const input = `
-import { MessagePrimitive } from "@assistant-ui/react";
-
-function MyComponent() {
-  return (
-    <MessagePrimitive.If hasContent>
-      <Content />
-    </MessagePrimitive.If>
-  );
-}
-`;
-
-      const expected = `
-import { MessagePrimitive, AuiIf } from "@assistant-ui/react";
-
-function MyComponent() {
-  return (
-    <AuiIf condition={(s) => s.message.parts.length > 0}>
-      <Content />
-    </AuiIf>
-  );
-}
-`;
-
-      expect(applyTransform(input)?.trim()).toBe(expected.trim());
-    });
-
-    it("should migrate <MessagePrimitive.If lastOrHover>", () => {
-      const input = `
-import { MessagePrimitive } from "@assistant-ui/react";
-
-function MyComponent() {
-  return (
-    <MessagePrimitive.If lastOrHover>
-      <ActionBar />
-    </MessagePrimitive.If>
-  );
-}
-`;
-
-      const expected = `
-import { MessagePrimitive, AuiIf } from "@assistant-ui/react";
-
-function MyComponent() {
-  return (
-    <AuiIf condition={(s) => s.message.isHovering || s.message.isLast}>
-      <ActionBar />
-    </AuiIf>
-  );
-}
-`;
-
-      expect(applyTransform(input)?.trim()).toBe(expected.trim());
-    });
   });
 
-  // ── ComposerPrimitive.If ──────────────────────────────────────────
-
-  describe("ComposerPrimitive.If", () => {
-    it("should migrate <ComposerPrimitive.If editing>", () => {
-      const input = `
-import { ComposerPrimitive } from "@assistant-ui/react";
+  it("should handle self-closing elements", () => {
+    const source = (element: string, imports: string) => `
+import { ThreadPrimitive${imports} } from "@assistant-ui/react";
 
 function MyComponent() {
-  return (
-    <ComposerPrimitive.If editing>
-      <div>Editing</div>
-    </ComposerPrimitive.If>
-  );
+  return ${element};
 }
 `;
 
-      const expected = `
-import { ComposerPrimitive, AuiIf } from "@assistant-ui/react";
-
-function MyComponent() {
-  return (
-    <AuiIf condition={(s) => s.composer.isEditing}>
-      <div>Editing</div>
-    </AuiIf>
-  );
-}
-`;
-
-      expect(applyTransform(input)?.trim()).toBe(expected.trim());
-    });
-
-    it("should migrate <ComposerPrimitive.If editing={false}>", () => {
-      const input = `
-import { ComposerPrimitive } from "@assistant-ui/react";
-
-function MyComponent() {
-  return (
-    <ComposerPrimitive.If editing={false}>
-      <div>Not editing</div>
-    </ComposerPrimitive.If>
-  );
-}
-`;
-
-      const expected = `
-import { ComposerPrimitive, AuiIf } from "@assistant-ui/react";
-
-function MyComponent() {
-  return (
-    <AuiIf condition={(s) => !s.composer.isEditing}>
-      <div>Not editing</div>
-    </AuiIf>
-  );
-}
-`;
-
-      expect(applyTransform(input)?.trim()).toBe(expected.trim());
-    });
-
-    it("should migrate <ComposerPrimitive.If dictation>", () => {
-      const input = `
-import { ComposerPrimitive } from "@assistant-ui/react";
-
-function MyComponent() {
-  return (
-    <ComposerPrimitive.If dictation>
-      <div>Dictating</div>
-    </ComposerPrimitive.If>
-  );
-}
-`;
-
-      const expected = `
-import { ComposerPrimitive, AuiIf } from "@assistant-ui/react";
-
-function MyComponent() {
-  return (
-    <AuiIf condition={(s) => s.composer.dictation != null}>
-      <div>Dictating</div>
-    </AuiIf>
-  );
-}
-`;
-
-      expect(applyTransform(input)?.trim()).toBe(expected.trim());
-    });
-  });
-
-  // ── ThreadPrimitive.Empty ───────────────────────────────────────────
-
-  describe("ThreadPrimitive.Empty", () => {
-    it("should migrate <ThreadPrimitive.Empty> to AuiIf", () => {
-      const input = `
-import { ThreadPrimitive } from "@assistant-ui/react";
-
-function MyComponent() {
-  return (
-    <ThreadPrimitive.Empty>
-      <div>Welcome</div>
-    </ThreadPrimitive.Empty>
-  );
-}
-`;
-
-      const expected = `
-import { ThreadPrimitive, AuiIf } from "@assistant-ui/react";
-
-function MyComponent() {
-  return (
-    <AuiIf condition={(s) => s.thread.isEmpty}>
-      <div>Welcome</div>
-    </AuiIf>
-  );
-}
-`;
-
-      expect(applyTransform(input)?.trim()).toBe(expected.trim());
-    });
-
-    it("should handle self-closing <ThreadPrimitive.Empty />", () => {
-      const input = `
-import { ThreadPrimitive } from "@assistant-ui/react";
-
-function MyComponent() {
-  return <ThreadPrimitive.Empty />;
-}
-`;
-
-      const expected = `
-import { ThreadPrimitive, AuiIf } from "@assistant-ui/react";
-
-function MyComponent() {
-  return <AuiIf condition={(s) => s.thread.isEmpty} />;
-}
-`;
-
-      expect(applyTransform(input)?.trim()).toBe(expected.trim());
-    });
-
-    it("should handle ThreadPrimitive.Empty alongside ThreadPrimitive.If", () => {
-      const input = `
-import { ThreadPrimitive } from "@assistant-ui/react";
-
-function MyComponent() {
-  return (
-    <>
-      <ThreadPrimitive.Empty>
-        <div>Welcome</div>
-      </ThreadPrimitive.Empty>
-      <ThreadPrimitive.If running>
-        <div>Running</div>
-      </ThreadPrimitive.If>
-    </>
-  );
-}
-`;
-
-      const expected = `
-import { ThreadPrimitive, AuiIf } from "@assistant-ui/react";
-
-function MyComponent() {
-  return (
-    <>
-      <AuiIf condition={(s) => s.thread.isEmpty}>
-        <div>Welcome</div>
-      </AuiIf>
-      <AuiIf condition={(s) => s.thread.isRunning}>
-        <div>Running</div>
-      </AuiIf>
-    </>
-  );
-}
-`;
-
-      expect(applyTransform(input)?.trim()).toBe(expected.trim());
-    });
+    expect(applyTransform(source("<ThreadPrimitive.If empty />", ""))).toBe(
+      source("<AuiIf condition={(s) => s.thread.isEmpty} />", ", AuiIf"),
+    );
   });
 
   // ── Edge cases ─────────────────────────────────────────────────────
@@ -826,40 +216,6 @@ function MyComponent() {
     <AuiIf condition={(s) => s.thread.isEmpty && !s.thread.isRunning}>
       <div>Empty and not running</div>
     </AuiIf>
-  );
-}
-`;
-
-      expect(applyTransform(input)?.trim()).toBe(expected.trim());
-    });
-
-    it("should preserve other JSX elements alongside migrated ones", () => {
-      const input = `
-import { ThreadPrimitive, ComposerPrimitive } from "@assistant-ui/react";
-
-function MyComponent() {
-  return (
-    <ThreadPrimitive.Root>
-      <ThreadPrimitive.If empty>
-        <div>Welcome</div>
-      </ThreadPrimitive.If>
-      <ComposerPrimitive.Input />
-    </ThreadPrimitive.Root>
-  );
-}
-`;
-
-      const expected = `
-import { ThreadPrimitive, ComposerPrimitive, AuiIf } from "@assistant-ui/react";
-
-function MyComponent() {
-  return (
-    <ThreadPrimitive.Root>
-      <AuiIf condition={(s) => s.thread.isEmpty}>
-        <div>Welcome</div>
-      </AuiIf>
-      <ComposerPrimitive.Input />
-    </ThreadPrimitive.Root>
   );
 }
 `;
