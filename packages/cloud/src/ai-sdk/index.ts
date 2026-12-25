@@ -205,10 +205,7 @@ export function extractAISDKRunTelemetry(
     ? assistant.metadata
     : undefined;
 
-  const usage =
-    usages.length > 0
-      ? normalizeRunTelemetryUsage(sumUsage(usages))
-      : undefined;
+  const usage = usages.length > 0 ? sumUsage(usages) : undefined;
   const modelId = extractRunTelemetryModelId(metadata);
   const completed = textParts.length > 0 || toolCalls.length > 0;
   return {

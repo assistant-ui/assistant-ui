@@ -1,5 +1,6 @@
 import type { UIMessage } from "ai";
 import { describe, expect, it } from "vitest";
+import { createRunReport } from "../runTelemetry";
 import {
   aiSDKV6FormatAdapter,
   extractAISDKRunTelemetry,
@@ -183,16 +184,22 @@ describe("extractAISDKRunTelemetry", () => {
     });
   });
 
-  it("omits an oversized sum without losing the other counts", () => {
+  it("keeps large totals locally and only omits oversized fields in reports", () => {
     const message = assistant([{ type: "text", text: "done" }], {
       steps: [
         { usage: { inputTokens: 60_000_000, outputTokens: 1 } },
         { usage: { inputTokens: 50_000_000, outputTokens: 2 } },
       ],
     });
-    expect(extractAISDKRunTelemetry([message])?.usage).toStrictEqual({
-      outputTokens: 3,
+    const usage = extractAISDKRunTelemetry([message])?.usage;
+    expect(usage).toStrictEqual({ inputTokens: 110_000_000, outputTokens: 3 });
+    const report = createRunReport({
+      threadId: "thread",
+      status: "completed",
+      usage,
     });
+    expect(report).not.toHaveProperty("input_tokens");
+    expect(report.output_tokens).toBe(3);
   });
 
   it("attaches sampling calls from the row that made the tool call", () => {

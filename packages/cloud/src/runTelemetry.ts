@@ -2,6 +2,8 @@ import type { SamplingCallData } from "./instrumentMcpSampling";
 import type { AssistantCloudRunReport } from "./AssistantCloudRuns";
 
 const MAX_TELEMETRY_TEXT_LENGTH = 50_000;
+// createRunSchema applies the same limit to run, step and sampling counts.
+const MAX_RUN_REPORT_TOKEN_COUNT = 100_000_000;
 
 const BASE64_PATTERN = /^[A-Za-z0-9+/]+={0,2}$/;
 
@@ -364,7 +366,7 @@ export type RunReportInit = {
 };
 
 function toReportUsage(usage: RunTelemetryUsageInit | undefined) {
-  const counts = usage && normalizeRunTelemetryUsage(usage);
+  const counts = usage && readUsage(usage, MAX_RUN_REPORT_TOKEN_COUNT);
   return {
     ...(counts?.inputTokens !== undefined && {
       input_tokens: counts.inputTokens,
@@ -543,20 +545,31 @@ export function createRunReport(init: RunReportInit): AssistantCloudRunReport {
 export function normalizeRunTelemetryUsage(
   usage: RunTelemetryUsageInit,
 ): RunTelemetryUsage | undefined {
+  return readUsage(usage, Number.POSITIVE_INFINITY);
+}
+
+function readUsage(
+  usage: RunTelemetryUsageInit,
+  maxCount: number,
+): RunTelemetryUsage | undefined {
   const inputTokens = normalizeTokenCount(
+    maxCount,
     usage.inputTokens,
     usage.promptTokens,
   );
   const outputTokens = normalizeTokenCount(
+    maxCount,
     usage.outputTokens,
     usage.completionTokens,
   );
   // AI SDK v7 moved these under token detail objects; v6 kept them top-level.
   const reasoningTokens = normalizeTokenCount(
+    maxCount,
     usage.reasoningTokens,
     usage.outputTokenDetails?.reasoningTokens,
   );
   const cachedInputTokens = normalizeTokenCount(
+    maxCount,
     usage.cachedInputTokens,
     usage.inputTokenDetails?.cacheReadTokens,
   );
@@ -579,13 +592,14 @@ export function normalizeRunTelemetryUsage(
 }
 
 function normalizeTokenCount(
+  maxCount: number,
   ...candidates: (number | undefined)[]
 ): number | undefined {
   for (const candidate of candidates) {
     if (candidate === undefined || !Number.isFinite(candidate) || candidate < 0)
       continue;
     const count = Math.round(candidate);
-    if (count <= 100_000_000) return count;
+    if (count <= maxCount) return count;
   }
   return undefined;
 }

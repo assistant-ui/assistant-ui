@@ -877,6 +877,11 @@ describe("normalizeRunTelemetryUsage", () => {
     ).toEqual({ inputTokens: 90, reasoningTokens: 4 });
   });
 
+  it("preserves counts above the report limit for local consumers", () => {
+    const usage = { inputTokens: 100_000_001, cachedInputTokens: 150_000_000 };
+    expect(normalizeRunTelemetryUsage(usage)).toStrictEqual(usage);
+  });
+
   it("returns undefined when no count is present", () => {
     expect(normalizeRunTelemetryUsage({})).toBeUndefined();
     expect(
