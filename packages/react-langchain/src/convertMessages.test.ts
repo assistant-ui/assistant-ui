@@ -656,6 +656,36 @@ describe("contentToParts audio blocks", () => {
     return contentOf(result)[0];
   };
 
+  it("keeps an inbound audio block whose mime type has no wire format", () => {
+    const result = convertLangChainBaseMessage(
+      {
+        _getType: () => "human",
+        id: "h1",
+        content: [
+          {
+            type: "audio",
+            data: "b2dn",
+            mime_type: "audio/ogg",
+            source_type: "base64",
+          },
+        ],
+      },
+      {},
+    );
+
+    expect(result).toMatchObject({
+      role: "user",
+      content: [
+        {
+          type: "file",
+          filename: "audio.ogg",
+          data: "b2dn",
+          mimeType: "audio/ogg",
+        },
+      ],
+    });
+  });
+
   it("keeps an audio block on an assistant message", () => {
     const result = convertLangChainBaseMessage(
       {

@@ -981,6 +981,29 @@ describe("createAdkStream - SSE parsing", () => {
     ).resolves.toEqual([event]);
   });
 
+  it("releases the response reader when decoder limits are invalid", async () => {
+    const cancel = vi.fn();
+    const body = new ReadableStream<Uint8Array>({ cancel });
+    mockFetch.mockResolvedValueOnce(sseResponse(body));
+    const stream = createAdkStream({
+      api: "/api/adk",
+      maxStreamLineLength: 0,
+    });
+    const consume = async () => {
+      const gen = await stream(
+        [{ id: "m1", type: "human", content: "Hi" }],
+        makeConfig(),
+      );
+      for await (const _event of gen) void _event;
+    };
+
+    await expect(consume()).rejects.toThrow(
+      "maxLineLength must be a positive safe integer",
+    );
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(body.locked).toBe(false);
+  });
+
   it.each(["{}", "null", "[]", '["event"]', '"event"'])(
     "rejects empty or non-object stream events: %s",
     async (payload) => {
@@ -1265,6 +1288,35 @@ describe("createAdkStream - SSE parsing", () => {
     }
 
     expect(cancel).toHaveBeenCalledOnce();
+  });
+
+  it("does not surface cancellation errors on early exit", async () => {
+    const encoder = new TextEncoder();
+    let controller!: ReadableStreamDefaultController<Uint8Array>;
+    const body = new ReadableStream<Uint8Array>({
+      start(streamController) {
+        controller = streamController;
+        controller.enqueue(
+          encoder.encode(`data: ${JSON.stringify({ id: "e1" })}\n\n`),
+        );
+      },
+    });
+    mockFetch.mockResolvedValueOnce(sseResponse(body));
+
+    const stream = createAdkStream({ api: "/api/adk" });
+    const gen = await stream(
+      [{ id: "m1", type: "human", content: "Hi" }],
+      makeConfig(),
+    );
+
+    const consume = async () => {
+      for await (const _event of gen) {
+        controller.error(new Error("stream failed"));
+        break;
+      }
+    };
+
+    await expect(consume()).resolves.toBeUndefined();
   });
 });
 
