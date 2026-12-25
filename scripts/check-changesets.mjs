@@ -37,6 +37,7 @@ const DEPENDENCY_KEYS = new Set([
 const CONSUMER_RUN_SCRIPTS = new Set(["install", "postinstall", "preinstall"]);
 const MAX_MANIFEST_BYTES = 1024 * 1024;
 const RELEASE_MANAGED_RANGE = "<release managed>";
+const RELEASED_VERSION = /(?<=^[~^]?)\d+\.\d+\.\d+(?:-[\w.]+)?$/;
 const STARTER_MANIFEST = `${cloudHarnessTemplate}/package.json`;
 
 const visible = (text) =>
@@ -282,12 +283,6 @@ function mapEntries(block, map) {
   );
 }
 
-function maskReleaseManagedRanges(block, workspacePackageNames) {
-  return mapEntries(block, (dependency, range) =>
-    workspacePackageNames.has(dependency) ? RELEASE_MANAGED_RANGE : range,
-  );
-}
-
 function publishedManifestFields(manifest, workspacePackageNames) {
   const fields = {};
   for (const [key, value] of Object.entries(manifest)) {
@@ -302,9 +297,8 @@ function publishedManifestFields(manifest, workspacePackageNames) {
     fields[key] = value;
   }
   for (const key of DEPENDENCY_KEYS) {
-    fields[key] = maskReleaseManagedRanges(
-      manifest[key],
-      workspacePackageNames,
+    fields[key] = mapEntries(manifest[key], (dependency, range) =>
+      workspacePackageNames.has(dependency) ? RELEASE_MANAGED_RANGE : range,
     );
   }
   fields.scripts = mapEntries(manifest.scripts, (script, command) =>
@@ -325,18 +319,22 @@ export function findChangedManifestFields(base, head, workspacePackageNames) {
     .sort();
 }
 
-// A starter is copied into a new project whole, so every other manifest field reaches the user.
-function changesOnlyReleaseManagedRanges(base, head, workspacePackageNames) {
+// A starter is copied into a new project whole, so only the version inside a range is release managed; its operator, its protocol and every other field reach the user.
+function changesOnlyReleasedVersions(base, head, workspacePackageNames) {
   if (!base || !head) return false;
-  const [before, after] = [base, head].map((manifest) => ({
-    ...manifest,
-    ...Object.fromEntries(
-      [...DEPENDENCY_KEYS, ...CONSUMER_INERT_KEYS].map((key) => [
-        key,
-        maskReleaseManagedRanges(manifest[key], workspacePackageNames),
-      ]),
-    ),
-  }));
+  const [before, after] = [base, head].map((manifest) => {
+    const masked = structuredClone(manifest);
+    for (const key of [...DEPENDENCY_KEYS, ...CONSUMER_INERT_KEYS]) {
+      for (const name of Object.keys(masked[key] ?? {})) {
+        if (!workspacePackageNames.has(name)) continue;
+        masked[key][name] = masked[key][name].replace(
+          RELEASED_VERSION,
+          RELEASE_MANAGED_RANGE,
+        );
+      }
+    }
+    return masked;
+  });
   return isDeepStrictEqual(before, after);
 }
 
@@ -459,7 +457,7 @@ export function runChangedPackageCheck(root, baseSha, headSha) {
       ]);
       if (
         starterEntry &&
-        changesOnlyReleaseManagedRanges(
+        changesOnlyReleasedVersions(
           baseManifests.get(STARTER_MANIFEST),
           headManifests.get(STARTER_MANIFEST),
           workspacePackageNames,

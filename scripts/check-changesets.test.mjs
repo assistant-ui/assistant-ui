@@ -1224,16 +1224,18 @@ test("a release may move workspace ranges in the bundled starter manifest", (t) 
     writeFileSync(path.join(root, file), content);
   };
   const starter = "templates/cloud-harness";
-  const writeStarter = (held, zod, typescript) =>
+  const writeStarter = (dependencies, devDependencies) =>
     write(
       `${starter}/package.json`,
       JSON.stringify({
         name: "starter",
         private: true,
-        dependencies: { "@fixture/held": held, zod },
-        devDependencies: { typescript },
+        dependencies,
+        devDependencies,
       }),
     );
+  const zod = "^4.0.0";
+  const typescript = "^7.0.0";
   write("pnpm-workspace.yaml", "packages:\n  - packages/*\n  - templates/*\n");
   write(
     "packages/cli/package.json",
@@ -1244,13 +1246,13 @@ test("a release may move workspace ranges in the bundled starter manifest", (t) 
     }),
   );
   write(`${starter}/app/page.tsx`, "old page");
-  writeStarter("^1.0.0", "^4.0.0", "^7.0.0");
+  writeStarter({ "@fixture/held": "^1.0.0", zod }, { typescript });
   git(root, "init", "-q", "-b", "main");
   const base = commitAll(root, "base");
   const missingFiles = (head) =>
     runChangedPackageCheck(root, base, head).missingChangesets;
 
-  writeStarter("^1.0.1", "^4.0.0", "^7.0.0");
+  writeStarter({ "@fixture/held": "^1.0.1", zod }, { typescript });
   assert.deepEqual(missingFiles(commitAll(root, "version packages")), []);
 
   write(`${starter}/app/page.tsx`, "new page");
@@ -1259,12 +1261,17 @@ test("a release may move workspace ranges in the bundled starter manifest", (t) 
   ]);
 
   write(`${starter}/app/page.tsx`, "old page");
-  for (const [zod, typescript] of [
-    ["^4.0.1", "^7.0.0"],
-    ["^4.0.0", "^7.0.1"],
+  for (const [dependencies, devDependencies] of [
+    [{ "@fixture/held": "^1.0.1", zod: "^4.0.1" }, { typescript }],
+    [{ "@fixture/held": "^1.0.1", zod }, { typescript: "^7.0.1" }],
+    [{ "@fixture/held": "~1.0.1", zod }, { typescript }],
+    [{ "@fixture/held": "workspace:*", zod }, { typescript }],
+    [{ "@fixture/held": "npm:zod@^4.0.0", zod }, { typescript }],
+    [{ zod }, { typescript }],
+    ["zod", { typescript }],
   ]) {
-    writeStarter("^1.0.1", zod, typescript);
-    assert.deepEqual(missingFiles(commitAll(root, "move another range")), [
+    writeStarter(dependencies, devDependencies);
+    assert.deepEqual(missingFiles(commitAll(root, "change the starter")), [
       { name: "assistant-ui", files: [`${starter}/package.json`], fields: [] },
     ]);
   }
