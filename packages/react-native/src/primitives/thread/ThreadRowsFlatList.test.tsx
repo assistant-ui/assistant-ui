@@ -308,6 +308,40 @@ describe("ThreadRowsFlatList", () => {
     },
   );
 
+  it.each(["onMomentumScrollEnd", "onScrollToTop"] as const)(
+    "forwards %s and stops following rows when a resize scroll ends away from the bottom",
+    async (callback) => {
+      const handlers = { onMomentumScrollEnd: vi.fn(), onScrollToTop: vi.fn() };
+      await mount(handlers);
+      const props = getProps() as {
+        onLayout: (event: unknown) => void;
+        onContentSizeChange: (width: number, height: number) => void;
+        onMomentumScrollEnd: (event: unknown) => void;
+        onScrollToTop: (event: unknown) => void;
+      };
+      const landing = {
+        nativeEvent: {
+          contentOffset: { y: callback === "onScrollToTop" ? 0 : 100 },
+          contentSize: { height: 300, width: 0 },
+          layoutMeasurement: { height: 60, width: 0 },
+        },
+      };
+      await act(async () => {
+        props.onLayout({ nativeEvent: { layout: { height: 100 } } });
+        props.onContentSizeChange(0, 300);
+      });
+      await emit("thread.runStart");
+      await act(async () => {
+        props.onLayout({ nativeEvent: { layout: { height: 60 } } });
+        h.scrollToOffset.mockClear();
+        props[callback](landing);
+        props.onContentSizeChange(0, 360);
+      });
+      expect(handlers[callback]).toHaveBeenCalledExactlyOnceWith(landing);
+      expect(h.scrollToOffset).not.toHaveBeenCalled();
+    },
+  );
+
   it("keeps a passed list header and floors its style at the anchor height", async () => {
     const Header = () => <span>header</span>;
     await mount({
