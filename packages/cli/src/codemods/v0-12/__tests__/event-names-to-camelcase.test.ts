@@ -53,6 +53,25 @@ describe("event-names-to-camelcase codemod", () => {
     expectNoChange(`useAuiEvent("composer.send", () => console.log("sent"));`);
   });
 
+  it("should handle multiple event listeners in one file", () => {
+    expectTransform(
+      `
+function MyComponent() {
+  useAuiEvent("thread.run-start", () => console.log("started"));
+  useAuiEvent("thread.run-end", () => console.log("ended"));
+  useAuiEvent("composer.attachment-add", () => console.log("added"));
+}
+`,
+      `
+function MyComponent() {
+  useAuiEvent("thread.runStart", () => console.log("started"));
+  useAuiEvent("thread.runEnd", () => console.log("ended"));
+  useAuiEvent("composer.attachmentAdd", () => console.log("added"));
+}
+`,
+    );
+  });
+
   it("should only transform exact string matches", () => {
     // Only exact matches are transformed, not substrings
     expectNoChange(`const message = "The thread.run-start event is great!";`);

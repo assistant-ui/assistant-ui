@@ -21,6 +21,7 @@ import {
   resolveProject,
   resolveScaffoldSelector,
   resolveProjectDirectoryGuidance,
+  PROJECT_METADATA,
   projectNamePromptOptions,
 } from "../../src/commands/create";
 import type * as createProject from "../../src/lib/create-project";
@@ -608,6 +609,17 @@ describe("resolveProject error handling", () => {
       resolveProject({ stdinIsTTY: true, select, isCancel }),
     ).rejects.toThrow("process.exit");
     expect(exitSpy).toHaveBeenCalledWith(1);
+  });
+});
+
+describe("PROJECT_METADATA", () => {
+  it("every entry has a path", () => {
+    for (const m of PROJECT_METADATA) {
+      expect(m.path).toBeTruthy();
+      expect(
+        m.path.startsWith("templates/") || m.path.startsWith("examples/"),
+      ).toBe(true);
+    }
   });
 });
 
