@@ -52,7 +52,7 @@ function outputOf(state: Json): OutputContentPart[] {
   return out;
 }
 
-const toolId = (part: Json) => str(part.callID) || str(part.id);
+const toolId = (part: Json) => str(part.callID) ?? str(part.id);
 
 // A later native ID must never alias a synthesized one. Only scan sessions
 // that actually contain a tool without an ID.
@@ -80,7 +80,7 @@ function actionOf(
 ): Action | undefined {
   const name = str(part.tool) ?? str(part.name);
   if (!name) return;
-  const id = toolId(part) || (isObj(part.state) && fallback?.next().value);
+  const id = toolId(part) ?? (isObj(part.state) && fallback?.next().value);
   if (!id) return;
   const action: Action = { type: "tool", action_id: id, name };
   const state = part.state;

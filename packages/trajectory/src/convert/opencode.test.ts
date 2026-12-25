@@ -131,6 +131,50 @@ describe("fromOpenCode", () => {
     expect(fromOpenCode(session)).toEqual(doc);
   });
 
+  it("keeps timing-only tools in metadata archives without inferring success", () => {
+    const doc = fromOpenCode({
+      info: { id: "s" },
+      messages: [
+        {
+          info: { role: "assistant" },
+          parts: [
+            {
+              type: "tool",
+              tool: "read",
+              state: { time: { start: 1000, end: 2000 } },
+            },
+          ],
+        },
+      ],
+    });
+    expect(doc.trajectories[0]?.steps[0]?.actions?.[0]?.start_time).toBe(
+      "1970-01-01T00:00:01.000Z",
+    );
+    expect(toTree(doc)?.children[0]).toMatchObject({
+      children: [{ type: "call", status: "unknown" }],
+    });
+  });
+
+  it("preserves native ID selection for flat 2.x tools", () => {
+    const tool = { type: "tool", name: "read", state: { status: "pending" } };
+    const doc = fromOpenCode({
+      info: { id: "s" },
+      messages: [
+        {
+          type: "assistant",
+          content: [
+            tool,
+            { ...tool, callID: "", id: "skipped" },
+            { ...tool, id: "kept" },
+          ],
+        },
+      ],
+    });
+    expect(
+      doc.trajectories[0]?.steps[0]?.actions?.map((a) => a.action_id),
+    ).toEqual(["kept"]);
+  });
+
   it("reads 2.x messages, multipart output and structured errors without losing the edit", () => {
     const doc = fromOpenCode({
       info: { id: "s", location: { directory: "/repo" } },

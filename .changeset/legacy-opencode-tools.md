@@ -2,4 +2,4 @@
 "@assistant-ui/trajectory": patch
 ---
 
-fix(trajectory): keep tool calls and results in OpenCode 1.x exports missing both call and part IDs
+fix(trajectory): retain tools and inline results in reduced OpenCode 1.x-shaped archives that omit call and part IDs
