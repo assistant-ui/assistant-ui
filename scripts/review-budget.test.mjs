@@ -105,3 +105,11 @@ test("fails closed past the 1000-run API ceiling", async () => {
     repo: Infinity,
   });
 });
+
+test("asks for no jobs of a skipped run", async () => {
+  const skipped = run("alice", "skipped");
+  skipped.run.conclusion = "skipped";
+  const github = mock([skipped, run("alice")]);
+  assert.deepEqual(await countReviews(github, opts), { author: 1, repo: 1 });
+  assert.ok(!github.calls.some((c) => c.includes(`/runs/${skipped.run.id}/`)));
+});
