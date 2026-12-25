@@ -1,7 +1,7 @@
-import { useEffect, useRef, type ComponentProps } from "react";
+import { useCallback, useEffect, useRef, type ComponentProps } from "react";
 
 import * as ink from "ink";
-import { Box, Text, useFocus, useInput } from "ink";
+import { Box, Text, useFocus, useInput, useStdin } from "ink";
 import stringWidth from "string-width";
 import { useLatestRef } from "@assistant-ui/core/react/internal";
 import { sanitizeTerminalText } from "@assistant-ui/core/internal";
@@ -40,7 +40,7 @@ const TextInputInternal = ({
   ...boxProps
 }: TextInputInternalProps) => {
   const { isFocused } = useFocus({ autoFocus });
-  const acceptsInput = useLatestRef(isFocused && !isDisabled);
+  const { isRawModeSupported } = useStdin();
   const { text, cursorOffset, preferredColumn, dispatchAction, setText } =
     useTextBuffer(value);
   const bufferStateRef = useRef({ text, cursorOffset, preferredColumn });
@@ -89,14 +89,9 @@ const TextInputInternal = ({
     }
   };
 
-  const submit = () => {
-    if (isDisabled) return;
-    onSubmit?.(bufferStateRef.current.text);
-  };
-
-  useInput(
+  const handleInput = useLatestRef<Parameters<typeof useInput>[0]>(
     (input, key) => {
-      if (!acceptsInput.current) return;
+      if (!isFocused || isDisabled) return;
 
       const extendedKey = key as typeof key & {
         home?: boolean;
@@ -163,7 +158,7 @@ const TextInputInternal = ({
         }
 
         if (submitOnEnter) {
-          submit();
+          onSubmit?.(bufferStateRef.current.text);
         }
         return;
       }
@@ -214,7 +209,11 @@ const TextInputInternal = ({
         if (insertText) commitAction({ type: "insert", text: insertText });
       }
     },
-    { isActive: isFocused },
+  );
+
+  useInput(
+    useCallback((input, key) => handleInput.current(input, key), [handleInput]),
+    { isActive: !!isRawModeSupported },
   );
 
   const hasText = text.length > 0;
