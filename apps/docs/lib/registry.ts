@@ -422,6 +422,7 @@ const SKILL_DESCRIPTIONS: Record<string, string> = {
   ink: "Builds chat interfaces for the terminal with React Ink.",
   markdown:
     "Renders assistant messages as Markdown, with code, math and diagrams.",
+  memory: "Remembers users across conversations with supermemory.",
   observability:
     "Traces backend routes with Langfuse, LangSmith or Helicone and shows the traces in the UI.",
   primitives:
