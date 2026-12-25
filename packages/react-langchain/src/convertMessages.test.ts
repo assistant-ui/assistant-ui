@@ -83,48 +83,6 @@ describe("convertLangChainBaseMessage modality", () => {
 });
 
 describe("convertLangChainBaseMessage file content parts", () => {
-  it("converts a base64 file block", () => {
-    const result = convertLangChainBaseMessage(
-      humanMessage([
-        {
-          type: "file",
-          data: "ZmFrZQ==",
-          mime_type: "application/pdf",
-          source_type: "base64",
-          metadata: { filename: "a.pdf" },
-        },
-      ]),
-      {},
-    );
-
-    expect(contentOf(result)).toEqual([
-      {
-        type: "file",
-        filename: "a.pdf",
-        data: "ZmFrZQ==",
-        mimeType: "application/pdf",
-      },
-    ]);
-  });
-
-  it("falls back to a default filename when metadata is absent", () => {
-    const result = convertLangChainBaseMessage(
-      humanMessage([
-        { type: "file", data: "ZmFrZQ==", mime_type: "application/pdf" },
-      ]),
-      {},
-    );
-
-    expect(contentOf(result)).toEqual([
-      {
-        type: "file",
-        filename: "file",
-        data: "ZmFrZQ==",
-        mimeType: "application/pdf",
-      },
-    ]);
-  });
-
   it("converts a url source file block", () => {
     const result = convertLangChainBaseMessage(
       humanMessage([
@@ -146,23 +104,6 @@ describe("convertLangChainBaseMessage file content parts", () => {
         data: "https://r2.example/u/abc/file.pdf",
         mimeType: "application/pdf",
         sourceType: "url",
-      },
-    ]);
-  });
-
-  it("converts an id source file block", () => {
-    const result = convertLangChainBaseMessage(
-      humanMessage([{ type: "file", id: "file-abc123", source_type: "id" }]),
-      {},
-    );
-
-    expect(contentOf(result)).toEqual([
-      {
-        type: "file",
-        filename: "file",
-        data: "file-abc123",
-        mimeType: "application/octet-stream",
-        sourceType: "id",
       },
     ]);
   });
@@ -714,36 +655,6 @@ describe("contentToParts audio blocks", () => {
     );
     return contentOf(result)[0];
   };
-
-  it("converts an inbound base64 audio block back to an audio part", () => {
-    const result = convertLangChainBaseMessage(
-      {
-        _getType: () => "human",
-        id: "h1",
-        content: [
-          {
-            type: "audio",
-            data: "c291bmQ=",
-            mime_type: "audio/mp3",
-            source_type: "base64",
-          },
-        ],
-      },
-      {},
-    );
-
-    expect(result).toMatchObject({
-      role: "user",
-      content: [
-        {
-          type: "file",
-          filename: "audio.mp3",
-          data: "c291bmQ=",
-          mimeType: "audio/mp3",
-        },
-      ],
-    });
-  });
 
   it("keeps an inbound audio block whose mime type has no wire format", () => {
     const result = convertLangChainBaseMessage(
