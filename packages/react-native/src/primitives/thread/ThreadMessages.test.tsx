@@ -1269,6 +1269,22 @@ describe("ThreadMessages", () => {
       expect(h.scrollToOffset).not.toHaveBeenCalled();
     });
 
+    it("follows new content reported by a scroll before the size callback during reflow", async () => {
+      const props = await mountPinned();
+      const echo = reflowScroll(240);
+      echo.nativeEvent.contentSize.height = 340;
+      await act(async () => {
+        props.onLayout?.({ nativeEvent: { layout: { height: 60 } } });
+        h.scrollToOffset.mockClear();
+        props.onScroll?.(echo);
+        props.onContentSizeChange?.(0, 340);
+      });
+      expect(h.scrollToOffset).toHaveBeenCalledExactlyOnceWith({
+        animated: false,
+        offset: 280,
+      });
+    });
+
     it("resumes offset tracking once the resized list reaches the bottom", async () => {
       const props = await mountPinned();
       await act(async () => {

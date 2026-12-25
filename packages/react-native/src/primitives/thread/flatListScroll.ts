@@ -331,6 +331,7 @@ export const useFlatListScrollProps = <T>({
       const viewportChanged =
         metricsRef.current.viewportHeight !== 0 &&
         viewportHeight !== metricsRef.current.viewportHeight;
+      const previousHeight = metricsRef.current.contentHeight;
       const previous = lastScrollEventOffsetRef.current;
       lastScrollEventOffsetRef.current = scrollOffset;
       metricsRef.current = {
@@ -352,11 +353,23 @@ export const useFlatListScrollProps = <T>({
       const movedAway =
         !reflow &&
         (inverted ? scrollOffset > previous : scrollOffset < previous);
-      if (wasPinned && !movedAway) isAtBottomRef.current = true;
+      if (wasPinned && !movedAway) {
+        // A resize echo can carry the new content size before onContentSizeChange.
+        if (
+          reflow &&
+          autoScroll &&
+          !isAtBottomRef.current &&
+          !pendingScrollToBottomRef.current &&
+          metricsRef.current.contentHeight > previousHeight
+        ) {
+          scrollToBottom(false);
+        }
+        isAtBottomRef.current = true;
+      }
       if (!isAtBottomRef.current && movedAway)
         pendingScrollToBottomRef.current = false;
     },
-    [autoScroll, horizontal, inverted, updateIsAtBottom],
+    [autoScroll, horizontal, inverted, scrollToBottom, updateIsAtBottom],
   );
 
   const handleScrollBeginDrag = useCallback(
