@@ -1,12 +1,19 @@
+import os from "node:os";
+import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => {
   vi.stubGlobal("__AUI_PACKAGE_VERSION__", "1.2.3");
-  return { loginToCloud: vi.fn(), runCloudCommand: vi.fn() };
+  return {
+    cloudAccessToken: vi.fn(),
+    loginToCloud: vi.fn(),
+    runCloudCommand: vi.fn(),
+  };
 });
 
 vi.mock("./lib/cloud-auth", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./lib/cloud-auth")>()),
+  cloudAccessToken: mocks.cloudAccessToken,
   loginToCloud: mocks.loginToCloud,
 }));
 
@@ -56,6 +63,24 @@ describe("buildProgram", () => {
       .parseAsync(["cloud", "login", "--no-open"], { from: "user" });
 
     expect(mocks.loginToCloud).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      expect.objectContaining({ noOpen: true }),
+    );
+  });
+
+  it("gives cloud setup its own --no-open after the directory", async () => {
+    const signInStopped = new Error("sign-in stopped");
+    mocks.cloudAccessToken.mockRejectedValue(signInStopped);
+    const directory = path.join(os.tmpdir(), "aui-program-test-missing");
+
+    await expect(
+      buildProgram()
+        .exitOverride()
+        .parseAsync(["cloud", "setup", directory, "--no-open"], {
+          from: "user",
+        }),
+    ).rejects.toBe(signInStopped);
+    expect(mocks.cloudAccessToken).toHaveBeenCalledExactlyOnceWith(
       expect.anything(),
       expect.objectContaining({ noOpen: true }),
     );
