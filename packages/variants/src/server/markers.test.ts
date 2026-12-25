@@ -273,4 +273,34 @@ It's live below.
       ),
     ).toMatchObject({ ok: true });
   });
+
+  it.each([
+    ["```mdx", "```tsx", "```"],
+    ["~~~mdx", "~~~\u00a0", "  ~~~~\t"],
+    ["````mdx", "```", "````"],
+    ["~~~mdx", "```", "~~~"],
+  ])("keeps %s examples inside the fence at %s", (open, sample, close) => {
+    const example = [
+      open,
+      sample,
+      '<Variants id="g"><Variant id="x" /></Variants>',
+      close,
+      "",
+    ].join("\r\n");
+    const source = example + '<Variants id="g"><Variant id="v" /></Variants>';
+    expect(countGroups(source, "g", true)).toBe(1);
+    expect(scanTags(source, true).map((tag) => tag.id)).toEqual(["g", "v"]);
+    const result = insertNote(
+      source,
+      { group: "g" },
+      { note: "live" },
+      stamp,
+      true,
+    );
+    if (!result.ok) throw new Error(result.error);
+    expect(result.source.startsWith(example)).toBe(true);
+    expect(listNotes(result.source, true)).toMatchObject([
+      { group: "g", note: "live" },
+    ]);
+  });
 });

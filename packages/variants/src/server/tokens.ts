@@ -202,11 +202,11 @@ export const tokenize = (source: string, mdx = false): Token[] => {
     let cursor = lineEnd(i);
     while (cursor < length) {
       const end = lineEnd(cursor + 1);
+      const line = source.slice(cursor + 1, end);
+      const fence = FENCE.exec(line);
       if (
-        source
-          .slice(cursor + 1, end)
-          .trim()
-          .startsWith(marker)
+        fence?.[1]?.startsWith(marker) &&
+        /^[ \t]*\r?$/.test(line.slice(fence[0].length))
       ) {
         i = end;
         return;
