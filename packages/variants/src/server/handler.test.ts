@@ -23,6 +23,7 @@ import {
   readJsonBody,
   type NotesRequest,
 } from "./handler";
+import { formatMarker } from "./markers";
 import { peerTag } from "./peer";
 import { confine, locateGroup } from "./project";
 
@@ -549,6 +550,40 @@ describe("body and concurrency", () => {
       ).status,
     ).toBe(400);
   });
+
+  it.each([false, true])(
+    "leaves an unowned marker alone on save and delete (duplicate=%s)",
+    async (duplicate) => {
+      const id = "n-0000abcd";
+      const orphan = formatMarker(id, "t", { note: "detached" });
+      const owned = duplicate ? formatMarker(id, "t", { note: "keep" }) : "";
+      const source = `export const Page = () => (
+        <main>
+          <Variants id="old"><Variant id="a" /></Variants>
+          <div>${orphan}</div>
+          <Variants id="demo-cta">${owned}</Variants>
+        </main>
+      );`;
+      const file = join(root, "src", "page.tsx");
+      await writeFile(file, source);
+      const listed = await call(request("GET", "/notes?groups=old,demo-cta"));
+      expect(listed.body).toMatchObject({
+        notes: duplicate ? [{ group: "demo-cta", note: "keep" }] : [],
+      });
+      const save = await call(
+        request("POST", "/notes", {
+          body: { id, group: "demo-cta", note: "retry" },
+        }),
+      );
+      expect(save.status).toBe(409);
+      expect(await readFile(file, "utf8")).toBe(source);
+      const deletion = await call(
+        request("DELETE", `/notes/${id}?group=demo-cta`),
+      );
+      expect(deletion.status).toBe(duplicate ? 409 : 404);
+      expect(await readFile(file, "utf8")).toBe(source);
+    },
+  );
 
   it("deletes a note only through the group that owns it", async () => {
     await writeFile(

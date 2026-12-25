@@ -2,4 +2,4 @@
 "@assistant-ui/variants": patch
 ---
 
-attribute a note marker to the variant or group that actually contains it, so a marker after a closed variant belongs to the group and one after the group is not listed.
+attribute notes to their enclosing variant or group and prevent conflicting note IDs from overwriting or deleting another marker.
