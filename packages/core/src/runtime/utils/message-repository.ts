@@ -40,7 +40,14 @@ const nestedObjects = ({
   status ?? {},
   metadata ?? {},
   metadata?.custom ?? {},
-  ...(typeof content === "string" ? [] : content),
+  ...(typeof content === "string"
+    ? []
+    : content.map((part) =>
+        // The conversion derives a missing argsText from args at any depth.
+        part.type === "tool-call" && part.argsText === undefined
+          ? { ...part, argsText: JSON.stringify(part.args) }
+          : part,
+      )),
 ];
 
 // Hosts may edit a message in place, so identity alone does not prove it unchanged.
