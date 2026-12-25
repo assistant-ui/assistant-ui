@@ -796,6 +796,31 @@ describe("useThreadViewportAutoScroll", () => {
       expect(screen.getByTestId("is-at-bottom").textContent).toBe("false");
     });
 
+    it.each([
+      {
+        label: "flips its state natively",
+        listen: (trigger: HTMLElement) =>
+          trigger.addEventListener("click", () =>
+            trigger.setAttribute("aria-expanded", "true"),
+          ),
+      },
+      {
+        label: "stops the event",
+        listen: (trigger: HTMLElement) =>
+          trigger.addEventListener("click", (event) => event.stopPropagation()),
+      },
+    ])("stops following when the trigger $label", async ({ listen }) => {
+      const viewport = await renderPinned();
+      const scrollTop = viewport.scrollTop;
+      const trigger = addTrigger({ "aria-expanded": "false" });
+      listen(trigger);
+
+      click(trigger);
+      growContent();
+
+      expect(viewport.scrollTop).toBe(scrollTop);
+    });
+
     it("keeps the pause when a scroll gesture stops short of the bottom and the thread then fits", async () => {
       const viewport = await renderPinned();
 
