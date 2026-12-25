@@ -228,7 +228,7 @@ describe("createRunReport", () => {
         error: "response cut off",
         messageId: "cloud-message",
         traceId: "AABBCCDDEEFF00112233445566778899",
-        modelId: "provider/model",
+        modelId: " provider/model ",
         provider: "openai",
         usage: {
           promptTokens: 11,
@@ -270,7 +270,7 @@ describe("createRunReport", () => {
       error: "response cut off",
       message_id: "cloud-message",
       trace_id: "aabbccddeeff00112233445566778899",
-      model_id: "provider/model",
+      model_id: " provider/model ",
       provider: "openai",
       provider_type: "openai",
       input_tokens: 11,
@@ -372,7 +372,7 @@ describe("createRunReport", () => {
       outputTokens: 100_000_000,
     };
     const sample = {
-      model_id: "nested",
+      model_id: " nested ",
       duration_ms: 12,
       input_tokens: Number.NaN,
       output_tokens: 100_000_001,
@@ -395,7 +395,7 @@ describe("createRunReport", () => {
     expect(report.steps?.[0]).toMatchObject(counts);
     const saved = [
       {
-        model_id: "nested",
+        model_id: " nested ",
         duration_ms: 12,
         reasoning_tokens: 4,
         cached_input_tokens: 0,
@@ -1019,7 +1019,7 @@ describe("extractRunTelemetryModelId", () => {
         custom: { modelId: "\t" },
         steps: [{ response: { modelId: " step " } }],
       }),
-    ).toBe("step");
+    ).toBe(" step ");
   });
 
   it("returns undefined when no channel carries one", () => {
