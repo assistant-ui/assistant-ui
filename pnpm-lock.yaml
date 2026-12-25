@@ -7813,7 +7813,7 @@ importers:
         specifier: ^1.5.0
         version: 1.5.0
       tw-shimmer:
-        specifier: ^0.4.15
+        specifier: ^0.4.16
         version: link:../../packages/tw-shimmer
       zustand:
         specifier: ^5.1.0
@@ -7901,7 +7901,7 @@ importers:
         specifier: ^1.5.0
         version: 1.5.0
       tw-shimmer:
-        specifier: ^0.4.15
+        specifier: ^0.4.16
         version: link:../../packages/tw-shimmer
       zustand:
         specifier: ^5.1.0
@@ -8001,7 +8001,7 @@ importers:
         specifier: ^1.5.0
         version: 1.5.0
       tw-shimmer:
-        specifier: ^0.4.15
+        specifier: ^0.4.16
         version: link:../../packages/tw-shimmer
       zustand:
         specifier: ^5.1.0
@@ -8083,7 +8083,7 @@ importers:
         specifier: ^1.5.0
         version: 1.5.0
       tw-shimmer:
-        specifier: ^0.4.15
+        specifier: ^0.4.16
         version: link:../../packages/tw-shimmer
       zustand:
         specifier: ^5.1.0
@@ -8241,7 +8241,7 @@ importers:
         specifier: ^1.5.0
         version: 1.5.0
       tw-shimmer:
-        specifier: ^0.4.15
+        specifier: ^0.4.16
         version: link:../../packages/tw-shimmer
       zustand:
         specifier: ^5.1.0
@@ -8335,7 +8335,7 @@ importers:
         specifier: ^1.5.0
         version: 1.5.0
       tw-shimmer:
-        specifier: ^0.4.15
+        specifier: ^0.4.16
         version: link:../../packages/tw-shimmer
       zustand:
         specifier: ^5.1.0
@@ -8414,7 +8414,7 @@ importers:
         specifier: ^1.5.0
         version: 1.5.0
       tw-shimmer:
-        specifier: ^0.4.15
+        specifier: ^0.4.16
         version: link:../../packages/tw-shimmer
       zustand:
         specifier: ^5.1.0
@@ -8554,7 +8554,7 @@ importers:
         specifier: ^1.5.0
         version: 1.5.0
       tw-shimmer:
-        specifier: ^0.4.15
+        specifier: ^0.4.16
         version: link:../../packages/tw-shimmer
       zod:
         specifier: ^4.6.7
