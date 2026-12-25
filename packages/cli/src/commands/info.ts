@@ -203,7 +203,7 @@ function getOsInfo(): string {
   }
 }
 
-function getCliVersion(): string {
+export function getCliVersion(): string {
   try {
     const packageJson = JSON.parse(
       fs.readFileSync(new URL("../../package.json", import.meta.url), "utf8"),
