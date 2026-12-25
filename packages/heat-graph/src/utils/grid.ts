@@ -61,6 +61,16 @@ export const computeGrid = (options: ComputeGridOptions): HeatGraphState => {
   // Build lookup map from data
   const countMap = new Map<string, number>();
   for (const point of data) {
+    // A non-number, NaN, or -Infinity count contributes nothing: added into
+    // a day's total it would erase a valid same-day count (NaN + 5,
+    // -Infinity + 5) before classify ever sees it. +Infinity stays, as
+    // autoLevels maps it to the top level.
+    if (
+      typeof point.count !== "number" ||
+      Number.isNaN(point.count) ||
+      point.count === Number.NEGATIVE_INFINITY
+    )
+      continue;
     const key = dateToKey(normalizeDate(point.date));
     countMap.set(key, (countMap.get(key) ?? 0) + point.count);
   }
