@@ -44,6 +44,9 @@ describe("resolveImageMediaType", () => {
 
   it("sniffs a bare base64 payload", () => {
     expect(resolveImageMediaType(JPEG)).toBe("image/jpeg");
+    expect(resolveImageMediaType("UklG\r\nRt6t\r\nvu9X\r\nRUJQ")).toBe(
+      "image/webp",
+    );
   });
 
   it("sniffs image bytes when a data URL omits its media type", () => {

@@ -59,10 +59,15 @@ describe("detectImageMediaType", () => {
 
     it.each([
       ["/9j/4A==", "image/jpeg"],
-      ["_9j_4A==", "image/jpeg"],
+      ["_9j_4A==", undefined],
+      ["/9g", "image/jpeg"],
+      ["iVBORw", "image/png"],
       ["UklGRt6tvu9XRUJQ", "image/webp"],
       ["UklG\r\nRt6t\r\nvu9X\r\nRUJQ", "image/webp"],
       ["\n\t /9j/4AAQSkZJRg==", "image/jpeg"],
+      ["/9j/4AAQSkZJRgAAA", undefined],
+      ["/9j/4AAQSkZJRgAA\nA", undefined],
+      ["/9j/4AAQSkZJRgAAAA", "image/jpeg"],
       ["!!/9j/4AAQSkZJRg", undefined],
       ["$$$$", undefined],
       ["/9j/=", undefined],
@@ -74,6 +79,12 @@ describe("detectImageMediaType", () => {
     ])("reads %j as %s", (base64, type) => {
       expect(detectImageMediaType(base64)).toBe(type);
     });
+  });
+
+  it("limits the search for a folded signature on large inputs", () => {
+    const webp = "UklG\r\nRt6t\r\nvu9X\r\nRUJQ";
+    expect(detectImageMediaType(webp + "A".repeat(1024))).toBe("image/webp");
+    expect(detectImageMediaType(" ".repeat(1024) + webp)).toBeUndefined();
   });
 
   it("returns undefined for bytes matching no signature", () => {

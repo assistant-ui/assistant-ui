@@ -2,4 +2,4 @@
 "@assistant-ui/core": patch
 ---
 
-fix: detect the media type of bare base64 images that contain whitespace, and ignore input that is not base64
+detect the media type of bare Base64 images with whitespace in the encoded signature.
