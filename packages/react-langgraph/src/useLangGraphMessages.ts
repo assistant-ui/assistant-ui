@@ -920,23 +920,29 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
             ),
           )
         : serverMessages;
-      const surviving = removed.size
-        ? currentMessages.filter(
-            (message) =>
-              isRunTouched(message) ||
-              (!cleared && (!message.id || !removed.has(message.id))),
-          )
-        : currentMessages;
-      const nextMessages = mergeByServerOrder(history, surviving, {
-        idOf: (message) => message.id,
-        isRunTouched,
-        keepUnmatched: !snapshotIsComplete,
-      });
-      replaceSnapshot(
-        accumulator,
-        nextMessages,
-        snapshotIsComplete ? surviving.filter(isRunTouched) : surviving,
+      const live = removed.size
+        ? new Set(currentMessages.filter(isRunTouched))
+        : undefined;
+      const survivesRemoval = (message: TMessage) =>
+        live?.has(message) ||
+        (!cleared && (!message.id || !removed.has(message.id)));
+      const nextMessages = mergeByServerOrder(
+        history,
+        removed.size
+          ? currentMessages.filter(survivesRemoval)
+          : currentMessages,
+        {
+          idOf: (message) => message.id,
+          isRunTouched,
+          keepUnmatched: !snapshotIsComplete,
+        },
       );
+      const retained = snapshotIsComplete
+        ? currentMessages.filter(isRunTouched)
+        : removed.size
+          ? nextMessages.filter(survivesRemoval)
+          : nextMessages;
+      replaceSnapshot(accumulator, nextMessages, retained);
     },
     [replaceSnapshot],
   );

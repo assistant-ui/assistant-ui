@@ -2647,6 +2647,37 @@ describe("useLangGraphMessages", {}, () => {
     },
   );
 
+  it.each([false, true])(
+    "restores metadata for a truncated message during a partial reload with an unrelated removal: %s",
+    async (removeFirst) => {
+      const { result } = renderHook(() =>
+        useLangGraphMessages({
+          stream: seeded(),
+          appendMessage: appendLangChainChunk,
+        }),
+      );
+      await act(() => result.current.sendMessage([], {}));
+      const [first, second] = result.current.messages;
+      const baseline = [first!];
+      const history: LangChainMessage[] = removeFirst
+        ? [{ type: "remove", id: "first", content: [] }, second!]
+        : [first!, second!];
+      act(() => {
+        result.current.setMessages(baseline);
+        result.current.reconcileMessages(history, baseline, {
+          snapshotIsComplete: false,
+        });
+      });
+      expect(result.current.messages).toEqual(
+        removeFirst ? [second] : [first, second],
+      );
+      expect(result.current.messageMetadata.get("second")).toEqual({
+        step: "second",
+      });
+      expect(result.current.messageMetadata.has("first")).toBe(!removeFirst);
+    },
+  );
+
   it("keeps messages and metadata received since a history clear began loading", async () => {
     const { result } = renderHook(() =>
       useLangGraphMessages({
@@ -2666,13 +2697,13 @@ describe("useLangGraphMessages", {}, () => {
         { snapshotIsComplete: false },
       ),
     );
-    expect(result.current.messages.map((message) => message.id)).toEqual([
-      "first",
-      "second",
+    expect(result.current.messages).toMatchObject([
+      { id: "first", content: "a" },
+      { id: "second", content: "a" },
     ]);
-    expect([...result.current.messageMetadata.keys()]).toEqual([
-      "first",
-      "second",
+    expect([...result.current.messageMetadata]).toEqual([
+      ["first", { step: "first" }],
+      ["second", { step: "second" }],
     ]);
   });
 

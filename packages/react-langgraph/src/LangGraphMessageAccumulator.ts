@@ -140,6 +140,7 @@ export class LangGraphMessageAccumulator<TMessage extends { id?: string }> {
     return this.getMessages();
   }
 
+  // Parent values can omit subgraph tuples. Only explicit removals discard them.
   public reconcileMessages(serverMessages: TMessage[]): TMessage[] {
     return this.addMessages(serverMessages);
   }
