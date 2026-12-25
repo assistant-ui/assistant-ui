@@ -365,12 +365,8 @@ export type RunReportInit = {
   };
 };
 
-export function readReportCounts(usage: RunTelemetryUsageInit) {
-  return readUsage(usage, MAX_RUN_REPORT_TOKEN_COUNT);
-}
-
 function toReportUsage(usage: RunTelemetryUsageInit | undefined) {
-  const counts = usage && readReportCounts(usage);
+  const counts = usage && readUsage(usage, MAX_RUN_REPORT_TOKEN_COUNT);
   return {
     ...(counts?.inputTokens !== undefined && {
       input_tokens: counts.inputTokens,

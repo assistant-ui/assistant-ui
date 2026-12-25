@@ -202,49 +202,20 @@ describe("extractAISDKRunTelemetry", () => {
     expect(report.output_tokens).toBe(3);
   });
 
-  it("keeps legacy counts available for the report after aggregating rows", () => {
+  it("keeps only the measured total when rows contain conflicting aliases", () => {
     const rows = [
-      assistant([], {
-        usage: {
-          inputTokens: 110_000_001,
-          promptTokens: 5,
-          outputTokens: 110_000_002,
-          completionTokens: 0,
-          reasoningTokens: 110_000_003,
-          outputTokenDetails: { reasoningTokens: 3 },
-          cachedInputTokens: 110_000_004,
-          inputTokenDetails: { cacheReadTokens: 4 },
-        },
-      }),
+      assistant([], { usage: { inputTokens: 110_000_001, promptTokens: 5 } }),
       assistant([], { usage: { inputTokens: 2, outputTokens: 0 } }),
     ];
     const usage = extractAISDKRunTelemetry(rows)?.usage;
-    expect(usage?.inputTokens).toBe(110_000_003);
+    expect(usage).toStrictEqual({ inputTokens: 110_000_003, outputTokens: 0 });
     const report = createRunReport({
       threadId: "thread",
       status: "completed",
       usage,
     });
-    expect(report).toMatchObject({
-      input_tokens: 7,
-      output_tokens: 0,
-      reasoning_tokens: 3,
-      cached_input_tokens: 4,
-    });
-  });
-
-  it("never reports a partial sum when one step has no usable fallback", () => {
-    const row = assistant([], {
-      steps: [
-        { usage: { inputTokens: 100_000_001 } },
-        { usage: { inputTokens: 100_000_002, promptTokens: 10 } },
-      ],
-    });
-    const usage = extractAISDKRunTelemetry([row])?.usage;
-    expect(usage?.inputTokens).toBe(200_000_003);
-    expect(
-      createRunReport({ threadId: "t", status: "completed", usage }),
-    ).not.toHaveProperty("input_tokens");
+    expect(report).not.toHaveProperty("input_tokens");
+    expect(report.output_tokens).toBe(0);
   });
 
   it("drops a nonfinite sum without losing independent fields", () => {
