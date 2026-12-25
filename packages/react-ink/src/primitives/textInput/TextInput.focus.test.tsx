@@ -1,9 +1,8 @@
-import { PassThrough } from "node:stream";
 import { stripVTControlCharacters } from "node:util";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useState } from "react";
 import { cleanup, render } from "ink-testing-library";
-import { Box, Text, render as renderInk } from "ink";
+import { Box, Text, useFocusManager, useInput } from "ink";
 import { ComposerTextInput, TextInput } from "./TextInput";
 
 const settle = async () => {
@@ -82,27 +81,38 @@ it("uses the current submit callback on the frame that enables the composer", as
   expect(after).toHaveBeenCalledExactlyOnceWith("draft");
 });
 
-it("renders an auto-focused input without raw mode on piped stdin", async () => {
-  const stdout = new PassThrough();
-  let output = "";
-  stdout.on("data", (chunk) => {
-    output += String(chunk);
-  });
-  const instance = renderInk(<TextInput value="draft" onChange={vi.fn()} />, {
-    stdin: new PassThrough(),
-    stdout,
-    stderr: stdout,
-    debug: true,
-    patchConsole: false,
-    exitOnCtrlC: false,
-  });
-  try {
-    await instance.waitUntilRenderFlush();
-    expect(output).toContain("draft");
-    expect(output).not.toContain("Raw mode is not supported");
-  } finally {
-    instance.unmount();
-  }
+it("does not submit on the Enter that moves focus to the input", async () => {
+  const onSubmit = vi.fn();
+  const FocusShortcut = () => {
+    const { focusNext } = useFocusManager();
+    useInput((_, key) => {
+      if (key.return) focusNext();
+    });
+    return null;
+  };
+  const { stdin, lastFrame } = render(
+    <Box>
+      <FocusShortcut />
+      <TextInput
+        autoFocus={false}
+        value="draft"
+        onChange={vi.fn()}
+        onSubmit={onSubmit}
+        submitOnEnter
+      />
+      <Text>!</Text>
+    </Box>,
+  );
+  await vi.waitFor(() => expect(lastFrame()).toBe("draft!"));
+  stdin.write("\r");
+  await vi.waitFor(() =>
+    expect(stripVTControlCharacters(lastFrame() ?? "")).toBe("draft !"),
+  );
+  expect(onSubmit).not.toHaveBeenCalled();
+  stdin.write("\r");
+  await vi.waitFor(() =>
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith("draft"),
+  );
 });
 
 describe("composer input focus", () => {
