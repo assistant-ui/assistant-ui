@@ -796,6 +796,25 @@ describe("useThreadViewportAutoScroll", () => {
       expect(screen.getByTestId("is-at-bottom").textContent).toBe("false");
     });
 
+    it("keeps the pause when a scroll gesture stops short of the bottom and the thread then fits", async () => {
+      const viewport = await renderPinned();
+
+      click(addTrigger({ "aria-expanded": "false" }));
+      growContent();
+      act(() => {
+        viewport.dispatchEvent(new WheelEvent("wheel"));
+        viewport.scrollTop = getMaxScrollTop(viewport) - 50;
+        viewport.dispatchEvent(new Event("scroll"));
+      });
+      forceShortViewportMeasurement = true;
+      act(notifyResizeObservers);
+      forceShortViewportMeasurement = false;
+      const scrollTop = viewport.scrollTop;
+      growContent();
+
+      expect(viewport.scrollTop).toBe(scrollTop);
+    });
+
     const renderWithoutRunStartScroll = async () => {
       let runtime: ReturnType<typeof useLocalRuntime> | null = null;
       const Harness: FC = () => {
@@ -1270,25 +1289,16 @@ describe("useThreadViewportAutoScroll", () => {
 
     type PagedThreadProps = {
       follow?: boolean;
-      running?: boolean;
-      /** Runs in the same update that prepends the page. */
-      onPrepend?: () => void;
     };
 
-    const PagedThread = ({
-      follow = false,
-      running = false,
-      onPrepend,
-    }: PagedThreadProps) => {
+    const PagedThread = ({ follow = false }: PagedThreadProps) => {
       const [loaded, setLoaded] = useState(pagedMessages.slice(4));
       const runtime = useExternalStoreRuntime<ThreadMessageLike>({
         messages: loaded,
         convertMessage: (message) => message,
         onNew: async () => {},
-        isRunning: running,
         hasEarlier: loaded.length < pagedMessages.length,
         onLoadEarlier: async () => {
-          onPrepend?.();
           setLoaded(pagedMessages);
         },
       });
@@ -1303,9 +1313,9 @@ describe("useThreadViewportAutoScroll", () => {
 
     const renderAt = async (
       scrollTop: number,
-      { follow = false, onPrepend }: PagedThreadProps = {},
+      { follow = false }: PagedThreadProps = {},
     ) => {
-      render(<PagedThread follow={follow} {...(onPrepend && { onPrepend })} />);
+      render(<PagedThread follow={follow} />);
       await waitFor(() =>
         expect(screen.getAllByTestId("thread-message")).toHaveLength(4),
       );
