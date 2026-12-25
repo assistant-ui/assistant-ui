@@ -770,6 +770,14 @@ describe("list vocabulary on React Native", () => {
       name: `${new Array(167).fill("Qty: 1").join(", ")}…`,
     },
     {
+      rows: [[`${"x".repeat(999)}😀tail`]],
+      name: `Qty: ${"x".repeat(999)}…`,
+    },
+    {
+      rows: [[`${"x".repeat(998)}😀tail`]],
+      name: `Qty: ${"x".repeat(998)}😀…`,
+    },
+    {
       rows: [["x".repeat(2_000)], [2]],
       name: `Qty: ${"x".repeat(1_000)}…`,
     },

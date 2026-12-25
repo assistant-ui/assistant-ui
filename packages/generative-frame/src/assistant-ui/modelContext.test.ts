@@ -109,6 +109,13 @@ describe("shared model context", () => {
     expect(section(angles)).toMatch(/^\{"text":"(\\u003c)+…"\}$/);
   });
 
+  it("keeps a whole emoji that fits at the end of the escaped context", () => {
+    const prefix = `${"x".repeat(3986)}😀`;
+    expect(boundContext({ text: `${prefix}yz` })).toEqual({
+      text: `${prefix}…`,
+    });
+  });
+
   it("drops a context too large to write out, without writing it out", () => {
     const visited = vi.fn();
     const sparse: unknown[] = new Array(50_000_000);

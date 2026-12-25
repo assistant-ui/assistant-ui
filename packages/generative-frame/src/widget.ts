@@ -29,6 +29,7 @@ import {
 } from "./rpc";
 import { DEFAULT_LIGHT_TOKENS, type ThemeTokens } from "./theme";
 import { VERSION } from "./version";
+import { truncateMessage } from "./truncate";
 
 export type UiMessageParams = {
   role?: string;
@@ -380,7 +381,6 @@ const isPlainJson = (state: unknown): boolean => {
 // The frame applies these caps too, but widget code can answer in its place.
 const MAX_ERRORS = 50;
 const MAX_CONSOLE = 200;
-const MAX_MESSAGE = 1000;
 
 const WIDGET_ERROR_KINDS = [
   "error",
@@ -398,14 +398,6 @@ const CONSOLE_LEVELS = [
   "debug",
 ] as const satisfies readonly ConsoleLevel[];
 
-/** Shortens `text` to `MAX_MESSAGE` code units without splitting a surrogate pair at the cap. */
-const truncate = (text: string) => {
-  if (text.length <= MAX_MESSAGE) return text;
-  let end = MAX_MESSAGE;
-  if (text.codePointAt(end - 1)! > 0xffff) end -= 1;
-  return `${text.slice(0, end)}…`;
-};
-
 const isFiniteNumber = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value);
 
@@ -418,11 +410,11 @@ const getWidgetError = (value: unknown): WidgetError | undefined => {
   if (typeof message !== "string") return undefined;
   return {
     kind: WIDGET_ERROR_KINDS.find((known) => known === kind) ?? "error",
-    message: truncate(message),
-    ...(typeof source === "string" ? { source: truncate(source) } : {}),
+    message: truncateMessage(message),
+    ...(typeof source === "string" ? { source: truncateMessage(source) } : {}),
     ...(isFiniteNumber(line) ? { line } : {}),
     ...(isFiniteNumber(column) ? { column } : {}),
-    ...(typeof stack === "string" ? { stack: truncate(stack) } : {}),
+    ...(typeof stack === "string" ? { stack: truncateMessage(stack) } : {}),
   };
 };
 
@@ -432,7 +424,7 @@ const getConsoleEntry = (value: unknown): ConsoleEntry | undefined => {
   if (typeof message !== "string") return undefined;
   return {
     level: CONSOLE_LEVELS.find((known) => known === level) ?? "log",
-    message: truncate(message),
+    message: truncateMessage(message),
   };
 };
 

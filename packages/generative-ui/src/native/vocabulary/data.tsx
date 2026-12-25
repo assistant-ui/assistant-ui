@@ -7,6 +7,7 @@ import {
   Text,
   View,
 } from "react-native";
+import { sliceAtCodePoint } from "../../convert/sliceAtCodePoint";
 import type { Color } from "../../ir";
 import type { GenerativeUILibrary } from "../../types";
 import {
@@ -126,7 +127,7 @@ function TableView({
         if (room <= 0) break;
         const label = columnLabel(index);
         // The cell is cut before its label is attached, so the row's name never keeps a whole copy of a long cell alive.
-        const shown = text.slice(0, room);
+        const shown = sliceAtCodePoint(text, room);
         const labelled = label ? `${label}: ${shown}` : shown;
         texts.push(labelled);
         room -= labelled.length;

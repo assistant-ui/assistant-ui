@@ -34,6 +34,17 @@ describe("applyWidgetEdits", () => {
     );
   });
 
+  it("keeps a missing edit preview on a code point boundary", () => {
+    const prefix = "x".repeat(79);
+    const result = applyWidgetEdits(CODE, [
+      { old_string: `${prefix}😀tail`, new_string: "Q3" },
+    ]);
+    expect(result).toMatchObject({
+      ok: false,
+      error: expect.stringContaining(`"${prefix}…"`),
+    });
+  });
+
   it("fails when old_string is ambiguous", () => {
     const result = applyWidgetEdits(CODE, [
       { old_string: '<p class="note">', new_string: "<p>" },

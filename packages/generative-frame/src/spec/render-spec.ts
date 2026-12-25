@@ -1,3 +1,4 @@
+import { sliceAtCodePoint } from "../truncate";
 import type { GuidanceModule, ToolDefinition } from "../tools/define";
 import type { Catalog } from "./catalog";
 import { specRules, type SpecPromptOptions } from "./prompt";
@@ -49,7 +50,7 @@ const MAX_ISSUE_TEXT = 300;
 // A substring can hold on to the whole string it was taken from, so the characters that stay are copied into a string of their own.
 const truncate = (text: string) =>
   text.length > MAX_ISSUE_TEXT
-    ? `${Array.from(text.slice(0, MAX_ISSUE_TEXT)).join("")}…`
+    ? `${Array.from(sliceAtCodePoint(text, MAX_ISSUE_TEXT)).join("")}…`
     : text;
 
 /**
