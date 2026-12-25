@@ -273,4 +273,19 @@ It's live below.
       ),
     ).toMatchObject({ ok: true });
   });
+
+  it("keeps a fence line with an info string inside an MDX code fence", () => {
+    const source = [
+      "# Docs",
+      "",
+      "```mdx",
+      "```tsx",
+      '<Variants id="g"><Variant id="x" /></Variants>',
+      "```",
+      "",
+      '<Variants id="g"><Variant id="v" /></Variants>',
+    ].join("\n");
+    expect(countGroups(source, "g", true)).toBe(1);
+    expect(scanTags(source, true).map((tag) => tag.id)).toEqual(["g", "v"]);
+  });
 });
