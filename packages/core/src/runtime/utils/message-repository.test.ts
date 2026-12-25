@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ThreadMessage } from "../../types/message";
+import type { ThreadMessageLike } from "./thread-message-like";
 import {
   ExportedMessageRepository,
   MessageRepository,
@@ -49,6 +50,50 @@ describe("ExportedMessageRepository", () => {
         reason: "tool-calls",
       });
     }
+  });
+
+  it("keeps the converted message of a source that did not change", () => {
+    const convert = (messages: ThreadMessageLike[]) =>
+      ExportedMessageRepository.fromBranchableArray(
+        messages.map((message) => ({ message, parentId: null })),
+      ).messages.map(({ message }) => message);
+    const settled: ThreadMessageLike = {
+      id: "u1",
+      role: "user",
+      content: "question",
+    };
+
+    const [first] = convert([
+      settled,
+      { id: "a1", role: "assistant", content: "an" },
+    ]);
+    const [second, streamed] = convert([
+      settled,
+      { id: "a1", role: "assistant", content: "answer" },
+    ]);
+
+    expect(second).toBe(first);
+    expect(streamed!.content).toMatchObject([{ text: "answer" }]);
+  });
+
+  it("converts a source again after it was edited in place", () => {
+    const part = { type: "text" as const, text: "an" };
+    const content = [part];
+    const source = { id: "a1", role: "assistant" as const, content };
+    const convert = () =>
+      ExportedMessageRepository.fromBranchableArray([
+        { message: source, parentId: null },
+      ]).messages[0]!.message;
+
+    const started = convert();
+    part.text = "answer";
+    const edited = convert();
+    content.push({ type: "text", text: "more" });
+    const extended = convert();
+
+    expect(edited).not.toBe(started);
+    expect(extended).not.toBe(edited);
+    expect(extended.content).toHaveLength(2);
   });
 });
 

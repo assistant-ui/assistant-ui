@@ -4,6 +4,7 @@ import { generateId } from "../../utils/id";
 import type { ThreadMessageLike } from "./thread-message-like";
 import { getRepositoryContentAutoStatus } from "./auto-status";
 import { fromThreadMessageLike } from "./thread-message-like";
+import { shallowEqual } from "../../utils/shallowEqual";
 
 export type ExportedMessageRepositoryItem = {
   message: ThreadMessage;
@@ -18,6 +19,51 @@ export type ExportedMessageRepository = {
     parentId: string | null;
     runConfig?: RunConfig;
   }>;
+};
+
+type BranchableConversion = {
+  fields: ThreadMessageLike;
+  parts: readonly object[];
+  message: ThreadMessage;
+};
+
+const branchableConversions = new WeakMap<
+  ThreadMessageLike,
+  BranchableConversion
+>();
+
+// Hosts may stream by editing a message or its parts in place, so identity alone does not prove a message unchanged.
+const isUnchanged = (
+  { fields, parts }: BranchableConversion,
+  source: ThreadMessageLike,
+) =>
+  shallowEqual(fields, source) &&
+  (typeof source.content === "string" ||
+    (source.content.length === parts.length &&
+      source.content.every((part, index) =>
+        shallowEqual(parts[index]!, part),
+      )));
+
+const convertBranchable = (
+  source: ThreadMessageLike,
+  id: string,
+): ThreadMessage => {
+  const cached = branchableConversions.get(source);
+  if (cached && isUnchanged(cached, source)) return cached.message;
+
+  const { content } = source;
+  const message = fromThreadMessageLike(
+    source,
+    id,
+    getRepositoryContentAutoStatus(content),
+  );
+  branchableConversions.set(source, {
+    fields: { ...source },
+    parts:
+      typeof content === "string" ? [] : content.map((part) => ({ ...part })),
+    message,
+  });
+  return message;
 };
 
 export const ExportedMessageRepository = {
@@ -59,11 +105,7 @@ export const ExportedMessageRepository = {
         }
         return {
           parentId,
-          message: fromThreadMessageLike(
-            message,
-            message.id,
-            getRepositoryContentAutoStatus(message.content),
-          ),
+          message: convertBranchable(message, message.id),
         };
       }),
     };

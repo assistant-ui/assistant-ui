@@ -366,6 +366,8 @@ const runtime = useExternalStoreRuntime({
 
 Each message must have an explicit `id` and `parentId`; messages with the same `parentId` create branches. Parents must appear before children in the array.
 
+`fromBranchableArray()` reuses its result for a message object it has already converted, so pass the same object for every message that did not change. While a reply streams, only that reply then renders again.
+
 ### Exporting a snapshot
 
 `thread.import()` has a counterpart, `thread.export()`, which captures the current thread (including its full branch tree) as a serializable `ExportedMessageRepository`. Use it to persist a conversation and re-import it later:
