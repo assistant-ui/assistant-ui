@@ -43,7 +43,7 @@ export type AISDKMessageLike = {
 type Part = Record<string, unknown> & { type: string };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object";
+  return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
 function isPart(value: unknown): value is Part {

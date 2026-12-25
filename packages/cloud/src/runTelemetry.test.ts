@@ -357,6 +357,7 @@ describe("createRunReport", () => {
     const toolCalls = [
       { tool_name: "lookup", tool_call_id: "a", sampling_calls: [sample] },
     ];
+    const original = structuredClone(toolCalls);
     const report = createRunReport({
       threadId: "thread",
       status: "completed",
@@ -379,8 +380,7 @@ describe("createRunReport", () => {
     expect(report.steps?.[0]?.tool_calls?.[0]?.sampling_calls).toStrictEqual(
       saved,
     );
-    expect(sample.input_tokens).toBeNaN();
-    expect(sample.output_tokens).toBe(100_000_001);
+    expect(toolCalls).toStrictEqual(original);
   });
 
   it("normalizes step timestamps and the total step count", () => {

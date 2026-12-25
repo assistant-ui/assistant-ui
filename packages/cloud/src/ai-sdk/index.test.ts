@@ -209,7 +209,9 @@ describe("extractAISDKRunTelemetry", () => {
             output: "x",
           } as UIMessage["parts"][number],
         ],
-        metadata: { samplingCalls: { call_1: [null, { duration_ms: 5 }] } },
+        metadata: {
+          samplingCalls: { call_1: [null, [1], { duration_ms: 5 }] },
+        },
       },
       {
         role: "assistant",
