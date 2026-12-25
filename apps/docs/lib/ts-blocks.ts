@@ -434,7 +434,7 @@ export function locatePackage(
   return undefined;
 }
 
-export const slug = (page: string) =>
+const slug = (page: string) =>
   page
     .replace(/^apps\/docs\/content\//, "")
     .replace(/\.mdx?$/, "")
@@ -1005,6 +1005,14 @@ export async function checkTsBlocks(
   }
   writeFileSync(path.join(dir, "reader-supplied.d.ts"), READER_SUPPLIED);
   writeMissingModules(dir, missingModules);
+  // Lexical brands are unique per installation, including different TypeScript peers.
+  const lexical = ts.resolveModuleName(
+    "lexical",
+    fileURLToPath(import.meta.url),
+    { moduleResolution: ts.ModuleResolutionKind.Bundler },
+    ts.sys,
+  ).resolvedModule;
+  if (lexical) paths["lexical"] = [lexical.resolvedFileName];
   // one copy of React's types, or a package installed elsewhere brings its own
   for (const name of ["react", "react-dom"]) {
     const types = path.relative(
@@ -1054,7 +1062,7 @@ export async function checkTsBlocks(
       execFile(
         process.execPath,
         [
-          path.join(DOCS, "node_modules/typescript/bin/tsc"),
+          path.join(DOCS, "node_modules/typescript-7/bin/tsc"),
           "-p",
           `tsconfig.${program}.json`,
           "--pretty",

@@ -293,13 +293,13 @@ export async function checkVueSvelteBlocks(
     for (const name of [
       "vue",
       "svelte",
-      "@sveltejs/ts-content-mapper",
       "typescript",
       "@types/node",
       "markdown-it",
       "@types/markdown-it",
     ])
       ensurePkg(name);
+    const types = new Set(["node"]);
     const missing: MissingModules = new Map();
     const results: FrameworkBlockResult[] = [];
     const checkerErrors = new Set<string>();
@@ -344,6 +344,15 @@ export async function checkVueSvelteBlocks(
         let code = block.code;
         for (const imp of extractImports(file, code)) {
           const spec = imp.specifier;
+          if (
+            spec.startsWith("$app/") &&
+            spec !== "$app/env/public" &&
+            spec !== "$app/env/private"
+          ) {
+            ensurePkg("@sveltejs/kit");
+            types.add("@sveltejs/kit");
+            continue;
+          }
           const local = !isBare(spec) || spec.startsWith("$");
           let replacement = spec;
           if (local) {
@@ -419,14 +428,6 @@ export async function checkVueSvelteBlocks(
       writeFileSync(
         config,
         JSON.stringify({
-          ...(!vue && {
-            contentMappers: [
-              {
-                package: "@sveltejs/ts-content-mapper",
-                include: ["**/*.svelte"],
-              },
-            ],
-          }),
           compilerOptions: {
             target: "ES2022",
             lib: ["dom", "dom.iterable", "esnext"],
@@ -439,7 +440,7 @@ export async function checkVueSvelteBlocks(
             noEmit: true,
             resolveJsonModule: true,
             allowImportingTsExtensions: true,
-            types: ["node"],
+            types: [...types],
             paths,
           },
           files: [
@@ -448,12 +449,9 @@ export async function checkVueSvelteBlocks(
           ],
         }),
       );
-      // vue-tsc needs the TS 6 JavaScript API. The docs and Svelte use TS 7.
       const args = vue
         ? [
-            "-e",
-            'require("vue-tsc").run(require.resolve("@typescript/typescript6/lib/tsc"))',
-            "vue-tsc",
+            path.join(DOCS, "node_modules/vue-tsc/bin/vue-tsc.js"),
             "--noEmit",
             "-p",
             config,
@@ -476,7 +474,7 @@ export async function checkVueSvelteBlocks(
           process.execPath,
           args,
           {
-            cwd: vue ? DOCS : dir,
+            cwd: dir,
             encoding: "utf8",
             maxBuffer: 64 * 1024 * 1024,
             timeout: 120_000,
@@ -501,7 +499,7 @@ export async function checkVueSvelteBlocks(
           );
           if (match)
             report(
-              path.resolve(DOCS, match[1]!),
+              match[1]!,
               Number(match[2]),
               Number(match[3]),
               `${match[4]} ${match[5]}`,

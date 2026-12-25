@@ -353,6 +353,9 @@ describe("the Vue and Svelte block checker", () => {
       '<script lang="ts">',
       '  import { x } from "node:nonexistent-builtin";',
       '  import { y } from "@assistant-ui/svelte/nonexistent-subpath";',
+      '  import { goto, missingNavigation } from "$app/navigation";',
+      '  import { PUBLIC_SITE } from "$app/env/public";',
+      "  void goto(PUBLIC_SITE);",
       "  void [x, y];",
       "</script>",
       "<div />",
@@ -368,6 +371,8 @@ describe("the Vue and Svelte block checker", () => {
     expect(results[0]!.errors.filter((e) => e.includes("TS2307"))).toHaveLength(
       3,
     );
+    expect(results[1]!.errors.join("\n")).toContain("missingNavigation");
+    expect(results[1]!.errors.join("\n")).not.toContain("PUBLIC_SITE");
     expect(results[1]!.errors.filter((e) => e.includes("TS2307"))).toHaveLength(
       2,
     );
