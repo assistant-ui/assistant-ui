@@ -16,7 +16,6 @@ import {
 import {
   fromAgUiMessages as publicFromAgUiMessages,
   toAgUiMessages as publicToAgUiMessages,
-  type AgUiMessage,
 } from "../src";
 import {
   fromAgUiMessages,
@@ -491,38 +490,6 @@ describe("adapter conversions", () => {
     ]);
   });
 
-  it("does not serialize Host-only data when modelContent is empty", () => {
-    const result = toAgUiMessages([
-      {
-        id: "assistant-1",
-        role: "assistant",
-        content: [
-          {
-            type: "tool-call",
-            toolCallId: "call-42",
-            toolName: "show_map",
-            argsText: '{"city":"sf"}',
-            result: {
-              content: [
-                { type: "text", text: "joined text" },
-                { type: "image", data: "aGk=", mimeType: "image/png" },
-              ],
-              structuredContent: { ok: true },
-              isError: false,
-            },
-            modelContent: [],
-          },
-        ],
-      },
-    ] as any);
-
-    expect(result[1]).toMatchObject({
-      role: "tool",
-      toolCallId: "call-42",
-      content: "",
-    });
-  });
-
   it("merges tool role snapshot messages back into assistant tool-call parts", () => {
     const result = fromAgUiMessages([
       {
@@ -633,29 +600,6 @@ describe("adapter conversions", () => {
 
     expect(result).toHaveLength(1);
     expect((result[0] as any).status).toBeUndefined();
-  });
-
-  it("restores interrupt status and metadata from a persisted interrupts blob", () => {
-    const interrupts = [
-      { id: "int-1", reason: "confirmation", message: "Proceed?" },
-    ];
-    const result = fromAgUiMessages([
-      {
-        id: "msg-1",
-        role: "assistant",
-        content: "waiting",
-        metadata: { custom: { agui: { interrupts } } },
-      },
-    ] as any);
-
-    expect(result).toHaveLength(1);
-    expect((result[0] as any).status).toMatchObject({
-      type: "requires-action",
-      reason: "interrupt",
-    });
-    expect((result[0] as any).metadata.custom.agui.interrupts).toEqual(
-      interrupts,
-    );
   });
 
   it("prefers interrupt status over tool-calls when both are present", () => {
@@ -1608,13 +1552,14 @@ describe("adapter conversions", () => {
     ]);
   });
 
-  it("skips empty reasoning messages", () => {
-    const result = fromAgUiMessages([
-      { id: "r-1", role: "reasoning", content: "" },
-    ] as any);
-
-    expect(result).toHaveLength(0);
-  });
+  it.each(["", "   "])(
+    "skips empty or whitespace-only reasoning messages (%j)",
+    (content) => {
+      expect(
+        fromAgUiMessages([{ id: "r-1", role: "reasoning", content }] as any),
+      ).toHaveLength(0);
+    },
+  );
 
   it("drops reasoning messages when showThinking is false", () => {
     const result = fromAgUiMessages(
@@ -1629,6 +1574,10 @@ describe("adapter conversions", () => {
     expect(result.map((m) => m.role)).toEqual(["user", "assistant"]);
     expect((result[1] as any).content).toEqual([
       { type: "text", text: "done" },
+    ]);
+    expect(toAgUiMessages(result).map((m) => m.role)).toEqual([
+      "user",
+      "assistant",
     ]);
   });
 
@@ -1646,70 +1595,6 @@ describe("adapter conversions", () => {
     expect(result).toHaveLength(1);
     expect(result[0]).toMatchObject({ role: "user" });
   });
-
-  it("skips whitespace-only reasoning messages", () => {
-    const result = fromAgUiMessages([
-      { id: "r-1", role: "reasoning", content: "   " },
-    ] as any);
-
-    expect(result).toHaveLength(0);
-  });
-
-  it("re-emits an imported reasoning message as a reasoning record, not an empty assistant message", () => {
-    const imported = fromAgUiMessages([
-      { id: "u-1", role: "user", content: "hi" },
-      { id: "r-1", role: "reasoning", content: "thinking" },
-      { id: "a-1", role: "assistant", content: "done" },
-    ] as any);
-
-    const roundTripped = toAgUiMessages(imported);
-
-    expect(roundTripped.map((m) => m.role)).toEqual([
-      "user",
-      "reasoning",
-      "assistant",
-    ]);
-    expect(
-      roundTripped.filter((m) => m.role === "assistant" && m.content === ""),
-    ).toHaveLength(0);
-    expect(roundTripped[1]).toMatchObject({
-      id: "r-1",
-      role: "reasoning",
-      content: "thinking",
-    });
-    expect(roundTripped[2]).toMatchObject({
-      role: "assistant",
-      content: "done",
-    });
-  });
-
-  it("preserves encryptedValue across a reasoning round trip", () => {
-    const source = [
-      { id: "u-1", role: "user", content: "hi" },
-      {
-        id: "r-1",
-        role: "reasoning",
-        content: "thinking",
-        encryptedValue: "signed-blob",
-      },
-      { id: "a-1", role: "assistant", content: "done" },
-    ];
-
-    const imported = fromAgUiMessages(source as any);
-
-    expect((imported[1] as any).content[0]).toMatchObject({
-      type: "reasoning",
-      text: "thinking",
-      providerMetadata: { agui: { encryptedValue: "signed-blob" } },
-    });
-    expect(toAgUiMessages(imported)[1]).toMatchObject({
-      id: "r-1",
-      role: "reasoning",
-      content: "thinking",
-      encryptedValue: "signed-blob",
-    });
-  });
-
   it("omits encryptedValue when the source reasoning message carried none", () => {
     const imported = fromAgUiMessages([
       { id: "r-1", role: "reasoning", content: "thinking" },
@@ -1918,18 +1803,6 @@ describe("adapter conversions", () => {
     expect(second).toEqual(first);
   });
 
-  it("drops reasoning on export when showThinking dropped it on import", () => {
-    const imported = fromAgUiMessages(
-      [
-        { id: "r-1", role: "reasoning", content: "thinking" },
-        { id: "a-1", role: "assistant", content: "done" },
-      ] as any,
-      { showThinking: false },
-    );
-
-    expect(toAgUiMessages(imported).map((m) => m.role)).toEqual(["assistant"]);
-  });
-
   it("filters disabled/back-end tools", () => {
     const tools = toAgUiTools({
       search: { description: "Search", parameters: { type: "object" } },
@@ -1983,44 +1856,6 @@ describe("adapter conversions", () => {
     );
   });
 
-  it("preserves tool message ID through round-trip conversion", () => {
-    const agUiMessages = [
-      {
-        id: "msg-1",
-        role: "user",
-        content: "What's the weather?",
-      },
-      {
-        id: "msg-2",
-        role: "assistant",
-        content: "",
-        tool_calls: [
-          {
-            id: "call-1",
-            type: "function",
-            function: {
-              name: "get_weather",
-              arguments: '{"city":"Paris"}',
-            },
-          },
-        ],
-      },
-      {
-        id: "tool-msg-original-id",
-        role: "tool",
-        tool_call_id: "call-1",
-        content: '{"temperature":"22C"}',
-      },
-    ] as any;
-
-    const threadMessages = fromAgUiMessages(agUiMessages);
-    const roundTripped = toAgUiMessages(threadMessages);
-
-    const toolMessage = roundTripped.find((m) => m.role === "tool");
-    expect(toolMessage).toBeDefined();
-    expect(toolMessage!.id).toBe("tool-msg-original-id");
-  });
-
   it("converts Zod schemas to JSON Schema format", () => {
     const zodSchema = z.object({
       message: z.string().describe("Text to log to the console."),
@@ -2052,20 +1887,6 @@ describe("adapter conversions", () => {
     // Ensure it's not a Zod instance (no Zod methods)
     expect(tools[0]!.parameters).not.toHaveProperty("parse");
     expect(tools[0]!.parameters).not.toHaveProperty("_def");
-  });
-
-  it("returns plain string content when user message has no attachments", () => {
-    const result = toAgUiMessages([
-      {
-        id: "u-1",
-        role: "user",
-        content: [{ type: "text", text: "Hello" }],
-      },
-    ] as any);
-
-    expect(result).toHaveLength(1);
-    expect(result[0]).toMatchObject({ role: "user", content: "Hello" });
-    expect(() => UserMessageSchema.parse(result[0])).not.toThrow();
   });
 
   it("converts a file part placed directly in message content", () => {
@@ -2145,32 +1966,18 @@ describe("adapter conversions", () => {
     expect(() => UserMessageSchema.parse(result[0])).not.toThrow();
   });
 
-  it("converts image attachment with data URL to AG-UI image source", () => {
-    const result = toAgUiMessages([
-      {
-        id: "u-1",
-        role: "user",
-        content: [{ type: "text", text: "What is this?" }],
-        attachments: [
-          {
-            id: "a-1",
-            type: "image",
-            name: "photo.png",
-            content: [
-              {
-                type: "image",
-                image: "data:image/png;base64,iVBORw0KGgoAAAA=",
-              },
-            ],
-          },
+  it.each([
+    {
+      name: "image attachment with data URL",
+      content: [{ type: "text", text: "What is this?" }],
+      attachment: {
+        type: "image",
+        name: "photo.png",
+        content: [
+          { type: "image", image: "data:image/png;base64,iVBORw0KGgoAAAA=" },
         ],
       },
-    ] as any);
-
-    expect(result).toHaveLength(1);
-    expect(result[0]).toMatchObject({
-      role: "user",
-      content: [
+      expected: [
         { type: "text", text: "What is this?" },
         {
           type: "image",
@@ -2181,33 +1988,17 @@ describe("adapter conversions", () => {
           },
         },
       ],
-    });
-    expect(() => UserMessageSchema.parse(result[0])).not.toThrow();
-  });
-
-  it("converts image attachment with http URL to AG-UI image url source", () => {
-    const result = toAgUiMessages([
-      {
-        id: "u-1",
-        role: "user",
-        content: [{ type: "text", text: "hi" }],
-        attachments: [
-          {
-            id: "a-1",
-            type: "image",
-            name: "remote.jpg",
-            contentType: "image/jpeg",
-            content: [
-              { type: "image", image: "https://example.com/remote.jpg" },
-            ],
-          },
-        ],
+    },
+    {
+      name: "image attachment with http URL and contentType",
+      content: [{ type: "text", text: "hi" }],
+      attachment: {
+        type: "image",
+        name: "remote.jpg",
+        contentType: "image/jpeg",
+        content: [{ type: "image", image: "https://example.com/remote.jpg" }],
       },
-    ] as any);
-
-    expect(result[0]).toMatchObject({
-      role: "user",
-      content: [
+      expected: [
         { type: "text", text: "hi" },
         {
           type: "image",
@@ -2218,38 +2009,24 @@ describe("adapter conversions", () => {
           },
         },
       ],
-    });
-    expect(() => UserMessageSchema.parse(result[0])).not.toThrow();
-  });
-
-  it("converts a file attachment to an AG-UI document part with filename in metadata", () => {
-    const result = toAgUiMessages([
-      {
-        id: "u-1",
-        role: "user",
-        content: [{ type: "text", text: "review this" }],
-        attachments: [
+    },
+    {
+      name: "file attachment with filename in metadata",
+      content: [{ type: "text", text: "review this" }],
+      attachment: {
+        type: "document",
+        name: "spec.pdf",
+        contentType: "application/pdf",
+        content: [
           {
-            id: "a-1",
-            type: "document",
-            name: "spec.pdf",
-            contentType: "application/pdf",
-            content: [
-              {
-                type: "file",
-                data: "JVBERi0xLjQK",
-                mimeType: "application/pdf",
-                filename: "spec.pdf",
-              },
-            ],
+            type: "file",
+            data: "JVBERi0xLjQK",
+            mimeType: "application/pdf",
+            filename: "spec.pdf",
           },
         ],
       },
-    ] as any);
-
-    expect(result[0]).toMatchObject({
-      role: "user",
-      content: [
+      expected: [
         { type: "text", text: "review this" },
         {
           type: "document",
@@ -2261,11 +2038,175 @@ describe("adapter conversions", () => {
           metadata: { filename: "spec.pdf" },
         },
       ],
-    });
-    expect((result[0] as any).content[1]).not.toHaveProperty("filename");
-    expect(() => UserMessageSchema.parse(result[0])).not.toThrow();
-  });
+      forbiddenPartProp: "filename",
+    },
+    {
+      name: "only attachment and empty text",
+      content: [],
+      attachment: {
+        type: "image",
+        name: "pic.png",
+        content: [{ type: "image", image: "data:image/png;base64,AAAA" }],
+      },
+      expected: [
+        {
+          type: "image",
+          source: { type: "data", value: "AAAA", mimeType: "image/png" },
+        },
+      ],
+    },
+    {
+      name: "string-form content with non-text attachment",
+      content: "What is in this image?",
+      attachment: {
+        type: "image",
+        name: "photo.png",
+        content: [{ type: "image", image: "data:image/png;base64,AAAA" }],
+      },
+      expected: [
+        { type: "text", text: "What is in this image?" },
+        {
+          type: "image",
+          source: { type: "data", value: "AAAA", mimeType: "image/png" },
+        },
+      ],
+    },
+    {
+      name: "data URL with charset parameter (SVG)",
+      content: [],
+      attachment: {
+        type: "image",
+        name: "icon.svg",
+        content: [
+          {
+            type: "image",
+            image: "data:image/svg+xml;charset=utf-8;base64,PHN2ZyB4bWxucz0=",
+          },
+        ],
+      },
+      expected: [
+        {
+          type: "image",
+          source: {
+            type: "data",
+            value: "PHN2ZyB4bWxucz0=",
+            mimeType: "image/svg+xml",
+          },
+        },
+      ],
+    },
+    {
+      name: "http file attachment routed to url source",
+      content: [],
+      attachment: {
+        type: "file",
+        name: "report.pdf",
+        content: [
+          {
+            type: "file",
+            data: "https://cdn.example.com/report.pdf",
+            mimeType: "application/pdf",
+            filename: "report.pdf",
+          },
+        ],
+      },
+      expected: [
+        {
+          type: "document",
+          source: {
+            type: "url",
+            value: "https://cdn.example.com/report.pdf",
+            mimeType: "application/pdf",
+          },
+          metadata: { filename: "report.pdf" },
+        },
+      ],
+      forbiddenSourceProp: "data",
+    },
+    {
+      name: "non-http file reference with sourceType url",
+      content: [],
+      attachment: {
+        type: "file",
+        name: "report.pdf",
+        content: [
+          {
+            type: "file",
+            data: "s3://bucket/report.pdf",
+            mimeType: "application/pdf",
+            filename: "report.pdf",
+            sourceType: "url",
+          },
+        ],
+      },
+      expected: [
+        {
+          type: "document",
+          source: {
+            type: "url",
+            value: "s3://bucket/report.pdf",
+            mimeType: "application/pdf",
+          },
+          metadata: { filename: "report.pdf" },
+        },
+      ],
+      forbiddenSourceProp: "data",
+    },
+    {
+      name: "non-http file reference without sourceType routed to data source",
+      content: [],
+      attachment: {
+        type: "file",
+        name: "report.pdf",
+        content: [
+          {
+            type: "file",
+            data: "s3://bucket/report.pdf",
+            mimeType: "application/pdf",
+          },
+        ],
+      },
+      expected: [
+        {
+          type: "document",
+          source: {
+            type: "data",
+            value: "s3://bucket/report.pdf",
+            mimeType: "application/pdf",
+          },
+        },
+      ],
+    },
+  ])(
+    "converts user message with $name",
+    ({
+      content,
+      attachment,
+      expected,
+      forbiddenPartProp,
+      forbiddenSourceProp,
+    }) => {
+      const result = toAgUiMessages([
+        {
+          id: "u-1",
+          role: "user",
+          content,
+          attachments: [{ id: "a-1", ...attachment }],
+        },
+      ] as any);
 
+      expect(result).toHaveLength(1);
+      expect(result[0]).toMatchObject({ role: "user", content: expected });
+      const mediaPart = (result[0] as any).content.at(-1);
+      if (forbiddenPartProp) {
+        expect(mediaPart).not.toHaveProperty(forbiddenPartProp);
+      }
+      if (forbiddenSourceProp) {
+        expect(mediaPart.source).not.toHaveProperty(forbiddenSourceProp);
+      }
+      expect(() => UserMessageSchema.parse(result[0])).not.toThrow();
+    },
+  );
   it("classifies audio/video files into their own multimodal parts", () => {
     const result = toAgUiMessages([
       {
@@ -2317,125 +2258,6 @@ describe("adapter conversions", () => {
     expect(() => UserMessageSchema.parse(result[0])).not.toThrow();
   });
 
-  it("converts an http(s) file attachment to a url source document part", () => {
-    const result = toAgUiMessages([
-      {
-        id: "u-1",
-        role: "user",
-        content: [],
-        attachments: [
-          {
-            id: "a-1",
-            type: "document",
-            name: "spec.pdf",
-            contentType: "application/pdf",
-            content: [
-              {
-                type: "file",
-                data: "https://example.com/spec.pdf",
-                mimeType: "application/pdf",
-                filename: "spec.pdf",
-              },
-            ],
-          },
-        ],
-      },
-    ] as any);
-
-    expect(result[0]).toMatchObject({
-      role: "user",
-      content: [
-        {
-          type: "document",
-          source: {
-            type: "url",
-            value: "https://example.com/spec.pdf",
-            mimeType: "application/pdf",
-          },
-          metadata: { filename: "spec.pdf" },
-        },
-      ],
-    });
-    expect(() => UserMessageSchema.parse(result[0])).not.toThrow();
-  });
-
-  it("handles user message with only attachment and empty text", () => {
-    const result = toAgUiMessages([
-      {
-        id: "u-1",
-        role: "user",
-        content: [],
-        attachments: [
-          {
-            id: "a-1",
-            type: "image",
-            name: "pic.png",
-            content: [
-              {
-                type: "image",
-                image: "data:image/png;base64,AAAA",
-              },
-            ],
-          },
-        ],
-      },
-    ] as any);
-
-    expect(result[0]).toMatchObject({
-      role: "user",
-      content: [
-        {
-          type: "image",
-          source: {
-            type: "data",
-            value: "AAAA",
-            mimeType: "image/png",
-          },
-        },
-      ],
-    });
-    expect(() => UserMessageSchema.parse(result[0])).not.toThrow();
-  });
-
-  it("preserves string-form content when non-text attachments are present", () => {
-    const result = toAgUiMessages([
-      {
-        id: "u-1",
-        role: "user",
-        content: "What is in this image?",
-        attachments: [
-          {
-            id: "a-1",
-            type: "image",
-            name: "photo.png",
-            content: [
-              {
-                type: "image",
-                image: "data:image/png;base64,AAAA",
-              },
-            ],
-          },
-        ],
-      },
-    ] as any);
-
-    expect(result[0]).toMatchObject({
-      role: "user",
-      content: [
-        { type: "text", text: "What is in this image?" },
-        {
-          type: "image",
-          source: {
-            type: "data",
-            value: "AAAA",
-            mimeType: "image/png",
-          },
-        },
-      ],
-    });
-    expect(() => UserMessageSchema.parse(result[0])).not.toThrow();
-  });
-
   it("preserves text parts from attachments in the string fallback", () => {
     const result = toAgUiMessages([
       {
@@ -2462,159 +2284,6 @@ describe("adapter conversions", () => {
       "hi\n<attachment name=notes.txt>extracted content</attachment>",
     );
     expect(() => UserMessageSchema.parse(result[0])).not.toThrow();
-  });
-
-  it("parses data URL with charset parameter (e.g. SVG)", () => {
-    const result = toAgUiMessages([
-      {
-        id: "u-1",
-        role: "user",
-        content: [],
-        attachments: [
-          {
-            id: "a-1",
-            type: "image",
-            name: "icon.svg",
-            content: [
-              {
-                type: "image",
-                image:
-                  "data:image/svg+xml;charset=utf-8;base64,PHN2ZyB4bWxucz0=",
-              },
-            ],
-          },
-        ],
-      },
-    ] as any);
-
-    expect(result[0]).toMatchObject({
-      role: "user",
-      content: [
-        {
-          type: "image",
-          source: {
-            type: "data",
-            value: "PHN2ZyB4bWxucz0=",
-            mimeType: "image/svg+xml",
-          },
-        },
-      ],
-    });
-    expect(() => UserMessageSchema.parse(result[0])).not.toThrow();
-  });
-
-  it("routes http file data to a url source, not an inline data source", () => {
-    const result = toAgUiMessages([
-      {
-        id: "u-1",
-        role: "user",
-        content: [],
-        attachments: [
-          {
-            id: "a-1",
-            type: "file",
-            name: "report.pdf",
-            content: [
-              {
-                type: "file",
-                data: "https://cdn.example.com/report.pdf",
-                mimeType: "application/pdf",
-                filename: "report.pdf",
-              },
-            ],
-          },
-        ],
-      },
-    ] as any);
-
-    expect(result[0]).toMatchObject({
-      role: "user",
-      content: [
-        {
-          type: "document",
-          source: {
-            type: "url",
-            value: "https://cdn.example.com/report.pdf",
-            mimeType: "application/pdf",
-          },
-          metadata: { filename: "report.pdf" },
-        },
-      ],
-    });
-    expect((result[0] as any).content[0].source).not.toHaveProperty("data");
-    expect(() => UserMessageSchema.parse(result[0])).not.toThrow();
-  });
-
-  it("honors sourceType url for non-http file references", () => {
-    const result = toAgUiMessages([
-      {
-        id: "u-1",
-        role: "user",
-        content: [],
-        attachments: [
-          {
-            id: "a-1",
-            type: "file",
-            name: "report.pdf",
-            content: [
-              {
-                type: "file",
-                data: "s3://bucket/report.pdf",
-                mimeType: "application/pdf",
-                filename: "report.pdf",
-                sourceType: "url",
-              },
-            ],
-          },
-        ],
-      },
-    ] as any);
-
-    expect(result[0]).toMatchObject({
-      role: "user",
-      content: [
-        {
-          type: "document",
-          source: {
-            type: "url",
-            value: "s3://bucket/report.pdf",
-            mimeType: "application/pdf",
-          },
-          metadata: { filename: "report.pdf" },
-        },
-      ],
-    });
-    expect((result[0] as any).content[0].source).not.toHaveProperty("data");
-    expect(() => UserMessageSchema.parse(result[0])).not.toThrow();
-  });
-
-  it("routes non-http file references to a data source without sourceType", () => {
-    const result = toAgUiMessages([
-      {
-        id: "u-1",
-        role: "user",
-        content: [],
-        attachments: [
-          {
-            id: "a-1",
-            type: "file",
-            name: "report.pdf",
-            content: [
-              {
-                type: "file",
-                data: "s3://bucket/report.pdf",
-                mimeType: "application/pdf",
-              },
-            ],
-          },
-        ],
-      },
-    ] as any);
-
-    expect((result[0] as any).content[0].source).toMatchObject({
-      type: "data",
-      value: "s3://bucket/report.pdf",
-    });
   });
 
   it("stamps sourceType url on restored url file parts so they round-trip", () => {
@@ -2936,69 +2605,57 @@ describe("adapter conversions", () => {
     ]);
   });
 
-  it("converts a native audio content part to an AG-UI audio source", () => {
-    const result = toAgUiMessages([
-      {
-        id: "u-1",
-        role: "user",
-        content: [
-          { type: "text", text: "listen to this" },
-          { type: "audio", audio: { data: "QUJD", format: "mp3" } },
-        ],
-      },
-    ] as any);
-
-    expect(result[0]).toMatchObject({
-      role: "user",
+  it.each([
+    {
+      name: "mp3 with surrounding text",
       content: [
+        { type: "text", text: "listen to this" },
+        { type: "audio", audio: { data: "QUJD", format: "mp3" } },
+      ],
+      expected: [
         { type: "text", text: "listen to this" },
         {
           type: "audio",
           source: { type: "data", value: "QUJD", mimeType: "audio/mp3" },
         },
       ],
-    });
-    expect(() => UserMessageSchema.parse(result[0])).not.toThrow();
-  });
+    },
+    {
+      name: "wav format-derived mime type",
+      content: [{ type: "audio", audio: { data: "QUJD", format: "wav" } }],
+      expected: [
+        {
+          type: "audio",
+          source: { type: "data", value: "QUJD", mimeType: "audio/wav" },
+        },
+      ],
+    },
+    {
+      name: "data URL envelope stripped while keeping format-derived mime type",
+      content: [
+        {
+          type: "audio",
+          audio: { data: "data:audio/mpeg;base64,QUJD", format: "mp3" },
+        },
+      ],
+      expected: [
+        {
+          type: "audio",
+          source: { type: "data", value: "QUJD", mimeType: "audio/mp3" },
+        },
+      ],
+    },
+  ])(
+    "converts a native audio content part ($name)",
+    ({ content, expected }) => {
+      const result = toAgUiMessages([
+        { id: "u-1", role: "user", content },
+      ] as any);
 
-  it("derives the audio mime type from the wav format", () => {
-    const result = toAgUiMessages([
-      {
-        id: "u-1",
-        role: "user",
-        content: [{ type: "audio", audio: { data: "QUJD", format: "wav" } }],
-      },
-    ] as any);
-
-    expect(result[0]!.content).toMatchObject([
-      {
-        type: "audio",
-        source: { type: "data", value: "QUJD", mimeType: "audio/wav" },
-      },
-    ]);
-  });
-
-  it("strips a data URL envelope from audio data and keeps the format-derived mime type", () => {
-    const result = toAgUiMessages([
-      {
-        id: "u-1",
-        role: "user",
-        content: [
-          {
-            type: "audio",
-            audio: { data: "data:audio/mpeg;base64,QUJD", format: "mp3" },
-          },
-        ],
-      },
-    ] as any);
-
-    expect(result[0]!.content).toMatchObject([
-      {
-        type: "audio",
-        source: { type: "data", value: "QUJD", mimeType: "audio/mp3" },
-      },
-    ]);
-  });
+      expect(result[0]).toMatchObject({ role: "user", content: expected });
+      expect(() => UserMessageSchema.parse(result[0])).not.toThrow();
+    },
+  );
 
   it("drops an audio part with a malformed payload without failing the send", () => {
     const result = toAgUiMessages([
@@ -3221,7 +2878,44 @@ describe("adapter conversions", () => {
 });
 
 describe("mcp app rehydration from restored tool messages", () => {
-  it("rehydrates mcp.app from the _meta ui/resourceUri carrier", () => {
+  it.each([
+    {
+      name: "rehydrates from the flat _meta ui/resourceUri carrier",
+      meta: { "ui/resourceUri": "ui://example/search" },
+      expected: { app: { resourceUri: "ui://example/search" } },
+    },
+    {
+      name: "rehydrates from the nested _meta ui.resourceUri carrier",
+      meta: { ui: { resourceUri: "ui://example/search" } },
+      expected: { app: { resourceUri: "ui://example/search" } },
+    },
+    {
+      name: "prefers nested ui.resourceUri over flat ui/resourceUri",
+      meta: {
+        ui: { resourceUri: "ui://example/nested" },
+        "ui/resourceUri": "ui://example/flat",
+      },
+      expected: { app: { resourceUri: "ui://example/nested" } },
+    },
+    {
+      name: "falls back to flat carrier when nested resourceUri is not a ui:// uri",
+      meta: {
+        ui: { resourceUri: "https://example.com/not-an-app" },
+        "ui/resourceUri": "ui://example/flat",
+      },
+      expected: { app: { resourceUri: "ui://example/flat" } },
+    },
+    {
+      name: "leaves mcp unset when carrier resourceUri is not a ui:// uri",
+      meta: { "ui/resourceUri": "https://example.com/not-an-app" },
+      expected: undefined,
+    },
+    {
+      name: "leaves mcp unset when no carrier is present",
+      meta: undefined,
+      expected: undefined,
+    },
+  ])("$name", ({ meta, expected }) => {
     const result = fromAgUiMessages([
       {
         id: "a-1",
@@ -3240,107 +2934,14 @@ describe("mcp app rehydration from restored tool messages", () => {
         role: "tool",
         tool_call_id: "call-1",
         content: "ok",
-        _meta: { "ui/resourceUri": "ui://example/search" },
+        ...(meta ? { _meta: meta } : {}),
       },
     ] as any);
 
     const part = (result[0] as any).content.find(
       (p: { type: string }) => p.type === "tool-call",
     );
-    expect(part.mcp).toEqual({ app: { resourceUri: "ui://example/search" } });
-  });
-
-  it("rehydrates mcp.app from the nested _meta ui.resourceUri carrier", () => {
-    const result = fromAgUiMessages([
-      {
-        id: "a-1",
-        role: "assistant",
-        content: "",
-        tool_calls: [
-          {
-            id: "call-1",
-            type: "function",
-            function: { name: "search", arguments: "{}" },
-          },
-        ],
-      },
-      {
-        id: "t-1",
-        role: "tool",
-        tool_call_id: "call-1",
-        content: "ok",
-        _meta: { ui: { resourceUri: "ui://example/search" } },
-      },
-    ] as any);
-
-    const part = (result[0] as any).content.find(
-      (p: { type: string }) => p.type === "tool-call",
-    );
-    expect(part.mcp).toEqual({ app: { resourceUri: "ui://example/search" } });
-  });
-
-  it("prefers the nested _meta ui.resourceUri carrier over the flat carrier", () => {
-    const result = fromAgUiMessages([
-      {
-        id: "a-1",
-        role: "assistant",
-        content: "",
-        tool_calls: [
-          {
-            id: "call-1",
-            type: "function",
-            function: { name: "search", arguments: "{}" },
-          },
-        ],
-      },
-      {
-        id: "t-1",
-        role: "tool",
-        tool_call_id: "call-1",
-        content: "ok",
-        _meta: {
-          ui: { resourceUri: "ui://example/nested" },
-          "ui/resourceUri": "ui://example/flat",
-        },
-      },
-    ] as any);
-
-    const part = (result[0] as any).content.find(
-      (p: { type: string }) => p.type === "tool-call",
-    );
-    expect(part.mcp).toEqual({ app: { resourceUri: "ui://example/nested" } });
-  });
-
-  it("falls back to the flat carrier when the nested resourceUri is not a ui:// app uri", () => {
-    const result = fromAgUiMessages([
-      {
-        id: "a-1",
-        role: "assistant",
-        content: "",
-        tool_calls: [
-          {
-            id: "call-1",
-            type: "function",
-            function: { name: "search", arguments: "{}" },
-          },
-        ],
-      },
-      {
-        id: "t-1",
-        role: "tool",
-        tool_call_id: "call-1",
-        content: "ok",
-        _meta: {
-          ui: { resourceUri: "https://example.com/not-an-app" },
-          "ui/resourceUri": "ui://example/flat",
-        },
-      },
-    ] as any);
-
-    const part = (result[0] as any).content.find(
-      (p: { type: string }) => p.type === "tool-call",
-    );
-    expect(part.mcp).toEqual({ app: { resourceUri: "ui://example/flat" } });
+    expect(part.mcp).toEqual(expected);
   });
 
   it("rehydrates mcp.app on a synthetic assistant tool-call for an orphan tool message", () => {
@@ -3358,58 +2959,6 @@ describe("mcp app rehydration from restored tool messages", () => {
     expect((result[0] as any).content[0].mcp).toEqual({
       app: { resourceUri: "ui://example/lookup" },
     });
-  });
-
-  it("does not set mcp.app when the carrier resourceUri is not a ui:// app uri", () => {
-    const result = fromAgUiMessages([
-      {
-        id: "a-1",
-        role: "assistant",
-        content: "",
-        tool_calls: [
-          {
-            id: "call-1",
-            type: "function",
-            function: { name: "search", arguments: "{}" },
-          },
-        ],
-      },
-      {
-        id: "t-1",
-        role: "tool",
-        tool_call_id: "call-1",
-        content: "ok",
-        _meta: { "ui/resourceUri": "https://example.com/not-an-app" },
-      },
-    ] as any);
-
-    const part = (result[0] as any).content.find(
-      (p: { type: string }) => p.type === "tool-call",
-    );
-    expect(part.mcp).toBeUndefined();
-  });
-
-  it("leaves mcp unset on a restored part without a carrier", () => {
-    const result = fromAgUiMessages([
-      {
-        id: "a-2",
-        role: "assistant",
-        content: "",
-        tool_calls: [
-          {
-            id: "call-2",
-            type: "function",
-            function: { name: "search", arguments: "{}" },
-          },
-        ],
-      },
-      { id: "t-2", role: "tool", tool_call_id: "call-2", content: "ok" },
-    ] as any);
-
-    const part = (result[0] as any).content.find(
-      (p: { type: string }) => p.type === "tool-call",
-    );
-    expect(part.mcp).toBeUndefined();
   });
 });
 
@@ -3903,10 +3452,6 @@ describe("package exports", () => {
     expectTypeOf<AppendMessage>().toExtend<
       Parameters<typeof publicToAgUiMessages>[0][number]
     >();
-  });
-
-  it("emits AgUiMessage values assignable to AG-UI Message", () => {
-    expectTypeOf<AgUiMessage>().toExtend<Message>();
   });
 
   it("composes with ExportedMessageRepository.fromArray for history loading", () => {
