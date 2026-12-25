@@ -2,6 +2,8 @@ import type { SamplingCallData } from "./instrumentMcpSampling";
 import type { AssistantCloudRunReport } from "./AssistantCloudRuns";
 
 const MAX_TELEMETRY_TEXT_LENGTH = 50_000;
+// createRunSchema applies the same limit to run, step and sampling counts.
+const MAX_RUN_REPORT_TOKEN_COUNT = 100_000_000;
 
 const BASE64_PATTERN = /^[A-Za-z0-9+/]+={0,2}$/;
 
@@ -363,44 +365,73 @@ export type RunReportInit = {
   };
 };
 
-function assignUsage(
-  report: AssistantCloudRunReport,
-  usage: RunTelemetryUsageInit | undefined,
-): void {
-  if (!usage) return;
-  const normalized = normalizeRunTelemetryUsage(usage);
-  if (!normalized) return;
-  if (normalized.inputTokens !== undefined) {
-    report.input_tokens = normalized.inputTokens;
-  }
-  if (normalized.outputTokens !== undefined) {
-    report.output_tokens = normalized.outputTokens;
-  }
-  if (normalized.reasoningTokens !== undefined) {
-    report.reasoning_tokens = normalized.reasoningTokens;
-  }
-  if (normalized.cachedInputTokens !== undefined) {
-    report.cached_input_tokens = normalized.cachedInputTokens;
-  }
+function toReportUsage(usage: RunTelemetryUsageInit | undefined) {
+  const counts = usage && readUsage(usage, MAX_RUN_REPORT_TOKEN_COUNT);
+  return {
+    ...(counts?.inputTokens !== undefined && {
+      input_tokens: counts.inputTokens,
+    }),
+    ...(counts?.outputTokens !== undefined && {
+      output_tokens: counts.outputTokens,
+    }),
+    ...(counts?.reasoningTokens !== undefined && {
+      reasoning_tokens: counts.reasoningTokens,
+    }),
+    ...(counts?.cachedInputTokens !== undefined && {
+      cached_input_tokens: counts.cachedInputTokens,
+    }),
+  };
+}
+
+function normalizeSamplingCall(sample: SamplingCallData): SamplingCallData {
+  const {
+    input_tokens,
+    output_tokens,
+    reasoning_tokens,
+    cached_input_tokens,
+    duration_ms,
+    ...rest
+  } = sample;
+  const duration = normalizeRunReportMilliseconds(duration_ms);
+  return {
+    ...rest,
+    ...toReportUsage({
+      inputTokens: input_tokens,
+      outputTokens: output_tokens,
+      reasoningTokens: reasoning_tokens,
+      cachedInputTokens: cached_input_tokens,
+    }),
+    ...(duration !== undefined && { duration_ms: duration }),
+  };
+}
+
+function normalizeToolCall(
+  call: AssistantCloudRunReportToolCall,
+): AssistantCloudRunReportToolCall {
+  const { start_ms, end_ms, sampling_calls, ...rest } = call;
+  const start = normalizeRunReportMilliseconds(start_ms);
+  const end = normalizeRunReportMilliseconds(end_ms);
+  return {
+    ...rest,
+    ...(start !== undefined && { start_ms: start }),
+    ...(end !== undefined && { end_ms: end }),
+    ...(sampling_calls && {
+      sampling_calls: sampling_calls.map(normalizeSamplingCall),
+    }),
+  };
 }
 
 function createRunReportStep(
   init: RunReportStepInit,
 ): NonNullable<AssistantCloudRunReport["steps"]>[number] {
-  const step: NonNullable<AssistantCloudRunReport["steps"]>[number] = {};
-  const usage = init.usage ? normalizeRunTelemetryUsage(init.usage) : undefined;
-  if (usage?.inputTokens !== undefined) step.input_tokens = usage.inputTokens;
-  if (usage?.outputTokens !== undefined)
-    step.output_tokens = usage.outputTokens;
-  if (usage?.reasoningTokens !== undefined) {
-    step.reasoning_tokens = usage.reasoningTokens;
-  }
-  if (usage?.cachedInputTokens !== undefined) {
-    step.cached_input_tokens = usage.cachedInputTokens;
-  }
-  if (init.toolCalls !== undefined) step.tool_calls = init.toolCalls;
-  if (init.startMs !== undefined) step.start_ms = init.startMs;
-  if (init.endMs !== undefined) step.end_ms = init.endMs;
+  const step: NonNullable<AssistantCloudRunReport["steps"]>[number] =
+    toReportUsage(init.usage);
+  if (init.toolCalls !== undefined)
+    step.tool_calls = init.toolCalls.map(normalizeToolCall);
+  const startMs = normalizeRunReportMilliseconds(init.startMs);
+  if (startMs !== undefined) step.start_ms = startMs;
+  const endMs = normalizeRunReportMilliseconds(init.endMs);
+  if (endMs !== undefined) step.end_ms = endMs;
   if (init.finishReason !== undefined) {
     step.finish_reason = clampText(init.finishReason, 32);
   }
@@ -464,6 +495,7 @@ function assignCostDetails(
 export function createRunReport(init: RunReportInit): AssistantCloudRunReport {
   const report: AssistantCloudRunReport = {
     thread_id: init.threadId,
+    ...toReportUsage(init.usage),
     status: init.status,
   };
   const traceId = init.traceId?.toLowerCase();
@@ -483,14 +515,15 @@ export function createRunReport(init: RunReportInit): AssistantCloudRunReport {
     report.provider = init.provider;
     report.provider_type = init.provider;
   }
-  assignUsage(report, init.usage);
   if (init.steps !== undefined) {
     report.steps = init.steps.map(createRunReportStep);
     report.total_steps = init.steps.length;
-  } else if (init.totalSteps !== undefined) {
-    report.total_steps = init.totalSteps;
+  } else {
+    const totalSteps = normalizeRunReportMilliseconds(init.totalSteps);
+    if (totalSteps !== undefined) report.total_steps = totalSteps;
   }
-  if (init.toolCalls !== undefined) report.tool_calls = init.toolCalls;
+  if (init.toolCalls !== undefined)
+    report.tool_calls = init.toolCalls.map(normalizeToolCall);
   const durationMs = normalizeRunReportMilliseconds(init.durationMs);
   if (durationMs !== undefined) report.duration_ms = durationMs;
   const firstTokenMs = normalizeRunReportMilliseconds(init.firstTokenMs);
@@ -523,27 +556,61 @@ export function createRunReport(init: RunReportInit): AssistantCloudRunReport {
 export function normalizeRunTelemetryUsage(
   usage: RunTelemetryUsageInit,
 ): RunTelemetryUsage | undefined {
-  const inputTokens = usage.inputTokens ?? usage.promptTokens;
-  const outputTokens = usage.outputTokens ?? usage.completionTokens;
+  return readUsage(usage, Number.POSITIVE_INFINITY);
+}
+
+function readUsage(
+  usage: RunTelemetryUsageInit,
+  maxCount: number,
+): RunTelemetryUsage | undefined {
+  const inputTokens = normalizeTokenCount(
+    maxCount,
+    usage.inputTokens,
+    usage.promptTokens,
+  );
+  const outputTokens = normalizeTokenCount(
+    maxCount,
+    usage.outputTokens,
+    usage.completionTokens,
+  );
   // AI SDK v7 moved these under token detail objects; v6 kept them top-level.
-  const reasoningTokens =
-    usage.reasoningTokens ?? usage.outputTokenDetails?.reasoningTokens;
-  const cachedInputTokens =
-    usage.cachedInputTokens ?? usage.inputTokenDetails?.cacheReadTokens;
+  const reasoningTokens = normalizeTokenCount(
+    maxCount,
+    usage.reasoningTokens,
+    usage.outputTokenDetails?.reasoningTokens,
+  );
+  const cachedInputTokens = normalizeTokenCount(
+    maxCount,
+    usage.cachedInputTokens,
+    usage.inputTokenDetails?.cacheReadTokens,
+  );
 
   if (
-    inputTokens == null &&
-    outputTokens == null &&
-    reasoningTokens == null &&
-    cachedInputTokens == null
+    inputTokens === undefined &&
+    outputTokens === undefined &&
+    reasoningTokens === undefined &&
+    cachedInputTokens === undefined
   ) {
     return undefined;
   }
 
   return {
-    ...(inputTokens != null ? { inputTokens } : undefined),
-    ...(outputTokens != null ? { outputTokens } : undefined),
-    ...(reasoningTokens != null ? { reasoningTokens } : undefined),
-    ...(cachedInputTokens != null ? { cachedInputTokens } : undefined),
+    ...(inputTokens !== undefined ? { inputTokens } : undefined),
+    ...(outputTokens !== undefined ? { outputTokens } : undefined),
+    ...(reasoningTokens !== undefined ? { reasoningTokens } : undefined),
+    ...(cachedInputTokens !== undefined ? { cachedInputTokens } : undefined),
   };
+}
+
+function normalizeTokenCount(
+  maxCount: number,
+  ...candidates: (number | undefined)[]
+): number | undefined {
+  for (const candidate of candidates) {
+    if (candidate === undefined || !Number.isFinite(candidate) || candidate < 0)
+      continue;
+    const count = Math.round(candidate);
+    if (count <= maxCount) return count;
+  }
+  return undefined;
 }
