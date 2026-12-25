@@ -243,7 +243,10 @@ export const tokenize = (source: string, mdx = false): Token[] => {
       else if (
         markdown &&
         char === "\\" &&
-        (source[i + 1] === "\\" || source[i + 1] === "`")
+        (source[i + 1] === "\\" ||
+          source[i + 1] === "`" ||
+          source[i + 1] === "<" ||
+          source[i + 1] === "{")
       ) {
         i += 2;
       } else if (markdown && char === "`") {

@@ -334,8 +334,16 @@ It's live below.
     ],
     ['\\\\`<Variants id="g" />`', []],
     ['`x```<Variants id="g" />`', []],
+    ['\\<Variants id="g"><Variant id="v" /></Variants>', ["v"]],
+    ['\\\\<Variants id="g" />', ["g"]],
+    ['\\<Variants id="g" /> <Variants id="live" />', ["live"]],
   ])("finds live MDX tags in %s", (source, ids) => {
     expect(scanTags(source, true).map((tag) => tag.id)).toEqual(ids);
+  });
+
+  it("skips an escaped MDX expression marker", () => {
+    const source = `<Variants id="g">\\${marker}</Variants>`;
+    expect(listNotes(source, true)).toEqual([]);
   });
 
   it.each([
