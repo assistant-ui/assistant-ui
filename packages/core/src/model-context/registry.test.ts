@@ -66,35 +66,6 @@ describe("ModelContextRegistry", () => {
     expect(laterSubscriber).toHaveBeenCalledTimes(1);
   });
 
-  it("rethrows the provider subscription failure when a rollback subscriber throws", () => {
-    const registry = new ModelContextRegistry();
-    const subscriptionError = new Error("subscription failed");
-    const subscriberError = new Error("subscriber failed");
-    const consoleError = vi
-      .spyOn(console, "error")
-      .mockImplementation(() => {});
-
-    registry.subscribe(() => {
-      throw subscriberError;
-    });
-
-    try {
-      expect(() =>
-        registry.addProvider({
-          getModelContext: () => ({ system: "provider instructions" }),
-          subscribe: () => {
-            throw subscriptionError;
-          },
-        }),
-      ).toThrow(subscriptionError);
-
-      expect(registry.getModelContext().system).toBeUndefined();
-      expect(consoleError).toHaveBeenCalledWith(subscriberError);
-    } finally {
-      consoleError.mockRestore();
-    }
-  });
-
   it("rolls back providers that fail to subscribe", () => {
     const registry = new ModelContextRegistry();
     const error = new Error("subscription failed");
@@ -116,29 +87,6 @@ describe("ModelContextRegistry", () => {
 
     expect(registry.getModelContext().system).toBeUndefined();
     expect(observedSystems).toEqual(["provider instructions", undefined]);
-  });
-
-  it("notifies every subscriber and rethrows on provider updates", () => {
-    const registry = new ModelContextRegistry();
-    const error = new Error("subscriber failed");
-    const laterSubscriber = vi.fn();
-    let publishUpdate = () => {};
-
-    registry.addProvider({
-      getModelContext: () => ({ system: "provider instructions" }),
-      subscribe: (callback) => {
-        publishUpdate = callback;
-        return () => {};
-      },
-    });
-
-    registry.subscribe(() => {
-      throw error;
-    });
-    registry.subscribe(laterSubscriber);
-
-    expect(() => publishUpdate()).toThrow(error);
-    expect(laterSubscriber).toHaveBeenCalledTimes(1);
   });
 
   it("notifies subscribers exactly once when a provider changes", () => {

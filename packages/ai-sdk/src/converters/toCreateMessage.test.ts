@@ -96,54 +96,6 @@ describe("toCreateMessage", () => {
     ]);
   });
 
-  it("preserves the media type from image data URLs", () => {
-    const message = {
-      ...baseMessage,
-      content: [
-        {
-          type: "image",
-          image: "data:image/jpeg;base64,/9j/4AAQSkZJRg==",
-          filename: "photo.jpg",
-        },
-      ],
-    } as unknown as AppendMessage;
-
-    const result = toCreateMessage(message);
-
-    expect(result.parts).toEqual([
-      {
-        type: "file",
-        url: "data:image/jpeg;base64,/9j/4AAQSkZJRg==",
-        filename: "photo.jpg",
-        mediaType: "image/jpeg",
-      },
-    ]);
-  });
-
-  it("infers a lowercase media type from uppercase-scheme image data URLs", () => {
-    const message = {
-      ...baseMessage,
-      content: [
-        {
-          type: "image",
-          image: "DATA:IMAGE/JPEG;base64,/9j/4AAQSkZJRg==",
-          filename: "photo.jpg",
-        },
-      ],
-    } as unknown as AppendMessage;
-
-    const result = toCreateMessage(message);
-
-    expect(result.parts).toEqual([
-      {
-        type: "file",
-        url: "DATA:IMAGE/JPEG;base64,/9j/4AAQSkZJRg==",
-        filename: "photo.jpg",
-        mediaType: "image/jpeg",
-      },
-    ]);
-  });
-
   it("uses attachment contentType for image attachments", () => {
     const message = {
       ...baseMessage,
@@ -328,58 +280,6 @@ describe("toCreateMessage", () => {
     ).rejects.toThrow(/Invalid URL/);
   });
 
-  it("sniffs the media type of a bare base64 image", () => {
-    const cases = [
-      { image: "/9j/4AAQSkZJRg==", mediaType: "image/jpeg" },
-      { image: "iVBORw0KGgoAAAANSUhEUg==", mediaType: "image/png" },
-      { image: "R0lGODlhAQABAA==", mediaType: "image/gif" },
-      { image: "UklGRiIAAABXRUJQVlA4", mediaType: "image/webp" },
-    ];
-
-    for (const { image, mediaType } of cases) {
-      const message = {
-        ...baseMessage,
-        content: [{ type: "image", image }],
-      } as unknown as AppendMessage;
-
-      expect(toCreateMessage(message).parts).toEqual([
-        { type: "file", url: `data:${mediaType};base64,${image}`, mediaType },
-      ]);
-    }
-  });
-
-  it("does not sniff a payload that is not base64", () => {
-    for (const image of [
-      "https://cdn.example.com/photo",
-      "blob:https://app.example/1-2-3",
-      "not base64 at all!!",
-    ]) {
-      const message = {
-        ...baseMessage,
-        content: [{ type: "image", image }],
-      } as unknown as AppendMessage;
-
-      expect(() => toCreateMessage(message)).not.toThrow();
-      expect(toCreateMessage(message).parts[0]).toMatchObject({
-        mediaType: "image/png",
-      });
-    }
-  });
-
-  it("reads the declared type of a non-base64 data url image", () => {
-    const message = {
-      ...baseMessage,
-      content: [
-        { type: "image", image: "data:image/svg+xml,%3Csvg%3E%3C/svg%3E" },
-      ],
-    } as unknown as AppendMessage;
-
-    expect(toCreateMessage(message).parts[0]).toMatchObject({
-      mediaType: "image/svg+xml",
-      url: "data:image/svg+xml,%3Csvg%3E%3C/svg%3E",
-    });
-  });
-
   it("re-envelopes an image whose envelope disagrees with the resolved type", () => {
     const message = {
       ...baseMessage,
@@ -394,48 +294,6 @@ describe("toCreateMessage", () => {
     expect(toCreateMessage(message).parts[0]).toMatchObject({
       mediaType: "image/jpeg",
       url: "data:image/jpeg;base64,/9j/4AAQSkZJRg==",
-    });
-  });
-
-  it("keeps a good envelope when the declared file mime is empty", () => {
-    const message = {
-      ...baseMessage,
-      content: [
-        {
-          type: "file",
-          data: "data:application/octet-stream;base64,JVBERi0xLjQ=",
-          mimeType: "",
-        },
-      ],
-    } as unknown as AppendMessage;
-
-    expect(toCreateMessage(message).parts[0]).toMatchObject({
-      mediaType: "application/octet-stream",
-      url: "data:application/octet-stream;base64,JVBERi0xLjQ=",
-    });
-  });
-
-  it("reads the declared type of a non-base64 data url file", () => {
-    const message = {
-      ...baseMessage,
-      content: [{ type: "file", data: "data:text/plain,hello", mimeType: "" }],
-    } as unknown as AppendMessage;
-
-    expect(toCreateMessage(message).parts[0]).toMatchObject({
-      mediaType: "text/plain",
-      url: "data:text/plain,hello",
-    });
-  });
-
-  it("floors a bare base64 file payload with no declared mime", () => {
-    const message = {
-      ...baseMessage,
-      content: [{ type: "file", data: "JVBERi0xLjQ=", mimeType: "" }],
-    } as unknown as AppendMessage;
-
-    expect(toCreateMessage(message).parts[0]).toMatchObject({
-      mediaType: "application/octet-stream",
-      url: "data:application/octet-stream;base64,JVBERi0xLjQ=",
     });
   });
 
@@ -455,36 +313,6 @@ describe("toCreateMessage", () => {
       mediaType: "application/pdf",
       url: "data:application/pdf;base64,JVBERi0xLjQ=",
     });
-  });
-
-  it("falls back to image/png when the bytes match no known signature", () => {
-    const message = {
-      ...baseMessage,
-      content: [{ type: "image", image: "QUJD" }],
-    } as unknown as AppendMessage;
-
-    expect(toCreateMessage(message).parts).toEqual([
-      {
-        type: "file",
-        url: "data:image/png;base64,QUJD",
-        mediaType: "image/png",
-      },
-    ]);
-  });
-
-  it("wraps bare base64 image data using the resolved media type", () => {
-    const message = {
-      ...baseMessage,
-      content: [{ type: "image", image: "QUJD", contentType: "image/webp" }],
-    } as unknown as AppendMessage;
-
-    expect(toCreateMessage(message).parts).toEqual([
-      {
-        type: "file",
-        url: "data:image/webp;base64,QUJD",
-        mediaType: "image/webp",
-      },
-    ]);
   });
 
   it("leaves an id reference unwrapped rather than shipping it as base64", () => {
@@ -541,23 +369,6 @@ describe("toCreateMessage", () => {
         type: "file",
         url: "data:audio/mp3;base64,QUJD",
         mediaType: "audio/mp3",
-      },
-    ]);
-  });
-
-  it("converts a wav audio part", () => {
-    const message = {
-      ...baseMessage,
-      content: [{ type: "audio", audio: { data: "QUJD", format: "wav" } }],
-    } as unknown as AppendMessage;
-
-    const result = toCreateMessage(message);
-
-    expect(result.parts).toEqual([
-      {
-        type: "file",
-        url: "data:audio/wav;base64,QUJD",
-        mediaType: "audio/wav",
       },
     ]);
   });

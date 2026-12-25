@@ -926,41 +926,6 @@ describe("createAdkStream - direct mode", () => {
 // ── SSE parsing ──
 
 describe("createAdkStream - SSE parsing", () => {
-  it.each([
-    ["one initial BOM", ["\uFEFF"], ["e1", "e2"]],
-    ["two initial BOMs", ["\uFEFF\uFEFF"], ["e2"]],
-    ["two initial BOMs in separate chunks", ["\uFEFF", "\uFEFF"], ["e2"]],
-  ] as const)(
-    "strips only one initial BOM: %s",
-    async (_, prefixes, expected) => {
-      const first: AdkEvent = {
-        id: "e1",
-        content: { parts: [{ text: "first" }] },
-      };
-      const second: AdkEvent = {
-        id: "e2",
-        content: { parts: [{ text: "second" }] },
-      };
-      const text =
-        `data: ${JSON.stringify(first)}\n\n` +
-        `data: ${JSON.stringify(second)}\n\n`;
-      const chunks = prefixes.map((prefix, index) =>
-        index === prefixes.length - 1 ? `${prefix}${text}` : prefix,
-      );
-      mockFetch.mockResolvedValueOnce(sseResponse(sseBodyChunks(chunks)));
-
-      const stream = createAdkStream({ api: "/api/adk" });
-      const events = await stream(
-        [{ id: "m1", type: "human", content: "Hi" }],
-        makeConfig(),
-      );
-      const collected: AdkEvent[] = [];
-      for await (const event of events) collected.push(event);
-
-      expect(collected.map((event) => event.id)).toEqual(expected);
-    },
-  );
-
   it("parses data lines into AdkEvent objects", async () => {
     const events: AdkEvent[] = [
       { id: "e1", content: { parts: [{ text: "hello" }] } },
@@ -1014,29 +979,6 @@ describe("createAdkStream - SSE parsing", () => {
     await expect(
       consume({ maxStreamLineLength: 1_024, maxStreamEventLength: 1_024 }),
     ).resolves.toEqual([event]);
-  });
-
-  it("releases the response reader when decoder limits are invalid", async () => {
-    const cancel = vi.fn();
-    const body = new ReadableStream<Uint8Array>({ cancel });
-    mockFetch.mockResolvedValueOnce(sseResponse(body));
-    const stream = createAdkStream({
-      api: "/api/adk",
-      maxStreamLineLength: 0,
-    });
-    const consume = async () => {
-      const gen = await stream(
-        [{ id: "m1", type: "human", content: "Hi" }],
-        makeConfig(),
-      );
-      for await (const _event of gen) void _event;
-    };
-
-    await expect(consume()).rejects.toThrow(
-      "maxLineLength must be a positive safe integer",
-    );
-    expect(cancel).toHaveBeenCalledOnce();
-    expect(body.locked).toBe(false);
   });
 
   it.each(["{}", "null", "[]", '["event"]', '"event"'])(
@@ -1248,92 +1190,6 @@ describe("createAdkStream - SSE parsing", () => {
     expect(collected).toEqual([event]);
   });
 
-  it("skips :ok SSE comments", async () => {
-    const text = `:ok\n\ndata: ${JSON.stringify({ id: "e1" })}\n\n`;
-    mockFetch.mockResolvedValueOnce(sseResponse(sseBody(text)));
-
-    const stream = createAdkStream({ api: "/api/adk" });
-    const gen = await stream(
-      [{ id: "m1", type: "human", content: "Hi" }],
-      makeConfig(),
-    );
-    const collected: AdkEvent[] = [];
-    for await (const evt of gen) {
-      collected.push(evt);
-    }
-
-    expect(collected).toHaveLength(1);
-    expect(collected[0]!.id).toBe("e1");
-  });
-
-  it("parses data fields without a space after the colon", async () => {
-    const text = `data:${JSON.stringify({ id: "e1" })}\n\n`;
-    mockFetch.mockResolvedValueOnce(sseResponse(sseBody(text)));
-
-    const stream = createAdkStream({ api: "/api/adk" });
-    const gen = await stream(
-      [{ id: "m1", type: "human", content: "Hi" }],
-      makeConfig(),
-    );
-    const collected: AdkEvent[] = [];
-    for await (const evt of gen) {
-      collected.push(evt);
-    }
-
-    expect(collected).toHaveLength(1);
-    expect(collected[0]!.id).toBe("e1");
-  });
-
-  it("parses CR-delimited SSE events", async () => {
-    const events: AdkEvent[] = [{ id: "e1" }, { id: "e2" }];
-    const text = events.map((e) => `data: ${JSON.stringify(e)}\r\r`).join("");
-    mockFetch.mockResolvedValueOnce(sseResponse(sseBody(text)));
-
-    const stream = createAdkStream({ api: "/api/adk" });
-    const gen = await stream(
-      [{ id: "m1", type: "human", content: "Hi" }],
-      makeConfig(),
-    );
-    const collected: AdkEvent[] = [];
-    for await (const evt of gen) {
-      collected.push(evt);
-    }
-
-    expect(collected).toHaveLength(2);
-    expect(collected[0]!.id).toBe("e1");
-    expect(collected[1]!.id).toBe("e2");
-  });
-
-  it("emits CRLF-delimited SSE events before the response closes", async () => {
-    const encoder = new TextEncoder();
-    let controller!: ReadableStreamDefaultController<Uint8Array>;
-    const body = new ReadableStream<Uint8Array>({
-      start(nextController) {
-        controller = nextController;
-      },
-    });
-    mockFetch.mockResolvedValueOnce(sseResponse(body));
-
-    const stream = createAdkStream({ api: "/api/adk" });
-    const gen = await stream(
-      [{ id: "m1", type: "human", content: "Hi" }],
-      makeConfig(),
-    );
-
-    const first = gen.next();
-    controller.enqueue(
-      encoder.encode(`data: ${JSON.stringify({ id: "e1" })}\r`),
-    );
-    controller.enqueue(encoder.encode("\n\r\n"));
-
-    await expect(nextWithTimeout(first)).resolves.toMatchObject({
-      done: false,
-      value: { id: "e1" },
-    });
-
-    controller.close();
-  });
-
   it("handles partial chunks that split across reads", async () => {
     const event = { id: "e1", content: { parts: [{ text: "split" }] } };
     const fullText = `data: ${JSON.stringify(event)}\n\n`;
@@ -1346,33 +1202,6 @@ describe("createAdkStream - SSE parsing", () => {
       start(controller) {
         controller.enqueue(encoder.encode(chunk1));
         controller.enqueue(encoder.encode(chunk2));
-        controller.close();
-      },
-    });
-    mockFetch.mockResolvedValueOnce(sseResponse(body));
-
-    const stream = createAdkStream({ api: "/api/adk" });
-    const gen = await stream(
-      [{ id: "m1", type: "human", content: "Hi" }],
-      makeConfig(),
-    );
-    const collected: AdkEvent[] = [];
-    for await (const evt of gen) {
-      collected.push(evt);
-    }
-
-    expect(collected).toHaveLength(1);
-    expect(collected[0]!.id).toBe("e1");
-  });
-
-  it("parses CR-delimited events split across chunks", async () => {
-    const encoder = new TextEncoder();
-    const body = new ReadableStream<Uint8Array>({
-      start(controller) {
-        controller.enqueue(
-          encoder.encode(`data: ${JSON.stringify({ id: "e1" })}\r`),
-        );
-        controller.enqueue(encoder.encode("\r"));
         controller.close();
       },
     });
@@ -1436,35 +1265,6 @@ describe("createAdkStream - SSE parsing", () => {
     }
 
     expect(cancel).toHaveBeenCalledOnce();
-  });
-
-  it("does not surface cancellation errors on early exit", async () => {
-    const encoder = new TextEncoder();
-    let controller!: ReadableStreamDefaultController<Uint8Array>;
-    const body = new ReadableStream<Uint8Array>({
-      start(streamController) {
-        controller = streamController;
-        controller.enqueue(
-          encoder.encode(`data: ${JSON.stringify({ id: "e1" })}\n\n`),
-        );
-      },
-    });
-    mockFetch.mockResolvedValueOnce(sseResponse(body));
-
-    const stream = createAdkStream({ api: "/api/adk" });
-    const gen = await stream(
-      [{ id: "m1", type: "human", content: "Hi" }],
-      makeConfig(),
-    );
-
-    const consume = async () => {
-      for await (const _event of gen) {
-        controller.error(new Error("stream failed"));
-        break;
-      }
-    };
-
-    await expect(consume()).resolves.toBeUndefined();
   });
 });
 

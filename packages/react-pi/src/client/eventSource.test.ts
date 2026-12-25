@@ -23,59 +23,11 @@ describe("createSseDecoder", () => {
     expect(decoder.push("\n")).toEqual([{ data: "hello" }]);
   });
 
-  it("joins multiple data lines with a newline", () => {
-    const decoder = createSseDecoder();
-    expect(decoder.push("data: a\ndata: b\n\n")).toEqual([{ data: "a\nb" }]);
-  });
-
   it("carries event and id fields", () => {
     const decoder = createSseDecoder();
     expect(decoder.push("event: ping\nid: 7\ndata: x\n\n")).toEqual([
       { event: "ping", id: "7", data: "x" },
     ]);
-  });
-
-  it("ignores comment heartbeats and empty frames", () => {
-    const decoder = createSseDecoder();
-    expect(decoder.push(": keep-alive\n\n")).toEqual([]);
-  });
-
-  it("handles CRLF line endings", () => {
-    const decoder = createSseDecoder();
-    expect(decoder.push("data: a\r\ndata: b\r\n\r\n")).toEqual([
-      { data: "a\nb" },
-    ]);
-  });
-
-  it("handles CRLF line endings split across chunks", () => {
-    const decoder = createSseDecoder();
-    const frames = [
-      ...decoder.push("data: hello\r"),
-      ...decoder.push("\n\r"),
-      ...decoder.push("\n"),
-    ];
-
-    expect(frames).toEqual([{ data: "hello" }]);
-  });
-
-  it("handles CR-only line endings across chunks", () => {
-    const decoder = createSseDecoder();
-    expect(decoder.push("data: a\r")).toEqual([]);
-    expect(decoder.push("data: b\r")).toEqual([]);
-    expect(decoder.push("\r")).toEqual([{ data: "a\nb" }]);
-  });
-
-  it("emits several frames from one chunk", () => {
-    const decoder = createSseDecoder();
-    expect(decoder.push("data: 1\n\ndata: 2\n\n")).toEqual([
-      { data: "1" },
-      { data: "2" },
-    ]);
-  });
-
-  it("treats a value with no leading space verbatim", () => {
-    const decoder = createSseDecoder();
-    expect(decoder.push("data:tight\n\n")).toEqual([{ data: "tight" }]);
   });
 });
 

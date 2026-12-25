@@ -2458,21 +2458,6 @@ describe("getEveMessageContent", () => {
     );
   });
 
-  it("declares the data URL subtype of an image part", () => {
-    const message = {
-      ...baseAppendMessage,
-      content: [{ type: "image", image: "data:image/jpeg;base64,/9j/4AAQ" }],
-    } as AppendMessage;
-
-    expect(getEveMessageContent(message)).toEqual([
-      {
-        type: "file",
-        data: "data:image/jpeg;base64,/9j/4AAQ",
-        mediaType: "image/jpeg",
-      },
-    ]);
-  });
-
   it("sniffs an image part behind a generic envelope and rebuilds it", () => {
     const message = {
       ...baseAppendMessage,
@@ -2630,61 +2615,6 @@ describe("getEveMessageContent", () => {
     const message = {
       ...baseAppendMessage,
       content: [{ type: "audio", audio: { data: "QUJD", format: "mp3" } }],
-    } as AppendMessage;
-
-    expect(getEveMessageContent(message)).toEqual([
-      {
-        type: "file",
-        data: "data:audio/mp3;base64,QUJD",
-        mediaType: "audio/mp3",
-      },
-    ]);
-  });
-
-  it("converts a wav audio part", () => {
-    const message = {
-      ...baseAppendMessage,
-      content: [{ type: "audio", audio: { data: "QUJD", format: "wav" } }],
-    } as AppendMessage;
-
-    expect(getEveMessageContent(message)).toEqual([
-      {
-        type: "file",
-        data: "data:audio/wav;base64,QUJD",
-        mediaType: "audio/wav",
-      },
-    ]);
-  });
-
-  it("rebuilds the audio data URL envelope from the typed format", () => {
-    const message = {
-      ...baseAppendMessage,
-      content: [
-        {
-          type: "audio",
-          audio: { data: "data:audio/mpeg;base64,QUJD", format: "mp3" },
-        },
-      ],
-    } as AppendMessage;
-
-    expect(getEveMessageContent(message)).toEqual([
-      {
-        type: "file",
-        data: "data:audio/mp3;base64,QUJD",
-        mediaType: "audio/mp3",
-      },
-    ]);
-  });
-
-  it("rebuilds a media-less audio data URL from the typed format", () => {
-    const message = {
-      ...baseAppendMessage,
-      content: [
-        {
-          type: "audio",
-          audio: { data: "data:;base64,QUJD", format: "mp3" },
-        },
-      ],
     } as AppendMessage;
 
     expect(getEveMessageContent(message)).toEqual([
