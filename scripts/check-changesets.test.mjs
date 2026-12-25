@@ -1216,6 +1216,74 @@ test("copied cloud harness starter files require an assistant-ui changeset", (t)
   });
 });
 
+test("a starter manifest needs no changeset only while it follows a release", (t) => {
+  const starter = "templates/cloud-harness/package.json";
+  const starterManifest = (range, more = {}) => ({
+    name: "starter",
+    private: true,
+    dependencies: { "@fixture/published": range, zod: "^4.0.0" },
+    ...more,
+  });
+  const missing = (edit) => {
+    const root = createWorkspace('---\n"@fixture/published": patch\n---\n');
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    const write = (file, content) => {
+      mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+      writeFileSync(path.join(root, file), content);
+    };
+    const manifest = (version) =>
+      JSON.stringify({ name: "@fixture/published", version });
+    write(
+      "packages/cli/package.json",
+      JSON.stringify({
+        name: "assistant-ui",
+        version: "1.0.0",
+        files: ["templates/cloud-harness", "src"],
+      }),
+    );
+    write("packages/published/package.json", manifest("1.0.0"));
+    write(starter, JSON.stringify(starterManifest("^1.0.0")));
+    git(root, "init", "-q", "-b", "main");
+    const base = commitAll(root, "base");
+
+    write("packages/published/package.json", manifest(edit.version ?? "1.0.1"));
+    write(starter, JSON.stringify(edit.starter ?? starterManifest("^1.0.1")));
+    for (const file of edit.files ?? []) write(file, "changed");
+    rmSync(path.join(root, ".changeset", "entry.md"));
+    const head = commitAll(root, "version packages");
+    return runChangedPackageCheck(root, base, head).missingChangesets.flatMap(
+      ({ files }) => files,
+    );
+  };
+
+  assert.deepEqual(missing({}), []);
+  assert.deepEqual(missing({ version: "1.0.0" }), [starter]);
+  for (const range of ["^1.0.2", "~1.0.1", "1.0.1", "file:vendor/x.tgz"]) {
+    assert.deepEqual(missing({ starter: starterManifest(range) }), [starter]);
+  }
+  assert.deepEqual(
+    missing({
+      starter: starterManifest("^1.0.1", { scripts: { postinstall: "x" } }),
+    }),
+    [starter],
+  );
+  assert.deepEqual(
+    missing({
+      starter: {
+        ...starterManifest("^1.0.1"),
+        dependencies: { "@fixture/published": "^1.0.1", zod: "^4.0.1" },
+      },
+    }),
+    [starter],
+  );
+  assert.deepEqual(missing({ files: ["packages/cli/src/index.ts"] }), [
+    "packages/cli/src/index.ts",
+  ]);
+  assert.deepEqual(missing({ files: ["templates/cloud-harness/page.tsx"] }), [
+    "templates/cloud-harness/page.tsx",
+  ]);
+});
+
 test("dependency changeset generation attributes a bundled starter manifest to the CLI", (t) => {
   const root = mkdtempSync(path.join(tmpdir(), "aui-deps-changeset-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));

@@ -37,6 +37,7 @@ const DEPENDENCY_KEYS = new Set([
 const CONSUMER_RUN_SCRIPTS = new Set(["install", "postinstall", "preinstall"]);
 const MAX_MANIFEST_BYTES = 1024 * 1024;
 const RELEASE_MANAGED_RANGE = "<release managed>";
+const starterManifest = `${cloudHarnessTemplate}/package.json`;
 
 const visible = (text) =>
   text.replace(
@@ -317,6 +318,51 @@ export function findChangedManifestFields(base, head, workspacePackageNames) {
     .sort();
 }
 
+const FOLLOWED_RANGE_KEYS = [...DEPENDENCY_KEYS, "devDependencies"];
+
+// `versions` maps each workspace package to its version before and after the
+// diff. The edit follows a release when undoing `<old>` to `<new>` range moves
+// onto versions raised in the same diff gives the old manifest back.
+export function followsRelease(base, head, versions) {
+  if (!base || !head) return false;
+  const undone = { ...head };
+  for (const key of FOLLOWED_RANGE_KEYS) {
+    if (!head[key]) continue;
+    undone[key] = mapEntries(head[key], (dependency, range) => {
+      const before = base[key]?.[dependency];
+      const version = versions.get(dependency);
+      if (
+        typeof before !== "string" ||
+        !version?.after ||
+        version.before === version.after
+      ) {
+        return range;
+      }
+      const operator = /^[\^~]?/.exec(before)[0];
+      return range === `${operator}${version.after}` ? before : range;
+    });
+  }
+  return JSON.stringify(undone) === JSON.stringify(base);
+}
+
+function starterFollowsRelease(root, forkPoint, headSha, workspacePackages) {
+  const manifests = [{ manifest: starterManifest }, ...workspacePackages];
+  const before = readManifestsAt(root, forkPoint, manifests);
+  const after = readManifestsAt(root, headSha, manifests);
+  const versions = new Map();
+  for (const { manifest } of workspacePackages) {
+    const head = after.get(manifest);
+    const base = before.get(manifest);
+    if (!head?.name || base?.name !== head.name) continue;
+    versions.set(head.name, { before: base.version, after: head.version });
+  }
+  return followsRelease(
+    before.get(starterManifest),
+    after.get(starterManifest),
+    versions,
+  );
+}
+
 function readManifestsAt(root, ref, packages) {
   const tree = execFileSync(
     "git",
@@ -390,9 +436,22 @@ export function runChangedPackageCheck(root, baseSha, headSha) {
     [...workspacePackages].filter(([name, pkg]) => !isSkipped(name, pkg)),
   );
   const releasable = [...packages.values()];
-  const sourceFiles = changedFiles.filter((file) =>
+  let sourceFiles = changedFiles.filter((file) =>
     releasable.some((pkg) => isReleaseRelevantPackageFile(file, pkg)),
   );
+  if (sourceFiles.includes(starterManifest)) {
+    try {
+      if (
+        starterFollowsRelease(root, forkPoint, headSha, [
+          ...workspacePackages.values(),
+        ])
+      ) {
+        sourceFiles = sourceFiles.filter((file) => file !== starterManifest);
+      }
+    } catch (error) {
+      return gitFailure(error);
+    }
+  }
   const changedPaths = new Set(changedFiles);
   const changesetFiles = pendingChangesets(root).filter((file) =>
     changedPaths.has(`.changeset/${file}`),
