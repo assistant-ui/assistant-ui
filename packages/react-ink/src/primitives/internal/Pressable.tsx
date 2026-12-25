@@ -1,5 +1,6 @@
 import type { ComponentProps, ReactNode } from "react";
-import { Box, useFocus, useInput } from "ink";
+import { Box, useFocus, useInput, useStdin } from "ink";
+import { useLatestRef } from "@assistant-ui/core/react/internal";
 
 export type PressableState = {
   isFocused: boolean;
@@ -20,14 +21,14 @@ export const Pressable = ({
 }: PressableProps) => {
   const isDisabled = !!disabled;
   const { isFocused } = useFocus({ isActive: !isDisabled });
+  const { isRawModeSupported } = useStdin();
+  const press = useLatestRef(isFocused && !isDisabled ? onPress : undefined);
 
   useInput(
     (input, key) => {
-      if ((key.return || input === " ") && onPress) {
-        onPress();
-      }
+      if (key.return || input === " ") press.current?.();
     },
-    { isActive: isFocused && !isDisabled },
+    { isActive: !!isRawModeSupported && !isDisabled },
   );
 
   return (
