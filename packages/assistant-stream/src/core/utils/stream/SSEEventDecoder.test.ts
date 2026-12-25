@@ -175,6 +175,13 @@ describe("SSEEventDecoder", () => {
     ]);
   });
 
+  it("leaves the event name out when the event field is empty", () => {
+    const decoder = new SSEEventDecoder();
+    expect(
+      decoder.push("event:\ndata: a\n\nevent: update\nevent: \ndata: b\n\n"),
+    ).toEqual([{ data: "a" }, { data: "b" }]);
+  });
+
   it("preserves a pending LF across empty pushes", () => {
     const decoder = new SSEEventDecoder();
     expect(decoder.push("data: x\r")).toEqual([]);
