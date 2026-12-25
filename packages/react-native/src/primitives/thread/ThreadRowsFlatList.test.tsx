@@ -266,50 +266,43 @@ describe("ThreadRowsFlatList", () => {
     expect(h.loadEarlier).toHaveBeenCalledOnce();
   });
 
-  it("keeps following after an inverted viewport reflow", async () => {
-    await mount({ inverted: true });
-    const props = getProps();
-    const onLayout = props.onLayout as (event: unknown) => void;
-    const onScroll = props.onScroll as (event: unknown) => void;
-    const onContentSizeChange = props.onContentSizeChange as (
-      width: number,
-      height: number,
-    ) => void;
-    await act(async () => {
-      onLayout({ nativeEvent: { layout: { height: 100 } } });
-      onScroll({
+  it.each([false, true])(
+    "tracks inverted reflow with a user drag: %s",
+    async (drag) => {
+      const onScrollBeginDrag = vi.fn();
+      await mount({ inverted: true, onScrollBeginDrag });
+      const props = getProps() as {
+        onLayout: (event: unknown) => void;
+        onScroll: (event: unknown) => void;
+        onScrollBeginDrag: (event: unknown) => void;
+        onContentSizeChange: (width: number, height: number) => void;
+      };
+      const scroll = (y: number, height: number) => ({
         nativeEvent: {
-          contentOffset: { y: 0 },
+          contentOffset: { y },
           contentSize: { height: 300, width: 0 },
-          layoutMeasurement: { height: 100, width: 0 },
+          layoutMeasurement: { height, width: 0 },
         },
       });
-      onContentSizeChange(0, 300);
-    });
-
-    await emit("thread.runStart");
-    await act(async () => {
-      onLayout({ nativeEvent: { layout: { height: 60 } } });
-    });
-    h.scrollToOffset.mockClear();
-    await act(async () => {
-      onScroll({
-        nativeEvent: {
-          contentOffset: { y: 100 },
-          contentSize: { height: 300, width: 0 },
-          layoutMeasurement: { height: 60, width: 0 },
-        },
+      await act(async () => {
+        props.onLayout({ nativeEvent: { layout: { height: 100 } } });
+        props.onScroll(scroll(0, 100));
+        props.onContentSizeChange(0, 300);
       });
-    });
-    await act(async () => {
-      onContentSizeChange(0, 360);
-    });
-
-    expect(h.scrollToOffset).toHaveBeenCalledWith({
-      animated: true,
-      offset: 0,
-    });
-  });
+      await emit("thread.runStart");
+      await act(async () => {
+        props.onLayout({ nativeEvent: { layout: { height: 60 } } });
+        h.scrollToOffset.mockClear();
+        if (drag) props.onScrollBeginDrag(scroll(0, 60));
+        props.onScroll(scroll(100, 60));
+        props.onContentSizeChange(0, 360);
+      });
+      expect(onScrollBeginDrag).toHaveBeenCalledTimes(drag ? 1 : 0);
+      expect(h.scrollToOffset.mock.calls).toEqual(
+        drag ? [] : [[{ animated: true, offset: 0 }]],
+      );
+    },
+  );
 
   it("keeps a passed list header and floors its style at the anchor height", async () => {
     const Header = () => <span>header</span>;

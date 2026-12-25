@@ -11,7 +11,6 @@ import {
   type FlatListHistory,
   getFlatListPagingProps,
   useComposedFlatListRef,
-  useFlatListAutoScroll,
   useFlatListScrollProps,
   useHistoryLoad,
   useThreadHistory,
@@ -56,6 +55,8 @@ export const ThreadRowsFlatList = forwardRef<
       onContentSizeChange,
       onLayout,
       onScroll,
+      onScrollBeginDrag,
+      onScrollEndDrag,
       onStartReached,
       onStartReachedThreshold,
       onEndReached,
@@ -76,11 +77,13 @@ export const ThreadRowsFlatList = forwardRef<
     );
     const effectiveHistory = useThreadHistory(history);
     const [flatListRef, setFlatListRef] = useComposedFlatListRef(forwardedRef);
-    const {
-      handleContentSizeChange: handleAutoScrollContentSizeChange,
-      handleLayout: handleAutoScrollLayout,
-      handleScroll: handleAutoScrollScroll,
-    } = useFlatListAutoScroll({
+    const scrollProps = useFlatListScrollProps({
+      onLayout,
+      onScroll,
+      onScrollBeginDrag,
+      onScrollEndDrag,
+      onContentSizeChange,
+      scrollEventThrottle,
       flatListRef,
       hasMessages: rows.length > 0,
       inverted,
@@ -99,19 +102,6 @@ export const ThreadRowsFlatList = forwardRef<
     );
     const keyExtractor = useCallback((row: ThreadRow) => row.key, []);
 
-    const scrollProps = useFlatListScrollProps({
-      autoScroll,
-      scrollToBottomOnInitialize,
-      scrollToBottomOnRunStart,
-      scrollToBottomOnThreadSwitch,
-      onContentSizeChange,
-      onLayout,
-      onScroll,
-      scrollEventThrottle,
-      handleAutoScrollContentSizeChange,
-      handleAutoScrollLayout,
-      handleAutoScrollScroll,
-    });
     type StartInfo = Parameters<
       NonNullable<FlatListProps<ThreadRow>["onStartReached"]>
     >[0];

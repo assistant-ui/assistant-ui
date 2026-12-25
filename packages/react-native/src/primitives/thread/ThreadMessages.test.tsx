@@ -168,6 +168,8 @@ describe("ThreadMessages", () => {
       onContentSizeChange?: (width: number, height: number) => void;
       onLayout?: (event: unknown) => void;
       onScroll?: (event: unknown) => void;
+      onScrollBeginDrag?: (event: unknown) => void;
+      onScrollEndDrag?: (event: unknown) => void;
       onStartReached?: NonNullable<
         FlatListProps<ThreadMessage>["onStartReached"]
       >;
@@ -435,6 +437,8 @@ describe("ThreadMessages", () => {
     expect(props.onLayout).toBeUndefined();
     expect(props.onContentSizeChange).toBeUndefined();
     expect(props.scrollEventThrottle).toBeUndefined();
+    expect(props.onScrollBeginDrag).toBeUndefined();
+    expect(props.onScrollEndDrag).toBeUndefined();
   });
 
   it("keeps deprecated Messages from auto-scrolling by default", async () => {
@@ -1070,8 +1074,13 @@ describe("ThreadMessages", () => {
   });
 
   describe("isAtBottom pin state", () => {
-    const mountPinned = async () => {
-      await mountFlatList({ components: messageComponents });
+    const mountPinned = async (
+      handlers: Pick<
+        FlatListProps<ThreadMessage>,
+        "onScrollBeginDrag" | "onScrollEndDrag"
+      > = {},
+    ) => {
+      await mountFlatList({ components: messageComponents, ...handlers });
       const props = getFlatListProps();
       await act(async () => {
         props.onLayout?.({
@@ -1165,29 +1174,85 @@ describe("ThreadMessages", () => {
       });
     });
 
-    it("keeps following after viewport reflow", async () => {
-      const props = await mountPinned();
+    const reflowScroll = (y: number) => ({
+      nativeEvent: {
+        contentOffset: { y },
+        contentSize: { height: 300, width: 0 },
+        layoutMeasurement: { height: 60, width: 0 },
+      },
+    });
 
-      await emit("thread.runStart");
-      await act(async () => {
-        props.onLayout?.({
-          nativeEvent: { layout: { height: 60 } },
+    it.each(["layout", "scroll"])(
+      "keeps following through reflow when %s arrives first",
+      async (first) => {
+        const props = await mountPinned();
+        await emit("thread.runStart");
+        await act(async () => {
+          if (first === "scroll") props.onScroll?.(reflowScroll(170));
+          props.onLayout?.({ nativeEvent: { layout: { height: 60 } } });
         });
-      });
-      h.scrollToOffset.mockClear();
-      await act(async () => {
-        props.onScroll?.({
-          nativeEvent: {
-            contentOffset: { y: 150 },
-            contentSize: { height: 300, width: 0 },
-            layoutMeasurement: { height: 60, width: 0 },
-          },
+        expect(h.scrollToOffset).toHaveBeenLastCalledWith({
+          animated: true,
+          offset: 240,
         });
-      });
+        h.scrollToOffset.mockClear();
+        await act(async () => {
+          props.onScroll?.(reflowScroll(150));
+          props.onScroll?.(reflowScroll(130));
+          props.onContentSizeChange?.(0, 360);
+        });
+        expect(h.scrollToOffset).toHaveBeenCalledWith({
+          animated: true,
+          offset: 300,
+        });
+      },
+    );
+
+    it.each(["scroll", "end"])(
+      "unpins on the first drag after reflow even if only the %s event carries movement",
+      async (movement) => {
+        const onScrollBeginDrag = vi.fn();
+        const onScrollEndDrag = vi.fn();
+        const props = await mountPinned({ onScrollBeginDrag, onScrollEndDrag });
+        await emit("thread.runStart");
+        const start = reflowScroll(200);
+        const end = reflowScroll(150);
+        await act(async () => {
+          props.onLayout?.({ nativeEvent: { layout: { height: 60 } } });
+          h.scrollToOffset.mockClear();
+          props.onScrollBeginDrag?.(start);
+          if (movement === "scroll") props.onScroll?.(end);
+          props.onScrollEndDrag?.(end);
+          props.onContentSizeChange?.(0, 360);
+        });
+        expect(onScrollBeginDrag).toHaveBeenCalledExactlyOnceWith(start);
+        expect(onScrollEndDrag).toHaveBeenCalledExactlyOnceWith(end);
+        expect(h.scrollToOffset).not.toHaveBeenCalled();
+      },
+    );
+
+    it("resumes offset tracking once the resized list reaches the bottom", async () => {
+      const props = await mountPinned();
       await act(async () => {
+        props.onLayout?.({ nativeEvent: { layout: { height: 60 } } });
+        props.onScroll?.(reflowScroll(240));
+        props.onScroll?.(reflowScroll(140));
+        h.scrollToOffset.mockClear();
         props.onContentSizeChange?.(0, 360);
       });
+      expect(h.scrollToOffset).not.toHaveBeenCalled();
+    });
 
+    it("keeps a pending scroll when a drag ends without movement", async () => {
+      const props = await mountPinned();
+      await emit("thread.runStart");
+      await act(async () => {
+        props.onLayout?.({ nativeEvent: { layout: { height: 60 } } });
+        props.onScrollBeginDrag?.(reflowScroll(150));
+        props.onScrollEndDrag?.(reflowScroll(150));
+        h.scrollToOffset.mockClear();
+        props.onContentSizeChange?.(0, 360);
+      });
       expect(h.scrollToOffset).toHaveBeenCalledWith({
         animated: true,
         offset: 300,
