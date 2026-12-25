@@ -1765,6 +1765,30 @@ describe("state that is carried by more than colour", () => {
     expect(onSend).toHaveBeenCalledOnce();
   });
 
+  it("does not send a whitespace-only message from MobileComposer", () => {
+    const onSend = vi.fn();
+    const props = {
+      keyboardOpen: true,
+      running: false,
+      actions: [],
+      onSend,
+    };
+    const { getByRole, rerender } = render(
+      <MobileComposer {...props} value="   " />,
+    );
+    const input = getByRole("textbox", { name: "Message" });
+    const send = getByRole("button", { name: "Send" }) as HTMLButtonElement;
+
+    expect(send.disabled).toBe(true);
+    dispatchPlainEnter(input);
+    expect(onSend).not.toHaveBeenCalled();
+
+    rerender(<MobileComposer {...props} value=" Draft " />);
+    expect(send.disabled).toBe(false);
+    dispatchPlainEnter(input);
+    expect(onSend).toHaveBeenCalledOnce();
+  });
+
   it("does not run a command on the conversion-confirming Enter", () => {
     const onRun = vi.fn();
     const { getByRole } = render(

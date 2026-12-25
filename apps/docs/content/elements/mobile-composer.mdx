@@ -94,7 +94,7 @@ export function MobileComposerBar({ keyboardOpen }: { keyboardOpen: boolean }) {
 
 <StandaloneMode>
 
-Standalone, every field is a prop and the component owns exactly two pieces of logic: Enter submits when there is text and no run is in flight, and the send button disables under the same condition.
+Standalone, every field is a prop and the component owns exactly two pieces of logic: Enter submits when there is non-whitespace text and no run is in flight, and the send button disables under the same condition.
 
 <Steps>
   <Step>
@@ -153,7 +153,7 @@ export function MobileBar() {
 </div>
 ```
 
-The standalone element renders a single-line `<input>`; the runtime composition above renders `ComposerPrimitive.Input`, an auto-resizing `<textarea>` that can grow past one line. Enter sends only when `!running && value !== ""`. While not running, the button is disabled when `value === ""`; while running, its label, icon, and handler switch to Stop, and Enter does nothing. The attach button and the action chips are disabled only when their handler prop (`onAttach`, `onAction`) is absent. They do not react to `running` or `value`, so gating them during a run is the caller's responsibility. The mic icon is decorative and starts no dictation. The stop icon reflects `running`, and pressing it only calls `onStop`.
+The standalone element renders a single-line `<input>`; the runtime composition above renders `ComposerPrimitive.Input`, an auto-resizing `<textarea>` that can grow past one line. Enter sends only when `!running && value.trim() !== ""`. While not running, the button is disabled when `value.trim() === ""`; while running, its label, icon, and handler switch to Stop, and Enter does nothing. The attach button and the action chips are disabled only when their handler prop (`onAttach`, `onAction`) is absent. They do not react to `running` or `value`, so gating them during a run is the caller's responsibility. The mic icon is decorative and starts no dictation. The stop icon reflects `running`, and pressing it only calls `onStop`.
 
 ## Examples
 

@@ -43,6 +43,8 @@ export function MobileComposer({
   onStop?: () => void;
   onFocus?: () => void;
 }) {
+  const isBlank = value.trim() === "";
+
   return (
     <div
       data-slot="mobile-composer"
@@ -107,7 +109,7 @@ export function MobileComposer({
               )
                 return;
               event.preventDefault();
-              if (!running && value !== "" && onSend) onSend();
+              if (!running && !isBlank && onSend) onSend();
             }}
             placeholder="Message"
             aria-label="Message"
@@ -123,7 +125,7 @@ export function MobileComposer({
             type="button"
             aria-label={running ? "Stop" : "Send"}
             onClick={running ? onStop : onSend}
-            disabled={running ? !onStop : !onSend || value === ""}
+            disabled={running ? !onStop : !onSend || isBlank}
             className={cn(
               inkButton,
               "flex size-9 shrink-0 items-center justify-center rounded-full disabled:pointer-events-none disabled:opacity-25",
