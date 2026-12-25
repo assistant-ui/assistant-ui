@@ -22,6 +22,8 @@ type Tag = {
   selfClosing: boolean;
   /** For a variant, the id of the group it belongs to. */
   group: string | undefined;
+  /** Offset of the matching closing tag, unset while the tag is unclosed. */
+  closeStart: number | undefined;
 };
 
 export const encodePayload = (payload: NotePayload): string =>
@@ -90,24 +92,31 @@ const findMarkers = (tokens: Token[], source: string): Marker[] => {
 /** Every `<Variants>` and `<Variant>` opening tag, with each variant's group. */
 const tagsOf = (tokens: Token[]): Tag[] => {
   const tags: Tag[] = [];
-  const stack: (string | undefined)[] = [];
+  const stack: Tag[] = [];
   for (const token of tokens) {
     if (token.kind === "comment") continue;
     if (token.name !== "Variants" && token.name !== "Variant") continue;
     const kind = token.name === "Variants" ? "group" : "variant";
     if (token.kind === "close") {
-      if (kind === "group") stack.pop();
+      const open = [...stack].reverse().find((tag) => tag.kind === kind);
+      if (open) {
+        open.closeStart = token.start;
+        stack.length = stack.indexOf(open);
+      }
       continue;
     }
-    tags.push({
+    const group = [...stack].reverse().find((tag) => tag.kind === "group");
+    const tag: Tag = {
       kind,
       id: token.id,
       start: token.start,
       end: token.end,
       selfClosing: token.selfClosing,
-      group: kind === "variant" ? stack[stack.length - 1] : undefined,
-    });
-    if (kind === "group" && !token.selfClosing) stack.push(token.id);
+      group: kind === "variant" ? group?.id : undefined,
+      closeStart: undefined,
+    };
+    tags.push(tag);
+    if (!token.selfClosing) stack.push(tag);
   }
   return tags;
 };
@@ -231,7 +240,12 @@ export const listNotes = (source: string, mdx = false): SourceNote[] => {
     if (!payload) continue;
     const owner = [...tags]
       .reverse()
-      .find((tag) => tag.end <= marker.start && !tag.selfClosing);
+      .find(
+        (tag) =>
+          tag.end <= marker.start &&
+          !tag.selfClosing &&
+          (tag.closeStart === undefined || marker.start < tag.closeStart),
+      );
     if (!owner || owner.id === undefined) continue;
     notes.push({
       ...payload,

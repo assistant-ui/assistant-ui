@@ -121,6 +121,22 @@ describe("insertNote and deleteNote", () => {
     expect(deleteNote(result.source, stamp.id)).toBe(page);
   });
 
+  it("attributes a note after a closed variant to the group, and drops one after the group", () => {
+    const marker = formatMarker(stamp.id, stamp.ts, { note: "align" });
+    const groupNote = `<Variants id="g">
+  <Variant id="a">A</Variant>
+  ${marker}
+</Variants>`;
+    expect(listNotes(groupNote)).toMatchObject([
+      { group: "g", variant: undefined, note: "align" },
+    ]);
+    const outside = `<Variants id="g">
+  <Variant id="a">A</Variant>
+</Variants>
+<div>${marker}</div>`;
+    expect(listNotes(outside)).toEqual([]);
+  });
+
   it("opens a self-closing <Variant /> to hold the marker", () => {
     const result = insertOk(
       page,
