@@ -240,7 +240,13 @@ export const tokenize = (source: string, mdx = false): Token[] => {
         tokens.push({ kind: "close", name: closing, start, end: i });
         if (name !== undefined) return;
       } else if (char === "<" && jsxAt(i)) element(markdown);
-      else if (markdown && char === "`") {
+      else if (markdown && char === "\\") {
+        let run = 1;
+        while (source[i + run] === "\\") run++;
+        // An odd run of backslashes escapes the backtick after it, so that
+        // backtick is literal text and opens no code span.
+        i += run + (run % 2 === 1 && source[i + run] === "`" ? 1 : 0);
+      } else if (markdown && char === "`") {
         let run = 1;
         while (source[i + run] === "`") run++;
         const delimiter = "`".repeat(run);
