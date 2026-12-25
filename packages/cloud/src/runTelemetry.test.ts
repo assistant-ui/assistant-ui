@@ -149,6 +149,16 @@ describe("createRunReport", () => {
     expect(report.tags).toEqual([tag]);
   });
 
+  it("omits an empty model ID supplied directly to a report", () => {
+    expect(
+      createRunReport({
+        threadId: "thread-1",
+        status: "completed",
+        modelId: "",
+      }),
+    ).not.toHaveProperty("model_id");
+  });
+
   it("serializes the user message ID only when supplied", async () => {
     expect(
       createRunReport({
@@ -962,6 +972,32 @@ describe("extractRunTelemetryModelId", () => {
         steps: [{ usage: { inputTokens: 1 } }, { response: { modelId: "b" } }],
       }),
     ).toBe("b");
+  });
+
+  it("treats an empty model ID as missing and keeps falling back", () => {
+    expect(
+      extractRunTelemetryModelId({
+        modelId: "",
+        custom: { modelId: "custom" },
+        steps: [{ response: { modelId: "step" } }],
+      }),
+    ).toBe("custom");
+    expect(
+      extractRunTelemetryModelId({
+        custom: { modelId: "" },
+        steps: [
+          { response: { modelId: "" } },
+          { response: { modelId: "step" } },
+        ],
+      }),
+    ).toBe("step");
+    expect(
+      extractRunTelemetryModelId({
+        modelId: "",
+        custom: { modelId: "" },
+        steps: [{ response: { modelId: "" } }],
+      }),
+    ).toBeUndefined();
   });
 
   it("returns undefined when no channel carries one", () => {
