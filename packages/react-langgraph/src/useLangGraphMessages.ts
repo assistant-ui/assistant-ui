@@ -14,6 +14,7 @@ import {
 } from "@assistant-ui/react-langchain/converter";
 import { useReplaySafeEffect } from "@assistant-ui/store/internal";
 import {
+  applyMessageRemoval,
   isRemoveMessage,
   LangGraphMessageAccumulator,
   REMOVE_ALL_MESSAGES,
@@ -279,6 +280,22 @@ const restoreMetadata = <TMessage extends { id?: string }>(
   }
 };
 
+const removalIds = (messages: readonly { id?: string }[]) => {
+  const ids = new Set<string>();
+  for (const message of messages) {
+    if (isRemoveMessage(message) && message.id !== undefined)
+      ids.add(message.id);
+  }
+  return ids;
+};
+
+const snapshotMessages = <TMessage extends { id?: string }>(
+  messages: TMessage[],
+) =>
+  messages.some(isRemoveMessage)
+    ? new LangGraphMessageAccumulator<TMessage>().addMessages(messages)
+    : messages;
+
 const extractNewMessagesFromValues = <TMessage extends { id?: string }>(
   valuesMessages: TMessage[],
   accumulator: LangGraphMessageAccumulator<TMessage>,
@@ -287,9 +304,15 @@ const extractNewMessagesFromValues = <TMessage extends { id?: string }>(
     accumulator
       .getMessages()
       .map((m) => m.id)
-      .filter(Boolean),
+      .filter((id) => id !== undefined),
   );
-  return valuesMessages.filter((m) => m.id && !existing.has(m.id));
+  return valuesMessages.filter((message) => {
+    if (isRemoveMessage(message)) {
+      if (message.id) applyMessageRemoval(existing, message.id);
+      return true;
+    }
+    return Boolean(message.id && !existing.has(message.id));
+  });
 };
 
 const DEFAULT_APPEND_MESSAGE = <TMessage>(
@@ -408,13 +431,24 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
     (
       accumulator: LangGraphMessageAccumulator<TMessage> | undefined,
       messages: TMessage[],
-      retained: TMessage[] = messages,
+      retained?: TMessage[],
     ) => {
-      const next = accumulator?.replaceMessages(messages) ?? messages;
+      const next =
+        accumulator?.replaceMessages(messages) ?? snapshotMessages(messages);
       const metadata =
         accumulator?.getMetadataMap() ??
         new Map<string, LangGraphTupleMetadata>();
-      restoreMetadata(metadata, retained, publishedMetadata.current.snapshot);
+      restoreMetadata(
+        metadata,
+        retained ?? next,
+        publishedMetadata.current.snapshot,
+      );
+      if (!retained && metadata.size) {
+        for (const message of messages) {
+          if (isRemoveMessage(message) && message.id)
+            applyMessageRemoval(metadata, message.id);
+        }
+      }
       setMessagesImmediate(next);
       publishMetadata(metadata);
     },
@@ -464,13 +498,7 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
             message.id !== undefined ? [message.id] : [],
           ),
         );
-        removedMessageIds = new Set(
-          newMessagesWithId.flatMap((message) =>
-            isRemoveMessage(message) && message.id !== undefined
-              ? [message.id]
-              : [],
-          ),
-        );
+        removedMessageIds = removalIds(newMessagesWithId);
 
         accumulator = new LangGraphMessageAccumulator({
           initialMessages: previousMessages,
@@ -599,7 +627,7 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
               if (chunk.data === null || typeof chunk.data !== "object") break;
               setValues(chunk.data);
               if (Array.isArray(chunk.data?.messages)) {
-                lastValuesMessages = chunk.data.messages;
+                lastValuesMessages = snapshotMessages(chunk.data.messages);
                 if (hasTupleMessageEvents) {
                   updatedSinceValues.clear();
                   const newMessages = extractNewMessagesFromValues(
@@ -901,18 +929,39 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
           ? !baselineIds.has(message.id) || !baselineMessages.has(message)
           : !baselineMessages.has(message);
 
-      const nextMessages = mergeByServerOrder(serverMessages, currentMessages, {
-        idOf: (message) => message.id,
-        isRunTouched,
-        keepUnmatched: !snapshotIsComplete,
-      });
-      replaceSnapshot(
-        accumulator,
-        nextMessages,
-        snapshotIsComplete
-          ? currentMessages.filter(isRunTouched)
-          : nextMessages,
+      // A removal must invalidate the old entry before the order merge collapses duplicate ids.
+      const removed = removalIds(serverMessages);
+      const cleared = removed.has(REMOVE_ALL_MESSAGES);
+      const history = cleared
+        ? serverMessages.slice(
+            serverMessages.findLastIndex(
+              (m) => isRemoveMessage(m) && m.id === REMOVE_ALL_MESSAGES,
+            ),
+          )
+        : serverMessages;
+      const live = removed.size
+        ? new Set(currentMessages.filter(isRunTouched))
+        : undefined;
+      const survivesRemoval = (message: TMessage) =>
+        live?.has(message) ||
+        (!cleared && (!message.id || !removed.has(message.id)));
+      const nextMessages = mergeByServerOrder(
+        history,
+        removed.size
+          ? currentMessages.filter(survivesRemoval)
+          : currentMessages,
+        {
+          idOf: (message) => message.id,
+          isRunTouched,
+          keepUnmatched: !snapshotIsComplete,
+        },
       );
+      const retained = snapshotIsComplete
+        ? currentMessages.filter(isRunTouched)
+        : removed.size
+          ? nextMessages.filter(survivesRemoval)
+          : nextMessages;
+      replaceSnapshot(accumulator, nextMessages, retained);
     },
     [replaceSnapshot],
   );

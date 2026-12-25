@@ -4,6 +4,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import {
   useLangGraphMessages,
   useLangGraphMessagesInternal,
+  type LangGraphStreamCallback,
 } from "./useLangGraphMessages";
 import { getServerMessageId } from "./LangGraphMessageAccumulator";
 import { appendLangChainChunk } from "./appendLangChainChunk";
@@ -2544,7 +2545,7 @@ describe("useLangGraphMessages", {}, () => {
     await act(() => result.current.sendMessage([], {}));
     const metadata = result.current.messageMetadata.get("one");
     expect(metadata?.timestamp).toBe(next);
-    expect((metadata?.nested as { at: Date }).at).toBe(next);
+    expect((metadata?.nested as { at: Date } | undefined)?.at).toBe(next);
   });
 
   const seeded = () =>
@@ -2612,6 +2613,96 @@ describe("useLangGraphMessages", {}, () => {
     );
     await act(() => result.current.sendMessage([], {}));
     expect([...result.current.messageMetadata]).toEqual([
+      ["second", { step: "second" }],
+    ]);
+  });
+
+  it.each(["first", "__remove_all__"])(
+    "drops old metadata when a partial history load reuses an id after %s",
+    async (id) => {
+      const { result } = renderHook(() =>
+        useLangGraphMessages({
+          stream: seeded(),
+          appendMessage: appendLangChainChunk,
+        }),
+      );
+      await act(() => result.current.sendMessage([], {}));
+      const baseline = result.current.messages;
+      const replacement: LangChainMessage = {
+        id: "first",
+        type: "ai",
+        content: "replacement",
+      };
+      act(() =>
+        result.current.reconcileMessages(
+          [{ id, type: "remove", content: [] }, replacement],
+          baseline,
+          { snapshotIsComplete: false },
+        ),
+      );
+      expect(result.current.messages).toContainEqual(replacement);
+      expect([...result.current.messageMetadata.keys()]).toEqual(
+        id === "first" ? ["second"] : [],
+      );
+    },
+  );
+
+  it.each([false, true])(
+    "restores metadata for a truncated message during a partial reload with an unrelated removal: %s",
+    async (removeFirst) => {
+      const { result } = renderHook(() =>
+        useLangGraphMessages({
+          stream: seeded(),
+          appendMessage: appendLangChainChunk,
+        }),
+      );
+      await act(() => result.current.sendMessage([], {}));
+      const [first, second] = result.current.messages;
+      const baseline = [first!];
+      const history: LangChainMessage[] = removeFirst
+        ? [{ type: "remove", id: "first", content: [] }, second!]
+        : [first!, second!];
+      act(() => {
+        result.current.setMessages(baseline);
+        result.current.reconcileMessages(history, baseline, {
+          snapshotIsComplete: false,
+        });
+      });
+      expect(result.current.messages).toEqual(
+        removeFirst ? [second] : [first, second],
+      );
+      expect(result.current.messageMetadata.get("second")).toEqual({
+        step: "second",
+      });
+      expect(result.current.messageMetadata.has("first")).toBe(!removeFirst);
+    },
+  );
+
+  it("keeps messages and metadata received since a history clear began loading", async () => {
+    const { result } = renderHook(() =>
+      useLangGraphMessages({
+        stream: seeded(),
+        appendMessage: appendLangChainChunk,
+      }),
+    );
+    const baseline = result.current.messages;
+    await act(() => result.current.sendMessage([], {}));
+    act(() =>
+      result.current.reconcileMessages(
+        [
+          { type: "ai", id: "first", content: "outdated" },
+          { type: "remove", id: "__remove_all__", content: [] },
+        ],
+        baseline,
+        { snapshotIsComplete: false },
+      ),
+    );
+    expect(result.current.messages).toMatchObject([
+      { id: "first", content: "a" },
+      { id: "second", content: "a" },
+    ]);
+    expect([...result.current.messageMetadata]).toEqual([
+      ["first", { step: "first" }],
       ["second", { step: "second" }],
     ]);
   });
@@ -4099,6 +4190,100 @@ describe("useLangGraphMessages", {}, () => {
     expect(result.current.uiMessages).toHaveLength(0);
   });
 
+  it.each(["first", "__remove_all__"])(
+    "invalidates metadata on values replacement after %s",
+    async (id) => {
+      const { result, rerender } = renderHook(
+        (stream) =>
+          useLangGraphMessages({ stream, appendMessage: appendLangChainChunk }),
+        { initialProps: seeded() },
+      );
+      await act(() => result.current.sendMessage([], {}));
+      rerender(
+        mockStreamCallbackFactory([
+          {
+            event: "values",
+            data: {
+              messages: [
+                { id, type: "remove", content: [] },
+                { id: "first", type: "ai", content: "new" },
+                { id: "second", type: "ai", content: "keep" },
+              ],
+            },
+          },
+        ]),
+      );
+      await act(() => result.current.sendMessage([], {}));
+      expect(result.current.messages.map((message) => message.content)).toEqual(
+        ["new", "keep"],
+      );
+      expect([...result.current.messageMetadata.keys()]).toEqual(
+        id === "first" ? ["second"] : [],
+      );
+    },
+  );
+
+  it.each(["ai-1", "__remove_all__"])(
+    "does not replay %s over a later tuple reply",
+    async (removedId) => {
+      const stream = mockStreamCallbackFactory([
+        {
+          event: "messages",
+          data: [
+            {
+              id: "ai-1",
+              type: "AIMessageChunk",
+              content: "early",
+              tool_call_chunks: [],
+            },
+            { langgraph_node: "early" },
+          ],
+        },
+        {
+          event: "values",
+          data: {
+            messages: [
+              {
+                id: removedId,
+                type: "remove",
+                content: [],
+              },
+              { id: "summary", type: "ai", content: "summary" },
+            ],
+          },
+        },
+        {
+          event: "messages",
+          data: [
+            {
+              id: "ai-1",
+              type: "AIMessageChunk",
+              content: "late",
+              tool_call_chunks: [],
+            },
+            { langgraph_node: "late" },
+          ],
+        },
+      ]);
+      const { result } = renderHook(() =>
+        useLangGraphMessages({ stream, appendMessage: appendLangChainChunk }),
+      );
+
+      await act(async () => {
+        await result.current.sendMessage([], {});
+      });
+
+      expect(result.current.messages.map((message) => message.id)).toEqual([
+        "summary",
+        "ai-1",
+      ]);
+      expect(result.current.messages[1]!.content).toBe("late");
+      expect(result.current.messageMetadata.get("ai-1")).toMatchObject({
+        langgraph_node: "late",
+      });
+    },
+  );
+
   it("preserves metadata through final values reconcile when tuple events present", async () => {
     const mockStreamCallback = mockStreamCallbackFactory([
       metadataEvent,
@@ -5256,4 +5441,104 @@ describe("useLangGraphMessages", {}, () => {
       "ui-2",
     ]);
   });
+});
+
+describe("removals across cancellation and idle reconciliation", () => {
+  it.each(["ai-1", "__remove_all__"])(
+    "keeps a same-payload re-add after %s when cancelled",
+    async (removedId) => {
+      const handled = Promise.withResolvers<void>();
+      const replacement: LangChainMessage = {
+        id: "ai-1",
+        type: "ai",
+        content: "replacement",
+      };
+      const stream: LangGraphStreamCallback<LangChainMessage> =
+        async function* (_messages, config) {
+          yield {
+            event: "messages",
+            data: [
+              {
+                id: "ai-1",
+                type: "AIMessageChunk",
+                content: "old",
+                tool_call_chunks: [],
+              },
+              { langgraph_node: "old" },
+            ],
+          };
+          yield {
+            event: "values",
+            data: {
+              messages: [
+                {
+                  id: removedId,
+                  type: "remove",
+                  content: [],
+                },
+                replacement,
+              ],
+            },
+          };
+          handled.resolve();
+          await new Promise<void>((resolve) => {
+            if (config.abortSignal.aborted) resolve();
+            else
+              config.abortSignal.addEventListener("abort", () => resolve(), {
+                once: true,
+              });
+          });
+        };
+      const { result } = renderHook(() =>
+        useLangGraphMessages({ stream, appendMessage: appendLangChainChunk }),
+      );
+      let sending = Promise.resolve();
+      act(() => {
+        sending = result.current.sendMessage([], {});
+      });
+      await act(async () => {
+        await handled.promise;
+        result.current.cancel();
+        await sending;
+      });
+      expect(result.current.messages).toEqual([replacement]);
+      expect(result.current.messageMetadata.size).toBe(0);
+    },
+  );
+
+  it.each([
+    { removedId: "m2", expected: ["m1"] },
+    { removedId: "__remove_all__", expected: [] },
+  ])(
+    "applies $removedId during an idle history reconcile",
+    ({ removedId, expected }) => {
+      const { result } = renderHook(() =>
+        useLangGraphMessages({
+          stream: mockStreamCallbackFactory([]),
+          appendMessage: appendLangChainChunk,
+        }),
+      );
+      const baseline: LangChainMessage[] = [
+        { id: "m1", type: "human", content: "keep" },
+        { id: "m2", type: "ai", content: "remove" },
+      ];
+      act(() => {
+        result.current.setMessages(baseline);
+        result.current.reconcileMessages(
+          [
+            baseline[0]!,
+            {
+              id: removedId,
+              type: "remove",
+              content: [],
+            },
+          ],
+          baseline,
+        );
+      });
+      expect(result.current.messages.map((message) => message.id)).toEqual(
+        expected,
+      );
+    },
+  );
 });
