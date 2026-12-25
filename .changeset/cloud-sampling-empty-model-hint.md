@@ -2,4 +2,4 @@
 "assistant-cloud": patch
 ---
 
-fix(cloud): sampling telemetry falls back past empty model IDs to the request hints
+use the first nonempty model hint in MCP sampling telemetry when the response has no model ID.
