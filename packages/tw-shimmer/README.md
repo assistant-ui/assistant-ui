@@ -20,7 +20,7 @@ npm install tw-shimmer
 
 ## Usage
 
-Text shimmer keeps one text node. Where `-webkit-mask-clip: text` is supported, the host is masked and an additive highlight band moves on the compositor. Other browsers keep the existing gradient fallback.
+Text shimmer keeps one text node. Where `-webkit-mask-clip: text` is supported, the host is masked and an additive highlight band moves on the compositor. Browsers without it, and Safari, which does not mask the band of an inline host, keep the existing gradient fallback.
 
 ```html
 <span class="shimmer text-foreground/40">Loading...</span>
