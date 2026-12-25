@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { useState } from "react";
 import { cleanup, render } from "ink-testing-library";
+import { Box, Text } from "ink";
 import { ComposerTextInput, TextInput } from "./TextInput";
 
 const settle = async () => {
@@ -8,6 +10,46 @@ const settle = async () => {
 };
 
 afterEach(cleanup);
+
+it("keeps the first character typed as the cursor appears", async () => {
+  const change = vi.fn();
+  const App = () => {
+    const [value, setValue] = useState("draft");
+    return (
+      <Box>
+        <TextInput
+          autoFocus={false}
+          value={value}
+          onChange={(nextValue) => {
+            change(nextValue);
+            setValue(nextValue);
+          }}
+        />
+        <Text>!</Text>
+      </Box>
+    );
+  };
+  const { stdin, stdout, lastFrame } = render(<App />);
+  await vi.waitFor(() => expect(lastFrame()).toBe("draft!"));
+  const write = stdout.write;
+  stdout.write = (frame) => {
+    write(frame);
+    if (frame === "draft !") {
+      stdout.write = write;
+      stdin.write("x");
+    }
+  };
+  try {
+    stdin.write("\t");
+    await vi.waitFor(() => expect(stdout.write).toBe(write));
+    stdin.write("y");
+    await vi.waitFor(() => expect(change).toHaveBeenLastCalledWith("draftxy"));
+    expect(change).toHaveBeenNthCalledWith(1, "draftx");
+    expect(change).toHaveBeenNthCalledWith(2, "draftxy");
+  } finally {
+    stdout.write = write;
+  }
+});
 
 describe("composer input focus", () => {
   it.each([false, true])(

@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ComponentProps } from "react";
 
 import * as ink from "ink";
-import { Box, Text, useFocus, useInput } from "ink";
+import { Box, Text, useFocus, useInput, useStdin } from "ink";
 import stringWidth from "string-width";
 import { useLatestRef } from "@assistant-ui/core/react/internal";
 import { sanitizeTerminalText } from "@assistant-ui/core/internal";
@@ -40,6 +40,7 @@ const TextInputInternal = ({
   ...boxProps
 }: TextInputInternalProps) => {
   const { isFocused } = useFocus({ autoFocus });
+  const { isRawModeSupported } = useStdin();
   const acceptsInput = useLatestRef(isFocused && !isDisabled);
   const { text, cursorOffset, preferredColumn, dispatchAction, setText } =
     useTextBuffer(value);
@@ -214,7 +215,7 @@ const TextInputInternal = ({
         if (insertText) commitAction({ type: "insert", text: insertText });
       }
     },
-    { isActive: isFocused },
+    { isActive: !!isRawModeSupported },
   );
 
   const hasText = text.length > 0;
