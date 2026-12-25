@@ -205,10 +205,11 @@ export const tokenize = (source: string, mdx = false): Token[] => {
       const line = source.slice(cursor + 1, end).trim();
       // A closing fence is only fence characters, so a line like ```tsx
       // inside the block is a nested example, not the end of the block.
-      if (
-        line.length >= marker.length &&
-        [...line].every((char) => char === marker[0])
-      ) {
+      let closing = line.length >= marker.length;
+      for (let at = 0; closing && at < line.length; at++) {
+        closing = line[at] === marker[0];
+      }
+      if (closing) {
         i = end;
         return;
       }
