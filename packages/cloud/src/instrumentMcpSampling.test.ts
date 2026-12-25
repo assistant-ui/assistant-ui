@@ -33,6 +33,24 @@ describe("wrapSamplingHandler", () => {
     ]);
   });
 
+  it("falls back past empty model IDs to the sampling hints", async () => {
+    const collector = createSamplingCollector();
+    const handler = wrapSamplingHandler(
+      async () => ({ model: "", content: "hello" }),
+      collector.collect,
+    );
+    await handler({
+      ...request,
+      params: {
+        ...request.params,
+        modelPreferences: { hints: [{ name: "" }, { name: "hint-model" }] },
+      },
+    });
+    expect(collector.getCalls()).toEqual([
+      expect.objectContaining({ model_id: "hint-model" }),
+    ]);
+  });
+
   it("omits invalid usage counts and falls back to legacy names", async () => {
     const collector = createSamplingCollector();
     const response = {
