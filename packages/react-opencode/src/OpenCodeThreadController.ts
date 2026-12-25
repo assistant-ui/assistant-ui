@@ -4,6 +4,7 @@ import type {
   Part,
   PermissionRequest,
   QuestionRequest,
+  Session,
   SessionStatus,
 } from "@opencode-ai/sdk/v2/client";
 import {
@@ -891,7 +892,15 @@ export class OpenCodeThreadController implements OpenCodeThreadControllerLike {
     this.resend = resend;
     this.dispatch({ type: "run.started" });
     try {
-      if (!(await this.updateRevert(messageId))) return;
+      if (!(await this.updateRevert(messageId))) {
+        if (
+          resend.run.isCurrent() &&
+          this.state.runState.type === "reverting"
+        ) {
+          this.dispatch({ type: "session.idle", sessionId: this.sessionId });
+        }
+        return;
+      }
     } finally {
       // The server has no run to abort yet, so it need not report the end of a
       // cancel that arrives here.
@@ -993,9 +1002,11 @@ export class OpenCodeThreadController implements OpenCodeThreadControllerLike {
       if (
         isCurrent() &&
         data &&
-        (session === previous ||
-          !session ||
-          data.time?.updated > session.time?.updated)
+        (!session ||
+          (data.time?.updated !== undefined &&
+          session.time?.updated !== undefined
+            ? data.time.updated >= session.time.updated
+            : session === previous))
       ) {
         this.dispatch({ type: "session.updated", session: data });
       }
@@ -1006,7 +1017,10 @@ export class OpenCodeThreadController implements OpenCodeThreadControllerLike {
       ) {
         this.dispatch({ type: "session.idle", sessionId: this.sessionId });
       }
-      return isCurrent();
+      return (
+        isCurrent() &&
+        this.state.session?.revert?.messageID === data?.revert?.messageID
+      );
     } catch (error) {
       if (
         (messageId !== undefined || supersedesResend) &&
@@ -1142,13 +1156,22 @@ export class OpenCodeThreadController implements OpenCodeThreadControllerLike {
   private handleServerEvent(event: OpenCodeServerEvent) {
     switch (event.type) {
       case "session.updated": {
-        const session = event.properties.info;
-        if (session && typeof session === "object") {
-          this.dispatch({
-            type: "session.updated",
-            session: session as never,
-          });
+        const session = event.properties.info as Session | undefined;
+        if (!session || typeof session !== "object") return;
+        const current = this.state.session;
+        if (current && session.time?.updated !== undefined) {
+          if (session.time.updated < current.time?.updated) return;
+          // Conflicting updates within one millisecond cannot be ordered by timestamp.
+          if (
+            session.time.updated === current.time?.updated &&
+            (session.revert?.messageID !== current.revert?.messageID ||
+              session.revert?.partID !== current.revert?.partID)
+          ) {
+            void this.refreshInBackground();
+            return;
+          }
         }
+        this.dispatch({ type: "session.updated", session });
         return;
       }
 
@@ -1415,13 +1438,6 @@ export class OpenCodeThreadController implements OpenCodeThreadControllerLike {
   private dispatch(
     event: Parameters<typeof reduceOpenCodeThreadStateInternal>[1],
   ) {
-    // The stream can echo an earlier session after the next revert RPC returns.
-    if (
-      event.type === "session.updated" &&
-      this.state.session &&
-      event.session.time?.updated < this.state.session.time?.updated
-    )
-      return;
     const nextState = reduceOpenCodeThreadStateInternal(this.state, event);
     this.trackHistoryEvent(event, nextState);
     this.commitState(event, nextState);

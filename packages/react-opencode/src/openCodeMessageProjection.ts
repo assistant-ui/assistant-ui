@@ -962,10 +962,14 @@ function projectMessages(
     if (index >= 0) end = index;
     else {
       // Cleanup removes the original prompt before the rest of the reverted turns.
-      const resend = pending.find((item) => item.sourceId === revert.messageID);
-      if (resend?.parentId === null) end = 0;
-      else if (resend) {
-        const parent = state.messageOrder.indexOf(resend.parentId);
+      const next =
+        pending.find((item) => item.sourceId === revert.messageID) ??
+        pending.find(
+          (item) => item.sourceId === null && item.status === "pending",
+        );
+      if (next?.parentId === null) end = 0;
+      else if (next) {
+        const parent = state.messageOrder.indexOf(next.parentId);
         if (parent >= 0) end = parent + 1;
       }
     }

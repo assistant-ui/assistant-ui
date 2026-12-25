@@ -203,8 +203,9 @@ const historyLoaded = (
 
   const nextMessagesById = copyMessagesById();
   for (const message of messages) {
+    // The retained history can contain the same text as the replacement prompt.
     const pendingMatch =
-      message.info.role === "user"
+      !session?.revert && message.info.role === "user"
         ? findPendingMatchByHistory(nextState, message)
         : undefined;
 
@@ -420,7 +421,7 @@ export const reduceOpenCodeThreadStateInternal = (
 
     case "message.updated": {
       const pendingMatch =
-        event.info.role === "user"
+        event.info.role === "user" && !state.messagesById[event.info.id]?.info
           ? findPendingMatchByMessageInfo(state, event.info)
           : undefined;
 

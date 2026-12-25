@@ -5972,6 +5972,102 @@ describe("OpenCodeThreadController", () => {
       expect(session.promptAsync).not.toHaveBeenCalled();
     });
 
+    it("does not resend after a newer session event restores the turn", async () => {
+      const deferred = createDeferred<unknown>();
+      const { controller, eventSource, session } = await createLoadedController(
+        { revert: vi.fn(() => deferred.promise) },
+      );
+      const request = controller.regenerate("msg_1");
+      eventSource.emit({
+        type: "session.updated",
+        sessionId: "ses_1",
+        properties: { info: { id: "ses_1", time: { updated: 12 } } },
+        raw: {},
+      });
+      deferred.resolve({
+        data: {
+          id: "ses_1",
+          time: { updated: 11 },
+          revert: { messageID: "msg_1" },
+        },
+      });
+      await request;
+      expect(session.promptAsync).not.toHaveBeenCalled();
+      expect(controller.getState().runState.type).toBe("idle");
+      expect(texts(controller)).toHaveLength(2);
+    });
+
+    it("keeps reverted replies hidden while a different prompt is pending", async () => {
+      const { controller, eventSource } = await createLoadedController();
+      await controller.revert("msg_1");
+      await controller.sendMessage({
+        parentId: null,
+        sourceId: null,
+        role: "user",
+        content: [{ type: "text", text: "another question" }],
+        attachments: [],
+        metadata: { custom: {} },
+        runConfig: {},
+        createdAt: new Date(),
+      });
+      eventSource.emit({
+        type: "message.removed",
+        sessionId: "ses_1",
+        properties: { messageID: "msg_1" },
+        raw: {},
+      });
+      expect(texts(controller)).toEqual(["another question"]);
+    });
+
+    it("does not acknowledge a resend against the original during refresh", async () => {
+      const original = {
+        info: userInfo("msg_1", Date.now()),
+        parts: [history[0]!.parts[0]],
+      };
+      const { controller } = await createLoadedController({
+        get: vi
+          .fn()
+          .mockResolvedValueOnce({ data: { id: "ses_1" } })
+          .mockResolvedValue({
+            data: { id: "ses_1", revert: { messageID: "msg_1" } },
+          }),
+        messages: vi.fn().mockResolvedValue({ data: [original] }),
+      });
+      await controller.regenerate("msg_1");
+      await controller.refresh();
+      expect(texts(controller)).toEqual(["summarize this"]);
+    });
+
+    it("resolves conflicting stream echoes in the same millisecond from the server", async () => {
+      const restored = { id: "ses_1", time: { updated: 11 } };
+      const reverted = { ...restored, revert: { messageID: "msg_1" } };
+      const get = vi
+        .fn()
+        .mockResolvedValueOnce({ data: reverted })
+        .mockResolvedValue({ data: restored });
+      const deferred = createDeferred<unknown>();
+      const { controller, eventSource } = await createLoadedController({
+        get,
+        unrevert: vi.fn(() => deferred.promise),
+      });
+      const echo = () =>
+        eventSource.emit({
+          type: "session.updated",
+          sessionId: "ses_1",
+          properties: { info: reverted },
+          raw: {},
+        });
+      const restoring = controller.unrevert();
+      echo();
+      deferred.resolve({ data: restored });
+      await restoring;
+      expect(texts(controller)).toHaveLength(2);
+      echo();
+      expect(texts(controller)).toHaveLength(2);
+      await waitFor(() => expect(get.mock.calls.length).toBeGreaterThan(1));
+      expect(texts(controller)).toHaveLength(2);
+    });
+
     it("reverts the turn, then sends its message again as it was sent", async () => {
       const { calls, controller, session } = await createLoadedController();
 
