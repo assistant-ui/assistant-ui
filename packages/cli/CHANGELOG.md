@@ -1,5 +1,11 @@
 # assistant-ui
 
+## 0.0.146
+
+### Patch Changes
+
+- [#11692](https://github.com/assistant-ui/assistant-ui/pull/11692) [`dec374f`](https://github.com/assistant-ui/assistant-ui/commit/dec374f6ec921bd938ee5d69ed808d3e8d308c19) - `assistant-ui agent` installs the assistant-ui skills from assistant-ui/skills@61d6aaf, rewritten for 0.16 with new Vue, Solid, Svelte and memory skills ([@okisdev](https://github.com/okisdev))
+
 ## 0.0.145
 
 ### Patch Changes
