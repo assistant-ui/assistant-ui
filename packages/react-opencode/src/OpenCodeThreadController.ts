@@ -891,7 +891,7 @@ export class OpenCodeThreadController implements OpenCodeThreadControllerLike {
     this.resend = resend;
     this.dispatch({ type: "run.started" });
     try {
-      await this.revert(messageId);
+      if (!(await this.updateRevert(messageId))) return;
     } finally {
       // The server has no run to abort yet, so it need not report the end of a
       // cancel that arrives here.
@@ -959,41 +959,64 @@ export class OpenCodeThreadController implements OpenCodeThreadControllerLike {
   }
 
   public async revert(messageId: string) {
+    await this.updateRevert(messageId);
+  }
+
+  public async unrevert() {
+    await this.updateRevert(undefined);
+  }
+
+  private async updateRevert(messageId: string | undefined) {
     const runLease = this.runLeases.current();
     const revertLease = this.revertLeases.begin();
-    const wasRunning = isOpenCodeStateRunning(this.state);
-    // Reverting a finished turn leaves the session idle, so the server sends no
-    // busy-to-idle transition and the transient state would never be left.
-    if (wasRunning) {
-      this.dispatch({ type: "run.reverting" });
-    }
+    const isCurrent = () => runLease.isCurrent() && revertLease.isCurrent();
+    const previous = this.state.session;
+    const supersedesResend =
+      this.resend?.run.isCurrent() && this.state.runState.type === "reverting";
+    // An idle session sends no busy-to-idle transition after a revert.
+    const wasRunning =
+      messageId !== undefined && isOpenCodeStateRunning(this.state);
+    if (wasRunning) this.dispatch({ type: "run.reverting" });
     try {
-      await this.client.session.revert(
-        {
-          sessionID: this.sessionId,
-          messageID: messageId,
-        },
-        OPEN_CODE_REQUEST_OPTIONS,
-      );
+      const sessionID = this.sessionId;
+      const { data } =
+        messageId === undefined
+          ? await this.client.session.unrevert(
+              { sessionID },
+              OPEN_CODE_REQUEST_OPTIONS,
+            )
+          : await this.client.session.revert(
+              { sessionID, messageID: messageId },
+              OPEN_CODE_REQUEST_OPTIONS,
+            );
+      const session = this.state.session;
+      if (
+        isCurrent() &&
+        data &&
+        (session === previous ||
+          !session ||
+          data.time?.updated > session.time?.updated)
+      ) {
+        this.dispatch({ type: "session.updated", session: data });
+      }
+      if (
+        supersedesResend &&
+        isCurrent() &&
+        this.state.runState.type === "reverting"
+      ) {
+        this.dispatch({ type: "session.idle", sessionId: this.sessionId });
+      }
+      return isCurrent();
     } catch (error) {
       if (
-        runLease.isCurrent() &&
-        revertLease.isCurrent() &&
+        (messageId !== undefined || supersedesResend) &&
+        isCurrent() &&
         (!wasRunning || this.state.runState.type === "reverting")
       ) {
         this.dispatch({ type: "run.failed", error });
       }
       throw error;
     }
-  }
-
-  public async unrevert() {
-    await this.client.session.unrevert(
-      {
-        sessionID: this.sessionId,
-      },
-      OPEN_CODE_REQUEST_OPTIONS,
-    );
   }
 
   public async fork(messageId: string) {
@@ -1392,6 +1415,13 @@ export class OpenCodeThreadController implements OpenCodeThreadControllerLike {
   private dispatch(
     event: Parameters<typeof reduceOpenCodeThreadStateInternal>[1],
   ) {
+    // The stream can echo an earlier session after the next revert RPC returns.
+    if (
+      event.type === "session.updated" &&
+      this.state.session &&
+      event.session.time?.updated < this.state.session.time?.updated
+    )
+      return;
     const nextState = reduceOpenCodeThreadStateInternal(this.state, event);
     this.trackHistoryEvent(event, nextState);
     this.commitState(event, nextState);

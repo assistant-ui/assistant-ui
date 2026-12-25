@@ -952,12 +952,39 @@ function projectMessages(
   messageTiming: Record<string, MessageTiming>,
   cache?: typeof projectedGroupCache,
 ): OpenCodeProjectedThreadMessage[] {
-  const serverMessageGroups = groupServerMessages(
-    state.messageOrder.flatMap((messageId: string) => {
-      const message = state.messagesById[messageId];
-      return message ? [message] : [];
-    }),
-  );
+  const pending = Object.values(
+    state.pendingUserMessages,
+  ) as PendingUserMessage[];
+  const revert = state.session?.revert;
+  let end = state.messageOrder.length;
+  if (revert) {
+    const index = state.messageOrder.indexOf(revert.messageID);
+    if (index >= 0) end = index;
+    else {
+      // Cleanup removes the original prompt before the rest of the reverted turns.
+      const resend = pending.find((item) => item.sourceId === revert.messageID);
+      if (resend?.parentId === null) end = 0;
+      else if (resend) {
+        const parent = state.messageOrder.indexOf(resend.parentId);
+        if (parent >= 0) end = parent + 1;
+      }
+    }
+  }
+  const visible: OpenCodeServerMessage[] = [];
+  for (let i = 0; i < end; i++) {
+    const message = state.messagesById[state.messageOrder[i]!];
+    if (message) visible.push(message);
+  }
+  if (revert?.partID) {
+    const message = state.messagesById[revert.messageID];
+    if (message) {
+      const at = message.parts.findIndex((part) => part.id === revert.partID);
+      if (at < 0) visible.push(message);
+      else if (at > 0)
+        visible.push({ ...message, parts: message.parts.slice(0, at) });
+    }
+  }
+  const serverMessageGroups = groupServerMessages(visible);
 
   const serverMessages = serverMessageGroups
     .map((group) =>
@@ -967,9 +994,7 @@ function projectMessages(
       (message): message is OpenCodeProjectedThreadMessage => message !== null,
     );
 
-  const pendingMessages = (
-    Object.values(state.pendingUserMessages) as PendingUserMessage[]
-  )
+  const pendingMessages = pending
     .sort((left, right) => left.createdAt - right.createdAt)
     .map((pending) => projectPendingMessage(pending));
 
