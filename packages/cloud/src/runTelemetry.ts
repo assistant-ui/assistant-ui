@@ -75,6 +75,9 @@ const clampText = (value: string, max: number): string => {
   return value.slice(0, splitsPair ? max - 1 : max);
 };
 
+export const isNonBlankModelId = (value: unknown): value is string =>
+  typeof value === "string" && value.trim() !== "";
+
 /**
  * Reads the message, code and outcome the runs endpoint stores for a failed
  * run. The code is the error's HTTP `statusCode` when it carries one, else its
@@ -272,11 +275,9 @@ export function extractRunTelemetryModelId(
   metadata: Record<string, unknown> | undefined,
 ): string | undefined {
   if (!metadata) return undefined;
-  if (typeof metadata.modelId === "string" && metadata.modelId !== "")
-    return metadata.modelId;
+  if (isNonBlankModelId(metadata.modelId)) return metadata.modelId;
   const custom = metadata.custom as Record<string, unknown> | undefined;
-  if (typeof custom?.modelId === "string" && custom.modelId !== "")
-    return custom.modelId;
+  if (isNonBlankModelId(custom?.modelId)) return custom.modelId;
 
   const steps: unknown = metadata.steps;
   if (!Array.isArray(steps)) return undefined;
@@ -285,7 +286,7 @@ export function extractRunTelemetryModelId(
     const response = (step as Record<string, unknown>).response;
     if (!response || typeof response !== "object") continue;
     const modelId = (response as Record<string, unknown>).modelId;
-    if (typeof modelId === "string" && modelId !== "") return modelId;
+    if (isNonBlankModelId(modelId)) return modelId;
   }
   return undefined;
 }
@@ -392,11 +393,13 @@ function normalizeSamplingCall(sample: SamplingCallData): SamplingCallData {
     reasoning_tokens,
     cached_input_tokens,
     duration_ms,
+    model_id,
     ...rest
   } = sample;
   const duration = normalizeRunReportMilliseconds(duration_ms);
   return {
     ...rest,
+    ...(isNonBlankModelId(model_id) && { model_id }),
     ...toReportUsage({
       inputTokens: input_tokens,
       outputTokens: output_tokens,
@@ -512,7 +515,7 @@ export function createRunReport(init: RunReportInit): AssistantCloudRunReport {
   if (init.messageId !== undefined) report.message_id = init.messageId;
   if (init.userMessageId !== undefined)
     report.user_message_id = init.userMessageId;
-  if (init.modelId) report.model_id = init.modelId;
+  if (isNonBlankModelId(init.modelId)) report.model_id = init.modelId;
   if (init.provider !== undefined) {
     report.provider = init.provider;
     report.provider_type = init.provider;

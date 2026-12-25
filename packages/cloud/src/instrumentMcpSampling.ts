@@ -1,4 +1,4 @@
-import { toReportUsage } from "./runTelemetry";
+import { isNonBlankModelId, toReportUsage } from "./runTelemetry";
 
 /**
  * MCP sampling instrumentation utility.
@@ -81,9 +81,11 @@ export function wrapSamplingHandler(
     const response = await handler(request);
     const durationMs = Date.now() - startTime;
 
-    const modelId =
-      response.model ||
-      request.params.modelPreferences?.hints?.find((hint) => hint?.name)?.name;
+    const modelId = isNonBlankModelId(response.model)
+      ? response.model
+      : request.params.modelPreferences?.hints?.find((hint) =>
+          isNonBlankModelId(hint?.name),
+        )?.name;
 
     const data: SamplingCallData = {
       ...(modelId ? { model_id: modelId } : undefined),
