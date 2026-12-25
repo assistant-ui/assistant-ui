@@ -383,29 +383,40 @@ function toReportUsage(usage: RunTelemetryUsageInit | undefined) {
   };
 }
 
+function normalizeSamplingCall(sample: SamplingCallData): SamplingCallData {
+  const {
+    input_tokens,
+    output_tokens,
+    reasoning_tokens,
+    cached_input_tokens,
+    duration_ms,
+    ...rest
+  } = sample;
+  const duration = normalizeRunReportMilliseconds(duration_ms);
+  return {
+    ...rest,
+    ...toReportUsage({
+      inputTokens: input_tokens,
+      outputTokens: output_tokens,
+      reasoningTokens: reasoning_tokens,
+      cachedInputTokens: cached_input_tokens,
+    }),
+    ...(duration !== undefined && { duration_ms: duration }),
+  };
+}
+
 function normalizeToolCall(
   call: AssistantCloudRunReportToolCall,
 ): AssistantCloudRunReportToolCall {
-  if (!call.sampling_calls) return call;
+  const { start_ms, end_ms, sampling_calls, ...rest } = call;
+  const start = normalizeRunReportMilliseconds(start_ms);
+  const end = normalizeRunReportMilliseconds(end_ms);
   return {
-    ...call,
-    sampling_calls: call.sampling_calls.map((sample) => {
-      const {
-        input_tokens,
-        output_tokens,
-        reasoning_tokens,
-        cached_input_tokens,
-        ...rest
-      } = sample;
-      return {
-        ...rest,
-        ...toReportUsage({
-          inputTokens: input_tokens,
-          outputTokens: output_tokens,
-          reasoningTokens: reasoning_tokens,
-          cachedInputTokens: cached_input_tokens,
-        }),
-      };
+    ...rest,
+    ...(start !== undefined && { start_ms: start }),
+    ...(end !== undefined && { end_ms: end }),
+    ...(sampling_calls && {
+      sampling_calls: sampling_calls.map(normalizeSamplingCall),
     }),
   };
 }

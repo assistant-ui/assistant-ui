@@ -383,6 +383,49 @@ describe("createRunReport", () => {
     expect(toolCalls).toStrictEqual(original);
   });
 
+  it("normalizes tool and sampling times on the run and its steps", () => {
+    const toolCalls = [
+      {
+        tool_name: "lookup",
+        tool_call_id: "a",
+        start_ms: -5,
+        end_ms: Number.NaN,
+        sampling_calls: [
+          { duration_ms: Number.POSITIVE_INFINITY, input_tokens: 8 },
+          { duration_ms: -5 },
+          { duration_ms: 3.6 },
+        ],
+      },
+      {
+        tool_name: "read",
+        tool_call_id: "b",
+        start_ms: Number.NaN,
+        end_ms: 20.8,
+      },
+    ];
+    const report = createRunReport({
+      threadId: "thread",
+      status: "completed",
+      toolCalls,
+      steps: [{ toolCalls }],
+    });
+    const expected = [
+      {
+        tool_name: "lookup",
+        tool_call_id: "a",
+        start_ms: 0,
+        sampling_calls: [
+          { input_tokens: 8 },
+          { duration_ms: 0 },
+          { duration_ms: 4 },
+        ],
+      },
+      { tool_name: "read", tool_call_id: "b", end_ms: 21 },
+    ];
+    expect(report.tool_calls).toStrictEqual(expected);
+    expect(report.steps?.[0]?.tool_calls).toStrictEqual(expected);
+  });
+
   it("normalizes step timestamps and the total step count", () => {
     const report = createRunReport({
       threadId: "thread",

@@ -202,13 +202,21 @@ describe("extractAISDKRunTelemetry", () => {
     expect(report.output_tokens).toBe(3);
   });
 
-  it("keeps only the measured total when rows contain conflicting aliases", () => {
+  it("does not replace an oversized total with a sum of conflicting aliases", () => {
     const rows = [
-      assistant([], { usage: { inputTokens: 110_000_001, promptTokens: 5 } }),
-      assistant([], { usage: { inputTokens: 2, outputTokens: 0 } }),
+      assistant([], {
+        usage: { inputTokens: 60_000_000, promptTokens: 20_000_000 },
+      }),
+      assistant([], {
+        usage: {
+          inputTokens: 60_000_000,
+          promptTokens: 20_000_000,
+          outputTokens: 0,
+        },
+      }),
     ];
     const usage = extractAISDKRunTelemetry(rows)?.usage;
-    expect(usage).toStrictEqual({ inputTokens: 110_000_003, outputTokens: 0 });
+    expect(usage).toStrictEqual({ inputTokens: 120_000_000, outputTokens: 0 });
     const report = createRunReport({
       threadId: "thread",
       status: "completed",
