@@ -205,6 +205,8 @@ type ScrollProps = Pick<
   | "onScroll"
   | "onScrollBeginDrag"
   | "onScrollEndDrag"
+  | "onMomentumScrollEnd"
+  | "onScrollToTop"
   | "onContentSizeChange"
   | "scrollEventThrottle"
 >;
@@ -214,6 +216,8 @@ export const useFlatListScrollProps = <T>({
   onScroll,
   onScrollBeginDrag,
   onScrollEndDrag,
+  onMomentumScrollEnd,
+  onScrollToTop,
   onContentSizeChange,
   scrollEventThrottle,
   flatListRef,
@@ -242,7 +246,7 @@ export const useFlatListScrollProps = <T>({
   });
   const isAtBottomRef = useRef(true);
   const lastLayoutSizeRef = useRef(0);
-  const scrollPhaseRef = useRef<"idle" | "resize" | "drag">("idle");
+  const scrollPhaseRef = useRef<"idle" | "resize" | "drag" | "growth">("idle");
   const lastScrollEventOffsetRef = useRef(0);
   const initializeScrollRequestedRef = useRef(false);
   const contentSizeVersionRef = useRef(0);
@@ -269,7 +273,7 @@ export const useFlatListScrollProps = <T>({
     (animated: boolean, resized = false) => {
       const { contentHeight, viewportHeight } = metricsRef.current;
       const offset = inverted ? 0 : Math.max(0, contentHeight - viewportHeight);
-      if (resized && scrollPhaseRef.current !== "drag") {
+      if (resized) {
         // Rounding can leave the target on the same native pixel, with no scroll event.
         scrollPhaseRef.current =
           !inverted &&
@@ -278,6 +282,8 @@ export const useFlatListScrollProps = <T>({
             AT_BOTTOM_THRESHOLD
             ? "resize"
             : "idle";
+      } else if (scrollPhaseRef.current === "growth") {
+        scrollPhaseRef.current = "idle";
       }
       metricsRef.current.scrollY = offset;
       isAtBottomRef.current = true;
@@ -298,6 +304,7 @@ export const useFlatListScrollProps = <T>({
       const resized =
         previousViewportHeight !== 0 &&
         viewportHeight !== previousViewportHeight;
+      if (scrollPhaseRef.current === "drag") return;
       updateIsAtBottom();
       const pending = pendingScrollToBottomRef.current;
       if (
@@ -321,7 +328,7 @@ export const useFlatListScrollProps = <T>({
   );
 
   const updateScroll = useCallback(
-    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    (event: NativeSyntheticEvent<NativeScrollEvent>, settled = false) => {
       const { contentOffset, contentSize, layoutMeasurement } =
         event.nativeEvent;
       const scrollOffset = horizontal ? contentOffset.x : contentOffset.y;
@@ -341,9 +348,21 @@ export const useFlatListScrollProps = <T>({
         scrollY: scrollOffset,
       };
       updateIsAtBottom();
-      if (isAtBottomRef.current && scrollPhaseRef.current === "resize") {
+      if (settled) {
+        scrollPhaseRef.current = "idle";
+        if (!isAtBottomRef.current) pendingScrollToBottomRef.current = false;
+        return;
+      }
+      if (
+        scrollPhaseRef.current === "resize" &&
+        (isAtBottomRef.current || scrollOffset > previous)
+      ) {
         scrollPhaseRef.current = "idle";
       }
+      // A transiently taller viewport can clamp the growth command without another layout event.
+      const clamped =
+        scrollPhaseRef.current === "growth" && scrollOffset === previous;
+      if (scrollPhaseRef.current === "growth") scrollPhaseRef.current = "idle";
       // A scroll can report the new viewport before onLayout issues the bottom command.
       const reflow =
         scrollPhaseRef.current === "resize" ||
@@ -351,17 +370,19 @@ export const useFlatListScrollProps = <T>({
           !inverted &&
           viewportChanged &&
           scrollPhaseRef.current !== "drag");
+      // A commanded scroll moves scrollY ahead of its animation, so direction comes from consecutive native events.
       const movedAway =
         !reflow &&
         (inverted ? scrollOffset > previous : scrollOffset < previous);
       if (wasPinned && !movedAway) {
-        // A resize echo can carry the new content size before onContentSizeChange.
+        // A scroll can carry the new content size before onContentSizeChange.
         if (
-          reflow &&
           autoScroll &&
+          !inverted &&
+          previousHeight > 0 &&
           !isAtBottomRef.current &&
           !pendingScrollToBottomRef.current &&
-          metricsRef.current.contentHeight > previousHeight
+          (clamped || metricsRef.current.contentHeight > previousHeight)
         ) {
           scrollToBottom(false);
         }
@@ -392,6 +413,22 @@ export const useFlatListScrollProps = <T>({
       onScrollEndDrag?.(event);
     },
     [updateScroll, onScrollEndDrag],
+  );
+
+  const handleMomentumScrollEnd = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      if (scrollPhaseRef.current === "resize") updateScroll(event, true);
+      onMomentumScrollEnd?.(event);
+    },
+    [updateScroll, onMomentumScrollEnd],
+  );
+
+  const handleScrollToTop = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      if (scrollPhaseRef.current === "resize") updateScroll(event, true);
+      onScrollToTop?.(event);
+    },
+    [updateScroll, onScrollToTop],
   );
 
   const updateContentSize = useCallback(
@@ -425,6 +462,7 @@ export const useFlatListScrollProps = <T>({
       if (contentHeight <= previousContentHeight) return;
 
       scrollToBottom(false);
+      if (scrollPhaseRef.current === "idle") scrollPhaseRef.current = "growth";
     },
     [autoScroll, horizontal, inverted, scrollToBottom, updateIsAtBottom],
   );
@@ -504,6 +542,8 @@ export const useFlatListScrollProps = <T>({
         onScroll: handleScroll,
         onScrollBeginDrag: handleScrollBeginDrag,
         onScrollEndDrag: handleScrollEndDrag,
+        onMomentumScrollEnd: handleMomentumScrollEnd,
+        onScrollToTop: handleScrollToTop,
         scrollEventThrottle: scrollEventThrottle ?? 16,
       }
     : {
@@ -512,6 +552,8 @@ export const useFlatListScrollProps = <T>({
         ...(onScroll && { onScroll }),
         ...(onScrollBeginDrag && { onScrollBeginDrag }),
         ...(onScrollEndDrag && { onScrollEndDrag }),
+        ...(onMomentumScrollEnd && { onMomentumScrollEnd }),
+        ...(onScrollToTop && { onScrollToTop }),
         ...(scrollEventThrottle !== undefined && { scrollEventThrottle }),
       };
 };
