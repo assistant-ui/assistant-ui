@@ -1,3 +1,5 @@
+import { toReportUsage } from "./runTelemetry";
+
 /**
  * MCP sampling instrumentation utility.
  *
@@ -82,23 +84,9 @@ export function wrapSamplingHandler(
     const modelId =
       response.model ?? request.params.modelPreferences?.hints?.[0]?.name;
 
-    const inputTokens =
-      response.usage?.inputTokens ?? response.usage?.promptTokens;
-    const outputTokens =
-      response.usage?.outputTokens ?? response.usage?.completionTokens;
-    const reasoningTokens = response.usage?.reasoningTokens;
-    const cachedInputTokens = response.usage?.cachedInputTokens;
-
     const data: SamplingCallData = {
       ...(modelId ? { model_id: modelId } : undefined),
-      ...(inputTokens != null ? { input_tokens: inputTokens } : undefined),
-      ...(outputTokens != null ? { output_tokens: outputTokens } : undefined),
-      ...(reasoningTokens != null
-        ? { reasoning_tokens: reasoningTokens }
-        : undefined),
-      ...(cachedInputTokens != null
-        ? { cached_input_tokens: cachedInputTokens }
-        : undefined),
+      ...toReportUsage(response.usage),
       duration_ms: durationMs,
     };
     try {
