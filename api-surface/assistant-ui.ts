@@ -5,7 +5,12 @@ export const cliSurface: CliSurfaceSnapshot = {
   "description": "add components and dependencies to your project",
   "usage": "[options] [command]",
   "arguments": [],
-  "options": [],
+  "options": [
+    {
+      "flags": "-V, --version",
+      "description": "output the version number"
+    }
+  ],
   "commands": [
     {
       "name": "setup",
