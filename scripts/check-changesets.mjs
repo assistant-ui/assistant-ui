@@ -37,6 +37,7 @@ const DEPENDENCY_KEYS = new Set([
 const CONSUMER_RUN_SCRIPTS = new Set(["install", "postinstall", "preinstall"]);
 const MAX_MANIFEST_BYTES = 1024 * 1024;
 const RELEASE_MANAGED_RANGE = "<release managed>";
+const STARTER_MANIFEST = `${cloudHarnessTemplate}/package.json`;
 
 const visible = (text) =>
   text.replace(
@@ -281,6 +282,12 @@ function mapEntries(block, map) {
   );
 }
 
+function maskReleaseManagedRanges(block, workspacePackageNames) {
+  return mapEntries(block, (dependency, range) =>
+    workspacePackageNames.has(dependency) ? RELEASE_MANAGED_RANGE : range,
+  );
+}
+
 function publishedManifestFields(manifest, workspacePackageNames) {
   const fields = {};
   for (const [key, value] of Object.entries(manifest)) {
@@ -295,8 +302,9 @@ function publishedManifestFields(manifest, workspacePackageNames) {
     fields[key] = value;
   }
   for (const key of DEPENDENCY_KEYS) {
-    fields[key] = mapEntries(manifest[key], (dependency, range) =>
-      workspacePackageNames.has(dependency) ? RELEASE_MANAGED_RANGE : range,
+    fields[key] = maskReleaseManagedRanges(
+      manifest[key],
+      workspacePackageNames,
     );
   }
   fields.scripts = mapEntries(manifest.scripts, (script, command) =>
@@ -315,6 +323,21 @@ export function findChangedManifestFields(base, head, workspacePackageNames) {
         : JSON.stringify(before[key]) !== JSON.stringify(after[key]),
     )
     .sort();
+}
+
+// A starter is copied into a new project whole, so every other manifest field reaches the user.
+function changesOnlyReleaseManagedRanges(base, head, workspacePackageNames) {
+  if (!base || !head) return false;
+  const [before, after] = [base, head].map((manifest) => ({
+    ...manifest,
+    ...Object.fromEntries(
+      [...DEPENDENCY_KEYS, ...CONSUMER_INERT_KEYS].map((key) => [
+        key,
+        maskReleaseManagedRanges(manifest[key], workspacePackageNames),
+      ]),
+    ),
+  }));
+  return isDeepStrictEqual(before, after);
 }
 
 function readManifestsAt(root, ref, packages) {
@@ -416,7 +439,10 @@ export function runChangedPackageCheck(root, baseSha, headSha) {
     ([name, pkg]) =>
       changedManifests.has(pkg.manifest) && !bumpedNames.has(name),
   );
-  if (unbumpedManifests.length > 0) {
+  const starterEntry = [...missing.values()].find(({ files }) =>
+    files.includes(STARTER_MANIFEST),
+  );
+  if (unbumpedManifests.length > 0 || starterEntry) {
     try {
       const headManifests = readManifestsAt(root, headSha, [
         ...workspacePackages.values(),
@@ -427,11 +453,23 @@ export function runChangedPackageCheck(root, baseSha, headSha) {
           workspacePackageNames.add(manifest.name);
         }
       }
-      const baseManifests = readManifestsAt(
-        root,
-        forkPoint,
-        unbumpedManifests.map(([, pkg]) => pkg),
-      );
+      const baseManifests = readManifestsAt(root, forkPoint, [
+        ...unbumpedManifests.map(([, pkg]) => pkg),
+        ...(starterEntry ? [{ manifest: STARTER_MANIFEST }] : []),
+      ]);
+      if (
+        starterEntry &&
+        changesOnlyReleaseManagedRanges(
+          baseManifests.get(STARTER_MANIFEST),
+          headManifests.get(STARTER_MANIFEST),
+          workspacePackageNames,
+        )
+      ) {
+        starterEntry.files = starterEntry.files.filter(
+          (file) => file !== STARTER_MANIFEST,
+        );
+        if (starterEntry.files.length === 0) missing.delete(starterEntry.name);
+      }
       for (const [name, pkg] of unbumpedManifests) {
         const fields = findChangedManifestFields(
           baseManifests.get(pkg.manifest),
