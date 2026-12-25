@@ -366,7 +366,7 @@ const runtime = useExternalStoreRuntime({
 
 Each message must have an explicit `id` and `parentId`; messages with the same `parentId` create branches. Parents must appear before children in the array.
 
-`fromBranchableArray()` reuses its result for a finished message object it has already converted, so pass the same object for every message that did not change. While a reply streams, only that reply then renders again. Replacing a changed message with a new object is always safe. Editing it in place works for its text, parts, status, metadata and tool call `args`; replace it when something deeper changes, such as a value inside a tool's `result`.
+`fromBranchableArray()` reuses its result for a finished message object it has already converted, so pass the same object for every message that did not change. While a reply streams, only that reply then renders again. Replacing a changed message with a new object is always safe. Editing it in place works for its text, parts, status, attachments, tool call `args`, and top-level `metadata` and `metadata.custom` values; replace it when something deeper changes, such as an object inside `metadata.custom` or a tool's `result`.
 
 ### Exporting a snapshot
 

@@ -36,16 +36,21 @@ const nestedObjects = ({
   content,
   status,
   metadata,
+  attachments,
 }: ThreadMessageLike): readonly object[] => [
   status ?? {},
   metadata ?? {},
   metadata?.custom ?? {},
+  ...(attachments ?? []).flatMap((attachment) => [
+    attachment,
+    ...(attachment.content ?? []),
+  ]),
   ...(typeof content === "string"
     ? []
     : content.map((part) =>
-        // The conversion derives a missing argsText from args at any depth.
-        part.type === "tool-call" && part.argsText === undefined
-          ? { ...part, argsText: JSON.stringify(part.args) }
+        // Args fill in at any depth, so they are compared by value.
+        part.type === "tool-call"
+          ? { ...part, args: JSON.stringify(part.args) }
           : part,
       )),
 ];
