@@ -149,6 +149,16 @@ describe("createRunReport", () => {
     expect(report.tags).toEqual([tag]);
   });
 
+  it("omits an empty model ID supplied directly to a report", () => {
+    expect(
+      createRunReport({
+        threadId: "thread-1",
+        status: "completed",
+        modelId: "",
+      }),
+    ).not.toHaveProperty("model_id");
+  });
+
   it("serializes the user message ID only when supplied", async () => {
     expect(
       createRunReport({

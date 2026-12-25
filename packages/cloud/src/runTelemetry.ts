@@ -512,7 +512,7 @@ export function createRunReport(init: RunReportInit): AssistantCloudRunReport {
   if (init.messageId !== undefined) report.message_id = init.messageId;
   if (init.userMessageId !== undefined)
     report.user_message_id = init.userMessageId;
-  if (init.modelId !== undefined) report.model_id = init.modelId;
+  if (init.modelId) report.model_id = init.modelId;
   if (init.provider !== undefined) {
     report.provider = init.provider;
     report.provider_type = init.provider;
