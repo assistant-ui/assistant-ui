@@ -334,7 +334,7 @@ It's live below.
     ],
     ['\\\\`<Variants id="g" />`', []],
     ['`x```<Variants id="g" />`', []],
-    ['\\<Variants id="g"><Variant id="v" /></Variants>', ["v"]],
+    ['\\<Variants id="g"><Variant id="v" />\\</Variants>', ["v"]],
     ['\\\\<Variants id="g" />', ["g"]],
     ['\\<Variants id="g" /> <Variants id="live" />', ["live"]],
   ])("finds live MDX tags in %s", (source, ids) => {
