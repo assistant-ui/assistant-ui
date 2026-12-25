@@ -22,6 +22,7 @@ const h = vi.hoisted(() => ({
     optional: {},
   },
   flatListProps: null as Record<string, unknown> | null,
+  events: {} as Record<string, Set<() => void>>,
   scrollToOffset: vi.fn(),
   loadEarlier: vi.fn(async () => {}),
 }));
@@ -60,12 +61,21 @@ vi.mock("react-native", async (importOriginal) => {
 
 vi.mock("@assistant-ui/store", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@assistant-ui/store")>();
+  const React = await import("react");
   return {
     ...actual,
     useAui: () => ({ thread: { loadEarlier: h.loadEarlier }, optional: {} }),
     useAuiState: <T,>(selector: (state: AssistantState) => T) =>
       selector(h.state as unknown as AssistantState),
-    useAuiEvent: () => {},
+    useAuiEvent: (selector: string, callback: () => void) => {
+      React.useEffect(() => {
+        const callbacks = (h.events[selector] ??= new Set());
+        callbacks.add(callback);
+        return () => {
+          callbacks.delete(callback);
+        };
+      }, [selector, callback]);
+    },
   };
 });
 
@@ -114,6 +124,11 @@ const headerStyle = (props: Record<string, unknown>) =>
   StyleSheet.flatten(props.ListHeaderComponentStyle as StyleProp<ViewStyle>);
 
 const reachedInfo = { distanceFromEnd: 0 };
+const emit = async (selector: string) => {
+  await act(async () => {
+    for (const callback of h.events[selector] ?? []) callback();
+  });
+};
 
 describe("ThreadRowsFlatList", () => {
   let container: HTMLDivElement;
@@ -142,6 +157,7 @@ describe("ThreadRowsFlatList", () => {
     h.state.thread.hasEarlier = false;
     h.state.thread.isLoadingEarlier = false;
     h.flatListProps = null;
+    h.events = {};
     h.scrollToOffset.mockReset();
     h.loadEarlier.mockReset();
     container = document.createElement("div");
@@ -249,6 +265,82 @@ describe("ThreadRowsFlatList", () => {
     expect(onEndReached).toHaveBeenCalledWith(reachedInfo);
     expect(h.loadEarlier).toHaveBeenCalledOnce();
   });
+
+  it.each([
+    { motion: "stays at the bottom", drag: false, offset: 0 },
+    { motion: "scrolls away without a drag", drag: false, offset: 100 },
+    { motion: "drags away", drag: true, offset: 100 },
+  ])(
+    "tracks an inverted list that $motion after a resize",
+    async ({ drag, offset }) => {
+      const onScrollBeginDrag = vi.fn();
+      await mount({ inverted: true, onScrollBeginDrag });
+      const props = getProps() as {
+        onLayout: (event: unknown) => void;
+        onScroll: (event: unknown) => void;
+        onScrollBeginDrag: (event: unknown) => void;
+        onContentSizeChange: (width: number, height: number) => void;
+      };
+      const scroll = (y: number, height: number) => ({
+        nativeEvent: {
+          contentOffset: { y },
+          contentSize: { height: 300, width: 0 },
+          layoutMeasurement: { height, width: 0 },
+        },
+      });
+      await act(async () => {
+        props.onLayout({ nativeEvent: { layout: { height: 100 } } });
+        props.onScroll(scroll(0, 100));
+        props.onContentSizeChange(0, 300);
+      });
+      await emit("thread.runStart");
+      await act(async () => {
+        props.onLayout({ nativeEvent: { layout: { height: 60 } } });
+        h.scrollToOffset.mockClear();
+        if (drag) props.onScrollBeginDrag(scroll(0, 60));
+        props.onScroll(scroll(offset, 60));
+        props.onContentSizeChange(0, 360);
+      });
+      expect(onScrollBeginDrag).toHaveBeenCalledTimes(drag ? 1 : 0);
+      expect(h.scrollToOffset.mock.calls).toEqual(
+        offset === 0 ? [[{ animated: true, offset: 0 }]] : [],
+      );
+    },
+  );
+
+  it.each(["onMomentumScrollEnd", "onScrollToTop"] as const)(
+    "forwards %s and stops following rows when a resize scroll ends away from the bottom",
+    async (callback) => {
+      const handlers = { onMomentumScrollEnd: vi.fn(), onScrollToTop: vi.fn() };
+      await mount(handlers);
+      const props = getProps() as {
+        onLayout: (event: unknown) => void;
+        onContentSizeChange: (width: number, height: number) => void;
+        onMomentumScrollEnd: (event: unknown) => void;
+        onScrollToTop: (event: unknown) => void;
+      };
+      const landing = {
+        nativeEvent: {
+          contentOffset: { y: callback === "onScrollToTop" ? 0 : 100 },
+          contentSize: { height: 300, width: 0 },
+          layoutMeasurement: { height: 60, width: 0 },
+        },
+      };
+      await act(async () => {
+        props.onLayout({ nativeEvent: { layout: { height: 100 } } });
+        props.onContentSizeChange(0, 300);
+      });
+      await emit("thread.runStart");
+      await act(async () => {
+        props.onLayout({ nativeEvent: { layout: { height: 60 } } });
+        h.scrollToOffset.mockClear();
+        props[callback](landing);
+        props.onContentSizeChange(0, 360);
+      });
+      expect(handlers[callback]).toHaveBeenCalledExactlyOnceWith(landing);
+      expect(h.scrollToOffset).not.toHaveBeenCalled();
+    },
+  );
 
   it("keeps a passed list header and floors its style at the anchor height", async () => {
     const Header = () => <span>header</span>;

@@ -12,7 +12,6 @@ import {
   type FlatListHistory,
   getFlatListPagingProps,
   useComposedFlatListRef,
-  useFlatListAutoScroll,
   useFlatListScrollProps,
   useHistoryLoad,
   useThreadHistory,
@@ -78,6 +77,10 @@ export const ThreadMessagesFlatList = forwardRef<
       onContentSizeChange,
       onLayout,
       onScroll,
+      onScrollBeginDrag,
+      onScrollEndDrag,
+      onMomentumScrollEnd,
+      onScrollToTop,
       onStartReached,
       onStartReachedThreshold,
       onEndReached,
@@ -94,11 +97,15 @@ export const ThreadMessagesFlatList = forwardRef<
     const messages = useAuiState((s) => s.thread.messages);
     const effectiveHistory = useThreadHistory(history);
     const [flatListRef, setFlatListRef] = useComposedFlatListRef(forwardedRef);
-    const {
-      handleContentSizeChange: handleAutoScrollContentSizeChange,
-      handleLayout: handleAutoScrollLayout,
-      handleScroll: handleAutoScrollScroll,
-    } = useFlatListAutoScroll({
+    const scrollProps = useFlatListScrollProps({
+      onLayout,
+      onScroll,
+      onScrollBeginDrag,
+      onScrollEndDrag,
+      onMomentumScrollEnd,
+      onScrollToTop,
+      onContentSizeChange,
+      scrollEventThrottle,
       flatListRef,
       hasMessages: messages.length > 0,
       horizontal: flatListProps.horizontal,
@@ -128,20 +135,6 @@ export const ThreadMessagesFlatList = forwardRef<
     );
 
     const keyExtractor = useCallback((item: ThreadMessage) => item.id, []);
-
-    const scrollProps = useFlatListScrollProps({
-      autoScroll,
-      scrollToBottomOnInitialize,
-      scrollToBottomOnRunStart,
-      scrollToBottomOnThreadSwitch,
-      onContentSizeChange,
-      onLayout,
-      onScroll,
-      scrollEventThrottle,
-      handleAutoScrollContentSizeChange,
-      handleAutoScrollLayout,
-      handleAutoScrollScroll,
-    });
 
     const { canLoadMore, handleReached } = useHistoryLoad(
       effectiveHistory,
