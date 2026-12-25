@@ -112,13 +112,16 @@ describe("pressable primitives", () => {
     "%s passes its effective disabled state to function children",
     async (_, Component) => {
       h.disabled = true;
-      const children = vi.fn<(state: PressState) => ReactNode>(() => null);
+      const children = vi.fn((state: PressState) =>
+        state.disabled ? "disabled" : "enabled",
+      );
 
       await act(async () => root.render(<Component>{children}</Component>));
       expect(children.mock.lastCall![0]).toMatchObject({
         pressed: false,
         disabled: true,
       });
+      expect(container.textContent).toBe("disabled");
 
       await act(async () =>
         root.render(<Component disabled={false}>{children}</Component>),
@@ -127,6 +130,7 @@ describe("pressable primitives", () => {
         pressed: false,
         disabled: false,
       });
+      expect(container.textContent).toBe("enabled");
     },
   );
 
