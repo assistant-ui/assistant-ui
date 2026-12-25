@@ -77,23 +77,68 @@ describe("ExportedMessageRepository", () => {
   });
 
   it("converts a source again after it was edited in place", () => {
-    const part = { type: "text" as const, text: "an" };
-    const content = [part];
-    const source = { id: "a1", role: "assistant" as const, content };
+    const source = {
+      id: "a1",
+      role: "assistant" as const,
+      content: [{ type: "text" as const, text: "an" }],
+      metadata: { custom: { rating: 1 } },
+    };
     const convert = () =>
       ExportedMessageRepository.fromBranchableArray([
         { message: source, parentId: null },
+        { message: { id: "u2", role: "user", content: "" }, parentId: "a1" },
       ]).messages[0]!.message;
 
-    const started = convert();
-    part.text = "answer";
-    const edited = convert();
-    content.push({ type: "text", text: "more" });
-    const extended = convert();
+    const versions = [convert()];
+    source.content[0]!.text = "answer";
+    versions.push(convert());
+    source.content.push({ type: "text", text: "more" });
+    versions.push(convert());
+    source.metadata.custom.rating = 2;
+    versions.push(convert());
 
-    expect(edited).not.toBe(started);
-    expect(extended).not.toBe(edited);
-    expect(extended.content).toHaveLength(2);
+    expect(new Set(versions).size).toBe(4);
+    expect(versions.at(-1)!.content).toHaveLength(2);
+    expect(convert()).toBe(versions.at(-1));
+  });
+
+  it.each([
+    ["the last message", { result: 1 }, false],
+    ["a message still waiting for its tool", {}, true],
+  ])("converts %s again when its tool args fill in", (_, result, isEarlier) => {
+    const args = { query: "a" };
+    const source: ThreadMessageLike = {
+      id: "a1",
+      role: "assistant",
+      content: [
+        {
+          type: "tool-call",
+          toolCallId: "t1",
+          toolName: "search",
+          args,
+          ...result,
+        },
+      ],
+    };
+    const convert = () =>
+      ExportedMessageRepository.fromBranchableArray([
+        { message: source, parentId: null },
+        ...(isEarlier
+          ? [
+              {
+                message: { id: "u2", role: "user" as const, content: "" },
+                parentId: "a1",
+              },
+            ]
+          : []),
+      ]).messages[0]!.message;
+
+    convert();
+    args.query = "assistant";
+
+    expect(convert().content).toMatchObject([
+      { argsText: '{"query":"assistant"}' },
+    ]);
   });
 });
 
