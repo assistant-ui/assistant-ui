@@ -11,6 +11,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { ts } from "ts-morph";
 import {
   DOCS,
   docsBuildClosure,
@@ -101,14 +102,137 @@ function findTool(
 
 const IMPORT_RE =
   /\bimport\s*\(\s*["']([^"']+)["']\s*\)|(?:import|export)\s+(?:type\s+)?(?:[\s\S]*?\s+from\s+)?["']([^"']+)["']/g;
+const DYNAMIC_IMPORT_RE = /\bimport\s*\(\s*["']([^"']+)["']\s*\)/g;
+const SCRIPT_TAG_RE = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
 
-function extractSpecifiers(code: string): string[] {
-  const found: string[] = [];
-  for (const match of code.matchAll(IMPORT_RE)) {
-    const spec = match[1] ?? match[2];
-    if (spec) found.push(spec);
+type ImportedSpecifier = {
+  specifier: string;
+  names: string[];
+  isDefault: boolean;
+  namespace: boolean;
+};
+
+function collectScriptImports(
+  text: string,
+  isTsx: boolean,
+  out: ImportedSpecifier[],
+) {
+  const sf = ts.createSourceFile(
+    isTsx ? "script.tsx" : "script.ts",
+    text,
+    ts.ScriptTarget.Latest,
+    false,
+    isTsx ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+  );
+  const pushNamed = (
+    specifier: string,
+    elements: readonly (ts.ImportSpecifier | ts.ExportSpecifier)[],
+    isDefault: boolean,
+    namespace: boolean,
+  ) => {
+    const names: string[] = [];
+    for (const element of elements) {
+      if (element.propertyName && !ts.isIdentifier(element.propertyName)) {
+        namespace = true;
+        continue;
+      }
+      const original = (element.propertyName ?? element.name).text;
+      if (original === "default") isDefault = true;
+      else names.push(original);
+    }
+    out.push({ specifier, names, isDefault, namespace });
+  };
+  for (const statement of sf.statements) {
+    if (
+      ts.isImportDeclaration(statement) &&
+      ts.isStringLiteral(statement.moduleSpecifier)
+    ) {
+      const clause = statement.importClause;
+      const bindings = clause?.namedBindings;
+      pushNamed(
+        statement.moduleSpecifier.text,
+        bindings && ts.isNamedImports(bindings) ? bindings.elements : [],
+        Boolean(clause?.name),
+        Boolean(bindings && ts.isNamespaceImport(bindings)),
+      );
+    } else if (
+      ts.isExportDeclaration(statement) &&
+      statement.moduleSpecifier &&
+      ts.isStringLiteral(statement.moduleSpecifier)
+    ) {
+      const clause = statement.exportClause;
+      if (!clause || ts.isNamespaceExport(clause)) {
+        out.push({
+          specifier: statement.moduleSpecifier.text,
+          names: [],
+          isDefault: false,
+          namespace: true,
+        });
+      } else {
+        pushNamed(
+          statement.moduleSpecifier.text,
+          clause.elements,
+          false,
+          false,
+        );
+      }
+    }
   }
-  return found;
+  const visit = (node: ts.Node) => {
+    if (
+      ts.isCallExpression(node) &&
+      node.expression.kind === ts.SyntaxKind.ImportKeyword &&
+      node.arguments.length > 0 &&
+      ts.isStringLiteral(node.arguments[0]!)
+    ) {
+      out.push({
+        specifier: node.arguments[0].text,
+        names: [],
+        isDefault: false,
+        namespace: true,
+      });
+    } else if (
+      ts.isImportTypeNode(node) &&
+      ts.isLiteralTypeNode(node.argument) &&
+      ts.isStringLiteral(node.argument.literal)
+    ) {
+      out.push({
+        specifier: node.argument.literal.text,
+        names: [],
+        isDefault: false,
+        namespace: true,
+      });
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sf);
+}
+
+function extractImports(file: string, code: string): ImportedSpecifier[] {
+  const out: ImportedSpecifier[] = [];
+  if (file.endsWith(".vue") || file.endsWith(".svelte")) {
+    for (const match of code.matchAll(SCRIPT_TAG_RE)) {
+      collectScriptImports(
+        match[2]!,
+        /\blang\s*=\s*["'][^"']*tsx/i.test(match[1]!),
+        out,
+      );
+    }
+    const template = code.replace(SCRIPT_TAG_RE, "");
+    for (const match of template.matchAll(DYNAMIC_IMPORT_RE)) {
+      if (match[1]) {
+        out.push({
+          specifier: match[1],
+          names: [],
+          isDefault: false,
+          namespace: true,
+        });
+      }
+    }
+  } else {
+    collectScriptImports(code, file.endsWith(".tsx"), out);
+  }
+  return out;
 }
 
 function replaceSpecifiers(
@@ -257,7 +381,7 @@ export async function checkVueSvelteBlocks(
       const blockEntries: {
         block: FrameworkBlock;
         file: string;
-        specifiers: string[];
+        imports: ImportedSpecifier[];
       }[] = [];
       for (const block of blocks) {
         const file = allocFile(normalizeFrameworkRel(block.title, block.lang));
@@ -268,7 +392,7 @@ export async function checkVueSvelteBlocks(
         blockEntries.push({
           block,
           file,
-          specifiers: extractSpecifiers(block.code),
+          imports: extractImports(file, block.code),
         });
       }
 
@@ -305,22 +429,40 @@ export async function checkVueSvelteBlocks(
       };
 
       const stubModules = new Set<string>();
+      const missingModules = new Map<
+        string,
+        { names: Set<string>; isDefault: boolean; namespace: boolean }
+      >();
       const rewritesByFile = new Map<string, Map<string, string>>();
       const selectedCompanionKeys = new Set<string>();
       const selectedCompanions: { file: string; code: string }[] = [];
-      const queue: { file: string; specifiers: string[] }[] = blockEntries.map(
-        ({ file, specifiers }) => ({ file, specifiers }),
-      );
+      const queue: { file: string; imports: ImportedSpecifier[] }[] =
+        blockEntries.map(({ file, imports }) => ({ file, imports }));
 
       while (queue.length) {
         const item = queue.shift()!;
-        for (const spec of item.specifiers) {
+        for (const imp of item.imports) {
+          const spec = imp.specifier;
           if (spec.startsWith("$")) {
             stubModules.add(spec);
             continue;
           }
           if (isBare(spec)) {
-            if (!spec.startsWith("node:")) ensurePkg(packageName(spec));
+            if (!spec.startsWith("node:")) {
+              const name = packageName(spec);
+              ensurePkg(name);
+              if (!located.get(name)) {
+                const stub = missingModules.get(spec) ?? {
+                  names: new Set<string>(),
+                  isDefault: false,
+                  namespace: false,
+                };
+                for (const n of imp.names) stub.names.add(n);
+                stub.isDefault ||= imp.isDefault;
+                stub.namespace ||= imp.namespace;
+                missingModules.set(spec, stub);
+              }
+            }
             continue;
           }
           const resolved = resolvePageModule(item.file, spec);
@@ -337,7 +479,7 @@ export async function checkVueSvelteBlocks(
                 selectedCompanions.push({ file: compFile, code: comp.code });
                 queue.push({
                   file: compFile,
-                  specifiers: extractSpecifiers(comp.code),
+                  imports: extractImports(compFile, comp.code),
                 });
               }
             }
@@ -390,6 +532,29 @@ export async function checkVueSvelteBlocks(
             .join("\n"),
         );
       }
+      if (missingModules.size) {
+        writeFileSync(
+          path.join(pageDir, "unresolvable.d.ts"),
+          [...missingModules]
+            .sort(([a], [b]) => a.localeCompare(b))
+            .map(([specifier, { names, isDefault, namespace }]) =>
+              namespace || (!names.size && !isDefault)
+                ? `declare module ${JSON.stringify(specifier)};`
+                : `declare module ${JSON.stringify(specifier)} {\n${[...names]
+                    .sort()
+                    .map(
+                      (n) =>
+                        `  export const ${n}: any;\n  export type ${n}<A = any, B = any, C = any> = any;`,
+                    )
+                    .join("\n")}${
+                    isDefault
+                      ? `${names.size ? "\n" : ""}  const _default: any;\n  export default _default;`
+                      : ""
+                  }\n}`,
+            )
+            .join("\n"),
+        );
+      }
 
       const paths: Record<string, string[]> = {
         "~/*": ["./app/*", "./*"],
@@ -404,6 +569,7 @@ export async function checkVueSvelteBlocks(
 
       const commonFiles = [
         ...(stubModules.size ? ["reader-stubs.d.ts"] : []),
+        ...(missingModules.size ? ["unresolvable.d.ts"] : []),
         ...companionFiles.map((f) => path.relative(pageDir, f)),
       ];
 

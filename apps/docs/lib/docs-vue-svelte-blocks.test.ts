@@ -266,4 +266,80 @@ describe("the Vue and Svelte block checker", () => {
     expect(checkerErrors).toEqual([]);
     expect(results.map((r) => r.errors)).toEqual([[], [], []]);
   }, 120_000);
+
+  it("stubs uninstalled bare packages and subpaths as any without suppressing installed or node: imports", async () => {
+    const source = [
+      `${fence}vue title="app/components/UninstalledBare.vue"`,
+      '<script setup lang="ts">',
+      'import { join } from "node:path";',
+      'import DefaultWidget, { makeWidget, type WidgetOpts } from "a-package-nobody-installs";',
+      'import * as SubPkg from "a-package-nobody-installs/subpath";',
+      'import { scopedHelper } from "@scope-nobody-installs/pkg/client";',
+      "const opts: WidgetOpts<string> = { label: join('a', 'b') };",
+      "const built = makeWidget(opts);",
+      "const picked = SubPkg.pick(built);",
+      "void scopedHelper(picked);",
+      "</script>",
+      "<template><DefaultWidget /></template>",
+      fence,
+      `${fence}svelte title="src/UninstalledBare.svelte"`,
+      '<script lang="ts">',
+      '  import { join } from "node:path";',
+      '  import DefaultWidget, { makeWidget, type WidgetOpts } from "a-package-nobody-installs";',
+      '  import * as SubPkg from "a-package-nobody-installs/subpath";',
+      '  import { scopedHelper } from "@scope-nobody-installs/pkg/client";',
+      "  const opts: WidgetOpts<string> = { label: join('a', 'b') };",
+      "  const built = makeWidget(opts);",
+      "  const picked = SubPkg.pick(built);",
+      "  void scopedHelper(picked);",
+      "</script>",
+      "<DefaultWidget />",
+      fence,
+    ].join("\n");
+
+    const { results, checkerErrors } = await checkVueSvelteBlocks(
+      [page],
+      () => source,
+    );
+    expect(checkerErrors).toEqual([]);
+    expect(results).toHaveLength(2);
+    for (const result of results) {
+      expect(result.errors.join("\n")).not.toContain("Cannot find module");
+      expect(result.errors).toEqual([]);
+    }
+  }, 120_000);
+
+  it("does not stub node: imports or installed workspace packages", async () => {
+    const source = [
+      `${fence}vue title="app/components/BadNodeAndInstalled.vue"`,
+      '<script setup lang="ts">',
+      'import { x } from "node:nonexistent-builtin";',
+      'import { y } from "@assistant-ui/vue/nonexistent-subpath";',
+      "void [x, y];",
+      "</script>",
+      "<template><div /></template>",
+      fence,
+      `${fence}svelte title="src/BadNodeAndInstalled.svelte"`,
+      '<script lang="ts">',
+      '  import { x } from "node:nonexistent-builtin";',
+      '  import { y } from "@assistant-ui/svelte/nonexistent-subpath";',
+      "  void [x, y];",
+      "</script>",
+      "<div />",
+      fence,
+    ].join("\n");
+
+    const { results, checkerErrors } = await checkVueSvelteBlocks(
+      [page],
+      () => source,
+    );
+    expect(checkerErrors).toEqual([]);
+    expect(results).toHaveLength(2);
+    expect(results[0]!.errors.filter((e) => e.includes("TS2307"))).toHaveLength(
+      2,
+    );
+    expect(results[1]!.errors.filter((e) => e.includes("TS2307"))).toHaveLength(
+      2,
+    );
+  }, 120_000);
 });
