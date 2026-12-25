@@ -13,7 +13,7 @@ import { generateRegistryJson } from "./playground-registry";
 const docsDir = dirname(dirname(fileURLToPath(import.meta.url)));
 const require = createRequire(import.meta.url);
 const tsc = resolve(
-  dirname(require.resolve("typescript/package.json")),
+  dirname(require.resolve("typescript-7/package.json")),
   "bin/tsc",
 );
 
