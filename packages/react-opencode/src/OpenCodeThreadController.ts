@@ -4,6 +4,7 @@ import type {
   Part,
   PermissionRequest,
   QuestionRequest,
+  Session,
   SessionStatus,
 } from "@opencode-ai/sdk/v2/client";
 import {
@@ -891,7 +892,15 @@ export class OpenCodeThreadController implements OpenCodeThreadControllerLike {
     this.resend = resend;
     this.dispatch({ type: "run.started" });
     try {
-      await this.revert(messageId);
+      if (!(await this.updateRevert(messageId))) {
+        if (
+          resend.run.isCurrent() &&
+          this.state.runState.type === "reverting"
+        ) {
+          this.dispatch({ type: "session.idle", sessionId: this.sessionId });
+        }
+        return;
+      }
     } finally {
       // The server has no run to abort yet, so it need not report the end of a
       // cancel that arrives here.
@@ -959,41 +968,69 @@ export class OpenCodeThreadController implements OpenCodeThreadControllerLike {
   }
 
   public async revert(messageId: string) {
+    await this.updateRevert(messageId);
+  }
+
+  public async unrevert() {
+    await this.updateRevert(undefined);
+  }
+
+  private async updateRevert(messageId: string | undefined) {
     const runLease = this.runLeases.current();
     const revertLease = this.revertLeases.begin();
-    const wasRunning = isOpenCodeStateRunning(this.state);
-    // Reverting a finished turn leaves the session idle, so the server sends no
-    // busy-to-idle transition and the transient state would never be left.
-    if (wasRunning) {
-      this.dispatch({ type: "run.reverting" });
-    }
+    const isCurrent = () => runLease.isCurrent() && revertLease.isCurrent();
+    const previous = this.state.session;
+    const supersedesResend =
+      this.resend?.run.isCurrent() && this.state.runState.type === "reverting";
+    // An idle session sends no busy-to-idle transition after a revert.
+    const wasRunning =
+      messageId !== undefined && isOpenCodeStateRunning(this.state);
+    if (wasRunning) this.dispatch({ type: "run.reverting" });
     try {
-      await this.client.session.revert(
-        {
-          sessionID: this.sessionId,
-          messageID: messageId,
-        },
-        OPEN_CODE_REQUEST_OPTIONS,
+      const sessionID = this.sessionId;
+      const { data } =
+        messageId === undefined
+          ? await this.client.session.unrevert(
+              { sessionID },
+              OPEN_CODE_REQUEST_OPTIONS,
+            )
+          : await this.client.session.revert(
+              { sessionID, messageID: messageId },
+              OPEN_CODE_REQUEST_OPTIONS,
+            );
+      const session = this.state.session;
+      if (
+        isCurrent() &&
+        data &&
+        (!session ||
+          (data.time?.updated !== undefined &&
+          session.time?.updated !== undefined
+            ? data.time.updated >= session.time.updated
+            : session === previous))
+      ) {
+        this.dispatch({ type: "session.updated", session: data });
+      }
+      if (
+        supersedesResend &&
+        isCurrent() &&
+        this.state.runState.type === "reverting"
+      ) {
+        this.dispatch({ type: "session.idle", sessionId: this.sessionId });
+      }
+      return (
+        isCurrent() &&
+        this.state.session?.revert?.messageID === data?.revert?.messageID
       );
     } catch (error) {
       if (
-        runLease.isCurrent() &&
-        revertLease.isCurrent() &&
+        (messageId !== undefined || supersedesResend) &&
+        isCurrent() &&
         (!wasRunning || this.state.runState.type === "reverting")
       ) {
         this.dispatch({ type: "run.failed", error });
       }
       throw error;
     }
-  }
-
-  public async unrevert() {
-    await this.client.session.unrevert(
-      {
-        sessionID: this.sessionId,
-      },
-      OPEN_CODE_REQUEST_OPTIONS,
-    );
   }
 
   public async fork(messageId: string) {
@@ -1119,13 +1156,22 @@ export class OpenCodeThreadController implements OpenCodeThreadControllerLike {
   private handleServerEvent(event: OpenCodeServerEvent) {
     switch (event.type) {
       case "session.updated": {
-        const session = event.properties.info;
-        if (session && typeof session === "object") {
-          this.dispatch({
-            type: "session.updated",
-            session: session as never,
-          });
+        const session = event.properties.info as Session | undefined;
+        if (!session || typeof session !== "object") return;
+        const current = this.state.session;
+        if (current && session.time?.updated !== undefined) {
+          if (session.time.updated < current.time?.updated) return;
+          // Conflicting updates within one millisecond cannot be ordered by timestamp.
+          if (
+            session.time.updated === current.time?.updated &&
+            (session.revert?.messageID !== current.revert?.messageID ||
+              session.revert?.partID !== current.revert?.partID)
+          ) {
+            void this.refreshInBackground();
+            return;
+          }
         }
+        this.dispatch({ type: "session.updated", session });
         return;
       }
 
@@ -1379,11 +1425,19 @@ export class OpenCodeThreadController implements OpenCodeThreadControllerLike {
       }
       case "part.removed": {
         syncWindow.changedMessageIds.add(event.messageId);
-        const key = historyPartKey(event.messageId, event.partId);
-        syncWindow.changedPartIds.delete(key);
-        syncWindow.updatedParts.delete(key);
-        syncWindow.pendingDeltaBases.delete(key);
-        syncWindow.removedPartIds.add(key);
+        const before = this.state.messagesById[event.messageId]?.parts;
+        const after = nextState.messagesById[event.messageId]?.parts;
+        const ids =
+          before && after && before.length > after.length + 1
+            ? before.slice(after.length).map((part) => part.id)
+            : [event.partId];
+        for (const id of ids) {
+          const key = historyPartKey(event.messageId, id);
+          syncWindow.changedPartIds.delete(key);
+          syncWindow.updatedParts.delete(key);
+          syncWindow.pendingDeltaBases.delete(key);
+          syncWindow.removedPartIds.add(key);
+        }
         break;
       }
     }
