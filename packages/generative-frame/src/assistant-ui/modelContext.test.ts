@@ -109,12 +109,18 @@ describe("shared model context", () => {
     expect(section(angles)).toMatch(/^\{"text":"(\\u003c)+…"\}$/);
   });
 
-  it("keeps a whole emoji that fits at the end of the escaped context", () => {
-    const prefix = `${"x".repeat(3986)}😀`;
-    expect(boundContext({ text: `${prefix}yz` })).toEqual({
-      text: `${prefix}…`,
-    });
-  });
+  it.each([
+    { length: 3986, suffix: "😀…" },
+    { length: 3987, suffix: "…" },
+  ])(
+    "fits complete code points after $length ASCII characters in escaped context",
+    ({ length, suffix }) => {
+      const prefix = "x".repeat(length);
+      expect(boundContext({ text: `${prefix}😀yz` })).toEqual({
+        text: `${prefix}${suffix}`,
+      });
+    },
+  );
 
   it("drops a context too large to write out, without writing it out", () => {
     const visited = vi.fn();
