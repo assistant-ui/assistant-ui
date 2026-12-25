@@ -1,8 +1,9 @@
 import { parsePartialJson } from "ai";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import {
   getPartialJsonObjectFieldState,
   getPartialJsonObjectMeta,
+  IncrementalJsonObjectParser,
   parsePartialJsonObject,
   type ReadonlyJSONObject,
 } from "assistant-stream/utils";
@@ -1443,6 +1444,25 @@ describe("AISDKMessageConverter", () => {
             { id: `a${run % 3}`, state: "input-available" },
           );
       }
+    });
+
+    it("reads a growing value from the start only once", () => {
+      const parseFromStart = vi.spyOn(IncrementalJsonObjectParser, "from");
+      onTestFinished(() => parseFromStart.mockRestore());
+      const metadata = createCaches();
+      for (let length = 1; length <= 20; length++) {
+        const content = "x".repeat(length);
+        convert(metadata, [{ path: "a.ts", content }]);
+        convert(metadata, [{ done: true }], {
+          id: "earlier",
+          state: "output-available",
+        });
+      }
+      expect(parseFromStart).toHaveBeenCalledOnce();
+
+      convert(metadata, [{ content: "x" }], { state: "input-available" });
+      convert(metadata, [{ path: "a.ts", content: "x".repeat(21) }]);
+      expect(parseFromStart).toHaveBeenCalledTimes(2);
     });
 
     it("keeps the SDK's input when the text has an unsafe key", () => {

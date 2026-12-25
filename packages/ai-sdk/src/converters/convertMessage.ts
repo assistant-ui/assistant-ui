@@ -181,6 +181,15 @@ const getStreamingArgs = (
   return entry.calls;
 };
 
+const releaseStreamingArgs = (
+  runtime: AISDKMessageConverterMetadata["toolArgsKeyOrderCache"],
+  messageId: string,
+  toolCallId: string,
+) => {
+  const entry = runtime && streamingArgsByRuntime.get(runtime);
+  if (entry?.messageId === messageId) entry.calls.delete(toolCallId);
+};
+
 /** Equals `parsePartialJsonObject(argsText) ?? input`, reading only the text that was appended since the call's last conversion. */
 const parseStreamingArgs = (
   calls: Map<string, StreamingArgs> | undefined,
@@ -777,7 +786,9 @@ function convertParts(
             );
           }
           metadata.toolArgsKeyOrderCache?.delete(argsKeyOrderCacheKey);
-          getStreamingArgs(metadata.toolArgsKeyOrderCache, message.id)?.delete(
+          releaseStreamingArgs(
+            metadata.toolArgsKeyOrderCache,
+            message.id,
             toolCallId,
           );
           if (
