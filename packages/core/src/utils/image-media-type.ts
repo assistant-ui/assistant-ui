@@ -75,7 +75,21 @@ const IMAGE_SIGNATURES: readonly {
 const PREFIX_CHARS = 16;
 
 const decodePrefix = (base64: string): Uint8Array | undefined => {
-  const prefix = base64.slice(0, PREFIX_CHARS);
+  // One character past the prefix shows whether padding ends the payload. The
+  // rest stays unread because it can be megabytes long.
+  let head = "";
+  for (let i = 0; i < base64.length && head.length <= PREFIX_CHARS; i++) {
+    const char = base64.charAt(i);
+    if (!"\t\n\r ".includes(char)) head += char;
+  }
+  // Buffer drops characters outside the alphabet where atob throws.
+  if (!/^(?:[A-Za-z0-9+/]+|[A-Za-z0-9_-]+)={0,2}$/.test(head)) return undefined;
+  const validLength = head.endsWith("=")
+    ? head.length % 4 === 0
+    : head.length % 4 !== 1 || head.length > PREFIX_CHARS;
+  if (!validLength) return undefined;
+
+  const prefix = head.slice(0, PREFIX_CHARS);
   const aligned = prefix.slice(0, prefix.length - (prefix.length % 4));
   if (aligned.length === 0) return undefined;
 
@@ -89,7 +103,7 @@ const decodePrefix = (base64: string): Uint8Array | undefined => {
   if (nodeBuffer) return new Uint8Array(nodeBuffer.from(aligned, "base64"));
 
   try {
-    const binary = atob(aligned);
+    const binary = atob(aligned.replace(/-/g, "+").replace(/_/g, "/"));
     const bytes = new Uint8Array(binary.length);
     for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
     return bytes;

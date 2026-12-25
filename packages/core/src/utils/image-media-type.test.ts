@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { detectImageMediaType } from "./image-media-type";
 
 const toBase64 = (bytes: number[]) =>
@@ -49,27 +49,30 @@ describe("detectImageMediaType", () => {
     }
   });
 
-  describe("without Buffer, as in a browser", () => {
+  describe.each(["Buffer", "atob"])("decoding through %s", (decoder) => {
+    beforeEach(() => {
+      if (decoder === "atob") vi.stubGlobal("Buffer", undefined);
+    });
     afterEach(() => {
       vi.unstubAllGlobals();
     });
 
-    it("decodes through atob", () => {
-      // encoded before the stub, since the helper itself uses Buffer
-      const jpeg = toBase64([0xff, 0xd8, 0xff, 0xe0]);
-      const webp = toBase64([
-        0x52, 0x49, 0x46, 0x46, 0xde, 0xad, 0xbe, 0xef, 0x57, 0x45, 0x42, 0x50,
-      ]);
-      vi.stubGlobal("Buffer", undefined);
-
-      expect(detectImageMediaType(jpeg)).toBe("image/jpeg");
-      expect(detectImageMediaType(webp)).toBe("image/webp");
-    });
-
-    it("returns undefined when atob rejects the input", () => {
-      vi.stubGlobal("Buffer", undefined);
-
-      expect(detectImageMediaType("$$$$")).toBe(undefined);
+    it.each([
+      ["/9j/4A==", "image/jpeg"],
+      ["_9j_4A==", "image/jpeg"],
+      ["UklGRt6tvu9XRUJQ", "image/webp"],
+      ["UklG\r\nRt6t\r\nvu9X\r\nRUJQ", "image/webp"],
+      ["\n\t /9j/4AAQSkZJRg==", "image/jpeg"],
+      ["!!/9j/4AAQSkZJRg", undefined],
+      ["$$$$", undefined],
+      ["/9j/=", undefined],
+      ["/9j/==", undefined],
+      ["/9j/A", undefined],
+      ["iVBORw0KGgoAAAA==", undefined],
+      ["/9j/cat-photo", undefined],
+      ["/9j/\f4A==", undefined],
+    ])("reads %j as %s", (base64, type) => {
+      expect(detectImageMediaType(base64)).toBe(type);
     });
   });
 
