@@ -45,6 +45,7 @@ import {
 } from "@assistant-ui/core/internal";
 import { markPartialJsonObjectComplete } from "assistant-stream/internal";
 import {
+  IncrementalJsonObjectParser,
   parsePartialJsonObject,
   type ReadonlyJSONObject,
 } from "assistant-stream/utils";
@@ -124,6 +125,10 @@ function stripClosingDelimiters(json: string): string {
   let end = json.length;
   while (end > 0 && '}]"'.includes(json[end - 1]!)) end--;
 
+  // A string inside JSON ends with a quote, so with none after the first
+  // trimmed character no trimmed delimiter can sit inside one.
+  if (json.lastIndexOf('"') <= end) return json.slice(0, end);
+
   // A `]` or `}` inside a string is part of the value, not a delimiter the
   // repair added: `{"q":"a]"}` ends at the `]` of the value, so only the root
   // brace and the closing quote are synthetic.
@@ -148,6 +153,60 @@ function stripClosingDelimiters(json: string): string {
   }
   return json.slice(0, end);
 }
+
+type StreamingArgs = {
+  argsText: string;
+  args: ReadonlyJSONObject;
+  parser: IncrementalJsonObjectParser;
+};
+
+// Parsers of the calls still streaming in one message, per runtime. A message
+// that is dropped mid-call never settles its calls, so the next message to
+// stream one replaces the entry.
+const streamingArgsByRuntime = new WeakMap<
+  NonNullable<AISDKMessageConverterMetadata["toolArgsKeyOrderCache"]>,
+  { messageId: string; calls: Map<string, StreamingArgs> }
+>();
+
+const getStreamingArgs = (
+  runtime: AISDKMessageConverterMetadata["toolArgsKeyOrderCache"],
+  messageId: string,
+): Map<string, StreamingArgs> | undefined => {
+  if (!runtime) return undefined;
+  let entry = streamingArgsByRuntime.get(runtime);
+  if (entry?.messageId !== messageId) {
+    entry = { messageId, calls: new Map() };
+    streamingArgsByRuntime.set(runtime, entry);
+  }
+  return entry.calls;
+};
+
+/** Equals `parsePartialJsonObject(argsText) ?? input`, reading only the text that was appended since the call's last conversion. */
+const parseStreamingArgs = (
+  calls: Map<string, StreamingArgs> | undefined,
+  toolCallId: string,
+  argsText: string,
+  input: ReadonlyJSONObject,
+): ReadonlyJSONObject => {
+  const previous = calls?.get(toolCallId);
+  if (previous?.argsText === argsText) return previous.args;
+
+  if (calls) {
+    const continued = previous && argsText.startsWith(previous.argsText);
+    const parser = continued
+      ? previous.parser.append(argsText.slice(previous.argsText.length))
+      : IncrementalJsonObjectParser.from(argsText, input);
+    // `currentArgs` may lag behind the text for a large tree.
+    const args = parser.finalArgs;
+    // A parser that cannot read the text repeats the arguments it had.
+    if (args !== (continued ? previous.args : input)) {
+      calls.set(toolCallId, { argsText, args, parser });
+      return args;
+    }
+    calls.delete(toolCallId);
+  }
+  return parsePartialJsonObject(argsText) ?? input;
+};
 
 const MCP_APP_METADATA_CACHE_MAX = 100;
 
@@ -676,7 +735,12 @@ function convertParts(
           // of the stripped text is the streaming frontier.
           // The text of a wrapped input does not parse back to its wrapper.
           if (inputText === undefined || part.input == null)
-            args = parsePartialJsonObject(argsText) ?? args;
+            args = parseStreamingArgs(
+              getStreamingArgs(metadata.toolArgsKeyOrderCache, message.id),
+              toolCallId,
+              argsText,
+              args,
+            );
         } else {
           // A settled part is re-converted whenever its message or the converter
           // metadata changes; the text frozen on its input object skips
@@ -713,6 +777,9 @@ function convertParts(
             );
           }
           metadata.toolArgsKeyOrderCache?.delete(argsKeyOrderCacheKey);
+          getStreamingArgs(metadata.toolArgsKeyOrderCache, message.id)?.delete(
+            toolCallId,
+          );
           if (
             part.state === "output-available" ||
             part.state === "output-error" ||

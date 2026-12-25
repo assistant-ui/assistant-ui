@@ -1,6 +1,9 @@
+import { parsePartialJson } from "ai";
 import { describe, expect, it, vi } from "vitest";
 import {
   getPartialJsonObjectFieldState,
+  getPartialJsonObjectMeta,
+  parsePartialJsonObject,
   type ReadonlyJSONObject,
 } from "assistant-stream/utils";
 import {
@@ -1321,6 +1324,165 @@ describe("AISDKMessageConverter", () => {
     expect(getPartialJsonObjectFieldState(toolCall!.args, ["units"])).toBe(
       "partial",
     );
+  });
+
+  describe("streamed arguments continued across conversions", () => {
+    // What a conversion that starts over gives for the same text.
+    const expectParsedFromStart = (part: any) => {
+      const expected = parsePartialJsonObject(part.argsText)!;
+      expect(JSON.stringify(part.args)).toBe(JSON.stringify(expected));
+      expect(getPartialJsonObjectMeta(part.args)).toEqual(
+        getPartialJsonObjectMeta(expected),
+      );
+    };
+    const createCaches = (): AISDKMessageConverterMetadata => ({
+      toolArgsKeyOrderCache: new Map(),
+      toolArgsTextCache: new WeakMap(),
+      toolLastInputCache: new Map(),
+    });
+    const convert = (
+      metadata: AISDKMessageConverterMetadata,
+      inputs: readonly unknown[],
+      { id = "a1", state = "input-streaming" } = {},
+    ): any[] => {
+      const message = {
+        id,
+        role: "assistant",
+        parts: inputs.map((input, index) => ({
+          type: "tool-write",
+          toolCallId: `tc-${index}`,
+          state,
+          input,
+        })),
+      };
+      return (convertAISDKMessage(message as any, metadata) as any).content;
+    };
+    const streamedInputs = async (value: unknown, size = 1) => {
+      const text = JSON.stringify(value);
+      const inputs: unknown[] = [];
+      for (let end = size; end < text.length + size; end += size)
+        inputs.push((await parsePartialJson(text.slice(0, end))).value);
+      return inputs;
+    };
+
+    const strings = [
+      "",
+      "a]",
+      '}}x"',
+      "\\",
+      '\\\\"',
+      "\n\t\u0001",
+      "😀é\u2028",
+      "\ud83d",
+      '{"a":[',
+      'say "hi"',
+      "]",
+      '"',
+      "\\u12",
+      "null",
+      "x".repeat(40),
+    ];
+    const keys = [
+      "a",
+      "b",
+      "1",
+      "0",
+      'k"ey',
+      "",
+      "]}",
+      "\\",
+      "length",
+      "toString",
+      "constructor",
+      "prototype",
+      "é",
+    ];
+    const numbers = [0, -1.5e10, 1e21, 1e-7, 2 ** 60, 3.14];
+    let seed = 7;
+    const next = (count: number) =>
+      (seed = (seed * 48271) % 0x7fffffff) % count;
+    const pick = <T>(values: readonly T[]) => values[next(values.length)]!;
+    const randomValue = (depth: number): unknown => {
+      const kind = next(depth > 3 ? 6 : 9);
+      if (kind < 4) return pick(strings) + pick(strings);
+      if (kind === 4) return pick(numbers);
+      if (kind === 5) return pick([true, false, null]);
+      if (kind === 6)
+        return Array.from({ length: next(4) }, () => randomValue(depth + 1));
+      return randomObject(depth + 1);
+    };
+    const randomObject = (depth = 0): Record<string, unknown> =>
+      Object.fromEntries(
+        Array.from({ length: next(5) }, () => [pick(keys), randomValue(depth)]),
+      );
+
+    it("equals a parse from the start at every prefix of random JSON", async () => {
+      const metadata = createCaches();
+      for (let run = 0; run < 150; run++) {
+        const calls = [
+          await streamedInputs(randomObject()),
+          await streamedInputs(randomObject(), 3),
+        ];
+        const length = Math.max(...calls.map((inputs) => inputs.length));
+        for (let index = 0; index < length; index++) {
+          const parts = convert(
+            metadata,
+            calls.map((inputs) => inputs[Math.min(index, inputs.length - 1)]),
+            { id: `a${run % 3}` },
+          );
+          for (const part of parts) {
+            // An unsafe key keeps the SDK's input, as a parse that fails does.
+            if (parsePartialJsonObject(part.argsText) !== undefined)
+              expectParsedFromStart(part);
+          }
+        }
+        if (run % 2 === 0)
+          convert(
+            metadata,
+            calls.map((inputs) => inputs.at(-1)),
+            { id: `a${run % 3}`, state: "input-available" },
+          );
+      }
+    });
+
+    it("keeps the SDK's input when the text has an unsafe key", () => {
+      const metadata = createCaches();
+      const unsafe = JSON.parse('{"a":"x","__proto__":{"b":1}}');
+      convert(metadata, [{ a: "x" }]);
+      expect(convert(metadata, [unsafe])[0].args).toBe(unsafe);
+      const grown = JSON.parse('{"a":"x","__proto__":{"b":12}}');
+      expect(convert(metadata, [grown])[0].args).toBe(grown);
+    });
+
+    it("starts over when an input is replaced or streams under another message", () => {
+      const metadata = createCaches();
+      convert(metadata, [{ path: "a.ts", content: "one" }]);
+      const replaced = convert(metadata, [{ path: "b.ts" }])[0];
+      expect(replaced.args).toMatchObject({ path: "b.ts" });
+      expect(replaced.args).not.toHaveProperty("content");
+      expectParsedFromStart(replaced);
+
+      const branch = convert(metadata, [{ path: "b.ts2" }], { id: "a2" })[0];
+      expectParsedFromStart(branch);
+      const back = convert(metadata, [{ path: "b.tsx", content: "" }])[0];
+      expectParsedFromStart(back);
+    });
+
+    it("leaves arguments it already returned unchanged", () => {
+      const metadata = createCaches();
+      const first = convert(metadata, [{ items: [{ name: "a" }] }])[0];
+      first.args.items.push("added by a consumer");
+      const second = convert(metadata, [{ items: [{ name: "ab" }] }])[0];
+      expect(first.args.items).toHaveLength(2);
+      expectParsedFromStart(second);
+    });
+
+    it("publishes every value of a large list, however little it grew", async () => {
+      const metadata = createCaches();
+      const items = Array.from({ length: 400 }, (_, id) => ({ id, name: "n" }));
+      for (const input of (await streamedInputs({ items }, 7)).slice(-40))
+        expectParsedFromStart(convert(metadata, [input])[0]);
+    });
   });
 
   it("keeps observed key order from streaming snapshots for final tool args", () => {
