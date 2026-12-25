@@ -307,6 +307,55 @@ function readNames(block: TsBlock): Names {
   return names;
 }
 
+export type MissingModules = Map<
+  string,
+  { names: Set<string>; isDefault: boolean; namespace: boolean }
+>;
+
+export function registerMissingModule(
+  modules: MissingModules,
+  name: string,
+  imported: Names["specifiers"][number],
+) {
+  const stub = modules.get(name) ?? {
+    names: new Set<string>(),
+    isDefault: false,
+    namespace: false,
+  };
+  for (const n of imported.names) stub.names.add(n);
+  stub.isDefault ||= imported.isDefault;
+  stub.namespace ||= imported.namespace;
+  modules.set(name, stub);
+}
+
+export function writeMissingModules(
+  dir: string,
+  missingModules: MissingModules,
+) {
+  // a file without imports, so these declare modules rather than augment
+  // them; each name is a value and a (generic) type, both `any`, and a
+  // module imported whole is `any` throughout
+  writeFileSync(
+    path.join(dir, "unresolvable.d.ts"),
+    [...missingModules]
+      .map(([specifier, { names, isDefault, namespace }]) =>
+        namespace
+          ? `declare module ${JSON.stringify(specifier)};`
+          : `declare module ${JSON.stringify(specifier)} {\n${[...names]
+              .map(
+                (n) =>
+                  `  export const ${n}: any;\n  export type ${n}<A = any, B = any, C = any> = any;`,
+              )
+              .join("\n")}${
+              isDefault
+                ? "\n  const _default: any;\n  export default _default;"
+                : ""
+            }\n}`,
+      )
+      .join("\n"),
+  );
+}
+
 export const isBare = (specifier: string) =>
   !specifier.startsWith(".") &&
   !specifier.startsWith("/") &&
@@ -750,10 +799,7 @@ export async function checkTsBlocks(
   const located = new Map<string, Location>();
   const unresolvable = new Set<string>();
   // specifiers of packages nobody installs -> the names imported from each
-  const missingModules = new Map<
-    string,
-    { names: Set<string>; isDefault: boolean; namespace: boolean }
-  >();
+  const missingModules: MissingModules = new Map();
   const all: TsBlock[] = [];
   const prepared = new Map<string, Prepared>();
   const syntaxErrors = new Map<TsBlock, string[]>();
@@ -873,23 +919,8 @@ export async function checkTsBlocks(
       }
       // point `./x` and `@/x` at the page block titled x, or at a stub
       let code = valid[i]!.declared.code;
-      for (const {
-        specifier,
-        names: imported,
-        isDefault,
-        namespace,
-      } of own.specifiers) {
-        const missing = (module: string) => {
-          const stub = missingModules.get(module) ?? {
-            names: new Set<string>(),
-            isDefault: false,
-            namespace: false,
-          };
-          for (const n of imported) stub.names.add(n);
-          stub.isDefault ||= isDefault;
-          stub.namespace ||= namespace;
-          missingModules.set(module, stub);
-        };
+      for (const imported of own.specifiers) {
+        const { specifier } = imported;
         if (isBare(specifier)) {
           if (specifier.startsWith("node:")) continue;
           const name = packageName(specifier);
@@ -897,7 +928,7 @@ export async function checkTsBlocks(
             located.set(name, locatePackage(name, workspace, closure));
           if (!located.get(name)) {
             unresolvable.add(name);
-            missing(specifier);
+            registerMissingModule(missingModules, specifier, imported);
           }
           continue;
         }
@@ -912,7 +943,7 @@ export async function checkTsBlocks(
         // a reader file no block shows becomes a module of `any`s
         const resolved = titled ?? `${READER_FILE}${relTarget}`;
         if (!titled) {
-          missing(resolved);
+          registerMissingModule(missingModules, resolved, imported);
           readerFiles.add(relTarget);
         }
         resolvedOf[i]!.set(specifier, resolved);
@@ -973,28 +1004,7 @@ export async function checkTsBlocks(
     symlinkSync(where.link, link, "dir");
   }
   writeFileSync(path.join(dir, "reader-supplied.d.ts"), READER_SUPPLIED);
-  // a file without imports, so these declare modules rather than augment
-  // them; each name is a value and a (generic) type, both `any`, and a
-  // module imported whole is `any` throughout
-  writeFileSync(
-    path.join(dir, "unresolvable.d.ts"),
-    [...missingModules]
-      .map(([specifier, { names, isDefault, namespace }]) =>
-        namespace
-          ? `declare module ${JSON.stringify(specifier)};`
-          : `declare module ${JSON.stringify(specifier)} {\n${[...names]
-              .map(
-                (n) =>
-                  `  export const ${n}: any;\n  export type ${n}<A = any, B = any, C = any> = any;`,
-              )
-              .join("\n")}${
-              isDefault
-                ? "\n  const _default: any;\n  export default _default;"
-                : ""
-            }\n}`,
-      )
-      .join("\n"),
-  );
+  writeMissingModules(dir, missingModules);
   // one copy of React's types, or a package installed elsewhere brings its own
   for (const name of ["react", "react-dom"]) {
     const types = path.relative(

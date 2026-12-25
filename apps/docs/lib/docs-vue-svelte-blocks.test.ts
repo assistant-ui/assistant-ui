@@ -39,6 +39,9 @@ describe("Vue and Svelte titled blocks in the docs", () => {
   }, 180_000);
 
   it("finds the titled vue and svelte blocks", () => {
+    for (const lang of ["vue", "svelte"]) {
+      expect(checked.results.some((block) => block.lang === lang)).toBe(true);
+    }
     expect(checked.results.length).toBeGreaterThan(80);
   });
 
@@ -178,7 +181,7 @@ describe("the Vue and Svelte block checker", () => {
     );
   }, 120_000);
 
-  it("resolves explicit-extension, relative, and index companions and ignores companion errors", async () => {
+  it("checks imports and reports errors in the TypeScript files on the same page", async () => {
     const source = [
       `${fence}ts title="app/toolkit.ts"`,
       "const brokenCompanion: number = 'bad';",
@@ -219,7 +222,8 @@ describe("the Vue and Svelte block checker", () => {
       [page],
       () => source,
     );
-    expect(checkerErrors).toEqual([]);
+    expect(checkerErrors.join("\n")).toContain(`${page}:2:`);
+    expect(checkerErrors.join("\n")).toContain("app/toolkit.ts");
     expect(results).toHaveLength(2);
     expect(results[0]!.errors.filter((e) => e.includes("TS2322"))).toHaveLength(
       3,
@@ -309,12 +313,38 @@ describe("the Vue and Svelte block checker", () => {
     }
   }, 120_000);
 
+  it("isolates same-named $lib imports across pages", async () => {
+    const other = "apps/docs/content/docs/other.mdx";
+    const { results, checkerErrors } = await checkVueSvelteBlocks(
+      [page, other],
+      (file) =>
+        [
+          `${fence}ts title="src/lib/helper.ts"`,
+          file === page
+            ? 'export const value = "wrong";'
+            : "export const value = 1;",
+          fence,
+          `${fence}svelte title="src/App.svelte"`,
+          '<script lang="ts">',
+          'import { value } from "$lib/helper";',
+          "const count: number = value;",
+          "</script>",
+          "<p>{count}</p>",
+          fence,
+        ].join("\n"),
+    );
+    expect(checkerErrors).toEqual([]);
+    expect(results[0]!.errors.join("\n")).toContain("not assignable");
+    expect(results[1]!.errors).toEqual([]);
+  }, 120_000);
+
   it("does not stub node: imports or installed workspace packages", async () => {
     const source = [
       `${fence}vue title="app/components/BadNodeAndInstalled.vue"`,
       '<script setup lang="ts">',
       'import { x } from "node:nonexistent-builtin";',
       'import { y } from "@assistant-ui/vue/nonexistent-subpath";',
+      'import { a } from "@assistant-ui/vuue";',
       "void [x, y];",
       "</script>",
       "<template><div /></template>",
@@ -336,7 +366,7 @@ describe("the Vue and Svelte block checker", () => {
     expect(checkerErrors).toEqual([]);
     expect(results).toHaveLength(2);
     expect(results[0]!.errors.filter((e) => e.includes("TS2307"))).toHaveLength(
-      2,
+      3,
     );
     expect(results[1]!.errors.filter((e) => e.includes("TS2307"))).toHaveLength(
       2,
