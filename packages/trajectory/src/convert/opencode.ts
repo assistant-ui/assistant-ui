@@ -52,10 +52,36 @@ function outputOf(state: Json): OutputContentPart[] {
   return out;
 }
 
-function actionOf(part: Json): Action | undefined {
+const toolId = (part: Json) => str(part.callID) || str(part.id);
+
+// A later native ID must never alias a synthesized one. Only scan sessions
+// that actually contain a tool without an ID.
+function* fallbackIds(messages: unknown[]): Generator<string, never> {
+  const reserved = new Set<string>();
+  for (const message of messages) {
+    if (!isObj(message)) continue;
+    const parts = message.parts ?? message.content;
+    if (!Array.isArray(parts)) continue;
+    for (const part of parts) {
+      if (!isObj(part) || part.type !== "tool") continue;
+      const id = toolId(part);
+      if (id) reserved.add(id);
+    }
+  }
+  for (let n = 1; ; n++) {
+    const id = `opencode:${n}`;
+    if (!reserved.has(id)) yield id;
+  }
+}
+
+function actionOf(
+  part: Json,
+  fallback: Generator<string, never> | undefined,
+): Action | undefined {
   const name = str(part.tool) ?? str(part.name);
-  const id = str(part.callID) ?? str(part.id);
-  if (!name || !id) return;
+  if (!name) return;
+  const id = toolId(part) || (isObj(part.state) && fallback?.next().value);
+  if (!id) return;
   const action: Action = { type: "tool", action_id: id, name };
   const state = part.state;
   if (!isObj(state)) return action;
@@ -96,7 +122,10 @@ function actionOf(part: Json): Action | undefined {
   return action;
 }
 
-function stepOf(message: Json): Step | undefined {
+function stepOf(
+  message: Json,
+  fallback: Generator<string, never>,
+): Step | undefined {
   // OpenCode 1.x wraps message metadata in info. 2.x puts it on the message.
   const info = isObj(message.info) ? message.info : message;
   const role = info.role ?? info.type;
@@ -109,7 +138,7 @@ function stepOf(message: Json): Step | undefined {
   for (const part of Array.isArray(parts) ? parts : []) {
     if (!isObj(part)) continue;
     if (part.type === "tool" && role === "assistant") {
-      const action = actionOf(part);
+      const action = actionOf(part, isObj(message.info) ? fallback : undefined);
       if (!action) continue;
       (step.actions ??= []).push(action);
       content.push({ type: "action", action_id: action.action_id });
@@ -167,6 +196,7 @@ export function fromOpenCode(session: unknown): TrajectoryDocument {
   const cwd = str(isObj(location) ? location.directory : directory);
   const steps: Step[] = [];
   let status: TrajectoryStatus | undefined;
+  const fallback = fallbackIds(session.messages);
   for (const message of session.messages) {
     if (!isObj(message)) continue;
     if (message.type === "idle") {
@@ -189,7 +219,7 @@ export function fromOpenCode(session: unknown): TrajectoryDocument {
     }
     if (message.type === "user" || message.type === "assistant")
       status = undefined;
-    const step = stepOf(message);
+    const step = stepOf(message, fallback);
     if (step) steps.push(step);
   }
   const trajectory = finish({

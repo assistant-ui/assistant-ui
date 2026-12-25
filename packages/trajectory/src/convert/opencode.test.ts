@@ -78,6 +78,59 @@ describe("fromOpenCode", () => {
     });
   });
 
+  it("preserves 1.x tools without IDs alongside native IDs", () => {
+    const read = {
+      type: "tool",
+      tool: "read",
+      state: { status: "completed", output: "contents" },
+    };
+    const session = {
+      info: { id: "s" },
+      messages: [
+        {
+          info: { role: "assistant" },
+          parts: [
+            read,
+            { type: "text", text: "Next" },
+            {
+              type: "tool",
+              tool: "read",
+              state: { status: "error", error: "Missing" },
+            },
+          ],
+        },
+        {
+          info: { role: "assistant" },
+          parts: [{ ...read, callID: "opencode:1" }, read],
+        },
+      ],
+    };
+    const doc = fromOpenCode(session);
+    const steps = doc.trajectories[0]!.steps;
+    const ids = steps.flatMap(
+      (step) => step.actions?.map((action) => action.action_id) ?? [],
+    );
+    expect(new Set(ids).size).toBe(4);
+    expect(ids[2]).toBe("opencode:1");
+    expect(steps[0]?.content).toMatchObject([
+      { type: "action", action_id: ids[0] },
+      { text: "Next" },
+      { type: "action", action_id: ids[1] },
+    ]);
+    expect(steps[0]?.actions).toMatchObject([
+      { output: [{ text: "contents" }] },
+      { errored: true, error: { message: "Missing" } },
+    ]);
+    expect(toTree(doc)?.children[0]).toMatchObject({
+      children: [
+        { type: "call", status: "done" },
+        { data: { part: "text" } },
+        { type: "call", status: "failed", error: "Missing" },
+      ],
+    });
+    expect(fromOpenCode(session)).toEqual(doc);
+  });
+
   it("reads 2.x messages, multipart output and structured errors without losing the edit", () => {
     const doc = fromOpenCode({
       info: { id: "s", location: { directory: "/repo" } },
