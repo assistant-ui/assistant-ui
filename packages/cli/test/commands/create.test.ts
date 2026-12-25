@@ -613,6 +613,19 @@ describe("resolveProject error handling", () => {
 });
 
 describe("PROJECT_METADATA", () => {
+  it("minimal and cloud harness templates ship local components", () => {
+    const templates = PROJECT_METADATA.filter((m) => m.category === "template");
+    expect(
+      templates.filter((t) => t.hasLocalComponents).map((t) => t.name),
+    ).toEqual(["minimal", "cloud-harness"]);
+  });
+
+  it("examples have correct hasLocalComponents values", () => {
+    const examples = PROJECT_METADATA.filter((m) => m.category === "example");
+    const withLocalComponents = examples.filter((e) => e.hasLocalComponents);
+    expect(withLocalComponents.map((e) => e.name)).toEqual(["with-react-ink"]);
+  });
+
   it("every entry has a path", () => {
     for (const m of PROJECT_METADATA) {
       expect(m.path).toBeTruthy();
