@@ -132,4 +132,39 @@ describe("ModelContextRegistry", () => {
     );
     expect(subscriber).toHaveBeenCalledTimes(1);
   });
+
+  it("ignores instruction handle updates and repeated removals after remove", () => {
+    const registry = new ModelContextRegistry();
+    const handle = registry.addInstruction("be concise");
+    const subscriber = vi.fn();
+    registry.subscribe(subscriber);
+
+    handle.remove();
+    expect(registry.getModelContext().system).toBeUndefined();
+    expect(subscriber).toHaveBeenCalledTimes(1);
+
+    handle.update("resurrected instruction");
+    expect(registry.getModelContext().system).toBeUndefined();
+    expect(subscriber).toHaveBeenCalledTimes(1);
+
+    handle.remove();
+    expect(subscriber).toHaveBeenCalledTimes(1);
+  });
+
+  it("allows enabling an initially disabled instruction before removal", () => {
+    const registry = new ModelContextRegistry();
+    const handle = registry.addInstruction({
+      instruction: "initial",
+      disabled: true,
+    });
+
+    expect(registry.getModelContext().system).toBeUndefined();
+
+    handle.update({ instruction: "enabled", disabled: false });
+    expect(registry.getModelContext().system).toBe("enabled");
+
+    handle.remove();
+    handle.update({ instruction: "after remove", disabled: false });
+    expect(registry.getModelContext().system).toBeUndefined();
+  });
 });

@@ -119,6 +119,7 @@ export class ModelContextRegistry implements ModelContextProvider {
     config: string | AssistantInstructionsConfig,
   ): ModelContextRegistryInstructionHandle {
     const id = Symbol();
+    let removed = false;
 
     const instruction =
       typeof config === "string" ? config : config.instruction;
@@ -131,6 +132,8 @@ export class ModelContextRegistry implements ModelContextProvider {
 
     return {
       update: (newConfig: string | AssistantInstructionsConfig) => {
+        if (removed) return;
+
         const newInstruction =
           typeof newConfig === "string" ? newConfig : newConfig.instruction;
         const newDisabled =
@@ -144,6 +147,9 @@ export class ModelContextRegistry implements ModelContextProvider {
         this.notifySubscribers();
       },
       remove: () => {
+        if (removed) return;
+        removed = true;
+
         this._instructions.delete(id);
         this.notifySubscribers();
       },
