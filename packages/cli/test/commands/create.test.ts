@@ -326,7 +326,7 @@ describe("create next steps", () => {
     fs.rmSync(path.dirname(target), { recursive: true, force: true });
   });
 
-  const nextSteps = async (pkg: object) => {
+  const nextSteps = async (pkg: object, flag: string, name: string) => {
     let templatePath: string | undefined;
     mocks.scaffoldProject.mockImplementationOnce(async (repoPath, destDir) => {
       templatePath = repoPath;
@@ -336,14 +336,7 @@ describe("create next steps", () => {
     const info = vi.spyOn(logger, "info").mockImplementation(() => {});
     try {
       await create.parseAsync(
-        [
-          target,
-          "--template",
-          "vscode",
-          "--use-npm",
-          "--skip-install",
-          "--no-skills",
-        ],
+        [target, flag, name, "--use-npm", "--skip-install", "--no-skills"],
         { from: "user" },
       );
       return {
@@ -351,14 +344,19 @@ describe("create next steps", () => {
         lines: info.mock.calls.map(([line]) => line),
       };
     } finally {
+      mocks.scaffoldProject.mockReset();
       info.mockRestore();
     }
   };
 
   it("scaffolds templates/vscode and tells it to open the folder and press F5", async () => {
-    const { templatePath, lines } = await nextSteps({
-      engines: { vscode: "^1.110.0" },
-    });
+    const { templatePath, lines } = await nextSteps(
+      {
+        engines: { vscode: "^1.110.0" },
+      },
+      "--template",
+      "vscode",
+    );
 
     expect(templatePath).toBe("templates/vscode");
     expect(lines).toContain("  code .");
@@ -368,29 +366,45 @@ describe("create next steps", () => {
     );
   });
 
-  it("tells any other project to set its environment and run dev", async () => {
-    const { lines } = await nextSteps({ scripts: { dev: "vite" } });
+  it.each(["--example", "-e"])(
+    "scaffolds the example selected by %s and prints its next steps",
+    async (flag) => {
+      const { templatePath, lines } = await nextSteps(
+        { scripts: { dev: "vite" } },
+        flag,
+        "with-langgraph",
+      );
 
-    expect(lines).toContain("  # Set up your environment variables in .env");
-    expect(lines).toContain("  npm run dev");
-    expect(lines).not.toContain("  code .");
-  });
+      expect(templatePath).toBe("examples/with-langgraph");
+      expect(lines).toContain("  # Set up your environment variables in .env");
+      expect(lines).toContain("  npm run dev");
+      expect(lines).not.toContain("  code .");
+    },
+  );
 });
 
 describe("resolveProject", () => {
-  it("returns template metadata when --template is provided", async () => {
-    const result = await resolveProject({
-      template: "cloud",
-      stdinIsTTY: true,
-    });
-    expect(result).toEqual(
-      expect.objectContaining({
-        name: "cloud",
+  it.each([
+    "default",
+    "minimal",
+    "cloud",
+    "cloud-clerk",
+    "cloud-harness",
+    "langchain",
+    "mcp",
+    "eve",
+    "vscode",
+  ])(
+    "resolves the documented %s template to its source directory",
+    async (template) => {
+      const result = await resolveProject({ template, stdinIsTTY: true });
+      expect(result).toMatchObject({
+        name: template,
         category: "template",
-        hasLocalComponents: false,
-      }),
-    );
-  });
+        path: `templates/${template}`,
+      });
+    },
+  );
 
   it("returns example metadata when --example is provided", async () => {
     const result = await resolveProject({
