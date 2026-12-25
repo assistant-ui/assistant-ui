@@ -570,7 +570,13 @@ describe("toAgUiMessages tool model content", () => {
         toolName: "download",
         args: {},
         argsText: "{}",
-        result: { private: "not model-visible" },
+        result: {
+          content: [
+            { type: "text", text: "host only" },
+            { type: "image", data: "aGk=", mimeType: "image/png" },
+          ],
+          structuredContent: { private: "not model-visible" },
+        },
         modelContent,
       },
     ],
@@ -640,8 +646,12 @@ describe("toAgUiMessages tool model content", () => {
   ])(
     "keeps text-only model content as $content",
     ({ modelContent, content }) => {
-      expect(toAgUiMessages([withModelContent(modelContent)])[1]?.content).toBe(
-        content,
+      expect(toAgUiMessages([withModelContent(modelContent)])[1]).toMatchObject(
+        {
+          role: "tool",
+          toolCallId: "call-1",
+          content,
+        },
       );
     },
   );
