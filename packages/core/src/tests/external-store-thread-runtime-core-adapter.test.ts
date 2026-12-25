@@ -2793,6 +2793,43 @@ describe("ExternalStoreThreadRuntimeCore adapter contract", () => {
       );
     });
 
+    it.each([
+      ["directly below itself", ["u1", "a1", "a1"], ["u1", "a1"]],
+      ["later in the thread", ["u1", "a1", "u2", "a1"], ["u1", "u2", "a1"]],
+      ["at the root", ["u1", "a1", "u1"], ["a1", "u1"]],
+    ])(
+      "keeps the last occurrence of an id repeated %s and warns once",
+      (_, ids, expected) => {
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        try {
+          const chain = (text: string) =>
+            repoAdapter(
+              ids.map((id, index) => ({
+                message: id.startsWith("u")
+                  ? createUserMessage(id, `${text} ${index}`)
+                  : createAssistantMessage(id, `${text} ${index}`),
+                parentId: ids[index - 1] ?? null,
+              })),
+              ids.at(-1)!,
+            );
+          const core = new ExternalStoreThreadRuntimeCore(
+            contextProvider,
+            chain("first"),
+          );
+          core.__internal_setAdapter(chain("second"));
+
+          expect(core.messages.map((m) => m.id)).toEqual(expected);
+          expect(core.messages.at(-1)!.content).toMatchObject([
+            { text: `second ${ids.length - 1}` },
+          ]);
+          expect(warn).toHaveBeenCalledOnce();
+          expect(warn.mock.calls[0]![0]).toContain(`"${ids.at(-1)}"`);
+        } finally {
+          warn.mockRestore();
+        }
+      },
+    );
+
     it("coalesces an isRunning flip on an unchanged repository reference", () => {
       const messageRepository = {
         headId: "u1",
