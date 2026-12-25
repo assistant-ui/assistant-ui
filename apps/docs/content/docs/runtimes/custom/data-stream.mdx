@@ -31,11 +31,12 @@ stream for compatibility.
 Set `protocol` explicitly only for custom endpoints that do not preserve or
 expose the response marker.
 
-The `"data-stream"` format carries one text at a time. Its text and reasoning
-frames have no part id, so two text parts sent one after the other join into one
-part, and two that stream at the same time arrive mixed together. To keep several
-texts apart, use `"ui-message-stream"` or
-[`AssistantTransport`](/docs/runtimes/custom/assistant-transport).
+The `"data-stream"` format carries one text at a time. Its plain text and
+reasoning frames name no part, so two text parts sent one after the other join
+into one part, and two that stream at the same time arrive mixed together. To
+keep several texts apart, use `"ui-message-stream"`, or
+[`AssistantTransport`](/docs/runtimes/custom/assistant-transport) with
+`protocol: "assistant-transport"`.
 
 ## Install
 
