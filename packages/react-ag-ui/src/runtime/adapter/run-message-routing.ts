@@ -91,8 +91,14 @@ export function ownerOf(
         const owner = ownerForToolCall(messages, event.content.toolCallId);
         if (owner) return owner;
       }
-      if (event.activityType === A2UI_SURFACE_ACTIVITY_TYPE)
-        return messages.current;
+      if (event.activityType === A2UI_SURFACE_ACTIVITY_TYPE) {
+        if (event.messageId === undefined) return messages.current;
+        return (
+          buffers(messages).find((buffer) =>
+            buffer.a2uiBuckets.has(event.messageId!),
+          ) ?? messages.current
+        );
+      }
       return ownerForActivity(messages, event);
     case "ACTIVITY_DELTA":
       return ownerForActivity(messages, event);

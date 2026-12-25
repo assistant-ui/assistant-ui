@@ -299,22 +299,30 @@ export function convertAgUiMessages(
         : null;
       const operations = activityContent?.["a2ui_operations"];
       if (!Array.isArray(operations)) continue;
-      const bucketKey = getString(rawMessage, "id") ?? "a2ui:anonymous";
+      const rawId = getString(rawMessage, "id");
+      const bucketKey = rawId ?? "a2ui:anonymous";
+      const existingOwnerIndex =
+        rawId !== undefined ? a2uiBucketOwnerIndices.get(bucketKey) : undefined;
+      const targetOwnerIndex =
+        existingOwnerIndex !== undefined && converted[existingOwnerIndex]
+          ? existingOwnerIndex
+          : ownerIndex;
+      const targetOwner = converted[targetOwnerIndex]!;
       const { state } = applyA2uiOperations(new Map(), operations);
       a2uiBuckets.delete(bucketKey);
       a2uiBucketOwnerIndices.delete(bucketKey);
       a2uiBuckets.set(bucketKey, state);
-      a2uiBucketOwnerIndices.set(bucketKey, ownerIndex);
+      a2uiBucketOwnerIndices.set(bucketKey, targetOwnerIndex);
 
       const ownerState = new Map<string, A2uiSurfaceState>();
       for (const [candidateBucketKey, candidateState] of a2uiBuckets) {
-        if (a2uiBucketOwnerIndices.get(candidateBucketKey) !== ownerIndex)
+        if (a2uiBucketOwnerIndices.get(candidateBucketKey) !== targetOwnerIndex)
           continue;
         for (const [surfaceId, surface] of candidateState) {
           ownerState.set(surfaceId, surface);
         }
       }
-      converted[ownerIndex] = attachA2uiSurfaces(owner, ownerState);
+      converted[targetOwnerIndex] = attachA2uiSurfaces(targetOwner, ownerState);
       continue;
     }
 

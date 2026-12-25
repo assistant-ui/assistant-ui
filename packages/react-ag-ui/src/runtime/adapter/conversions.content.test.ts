@@ -656,3 +656,72 @@ describe("toAgUiMessages tool model content", () => {
     },
   );
 });
+
+describe("fromAgUiMessages A2UI activity updates", () => {
+  const a2uiSurface = (text: string) => ({
+    a2ui_operations: [
+      { version: "v0.9", createSurface: { surfaceId: "panel" } },
+      {
+        version: "v0.9",
+        updateComponents: {
+          surfaceId: "panel",
+          components: [{ id: "root", component: "Text", text }],
+        },
+      },
+    ],
+  });
+
+  it("updates and clears an earlier A2UI activity bucket on its original assistant message", () => {
+    const updated = fromAgUiMessages([
+      { id: "a1", role: "assistant", content: "first" },
+      {
+        id: "a2ui-1",
+        role: "activity",
+        activityType: "a2ui-surface",
+        content: a2uiSurface("v1"),
+      },
+      { id: "a2", role: "assistant", content: "second" },
+      {
+        id: "a2ui-1",
+        role: "activity",
+        activityType: "a2ui-surface",
+        content: a2uiSurface("v2"),
+      },
+    ]);
+
+    expect(updated[0]?.content).toContainEqual(
+      expect.objectContaining({
+        type: "tool-call",
+        toolCallId: "a2ui:panel",
+        argsText: expect.stringContaining('"v2"'),
+      }),
+    );
+    expect(updated[1]?.content).not.toContainEqual(
+      expect.objectContaining({ toolCallId: "a2ui:panel" }),
+    );
+
+    const cleared = fromAgUiMessages([
+      { id: "a1", role: "assistant", content: "first" },
+      {
+        id: "a2ui-1",
+        role: "activity",
+        activityType: "a2ui-surface",
+        content: a2uiSurface("v1"),
+      },
+      { id: "a2", role: "assistant", content: "second" },
+      {
+        id: "a2ui-1",
+        role: "activity",
+        activityType: "a2ui-surface",
+        content: { a2ui_operations: [] },
+      },
+    ]);
+
+    expect(cleared[0]?.content).not.toContainEqual(
+      expect.objectContaining({ toolCallId: "a2ui:panel" }),
+    );
+    expect(cleared[1]?.content).not.toContainEqual(
+      expect.objectContaining({ toolCallId: "a2ui:panel" }),
+    );
+  });
+});

@@ -389,4 +389,86 @@ describe("RunAggregator routing after the current message moves", () => {
     expect(retained).toHaveLength(announced);
     expect(lastCurrent()).toContainEqual({ type: "text", text: "a2" });
   });
+
+  it("routes A2UI ACTIVITY_SNAPSHOT updates and removals by messageId back to the moved-off message", () => {
+    const current: ChatModelRunResult[] = [];
+    const retained: {
+      update: ChatModelRunResult;
+      state: RetainedMessageState;
+    }[] = [];
+    const aggregator = new RunAggregator({
+      showThinking: true,
+      logger: { debug: vi.fn(), error: vi.fn() },
+      emit: (update) => current.push(update),
+      onRetainedMessage: (update, state) => retained.push({ update, state }),
+      onTextMessageStart: () => {},
+    });
+    const a2uiSurface = (text: string) => ({
+      a2ui_operations: [
+        { version: "v0.9", createSurface: { surfaceId: "panel" } },
+        {
+          version: "v0.9",
+          updateComponents: {
+            surfaceId: "panel",
+            components: [{ id: "root", component: "Text", text }],
+          },
+        },
+      ],
+    });
+
+    aggregator.handle({ type: "RUN_STARTED", runId: "run" });
+    aggregator.handle({ type: "TEXT_MESSAGE_START", messageId: "answer" });
+    aggregator.handle({
+      type: "ACTIVITY_SNAPSHOT",
+      messageId: "a2ui-1",
+      activityType: "a2ui-surface",
+      content: a2uiSurface("v1"),
+    });
+    aggregator.rebaseMessage("other", "answer");
+    aggregator.announceRetained();
+    const emitted = current.length;
+
+    // Updating the existing A2UI bucket routes back to the moved-off message.
+    aggregator.handle({
+      type: "ACTIVITY_SNAPSHOT",
+      messageId: "a2ui-1",
+      activityType: "a2ui-surface",
+      content: a2uiSurface("v2"),
+    });
+    expect(retained.at(-1)?.update.content).toContainEqual(
+      expect.objectContaining({
+        type: "tool-call",
+        toolCallId: "a2ui:panel",
+        argsText: expect.stringContaining('"v2"'),
+      }),
+    );
+    expect(current).toHaveLength(emitted);
+
+    // Clearing the bucket removes the surface from the moved-off message.
+    aggregator.handle({
+      type: "ACTIVITY_SNAPSHOT",
+      messageId: "a2ui-1",
+      activityType: "a2ui-surface",
+      replace: true,
+      content: { a2ui_operations: [] },
+    });
+    expect(retained.at(-1)?.update.content ?? []).not.toContainEqual(
+      expect.objectContaining({ toolCallId: "a2ui:panel" }),
+    );
+    expect(current).toHaveLength(emitted);
+
+    // Anonymous A2UI snapshots without a messageId still land on the current message.
+    aggregator.handle({
+      type: "ACTIVITY_SNAPSHOT",
+      activityType: "a2ui-surface",
+      content: a2uiSurface("current-only"),
+    });
+    expect(current.at(-1)?.content).toContainEqual(
+      expect.objectContaining({
+        type: "tool-call",
+        toolCallId: "a2ui:panel",
+        argsText: expect.stringContaining('"current-only"'),
+      }),
+    );
+  });
 });
