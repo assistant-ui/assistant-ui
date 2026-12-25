@@ -48,6 +48,8 @@ export function useAppRuntime() {
 }
 ```
 
+On Expo SDK 54 and 55, import `fetch` from `expo/fetch` in `adapters/my-chat-adapter.ts`. The global `fetch` has no `response.body` there; see [Stream on Expo SDK 54 and 55](/docs/react-native/existing-app#stream-on-expo-sdk-54-and-55).
+
 This gives you:
 
 - Streaming chat responses from your API
@@ -194,7 +196,7 @@ export default function App() {
 | `unarchive(remoteId)` | Optional. Omit when the backend cannot unarchive; archived threads still open as archived, and explicit unarchive rejects. |
 | `delete(remoteId)` | Permanently remove thread |
 | `fetch(remoteId)` | Fetch single thread metadata |
-| `generateTitle(remoteId, unstable_messages)` | Return an `AssistantStream` with the generated title |
+| `generateTitle(remoteId, unstable_messages)` | Store a generated title and return it as an `AssistantStream` |
 
 ## Which option to choose?
 

@@ -934,8 +934,6 @@ export const Popover = BasePopover.Root;
 /** Pass the button as `render`, for example an `IconButton`. */
 export const PopoverTrigger = BasePopover.Trigger;
 
-export const PopoverClose = BasePopover.Close;
-
 type PopoverContentProps = Styled<ComponentProps<typeof BasePopover.Popup>> & {
   side?: Side;
   align?: "start" | "center" | "end";

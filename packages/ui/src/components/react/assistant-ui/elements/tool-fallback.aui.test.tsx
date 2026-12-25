@@ -1218,35 +1218,22 @@ describe("ToolFallbackApproval", () => {
     expect(button("Allow").disabled).toBe(false);
   });
 
-  it("renders the request's prompt", () => {
-    render(
-      <ToolFallbackApproval
-        approval={{ ...pendingApproval, prompt: "Delete the release branch?" }}
-        respondToApproval={vi.fn(async () => {})}
-      />,
-    );
-
-    expect(screen.getByText("Delete the release branch?")).toBeTruthy();
-  });
-
-  it("preserves line breaks in the request's prompt", () => {
-    render(
-      <ToolFallbackApproval
-        approval={{
-          ...pendingApproval,
-          prompt:
-            "Session cwd not found\nThe directory /tmp/project does not exist",
-        }}
-        respondToApproval={vi.fn(async () => {})}
-      />,
-    );
-
-    expect(
-      screen
-        .getByText(/Session cwd not found/)
-        .classList.contains("whitespace-pre-line"),
-    ).toBe(true);
-  });
+  it.each([
+    "Delete the release branch?",
+    "Session cwd not found\nThe directory /tmp/project does not exist",
+  ])(
+    "displays the full approval prompt %j with line breaks intact",
+    (prompt) => {
+      render(
+        <ToolFallbackApproval
+          approval={{ ...pendingApproval, prompt }}
+          respondToApproval={vi.fn(async () => {})}
+        />,
+      );
+      const text = screen.getByText(prompt, { normalizer: (value) => value });
+      expect(text.classList.contains("whitespace-pre-line")).toBe(true);
+    },
+  );
 
   it("preserves line breaks in an option confirmation description", () => {
     render(

@@ -6,7 +6,9 @@ import type * as PageTree from "fumadocs-core/page-tree";
 import {
   ChevronDown,
   Cloud,
+  Component,
   Droplet,
+  Layers2,
   Monitor,
   PanelsTopLeft,
   Smartphone,
@@ -41,6 +43,8 @@ const PLATFORM_ICONS: Record<Platform, typeof Monitor> = {
   rn: Smartphone,
   ink: Terminal,
   vue: PanelsTopLeft,
+  solid: Layers2,
+  svelte: Component,
   tap: Droplet,
   cloud: Cloud,
 };

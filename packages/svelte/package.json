@@ -1,14 +1,13 @@
 {
   "name": "@assistant-ui/svelte",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.0.1",
   "description": "Svelte bindings for assistant-ui",
   "keywords": [
+    "assistant",
+    "ai",
+    "chat",
     "svelte",
-    "assistant-ui",
-    "store",
-    "tap",
-    "state-management"
+    "sveltekit"
   ],
   "author": "AgentbaseAI Inc.",
   "license": "MIT",
@@ -35,11 +34,12 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@assistant-ui/core": "^0.3.44",
+    "@assistant-ui/core": "^0.3.47",
     "@assistant-ui/store": "^0.3.26",
     "@assistant-ui/tap": "^0.9.29"
   },
   "peerDependencies": {
+    "@types/react": "*",
     "svelte": "^5.29.0"
   },
   "devDependencies": {
@@ -50,6 +50,10 @@
     "jsdom": "^31.0.1",
     "svelte": "^5.62.0",
     "vitest": "^5.1.2"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
   },
   "homepage": "https://www.assistant-ui.com/",
   "repository": {

@@ -15,8 +15,10 @@ Server spans also stand on their own. A trace can create a run, price its model 
 ### Install the OpenTelemetry packages
 
 ```sh
-npm i assistant-cloud @vercel/otel @ai-sdk/otel @opentelemetry/api @opentelemetry/sdk-trace-base @opentelemetry/exporter-trace-otlp-http
+npm i assistant-cloud @vercel/otel @ai-sdk/otel @opentelemetry/api@~1.9.0 @opentelemetry/sdk-trace-base@^2.1.0 @opentelemetry/exporter-trace-otlp-http@^0.223.0
 ```
+
+Keep these ranges. The newest `@opentelemetry/exporter-trace-otlp-http` needs an `@opentelemetry/api` that `@opentelemetry/sdk-trace-base` does not accept, and npm refuses the two together with `ERESOLVE`.
 
 `assistant-cloud/telemetry` keeps the OpenTelemetry packages as optional peers, so importing the main `assistant-cloud` entry does not require them.
 
@@ -63,7 +65,12 @@ Enable the AI SDK's OpenTelemetry integration and attach the trace id to the str
 ```ts title="app/api/chat/route.ts"
 import { OpenTelemetry } from "@ai-sdk/otel";
 import { openai } from "@ai-sdk/openai";
-import { convertToModelMessages, streamText } from "ai";
+import {
+  convertToModelMessages,
+  createUIMessageStreamResponse,
+  streamText,
+  toUIMessageStream,
+} from "ai";
 import { withAssistantCloudTraceMetadata } from "assistant-cloud/telemetry";
 
 export async function POST(request: Request) {
@@ -75,13 +82,35 @@ export async function POST(request: Request) {
     telemetry: { integrations: [new OpenTelemetry()] },
   });
 
-  return result.toUIMessageStreamResponse({
-    messageMetadata: withAssistantCloudTraceMetadata(),
+  return createUIMessageStreamResponse({
+    stream: toUIMessageStream({
+      stream: result.stream,
+      messageMetadata: withAssistantCloudTraceMetadata(),
+    }),
   });
 }
 ```
 
 `assistantCloudTraceMetadata()` reads the active span context and returns `{ traceId }` only for a valid context. `withAssistantCloudTraceMetadata(messageMetadata?)` preserves your callback and merges that value only into the stream's `start` part. The browser then reads `traceId` from the persisted message and sends it as `trace_id` in its [run report](/docs/cloud/run-reports).
+
+Next.js runs every route handler inside a span, which supplies the trace id. On another Node.js server, make the same `registerOTel` call in a file that loads first, for example with `node --import`, and start a span around the handler. Without an active span the message carries no trace id, and the report and the trace stay two separate runs:
+
+```ts title="server.ts"
+import { createServer } from "node:http";
+import { trace } from "@opentelemetry/api";
+import { handleChat } from "./chat"; // reads req and streams the answer to res
+
+const tracer = trace.getTracer("chat");
+
+createServer((req, res) =>
+  tracer.startActiveSpan("POST /api/chat", (span) => {
+    res.on("close", () => span.end());
+    return handleChat(req, res);
+  }),
+).listen(3000);
+```
+
+End the span when the response closes, not when the handler returns. When a trace's first span ends, `@vercel/otel` ends every span still open in it, and the run loses its output and token usage.
 
 </Step>
 </Steps>
@@ -191,7 +220,13 @@ The result is one run with a trace waterfall. Open it from the Runs page to insp
 A tool that calls another model is a sampling call. With server tracing enabled, a chat span nested under a tool span is attached automatically. Without server tracing, collect calls while the tool runs and send them through message metadata.
 
 ```ts title="app/api/chat/route.ts"
-import { convertToModelMessages, streamText, tool } from "ai";
+import {
+  convertToModelMessages,
+  createUIMessageStreamResponse,
+  streamText,
+  tool,
+  toUIMessageStream,
+} from "ai";
 import { openai } from "@ai-sdk/openai";
 import { z } from "zod";
 import {
@@ -224,13 +259,16 @@ export async function POST(req: Request) {
     tools: aiSDKTools,
   });
 
-  return result.toUIMessageStreamResponse({
-    messageMetadata: ({ part }) => {
-      if (part.type === "finish") {
-        return { usage: part.totalUsage, samplingCalls };
-      }
-      return undefined;
-    },
+  return createUIMessageStreamResponse({
+    stream: toUIMessageStream({
+      stream: result.stream,
+      messageMetadata: ({ part }) => {
+        if (part.type === "finish") {
+          return { usage: part.totalUsage, samplingCalls };
+        }
+        return undefined;
+      },
+    }),
   });
 }
 ```
@@ -270,6 +308,6 @@ The collector configuration supplies the exporter destination and credentials. T
 | `415` from the receiver | The content type or content encoding is not accepted. | Use OTLP JSON, `application/x-protobuf`, or `application/protobuf`, with `identity`, `gzip`, or `deflate` encoding. |
 | `400` from the receiver | The OTLP body could not be decoded. | Read the parser message returned in `{ "error": "<parser message>" }` and fix the payload. |
 | A run has no thread | `gen_ai.conversation.id` was absent or did not identify a thread in this project. | Export the cloud thread id as `gen_ai.conversation.id`. |
-| One request appears as two runs | The server work ran under two trace ids, or the browser report carries a different trace id from the server spans. | Keep one trace per request and carry the same active trace id into the browser metadata. |
+| One request appears as two runs | The server work ran under two trace ids, or the browser report carries no trace id or a different one from the server spans. | Keep one trace per request, make sure a span is active around the handler, and carry its trace id into the browser metadata. |
 | Tokens or a price are missing | The spans did not provide usage or model and provider values, or the browser route did not return `messageMetadata`. | Emit the GenAI usage, model, and provider attributes, and return model, provider, and usage from the route. |
 | Reexporting a trace changes no client fields | Client owned fields and `client.` attributes survive trace reexports. | Send a new client report when those values should change. |

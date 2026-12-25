@@ -240,7 +240,7 @@ export function App() {
 | `unarchive(remoteId)` | Optional. Omit when the backend cannot unarchive; archived threads still open as archived, and explicit unarchive rejects. |
 | `delete(remoteId)` | Permanently remove thread |
 | `fetch(remoteId)` | Fetch single thread metadata |
-| `generateTitle(remoteId, unstable_messages)` | Return an `AssistantStream` with the generated title |
+| `generateTitle(remoteId, unstable_messages)` | Store a generated title and return it as an `AssistantStream` |
 
 ## Which option to choose?
 

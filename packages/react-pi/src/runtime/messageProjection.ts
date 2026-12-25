@@ -359,6 +359,11 @@ const projectPiThreadMessagesFrom = (
         // Keeps the assistant group open so following assistant turns merge in.
         break;
 
+      case "system":
+        // Prompt and tool declarations for the model, which Pi also inserts
+        // between the assistant messages of one run; never shown.
+        break;
+
       case "user":
         flush(false);
         out.push({
@@ -676,7 +681,7 @@ const changedHostUiToolCallIds = (
 
 const isAssistantGroupMessage = (message: PiAgentMessage | undefined) => {
   const role = message?.role;
-  return role === "assistant" || role === "toolResult";
+  return role === "assistant" || role === "toolResult" || role === "system";
 };
 
 const assistantGroupStart = (
@@ -695,7 +700,7 @@ const trailingAssistantMessageIndex = (messages: readonly PiAgentMessage[]) => {
   for (let index = messages.length - 1; index >= 0; index--) {
     const role = messages[index]!.role;
     if (role === "assistant") return index;
-    if (role !== "toolResult") return undefined;
+    if (role !== "toolResult" && role !== "system") return undefined;
   }
   return undefined;
 };

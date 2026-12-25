@@ -19,11 +19,6 @@ import {
 } from "@/lib/checkout/session-store";
 import type { CheckoutContextValue } from "@/components/checkout-provider";
 
-const { push } = vi.hoisted(() => ({ push: vi.fn() }));
-vi.mock("next/navigation", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("next/navigation")>()),
-  useRouter: () => ({ push }),
-}));
 Element.prototype.scrollIntoView = vi.fn();
 window.matchMedia = (query) => ({
   matches: false,

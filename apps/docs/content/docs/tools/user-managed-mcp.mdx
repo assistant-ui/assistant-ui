@@ -208,7 +208,7 @@ export default function Callback() {
 }
 ```
 
-The callback reads `state` plus either `code` or an OAuth `error` from the URL, finds the server id encoded in `state`, checks the full `state` value against the pending authorization request, and completes auth on that server. `useMcpOAuthCallback` is the hook form, which returns `{ status, serverId, error }`.
+The callback reads `state` plus either `code` or an OAuth `error` from the URL, finds the server id encoded in `state`, checks the full `state` value against the pending authorization request, and completes auth on that server. For a server the user added, it first waits until the stored servers have loaded. `useMcpOAuthCallback` is the hook form, which returns `{ status, serverId, error }`.
 
 The user reaches the provider's sign-in page through `McpServerPrimitive.OAuthLink`, which renders once the server has an `authorizationUrl`.
 
@@ -418,15 +418,12 @@ Auth is declared per connector or custom server:
 { type: "bearer", token?: "…" }                     // Authorization: Bearer …
 { type: "oauth",                                    // PKCE, dynamic registration, refresh
   scopes?: ["read"],
-  authorizationEndpoint?: "…",                      // overrides RFC 8414 discovery
-  tokenEndpoint?: "…",
-  registrationEndpoint?: "…",
   clientId?: "…",                                   // skip registration with a static client
   clientSecret?: "…",
 }
 ```
 
-The OAuth provider implements the MCP SDK's `OAuthClientProvider`. The SDK handles discovery (RFC 8414), dynamic client registration (RFC 7591), PKCE, token exchange, and refresh. This package persists the state through `MCPStorage` and handles the redirect. The server id is embedded in the OAuth `state`, so one `/mcp/callback` route serves every server. The authorization URL must use HTTPS or loopback HTTP.
+The OAuth provider implements the MCP SDK's `OAuthClientProvider`. The SDK handles discovery (RFC 8414), dynamic client registration (RFC 7591), PKCE, token exchange, and refresh. This package persists the state through `MCPStorage` and handles the redirect. Endpoints always come from the authorization server's metadata: the `authorizationEndpoint`, `tokenEndpoint`, and `registrationEndpoint` fields of the auth type are ignored. The server id is embedded in the OAuth `state`, so one `/mcp/callback` route serves every server. The authorization URL must use HTTPS or loopback HTTP.
 
 <Callout type="info">
 The [2026-07-28 spec revision](https://modelcontextprotocol.io/specification/2026-07-28/changelog) deprecates dynamic client registration in favor of [Client ID Metadata Documents](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization/client-registration#client-id-metadata-documents), but keeps it for backwards compatibility with a minimum twelve-month window before removal. This package uses dynamic registration. Against an authorization server that offers only Client ID Metadata Documents and exposes no `registration_endpoint`, supply a pre-registered `clientId` instead.
@@ -441,12 +438,13 @@ import { useAui, useAuiState } from "@assistant-ui/react";
 
 const isHydrated = useAuiState((s) => s.mcp.isHydrated);
 const connectionState = useAuiState((s) => s.mcpServer.connectionState);
-//                                          ^ requires a server scope, such as McpServerPrimitive.Root
+//                                          ^ requires a server scope: inside McpManagerPrimitive.Connectors or
+//                                            CustomServers, or an McpServerByIdProvider
 
 const aui = useAui();
 
 // inside an event handler:
-await aui.mcp.addCustomServer({ name, url, auth: { type: "bearer", token } });
+const id = await aui.mcp.addCustomServer({ name, url, auth: { type: "bearer", token } });
 await aui.mcp.server({ id }).connect();
 await aui.mcp.server({ id }).callTool("echo", { text: "hi" });
 

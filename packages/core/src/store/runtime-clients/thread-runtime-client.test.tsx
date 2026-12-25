@@ -8,6 +8,8 @@ import {
 } from "@assistant-ui/store";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ThreadListItemRuntimeState } from "../../runtime/api/bindings";
+import type { ThreadRuntimeCore } from "../../runtime/interfaces/thread-runtime-core";
+import { EMPTY_THREAD_CORE } from "../../runtimes/remote-thread-list/empty-thread-core";
 import { ThreadRuntimeImpl } from "../../runtime/api/thread-runtime";
 import type { ExternalStoreAdapter } from "../../runtimes/external-store/external-store-adapter";
 import { ExternalStoreThreadRuntimeCore } from "../../runtimes/external-store/external-store-thread-runtime-core";
@@ -39,7 +41,7 @@ const userMessage = {
 } as ThreadMessage;
 
 const renderThreadClient = (
-  core: ExternalStoreThreadRuntimeCore,
+  core: ThreadRuntimeCore,
   configureRuntime?: (runtime: ThreadRuntimeImpl) => void,
 ) => {
   const runtime = new ThreadRuntimeImpl(
@@ -113,6 +115,14 @@ describe("ThreadClient run state", () => {
     const { client } = renderThreadClient(core);
     return { core, client };
   };
+
+  it("does not show the empty state while the thread is mounting", () => {
+    const { client } = renderThreadClient(EMPTY_THREAD_CORE);
+    expect(client.thread.getState()).toMatchObject({
+      isLoading: true,
+      isEmpty: false,
+    });
+  });
 
   it("reads in-progress while this tab runs the reply, and nothing once it settles", () => {
     const store: ExternalStoreAdapter<ThreadMessage> = {

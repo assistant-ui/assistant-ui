@@ -1,0 +1,113 @@
+---
+title: Migration to v0.16
+description: Distinguish store selections from runtime snapshots on the web, React Native and Ink.
+---
+
+In v0.16, five type names in `@assistant-ui/react` describe store selections. This brings the web package in line with React Native and Ink. The runtime API still works. If your application relies on type inference, you can usually leave those selections alone.
+
+## Upgrade your web packages
+
+If you use [AI SDK 6](/docs/runtimes/ai-sdk/v6-legacy), migrate to [AI SDK 7](/docs/runtimes/ai-sdk/v7) before upgrading the web package. The v6 adapter `@assistant-ui/react-ai-sdk@1.3.40` pulls in Core and Store 0.2, which would install alongside the 0.3 versions used by web 0.16.
+
+Run the [`update` command](/docs/cli#update) from the directory that holds your `package.json`. It installs the latest releases of `@assistant-ui/react`, your other `@assistant-ui/*` packages, `assistant-stream` and `assistant-cloud` together. Updating the web package alone can leave an extension whose peer range ends at 0.15. To stay on 0.16 once a later release is out, install `@assistant-ui/react@^0.16.0` and choose the versions below by hand.
+
+```bash
+npx assistant-ui@latest update
+```
+
+The command does not cover `generative-frame`. If you use the optional frame integration, install `generative-frame` 0.0.16 as well, which pairs with `@assistant-ui/generative-ui` 0.0.19.
+
+Core stays on the 0.3 line. If you choose versions by hand and depend on Core directly, update it alongside the web package so both resolve the same copy. React Native and Ink already use the short names for store selections.
+
+For AI SDK 7, `@assistant-ui/react-ai-sdk` 1.5.0 re-exports `@assistant-ui/ai-sdk` 0.0.25. You can keep your existing imports or use the direct package. Both support web 0.15 and 0.16 and require `ai@^7.0.101`.
+
+When choosing versions by hand, Pi needs `@assistant-ui/react-pi` 0.0.41 for the 0.16 peer range. For Streamdown, update `@assistant-ui/react-streamdown` to 0.3.28 and `@assistant-ui/react-markdown` to 0.14.31 together. Other extensions can use a release whose peer range includes your web version.
+
+If a provider and its runtime disagree about types or context, check for duplicate packages.
+
+```bash
+npm ls @assistant-ui/core @assistant-ui/store @assistant-ui/tap
+```
+
+With pnpm, inspect each dependency.
+
+```bash
+pnpm why @assistant-ui/core
+pnpm why @assistant-ui/store
+pnpm why @assistant-ui/tap
+```
+
+Updating extensions alone can leave two compatible Core patches in a pnpm lockfile. If `pnpm why` shows multiple copies, align any direct version pins first. When the ranges overlap, run `pnpm dedupe`, review the lockfile changes and check the dependency tree again.
+
+To roll back, restore your previous manifest and lockfile together. Reinstall with `npm ci`, `pnpm install --frozen-lockfile` or your package manager's frozen install command.
+
+## Identify the source of each value
+
+Use the short names for values from `useAuiState` and the `aui` client. Use the explicit runtime names for snapshots from a runtime object. Both clients and runtimes have a `getState()` method, so check the object you call it on.
+
+```ts
+import type {
+  AssistantClient,
+  AssistantRuntime,
+  ThreadRuntimeState,
+  ThreadState,
+} from "@assistant-ui/react";
+
+function readThread(aui: AssistantClient, runtime: AssistantRuntime) {
+  const selection: ThreadState = aui.thread.getState();
+  const snapshot: ThreadRuntimeState = runtime.thread.getState();
+  return { selection, snapshot };
+}
+```
+
+For example, change a web function parameter typed as `ThreadState` to `ThreadRuntimeState` if its caller passes `runtime.thread.getState()`. The explicit runtime names have been available since `@assistant-ui/react` 0.15.22, so you can update those annotations before upgrading. Leave the short name in place if the caller passes `useAuiState((s) => s.thread)`.
+
+| Store selection | Runtime snapshot | What to check |
+| --- | --- | --- |
+| `ThreadState` | `ThreadRuntimeState` | The store includes `isEmpty`, `tasks`, `composer` and store messages. |
+| `MessageState` | `MessageRuntimeState` | The store includes `parts`, `composer`, `isCopied`, `isHovering` and optional `submission`. |
+| `ComposerState` | `ComposerRuntimeState` | An edit composer runtime exposes `parentId` and `sourceId`. |
+| `AttachmentState` | `AttachmentRuntimeState` | The runtime exposes `source`. |
+| `ThreadListItemState` | `ThreadListItemRuntimeState` | The runtime exposes `isMain`. In the store, compare the item ID with `s.threads.mainThreadId`. |
+
+The root of `@assistant-ui/core` retains its deprecated runtime aliases. Import store types from `@assistant-ui/core/store` when using Core directly.
+
+## Read thread identity from the list item
+
+The deprecated `threadId` and `metadata` fields remain on `ThreadRuntimeState` in v0.16. You can migrate these reads independently of the type names. Subscribe to the corresponding list item for changes to its title, mount state and IDs. Existing thread subscriptions still receive metadata updates.
+
+| Deprecated read | Recommended read |
+| --- | --- |
+| `runtime.thread.getState().threadId` | `runtime.threads.mainItem.getState().id` |
+| `runtime.thread.getState().metadata` | `runtime.threads.mainItem.getState()` |
+| `runtime.threads.getById(id).getState().metadata` | `runtime.threads.getItemById(id).getState()` |
+
+In a component, use `useAuiState((s) => s.threadListItem.id)` within the corresponding item scope. The local `id` identifies the thread before the server assigns a `remoteId`. Event payloads still include `threadId`, and individual messages still carry `metadata`.
+
+If an operation continues after the user switches threads, keep the original thread's item. For example, this reads the updated title for the same thread after a rename.
+
+```ts
+const id = runtime.threads.mainItem.getState().id;
+const item = runtime.threads.getItemById(id);
+await item.rename("Trip plans");
+const title = item.getState().title;
+```
+
+With `cloud` configured, `AISDKThreads` calls `onThreadIdChange` with the settled remote ID or `undefined` before initialization. It ignores the callback for in-memory lists and does not echo changes driven by the controlled `threadId` option. Use the list item's `id` for local events.
+
+## Check your migration
+
+When reviewing state selectors, use `s.thread.runState` for the [latest reply](/docs/cloud/messages#interrupted-runs). The deprecated `s.message.runState` still describes an individual reply. Use `s.composer.canCancel` for the [composer's cancel button](/docs/primitives/composer#cancel), which can also cancel a pending submission.
+
+Run `npx assistant-ui@latest upgrade --dry --print` to preview earlier migrations. The CLI leaves these five names unchanged. A global rename could change a correctly typed store selection on a later run. TypeScript can also accept a runtime snapshot as a store value if it has all the required fields. Check wrapper functions, generic type arguments, aliases and re-exports even when the build passes.
+
+Use this checklist when reviewing a migration.
+
+```text
+Review ThreadState, MessageState, ComposerState, AttachmentState and ThreadListItemState from @assistant-ui/react.
+1. Trace values through aliases, generics and re-exports.
+2. Use the matching RuntimeState type for runtime snapshots.
+3. Keep short names for store selections, ThreadsState.main and message render props.
+4. Read identity and metadata from the corresponding thread list item. Preserve event IDs and message metadata.
+5. Flag ambiguous uses. Typecheck and test the affected components.
+```

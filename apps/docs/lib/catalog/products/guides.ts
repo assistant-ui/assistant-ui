@@ -116,7 +116,7 @@ const GUIDES: readonly Guide[] = [
   {
     slug: "guides/langsmith",
     name: "LangSmith tracing",
-    tagline: "Trace AI SDK calls into a LangSmith project with wrapAISDK.",
+    tagline: "Trace AI SDK calls into a LangSmith project.",
     docs: "/docs/integrations/observability/langsmith",
     agentMinutes: [2, 5],
   },

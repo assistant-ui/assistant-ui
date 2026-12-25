@@ -1,6 +1,8 @@
 import { Link } from "@farm.js/core/client";
 import {
   ArrowRight,
+  Component,
+  Layers2,
   Monitor,
   PanelsTopLeft,
   Smartphone,
@@ -43,6 +45,20 @@ export const SURFACES: {
     description: "Vue and Nuxt apps",
     href: "/docs/vue",
     icon: PanelsTopLeft,
+  },
+  {
+    platform: "solid",
+    label: PLATFORM_LABELS.solid,
+    description: "Solid apps",
+    href: "/docs/solid",
+    icon: Layers2,
+  },
+  {
+    platform: "svelte",
+    label: PLATFORM_LABELS.svelte,
+    description: "Svelte and SvelteKit apps",
+    href: "/docs/svelte",
+    icon: Component,
   },
 ];
 

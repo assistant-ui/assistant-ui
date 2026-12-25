@@ -7,13 +7,13 @@ The React Native elements also run through react-native-web. The Expo example us
 
 ## Export the example
 
-`examples/with-expo` defines an `export:web` script that runs Expo's web export and then flattens the generated assets.
+`examples/with-expo` defines an `export:web` script that runs Expo's web export, gathers the pages and assets in `dist`, and then flattens the generated assets.
 
 ```sh
 pnpm -C examples/with-expo export:web
 ```
 
-The example's Expo configuration sets `web.output` to `"static"`. Its Vercel configuration publishes `dist` and rewrites `/showcase` and `/showcase/:slug` to the corresponding exported HTML files.
+The example's Expo configuration sets `web.output` to `"static"` and turns on API routes, which makes Expo write `dist/client` and `dist/server`. The script keeps the static files only, so a static deployment has no `/api/chat`: set `EXPO_PUBLIC_CHAT_ENDPOINT_URL` to the full URL of a hosted chat backend during the export. Its Vercel configuration publishes `dist` and rewrites `/showcase` and `/showcase/:slug` to the corresponding exported HTML files.
 
 ## History does not stay anchored on web
 

@@ -66,6 +66,8 @@ Existing Radix projects can keep the plain form `https://r.assistant-ui.com/{nam
 
 Without the entry, a Base UI project gets the Radix components, which don't compile against its Base UI `components/ui` files. If that happened, add the entry, delete `components/assistant-ui`, and add the components again.
 
+If a file already exists with different content, `shadcn add` asks before it overwrites the file, even with `--yes`. Without a terminal, as in a coding agent or CI, it stops at that question with exit code 0 and leaves the remaining files unwritten. Pass `--overwrite` to replace existing files, or put `yes n |` before the command to keep yours.
+
 <Steps>
   <Step>
 

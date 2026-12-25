@@ -1,5 +1,11 @@
 # @assistant-ui/variants
 
+## 0.0.7
+
+### Patch Changes
+
+- [#11537](https://github.com/assistant-ui/assistant-ui/pull/11537) [`decb51b`](https://github.com/assistant-ui/assistant-ui/commit/decb51bb39347058d45a09f132ef2d67e15c3546) - fix: keep the published React and Next.js handler declarations usable with TypeScript 7.1 and update the bundled starter to the same compiler. ([@Yonom](https://github.com/Yonom))
+
 ## 0.0.6
 
 ### Patch Changes

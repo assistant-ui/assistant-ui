@@ -27,7 +27,9 @@ export type GuidanceModule = {
  */
 export function toAISDKTools<T extends Record<string, AnyTool>, Schema>(
   tools: T,
-  sdk: { jsonSchema: (schema: JsonSchema) => Schema },
+  // The SDK types JSON Schema with mutable arrays, which `JsonSchema` is not assignable to.
+  // oxlint-disable-next-line typescript/no-explicit-any
+  sdk: { jsonSchema: (schema: any) => Schema },
 ): {
   [K in keyof T]: {
     description: string;

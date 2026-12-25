@@ -72,12 +72,6 @@
       "aiSdkStreamingTimingAccessors"
     ],
     "packages/assistant-stream/src/core/gorp/changeTree.ts": ["mergeChanged"],
-    "packages/assistant-stream/src/core/modules/tool-call.ts": [
-      "createToolCallStream"
-    ],
-    "packages/assistant-stream/src/core/utils/stream/path-utils.ts": [
-      "PathAppendDecoder"
-    ],
     "packages/cli/src/lib/cloud-config.ts": ["cloudProjectConfigPath"],
     "packages/cli/src/lib/cloud-remote.ts": ["CLOUD_CLI_RUN_PATH"],
     "packages/cli/src/lib/create-project.ts": [
@@ -91,10 +85,6 @@
     "packages/generative-frame/src/assistant-ui/toolkit.tsx": [
       "ASSISTANT_UI_TOKEN_SOURCES"
     ],
-    "packages/generative-frame/src/csp.ts": [
-      "DEFAULT_FONT_ORIGINS",
-      "DEFAULT_FONT_STYLE_ORIGINS"
-    ],
     "packages/generative-frame/src/json-schema.ts": [
       "isStandardSchema",
       "validateJsonSchema"
@@ -103,10 +93,7 @@
       "createThemeTokenStore"
     ],
     "packages/generative-frame/src/runtime/morph.ts": ["createScriptRunner"],
-    "packages/generative-frame/src/spec/catalog.ts": [
-      "SET_STATE_ACTION",
-      "describeProps"
-    ],
+    "packages/generative-frame/src/spec/catalog.ts": ["SET_STATE_ACTION"],
     "packages/generative-frame/src/theme.ts": ["DEFAULT_TOKEN_SOURCES"],
     "packages/generative-ui/src/teams/constants.ts": [
       "AC_VERSION",

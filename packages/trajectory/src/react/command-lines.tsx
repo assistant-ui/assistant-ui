@@ -1,0 +1,173 @@
+"use client";
+
+import type { ClipboardEvent, ReactNode } from "react";
+import type { Line } from "../tree/nodes.ts";
+import { glued, plain, shortRuns } from "./command-text.ts";
+import { cn, TokenSpan, type Token } from "./content.tsx";
+
+/**
+ * A row's path, drawn short as a command's are (a session's scratchpad as
+ * `…`, the home directory as `~`), the whole path on hover and in a copy.
+ */
+export function ShortPaths({ text, whole }: { text: string; whole?: boolean }) {
+  return (
+    <span onCopy={(event) => copyExact(event, text)}>
+      {shortRuns(text, text, 0, whole).map((run) =>
+        "path" in run ? (
+          <span
+            key={run.at}
+            title={run.path.title}
+            data-short={run.path.shown}
+            className="before:content-[attr(data-short)]"
+          >
+            <span style={{ display: "none" }}>{run.path.hidden}</span>
+            {run.rest}
+          </span>
+        ) : (
+          run.text
+        ),
+      )}
+    </span>
+  );
+}
+
+/** A token's text glued so it wraps at spaces only, a long scratchpad or home prefix drawn short when `short`. */
+export function tidy(token: Token, line: string, short: boolean): ReactNode {
+  const before = (i: number) => line[token.column + i - 1] ?? " ";
+  if (!short) return glued(token.text, before(0));
+  const runs = shortRuns(token.text, line, token.column);
+  if (runs.length === 1 && !("path" in runs[0]!))
+    return glued(token.text, before(0));
+  return runs.map((run) => {
+    if (!("path" in run)) return glued(run.text, before(run.at));
+    const rest = run.at + run.path.hidden.length;
+    return (
+      <span
+        key={run.at}
+        title={run.path.title}
+        data-short={run.path.shown}
+        className="before:content-[attr(data-short)]"
+      >
+        <span style={{ display: "none" }}>{run.path.hidden}</span>
+        {glued(run.rest, before(rest))}
+      </span>
+    );
+  });
+}
+
+/** Copies a command exactly: the original when all its text is selected (and an original is given), else the selected text with its hidden prefixes and no wrap hints. */
+export function copyExact(
+  event: ClipboardEvent<HTMLElement>,
+  original?: string,
+) {
+  const selection = window.getSelection();
+  if (!selection?.rangeCount) return;
+  const range = selection.getRangeAt(0);
+  const whole = document.createRange();
+  whole.selectNodeContents(event.currentTarget);
+  const text = selectedText(range);
+  event.clipboardData.setData(
+    "text/plain",
+    original !== undefined && text === selectedText(whole) ? original : text,
+  );
+  event.preventDefault();
+}
+
+const LINE = "[data-command-line],[data-diff-line],[data-code-line],.line";
+
+/** A selection's text, a line apiece (a blank one too), hidden text in; deleted diff lines and controls out. */
+function selectedText(range: Range): string {
+  const fragment = range.cloneContents();
+  const walker = document.createTreeWalker(
+    fragment,
+    NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
+  );
+  let out = "";
+  let current: Element | null | undefined;
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const element = node instanceof Element ? node : node.parentElement;
+    if (node instanceof Element && !node.matches(LINE)) continue;
+    if (element?.closest("[data-no-copy]")) continue;
+    const line = element?.closest(LINE) ?? null;
+    if (line?.getAttribute("data-diff-line") === "del") continue;
+    if (!line && node.textContent === "\n") continue;
+    if (current !== undefined && line !== current) out += "\n";
+    current = line;
+    if (!(node instanceof Element)) out += node.textContent ?? "";
+  }
+  return plain(out);
+}
+
+export function CommandCode({ children }: { children: ReactNode }) {
+  return (
+    <span className="aui-shiki-base relative z-[1] block [&_.line]:px-0!">
+      <code
+        className="shiki shiki-themes github-light github-dark-dimmed m-0! block overflow-visible! rounded-none! border-0! bg-transparent! p-0! font-mono text-[12.5px]! leading-5! [overflow-wrap:anywhere] [word-break:normal] [hyphens:none] whitespace-pre-wrap!"
+        style={{ color: "light-dark(#24292e, #adbac7)" }}
+      >
+        {children}
+      </code>
+    </span>
+  );
+}
+
+export const GUIDE = "pointer-events-none absolute w-px bg-muted-foreground/20";
+
+const DIFF_BG = {
+  "+": "bg-emerald-600/[0.14] dark:bg-emerald-400/[0.16]",
+  "-": "bg-red-600/[0.14] dark:bg-red-400/[0.16]",
+} as Record<string, string>;
+const DIFF_GUIDE = {
+  "+": "bg-emerald-600 dark:bg-emerald-400",
+  "-": "bg-red-600 dark:bg-red-400",
+} as Record<string, string>;
+
+/** A diff's line: coloured by its kind, its green or red guide at column 0, its text glued to wrap at spaces. */
+export function DiffLineRow({
+  tokens,
+  line,
+  kind,
+  text,
+}: {
+  tokens: Token[];
+  line: Line;
+  kind: string;
+  text: string;
+}) {
+  const [start, hang, guides] = line;
+  return (
+    <span
+      data-diff-line={kind === "+" ? "add" : kind === "-" ? "del" : "context"}
+      className={DIFF_BG[kind]}
+      style={{
+        display: "block",
+        position: "relative",
+        minHeight: "1lh",
+        paddingInlineStart: `${start}ch`,
+        textIndent: `-${hang}ch`,
+      }}
+    >
+      {tokens.map((token, j) => (
+        <TokenSpan key={j} token={token}>
+          {glued(token.text, text[token.column - 1] ?? " ")}
+        </TokenSpan>
+      ))}
+      {guides.map(([column], g) => (
+        <span
+          key={g}
+          aria-hidden="true"
+          className={GUIDE}
+          style={{ left: `${column}ch`, top: 0, bottom: 0 }}
+        />
+      ))}
+      <span
+        aria-hidden="true"
+        className={cn(
+          "pointer-events-none absolute w-px",
+          DIFF_GUIDE[kind] ?? "bg-muted-foreground/20",
+        )}
+        style={{ left: 0, top: 0, bottom: 0 }}
+      />
+    </span>
+  );
+}

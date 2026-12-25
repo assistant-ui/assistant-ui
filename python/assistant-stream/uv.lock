@@ -71,7 +71,7 @@ wheels = [
 
 [[package]]
 name = "assistant-stream"
-version = "0.0.41"
+version = "0.0.42"
 source = { editable = "." }
 dependencies = [
     { name = "anyio" },

@@ -1,5 +1,22 @@
 # @assistant-ui/trajectory
 
+## 0.1.4
+
+### Patch Changes
+
+- [#11532](https://github.com/assistant-ui/assistant-ui/pull/11532) [`c7dff07`](https://github.com/assistant-ui/assistant-ui/commit/c7dff07ad4339494f01e71bd076d85c84387843c) - chore: update dependencies ([@Yonom](https://github.com/Yonom))
+
+- [#11582](https://github.com/assistant-ui/assistant-ui/pull/11582) [`03be013`](https://github.com/assistant-ui/assistant-ui/commit/03be013fed60aaab7c58f7f87bd16b045ac84158) - fix(trajectory): ignores non-object JSON lines in antigravity.summarize ([@nawazish2](https://github.com/nawazish2))
+
+- [#11601](https://github.com/assistant-ui/assistant-ui/pull/11601) [`50899e8`](https://github.com/assistant-ui/assistant-ui/commit/50899e8b6ab6a594b655f6b8102337d8a324dee7) - feat(trajectory): import OpenCode session exports with `fromOpenCode`. `TREE_VERSION` is now 3 so cached transcripts pick up OpenCode file paths and edit diffs. ([@okisdev](https://github.com/okisdev))
+
+- [#11613](https://github.com/assistant-ui/assistant-ui/pull/11613) [`21a6791`](https://github.com/assistant-ui/assistant-ui/commit/21a6791decfac35b21a8c70eb3496ce98aadf137) - fix(trajectory): render shell command content with valid button markup and show zero byte counts for stderr redirects. split transcript rendering and tree conversion into focused modules. ([@okisdev](https://github.com/okisdev))
+
+- [#11608](https://github.com/assistant-ui/assistant-ui/pull/11608) [`7f9c311`](https://github.com/assistant-ui/assistant-ui/commit/7f9c3119eb3497b78cf47ac20de691fc9425b8dc) - fix(trajectory): update calls in a streamed transcript when a later task notification or skill message adds to them, with `createTranscriptSource` (`/tree`). `foldLines` (`/convert`) reads a growing log and replays it on rewinds, and finishing a trajectory takes one pass over its steps. ([@okisdev](https://github.com/okisdev))
+- Updated dependencies [[`6898117`](https://github.com/assistant-ui/assistant-ui/commit/689811732663a774653c9a552235bfe775eff2f4), [`18a7934`](https://github.com/assistant-ui/assistant-ui/commit/18a793489a12886f622a3fd47abc83891b3efa20), [`fe05461`](https://github.com/assistant-ui/assistant-ui/commit/fe05461a2eabe7a5c664c2d23d40048407b22b92)]:
+  - cmdfold@0.2.3
+  - unist-util-statepatch@0.1.1
+
 ## 0.1.3
 
 ### Patch Changes

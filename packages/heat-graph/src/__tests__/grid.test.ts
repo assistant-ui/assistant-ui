@@ -128,6 +128,53 @@ describe("computeGrid", () => {
     expect(cell!.count).toBe(10);
   });
 
+  it("keeps a valid count when a same-day count is NaN or -Infinity", () => {
+    for (const invalid of [
+      Number.NaN,
+      Number.NEGATIVE_INFINITY,
+      undefined as unknown as number,
+    ]) {
+      for (const data of [
+        [
+          { date: "2025-01-15", count: 5 },
+          { date: "2025-01-15", count: invalid },
+        ],
+        [
+          { date: "2025-01-15", count: invalid },
+          { date: "2025-01-15", count: 5 },
+        ],
+      ]) {
+        const result = computeGrid({
+          data,
+          start: "2025-01-13",
+          end: "2025-01-19",
+          weekStart: "monday",
+        });
+        const cell = result.cells.find((c) => c.date.getDate() === 15);
+        expect(cell!.count).toBe(5);
+        expect(cell!.level).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it("reports a day with only invalid counts as zero", () => {
+    const result = computeGrid({
+      data: [
+        { date: "2025-01-15", count: Number.NaN },
+        { date: "2025-01-16", count: Number.NEGATIVE_INFINITY },
+      ],
+      start: "2025-01-13",
+      end: "2025-01-19",
+      weekStart: "monday",
+    });
+
+    for (const day of [15, 16]) {
+      const cell = result.cells.find((c) => c.date.getDate() === day);
+      expect(cell!.count).toBe(0);
+      expect(cell!.level).toBe(0);
+    }
+  });
+
   it("defaults to 365 days ending today", () => {
     const result = computeGrid({ data: [] });
     const firstDate = result.cells[0]!.date;

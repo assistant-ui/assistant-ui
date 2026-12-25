@@ -288,6 +288,8 @@ Supported keyboard bindings:
 
 `Alt+Up` and `Alt+Down` are left to the application and do not move the input cursor.
 
+Ink 6 reports `Backspace` and `Delete` as the same key, so with Ink 6 both remove the grapheme before the cursor. `Ctrl+D` removes the one after it.
+
 Word boundaries and grapheme stepping use `Intl.Segmenter`, so emoji, accented letters, skin-tone modifiers, ZWJ sequences, and CJK ideographs each move and delete as a single character.
 
 Some bindings depend on terminal capabilities. iTerm2, Windows Terminal, and most Linux terminals emit `Alt`-letter combinations as `Esc`-prefixed sequences that Ink decodes as meta-key input; macOS Terminal.app requires enabling "Use Option as Meta key" in its preferences before `Alt+B` / `Alt+F` / `Alt+D` work as expected. `Shift+Enter` requires a terminal that supports the CSI-u protocol (iTerm2 3.4+, kitty, foot, and similar). Terminals that conflate it with `Enter` fall back to the `submitOnEnter` behaviour.

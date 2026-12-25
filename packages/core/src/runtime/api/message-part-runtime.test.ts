@@ -2,7 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 import { ExternalStoreRuntimeCore } from "../../runtimes/external-store/external-store-runtime-core";
 import type { ThreadRuntimeCore } from "../interfaces/thread-runtime-core";
 import { AssistantRuntimeImpl } from "./assistant-runtime";
-import type { MessageStateBinding } from "./bindings";
+import type {
+  MessageStateBinding,
+  ThreadListItemRuntimeState,
+} from "./bindings";
 import type { MessagePartState } from "./message-part-runtime";
 import { MessagePartRuntimeImpl } from "./message-part-runtime";
 import {
@@ -64,6 +67,12 @@ const message = {
   speech: undefined,
 };
 
+const createListItemBinding = (getId: () => string) => ({
+  path: threadPath,
+  getState: () => ({ id: getId() }) as ThreadListItemRuntimeState,
+  subscribe: () => () => {},
+});
+
 const createRuntime = ({
   part = toolPart,
   core,
@@ -84,8 +93,8 @@ const createRuntime = ({
   const threadBinding: ThreadRuntimeImpl["__internal_threadBinding"] = {
     path: threadPath,
     getState: () => core,
-    getStateState: () =>
-      ({ threadId: "thread-1" }) as ReturnType<ThreadRuntimeImpl["getState"]>,
+    getStateState: () => ({}) as ThreadRuntimeState,
+    threadListItem: createListItemBinding(() => "thread-1"),
     subscribe: () => () => {},
     outerSubscribe: () => () => {},
   };
@@ -130,7 +139,8 @@ const createRetainedRuntime = (
   const threadBinding: ThreadRuntimeImpl["__internal_threadBinding"] = {
     path: threadPath,
     getState: () => currentCore,
-    getStateState: () => ({ threadId }) as ThreadRuntimeState,
+    getStateState: () => ({}) as ThreadRuntimeState,
+    threadListItem: createListItemBinding(() => threadId),
     subscribe: () => () => {},
     outerSubscribe: () => () => {},
   };
@@ -268,10 +278,8 @@ describe("MessagePartRuntime interaction recording", () => {
     const threadBinding: ThreadRuntimeImpl["__internal_threadBinding"] = {
       path: threadPath,
       getState: () => currentCore,
-      getStateState: () =>
-        ({ threadId: currentThreadId }) as ReturnType<
-          ThreadRuntimeImpl["getState"]
-        >,
+      getStateState: () => ({}) as ThreadRuntimeState,
+      threadListItem: createListItemBinding(() => currentThreadId),
       subscribe: () => () => {},
       outerSubscribe: () => () => {},
     };
@@ -399,8 +407,8 @@ describe("MessagePartRuntime interaction recording", () => {
     const threadBinding: ThreadRuntimeImpl["__internal_threadBinding"] = {
       path: threadPath,
       getState: () => currentCore,
-      getStateState: () =>
-        ({ threadId: "thread-a" }) as ReturnType<ThreadRuntimeImpl["getState"]>,
+      getStateState: () => ({}) as ThreadRuntimeState,
+      threadListItem: createListItemBinding(() => "thread-a"),
       subscribe: () => () => {},
       outerSubscribe: () => () => {},
     };

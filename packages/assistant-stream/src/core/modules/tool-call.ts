@@ -1,15 +1,9 @@
-import type { AssistantStream } from "../AssistantStream";
 import type { AssistantStreamChunk } from "../AssistantStreamChunk";
 import { NO_RESULT, type ToolResponseLike } from "../tool/ToolResponse";
 import type { ReadonlyJSONValue } from "../../utils/json/json-value";
 import type { ToolCallApproval } from "../utils/types";
-import type { UnderlyingReadable } from "../utils/stream/UnderlyingReadable";
 import { TextStreamControllerImpl, type TextStreamController } from "./text";
 import { closeIfOpen, enqueueIfOpen } from "../utils/stream/controller-guards";
-import {
-  createControllerStream,
-  createControllerStreamPair,
-} from "../utils/stream/createControllerStream";
 
 export type ToolCallStreamController = {
   argsText: TextStreamController;
@@ -154,25 +148,6 @@ export class ToolCallStreamControllerImpl implements ToolCallStreamController {
     closeIfOpen(this._controller);
   }
 }
-
-export const createToolCallStream = (
-  readable: UnderlyingReadable<ToolCallStreamController>,
-  options: ToolCallStreamOptions = {},
-): AssistantStream => {
-  return createControllerStream(
-    readable,
-    (controller) => new ToolCallStreamControllerImpl(controller, options),
-  );
-};
-
-export const createToolCallStreamController = (
-  options: ToolCallStreamOptions = {},
-) => {
-  return createControllerStreamPair<
-    AssistantStreamChunk,
-    ToolCallStreamControllerImpl
-  >((controller) => new ToolCallStreamControllerImpl(controller, options));
-};
 
 /**
  * Discards a tool call without emitting `part-finish`. The truncation stays

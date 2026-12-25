@@ -1,5 +1,6 @@
 import type { UIMessage } from "ai";
 import { describe, expect, it } from "vitest";
+import { createRunReport } from "../runTelemetry";
 import {
   aiSDKV6FormatAdapter,
   extractAISDKRunTelemetry,
@@ -168,6 +169,76 @@ describe("extractAISDKRunTelemetry", () => {
     ]);
   });
 
+  it("fills a count missing from the message total from the step sums", () => {
+    const message = assistant([{ type: "text", text: "done" }], {
+      usage: { inputTokens: Number.NaN, outputTokens: 5 },
+      steps: [
+        { usage: { inputTokens: 4, outputTokens: 2 } },
+        { usage: { inputTokens: 6, reasoningTokens: 3 } },
+      ],
+    });
+    expect(extractAISDKRunTelemetry([message])?.usage).toEqual({
+      inputTokens: 10,
+      outputTokens: 5,
+      reasoningTokens: 3,
+    });
+  });
+
+  it("keeps large totals locally and only omits oversized fields in reports", () => {
+    const message = assistant([{ type: "text", text: "done" }], {
+      steps: [
+        { usage: { inputTokens: 60_000_000, outputTokens: 1 } },
+        { usage: { inputTokens: 50_000_000, outputTokens: 2 } },
+      ],
+    });
+    const usage = extractAISDKRunTelemetry([message])?.usage;
+    expect(usage).toStrictEqual({ inputTokens: 110_000_000, outputTokens: 3 });
+    const report = createRunReport({
+      threadId: "thread",
+      status: "completed",
+      usage,
+    });
+    expect(report).not.toHaveProperty("input_tokens");
+    expect(report.output_tokens).toBe(3);
+  });
+
+  it("does not replace an oversized total with a sum of conflicting aliases", () => {
+    const rows = [
+      assistant([], {
+        usage: { inputTokens: 60_000_000, promptTokens: 20_000_000 },
+      }),
+      assistant([], {
+        usage: {
+          inputTokens: 60_000_000,
+          promptTokens: 20_000_000,
+          outputTokens: 0,
+        },
+      }),
+    ];
+    const usage = extractAISDKRunTelemetry(rows)?.usage;
+    expect(usage).toStrictEqual({ inputTokens: 120_000_000, outputTokens: 0 });
+    const report = createRunReport({
+      threadId: "thread",
+      status: "completed",
+      usage,
+    });
+    expect(report).not.toHaveProperty("input_tokens");
+    expect(report.output_tokens).toBe(0);
+  });
+
+  it("drops a nonfinite sum without losing independent fields", () => {
+    const rows = [
+      assistant([], {
+        usage: { inputTokens: Number.MAX_VALUE, outputTokens: 2 },
+      }),
+      assistant([], { usage: { inputTokens: Number.MAX_VALUE } }),
+      assistant([], { usage: { inputTokens: 10, outputTokens: 1 } }),
+    ];
+    expect(extractAISDKRunTelemetry(rows)?.usage).toStrictEqual({
+      outputTokens: 3,
+    });
+  });
+
   it("attaches sampling calls from the row that made the tool call", () => {
     const rows: AISDKMessageLike[] = [
       {
@@ -182,7 +253,9 @@ describe("extractAISDKRunTelemetry", () => {
             output: "x",
           } as UIMessage["parts"][number],
         ],
-        metadata: { samplingCalls: { call_1: [{ duration_ms: 5 }] } },
+        metadata: {
+          samplingCalls: { call_1: [null, [1], { duration_ms: 5 }] },
+        },
       },
       {
         role: "assistant",

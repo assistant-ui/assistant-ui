@@ -18,27 +18,37 @@ npx @openai/codex login
 
 Everything below reads that file; no environment variables or API keys are involved.
 
-## AI SDK route
+## OpenAI-compatible proxy
 
-The community AI SDK provider [`openai-oauth-provider`](https://github.com/EvanZhouDev/openai-oauth) picks up `~/.codex/auth.json` automatically, refreshes tokens as needed, and supports streaming, tool calls, and reasoning traces.
+The community CLI [`openai-oauth`](https://github.com/EvanZhouDev/openai-oauth) serves the Codex login as an OpenAI-compatible API on your machine and refreshes tokens as needed:
 
 ```sh
-npm install openai-oauth-provider
+npx openai-oauth
+# OpenAI-compatible endpoint ready at http://127.0.0.1:10531/v1
 ```
 
-In your chat route, swap `@ai-sdk/openai` for the OAuth provider. Starting from the default assistant-ui template route, only the model changes; `frontendTools` and the UI message stream response work as before:
+It supports streaming and tool calls, and prints the models your plan includes (for example `gpt-6-luna` and `gpt-6.2-sol`). Keep it running next to your dev server. It binds to `127.0.0.1` by default; keep it that way, since any caller that can reach the endpoint bills your subscription.
 
-```ts title="/app/api/chat/route.ts" {10}
-import { createOpenAIOAuth } from "openai-oauth-provider";
+## AI SDK route
+
+In your chat route, create the OpenAI provider with the proxy's address. Starting from the default assistant-ui template route, only the model changes; `frontendTools` and the UI message stream response work as before:
+
+```ts title="/app/api/chat/route.ts" {12-15}
+import { createOpenAI } from "@ai-sdk/openai";
 import { frontendTools } from "@assistant-ui/ai-sdk";
 import {
   type JSONSchema7,
-  streamText,
   convertToModelMessages,
+  createUIMessageStreamResponse,
+  streamText,
+  toUIMessageStream,
   type UIMessage,
 } from "ai";
 
-const openai = createOpenAIOAuth();
+const openai = createOpenAI({
+  baseURL: "http://127.0.0.1:10531/v1",
+  apiKey: "unused",
+});
 
 export async function POST(req: Request) {
   const {
@@ -56,42 +66,42 @@ export async function POST(req: Request) {
   const result = streamText({
     abortSignal: req.signal,
     model: openai("gpt-6-luna"),
+    instructions: system,
     messages: await convertToModelMessages(messages, { tools: aiSDKTools }),
-    system,
     tools: aiSDKTools,
   });
 
-  return result.toUIMessageStreamResponse({
-    sendReasoning: true,
+  return createUIMessageStreamResponse({
+    stream: toUIMessageStream({ stream: result.stream }),
   });
 }
 ```
 
-The provider discovers which models your plan includes (for example `gpt-6-luna` and `gpt-6.2-sol`) from your ChatGPT account.
+No real API key is involved, but the provider requires one, so pass a placeholder. Without one, it reads `OPENAI_API_KEY`.
+
+The same project publishes an AI SDK provider, `openai-oauth-provider`, which needs no proxy but requires `ai@^6`. With `ai@^7`, use the proxy.
 
 ## Eve agents
 
-Eve's `defineAgent` accepts a provider-authored AI SDK `LanguageModel`, so the same provider drops into an eve agent config:
+Eve's `defineAgent` accepts a provider-authored AI SDK `LanguageModel`, so the same provider works in an Eve agent config. Install `@ai-sdk/openai` in the agent project:
 
 ```ts title="agent/agent.ts"
+import { createOpenAI } from "@ai-sdk/openai";
 import { defineAgent } from "eve";
-import { createOpenAIOAuth } from "openai-oauth-provider";
+
+const openai = createOpenAI({
+  baseURL: "http://127.0.0.1:10531/v1",
+  apiKey: "unused",
+});
 
 export default defineAgent({
-  model: createOpenAIOAuth()("gpt-6-luna"),
+  model: openai("gpt-6-luna"),
 });
 ```
 
-## OpenAI-compatible proxy
+## Other OpenAI clients
 
-For stacks that take an OpenAI base URL rather than an AI SDK model, the same project publishes a sibling package, `openai-oauth`, whose CLI runs a local proxy:
-
-```sh
-npx openai-oauth
-# OpenAI-compatible endpoint ready at http://127.0.0.1:10531/v1
-```
-
-Point any OpenAI-compatible client at that URL. No real API key is involved, but most clients require one at construction, so pass a placeholder:
+For stacks that take an OpenAI base URL rather than an AI SDK model, point the client at the proxy the same way:
 
 ```ts
 import { OpenAI } from "openai";
@@ -102,8 +112,6 @@ const openai = new OpenAI({
 });
 ```
 
-The proxy binds to `127.0.0.1` by default; keep it that way, since any caller that can reach the endpoint bills your subscription.
-
 <Callout type="warn">
-  Your OAuth tokens live in `~/.codex/auth.json`, so this only works where that file exists. A deployed instance would bill every visitor to your subscription. `openai-oauth-provider` is an unofficial community package, available models depend on your ChatGPT plan, and OpenAI sanctions this auth flow for Codex tooling, so treat it as personal use.
+  Your OAuth tokens live in `~/.codex/auth.json`, so this only works where that file exists. A deployed instance would bill every visitor to your subscription. `openai-oauth` is an unofficial community package, available models depend on your ChatGPT plan, and OpenAI sanctions this auth flow for Codex tooling, so treat it as personal use.
 </Callout>

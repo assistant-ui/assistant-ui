@@ -39,7 +39,7 @@ it.each(routeFiles)("cancels only disconnected streams in %s", async (file) => {
       writableFinished: false,
     });
     const streamText = vi.fn((_options: { abortSignal: AbortSignal }) => ({
-      toUIMessageStreamResponse: () => new Response(),
+      stream: new ReadableStream(),
     }));
     const exports = {} as {
       default: (event: { node: { res: typeof res } }) => Promise<Response>;

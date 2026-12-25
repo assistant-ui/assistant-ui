@@ -6,7 +6,6 @@ import type {
   Session,
   SessionRecord,
   Step,
-  StepMetrics,
   TrajectoryWithSteps,
 } from "../types.ts";
 import { TRAJECTORY_SCHEMA_VERSION } from "../parse.ts";
@@ -26,6 +25,14 @@ export function documentMeta(converter: string): DocumentMeta {
 /** A trajectory that would read as running, with no step for this long, reads as "interrupted" (interrupted). */
 const INTERRUPTED_MS = 6 * 3600_000;
 
+const SUMMED = [
+  ["input_tokens", "total_input_tokens"],
+  ["output_tokens", "total_output_tokens"],
+  ["cache_read_tokens", "total_cache_read_tokens"],
+  ["cache_write_tokens", "total_cache_write_tokens"],
+  ["reasoning_tokens", "total_reasoning_tokens"],
+] as const;
+
 /**
  * The consolidation of one trajectory whose steps are final: step ids 1..N, start and end time,
  * the rollup of the steps' metrics, and a status from the last step when none was set. It doesn't depend on when it
@@ -35,44 +42,55 @@ export function finish(
   t: TrajectoryWithSteps,
   reported?: FinalMetrics,
 ): TrajectoryWithSteps {
-  t.steps.forEach((s, i) => (s.step_id = i + 1));
-  const times = t.steps
-    .flatMap((s) => [
-      s.start_time,
-      s.end_time,
-      ...(s.actions ?? []).flatMap((a) => [a.start_time, a.end_time]),
-    ])
-    .filter((x): x is string => !!x);
-  const sorted = times
-    .map((x) => [Date.parse(x), x] as const)
-    .filter(([n]) => Number.isFinite(n))
-    .sort((a, b) => a[0] - b[0]);
-  const tr = t.trajectory;
-  if (sorted.length) {
-    tr.start_time = sorted[0]![1];
-    tr.end_time = sorted[sorted.length - 1]![1];
-  }
-  const fm: FinalMetrics = { total_steps: t.steps.length };
-  const sum = (key: keyof StepMetrics, into: keyof FinalMetrics) => {
-    const values = t.steps
-      .map((s) => s.metrics?.[key])
-      .filter((v): v is number => typeof v === "number");
-    if (values.length)
-      (fm as Record<string, number>)[into] = values.reduce((a, b) => a + b, 0);
+  let start = Infinity;
+  let end = -Infinity;
+  let startTime: string | undefined;
+  let endTime: string | undefined;
+  // One instant can be spelled in several ways: the start keeps the first spelling in step order, the end the last.
+  const span = (time: string | undefined) => {
+    const at = time ? Date.parse(time) : NaN;
+    if (!Number.isFinite(at)) return;
+    if (at < start) {
+      start = at;
+      startTime = time;
+    }
+    if (at >= end) {
+      end = at;
+      endTime = time;
+    }
   };
-  sum("input_tokens", "total_input_tokens");
-  sum("output_tokens", "total_output_tokens");
-  sum("cache_read_tokens", "total_cache_read_tokens");
-  sum("cache_write_tokens", "total_cache_write_tokens");
-  sum("reasoning_tokens", "total_reasoning_tokens");
-  if (sorted.length)
-    fm.total_duration_ms = sorted[sorted.length - 1]![0] - sorted[0]![0];
+  const sums: Partial<Record<(typeof SUMMED)[number][0], number>> = {};
+  t.steps.forEach((s, i) => {
+    s.step_id = i + 1;
+    span(s.start_time);
+    span(s.end_time);
+    for (const a of s.actions ?? []) {
+      span(a.start_time);
+      span(a.end_time);
+    }
+    if (!s.metrics) return;
+    for (const [key] of SUMMED) {
+      const value = s.metrics[key];
+      if (typeof value === "number") sums[key] = (sums[key] ?? 0) + value;
+    }
+  });
+  const tr = t.trajectory;
+  const fm: FinalMetrics = { total_steps: t.steps.length };
+  for (const [key, into] of SUMMED) {
+    const total = sums[key];
+    if (total !== undefined) fm[into] = total;
+  }
+  if (startTime !== undefined && endTime !== undefined) {
+    tr.start_time = startTime;
+    tr.end_time = endTime;
+    fm.total_duration_ms = end - start;
+  }
   tr.final_metrics = { ...fm, ...reported };
   if (!tr.status) {
     // From the last user or agent step: a system step after the reply (a note, a local command) leaves it as it was.
-    const last = [...t.steps]
-      .reverse()
-      .find((s) => s.source === "agent" || s.source === "user");
+    const last = t.steps.findLast(
+      (s) => s.source === "agent" || s.source === "user",
+    );
     // An agent step that ended in an error failed, whatever stop reason it was written with.
     const reason =
       last?.source === "agent"
@@ -287,7 +305,7 @@ export function traceFiles(
 
 /**
  * One agent log to one trajectory, a line at a time: what a converter runs over a whole log (foldText) and a live
- * reader runs as the log grows, so a log read in chunks cut anywhere gives the trajectory the log
+ * reader runs as the log grows, so a log read in batches of complete lines gives the trajectory the log
  * read whole gives. Claude Code's (claude-code-fold.ts), Antigravity's (antigravity.ts) and Codex's (codex.ts).
  */
 export interface LogFold {
@@ -310,15 +328,22 @@ export interface LogFold {
   readonly cost: number | undefined;
 }
 
-/** Folds a whole log's text: each line in turn, replaying when the fold asks. */
+/** Feed complete lines to a fresh fold. Hold an unterminated tail until the next chunk, so replay uses the same one-based line numbers as the log. */
+export function foldLines(fold: LogFold, readLine: (number: number) => string) {
+  let lineNumber = 0;
+  return (lines: Iterable<string>) => {
+    for (const line of lines) {
+      fold.line(line, ++lineNumber);
+      const replay = fold.replay;
+      if (replay)
+        for (let n = 1; n <= replay.upTo; n++) fold.replayLine(readLine(n), n);
+    }
+  };
+}
+
 export function foldText<F extends LogFold>(fold: F, text: string): F {
   const lines = text.split("\n");
-  for (let i = 0; i < lines.length; i++) {
-    fold.line(lines[i]!, i + 1);
-    const replay = fold.replay;
-    if (replay)
-      for (let j = 0; j < replay.upTo; j++) fold.replayLine(lines[j]!, j + 1);
-  }
+  foldLines(fold, (n) => lines[n - 1]!)(lines);
   return fold;
 }
 

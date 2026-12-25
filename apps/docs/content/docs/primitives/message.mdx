@@ -320,14 +320,14 @@ import { ErrorPrimitive, MessagePrimitive } from "@assistant-ui/react";
 <MessagePrimitive.Root>
   <MessagePrimitive.Parts />
   <MessagePrimitive.Error>
-    <ErrorPrimitive.Root className="mt-2 rounded-md bg-destructive/10 p-2 text-sm text-destructive" role="alert">
+    <ErrorPrimitive.Root className="mt-2 rounded-md bg-destructive/10 p-2 text-sm text-destructive">
       <ErrorPrimitive.Message />
     </ErrorPrimitive.Root>
   </MessagePrimitive.Error>
 </MessagePrimitive.Root>
 ```
 
-`ErrorPrimitive.Root` renders a `<div>` container with `role="alert"` and `ErrorPrimitive.Message` renders a `<span>` that displays the error text. `Root` always renders; only `Message` returns `null` when there is no error. Wrap both in `<MessagePrimitive.Error>` to make the entire block conditional. See the [ErrorPrimitive API Reference](/docs/api-reference/primitives/error) for full details.
+`ErrorPrimitive.Root` announces an active remote reply with `role="status"` and other errors with `role="alert"`. `Root` always renders its container. `ErrorPrimitive.Message` displays the error text in a `<span>` and returns `null` when there is no error. Wrap both in `<MessagePrimitive.Error>` to make the entire block conditional. See the [ErrorPrimitive API Reference](/docs/api-reference/primitives/error) for full details.
 
 ### Render After Stream Completes
 

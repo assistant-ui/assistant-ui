@@ -23,7 +23,7 @@ This example shows an AI assistant sidebar that fills out a form for the user. T
 
 ## Integration
 
-The example uses `useAssistantForm` from `@assistant-ui/react-hook-form` to connect the AI with form state. This hook replaces the standard `useForm` and automatically registers `set_form_field`, `submit_form`, and `reset_form` tools with the assistant. Submitting and resetting ask the user for approval by default. Set `assistant.tools.submit_form.requireApproval` or `assistant.tools.reset_form.requireApproval` to `false` to run that tool without asking. The model's form state excludes password inputs and fields with `current-password`, `new-password`, `one-time-code`, or `cc-` autocomplete values.
+The example uses `useAssistantForm` from `@assistant-ui/react-hook-form` to connect the AI with form state. This hook replaces the standard `useForm` and automatically registers `set_form_field`, `submit_form`, and `reset_form` tools with the assistant. Submitting and resetting ask the user for approval by default. Set `assistant.tools.submit_form.requireApproval` or `assistant.tools.reset_form.requireApproval` to `false` to run that tool without asking. The model's form state excludes password inputs and fields with `current-password`, `new-password`, `one-time-code`, or `cc-` autocomplete values. Mount one `useAssistantForm` at a time, and use `useForm` for other forms on the page, because the tool names are fixed.
 
 ### Runtime Provider
 
@@ -57,7 +57,12 @@ The form tools run in the browser, so `sendAutomaticallyWhen` sends their result
 ```ts
 // app/api/chat/route.ts
 import { frontendTools } from "@assistant-ui/ai-sdk";
-import { convertToModelMessages, streamText } from "ai";
+import {
+  convertToModelMessages,
+  createUIMessageStreamResponse,
+  streamText,
+  toUIMessageStream,
+} from "ai";
 
 export const maxDuration = 30;
 
@@ -70,11 +75,13 @@ export async function POST(req: Request) {
     abortSignal: req.signal,
     model: "openai/gpt-6-luna",
     messages: await convertToModelMessages(messages, { tools: aiSDKTools }),
-    system,
+    instructions: system,
     tools: aiSDKTools,
   });
 
-  return result.toUIMessageStreamResponse();
+  return createUIMessageStreamResponse({
+    stream: toUIMessageStream({ stream: result.stream }),
+  });
 }
 ```
 

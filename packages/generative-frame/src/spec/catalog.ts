@@ -1,5 +1,4 @@
 import {
-  describeSchema,
   toJsonSchema,
   validateSchema,
   type JsonSchema,
@@ -192,7 +191,3 @@ export function defineCatalog<
   };
   return catalog;
 }
-
-/** One line describing a component's props for prompts and errors. */
-export const describeProps = (catalog: Catalog, type: string) =>
-  describeSchema(catalog.propsSchema(type));

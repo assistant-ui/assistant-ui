@@ -39,6 +39,8 @@ export const PLATFORM_ENTRY_PATHS: Record<Platform, string> = {
   rn: "/docs/react-native",
   ink: "/docs/ink",
   vue: "/docs/vue",
+  solid: "/docs/solid",
+  svelte: "/docs/svelte",
   tap: "/docs/tap",
   cloud: "/docs/cloud",
 };

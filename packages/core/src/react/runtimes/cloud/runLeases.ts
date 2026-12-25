@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import type { AssistantClient } from "@assistant-ui/store";
 import type { ThreadMessage } from "../../../types";
+import { BaseThreadRuntimeCore } from "../../../runtime/base/base-thread-runtime-core";
 import {
   getMessageRunState,
   isEmptyReply,
@@ -55,14 +56,16 @@ const readBranch = (thread: ThreadRuntime): readonly ThreadMessage[] => {
 };
 
 // Around the moment the run would cross staleAfter, and at least every POLL_MAX_MS while it is in progress.
-const pollDelay = (message: ThreadMessage) => {
+const remainingTime = (message: ThreadMessage) => {
   const error = (message.status as { error?: { stale_in_ms?: unknown } }).error;
-  const staleInMs =
-    typeof error?.stale_in_ms === "number" ? error.stale_in_ms : 0;
-  return Math.min(
-    POLL_MAX_MS,
-    Math.max(POLL_MIN_MS, staleInMs + POLL_STALE_MARGIN_MS),
-  );
+  return typeof error?.stale_in_ms === "number" ? error.stale_in_ms : 0;
+};
+
+type Poll = {
+  messageId: string;
+  replyKey: string | undefined;
+  timer: ReturnType<typeof setTimeout> | undefined;
+  updatedAt: number | undefined;
 };
 
 const findMessage = (
@@ -70,6 +73,9 @@ const findMessage = (
   messageId: string,
 ): ThreadMessage | undefined =>
   readBranch(thread).find((message) => message.id === messageId);
+
+const isRemoteRun = (message: ThreadMessage) =>
+  getMessageRunState(message) === "in-progress";
 
 /**
  * Opens the thread's run lease as soon as a run starts, which the
@@ -98,112 +104,116 @@ export const useCloudRunLeases = (
     const thread = getOwnThread(aui);
     if (!thread) return;
     let tracked: TrackedRun | undefined;
-    let poll:
-      | {
-          messageId: string;
-          timer: ReturnType<typeof setTimeout>;
-        }
-      | undefined;
-    let polledUpdatedAt: number | undefined;
+    let poll: Poll | undefined;
+    let latestPoll: Poll | undefined;
     let disposed = false;
     let sawServerRun = false;
 
-    const read = async () => {
-      if (disposed || thread.getState().isRunning) return;
-      // A formatted thread's messages live in its runtime, which re-reads them itself.
-      if (await adapter.reloadFormatted()) {
-        polledUpdatedAt = undefined;
+    const read = async (owner?: Poll) => {
+      const canRead = () =>
+        !disposed && (!owner || owner === poll) && !thread.getState().isRunning;
+      if (!canRead()) return;
+      if (await adapter.reloadFormatted(canRead)) {
+        if (poll && canRead()) poll.updatedAt = undefined;
         return;
       }
-      const repository = await adapter.load();
-      if (disposed || thread.getState().isRunning) return;
-      polledUpdatedAt = undefined;
+      if (!canRead()) return;
+      const repository = await adapter.load(canRead);
+      if (!canRead()) return;
+      if (poll) poll.updatedAt = undefined;
       thread.import(repository);
     };
 
     // One read at a time, so an older read never lands after a newer one.
     let reading = Promise.resolve();
-    const refresh = () => {
-      reading = reading.catch(() => undefined).then(read);
+    const refresh = (owner?: Poll) => {
+      reading = reading.catch(() => undefined).then(() => read(owner));
       return reading;
     };
 
-    const watchRemoteRun = (message: ThreadMessage) => {
-      if (poll) return;
-      const messageId = message.id;
-      poll = {
-        messageId,
-        timer: setTimeout(() => {
-          void (async () => {
-            const state = await adapter
-              .readRunState(messageId)
-              .catch(() => null);
-            if (disposed) return;
-            if (state === null) {
-              poll = undefined;
-              check();
-              return;
-            }
-            const unchanged =
-              state?.state?.status === "in-progress" &&
-              (polledUpdatedAt === undefined ||
-                polledUpdatedAt === state.updatedAt);
-            if (state) polledUpdatedAt = state.updatedAt;
-            if (!unchanged) await refresh().catch(() => undefined);
-            poll = undefined;
-            check();
-          })();
-        }, pollDelay(message)),
-      };
+    const stopPolling = () => {
+      if (poll) clearTimeout(poll.timer);
+      poll = undefined;
     };
 
-    let replyTimer: ReturnType<typeof setTimeout> | undefined;
-
-    // Re-reads a thread another session is answering until its reply shows or its run goes quiet.
-    const watchThreadRun = (
-      head: ThreadMessage,
-      key: string,
+    const watch = (
+      message: ThreadMessage,
       staleInMs: number,
+      replyKey?: string,
     ) => {
-      if (poll) return;
+      const same = poll?.messageId === message.id && poll.replyKey === replyKey;
+      if (same && poll?.timer !== undefined) return;
+      const updatedAt = same ? poll?.updatedAt : undefined;
+      stopPolling();
       const delay = Math.min(
         POLL_MAX_MS,
         Math.max(POLL_MIN_MS, staleInMs + POLL_STALE_MARGIN_MS),
       );
-      poll = {
-        messageId: head.id,
-        timer: setTimeout(() => {
-          void (async () => {
-            // A short read first: the whole thread is read again only once the run stored its reply or stopped.
-            await adapter.readRunState(head.id).catch(() => undefined);
-            if (disposed) return;
-            if (!adapter.replyRunPending(head, key))
-              await refresh().catch(() => undefined);
-            poll = undefined;
-            if (!disposed) check();
-          })();
-        }, delay),
+      const current: Poll = {
+        messageId: message.id,
+        replyKey,
+        updatedAt,
+        timer: setTimeout(tick, delay),
       };
+      latestPoll = poll = current;
+
+      async function tick() {
+        if (current !== poll) return;
+        const result = await adapter
+          .readRunState(
+            message.id,
+            () => current === poll,
+            () => !disposed && current === latestPoll,
+          )
+          .catch(() => null);
+        if (current !== poll) {
+          if (!disposed && !poll && replyKey !== undefined) check();
+          return;
+        }
+        if (result !== null || replyKey !== undefined) {
+          const pending =
+            replyKey !== undefined
+              ? adapter.replyRunPending(message, replyKey)
+              : result?.state?.status === "in-progress" &&
+                (current.updatedAt === undefined ||
+                  current.updatedAt === result.updatedAt);
+          current.updatedAt = result?.updatedAt;
+          if (!pending) await refresh(current).catch(() => undefined);
+        }
+        if (current !== poll) return;
+        current.timer = undefined;
+        check();
+      }
     };
+
+    let replyTimer: ReturnType<typeof setTimeout> | undefined;
 
     // The run answering the last message, when no reply on the branch shows it.
     const updateReplyState = (
-      writer: CloudRunWriter | undefined,
-      branch: readonly ThreadMessage[],
+      writer: CloudRunWriter,
+      head: ThreadMessage | undefined,
+      remoteRun: ThreadMessage | undefined,
     ) => {
       if (replyTimer !== undefined) {
         clearTimeout(replyTimer);
         replyTimer = undefined;
       }
       let state: ThreadRunState | undefined;
-      const head = branch.at(-1);
+      if (remoteRun) watch(remoteRun, remainingTime(remoteRun));
+      else if (
+        poll &&
+        (poll.replyKey === undefined ||
+          poll.messageId !== head?.id ||
+          poll.timer === undefined)
+      )
+        stopPolling();
       const { isRunning, isLoading } = thread.getState();
-      if (writer && head?.role === "user" && !isRunning && !isLoading) {
+      if (head?.role === "user" && !isRunning && !isLoading) {
         const key = writer.keyOf(head);
         const run = adapter.replyRunOf(head, key);
         if (run?.status === "in-progress") {
           state = "in-progress";
-          watchThreadRun(head, key ?? head.id, run.staleInMs);
+          if (!remoteRun) watch(head, run.staleInMs, key ?? head.id);
           // Turns interrupted the moment the run would cross staleAfter, even between polls.
           replyTimer = setTimeout(check, run.staleInMs + POLL_STALE_MARGIN_MS);
         } else if (run !== undefined) {
@@ -234,20 +244,32 @@ export const useCloudRunLeases = (
       }, SETTLE_GRACE_MS);
     };
 
+    let scanned: readonly ThreadMessage[] = [];
+    let remoteIndex = 0;
+    const findRemoteRun = (branch: readonly ThreadMessage[]) => {
+      if (!(threadRuntimeCoreOf(thread) instanceof BaseThreadRuntimeCore))
+        return branch.find(isRemoteRun);
+      if (branch === scanned) return branch[remoteIndex];
+
+      const previous = scanned;
+      scanned = branch;
+      let index = 0;
+      while (index < branch.length && branch[index] === previous[index]) {
+        if (index === remoteIndex) return branch[index];
+        index++;
+      }
+      while (index < branch.length && !isRemoteRun(branch[index]!)) index++;
+      remoteIndex = index;
+      return branch[index];
+    };
+
     const check = () => {
       const writer = adapter.getRunWriter();
       if (!writer) return;
       const branch = readBranch(thread);
       const head = branch.at(-1);
-      const remoteRun = branch.find(
-        (message) => getMessageRunState(message) === "in-progress",
-      );
-      if (remoteRun) watchRemoteRun(remoteRun);
-      else if (poll && poll.messageId !== head?.id) {
-        clearTimeout(poll.timer);
-        poll = undefined;
-      }
-      updateReplyState(writer, branch);
+      const remoteRun = findRemoteRun(branch);
+      updateReplyState(writer, head, remoteRun);
       // The backend holds the lease and stores the reply.
       if (adapter.serverRuns) {
         const { isRunning } = thread.getState();
@@ -318,16 +340,18 @@ export const useCloudRunLeases = (
     }, CHECKPOINT_INTERVAL_MS);
 
     const core = threadRuntimeCoreOf(thread);
-    const unregisterRefresh = core?.__internal_registerRunRefresh?.(refresh);
+    const unregisterRefresh = core?.__internal_registerRunRefresh?.(() =>
+      refresh(),
+    );
     const unsubscribe = thread.subscribe(check);
     check();
     return () => {
       disposed = true;
+      unsubscribe();
+      stopPolling();
       unregisterRefresh?.();
       core?.__internal_setReplyRunState?.(undefined);
       if (replyTimer !== undefined) clearTimeout(replyTimer);
-      if (poll) clearTimeout(poll.timer);
-      unsubscribe();
       clearInterval(checkpoint);
       if (tracked?.settleTimer !== undefined) clearTimeout(tracked.settleTimer);
     };

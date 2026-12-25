@@ -140,7 +140,7 @@ export async function POST(req: Request) {
   const result = streamText({
     model,
     messages: await convertToModelMessages(messages),
-    ...(system ? { system } : {}),
+    ...(system ? { instructions: system } : {}),
     tools: frontendTools(tools ?? {}),
   });
   // return the UI message stream response as your route already does
@@ -164,7 +164,7 @@ const { preview_widget: _preview, ...serverTools } = widgetTools;
 
 const result = streamText({
   model,
-  system: await buildWidgetInstructions(widgetTools),
+  instructions: await buildWidgetInstructions(widgetTools),
   messages,
   tools: toAISDKTools(serverTools, { jsonSchema }),
 });

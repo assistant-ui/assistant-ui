@@ -38,6 +38,12 @@ const compiledMessageClient = fileURLToPath(
     import.meta.url,
   ),
 );
+const compiledComposerClient = fileURLToPath(
+  new URL(
+    "./dist/store/runtime-clients/composer-runtime-client.js",
+    import.meta.url,
+  ),
+);
 
 export default defineConfig({
   plugins: [reactCompiler()],
@@ -70,6 +76,10 @@ export default defineConfig({
       {
         find: /^\.\/message-runtime-client$/,
         replacement: compiledMessageClient,
+      },
+      {
+        find: /^\.\/composer-runtime-client$/,
+        replacement: compiledComposerClient,
       },
     ],
   },

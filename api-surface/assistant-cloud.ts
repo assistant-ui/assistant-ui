@@ -567,7 +567,7 @@ declare class CloudMessagePersistence {
   getRemoteId(messageId: string): Promise<string | undefined>;
   getResolvedRemoteId(messageId: string): string | undefined;
   record(localId: string, remoteId: string): void;
-  load(threadId: string, format?: string): Promise<CloudMessage[]>;
+  load(threadId: string, format?: string, isCurrent?: () => boolean): Promise<CloudMessage[]>;
   reset(): void;
 }
 

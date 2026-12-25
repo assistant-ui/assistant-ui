@@ -19,7 +19,12 @@ Runtime usage needs two things: your server returning token counts, and a preset
 `useThreadTokenUsage()` reads usage off the latest assistant message's `metadata`, so your AI SDK route has to attach it. Return `usage` on the `finish` step and `modelId` on `finish-step` through `messageMetadata`:
 
 ```tsx title="app/api/chat/route.ts"
-import { streamText, convertToModelMessages } from "ai";
+import {
+  convertToModelMessages,
+  createUIMessageStreamResponse,
+  streamText,
+  toUIMessageStream,
+} from "ai";
 
 export async function POST(req: Request) {
   const { messages } = await req.json();
@@ -28,13 +33,16 @@ export async function POST(req: Request) {
     model: getModel(),
     messages: await convertToModelMessages(messages),
   });
-  return result.toUIMessageStreamResponse({
-    messageMetadata: ({ part }) => {
-      if (part.type === "finish") return { usage: part.totalUsage };
-      if (part.type === "finish-step")
-        return { modelId: part.response.modelId };
-      return undefined;
-    },
+  return createUIMessageStreamResponse({
+    stream: toUIMessageStream({
+      stream: result.stream,
+      messageMetadata: ({ part }) => {
+        if (part.type === "finish") return { usage: part.totalUsage };
+        if (part.type === "finish-step")
+          return { modelId: part.response.modelId };
+        return undefined;
+      },
+    }),
   });
 }
 ```

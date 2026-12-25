@@ -15,9 +15,9 @@ export type { StatepatchOp };
 export type StepSource = Pick<LogFold, "steps" | "takeChanges">;
 
 export interface FollowOptions<N, R> {
-  /** The fold whose steps the tree shows. */
+  /** The fold whose steps the tree shows, or a source over it (`createTranscriptSource` in `/tree` makes the transcript's). */
   source: StepSource;
-  /** A step's node. Called again only when the fold says the step changed. */
+  /** A step's node. Called again only when the source says the step changed. */
   step: (step: Step, index: number) => N;
   /** The tree over the step nodes, made again on every update; unchanged nodes keep their identity. */
   root: (children: N[]) => R;

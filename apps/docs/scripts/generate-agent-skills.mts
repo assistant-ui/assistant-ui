@@ -1,11 +1,9 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
+import { readSkillsCommit } from "../../../scripts/lib/skills-commit.mts";
 
 const REPO = "assistant-ui/skills";
-// The published skills are reviewed content, so the source is a commit this
-// repo chose rather than whatever the upstream branch holds at build time.
-// Bump it by PR and regenerate the snapshot in the same change.
-const COMMIT = "ed37b961c3e5888f83c19ec8e32a35642afa1013";
+const COMMIT = readSkillsCommit();
 const SKILLS_DIR = "assistant-ui/skills";
 const API_BASE = `https://api.github.com/repos/${REPO}`;
 const rawSkillUrl = (commit: string, name: string) =>

@@ -54,6 +54,8 @@ describe("NAV_ITEMS", () => {
       "React Native",
       "Ink",
       "Vue",
+      "Solid",
+      "Svelte",
       "Cloud",
       "Playground",
       "tw-shimmer",

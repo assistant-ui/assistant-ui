@@ -15,7 +15,7 @@ import type { Data, Node, Parent } from "unist";
  */
 
 /** Bumped whenever toTree's output changes: a cache of converted steps keys on it. */
-export const TREE_VERSION = 2;
+export const TREE_VERSION = 3;
 
 /**
  * The classes code is colored by, at their index in `data.tokens` (0 is

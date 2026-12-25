@@ -1,10 +1,12 @@
 import { isAllowedRequestContext } from "../request-context";
 import { openai } from "@ai-sdk/openai";
 import {
-  streamText,
   convertToModelMessages,
-  stepCountIs,
+  createUIMessageStreamResponse,
+  isStepCount,
+  streamText,
   tool,
+  toUIMessageStream,
   zodSchema,
 } from "ai";
 import type { UIMessage } from "ai";
@@ -105,10 +107,12 @@ export async function POST(req: Request) {
     abortSignal: req.signal,
     model: openai("gpt-6-luna"),
     messages: await convertToModelMessages(messages, { tools: aiSDKTools }),
-    stopWhen: stepCountIs(10),
-    ...(system ? { system } : {}),
+    stopWhen: isStepCount(10),
+    ...(system ? { instructions: system } : {}),
     tools: aiSDKTools,
   } as Parameters<typeof streamText>[0]);
 
-  return result.toUIMessageStreamResponse();
+  return createUIMessageStreamResponse({
+    stream: toUIMessageStream({ stream: result.stream }),
+  });
 }

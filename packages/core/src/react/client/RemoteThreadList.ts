@@ -380,15 +380,6 @@ const useRemoteThreadBody = ({
 
 const RemoteThreadBody = resource(useRemoteThreadBody);
 
-// `thread("main")` keeps one identity across switches, like the single
-// useClientResource slot it replaced: consumers (the ambient `thread` scope,
-// captured clients) hold the facade while it delegates to whichever body is
-// currently main. Publishing the target during commit keeps abandoned
-// concurrent renders from changing the facade observed by committed consumers.
-const useMainThreadFacade = (
-  current: ClientOutput<"thread">,
-): ClientOutput<"thread"> => useForwardingClient(current);
-
 const NO_RUNNING_THREADS: ReadonlySet<string> = new Set();
 const getNoRunningThreads = () => NO_RUNNING_THREADS;
 const subscribeToNothing = () => () => {};
@@ -642,7 +633,8 @@ const useRemoteThreadListView = ({
   const mainIndex = bodyIndexOf(mainThreadId);
   const mainThreadClient = {
     state: bodies.state[mainIndex]!,
-    methods: useMainThreadFacade(bodies.get({ index: mainIndex })),
+    // Captured clients must follow the committed main thread across switches.
+    methods: useForwardingClient(bodies.get({ index: mainIndex })),
   };
   const itemOrder = useMemo(
     () => collectItemOrder(listState, mainThreadId),
@@ -2095,18 +2087,17 @@ const useRemoteThreadList = (
       useAdapters: ensureThread ? undefined : adapter.unstable_useAdapters,
       runningThreads: adapter.unstable_runningThreads,
       onSwitchTo: (id, options) => switchToThread(id, options),
-      onRename: (id, title) => rename(id, title),
+      onRename: rename,
       // Like reload, a write resolves once getState() reports it, so its caller can read it back.
       onUpdateCustom: (id, custom) =>
         afterStateCommit(updateCustom(id, custom)),
-      onArchive: (id) => archive(id),
-      onUnarchive: (id) => unarchive(id),
-      onDelete: (id) => deleteThread(id),
-      onGenerateTitle: (id, messages, options, afterRun) =>
-        generateTitle(id, messages, options, afterRun),
+      onArchive: archive,
+      onUnarchive: unarchive,
+      onDelete: deleteThread,
+      onGenerateTitle: generateTitle,
       onInitialize: (id) =>
         afterStateCommit(initialize(id)).then(toInitializeResult),
-      onDetach: (id) => detach(id),
+      onDetach: detach,
       hasThreadRuntime,
     });
 

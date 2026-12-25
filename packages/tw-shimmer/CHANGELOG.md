@@ -1,5 +1,13 @@
 # tw-shimmer
 
+## 0.4.16
+
+### Patch Changes
+
+- [#11696](https://github.com/assistant-ui/assistant-ui/pull/11696) [`cbf2a4a`](https://github.com/assistant-ui/assistant-ui/commit/cbf2a4a8ed75e730f4edc19066c0090f7b4ab9db) - fix: keep a text shimmer in its plain text color under reduced motion when it is tall or has a negative angle ([@okisdev](https://github.com/okisdev))
+
+- [#11690](https://github.com/assistant-ui/assistant-ui/pull/11690) [`b5b3f25`](https://github.com/assistant-ui/assistant-ui/commit/b5b3f25a7d5b42cc6b5037e7bb183c66330cd1a6) - fix: light the whole of a text shimmer narrower than its highlight, such as "Thinking", and stop Safari from drawing the highlight as a solid block over an inline shimmer ([@Yonom](https://github.com/Yonom))
+
 ## 0.4.15
 
 ### Patch Changes

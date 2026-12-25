@@ -35,9 +35,6 @@ export const getProduct = (slug: string): CatalogProduct | undefined =>
 export const getCatalogItem = (slug: string): CatalogItem | undefined =>
   bySlug.get(slug);
 
-/** True for anything a setup session can install. */
-export const isProductSlug = (slug: string) => bySlug.has(slug);
-
 /** Keeps catalog order and drops unknown or repeated slugs. */
 export const resolveProducts = (
   slugs: readonly string[],
@@ -48,18 +45,6 @@ export const CATALOG_KIND_LABELS: Record<CatalogProduct["kind"], string> = {
   library: "Library",
   service: "Service",
 };
-
-/** Summed agent-time bounds for a set of products, in minutes. */
-export const estimateAgentMinutes = (
-  products: readonly CatalogItem[],
-): [number, number] =>
-  products.reduce<[number, number]>(
-    ([low, high], product) => [
-      low + product.agentMinutes[0],
-      high + product.agentMinutes[1],
-    ],
-    [0, 0],
-  );
 
 export const formatMinutes = ([low, high]: readonly [number, number]) =>
   low === high ? `${low} min` : `${low}–${high} min`;

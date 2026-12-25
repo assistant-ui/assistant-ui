@@ -1,6 +1,6 @@
 import type { ComponentProps } from "react";
 import { Box, Text } from "ink";
-import { sanitizeTerminalText } from "../../sanitizeTerminalText";
+import { sanitizeTerminalText } from "@assistant-ui/core/internal";
 import { useDiffContext } from "./DiffContext";
 import { DiffStats } from "./DiffStats";
 

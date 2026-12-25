@@ -64,6 +64,14 @@ export default function Chat() {
 The selected model's `id` arrives as `config.modelName`, and its effort level, when the model supports one, as `config.reasoningEffort`.
 
 ```tsx title="app/api/chat/route.ts"
+import { openai } from "@ai-sdk/openai";
+import {
+  convertToModelMessages,
+  createUIMessageStreamResponse,
+  streamText,
+  toUIMessageStream,
+} from "ai";
+
 export async function POST(req: Request) {
   const { messages, config } = await req.json();
 
@@ -79,7 +87,9 @@ export async function POST(req: Request) {
     messages: await convertToModelMessages(messages),
   });
 
-  return result.toUIMessageStreamResponse();
+  return createUIMessageStreamResponse({
+    stream: toUIMessageStream({ stream: result.stream }),
+  });
 }
 ```
 

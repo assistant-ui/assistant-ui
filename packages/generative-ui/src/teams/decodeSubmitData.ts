@@ -1,3 +1,4 @@
+import { isRecord } from "../convert/readers";
 import { resolveFieldReferences } from "../fieldReferences";
 import type { Action } from "../ir";
 import {
@@ -6,9 +7,6 @@ import {
   mergeTemporalMinutes,
 } from "../temporal";
 import { decodeTemporalInputId, TEMPORAL_INPUT_PREFIX } from "./temporalId";
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 /**
  * Decodes the merged `activity.value` object a Teams bot receives on

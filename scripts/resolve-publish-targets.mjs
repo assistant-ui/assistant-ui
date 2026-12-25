@@ -148,6 +148,23 @@ export async function resolvePublishTargets({ core }) {
 
   targets.sort((a, b) => a.name.localeCompare(b.name));
 
+  if (process.env.PACKAGE && targets.length > 0) {
+    if (targets.length !== 1) {
+      core.setFailed(`Multiple release targets for ${process.env.PACKAGE}`);
+      return;
+    }
+    const { name, version } = targets[0];
+    fs.writeFileSync(
+      path.join(process.env.RUNNER_TEMP, "publish-plan.json"),
+      JSON.stringify({
+        version: 1,
+        plan: [
+          [{ kind: "publish", name, version, access: "public", tag: "latest" }],
+        ],
+      }),
+    );
+  }
+
   core.info(
     `Targets: ${targets.length === 0 ? "none" : targets.map((target) => `${target.name}@${target.version}`).join(", ")}`,
   );

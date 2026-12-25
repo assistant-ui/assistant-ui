@@ -36,6 +36,10 @@ const persistCustomServers = async (
   }
 };
 
+// A host hidden by Suspense does not commit, so an addition stops waiting for
+// its commit after this long.
+const COMMIT_TIMEOUT_MS = 100;
+
 export type CustomServerPersistenceQueues = Map<string, Promise<void>>;
 
 const enqueueCustomServerTask = (
@@ -218,6 +222,34 @@ const useMcpCustomServersResource = ({
     [persistenceQueues, scopeKey, storage],
   );
 
+  const [pendingAdds] = useState(() => new Map<string, () => void>());
+
+  useEffect(() => {
+    for (const { id } of customServers) pendingAdds.get(id)?.();
+  }, [customServers, pendingAdds]);
+
+  useEffect(
+    () => () => {
+      pendingAdds.forEach((settle) => settle());
+    },
+    [pendingAdds],
+  );
+
+  const addCustomServer = useCallback(
+    (record: MCPCustomServerRecord) =>
+      new Promise<void>((resolve) => {
+        const settle = () => {
+          clearTimeout(timeout);
+          pendingAdds.delete(record.id);
+          resolve();
+        };
+        const timeout = setTimeout(settle, COMMIT_TIMEOUT_MS);
+        pendingAdds.set(record.id, settle);
+        updateCustomServers((prev) => [...prev, record]);
+      }),
+    [pendingAdds, updateCustomServers],
+  );
+
   const removeCustomServer = useCallback(
     (id: string) => {
       if (hydrationStateRef.current === "pending") {
@@ -231,7 +263,7 @@ const useMcpCustomServersResource = ({
   return {
     customServers,
     isHydrated,
-    updateCustomServers,
+    addCustomServer,
     removeCustomServer,
   };
 };

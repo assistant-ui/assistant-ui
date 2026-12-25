@@ -5,8 +5,17 @@ import {
   clampReasonDetail,
 } from "../convert/boundSpec";
 import { readReserved } from "../constants";
+import { convertDiscarded } from "../convert/convertDiscarded";
 import { copyBounded } from "../convert/copyBounded";
 import { isElement } from "../convert/isElement";
+import { normalizedList } from "../convert/normalizedList";
+import {
+  DATE_PATTERN,
+  asFiniteNumber,
+  asString,
+  asTextValue,
+  isRecord,
+} from "../convert/readers";
 import { sliceAtCodePoint } from "../convert/sliceAtCodePoint";
 import { takeRun } from "../convert/takeRun";
 import {
@@ -74,22 +83,6 @@ export interface ConversionContext {
 
 const DIAGRAM_SOURCE_CAP = 3000;
 const DIAGRAM_LINE_CAP = 200;
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
-const asString = (value: unknown): string =>
-  typeof value === "string" ? value : "";
-
-const asTextValue = (value: unknown): string =>
-  typeof value === "number" && Number.isFinite(value)
-    ? String(value)
-    : asString(value);
-
-const asFiniteNumber = (value: unknown): number | undefined =>
-  typeof value === "number" && Number.isFinite(value) ? value : undefined;
-
-const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 const SUBTLE_COLORS = new Set([
   "secondary",
@@ -199,14 +192,6 @@ const clampArray = (
 ): { readonly items: unknown[]; readonly truncated: boolean } => {
   if (!Array.isArray(value)) return { items: [], truncated: false };
   return copyBounded(value, cap);
-};
-
-const normalizedList = (
-  node: NormalizedUINode | undefined,
-): NormalizedUINode[] => {
-  if (node === undefined || node === null) return [];
-  if (!Array.isArray(node)) return [node];
-  return node.flatMap((child) => normalizedList(child));
 };
 
 // Teams reads a TextBlock (and a fact) as markdown, so model text such as `[text](url)` would become a link whose label need not match its target; a zero-width space between `]` and `(` keeps it plain text.
@@ -491,27 +476,26 @@ function convertListViewItem(
 /**
  * Converts a child whose output is thrown away, and reports whether anything
  * was lost with it. A scratch context keeps the ids it claims out of the card,
- * where they would rename a control that survives; only its `dropped` warnings
- * are forwarded, because those describe the tree the caller wrote, while a
- * clamp or a rename would describe content never delivered. Nothing reads the
- * ids it hands out, so it begins empty rather than with a copy of the card's.
+ * where they would rename a control that survives. Nothing reads the ids it
+ * hands out, so it begins empty rather than with a copy of the card's.
  */
 export const discardedChild = (
   child: NormalizedUINode,
   context: ConversionContext,
   depth: number,
-): boolean => {
-  const scratch: ConversionContext = {
-    ...context,
-    warnings: [],
-    usedInputIds: new Set(),
-    nextInputIdSuffix: new Map(),
-  };
-  const produced = convertSequence(child, scratch, depth).length > 0;
-  const lost = scratch.warnings.filter((warning) => warning.code === "dropped");
-  context.warnings.push(...lost);
-  return produced || lost.length > 0;
-};
+): boolean =>
+  convertDiscarded(context.warnings, (warnings) =>
+    convertSequence(
+      child,
+      {
+        ...context,
+        warnings,
+        usedInputIds: new Set(),
+        nextInputIdSuffix: new Map(),
+      },
+      depth,
+    ),
+  );
 
 export function convertElement(
   element: NormalizedUIElement,

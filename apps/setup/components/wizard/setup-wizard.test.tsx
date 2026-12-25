@@ -10,7 +10,7 @@ import {
   within,
   createEvent,
 } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SetupWizard } from "./setup-wizard";
 import {
   currentPlan,
@@ -20,37 +20,18 @@ import {
   stepProgress,
   type Checkout,
 } from "@/lib/checkout/protocol";
+import {
+  adoptAgentSetup,
+  endCheckout,
+  getCheckoutSession,
+  joinAgentLink,
+  subscribeCheckoutSession,
+} from "@/lib/checkout/session-store";
 import type { CheckoutContextValue } from "@/components/checkout-provider";
 
-const { push, finishCheckout, abandonCheckout, leavePage } = vi.hoisted(() => ({
-  push: vi.fn(),
-  finishCheckout: vi.fn(),
-  abandonCheckout: vi.fn(),
-  leavePage: vi.fn(),
-}));
+const { leavePage } = vi.hoisted(() => ({ leavePage: vi.fn() }));
 
 vi.mock("@/lib/navigation", () => ({ leavePage }));
-
-vi.mock("next/navigation", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("next/navigation")>()),
-  useRouter: () => ({ push }),
-}));
-
-vi.mock("@/lib/checkout/flow", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/checkout/flow")>()),
-  finishCheckout,
-  abandonCheckout,
-}));
-
-vi.mock("@/lib/checkout/session-store", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/checkout/session-store")>()),
-  getCheckoutSession: () => ({
-    id: "test",
-    products: ["assistant-ui"],
-    startedAt: 1,
-    link: "testLink1234",
-  }),
-}));
 
 const scrollIntoView = vi.fn();
 Element.prototype.scrollIntoView = scrollIntoView;
@@ -64,9 +45,15 @@ window.matchMedia = (query: string) =>
     removeEventListener() {},
   }) as unknown as MediaQueryList;
 
+beforeEach(() => {
+  joinAgentLink("testLink1234");
+  adoptAgentSetup("test", ["assistant-ui"]);
+});
+
 afterEach(() => {
   vi.useRealTimers();
   cleanup();
+  endCheckout();
   vi.unstubAllGlobals();
   reducedMotion = false;
   localStorage.clear();
@@ -123,7 +110,7 @@ const footer = () => within(screen.getByRole("contentinfo"));
 
 const captureEvents = () => {
   const capture = vi.fn();
-  window.posthog = { capture };
+  vi.stubGlobal("posthog", { capture });
   return (event: string) =>
     capture.mock.calls
       .filter(([name]) => name === event)
@@ -932,7 +919,7 @@ describe("SetupWizard", () => {
     );
     expect(leavePage).toHaveBeenCalledOnce();
     expect(commands["checkout/cancel"]).not.toHaveBeenCalled();
-    expect(abandonCheckout).not.toHaveBeenCalled();
+    expect(getCheckoutSession()?.id).toBe("test");
   });
 
   it("ends the setup from the disconnected dialog once confirmed", async () => {
@@ -956,7 +943,7 @@ describe("SetupWizard", () => {
     await waitFor(() =>
       expect(commands["checkout/cancel"]).toHaveBeenCalledWith({ id: "test" }),
     );
-    await waitFor(() => expect(abandonCheckout).toHaveBeenCalled());
+    await waitFor(() => expect(getCheckoutSession()).toBeNull());
   });
 
   it("drops the end confirmation when the agent reconnects", async () => {
@@ -1020,11 +1007,10 @@ describe("SetupWizard", () => {
     expect(
       screen.getByText(/Claude Code is no longer connected/).textContent,
     ).toContain("Finish does not need it");
-    finishCheckout.mockClear();
     vi.mocked(commands["checkout/finish"]).mockClear();
     fireEvent.click(footer().getByRole("button", { name: "Finish" }));
     await waitFor(() => expect(commands["checkout/finish"]).toHaveBeenCalled());
-    await waitFor(() => expect(finishCheckout).toHaveBeenCalled());
+    await waitFor(() => expect(getCheckoutSession()).toBeNull());
   });
 
   it("keeps the disconnected dialog away when the user steps back from a finished setup the agent left", () => {
@@ -1158,6 +1144,7 @@ describe("SetupWizard", () => {
   });
 
   it("cancels from the footer after confirming", async () => {
+    const events = captureEvents();
     render(
       <SetupWizard
         checkout={context(connected({ status: "planning" }), true)}
@@ -1166,15 +1153,14 @@ describe("SetupWizard", () => {
     fireEvent.click(footer().getByRole("button", { name: "Cancel" }));
     fireEvent.click(await screen.findByRole("button", { name: "End setup" }));
     await waitFor(() => expect(commands["checkout/cancel"]).toHaveBeenCalled());
-    await waitFor(() => expect(abandonCheckout).toHaveBeenCalled());
-    expect(finishCheckout).not.toHaveBeenCalled();
+    await waitFor(() => expect(getCheckoutSession()).toBeNull());
+    expect(events("setup_cancelled")).toEqual([undefined]);
+    expect(events("setup_closed")).toEqual([]);
   });
 
   it("ends the setup without waiting on the session while the page has lost the connection to it", async () => {
     const cancel = vi.mocked(commands["checkout/cancel"]);
     cancel.mockClear();
-    abandonCheckout.mockClear();
-    push.mockClear();
     cancel.mockReturnValueOnce(new Promise<never>(() => {}));
     const onExit = vi.fn();
     render(
@@ -1194,7 +1180,7 @@ describe("SetupWizard", () => {
     );
     fireEvent.click(footer().getByRole("button", { name: "Cancel" }));
     fireEvent.click(await screen.findByRole("button", { name: "End setup" }));
-    await waitFor(() => expect(abandonCheckout).toHaveBeenCalled());
+    await waitFor(() => expect(getCheckoutSession()).toBeNull());
     expect(cancel).toHaveBeenCalled();
     expect(onExit).toHaveBeenCalled();
   });
@@ -1222,9 +1208,9 @@ describe("SetupWizard", () => {
     fireEvent.click(footer().getByRole("button", { name: "Cancel" }));
     fireEvent.click(await screen.findByRole("button", { name: "End setup" }));
     await waitFor(() => expect(cancel).toHaveBeenCalled());
-    expect(abandonCheckout).not.toHaveBeenCalled();
+    expect(getCheckoutSession()?.id).toBe("test");
     deliver();
-    await waitFor(() => expect(abandonCheckout).toHaveBeenCalled());
+    await waitFor(() => expect(getCheckoutSession()).toBeNull());
   });
 
   it("ends the setup locally when the connection drops while the cancel is pending", async () => {
@@ -1235,9 +1221,9 @@ describe("SetupWizard", () => {
     fireEvent.click(footer().getByRole("button", { name: "Cancel" }));
     fireEvent.click(await screen.findByRole("button", { name: "End setup" }));
     await waitFor(() => expect(cancel).toHaveBeenCalled());
-    expect(abandonCheckout).not.toHaveBeenCalled();
+    expect(getCheckoutSession()?.id).toBe("test");
     rerender(<SetupWizard checkout={{ ...checkout, degraded: true }} />);
-    await waitFor(() => expect(abandonCheckout).toHaveBeenCalled());
+    await waitFor(() => expect(getCheckoutSession()).toBeNull());
   });
 
   it("asks before ending the setup on Escape, unless the key was pressed inside a dialog", async () => {
@@ -1248,13 +1234,12 @@ describe("SetupWizard", () => {
     );
     const cancel = vi.mocked(commands["checkout/cancel"]);
     cancel.mockClear();
-    push.mockClear();
     fireEvent.keyDown(document.body, { key: "Escape" });
     const dialog = await screen.findByRole("dialog", {
       name: "End this setup?",
     });
     expect(cancel).not.toHaveBeenCalled();
-    expect(push).not.toHaveBeenCalled();
+    expect(getCheckoutSession()?.id).toBe("test");
     fireEvent.click(within(dialog).getByRole("button", { name: "Keep going" }));
     await waitFor(() =>
       expect(
@@ -1267,6 +1252,7 @@ describe("SetupWizard", () => {
     });
     fireEvent.click(within(again).getByRole("button", { name: "End setup" }));
     await waitFor(() => expect(cancel).toHaveBeenCalled());
+    await waitFor(() => expect(getCheckoutSession()).toBeNull());
   });
 
   it("keeps Cancel disabled while looking back at a finished setup", () => {
@@ -1304,6 +1290,7 @@ describe("SetupWizard", () => {
   });
 
   it("finishes from the footer once the agent proposes it and leaves the products installed", async () => {
+    const events = captureEvents();
     const state = connected({
       status: "installing",
       completion: { proposedAt: 5 },
@@ -1314,8 +1301,9 @@ describe("SetupWizard", () => {
     );
     fireEvent.click(footer().getByRole("button", { name: "Finish" }));
     await waitFor(() => expect(commands["checkout/finish"]).toHaveBeenCalled());
-    await waitFor(() => expect(finishCheckout).toHaveBeenCalled());
-    expect(abandonCheckout).not.toHaveBeenCalled();
+    await waitFor(() => expect(getCheckoutSession()).toBeNull());
+    expect(events("setup_closed")).toEqual([undefined]);
+    expect(events("setup_cancelled")).toEqual([]);
   });
 
   it("installs the plan from the footer and moves change requests into the body", async () => {
@@ -1388,9 +1376,7 @@ describe("SetupWizard", () => {
     fireEvent.click(footer().getByRole("button", { name: "Back" }));
     expect(heading()).toBe("The plan");
     expect(screen.getByText("Install chat")).toBeDefined();
-    expect(
-      screen.queryByRole("button", { name: "Approve and install" }),
-    ).toBeNull();
+    expect(screen.queryByRole("button", { name: "Install" })).toBeNull();
 
     // The plan is the first page; nothing came before the agent's work.
     expect(footer().getByRole("button", { name: "Back" })).toHaveProperty(
@@ -1399,6 +1385,7 @@ describe("SetupWizard", () => {
     );
     fireEvent.click(footer().getByRole("button", { name: "Next" }));
     expect(heading()).toBe("Installing");
+    expect(commands["checkout/plan"]).not.toHaveBeenCalled();
 
     fireEvent.click(footer().getByRole("button", { name: "Back" }));
     expect(heading()).toBe("The plan");
@@ -2008,13 +1995,18 @@ describe("SetupWizard analytics", () => {
     ]);
   });
 
-  it("tracks Finish as the setup closing, before the page lets go of the session", async () => {
+  it("tracks Finish as the setup closing, before the page lets go of the session", async ({
+    onTestFinished,
+  }) => {
     const events = captureEvents();
-    finishCheckout.mockClear();
-    let closedBeforeExit: unknown[] | undefined;
-    finishCheckout.mockImplementation(() => {
-      closedBeforeExit = events("setup_closed");
-    });
+    vi.stubGlobal("navigator", { ...navigator, locks: undefined });
+    const closedAtSessionEnd: unknown[][] = [];
+    onTestFinished(
+      subscribeCheckoutSession(() => {
+        if (getCheckoutSession() === null)
+          closedAtSessionEnd.push(events("setup_closed"));
+      }),
+    );
     render(
       <SetupWizard
         checkout={context(
@@ -2023,10 +2015,9 @@ describe("SetupWizard analytics", () => {
       />,
     );
     fireEvent.click(footer().getByRole("button", { name: "Finish" }));
-    await waitFor(() => expect(finishCheckout).toHaveBeenCalledOnce());
-    expect(closedBeforeExit).toEqual([undefined]);
+    await waitFor(() => expect(getCheckoutSession()).toBeNull());
+    expect(closedAtSessionEnd).toEqual([[undefined]]);
     expect(events("setup_closed")).toEqual([undefined]);
-    finishCheckout.mockReset();
   });
 
   it("tracks a setup closed from elsewhere once, when the page sees it done", () => {
@@ -2054,7 +2045,7 @@ describe("SetupWizard analytics", () => {
     fireEvent.click(footer().getByRole("button", { name: "Cancel" }));
     expect(events("setup_cancelled")).toEqual([]);
     fireEvent.click(await screen.findByRole("button", { name: "End setup" }));
-    await waitFor(() => expect(abandonCheckout).toHaveBeenCalled());
+    await waitFor(() => expect(getCheckoutSession()).toBeNull());
     expect(events("setup_cancelled")).toEqual([undefined]);
   });
 });

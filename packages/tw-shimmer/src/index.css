@@ -125,7 +125,9 @@
   animation: tw-shimmer 1s linear 0s infinite backwards;
   animation-duration: calc((var(--_duration) + var(--_repeat-delay)) * 1ms);
 
-  @supports (-webkit-mask-clip: text) {
+  /* WebKit, the only engine with -webkit-nbsp-mode, leaves the band of an inline
+   * host unmasked, so it keeps the gradient. */
+  @supports (-webkit-mask-clip: text) and (not (-webkit-nbsp-mode: space)) {
     &:where(:not(.shimmer-bg)) {
       position: relative;
     }
@@ -139,7 +141,7 @@
       animation: none;
     }
 
-    @supports (-webkit-mask-clip: text) {
+    @supports (-webkit-mask-clip: text) and (not (-webkit-nbsp-mode: space)) {
       animation: none;
       /* A text-clipped background makes Chrome re-record the text mask when the
        * text changes. */
@@ -149,16 +151,17 @@
       -webkit-text-fill-color: currentColor;
       -webkit-mask-image: linear-gradient(#000, #000);
       -webkit-mask-clip: text;
-      --_shimmer-play-state: running;
 
       &::before {
         content: "";
         position: absolute;
         inset-block: 0;
-        left: calc(-1 * (var(--_gradient-width) + var(--_xy-offset-px)));
+        left: calc(-50% - var(--_gradient-width) / 2 - var(--_xy-offset-px));
         width: 100%;
         pointer-events: none;
-        background: linear-gradient(
+        /* `translate` resolves against this box, so it keeps the host's width; the
+         * border image paints a band wider than the host outside it. */
+        border-image: linear-gradient(
             calc(90deg + var(--shimmer-angle)),
             transparent calc(50% - var(--_spread) * 0.5),
             color-mix(in oklch, var(--_overlay), transparent 96%)
@@ -192,21 +195,25 @@
               calc(50% + var(--_spread) * 0.44),
             transparent calc(50% + var(--_spread) * 0.5)
           )
-          0 0 / var(--_gradient-width) 100% no-repeat;
+          0 fill / 0 / 0 calc(var(--_gradient-width) / 2);
 
-        @media (prefers-reduced-motion: no-preference) {
-          will-change: translate;
-        }
-
+        will-change: translate;
         animation: tw-shimmer-translate
           calc((var(--_duration) + var(--_repeat-delay)) * 1ms) linear infinite;
-        animation-play-state: var(--_shimmer-play-state);
       }
     }
 
     @media (prefers-reduced-motion: reduce) {
-      animation-play-state: paused;
-      --_shimmer-play-state: paused;
+      animation: none;
+      /* A held highlight can still reach the text at a negative angle or in a tall
+       * host, so both paths drop it. The background stays clipped to the text for
+       * Chrome's text mask. */
+      background-image: linear-gradient(transparent, transparent);
+      -webkit-text-fill-color: currentColor;
+
+      &::before {
+        content: none;
+      }
     }
   }
 }

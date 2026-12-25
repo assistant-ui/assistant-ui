@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { PACKAGES } from "./traction";
 
 const PACKAGES_DIR = path.resolve(__dirname, "../../../packages");
 
@@ -10,25 +11,6 @@ const EXTERNAL_PACKAGES = [
   "@assistant-ui/gorp",
   "@assistant-ui/local-pdf-adapter",
 ];
-
-/**
- * traction.ts pulls in a `server-only` module, so the list is read from source
- * rather than imported.
- */
-const listedPackages = (): { name: string; deprecated: boolean }[] => {
-  const source = readFileSync(path.join(__dirname, "traction.ts"), "utf8");
-  const start = source.indexOf("export const PACKAGES");
-  const block = source.slice(start, source.indexOf("\n];", start));
-  return block
-    .split(/\n  \{/)
-    .slice(1)
-    .flatMap((entry) => {
-      const name = /name:\s*"([^"]+)"/.exec(entry)?.[1];
-      return name
-        ? [{ name, deprecated: entry.includes("deprecated: true") }]
-        : [];
-    });
-};
 
 /** Published names in the monorepo. Private workspaces never reach npm. */
 const publishedPackages = (): string[] =>
@@ -49,20 +31,20 @@ const publishedPackages = (): string[] =>
 
 describe("the packages directory covers what we publish", () => {
   it("reads both sides", () => {
-    expect(listedPackages().length).toBeGreaterThan(20);
+    expect(PACKAGES.length).toBeGreaterThan(20);
     expect(publishedPackages().length).toBeGreaterThan(20);
   });
 
   it("lists every published package in the monorepo", () => {
-    const listed = new Set(listedPackages().map((pkg) => pkg.name));
+    const listed = new Set(PACKAGES.map((pkg) => pkg.name));
     expect(publishedPackages().filter((name) => !listed.has(name))).toEqual([]);
   });
 
   it("only lists packages that still exist, unless they are deprecated", () => {
     const published = new Set([...publishedPackages(), ...EXTERNAL_PACKAGES]);
-    const stale = listedPackages()
-      .filter((pkg) => !pkg.deprecated && !published.has(pkg.name))
-      .map((pkg) => pkg.name);
+    const stale = PACKAGES.filter(
+      (pkg) => !pkg.deprecated && !published.has(pkg.name),
+    ).map((pkg) => pkg.name);
     expect(stale).toEqual([]);
   });
 });

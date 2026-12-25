@@ -8,6 +8,10 @@ import {
   type SetStateAction,
 } from "react";
 import { generateId } from "@assistant-ui/core";
+import {
+  isUIMessage,
+  isUIUpdate,
+} from "@assistant-ui/react-langchain/converter";
 import { useReplaySafeEffect } from "@assistant-ui/store/internal";
 import {
   isRemoveMessage,
@@ -29,7 +33,6 @@ import {
   type OnSubgraphErrorEventCallback,
   type OnInfoEventCallback,
   type OnMetadataEventCallback,
-  type RemoveUIMessage,
   type UIMessage,
 } from "./types";
 import { useAui } from "@assistant-ui/store";
@@ -37,9 +40,9 @@ import {
   abortableIterable,
   invokeUserCallback,
   isJSONValueEqual,
-  isRecord,
   openAbortableIterable,
 } from "@assistant-ui/core/internal";
+import { hasStreamedContent } from "./appendLangChainChunk";
 import { normalizeLangGraphTupleMessage } from "./normalizeLangGraphTupleMessage";
 
 const DEFAULT_UI_STATE_KEY = "ui";
@@ -74,25 +77,6 @@ const parseEventType = (
     namespace: event.slice(pipeIndex + 1),
   };
 };
-
-const isUIEntry = (value: unknown): value is UIMessage | RemoveUIMessage =>
-  isRecord(value) &&
-  typeof value.id === "string" &&
-  (value.type === "ui" || value.type === "remove-ui");
-
-const isUIUpdate = (
-  value: unknown,
-): value is
-  | UIMessage
-  | RemoveUIMessage
-  | readonly (UIMessage | RemoveUIMessage)[] =>
-  Array.isArray(value) ? value.every(isUIEntry) : isUIEntry(value);
-
-const isUIMessage = (value: unknown): value is UIMessage =>
-  isUIEntry(value) &&
-  value.type === "ui" &&
-  typeof value.name === "string" &&
-  isRecord(value.props);
 
 export type LangGraphCommand = {
   /** The value the interrupted node's `interrupt()` call returns, such as a string or a `{ decisions }` object. */
@@ -282,6 +266,19 @@ const mergeByServerOrder = <TMessage>(
   return merged;
 };
 
+const restoreMetadata = <TMessage extends { id?: string }>(
+  metadata: Map<string, LangGraphTupleMetadata>,
+  messages: readonly TMessage[],
+  previous: ReadonlyMap<string, LangGraphTupleMetadata>,
+) => {
+  if (!previous.size) return;
+  for (const { id } of messages) {
+    if (!id) continue;
+    const entry = previous.get(id);
+    if (entry) metadata.set(id, entry);
+  }
+};
+
 const extractNewMessagesFromValues = <TMessage extends { id?: string }>(
   valuesMessages: TMessage[],
   accumulator: LangGraphMessageAccumulator<TMessage>,
@@ -387,7 +384,42 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
 
   const [messageMetadata, setMessageMetadata] = useState<
     Map<string, LangGraphTupleMetadata>
-  >(new Map());
+  >(() => new Map());
+  const publishedMetadata = useRef({
+    source: messageMetadata,
+    snapshot: messageMetadata,
+  });
+  const publishMetadata = useCallback(
+    (metadata: Map<string, LangGraphTupleMetadata>, id?: string) => {
+      const previous = publishedMetadata.current;
+      if (
+        previous.source === metadata &&
+        previous.snapshot.size === metadata.size &&
+        (id === undefined || previous.snapshot.get(id) === metadata.get(id))
+      )
+        return;
+      const snapshot = new Map(metadata);
+      publishedMetadata.current = { source: metadata, snapshot };
+      setMessageMetadata(snapshot);
+    },
+    [],
+  );
+  const replaceSnapshot = useCallback(
+    (
+      accumulator: LangGraphMessageAccumulator<TMessage> | undefined,
+      messages: TMessage[],
+      retained: TMessage[] = messages,
+    ) => {
+      const next = accumulator?.replaceMessages(messages) ?? messages;
+      const metadata =
+        accumulator?.getMetadataMap() ??
+        new Map<string, LangGraphTupleMetadata>();
+      restoreMetadata(metadata, retained, publishedMetadata.current.snapshot);
+      setMessagesImmediate(next);
+      publishMetadata(metadata);
+    },
+    [setMessagesImmediate, publishMetadata],
+  );
   const abortControllerRef = useRef<AbortController | null>(null);
 
   const {
@@ -415,6 +447,7 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
       const abortController = new AbortController();
       abortControllerRef.current = abortController;
       let accumulator: LangGraphMessageAccumulator<TMessage> | undefined;
+      const priorMetadata = publishedMetadata.current.snapshot;
       let previousMessages: TMessage[] = [];
       let submittedMessageIds = new Set<string>();
       let removedMessageIds = new Set<string>();
@@ -444,8 +477,15 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
           initialUIMessages: uiMessagesRef.current,
           appendMessage,
         });
+        restoreMetadata(
+          accumulator.getMetadataMap(),
+          previousMessages,
+          priorMetadata,
+        );
         activeAccumulatorRef.current = accumulator;
         setMessagesImmediate(accumulator.addMessages(newMessagesWithId));
+        if (removedMessageIds.size > 0)
+          publishMetadata(accumulator.getMetadataMap());
 
         // A stream that ignores its abortSignal can park before handing the
         // iterable over, which strands this the same way parking mid-chunk
@@ -465,7 +505,15 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
         let hasTupleMessageEvents = false;
         let runInterrupts: readonly LangGraphInterruptState[] = [];
         let lastValuesMessages: TMessage[] | null = null;
-        let lastValuesUIMessages: UIMessage[] | null = null;
+        const updatedSinceValues = new Set<string>();
+        const recordUpdate = (message: TMessage) => {
+          if (!lastValuesMessages || !message.id) return;
+          if (message.id === REMOVE_ALL_MESSAGES && isRemoveMessage(message)) {
+            lastValuesMessages = null;
+            return;
+          }
+          updatedSinceValues.add(message.id);
+        };
         for await (const chunk of abortableIterable(
           response,
           abortController.signal,
@@ -487,7 +535,9 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
                 break;
               }
               onMessages?.(chunk.data, config.runConfig);
+              if (lastValuesMessages) chunk.data.forEach(recordUpdate);
               setMessagesImmediate(accumulator.addMessages(chunk.data));
+              publishMetadata(accumulator.getMetadataMap());
               break;
             case LangGraphKnownEventTypes.Updates: {
               if (eventNamespace) {
@@ -506,7 +556,9 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
               );
               if (extracted.length > 0) {
                 onMessages?.(extracted, config.runConfig);
+                if (lastValuesMessages) extracted.forEach(recordUpdate);
                 setMessagesImmediate(accumulator.addMessages(extracted));
+                publishMetadata(accumulator.getMetadataMap());
               }
               // Each parallel task sends its own update, and an interrupt is
               // answered only by a later run. A top-level update that carries
@@ -549,6 +601,7 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
               if (Array.isArray(chunk.data?.messages)) {
                 lastValuesMessages = chunk.data.messages;
                 if (hasTupleMessageEvents) {
+                  updatedSinceValues.clear();
                   const newMessages = extractNewMessagesFromValues(
                     chunk.data.messages,
                     accumulator,
@@ -556,19 +609,18 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
                   if (newMessages.length > 0) {
                     onMessages?.(newMessages, config.runConfig);
                     setMessagesImmediate(accumulator.addMessages(newMessages));
+                    publishMetadata(accumulator.getMetadataMap());
                   }
                 } else {
                   onMessages?.(chunk.data.messages, config.runConfig);
-                  setMessagesImmediate(
-                    accumulator.replaceMessages(chunk.data.messages),
-                  );
+                  replaceSnapshot(accumulator, chunk.data.messages);
+                  lastValuesMessages = null;
                 }
               }
               if (Array.isArray(chunk.data?.[uiStateKey])) {
                 const valuesUIMessages = (
                   chunk.data[uiStateKey] as unknown[]
                 ).filter(isUIMessage);
-                lastValuesUIMessages = valuesUIMessages;
                 setUIMessagesImmediate(
                   accumulator.replaceUIMessages(valuesUIMessages),
                 );
@@ -590,15 +642,9 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
               }
               hasTupleMessageEvents = true;
 
-              const tupleMetadataWithNamespace:
-                | LangGraphTupleMetadata
-                | undefined =
-                tupleMetadata || eventNamespace
-                  ? {
-                      ...(tupleMetadata ?? {}),
-                      ...(eventNamespace ? { namespace: eventNamespace } : {}),
-                    }
-                  : undefined;
+              const tupleMetadataWithNamespace = eventNamespace
+                ? { ...tupleMetadata, namespace: eventNamespace }
+                : tupleMetadata;
 
               if (normalizedTupleMessage.kind === "chunk") {
                 invokeEventCallback(
@@ -609,25 +655,25 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
                 );
               }
 
-              const normalizedMessage =
+              const message =
                 normalizedTupleMessage.message as unknown as TMessage;
-              const updatedMessages = tupleMetadataWithNamespace
-                ? accumulator.addMessageWithMetadata(
-                    normalizedMessage,
-                    tupleMetadataWithNamespace,
-                  )
-                : accumulator.addMessages([normalizedMessage]);
-
-              onMessages?.(
-                [
-                  updatedMessages.find(
-                    (message) => message.id === normalizedMessage.id,
-                  ) ?? normalizedMessage,
-                ],
-                config.runConfig,
+              if (
+                lastValuesMessages &&
+                (normalizedTupleMessage.kind === "message" ||
+                  hasStreamedContent(normalizedTupleMessage.message))
+              ) {
+                recordUpdate(message);
+              }
+              const merged = accumulator.addMessageTuple(
+                message,
+                tupleMetadataWithNamespace,
               );
-              setMessagesImmediate(updatedMessages);
-              setMessageMetadata(new Map(accumulator.getMetadataMap()));
+              onMessages?.([merged], config.runConfig);
+              setMessagesImmediate(accumulator.getMessages());
+              publishMetadata(
+                accumulator.getMetadataMap(),
+                message.id || merged.id,
+              );
               break;
             }
             case LangGraphKnownEventTypes.Metadata:
@@ -664,6 +710,13 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
                       error: chunk.data,
                     },
                   };
+                  if (lastValuesMessages) {
+                    lastValuesMessages = lastValuesMessages.map((entry) =>
+                      entry.id === lastAiMessage.id
+                        ? { ...entry, status: errorMessage.status }
+                        : entry,
+                    );
+                  }
                   setMessagesImmediate(accumulator.addMessages([errorMessage]));
                 }
               } else {
@@ -701,19 +754,14 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
           }
         }
 
-        // Final reconcile: use the last values snapshot as authoritative state
+        // Tuple streams defer overlapping snapshot entries until completion so an
+        // aborted run keeps its partial output.
         if (lastValuesMessages && !abortController.signal.aborted) {
-          setMessagesImmediate(
-            hasTupleMessageEvents
-              ? accumulator.reconcileMessages(lastValuesMessages)
-              : accumulator.replaceMessages(lastValuesMessages),
+          const pending = lastValuesMessages.filter(
+            (message) => !message.id || !updatedSinceValues.has(message.id),
           );
-          setMessageMetadata(new Map(accumulator.getMetadataMap()));
-        }
-        if (lastValuesUIMessages && !abortController.signal.aborted) {
-          setUIMessagesImmediate(
-            accumulator.replaceUIMessages(lastValuesUIMessages),
-          );
+          setMessagesImmediate(accumulator.reconcileMessages(pending));
+          publishMetadata(accumulator.getMetadataMap());
         }
       } catch (error) {
         if (
@@ -777,6 +825,17 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
                   ),
                 );
               }
+              if (
+                removedMessageIds.size &&
+                activeAccumulatorRef.current === accumulator
+              ) {
+                restoreMetadata(
+                  accumulator.getMetadataMap(),
+                  messagesRef.current,
+                  priorMetadata,
+                );
+                publishMetadata(accumulator.getMetadataMap());
+              }
             }
             onPreEventFailure?.();
             finalMessages = messagesRef.current;
@@ -797,6 +856,8 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
     },
     [
       aui,
+      publishMetadata,
+      replaceSnapshot,
       setMessagesImmediate,
       setUIMessagesImmediate,
       appendMessage,
@@ -845,15 +906,15 @@ const useLangGraphMessagesInternal = <TMessage extends { id?: string }>({
         isRunTouched,
         keepUnmatched: !snapshotIsComplete,
       });
-      setMessagesImmediate(
-        accumulator?.replaceMessages(nextMessages) ?? nextMessages,
+      replaceSnapshot(
+        accumulator,
+        nextMessages,
+        snapshotIsComplete
+          ? currentMessages.filter(isRunTouched)
+          : nextMessages,
       );
-      // replaceMessages rebuilds the metadata map, so republish it the way the
-      // other accumulator mutations in this file do.
-      if (accumulator)
-        setMessageMetadata(new Map(accumulator.getMetadataMap()));
     },
-    [setMessagesImmediate],
+    [replaceSnapshot],
   );
 
   // Same load boundary as the messages: a snapshot taken before the run

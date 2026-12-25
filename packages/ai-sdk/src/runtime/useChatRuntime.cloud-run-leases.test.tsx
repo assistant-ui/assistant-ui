@@ -299,6 +299,46 @@ describe("useChatRuntime with Assistant Cloud run leases", () => {
     expect(messages.update).not.toHaveBeenCalled();
   });
 
+  it("ignores a formatted poll load that returns after a branch switch", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const run = { status: "running", last_heartbeat_ms_ago: 28_500 } as const;
+    const other = { ...replyRow("B", run), id: "b" };
+    const rows = [replyRow("A", run), other, userRow];
+    const { cloud, messages } = makeCloud(() => rows);
+    const { reply } = await openThread(cloud);
+    expect(textOf(reply())).toBe("A");
+    let finish!: (page: { messages: CloudMessage[] }) => void;
+    let reads = 0;
+    messages.list.mockImplementation(async (_, query) => {
+      if (query?.limit === 20) {
+        reads++;
+        return { messages: [other, userRow] };
+      }
+      return new Promise<{ messages: CloudMessage[] }>((resolve) => {
+        finish = resolve;
+      });
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2_000);
+    });
+    expect(finish).toBeDefined();
+    await act(async () =>
+      runtimeRef
+        .current!.thread.getMessageByIndex(1)
+        .switchToBranch({ branchId: "b" }),
+    );
+    expect(textOf(reply())).toBe("B");
+    await act(async () =>
+      finish({ messages: [replyRow("A finished", undefined), other, userRow] }),
+    );
+    expect(textOf(reply())).toBe("B");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2_000);
+    });
+    expect(reads).toBe(2);
+    expect(textOf(reply())).toBe("B");
+  });
+
   it("re-reads the thread one refresh at a time, so the later refresh is the one shown", async () => {
     const rows = (text: string) => [
       replyRow(text, { status: "running", last_heartbeat_ms_ago: 0 }),

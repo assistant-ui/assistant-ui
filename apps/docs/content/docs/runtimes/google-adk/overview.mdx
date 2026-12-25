@@ -64,7 +64,7 @@ point the client runtime at its absolute URL.
 
 ```ts title="app/api/chat/route.ts"
 import { createAdkApiRoute } from "@assistant-ui/react-google-adk/server";
-import { InMemoryRunner, LlmAgent } from "@google/adk";
+import { InMemoryRunner, LlmAgent, StreamingMode } from "@google/adk";
 
 const agent = new LlmAgent({
   name: "my_agent",
@@ -81,6 +81,7 @@ export const POST = createAdkApiRoute({
     if (!clientSessionId) throw new Error("Missing ADK session ID");
     return clientSessionId;
   },
+  resolveRunConfig: () => ({ streamingMode: StreamingMode.SSE }),
 });
 ```
 
@@ -90,6 +91,10 @@ route creates the corresponding ADK session before the first run. The static
 user above is suitable only for local, single-user development. Before
 deployment, resolve `userId` from your authentication system: the client-sent ID
 selects a conversation, but does not authorize access to it.
+
+ADK's default streaming mode sends each reply as one event when it is complete.
+`StreamingMode.SSE` streams the text as the model writes it. Set it in the
+route, because the route ignores a `runConfig` from the browser.
 
 </Step>
 <Step>

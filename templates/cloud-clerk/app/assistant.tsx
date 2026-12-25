@@ -23,14 +23,18 @@ import { Separator } from "@/components/ui/separator";
 import { useAuth, UserButton, useUser } from "@clerk/nextjs";
 
 export const Assistant = () => {
-  const { getToken } = useAuth();
+  const { getToken, userId, orgId } = useAuth();
   const { user } = useUser();
+  // The client caches its user's token, so an account switch needs a new one.
+  const scope = userId === null ? null : `${userId ?? ""}:${orgId ?? ""}`;
 
   const cloud = useMemo(
     () =>
       new AssistantCloud({
         baseUrl: process.env.NEXT_PUBLIC_ASSISTANT_BASE_URL!,
         authToken: async () => {
+          if (scope === null) return null;
+
           const token = await getToken({ template: "assistant-ui" });
 
           if (!token) throw new Error("Missing Clerk JWT");
@@ -38,7 +42,7 @@ export const Assistant = () => {
           return token;
         },
       }),
-    [getToken],
+    [getToken, scope],
   );
 
   const runtime = useChatRuntime({

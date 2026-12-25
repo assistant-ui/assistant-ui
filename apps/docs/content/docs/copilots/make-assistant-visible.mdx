@@ -9,11 +9,11 @@ platforms: ["react"]
 ## Usage
 
 ```tsx
+import type { ComponentProps } from "react";
 import { makeAssistantVisible } from "@assistant-ui/react";
 
-const Button = ({ onClick, children }) => (
-  <button onClick={onClick}>{children}</button>
-);
+const Button = (props: ComponentProps<"button">) => <button {...props} />;
+const Input = (props: ComponentProps<"input">) => <input {...props} />;
 
 // Basic usage - makes component HTML readable
 const ReadableButton = makeAssistantVisible(Button);
@@ -29,6 +29,10 @@ const EditableInput = makeAssistantVisible(Input, {
   settleDelayMs: 100, // Wait after click or edit actions (default: 2000)
 });
 ```
+
+<Callout type="warn">
+The component has to spread the props it does not use, `ref` included, onto one DOM element. The assistant reads the HTML through the `ref`, and finds the element to click or edit by a `data-click-id` or `data-edit-id` prop. Without the `ref` it exposes no HTML, and without the data attribute a click or edit returns `Element not found`. On React 18, [forward the ref](/docs/migrations/react-compatibility#react-18) with `forwardRef`.
+</Callout>
 
 ## API Reference
 
@@ -53,8 +57,14 @@ The HOC will:
 ## Example
 
 ```tsx
-// Create a readable form input that the assistant can also edit
-const Input = ({ label, ...props }) => (
+import type { ComponentProps } from "react";
+import { makeAssistantVisible } from "@assistant-ui/react";
+
+// Create a form input that the assistant can edit
+const Input = ({
+  label,
+  ...props
+}: ComponentProps<"input"> & { label: string }) => (
   <div>
     <label>{label}</label>
     <input {...props} />

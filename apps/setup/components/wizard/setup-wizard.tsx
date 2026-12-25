@@ -60,8 +60,7 @@ import {
 import type { CheckoutContextValue } from "@/components/checkout-provider";
 import { analytics } from "@/lib/analytics";
 import { leavePage } from "@/lib/navigation";
-import { abandonCheckout, finishCheckout } from "@/lib/checkout/flow";
-import { getCheckoutSession } from "@/lib/checkout/session-store";
+import { endCheckout, getCheckoutSession } from "@/lib/checkout/session-store";
 import { useSyntheticProgress } from "@/components/wizard/use-synthetic-progress";
 import { useElapsed } from "@/components/wizard/use-elapsed";
 import { useReducedMotion } from "@/hooks/use-reduced-motion";
@@ -785,20 +784,18 @@ export function SetupWizard({
       preview: previewed,
     });
   }, [installed, setupId, agentKind, installedSteps, previewed]);
-  const exit = (finished: boolean) => {
+  const exit = () => {
     if (getCheckoutSession()?.id !== checkout.session.id) return;
     onExit?.();
-    if (finished) finishCheckout();
-    else abandonCheckout();
+    endCheckout();
   };
   // The setup can close from elsewhere too: the agent answering finish, or another tab.
   useEffect(() => {
     if (done) analytics.setup.closed(setupId);
   }, [done, setupId]);
-  const leave = () => exit(done);
   const close = () => {
     analytics.setup.closed(setupId);
-    exit(true);
+    exit();
   };
 
   const proposal =
@@ -960,7 +957,7 @@ export function SetupWizard({
           setViewing(index + 1 === liveIndex ? undefined : keys[index + 1]),
       }
     : closed
-      ? { label: "Finish", run: leave }
+      ? { label: "Finish", run: exit }
       : ownsActions
         ? pageNext
         : { label: "Next", disabled: true, run: () => {} };
@@ -979,7 +976,7 @@ export function SetupWizard({
         name={name}
         open={disconnected}
         onLeave={leavePage}
-        onEnd={() => exit(false)}
+        onEnd={exit}
       />
       <div className="mx-auto w-full max-w-2xl shrink-0 px-4 pt-8 sm:px-6 sm:pt-12">
         <p className="text-muted-foreground text-sm">
@@ -1025,7 +1022,7 @@ export function SetupWizard({
               Cancel
             </Button>
           ) : (
-            <CancelButton checkout={checkout} onEnd={() => exit(false)} />
+            <CancelButton checkout={checkout} onEnd={exit} />
           )}
           <AgentIndicator
             checkout={checkout}

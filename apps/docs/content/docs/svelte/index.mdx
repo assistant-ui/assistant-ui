@@ -1,0 +1,44 @@
+---
+title: Introduction
+description: Build streaming AI chat interfaces with Svelte, SvelteKit, and the AI SDK.
+---
+
+`@assistant-ui/svelte` brings assistant-ui to Svelte 5 and SvelteKit. It runs the same runtime as `@assistant-ui/react` and exposes it through a provider, reactive state readers, and builders. Most builders return the props of one control, and you spread them onto your own element. The AI SDK runtime streams from a SvelteKit route or any server that returns an AI SDK UI message stream.
+
+Start with the [quickstart](/docs/svelte/quickstart).
+
+## What the package covers
+
+| Area | In the Svelte package |
+|---|---|
+| Provider and readers | `provideAui`, `useAui`, `useAuiState`, and `useAuiEvent`. See [State and actions](/docs/svelte/state). |
+| Builders | Message list, message parts, composer, action bar, branch picker, suggestions, thread list, and an auto-scrolling viewport. See [Builders](/docs/svelte/builders). |
+| Runtimes | `AISDKChat` and `AISDKThreads` from `@assistant-ui/ai-sdk`, and your own store through `RuntimeAdapter`. See [Runtimes](/docs/svelte/runtimes). |
+| Tools | Tool calls rendered from message parts, and answers to calls that wait for the user. See [Tool calls](/docs/svelte/tool-calls). |
+
+## How it fits together
+
+`provideAui` creates an assistant client from an `AuiConfig`. The config's runtime, such as `AISDKChat()`, owns the messages, and the client exposes them as scopes that the builders and readers use. With the AI SDK runtime, the browser posts to a server route, and the route returns the streamed response. Keep model credentials and `streamText` in the route.
+
+## Not in the Svelte package
+
+There are no styled components for Svelte yet, so you bring the markup and the styles. Attachments and errors have no builder, but [their state and actions](/docs/svelte/builders#without-a-builder) are available. Tool and data renderers registered through `Tools` or `DataRenderers` do not render; branch on the part type instead. Voice, dictation, and speech controls, mentions and slash commands, quoting, the assistant modal and selection toolbar, and DevTools are React only. The `assistant-ui` CLI does not scaffold Svelte projects.
+
+## Every page
+
+{/* section-index:start. Generated from meta.json and each page's title and description by `pnpm generate:section-indexes`; edit those, not this list. */}
+
+<Cards>
+  <Card title="Quickstart" href="/docs/svelte/quickstart">Build a streaming SvelteKit chat with assistant-ui and the AI SDK.</Card>
+  <Card title="Runtimes" href="/docs/svelte/runtimes">Choose how the Svelte builders get their messages: the AI SDK or your own store.</Card>
+</Cards>
+
+### API Reference
+
+<Cards>
+  <Card title="Builders" href="/docs/svelte/builders">Functions that return the props of one control, the scoping they share, and what to do where no builder exists.</Card>
+  <Card title="State and actions" href="/docs/svelte/state">Read assistant state with useAuiState, call actions through useAui, and react to events with useAuiEvent.</Card>
+  <Card title="Tool calls" href="/docs/svelte/tool-calls">Render the tool calls in a message with your own components, and answer calls that wait for the user.</Card>
+</Cards>
+
+{/* section-index:end */}

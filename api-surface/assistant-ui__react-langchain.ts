@@ -1104,9 +1104,9 @@ type GenerativeUISpec = {
 };
 
 type GenericThreadHistoryAdapter<TMessage> = {
-  load(): Promise<MessageFormatRepository<TMessage>>;
+  load(isCurrent?: () => boolean): Promise<MessageFormatRepository<TMessage>>;
   pin?(): void;
-  unstable_onReload?(listener: () => Promise<void>): () => void;
+  unstable_onReload?(listener: (isCurrent?: () => boolean) => Promise<void>): () => void;
   append(item: MessageFormatItem<TMessage>): Promise<void>;
   update?(item: MessageFormatItem<TMessage>, localMessageId: string): Promise<void>;
   delete?(items: MessageFormatItem<TMessage>[]): Promise<void>;
@@ -2516,6 +2516,8 @@ type UIMessage<TName extends string = string, TProps extends Record<string, unkn
   };
 };
 
+type UIUpdate = UIMessage | RemoveUIMessage;
+
 type Unstable_AudioMessagePart = {
   readonly type: "audio";
   readonly audio: {
@@ -2561,12 +2563,14 @@ type VoiceSessionState = {
   readonly canSendText: boolean;
 };
 
+declare const applyUIUpdate: (list: readonly UIMessage[], update: UIUpdate | readonly UIUpdate[]) => UIMessage[];
+
 declare const convertLangChainBaseMessage: (message: LangChainBaseMessage, metadata?: LangChainMessageConverterMetadata) => useExternalMessageConverter.Message;
 
 declare const convertLangChainContentBlock: (part: LangChainContentBlock | LangChainMediaBlock) => ConvertedContentPart | null | undefined;
 
 declare namespace entry_converter_exports {
-  export { HitlResponse, HitlToolApprovalDecision, HitlToolApprovalGate, LangChainContentBlock, convertLangChainContentBlock, createLangChainStreamingTimingAccessors, decideHitlToolApproval, getCustomMetadata, getHitlToolApprovalGates, getMessageContent, getMessageModality, getUIMessageParentId, groupUIMessagesByParent, normalizeToolCallArgs, projectHitlToolApprovals, uiMessageToDataPart, withAudioTranscript };
+  export { HitlResponse, HitlToolApprovalDecision, HitlToolApprovalGate, LangChainContentBlock, UIUpdate, applyUIUpdate, convertLangChainContentBlock, createLangChainStreamingTimingAccessors, decideHitlToolApproval, getCustomMetadata, getHitlToolApprovalGates, getMessageContent, getMessageModality, getUIMessageParentId, groupUIMessagesByParent, isUIMessage, isUIUpdate, normalizeToolCallArgs, projectHitlToolApprovals, uiMessageToDataPart, withAudioTranscript };
 }
 
 declare const createLangChainStreamingTimingAccessors: <TMessage extends {
@@ -2687,6 +2691,10 @@ declare const groupUIMessagesByParent: <T extends {
 declare namespace entry_root_exports {
   export { LangChainBaseMessage, LangChainContentBlock, LangChainToolCall, RemoveUIMessage, SubagentDiscoverySnapshot, SubgraphDiscoverySnapshot, UIMessage, UseStreamRuntimeOptions, convertLangChainBaseMessage, useLangChainError, useLangChainInterruptState, useLangChainInterrupts, useLangChainRespond, useLangChainRespondAll, useLangChainSend, useLangChainSendCommand, useLangChainState, useLangChainStream, useLangChainStreamingTiming, useLangChainSubagents, useLangChainSubgraphs, useLangChainSubmit, useLangChainToolCalls, useStreamRuntime };
 }
+
+declare const isUIMessage: (value: unknown) => value is UIMessage;
+
+declare const isUIUpdate: (value: unknown) => value is UIUpdate | readonly UIUpdate[];
 
 declare const normalizeToolCallArgs: (args: unknown) => ReadonlyJSONObject;
 

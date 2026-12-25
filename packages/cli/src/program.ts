@@ -11,12 +11,17 @@ import { doctor } from "./commands/doctor";
 import { cloud } from "./commands/cloud";
 import { setup } from "./commands/setup";
 import { addAgentGate } from "./lib/agent-gate";
+import { CLI_VERSION } from "./lib/cli-version";
 import { addAgentSetupHelp, addAgentSetupHint } from "./lib/agent-setup-hint";
 
 export function buildProgram() {
   const program = new Command()
     .name("assistant-ui")
     .description("add components and dependencies to your project")
+    .version(CLI_VERSION)
+    // Flags after a subcommand stay with it: `cloud` forwards `--version`, and
+    // `cloud login` has its own `--no-open`.
+    .enablePositionalOptions()
     .addCommand(setup)
     .addCommand(addAgentGate(add))
     .addCommand(

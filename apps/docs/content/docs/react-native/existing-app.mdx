@@ -15,6 +15,24 @@ The elements also read `thread.capabilities`: when your runtime has no reload or
 `@assistant-ui/react-native` links `@assistant-ui/core`, `@assistant-ui/store` and `@assistant-ui/tap` at matching versions, and the elements and your runtime must resolve the same copy of each. Upgrade them together, and check that `npm ls @assistant-ui/core @assistant-ui/store @assistant-ui/tap` (or `pnpm why` on each) shows one version of every package.
 </Callout>
 
+## Stream on Expo SDK 54 and 55
+
+`useChatRuntime`, and every adapter that reads `response.body`, needs a `fetch` that streams. From SDK 56, Expo installs one as the global `fetch`. On SDK 54 and 55 the global `fetch` is React Native's, which has no `response.body`, so a message sent through `useChatRuntime` fails with `The response body is empty.` Pass the `fetch` from `expo/fetch` to the transport there. It does not resolve relative URLs, so `api` has to be a full URL:
+
+```ts title="hooks/use-app-runtime.ts"
+import { AssistantChatTransport, useChatRuntime } from "@assistant-ui/ai-sdk";
+import { fetch as expoFetch } from "expo/fetch";
+
+export function useAppRuntime() {
+  return useChatRuntime({
+    transport: new AssistantChatTransport({
+      api: "https://your-app.example/api/chat",
+      fetch: expoFetch as unknown as typeof globalThis.fetch,
+    }),
+  });
+}
+```
+
 ## Add Uniwind next to StyleSheet
 
 The elements style themselves with Tailwind classes through [Uniwind](https://uniwind.dev), which turns `className` on React Native primitives into styles at build time. It coexists with `StyleSheet`: your components keep their styles, the elements bring theirs, and both read the same colors once you map your theme onto the tokens the elements use.

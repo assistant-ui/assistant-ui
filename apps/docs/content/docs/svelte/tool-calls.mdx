@@ -1,0 +1,126 @@
+---
+title: Tool calls
+description: Render the tool calls in a message with your own components, and answer calls that wait for the user.
+---
+
+A tool call is a message part with the type `tool-call`. Branch on the type while you iterate the parts, and give the component the part's handle:
+
+```svelte title="src/lib/MessageWithTools.svelte"
+<script lang="ts">
+  import { messageParts, type MessageItem } from "@assistant-ui/svelte";
+  import ToolCall from "./ToolCall.svelte";
+
+  let { item }: { item: MessageItem } = $props();
+
+  // The handle belongs to this position in the list and never changes.
+  // svelte-ignore state_referenced_locally
+  const parts = messageParts({ item });
+</script>
+
+{#each parts.items as part, index}
+  {#if part.type === "text"}
+    <p>{part.text}</p>
+  {:else if part.type === "tool-call"}
+    <ToolCall item={parts.item(index)} />
+  {/if}
+{/each}
+```
+
+## Render the call
+
+Inside the component, `s.part` is the call. It carries `toolName`, `args`, `argsText`, `result`, `isError`, `status`, `approval`, and `interrupt`. The arguments can be incomplete while the call streams. Branch on `toolName` to draw one tool differently from another:
+
+```svelte title="src/lib/ToolCall.svelte"
+<script lang="ts">
+  import { useAuiState, type PartItem } from "@assistant-ui/svelte";
+
+  let { item }: { item: PartItem } = $props();
+
+  // The handle belongs to this position in the list and never changes.
+  // svelte-ignore state_referenced_locally
+  const { aui } = item;
+  // svelte-ignore state_referenced_locally
+  const call = useAuiState(
+    (s) => (s.part.type === "tool-call" ? s.part : undefined),
+    { item },
+  );
+  const waiting = $derived(
+    call.current?.status.type === "requires-action" &&
+      call.current.approval !== undefined &&
+      call.current.approval.approved === undefined &&
+      call.current.approval.resolution === undefined,
+  );
+  let isSending = $state(false);
+  let error = $state("");
+
+  const respond = async (approved: boolean) => {
+    isSending = true;
+    error = "";
+    try {
+      await aui.part.respondToToolApproval({ approved });
+    } catch (cause) {
+      error = cause instanceof Error ? cause.message : String(cause);
+    } finally {
+      isSending = false;
+    }
+  };
+</script>
+
+{#if call.current}
+  <div>
+    <strong>{call.current.toolName}</strong>
+    <code>{call.current.argsText}</code>
+    {#if waiting}
+      <button
+        type="button"
+        disabled={isSending}
+        onclick={() => respond(true)}
+      >
+        Allow
+      </button>
+      <button
+        type="button"
+        disabled={isSending}
+        onclick={() => respond(false)}
+      >
+        Deny
+      </button>
+    {:else if call.current.result !== undefined}
+      <pre>{JSON.stringify(call.current.result, null, 2)}</pre>
+    {:else}
+      <span>{call.current.status.type}</span>
+    {/if}
+    {#if error}<p role="alert">{error}</p>{/if}
+  </div>
+{/if}
+```
+
+## Answer the call
+
+The handle's client answers a call that waits for the user:
+
+| Method | Use it for |
+|---|---|
+| `aui.part.respondToToolApproval(response)` | A server approval request. Returns a promise that rejects when the answer cannot be recorded. |
+| `aui.part.addToolResult(result)` | A call without a result, such as a form the user fills in. |
+| `aui.part.resumeToolCall(payload)` | An interrupted call that waits for a payload. |
+
+The AI SDK runtime sends the answer to your route only when `sendAutomaticallyWhen` returns true. This one covers approvals and tool results:
+
+```ts
+import { AISDKChat } from "@assistant-ui/ai-sdk";
+import {
+  lastAssistantMessageIsCompleteWithApprovalResponses,
+  lastAssistantMessageIsCompleteWithToolCalls,
+} from "ai";
+
+const threads = AISDKChat({
+  sendAutomaticallyWhen: (options) =>
+    lastAssistantMessageIsCompleteWithApprovalResponses(options) ||
+    lastAssistantMessageIsCompleteWithToolCalls(options),
+});
+```
+
+`resumeToolCall` continues a call that a browser tool paused with `human()`. For any other call, pass `onResumeToolCall` to `AISDKChat` and continue the call there; without it, `resumeToolCall` throws.
+
+An approval decides what runs on your server, so read [Server-side approval gates](/docs/tools/tool-approvals#server-side-approval-gates) before you rely on one.

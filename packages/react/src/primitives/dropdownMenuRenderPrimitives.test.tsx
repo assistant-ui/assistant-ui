@@ -1,5 +1,8 @@
+// @vitest-environment jsdom
+
+import { cleanup, render, screen } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import * as ActionBarMorePrimitive from "./actionBarMore";
 import * as ThreadListItemMorePrimitive from "./threadListItemMore";
 
@@ -37,28 +40,25 @@ describe("dropdown menu primitive render props", () => {
     expect(renderHtml).toBe(asChildHtml);
   });
 
-  it("accepts render on all affected dropdown menu primitives", () => {
-    const actionBarTree = (
-      <ActionBarMorePrimitive.Root open>
-        <ActionBarMorePrimitive.Trigger render={<button type="button" />} />
-        <ActionBarMorePrimitive.Content render={<div />} />
-        <ActionBarMorePrimitive.Item render={<div />} />
-        <ActionBarMorePrimitive.Separator render={<div />} />
-      </ActionBarMorePrimitive.Root>
-    );
+  afterEach(cleanup);
 
-    const threadListItemTree = (
-      <ThreadListItemMorePrimitive.Root open>
-        <ThreadListItemMorePrimitive.Trigger
-          render={<button type="button" />}
-        />
-        <ThreadListItemMorePrimitive.Content render={<div />} />
-        <ThreadListItemMorePrimitive.Item render={<div />} />
-        <ThreadListItemMorePrimitive.Separator render={<div />} />
-      </ThreadListItemMorePrimitive.Root>
+  it.each([
+    ["ActionBarMorePrimitive", ActionBarMorePrimitive],
+    ["ThreadListItemMorePrimitive", ThreadListItemMorePrimitive],
+  ] as const)("%s renders the supplied menu elements", async (_, Menu) => {
+    render(
+      <Menu.Root open>
+        <Menu.Trigger>More</Menu.Trigger>
+        <Menu.Content render={<div data-testid="content" />}>
+          <Menu.Item render={<div data-testid="item" />}>Edit</Menu.Item>
+          <Menu.Separator render={<div data-testid="separator" />} />
+        </Menu.Content>
+      </Menu.Root>,
     );
-
-    expect(actionBarTree).toBeTruthy();
-    expect(threadListItemTree).toBeTruthy();
+    expect(await screen.findByRole("menu")).toBe(screen.getByTestId("content"));
+    expect(screen.getByRole("menuitem", { name: "Edit" })).toBe(
+      screen.getByTestId("item"),
+    );
+    expect(screen.getByRole("separator")).toBe(screen.getByTestId("separator"));
   });
 });

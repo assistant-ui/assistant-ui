@@ -10,6 +10,7 @@ import type { AssistantMessage, ToolCallPart } from "../utils/types";
 import type { Tool } from "./tool-types";
 import { promiseWithResolvers } from "../../utils/promiseWithResolvers";
 import { createAssistantStream } from "../modules/assistant-stream";
+import { AssistantMessageAccumulator } from "../accumulators/assistant-message-accumulator";
 import { AssistantMessageStream } from "../accumulators/AssistantMessageStream";
 
 const createPendingToolMessage = (toolCallId: string): AssistantMessage => ({
@@ -1718,6 +1719,52 @@ describe("unstable_runPendingTools", () => {
       }
     },
   );
+
+  it("keeps the other argument reader in sync with a throttled message after cancellation", async () => {
+    const completed = promiseWithResolvers<unknown[]>();
+    const updates: AssistantMessage[] = [];
+    await createAssistantStream(async (controller) => {
+      const call = controller.addToolCallPart({
+        toolCallId: "lookup-1",
+        toolName: "lookup",
+      });
+      call.argsText.append('{"city":"Tai');
+      call.argsText.append('pei"}');
+      await call.close();
+    })
+      .pipeThrough(
+        unstable_toolResultStream(
+          {
+            lookup: {
+              parameters: { type: "object" },
+              streamCall: async (reader) => {
+                const values = reader.args.streamValues("city");
+                const cancelled = reader.args.streamValues("city");
+                await cancelled.cancel();
+                const seen = [];
+                for await (const value of values) seen.push(value);
+                completed.resolve(seen);
+              },
+            },
+          },
+          new AbortController().signal,
+          async () => undefined,
+        ),
+      )
+      .pipeThrough(new AssistantMessageAccumulator({ throttle: true }))
+      .pipeTo(
+        new WritableStream({
+          write(message) {
+            updates.push(message);
+          },
+        }),
+      );
+    expect((await completed.promise).at(-1)).toBe("Taipei");
+    expect(updates.at(-1)?.parts[0]).toMatchObject({
+      type: "tool-call",
+      args: { city: "Taipei" },
+    });
+  });
 
   it("keeps later arguments flowing without waiting for callback completion", async () => {
     const callbackStarted = promiseWithResolvers<void>();

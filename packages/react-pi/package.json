@@ -1,6 +1,6 @@
 {
   "name": "@assistant-ui/react-pi",
-  "version": "0.0.39",
+  "version": "0.0.42",
   "description": "Pi coding-agent runtime adapter for assistant-ui",
   "keywords": [
     "pi",
@@ -59,10 +59,10 @@
     "@assistant-ui/core": "workspace:^",
     "@standard-schema/spec": "^1.1.0",
     "assistant-cloud": "*",
-    "assistant-stream": "^0.3.64"
+    "assistant-stream": "^0.3.65"
   },
   "peerDependencies": {
-    "@assistant-ui/react": "^0.15.22",
+    "@assistant-ui/react": "^0.15.22 || ^0.16.0",
     "@assistant-ui/store": "workspace:^",
     "@assistant-ui/tap": "workspace:^",
     "@earendil-works/pi-coding-agent": ">=0.80.8",

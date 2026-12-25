@@ -13,7 +13,7 @@ import type { Statewire } from "statewire";
 import { toast } from "sonner";
 import type { CheckoutContextValue } from "@/components/checkout-provider";
 import { analytics } from "@/lib/analytics";
-import { installGuideUrl, useCatalog } from "@/lib/catalog";
+import { installGuideUrl, loadCatalog, useCatalog } from "@/lib/catalog";
 import {
   BROWSER_HEARTBEAT_MS,
   currentPlan,
@@ -202,17 +202,20 @@ function CheckoutSessionBridge({
         : [],
     [state],
   );
+  const catalogNeeded = catalog === undefined && proposals.length > 0;
+  useEffect(() => {
+    if (catalogNeeded) void loadCatalog();
+  }, [catalogNeeded, tick]);
   const settling = useRef(new Set<string>());
   const rejected = useRef(new Set<string>());
   const warned = useRef(new Set<string>());
   useEffect(() => {
-    // Proposals wait for the catalog, which names the products the page can add.
     if (catalog === undefined) return;
     for (const input of proposals) {
       if (settling.current.has(input.id)) continue;
       settling.current.add(input.id);
       const slug = input.product ?? "";
-      const name = catalog?.get(slug);
+      const name = catalog.get(slug);
       const product = name === undefined ? undefined : { slug, name };
       // A product outside the catalog is named by the agent, so it is reported
       // as unknown rather than in the agent's words.

@@ -25,8 +25,8 @@ stream for compatibility.
 
 | Protocol | Detection | Matching backend |
 | --- | --- | --- |
-| `"ui-message-stream"` | `x-vercel-ai-ui-message-stream: v1`, otherwise fallback | AI SDK v5+'s `result.toUIMessageStreamResponse()` (SSE) |
-| `"data-stream"` | `x-vercel-ai-data-stream: v1` | `createAssistantStreamResponse` from `assistant-stream`, or AI SDK v4's `toDataStreamResponse()` (Vercel data stream v1) |
+| `"ui-message-stream"` | `x-vercel-ai-ui-message-stream: v1`, otherwise fallback | AI SDK v5+'s UI message stream response (SSE), in v7 `createUIMessageStreamResponse()` with `toUIMessageStream()` |
+| `"data-stream"` | `x-vercel-ai-data-stream: v1` | `createAssistantStreamResponse` from `assistant-stream`, `DataStreamResponse` from the Python `assistant-stream` package, or AI SDK v4's `toDataStreamResponse()` (Vercel data stream v1) |
 
 Set `protocol` explicitly only for custom endpoints that do not preserve or
 expose the response marker.
@@ -153,7 +153,7 @@ export async function POST(request: Request) {
 
 The request body includes `messages`, `tools`, `system` (if configured), and `threadId`.
 
-A Python backend can stream the same format with the [`assistant-stream`](https://pypi.org/project/assistant-stream/) package: `create_run` hands your callback a `RunController` (`append_text`, `append_reasoning`, `add_tool_call`), and `DataStreamResponse` encodes the run as a Starlette response for FastAPI. That response doesn't send the `x-vercel-ai-data-stream` header, so set `protocol: "data-stream"` on `useDataStreamRuntime`.
+A Python backend can stream the same format with the [`assistant-stream`](https://pypi.org/project/assistant-stream/) package: `create_run` hands your callback a `RunController` (`append_text`, `append_reasoning`, `add_tool_call`), and `DataStreamResponse` encodes the run as a Starlette response for FastAPI. The response sends the `x-vercel-ai-data-stream` header, so the runtime detects the protocol. When the page and the server have different origins, the browser hides that header unless CORS exposes it: add `expose_headers=["x-vercel-ai-data-stream"]` to `CORSMiddleware`, or set `protocol: "data-stream"` on `useDataStreamRuntime`.
 
 Use `controller.add_source(id, url, title=None)` to cite a URL. To cite a document, use `controller.add_document_source(id, title, media_type, filename=None)` with its title and MIME type. Call either method on `controller.with_parent_id(parent_id)` to attach the citation to a parent.
 
@@ -244,7 +244,7 @@ const runtime = useDataStreamRuntime({
 ## Tool integration
 
 <Callout type="warn">
-Human-in-the-loop tools (`unstable_humanToolNames`, `human()` interrupts) are not supported in the data stream runtime. Use [`LocalRuntime`](/docs/runtimes/custom/local-runtime#human-in-the-loop-tools) directly if you need them.
+`human()` inside a tool's `execute` is not supported in the data stream runtime, and calling it fails the tool call. Use a [human tool](/docs/tools/defining-tools#human-tools) instead: the thread pauses until its UI calls `addResult`, and the next request carries the result.
 </Callout>
 
 A tool the server gates with the AI SDK's `needsApproval` shows its approval request on the tool call, and the next request carries the user's decision back to the server.
@@ -305,28 +305,49 @@ const response = await ai.generateText({ messages, tools: toProviderTools(tools)
 
 ## Message conversion
 
-### Generic (recommended)
+The runtime converts messages before it posts them, so `messages` in the request body already has the shape of AI SDK model messages. An AI SDK route passes them to `streamText` as they are, without `convertToModelMessages`:
 
-```tsx
+```ts
+import { openai } from "@ai-sdk/openai";
+import {
+  createUIMessageStreamResponse,
+  streamText,
+  toUIMessageStream,
+} from "ai";
+
+export async function POST(request: Request) {
+  const { messages, system } = await request.json();
+
+  const result = streamText({
+    model: openai("gpt-6-luna"),
+    instructions: system,
+    messages,
+    abortSignal: request.signal,
+  });
+
+  return createUIMessageStreamResponse({
+    stream: toUIMessageStream({ stream: result.stream }),
+  });
+}
+```
+
+For another provider, map the message parts to its format.
+
+`toGenericMessages` from `assistant-stream` converts assistant-ui's own `ThreadMessage` objects, for example in a [`ChatModelAdapter`](/docs/runtimes/custom/local-runtime). Do not run it on the request body: it reads a different message shape, so tool arguments and results are lost.
+
+```ts
+import type { ChatModelRunOptions } from "@assistant-ui/react";
 import { toGenericMessages, toToolsJSONSchema } from "assistant-stream";
 
-const genericMessages = toGenericMessages(messages);
-const toolSchemas = toToolsJSONSchema(tools);
+function toRequestBody({ messages, context }: ChatModelRunOptions) {
+  return {
+    messages: toGenericMessages(messages),
+    tools: toToolsJSONSchema(context.tools ?? {}),
+  };
+}
 ```
 
-`GenericMessage` is a union of `system`, `user` (with text and file parts), `assistant` (with text and tool-call parts), and `tool` (with tool-result parts). Convert it to the format your LLM provider expects.
-
-### AI SDK specific
-
-```tsx
-import { toLanguageModelMessages } from "@assistant-ui/react-data-stream";
-
-const languageModelMessages = toLanguageModelMessages(messages, {
-  unstable_includeId: true,
-});
-```
-
-`toLanguageModelMessages` internally uses `toGenericMessages` with AI-SDK-specific transformations. For new integrations prefer `toGenericMessages` directly.
+`GenericMessage` is a union of `system`, `user` (with text and file parts), `assistant` (with text and tool-call parts), and `tool` (with tool-result parts).
 
 ## Assistant Cloud integration
 

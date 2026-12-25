@@ -530,6 +530,13 @@ export const groupUIMessagesByParent = <
 };
 
 export {
+  applyUIUpdate,
+  isUIMessage,
+  isUIUpdate,
+  type UIUpdate,
+} from "./uiMessages";
+
+export {
   decideHitlToolApproval,
   getHitlToolApprovalGates,
   projectHitlToolApprovals,

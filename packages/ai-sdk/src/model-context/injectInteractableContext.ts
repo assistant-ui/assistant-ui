@@ -24,7 +24,12 @@ import {
  *
  * @example
  * ```ts
- * import { convertToModelMessages, streamText } from "ai";
+ * import {
+ *   convertToModelMessages,
+ *   createUIMessageStreamResponse,
+ *   streamText,
+ *   toUIMessageStream,
+ * } from "ai";
  * import { unstable_injectInteractableContext } from "@assistant-ui/ai-sdk";
  *
  * export async function POST(req: Request) {
@@ -34,7 +39,9 @@ import {
  *     model: myModel,
  *     messages: await convertToModelMessages(unstable_injectInteractableContext(messages)),
  *   });
- *   return result.toUIMessageStreamResponse();
+ *   return createUIMessageStreamResponse({
+ *     stream: toUIMessageStream({ stream: result.stream }),
+ *   });
  * }
  * ```
  */

@@ -1,0 +1,192 @@
+---
+title: Quickstart
+description: Build a streaming chat with Solid, assistant-ui, and the AI SDK.
+---
+
+This guide adds a streaming chat to a Solid app that Vite builds. The browser runs the chat, and a small Node.js server calls the model.
+
+<Steps>
+  <Step>
+
+### Create the app
+
+Skip this step if you already have a Solid 2 app.
+
+```sh
+pnpm create vite my-chat --template solid-ts
+cd my-chat
+```
+
+  </Step>
+  <Step>
+
+### Install the packages
+
+Install the Solid binding, the AI SDK runtime, an AI SDK provider, and [Hono](https://hono.dev) for the server:
+
+```sh
+pnpm add @assistant-ui/solid @assistant-ui/ai-sdk ai react @ai-sdk/openai hono @hono/node-server
+```
+
+The AI SDK runtime runs on `react`. It is an optional peer of `@assistant-ui/ai-sdk`, so it does not install on its own. React renders nothing.
+
+Add your provider key to `.env`:
+
+```sh title=".env"
+OPENAI_API_KEY="sk-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+```
+
+  </Step>
+  <Step>
+
+### Add the streaming route
+
+The route receives UI messages and returns an AI SDK UI message stream:
+
+```ts title="server.ts"
+import { serve } from "@hono/node-server";
+import { openai } from "@ai-sdk/openai";
+import {
+  convertToModelMessages,
+  createUIMessageStreamResponse,
+  streamText,
+  toUIMessageStream,
+  type UIMessage,
+} from "ai";
+import { Hono } from "hono";
+
+const app = new Hono();
+
+app.post("/api/chat", async (c) => {
+  const { messages, system } = await c.req.json<{
+    messages: UIMessage[];
+    system?: string;
+  }>();
+
+  const result = streamText({
+    abortSignal: c.req.raw.signal,
+    model: openai("gpt-6-luna"),
+    messages: await convertToModelMessages(messages),
+    instructions: system,
+  });
+
+  return createUIMessageStreamResponse({
+    stream: toUIMessageStream({ stream: result.stream }),
+  });
+});
+
+serve({ fetch: app.fetch, port: 3001 });
+```
+
+Send `/api` requests from the Vite dev server to it:
+
+```ts title="vite.config.ts"
+import solid from "@solidjs/vite-plugin";
+import { defineConfig } from "vite";
+
+export default defineConfig({
+  plugins: [solid()],
+  server: {
+    proxy: { "/api": "http://localhost:3001" },
+  },
+});
+```
+
+  </Step>
+  <Step>
+
+### Render the chat
+
+`AISDKChat()` creates one streaming thread. Its default transport posts to `/api/chat`.
+
+```tsx title="src/App.tsx"
+import { AISDKChat } from "@assistant-ui/ai-sdk";
+import {
+  AuiConfig,
+  AuiProvider,
+  ComposerPrimitiveCancel,
+  ComposerPrimitiveInput,
+  ComposerPrimitiveSend,
+  ErrorPrimitiveMessage,
+  ErrorPrimitiveRoot,
+  MessagePrimitiveParts,
+  MessagePrimitiveRoot,
+  ThreadPrimitiveMessages,
+  ThreadPrimitiveViewport,
+  useAuiState,
+} from "@assistant-ui/solid";
+import { Show } from "solid-js";
+
+const Message = () => {
+  const role = useAuiState((s) => s.message.role);
+
+  return (
+    <MessagePrimitiveRoot data-role={role()}>
+      <strong>{role() === "user" ? "You" : "Assistant"}</strong>
+      <MessagePrimitiveParts />
+      <ErrorPrimitiveRoot>
+        <ErrorPrimitiveMessage />
+      </ErrorPrimitiveRoot>
+    </MessagePrimitiveRoot>
+  );
+};
+
+const Composer = () => {
+  const isRunning = useAuiState((s) => s.thread.isRunning);
+
+  return (
+    <div style="display: flex; gap: 8px">
+      <ComposerPrimitiveInput
+        aria-label="Message"
+        placeholder="Message..."
+        style="flex: 1"
+      />
+      <Show
+        when={isRunning()}
+        fallback={<ComposerPrimitiveSend>Send</ComposerPrimitiveSend>}
+      >
+        <ComposerPrimitiveCancel>Stop</ComposerPrimitiveCancel>
+      </Show>
+    </div>
+  );
+};
+
+export default function App() {
+  const config = AuiConfig({ threads: AISDKChat() });
+
+  return (
+    <AuiProvider config={config}>
+      <ThreadPrimitiveViewport style="height: 80dvh; overflow-y: auto">
+        <ThreadPrimitiveMessages>
+          <Message />
+        </ThreadPrimitiveMessages>
+      </ThreadPrimitiveViewport>
+      <Composer />
+    </AuiProvider>
+  );
+}
+```
+
+  </Step>
+  <Step>
+
+### Run it
+
+Start the chat server, which needs Node.js 22.18 or newer to run TypeScript directly:
+
+```sh
+node --env-file=.env server.ts
+```
+
+Start the app in a second terminal, then send a message:
+
+```sh
+pnpm dev
+```
+
+  </Step>
+</Steps>
+
+## Next steps
+
+Style the elements with the class names or CSS of your choice, add editing, branches, and attachments with the other [primitives](/docs/solid/primitives), keep several conversations with [`AISDKThreads`](/docs/solid/runtimes#aisdkthreads), and render tool calls with [Tool UI](/docs/solid/tool-ui).

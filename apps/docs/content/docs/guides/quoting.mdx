@@ -13,7 +13,7 @@ import { QuoteComposerSample } from "@/components/pages/docs/samples/quote-compo
 Install and wire up the `quote` registry component by following the [Quote component page](/elements/quote). It covers the install command, component placement, and the `injectQuoteContext` helper for forwarding quote data to the LLM.
 
 <Callout type="warn">
-  **Limitations:** only one quote can be active at a time. `setQuote` replaces the previous quote instead of appending. The floating toolbar only appears when the selection is entirely within a single message part; cross-message and cross-part selections are ignored.
+  **Limitations:** only one quote can be active at a time. `setQuote` replaces the previous quote instead of appending. The floating toolbar only appears when the selection is entirely within a single message; cross-message selections are ignored. To limit quoting to part of a message, mark [quote regions](/docs/primitives/selection-toolbar#quote-regions).
 </Callout>
 
 ---
@@ -158,7 +158,7 @@ function MyComponent() {
 ## Design Notes
 
 - **snapshot text:** the selected text is captured when the quote is created and is not linked to the source message afterward.
-- **streaming messages:** the toolbar still works while a message is streaming because it relies on the captured selection rather than message status.
+- **streaming messages:** the toolbar works on finished paragraphs while the rest of the message streams. Text that is still being written loses its selection with each update.
 - **`isEmpty` unchanged:** a quote by itself does not make the composer non-empty; the user still needs to type a reply.
 - **scroll hides toolbar:** the toolbar hides on scroll because its position would otherwise become stale.
 

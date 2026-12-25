@@ -2,9 +2,11 @@ import { isAllowedRequestContext } from "../request-context";
 import { frontendTools } from "@assistant-ui/ai-sdk";
 import {
   convertToModelMessages,
+  createUIMessageStreamResponse,
   gateway,
-  stepCountIs,
+  isStepCount,
   streamText,
+  toUIMessageStream,
   type UIMessage,
 } from "ai";
 import { searchFlights, searchImages } from "../../../lib/data-tools";
@@ -41,10 +43,12 @@ export async function POST(req: Request) {
     abortSignal: req.signal,
     model: gateway(isModelId(model) ? model : DEFAULT_MODEL),
     messages: await convertToModelMessages(messages, { tools }),
-    stopWhen: stepCountIs(10),
-    ...(system ? { system } : {}),
+    stopWhen: isStepCount(10),
+    ...(system ? { instructions: system } : {}),
     tools,
   });
 
-  return result.toUIMessageStreamResponse();
+  return createUIMessageStreamResponse({
+    stream: toUIMessageStream({ stream: result.stream }),
+  });
 }

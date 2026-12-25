@@ -13,7 +13,7 @@ That shape maps onto two assistant-ui hooks, with no adapter package in between:
 Anthropic ships an official reference implementation of this integration: the [Claude Managed Agents quickstart](https://github.com/anthropics/claude-quickstarts/tree/main/managed-agents/assistant-ui) is a complete Next.js app (composer, thread, sidebar, tool cards, approval gate) built this way. This page describes the pattern, and the quickstart is a runnable implementation of it.
 
 <Callout type="info">
-Managed Agents is a beta API (`managed-agents-2026-04-01`; the SDK sets the header automatically). The quickstart declares `@anthropic-ai/sdk` `^0.113.0` (the session event helpers and token previews need 0.109.0 or later), and `@assistant-ui/react` 0.14.27 or later for the toolkit API and the approval gate on the external store runtime.
+Managed Agents is a beta API (`managed-agents-2026-04-01`; the SDK sets the header automatically). The quickstart declares `@anthropic-ai/sdk` `^1.0.0` (the session event helpers and token previews need 0.109.0 or later), and `@assistant-ui/react` 0.14.27 or later for the toolkit API and the approval gate on the external store runtime.
 </Callout>
 
 ## The event-to-message mapping
@@ -92,7 +92,7 @@ The fold stamps an approval onto that tool part and sets the message status to `
 
 Two wire details matter. The `tool_use_id` is the tool-use event id, not an Anthropic `toolu_` id. A denial reaches the agent as the tool's result, so the agent sees the rejection and can choose another action.
 
-Custom client-executed tools use the same `requires_action` stop but take a `user.custom_tool_result` instead of a confirmation; sending a confirmation for one returns a 400. The quickstart's inline chart tool is an example: the session pauses, the card renders the chart from the tool's input, and the client answers so the agent continues.
+The client runs custom tools itself and answers with a `user.custom_tool_result`. The `evaluated_permission` of the `agent.custom_tool_use` event says what to do first: on `allow`, run the tool; on `ask`, send a `user.tool_confirmation` and run it once the user allows the call; on `deny`, do not run it. The quickstart's inline chart tool needs no confirmation: the session pauses, the card renders the chart from the tool's input, and the client answers so the agent continues.
 
 ## Token streaming
 
@@ -106,13 +106,15 @@ The Anthropic API key stays server-side; the browser talks only to your own rout
 
 ## Run the reference
 
+Install `ant`, Anthropic's [command-line tool](https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart), then:
+
 ```bash
 git clone https://github.com/anthropics/claude-quickstarts
 cd claude-quickstarts/managed-agents/assistant-ui
 npm install
-cp .env.example .env   # add ANTHROPIC_API_KEY, or `ant auth login` once
-npm run setup          # one-time: creates the agent + environment, paste the IDs into .env
-npm run dev            # drop sample_data/sales.csv into the chat
+ant auth login                  # or export ANTHROPIC_API_KEY and add it to .env
+ant apply agents environments   # one-time: creates the agent and environment, records their IDs in claude-lock.json
+npm run dev                     # drop sample_data/sales.csv into the chat
 ```
 
 The quickstart's [README](https://github.com/anthropics/claude-quickstarts/tree/main/managed-agents/assistant-ui#readme) walks through every file: the reducer, the session controller, the thread list adapter, the tool cards, and the attachment adapter that uploads composer files into the session sandbox. For the platform itself, start with Anthropic's [Managed Agents overview](https://platform.claude.com/docs/en/managed-agents/overview) and [events reference](https://platform.claude.com/docs/en/managed-agents/events-and-streaming).

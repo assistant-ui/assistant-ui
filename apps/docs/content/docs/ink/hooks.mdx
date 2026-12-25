@@ -126,7 +126,7 @@ const runtime = useLocalRuntime(chatModel, {
 | Option | Type | Description |
 |--------|------|-------------|
 | `initialMessages` | `ThreadMessageLike[]` | Messages to pre-populate the thread with |
-| `maxSteps` | `number` | Maximum number of agentic steps before stopping |
+| `maxSteps` | `number` | Stops a reply that already has this many entries in `metadata.steps`, which your `chatModel` reports |
 | `adapters.history` | `ThreadHistoryAdapter` | Adapter for persisting thread history |
 | `adapters.attachments` | `AttachmentAdapter` | Adapter for handling file attachments |
 | `adapters.speech` | `SpeechSynthesisAdapter` | Adapter for text-to-speech output |
@@ -159,7 +159,7 @@ const runtime = useRemoteThreadListRuntime({
 
 ### Tools
 
-Author tools with `defineToolkit`, the same API as on the web ([Defining Tools](/docs/tools/defining-tools)). The tool definition is forwarded to the model; when the model calls it, the `execute` function runs and the `render` component displays the result.
+Author tools with `defineToolkit`, the same API as on the web ([Defining Tools](/docs/tools/defining-tools)). The tool definition is forwarded to the model; when the model calls it, the `render` component displays the call and its result. The AI SDK and data stream runtimes run the `execute` of a frontend tool; `useLocalRuntime` leaves that to [your adapter](/docs/runtimes/custom/local-runtime#tool-calling).
 
 <Callout type="info">
   An Ink app runs in a single Node process, so there is no client/server

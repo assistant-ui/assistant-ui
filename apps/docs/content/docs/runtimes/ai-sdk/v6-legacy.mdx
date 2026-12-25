@@ -4,7 +4,7 @@ description: Reference for projects still on AI SDK v6. New projects should use 
 ---
 
 <Callout type="warn">
-AI SDK v6 is a legacy version. New projects should use [AI SDK v7](/docs/runtimes/ai-sdk/v7). v6 users pin `@assistant-ui/react-ai-sdk@1.3.40` (the last v6-compatible release); later releases target v7.
+For an existing AI SDK v6 project, keep your working lockfile and pin `@assistant-ui/react-ai-sdk` to `1.3.40`. This adapter uses Core and Store 0.2. Web 0.15 and 0.16 use Core and Store 0.3. Migrate to [AI SDK v7](/docs/runtimes/ai-sdk/v7) before upgrading the web package. New projects should start with v7.
 </Callout>
 
 Requires `ai@^6` and `@ai-sdk/react@^3`. For other versions see the [overview](/docs/runtimes/ai-sdk/overview).
@@ -49,20 +49,22 @@ npm init -y
 
 ### Install dependencies
 
+If you need to recreate a v6 installation, use the matching package versions below. Keep the three `@assistant-ui` versions exact in `package.json`. Remove any `^` or `~` prefix your package manager adds and regenerate the lockfile. `@assistant-ui/tap` is an indirect dependency, but with 0.9.13 or later these versions stop showing new messages.
+
 <PlatformTabs>
 <Tab value="React">
 
-<InstallCommand npm={["@assistant-ui/react", "@assistant-ui/react-ai-sdk@1.3.40", "ai@^6", "@ai-sdk/react@^3", "@ai-sdk/openai", "zod"]} />
+<InstallCommand npm={["@assistant-ui/react@0.14.26", "@assistant-ui/react-ai-sdk@1.3.40", "@assistant-ui/tap@0.9.12", "ai@^6", "@ai-sdk/react@^3", "@ai-sdk/openai@^3", "zod@^4"]} />
 
 </Tab>
 <Tab value="React Native">
 
-<InstallCommand expo={["@assistant-ui/react-native", "@assistant-ui/react-ai-sdk@1.3.40", "ai@^6", "@ai-sdk/react@^3", "@ai-sdk/openai", "zod"]} />
+<InstallCommand expo={["@assistant-ui/react-native@0.1.29", "@assistant-ui/react-ai-sdk@1.3.40", "@assistant-ui/tap@0.9.12", "ai@^6", "@ai-sdk/react@^3", "@ai-sdk/openai@^3", "zod@^4"]} />
 
 </Tab>
 <Tab value="React Ink">
 
-<InstallCommand npm={["@assistant-ui/react-ink", "@assistant-ui/react-ai-sdk@1.3.40", "ai@^6", "@ai-sdk/react@^3", "@ai-sdk/openai", "zod", "ink", "react"]} />
+<InstallCommand npm={["@assistant-ui/react-ink@0.0.31", "@assistant-ui/react-ai-sdk@1.3.40", "@assistant-ui/tap@0.9.12", "ai@^6", "@ai-sdk/react@^3", "@ai-sdk/openai@^3", "zod@^4", "ink@^6", "react@^19"]} />
 
 </Tab>
 </PlatformTabs>
@@ -487,7 +489,9 @@ For images, use `{ type: "image", image: <data url or remote url> }`. AI SDK wil
 
 ## Persisting chat history
 
-By default, messages live only in memory and reset on reload. To persist and restore history per thread, provide a `ThreadHistoryAdapter` via `adapters.history`.
+By default, messages live only in memory and reset on reload. To persist and restore them, keep the threads in a `RemoteThreadListAdapter` and let its `unstable_Provider` supply a `ThreadHistoryAdapter` for the messages of each thread.
+
+The runtime loads a thread's history once the thread has a `remoteId`, which the thread list adapter assigns. A history adapter passed directly, as `useChatRuntime({ adapters: { history } })`, saves messages, but a reloaded page starts on a new thread without a `remoteId`, so nothing is loaded.
 
 <Callout type="warn">
 The adapter **must** implement `withFormat`. `useChatRuntime` persists history through `withFormat(fmt)` so messages round-trip as AI SDK `UIMessage` objects. An adapter without `withFormat` throws at runtime; `load` and `append` on the top level are unused in the AI SDK path.
@@ -500,41 +504,81 @@ For server-side cloud persistence with zero adapter code, see the [AssistantClou
 ```tsx
 "use client";
 
+import { useMemo, type ReactNode } from "react";
+import {
+  AssistantRuntimeProvider,
+  RuntimeAdapterProvider,
+  useAui,
+  useRemoteThreadListRuntime,
+  type RemoteThreadListAdapter,
+  type ThreadHistoryAdapter,
+} from "@assistant-ui/react";
 import { useChatRuntime } from "@assistant-ui/react-ai-sdk";
-import type { ThreadHistoryAdapter } from "@assistant-ui/react";
+import { threadStore } from "./thread-store"; // list, initialize, rename, ...
 
-const historyAdapter: ThreadHistoryAdapter = {
-  // Required by the type — unused by useChatRuntime.
-  async load() {
-    return { headId: null, messages: [] };
-  },
-  async append() {},
+function ThreadAdapters({ children }: { children?: ReactNode }) {
+  const aui = useAui();
+  const history = useMemo<ThreadHistoryAdapter>(
+    () => ({
+      // Required by the type, unused by useChatRuntime.
+      async load() {
+        return { messages: [] };
+      },
+      async append() {},
 
-  // fmt encodes UIMessage <-> storage rows (ai-sdk/v6 format).
-  withFormat: (fmt) => ({
-    async load() {
-      const rows = await fetch("/api/history").then((r) => r.json());
-      return { messages: rows.map(fmt.decode) };
-    },
-    async append(item) {
-      await fetch("/api/history", {
-        method: "POST",
-        body: JSON.stringify({
-          id: fmt.getId(item.message),
-          parent_id: item.parentId,
-          format: fmt.format,
-          content: fmt.encode(item),
-        }),
-      });
-    },
-  }),
+      // fmt encodes UIMessage <-> storage rows (ai-sdk/v6 format).
+      withFormat: (fmt) => ({
+        async load() {
+          const { remoteId } = aui.threadListItem().getState();
+          if (!remoteId) return { messages: [] };
+          const rows = await fetch(`/api/threads/${remoteId}/messages`).then(
+            (r) => r.json(),
+          );
+          return { messages: rows.map(fmt.decode) };
+        },
+        async append(item) {
+          const { remoteId } = await aui.threadListItem().initialize();
+          await fetch(`/api/threads/${remoteId}/messages`, {
+            method: "POST",
+            body: JSON.stringify({
+              id: fmt.getId(item.message),
+              parent_id: item.parentId,
+              format: fmt.format,
+              content: fmt.encode(item),
+            }),
+          });
+        },
+      }),
+    }),
+    [aui],
+  );
+  const adapters = useMemo(() => ({ history }), [history]);
+  return (
+    <RuntimeAdapterProvider adapters={adapters}>
+      {children}
+    </RuntimeAdapterProvider>
+  );
+}
+
+const adapter: RemoteThreadListAdapter = {
+  ...threadStore,
+  unstable_Provider: ThreadAdapters,
 };
 
-function Chat() {
-  const runtime = useChatRuntime({ adapters: { history: historyAdapter } });
-  // ...
+export function ChatProvider({ children }: { children: ReactNode }) {
+  const runtime = useRemoteThreadListRuntime({
+    runtimeHook: () => useChatRuntime(),
+    adapter,
+  });
+  return (
+    <AssistantRuntimeProvider runtime={runtime}>
+      {children}
+    </AssistantRuntimeProvider>
+  );
 }
 ```
+
+`threadStore` holds the thread methods of the adapter: `list`, `initialize`, `rename`, `archive`, `unarchive`, `delete`, `fetch`, and `generateTitle`.
 
 Each persisted row follows `{ id, parent_id, format, content }`. `fmt.encode` produces the `content` payload and `fmt.decode` reverses it, so your backend never needs to know about `UIMessage` internals.
 
@@ -567,7 +611,7 @@ const chat = useChat();
 const runtime = useAISDKRuntime(chat);
 ```
 
-`useAISDKRuntime` does not provide `cloud` or the higher-level adapter slots; those are part of `useChatRuntime`. If you need both your own `useChat` access AND cloud thread support, you generally want `useChatRuntime` and to read the chat state through assistant-ui hooks instead.
+`useAISDKRuntime` runs a single thread and does not provide `cloud`; the thread list is part of `useChatRuntime`. If you need both your own `useChat` access AND cloud thread support, you generally want `useChatRuntime` and to read the chat state through assistant-ui hooks instead.
 
 ## Adapter support
 
@@ -577,7 +621,7 @@ const runtime = useAISDKRuntime(chat);
 | Speech | `adapters.speech` |
 | Dictation | `adapters.dictation` |
 | Feedback | `adapters.feedback` |
-| History | `adapters.history` (must implement `withFormat`) |
+| History | `adapters.history`, supplied by a [thread list adapter](#persisting-chat-history) (must implement `withFormat`) |
 | threadList | Via `cloud` (managed) or [RemoteThreadListRuntime](/docs/integrations/persistence/thread-list-adapters#remotethreadlistruntime-custom-database) (custom DB) |
 
 ## Key changes from v5
@@ -590,7 +634,7 @@ const runtime = useAISDKRuntime(chat);
 
 ## Example
 
-The maintained example targets v7: [`examples/with-ai-sdk-v7`](https://github.com/assistant-ui/assistant-ui/tree/main/examples/with-ai-sdk-v7). The last v6 revision of that example lives in the repository history alongside the `@assistant-ui/react-ai-sdk` 1.x releases.
+See the [v6 example at the 1.3.40 release](https://github.com/assistant-ui/assistant-ui/tree/173011d624b908dc453c6c98fd67f796ac44e3f5/examples/with-ai-sdk-v6) for the matching runtime setup. The [maintained example](https://github.com/assistant-ui/assistant-ui/tree/main/examples/with-ai-sdk-v7) uses v7.
 
 For responses that should survive a page reload mid-stream, see [Resumable streams](/docs/guides/resumable-streams), which wraps the same v6 byte stream in `assistant-stream/resumable`.
 

@@ -64,7 +64,6 @@ describe("hero", () => {
       name: "Copy the setup prompt for your agent",
     });
     expect(prompt.textContent).toBe("install and set up assistant-ui");
-    expect(prompt.textContent).not.toContain("Tell your coding agent");
     fireEvent.click(prompt);
     expect(writeText).toHaveBeenCalledWith("install and set up assistant-ui");
     await waitFor(() =>

@@ -2,7 +2,6 @@
 
 import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import CheckoutSessionBridge from "./checkout-session-bridge";
 import type { CheckoutContextValue } from "./checkout-provider";
 import { initialCheckoutState, type Checkout } from "@/lib/checkout/protocol";
 
@@ -55,11 +54,8 @@ vi.mock("sonner", async (importOriginal) => {
   return { ...sonner, toast: { ...sonner.toast, error: mocks.toastError } };
 });
 
-vi.mock("./use-wake-reconnect", () => ({ useWakeReconnect: () => {} }));
-
 vi.mock("@/lib/checkout/session-store", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/checkout/session-store")>()),
-  agentLinkUrl: () => "https://checkout.test/link",
   sessionLinkUrl: (session: { link?: string }) =>
     `https://checkout.test/${session.link ?? "link"}`,
   addCheckoutProducts: mocks.addCheckoutProducts,
@@ -67,14 +63,34 @@ vi.mock("@/lib/checkout/session-store", async (importOriginal) => ({
 }));
 
 import { useEffect, useState } from "react";
-import { setCatalogForTesting } from "@/lib/catalog";
 
-const CATALOG = new Map([
-  ["assistant-ui", "assistant-ui"],
-  ["cloud", "Assistant Cloud"],
-]);
+const CATALOG = `# assistant-ui catalog
 
-beforeEach(() => setCatalogForTesting(CATALOG));
+## assistant-ui
+
+Slug: assistant-ui
+
+## Assistant Cloud
+
+Slug: cloud
+`;
+
+const fetchCatalog = vi.fn<typeof fetch>();
+
+let CheckoutSessionBridge: typeof import("./checkout-session-bridge").default;
+let loadCatalog: typeof import("@/lib/catalog").loadCatalog;
+
+// The catalog is cached for the life of its module, so each test gets a fresh one.
+beforeEach(async () => {
+  fetchCatalog
+    .mockReset()
+    .mockImplementation(async () => new Response(CATALOG));
+  vi.stubGlobal("fetch", fetchCatalog);
+  vi.resetModules();
+  ({ loadCatalog } = await import("@/lib/catalog"));
+  ({ default: CheckoutSessionBridge } =
+    await import("./checkout-session-bridge"));
+});
 
 const setWire = (state: Checkout.State | undefined) => {
   act(() => {
@@ -115,6 +131,7 @@ afterEach(() => {
   wire.bye.mockClear();
   mocks.toastError.mockClear();
   delete window.posthog;
+  vi.unstubAllGlobals();
 });
 
 const captureEvents = () => {
@@ -137,7 +154,144 @@ const proposal = (id: string, product: string): Checkout.Input => ({
   createdAt: 1,
 });
 
+const advance = (ms: number) =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+
+describe("CheckoutSessionBridge before the catalog has loaded", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    wire.state = {
+      ...previous(),
+      id: "s2",
+      status: "planning",
+      inputs: [proposal("p1", "assistant-ui"), proposal("p2", "nope")],
+    };
+  });
+
+  const expectPending = () => {
+    expect(wire.addProduct).not.toHaveBeenCalled();
+    expect(wire.dismiss).not.toHaveBeenCalled();
+  };
+
+  const expectSettled = () => {
+    expect(wire.addProduct).toHaveBeenCalledOnce();
+    expect(wire.addProduct).toHaveBeenCalledWith(
+      expect.objectContaining({ inputId: "p1" }),
+    );
+    expect(wire.dismiss).toHaveBeenCalledOnce();
+    expect(wire.dismiss).toHaveBeenCalledWith({ inputId: "p2" });
+  };
+
+  it("holds the agent's proposals until the catalog that names them arrives", async () => {
+    let arrive!: (response: Response) => void;
+    fetchCatalog.mockReturnValueOnce(
+      new Promise((resolve) => {
+        arrive = resolve;
+      }),
+    );
+    render(<CheckoutSessionBridge session={session} onChange={vi.fn()} />);
+    await advance(0);
+    expectPending();
+
+    arrive(new Response(CATALOG));
+    await advance(0);
+    expectSettled();
+    expect(fetchCatalog).toHaveBeenCalledOnce();
+  });
+
+  it("aborts an unsuccessful response before retrying the catalog", async () => {
+    fetchCatalog.mockResolvedValueOnce(new Response(CATALOG, { status: 503 }));
+    render(<CheckoutSessionBridge session={session} onChange={vi.fn()} />);
+
+    await advance(0);
+    expectPending();
+    expect(fetchCatalog.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+
+    await advance(5_000);
+    expectSettled();
+    expect(fetchCatalog.mock.calls[1]?.[1]?.signal?.aborted).toBe(false);
+  });
+
+  it.each<[string, () => Promise<Response>]>([
+    [
+      "cannot be reached",
+      () => Promise.reject(new TypeError("Failed to fetch")),
+    ],
+    ["is empty", async () => new Response("")],
+    [
+      "names no products",
+      async () => new Response("<!doctype html><title>Sign in</title>"),
+    ],
+  ])("waits for a valid retry when the catalog %s", async (_, fail) => {
+    const events = captureEvents();
+    fetchCatalog.mockImplementationOnce(fail).mockImplementationOnce(fail);
+    render(<CheckoutSessionBridge session={session} onChange={vi.fn()} />);
+    await advance(0);
+    expectPending();
+
+    setWire({ ...wire.state!, log: [] });
+    await advance(4_999);
+    expect(fetchCatalog).toHaveBeenCalledOnce();
+
+    await advance(1);
+    expect(fetchCatalog).toHaveBeenCalledTimes(2);
+    expectPending();
+    expect(events("setup_product_proposed")).toEqual([]);
+    expect(mocks.toastError).not.toHaveBeenCalled();
+
+    await advance(5_000);
+    expect(fetchCatalog).toHaveBeenCalledTimes(3);
+    expectSettled();
+
+    await advance(10_000);
+    expect(fetchCatalog).toHaveBeenCalledTimes(3);
+    expectSettled();
+  });
+
+  it.each(["request", "body"])(
+    "retries a stalled catalog %s without overlapping requests",
+    async (stage) => {
+      fetchCatalog.mockImplementationOnce(async (_url, init) => {
+        const stalled = new Promise<never>((_, reject) => {
+          init?.signal?.addEventListener("abort", () =>
+            reject(init.signal?.reason),
+          );
+        });
+        if (stage === "request") return stalled;
+        const response = new Response();
+        response.text = () => stalled;
+        return response;
+      });
+      render(<CheckoutSessionBridge session={session} onChange={vi.fn()} />);
+      await advance(9_999);
+      expect(fetchCatalog).toHaveBeenCalledOnce();
+      expectPending();
+
+      await advance(5_001);
+      expect(fetchCatalog).toHaveBeenCalledTimes(2);
+      expectSettled();
+    },
+  );
+
+  it("does not retry a failed catalog while no proposal needs it", async () => {
+    wire.state = { ...wire.state!, inputs: [] };
+    fetchCatalog.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    render(<CheckoutSessionBridge session={session} onChange={vi.fn()} />);
+    await advance(15_000);
+    expect(fetchCatalog).toHaveBeenCalledOnce();
+
+    setWire({ ...wire.state!, inputs: [proposal("p1", "assistant-ui")] });
+    await advance(0);
+    expect(fetchCatalog).toHaveBeenCalledTimes(2);
+    expect(wire.addProduct).toHaveBeenCalledOnce();
+  });
+});
+
 describe("CheckoutSessionBridge", () => {
+  beforeEach(() => loadCatalog());
+
   it("tells the setup this page is open while it is mounted and says goodbye when it closes", async () => {
     vi.useFakeTimers();
     const view = render(
@@ -200,20 +354,6 @@ describe("CheckoutSessionBridge", () => {
     expect(wire.create).not.toHaveBeenCalled();
     expect(onChange.mock.lastCall?.[0]?.state).toBe(created);
     expect(onChange.mock.lastCall?.[0]?.agentPresent).toBe(true);
-  });
-
-  it("holds the agent's proposals until the catalog that names them has loaded", () => {
-    setCatalogForTesting(undefined);
-    wire.state = {
-      ...previous(),
-      id: "s2",
-      status: "planning",
-      inputs: [proposal("p1", "assistant-ui")],
-    };
-    render(<CheckoutSessionBridge session={session} onChange={vi.fn()} />);
-    expect(wire.addProduct).not.toHaveBeenCalled();
-    act(() => setCatalogForTesting(CATALOG));
-    expect(wire.addProduct).toHaveBeenCalledOnce();
   });
 
   it("keeps inferred related work out of the starting product list and cart sync", () => {

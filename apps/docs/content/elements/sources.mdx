@@ -9,24 +9,60 @@ Sources has two lanes. The runtime binding renders each message source as a comp
 
 <RuntimeMode>
 
-### Register the message source renderer
+<Steps>
+  <Step>
 
-Register `Sources` as the `Source` renderer on `MessagePrimitive.Parts`. Every source part in the message routes through it automatically.
+### Render source parts in Thread
 
-```tsx title="components/assistant-ui/elements/thread.aui.tsx"
-import { Sources } from "@/components/assistant-ui/elements/sources.aui";
-import { MessagePrimitive } from "@assistant-ui/react";
+`Thread` skips source parts until you give them a case. Add one to the `switch` over `part.type` in the `AssistantMessage` of your copy:
 
-function AssistantMessage() {
-  return (
-    <MessagePrimitive.Root>
-      <MessagePrimitive.Parts components={{ Source: Sources }} />
-    </MessagePrimitive.Root>
-  );
-}
+```diff title="components/assistant-ui/elements/thread.aui.tsx"
++import { Sources } from "@/components/assistant-ui/elements/sources.aui";
+
+               case "data":
+                 return part.dataRendererUI;
++              case "source":
++                return <Sources {...part} />;
 ```
 
 A safe `url` part becomes a link, a `document` part becomes a badge, and any other shape renders nothing.
+
+In a message you compose with `MessagePrimitive.Parts`, pass the same component as its `Source` renderer instead: `<MessagePrimitive.Parts components={{ Source: Sources }} />`.
+
+  </Step>
+  <Step>
+
+### Send sources from the route
+
+With the AI SDK, `toUIMessageStream` leaves sources out unless you set `sendSources`. This route lets the model search the web, and each page it cites arrives as a source part:
+
+```ts title="app/api/chat/route.ts"
+import { openai } from "@ai-sdk/openai";
+import {
+  convertToModelMessages,
+  createUIMessageStreamResponse,
+  streamText,
+  toUIMessageStream,
+} from "ai";
+
+export async function POST(req: Request) {
+  const { messages } = await req.json();
+  const tools = { web_search: openai.tools.webSearch() };
+  const result = streamText({
+    abortSignal: req.signal,
+    model: openai("gpt-6-luna"),
+    messages: await convertToModelMessages(messages, { tools }),
+    tools,
+  });
+
+  return createUIMessageStreamResponse({
+    stream: toUIMessageStream({ stream: result.stream, sendSources: true }),
+  });
+}
+```
+
+  </Step>
+</Steps>
 
 </RuntimeMode>
 
@@ -167,7 +203,7 @@ const sources = [
 
 | Export | Renders | Notes |
 |--------|---------|-------|
-| `Sources` | `a`, text chip, or badge | The `Source` message-part renderer. Pass to `MessagePrimitive.Parts` as `components.Source`. |
+| `Sources` | `a`, text chip, or badge | Renders one source part. Return it for a `source` part in `Thread`, or pass it to `MessagePrimitive.Parts` as `components.Source`. |
 | `Sources.Root` | `a` | The link for a `url` source. Accepts `variant`, `size`, `href`, and other anchor props. |
 | `Sources.Icon` | `img` or fallback `span` | Favicon for a `url` source. Accepts `url` and an optional `faviconUrl` resolver; without one it shows the domain initial. |
 | `Sources.Title` | `span` | Truncated title or domain text, shared by both source shapes. |

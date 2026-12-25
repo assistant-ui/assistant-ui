@@ -1,12 +1,11 @@
 import { pageSchema, metaSchema } from "fumadocs-core/source/schema";
 import { z } from "zod";
+import { PLATFORMS } from "./lib/constants.ts";
 
 const links = z
   .array(z.object({ label: z.string(), url: z.string() }))
   .optional();
-const platforms = z
-  .array(z.enum(["react", "rn", "ink", "vue", "tap", "cloud"]))
-  .optional();
+const platforms = z.array(z.enum(PLATFORMS)).optional();
 
 export const contentSchemas = {
   docs: pageSchema.extend({ links, platforms }),

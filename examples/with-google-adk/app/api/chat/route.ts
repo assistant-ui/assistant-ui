@@ -1,5 +1,10 @@
 import { createAdkApiRoute } from "@assistant-ui/react-google-adk/server";
-import { InMemoryRunner, LlmAgent, FunctionTool } from "@google/adk";
+import {
+  InMemoryRunner,
+  LlmAgent,
+  FunctionTool,
+  StreamingMode,
+} from "@google/adk";
 import { z } from "zod";
 
 // Refuses cross-origin browser requests so another origin cannot spend this app's model key or drive its tools. This is not authentication: add your own before you deploy the app publicly.
@@ -53,6 +58,7 @@ const handler = createAdkApiRoute({
     if (!clientSessionId) throw new Error("Missing ADK session ID");
     return clientSessionId;
   },
+  resolveRunConfig: () => ({ streamingMode: StreamingMode.SSE }),
 });
 
 export async function POST(req: Request) {

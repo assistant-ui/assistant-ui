@@ -181,7 +181,7 @@ See the [Suggestions guide](/docs/guides/suggestions) for the full configuration
 | Namespace | Used for |
 |-----------|----------|
 | `ThreadPrimitive` | Root, scrollable viewport, message list, footer, scroll-to-bottom, and welcome suggestions. |
-| `ComposerPrimitive` | Input, attachment dropzone, send, cancel, and dictation start/stop. |
+| `ComposerPrimitive` | Input, attachment dropzone, send, resume, cancel, and dictation start/stop. |
 | `MessagePrimitive` | Message root, rendering a message's parts, grouping consecutive parts by type, and the per-message error slot. |
 | `ActionBarPrimitive` / `ActionBarMorePrimitive` | Copy, reload, edit, export-as-markdown, and the overflow menu that holds export. |
 | `BranchPickerPrimitive` | The `n / m` stepper next to each message; see [Message branches](/elements/message-branches). |
@@ -193,6 +193,7 @@ See the [Suggestions guide](/docs/guides/suggestions) for the full configuration
 |----------|------|--------------|
 | `s.thread.capabilities.dictation` | `boolean` | Whether the composer's mic button can render at all. |
 | `s.composer.canCancel` | `boolean` | Shows Cancel when true, except during a voice session without a pending submission, when Send remains visible. |
+| `s.thread.canResume` | `boolean \| undefined` | Shows Resume in place of Send when true and the composer is empty. Typing brings Send back. |
 | `s.composer.isEmpty` | `boolean` | Gates the welcome suggestions: shown only for a new chat with nothing typed. |
 | `s.composer.dictation` | `DictationState \| undefined` | Non-null while dictation is active; swaps the mic button for a stop button. |
 | `s.message.role` | `"user" \| "assistant" \| "system"` | Picks the message component to render. |

@@ -1,7 +1,7 @@
 import type { ComponentProps } from "react";
 import { Box, Text } from "ink";
 import Spinner from "ink-spinner";
-import { sanitizeTerminalText } from "../../sanitizeTerminalText";
+import { sanitizeTerminalText } from "@assistant-ui/core/internal";
 import type { ChecklistItemData, ChecklistItemStatus } from "./types";
 
 export type ChecklistItemProps = ComponentProps<typeof Box> & {

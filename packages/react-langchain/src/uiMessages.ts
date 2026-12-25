@@ -1,9 +1,42 @@
-import type { Channel } from "@langchain/react";
 import { isJSONValueEqual, isRecord } from "@assistant-ui/core/internal";
-import type { RemoveUIMessage, UIMessage } from "./types";
 
 /** Channels the generative-UI fold reads, at the root and per subagent. */
-export const UI_CUSTOM_CHANNELS: readonly Channel[] = ["custom"];
+export const UI_CUSTOM_CHANNELS = ["custom"] as const;
+
+/**
+ * A generative UI component the graph accumulates in its state. Read from
+ * `stream.values[uiStateKey]` and rendered via `makeAssistantDataUI`.
+ *
+ * The parent assistant message is carried in `metadata.message_id` by the
+ * Python SDK and in `metadata.id` by the JS SDK; the runtime reads either.
+ */
+export type UIMessage<
+  TName extends string = string,
+  TProps extends Record<string, unknown> = Record<string, unknown>,
+> = {
+  type: "ui";
+  id: string;
+  name: TName;
+  props: TProps;
+  metadata?: {
+    merge?: boolean;
+    run_id?: string;
+    name?: string;
+    tags?: string[];
+    message_id?: string;
+    id?: string;
+    [key: string]: unknown;
+  };
+};
+
+/**
+ * Emitted on the live `custom` channel by the graph's `remove_ui_message`
+ * helper to drop a pushed `UIMessage` by id.
+ */
+export type RemoveUIMessage = {
+  type: "remove-ui";
+  id: string;
+};
 
 export type UIUpdate = UIMessage | RemoveUIMessage;
 
@@ -15,12 +48,18 @@ const isUIEntry = (value: unknown): value is UIUpdate =>
       typeof value.name === "string" &&
       isRecord(value.props)));
 
+export const isUIMessage = (value: unknown): value is UIMessage =>
+  isUIEntry(value) && value.type === "ui";
+
 export const isUIUpdate = (
   value: unknown,
-): value is UIUpdate | readonly UIUpdate[] =>
-  Array.isArray(value)
-    ? value.length > 0 && value.every(isUIEntry)
-    : isUIEntry(value);
+): value is UIUpdate | readonly UIUpdate[] => {
+  if (!Array.isArray(value)) return isUIEntry(value);
+  for (const entry of value) {
+    if (!isUIEntry(entry)) return false;
+  }
+  return value.length > 0;
+};
 
 export const applyUIUpdate = (
   list: readonly UIMessage[],
@@ -95,9 +134,6 @@ export const foldUIUpdates = (
   memo.messages = acc;
   return acc;
 };
-
-const isUIMessage = (value: unknown): value is UIMessage =>
-  isUIEntry(value) && value.type === "ui";
 
 export type UISnapshotMemo = {
   snapshot: unknown;

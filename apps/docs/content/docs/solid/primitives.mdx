@@ -1,0 +1,171 @@
+---
+title: Primitives
+description: Unstyled Solid components that bind native elements to assistant state, and the conventions they share.
+---
+
+Primitives are unstyled components exported from `@assistant-ui/solid`. Each one reads state from the nearest scope and renders a native element, plain text, or nothing of its own. Layout, styling, and icons stay in your JSX.
+
+## Names
+
+Every primitive is a named export with its family in the name. Where React writes `ThreadPrimitive.Viewport`, Solid imports `ThreadPrimitiveViewport`.
+
+| Family | Exports |
+|---|---|
+| Thread | `ThreadPrimitiveRoot`, `ThreadPrimitiveViewport`, `ThreadPrimitiveViewportFooter`, `ThreadPrimitiveScrollToBottom`, `ThreadPrimitiveMessages`, `ThreadPrimitiveSuggestions` |
+| Message | `MessagePrimitiveRoot`, `MessagePrimitiveParts`, `MessagePrimitiveAttachments` |
+| Composer | `ComposerPrimitiveInput`, `ComposerPrimitiveSend`, `ComposerPrimitiveCancel`, `ComposerPrimitiveAttachments`, `ComposerPrimitiveAddAttachment`, `ComposerPrimitiveAttachmentDropzone` |
+| Action bar | `ActionBarPrimitiveEdit`, `ActionBarPrimitiveReload`, `ActionBarPrimitiveCopy` |
+| Branch picker | `BranchPickerPrimitivePrevious`, `BranchPickerPrimitiveNext`, `BranchPickerPrimitiveNumber`, `BranchPickerPrimitiveCount` |
+| Thread list | `ThreadListPrimitiveRoot`, `ThreadListPrimitiveNew`, `ThreadListPrimitiveItems`, `ThreadListPrimitiveLoadMore`, `ThreadListItemPrimitiveRoot`, `ThreadListItemPrimitiveTrigger`, `ThreadListItemPrimitiveTitle`, `ThreadListItemPrimitiveArchive`, `ThreadListItemPrimitiveUnarchive`, `ThreadListItemPrimitiveDelete` |
+| Attachment | `AttachmentPrimitiveRoot`, `AttachmentPrimitiveName`, `AttachmentPrimitiveThumb`, `AttachmentPrimitiveRemove` |
+| Suggestion | `SuggestionPrimitiveTrigger`, `SuggestionPrimitiveTitle`, `SuggestionPrimitiveDescription` |
+| Error | `ErrorPrimitiveRoot`, `ErrorPrimitiveMessage` |
+| Chain of thought | `ChainOfThoughtPrimitiveParts`, `ChainOfThoughtPrimitiveAccordionTrigger` |
+
+## Attributes and handlers
+
+A part that renders an element passes your attributes and handlers to that element. There is no `asChild` prop. Style the rendered element directly, or wrap it in your own component.
+
+Your handler runs before the primitive's own. Call `preventDefault()` in it to stop the primitive's action for that event:
+
+```tsx title="src/GuardedNewThread.tsx"
+import { ThreadListPrimitiveNew, useAui } from "@assistant-ui/solid";
+
+export const GuardedNewThread = () => {
+  const aui = useAui();
+
+  return (
+    <ThreadListPrimitiveNew
+      onClick={(event) => {
+        if (aui.thread.getState().isRunning) event.preventDefault();
+      }}
+    >
+      New chat
+    </ThreadListPrimitiveNew>
+  );
+};
+```
+
+A `disabled` prop disables a button part in addition to its own rules. While a part is disabled by its own state, the native `disabled` attribute is set.
+
+## Iterators
+
+Parts that repeat content render no element of their own. Each one renders its children once per item and scopes them to the item, so a component inside reads the item without props:
+
+| Iterator | Repeats for | Scope inside |
+|---|---|---|
+| `ThreadPrimitiveMessages` | Messages in the thread | `s.message`, and its edit composer as `s.composer` |
+| `MessagePrimitiveAttachments` | Attachments on a user message | `s.attachment` |
+| `ComposerPrimitiveAttachments` | Pending composer attachments | `s.attachment` |
+| `ThreadPrimitiveSuggestions` | Suggestions | `s.suggestion` |
+| `ThreadListPrimitiveItems` | Threads in the list, or the archived ones with `archived` | `s.threadListItem` |
+
+`MessagePrimitiveParts` takes no children. It renders text parts as paragraphs and looks up the other types in its `components` prop, where a component reads its part from `s.part`. A type without a component renders nothing and warns once in development:
+
+```tsx title="src/Parts.tsx"
+import { MessagePrimitiveParts, useAuiState } from "@assistant-ui/solid";
+
+const Reasoning = () => {
+  const text = useAuiState((s) =>
+    s.part.type === "reasoning" ? s.part.text : "",
+  );
+
+  return (
+    <details>
+      <summary>Reasoning</summary>
+      <p style="white-space: pre-line">{text()}</p>
+    </details>
+  );
+};
+
+export const Parts = () => (
+  <MessagePrimitiveParts components={{ reasoning: Reasoning }} />
+);
+```
+
+Tool calls and data parts can also render through [registered components](/docs/solid/tool-ui).
+
+## Editing and branches
+
+A message row has its own composer. While it is editing, the composer parts inside the row edit the message instead of the thread's draft. A saved edit or a regenerated answer adds a branch:
+
+```tsx title="src/EditableMessage.tsx"
+import {
+  ActionBarPrimitiveCopy,
+  ActionBarPrimitiveEdit,
+  ActionBarPrimitiveReload,
+  BranchPickerPrimitiveCount,
+  BranchPickerPrimitiveNext,
+  BranchPickerPrimitiveNumber,
+  BranchPickerPrimitivePrevious,
+  ComposerPrimitiveCancel,
+  ComposerPrimitiveInput,
+  ComposerPrimitiveSend,
+  MessagePrimitiveParts,
+  MessagePrimitiveRoot,
+  useAuiState,
+} from "@assistant-ui/solid";
+import { Show } from "solid-js";
+
+export const EditableMessage = () => {
+  const role = useAuiState((s) => s.message.role);
+  const isEditing = useAuiState((s) => s.composer.isEditing);
+  const branchCount = useAuiState((s) => s.message.branchCount);
+
+  return (
+    <MessagePrimitiveRoot data-role={role()}>
+      <Show when={isEditing()} fallback={<MessagePrimitiveParts />}>
+        <ComposerPrimitiveInput aria-label="Edit message" />
+        <ComposerPrimitiveCancel>Discard</ComposerPrimitiveCancel>
+        <ComposerPrimitiveSend>Save</ComposerPrimitiveSend>
+      </Show>
+      <ActionBarPrimitiveCopy>Copy</ActionBarPrimitiveCopy>
+      <Show
+        when={role() === "user"}
+        fallback={
+          <ActionBarPrimitiveReload>Regenerate</ActionBarPrimitiveReload>
+        }
+      >
+        <ActionBarPrimitiveEdit>Edit</ActionBarPrimitiveEdit>
+      </Show>
+      <Show when={branchCount() > 1}>
+        <BranchPickerPrimitivePrevious>Previous</BranchPickerPrimitivePrevious>
+        <BranchPickerPrimitiveNumber /> / <BranchPickerPrimitiveCount />
+        <BranchPickerPrimitiveNext>Next</BranchPickerPrimitiveNext>
+      </Show>
+    </MessagePrimitiveRoot>
+  );
+};
+```
+
+## Attachments
+
+`ComposerPrimitiveAddAttachment` opens a file picker, and `ComposerPrimitiveAttachmentDropzone` accepts dropped files. Both stay inactive while the runtime reports no attachment support:
+
+```tsx title="src/ComposerAttachments.tsx"
+import {
+  AttachmentPrimitiveName,
+  AttachmentPrimitiveRemove,
+  AttachmentPrimitiveRoot,
+  ComposerPrimitiveAddAttachment,
+  ComposerPrimitiveAttachments,
+} from "@assistant-ui/solid";
+
+export const ComposerAttachments = () => (
+  <>
+    <ComposerPrimitiveAttachments>
+      <AttachmentPrimitiveRoot>
+        <AttachmentPrimitiveName />
+        <AttachmentPrimitiveRemove>Remove</AttachmentPrimitiveRemove>
+      </AttachmentPrimitiveRoot>
+    </ComposerPrimitiveAttachments>
+    <ComposerPrimitiveAddAttachment>Attach</ComposerPrimitiveAddAttachment>
+  </>
+);
+```
+
+## Scrolling
+
+`ThreadPrimitiveViewport` is the scroll container. It follows new content while the reader is at the bottom, scrolls down when a run starts, and stops following when the reader scrolls up. Turn single behaviors off with `autoScroll`, `scrollToBottomOnInitialize`, `scrollToBottomOnRunStart`, and `scrollToBottomOnThreadSwitch`.
+
+Place `ThreadPrimitiveScrollToBottom` and `ThreadPrimitiveViewportFooter` inside the viewport. The button is disabled at the bottom. The footer adds its height to the area that counts as the bottom, which a `position: sticky` composer needs.

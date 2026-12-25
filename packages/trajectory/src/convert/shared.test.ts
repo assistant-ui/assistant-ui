@@ -80,6 +80,44 @@ describe("finish", () => {
     });
   });
 
+  it("spans times by instant, keeping the first spelling of the start and the last of the end", () => {
+    const t = trajectory([
+      {
+        source: "agent",
+        start_time: "2026-12-18T10:00:05Z",
+        end_time: "2026-12-18T10:00:09Z",
+        actions: [
+          {
+            action_id: "a",
+            start_time: "2026-12-18T11:00:00+01:00",
+            end_time: "2026-12-18T11:00:09+01:00",
+          },
+        ],
+      },
+      { source: "system", start_time: "2026-12-18T10:00:00Z" },
+    ]);
+
+    expect(t.trajectory).toMatchObject({
+      start_time: "2026-12-18T11:00:00+01:00",
+      end_time: "2026-12-18T11:00:09+01:00",
+      final_metrics: { total_duration_ms: 9000 },
+    });
+  });
+
+  it("totals only the metrics some step recorded, a recorded zero included", () => {
+    const t = trajectory([
+      { source: "user" },
+      { source: "agent", metrics: { output_tokens: 0, reasoning_tokens: 3 } },
+      { source: "agent", metrics: { reasoning_tokens: 4 } },
+    ]);
+
+    expect(t.trajectory.final_metrics).toEqual({
+      total_steps: 3,
+      total_output_tokens: 0,
+      total_reasoning_tokens: 7,
+    });
+  });
+
   it("reads the status from the last agent step", () => {
     const status = (step: object) => trajectory([step]).trajectory.status;
     expect(status({ source: "agent", stop_reason: "max_tokens" })).toBe(

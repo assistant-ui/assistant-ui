@@ -157,7 +157,7 @@ export async function PATCH(
 }
 ```
 
-A `POST /api/threads/[id]/title` endpoint completes the set. It checks ownership like the other handlers, calls your model with the first few messages, and returns `{ title }` as JSON.
+A `POST /api/threads/[id]/title` endpoint completes the set. It checks ownership like the other handlers, calls your model with the first few messages, saves the title on the thread, and returns `{ title }` as JSON.
 
 </Step>
 <Step>

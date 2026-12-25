@@ -1652,6 +1652,7 @@ declare class OpenCodeThreadController implements OpenCodeThreadControllerLike {
   sendMessage(message: AppendMessage, options?: OpenCodeUserMessageOptions): Promise<void>;
   stageMessage(message: AppendMessage, options?: OpenCodeUserMessageOptions): Promise<void>;
   sendStagedMessage(parentId: string, options?: OpenCodeUserMessageOptions): Promise<boolean>;
+  regenerate(messageId: string, options?: OpenCodeUserMessageOptions): Promise<void>;
   cancel(): Promise<void>;
   revert(messageId: string): Promise<void>;
   unrevert(): Promise<void>;
@@ -1669,6 +1670,7 @@ type OpenCodeThreadControllerLike = {
   sendMessage(message: AppendMessage, options?: OpenCodeUserMessageOptions): Promise<void>;
   stageMessage(message: AppendMessage, options?: OpenCodeUserMessageOptions): Promise<void>;
   sendStagedMessage(parentId: string, options?: OpenCodeUserMessageOptions): Promise<boolean>;
+  regenerate(messageId: string, options?: OpenCodeUserMessageOptions): Promise<void>;
   cancel(): Promise<void>;
   revert(messageId: string): Promise<void>;
   unrevert(): Promise<void>;

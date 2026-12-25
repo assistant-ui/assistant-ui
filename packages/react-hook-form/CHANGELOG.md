@@ -1,5 +1,13 @@
 # @assistant-ui/react-hook-form
 
+## 0.12.41
+
+### Patch Changes
+
+- [#11668](https://github.com/assistant-ui/assistant-ui/pull/11668) [`66ae841`](https://github.com/assistant-ui/assistant-ui/commit/66ae841a6770c5a5949555ec2f3160917be07987) - `submit_form` finds the `<form>` when every field uses `Controller`. ([@okisdev](https://github.com/okisdev))
+- Updated dependencies [[`3619d12`](https://github.com/assistant-ui/assistant-ui/commit/3619d1200338da0098fbd3f9c4e71c682a00478c)]:
+  - @assistant-ui/core@0.3.47
+
 ## 0.12.40
 
 ### Patch Changes

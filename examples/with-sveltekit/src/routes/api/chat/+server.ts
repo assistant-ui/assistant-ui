@@ -1,5 +1,11 @@
 import { createOpenAI } from "@ai-sdk/openai";
-import { convertToModelMessages, streamText, type UIMessage } from "ai";
+import {
+  convertToModelMessages,
+  createUIMessageStreamResponse,
+  streamText,
+  toUIMessageStream,
+  type UIMessage,
+} from "ai";
 import { OPENAI_API_KEY } from "$app/env/private";
 import type { RequestHandler } from "./$types";
 
@@ -14,11 +20,14 @@ export const POST: RequestHandler = async ({ request }) => {
     abortSignal: request.signal,
     model: openai("gpt-6-luna"),
     messages: await convertToModelMessages(messages),
-    system,
+    instructions: system,
   });
 
-  return result.toUIMessageStreamResponse({
-    onError: (error) =>
-      error instanceof Error ? error.message : String(error),
+  return createUIMessageStreamResponse({
+    stream: toUIMessageStream({
+      stream: result.stream,
+      onError: (error) =>
+        error instanceof Error ? error.message : String(error),
+    }),
   });
 };

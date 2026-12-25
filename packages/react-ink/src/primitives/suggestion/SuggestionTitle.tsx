@@ -1,7 +1,7 @@
 import type { ComponentProps, ReactNode } from "react";
 import { Text } from "ink";
 import { useAuiState } from "@assistant-ui/store";
-import { sanitizeTerminalText } from "../../sanitizeTerminalText";
+import { sanitizeTerminalText } from "@assistant-ui/core/internal";
 
 export type SuggestionTitleProps = ComponentProps<typeof Text> & {
   children?: ReactNode;

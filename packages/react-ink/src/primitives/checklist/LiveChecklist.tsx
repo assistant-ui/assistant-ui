@@ -1,10 +1,10 @@
 import type { ComponentProps } from "react";
 import { Text, type Box } from "ink";
+import { sanitizeTerminalText } from "@assistant-ui/core/internal";
 import { ChecklistRoot } from "./ChecklistRoot";
 import { ChecklistItem } from "./ChecklistItem";
 import { ChecklistProgress } from "./ChecklistProgress";
 import { useToolCallChecklist } from "./useToolCallChecklist";
-import { sanitizeTerminalText } from "../../sanitizeTerminalText";
 import type { ChecklistItemData } from "./types";
 
 export type LiveChecklistProps = ComponentProps<typeof Box> & {

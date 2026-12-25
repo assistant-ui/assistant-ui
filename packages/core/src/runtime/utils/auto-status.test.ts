@@ -3,7 +3,7 @@ import type { MessageStatus, ThreadMessage } from "../../types/message";
 import {
   getAutoStatus,
   getContentAutoStatus,
-  isBackgroundToolCall,
+  getToolCallState,
 } from "./auto-status";
 
 const nestedAssistantMessage = (status: MessageStatus): ThreadMessage => ({
@@ -113,12 +113,12 @@ describe("getAutoStatus", () => {
 
   it("reads the trailing nested message, not an earlier running one", () => {
     expect(
-      isBackgroundToolCall(
+      getToolCallState([
         pendingToolCall([
           nestedAssistantMessage({ type: "running" }),
           nestedAssistantMessage({ type: "complete", reason: "unknown" }),
         ]),
-      ),
+      ]).hasBackgroundToolCalls,
     ).toBe(false);
   });
 
@@ -222,7 +222,7 @@ describe("getAutoStatus", () => {
   ])(
     "does not treat a tool call with %s as a background call",
     (_label, call) => {
-      expect(isBackgroundToolCall(call)).toBe(false);
+      expect(getToolCallState([call]).hasBackgroundToolCalls).toBe(false);
     },
   );
 });

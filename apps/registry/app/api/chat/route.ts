@@ -1,9 +1,11 @@
 import { openai } from "@ai-sdk/openai";
 import { frontendTools } from "@assistant-ui/ai-sdk";
 import {
+  convertToModelMessages,
+  createUIMessageStreamResponse,
   type JSONSchema7,
   streamText,
-  convertToModelMessages,
+  toUIMessageStream,
   type UIMessage,
 } from "ai";
 
@@ -50,11 +52,14 @@ export async function POST(req: Request) {
     model: openai("gpt-6-luna"),
     messages: await convertToModelMessages(messages, { tools: aiSDKTools }),
     tools: aiSDKTools,
-    ...(system === undefined ? {} : { system }),
+    ...(system === undefined ? {} : { instructions: system }),
   });
 
-  return result.toUIMessageStreamResponse({
-    onError: (error) =>
-      error instanceof Error ? error.message : String(error),
+  return createUIMessageStreamResponse({
+    stream: toUIMessageStream({
+      stream: result.stream,
+      onError: (error) =>
+        error instanceof Error ? error.message : String(error),
+    }),
   });
 }

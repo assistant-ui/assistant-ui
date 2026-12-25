@@ -328,6 +328,31 @@ describe("TrajectoryTreeTranscript in a page", () => {
     );
   });
 
+  it("shows a recorded zero byte count for a stderr redirect", async () => {
+    const tree = toTree(
+      doc([
+        {
+          action_id: "r",
+          name: "Bash",
+          arguments: { command: "ls 2>errors" },
+          output: [{ type: "text", text: "ok" }],
+        },
+      ]),
+    )!;
+    const step = tree.children.find((n): n is StepNode => n.type === "step")!;
+    const call = step.children.find((n): n is CallNode => n.type === "call")!;
+    const result = call.children[0];
+    if (result?.kind !== "terminal") throw new Error("Expected a terminal");
+    result.terminals[0]!.redirects = [
+      { fd: "stderr", path: "errors", mode: "write", bytes: 0 },
+    ];
+    render(<TrajectoryTreeTranscript tree={tree} />);
+    fireEvent.click(screen.getByRole("button", { name: /show the response/i }));
+    expect((await screen.findByRole("dialog")).textContent).toContain(
+      "Sent stderr to errors (0 bytes)",
+    );
+  });
+
   it("copies a sed drawn as find → replace exactly as it ran", async () => {
     const command = "sed -i '' -e 's/a\\/b/c/g' src/x.ts";
     await draw([
@@ -342,6 +367,7 @@ describe("TrajectoryTreeTranscript in a page", () => {
     const box = document.querySelector<HTMLElement>(
       '[data-slot="trajectory-transcript-command"] > span:nth-child(2)',
     )!;
+    expect(box.querySelector("pre, div, button, [tabindex]")).toBeNull();
     expect(copy(box, (s) => s.selectAllChildren(box))).toBe(command);
     const line = box.querySelector('[data-command-line="0"]')!;
     expect(copy(box, across(line, line))).toBe(command);

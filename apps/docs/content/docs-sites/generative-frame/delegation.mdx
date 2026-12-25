@@ -26,7 +26,7 @@ export const generateWidget = tool({
         const prompt = feedback
           ? `${brief}\n\nYour last widget:\n${previousCode}\n\n${feedback.text}`
           : brief;
-        return (await generateText({ model: widgetModel, system, prompt })).text;
+        return (await generateText({ model: widgetModel, instructions: system, prompt })).text;
       },
       render: (candidate) => previewWidget(candidate),
       maxRounds: 3,

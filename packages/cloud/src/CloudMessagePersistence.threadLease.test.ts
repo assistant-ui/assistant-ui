@@ -39,6 +39,22 @@ describe("CloudMessagePersistence thread leases", () => {
     vi.restoreAllMocks();
   });
 
+  it("discards a formatted history page that lost its poll while in flight", async () => {
+    const { cloud, messages } = createCloud();
+    const persistence = new CloudMessagePersistence(cloud);
+    let current = true;
+    messages.list.mockImplementationOnce(async () => {
+      current = false;
+      return {
+        messages: [{ id: "old", format: "ai-sdk/v6", content: done }],
+        run: null,
+      };
+    });
+    await persistence.load("t1", "ai-sdk/v6", () => current);
+    expect(persistence.threadRunOf("t1")).toBeUndefined();
+    expect(persistence.isPersisted("old")).toBe(false);
+  });
+
   it("opens the thread's lease without storing a row, then the first write stores the reply as the holder", async () => {
     const { cloud, messages, runs } = createCloud();
     const persistence = new CloudMessagePersistence(cloud);

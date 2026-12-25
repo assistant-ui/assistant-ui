@@ -122,7 +122,6 @@
     "TS7006 get: (aui) => aui.thread.message({ index: 0 }),"
   ],
   "apps/docs/content/docs/cloud/(auth)/anonymous-sessions.mdx": [
-    "TS2304 authToken: getAccessToken,",
     "TS2304 const account = await requireSignedInAccount(request);"
   ],
   "apps/docs/content/docs/cloud/(auth)/api-keys.mdx": [
@@ -216,7 +215,6 @@
     "TS2552 thread_id: threadId,"
   ],
   "apps/docs/content/docs/cloud/(telemetry)/run-reports.mdx": [
-    "TS2304 authToken: getToken,",
     "TS2304 if (report.thread_id === internalTestThread) return null;"
   ],
   "apps/docs/content/docs/cloud/(telemetry)/scores.mdx": [
@@ -232,9 +230,6 @@
   ],
   "apps/docs/content/docs/cloud/quickstart.mdx": [
     "TS2339 baseUrl: import.meta.env.VITE_ASSISTANT_BASE_URL,"
-  ],
-  "apps/docs/content/docs/cloud/settings/model-prices.mdx": [
-    "TS2304 authToken: getAccessToken,"
   ],
   "apps/docs/content/docs/concepts/adapters.mdx": [
     "TS18004 adapters: { attachments, history, speech, feedback, suggestion },",
@@ -276,8 +271,6 @@
     "TS2339 const state = aui.scope.getState();",
     "TS2339 const value = useAuiState((s) => s.scope.property);",
     "TS2345 useAuiEvent(\"source.event\", (e) => {});",
-    "TS2451 const aui = useAui();",
-    "TS2451 const aui = useAui();",
     "TS2451 const role = useAuiState((s) => s.message.role);",
     "TS2451 const role = useAuiState((s) => s.optional.message?.role ?? \"none\");",
     "TS2552 aui.composer.addAttachment(file); // File object",
@@ -322,26 +315,17 @@
     "TS2693 targetOrigin?: string, // Defaults to window.location.origin",
     "TS2693 toolName: string,"
   ],
-  "apps/docs/content/docs/copilots/make-assistant-visible.mdx": [
-    "TS2552 const EditableInput = makeAssistantVisible(Input, {",
-    "TS7031 const Button = ({ onClick, children }) => (",
-    "TS7031 const Button = ({ onClick, children }) => (",
-    "TS7031 const Input = ({ label, ...props }) => ("
-  ],
   "apps/docs/content/docs/copilots/model-context.mdx": [
     "TS2304 const ReadableComponent = makeAssistantVisible(MyComponent);",
     "TS2304 const result = await searchDatabase(query);",
     "TS2304 getModelContext: () => ({ system: longReferenceText, priority: -1 }),"
   ],
   "apps/docs/content/docs/copilots/motivation.mdx": [
-    "TS2304 <SmartButton onClick={() => handleRefund(transaction.id)}>",
     "TS2552 <TransactionHistory transactions={transactions} />",
     "TS2552 return <TransactionHistory transactions={transactions} />;",
     "TS7006 const handleRefund = (transactionId) => {",
     "TS7006 {transactions.map((transaction) => (",
-    "TS7006 {transactions.map((transaction) => (",
     "TS7031 function SmartTransactionHistory({ userProfile }) {",
-    "TS7031 function TransactionHistory({ transactions }) {",
     "TS7031 function TransactionHistory({ transactions }) {"
   ],
   "apps/docs/content/docs/guides/attachments.mdx": [
@@ -575,20 +559,14 @@
     "TS1108 if (!userId) return new Response(null, { status: 401 });"
   ],
   "apps/docs/content/docs/integrations/auth/next-auth.mdx": [
-    "TS7031 async jwt({ token, user }) {",
-    "TS7031 async jwt({ token, user }) {",
+    "TS7031 async jwt({ token, account }) {",
+    "TS7031 async jwt({ token, account }) {",
     "TS7031 async session({ session, token }) {",
     "TS7031 async session({ session, token }) {"
   ],
   "apps/docs/content/docs/integrations/gateways/index.mdx": [
     "TS2304 abortSignal: req.signal,",
     "TS2552 messages: await convertToModelMessages(messages),"
-  ],
-  "apps/docs/content/docs/integrations/observability/langsmith.mdx": [
-    "TS18004 metadata: { userId, threadId },",
-    "TS2304 abortSignal: req.signal,",
-    "TS2552 messages: await ai.convertToModelMessages(messages),",
-    "TS2552 metadata: { userId, threadId },"
   ],
   "apps/docs/content/docs/integrations/persistence/custom-adapter.mdx": [
     "TS1005 async update(item, localMessageId) {",
@@ -658,7 +636,6 @@
   "apps/docs/content/docs/migrations/react-compatibility.mdx": [
     "TS2300 const Button = forwardRef<",
     "TS2300 function Button({",
-    "TS2304 <CollapsiblePrimitive.Root data-slot=\"collapsible\" ref={ref} {...props} />",
     "TS2304 VariantProps<typeof buttonVariants> & {",
     "TS2304 VariantProps<typeof buttonVariants> & {",
     "TS2304 VariantProps<typeof buttonVariants> & {",
@@ -668,8 +645,7 @@
     "TS2304 className={cn(buttonVariants({ variant, size, className }))}",
     "TS2304 className={cn(buttonVariants({ variant, size, className }))}",
     "TS2304 const Comp = asChild ? Slot.Root : \"button\";",
-    "TS2304 const Comp = asChild ? Slot.Root : \"button\";",
-    "TS2503 CollapsiblePrimitive.Root.Props"
+    "TS2304 const Comp = asChild ? Slot.Root : \"button\";"
   ],
   "apps/docs/content/docs/migrations/react-langgraph-v0-7.mdx": [
     "TS2304 const state = await getThreadState(externalId);",
@@ -883,10 +859,6 @@
     "TS2657 <ComposerPrimitive.If editing>...</ComposerPrimitive.If>",
     "TS2657 <ComposerPrimitive.Input asChild>",
     "TS2657 <ThreadPrimitive.Root>"
-  ],
-  "apps/docs/content/docs/primitives/error.mdx": [
-    "TS2657 <ErrorPrimitive.Message />",
-    "TS2657 <ErrorPrimitive.Root role=\"alert\">"
   ],
   "apps/docs/content/docs/primitives/message.mdx": [
     "TS2304 <FollowUpCard />",
@@ -1158,8 +1130,6 @@
     "TS1005 onClick={() => sendCommand({ type: \"my-custom-command\", data: \"hello\" })}",
     "TS1005 onClick={() => sendCommand({ type: \"my-custom-command\", data: \"hello\" })}",
     "TS1005 onClick={() => sendCommand({ type: \"my-custom-command\", data: \"hello\" })}",
-    "TS1005 return <div>Message count: {messages.length}</div>;",
-    "TS1005 return <div>{JSON.stringify(state)}</div>;",
     "TS1005 return <div>{original.yourCustomField}</div>;",
     "TS1005 sourceId: \"msg-4\",   // ID of the message being replaced (null for new)",
     "TS1011 commands: AssistantTransportCommand[],",
@@ -1193,23 +1163,17 @@
     "TS1109 }",
     "TS1109 }",
     "TS1109 };",
-    "TS1110 return <div>Message count: {messages.length}</div>;",
     "TS1128 );",
     "TS1128 message: { role: \"user\", id: \"client-message-id\", parts: [...] },",
     "TS1128 }",
     "TS1136 onClick={() => sendCommand({ type: \"my-custom-command\", data: \"hello\" })}",
     "TS1161 </button>",
-    "TS1161 return <div>{JSON.stringify(state)}</div>;",
     "TS1161 return <div>{original.yourCustomField}</div>;",
     "TS2304 Authorization: `Bearer ${await getAccessToken()}`,",
     "TS2304 canResume: hasCheckpointForCurrentThread,",
-    "TS2304 const converter = (state: State, connectionMetadata: ConnectionMetadata) => {",
-    "TS2304 const converter = (state: State, connectionMetadata: ConnectionMetadata) => {",
-    "TS2304 const converter = (state: State, connectionMetadata: ConnectionMetadata) => {",
     "TS2304 const converter = (state: YourAgentState) => ({",
     "TS2304 const converter = (state: YourAgentState) => ({",
     "TS2304 messages: Message[];",
-    "TS2304 type State = { messages: Message[] };",
     "TS2345 const runtime = useAssistantTransportRuntime({",
     "TS2345 const runtime = useAssistantTransportRuntime({",
     "TS2345 const runtime = useAssistantTransportRuntime({",
@@ -1219,12 +1183,7 @@
     "TS2345 const runtime = useAssistantTransportRuntime({",
     "TS2345 const runtime = useAssistantTransportRuntime({",
     "TS2698 updateState((s) => ({ ...s, lastError: error.message }));",
-    "TS2698 updateState((s) => ({ ...s, status: \"cancelled\" }));",
-    "TS7006 (c) => c.type === \"my-custom-command\",",
-    "TS7006 .filter((c) => c.type === \"add-message\")",
-    "TS7006 .map((c) => c.message);",
-    "TS7006 state: { ...state, customData: customCommands.map((c) => c.data) },",
-    "TS7031 export function MyRuntimeProvider({ children }) {"
+    "TS2698 updateState((s) => ({ ...s, status: \"cancelled\" }));"
   ],
   "apps/docs/content/docs/runtimes/custom/data-stream.mdx": [
     "TS2304 Authorization: `Bearer ${await getAuthToken()}`,",
@@ -1543,8 +1502,8 @@
     "TS7006 get: (aui) => aui.thread.message({ index: 0 }),"
   ],
   "apps/docs/content/docs/store/methods.mdx": [
-    "TS2304 analytics.register(thread);",
-    "TS2304 return () => analytics.unregister(thread);",
+    "TS2304 analytics.register(item);",
+    "TS2304 return () => analytics.unregister(item);",
     "TS2339 const count = aui.counter.getState().count;",
     "TS2339 const count = useAuiState((s) => s.counter.count);",
     "TS2451 const count = aui.counter.getState().count;",
@@ -2307,14 +2266,11 @@
     "TS2303 type PickableModel,",
     "TS2304 <ModelSelectorContent searchable />",
     "TS2304 <ModelSelectorTrigger variant=\"ghost\" size=\"lg\" />",
-    "TS2304 const result = streamText({",
-    "TS2304 messages: await convertToModelMessages(messages),",
     "TS2459 ModelPicker,",
     "TS2459 ModelPicker,",
     "TS2459 type PickableModel,",
     "TS2459 type PickableModel,",
     "TS2552 <ModelSelector models={models} searchable />",
-    "TS2552 model: openai(config?.modelName ?? \"gpt-6-luna\"),",
     "TS2657 <button role=\"combobox\" aria-haspopup=\"listbox\" data-slot=\"model-selector-trigger\" />",
     "TS7006 <DropdownMenuTrigger>{efforts.find((e) => e.id === effort)?.name ?? \"Select\"}</DropdownMenuTrigger>",
     "TS7006 {efforts.map((option) => ("
@@ -2568,10 +2524,6 @@
     "TS2304 setCompletedCount((count) => count + 1);",
     "TS2304 setProgress((prev) => prev.with(index, pct));",
     "TS2304 setProgress((prev) => prev.with(index, percent));",
-    "TS2339 ? { name: summaryCall.args.name, model: summaryCall.args.model }",
-    "TS2339 ? { name: summaryCall.args.name, model: summaryCall.args.model }",
-    "TS2339 agents={calls.map((c) => ({ name: c.args.name, model: c.args.model }))}",
-    "TS2339 agents={calls.map((c) => ({ name: c.args.name, model: c.args.model }))}",
     "TS7006 setCompletedCount((count) => count + 1);",
     "TS7006 setCompletedCount((count) => count + 1);",
     "TS7006 setProgress((prev) => prev.with(index, pct));",
@@ -2717,17 +2669,12 @@
     "TS2304 <ToolGroupRoot open={expanded} onOpenChange={setExpanded}>",
     "TS2305 Thread,",
     "TS2305 type ThreadComponents,",
-    "TS2339 : part.status.type === \"complete\"",
-    "TS2339 part.status.type === \"running\"",
     "TS2657 <ToolGroupRoot variant=\"outline\">{/* ... */}</ToolGroupRoot>",
     "TS7031 ToolGroup: ({ group, children }) => (",
     "TS7031 ToolGroup: ({ group, children }) => ("
   ],
   "apps/docs/content/elements/tool-timeline.mdx": [
     "TS2304 const steps = toolCalls.map((part) => ({",
-    "TS2345 const stats = toStats(toolCalls);",
-    "TS2345 const steps = toolCalls.map(toStep);",
-    "TS2677 (part): part is ToolCallMessagePart => part.type === \"tool-call\",",
     "TS7006 const steps = toolCalls.map((part) => ({"
   ],
   "apps/docs/content/elements/tooltip-icon-button.mdx": [
@@ -2814,8 +2761,8 @@
     "TS2657 <p className=\"relative z-10 mb-6 text-center text-4xl\">How can I help you today?</p>"
   ],
   "apps/docs/content/examples/generative-ui.mdx": [
-    "TS18004 ...(system ? { system } : {}),",
-    "TS2304 ...(system ? { system } : {}),",
+    "TS2304 ...(system ? { instructions: system } : {}),",
+    "TS2304 ...(system ? { instructions: system } : {}),",
     "TS2304 ...defaultGenerativeUILibrary,",
     "TS2304 ...defineGenerativeComponents({",
     "TS2304 ...frontendTools(clientTools ?? {}),",
@@ -2840,7 +2787,7 @@
     "TS2304 sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithToolCalls,",
     "TS2304 spec: createSpecToolkit(catalog, {",
     "TS2304 specPrompt: { customRules: photoRules },",
-    "TS2304 stopWhen: stepCountIs(10),",
+    "TS2304 stopWhen: isStepCount(10),",
     "TS2304 tools: Tools({ toolkit: widgets.toolkit }),",
     "TS2304 useWidgetInstructions(widgets.tools);",
     "TS2552 messages: await convertToModelMessages(messages, { tools }),",
@@ -2877,9 +2824,6 @@
     "TS2304 {m.id === model ? <Check /> : <m.Icon />}"
   ],
   "apps/docs/content/examples/mem0.mdx": [
-    "TS2304 async function storeMemory(userId: string, messages: Message[]) {",
-    "TS2304 const result = streamText({",
-    "TS2552 model: openai(\"gpt-6-luna\"),",
     "TS7006 return results.map((m) => m.memory).join(\"\\n\");"
   ],
   "apps/docs/content/examples/perplexity.mdx": [

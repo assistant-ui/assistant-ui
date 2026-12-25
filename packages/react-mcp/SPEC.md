@@ -270,9 +270,9 @@ type MCPAuthConfig =
   | {
       type: "oauth";
       scopes?: string[];
-      authorizationEndpoint?: string;
-      tokenEndpoint?: string;
-      registrationEndpoint?: string;
+      authorizationEndpoint?: string; // ignored
+      tokenEndpoint?: string; // ignored
+      registrationEndpoint?: string; // ignored
       clientId?: string;
       clientSecret?: string;
     };
@@ -280,7 +280,7 @@ type MCPAuthConfig =
 
 ### OAuth (PKCE + DCR)
 
-The OAuth strategy implements the MCP SDK's `OAuthClientProvider`. The SDK handles discovery, DCR, PKCE, token exchange, and refresh; this provider only mediates `MCPStorage` reads/writes and the redirect step.
+The OAuth strategy implements the MCP SDK's `OAuthClientProvider`. The SDK handles discovery, DCR, PKCE, token exchange, and refresh; this provider only mediates `MCPStorage` reads/writes and the redirect step. Endpoints always come from the discovered authorization server metadata, so the three endpoint fields are accepted and ignored.
 
 The server id is embedded in the OAuth `state` parameter so a single `/mcp/callback` route routes back to the right server without app-level wiring. The complete state value is persisted with the PKCE verifier and validated before the callback is processed.
 
@@ -403,7 +403,7 @@ useMcpOAuthCallback(opts?): { status; serverId; error };
 </McpOAuthCallback>;
 ```
 
-Reads `window.location` (override with `url` prop), extracts `state` to resolve the server, and passes the complete callback URL to `completeAuth` for state, issuer, code, and OAuth error validation. Pure client-side — mount under `"use client"`.
+For a server that is not a connector, waits for `isHydrated`, because a stored custom server exists only once storage has loaded. Reads `window.location` (override with `url` prop), extracts `state` to resolve the server, and passes the complete callback URL to `completeAuth` for state, issuer, code, and OAuth error validation. Pure client-side — mount under `"use client"`.
 
 ## 8. Tool integration
 

@@ -14,10 +14,6 @@ export type LoadingIndicator = NonNullable<ComponentUpdate["loadingIndicator"]>;
 export type CodeHighlightTheme = NonNullable<
   ComponentUpdate["codeHighlightTheme"]
 >;
-export type UserMessagePosition = NonNullable<
-  StyleUpdate["userMessagePosition"]
->;
-
 export type ActionBarConfig = Complete<
   NonNullable<ComponentUpdate["actionBar"]>
 >;

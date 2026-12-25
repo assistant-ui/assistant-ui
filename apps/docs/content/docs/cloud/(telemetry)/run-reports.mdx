@@ -89,7 +89,12 @@ For both message formats, report construction reads only assistant messages. A m
 An AI SDK route must return server values through `messageMetadata`. The client cannot infer model, provider, usage, or trace id from the browser stream. The whole route, with the callback that fills the report:
 
 ```ts title="app/api/chat/route.ts"
-import { convertToModelMessages, streamText } from "ai";
+import {
+  convertToModelMessages,
+  createUIMessageStreamResponse,
+  streamText,
+  toUIMessageStream,
+} from "ai";
 import { openai } from "@ai-sdk/openai";
 
 export async function POST(req: Request) {
@@ -101,16 +106,19 @@ export async function POST(req: Request) {
     messages: await convertToModelMessages(messages),
   });
 
-  return result.toUIMessageStreamResponse({
-    messageMetadata: ({ part }) => {
-      if (part.type === "finish") {
-        return { usage: part.totalUsage, finishReason: part.finishReason };
-      }
-      if (part.type === "finish-step") {
-        return { modelId: part.response.modelId, provider: model.provider };
-      }
-      return undefined;
-    },
+  return createUIMessageStreamResponse({
+    stream: toUIMessageStream({
+      stream: result.stream,
+      messageMetadata: ({ part }) => {
+        if (part.type === "finish") {
+          return { usage: part.totalUsage, finishReason: part.finishReason };
+        }
+        if (part.type === "finish-step") {
+          return { modelId: part.response.modelId, provider: model.provider };
+        }
+        return undefined;
+      },
+    }),
   });
 }
 ```
@@ -218,7 +226,7 @@ Models are grouped by catalog model and provider, while retaining the reported m
 ```tsx
 const cloud = new AssistantCloud({
   baseUrl: process.env.NEXT_PUBLIC_ASSISTANT_BASE_URL!,
-  authToken: getToken,
+  anonymous: true,
   telemetry: {
     beforeReport: (report) => {
       if (report.thread_id === internalTestThread) return null;

@@ -385,7 +385,7 @@ const elementsRegistryItems: RegistryItem[] = [
     slug: "image-generation",
     title: "Image generation",
     description:
-      "A dot grid holds the frame while the image resolves out of a blur.",
+      "A dot grid that holds the frame while an image is being generated.",
     file: "image-generation.tsx",
     dependencies: ["lucide-react"],
   }),
@@ -548,7 +548,7 @@ const elementsRegistryItems: RegistryItem[] = [
     slug: "scroll-anchor",
     title: "Scroll anchor",
     description:
-      "Streaming never steals your scroll position; a pill offers the way back down.",
+      "A scripted preview of a thread that keeps your place while replies stream in, with a pill back down.",
     file: "scroll-anchor.tsx",
     dependencies: ["lucide-react"],
   }),
@@ -1168,7 +1168,7 @@ export const registry: RegistryItem[] = [
     type: "registry:style",
     title: "Shimmer Style",
     description:
-      "Keyframes and theme variables for the streaming shimmer animation.",
+      "An animate-shimmer utility with its keyframes, for your own components. The elements shimmer through tw-shimmer instead.",
     cssVars: {
       theme: {
         "--animate-shimmer":

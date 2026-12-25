@@ -6,6 +6,8 @@
     "react-native",
     "ink",
     "vue",
+    "solid",
+    "svelte",
     "tap",
     "store",
     "concepts",

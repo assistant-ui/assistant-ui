@@ -11,7 +11,7 @@ The browser's anonymous client follows this sequence.
 
 <Steps>
   <Step>
-    **Find a usable refresh token.** The client reads `localStorage` key `aui:refresh_token:${baseUrl}`, after normalizing the base URL by removing one trailing slash. On its first use, it also moves the old unscoped `aui:refresh_token` value to the base URL specific key. A token with 30 seconds or less left is removed.
+    **Find a usable refresh token.** The client reads `localStorage` key `aui:refresh_token:${baseUrl}`, after normalizing the base URL by removing trailing slashes. On its first use, it also moves the old unscoped `aui:refresh_token` value to the base URL specific key. A token with 30 seconds or less left is removed.
   </Step>
   <Step>
     **Refresh when possible.** With a stored token that has more than 30 seconds remaining, the client calls `POST /v1/auth/tokens/refresh`. A successful response supplies a new access token and advances the existing refresh token's expiry to 30 days from that refresh. The refresh token is not rotated, so losing a refresh response does not create another anonymous identity.
@@ -80,20 +80,22 @@ After sign in, claim the visitor's threads with an authenticated browser client.
 ```ts title="app/claim-visitor-threads.ts"
 import { AssistantCloud, readAnonymousRefreshToken } from "assistant-cloud";
 
-const refreshToken = readAnonymousRefreshToken(
-  process.env.NEXT_PUBLIC_ASSISTANT_BASE_URL!,
-);
+const baseUrl = process.env.NEXT_PUBLIC_ASSISTANT_BASE_URL!;
 
-const signedInCloud = new AssistantCloud({
-  baseUrl: process.env.NEXT_PUBLIC_ASSISTANT_BASE_URL!,
-  authToken: getAccessToken,
-});
+export async function claimVisitorThreads(
+  getAccessToken: () => Promise<string | null>,
+) {
+  const refreshToken = readAnonymousRefreshToken(baseUrl);
+  if (!refreshToken) return 0;
 
-if (refreshToken) {
-  const result = await signedInCloud.threads.claim({
+  const signedInCloud = new AssistantCloud({
+    baseUrl,
+    authToken: getAccessToken,
+  });
+  const { moved } = await signedInCloud.threads.claim({
     refresh_token: refreshToken,
   });
-  console.log(result.moved);
+  return moved;
 }
 ```
 

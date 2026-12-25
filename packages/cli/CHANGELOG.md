@@ -1,5 +1,27 @@
 # assistant-ui
 
+## 0.0.146
+
+### Patch Changes
+
+- [#11692](https://github.com/assistant-ui/assistant-ui/pull/11692) [`dec374f`](https://github.com/assistant-ui/assistant-ui/commit/dec374f6ec921bd938ee5d69ed808d3e8d308c19) - `assistant-ui agent` installs the assistant-ui skills from assistant-ui/skills@61d6aaf, rewritten for 0.16 with new Vue, Solid, Svelte and memory skills ([@okisdev](https://github.com/okisdev))
+
+## 0.0.145
+
+### Patch Changes
+
+- [#11684](https://github.com/assistant-ui/assistant-ui/pull/11684) [`09c8ebf`](https://github.com/assistant-ui/assistant-ui/commit/09c8ebf264949a879daa00d857d322f7e2ee636a) - use the AI SDK 7 response helpers in the cloud harness starter. ([@okisdev](https://github.com/okisdev))
+
+## 0.0.144
+
+### Patch Changes
+
+- [#11532](https://github.com/assistant-ui/assistant-ui/pull/11532) [`c7dff07`](https://github.com/assistant-ui/assistant-ui/commit/c7dff07ad4339494f01e71bd076d85c84387843c) - chore: update dependencies ([@Yonom](https://github.com/Yonom))
+
+- [#11571](https://github.com/assistant-ui/assistant-ui/pull/11571) [`2cbc312`](https://github.com/assistant-ui/assistant-ui/commit/2cbc31298853743dce995ecc7c64e5c738aae4df) - `assistant-ui agent` installs the assistant-ui skills from assistant-ui/skills@ed37b96 ([@Yonom](https://github.com/Yonom))
+
+- [#11537](https://github.com/assistant-ui/assistant-ui/pull/11537) [`decb51b`](https://github.com/assistant-ui/assistant-ui/commit/decb51bb39347058d45a09f132ef2d67e15c3546) - fix: keep the published React and Next.js handler declarations usable with TypeScript 7.1 and update the bundled starter to the same compiler. ([@Yonom](https://github.com/Yonom))
+
 ## 0.0.143
 
 ### Patch Changes

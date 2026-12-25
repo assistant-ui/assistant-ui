@@ -185,6 +185,13 @@ export abstract class BaseSubject {
   }
 }
 
+type MemoizedBinding<TState, TPath> = SubscribableWithState<
+  TState | SKIP_UPDATE,
+  TPath
+> & {
+  isStale?: (state: TState) => boolean;
+};
+
 export class ShallowMemoizeSubject<TState extends object, TPath>
   extends BaseSubject
   implements SubscribableWithState<TState, TPath>
@@ -193,9 +200,9 @@ export class ShallowMemoizeSubject<TState extends object, TPath>
     return this.binding.path;
   }
 
-  private binding: SubscribableWithState<TState | SKIP_UPDATE, TPath>;
+  private binding: MemoizedBinding<TState, TPath>;
 
-  constructor(binding: SubscribableWithState<TState | SKIP_UPDATE, TPath>) {
+  constructor(binding: MemoizedBinding<TState, TPath>) {
     super();
     this.binding = binding;
     const state = binding.getState();
@@ -206,28 +213,32 @@ export class ShallowMemoizeSubject<TState extends object, TPath>
 
   private _previousState: TState;
   public getState = () => {
-    if (!this.isConnected) this._syncState();
+    if (!this.isConnected || this.binding.isStale?.(this._previousState))
+      this._syncState();
     return this._previousState;
   };
 
   private _syncState() {
     const state = this.binding.getState();
-    if (state === SKIP_UPDATE) return false;
-    if (shallowEqualOrUndefined(state, this._previousState)) return false;
+    if (state === SKIP_UPDATE) return;
+    if (shallowEqualOrUndefined(state, this._previousState)) return;
     this._previousState = state;
-    return true;
   }
 
   protected _connect() {
+    // An earlier listener can refresh the snapshot before this callback runs.
+    let notified = this._previousState;
     const callback = () => {
-      if (this._syncState()) {
-        this.notifySubscribers();
-      }
+      this._syncState();
+      if (notified === this._previousState) return;
+      notified = this._previousState;
+      this.notifySubscribers();
     };
 
     const unsubscribe = this.binding.subscribe(callback);
     try {
       this._syncState();
+      notified = this._previousState;
       return unsubscribe;
     } catch (error) {
       throw rollbackSubscription(unsubscribe, error);
@@ -243,9 +254,9 @@ export class LazyMemoizeSubject<TState extends object, TPath>
     return this.binding.path;
   }
 
-  private binding: SubscribableWithState<TState | SKIP_UPDATE, TPath>;
+  private binding: MemoizedBinding<TState, TPath>;
 
-  constructor(binding: SubscribableWithState<TState | SKIP_UPDATE, TPath>) {
+  constructor(binding: MemoizedBinding<TState, TPath>) {
     super();
     this.binding = binding;
   }
@@ -253,7 +264,12 @@ export class LazyMemoizeSubject<TState extends object, TPath>
   private _previousStateDirty = true;
   private _previousState: TState | undefined;
   public getState = () => {
-    if (!this.isConnected || this._previousStateDirty) {
+    if (
+      !this.isConnected ||
+      this._previousStateDirty ||
+      (this._previousState !== undefined &&
+        this.binding.isStale?.(this._previousState))
+    ) {
       const newState = this.binding.getState();
       if (
         newState !== SKIP_UPDATE &&

@@ -2037,7 +2037,7 @@ declare namespace entry_spec_exports {
 }
 
 declare function toAISDKTools<T extends Record<string, AnyTool>, Schema>(tools: T, sdk: {
-  jsonSchema: (schema: JsonSchema) => Schema;
+  jsonSchema: (schema: any) => Schema;
 }): {
   [K in keyof T]: {
     description: string;

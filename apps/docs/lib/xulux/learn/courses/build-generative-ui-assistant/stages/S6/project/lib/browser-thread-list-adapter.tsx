@@ -205,14 +205,20 @@ export function createBrowserThreadListAdapter(
       if (!thread) throw new Error("Thread not found");
       return thread;
     },
-    async generateTitle(_remoteId, messages) {
+    async generateTitle(remoteId, messages) {
+      const firstUserMessage = messages.find(({ role }) => role === "user");
+      const text = firstUserMessage?.content
+        .flatMap((part) => (part.type === "text" ? [part.text] : []))
+        .join(" ")
+        .trim();
+      const title = text?.slice(0, 44) || "New Chat";
+      saveThreads(
+        loadThreads().map((thread) =>
+          thread.remoteId === remoteId ? { ...thread, title } : thread,
+        ),
+      );
       return createAssistantStream((controller) => {
-        const firstUserMessage = messages.find(({ role }) => role === "user");
-        const title = firstUserMessage?.content
-          .flatMap((part) => (part.type === "text" ? [part.text] : []))
-          .join(" ")
-          .trim();
-        controller.appendText(title?.slice(0, 44) || "New Chat");
+        controller.appendText(title);
       });
     },
   };

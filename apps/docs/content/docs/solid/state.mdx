@@ -1,0 +1,98 @@
+---
+title: State and actions
+description: Read assistant state with useAuiState, call actions through useAui, and react to events with useAuiEvent.
+---
+
+`useAuiState` reads reactive state, `useAui` calls actions, and `useAuiEvent` listens for events. All three use the nearest `AuiProvider`, including the providers that scope repeated messages and other items.
+
+## Read state
+
+Pass a selector to `useAuiState`. It returns an accessor, so call it where you read the value. Dependents update when the selected value changes by `Object.is`.
+
+```tsx title="src/ThreadStatus.tsx"
+import { useAuiState } from "@assistant-ui/solid";
+
+export const ThreadStatus = () => {
+  const isRunning = useAuiState((s) => s.thread.isRunning);
+  const draftLength = useAuiState((s) => s.composer.text.length);
+
+  return (
+    <p>
+      {isRunning() ? "Responding" : "Ready"}, {draftLength()} draft characters
+    </p>
+  );
+};
+```
+
+Select a primitive value or a stable reference. A selector that returns a new object or array updates its dependents every time the store changes. Returning `s` itself throws.
+
+An unavailable scope throws when read as `s.message`. Read `s.optional.message?.role` in a component that can render inside or outside a message.
+
+## Which scope a component sees
+
+| Placement | Scope available there |
+|---|---|
+| Under an `AuiProvider` with a runtime | `s.threads`, the open `s.thread`, and its `s.composer` |
+| Inside `ThreadPrimitiveMessages` | `s.message` is that row's message, and `s.composer` is its edit composer |
+| Inside `MessagePrimitiveParts` | `s.part` is that message part |
+| Inside `MessagePrimitiveAttachments` or `ComposerPrimitiveAttachments` | `s.attachment` is the current attachment |
+| Inside `ThreadPrimitiveSuggestions` | `s.suggestion` is the current suggestion |
+| Inside `ThreadListPrimitiveItems` | `s.threadListItem` is that list item |
+
+## Call actions
+
+`useAui()` returns a client that stays the same for the provider's lifetime. Call `getState()` for a single read in a handler, and use `useAuiState` for what you display:
+
+```tsx title="src/ThreadActions.tsx"
+import { useAui, useAuiState } from "@assistant-ui/solid";
+
+export const ThreadActions = () => {
+  const aui = useAui();
+  const canCancel = useAuiState(
+    (s) => s.thread.isRunning && s.thread.capabilities.cancel,
+  );
+
+  const addToDraft = () => {
+    const { text } = aui.composer.getState();
+    aui.composer.setText(`${text}\nSummarize this conversation.`.trim());
+  };
+
+  return (
+    <>
+      <button type="button" onClick={() => aui.thread.append("Hello")}>
+        Say hello
+      </button>
+      <button type="button" onClick={addToDraft}>
+        Add to draft
+      </button>
+      <button
+        type="button"
+        disabled={!canCancel()}
+        onClick={() => aui.thread.cancelRun()}
+      >
+        Stop
+      </button>
+    </>
+  );
+};
+```
+
+## React to events
+
+`useAuiEvent` subscribes until its owner is disposed. A string selector binds to that event's scope at the current provider. Use `{ scope: "*", event }` to receive the event from any scope below it:
+
+```tsx title="src/ThreadEvents.tsx"
+import { useAuiEvent } from "@assistant-ui/solid";
+
+export const ThreadEvents = () => {
+  useAuiEvent("threads.selectionChanged", ({ threadId }) => {
+    console.log("opened", threadId);
+  });
+
+  return null;
+};
+```
+
+## Provider config
+
+The `config` prop is live: a new config object updates the runtime's options in place and keeps its state. Under a parent provider, pass `extends={aui}` to inherit the parent client or `extends={null}` to isolate from it. `AuiProvider` throws in development when a nested provider has no `extends`.

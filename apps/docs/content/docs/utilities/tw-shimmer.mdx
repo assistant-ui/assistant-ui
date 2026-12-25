@@ -49,7 +49,7 @@ Add to your CSS:
 ```
 
 <Callout type="info">
-  Set a semi-transparent text color (e.g., `text-foreground/40`) for the shimmer highlight to be visible. Text shimmer keeps one text node and uses a compositor highlight when `-webkit-mask-clip: text` is supported; other browsers use the gradient fallback.
+  Set a semi-transparent text color (e.g., `text-foreground/40`) for the shimmer highlight to be visible. Text shimmer keeps one text node and uses a compositor highlight when `-webkit-mask-clip: text` is supported; browsers without it, and Safari, use the gradient fallback.
 </Callout>
 
 ### Skeleton Loader
@@ -77,7 +77,7 @@ Add to your CSS:
 
 #### `shimmer`
 
-Base utility for text shimmer. It keeps one text node and, when `-webkit-mask-clip: text` is supported, masks the host and animates an additive highlight band on the compositor. The fallback animates the text gradient.
+Base utility for text shimmer. It keeps one text node and, when `-webkit-mask-clip: text` is supported, masks the host and animates an additive highlight band on the compositor. The fallback, which Safari also uses because it does not mask the band of an inline host, animates the text gradient.
 
 The compositor band is additive and defaults to white. `--shimmer-color`, `shimmer-color-*`, and `shimmer-invert` select its color. The two paths match on white and dark surfaces; tinted surfaces can differ. Because the host is masked, keep non-text descendants such as icons outside it. Selection backgrounds are clipped to the glyphs on the compositor path.
 
@@ -224,7 +224,7 @@ All values can be set via CSS variables for dynamic control:
 
 ## Browser Support
 
-Uses modern CSS features: `@property`, relative `oklch()`, `color-mix()`, `tan()`, independent `translate`, CSS masking, and CSS Container Queries. The compositor path is gated by `-webkit-mask-clip: text`; browsers that fail that gate keep the gradient fallback.
+Uses modern CSS features: `@property`, relative `oklch()`, `color-mix()`, `tan()`, independent `translate`, CSS masking, and CSS Container Queries. The compositor path is gated by `-webkit-mask-clip: text`; browsers that fail that gate, and Safari, keep the gradient fallback.
 
 **Supported:** Chrome 119+, Firefox 128+, Safari 16.4+
 

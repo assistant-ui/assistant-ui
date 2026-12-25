@@ -258,7 +258,7 @@ export function Chat() {
 </Tab>
 </PlatformTabs>
 
-Keep the client in a `useMemo`: it holds the cached token, and the runtime keys its thread list on the instance.
+Keep the client in a `useMemo`: it holds the cached token, and the runtime keys its thread list on the instance. The React example keys it to the signed-in user and organization; on React Native and Ink, give the component a `key` of the user's id, plus the workspace or organization id where users can switch it.
 
 </Step>
 <Step>
@@ -268,7 +268,12 @@ Keep the client in a `useMemo`: it holds the cached token, and the runtime keys 
 The browser sees the stream, not the model behind it. A `messageMetadata` callback on the AI SDK route puts model, provider, usage and finish reason into the message metadata the runtime stores and reports:
 
 ```ts title="app/api/chat/route.ts"
-import { convertToModelMessages, streamText } from "ai";
+import {
+  convertToModelMessages,
+  createUIMessageStreamResponse,
+  streamText,
+  toUIMessageStream,
+} from "ai";
 import { openai } from "@ai-sdk/openai";
 
 export async function POST(req: Request) {
@@ -280,16 +285,19 @@ export async function POST(req: Request) {
     messages: await convertToModelMessages(messages),
   });
 
-  return result.toUIMessageStreamResponse({
-    messageMetadata: ({ part }) => {
-      if (part.type === "finish") {
-        return { usage: part.totalUsage, finishReason: part.finishReason };
-      }
-      if (part.type === "finish-step") {
-        return { modelId: part.response.modelId, provider: model.provider };
-      }
-      return undefined;
-    },
+  return createUIMessageStreamResponse({
+    stream: toUIMessageStream({
+      stream: result.stream,
+      messageMetadata: ({ part }) => {
+        if (part.type === "finish") {
+          return { usage: part.totalUsage, finishReason: part.finishReason };
+        }
+        if (part.type === "finish-step") {
+          return { modelId: part.response.modelId, provider: model.provider };
+        }
+        return undefined;
+      },
+    }),
   });
 }
 ```

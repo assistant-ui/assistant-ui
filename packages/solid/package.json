@@ -1,7 +1,6 @@
 {
   "name": "@assistant-ui/solid",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.0.1",
   "description": "Solid bindings for assistant-ui",
   "keywords": [
     "assistant",
@@ -35,12 +34,13 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@assistant-ui/core": "^0.3.44",
+    "@assistant-ui/core": "^0.3.47",
     "@assistant-ui/store": "^0.3.26",
     "@assistant-ui/tap": "^0.9.29"
   },
   "peerDependencies": {
     "@solidjs/web": "^2.0.0",
+    "@types/react": "*",
     "solid-js": "^2.0.0"
   },
   "devDependencies": {
@@ -51,6 +51,10 @@
     "jsdom": "^31.0.1",
     "solid-js": "^2.0.6",
     "vitest": "^5.1.2"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
   },
   "homepage": "https://www.assistant-ui.com/",
   "repository": {

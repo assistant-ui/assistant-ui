@@ -45,10 +45,10 @@ export type MessageState = ThreadMessage & {
   readonly submission?: ComposerSubmission | undefined;
   /**
    * Set when Assistant Cloud reports that another tab or session drove this
-   * reply's run: `in-progress` while that run is alive, `stale` once it
-   * stopped before finishing.
+   * reply's run. An active run reads `in-progress`. An expired run reads
+   * `stale` only for an empty reply.
    *
-   * @deprecated Use `s.thread.runState`, which reads `interrupted` where this reads `stale`. This will be removed in the next minor release.
+   * @deprecated For the latest reply, use `s.thread.runState`. A local run takes precedence over a stale reply. With no local run, an empty stale last reply reads `interrupted` on the thread. This field remains available for individual messages in `@assistant-ui/react` 0.16.
    */
   readonly runState?: MessageRunState | undefined;
 };

@@ -2,6 +2,69 @@ import { describe, expect, it, vi } from "vitest";
 import { auiV0DecodeSafely, auiV0Encode } from "../react/runtimes/cloud/auiV0";
 
 describe("auiV0Encode", () => {
+  it("warns about non-JSON data on both paths without serializing it for the warning", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const part = { type: "data" as const, name: "sample", data: 1n };
+    try {
+      const encoded = auiV0Encode({
+        id: "local",
+        createdAt: new Date(0),
+        role: "user",
+        metadata: { custom: {} },
+        content: [part],
+        attachments: [
+          {
+            id: "a",
+            type: "file",
+            name: "data",
+            status: { type: "complete" },
+            content: [part],
+          },
+        ],
+      });
+      expect(encoded.content[0]).toEqual(part);
+      expect(encoded.attachments?.[0]?.content[0]).toEqual(part);
+      expect(warn).toHaveBeenCalledWith("attachment data is not JSON!");
+      expect(warn).toHaveBeenCalledWith("data part is not JSON!");
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("keeps attachment and message omission rules distinct for malformed media fields", () => {
+    const content = [
+      { type: "image", image: "image-url", providerMetadata: null },
+      {
+        type: "file",
+        data: "data",
+        mimeType: "text/plain",
+        sourceType: "",
+        filename: "",
+      },
+    ] as never;
+    const encoded = auiV0Encode({
+      id: "local",
+      createdAt: new Date(0),
+      role: "user",
+      metadata: { custom: {} },
+      content,
+      attachments: [
+        {
+          id: "a",
+          type: "file",
+          name: "parts",
+          status: { type: "complete" },
+          content,
+        },
+      ],
+    });
+    expect(encoded.attachments?.[0]?.content).toStrictEqual(content);
+    expect(encoded.content).toStrictEqual([
+      { type: "image", image: "image-url" },
+      { type: "file", data: "data", mimeType: "text/plain", filename: "" },
+    ]);
+  });
+
   it("round-trips optional identities on attachment text, image, file, and data parts", () => {
     const parts = [
       { type: "text" as const, id: "text-1", text: "hello" },

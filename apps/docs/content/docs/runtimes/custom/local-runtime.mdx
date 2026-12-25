@@ -493,6 +493,8 @@ function MyRuntimeProvider({ children }: { children: React.ReactNode }) {
 }
 ```
 
+`LocalRuntime` never calls a tool's `execute`. It hands the registered tools to your adapter and renders the calls the adapter yields, so each result has to come from your backend or from the adapter, which can call `context.tools[name].execute(args, { toolCallId, abortSignal, human })` itself. Yield the same tool call with its `result`. To let the model continue from it, end with `status: { type: "requires-action", reason: "tool-calls" }`: within `maxSteps`, the runtime calls your adapter again, with the result in `unstable_getMessage().content`. [`useDataStreamRuntime`](/docs/runtimes/custom/data-stream) and the AI SDK runtime run browser tools for you.
+
 `context.tools` holds the registered tool objects, schemas included, so convert them for your provider with `toToolsJSONSchema` from `assistant-stream`, as the streaming example above does. That function skips disabled tools, `type: "backend"` entries, and the schemas of compiled `"use generative"` frontend and human tools, which the compiler marks as already known by your server. If no server of yours imports the toolkit file, compile with the `backendless` option so the schemas reach your adapter: [Running without your own backend](/docs/tools/defining-tools#running-without-your-own-backend).
 
 See the [tools guide](/docs/tools/defining-tools) for advanced patterns, including [how to register a toolkit](/docs/tools/defining-tools#registering-a-toolkit-with-tools).
@@ -896,7 +898,7 @@ const CustomAPIAdapter: ChatModelAdapter = {
       name: "maxSteps",
       type: "number",
       description:
-        "Maximum number of sequential tool calls before requiring user input.",
+        "Stops a reply that already has this many entries in `metadata.steps`, with status `incomplete` and reason `tool-calls`, instead of calling the adapter again. The runtime counts the steps your adapter reports, not tool calls, so an adapter that reports none is not limited.",
       default: "2",
     },
     {

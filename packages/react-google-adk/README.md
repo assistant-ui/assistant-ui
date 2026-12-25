@@ -15,6 +15,7 @@ The recommended setup proxies through your own API route:
 ```ts
 // app/api/adk/route.ts
 import { createAdkApiRoute } from "@assistant-ui/react-google-adk/server";
+import { StreamingMode } from "@google/adk";
 import { runner } from "./agent";
 import { requireUser } from "./auth"; // Your authentication helper
 
@@ -25,6 +26,7 @@ export const POST = createAdkApiRoute({
     if (!clientSessionId) throw new Error("Missing ADK session ID");
     return clientSessionId;
   },
+  resolveRunConfig: () => ({ streamingMode: StreamingMode.SSE }),
 });
 ```
 
@@ -32,7 +34,8 @@ export const POST = createAdkApiRoute({
 `userId` from authentication before accepting that identifier; a client-sent
 session ID is not proof that the caller owns the session. The route creates a
 missing ADK session before the first run when the runner exposes `appName` and
-`sessionService`.
+`sessionService`. `StreamingMode.SSE` streams the reply as the model writes it;
+ADK's default mode sends it as one event.
 
 ```tsx
 // client component

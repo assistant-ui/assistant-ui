@@ -36,7 +36,7 @@ const cloud = new AssistantCloud({
 | Anonymous | `baseUrl: string`, `anonymous: true` | None | Creates and refreshes an anonymous session in browser storage. |
 | Shared | `telemetry?: boolean \| AssistantCloudTelemetryConfig` | Enabled | Controls run reports, engagement events, and copies of external-store transcripts. |
 
-The client chooses an arm in this order: `authToken`, then `apiKey`, then `anonymous`. Any other configuration throws `Invalid configuration: Must provide authToken, apiKey, or anonymous configuration`. Base URL normalization removes one trailing `/`.
+The client chooses an arm in this order: `authToken`, then `apiKey`, then `anonymous`. Any other configuration throws `Invalid configuration: Must provide authToken, apiKey, or anonymous configuration`. Base URL normalization removes every trailing `/`.
 
 ### Configure telemetry
 

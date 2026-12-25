@@ -1,4 +1,6 @@
 import { generateId } from "@assistant-ui/core";
+import { shallowEqual } from "@assistant-ui/store/client";
+import { applyUIUpdate } from "@assistant-ui/react-langchain/converter";
 import type {
   LangGraphTupleMetadata,
   RemoveUIMessage,
@@ -17,6 +19,10 @@ export type LangGraphStateAccumulatorConfig<TMessage> = {
 export const REMOVE_ALL_MESSAGES = "__remove_all__";
 export const isRemoveMessage = (message: { id?: string }): boolean =>
   (message as Record<string, unknown>).type === "remove";
+
+const sameMetadataValue = (left: unknown, right: unknown) =>
+  Object.is(left, right) ||
+  (Array.isArray(left) && Array.isArray(right) && shallowEqual(left, right));
 
 const generatedIds = new WeakSet<object>();
 export const getServerMessageId = (message: { id?: string | undefined }) =>
@@ -54,11 +60,12 @@ export class LangGraphMessageAccumulator<TMessage extends { id?: string }> {
   private upsertMessage(
     message: TMessage,
     previousSource: ReadonlyMap<string, TMessage> = this.messagesMap,
-  ): void {
+  ): TMessage {
     const id = message.id!;
     const next = this.appendMessage(previousSource.get(id), message);
     if (generatedIds.has(message)) generatedIds.add(next);
     this.messagesMap.set(id, next);
+    return next;
   }
 
   private applyRemove(messageId: string) {
@@ -71,17 +78,34 @@ export class LangGraphMessageAccumulator<TMessage extends { id?: string }> {
     this.metadataMap.delete(messageId);
   }
 
-  public addMessages(newMessages: TMessage[]) {
-    if (newMessages.length === 0) return this.getMessages();
-
-    for (const message of newMessages.map(this.ensureMessageId)) {
-      const messageId = message.id!; // ensureMessageId guarantees id exists
-      if (isRemoveMessage(message)) {
-        this.applyRemove(messageId);
-        continue;
-      }
-      this.upsertMessage(message);
+  /** @internal */
+  public addMessageTuple(message: TMessage, metadata?: LangGraphTupleMetadata) {
+    const withId = this.ensureMessageId(message);
+    const id = withId.id!;
+    if (isRemoveMessage(withId)) {
+      this.applyRemove(id);
+      return withId;
     }
+
+    const merged = this.upsertMessage(withId);
+    if (metadata) {
+      const previous = this.metadataMap.get(id);
+      if (
+        !previous ||
+        Object.keys(metadata).some(
+          (key) =>
+            !Object.hasOwn(previous, key) ||
+            !sameMetadataValue(previous[key], metadata[key]),
+        )
+      ) {
+        this.metadataMap.set(id, { ...previous, ...metadata });
+      }
+    }
+    return merged;
+  }
+
+  public addMessages(newMessages: TMessage[]) {
+    for (const message of newMessages) this.addMessageTuple(message);
     return this.getMessages();
   }
 
@@ -89,19 +113,7 @@ export class LangGraphMessageAccumulator<TMessage extends { id?: string }> {
     message: TMessage,
     metadata: LangGraphTupleMetadata,
   ) {
-    const messageWithId = this.ensureMessageId(message);
-    const messageId = messageWithId.id!;
-
-    if (isRemoveMessage(messageWithId)) {
-      this.applyRemove(messageId);
-      return this.getMessages();
-    }
-
-    this.upsertMessage(messageWithId);
-
-    const existingMetadata = this.metadataMap.get(messageId);
-    this.metadataMap.set(messageId, { ...existingMetadata, ...metadata });
-
+    this.addMessageTuple(message, metadata);
     return this.getMessages();
   }
 
@@ -138,30 +150,7 @@ export class LangGraphMessageAccumulator<TMessage extends { id?: string }> {
       | RemoveUIMessage
       | readonly (UIMessage | RemoveUIMessage)[],
   ): UIMessage[] {
-    const events = Array.isArray(update)
-      ? update
-      : [update as UIMessage | RemoveUIMessage];
-    let newState = this.uiMessages.slice();
-    for (const event of events) {
-      if (event.type === "remove-ui") {
-        newState = newState.filter((ui) => ui.id !== event.id);
-        continue;
-      }
-      // newState.findIndex (not state): forward semantics avoids upstream batch aliasing
-      const index = newState.findIndex((ui) => ui.id === event.id);
-      if (index !== -1) {
-        const shouldMerge =
-          typeof event.metadata === "object" &&
-          event.metadata != null &&
-          event.metadata.merge === true;
-        newState[index] = shouldMerge
-          ? { ...event, props: { ...newState[index]!.props, ...event.props } }
-          : event;
-      } else {
-        newState.push(event);
-      }
-    }
-    this.uiMessages = newState;
+    this.uiMessages = applyUIUpdate(this.uiMessages, update);
     return this.getUIMessages();
   }
 

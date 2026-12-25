@@ -1,4 +1,10 @@
-import { convertToModelMessages, stepCountIs, streamText } from "ai";
+import {
+  convertToModelMessages,
+  createUIMessageStreamResponse,
+  isStepCount,
+  streamText,
+  toUIMessageStream,
+} from "ai";
 import type { UIMessage } from "ai";
 import {
   AISDKToolkit,
@@ -55,15 +61,17 @@ export async function POST(req: Request) {
     // A plain model string: the AI SDK's default provider resolves it (the
     // Vercel AI Gateway, or Alto's AI when the docs run the app).
     model: "openai/gpt-6-luna",
-    system:
+    instructions:
       "You create functional HTML artifacts. When the user requests a webpage, interface, visualization, or other visual content, call the artifact tool with a short title and a complete HTML document. When an artifact already exists and the user requests a change, call update_artifact with its id and only the fields that changed. Do not put artifact HTML in a code block.",
     messages: await convertToModelMessages(
       unstable_injectInteractableContext(messages),
       { tools },
     ),
-    stopWhen: stepCountIs(10),
+    stopWhen: isStepCount(10),
     tools,
   });
 
-  return result.toUIMessageStreamResponse();
+  return createUIMessageStreamResponse({
+    stream: toUIMessageStream({ stream: result.stream }),
+  });
 }

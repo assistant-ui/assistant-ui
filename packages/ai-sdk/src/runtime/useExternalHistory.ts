@@ -182,9 +182,10 @@ export const useExternalHistory = <TMessage>(
   // A history that follows a run another session drives re-reads the thread when that run changes; the reload replaces the idle thread.
   useEffect(() => {
     if (!formatAdapter?.unstable_onReload) return undefined;
-    return formatAdapter.unstable_onReload(async () => {
+    return formatAdapter.unstable_onReload(async (isCurrent) => {
       if (!historyReadyRef.current) return;
-      const repo = await formatAdapter.load();
+      const repo = await formatAdapter.load(isCurrent);
+      if (isCurrent && !isCurrent()) return;
       if (runtimeRef.current.thread.getState().isRunning) return;
       const restoredArtifacts = new Map<string, unknown>();
       const restoredInteractions = new Map<

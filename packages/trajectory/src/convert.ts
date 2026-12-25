@@ -7,6 +7,7 @@ import { claudeCode, claudeCodeFiles } from "./convert/claude-code.ts";
 import { fromTracehub } from "./convert/tracehub.ts";
 
 export * from "./convert/shared.ts";
+export { fromOpenCode } from "./convert/opencode.ts";
 export { BAKEOFF_NAMESPACE, type BakeoffCommand } from "./convert/bakeoff.ts";
 export type {
   TracehubMessage,

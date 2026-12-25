@@ -182,7 +182,13 @@ The same import resolves to the server build inside a route handler. Wrap it in 
 
 ```ts title="app/api/chat/route.ts"
 import { AISDKToolkit } from "@assistant-ui/ai-sdk";
-import { streamText, convertToModelMessages, stepCountIs } from "ai";
+import {
+  convertToModelMessages,
+  createUIMessageStreamResponse,
+  isStepCount,
+  streamText,
+  toUIMessageStream,
+} from "ai";
 import { openai } from "@ai-sdk/openai";
 import toolkit from "../../toolkit";
 
@@ -198,10 +204,12 @@ export async function POST(req: Request) {
     model: openai("gpt-6-luna"),
     messages: await convertToModelMessages(messages, { tools: aiSDKTools }),
     tools: aiSDKTools,
-    stopWhen: stepCountIs(10),
+    stopWhen: isStepCount(10),
   });
 
-  return result.toUIMessageStreamResponse();
+  return createUIMessageStreamResponse({
+    stream: toUIMessageStream({ stream: result.stream }),
+  });
 }
 ```
 
@@ -374,7 +382,7 @@ function TaskBoardToolOverrides({ setTasks }) {
 
 ## Rendering a tool call
 
-`render` receives the live `args`, `result`, and `status` of the call and returns a React node. For a one-line status instead of a component, use `renderText` with a `running` and/or `complete` value, each a string or an `({ args, result }) => …` function:
+`render` receives the live `args`, `result`, and `status` of the call and returns a React node. For a one-line status instead of a component, use `renderText` with a `running` and/or `complete` value. Each is a string or a function: `running` receives `{ args }`, and `complete` receives `{ args, result }`, where `result` is `undefined` for a call that ended without one:
 
 ```tsx
 renderText: {
@@ -593,7 +601,7 @@ module.exports = withAui({
 
 Entries with `type: "mcp"` (from `defineMcpToolkit`) are skipped: your server opens those connections, so they are never registered with `modelContext`. If neither the config nor its parent client provides a `modelContext` scope, `Tools` adds one.
 
-**Where to mount it.** Mount `Tools` once, next to the runtime, so every thread and message below it sees the renderers. To limit a toolkit to part of the tree, put it in an `AuiProvider` with `extends` and mount that around the subtree. A nested `tools` scope shadows the outer one: renderers registered by the outer `Tools` do not apply inside it, while the model-facing tools of both mounts still merge.
+**Where to mount it.** Mount `Tools` once, next to the runtime, so every thread and message below it sees the renderers. An `AuiProvider` above `AssistantRuntimeProvider` has no effect on the chat: the runtime provider starts its own client and ignores the outer one without an error, unless you pass that client as its `aui` prop. To limit a toolkit to part of the tree, put it in an `AuiProvider` with `extends` and mount that around the subtree. A nested `tools` scope shadows the outer one: renderers registered by the outer `Tools` do not apply inside it, while the model-facing tools of both mounts still merge.
 
 **Identity.** `Tools` registers when it mounts and registers again whenever `toolkit` changes identity. Import the toolkit from a module, or wrap one you build in `useMemo`. Building the `AuiConfig` and the `Tools(...)` element in the component body on every render is fine; the provider never relies on their identity. An object literal passed as `toolkit` is a new identity on every render and re-registers every tool each time.
 

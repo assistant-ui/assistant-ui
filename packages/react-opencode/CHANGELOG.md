@@ -1,5 +1,32 @@
 # @assistant-ui/react-opencode
 
+## 0.2.42
+
+### Patch Changes
+
+- [#11666](https://github.com/assistant-ui/assistant-ui/pull/11666) [`9515390`](https://github.com/assistant-ui/assistant-ui/commit/9515390aacef7bff723a73c9d663f476a3d85350) - regenerating a reply reverts the turn and sends its message again, so OpenCode answers. It used to undo the turn's file changes and stop there. ([@okisdev](https://github.com/okisdev))
+- Updated dependencies [[`3619d12`](https://github.com/assistant-ui/assistant-ui/commit/3619d1200338da0098fbd3f9c4e71c682a00478c)]:
+  - @assistant-ui/core@0.3.47
+
+## 0.2.41
+
+### Patch Changes
+
+- [#11655](https://github.com/assistant-ui/assistant-ui/pull/11655) [`5eb0e30`](https://github.com/assistant-ui/assistant-ui/commit/5eb0e309f556ce1034bb589ea9e419587a4ecd31) - support both the 0.15 and 0.16 lines of `@assistant-ui/react`, keeping the existing minimum version for each integration. ([@okisdev](https://github.com/okisdev))
+- Updated dependencies [[`42e6d1e`](https://github.com/assistant-ui/assistant-ui/commit/42e6d1ed492e10a9c45ddd3f73959c14f6c2d4df), [`1ca2746`](https://github.com/assistant-ui/assistant-ui/commit/1ca27469a31d68bd6290ac9b3deb7cd5a36fae3b), [`d787dd1`](https://github.com/assistant-ui/assistant-ui/commit/d787dd1839904d76116067a8095ca40fbbbfa3c9), [`69bf7b0`](https://github.com/assistant-ui/assistant-ui/commit/69bf7b083fc2731289356a731cf798f4c15442fa)]:
+  - @assistant-ui/core@0.3.46
+
+## 0.2.40
+
+### Patch Changes
+
+- [#11580](https://github.com/assistant-ui/assistant-ui/pull/11580) [`09126ae`](https://github.com/assistant-ui/assistant-ui/commit/09126aec5c5eb0d36ea63f04486272f1a7497d9a) - fix(react-opencode): tolerates malformed question reply answers without throwing ([@nawazish2](https://github.com/nawazish2))
+
+- [#11603](https://github.com/assistant-ui/assistant-ui/pull/11603) [`09758bd`](https://github.com/assistant-ui/assistant-ui/commit/09758bd2d5e25ec5c70b043c296133b38ccc4d26) - perf(react-opencode): reuses finished messages while a reply streams instead of rebuilding the whole thread on every token ([@m3-akh01](https://github.com/m3-akh01))
+- Updated dependencies [[`80726d5`](https://github.com/assistant-ui/assistant-ui/commit/80726d5d80c10c1231d3ad8e28db2b5605ee6cc3), [`c25b82f`](https://github.com/assistant-ui/assistant-ui/commit/c25b82faaa5fa1c903cf5a45cc3d90f8ca3d73bf), [`70fab1f`](https://github.com/assistant-ui/assistant-ui/commit/70fab1f1fa367ba79b9db48cc9ca08a7b4fb0273), [`80752d7`](https://github.com/assistant-ui/assistant-ui/commit/80752d7df7dac9be1ba18726301ba5956db72f71), [`0d6283c`](https://github.com/assistant-ui/assistant-ui/commit/0d6283c3d3f4726d96b722f94ec40c65064ce287), [`2bf979d`](https://github.com/assistant-ui/assistant-ui/commit/2bf979dbc05bbfde3d78aee33e1eba3ff0f9397a), [`f099dc6`](https://github.com/assistant-ui/assistant-ui/commit/f099dc6d7901aaae4e6c9edf89c53bf1f9176c99), [`7e3eb28`](https://github.com/assistant-ui/assistant-ui/commit/7e3eb2891ede9823375d46d91385332e20c18e7d), [`ad61ede`](https://github.com/assistant-ui/assistant-ui/commit/ad61edecc33eac5c1eb164f2f998b2fdd64c0ec7), [`5f60534`](https://github.com/assistant-ui/assistant-ui/commit/5f6053401c2b8e3e2319e125945678f531b9261d)]:
+  - @assistant-ui/core@0.3.45
+  - assistant-cloud@0.3.4
+
 ## 0.2.39
 
 ### Patch Changes

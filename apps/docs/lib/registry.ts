@@ -29,6 +29,7 @@ import {
 import skillReferences from "./agent-skill-references.generated.json";
 import { getSkill, getSkills } from "./agent-skills";
 import { SUB_PROJECT_REGISTRY } from "./docs-sites";
+import { readRepoFileTimes, repoRoot } from "./repo-source";
 import { source } from "./source";
 
 export type RegistryFile = {
@@ -421,6 +422,7 @@ const SKILL_DESCRIPTIONS: Record<string, string> = {
   ink: "Builds chat interfaces for the terminal with React Ink.",
   markdown:
     "Renders assistant messages as Markdown, with code, math and diagrams.",
+  memory: "Remembers users across conversations with supermemory.",
   observability:
     "Traces backend routes with Langfuse, LangSmith or Helicone and shows the traces in the UI.",
   primitives:
@@ -431,13 +433,16 @@ const SKILL_DESCRIPTIONS: Record<string, string> = {
   runtime:
     "Explains the runtime, the state and actions behind every chat surface.",
   setup: "Installs assistant-ui with the CLI and connects it to your backend.",
+  solid: "Builds chat interfaces for Solid apps.",
   streaming:
     "Covers the streaming protocols and backend helpers in assistant-stream.",
+  svelte: "Builds chat interfaces for Svelte and SvelteKit apps.",
   "thread-list":
     "Builds and customizes the list of conversations and its sidebar.",
   tools: "Defines tools the model can call and shows their calls in the chat.",
   update:
     "Upgrades an existing app to the current assistant-ui and AI SDK versions.",
+  vue: "Builds chat interfaces for Vue and Nuxt apps.",
 };
 
 /** Used for a skill that has no line in `SKILL_DESCRIPTIONS` yet. */
@@ -536,14 +541,6 @@ const MAX_STARTER_FILE_BYTES = 200_000;
 const execFileAsync = promisify(execFile);
 
 const isProduction = process.env.NODE_ENV === "production";
-
-// The built server runs from Farm's output, which carries the repository as
-// the snapshot of its tracked files (scripts/repo-source-output.mts).
-const repoRoot = () =>
-  path.join(
-    process.cwd(),
-    ...(isProduction ? ["generated", ".repo-source"] : ["..", ".."]),
-  );
 
 /** The tracked files under templates/ and examples/, from the repository root. */
 async function listStarterFiles(): Promise<string[]> {
@@ -709,7 +706,7 @@ function packageItems(): LibraryItem[] {
     category: PACKAGES_CATEGORY.slug,
     theme: null,
     section: "packages",
-    command: `npm install ${npm}`,
+    command: npm ? `npm install ${npm}` : null,
     link: { label: "Live page", href: `/${slug}` },
     examples: [],
   }));
@@ -817,39 +814,9 @@ export async function getLibraryItem(
   return (await getLibraryItems(tab.slug)).find((item) => item.slug === slug);
 }
 
-/**
- * When each repository file last changed, newest commit first. Empty in a
- * shallow clone, whose oldest commit would otherwise date every file it holds.
- */
 const getFileUpdatedTimes = unstable_cache(
-  async function getFileUpdatedTimes(): Promise<Record<string, string>> {
-    const git = (args: string[]) =>
-      execFileAsync("git", args, {
-        cwd: repoRoot(),
-        encoding: "utf8",
-        maxBuffer: 64 * 1024 * 1024,
-      }).then(({ stdout }) => stdout.trim());
-    const times: Record<string, string> = {};
-    try {
-      if ((await git(["rev-parse", "--is-shallow-repository"])) !== "false")
-        return times;
-      const log = await git([
-        "log",
-        "--format=%x00%cI",
-        "--name-only",
-        "--",
-        "packages/ui/src",
-      ]);
-      for (const commit of log.split("\0")) {
-        const [time, ...files] = commit.trim().split("\n");
-        if (!time) continue;
-        for (const file of files)
-          if (file && !Object.hasOwn(times, file)) times[file] = time;
-      }
-    } catch {
-      // Without git history the pages show no date.
-    }
-    return times;
+  async function getFileUpdatedTimes() {
+    return readRepoFileTimes();
   },
   ["lib/registry.ts#getFileUpdatedTimes"],
   { revalidate: false },

@@ -825,7 +825,7 @@ declare const TOKEN_CLASSES: readonly (readonly [
 
 declare const TRAJECTORY_SCHEMA_VERSION = "trajectory-v1";
 
-declare const TREE_VERSION = 2;
+declare const TREE_VERSION = 3;
 
 interface Task {
   background: boolean;
@@ -1086,10 +1086,12 @@ declare const codexSessionDocument: (trajectories: TrajectoryWithSteps[], sessio
 declare function convert(files: ReadonlyMap<string, string>): TrajectoryDocument;
 
 declare namespace entry_convert_exports {
-  export { AgentFiles, AntigravityFoldOptions, BAKEOFF_NAMESPACE, BakeoffCommand, ClaudeCodeFold, ClaudeCodeFoldOptions, CodexFoldOptions, Converter, FileRole, FileSummary, LogFold, NAMESPACE, TracehubMessage, TracehubSession, TracehubTurn, Usage, agentFiles, antigravity, antigravityFold, antigravitySessionDocument, claudeCode, claudeCodeFold, sessionDocument as claudeCodeSessionDocument, subagentOf as claudeCodeSubagentOf, codex, codexFold, codexSessionDocument, converters, documentMeta, emptySummary, finish, foldText, fromTracehub, interrupted, isoTime, link, modelsOf, oneLogDocument, sessionOf, stretchTimes, traceFiles, usageOf };
+  export { AgentFiles, AntigravityFoldOptions, BAKEOFF_NAMESPACE, BakeoffCommand, ClaudeCodeFold, ClaudeCodeFoldOptions, CodexFoldOptions, Converter, FileRole, FileSummary, LogFold, NAMESPACE, TracehubMessage, TracehubSession, TracehubTurn, Usage, agentFiles, antigravity, antigravityFold, antigravitySessionDocument, claudeCode, claudeCodeFold, sessionDocument as claudeCodeSessionDocument, subagentOf as claudeCodeSubagentOf, codex, codexFold, codexSessionDocument, converters, documentMeta, emptySummary, finish, foldLines, foldText, fromOpenCode, fromTracehub, interrupted, isoTime, link, modelsOf, oneLogDocument, sessionOf, stretchTimes, traceFiles, usageOf };
 }
 
 declare const converters: Record<string, Converter>;
+
+declare function createTranscriptSource(fold: Pick<LogFold, "steps" | "takeChanges" | "trajectory">): FollowOptions<StepNode, TrajectoryNode>;
 
 declare function documentMeta(converter: string): DocumentMeta;
 
@@ -1099,9 +1101,13 @@ declare function finish(t: TrajectoryWithSteps, reported?: FinalMetrics): Trajec
 
 declare function foldKeyOf(action: Action, entry: TrajectoryWithSteps, context: TreeContext): string;
 
+declare function foldLines(fold: LogFold, readLine: (number: number) => string): (lines: Iterable<string>) => void;
+
 declare function foldText<F extends LogFold>(fold: F, text: string): F;
 
 declare function followTrajectory<N, R>(_param3: FollowOptions<N, R>): TrajectoryFollower<R>;
+
+declare function fromOpenCode(session: unknown): TrajectoryDocument;
 
 declare function fromTracehub(session: TracehubSession): TrajectoryDocument;
 
@@ -1200,7 +1206,7 @@ declare namespace entry_react_tree_exports {
 }
 
 declare namespace entry_tree_exports {
-  export { CallNode, CallStatus, Code, Piece as CommandPiece, Statement as CommandStatement, DIFF_COLLAPSE_AT, DIFF_PREVIEW_LINES, Diff, Hunk, Input, Label, Line, Meta, Model, Notice, NoticePart, Part$1 as Part, Piece$1 as Piece, Plain, Prose, RecordedCommand, RecordedStatement, Redirect, ResultNode, Role, Shell, Statement$1 as Statement, StepNode, SubagentNode, TOKEN_CLASSES, TREE_VERSION, Task, TaskState, Terminal, ToTreeOptions, ToolKind, Totals, TrajectoryNode, TreeContext, Via, attachBefore, callOf, foldKeyOf, headerOf, highlight, piecesOf, statementState, statementsOf, stepToTree, taskState, textOf, toHast, toTree, tokenRuns, totalsLine, totalsOf, treeContext, writtenText };
+  export { CallNode, CallStatus, Code, Piece as CommandPiece, Statement as CommandStatement, DIFF_COLLAPSE_AT, DIFF_PREVIEW_LINES, Diff, Hunk, Input, Label, Line, Meta, Model, Notice, NoticePart, Part$1 as Part, Piece$1 as Piece, Plain, Prose, RecordedCommand, RecordedStatement, Redirect, ResultNode, Role, Shell, Statement$1 as Statement, StepNode, SubagentNode, TOKEN_CLASSES, TREE_VERSION, Task, TaskState, Terminal, ToTreeOptions, ToolKind, Totals, TrajectoryNode, TreeContext, Via, attachBefore, callOf, createTranscriptSource, foldKeyOf, headerOf, highlight, piecesOf, statementState, statementsOf, stepToTree, taskState, textOf, toHast, toTree, tokenRuns, totalsLine, totalsOf, treeContext, writtenText };
 }
 
 declare function usageOf(s: FileSummary): Usage;

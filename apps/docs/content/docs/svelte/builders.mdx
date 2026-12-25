@@ -1,0 +1,211 @@
+---
+title: Builders
+description: Functions that return the props of one control, the scoping they share, and what to do where no builder exists.
+---
+
+A builder is a function that you call during component initialization. The builders for controls return `props` to spread onto a native element, with the state attributes and handlers the element needs. Layout, styling, and icons stay in your markup.
+
+| Area | Builders | Spread or attach to |
+|---|---|---|
+| Composer | `composerInput` | `<textarea>` |
+| | `composerSend`, `composerCancel` | `<button>` |
+| Action bar | `actionBarCopy`, `actionBarEdit`, `actionBarReload` | `<button>` |
+| Branch picker | `branchPickerPrevious`, `branchPickerNext` | `<button>` |
+| Suggestions | `suggestionTrigger` | `<button>` |
+| Thread list | `threadListNew`, `threadListItemTrigger` | `<button>` |
+| Viewport | `threadViewport`, `threadViewportFooter` | The scroll container and its footer, with `{@attach}` |
+| | `threadScrollToBottom` | `<button>` |
+| Lists | `threadMessages`, `messageParts`, `threadList` | Iterate with `{#each}` |
+
+## Scope a builder to an item
+
+`threadMessages()`, `messageParts()`, and `threadList()` return a list to iterate and an `item(index)` handle. Pass the handle as `item` to scope another builder or `useAuiState` to that entry. Inside a message's scope, the composer builders edit that message instead of the thread's draft. A saved edit or a regenerated answer adds a branch:
+
+```svelte title="src/lib/EditableMessage.svelte"
+<script lang="ts">
+  import {
+    actionBarCopy,
+    actionBarEdit,
+    actionBarReload,
+    branchPickerNext,
+    branchPickerPrevious,
+    composerCancel,
+    composerInput,
+    composerSend,
+    messageParts,
+    useAuiState,
+    type MessageItem,
+  } from "@assistant-ui/svelte";
+
+  let { item }: { item: MessageItem } = $props();
+
+  // The handle belongs to this position in the list and never changes.
+  // svelte-ignore state_referenced_locally
+  const scope = { item };
+
+  const role = useAuiState((s) => s.message.role, scope);
+  const isEditing = useAuiState((s) => s.composer.isEditing, scope);
+  const branchNumber = useAuiState((s) => s.message.branchNumber, scope);
+  const branchCount = useAuiState((s) => s.message.branchCount, scope);
+  const parts = messageParts(scope);
+  const input = composerInput(scope);
+  const discard = composerCancel(scope);
+  const save = composerSend(scope);
+  const copy = actionBarCopy(scope);
+  const edit = actionBarEdit(scope);
+  const reload = actionBarReload(scope);
+  const previous = branchPickerPrevious(scope);
+  const next = branchPickerNext(scope);
+</script>
+
+<article data-role={role.current}>
+  {#if isEditing.current}
+    <textarea {...input.props} aria-label="Edit message"></textarea>
+    <button {...discard.props}>Discard</button>
+    <button {...save.props}>Save</button>
+  {:else}
+    {#each parts.items as part}
+      {#if part.type === "text"}
+        <p>{part.text}</p>
+      {/if}
+    {/each}
+  {/if}
+
+  <button {...copy.props}>{copy.isCopied ? "Copied" : "Copy"}</button>
+  {#if role.current === "user"}
+    <button {...edit.props}>Edit</button>
+  {:else}
+    <button {...reload.props}>Regenerate</button>
+  {/if}
+  {#if branchCount.current > 1}
+    <button {...previous.props}>Previous</button>
+    {branchNumber.current} / {branchCount.current}
+    <button {...next.props}>Next</button>
+  {/if}
+</article>
+```
+
+Keep the `{#each}` over these lists unkeyed. A handle belongs to a position, so a keyed row that moves would keep the handle of its old position.
+
+## Add your own handler
+
+An `onclick` next to the spread replaces the builder's handler. To run both, call the builder's handler from yours. An event that you `preventDefault()` before you pass it on does nothing:
+
+```svelte title="src/lib/ConfirmedReload.svelte"
+<script lang="ts">
+  import { actionBarReload, type MessageItem } from "@assistant-ui/svelte";
+
+  let { item }: { item: MessageItem } = $props();
+
+  // svelte-ignore state_referenced_locally
+  const reload = actionBarReload({ item });
+</script>
+
+<button
+  {...reload.props}
+  onclick={(event) => {
+    if (!confirm("Replace this answer?")) event.preventDefault();
+    reload.props.onclick(event);
+  }}
+>
+  Regenerate
+</button>
+```
+
+## Scrolling
+
+`threadViewport()` follows new content while the reader is at the bottom, scrolls down when a run starts, and stops following when the reader scrolls up. Turn single behaviors off with the `autoScroll`, `scrollToBottomOnInitialize`, `scrollToBottomOnRunStart`, and `scrollToBottomOnThreadSwitch` options. Pass the viewport to the builders that work with it:
+
+```svelte title="src/lib/ScrollingThread.svelte"
+<script lang="ts">
+  import {
+    threadScrollToBottom,
+    threadViewport,
+    threadViewportFooter,
+  } from "@assistant-ui/svelte";
+  import type { Snippet } from "svelte";
+
+  let { messages, composer }: { messages: Snippet; composer: Snippet } =
+    $props();
+
+  const viewport = threadViewport();
+  const footer = threadViewportFooter({ viewport });
+  const scrollDown = threadScrollToBottom({ viewport });
+</script>
+
+<div {@attach viewport.attach} style="height: 100dvh; overflow-y: auto">
+  {@render messages()}
+  <div {@attach footer.attach} style="position: sticky; bottom: 0">
+    <button {...scrollDown.props}>Scroll to bottom</button>
+    {@render composer()}
+  </div>
+</div>
+```
+
+The button is disabled at the bottom. The footer adds its height to the area that counts as the bottom, which a sticky composer needs.
+
+## Suggestions
+
+Set the suggestions in the config with `Suggestions` from `@assistant-ui/core/store`, which needs `@assistant-ui/core` in the app. Iterate `s.suggestions.suggestions`, and give each button its index. With `send`, a click sends the prompt right away; without it, the prompt goes into the composer:
+
+```svelte title="src/lib/SuggestionButton.svelte"
+<script lang="ts">
+  import { suggestionTrigger, useAuiState } from "@assistant-ui/svelte";
+
+  let { index }: { index: number } = $props();
+
+  // svelte-ignore state_referenced_locally
+  const trigger = suggestionTrigger({ index, send: true });
+  const title = useAuiState((s) => s.suggestions.suggestions[index]?.title);
+</script>
+
+<button {...trigger.props}>{title.current}</button>
+```
+
+## Without a builder
+
+Attachments, errors, and archiving or deleting threads have no builder. Read them with `useAuiState` and act on them with `useAui`:
+
+```svelte title="src/lib/Attachments.svelte"
+<script lang="ts">
+  import { useAui, useAuiState } from "@assistant-ui/svelte";
+
+  const aui = useAui();
+  const attachments = useAuiState((s) => s.composer.attachments);
+  const supported = useAuiState((s) => s.thread.capabilities.attachments);
+  let error = $state("");
+
+  const add = async (event: Event & { currentTarget: HTMLInputElement }) => {
+    const input = event.currentTarget;
+    error = "";
+    for (const file of input.files ?? []) {
+      try {
+        await aui.composer.addAttachment(file);
+      } catch (cause) {
+        error = cause instanceof Error ? cause.message : String(cause);
+      }
+    }
+    input.value = "";
+  };
+</script>
+
+{#if supported.current}
+  <input type="file" aria-label="Attach files" multiple onchange={add} />
+{/if}
+<ul>
+  {#each attachments.current as attachment, index (attachment.id)}
+    <li>
+      {attachment.name}
+      <button
+        type="button"
+        onclick={() => aui.composer.attachment({ index }).remove()}
+      >
+        Remove
+      </button>
+    </li>
+  {/each}
+</ul>
+{#if error}<p role="alert">{error}</p>{/if}
+```
+
+`addAttachment` rejects when the attachment adapter does not accept the file or its `add()` throws. Catch the rejection for each file, so that one refused file does not stop the others.

@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  lastAssistantMessageIsCompleteWithToolCalls,
-  type UIMessage,
-} from "ai";
+import type { UIMessage } from "ai";
 import {
   ChatRequestError,
   MAX_CLIENT_TOOLS,
@@ -251,53 +248,5 @@ describe("stepsUsedInTurn", () => {
         assistant([{ type: "text", text: "Hi" }]),
       ]),
     ).toBe(1);
-  });
-});
-
-// The route makes the last step a request may run answer without tools. A
-// turn that used every step therefore ends on text, and the client's
-// automatic resend (lastAssistantMessageIsCompleteWithToolCalls) does not
-// fire, while a turn that stops on a browser tool still continues.
-describe("automatic resend after a turn", () => {
-  const toolStep = [
-    { type: "step-start" },
-    {
-      type: "tool-search_images",
-      toolCallId: "c1",
-      state: "output-available",
-      input: { query: "x" },
-      output: [],
-    },
-  ] as UIMessage["parts"];
-
-  it("does not follow a capped turn whose last step answered", () => {
-    const capped: UIMessage = {
-      id: "a1",
-      role: "assistant",
-      parts: [
-        ...toolStep,
-        ...toolStep,
-        { type: "step-start" },
-        { type: "text", text: "Here is what I found." },
-      ],
-    };
-    expect(
-      lastAssistantMessageIsCompleteWithToolCalls({
-        messages: [question as UIMessage, capped],
-      }),
-    ).toBe(false);
-  });
-
-  it("still follows a step that ended on a browser tool's result", () => {
-    const browserTool: UIMessage = {
-      id: "a1",
-      role: "assistant",
-      parts: toolStep,
-    };
-    expect(
-      lastAssistantMessageIsCompleteWithToolCalls({
-        messages: [question as UIMessage, browserTool],
-      }),
-    ).toBe(true);
   });
 });

@@ -377,6 +377,12 @@ describe("useLangGraphRuntime human-in-the-loop approvals", () => {
       id: "call-email",
       prompt: "Send the email?",
     });
+
+    await act(() => answer(runtime.current, "call-email", { approved: false }));
+    expect(stream).toHaveBeenCalledTimes(2);
+    expect(
+      toolCallPart(runtime.current, "call-email")?.approval?.approved,
+    ).toBe(false);
   });
 
   it("asks only on the gated call when an earlier turn used the same tool call id", async () => {

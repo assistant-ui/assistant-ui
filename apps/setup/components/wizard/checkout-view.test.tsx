@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 
-import { useSyncExternalStore } from "react";
 import {
   act,
   cleanup,
@@ -20,16 +19,12 @@ import {
   type Checkout,
 } from "@/lib/checkout/protocol";
 import type { CheckoutContextValue } from "@/components/checkout-provider";
-import type { CheckoutSession } from "@/lib/checkout/session-store";
-
-const { connectAgentSetup } = vi.hoisted(() => ({
-  connectAgentSetup: vi.fn(),
-}));
-
-vi.mock("@/lib/checkout/flow", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/checkout/flow")>()),
-  connectAgentSetup,
-}));
+import {
+  endCheckout,
+  getCheckoutSession,
+  joinAgentLink,
+  type CheckoutSession,
+} from "@/lib/checkout/session-store";
 
 vi.mock("./agent-link-confirm", () => ({
   AgentLinkConfirm: ({
@@ -49,48 +44,17 @@ vi.mock("./agent-link-confirm", () => ({
   ),
 }));
 
-const { push, sessions } = vi.hoisted(() => {
-  let session: CheckoutSession | null = null;
-  const listeners = new Set<() => void>();
-  return {
-    push: vi.fn(),
-    sessions: {
-      get: () => session,
-      set: (next: CheckoutSession | null) => {
-        session = next;
-        for (const listener of listeners) listener();
-      },
-      subscribe: (listener: () => void) => {
-        listeners.add(listener);
-        return () => listeners.delete(listener);
-      },
-    },
-  };
-});
-
-vi.mock("next/navigation", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("next/navigation")>()),
-  useRouter: () => ({ push }),
-}));
-
-vi.mock("@/lib/checkout/session-store", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/checkout/session-store")>()),
-  useCheckoutSession: () =>
-    useSyncExternalStore(sessions.subscribe, sessions.get, () => null),
-  getCheckoutSession: sessions.get,
-  endCheckout: () => sessions.set(null),
-}));
-
 vi.mock("@/components/checkout-provider", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/components/checkout-provider")>()),
-  useCheckout: () => (sessions.get() === null ? null : checkout),
+  useCheckout: () =>
+    getCheckoutSession()?.id === session.id ? checkout : null,
   useCheckoutFailed: () => false,
 }));
 
 Element.prototype.scrollIntoView = vi.fn();
 
 const session: CheckoutSession = {
-  id: "test",
+  id: "testSetup123",
   products: ["assistant-ui"],
   startedAt: 1,
   link: "testLink1234",
@@ -98,7 +62,7 @@ const session: CheckoutSession = {
 
 const state: Checkout.State = {
   ...initialCheckoutState(),
-  id: "test",
+  id: session.id,
   status: "done",
   createdAt: 1,
   agent: {
@@ -127,8 +91,7 @@ const checkout: CheckoutContextValue = {
 
 afterEach(() => {
   cleanup();
-  sessions.set(null);
-  connectAgentSetup.mockReset();
+  endCheckout();
   window.history.replaceState(null, "", "/");
   sessionStorage.clear();
   localStorage.clear();
@@ -144,13 +107,13 @@ describe("CheckoutView", () => {
     render(<CheckoutView />);
     expect(window.location.hash).toBe("");
     expect(screen.getByText("Confirm abcdEFGH1234")).toBeTruthy();
-    expect(connectAgentSetup).not.toHaveBeenCalled();
+    expect(getCheckoutSession()).toBeNull();
     expect(localStorage.getItem("aui-setup-session")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Connect" }));
-    expect(connectAgentSetup).toHaveBeenCalledWith(
-      "abcdEFGH1234",
-      "zyxw9876ABCD",
-    );
+    expect(getCheckoutSession()).toMatchObject({
+      id: "zyxw9876ABCD",
+      link: "abcdEFGH1234",
+    });
     expect(screen.queryByText("Confirm abcdEFGH1234")).toBeNull();
   });
 
@@ -174,13 +137,13 @@ describe("CheckoutView", () => {
     window.history.replaceState(null, "", "/#link=abcdEFGH1234");
     render(<CheckoutView />);
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(connectAgentSetup).not.toHaveBeenCalled();
+    expect(getCheckoutSession()).toBeNull();
     expect(screen.queryByText("Confirm abcdEFGH1234")).toBeNull();
     expect(sessionStorage.getItem("aui-agent-link-pending")).toBeNull();
   });
 
   it("returns to the start once a finished setup is closed", () => {
-    sessions.set(session);
+    joinAgentLink(session.link, session.id);
     render(<CheckoutView />);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
       "Setup complete",
@@ -190,16 +153,16 @@ describe("CheckoutView", () => {
         name: "Finish",
       }),
     );
-    expect(sessions.get()).toBeNull();
+    expect(getCheckoutSession()).toBeNull();
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
       "Set up assistant-ui with your coding agent",
     );
   });
 
   it("shows the empty state when the session ends elsewhere", () => {
-    sessions.set(session);
+    joinAgentLink(session.link, session.id);
     render(<CheckoutView />);
-    act(() => sessions.set(null));
+    act(() => endCheckout());
     expect(
       screen.getByRole("heading", {
         name: "Set up assistant-ui with your coding agent",

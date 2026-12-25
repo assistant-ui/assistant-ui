@@ -1,5 +1,18 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("@/lib/catalog", async (importOriginal) => {
+  const catalog = await importOriginal<typeof import("@/lib/catalog")>();
+  const item = catalog.CATALOG_ITEMS[0]!;
+  return {
+    ...catalog,
+    CATALOG_ITEMS: [
+      ...catalog.CATALOG_ITEMS,
+      { ...item, slug: "visible-addon" },
+      { ...item, slug: "hidden-addon", hidden: true },
+    ],
+  };
+});
+
 const get = async () => {
   vi.resetModules();
   const { GET } = await import("./route");
@@ -22,9 +35,11 @@ describe("catalog markdown route", () => {
     expect(body).not.toMatch(/\b(?:cart|shop|checkout)\b/i);
   });
 
-  it("omits hidden products from product and auxiliary listings", async () => {
+  it("omits hidden entries from the auxiliary listing", async () => {
     const response = await get();
     expect(response.status).toBe(200);
-    expect(await response.text()).not.toMatch(/statewire|harness-sdk/i);
+    const body = await response.text();
+    expect(body).toContain("- visible-addon:");
+    expect(body).not.toContain("hidden-addon");
   });
 });

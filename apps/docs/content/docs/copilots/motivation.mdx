@@ -45,17 +45,29 @@ assistant-ui adds intelligence to this component through four APIs:
 Make the buttons readable and clickable:
 
 ```tsx
+import type { ComponentProps } from "react";
 import { makeAssistantVisible } from "@assistant-ui/react";
 
 // Make the refund button intelligent
 const SmartButton = makeAssistantVisible(
-  ({ onClick, children }) => <button onClick={onClick}>{children}</button>,
+  // Spread every prop: the assistant finds the button through its ref and data attributes
+  (props: ComponentProps<"button">) => <button {...props} />,
   {
     clickable: true, // Allow the assistant to click the button
   },
 );
 
-function TransactionHistory({ transactions }) {
+type Transaction = { id: string; amount: number; merchant: string };
+
+function TransactionHistory({
+  transactions,
+}: {
+  transactions: Transaction[];
+}) {
+  const handleRefund = (transactionId: string) => {
+    // Process refund...
+  };
+
   return (
     <div className="transaction-list">
       {transactions.map((transaction) => (

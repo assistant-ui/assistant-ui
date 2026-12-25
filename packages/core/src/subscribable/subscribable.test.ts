@@ -114,6 +114,30 @@ describe("runCleanups", () => {
 });
 
 describe("ShallowMemoizeSubject", () => {
+  it("keeps a snapshot read by an earlier listener and still notifies once", () => {
+    const source = createRebuildingBinding({ status: "before" });
+    let selected = "before";
+    const subject = new ShallowMemoizeSubject({
+      ...source.binding,
+      isStale: (state) => state.status !== selected,
+    });
+    let early: TestState | undefined;
+    const stopEarly = source.binding.subscribe(() => {
+      early = subject.getState();
+    });
+    const listener = vi.fn();
+    const stop = subject.subscribe(listener);
+
+    selected = "after";
+    source.update({ status: selected });
+    expect(early?.status).toBe(selected);
+    expect(subject.getState()).toBe(early);
+    source.update({ status: selected });
+    expect(listener).toHaveBeenCalledTimes(1);
+    stop();
+    stopEarly();
+  });
+
   it("removes a subscriber when the initial connection throws", () => {
     const connectionError = new Error("connection failed");
     let state = { status: "empty" };

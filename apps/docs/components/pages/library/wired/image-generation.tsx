@@ -41,7 +41,7 @@ const pictureFor = (prompt: string): Picture =>
 const STATUS = {
   idle: ["Waiting", "No image has been asked for yet."],
   running: ["Generating", "The frame holds its place while the image is made."],
-  done: ["Done", "The image resolves in place. Regenerate makes another."],
+  done: ["Done", "A gradient stands in for the image. Regenerate reruns it."],
   stopped: ["Stopped", "The image was stopped before it was made."],
 } as const;
 

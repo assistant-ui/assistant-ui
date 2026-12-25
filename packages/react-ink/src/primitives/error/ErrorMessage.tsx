@@ -1,7 +1,7 @@
 import type { ComponentProps, ReactNode } from "react";
 import { Text } from "ink";
 import { useMessageError } from "@assistant-ui/core/react";
-import { sanitizeTerminalText } from "../../sanitizeTerminalText";
+import { sanitizeTerminalText } from "@assistant-ui/core/internal";
 
 export type ErrorMessageProps = ComponentProps<typeof Text> & {
   children?: ReactNode;

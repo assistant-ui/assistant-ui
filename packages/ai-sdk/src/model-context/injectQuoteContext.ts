@@ -21,7 +21,12 @@ const getQuoteText = (metadata: unknown): string | undefined => {
  *
  * @example
  * ```ts
- * import { convertToModelMessages, streamText } from "ai";
+ * import {
+ *   convertToModelMessages,
+ *   createUIMessageStreamResponse,
+ *   streamText,
+ *   toUIMessageStream,
+ * } from "ai";
  * import { injectQuoteContext } from "@assistant-ui/ai-sdk";
  *
  * export async function POST(req: Request) {
@@ -31,7 +36,9 @@ const getQuoteText = (metadata: unknown): string | undefined => {
  *     model: myModel,
  *     messages: await convertToModelMessages(injectQuoteContext(messages)),
  *   });
- *   return result.toUIMessageStreamResponse();
+ *   return createUIMessageStreamResponse({
+ *     stream: toUIMessageStream({ stream: result.stream }),
+ *   });
  * }
  * ```
  */

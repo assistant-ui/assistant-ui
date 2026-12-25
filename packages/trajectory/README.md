@@ -32,9 +32,19 @@ import { claudeCode, converters } from "@assistant-ui/trajectory/convert";
 const document = claudeCode.convert(files);
 ```
 
-`files` maps each of a session's files, by its path in the agent's store, to its text. `converters` holds the converters by agent name (Claude Code and Antigravity), and `codex` and `fromTracehub` (a TraceHub upload) are exported beside them.
+`files` maps each of a session's files, by its path in the agent's store, to its text. `converters` holds the converters by agent name (Claude Code and Antigravity). The same entry point exports `codex`, `fromTracehub` (a TraceHub upload), and `fromOpenCode` (one parsed session export).
 
 Each log converter is a fold that reads a line at a time (`claudeCodeFold`, `codexFold`, `antigravityFold`), so a reader following a log as it grows gets the document `convert` gives for the same lines. Converters write schema version `trajectory-v1`.
+
+For OpenCode, save the JSON from `opencode session export <session-id>` (1.x uses `opencode export <session-id>`) to `session.json` and pass the parsed object to `fromOpenCode`.
+
+```ts
+import { readFile } from "node:fs/promises";
+import { fromOpenCode } from "@assistant-ui/trajectory/convert";
+
+const text = await readFile("session.json", "utf8");
+const document = fromOpenCode(JSON.parse(text));
+```
 
 ## The transcript tree
 
@@ -68,23 +78,30 @@ import { TrajectoryTranscript } from "@assistant-ui/trajectory/react";
 ## Streaming a run as it grows
 
 ```ts
+import { claudeCodeFold, foldLines } from "@assistant-ui/trajectory/convert";
 import { followTrajectory } from "@assistant-ui/trajectory/stream";
 import { writeStatepatch } from "@assistant-ui/trajectory/stream/statewire";
-import { headerOf, stepToTree, treeContext } from "@assistant-ui/trajectory/tree";
+import { createTranscriptSource } from "@assistant-ui/trajectory/tree";
 
-let context = treeContext(document);
-const follower = followTrajectory({
-  source: fold,
-  step: (step, index) => stepToTree(step, index, fold.trajectory(), context),
-  root: (children) => ({ ...headerOf(fold.trajectory()), children }),
-});
+const fold = claudeCodeFold({ path, session });
+const read = foldLines(fold, readLine);
+const follower = followTrajectory(createTranscriptSource(fold));
 
-// In a statewire host, after the fold read new lines:
-context = treeContext(document);
-writeStatepatch(state, "tree", follower.update());
+let tail = "";
+function onChunk(chunk: string | null) {
+  const lines = chunk === null ? (tail ? [tail] : []) : (tail + chunk).split("\n");
+  tail = chunk === null ? "" : lines.pop()!;
+  if (!lines.length) return;
+  read(lines);
+  writeStatepatch(state, "tree", follower.update());
+}
 ```
 
-`followTrajectory` follows a fold: on each `update` it converts only the steps the fold says changed, builds the tree over them (every other step keeps its node), and returns the [statepatch](../unist-util-statepatch/README.md) operations from the tree it sent last. The first update mounts the whole tree; after that, a running step's growing text is an append at the string's end, a new call an append at the end of its children, and a finished call's status and output replace only those fields, never the whole step again. Nodes are told apart by their `id`.
+Call `onChunk(null)` at the end of the log to flush a final record without a newline. `foldLines` numbers complete lines as they arrive. When the session returns to an earlier branch, it calls `readLine` with each one-based line number to replay the log.
+
+`createTranscriptSource` makes the transcript tree over a fold. It updates earlier calls when a later step carries a task notification or skill instructions. For nodes of your own, give `followTrajectory` the fold as its `source` and your own `step` and `root`.
+
+`followTrajectory` follows a fold: on each `update` it converts only the steps its source says changed, builds the tree over them (every other step keeps its node), and returns the [statepatch](../unist-util-statepatch/README.md) operations from the tree it sent last. The first update mounts the whole tree; after that, a running step's growing text is an append at the string's end, a new call an append at the end of its children, and a finished call's status and output replace only those fields, never the whole step again. Nodes are told apart by their `id`.
 
 `writeStatepatch` writes those operations into a statewire host's state draft at `state[key]`, so clients receive them as the same operations (text appends go through statewire's `append`). A statewire client's state then holds the tree, sharing every node that didn't change, so a renderer that compares by identity redraws only the running step. A client on another transport keeps the tree with `applyStatepatch` from `unist-util-statepatch`.
 

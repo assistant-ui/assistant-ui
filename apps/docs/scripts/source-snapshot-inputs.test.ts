@@ -38,6 +38,7 @@ it("invalidates the docs snapshot for tracked sources outside the docs dependenc
     ...globSync("{apps,examples,packages,templates}/*/{package,turbo}.json", {
       cwd: repo,
     }),
+    "apps/docs/lib/repo-source.ts",
     "apps/docs/scripts/generate-source-snapshot.mts",
     "apps/docs/scripts/source-snapshot-budget.mts",
     "examples/with-react-ink/src/app.tsx",

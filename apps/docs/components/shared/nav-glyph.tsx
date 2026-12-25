@@ -261,6 +261,58 @@ function GlyphVue() {
   );
 }
 
+function GlyphSolid() {
+  return (
+    <GlyphSvg>
+      <path
+        {...motion("draw")}
+        pathLength={100}
+        d="M16 4L27 8.5L16 13L5 8.5Z"
+        className={DIM}
+      />
+      <path
+        {...motion("draw", 120)}
+        pathLength={100}
+        d="M5 12L16 16.5L27 12"
+        className={ACCENT_STROKE}
+      />
+      <path
+        {...motion("draw", 240)}
+        pathLength={100}
+        d="M5 15.5L16 20L27 15.5"
+        className={FAINT}
+      />
+    </GlyphSvg>
+  );
+}
+
+function GlyphSvelte() {
+  return (
+    <GlyphSvg>
+      <path d="M10 4.5H8.5A2 2 0 0 0 6.5 6.5V10L4.5 12L6.5 14V17.5A2 2 0 0 0 8.5 19.5H10" />
+      <path d="M22 4.5H23.5A2 2 0 0 1 25.5 6.5V10L27.5 12L25.5 14V17.5A2 2 0 0 1 23.5 19.5H22" />
+      <path
+        {...motion("draw")}
+        pathLength={100}
+        d="M11 9.25H21"
+        className={DIM}
+      />
+      <path
+        {...motion("draw", 120)}
+        pathLength={100}
+        d="M11 12H18"
+        className={ACCENT_STROKE}
+      />
+      <path
+        {...motion("draw", 240)}
+        pathLength={100}
+        d="M11 14.75H20"
+        className={FAINT}
+      />
+    </GlyphSvg>
+  );
+}
+
 function GlyphCloud() {
   return (
     <GlyphSvg>
@@ -741,6 +793,8 @@ const GLYPHS: Record<NavGlyphKind, () => ReactNode> = {
   native: GlyphNative,
   ink: GlyphInk,
   vue: GlyphVue,
+  solid: GlyphSolid,
+  svelte: GlyphSvelte,
   cloud: GlyphCloud,
   playground: GlyphPlayground,
   shimmer: GlyphShimmer,

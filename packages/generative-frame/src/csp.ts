@@ -6,16 +6,6 @@ export const DEFAULT_CDN_ORIGINS: readonly string[] = [
   "https://esm.sh",
 ];
 
-/** Google Fonts stylesheet origins for an explicit `fontStyleOrigins` opt-in. */
-export const DEFAULT_FONT_STYLE_ORIGINS: readonly string[] = [
-  "https://fonts.googleapis.com",
-];
-
-/** Google Fonts file origins for an explicit `fontOrigins` opt-in. */
-export const DEFAULT_FONT_ORIGINS: readonly string[] = [
-  "https://fonts.gstatic.com",
-];
-
 export type CspOptions = {
   /** Origins for scripts, styles, images, fonts, and media. Defaults to `DEFAULT_CDN_ORIGINS`. */
   cdnOrigins?: readonly string[];

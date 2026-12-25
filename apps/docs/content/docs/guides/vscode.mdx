@@ -237,7 +237,7 @@ The AI SDK depends on zod, and zod's first object schema probes `new Function`. 
 
 | Runtime | Webview | Extension host route |
 | --- | --- | --- |
-| [AI SDK](/docs/runtimes/ai-sdk/v7) | `useChatRuntime` with `AssistantChatTransport({ fetch: vscodeFetch })` | An AI SDK route handler that returns `toUIMessageStreamResponse()` |
+| [AI SDK](/docs/runtimes/ai-sdk/v7) | `useChatRuntime` with `AssistantChatTransport({ fetch: vscodeFetch })` | An AI SDK route handler that returns `createUIMessageStreamResponse()` |
 
 `useDataStreamRuntime` and `useAssistantTransportRuntime` call the global `fetch` and take no `fetch` option, so they cannot reach the extension host through the bridge.
 

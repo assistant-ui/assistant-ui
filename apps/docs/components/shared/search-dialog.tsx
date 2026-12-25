@@ -31,7 +31,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useGlobalAskAI } from "@/components/pages/docs/assistant/context";
 import { cn } from "@/lib/utils";
 import { analytics } from "@/lib/analytics";
-import { isAssistantHiddenPath } from "@/lib/embedded-paths";
+import { isEmbeddedPath } from "@/lib/embedded-paths";
 import { useSearchSuggestions } from "@/hooks/use-search-suggestions";
 import {
   collectPageEntries,
@@ -156,7 +156,7 @@ function SearchContent({
   const router = useRouter();
   const pathname = usePathname();
   const globalAskAI = useGlobalAskAI();
-  const askAI = isAssistantHiddenPath(pathname) ? null : globalAskAI;
+  const askAI = isEmbeddedPath(pathname) ? null : globalAskAI;
   const [inputValue, setInputValue] = useState("");
   const [scope, setScope] = useState<SearchScope>("All");
   const [selection, setSelection] = useState("");

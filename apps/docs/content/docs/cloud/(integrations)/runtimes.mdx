@@ -43,4 +43,4 @@ On React Native and Ink, give users an identity of their own with an [auth provi
 
 ## Choosing
 
-Start from the AI SDK runtime when your backend answers an AI SDK stream, including Mastra agents and any server that returns `toUIMessageStreamResponse`. Use the local runtime for any other protocol you stream yourself. Keep LangGraph, LangChain and ADK on their own runtimes and add [traces](/docs/cloud/traces) from the server to fill Runs and Models. A bot, a batch job or a support tool uses the client from a server; a backend in another language calls the [REST API](/docs/cloud/api) or exports traces alone.
+Start from the AI SDK runtime when your backend answers an AI SDK stream, including Mastra agents and any server that returns `createUIMessageStreamResponse`. Use the local runtime for any other protocol you stream yourself. Keep LangGraph, LangChain and ADK on their own runtimes and add [traces](/docs/cloud/traces) from the server to fill Runs and Models. A bot, a batch job or a support tool uses the client from a server; a backend in another language calls the [REST API](/docs/cloud/api) or exports traces alone.

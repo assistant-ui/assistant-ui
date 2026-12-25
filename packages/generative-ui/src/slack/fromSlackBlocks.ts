@@ -1,3 +1,4 @@
+import { isRecord, asString } from "../convert/readers";
 import { copyBounded } from "../convert/copyBounded";
 import type { Action, UIElement } from "../ir";
 import { formatTemporalUnixSeconds } from "../temporal";
@@ -17,13 +18,7 @@ import {
 } from "./constants";
 import type { FromSlackBlocksResult, SlackConversionWarning } from "./types";
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
 const isDefined = <T>(value: T | undefined): value is T => value !== undefined;
-
-const asString = (value: unknown): string =>
-  typeof value === "string" ? value : "";
 
 const textOf = (value: unknown): string =>
   isRecord(value) && typeof value["text"] === "string"

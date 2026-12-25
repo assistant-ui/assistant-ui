@@ -31,7 +31,7 @@ This guide assumes you already have Auth.js configured. If not, follow the [Auth
 
 By default, Auth.js v5 does **not** include a stable `id` on `session.user`; only `email`, `name`, and `image` are exposed. Without this step, the scoping queries below all run with `userId: undefined` and silently match every row.
 
-Add `jwt` and `session` callbacks to your Auth.js config so the user id flows through. For the JWT session strategy:
+Add `jwt` and `session` callbacks to your Auth.js config so the user id flows through. For the JWT session strategy without a database adapter:
 
 ```ts title="auth.ts"
 import NextAuth from "next-auth";
@@ -39,8 +39,8 @@ import NextAuth from "next-auth";
 export const { handlers, signIn, signOut, auth } = NextAuth({
   providers: [/* your providers */],
   callbacks: {
-    async jwt({ token, user }) {
-      if (user) token.id = user.id;
+    async jwt({ token, account }) {
+      if (account) token.id = `${account.provider}:${account.providerAccountId}`;
       return token;
     },
     async session({ session, token }) {
@@ -50,6 +50,12 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
   },
 });
 ```
+
+Use the provider's account id here, not `user.id`. Without a database adapter, Auth.js generates a new random `user.id` at every OAuth sign-in, so threads saved under it are gone from the list the next time the user signs in.
+
+The `jwt` callback gets `account` only at sign-in, so anyone who signed in before you added these callbacks has no id until they sign out and in again.
+
+With a database adapter, `user.id` is the id of the stored user and stays the same. To keep JWT sessions, set `session: { strategy: "jwt" }`, because an adapter switches the default to database sessions, and set `if (user) token.id = user.id` in the `jwt` callback.
 
 If you use the database session strategy, replace the `jwt`/`session` pair with a single `session` callback that copies from the `user` argument: `session.user.id = user.id`. See [Auth.js: extending the session](https://authjs.dev/guides/extending-the-session) for the full pattern.
 

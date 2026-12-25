@@ -9,7 +9,7 @@ An approval card explains a consequential action before it happens. It can show 
 
 <RuntimeMode>
 
-A server-side tool approval gate keeps the request open until the user answers. Map the tool arguments to the card and send the selected response through `respondToApproval`.
+A server-side tool approval gate keeps the request open until the user answers. Map the tool arguments to the card and send the decision through `respondToApproval`.
 
 <Steps>
   <Step>
@@ -35,6 +35,9 @@ export const toolkit = defineToolkit({
         }
       };
       const destructive = args.action === "delete";
+      const always = approval?.options?.find(
+        (option) => option.kind === "allow-always",
+      );
 
       return (
         <ApprovalCard
@@ -54,9 +57,11 @@ export const toolkit = defineToolkit({
           details={args.details}
           variant={destructive ? "destructive" : "default"}
           icon={destructive ? <Trash2Icon className="size-4" /> : undefined}
-          onAllowOnce={() => void answer({ optionId: "once" })}
-          onAlwaysAllow={() => void answer({ optionId: "always" })}
-          onDeny={() => void answer({ optionId: "deny" })}
+          onAllowOnce={() => void answer({ approved: true })}
+          onAlwaysAllow={
+            always && (() => void answer({ optionId: always.id }))
+          }
+          onDeny={() => void answer({ approved: false })}
         />
       );
     },
@@ -64,7 +69,7 @@ export const toolkit = defineToolkit({
 });
 ```
 
-`approval.approved` is `undefined` until answered, so that is the only window in which `respondToApproval` is legal. Sending an `optionId` records which of the host's declared options was chosen rather than a plain yes or no. See [Approval options](/docs/tools/tool-approvals#approval-options) for declaring `"once"`, `"always"`, and `"deny"` as `allow-once`, `allow-always`, and `reject-once`.
+`approval.approved` is `undefined` until answered, so that is the only window in which `respondToApproval` is legal. `{ approved }` answers any allow or deny gate. An `optionId` records which of the host's declared options was chosen, and `respondToApproval` throws when the request does not declare that option, so the card offers "Always allow" only for a request with an `allow-always` option. On the AI SDK runtime, options reach the renderer only while [`onRespondToToolApproval`](/docs/runtimes/ai-sdk/v7#onrespondtotoolapproval) is set. That handler then takes over every approval answer, so it has to pass ordinary ones on with `respondViaAISDK`. See [Approval options](/docs/tools/tool-approvals#approval-options) for declaring them.
 
   </Step>
   <Step>
@@ -210,7 +215,7 @@ Both lanes take `className` on the root. The optional command and details panels
 
 ```tsx
 onDeny={() =>
-  void answer({ optionId: "deny", reason: "not in this session" })
+  void answer({ approved: false, reason: "not in this session" })
 }
 ```
 

@@ -47,17 +47,19 @@ export interface MessageFormatAdapter<
 }
 
 export type GenericThreadHistoryAdapter<TMessage> = {
-  load(): Promise<MessageFormatRepository<TMessage>>;
+  load(isCurrent?: () => boolean): Promise<MessageFormatRepository<TMessage>>;
   /** Snapshot the current thread so later writes survive a switch. */
   pin?(): void;
   /**
    * Registers how the runtime re-reads the thread, for a history that follows
    * a run another session drives. The history calls it to replace the loaded
-   * messages; returns the unsubscribe.
+   * messages. When supplied, check isCurrent after the load before importing a branch.
    *
    * @deprecated Experimental since 2026-11-10. Not scheduled for removal; the API may change in any release.
    */
-  unstable_onReload?(listener: () => Promise<void>): () => void;
+  unstable_onReload?(
+    listener: (isCurrent?: () => boolean) => Promise<void>,
+  ): () => void;
   append(item: MessageFormatItem<TMessage>): Promise<void>;
   update?(
     item: MessageFormatItem<TMessage>,
