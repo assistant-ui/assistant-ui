@@ -102,7 +102,10 @@ describe("insertNote and deleteNote", () => {
       `<Variant id="cards" label={"Light > cards"}>\n          ${formatMarker(stamp.id, stamp.ts, { note: "bigger icons", hint: "svg" })}\n          <>`,
     );
     expect(result.line).toBe(11);
-    expect(deleteNote(result.source, stamp.id)).toBe(page);
+    expect(deleteNote(result.source, stamp.id, "scf-features")).toEqual({
+      ok: true,
+      source: page,
+    });
   });
 
   it("inserts a group note after the <Variants> tag", () => {
@@ -118,7 +121,44 @@ describe("insertNote and deleteNote", () => {
         line: 19,
       },
     ]);
-    expect(deleteNote(result.source, stamp.id)).toBe(page);
+    expect(deleteNote(result.source, stamp.id, "scf-cta")).toEqual({
+      ok: true,
+      source: page,
+    });
+  });
+
+  it("attributes a note after a closed variant to the group, and drops one after the group", () => {
+    const marker = formatMarker(stamp.id, stamp.ts, { note: "align" });
+    const groupNote = `<Variants id="g">
+  <Variant id="a">A</Variant>
+  ${marker}
+</Variants>`;
+    expect(listNotes(groupNote)).toMatchObject([
+      { group: "g", variant: undefined, note: "align" },
+    ]);
+    const outside = `<Variants id="g">
+  <Variant id="a">A</Variant>
+</Variants>
+<div>${marker}</div>`;
+    expect(listNotes(outside)).toEqual([]);
+  });
+
+  it("returns to the outer variant after closing a nested group", () => {
+    const marker = formatMarker(stamp.id, stamp.ts, { note: "outer" });
+    const source = `<Variants id="g"><Variant id="a">
+      <Variants id="nested"><Variant id="b">B</Variant></Variants>
+      ${marker}
+    </Variant></Variants>`;
+    expect(listNotes(source)).toMatchObject([{ group: "g", variant: "a" }]);
+  });
+
+  it("drops an unclosed variant when its group ends", () => {
+    const marker = formatMarker(stamp.id, stamp.ts, { note: "outside" });
+    expect(
+      listNotes(
+        `<Variants id="g"><Variant id="a"></Variants><div>${marker}</div>`,
+      ),
+    ).toEqual([]);
   });
 
   it("opens a self-closing <Variant /> to hold the marker", () => {
@@ -183,9 +223,14 @@ describe("insertNote and deleteNote", () => {
       { id: "n-ffffffff", ts: stamp.ts },
     );
     if (!second.ok) throw new Error(second.error);
-    const remaining = deleteNote(second.source, stamp.id)!;
+    const deletion = deleteNote(second.source, stamp.id, "scf-cta");
+    if (!deletion.ok) throw new Error(deletion.error);
+    const remaining = deletion.source;
     expect(listNotes(remaining).map((note) => note.note)).toEqual(["two"]);
-    expect(deleteNote(remaining, "n-12345678")).toBeUndefined();
+    expect(deleteNote(remaining, "n-12345678", "scf-cta")).toMatchObject({
+      ok: false,
+      status: 404,
+    });
   });
 
   it("ignores markers whose payload is broken", () => {
@@ -233,10 +278,18 @@ export const Page = () => (
     expect(scanTags(source).map((tag) => tag.id)).toEqual(["g", "v", "inner"]);
     const object = `const sample = {${fake}};\n${source}`;
     expect(listNotes(object).map((note) => note.id)).toEqual([stamp.id]);
-    expect(deleteNote(object, "n-ffffffff")).toBeUndefined();
+    expect(deleteNote(object, "n-ffffffff", "g")).toMatchObject({
+      ok: false,
+      status: 404,
+    });
     expect(listNotes(source).map((note) => note.id)).toEqual([stamp.id]);
-    expect(deleteNote(source, "n-ffffffff")).toBeUndefined();
-    expect(deleteNote(source, stamp.id)).not.toContain(marker);
+    expect(deleteNote(source, "n-ffffffff", "g")).toMatchObject({
+      ok: false,
+      status: 404,
+    });
+    const deletion = deleteNote(source, stamp.id, "g");
+    if (!deletion.ok) throw new Error(deletion.error);
+    expect(deletion.source).not.toContain(marker);
   });
 
   it("skips MDX code fences and inline code", () => {

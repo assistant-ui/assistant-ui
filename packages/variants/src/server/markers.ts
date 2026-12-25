@@ -1,4 +1,4 @@
-import { tokenize, type Token } from "./tokens";
+import { tokenize } from "./tokens";
 
 export const MARKER_TAG = "@variants-note";
 
@@ -62,58 +62,59 @@ type Marker = {
   id: string;
   ts: string;
   text: string;
+  owner: Tag | undefined;
   /** Offset of the marker's `{`. */
   start: number;
   /** Offset just after the marker's `}`. */
   end: number;
 };
 
-/** Markers that are real JSX comments, never look-alikes in strings or code fences. */
-const findMarkers = (tokens: Token[], source: string): Marker[] => {
-  const markers: Marker[] = [];
-  for (const token of tokens) {
-    if (token.kind !== "comment") continue;
-    MARKER.lastIndex = token.start - 1;
-    const match = MARKER.exec(source);
-    if (!match) continue;
-    markers.push({
-      id: match[1]!,
-      ts: match[2]!,
-      text: match[3]!,
-      start: match.index,
-      end: MARKER.lastIndex,
-    });
-  }
-  return markers;
-};
-
-/** Every `<Variants>` and `<Variant>` opening tag, with each variant's group. */
-const tagsOf = (tokens: Token[]): Tag[] => {
+const scanSource = (source: string, mdx: boolean) => {
   const tags: Tag[] = [];
-  const stack: (string | undefined)[] = [];
-  for (const token of tokens) {
-    if (token.kind === "comment") continue;
+  const stack: Tag[] = [];
+  const markers: Marker[] = [];
+  for (const token of tokenize(source, mdx)) {
+    if (token.kind === "comment") {
+      MARKER.lastIndex = token.start - 1;
+      const match = MARKER.exec(source);
+      if (match) {
+        markers.push({
+          id: match[1]!,
+          ts: match[2]!,
+          text: match[3]!,
+          owner: stack.at(-1),
+          start: match.index,
+          end: MARKER.lastIndex,
+        });
+      }
+      continue;
+    }
     if (token.name !== "Variants" && token.name !== "Variant") continue;
     const kind = token.name === "Variants" ? "group" : "variant";
     if (token.kind === "close") {
-      if (kind === "group") stack.pop();
+      const open = stack.findLastIndex((tag) => tag.kind === kind);
+      if (open >= 0) stack.length = open;
       continue;
     }
-    tags.push({
+    const tag: Tag = {
       kind,
       id: token.id,
       start: token.start,
       end: token.end,
       selfClosing: token.selfClosing,
-      group: kind === "variant" ? stack[stack.length - 1] : undefined,
-    });
-    if (kind === "group" && !token.selfClosing) stack.push(token.id);
+      group:
+        kind === "variant"
+          ? stack.findLast((tag) => tag.kind === "group")?.id
+          : undefined,
+    };
+    tags.push(tag);
+    if (!token.selfClosing) stack.push(tag);
   }
-  return tags;
+  return { tags, markers };
 };
 
 export const scanTags = (source: string, mdx = false): Tag[] =>
-  tagsOf(tokenize(source, mdx));
+  scanSource(source, mdx).tags;
 
 export const countGroups = (source: string, group: string, mdx = false) =>
   scanTags(source, mdx).filter(
@@ -128,9 +129,38 @@ const indentAt = (source: string, offset: number) => {
   return /^[ \t]*/.exec(source.slice(lineStart))?.[0] ?? "";
 };
 
+const readNote = (source: string, marker: Marker): SourceNote | undefined => {
+  const { owner, id, ts, text, start } = marker;
+  if (!owner || owner.id === undefined) return undefined;
+  const payload = decodePayload(text);
+  if (!payload) return undefined;
+  return {
+    ...payload,
+    id,
+    ts,
+    group: owner.kind === "group" ? owner.id : (owner.group ?? ""),
+    variant: owner.kind === "variant" ? owner.id : undefined,
+    line: lineOf(source, start),
+  };
+};
+
+type NoteError = { ok: false; status: number; error: string };
+
+// Detached markers still reserve their IDs even though they are hidden from the list.
+const lookupMarker = (markers: Marker[], id: string) => {
+  const matches = markers.filter((marker) => marker.id === id);
+  if (matches.length > 1)
+    return {
+      ok: false,
+      status: 409,
+      error: `duplicate note id ${id}`,
+    } as const;
+  return { ok: true, marker: matches[0] } as const;
+};
+
 export type InsertResult =
   | { ok: true; source: string; id: string; line: number }
-  | { ok: false; status: number; error: string };
+  | NoteError;
 
 /**
  * Inserts a note marker as the first child of `<Variant id=variant>` (or of
@@ -141,13 +171,30 @@ export const insertNote = (
   source: string,
   target: { group: string; variant?: string | undefined },
   payload: NotePayload,
-  stamp: { id: string; ts: string } = {
-    id: newNoteId(),
-    ts: new Date().toISOString(),
-  },
+  stamp?: { id: string; ts: string },
   mdx = false,
 ): InsertResult => {
-  const tags = scanTags(source, mdx);
+  const { tags, markers } = scanSource(source, mdx);
+  const id = stamp?.id ?? newNoteId();
+  const match = lookupMarker(markers, id);
+  if (!match.ok) return match;
+  if (match.marker) {
+    const existing = readNote(source, match.marker);
+    if (!stamp || !existing)
+      return {
+        ok: false,
+        status: 409,
+        error: `note id ${id} is already in use`,
+      };
+    if (existing.group !== target.group)
+      return {
+        ok: false,
+        status: 409,
+        error: `note id ${id} already belongs to another group`,
+      };
+    return { ok: true, source, id: existing.id, line: existing.line };
+  }
+
   const groups = tags.filter(
     (tag) => tag.kind === "group" && tag.id === target.group,
   );
@@ -180,7 +227,11 @@ export const insertNote = (
       status: 422,
       error: "self-closing <Variants> has no children",
     };
-  const marker = formatMarker(stamp.id, stamp.ts, payload);
+  const marker = formatMarker(
+    id,
+    stamp?.ts ?? new Date().toISOString(),
+    payload,
+  );
   const indent = indentAt(source, tag.start);
   let next: string;
   let markerOffset: number;
@@ -199,7 +250,7 @@ export const insertNote = (
   return {
     ok: true,
     source: next,
-    id: stamp.id,
+    id,
     line: lineOf(next, markerOffset),
   };
 };
@@ -208,39 +259,30 @@ export const insertNote = (
 export const deleteNote = (
   source: string,
   id: string,
+  group: string,
   mdx = false,
-): string | undefined => {
-  const marker = findMarkers(tokenize(source, mdx), source).find(
-    (item) => item.id === id,
-  );
-  if (!marker) return undefined;
+): { ok: true; source: string } | NoteError => {
+  const match = lookupMarker(scanSource(source, mdx).markers, id);
+  if (!match.ok) return match;
+  const marker = match.marker;
+  if (!marker || readNote(source, marker)?.group !== group)
+    return { ok: false, status: 404, error: "note not found" };
   let start = marker.start;
   while (start > 0 && (source[start - 1] === " " || source[start - 1] === "\t"))
     start--;
   if (source[start - 1] === "\n") start--;
-  return source.slice(0, start) + source.slice(marker.end);
+  return {
+    ok: true,
+    source: source.slice(0, start) + source.slice(marker.end),
+  };
 };
 
 /** Notes in `source`, attributed to the `<Variant>` or `<Variants>` they sit in. */
 export const listNotes = (source: string, mdx = false): SourceNote[] => {
-  const tokens = tokenize(source, mdx);
-  const tags = tagsOf(tokens);
   const notes: SourceNote[] = [];
-  for (const marker of findMarkers(tokens, source)) {
-    const payload = decodePayload(marker.text);
-    if (!payload) continue;
-    const owner = [...tags]
-      .reverse()
-      .find((tag) => tag.end <= marker.start && !tag.selfClosing);
-    if (!owner || owner.id === undefined) continue;
-    notes.push({
-      ...payload,
-      id: marker.id,
-      ts: marker.ts,
-      group: owner.kind === "group" ? owner.id : (owner.group ?? ""),
-      variant: owner.kind === "variant" ? owner.id : undefined,
-      line: lineOf(source, marker.start),
-    });
+  for (const marker of scanSource(source, mdx).markers) {
+    const note = readNote(source, marker);
+    if (note) notes.push(note);
   }
   return notes;
 };
