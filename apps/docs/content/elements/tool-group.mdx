@@ -204,7 +204,7 @@ import {
 type ToolCallPart = Extract<PartState, { type: "tool-call" }>;
 
 function toGroupedTool(part: ToolCallPart): GroupedTool {
-  const args = part.args as Record<string, unknown>;
+  const { args } = part;
   const state =
     part.status.type === "running"
       ? "running"
@@ -216,10 +216,9 @@ function toGroupedTool(part: ToolCallPart): GroupedTool {
     name: part.toolName,
     target: String(args.path ?? args.command ?? part.toolCallId),
     state,
-    durationMs:
-      part.timing && part.timing.completedAt
-        ? part.timing.completedAt - part.timing.startedAt
-        : undefined,
+    ...(part.timing?.completedAt != null && {
+      durationMs: part.timing.completedAt - part.timing.startedAt,
+    }),
   };
 }
 

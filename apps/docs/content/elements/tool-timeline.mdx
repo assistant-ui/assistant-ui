@@ -45,7 +45,7 @@ type ToolCallPart = Extract<PartState, { type: "tool-call" }>;
 
 function toStep(part: ToolCallPart): TimelineStep {
   const meta = TOOL_META[part.toolName];
-  const args = part.args as Record<string, unknown>;
+  const { args } = part;
   return {
     verb: meta?.verb ?? part.toolName,
     chip: String(args.path ?? args.command ?? part.toolCallId),
