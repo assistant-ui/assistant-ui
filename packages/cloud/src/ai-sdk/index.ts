@@ -5,6 +5,7 @@ import {
   createRunTelemetryToolCall,
   extractRunTelemetryModelId,
   normalizeRunTelemetryUsage,
+  readReportCounts,
   type RunMessageTelemetry,
   type RunReportStepInit,
   type RunTelemetryUsage,
@@ -103,46 +104,72 @@ function stepUsages(
   );
 }
 
-function sumUsage(usages: readonly RunTelemetryUsage[]): RunTelemetryUsage {
-  const total: RunTelemetryUsage = {};
-  for (const usage of usages) {
-    if (usage.inputTokens != null) {
-      total.inputTokens = (total.inputTokens ?? 0) + usage.inputTokens;
-    }
-    if (usage.outputTokens != null) {
-      total.outputTokens = (total.outputTokens ?? 0) + usage.outputTokens;
-    }
-    if (usage.reasoningTokens != null) {
-      total.reasoningTokens =
-        (total.reasoningTokens ?? 0) + usage.reasoningTokens;
-    }
-    if (usage.cachedInputTokens != null) {
-      total.cachedInputTokens =
-        (total.cachedInputTokens ?? 0) + usage.cachedInputTokens;
-    }
+const countKeys = [
+  "inputTokens",
+  "outputTokens",
+  "reasoningTokens",
+  "cachedInputTokens",
+] as const;
+
+function addUsage(total: RunTelemetryUsage, usage: RunTelemetryUsage) {
+  for (const key of countKeys) {
+    const count = usage[key];
+    if (count !== undefined) total[key] = (total[key] ?? 0) + count;
   }
-  return total;
 }
 
-/**
- * The usage a message reports: `metadata.usage` when the integration copied
- * the run total there, with any count it lacks filled from the sum over
- * `metadata.steps[].usage`, else that sum alone.
- */
 function messageUsage(
   metadata: Record<string, unknown> | undefined,
-): RunTelemetryUsage | undefined {
+  steps: readonly (RunTelemetryUsageInit | undefined)[],
+  read: typeof normalizeRunTelemetryUsage,
+): RunTelemetryUsage {
+  const summed: RunTelemetryUsage = {};
+  for (const step of steps) {
+    const counts = step && read(step);
+    if (counts) addUsage(summed, counts);
+  }
   const total = isRecord(metadata?.usage)
-    ? normalizeRunTelemetryUsage(metadata.usage as RunTelemetryUsageInit)
+    ? read(metadata.usage as RunTelemetryUsageInit)
     : undefined;
-  const perStep = stepUsages(metadata).flatMap((usage) => {
-    const normalized = usage ? normalizeRunTelemetryUsage(usage) : undefined;
-    return normalized ? [normalized] : [];
-  });
-  const summed = perStep.length > 0 ? sumUsage(perStep) : undefined;
-  if (!total) return summed;
-  if (!summed) return total;
   return { ...summed, ...total };
+}
+
+function reportCandidates(usage: RunTelemetryUsageInit) {
+  const local = normalizeRunTelemetryUsage(usage);
+  if (!local) return undefined;
+  // Keep a count without a fallback in the sum so a partial total cannot look valid.
+  return { ...local, ...readReportCounts(usage) };
+}
+
+function runUsage(
+  total: RunTelemetryUsage,
+  candidates: RunTelemetryUsage,
+): RunTelemetryUsageInit | undefined {
+  const usage = normalizeRunTelemetryUsage(total);
+  const fallback = readReportCounts(candidates);
+  if (!fallback) return usage;
+  const result: RunTelemetryUsageInit = { ...usage };
+  if (
+    fallback.inputTokens !== undefined &&
+    fallback.inputTokens !== usage?.inputTokens
+  )
+    result.promptTokens = fallback.inputTokens;
+  if (
+    fallback.outputTokens !== undefined &&
+    fallback.outputTokens !== usage?.outputTokens
+  )
+    result.completionTokens = fallback.outputTokens;
+  if (
+    fallback.reasoningTokens !== undefined &&
+    fallback.reasoningTokens !== usage?.reasoningTokens
+  )
+    result.outputTokenDetails = { reasoningTokens: fallback.reasoningTokens };
+  if (
+    fallback.cachedInputTokens !== undefined &&
+    fallback.cachedInputTokens !== usage?.cachedInputTokens
+  )
+    result.inputTokenDetails = { cacheReadTokens: fallback.cachedInputTokens };
+  return result;
 }
 
 /**
@@ -159,7 +186,8 @@ export function extractAISDKRunTelemetry(
   const textParts: string[] = [];
   const toolCalls: AssistantCloudRunReportToolCall[] = [];
   const steps: RunReportStepInit[] = [];
-  const usages: RunTelemetryUsage[] = [];
+  const total: RunTelemetryUsage = {};
+  const candidates: RunTelemetryUsage = {};
   let assistant: AISDKMessageLike | undefined;
 
   for (const message of messages) {
@@ -195,8 +223,17 @@ export function extractAISDKRunTelemetry(
     }
 
     attachSamplingCalls(messageToolCalls, metadata);
-    const usage = messageUsage(metadata);
-    if (usage) usages.push(usage);
+    const counts = messageUsage(
+      metadata,
+      usagePerStep,
+      normalizeRunTelemetryUsage,
+    );
+    addUsage(total, counts);
+    const report = readReportCounts(counts);
+    const fallback = countKeys.some((key) => counts[key] !== report?.[key])
+      ? messageUsage(metadata, usagePerStep, reportCandidates)
+      : counts;
+    addUsage(candidates, fallback);
   }
 
   if (!assistant) return null;
@@ -205,7 +242,7 @@ export function extractAISDKRunTelemetry(
     ? assistant.metadata
     : undefined;
 
-  const usage = usages.length > 0 ? sumUsage(usages) : undefined;
+  const usage = runUsage(total, candidates);
   const modelId = extractRunTelemetryModelId(metadata);
   const completed = textParts.length > 0 || toolCalls.length > 0;
   return {
