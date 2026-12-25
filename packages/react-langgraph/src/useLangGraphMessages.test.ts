@@ -2545,7 +2545,7 @@ describe("useLangGraphMessages", {}, () => {
     await act(() => result.current.sendMessage([], {}));
     const metadata = result.current.messageMetadata.get("one");
     expect(metadata?.timestamp).toBe(next);
-    expect((metadata?.nested as { at: Date }).at).toBe(next);
+    expect((metadata?.nested as { at: Date } | undefined)?.at).toBe(next);
   });
 
   const seeded = () =>
@@ -2614,6 +2614,65 @@ describe("useLangGraphMessages", {}, () => {
     await act(() => result.current.sendMessage([], {}));
     expect([...result.current.messageMetadata]).toEqual([
       ["second", { step: "second" }],
+    ]);
+  });
+
+  it.each(["first", "__remove_all__"])(
+    "drops old metadata when a partial history load reuses an id after %s",
+    async (id) => {
+      const { result } = renderHook(() =>
+        useLangGraphMessages({
+          stream: seeded(),
+          appendMessage: appendLangChainChunk,
+        }),
+      );
+      await act(() => result.current.sendMessage([], {}));
+      const baseline = result.current.messages;
+      const replacement: LangChainMessage = {
+        id: "first",
+        type: "ai",
+        content: "replacement",
+      };
+      act(() =>
+        result.current.reconcileMessages(
+          [{ id, type: "remove", content: [] }, replacement],
+          baseline,
+          { snapshotIsComplete: false },
+        ),
+      );
+      expect(result.current.messages).toContainEqual(replacement);
+      expect([...result.current.messageMetadata.keys()]).toEqual(
+        id === "first" ? ["second"] : [],
+      );
+    },
+  );
+
+  it("keeps messages and metadata received since a history clear began loading", async () => {
+    const { result } = renderHook(() =>
+      useLangGraphMessages({
+        stream: seeded(),
+        appendMessage: appendLangChainChunk,
+      }),
+    );
+    const baseline = result.current.messages;
+    await act(() => result.current.sendMessage([], {}));
+    act(() =>
+      result.current.reconcileMessages(
+        [
+          { type: "ai", id: "first", content: "outdated" },
+          { type: "remove", id: "__remove_all__", content: [] },
+        ],
+        baseline,
+        { snapshotIsComplete: false },
+      ),
+    );
+    expect(result.current.messages.map((message) => message.id)).toEqual([
+      "first",
+      "second",
+    ]);
+    expect([...result.current.messageMetadata.keys()]).toEqual([
+      "first",
+      "second",
     ]);
   });
 
@@ -3979,88 +4038,36 @@ describe("useLangGraphMessages", {}, () => {
     expect(result.current.uiMessages).toHaveLength(0);
   });
 
-  it.each([
-    {
-      name: "targeted removal",
-      snapshot: [
-        { id: "ai-1", type: "remove", content: [] },
-        { id: "ai-2", type: "ai", content: "keep" },
-      ],
-      ids: ["ai-2"],
-      metadataIds: ["ai-2"],
-    },
-    {
-      name: "clear followed by id reuse",
-      snapshot: [
-        { id: "__remove_all__", type: "remove", content: [] },
-        { id: "ai-1", type: "ai", content: "summary" },
-      ],
-      ids: ["ai-1"],
-      metadataIds: [],
-    },
-  ])(
-    "does not restore invalidated metadata after $name",
-    async ({ snapshot, ids, metadataIds }) => {
-      const stream = vi
-        .fn()
-        .mockImplementationOnce(
-          mockStreamCallbackFactory([
-            {
-              event: "messages",
-              data: [
-                {
-                  id: "ai-1",
-                  type: "AIMessageChunk",
-                  content: "first",
-                  tool_call_chunks: [],
-                },
-                { langgraph_node: "first" },
-              ],
-            },
-            {
-              event: "messages",
-              data: [
-                {
-                  id: "ai-2",
-                  type: "AIMessageChunk",
-                  content: "second",
-                  tool_call_chunks: [],
-                },
-                { langgraph_node: "second" },
-              ],
-            },
-          ]),
-        )
-        .mockImplementationOnce(
-          mockStreamCallbackFactory([
-            {
-              event: "values",
-              data: { messages: snapshot as unknown as LangChainMessage[] },
-            },
-          ]),
-        );
-      const { result } = renderHook(() =>
-        useLangGraphMessages({ stream, appendMessage: appendLangChainChunk }),
+  it.each(["first", "__remove_all__"])(
+    "invalidates metadata on values replacement after %s",
+    async (id) => {
+      const { result, rerender } = renderHook(
+        (stream) =>
+          useLangGraphMessages({ stream, appendMessage: appendLangChainChunk }),
+        { initialProps: seeded() },
       );
-
-      await act(async () => {
-        await result.current.sendMessage([], {});
-      });
-      expect([...result.current.messageMetadata.keys()]).toEqual([
-        "ai-1",
-        "ai-2",
-      ]);
-      await act(async () => {
-        await result.current.sendMessage([], {});
-      });
-
-      expect(result.current.messages.map((message) => message.id)).toEqual(ids);
-      expect([...result.current.messageMetadata.keys()]).toEqual(metadataIds);
-      if (metadataIds.length) {
-        expect(result.current.messageMetadata.get("ai-2")).toMatchObject({
-          langgraph_node: "second",
-        });
-      }
+      await act(() => result.current.sendMessage([], {}));
+      rerender(
+        mockStreamCallbackFactory([
+          {
+            event: "values",
+            data: {
+              messages: [
+                { id, type: "remove", content: [] },
+                { id: "first", type: "ai", content: "new" },
+                { id: "second", type: "ai", content: "keep" },
+              ],
+            },
+          },
+        ]),
+      );
+      await act(() => result.current.sendMessage([], {}));
+      expect(result.current.messages.map((message) => message.content)).toEqual(
+        ["new", "keep"],
+      );
+      expect([...result.current.messageMetadata.keys()]).toEqual(
+        id === "first" ? ["second"] : [],
+      );
     },
   );
 
@@ -4088,7 +4095,7 @@ describe("useLangGraphMessages", {}, () => {
                 id: removedId,
                 type: "remove",
                 content: [],
-              } as unknown as LangChainMessage,
+              },
               { id: "summary", type: "ai", content: "summary" },
             ],
           },
@@ -5308,7 +5315,7 @@ describe("removals across cancellation and idle reconciliation", () => {
                   id: removedId,
                   type: "remove",
                   content: [],
-                } as unknown as LangChainMessage,
+                },
                 replacement,
               ],
             },
@@ -5364,7 +5371,7 @@ describe("removals across cancellation and idle reconciliation", () => {
               id: removedId,
               type: "remove",
               content: [],
-            } as unknown as LangChainMessage,
+            },
           ],
           baseline,
         );

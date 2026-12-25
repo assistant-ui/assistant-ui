@@ -2,4 +2,4 @@
 "@assistant-ui/react-langgraph": patch
 ---
 
-fix(react-langgraph): honor `RemoveMessage` and `REMOVE_ALL_MESSAGES` in `replaceMessages` and `reconcileMessages`
+apply message removals in snapshots and history reloads without carrying old metadata or streamed tool arguments into a reused message ID.

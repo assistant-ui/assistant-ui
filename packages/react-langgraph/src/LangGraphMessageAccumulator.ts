@@ -20,6 +20,14 @@ export const REMOVE_ALL_MESSAGES = "__remove_all__";
 export const isRemoveMessage = (message: { id?: string }): boolean =>
   (message as Record<string, unknown>).type === "remove";
 
+export function applyMessageRemoval(
+  entries: Map<string, unknown> | Set<string>,
+  id: string,
+) {
+  if (id === REMOVE_ALL_MESSAGES) entries.clear();
+  else entries.delete(id);
+}
+
 const sameMetadataValue = (left: unknown, right: unknown) =>
   Object.is(left, right) ||
   (Array.isArray(left) && Array.isArray(right) && shallowEqual(left, right));
@@ -68,22 +76,13 @@ export class LangGraphMessageAccumulator<TMessage extends { id?: string }> {
     return next;
   }
 
-  private applyRemove(messageId: string) {
-    if (messageId === REMOVE_ALL_MESSAGES) {
-      this.messagesMap.clear();
-      this.metadataMap.clear();
-      return;
-    }
-    this.messagesMap.delete(messageId);
-    this.metadataMap.delete(messageId);
-  }
-
   /** @internal */
   public addMessageTuple(message: TMessage, metadata?: LangGraphTupleMetadata) {
     const withId = this.ensureMessageId(message);
     const id = withId.id!;
     if (isRemoveMessage(withId)) {
-      this.applyRemove(id);
+      applyMessageRemoval(this.messagesMap, id);
+      applyMessageRemoval(this.metadataMap, id);
       return withId;
     }
 
@@ -132,9 +131,8 @@ export class LangGraphMessageAccumulator<TMessage extends { id?: string }> {
 
     for (const message of newMessages.map(this.ensureMessageId)) {
       if (isRemoveMessage(message)) {
-        this.applyRemove(message.id!);
-        if (message.id === REMOVE_ALL_MESSAGES) previous.clear();
-        else previous.delete(message.id!);
+        applyMessageRemoval(this.messagesMap, message.id!);
+        applyMessageRemoval(previous, message.id!);
         continue;
       }
       this.upsertMessage(message, previous);
@@ -142,16 +140,8 @@ export class LangGraphMessageAccumulator<TMessage extends { id?: string }> {
     return this.getMessages();
   }
 
-  // upsert-only: tuple-only messages (e.g. subgraph internals absent from parent `values`) are preserved
   public reconcileMessages(serverMessages: TMessage[]): TMessage[] {
-    for (const message of serverMessages.map(this.ensureMessageId)) {
-      if (isRemoveMessage(message)) {
-        this.applyRemove(message.id!);
-        continue;
-      }
-      this.upsertMessage(message);
-    }
-    return this.getMessages();
+    return this.addMessages(serverMessages);
   }
 
   public applyUIUpdate(
