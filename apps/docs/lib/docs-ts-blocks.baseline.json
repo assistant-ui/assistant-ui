@@ -2524,10 +2524,6 @@
     "TS2304 setCompletedCount((count) => count + 1);",
     "TS2304 setProgress((prev) => prev.with(index, pct));",
     "TS2304 setProgress((prev) => prev.with(index, percent));",
-    "TS2339 ? { name: summaryCall.args.name, model: summaryCall.args.model }",
-    "TS2339 ? { name: summaryCall.args.name, model: summaryCall.args.model }",
-    "TS2339 agents={calls.map((c) => ({ name: c.args.name, model: c.args.model }))}",
-    "TS2339 agents={calls.map((c) => ({ name: c.args.name, model: c.args.model }))}",
     "TS7006 setCompletedCount((count) => count + 1);",
     "TS7006 setCompletedCount((count) => count + 1);",
     "TS7006 setProgress((prev) => prev.with(index, pct));",
@@ -2673,17 +2669,12 @@
     "TS2304 <ToolGroupRoot open={expanded} onOpenChange={setExpanded}>",
     "TS2305 Thread,",
     "TS2305 type ThreadComponents,",
-    "TS2339 : part.status.type === \"complete\"",
-    "TS2339 part.status.type === \"running\"",
     "TS2657 <ToolGroupRoot variant=\"outline\">{/* ... */}</ToolGroupRoot>",
     "TS7031 ToolGroup: ({ group, children }) => (",
     "TS7031 ToolGroup: ({ group, children }) => ("
   ],
   "apps/docs/content/elements/tool-timeline.mdx": [
     "TS2304 const steps = toolCalls.map((part) => ({",
-    "TS2345 const stats = toStats(toolCalls);",
-    "TS2345 const steps = toolCalls.map(toStep);",
-    "TS2677 (part): part is ToolCallMessagePart => part.type === \"tool-call\",",
     "TS7006 const steps = toolCalls.map((part) => ({"
   ],
   "apps/docs/content/elements/tooltip-icon-button.mdx": [
