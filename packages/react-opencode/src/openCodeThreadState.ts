@@ -239,8 +239,18 @@ const historyLoaded = (
   return nextState;
 };
 
-const removeMessagePart = (parts: readonly Part[], partId: string) =>
-  parts.filter((part) => part.id !== partId);
+const removeMessagePart = (
+  parts: readonly Part[],
+  partId: string,
+  cleanup: boolean,
+) => {
+  const index = parts.findIndex((part) => part.id === partId);
+  if (index < 0) return parts;
+  // OpenCode commits the reverted suffix one part at a time, starting at the boundary.
+  return cleanup
+    ? parts.slice(0, index)
+    : parts.filter((part) => part.id !== partId);
+};
 
 const upsertMessagePart = (parts: readonly Part[], part: Part) => {
   if (!part.id) return [...parts, part];
@@ -529,7 +539,12 @@ export const reduceOpenCodeThreadStateInternal = (
         (current) => ({
           id: event.messageId,
           info: current.info,
-          parts: removeMessagePart(current.parts, event.partId),
+          parts: removeMessagePart(
+            current.parts,
+            event.partId,
+            state.session?.revert?.messageID === event.messageId &&
+              state.session.revert.partID === event.partId,
+          ),
           shadowParts: current.shadowParts,
         }),
       );

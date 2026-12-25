@@ -5918,12 +5918,26 @@ describe("OpenCodeThreadController", () => {
           properties: { info: { id: "ses_1", revert } },
           raw: {},
         });
-      emit({ messageID: "msg_1", partID: "prt_2" });
-      expect(texts(controller)).toEqual(["summarize this"]);
+      const refresh = controller.refresh();
+      emit({ messageID: "msg_1", partID: "not-loaded" });
       expect(
         projectOpenCodeThreadRepository(controller.getState()).messages[0]
           ?.message.attachments,
-      ).toEqual([]);
+      ).toHaveLength(1);
+      emit({ messageID: "msg_1", partID: "prt_2" });
+      const prefix = projectOpenCodeThreadRepository(controller.getState());
+      expect(texts(controller)).toEqual(["summarize this"]);
+      expect(prefix.messages[0]?.message.attachments).toEqual([]);
+      eventSource.emit({
+        type: "message.part.removed",
+        sessionId: "ses_1",
+        properties: { messageID: "msg_1", partID: "prt_2" },
+        raw: {},
+      });
+      await refresh;
+      expect(projectOpenCodeThreadRepository(controller.getState())).toEqual(
+        prefix,
+      );
       emit({ messageID: "not-loaded" });
       expect(texts(controller)).toHaveLength(2);
       emit();
@@ -5997,27 +6011,43 @@ describe("OpenCodeThreadController", () => {
       expect(texts(controller)).toHaveLength(2);
     });
 
-    it("keeps reverted replies hidden while a different prompt is pending", async () => {
-      const { controller, eventSource } = await createLoadedController();
-      await controller.revert("msg_1");
-      await controller.sendMessage({
-        parentId: null,
-        sourceId: null,
-        role: "user",
-        content: [{ type: "text", text: "another question" }],
-        attachments: [],
-        metadata: { custom: {} },
-        runConfig: {},
-        createdAt: new Date(),
-      });
-      eventSource.emit({
-        type: "message.removed",
-        sessionId: "ses_1",
-        properties: { messageID: "msg_1" },
-        raw: {},
-      });
-      expect(texts(controller)).toEqual(["another question"]);
-    });
+    it.each(["sendMessage", "stageMessage"] as const)(
+      "keeps reverted replies hidden during %s cleanup",
+      async (send) => {
+        const { controller, eventSource } = await createLoadedController();
+        await controller.revert("msg_1");
+        await controller[send]({
+          parentId: null,
+          sourceId: null,
+          role: "user",
+          content: [{ type: "text", text: "another question" }],
+          attachments: [],
+          metadata: { custom: {} },
+          runConfig: {},
+          createdAt: new Date(),
+        });
+        if (send === "stageMessage") {
+          const pending = projectOpenCodeThreadMessages(
+            controller.getState(),
+          )[0]!;
+          expect(await controller.sendStagedMessage(pending.id!)).toBe(true);
+        }
+        eventSource.emit({
+          type: "message.removed",
+          sessionId: "ses_1",
+          properties: { messageID: "msg_1" },
+          raw: {},
+        });
+        expect(texts(controller)).toEqual(["another question"]);
+        eventSource.emit({
+          type: "message.removed",
+          sessionId: "ses_1",
+          properties: { messageID: "msg_2" },
+          raw: {},
+        });
+        expect(texts(controller)).toEqual(["another question"]);
+      },
+    );
 
     it("does not acknowledge a resend against the original during refresh", async () => {
       const original = {

@@ -1425,11 +1425,19 @@ export class OpenCodeThreadController implements OpenCodeThreadControllerLike {
       }
       case "part.removed": {
         syncWindow.changedMessageIds.add(event.messageId);
-        const key = historyPartKey(event.messageId, event.partId);
-        syncWindow.changedPartIds.delete(key);
-        syncWindow.updatedParts.delete(key);
-        syncWindow.pendingDeltaBases.delete(key);
-        syncWindow.removedPartIds.add(key);
+        const before = this.state.messagesById[event.messageId]?.parts;
+        const after = nextState.messagesById[event.messageId]?.parts;
+        const ids =
+          before && after && before.length > after.length + 1
+            ? before.slice(after.length).map((part) => part.id)
+            : [event.partId];
+        for (const id of ids) {
+          const key = historyPartKey(event.messageId, id);
+          syncWindow.changedPartIds.delete(key);
+          syncWindow.updatedParts.delete(key);
+          syncWindow.pendingDeltaBases.delete(key);
+          syncWindow.removedPartIds.add(key);
+        }
         break;
       }
     }
