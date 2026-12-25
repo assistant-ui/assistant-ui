@@ -37,6 +37,8 @@ const DEPENDENCY_KEYS = new Set([
 const CONSUMER_RUN_SCRIPTS = new Set(["install", "postinstall", "preinstall"]);
 const MAX_MANIFEST_BYTES = 1024 * 1024;
 const RELEASE_MANAGED_RANGE = "<release managed>";
+const RELEASED_VERSION = /(?<=^[~^]?)\d+\.\d+\.\d+(?:-[\w.-]+)?$/;
+const STARTER_MANIFEST = `${cloudHarnessTemplate}/package.json`;
 
 const visible = (text) =>
   text.replace(
@@ -317,6 +319,25 @@ export function findChangedManifestFields(base, head, workspacePackageNames) {
     .sort();
 }
 
+// A starter is copied into a new project whole, so only the version inside a range is release managed; its operator, its protocol and every other field reach the user.
+function changesOnlyReleasedVersions(base, head, workspacePackageNames) {
+  if (!base || !head) return false;
+  const [before, after] = [base, head].map((manifest) => {
+    const masked = structuredClone(manifest);
+    for (const key of [...DEPENDENCY_KEYS, ...CONSUMER_INERT_KEYS]) {
+      for (const name of Object.keys(masked[key] ?? {})) {
+        if (!workspacePackageNames.has(name)) continue;
+        masked[key][name] = masked[key][name].replace(
+          RELEASED_VERSION,
+          RELEASE_MANAGED_RANGE,
+        );
+      }
+    }
+    return masked;
+  });
+  return isDeepStrictEqual(before, after);
+}
+
 function readManifestsAt(root, ref, packages) {
   const tree = execFileSync(
     "git",
@@ -416,7 +437,10 @@ export function runChangedPackageCheck(root, baseSha, headSha) {
     ([name, pkg]) =>
       changedManifests.has(pkg.manifest) && !bumpedNames.has(name),
   );
-  if (unbumpedManifests.length > 0) {
+  const starterEntry = [...missing.values()].find(({ files }) =>
+    files.includes(STARTER_MANIFEST),
+  );
+  if (unbumpedManifests.length > 0 || starterEntry) {
     try {
       const headManifests = readManifestsAt(root, headSha, [
         ...workspacePackages.values(),
@@ -427,11 +451,23 @@ export function runChangedPackageCheck(root, baseSha, headSha) {
           workspacePackageNames.add(manifest.name);
         }
       }
-      const baseManifests = readManifestsAt(
-        root,
-        forkPoint,
-        unbumpedManifests.map(([, pkg]) => pkg),
-      );
+      const baseManifests = readManifestsAt(root, forkPoint, [
+        ...unbumpedManifests.map(([, pkg]) => pkg),
+        ...(starterEntry ? [{ manifest: STARTER_MANIFEST }] : []),
+      ]);
+      if (
+        starterEntry &&
+        changesOnlyReleasedVersions(
+          baseManifests.get(STARTER_MANIFEST),
+          headManifests.get(STARTER_MANIFEST),
+          workspacePackageNames,
+        )
+      ) {
+        starterEntry.files = starterEntry.files.filter(
+          (file) => file !== STARTER_MANIFEST,
+        );
+        if (starterEntry.files.length === 0) missing.delete(starterEntry.name);
+      }
       for (const [name, pkg] of unbumpedManifests) {
         const fields = findChangedManifestFields(
           baseManifests.get(pkg.manifest),
