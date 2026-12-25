@@ -150,13 +150,28 @@ describe("createRunReport", () => {
   });
 
   it("omits an empty model ID supplied directly to a report", () => {
-    expect(
-      createRunReport({
-        threadId: "thread-1",
+    for (const modelId of ["", " \t"]) {
+      expect(
+        createRunReport({
+          threadId: "thread-1",
+          status: "completed",
+          modelId,
+          toolCalls: [
+            {
+              tool_name: "lookup",
+              tool_call_id: "a",
+              sampling_calls: [{ model_id: modelId }],
+            },
+          ],
+        }),
+      ).toEqual({
+        thread_id: "thread-1",
         status: "completed",
-        modelId: "",
-      }),
-    ).not.toHaveProperty("model_id");
+        tool_calls: [
+          { tool_name: "lookup", tool_call_id: "a", sampling_calls: [{}] },
+        ],
+      });
+    }
   });
 
   it("serializes the user message ID only when supplied", async () => {
@@ -998,6 +1013,13 @@ describe("extractRunTelemetryModelId", () => {
         steps: [{ response: { modelId: "" } }],
       }),
     ).toBeUndefined();
+    expect(
+      extractRunTelemetryModelId({
+        modelId: " ",
+        custom: { modelId: "\t" },
+        steps: [{ response: { modelId: " step " } }],
+      }),
+    ).toBe("step");
   });
 
   it("returns undefined when no channel carries one", () => {

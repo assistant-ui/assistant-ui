@@ -45,6 +45,11 @@ describe("wrapSamplingHandler", () => {
       expected: { model_id: "first" },
     },
     { model: "", hints: [{}, { name: "" }], expected: {} },
+    {
+      model: " ",
+      hints: [{ name: "\t" }, { name: " first " }],
+      expected: { model_id: "first" },
+    },
   ])(
     "records the response model or first named hint for %j",
     async ({ model, hints, expected }) => {

@@ -1,4 +1,4 @@
-import { toReportUsage } from "./runTelemetry";
+import { normalizeModelId, toReportUsage } from "./runTelemetry";
 
 /**
  * MCP sampling instrumentation utility.
@@ -82,8 +82,10 @@ export function wrapSamplingHandler(
     const durationMs = Date.now() - startTime;
 
     const modelId =
-      response.model ||
-      request.params.modelPreferences?.hints?.find((hint) => hint?.name)?.name;
+      normalizeModelId(response.model) ??
+      request.params.modelPreferences?.hints
+        ?.map((hint) => normalizeModelId(hint?.name))
+        .find((name) => name !== undefined);
 
     const data: SamplingCallData = {
       ...(modelId ? { model_id: modelId } : undefined),
