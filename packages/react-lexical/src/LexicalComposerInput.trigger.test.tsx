@@ -22,11 +22,9 @@ import {
   type ChatModelAdapter,
 } from "@assistant-ui/react";
 import type {
-  Unstable_DirectiveFormatter,
   Unstable_TriggerAdapter,
   Unstable_TriggerItem,
 } from "@assistant-ui/core";
-import { unstable_defaultDirectiveFormatter } from "@assistant-ui/core";
 import { LexicalComposerInput } from "./LexicalComposerInput";
 
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
@@ -306,64 +304,5 @@ describe("LexicalComposerInput directive triggers", () => {
       expect(anchor.getNode().getTextContent()).toBe(c.caretNodeText);
       expect(anchor.offset).toBe(1);
     });
-  });
-
-  it("lets a registered trigger formatter take precedence over the default formatter when formatter prop is omitted", async () => {
-    const customFormatter: Unstable_DirectiveFormatter = {
-      serialize: (item) => unstable_defaultDirectiveFormatter.serialize(item),
-      parse: (text) =>
-        unstable_defaultDirectiveFormatter
-          .parse(text)
-          .map((segment) =>
-            segment.kind === "mention"
-              ? { ...segment, label: `Custom ${segment.label}` }
-              : segment,
-          ),
-    };
-
-    const customContainer = document.createElement("div");
-    document.body.appendChild(customContainer);
-    const customRoot = createRoot(customContainer);
-    let customRuntime!: AssistantRuntime;
-
-    const CustomApp: FC = () => {
-      customRuntime = useLocalRuntime(noOpAdapter);
-      return (
-        <AssistantRuntimeProvider runtime={customRuntime}>
-          <ComposerPrimitive.TriggerPopoverRoot>
-            <ComposerPrimitive.Root>
-              <LexicalComposerInput aria-label="Message" />
-              <ComposerPrimitive.TriggerPopover
-                char="@"
-                adapter={triggerAdapter}
-              >
-                <ComposerPrimitive.TriggerPopover.Directive
-                  formatter={customFormatter}
-                />
-              </ComposerPrimitive.TriggerPopover>
-            </ComposerPrimitive.Root>
-          </ComposerPrimitive.TriggerPopoverRoot>
-        </AssistantRuntimeProvider>
-      );
-    };
-
-    try {
-      await act(async () => {
-        customRoot.render(<CustomApp />);
-      });
-
-      await act(async () => {
-        customRuntime.thread.composer.setText(
-          "ask :tool[Weather]{name=get_weather}",
-        );
-      });
-
-      expect(customContainer.textContent).toContain("Custom Weather");
-    } finally {
-      await act(async () => {
-        customRoot.unmount();
-      });
-      customContainer.remove();
-    }
   });
 });

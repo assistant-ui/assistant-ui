@@ -2,4 +2,4 @@
 "@assistant-ui/react-lexical": patch
 ---
 
-fix(react-lexical): preserves registered trigger formatter precedence over default formatter
+parse registered trigger syntax before the default formatter while keeping other directives on the same line.
