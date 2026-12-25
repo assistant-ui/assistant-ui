@@ -4,6 +4,7 @@ import { generateId } from "../../utils/id";
 import type { ThreadMessageLike } from "./thread-message-like";
 import { getRepositoryContentAutoStatus } from "./auto-status";
 import { fromThreadMessageLike } from "./thread-message-like";
+import { shallowEqual } from "../../utils/shallowEqual";
 
 export type ExportedMessageRepositoryItem = {
   message: ThreadMessage;
@@ -18,6 +19,82 @@ export type ExportedMessageRepository = {
     parentId: string | null;
     runConfig?: RunConfig;
   }>;
+};
+
+type BranchableConversion = {
+  fields: ThreadMessageLike;
+  nested: readonly object[];
+  message: ThreadMessage;
+};
+
+const branchableConversions = new WeakMap<
+  ThreadMessageLike,
+  BranchableConversion
+>();
+
+const nestedObjects = ({
+  content,
+  status,
+  metadata,
+  attachments,
+}: ThreadMessageLike): readonly object[] => [
+  status ?? {},
+  metadata ?? {},
+  metadata?.custom ?? {},
+  ...(attachments ?? []).flatMap((attachment) => [
+    attachment,
+    ...(attachment.content ?? []),
+  ]),
+  ...(typeof content === "string"
+    ? []
+    : content.map((part) =>
+        // Args fill in at any depth, so they are compared by value.
+        part.type === "tool-call"
+          ? { ...part, args: JSON.stringify(part.args) }
+          : part,
+      )),
+];
+
+// Hosts may edit a message in place, so identity alone does not prove it unchanged.
+const isUnchanged = (
+  { fields, nested }: BranchableConversion,
+  source: ThreadMessageLike,
+) => {
+  const current = nestedObjects(source);
+  return (
+    shallowEqual(fields, source) &&
+    current.length === nested.length &&
+    current.every((object, index) => shallowEqual(nested[index]!, object))
+  );
+};
+
+const convertBranchable = (
+  source: ThreadMessageLike,
+  id: string,
+  isLast: boolean,
+): ThreadMessage => {
+  const cached = branchableConversions.get(source);
+  if (!isLast && cached && isUnchanged(cached, source)) return cached.message;
+
+  const message = fromThreadMessageLike(
+    source,
+    id,
+    getRepositoryContentAutoStatus(source.content),
+  );
+  // Edits to a message in progress can reach deeper than the comparison, so its conversion is never reused.
+  if (
+    message.status?.type === "running" ||
+    message.status?.type === "requires-action"
+  ) {
+    branchableConversions.delete(source);
+  } else {
+    branchableConversions.set(source, {
+      fields: { ...source },
+      nested: nestedObjects(source).map((object) => ({ ...object })),
+      message,
+    });
+  }
+  return message;
 };
 
 export const ExportedMessageRepository = {
@@ -51,7 +128,7 @@ export const ExportedMessageRepository = {
       ...(options?.headId !== undefined
         ? { headId: options.headId }
         : undefined),
-      messages: items.map(({ message, parentId }) => {
+      messages: items.map(({ message, parentId }, index) => {
         if (!message.id) {
           throw new Error(
             "ExportedMessageRepository.fromBranchableArray: Each message must have an 'id' field set.",
@@ -59,10 +136,10 @@ export const ExportedMessageRepository = {
         }
         return {
           parentId,
-          message: fromThreadMessageLike(
+          message: convertBranchable(
             message,
             message.id,
-            getRepositoryContentAutoStatus(message.content),
+            index === items.length - 1,
           ),
         };
       }),

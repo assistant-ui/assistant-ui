@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ThreadMessage } from "../../types/message";
+import type { ThreadMessageLike } from "./thread-message-like";
 import {
   ExportedMessageRepository,
   MessageRepository,
@@ -49,6 +50,130 @@ describe("ExportedMessageRepository", () => {
         reason: "tool-calls",
       });
     }
+  });
+
+  it("keeps the converted message of a source that did not change", () => {
+    const convert = (messages: ThreadMessageLike[]) =>
+      ExportedMessageRepository.fromBranchableArray(
+        messages.map((message) => ({ message, parentId: null })),
+      ).messages.map(({ message }) => message);
+    const settled: ThreadMessageLike = {
+      id: "u1",
+      role: "user",
+      content: "question",
+    };
+
+    const [first] = convert([
+      settled,
+      { id: "a1", role: "assistant", content: "an" },
+    ]);
+    const [second, streamed] = convert([
+      settled,
+      { id: "a1", role: "assistant", content: "answer" },
+    ]);
+
+    expect(second).toBe(first);
+    expect(streamed!.content).toMatchObject([{ text: "answer" }]);
+  });
+
+  it("converts a source again after it was edited in place", () => {
+    const source = {
+      id: "a1",
+      role: "assistant" as const,
+      content: [{ type: "text" as const, text: "an" }],
+      metadata: { custom: { rating: 1 } },
+    };
+    const convert = () =>
+      ExportedMessageRepository.fromBranchableArray([
+        { message: source, parentId: null },
+        { message: { id: "u2", role: "user", content: "" }, parentId: "a1" },
+      ]).messages[0]!.message;
+
+    const versions = [convert()];
+    source.content[0]!.text = "answer";
+    versions.push(convert());
+    source.content.push({ type: "text", text: "more" });
+    versions.push(convert());
+    source.metadata.custom.rating = 2;
+    versions.push(convert());
+
+    expect(new Set(versions).size).toBe(4);
+    expect(versions.at(-1)!.content).toHaveLength(2);
+    expect(convert()).toBe(versions.at(-1));
+  });
+
+  it.each([
+    ["the last message", { result: 1 }, false],
+    ["an earlier message waiting for its tool", {}, true],
+    ["an earlier finished message", { result: 1 }, true],
+    ["one with its own argsText", { result: 1, argsText: "{}" }, true],
+  ])("converts %s again when its tool args fill in", (_, fields, isEarlier) => {
+    const args = { filter: { query: "a" } };
+    const items: Parameters<
+      typeof ExportedMessageRepository.fromBranchableArray
+    >[0][number][] = [
+      {
+        message: {
+          id: "a1",
+          role: "assistant",
+          content: [
+            {
+              type: "tool-call",
+              toolCallId: "t1",
+              toolName: "search",
+              args,
+              ...fields,
+            },
+          ],
+        },
+        parentId: null,
+      },
+    ];
+    if (isEarlier)
+      items.push({
+        message: { id: "u2", role: "user", content: "" },
+        parentId: "a1",
+      });
+    const convert = () =>
+      ExportedMessageRepository.fromBranchableArray(items).messages[0]!.message;
+
+    const before = convert();
+    args.filter.query = "assistant";
+
+    expect(convert()).not.toBe(before);
+  });
+
+  it("converts a user message again when an attachment changes in place", () => {
+    const content = [{ type: "text" as const, text: "a" }];
+    const attachment = {
+      id: "f1",
+      type: "file" as const,
+      name: "draft.txt",
+      status: { type: "complete" as const },
+      content,
+    };
+    const source: ThreadMessageLike = {
+      id: "u1",
+      role: "user",
+      content: "",
+      attachments: [attachment],
+    };
+    const convert = () =>
+      ExportedMessageRepository.fromBranchableArray([
+        { message: source, parentId: null },
+        {
+          message: { id: "a1", role: "assistant", content: "" },
+          parentId: "u1",
+        },
+      ]).messages[0]!.message;
+
+    convert();
+    attachment.name = "final.txt";
+    content[0]!.text = "b";
+
+    expect(convert().attachments).toMatchObject([
+      { name: "final.txt", content: [{ text: "b" }] },
+    ]);
   });
 });
 
