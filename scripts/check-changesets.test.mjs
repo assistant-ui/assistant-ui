@@ -1254,6 +1254,8 @@ test("a release may move workspace ranges in the bundled starter manifest", (t) 
 
   writeStarter({ "@fixture/held": "^1.0.1", zod }, { typescript });
   assert.deepEqual(missingFiles(commitAll(root, "version packages")), []);
+  writeStarter({ "@fixture/held": "^1.0.1-beta-1.0", zod }, { typescript });
+  assert.deepEqual(missingFiles(commitAll(root, "version a prerelease")), []);
 
   write(`${starter}/app/page.tsx`, "new page");
   assert.deepEqual(missingFiles(commitAll(root, "edit the page as well")), [

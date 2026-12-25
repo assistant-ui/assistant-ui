@@ -37,7 +37,7 @@ const DEPENDENCY_KEYS = new Set([
 const CONSUMER_RUN_SCRIPTS = new Set(["install", "postinstall", "preinstall"]);
 const MAX_MANIFEST_BYTES = 1024 * 1024;
 const RELEASE_MANAGED_RANGE = "<release managed>";
-const RELEASED_VERSION = /(?<=^[~^]?)\d+\.\d+\.\d+(?:-[\w.]+)?$/;
+const RELEASED_VERSION = /(?<=^[~^]?)\d+\.\d+\.\d+(?:-[\w.-]+)?$/;
 const STARTER_MANIFEST = `${cloudHarnessTemplate}/package.json`;
 
 const visible = (text) =>
