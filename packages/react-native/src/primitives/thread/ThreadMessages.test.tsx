@@ -1243,18 +1243,24 @@ describe("ThreadMessages", () => {
       expect(h.scrollToOffset).not.toHaveBeenCalled();
     });
 
-    it("keeps non-drag scrolling available if the new bottom was already reached before layout", async () => {
-      const props = await mountPinned();
-      await emit("thread.runStart");
-      await act(async () => {
-        props.onScroll?.(reflowScroll(240));
-        props.onLayout?.({ nativeEvent: { layout: { height: 60 } } });
-        h.scrollToOffset.mockClear();
-        props.onScroll?.(reflowScroll(100));
-        props.onContentSizeChange?.(0, 360);
-      });
-      expect(h.scrollToOffset).not.toHaveBeenCalled();
-    });
+    it.each([
+      { height: 60, offset: 240 },
+      { height: Math.fround(181 / 3), offset: Math.fround(719 / 3) },
+    ])(
+      "keeps non-drag scrolling available if the list reached offset $offset before layout",
+      async ({ height, offset }) => {
+        const props = await mountPinned();
+        await emit("thread.runStart");
+        await act(async () => {
+          props.onScroll?.(reflowScroll(offset, height));
+          props.onLayout?.({ nativeEvent: { layout: { height } } });
+          h.scrollToOffset.mockClear();
+          props.onScroll?.(reflowScroll(100, height));
+          props.onContentSizeChange?.(0, 360);
+        });
+        expect(h.scrollToOffset).not.toHaveBeenCalled();
+      },
+    );
 
     it("allows a non-drag scroll after two resizes restore the original offset without an echo", async () => {
       const props = await mountPinned();

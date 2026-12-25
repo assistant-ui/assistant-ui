@@ -270,11 +270,12 @@ export const useFlatListScrollProps = <T>({
       const { contentHeight, viewportHeight } = metricsRef.current;
       const offset = inverted ? 0 : Math.max(0, contentHeight - viewportHeight);
       if (resized && scrollPhaseRef.current !== "drag") {
-        // Inverted lists stay anchored at zero. A no-op command emits no scroll event.
+        // Rounding can leave the target on the same native pixel, with no scroll event.
         scrollPhaseRef.current =
           !inverted &&
           flatListRef.current &&
-          offset !== lastScrollEventOffsetRef.current
+          Math.abs(offset - lastScrollEventOffsetRef.current) >
+            AT_BOTTOM_THRESHOLD
             ? "resize"
             : "idle";
       }
