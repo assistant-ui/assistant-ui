@@ -31,6 +31,12 @@ stream for compatibility.
 Set `protocol` explicitly only for custom endpoints that do not preserve or
 expose the response marker.
 
+The `"data-stream"` format carries one text at a time. Its text and reasoning
+frames have no part id, so two text parts that stream at the same time arrive
+mixed together in one part. Finish one text before you start the next, or use
+`"ui-message-stream"` or [`AssistantTransport`](/docs/runtimes/custom/assistant-transport),
+which keep several apart.
+
 ## Install
 
 <PlatformTabs>
