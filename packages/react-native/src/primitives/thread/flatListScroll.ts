@@ -242,8 +242,8 @@ export const useFlatListScrollProps = <T>({
   });
   const isAtBottomRef = useRef(true);
   const lastLayoutSizeRef = useRef(0);
-  const draggingRef = useRef(false);
-  const lastScrollEventOffsetRef = useRef<number | null>(0);
+  const scrollPhaseRef = useRef<"idle" | "resize" | "drag">("idle");
+  const lastScrollEventOffsetRef = useRef(0);
   const initializeScrollRequestedRef = useRef(false);
   const contentSizeVersionRef = useRef(0);
   const pendingScrollToBottomRef = useRef<
@@ -266,9 +266,18 @@ export const useFlatListScrollProps = <T>({
   // native scroll echo is bridged and throttled, so waiting for it lets a
   // fast stream observe stale metrics and drop out of following.
   const scrollToBottom = useCallback(
-    (animated: boolean) => {
+    (animated: boolean, resized = false) => {
       const { contentHeight, viewportHeight } = metricsRef.current;
       const offset = inverted ? 0 : Math.max(0, contentHeight - viewportHeight);
+      if (resized && scrollPhaseRef.current !== "drag") {
+        // Inverted lists stay anchored at zero. A no-op command emits no scroll event.
+        scrollPhaseRef.current =
+          !inverted &&
+          flatListRef.current &&
+          offset !== lastScrollEventOffsetRef.current
+            ? "resize"
+            : "idle";
+      }
       metricsRef.current.scrollY = offset;
       isAtBottomRef.current = true;
       flatListRef.current?.scrollToOffset({ offset, animated });
@@ -288,9 +297,6 @@ export const useFlatListScrollProps = <T>({
       const resized =
         previousViewportHeight !== 0 &&
         viewportHeight !== previousViewportHeight;
-      if (wasAtBottom && resized && !draggingRef.current) {
-        lastScrollEventOffsetRef.current = null;
-      }
       updateIsAtBottom();
       const pending = pendingScrollToBottomRef.current;
       if (
@@ -299,13 +305,13 @@ export const useFlatListScrollProps = <T>({
         viewportHeight > 0
       ) {
         pendingScrollToBottomRef.current = false;
-        scrollToBottom(pending.animated);
+        scrollToBottom(pending.animated, resized);
         return;
       }
       if (!wasAtBottom) return;
       // A keyboard resize can change the viewport without a content-size event.
       if (autoScroll && resized) {
-        scrollToBottom(pending ? pending.animated : false);
+        scrollToBottom(pending ? pending.animated : false, true);
       } else {
         isAtBottomRef.current = true;
       }
@@ -322,41 +328,40 @@ export const useFlatListScrollProps = <T>({
         ? layoutMeasurement.width
         : layoutMeasurement.height;
       const wasPinned = isAtBottomRef.current;
-      const resized =
+      const viewportChanged =
         metricsRef.current.viewportHeight !== 0 &&
         viewportHeight !== metricsRef.current.viewportHeight;
       const previous = lastScrollEventOffsetRef.current;
+      lastScrollEventOffsetRef.current = scrollOffset;
       metricsRef.current = {
         contentHeight: horizontal ? contentSize.width : contentSize.height,
         viewportHeight,
         scrollY: scrollOffset,
       };
       updateIsAtBottom();
-      // Native offsets across a resize are incomparable until the list reaches the bottom or a drag provides a fresh origin.
-      if (
-        wasPinned &&
-        !isAtBottomRef.current &&
-        !draggingRef.current &&
-        (resized || previous === null)
-      ) {
-        lastScrollEventOffsetRef.current = null;
-        isAtBottomRef.current = true;
-        return;
+      if (isAtBottomRef.current && scrollPhaseRef.current === "resize") {
+        scrollPhaseRef.current = "idle";
       }
-      lastScrollEventOffsetRef.current = scrollOffset;
+      // A scroll can report the new viewport before onLayout issues the bottom command.
+      const reflow =
+        scrollPhaseRef.current === "resize" ||
+        (autoScroll &&
+          !inverted &&
+          viewportChanged &&
+          scrollPhaseRef.current !== "drag");
       const movedAway =
-        previous !== null &&
+        !reflow &&
         (inverted ? scrollOffset > previous : scrollOffset < previous);
       if (wasPinned && !movedAway) isAtBottomRef.current = true;
       if (!isAtBottomRef.current && movedAway)
         pendingScrollToBottomRef.current = false;
     },
-    [horizontal, inverted, updateIsAtBottom],
+    [autoScroll, horizontal, inverted, updateIsAtBottom],
   );
 
   const handleScrollBeginDrag = useCallback(
     (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-      draggingRef.current = true;
+      scrollPhaseRef.current = "drag";
       const { contentOffset } = event.nativeEvent;
       lastScrollEventOffsetRef.current = horizontal
         ? contentOffset.x
@@ -369,7 +374,7 @@ export const useFlatListScrollProps = <T>({
   const handleScrollEndDrag = useCallback(
     (event: NativeSyntheticEvent<NativeScrollEvent>) => {
       updateScroll(event);
-      draggingRef.current = false;
+      scrollPhaseRef.current = "idle";
       onScrollEndDrag?.(event);
     },
     [updateScroll, onScrollEndDrag],
@@ -440,8 +445,8 @@ export const useFlatListScrollProps = <T>({
     return aui.on("threads.selectionChanged", () => {
       if (!scrollToBottomOnThreadSwitch) return;
       initializeScrollRequestedRef.current = false;
-      lastScrollEventOffsetRef.current = null;
-      draggingRef.current = false;
+      lastScrollEventOffsetRef.current = 0;
+      scrollPhaseRef.current = "idle";
       pendingScrollToBottomRef.current = {
         animated: false,
         minimumContentSizeVersion: contentSizeVersionRef.current + 1,

@@ -266,9 +266,13 @@ describe("ThreadRowsFlatList", () => {
     expect(h.loadEarlier).toHaveBeenCalledOnce();
   });
 
-  it.each([false, true])(
-    "tracks inverted reflow with a user drag: %s",
-    async (drag) => {
+  it.each([
+    { motion: "stays at the bottom", drag: false, offset: 0 },
+    { motion: "scrolls away without a drag", drag: false, offset: 100 },
+    { motion: "drags away", drag: true, offset: 100 },
+  ])(
+    "tracks an inverted list that $motion after a resize",
+    async ({ drag, offset }) => {
       const onScrollBeginDrag = vi.fn();
       await mount({ inverted: true, onScrollBeginDrag });
       const props = getProps() as {
@@ -294,12 +298,12 @@ describe("ThreadRowsFlatList", () => {
         props.onLayout({ nativeEvent: { layout: { height: 60 } } });
         h.scrollToOffset.mockClear();
         if (drag) props.onScrollBeginDrag(scroll(0, 60));
-        props.onScroll(scroll(100, 60));
+        props.onScroll(scroll(offset, 60));
         props.onContentSizeChange(0, 360);
       });
       expect(onScrollBeginDrag).toHaveBeenCalledTimes(drag ? 1 : 0);
       expect(h.scrollToOffset.mock.calls).toEqual(
-        drag ? [] : [[{ animated: true, offset: 0 }]],
+        offset === 0 ? [[{ animated: true, offset: 0 }]] : [],
       );
     },
   );

@@ -1078,7 +1078,7 @@ describe("ThreadMessages", () => {
       handlers: Pick<
         FlatListProps<ThreadMessage>,
         "onScrollBeginDrag" | "onScrollEndDrag"
-      > = {},
+      > & { autoScroll?: boolean } = {},
     ) => {
       await mountFlatList({ components: messageComponents, ...handlers });
       const props = getFlatListProps();
@@ -1174,11 +1174,11 @@ describe("ThreadMessages", () => {
       });
     });
 
-    const reflowScroll = (y: number) => ({
+    const reflowScroll = (y: number, height = 60) => ({
       nativeEvent: {
         contentOffset: { y },
         contentSize: { height: 300, width: 0 },
-        layoutMeasurement: { height: 60, width: 0 },
+        layoutMeasurement: { height, width: 0 },
       },
     });
 
@@ -1230,6 +1230,44 @@ describe("ThreadMessages", () => {
         expect(h.scrollToOffset).not.toHaveBeenCalled();
       },
     );
+
+    it("cancels a pending run scroll on non-drag movement after a resize with autoScroll off", async () => {
+      const props = await mountPinned({ autoScroll: false });
+      await emit("thread.runStart");
+      h.scrollToOffset.mockClear();
+      await act(async () => {
+        props.onLayout?.({ nativeEvent: { layout: { height: 60 } } });
+        props.onScroll?.(reflowScroll(120));
+        props.onContentSizeChange?.(0, 360);
+      });
+      expect(h.scrollToOffset).not.toHaveBeenCalled();
+    });
+
+    it("keeps non-drag scrolling available if the new bottom was already reached before layout", async () => {
+      const props = await mountPinned();
+      await emit("thread.runStart");
+      await act(async () => {
+        props.onScroll?.(reflowScroll(240));
+        props.onLayout?.({ nativeEvent: { layout: { height: 60 } } });
+        h.scrollToOffset.mockClear();
+        props.onScroll?.(reflowScroll(100));
+        props.onContentSizeChange?.(0, 360);
+      });
+      expect(h.scrollToOffset).not.toHaveBeenCalled();
+    });
+
+    it("allows a non-drag scroll after two resizes restore the original offset without an echo", async () => {
+      const props = await mountPinned();
+      await emit("thread.runStart");
+      await act(async () => {
+        props.onLayout?.({ nativeEvent: { layout: { height: 60 } } });
+        props.onLayout?.({ nativeEvent: { layout: { height: 100 } } });
+        h.scrollToOffset.mockClear();
+        props.onScroll?.(reflowScroll(100, 100));
+        props.onContentSizeChange?.(0, 360);
+      });
+      expect(h.scrollToOffset).not.toHaveBeenCalled();
+    });
 
     it("resumes offset tracking once the resized list reaches the bottom", async () => {
       const props = await mountPinned();
