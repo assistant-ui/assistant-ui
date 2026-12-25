@@ -9,6 +9,12 @@ const LINES = [
 ];
 
 describe("createSpecStream", () => {
+  it("ends a malformed line preview before a split surrogate pair", () => {
+    const prefix = "x".repeat(199);
+    const { errors } = parseSpecStream(`${prefix}😀tail`);
+    expect(errors[0]?.text).toBe(prefix);
+  });
+
   it.each([null, [], false, 7, "text"])(
     "rejects invalid state %j in whole specs and patches",
     (state) => {

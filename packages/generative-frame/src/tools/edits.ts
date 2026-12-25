@@ -1,3 +1,5 @@
+import { truncateMessage } from "../truncate";
+
 export type WidgetEdit = { old_string: string; new_string: string };
 
 export type ApplyEditsResult =
@@ -17,8 +19,7 @@ const countOccurrences = (haystack: string, needle: string) => {
   return count;
 };
 
-const preview = (text: string) =>
-  JSON.stringify(text.length > 80 ? `${text.slice(0, 80)}…` : text);
+const preview = (text: string) => JSON.stringify(truncateMessage(text, 80));
 
 /**
  * Applies exact string replacements in order. Each `old_string` must occur

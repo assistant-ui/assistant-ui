@@ -1,3 +1,4 @@
+import { sliceAtCodePoint } from "../truncate";
 import {
   applyPatchOperation,
   checkPatchOperation,
@@ -146,7 +147,11 @@ export function createSpecStream(
     const trimmed = line.trim();
     if (!trimmed) return;
     const fail = (message: string) => {
-      const error = { line: lineNumber, message, text: trimmed.slice(0, 200) };
+      const error = {
+        line: lineNumber,
+        message,
+        text: sliceAtCodePoint(trimmed, 200),
+      };
       update.errors.push(error);
       allErrors.push(error);
     };
