@@ -1,3 +1,5 @@
+import { parseBase64 } from "./data-url";
+
 /**
  * Leading-byte signatures for the image formats a browser or attachment
  * adapter realistically produces. `null` matches any byte, which WebP needs
@@ -74,10 +76,19 @@ const IMAGE_SIGNATURES: readonly {
 /** 16 base64 characters decode to the 12 bytes the longest signature needs. */
 const PREFIX_CHARS = 16;
 
+// Bound the search even when whitespace fills the rest of a large payload.
+const SCAN_LIMIT = 256;
+
 const decodePrefix = (base64: string): Uint8Array | undefined => {
-  const prefix = base64.slice(0, PREFIX_CHARS);
-  const aligned = prefix.slice(0, prefix.length - (prefix.length % 4));
-  if (aligned.length === 0) return undefined;
+  let sample = base64;
+  if (base64.length > SCAN_LIMIT) {
+    sample = base64
+      .slice(0, SCAN_LIMIT)
+      .replace(/[\t\n\r ]/g, "")
+      .slice(0, PREFIX_CHARS);
+  }
+  const prefix = parseBase64(sample)?.slice(0, PREFIX_CHARS);
+  if (!prefix) return undefined;
 
   const nodeBuffer = (
     globalThis as {
@@ -86,10 +97,10 @@ const decodePrefix = (base64: string): Uint8Array | undefined => {
       };
     }
   ).Buffer;
-  if (nodeBuffer) return new Uint8Array(nodeBuffer.from(aligned, "base64"));
+  if (nodeBuffer) return new Uint8Array(nodeBuffer.from(prefix, "base64"));
 
   try {
-    const binary = atob(aligned);
+    const binary = atob(prefix);
     const bytes = new Uint8Array(binary.length);
     for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
     return bytes;
@@ -100,7 +111,7 @@ const decodePrefix = (base64: string): Uint8Array | undefined => {
 
 /**
  * The image media type a base64 payload's leading bytes identify, or
- * `undefined` when they match no known signature or the input is not base64.
+ * `undefined` when the prefix is invalid or matches no known signature.
  *
  * An `ImageMessagePart` carries no media type, so an adapter that must declare
  * one on the wire reads it from the bytes rather than assuming a format. Never
