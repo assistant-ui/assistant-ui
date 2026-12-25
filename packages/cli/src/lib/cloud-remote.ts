@@ -1,4 +1,5 @@
 import { sanitizeTerminalText } from "setup-agent/internal";
+import { CLI_VERSION } from "./cli-version";
 import { validateCloudUrl } from "./cloud-url";
 
 export const CLOUD_CLI_RUN_PATH = "/api/cli/run";
@@ -60,11 +61,6 @@ export const parseCloudCliResponse = (
   return body as CloudCliResponse;
 };
 
-const cliVersion: string =
-  typeof __AUI_PACKAGE_VERSION__ === "string"
-    ? __AUI_PACKAGE_VERSION__
-    : "0.0.0";
-
 export const sendCloudCommand = async (
   cloudUrl: string,
   args: readonly string[],
@@ -84,7 +80,7 @@ export const sendCloudCommand = async (
         command: joinCloudArgs(args),
         client: {
           name: "assistant-ui",
-          version: cliVersion,
+          version: CLI_VERSION,
           platform: `${process.platform}-${process.arch}`,
           // The server sends only the actions listed here.
           actions: Object.keys(ACTION_HANDLERS),

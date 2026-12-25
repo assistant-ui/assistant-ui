@@ -6,6 +6,7 @@ import { spawnSync } from "node:child_process";
 import chalk from "chalk";
 import { detect } from "detect-package-manager";
 import { satisfies } from "semver";
+import { CLI_VERSION } from "../lib/cli-version";
 import { logPackageJsonParseError } from "../lib/utils/package-json";
 import { findWorkspaceRoot, resolveRealPath } from "../lib/utils/workspace";
 
@@ -203,19 +204,6 @@ function getOsInfo(): string {
   }
 }
 
-function getCliVersion(): string {
-  try {
-    const packageJson = JSON.parse(
-      fs.readFileSync(new URL("../../package.json", import.meta.url), "utf8"),
-    ) as { version?: unknown };
-    return typeof packageJson.version === "string"
-      ? packageJson.version
-      : "unknown";
-  } catch {
-    return "unknown";
-  }
-}
-
 async function getPackageManagerInfo(
   cwd: string,
 ): Promise<{ name: string; version: string }> {
@@ -341,7 +329,7 @@ async function collectInfo(
   const warnings = collectWarnings(packages, cwd, projectPkg);
 
   return {
-    cliVersion: getCliVersion(),
+    cliVersion: CLI_VERSION,
     os: getOsInfo(),
     node: process.version,
     pm,

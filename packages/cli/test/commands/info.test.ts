@@ -8,9 +8,10 @@ import {
   satisfiesRange,
 } from "../../src/commands/info";
 
-const existsSyncOverride = vi.hoisted(() =>
-  vi.fn<(candidate: PathLike) => boolean | undefined>(),
-);
+const existsSyncOverride = vi.hoisted(() => {
+  vi.stubGlobal("__AUI_PACKAGE_VERSION__", "1.2.3");
+  return vi.fn<(candidate: PathLike) => boolean | undefined>();
+});
 
 vi.mock("node:fs", async (importOriginal) => {
   const original = await importOriginal<typeof import("node:fs")>();
@@ -220,9 +221,6 @@ describe("info command", () => {
   it("includes declared assistant-ui integrations and their peer warnings", async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "aui-info-"));
     const consoleLog = vi.spyOn(console, "log").mockImplementation(() => {});
-    const cliPackageJson = JSON.parse(
-      fs.readFileSync(new URL("../../package.json", import.meta.url), "utf8"),
-    ) as { version: string };
 
     try {
       fs.writeFileSync(path.join(root, "pnpm-lock.yaml"), "");
@@ -255,7 +253,7 @@ describe("info command", () => {
       });
 
       const output = consoleLog.mock.calls.flat().join("\n");
-      expect(output).toContain(`assistant-ui CLI: ${cliPackageJson.version}`);
+      expect(output).toContain("assistant-ui CLI: 1.2.3");
       expect(output).toContain("@assistant-ui/react-mcp");
       expect(output).toContain("@assistant-ui/react-generative-ui");
       expect(output).toContain("assistant-stream");
