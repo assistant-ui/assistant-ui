@@ -340,6 +340,49 @@ describe("createRunReport", () => {
     });
   });
 
+  it("bounds counts on runs, steps and saved sampling calls without mutating the input", () => {
+    const usage = {
+      inputTokens: 100_000_001,
+      promptTokens: 0,
+      outputTokens: 100_000_000,
+    };
+    const sample = {
+      model_id: "nested",
+      duration_ms: 12,
+      input_tokens: Number.NaN,
+      output_tokens: 100_000_001,
+      reasoning_tokens: 3.6,
+      cached_input_tokens: 0,
+    };
+    const toolCalls = [
+      { tool_name: "lookup", tool_call_id: "a", sampling_calls: [sample] },
+    ];
+    const report = createRunReport({
+      threadId: "thread",
+      status: "completed",
+      usage,
+      toolCalls,
+      steps: [{ usage, toolCalls }],
+    });
+    const counts = { input_tokens: 0, output_tokens: 100_000_000 };
+    expect(report).toMatchObject(counts);
+    expect(report.steps?.[0]).toMatchObject(counts);
+    const saved = [
+      {
+        model_id: "nested",
+        duration_ms: 12,
+        reasoning_tokens: 4,
+        cached_input_tokens: 0,
+      },
+    ];
+    expect(report.tool_calls?.[0]?.sampling_calls).toStrictEqual(saved);
+    expect(report.steps?.[0]?.tool_calls?.[0]?.sampling_calls).toStrictEqual(
+      saved,
+    );
+    expect(sample.input_tokens).toBeNaN();
+    expect(sample.output_tokens).toBe(100_000_001);
+  });
+
   it("normalizes step timestamps and the total step count", () => {
     const report = createRunReport({
       threadId: "thread",

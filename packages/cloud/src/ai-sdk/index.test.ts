@@ -183,6 +183,18 @@ describe("extractAISDKRunTelemetry", () => {
     });
   });
 
+  it("omits an oversized sum without losing the other counts", () => {
+    const message = assistant([{ type: "text", text: "done" }], {
+      steps: [
+        { usage: { inputTokens: 60_000_000, outputTokens: 1 } },
+        { usage: { inputTokens: 50_000_000, outputTokens: 2 } },
+      ],
+    });
+    expect(extractAISDKRunTelemetry([message])?.usage).toStrictEqual({
+      outputTokens: 3,
+    });
+  });
+
   it("attaches sampling calls from the row that made the tool call", () => {
     const rows: AISDKMessageLike[] = [
       {
@@ -197,7 +209,7 @@ describe("extractAISDKRunTelemetry", () => {
             output: "x",
           } as UIMessage["parts"][number],
         ],
-        metadata: { samplingCalls: { call_1: [{ duration_ms: 5 }] } },
+        metadata: { samplingCalls: { call_1: [null, { duration_ms: 5 }] } },
       },
       {
         role: "assistant",

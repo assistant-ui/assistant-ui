@@ -363,42 +363,58 @@ export type RunReportInit = {
   };
 };
 
-function assignUsage(
-  report: AssistantCloudRunReport,
-  usage: RunTelemetryUsageInit | undefined,
-): void {
-  if (!usage) return;
-  const normalized = normalizeRunTelemetryUsage(usage);
-  if (!normalized) return;
-  if (normalized.inputTokens !== undefined) {
-    report.input_tokens = normalized.inputTokens;
-  }
-  if (normalized.outputTokens !== undefined) {
-    report.output_tokens = normalized.outputTokens;
-  }
-  if (normalized.reasoningTokens !== undefined) {
-    report.reasoning_tokens = normalized.reasoningTokens;
-  }
-  if (normalized.cachedInputTokens !== undefined) {
-    report.cached_input_tokens = normalized.cachedInputTokens;
-  }
+function toReportUsage(usage: RunTelemetryUsageInit | undefined) {
+  const counts = usage && normalizeRunTelemetryUsage(usage);
+  return {
+    ...(counts?.inputTokens !== undefined && {
+      input_tokens: counts.inputTokens,
+    }),
+    ...(counts?.outputTokens !== undefined && {
+      output_tokens: counts.outputTokens,
+    }),
+    ...(counts?.reasoningTokens !== undefined && {
+      reasoning_tokens: counts.reasoningTokens,
+    }),
+    ...(counts?.cachedInputTokens !== undefined && {
+      cached_input_tokens: counts.cachedInputTokens,
+    }),
+  };
+}
+
+function normalizeToolCall(
+  call: AssistantCloudRunReportToolCall,
+): AssistantCloudRunReportToolCall {
+  if (!call.sampling_calls) return call;
+  return {
+    ...call,
+    sampling_calls: call.sampling_calls.map((sample) => {
+      const {
+        input_tokens,
+        output_tokens,
+        reasoning_tokens,
+        cached_input_tokens,
+        ...rest
+      } = sample;
+      return {
+        ...rest,
+        ...toReportUsage({
+          inputTokens: input_tokens,
+          outputTokens: output_tokens,
+          reasoningTokens: reasoning_tokens,
+          cachedInputTokens: cached_input_tokens,
+        }),
+      };
+    }),
+  };
 }
 
 function createRunReportStep(
   init: RunReportStepInit,
 ): NonNullable<AssistantCloudRunReport["steps"]>[number] {
-  const step: NonNullable<AssistantCloudRunReport["steps"]>[number] = {};
-  const usage = init.usage ? normalizeRunTelemetryUsage(init.usage) : undefined;
-  if (usage?.inputTokens !== undefined) step.input_tokens = usage.inputTokens;
-  if (usage?.outputTokens !== undefined)
-    step.output_tokens = usage.outputTokens;
-  if (usage?.reasoningTokens !== undefined) {
-    step.reasoning_tokens = usage.reasoningTokens;
-  }
-  if (usage?.cachedInputTokens !== undefined) {
-    step.cached_input_tokens = usage.cachedInputTokens;
-  }
-  if (init.toolCalls !== undefined) step.tool_calls = init.toolCalls;
+  const step: NonNullable<AssistantCloudRunReport["steps"]>[number] =
+    toReportUsage(init.usage);
+  if (init.toolCalls !== undefined)
+    step.tool_calls = init.toolCalls.map(normalizeToolCall);
   const startMs = normalizeRunReportMilliseconds(init.startMs);
   if (startMs !== undefined) step.start_ms = startMs;
   const endMs = normalizeRunReportMilliseconds(init.endMs);
@@ -466,6 +482,7 @@ function assignCostDetails(
 export function createRunReport(init: RunReportInit): AssistantCloudRunReport {
   const report: AssistantCloudRunReport = {
     thread_id: init.threadId,
+    ...toReportUsage(init.usage),
     status: init.status,
   };
   const traceId = init.traceId?.toLowerCase();
@@ -485,7 +502,6 @@ export function createRunReport(init: RunReportInit): AssistantCloudRunReport {
     report.provider = init.provider;
     report.provider_type = init.provider;
   }
-  assignUsage(report, init.usage);
   if (init.steps !== undefined) {
     report.steps = init.steps.map(createRunReportStep);
     report.total_steps = init.steps.length;
@@ -493,7 +509,8 @@ export function createRunReport(init: RunReportInit): AssistantCloudRunReport {
     const totalSteps = normalizeRunReportMilliseconds(init.totalSteps);
     if (totalSteps !== undefined) report.total_steps = totalSteps;
   }
-  if (init.toolCalls !== undefined) report.tool_calls = init.toolCalls;
+  if (init.toolCalls !== undefined)
+    report.tool_calls = init.toolCalls.map(normalizeToolCall);
   const durationMs = normalizeRunReportMilliseconds(init.durationMs);
   if (durationMs !== undefined) report.duration_ms = durationMs;
   const firstTokenMs = normalizeRunReportMilliseconds(init.firstTokenMs);
@@ -526,9 +543,6 @@ export function createRunReport(init: RunReportInit): AssistantCloudRunReport {
 export function normalizeRunTelemetryUsage(
   usage: RunTelemetryUsageInit,
 ): RunTelemetryUsage | undefined {
-  // A count a provider computed from absent fields arrives as NaN, which
-  // serializes to null and fails the report validator; an invalid count
-  // falls back to the next name the provider may have reported it under.
   const inputTokens = normalizeTokenCount(
     usage.inputTokens,
     usage.promptTokens,
@@ -568,13 +582,10 @@ function normalizeTokenCount(
   ...candidates: (number | undefined)[]
 ): number | undefined {
   for (const candidate of candidates) {
-    if (
-      candidate !== undefined &&
-      Number.isFinite(candidate) &&
-      candidate >= 0
-    ) {
-      return Math.round(candidate);
-    }
+    if (candidate === undefined || !Number.isFinite(candidate) || candidate < 0)
+      continue;
+    const count = Math.round(candidate);
+    if (count <= 100_000_000) return count;
   }
   return undefined;
 }

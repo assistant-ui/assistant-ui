@@ -1,6 +1,5 @@
 import type { UIMessage } from "ai";
 import type { MessageFormatAdapter } from "../FormattedCloudPersistence";
-import type { SamplingCallData } from "../instrumentMcpSampling";
 import {
   type AssistantCloudRunReportToolCall,
   createRunTelemetryToolCall,
@@ -80,13 +79,14 @@ function attachSamplingCalls(
   metadata: Record<string, unknown> | undefined,
 ): void {
   const samplingCalls = isRecord(metadata?.samplingCalls)
-    ? (metadata.samplingCalls as Record<string, SamplingCallData[]>)
+    ? metadata.samplingCalls
     : undefined;
   if (!samplingCalls) return;
   for (const toolCall of toolCalls) {
     const calls = samplingCalls[toolCall.tool_call_id];
     if (Array.isArray(calls) && calls.length > 0) {
-      toolCall.sampling_calls = calls;
+      const samples = calls.filter(isRecord);
+      if (samples.length > 0) toolCall.sampling_calls = samples;
     }
   }
 }
@@ -142,16 +142,7 @@ function messageUsage(
   const summed = perStep.length > 0 ? sumUsage(perStep) : undefined;
   if (!total) return summed;
   if (!summed) return total;
-  const inputTokens = total.inputTokens ?? summed.inputTokens;
-  const outputTokens = total.outputTokens ?? summed.outputTokens;
-  const reasoningTokens = total.reasoningTokens ?? summed.reasoningTokens;
-  const cachedInputTokens = total.cachedInputTokens ?? summed.cachedInputTokens;
-  return {
-    ...(inputTokens !== undefined ? { inputTokens } : undefined),
-    ...(outputTokens !== undefined ? { outputTokens } : undefined),
-    ...(reasoningTokens !== undefined ? { reasoningTokens } : undefined),
-    ...(cachedInputTokens !== undefined ? { cachedInputTokens } : undefined),
-  };
+  return { ...summed, ...total };
 }
 
 /**
@@ -214,7 +205,10 @@ export function extractAISDKRunTelemetry(
     ? assistant.metadata
     : undefined;
 
-  const usage = usages.length > 0 ? sumUsage(usages) : undefined;
+  const usage =
+    usages.length > 0
+      ? normalizeRunTelemetryUsage(sumUsage(usages))
+      : undefined;
   const modelId = extractRunTelemetryModelId(metadata);
   const completed = textParts.length > 0 || toolCalls.length > 0;
   return {
