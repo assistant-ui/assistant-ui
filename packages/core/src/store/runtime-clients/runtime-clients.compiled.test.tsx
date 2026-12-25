@@ -20,10 +20,12 @@ import type {
   MessagePartState,
 } from "../../runtime/api/message-part-runtime";
 import type { ThreadListItemRuntime } from "../../runtime/api/thread-list-item-runtime";
+import { createMessageQueue } from "../../runtime/queue/message-queue";
 import type { ThreadMessageLike } from "../../runtime/utils/thread-message-like";
 import type { ExternalStoreAdapter } from "../../runtimes/external-store/external-store-adapter";
 import { ExternalStoreRuntimeCore } from "../../runtimes/external-store/external-store-runtime-core";
 import { AttachmentRuntimeClient } from "./attachment-runtime-client";
+import { ComposerClient } from "./composer-runtime-client";
 import { MessagePartClient } from "./message-part-runtime-client";
 import { MessageClient } from "./message-runtime-client";
 import { ThreadListItemClient } from "./thread-list-item-runtime-client";
@@ -280,5 +282,59 @@ describe("compiled runtime clients", () => {
 
     await collectUntilCleared(firstRef);
     expect(firstRef.deref()).toBeUndefined();
+  });
+
+  it("ComposerClient releases a removed item that was queued at mount", async () => {
+    const queue = createMessageQueue({ run: () => {} });
+    queue.hold();
+    const enqueue = (text: string) =>
+      queue.adapter.enqueue({
+        parentId: null,
+        sourceId: null,
+        role: "user",
+        content: [{ type: "text", text }],
+        attachments: [],
+        createdAt: new Date(0),
+        metadata: { custom: {} },
+        runConfig: {},
+      });
+    enqueue("first");
+
+    const store = {
+      messages: [],
+      onNew: async () => {},
+      queue: queue.adapter,
+    };
+    const core = new ExternalStoreRuntimeCore(store);
+    const runtime = new AssistantRuntimeImpl(core);
+    const unsubscribe = queue.subscribe(() => core.setAdapter({ ...store }));
+    try {
+      const client = mountConfig(
+        AuiConfig({
+          composer: ComposerClient({
+            runtime: runtime.thread.composer,
+            threadIdRef: { current: "thread-1" },
+          }),
+        }),
+      );
+      const first = new WeakRef(client.composer().getState().queue[0]!);
+      act(() => {
+        flushTapSync(() => {
+          client.composer().queueItem({ index: 0 }).remove();
+          enqueue("second");
+        });
+      });
+      const next = queue.adapter.items[0]!;
+      expect(next.prompt).toBe("second");
+      expect(client.composer().getState().queue).toEqual([next]);
+      expect(client.composer().queueItem({ id: next.id }).getState()).toBe(
+        next,
+      );
+      expect(client.composer().queueItem({ index: 0 }).getState()).toBe(next);
+      await collectUntilCleared(first);
+      expect(first.deref()).toBeUndefined();
+    } finally {
+      unsubscribe();
+    }
   });
 });
