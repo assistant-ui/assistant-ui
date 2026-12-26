@@ -333,6 +333,7 @@ describe("info command", () => {
           });
         }
         vi.stubEnv("PATH", bin);
+        vi.stubEnv("PATHEXT", ".CMD");
 
         await info.parseAsync(["--cwd", root], { from: "user" });
 
