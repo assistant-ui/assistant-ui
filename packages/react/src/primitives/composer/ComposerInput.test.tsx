@@ -740,6 +740,15 @@ describe("ComposerPrimitiveInput", () => {
         },
       ],
       [
+        "a Word picture whose markup has no img",
+        "image/png",
+        {
+          "text/html":
+            '<v:shape><v:imagedata src="file:///a.png"/></v:shape><p>Logo</p>',
+          "text/plain": "Logo",
+        },
+      ],
+      [
         "a picture of cells copied without their text",
         "image/png",
         {
