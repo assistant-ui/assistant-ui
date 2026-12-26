@@ -710,6 +710,39 @@ export const example =
     expect(listNotes(source, true)).toEqual([]);
   });
 
+  it("does not let literal backticks hide a live MDX group", () => {
+    const live = '<Variants id="g"><Variant id="v">live</Variant></Variants>';
+    // A backtick in the info string means the line is not a fence at all.
+    expect(scanTags("```mdx `x`\n" + live, true).map((tag) => tag.id)).toEqual([
+      "g",
+      "v",
+    ]);
+    // A code span cannot cross a blank line or a block line.
+    expect(scanTags("`a\n\n" + live + "`", true).map((tag) => tag.id)).toEqual([
+      "g",
+      "v",
+    ]);
+    expect(
+      scanTags('`a\n<Variants id="g" />\nb`', true).map((tag) => tag.id),
+    ).toEqual(["g"]);
+    // A soft break inside one paragraph, and fences inside containers, stay code.
+    expect(scanTags("`a\nb " + live + " c`", true)).toEqual([]);
+    expect(scanTags("> ```\n> " + live + "\n> ```", true)).toEqual([]);
+    expect(scanTags("- ```\n  " + live + "\n  ```", true)).toEqual([]);
+    const source = "```mdx `x`\n" + live;
+    const result = insertNote(
+      source,
+      { group: "g" },
+      { note: "n" },
+      stamp,
+      true,
+    );
+    if (!result.ok) throw new Error(result.error);
+    expect(listNotes(result.source, true)).toMatchObject([
+      { group: "g", note: "n" },
+    ]);
+  });
+
   it.each([
     ["```mdx", "```tsx", "```"],
     ["~~~mdx", "~~~\u00a0", "  ~~~~\t"],
