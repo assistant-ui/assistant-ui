@@ -297,6 +297,22 @@ describe("getMessageContent file blocks", () => {
     ]);
   });
 
+  it("keeps a file id when its media type is malformed", () => {
+    const content = getMessageContent(
+      appendMessage({
+        type: "file",
+        data: "file_1",
+        mimeType: {},
+        sourceType: "id",
+      }),
+    );
+    expect(content[1]).toMatchObject({
+      id: "file_1",
+      mime_type: "application/octet-stream",
+      source_type: "id",
+    });
+  });
+
   it("emits an id source block with the value in the id key for sourceType id", () => {
     const content = getMessageContent(
       appendMessage({

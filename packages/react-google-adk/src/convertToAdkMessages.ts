@@ -7,6 +7,7 @@ import {
 } from "@assistant-ui/core";
 import {
   createToolCallCancellationStub,
+  normalizeMediaType,
   parseBase64,
   parseDataUrl,
   resolveFilePartSource,
@@ -54,7 +55,7 @@ export const getMessageContent = (msg: AppendMessage) => {
       case "file": {
         const source = resolveFilePartSource(part);
         if (source.kind === "url") {
-          const mimeType = part.mimeType?.trim();
+          const mimeType = normalizeMediaType(part.mimeType);
           return {
             type: "file_url" as const,
             url: source.url,

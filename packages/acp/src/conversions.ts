@@ -14,6 +14,7 @@ import type {
 import {
   parseBase64,
   isRecord,
+  normalizeMediaType,
   parseDataUrl,
   resolveFilePartSource,
   resolveImageMediaType,
@@ -73,7 +74,7 @@ export function threadContentToAcpBlocks(
                 type: "resource_link",
                 uri: part.image,
                 name: part.filename || part.image,
-                ...(contentType?.trim().startsWith("image/")
+                ...(normalizeMediaType(contentType)?.startsWith("image/")
                   ? { mimeType: resolveImageMediaType(part.image, contentType) }
                   : undefined),
               },
@@ -93,7 +94,7 @@ export function threadContentToAcpBlocks(
       case "file": {
         const source = resolveFilePartSource(part);
         if (source.kind === "url") {
-          const mimeType = part.mimeType?.trim();
+          const mimeType = normalizeMediaType(part.mimeType);
           blocks.push({
             type: "resource_link",
             uri: source.url,

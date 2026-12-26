@@ -15,6 +15,7 @@ import {
   type ToolModelContentPart,
 } from "@assistant-ui/react";
 import {
+  normalizeMediaType,
   parseDataUrl,
   resolveFileMediaType,
   resolveImageMediaType,
@@ -384,7 +385,10 @@ const getToolModelContent = (
     { type: "text", text: state.output },
     ...attachments.flatMap((attachment) => {
       if (typeof attachment?.url !== "string") return [];
-      const parsed = parseDataUrl(attachment.url, attachment.mime || undefined);
+      const parsed = parseDataUrl(
+        attachment.url,
+        normalizeMediaType(attachment.mime),
+      );
       if (!parsed) return [];
       return [
         {

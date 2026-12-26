@@ -6,6 +6,7 @@ import type {
   ThreadMessage,
 } from "@assistant-ui/core";
 import {
+  normalizeMediaType,
   parseBase64,
   parseDataUrl,
   resolveFilePartSource,
@@ -181,7 +182,7 @@ export function contentPartsToA2AParts(
   }>,
   fallbackMimeType?: string,
 ): A2APart[] {
-  const fallback = fallbackMimeType?.trim() || undefined;
+  const fallback = normalizeMediaType(fallbackMimeType);
   return content
     .map((part): A2APart | null => {
       switch (part.type) {
@@ -209,7 +210,8 @@ export function contentPartsToA2AParts(
         }
         case "file": {
           if (typeof part.data !== "string") return null;
-          const declaredMimeType = part.mimeType?.trim() || fallback;
+          const declaredMimeType =
+            normalizeMediaType(part.mimeType) ?? fallback;
           const source = resolveFilePartSource({
             data: part.data,
             mimeType: declaredMimeType ?? "application/octet-stream",

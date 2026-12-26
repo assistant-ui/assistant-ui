@@ -244,6 +244,15 @@ describe("threadContentToAcpBlocks", () => {
     ]);
   });
 
+  it("keeps a file link when its media type is malformed", () => {
+    const uri = "https://example.com/notes";
+    expect(
+      threadContentToAcpBlocks([
+        { type: "file", data: uri, mimeType: 42 as unknown as string },
+      ]),
+    ).toEqual([{ type: "resource_link", uri, name: uri }]);
+  });
+
   it("converts url files to resource links", () => {
     expect(
       threadContentToAcpBlocks([

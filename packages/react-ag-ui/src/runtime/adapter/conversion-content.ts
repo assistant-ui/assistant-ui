@@ -4,6 +4,7 @@ import type {
   PartProviderMetadata,
 } from "@assistant-ui/core";
 import {
+  normalizeMediaType,
   parseDataUrl,
   resolveFilePartSource,
   resolveImageMediaType,
@@ -118,7 +119,7 @@ export function toContentPart(
 ): ContentPart | null {
   if (!isObject(part)) return null;
   const type = getString(part, "type");
-  const fallbackMimeType = contentType?.trim() || undefined;
+  const fallbackMimeType = normalizeMediaType(contentType);
 
   if (type === "text") {
     const text = getString(part, "text");
@@ -148,7 +149,7 @@ export function toContentPart(
     const data = getString(part, "data");
     if (data === undefined) return null;
     const declaredMimeType =
-      getString(part, "mimeType")?.trim() || fallbackMimeType;
+      normalizeMediaType(part.mimeType) ?? fallbackMimeType;
     const filename = getString(part, "filename");
     const source = buildPartSource(
       data,

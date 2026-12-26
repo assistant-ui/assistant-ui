@@ -1,6 +1,5 @@
 import type { AppendMessage } from "@assistant-ui/core";
 import {
-  dataUrlMediaType,
   resolveAudioWireSource,
   resolveFileMediaType,
   resolveImageMediaType,
@@ -58,9 +57,8 @@ export const toCreateMessage = <UI_MESSAGE extends UIMessage = UIMessage>(
       case "file": {
         const mediaType = resolveFileMediaType(
           part.data,
-          part.mimeType?.trim() ||
-            dataUrlMediaType(part.data) ||
-            part.contentType,
+          part.mimeType,
+          part.contentType,
         );
         return {
           type: "file",

@@ -217,6 +217,7 @@ describe("toCreateMessage", () => {
       "application/octet-stream",
     ],
     ["JVBERi0xLjQ=", " ", "application/pdf"],
+    ["data:;base64,JVBERi0xLjQ=", " ", " application/pdf "],
   ])("sends a PDF from %j with part type %j", (data, mimeType, contentType) => {
     const message = {
       ...baseMessage,

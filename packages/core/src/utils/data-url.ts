@@ -90,6 +90,21 @@ export function parseBase64(value: string): string | null {
   return validLength ? compact : null;
 }
 
+export function parseDataUrlHeader(value: string) {
+  const match = /^data:([^;,]*)(;[^,]*)?,/i.exec(value);
+  if (!match) return undefined;
+  const parameters = match[2] ?? "";
+  return {
+    prefix: match[0],
+    declaration: match[1]!,
+    mediaType: normalizeMediaType(match[1])?.toLowerCase(),
+    parameters,
+    defaultType: parameters.toLowerCase().endsWith(";base64")
+      ? DEFAULT_BINARY_DATA_URL_MEDIA_TYPE
+      : DEFAULT_DATA_URL_MEDIA_TYPE,
+  };
+}
+
 /**
  * A data URL's media type without parameters. It uses
  * `application/octet-stream` when a base64 payload omits a type and
@@ -98,19 +113,6 @@ export function parseBase64(value: string): string | null {
  * Returns `undefined` for values without a data URL header.
  */
 export function dataUrlMediaType(value: string): string | undefined {
-  if (value.slice(0, 5).toLowerCase() !== "data:") return undefined;
-
-  const commaIndex = value.indexOf(",", 5);
-  if (commaIndex === -1) return undefined;
-
-  const header = value.slice(5, commaIndex);
-  const parameterIndex = header.indexOf(";");
-  const mediaType = (
-    parameterIndex === -1 ? header : header.slice(0, parameterIndex)
-  ).trim();
-
-  if (mediaType) return mediaType.toLowerCase();
-  return header.toLowerCase().endsWith(";base64")
-    ? DEFAULT_BINARY_DATA_URL_MEDIA_TYPE
-    : DEFAULT_DATA_URL_MEDIA_TYPE;
+  const header = parseDataUrlHeader(value);
+  return header?.mediaType ?? header?.defaultType;
 }

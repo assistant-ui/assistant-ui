@@ -4,6 +4,7 @@ import {
   isParsableUrl,
   normalizeMediaType,
   parseDataUrl,
+  parseDataUrlHeader,
   resolveFilePartSource,
 } from "./data-url";
 import { detectImageMediaType } from "./image-media-type";
@@ -48,21 +49,21 @@ export function resolveImageMediaType(
 }
 
 /**
- * The media type to declare for a `FileMessagePart`: its own `mimeType`, then
- * the data URL's media type without parameters (`application/octet-stream`
- * when a base64 payload omits one, `text/plain` otherwise). Non-data-URL
- * payloads without a declared type use `application/octet-stream`.
- *
- * `mimeType` is a plain string, and an adapter reading `file.type` on a file
- * the OS cannot type yields `""`, so the declared value is not always present.
+ * An explicit part or data URL type takes precedence over the attachment.
+ * Only an untyped payload uses the URL default or the binary fallback.
  */
 export function resolveFileMediaType(
   data: string,
   mimeType?: string | undefined,
+  contentType?: string | undefined,
 ): string {
+  const declared = normalizeMediaType(mimeType);
+  if (declared) return declared;
+  const header = parseDataUrlHeader(data);
   return (
-    normalizeMediaType(mimeType) ??
-    dataUrlMediaType(data) ??
+    header?.mediaType ??
+    normalizeMediaType(contentType) ??
+    header?.defaultType ??
     "application/octet-stream"
   );
 }
@@ -85,19 +86,21 @@ export function resolveFileMediaType(
  * bytes it carries.
  */
 export function toMediaWireUrl(payload: string, mediaType: string): string {
-  const header = /^data:([^;,]*)(;[^,]*)?,/i.exec(payload);
+  const header = parseDataUrlHeader(payload);
   if (header) {
     const parsed = parseDataUrl(payload, "");
     if (parsed && parsed.mimeType !== mediaType) {
       return `data:${mediaType};base64,${parsed.data}`;
     }
-    const declared = header[1]!;
+    const declared = header.declaration;
     const type = declared.trim() || mediaType;
-    const data = payload.slice(header[0].length);
+    const data = payload.slice(header.prefix.length);
     if (declared !== type) {
-      return `data:${type}${header[2] ?? ""},${parsed?.data ?? data}`;
+      return `data:${type}${header.parameters},${parsed?.data ?? data}`;
     }
-    return parsed && parsed.data !== data ? header[0] + parsed.data : payload;
+    return parsed && parsed.data !== data
+      ? header.prefix + parsed.data
+      : payload;
   }
 
   if (isParsableUrl(payload)) return payload;

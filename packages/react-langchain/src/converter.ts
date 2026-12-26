@@ -6,6 +6,7 @@ import type {
   ThreadUserMessage,
 } from "@assistant-ui/core";
 import {
+  normalizeMediaType,
   parseBase64,
   parseDataUrl,
   resolveFileMediaType,
@@ -338,7 +339,8 @@ export const getMessageContent = (msg: AppendMessage) => {
           return {
             type: "file" as const,
             id: part.data,
-            mime_type: part.mimeType?.trim() || "application/octet-stream",
+            mime_type:
+              normalizeMediaType(part.mimeType) ?? "application/octet-stream",
             filename: metadata.filename,
             metadata,
             source_type: "id" as const,

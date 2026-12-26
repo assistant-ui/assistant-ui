@@ -800,7 +800,8 @@ export const getEveMessageContent = (
       case "file": {
         const mediaType = resolveFileMediaType(
           part.data,
-          part.mimeType?.trim() || part.contentType,
+          part.mimeType,
+          part.contentType,
         );
         return {
           type: "file" as const,

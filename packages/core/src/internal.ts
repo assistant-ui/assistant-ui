@@ -104,6 +104,7 @@ export {
   type FilePartSource,
   httpUrlPattern,
   isParsableUrl,
+  normalizeMediaType,
   parseBase64,
   parseDataUrl,
   resolveFilePartSource,

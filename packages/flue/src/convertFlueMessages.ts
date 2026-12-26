@@ -18,6 +18,7 @@ import {
 import {
   httpUrlPattern,
   isParsableUrl,
+  normalizeMediaType,
   resolveFilePartSource,
   resolveImageMediaType,
   stringifyToolCallInput,
@@ -340,14 +341,14 @@ export const getFlueSendMessage = (message: AppendMessage): FlueSendMessage => {
         break;
       case "file": {
         const filename = part.filename ?? attachment?.name;
-        const mimeType = part.mimeType.trim().toLowerCase();
+        const mimeType = normalizeMediaType(part.mimeType)?.toLowerCase();
         if (mimeType === "application/pdf") {
           documents.push(
             toDeliveredDocument(part.data, filename, part.sourceType),
           );
           break;
         }
-        if (!mimeType.startsWith("image/")) {
+        if (!mimeType?.startsWith("image/")) {
           throw new Error("Flue only supports image and PDF attachments.");
         }
         images.push(
