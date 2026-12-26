@@ -29,7 +29,6 @@ export function hasExamplePreview(slug: string): boolean {
     case "perplexity":
     case "ai-sdk":
     case "mem0":
-    case "stockbroker":
       return true;
     default:
       return false;
@@ -108,14 +107,6 @@ export function ExamplePreview({ slug }: { slug: string }): ReactNode {
           title="Mem0 - ChatGPT with memory demo"
           className="h-full w-full border-none"
           src="https://mem0-4vmi.vercel.app/"
-        />
-      );
-    case "stockbroker":
-      return (
-        <DemoIframe
-          title="Stockbroker example"
-          className="h-full w-full border-none"
-          src="https://assistant-ui-stockbroker.vercel.app/"
         />
       );
     default:
