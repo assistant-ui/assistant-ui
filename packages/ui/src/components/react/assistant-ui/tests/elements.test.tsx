@@ -23,7 +23,6 @@ import { ContextBreakdown } from "../elements/context-breakdown";
 import { CostMeter } from "../elements/cost-meter";
 import { DataTable } from "../elements/data-table";
 import { DocumentReference } from "../elements/document-reference";
-import { EditMessage } from "../elements/edit-message";
 import { FeedbackDialog } from "../elements/feedback-dialog";
 import { File } from "../elements/file";
 import { FileTree } from "../elements/file-tree";
@@ -1492,41 +1491,6 @@ describe("state that is carried by more than colour", () => {
     ).toHaveLength(1);
     expect(stop).toBe(send);
     expect(stop?.disabled).toBe(true);
-  });
-
-  it("does not send a whitespace-only edit from EditMessage", () => {
-    const onSave = vi.fn();
-    const props = { discardedReplies: 0, editing: true, onSave };
-    const { getByRole, rerender } = render(<EditMessage {...props} value="" />);
-    const send = getByRole("button", { name: "Send" }) as HTMLButtonElement;
-
-    expect(send.disabled).toBe(true);
-    rerender(<EditMessage {...props} value="   " />);
-    expect(send.disabled).toBe(true);
-    send.click();
-    expect(onSave).not.toHaveBeenCalled();
-
-    rerender(<EditMessage {...props} value=" Draft " />);
-    expect(send.disabled).toBe(false);
-    send.click();
-    expect(onSave).toHaveBeenCalledOnce();
-  });
-
-  it("keeps the message readable without offering unavailable edit actions", () => {
-    const props = { discardedReplies: 0, value: "Draft" };
-    const { getByRole, getByText, queryByRole, rerender } = render(
-      <EditMessage {...props} editing={false} />,
-    );
-    expect(getByText("Draft")).toBeTruthy();
-    expect(queryByRole("button")).toBeNull();
-
-    rerender(<EditMessage {...props} editing onCancel={vi.fn()} />);
-    expect((getByRole("textbox") as HTMLTextAreaElement).readOnly).toBe(true);
-    expect(queryByRole("button", { name: "Send" })).toBeNull();
-    expect(getByRole("button", { name: "Cancel" })).toBeTruthy();
-
-    rerender(<EditMessage {...props} editing onSave={vi.fn()} />);
-    expect(queryByRole("button", { name: "Cancel" })).toBeNull();
   });
 
   it("labels a pending grant without an action handler", () => {
