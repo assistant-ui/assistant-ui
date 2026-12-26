@@ -657,71 +657,80 @@ describe("toAgUiMessages tool model content", () => {
   );
 });
 
-describe("fromAgUiMessages A2UI activity updates", () => {
-  const a2uiSurface = (text: string) => ({
-    a2ui_operations: [
-      { version: "v0.9", createSurface: { surfaceId: "panel" } },
-      {
-        version: "v0.9",
-        updateComponents: {
-          surfaceId: "panel",
-          components: [{ id: "root", component: "Text", text }],
+describe("fromAgUiMessages A2UI activities", () => {
+  const a = { id: "a", role: "assistant", content: "first" };
+  const b = { id: "b", role: "assistant", content: "second" };
+  const panel = (surfaceId: string, text: string, id?: string) => ({
+    role: "activity",
+    activityType: "a2ui-surface",
+    id,
+    content: {
+      a2ui_operations: [
+        { version: "v0.9", createSurface: { surfaceId } },
+        {
+          version: "v0.9",
+          updateComponents: {
+            surfaceId,
+            components: [{ id: "root", component: "Text", text }],
+          },
         },
-      },
-    ],
+      ],
+    },
   });
-
-  it("updates and clears an earlier A2UI activity bucket on its original assistant message", () => {
-    const updated = fromAgUiMessages([
-      { id: "a1", role: "assistant", content: "first" },
-      {
-        id: "a2ui-1",
-        role: "activity",
-        activityType: "a2ui-surface",
-        content: a2uiSurface("v1"),
-      },
-      { id: "a2", role: "assistant", content: "second" },
-      {
-        id: "a2ui-1",
-        role: "activity",
-        activityType: "a2ui-surface",
-        content: a2uiSurface("v2"),
-      },
+  const calls = (records: unknown[]) =>
+    fromAgUiMessages(records).map(({ content }) =>
+      Array.isArray(content)
+        ? content.filter((p) => p.type === "tool-call")
+        : [],
+    );
+  it("updates exactly one surface on its original owner and clears it there", () => {
+    const records = [a, panel("p", "v1", "act"), b, panel("p", "v2", "act")];
+    expect(calls(records)).toMatchObject([
+      [{ toolCallId: "a2ui:p", argsText: expect.stringContaining('"v2"') }],
+      [],
     ]);
-
-    expect(updated[0]?.content).toContainEqual(
-      expect.objectContaining({
-        type: "tool-call",
-        toolCallId: "a2ui:panel",
-        argsText: expect.stringContaining('"v2"'),
-      }),
-    );
-    expect(updated[1]?.content).not.toContainEqual(
-      expect.objectContaining({ toolCallId: "a2ui:panel" }),
-    );
-
-    const cleared = fromAgUiMessages([
-      { id: "a1", role: "assistant", content: "first" },
-      {
-        id: "a2ui-1",
-        role: "activity",
-        activityType: "a2ui-surface",
-        content: a2uiSurface("v1"),
-      },
-      { id: "a2", role: "assistant", content: "second" },
-      {
-        id: "a2ui-1",
-        role: "activity",
-        activityType: "a2ui-surface",
-        content: { a2ui_operations: [] },
-      },
+    expect(
+      calls([
+        ...records,
+        {
+          role: "activity",
+          activityType: "a2ui-surface",
+          id: "act",
+          content: { a2ui_operations: [] },
+        },
+      ]),
+    ).toEqual([[], []]);
+  });
+  it("keeps anonymous panels local when a named panel updates an earlier message", () => {
+    const records = [
+      a,
+      panel("x", "one"),
+      panel("y", "old", "named"),
+      b,
+      panel("z", "two"),
+      panel("y", "new", "named"),
+    ];
+    expect(calls(records)).toMatchObject([
+      [
+        { toolCallId: "a2ui:x" },
+        { toolCallId: "a2ui:y", argsText: expect.stringContaining('"new"') },
+      ],
+      [{ toolCallId: "a2ui:z" }],
     ]);
-
-    expect(cleared[0]?.content).not.toContainEqual(
-      expect.objectContaining({ toolCallId: "a2ui:panel" }),
-    );
-    expect(cleared[1]?.content).not.toContainEqual(
-      expect.objectContaining({ toolCallId: "a2ui:panel" }),
-    );
+  });
+  it("distinguishes an explicit ID from the anonymous panel", () => {
+    expect(
+      calls([a, panel("x", "one"), b, panel("y", "two", "a2ui:anonymous")]),
+    ).toMatchObject([[{ toolCallId: "a2ui:x" }], [{ toolCallId: "a2ui:y" }]]);
+  });
+  it("scopes reused activity IDs to their run even without a spawning call", () => {
+    expect(
+      calls([
+        a,
+        panel("x", "one", "act"),
+        b,
+        { ...panel("y", "two", "act"), subagentRunId: "worker" },
+      ]),
+    ).toMatchObject([[{ toolCallId: "a2ui:x" }], [{ toolCallId: "a2ui:y" }]]);
   });
 });

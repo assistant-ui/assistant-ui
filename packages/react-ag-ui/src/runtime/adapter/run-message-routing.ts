@@ -3,7 +3,11 @@ import {
   MCP_APPS_ACTIVITY_TYPE,
   type AgUiEvent,
 } from "../types";
-import type { MessageBuffer, RunMessageContext } from "./run-message-buffer";
+import {
+  a2uiBucketKey,
+  type MessageBuffer,
+  type RunMessageContext,
+} from "./run-message-buffer";
 
 export function buffers(messages: RunMessageContext): MessageBuffer[] {
   return [messages.current, ...messages.retained.values()];
@@ -92,12 +96,16 @@ export function ownerOf(
         if (owner) return owner;
       }
       if (event.activityType === A2UI_SURFACE_ACTIVITY_TYPE) {
-        if (event.messageId === undefined) return messages.current;
-        return (
-          buffers(messages).find((buffer) =>
-            buffer.a2uiBuckets.has(event.messageId!),
-          ) ?? messages.current
-        );
+        if (event.messageId !== undefined) {
+          const key = a2uiBucketKey(event.subagentRunId, event.messageId);
+          const owner = buffers(messages).find((buffer) =>
+            buffer.a2uiBuckets.has(key),
+          );
+          if (owner) return owner;
+        }
+        return event.subagentRunId === undefined
+          ? messages.current
+          : ownerForSubagent(messages, event.subagentRunId);
       }
       return ownerForActivity(messages, event);
     case "ACTIVITY_DELTA":

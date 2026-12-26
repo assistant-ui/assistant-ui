@@ -389,86 +389,115 @@ describe("RunAggregator routing after the current message moves", () => {
     expect(retained).toHaveLength(announced);
     expect(lastCurrent()).toContainEqual({ type: "text", text: "a2" });
   });
+});
 
-  it("routes A2UI ACTIVITY_SNAPSHOT updates and removals by messageId back to the moved-off message", () => {
-    const current: ChatModelRunResult[] = [];
-    const retained: {
-      update: ChatModelRunResult;
-      state: RetainedMessageState;
-    }[] = [];
-    const aggregator = new RunAggregator({
-      showThinking: true,
-      logger: { debug: vi.fn(), error: vi.fn() },
-      emit: (update) => current.push(update),
-      onRetainedMessage: (update, state) => retained.push({ update, state }),
-      onTextMessageStart: () => {},
-    });
-    const a2uiSurface = (text: string) => ({
+describe("A2UI activity ownership", () => {
+  const activity = (
+    surfaceId: string,
+    text: string,
+    messageId?: string,
+    subagentRunId?: string,
+  ): AgUiEvent => ({
+    type: "ACTIVITY_SNAPSHOT",
+    activityType: "a2ui-surface",
+    ...(messageId === undefined ? {} : { messageId }),
+    ...(subagentRunId === undefined ? {} : { subagentRunId }),
+    content: {
       a2ui_operations: [
-        { version: "v0.9", createSurface: { surfaceId: "panel" } },
+        { version: "v0.9", createSurface: { surfaceId } },
         {
           version: "v0.9",
           updateComponents: {
-            surfaceId: "panel",
+            surfaceId,
             components: [{ id: "root", component: "Text", text }],
           },
         },
       ],
-    });
+    },
+  });
 
+  const move = (first: AgUiEvent) => {
+    const current: ChatModelRunResult[] = [];
+    const retained: ChatModelRunResult[] = [];
+    const aggregator = new RunAggregator({
+      showThinking: true,
+      logger: { debug: vi.fn(), error: vi.fn() },
+      emit: (update) => current.push(update),
+      onRetainedMessage: (update) => retained.push(update),
+    });
     aggregator.handle({ type: "RUN_STARTED", runId: "run" });
     aggregator.handle({ type: "TEXT_MESSAGE_START", messageId: "answer" });
-    aggregator.handle({
-      type: "ACTIVITY_SNAPSHOT",
-      messageId: "a2ui-1",
-      activityType: "a2ui-surface",
-      content: a2uiSurface("v1"),
-    });
+    aggregator.handle(first);
     aggregator.rebaseMessage("other", "answer");
     aggregator.announceRetained();
-    const emitted = current.length;
+    return { aggregator, current, retained };
+  };
 
-    // Updating the existing A2UI bucket routes back to the moved-off message.
-    aggregator.handle({
-      type: "ACTIVITY_SNAPSHOT",
-      messageId: "a2ui-1",
-      activityType: "a2ui-surface",
-      content: a2uiSurface("v2"),
-    });
-    expect(retained.at(-1)?.update.content).toContainEqual(
-      expect.objectContaining({
-        type: "tool-call",
-        toolCallId: "a2ui:panel",
-        argsText: expect.stringContaining('"v2"'),
-      }),
+  it("updates, clears and recreates only the original owner's surface", () => {
+    const { aggregator, current, retained } = move(
+      activity("panel", "v1", "act"),
     );
-    expect(current).toHaveLength(emitted);
-
-    // Clearing the bucket removes the surface from the moved-off message.
+    const emitted = current.length;
+    aggregator.handle(activity("panel", "v2", "act"));
+    const calls = () =>
+      retained.at(-1)?.content?.filter((p) => p.type === "tool-call");
+    expect(calls()).toMatchObject([
+      { toolCallId: "a2ui:panel", argsText: expect.stringContaining('"v2"') },
+    ]);
     aggregator.handle({
       type: "ACTIVITY_SNAPSHOT",
-      messageId: "a2ui-1",
       activityType: "a2ui-surface",
+      messageId: "act",
       replace: true,
       content: { a2ui_operations: [] },
     });
-    expect(retained.at(-1)?.update.content ?? []).not.toContainEqual(
-      expect.objectContaining({ toolCallId: "a2ui:panel" }),
+    expect(calls()).toEqual([]);
+    aggregator.handle(activity("panel", "v3", "act"));
+    expect(calls()).toMatchObject([
+      { toolCallId: "a2ui:panel", argsText: expect.stringContaining('"v3"') },
+    ]);
+    expect(current).toHaveLength(emitted);
+    aggregator.handle(activity("panel", "current"));
+    expect(current.at(-1)?.content).toMatchObject([
+      {
+        toolCallId: "a2ui:panel",
+        argsText: expect.stringContaining('"current"'),
+      },
+    ]);
+  });
+
+  it("routes a new panel to the message where its child run started", () => {
+    const { send, current, lastRetained } = setup();
+    const emitted = current.length;
+    send(activity("child", "one", "act", "sub"));
+    expect(lastRetained()?.update.content).toContainEqual(
+      expect.objectContaining({ toolCallId: "a2ui:child" }),
     );
     expect(current).toHaveLength(emitted);
+  });
 
-    // Anonymous A2UI snapshots without a messageId still land on the current message.
-    aggregator.handle({
-      type: "ACTIVITY_SNAPSHOT",
-      activityType: "a2ui-surface",
-      content: a2uiSurface("current-only"),
-    });
-    expect(current.at(-1)?.content).toContainEqual(
-      expect.objectContaining({
-        type: "tool-call",
-        toolCallId: "a2ui:panel",
-        argsText: expect.stringContaining('"current-only"'),
-      }),
-    );
+  it.each([
+    {
+      name: "anonymous and explicit",
+      first: activity("a", "one"),
+      next: activity("b", "two", "a2ui:anonymous"),
+    },
+    {
+      name: "root and child",
+      first: activity("a", "one", "act"),
+      next: activity("b", "two", "act", "worker"),
+    },
+    {
+      name: "two children",
+      first: activity("a", "one", "act", "worker"),
+      next: activity("b", "two", "act", "other-worker"),
+    },
+  ])("keeps $name buckets separate", ({ first, next }) => {
+    const { aggregator, current, retained } = move(first);
+    const count = retained.length;
+    aggregator.handle(next);
+    expect(current.at(-1)?.content).toMatchObject([{ toolCallId: "a2ui:b" }]);
+    expect(retained).toHaveLength(count);
+    expect(retained.at(-1)?.content).toMatchObject([{ toolCallId: "a2ui:a" }]);
   });
 });
