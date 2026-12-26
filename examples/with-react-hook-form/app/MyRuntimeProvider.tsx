@@ -8,7 +8,10 @@ export function MyRuntimeProvider({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const runtime = useChatRuntime();
+  const runtime = useChatRuntime({
+    // The route takes text only.
+    adapters: { attachments: undefined },
+  });
 
   return (
     <AssistantRuntimeProvider runtime={runtime}>

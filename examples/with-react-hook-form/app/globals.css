@@ -122,3 +122,8 @@
     @apply bg-background text-foreground;
   }
 }
+
+/* The route takes text only. */
+.aui-composer-add-attachment {
+  display: none;
+}

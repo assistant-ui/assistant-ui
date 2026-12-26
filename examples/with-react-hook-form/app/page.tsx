@@ -10,7 +10,6 @@ import {
 } from "@/components/ui/resizable";
 import { useAssistantForm } from "@assistant-ui/react-hook-form";
 import {
-  useAssistantInstructions,
   useAui,
   AuiProvider,
   AuiConfig,
@@ -36,7 +35,6 @@ const SubmitFormTool = () => {
 const panelStyle = { overflow: "hidden" } as const;
 
 export default function Home() {
-  useAssistantInstructions("Help users sign up for Simon's hackathon.");
   const form = useAssistantForm({
     defaultValues: {
       firstName: "",
