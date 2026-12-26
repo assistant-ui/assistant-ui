@@ -41,8 +41,9 @@ export function CommandPalette({
   onRun?: (id: string) => void;
 }) {
   const listId = useId();
+  const needle = query.trim().toLowerCase();
   const matches = commands.filter((command) =>
-    command.label.toLowerCase().includes(query.toLowerCase()),
+    command.label.toLowerCase().includes(needle),
   );
   const groups = [...new Set(matches.map((command) => command.group))];
   // display order, which is grouped and so differs from the filter order

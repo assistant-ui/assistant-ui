@@ -125,7 +125,7 @@ export function AppCommandPalette({
 </div>
 ```
 
-Matching filters `commands` against `query` by substring on `label`, case-insensitively; groups are then derived from the surviving matches and keep their first-seen order, which can differ from the order matches were filtered in. With `onActiveChange`, arrow keys request the next `activeId` within that grouped, filtered order and wrap at both ends. With `onRun`, Enter runs whichever command is active. Every time `activeId` changes, the active row is scrolled into view with `{ block: "nearest" }`, since `aria-activedescendant` moves the visual highlight without moving keyboard focus and so does not scroll on its own. `PromptLibrary` shares the filter-and-navigate pattern but does not do this autoscroll.
+Matching filters `commands` against `query` by substring on `label`, ignoring case and any spaces around the query; groups are then derived from the surviving matches and keep their first-seen order, which can differ from the order matches were filtered in. With `onActiveChange`, arrow keys request the next `activeId` within that grouped, filtered order and wrap at both ends. With `onRun`, Enter runs whichever command is active. Every time `activeId` changes, the active row is scrolled into view with `{ block: "nearest" }`, since `aria-activedescendant` moves the visual highlight without moving keyboard focus and so does not scroll on its own. `PromptLibrary` shares the filter-and-navigate pattern but does not do this autoscroll.
 
 ## Examples
 
