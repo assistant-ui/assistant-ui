@@ -95,18 +95,23 @@ import { EditMessage } from "@/components/assistant-ui/elements/edit-message";
 
 export function Turn() {
   const [editing, setEditing] = useState(false);
-  const [value, setValue] = useState("What's the capital of France?");
+  const [message, setMessage] = useState("What's the capital of France?");
+  const [draft, setDraft] = useState(message);
 
   return (
     <EditMessage
-      value={value}
+      value={editing ? draft : message}
       discardedReplies={2}
       editing={editing}
-      onValueChange={setValue}
-      onStartEdit={() => setEditing(true)}
+      onValueChange={setDraft}
+      onStartEdit={() => {
+        setDraft(message);
+        setEditing(true);
+      }}
       onCancel={() => setEditing(false)}
       onSave={async () => {
-        await resend(value);
+        await resend(draft);
+        setMessage(draft);
         setEditing(false);
       }}
     />
@@ -130,20 +135,30 @@ The element only renders the number you pass; count the replies that follow this
 
 ```tsx
 <div data-slot="edit-message">
-  <button>{/* the sent bubble; click to start editing */}</button>
+  {onStartEdit ? (
+    <button type="button" onClick={onStartEdit}>{value}</button>
+  ) : (
+    <span>{value}</span>
+  )}
 </div>
 ```
 
-While editing, the same slot renders a different shape instead:
+While editing, the same slot shows the draft and the available actions.
 
 ```tsx
 <div data-slot="edit-message">
-  <textarea />
-  <div>{/* "sending starts a new branch; N replies stay on the old one", only when discardedReplies > 0 */}</div>
-  <div>
-    <button>Cancel</button>
-    <button>Send</button>
-  </div>
+  <textarea value={value} readOnly={!onValueChange} onChange={(event) => onValueChange?.(event.target.value)} />
+  {discardedReplies > 0 && <div>{/* Branch notice */}</div>}
+  {(onCancel || onSave) && (
+    <div>
+      {onCancel && <button type="button" onClick={onCancel}>Cancel</button>}
+      {onSave && (
+        <button type="button" onClick={onSave} disabled={value.trim() === ""}>
+          Send
+        </button>
+      )}
+    </div>
+  )}
 </div>
 ```
 
