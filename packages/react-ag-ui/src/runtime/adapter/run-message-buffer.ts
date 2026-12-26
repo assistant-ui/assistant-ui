@@ -111,7 +111,7 @@ export type RunMessageContext = {
   readonly pendingSnapshotText: Map<string, string>;
   readonly showThinking: boolean;
   readonly logger: Logger;
-  readonly emit: () => void;
+  readonly emit: (removedToolCallIds?: ReadonlySet<string>) => void;
 };
 
 export function scopeOf(event: { subagentRunId?: string }): string {
@@ -124,3 +124,10 @@ export function scopeOf(event: { subagentRunId?: string }): string {
 export function partKey(scope: string, id: string): string {
   return scope === ROOT_SCOPE ? id : `${scope}\u0000${id}`;
 }
+
+// Wire IDs are strings. Anonymous activities use a numeric owner index on
+// replay and no ID in a live buffer, which already belongs to one message.
+export const a2uiBucketKey = (
+  subagentRunId: string | undefined,
+  messageId: string | number | undefined,
+) => JSON.stringify([subagentRunId, messageId]);

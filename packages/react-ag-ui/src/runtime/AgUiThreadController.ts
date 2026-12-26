@@ -2455,7 +2455,12 @@ export class AgUiThreadController {
     // on it is open; held, it settles with the run.
     const applyRetainedUpdate = (
       update: ChatModelRunResult,
-      { messageId, streaming, openToolCallIds }: RetainedMessageState,
+      {
+        messageId,
+        streaming,
+        openToolCallIds,
+        removedToolCallIds,
+      }: RetainedMessageState,
     ) => {
       const item = this.session.tryGetMessage(messageId);
       if (item?.message.role !== "assistant") return;
@@ -2472,6 +2477,9 @@ export class AgUiThreadController {
           ),
         };
         run.retainedSnapshots.set(messageId, snapshot);
+      }
+      if (removedToolCallIds) {
+        for (const id of removedToolCallIds) snapshot.toolCallIds.delete(id);
       }
       const content =
         update.content !== undefined

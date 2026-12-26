@@ -88,6 +88,78 @@ function snapshot(
 }
 
 describe("AgUiThreadController wire message identity", () => {
+  it.each([false, true])(
+    "keeps a cleared A2UI panel off a retained message (update first: %s)",
+    async (updateFirst) => {
+      let before: unknown;
+      let after: unknown;
+      const { core } = createController(async (input, subscriber) => {
+        const panel = (messageId: string, label?: string) =>
+          subscriber.onActivitySnapshotEvent?.({
+            event: {
+              type: "ACTIVITY_SNAPSHOT",
+              messageId,
+              activityType: "a2ui-surface",
+              content: {
+                a2ui_operations: label
+                  ? [
+                      {
+                        version: "v0.9",
+                        createSurface: { surfaceId: messageId },
+                      },
+                      {
+                        version: "v0.9",
+                        updateComponents: {
+                          surfaceId: messageId,
+                          components: [
+                            { id: "root", component: "Text", text: label },
+                          ],
+                        },
+                      },
+                    ]
+                  : [],
+              },
+            },
+          });
+        text(subscriber, "first", "one");
+        panel("other", "kept");
+        panel("panel", "original");
+        text(subscriber, "second", "two");
+        if (updateFirst) panel("panel", "updated");
+        before = core.getMessages()[1]?.content;
+        panel("panel");
+        after = core.getMessages()[1]?.content;
+        subscriber.onRunFinishedEvent?.({
+          event: { type: "RUN_FINISHED", runId: input.runId },
+        });
+      });
+      await core.append(question());
+      const remaining = [
+        { type: "text", text: "one" },
+        {
+          toolCallId: "a2ui:other",
+          argsText: expect.stringContaining('"kept"'),
+        },
+      ];
+      expect(before).toMatchObject([
+        ...remaining,
+        {
+          toolCallId: "a2ui:panel",
+          argsText: expect.stringContaining(
+            updateFirst ? '"updated"' : '"original"',
+          ),
+        },
+      ]);
+      expect(after).toMatchObject(remaining);
+      expect(
+        core
+          .getMessages()
+          .slice(1)
+          .map((m) => m.content),
+      ).toMatchObject([remaining, [{ type: "text", text: "two" }]]);
+    },
+  );
+
   it("streams current and retained text without exporting existing messages", async () => {
     let exportCalls = -1;
     const { core } = createController(async (input, subscriber) => {

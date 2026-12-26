@@ -12,6 +12,7 @@ import {
 } from "../types";
 import {
   ROOT_SCOPE,
+  a2uiBucketKey,
   scopeOf,
   partKey,
   type RunMessageContext,
@@ -108,18 +109,17 @@ function handleA2uiActivitySnapshot(
   const operations = event.content["a2ui_operations"];
   if (!Array.isArray(operations)) return;
 
-  const messageId = event.messageId ?? "a2ui:anonymous";
-  if (event.replace === false && message.buffer.a2uiBuckets.has(messageId))
-    return;
+  const key = a2uiBucketKey(event.subagentRunId, event.messageId);
+  if (event.replace === false && message.buffer.a2uiBuckets.has(key)) return;
 
   const { state, warnings } = applyA2uiOperations(new Map(), operations);
   for (const warning of warnings) {
     message.logger.debug("[agui] a2ui operation warning", warning);
   }
-  message.buffer.a2uiBuckets.delete(messageId);
-  message.buffer.a2uiBuckets.set(messageId, state);
-  synthesizeA2uiToolCalls(message);
-  message.emit();
+  message.buffer.a2uiBuckets.delete(key);
+  message.buffer.a2uiBuckets.set(key, state);
+  const removed = synthesizeA2uiToolCalls(message);
+  message.emit(removed);
 }
 
 function handleDataActivitySnapshot(
@@ -159,7 +159,7 @@ function handleDataActivitySnapshot(
   message.emit();
 }
 
-function synthesizeA2uiToolCalls(message: RunMessageContext): void {
+function synthesizeA2uiToolCalls(message: RunMessageContext) {
   const surfaces = new Map<string, A2uiSurfaceState>();
 
   for (const bucket of message.buffer.a2uiBuckets.values()) {
@@ -168,6 +168,7 @@ function synthesizeA2uiToolCalls(message: RunMessageContext): void {
     }
   }
 
+  const removed = message.buffer.a2uiToolCallIds;
   const activeToolCallIds = new Set<string>();
   for (const [surfaceId, surface] of surfaces) {
     const { toolCall, warnings } = surfaceToPresentToolCall(surfaceId, surface);
@@ -195,17 +196,17 @@ function synthesizeA2uiToolCalls(message: RunMessageContext): void {
     }
     message.buffer.nestingMemo = undefined;
     message.buffer.toolCalls.set(toolCallId, entry);
-    message.buffer.a2uiToolCallIds.add(toolCallId);
+    removed.delete(toolCallId);
   }
 
-  for (const toolCallId of message.buffer.a2uiToolCallIds) {
-    if (activeToolCallIds.has(toolCallId)) continue;
+  message.buffer.a2uiToolCallIds = activeToolCallIds;
+  for (const toolCallId of removed) {
     message.buffer.nestingMemo = undefined;
     message.buffer.toolCalls.delete(toolCallId);
     const partIndex = message.buffer.partOrder.findIndex(
       (part) => part.kind === "tool-call" && part.toolCallId === toolCallId,
     );
     if (partIndex !== -1) message.buffer.partOrder.splice(partIndex, 1);
-    message.buffer.a2uiToolCallIds.delete(toolCallId);
   }
+  return removed;
 }
