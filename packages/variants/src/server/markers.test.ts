@@ -292,6 +292,16 @@ export const Page = () => (
     expect(deletion.source).not.toContain(marker);
   });
 
+  it.each(["function f(x = {})", "class C extends mixin(Base)"])(
+    "ignores a marker in the body of an exported %s across a blank line",
+    (header) => {
+      const source = `<Variants id="g">\n\nexport ${header}\n\n${fake}\n\n${marker}\n</Variants>`;
+      expect(listNotes(source, true).map((note) => note.id)).toEqual([
+        stamp.id,
+      ]);
+    },
+  );
+
   it("skips MDX code fences and inline code", () => {
     const source = `# Variants
 
@@ -559,6 +569,14 @@ It's live below.
     [`export const s = "unfinished\n\n<Variants id="g" />`, ["g"]],
     [`export const re = /unfinished\n\n<Variants id="g" />`, ["g"]],
     [`\uFEFFimport example\n\nfrom "<Variants id='g' />"`, []],
+    [`export let\n\nvalue = "<Variants id='g' />"`, []],
+    [`export var\n\nvalue = "<Variants id='g' />"`, []],
+    [`export let [a]\n\n= "<Variants id='g' />"`, []],
+    [`export var a = 1, {b}\n\n= "<Variants id='g' />"`, []],
+    [`export let of\n\n"<Variants id='g' />"`, ["g"]],
+    [`export let value\n\n= "<Variants id='g' />"`, ["g"]],
+    [`export var value\n\n<Variants id='g' />`, ["g"]],
+    [`export const a = 1, b\n\n= "<Variants id='g' />"`, []],
     [`export const value\n\n= "<Variants id='g' />"`, []],
     [
       `export const x = obj.default / 2; export const card = <Variants id="g" />`,

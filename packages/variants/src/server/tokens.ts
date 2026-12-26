@@ -27,7 +27,6 @@ const KEYWORDS = new Set([
   "case",
   "typeof",
   "in",
-  "of",
   "else",
   "do",
   "void",
@@ -35,6 +34,9 @@ const KEYWORDS = new Set([
   "default",
   "new",
   "instanceof",
+  "export",
+  "let",
+  "var",
 ]);
 const HEADING = /^[ \t]*#{1,6}(?:[ \t]|$)/;
 const FENCE = /^[ \t]*(`{3,}|~{3,})/;
@@ -105,7 +107,8 @@ export const tokenize = (source: string, mdx = false): Token[] => {
     // A control condition can be followed by a regex statement, unlike a call.
     const controlParens: boolean[] = [];
     let previous = ";";
-    let pendingDeclaration = false;
+    let pending: "source" | "=" | "{" | undefined;
+    let constBinding = false;
     while (i < length) {
       const char = source[i]!;
       const next = source[i + 1];
@@ -121,7 +124,7 @@ export const tokenize = (source: string, mdx = false): Token[] => {
       const needsOperand =
         previous.length === 1
           ? "([{,=:?!&|+-*/%~^<>".includes(previous)
-          : KEYWORDS.has(previous);
+          : KEYWORDS.has(previous) || (depth > 0 && previous === "of");
       if (isBreak(i)) {
         i = afterBreak(i);
         // A blank line only ends a complete module statement.
@@ -129,7 +132,7 @@ export const tokenize = (source: string, mdx = false): Token[] => {
           mode === "esm" &&
           depth === 0 &&
           !needsOperand &&
-          !pendingDeclaration &&
+          !pending &&
           isBreak(skipSpace(i))
         )
           return;
@@ -180,21 +183,34 @@ export const tokenize = (source: string, mdx = false): Token[] => {
         }
       }
       if (mode === "esm" && depth === 0) {
-        if (
+        if (token === "export" || token === ";") {
+          pending = undefined;
+          constBinding = false;
+        } else if (token === "function" || token === "class") {
+          pending = "{";
+        } else if (token === "const" || (constBinding && token === ",")) {
+          constBinding = true;
+          pending = "=";
+        } else if (
+          (token === "[" || token === "{") &&
+          (previous === "let" ||
+            previous === "var" ||
+            (previous === "," && !pending))
+        ) {
+          pending = "=";
+        } else if (
           token === "import" ||
-          token === "const" ||
-          (token === "from" && (previous === "}" || previous === "*"))
-        )
-          pendingDeclaration = true;
-        else if (
-          token === "=" ||
-          token === ";" ||
-          char === "'" ||
-          char === '"' ||
-          token === "(" ||
-          token === "."
-        )
-          pendingDeclaration = false;
+          (previous === "export" && token === "*") ||
+          (previous === "}" && token === "from")
+        ) {
+          pending = "source";
+        } else if (
+          token === pending ||
+          (pending === "source" &&
+            (char === "'" || char === '"' || token === "(" || token === "."))
+        ) {
+          pending = undefined;
+        }
       }
       previous = token;
     }
