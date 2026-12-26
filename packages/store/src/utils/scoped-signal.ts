@@ -17,10 +17,9 @@ type Reads = { signals: ScopedSignal[]; versions: number[] };
 
 type Collector = Reads & { untracked: boolean };
 
-// Reads nest only when a read runs another tracked read, so one buffer per
-// depth keeps collection allocation-free while the tracked set is unchanged
-const collectors: Collector[] = [];
-let depth = -1;
+// Every read collects into fresh arrays: truncating a reused buffer with
+// `length = 0` is a runtime call that also frees its backing store, so the
+// next push reallocates anyway
 let active: Collector | null = null;
 
 /**
@@ -41,27 +40,18 @@ export const trackSignal = (signal: ScopedSignal | undefined) => {
  * tracks as well, so a cached result can replay them.
  */
 export const trackedBy = <T>(read: () => T) => {
-  depth++;
-  const collector = (collectors[depth] ??= {
-    signals: [],
-    versions: [],
-    untracked: false,
-  });
-  collector.signals.length = 0;
-  collector.versions.length = 0;
-  collector.untracked = false;
+  const collector: Collector = { signals: [], versions: [], untracked: false };
   const outer = active;
   active = collector;
   try {
     const value = read();
     return {
       value,
-      signals: [...collector.signals],
+      signals: collector.signals,
       untracked: collector.untracked,
     };
   } finally {
     active = outer;
-    depth--;
     if (outer) {
       outer.untracked ||= collector.untracked;
       collector.signals.forEach(trackSignal);
@@ -76,15 +66,7 @@ const collectReads = <T>(
   read: () => T,
   readsRef: { current: Reads | null },
 ): T => {
-  depth++;
-  const collector = (collectors[depth] ??= {
-    signals: [],
-    versions: [],
-    untracked: false,
-  });
-  collector.signals.length = 0;
-  collector.versions.length = 0;
-  collector.untracked = false;
+  const collector: Collector = { signals: [], versions: [], untracked: false };
   const outer = active;
   active = collector;
   try {
@@ -98,15 +80,11 @@ const collectReads = <T>(
         previous.versions[i] = previous.signals[i]!.version;
       }
     } else {
-      readsRef.current = {
-        signals: [...collector.signals],
-        versions: [...collector.versions],
-      };
+      readsRef.current = collector;
     }
     return value;
   } finally {
     active = outer;
-    depth--;
     if (outer) {
       outer.untracked ||= collector.untracked;
       collector.signals.forEach(trackSignal);
