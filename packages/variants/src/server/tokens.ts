@@ -114,6 +114,7 @@ export const tokenize = (source: string, mdx = false): Token[] => {
    */
   function code(braced: boolean, child = false) {
     const opens = probing && braced ? [i - 1] : undefined;
+    const jsxDepths: number[] | undefined = probing ? [] : undefined;
     let depth = 0;
     while (i < length) {
       const char = source[i]!;
@@ -125,9 +126,17 @@ export const tokenize = (source: string, mdx = false): Token[] => {
       else if (char === '"' || char === "'") skipQuoted();
       else if (char === "`") template();
       else if (char === "/" && startsExpression(i)) skipRegex();
-      else if (!probing && char === "<" && startsExpression(i) && jsxAt(i))
-        element(false);
-      else {
+      else if (char === "<" && startsExpression(i) && jsxAt(i)) {
+        if (jsxDepths) {
+          // Keep unfinished JSX attributes on this stack during lookahead.
+          jsxDepths.push(depth);
+          i++;
+        } else element(false);
+      } else if (char === ">" && jsxDepths?.at(-1) === depth) {
+        jsxDepths.pop();
+        i++;
+        if (source[i - 2] !== "/") children(false);
+      } else {
         if (char === "{") {
           opens?.push(i);
           depth++;
@@ -212,7 +221,7 @@ export const tokenize = (source: string, mdx = false): Token[] => {
     if (!tag) return;
     tokens.push({ kind: "open", ...tag });
     // MDX stays in text mode across tags. Only JSX in JS needs to return to code.
-    if (!markdown && !tag.selfClosing) children(tag.name, false);
+    if (!markdown && !tag.selfClosing) children(false);
   }
 
   const breaks = /[\r\n]/g;
@@ -256,6 +265,7 @@ export const tokenize = (source: string, mdx = false): Token[] => {
     if (!expression && MDX_URL.test(source)) return false;
     // Speculative JSX and expressions must not emit tags or note markers.
     const saved = i;
+    const count = tokens.length;
     i = start;
     probing = true;
     let complete;
@@ -269,6 +279,7 @@ export const tokenize = (source: string, mdx = false): Token[] => {
     probing = false;
     const end = skipSpace(i);
     i = saved;
+    tokens.length = count;
     return complete && (end === length || isBreak(end));
   };
 
@@ -370,7 +381,7 @@ export const tokenize = (source: string, mdx = false): Token[] => {
     return source[close] === ")" ? close + 1 : -1;
   };
 
-  function children(name: string | undefined, markdown: boolean) {
+  function children(markdown: boolean) {
     const brackets: { start: number; imageStart: number | undefined }[] = [];
     let lastLinkEnd = 0;
     let headingEnd = length;
@@ -426,7 +437,7 @@ export const tokenize = (source: string, mdx = false): Token[] => {
         const close = source.indexOf(">", i);
         i = close === -1 ? length : close + 1;
         tokens.push({ kind: "close", name: closing, start, end: i });
-        if (name !== undefined) return;
+        if (!markdown) return;
       } else if (char === "<") {
         MDX_URL.lastIndex = i;
         if (markdown && MDX_URL.test(source)) i = MDX_URL.lastIndex;
@@ -459,7 +470,7 @@ export const tokenize = (source: string, mdx = false): Token[] => {
     }
   }
 
-  if (mdx) children(undefined, true);
+  if (mdx) children(true);
   else code(false);
   return tokens;
 };
