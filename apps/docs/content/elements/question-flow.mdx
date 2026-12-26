@@ -189,7 +189,7 @@ Return a promise when the answers need to reach a server first. The final option
 </div>
 ```
 
-An open flow has one paper card, a counter, a progress bar, and the current step's OptionList. A single selection advances immediately. A multiple selection uses Next until the final step, which uses Submit by default. Back preserves prior answers. Each step change moves focus to the first enabled option of the step now shown. Without `onComplete`, every step is a display-only OptionList with no header controls.
+An open flow has one paper card, a counter, a progress bar, and the current step's OptionList. A single selection advances immediately. A multiple selection uses Next until the final step, which uses Submit by default. Back preserves prior answers, and options checked before Next stay checked when the user returns. Each step change moves focus to the first enabled option of the step now shown. Without `onComplete`, every step is a display-only OptionList with no header controls.
 
 After `onComplete` resolves, the card is a receipt. `choice`, when set, takes precedence over the internally confirmed answers. A receipt has one row for each answered step, with the question above its selected labels, and no controls.
 

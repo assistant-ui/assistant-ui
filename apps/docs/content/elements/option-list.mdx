@@ -218,6 +218,7 @@ See [Tool UI](/docs/tools/tool-ui) for the full render-prop surface.
 | `minSelections` | `number` | `1` | The fewest options a multiple selection confirms with. |
 | `maxSelections` | `number` | `options.length` | The most options a multiple selection may hold. |
 | `onConfirm` | `(ids: string[]) => void \| Promise<void>` | | Commits the answer. A fulfilled confirmation becomes a receipt; without it the list only displays its options. |
+| `onSelectionChange` | `(ids: string[]) => void` | | Called with the checked ids each time a multiple selection changes, before it is confirmed. |
 | `confirmLabel` | `string` | `"Confirm"` | The confirm button's label in multiple mode. |
 | `choice` | `string[]` | | The committed answer. When set, it takes precedence and the list renders as a receipt. |
 | `className` | `string` | | Merged onto the root. |
