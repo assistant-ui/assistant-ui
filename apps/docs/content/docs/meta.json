@@ -18,6 +18,7 @@
     "integrations",
     "cloud",
     "copilots",
+    "experimental",
     "utilities",
     "migrations",
     "(reference)"

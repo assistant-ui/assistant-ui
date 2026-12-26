@@ -1,8 +1,7 @@
 {
   "name": "@assistant-ui/markdown",
   "version": "0.0.0",
-  "private": true,
-  "description": "Streaming markdown parsing for assistant-ui",
+  "description": "Experimental: markdown parsed into a tree or hast, as a whole or while it streams",
   "keywords": [
     "markdown",
     "streaming",
@@ -19,21 +18,9 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
-    "./react": {
-      "types": "./dist/react.d.ts",
-      "default": "./dist/react.js"
-    },
-    "./vue": {
-      "types": "./dist/vue.d.ts",
-      "default": "./dist/vue.js"
-    },
-    "./react-native": {
-      "types": "./dist/react-native.d.ts",
-      "default": "./dist/react-native.js"
-    },
-    "./ink": {
-      "types": "./dist/ink.d.ts",
-      "default": "./dist/ink.js"
+    "./hast": {
+      "types": "./dist/hast.d.ts",
+      "default": "./dist/hast.js"
     }
   },
   "main": "./dist/index.js",
@@ -41,6 +28,9 @@
   "files": [
     "dist",
     "src",
+    "!src/**/*.test.ts",
+    "!src/**/*.bench.ts",
+    "!src/__tests__",
     "README.md"
   ],
   "sideEffects": false,
@@ -50,54 +40,23 @@
     "bench": "vitest bench --run src/session.bench.ts",
     "test:coverage": "vitest run --coverage --coverage.reporter=text --coverage.reporter=html --coverage.reporter=json-summary",
     "typecheck": "tsc --noEmit",
-    "test:peer-react18": "vitest run --config vitest.peer-react18.config.ts",
-    "test:types:peer-react18": "aui-react18-types",
     "test:watch": "vitest"
   },
   "dependencies": {
-    "markdown-it": "^15.1.1"
-  },
-  "peerDependencies": {
-    "@types/react": "*",
-    "ink": ">=6",
-    "react": "^18 || ^19",
-    "react-native": "*",
-    "vue": "^3.5.0"
-  },
-  "peerDependenciesMeta": {
-    "@types/react": {
-      "optional": true
-    },
-    "ink": {
-      "optional": true
-    },
-    "react": {
-      "optional": true
-    },
-    "react-native": {
-      "optional": true
-    },
-    "vue": {
-      "optional": true
-    }
+    "@types/hast": "^3.0.5",
+    "markdown-it": "^15.1.1",
+    "markdown-it-footnote": "^4.0.0"
   },
   "devDependencies": {
     "@assistant-ui/x-buildutils": "workspace:*",
-    "@assistant-ui/x-react18": "workspace:*",
-    "@testing-library/react": "^16.3.3",
-    "@types/react": "^19.3.4",
     "commonmark-spec": "^0.31.2",
-    "ink": "^8.0.0",
-    "ink-testing-library": "^4.0.0",
-    "jsdom": "^31.0.1",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "react-native": "^0.89.1",
-    "react-native-web": "^0.21.4",
-    "vitest": "^5.1.2",
-    "vue": "^3.5.48"
+    "vitest": "^5.1.2"
   },
-  "homepage": "https://www.assistant-ui.com/",
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "homepage": "https://github.com/assistant-ui/assistant-ui/tree/main/packages/markdown#readme",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/assistant-ui/assistant-ui.git",

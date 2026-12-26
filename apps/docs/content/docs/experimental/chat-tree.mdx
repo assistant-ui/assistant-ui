@@ -1,0 +1,232 @@
+---
+title: Chat tree
+description: "A conversation as a unist tree the server builds and streams over statepatch, drawn by a React renderer that redraws only the nodes each frame changes. Experimental."
+platforms: ["react"]
+---
+
+<Callout type="warn">
+  Experimental. Any release of `@assistant-ui/chat-tree` can change its API and
+  its wire format, so update the server and the client together.
+</Callout>
+
+The chat tree moves the work of a chat UI to the server. The server turns what a model streams into a tree of semantic nodes (a message, the prose in it, a tool call and its result), parses markdown into hast and highlights code there, and streams the tree as [statepatch](https://www.npmjs.com/package/unist-util-statepatch) operations. The client applies those operations and draws the tree with components you choose, much as react-markdown draws markdown. There are no thread messages and no runtime on the client: the tree is the state.
+
+It is like a client that streams HTML from the server, with a different schema: the client receives semantics and chooses the UI, and the server does all the parsing and format conversion.
+
+## Install
+
+```sh
+npm install @assistant-ui/chat-tree ai
+npx shadcn@latest add https://r.assistant-ui.com/chat-tree-thread.json
+```
+
+The second command adds the [styled thread](#styling-with-the-template) and is optional.
+
+## The tree
+
+A small outer tree holds the conversation's structure. Everything people read inside `prose` and `reasoning` is [hast](https://github.com/syntax-tree/hast).
+
+| Node | Fields | Children |
+| --- | --- | --- |
+| `conversation` | `id`, `status` (`idle`, `running`, `error`), `error?` | `message[]` |
+| `message` | `id`, `role` (`user`, `assistant`) | `prose`, `reasoning`, `tool-call` |
+| `prose` | | hast: markdown parsed on the server. A user's text stays a plain text node. |
+| `reasoning` | | hast |
+| `tool-call` | `id`, `name`, `args` (parsed as they stream), `status` (`streaming`, `running`, `done`, `failed`) | none, or one `tool-result` |
+| `tool-result` | `value?` or `error?` | |
+
+Code is a hast `code` element with a `language-xx` class and its colors in `data.tokens`: numbers read three at a time as `[gap, length, class]`, where `class` indexes a fixed list of token classes (keyword, string, comment and so on). The client needs no highlighter, only a color for each class. This is the same encoding the trajectory transcript uses.
+
+Written as markup, a conversation after one tool call reads:
+
+```html
+<conversation id="c1" status="running">
+  <message role="user">
+    <prose>What's the weather in Paris?</prose>
+  </message>
+  <message role="assistant">
+    <reasoning><p>I'll look it up for <strong>Paris</strong>.</p></reasoning>
+    <tool-call id="c" name="get_weather" args='{"city":"Paris"}' status="done">
+      <tool-result value='{"temperature":22,"sky":"sunny"}' />
+    </tool-call>
+    <prose>
+      <h2>Paris this week</h2>
+      <p>It's <strong>sunny</strong> and 22 °C.</p>
+      <pre><code class="language-ts" data-tokens="0,6,2,…">export async function forecast…</code></pre>
+    </prose>
+  </message>
+</conversation>
+```
+
+On the wire it is JSON, a unist tree:
+
+```json
+{
+  "type": "tool-call",
+  "id": "c",
+  "name": "get_weather",
+  "args": { "city": "Paris" },
+  "status": "done",
+  "children": [{ "type": "tool-result", "value": { "temperature": 22, "sky": "sunny" } }]
+}
+```
+
+## From the server to statepatch
+
+`Conversation` holds one conversation's tree and the clients that follow it. `run` adds the user's message, runs the model through a converter, and answers with the tree's frames. Converters exist for the AI SDK's UI message stream and for AG-UI events; both write the same tree.
+
+```ts title="app/api/chat/route.ts"
+import {
+  ConversationStore,
+  fromUIMessageStream,
+} from "@assistant-ui/chat-tree/server";
+import { streamText, type ModelMessage } from "ai";
+import { model, tools } from "@/lib/ai";
+
+const conversations = new ConversationStore(); // a frame per 50 ms
+const histories = new Map<string, ModelMessage[]>();
+
+/** The conversation so far, and the rest of a run that is going. */
+export function GET(req: Request) {
+  const id = new URL(req.url).searchParams.get("id") ?? "";
+  return conversations.get(id).response();
+}
+
+export async function POST(req: Request) {
+  const { id, text }: { id: string; text: string } = await req.json();
+  const history = histories.get(id) ?? [];
+  histories.set(id, history);
+  return conversations.get(id).run(text, async (builder, changed) => {
+    history.push({ role: "user", content: text });
+    const result = streamText({ model, messages: history, tools });
+    await fromUIMessageStream(result.toUIMessageStream())(builder, changed);
+    history.push(...(await result.response).messages);
+  });
+}
+```
+
+Four things to settle before this faces users:
+
+- `ConversationStore` keeps every conversation in one process's memory and never drops one, so it suits a demo or a single server, not serverless functions.
+- Anyone who knows an `id` can read that conversation and add to it. Check who is asking before you call `get`.
+- A run that throws shows the browser "Something went wrong." The error itself goes to `new ConversationStore({ onError })`, or to `console.error`. A tool's error text is part of the tree, so the browser does get that.
+- Remote images in an answer load, without a referrer, so a manipulated model could leak text through an image URL. Pass your own `img` component to stop that.
+
+For an AG-UI agent, pass its events instead: `conversation.run(text, fromAgUiEvents(events))`.
+
+What happens on each chunk, and on each frame:
+
+1. The builder updates the tree without changing the one it gave out: each change copies only the path to it, so the trees before and after share every other node.
+2. A text delta is added to that part's markdown, and a tool call's to its args, and waits for the frame. The conversation sends a frame `flushMs` (50 by default) after the first change since the last one; 0 sends one per change. After a frame that took long to make, such as one with a very long code block, the next waits up to a second longer.
+3. On the frame, a call's args are parsed as far as they go, and each text that grew is parsed into hast and its code highlighted, once for all the deltas it got. Line endings become `\n`, raw HTML is dropped, and a link or image to anything but an `http(s):`, `mailto:` or `#` URL draws as plain text, as written. The text goes through `@assistant-ui/markdown/hast`'s session: only the blocks that can still change are parsed again, a block that settled keeps its hast, and syntax left open at the end (`**bol`) draws closed until the text ends. GFM tables, task lists, math and footnotes are included; each text's footnote ids start with the conversation's id and its path in the tree, so two messages' `[^1]` link to their own notes, and a same-page link opens in the same tab. A text ends on its stream's end chunk (`text-end`, `TEXT_MESSAGE_END`, and the reasoning ones) or when the run ends, and its last frame draws it as written.
+4. `diffTrees` from `unist-util-statepatch` turns the change into operations, sent as one server-sent event.
+
+A frame is a JSON list of operations. Text that grows is one `add` at the end of its string:
+
+```json
+[{ "op": "add", "path": ["children", 1, "children", 2, "children", 0, "children", 0, "value", 41], "value": "sunn" }]
+```
+
+Every stream starts with a `mount` of the tree so far, so a client that reconnects mid-run, or a second tab, gets the whole state in one operation and then the live frames.
+
+## The renderer
+
+`useTreeChat` keeps a `TreeStore` current from the server's frames and sends the user's messages. `ChatTreeRenderer` draws the store's tree. It is `TreeRenderer` from `react-unist-statepatch`, which draws any unist tree and knows nothing of chat, set up for hast and colored code.
+
+```tsx title="app/page.tsx"
+"use client";
+
+import { ChatTreeRenderer, useTreeChat } from "@assistant-ui/chat-tree/react";
+import { MyToolUI } from "@/components/my-tool-ui";
+
+export default function Chat({ id }: { id: string }) {
+  const chat = useTreeChat({ api: "/api/chat", id }); // { tree, status, send }
+  return (
+    <ChatTreeRenderer
+      tree={chat.tree}
+      components={{
+        message: ({ node, children }) => <div data-role={node.role}>{children}</div>,
+        "tool-call": MyToolUI,
+        h2: ({ node, ...props }) => <h2 className="text-lg font-semibold" {...props} />,
+      }}
+    />
+  );
+}
+```
+
+Components are listed by hast tag name (`p`, `h2`, `pre`, `code`) or, for every other node, by type (`message`, `prose`, `tool-call`, `text`). Each gets its `node` and its `children` already drawn; a hast element also gets its properties as props (`className`, `href`). A node with no component draws as its tag (for the safe set of tags markdown produces) or as its children. Code with `data.tokens` is colored by default, each class through `--aui-tok-<class>`.
+
+| Prop | Type | |
+| --- | --- | --- |
+| `tree` | `TreeStore \| Node` | A store that frames keep current, or a plain tree to draw as it is. |
+| `components` | `Record<string, ComponentType>` | By tag name or node type. |
+| `deep` | `string[]` | Names whose components read their whole subtree from `node`. Default `["code"]`. |
+| `path` | `string` | The node to draw, as child indexes joined by dots. Default the root. |
+
+`TreeRenderer` itself takes the same props, picks a component by node `type` (or by what its `nameOf` prop says), and draws a node with no component as its children, or as its `value`. `react-unist-statepatch/hast` has the pieces `ChatTreeRenderer` adds: `hastNameOf`, `hastPropsOf` and `hastComponents`.
+
+### What redraws
+
+Each node is its own component, subscribed to its path in the store. When a frame arrives, the store reads each operation's path and calls only the nodes it changed:
+
+- text that grows redraws that text node;
+- a new child redraws its parent, which mounts the child;
+- a child inserted in the middle also redraws the siblings it moved;
+- a component listed in `deep` redraws on any change under it.
+
+Ancestors are not redrawn, because they draw their children by path, not by value. So a component draws its node's own fields and its `children`; one that reads deeper into `node` (a code block reading its text, a tool UI reading its result) goes in `deep`. A `mount` onto a tree the store already holds is applied as its difference, so a new request or a reconnect redraws only what changed.
+
+On a long answer (5,700 characters with headings, lists, a table and two code blocks, after reasoning and a tool call; 1,459 frames), measured in jsdom:
+
+| Drawing the same frames | Components per frame: mean / p95 / max |
+| --- | --- |
+| The whole tree each frame | 191 / 345 / 354 |
+| Memo by node identity | 5.6 / 8 / 14 |
+| `ChatTreeRenderer` | 1.3 / 3 / 11 |
+
+## Styling with the template
+
+The `chat-tree-thread` registry item draws the tree in assistant-ui's styles: user bubbles, prose in the markdown styles, code blocks with a language header and a copy button, reasoning as a collapsible, tool-call cards, a composer, and scrolling that follows the stream. It follows the page's light or dark theme.
+
+```tsx title="app/page.tsx"
+"use client";
+
+import { ChatTreeThread } from "@/components/assistant-ui/chat-tree/chat-tree-thread";
+import { useTreeChat } from "@assistant-ui/chat-tree/react";
+import { WeatherCard } from "@/components/weather-card";
+
+export default function Home({ id }: { id: string }) {
+  const chat = useTreeChat({ api: "/api/chat", id });
+  return <ChatTreeThread chat={chat} tools={{ get_weather: WeatherCard }} />;
+}
+```
+
+`ChatTreeThread` takes:
+
+| Prop | |
+| --- | --- |
+| `chat` | What `useTreeChat` returns. |
+| `tools` | A UI per tool name, given the `tool-call` node; any other call draws as a card with its args and result. |
+| `components` | Components that replace or add to the template's, by tag name or node type. |
+| `welcome` | What an empty conversation shows. |
+
+A tool UI reads its args while they stream and its result once it has one:
+
+```tsx
+import type { ToolCallNode } from "@assistant-ui/chat-tree";
+
+export function WeatherCard({ node }: { node: ToolCallNode }) {
+  const args = node.args as { city?: string } | null;
+  const result = node.children[0]?.value as { temperature: number } | undefined;
+  return <div>{args?.city}: {result ? `${result.temperature} °C` : "…"}</div>;
+}
+```
+
+The [`with-chat-tree` example](https://github.com/assistant-ui/assistant-ui/tree/main/examples/with-chat-tree) runs this end to end with a mock model, or with OpenAI when `OPENAI_API_KEY` is set.
+
+## Not covered yet
+
+- Branching and message editing.
+- Loading long histories in pages.
+- Persistence: conversations live in the server's memory.
+- Stopping a run, sources, files, and AG-UI shared state.

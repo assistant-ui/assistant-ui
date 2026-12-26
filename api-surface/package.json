@@ -8,6 +8,7 @@
   },
   "dependencies": {
     "@ag-ui/client": "^1.0.5",
+    "@ag-ui/core": "^1.0.5",
     "@ai-sdk/provider": "^4.0.42",
     "@ai-sdk/react": "^4.0.205",
     "@earendil-works/pi-coding-agent": "^1.10.0",

@@ -11,6 +11,7 @@ export type {
   CodeBlockNode,
   CodeSpanNode,
   EmphasisNode,
+  FootnoteDefinitionNode,
   HardBreakNode,
   HeadingNode,
   HtmlBlockNode,

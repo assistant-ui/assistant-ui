@@ -1,0 +1,105 @@
+{
+  "name": "@assistant-ui/chat-tree",
+  "version": "0.0.0",
+  "description": "Experimental: a conversation as a unist tree the server streams over statepatch, and a React renderer that redraws only the nodes that changed",
+  "keywords": [
+    "chat",
+    "unist",
+    "statepatch",
+    "streaming",
+    "react",
+    "ai",
+    "assistant-ui"
+  ],
+  "author": "AgentbaseAI Inc.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./server": {
+      "types": "./dist/server.d.ts",
+      "default": "./dist/server.js"
+    },
+    "./react": {
+      "types": "./dist/react.d.ts",
+      "default": "./dist/react.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "src",
+    "!src/**/*.test.ts",
+    "!src/**/*.test.tsx",
+    "!src/__tests__",
+    "README.md"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "build": "aui-build",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage --coverage.reporter=text --coverage.reporter=html --coverage.reporter=json-summary",
+    "bench": "vitest run --config vitest.bench.config.ts",
+    "typecheck": "tsc --noEmit",
+    "test:peer-react18": "vitest run --config vitest.peer-react18.config.ts",
+    "test:types:peer-react18": "aui-react18-types"
+  },
+  "dependencies": {
+    "@assistant-ui/markdown": "workspace:^",
+    "@assistant-ui/trajectory": "workspace:^",
+    "@types/hast": "^3.0.5",
+    "@types/unist": "^3.0.3",
+    "react-unist-statepatch": "workspace:^",
+    "unist-util-statepatch": "workspace:^"
+  },
+  "peerDependencies": {
+    "@ag-ui/core": "^1.0.5",
+    "@types/react": "*",
+    "ai": "^7.1.5",
+    "react": "^18 || ^19"
+  },
+  "peerDependenciesMeta": {
+    "@ag-ui/core": {
+      "optional": true
+    },
+    "@types/react": {
+      "optional": true
+    },
+    "ai": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@ag-ui/core": "^1.0.5",
+    "@assistant-ui/x-buildutils": "workspace:*",
+    "@assistant-ui/x-react18": "workspace:*",
+    "@testing-library/react": "^16.3.3",
+    "@types/react": "^19.3.4",
+    "ai": "^7.1.9",
+    "jsdom": "^31.0.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "vitest": "^5.1.2",
+    "zod": "^4.6.7"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "homepage": "https://github.com/assistant-ui/assistant-ui/tree/main/packages/chat-tree#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/assistant-ui/assistant-ui.git",
+    "directory": "packages/chat-tree"
+  },
+  "bugs": {
+    "url": "https://github.com/assistant-ui/assistant-ui/issues"
+  }
+}
