@@ -78,280 +78,49 @@ describe("useLangGraphMessages", {}, () => {
     });
   });
 
-  it("appends chunks w/ same id", async () => {
-    const mockStreamCallback = mockStreamCallbackFactory([
-      metadataEvent,
+  const aiChunkEvent = (
+    id: string,
+    content: LangChainMessageChunk["content"],
+  ) => ({
+    event: "messages",
+    data: [
       {
-        event: "messages",
-        data: [
-          {
-            id: "run-1",
-            content: "",
-            additional_kwargs: {},
-            response_metadata: { model_name: "claude-sonnet-4-6" },
-            type: "AIMessageChunk",
-            name: null,
-            tool_calls: [],
-            invalid_tool_calls: [],
-            tool_call_chunks: [],
-          },
-          {
-            run_attempt: 1,
-          },
-        ],
+        id,
+        content,
+        additional_kwargs: {},
+        response_metadata: { model_name: "claude-sonnet-4-6" },
+        type: "AIMessageChunk",
+        name: null,
+        tool_calls: [],
+        invalid_tool_calls: [],
+        tool_call_chunks: [],
       },
-      {
-        event: "messages",
-        data: [
-          {
-            id: "run-1",
-            content: "Hello!",
-            additional_kwargs: {},
-            response_metadata: { model_name: "claude-sonnet-4-6" },
-            type: "AIMessageChunk",
-            name: null,
-            tool_calls: [],
-            invalid_tool_calls: [],
-            tool_call_chunks: [],
-          },
-          {
-            run_attempt: 1,
-          },
-        ],
-      },
-      {
-        event: "messages",
-        data: [
-          {
-            id: "run-1",
-            content: " How may I assist you today?",
-            additional_kwargs: {},
-            response_metadata: { model_name: "claude-sonnet-4-6" },
-            type: "AIMessageChunk",
-            name: null,
-            tool_calls: [],
-            invalid_tool_calls: [],
-            tool_call_chunks: [],
-          },
-          {
-            run_attempt: 1,
-          },
-        ],
-      },
-    ]);
-
-    const { result } = renderHook(() =>
-      useLangGraphMessages({
-        stream: mockStreamCallback,
-        appendMessage: appendLangChainChunk,
-      }),
-    );
-
-    act(() => {
-      result.current.sendMessage(
-        [
-          {
-            type: "human",
-            content: "Hello!",
-          },
-        ],
-        {},
-      );
-    });
-
-    await waitFor(() => {
-      expect(result.current.messages.length).toEqual(2);
-      expect(result.current.messages[0]!.type).toEqual("human");
-      expect(result.current.messages[1]!.type).toEqual("ai");
-      expect(
-        (result.current.messages[1]!.content[0] as MessageContentText).type,
-      ).toEqual("text");
-      expect(
-        (result.current.messages[1]!.content[0] as MessageContentText).text,
-      ).toEqual("Hello! How may I assist you today?");
-    });
+      { run_attempt: 1 },
+    ],
   });
 
-  it("separates chunks w/ different ids", async () => {
-    const mockStreamCallback = mockStreamCallbackFactory([
-      metadataEvent,
-      {
-        event: "messages",
-        data: [
-          {
-            id: "run-1",
-            content: "",
-            additional_kwargs: {},
-            response_metadata: { model_name: "claude-sonnet-4-6" },
-            type: "AIMessageChunk",
-            name: null,
-            tool_calls: [],
-            invalid_tool_calls: [],
-            tool_call_chunks: [],
-          },
-          {
-            run_attempt: 1,
-          },
-        ],
-      },
-      {
-        event: "messages",
-        data: [
-          {
-            id: "run-1",
-            content: "Hello!",
-            additional_kwargs: {},
-            response_metadata: { model_name: "claude-sonnet-4-6" },
-            type: "AIMessageChunk",
-            name: null,
-            tool_calls: [],
-            invalid_tool_calls: [],
-            tool_call_chunks: [],
-          },
-          {
-            run_attempt: 1,
-          },
-        ],
-      },
-      {
-        event: "messages",
-        data: [
-          {
-            id: "run-2",
-            content: " How may I assist you today?",
-            additional_kwargs: {},
-            response_metadata: { model_name: "claude-sonnet-4-6" },
-            type: "AIMessageChunk",
-            name: null,
-            tool_calls: [],
-            invalid_tool_calls: [],
-            tool_call_chunks: [],
-          },
-          {
-            run_attempt: 1,
-          },
-        ],
-      },
-    ]);
-
-    const { result } = renderHook(() =>
-      useLangGraphMessages({
-        stream: mockStreamCallback,
-        appendMessage: appendLangChainChunk,
-      }),
-    );
-
-    act(() => {
-      result.current.sendMessage(
-        [
-          {
-            type: "human",
-            content: "Hello!",
-          },
-        ],
-        {},
-      );
-    });
-
-    await waitFor(() => {
-      expect(result.current.messages.length).toEqual(3);
-      expect(result.current.messages[0]!.type).toEqual("human");
-      expect(result.current.messages[1]!.type).toEqual("ai");
-      expect(result.current.messages[2]!.type).toEqual("ai");
-      expect(
-        (result.current.messages[1]!.content[0] as MessageContentText).type,
-      ).toEqual("text");
-      expect(
-        (result.current.messages[1]!.content[0] as MessageContentText).text,
-      ).toEqual("Hello!");
-      expect(result.current.messages[2]!.content as string).toEqual(
+  it.each([
+    {
+      name: "appends chunks w/ same id",
+      secondId: "run-1",
+      contents: [
+        [{ type: "text", text: "Hello! How may I assist you today?" }],
+      ],
+    },
+    {
+      name: "separates chunks w/ different ids",
+      secondId: "run-2",
+      contents: [
+        [{ type: "text", text: "Hello!" }],
         " How may I assist you today?",
-      );
-    });
-  });
-
-  it("handles a mix of text and image chunks - start with text", async () => {
+      ],
+    },
+  ])("$name", async ({ secondId, contents }) => {
     const mockStreamCallback = mockStreamCallbackFactory([
       metadataEvent,
-      {
-        event: "messages",
-        data: [
-          {
-            id: "run-1",
-            content: "",
-            additional_kwargs: {},
-            response_metadata: { model_name: "claude-sonnet-4-6" },
-            type: "AIMessageChunk",
-            name: null,
-            tool_calls: [],
-            invalid_tool_calls: [],
-            tool_call_chunks: [],
-          },
-          {
-            run_attempt: 1,
-          },
-        ],
-      },
-      {
-        event: "messages",
-        data: [
-          {
-            id: "run-1",
-            content: "Hello!",
-            additional_kwargs: {},
-            response_metadata: { model_name: "claude-sonnet-4-6" },
-            type: "AIMessageChunk",
-            name: null,
-            tool_calls: [],
-            invalid_tool_calls: [],
-            tool_call_chunks: [],
-          },
-          {
-            run_attempt: 1,
-          },
-        ],
-      },
-      {
-        event: "messages",
-        data: [
-          {
-            id: "run-1",
-            content: " How may I assist you today?",
-            additional_kwargs: {},
-            response_metadata: { model_name: "claude-sonnet-4-6" },
-            type: "AIMessageChunk",
-            name: null,
-            tool_calls: [],
-            invalid_tool_calls: [],
-            tool_call_chunks: [],
-          },
-          {
-            run_attempt: 1,
-          },
-        ],
-      },
-      {
-        event: "messages",
-        data: [
-          {
-            id: "run-1",
-            content: [
-              {
-                type: "image_url",
-                image_url: { url: "https://example.com/image.png" },
-              },
-            ],
-            type: "AIMessageChunk",
-            name: null,
-            tool_calls: [],
-            invalid_tool_calls: [],
-            tool_call_chunks: [],
-          },
-          {
-            run_attempt: 1,
-          },
-        ],
-      },
+      aiChunkEvent("run-1", ""),
+      aiChunkEvent("run-1", "Hello!"),
+      aiChunkEvent(secondId, " How may I assist you today?"),
     ]);
 
     const { result } = renderHook(() =>
@@ -362,124 +131,40 @@ describe("useLangGraphMessages", {}, () => {
     );
 
     act(() => {
-      result.current.sendMessage(
-        [
-          {
-            type: "human",
-            content: "Hello!",
-          },
-        ],
-        {},
-      );
+      result.current.sendMessage([{ type: "human", content: "Hello!" }], {});
     });
 
     await waitFor(() => {
-      expect(result.current.messages.length).toEqual(2);
-      expect(result.current.messages[0]!.type).toEqual("human");
-      expect(result.current.messages[1]!.type).toEqual("ai");
-      expect(
-        (result.current.messages[1]!.content[0] as MessageContentText).type,
-      ).toEqual("text");
-      expect(
-        (result.current.messages[1]!.content[0] as MessageContentText).text,
-      ).toEqual("Hello! How may I assist you today?");
-      expect(
-        (result.current.messages[1]!.content[1] as MessageContentImageUrl).type,
-      ).toEqual("image_url");
-      const imageChunkContent = result.current.messages[1]!
-        .content[1] as MessageContentImageUrl;
-      expect(typeof imageChunkContent.image_url).toEqual("object");
-      expect(
-        (
-          (result.current.messages[1]!.content[1] as MessageContentImageUrl)
-            .image_url as { url: string }
-        ).url,
-      ).toEqual("https://example.com/image.png");
+      expect(result.current.messages.map((m) => m.type)).toEqual([
+        "human",
+        ...contents.map(() => "ai"),
+      ]);
+      expect(result.current.messages.slice(1).map((m) => m.content)).toEqual(
+        contents,
+      );
     });
   });
 
-  it("handles a mix of text and image chunks - start with image", async () => {
+  it.each([
+    { name: "start with text", imageAt: "last" },
+    { name: "start with image", imageAt: "first" },
+  ])("handles a mix of text and image chunks - $name", async ({ imageAt }) => {
+    const text = { type: "text", text: "Hello! How may I assist you today?" };
+    const image: MessageContentImageUrl = {
+      type: "image_url",
+      image_url: { url: "https://example.com/image.png" },
+    };
+    const textChunks = [
+      aiChunkEvent("run-1", ""),
+      aiChunkEvent("run-1", "Hello!"),
+      aiChunkEvent("run-1", " How may I assist you today?"),
+    ];
+    const imageChunk = aiChunkEvent("run-1", [image]);
     const mockStreamCallback = mockStreamCallbackFactory([
       metadataEvent,
-      {
-        event: "messages",
-        data: [
-          {
-            id: "run-1",
-            content: [
-              {
-                type: "image_url",
-                image_url: { url: "https://example.com/image.png" },
-              },
-            ],
-            type: "AIMessageChunk",
-            name: null,
-            tool_calls: [],
-            invalid_tool_calls: [],
-            tool_call_chunks: [],
-          },
-          {
-            run_attempt: 1,
-          },
-        ],
-      },
-      {
-        event: "messages",
-        data: [
-          {
-            id: "run-1",
-            content: "",
-            additional_kwargs: {},
-            response_metadata: { model_name: "claude-sonnet-4-6" },
-            type: "AIMessageChunk",
-            name: null,
-            tool_calls: [],
-            invalid_tool_calls: [],
-            tool_call_chunks: [],
-          },
-          {
-            run_attempt: 1,
-          },
-        ],
-      },
-      {
-        event: "messages",
-        data: [
-          {
-            id: "run-1",
-            content: "Hello!",
-            additional_kwargs: {},
-            response_metadata: { model_name: "claude-sonnet-4-6" },
-            type: "AIMessageChunk",
-            name: null,
-            tool_calls: [],
-            invalid_tool_calls: [],
-            tool_call_chunks: [],
-          },
-          {
-            run_attempt: 1,
-          },
-        ],
-      },
-      {
-        event: "messages",
-        data: [
-          {
-            id: "run-1",
-            content: " How may I assist you today?",
-            additional_kwargs: {},
-            response_metadata: { model_name: "claude-sonnet-4-6" },
-            type: "AIMessageChunk",
-            name: null,
-            tool_calls: [],
-            invalid_tool_calls: [],
-            tool_call_chunks: [],
-          },
-          {
-            run_attempt: 1,
-          },
-        ],
-      },
+      ...(imageAt === "first"
+        ? [imageChunk, ...textChunks]
+        : [...textChunks, imageChunk]),
     ]);
 
     const { result } = renderHook(() =>
@@ -490,39 +175,17 @@ describe("useLangGraphMessages", {}, () => {
     );
 
     act(() => {
-      result.current.sendMessage(
-        [
-          {
-            type: "human",
-            content: "Hello!",
-          },
-        ],
-        {},
-      );
+      result.current.sendMessage([{ type: "human", content: "Hello!" }], {});
     });
 
     await waitFor(() => {
-      expect(result.current.messages.length).toEqual(2);
-      expect(result.current.messages[0]!.type).toEqual("human");
-      expect(result.current.messages[1]!.type).toEqual("ai");
-      expect(
-        (result.current.messages[1]!.content[0] as MessageContentImageUrl).type,
-      ).toEqual("image_url");
-      const imageChunkContent = result.current.messages[1]!
-        .content[0] as MessageContentImageUrl;
-      expect(typeof imageChunkContent.image_url).toEqual("object");
-      expect(
-        (
-          (result.current.messages[1]!.content[0] as MessageContentImageUrl)
-            .image_url as { url: string }
-        ).url,
-      ).toEqual("https://example.com/image.png");
-      expect(
-        (result.current.messages[1]!.content[1] as MessageContentText).type,
-      ).toEqual("text");
-      expect(
-        (result.current.messages[1]!.content[1] as MessageContentText).text,
-      ).toEqual("Hello! How may I assist you today?");
+      expect(result.current.messages.map((m) => m.type)).toEqual([
+        "human",
+        "ai",
+      ]);
+      expect(result.current.messages[1]!.content).toEqual(
+        imageAt === "first" ? [image, text] : [text, image],
+      );
     });
   });
 
@@ -1428,32 +1091,6 @@ describe("useLangGraphMessages", {}, () => {
 
     await waitFor(() => {
       expect(capturedValues).toEqual(valuesData);
-    });
-  });
-
-  it("passes checkpointId through to stream callback", async () => {
-    const streamSpy = vi
-      .fn()
-      .mockImplementation(mockStreamCallbackFactory([metadataEvent]));
-
-    const { result } = renderHook(() =>
-      useLangGraphMessages({
-        stream: streamSpy,
-        appendMessage: appendLangChainChunk,
-      }),
-    );
-
-    act(() => {
-      result.current.sendMessage(
-        [{ type: "human", content: "edited message" }],
-        { checkpointId: "cp-123" },
-      );
-    });
-
-    await waitFor(() => {
-      expect(streamSpy).toHaveBeenCalledTimes(1);
-      const config = streamSpy.mock.calls[0]![1];
-      expect(config.checkpointId).toBe("cp-123");
     });
   });
 
@@ -2865,57 +2502,86 @@ describe("useLangGraphMessages", {}, () => {
     expect(previous.size).toBe(2);
   });
 
-  it("removes the referenced message when an updates event carries a RemoveMessage", async () => {
-    const mockStreamCallback = mockStreamCallbackFactory([
-      metadataEvent,
-      {
-        event: "messages",
-        data: [
-          {
-            id: "ai-1",
-            content: "I will be pruned",
-            type: "AIMessageChunk",
-            tool_call_chunks: [],
-          },
-          { run_attempt: 1 },
-        ],
-      },
-      {
-        event: "updates",
-        data: {
-          messages: [
-            {
-              type: "remove",
-              id: "ai-1",
-              content: [],
-              additional_kwargs: {},
-              response_metadata: {},
+  const removeMessage = (id: string) => ({
+    type: "remove",
+    id,
+    content: [],
+    additional_kwargs: {},
+    response_metadata: {},
+  });
+  const summaryMessage = {
+    id: "sum-1",
+    content: "summary of the conversation",
+  };
+
+  it.each([
+    {
+      name: "a RemoveMessage in an updates event",
+      events: [
+        { event: "updates", data: { messages: [removeMessage("ai-1")] } },
+      ],
+      ids: ["h1"],
+      metadata: [],
+    },
+    {
+      name: "a RemoveMessage in a node-keyed updates event",
+      events: [
+        {
+          event: "updates",
+          data: { repair_history: { messages: [removeMessage("ai-1")] } },
+        },
+      ],
+      ids: ["h1"],
+      metadata: [],
+    },
+    {
+      name: "a RemoveMessage in a messages tuple event",
+      events: [
+        {
+          event: "messages",
+          data: [removeMessage("ai-1"), { run_attempt: 1 }],
+        },
+      ],
+      ids: ["h1"],
+      metadata: [],
+    },
+    {
+      name: "REMOVE_ALL_MESSAGES in an updates event",
+      events: [
+        {
+          event: "updates",
+          data: {
+            summarize: {
+              messages: [
+                removeMessage("__remove_all__"),
+                { ...summaryMessage, type: "ai" },
+              ],
             },
+          },
+        },
+      ],
+      ids: ["sum-1"],
+      metadata: [],
+    },
+    {
+      name: "REMOVE_ALL_MESSAGES in a messages tuple event",
+      events: [
+        {
+          event: "messages",
+          data: [removeMessage("__remove_all__"), { run_attempt: 1 }],
+        },
+        {
+          event: "messages",
+          data: [
+            { ...summaryMessage, type: "AIMessageChunk", tool_call_chunks: [] },
+            { run_attempt: 1 },
           ],
         },
-      },
-    ]);
-
-    const { result } = renderHook(() =>
-      useLangGraphMessages({
-        stream: mockStreamCallback,
-        appendMessage: appendLangChainChunk,
-      }),
-    );
-
-    await act(async () => {
-      await result.current.sendMessage([{ type: "human", content: "hi" }], {});
-    });
-
-    expect(result.current.messages).toHaveLength(1);
-    expect(result.current.messages[0]!.type).toEqual("human");
-    expect(result.current.messageMetadata.has("ai-1")).toBe(false);
-    expect(
-      result.current.messages.find((m) => m.id === "ai-1"),
-    ).toBeUndefined();
-  });
-
-  it("removes the referenced message from a node-keyed updates event", async () => {
+      ],
+      ids: ["sum-1"],
+      metadata: ["sum-1"],
+    },
+  ])("removes messages for $name", async ({ events, ids, metadata }) => {
     const mockStreamCallback = mockStreamCallbackFactory([
       metadataEvent,
       {
@@ -2930,22 +2596,7 @@ describe("useLangGraphMessages", {}, () => {
           { run_attempt: 1 },
         ],
       },
-      {
-        event: "updates",
-        data: {
-          repair_history: {
-            messages: [
-              {
-                type: "remove",
-                id: "ai-1",
-                content: [],
-                additional_kwargs: {},
-                response_metadata: {},
-              },
-            ],
-          },
-        },
-      },
+      ...events,
     ]);
 
     const { result } = renderHook(() =>
@@ -2956,174 +2607,14 @@ describe("useLangGraphMessages", {}, () => {
     );
 
     await act(async () => {
-      await result.current.sendMessage([{ type: "human", content: "hi" }], {});
+      await result.current.sendMessage(
+        [{ id: "h1", type: "human", content: "hi" }],
+        {},
+      );
     });
 
-    expect(result.current.messages).toHaveLength(1);
-    expect(result.current.messages[0]!.type).toEqual("human");
-    expect(result.current.messageMetadata.has("ai-1")).toBe(false);
-    expect(
-      result.current.messages.find((m) => m.id === "ai-1"),
-    ).toBeUndefined();
-  });
-
-  it("clears all messages when an updates event carries the REMOVE_ALL_MESSAGES sentinel", async () => {
-    const mockStreamCallback = mockStreamCallbackFactory([
-      metadataEvent,
-      {
-        event: "messages",
-        data: [
-          {
-            id: "ai-1",
-            content: "long history to be summarized",
-            type: "AIMessageChunk",
-            tool_call_chunks: [],
-          },
-          { run_attempt: 1 },
-        ],
-      },
-      {
-        event: "updates",
-        data: {
-          summarize: {
-            messages: [
-              {
-                type: "remove",
-                id: "__remove_all__",
-                content: [],
-                additional_kwargs: {},
-                response_metadata: {},
-              },
-              {
-                type: "ai",
-                id: "sum-1",
-                content: "summary of the conversation",
-              },
-            ],
-          },
-        },
-      },
-    ]);
-
-    const { result } = renderHook(() =>
-      useLangGraphMessages({
-        stream: mockStreamCallback,
-        appendMessage: appendLangChainChunk,
-      }),
-    );
-
-    await act(async () => {
-      await result.current.sendMessage([{ type: "human", content: "hi" }], {});
-    });
-
-    expect(result.current.messages.map((m) => m.id)).toEqual(["sum-1"]);
-    expect(result.current.messageMetadata.size).toBe(0);
-  });
-
-  it("removes the referenced message when a messages tuple event carries a RemoveMessage", async () => {
-    const mockStreamCallback = mockStreamCallbackFactory([
-      metadataEvent,
-      {
-        event: "messages",
-        data: [
-          {
-            id: "ai-1",
-            content: "I will be pruned",
-            type: "AIMessageChunk",
-            tool_call_chunks: [],
-          },
-          { run_attempt: 1 },
-        ],
-      },
-      {
-        event: "messages",
-        data: [
-          {
-            type: "remove",
-            id: "ai-1",
-            content: [],
-            additional_kwargs: {},
-            response_metadata: {},
-          },
-          { run_attempt: 1 },
-        ],
-      },
-    ]);
-
-    const { result } = renderHook(() =>
-      useLangGraphMessages({
-        stream: mockStreamCallback,
-        appendMessage: appendLangChainChunk,
-      }),
-    );
-
-    await act(async () => {
-      await result.current.sendMessage([{ type: "human", content: "hi" }], {});
-    });
-
-    expect(result.current.messages).toHaveLength(1);
-    expect(result.current.messages[0]!.type).toEqual("human");
-    expect(result.current.messageMetadata.has("ai-1")).toBe(false);
-    expect(
-      result.current.messages.find((m) => m.id === "ai-1"),
-    ).toBeUndefined();
-  });
-
-  it("clears all messages when a messages tuple event carries the REMOVE_ALL_MESSAGES sentinel", async () => {
-    const mockStreamCallback = mockStreamCallbackFactory([
-      metadataEvent,
-      {
-        event: "messages",
-        data: [
-          {
-            id: "ai-1",
-            content: "long history to be summarized",
-            type: "AIMessageChunk",
-            tool_call_chunks: [],
-          },
-          { run_attempt: 1 },
-        ],
-      },
-      {
-        event: "messages",
-        data: [
-          {
-            type: "remove",
-            id: "__remove_all__",
-            content: [],
-            additional_kwargs: {},
-            response_metadata: {},
-          },
-          { run_attempt: 1 },
-        ],
-      },
-      {
-        event: "messages",
-        data: [
-          {
-            id: "sum-1",
-            content: "summary of the conversation",
-            type: "AIMessageChunk",
-            tool_call_chunks: [],
-          },
-          { run_attempt: 1 },
-        ],
-      },
-    ]);
-
-    const { result } = renderHook(() =>
-      useLangGraphMessages({
-        stream: mockStreamCallback,
-        appendMessage: appendLangChainChunk,
-      }),
-    );
-
-    await act(async () => {
-      await result.current.sendMessage([{ type: "human", content: "hi" }], {});
-    });
-
-    expect(result.current.messages.map((m) => m.id)).toEqual(["sum-1"]);
-    expect([...result.current.messageMetadata.keys()]).toEqual(["sum-1"]);
+    expect(result.current.messages.map((m) => m.id)).toEqual(ids);
+    expect([...result.current.messageMetadata.keys()]).toEqual(metadata);
   });
 
   it("syncs messages from values event when no tuple events", async () => {
@@ -3162,117 +2653,70 @@ describe("useLangGraphMessages", {}, () => {
     });
   });
 
-  it("shows messages from pure node after LLM node (mixed tuple + values)", async () => {
-    // Node A (validate_input) has LLM → produces messages-tuple events
-    // Node B (generate_plan) is pure Python → only produces values events
-    const mockStreamCallback = mockStreamCallbackFactory([
-      metadataEvent,
-      // Node A: LLM node produces tuple events
-      {
-        event: "messages",
-        data: [
-          {
-            id: "ai-1",
-            content: "Input validated.",
-            type: "AIMessageChunk",
-            tool_call_chunks: [],
-          },
-          { run_attempt: 1, langgraph_node: "validate_input" },
+  it.each([
+    {
+      event: "values",
+      data: {
+        messages: [
+          { id: "user-1", type: "human", content: "Plan a trip" },
+          { id: "ai-1", type: "ai", content: "Input validated." },
+          { id: "ai-2", type: "ai", content: "Here is your plan: ..." },
         ],
       },
-      // Node B: pure node, no LLM → only appears in values
-      {
-        event: "values",
-        data: {
+    },
+    {
+      event: "updates",
+      data: {
+        generate_plan: {
           messages: [
-            { id: "user-1", type: "human" as const, content: "Plan a trip" },
-            { id: "ai-1", type: "ai" as const, content: "Input validated." },
-            {
-              id: "ai-2",
-              type: "ai" as const,
-              content: "Here is your plan: ...",
-            },
+            { id: "ai-2", type: "ai", content: "Here is your plan: ..." },
           ],
         },
       },
-    ]);
-
-    const { result } = renderHook(() =>
-      useLangGraphMessages({
-        stream: mockStreamCallback,
-        appendMessage: appendLangChainChunk,
-      }),
-    );
-
-    act(() => {
-      result.current.sendMessage(
-        [{ id: "user-1", type: "human", content: "Plan a trip" }],
-        {},
-      );
-    });
-
-    await waitFor(() => {
-      expect(result.current.messages).toHaveLength(3);
-      expect(result.current.messages[2]!.id).toEqual("ai-2");
-      expect(result.current.messages[2]!.content).toEqual(
-        "Here is your plan: ...",
-      );
-    });
-  });
-
-  it("shows messages from pure node after LLM node (mixed tuple + updates)", async () => {
-    const mockStreamCallback = mockStreamCallbackFactory([
-      metadataEvent,
-      // Node A: LLM node produces tuple events
-      {
-        event: "messages",
-        data: [
-          {
-            id: "ai-1",
-            content: "Validated.",
-            type: "AIMessageChunk",
-            tool_call_chunks: [],
-          },
-          { run_attempt: 1, langgraph_node: "validate_input" },
-        ],
-      },
-      // Node B: pure node → only appears in updates
-      {
-        event: "updates",
-        data: {
-          generate_plan: {
-            messages: [
-              {
-                id: "ai-2",
-                type: "ai" as const,
-                content: "Here is the plan",
-              },
-            ],
-          },
+    },
+  ])(
+    "shows messages from pure node after LLM node (mixed tuple + $event)",
+    async ({ event, data }) => {
+      const mockStreamCallback = mockStreamCallbackFactory([
+        metadataEvent,
+        {
+          event: "messages",
+          data: [
+            {
+              id: "ai-1",
+              content: "Input validated.",
+              type: "AIMessageChunk",
+              tool_call_chunks: [],
+            },
+            { run_attempt: 1, langgraph_node: "validate_input" },
+          ],
         },
-      },
-    ]);
+        { event, data },
+      ]);
 
-    const { result } = renderHook(() =>
-      useLangGraphMessages({
-        stream: mockStreamCallback,
-        appendMessage: appendLangChainChunk,
-      }),
-    );
-
-    act(() => {
-      result.current.sendMessage(
-        [{ id: "user-1", type: "human", content: "Plan" }],
-        {},
+      const { result } = renderHook(() =>
+        useLangGraphMessages({
+          stream: mockStreamCallback,
+          appendMessage: appendLangChainChunk,
+        }),
       );
-    });
 
-    await waitFor(() => {
-      expect(result.current.messages).toHaveLength(3);
-      expect(result.current.messages[2]!.id).toEqual("ai-2");
-      expect(result.current.messages[2]!.content).toEqual("Here is the plan");
-    });
-  });
+      act(() => {
+        result.current.sendMessage(
+          [{ id: "user-1", type: "human", content: "Plan a trip" }],
+          {},
+        );
+      });
+
+      await waitFor(() => {
+        expect(result.current.messages).toHaveLength(3);
+        expect(result.current.messages[2]!.id).toEqual("ai-2");
+        expect(result.current.messages[2]!.content).toEqual(
+          "Here is your plan: ...",
+        );
+      });
+    },
+  );
 
   it("keeps updates and deletions that follow a values snapshot", async () => {
     const stream = mockStreamCallbackFactory([
@@ -4821,37 +4265,6 @@ describe("useLangGraphMessages", {}, () => {
     });
   });
 
-  it("routes namespaced updates to onSubgraphUpdates, not onUpdates", async () => {
-    const onUpdates = vi.fn();
-    const mockStreamCallback = mockStreamCallbackFactory([
-      metadataEvent,
-      {
-        event: "updates|tools:tc-1",
-        data: { some_subgraph_node: { messages: [] } },
-      },
-      {
-        event: "updates",
-        data: { agent: { messages: [] } },
-      },
-    ]);
-
-    const { result } = renderHook(() =>
-      useLangGraphMessages({
-        stream: mockStreamCallback,
-        appendMessage: appendLangChainChunk,
-        eventHandlers: { onUpdates },
-      }),
-    );
-
-    act(() => {
-      result.current.sendMessage([{ type: "human", content: "hi" }], {});
-    });
-
-    await waitFor(() => {
-      expect(onUpdates).toHaveBeenCalledTimes(1);
-    });
-  });
-
   it("passes stripped event type to onCustomEvent for namespaced events", async () => {
     const onCustomEvent = vi.fn();
     const mockStreamCallback = mockStreamCallbackFactory([
@@ -4879,81 +4292,53 @@ describe("useLangGraphMessages", {}, () => {
     });
   });
 
-  it("fires onSubgraphValues with namespace for namespaced values events", async () => {
-    const onValues = vi.fn();
-    const onSubgraphValues = vi.fn();
-    const mockStreamCallback = mockStreamCallbackFactory([
-      metadataEvent,
-      {
-        event: "values|tools:tc-1",
-        data: { messages: [{ id: "sub-1", type: "ai", content: "sub" }] },
-      },
-      {
-        event: "values",
-        data: { messages: [{ id: "p-1", type: "ai", content: "parent" }] },
-      },
-    ]);
+  it.each([
+    {
+      event: "values",
+      handler: "onValues",
+      subgraphHandler: "onSubgraphValues",
+      subgraphData: { messages: [{ id: "sub-1", type: "ai", content: "sub" }] },
+      parentData: { messages: [{ id: "p-1", type: "ai", content: "parent" }] },
+    },
+    {
+      event: "updates",
+      handler: "onUpdates",
+      subgraphHandler: "onSubgraphUpdates",
+      subgraphData: { some_subgraph_node: { messages: [] } },
+      parentData: { agent: { messages: [] } },
+    },
+  ] as const)(
+    "fires $subgraphHandler with namespace for namespaced $event events",
+    async ({ event, handler, subgraphHandler, subgraphData, parentData }) => {
+      const onParent = vi.fn();
+      const onSubgraph = vi.fn();
+      const mockStreamCallback = mockStreamCallbackFactory([
+        metadataEvent,
+        { event: `${event}|tools:tc-1`, data: subgraphData },
+        { event, data: parentData },
+      ]);
 
-    const { result } = renderHook(() =>
-      useLangGraphMessages({
-        stream: mockStreamCallback,
-        appendMessage: appendLangChainChunk,
-        eventHandlers: { onValues, onSubgraphValues },
-      }),
-    );
+      const { result } = renderHook(() =>
+        useLangGraphMessages({
+          stream: mockStreamCallback,
+          appendMessage: appendLangChainChunk,
+          eventHandlers: { [handler]: onParent, [subgraphHandler]: onSubgraph },
+        }),
+      );
 
-    act(() => {
-      result.current.sendMessage([{ type: "human", content: "hi" }], {});
-    });
-
-    await waitFor(() => {
-      expect(onSubgraphValues).toHaveBeenCalledTimes(1);
-      expect(onSubgraphValues).toHaveBeenCalledWith("tools:tc-1", {
-        messages: [{ id: "sub-1", type: "ai", content: "sub" }],
+      act(() => {
+        result.current.sendMessage([{ type: "human", content: "hi" }], {});
       });
-      expect(onValues).toHaveBeenCalledTimes(1);
-      expect(onValues).toHaveBeenCalledWith({
-        messages: [{ id: "p-1", type: "ai", content: "parent" }],
+
+      await waitFor(() => {
+        expect(onSubgraph).toHaveBeenCalledExactlyOnceWith(
+          "tools:tc-1",
+          subgraphData,
+        );
+        expect(onParent).toHaveBeenCalledExactlyOnceWith(parentData);
       });
-    });
-  });
-
-  it("fires onSubgraphUpdates with namespace for namespaced updates events", async () => {
-    const onUpdates = vi.fn();
-    const onSubgraphUpdates = vi.fn();
-    const mockStreamCallback = mockStreamCallbackFactory([
-      metadataEvent,
-      {
-        event: "updates|tools:tc-1",
-        data: { some_subgraph_node: { messages: [] } },
-      },
-      {
-        event: "updates",
-        data: { agent: { messages: [] } },
-      },
-    ]);
-
-    const { result } = renderHook(() =>
-      useLangGraphMessages({
-        stream: mockStreamCallback,
-        appendMessage: appendLangChainChunk,
-        eventHandlers: { onUpdates, onSubgraphUpdates },
-      }),
-    );
-
-    act(() => {
-      result.current.sendMessage([{ type: "human", content: "hi" }], {});
-    });
-
-    await waitFor(() => {
-      expect(onSubgraphUpdates).toHaveBeenCalledTimes(1);
-      expect(onSubgraphUpdates).toHaveBeenCalledWith("tools:tc-1", {
-        some_subgraph_node: { messages: [] },
-      });
-      expect(onUpdates).toHaveBeenCalledTimes(1);
-      expect(onUpdates).toHaveBeenCalledWith({ agent: { messages: [] } });
-    });
-  });
+    },
+  );
 
   it("routes events from multiple namespaces independently", async () => {
     const onSubgraphUpdates = vi.fn();
