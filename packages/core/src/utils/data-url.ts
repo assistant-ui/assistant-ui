@@ -22,7 +22,11 @@ export function parseDataUrl(
   if (!match) return null;
   const declared = match[1]!.trim().toLowerCase();
   return {
-    mimeType: declared || fallbackMimeType.trim(),
+    mimeType:
+      declared ||
+      (typeof fallbackMimeType === "string"
+        ? fallbackMimeType.trim()
+        : DEFAULT_BINARY_DATA_URL_MEDIA_TYPE),
     data: match[2]!
       .replace(/%([\da-f]{2})/gi, (_match, hex: string) =>
         String.fromCharCode(Number.parseInt(hex, 16)),

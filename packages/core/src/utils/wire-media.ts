@@ -72,7 +72,9 @@ export function resolveFileMediaType(
  * URL's own media type wins over a separately declared one downstream, so a
  * base64 envelope that disagrees with `mediaType` or omits one is rebuilt
  * around the same bytes. A media-less percent-encoded data URL is stamped with
- * its resolved type without changing its payload. A base64 data URL whose
+ * its resolved type without changing its payload. A declaration padded with
+ * whitespace is rebuilt trimmed, because a URL consumer percent-encodes the
+ * padding into the type it reads. A base64 data URL whose
  * payload carries percent escapes is rebuilt around the decoded bytes, because
  * downstream consumers pass the payload to providers without decoding it.
  * Everything else passes through byte for byte, including an explicitly
@@ -86,17 +88,34 @@ export function toMediaWireUrl(payload: string, mediaType: string): string {
       return `data:${mediaType};base64,${parsed.data}`;
     }
     const comma = payload.indexOf(",");
+    const header = payload.slice(5, comma);
+    const parameterIndex = header.indexOf(";");
+    const declared =
+      parameterIndex === -1 ? header : header.slice(0, parameterIndex);
+    if (declared !== declared.trim()) {
+      const parameters =
+        parameterIndex === -1 ? ";base64" : header.slice(parameterIndex);
+      return `data:${mediaType}${parameters},${parsed.data}`;
+    }
     return parsed.data === payload.slice(comma + 1)
       ? payload
       : `${payload.slice(0, comma + 1)}${parsed.data}`;
   }
 
   const percentEncodedDataUrl = /^data:([^,]*),(.*)$/i.exec(payload);
-  if (
-    percentEncodedDataUrl &&
-    percentEncodedDataUrl[1]!.split(";", 1)[0] === ""
-  ) {
-    return `data:${mediaType}${percentEncodedDataUrl[1]},${percentEncodedDataUrl[2]}`;
+  if (percentEncodedDataUrl) {
+    const header = percentEncodedDataUrl[1]!;
+    const parameterIndex = header.indexOf(";");
+    const declared =
+      parameterIndex === -1 ? header : header.slice(0, parameterIndex);
+    const parameters =
+      parameterIndex === -1 ? "" : header.slice(parameterIndex);
+    if (!declared.trim()) {
+      return `data:${mediaType}${parameters},${percentEncodedDataUrl[2]}`;
+    }
+    if (declared !== declared.trim()) {
+      return `data:${declared.trim()}${parameters},${percentEncodedDataUrl[2]}`;
+    }
   }
 
   if (isParsableUrl(payload)) return payload;

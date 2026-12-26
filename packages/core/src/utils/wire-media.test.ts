@@ -132,6 +132,18 @@ describe("toMediaWireUrl", () => {
     ).toBe("data:text/plain;charset=utf-8;base64,aGk=");
   });
 
+  it("rebuilds an agreeing envelope whose declared type is padded", () => {
+    expect(
+      toMediaWireUrl("data:\u00a0image/png\u00a0;base64,aGk=", "image/png"),
+    ).toBe("data:image/png;base64,aGk=");
+    expect(
+      toMediaWireUrl(
+        "data: text/plain ;charset=utf-8;base64,aGk=",
+        "text/plain",
+      ),
+    ).toBe("data:text/plain;charset=utf-8;base64,aGk=");
+  });
+
   it("rebuilds an envelope that disagrees", () => {
     expect(
       toMediaWireUrl("data:application/octet-stream;base64,QUJD", "image/jpeg"),
@@ -150,6 +162,7 @@ describe("toMediaWireUrl", () => {
   it.each([
     ["data:,hello", "data:text/plain,hello"],
     ["data:;charset=utf-8,hello", "data:text/plain;charset=utf-8,hello"],
+    ["data: ;charset=utf-8,hello", "data:text/plain;charset=utf-8,hello"],
   ])("stamps a media-less percent-encoded URL %s", (payload, expected) => {
     expect(toMediaWireUrl(payload, "text/plain")).toBe(expected);
   });

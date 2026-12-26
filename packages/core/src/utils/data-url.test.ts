@@ -201,6 +201,15 @@ describe("parseDataUrl", () => {
     });
   });
 
+  it("treats a non-string fallback as omitted", () => {
+    expect(
+      parseDataUrl("data:;base64,aGk=", null as unknown as string),
+    ).toEqual({
+      mimeType: "application/octet-stream",
+      data: "aGk=",
+    });
+  });
+
   it("lowercases the captured mime type", () => {
     expect(parseDataUrl("data:IMAGE/PNG;base64,aGVsbG8=")).toEqual({
       mimeType: "image/png",
