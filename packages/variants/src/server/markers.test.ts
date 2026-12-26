@@ -363,6 +363,45 @@ It's live below.
       'See [docs](<https://example.com/a`b>) then <Variants id="g"><Variant id="v" /></Variants> and `code`',
       ["g", "v"],
     ],
+    [
+      '[docs]: https://example.com "a ` b"\n\n<Variants id="g" /> and `code`',
+      ["g"],
+    ],
+    [
+      `[docs]: https://example.com "<Variants id='g' />"\n\n<Variants id="live" />`,
+      ["live"],
+    ],
+    [
+      '[docs]: https://example.com \'<Variants id="g" />\'\n\n<Variants id="live" />',
+      ["live"],
+    ],
+    [
+      `[docs]: https://example.com (<Variants id='g' />)\n\n<Variants id="live" />`,
+      ["live"],
+    ],
+    [
+      '[docs]: <https://example.com/a b>\n  \'<Variants id="g" />\'\n\n<Variants id="live" />',
+      ["live"],
+    ],
+    [
+      `[docs]:\n  https://example.com "<Variants id='g' />"\n\n<Variants id="live" />`,
+      ["live"],
+    ],
+    [
+      `  [docs]: https://example.com "<Variants id='g' />"\n\n<Variants id="live" />`,
+      ["live"],
+    ],
+    [
+      `[a [b]]: https://example.com "<Variants id='g' />"\n\n<Variants id="live" />`,
+      ["live"],
+    ],
+    ['[docs]: https://example.com\n\n<Variants id="g" />', ["g"]],
+    ['[docs]: https://example.com junk <Variants id="g" />', ["g"]],
+    ['[^1]: note <Variants id="g" />', ["g"]],
+    [
+      `[docs]: https://example.com "<Variants id='g' />"\n\nSee [docs][docs].\n\n<Variants id="live" />`,
+      ["live"],
+    ],
   ])("finds live MDX tags in %s", (source, ids) => {
     expect(scanTags(source, true).map((tag) => tag.id)).toEqual(ids);
   });

@@ -36,8 +36,8 @@ const FENCE = /^[ \t]*(`{3,}|~{3,})/;
 /**
  * Splits JSX, JS or MDX source into JSX tags and JS block comments, skipping
  * strings, template literals, regular expressions, line comments, JSX text and
- * (in MDX) code fences and inline code, so text that only looks like a tag or
- * a comment is never reported.
+ * (in MDX) code fences, inline code and link reference definitions, so text
+ * that only looks like a tag or a comment is never reported.
  */
 export const tokenize = (source: string, mdx = false): Token[] => {
   const tokens: Token[] = [];
@@ -219,6 +219,136 @@ export const tokenize = (source: string, mdx = false): Token[] => {
     i = length;
   };
 
+  /** Offset at the end of a link reference definition line, or -1. */
+  const referenceDefinitionEnd = (at: number) => {
+    let cursor = at;
+    let indent = 0;
+    while (source[cursor] === " ") {
+      indent++;
+      cursor++;
+    }
+    if (indent > 3 || source[cursor] !== "[" || source[cursor + 1] === "^")
+      return -1;
+    const punctuation = (char: string | undefined) =>
+      char !== undefined && /[!-/:-@[-`{-~]/.test(char);
+    const blockLine = (from: number) => {
+      const line = source.slice(from, lineEnd(from));
+      return /^ {0,3}#{1,6}(?:[ \t\r]|$)/.test(line) || FENCE.test(line);
+    };
+    cursor++;
+    const labelStart = cursor;
+    let depth = 1;
+    while (cursor < length && depth > 0 && cursor - labelStart <= 999) {
+      const char = source[cursor]!;
+      if (char === "\\" && punctuation(source[cursor + 1])) {
+        cursor += 2;
+        continue;
+      }
+      if (char === "[") depth++;
+      else if (char === "]") depth--;
+      else if (char === "\n" && /^[ \t]*\r?\n/.test(source.slice(cursor + 1)))
+        return -1;
+      cursor++;
+    }
+    if (depth !== 0 || cursor - labelStart <= 1 || source[cursor] !== ":")
+      return -1;
+    cursor++;
+    const gap = () => {
+      let separated = false;
+      while (source[cursor] === " " || source[cursor] === "\t") {
+        separated = true;
+        cursor++;
+      }
+      if (source[cursor] === "\n") {
+        let next = cursor + 1;
+        while (source[next] === " " || source[next] === "\t") next++;
+        if (next < length && source[next] !== "\n") {
+          cursor = next;
+          return 2;
+        }
+      }
+      return separated ? 1 : 0;
+    };
+    if (gap() === 2 && blockLine(cursor)) return -1;
+    if (source[cursor] === "<") {
+      cursor++;
+      while (
+        cursor < length &&
+        source[cursor] !== ">" &&
+        source[cursor] !== "<" &&
+        source[cursor] !== "\n"
+      ) {
+        if (source[cursor] === "\\" && punctuation(source[cursor + 1]))
+          cursor++;
+        cursor++;
+      }
+      if (source[cursor] !== ">") return -1;
+      cursor++;
+    } else {
+      let parens = 0;
+      const destinationStart = cursor;
+      while (cursor < length) {
+        const char = source[cursor]!;
+        if (
+          char === " " ||
+          char === "\t" ||
+          char === "\n" ||
+          char === "\r" ||
+          char === "\f" ||
+          char.charCodeAt(0) < 32 ||
+          char === "\x7f"
+        )
+          break;
+        if (char === "\\" && punctuation(source[cursor + 1])) {
+          cursor += 2;
+          continue;
+        }
+        if (char === "(") parens++;
+        else if (char === ")") {
+          if (parens === 0) break;
+          parens--;
+        }
+        cursor++;
+      }
+      if (parens !== 0 || cursor === destinationStart) return -1;
+    }
+    const destinationEnd = cursor;
+    const separated = gap();
+    const opener = source[cursor];
+    if (separated > 0 && (opener === '"' || opener === "'" || opener === "(")) {
+      const closer = opener === "(" ? ")" : opener;
+      cursor++;
+      let closed = false;
+      while (cursor < length) {
+        const char = source[cursor]!;
+        if (char === closer) {
+          closed = true;
+          cursor++;
+          break;
+        }
+        if (char === "\\" && punctuation(source[cursor + 1])) {
+          cursor += 2;
+          continue;
+        }
+        if (closer === ")" && char === "(") break;
+        if (
+          char === "\n" &&
+          (/^[ \t]*\r?\n/.test(source.slice(cursor + 1)) ||
+            blockLine(cursor + 1))
+        )
+          break;
+        cursor++;
+      }
+      if (closed) {
+        while (source[cursor] === " " || source[cursor] === "\t") cursor++;
+        if (cursor >= length || source[cursor] === "\n") return cursor;
+      }
+      return separated === 2 ? destinationEnd : -1;
+    }
+    if (separated === 2) return destinationEnd;
+    return cursor >= length || source[cursor] === "\n" ? cursor : -1;
+  };
+
   function children(name: string | undefined, markdown: boolean) {
     let lineStart = true;
     while (i < length) {
@@ -227,6 +357,11 @@ export const tokenize = (source: string, mdx = false): Token[] => {
         const fence = FENCE.exec(source.slice(i, lineEnd(i)));
         if (fence) {
           skipFence(fence[1]!);
+          continue;
+        }
+        const definition = referenceDefinitionEnd(i);
+        if (definition !== -1) {
+          i = definition;
           continue;
         }
       }
