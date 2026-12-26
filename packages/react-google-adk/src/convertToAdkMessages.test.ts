@@ -534,6 +534,39 @@ describe("getMessageContent", () => {
     ]);
   });
 
+  it("uses the attachment type for blank inline and URL file parts", () => {
+    const content = getMessageContent({
+      ...makeAppendMessage([]),
+      attachments: [
+        {
+          id: "a",
+          type: "file",
+          name: "report.pdf",
+          contentType: " application/pdf ",
+          status: { type: "complete" },
+          content: [
+            { type: "file", data: "data:;base64,QUJD", mimeType: " " },
+            {
+              type: "file",
+              data: "gs://bucket/report",
+              mimeType: "",
+              sourceType: "url",
+            },
+          ],
+        },
+      ],
+    });
+    expect(contentToParts(content)).toEqual([
+      { inlineData: { data: "QUJD", mimeType: "application/pdf" } },
+      {
+        fileData: {
+          fileUri: "gs://bucket/report",
+          mimeType: "application/pdf",
+        },
+      },
+    ]);
+  });
+
   it("omits a blank media type on a file URL", () => {
     const result = getMessageContent(
       makeAppendMessage([

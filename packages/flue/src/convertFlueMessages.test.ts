@@ -368,8 +368,8 @@ describe("getFlueSendMessage", () => {
               content: [
                 {
                   type: "file",
-                  data: "data:application/pdf;base64,d29ybGQ=",
-                  mimeType: "application/pdf",
+                  data: "data:;base64,d29ybGQ=",
+                  mimeType: " ",
                 },
               ],
             },

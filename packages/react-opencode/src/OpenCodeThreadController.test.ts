@@ -439,6 +439,16 @@ describe("OpenCodeThreadController", () => {
             status: { type: "complete" },
             content: [{ type: "image", image: "QUJD" }],
           },
+          {
+            id: "a-2",
+            type: "file",
+            name: "report.pdf",
+            contentType: " application/pdf ",
+            status: { type: "complete" },
+            content: [
+              { type: "file", data: "data:;base64,QUJD", mimeType: " " },
+            ],
+          },
         ],
         metadata: { custom: {} },
         runConfig: {},
@@ -460,6 +470,14 @@ describe("OpenCodeThreadController", () => {
       filename: "photo.webp",
       url: "data:image/webp;base64,QUJD",
     });
+    expect(sent.parts).toContainEqual(
+      expect.objectContaining({
+        type: "file",
+        filename: "report.pdf",
+        mime: "application/pdf",
+        url: "data:application/pdf;base64,QUJD",
+      }),
+    );
   });
 
   it("leaves an id reference unwrapped rather than shipping it as base64", async () => {

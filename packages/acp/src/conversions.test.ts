@@ -244,6 +244,22 @@ describe("threadContentToAcpBlocks", () => {
     ]);
   });
 
+  it("uses the attachment type for blank inline files and resource links", () => {
+    const uri = "https://example.com/notes";
+    expect(
+      threadContentToAcpBlocks(
+        [
+          { type: "file", data: "QUJD", mimeType: " " },
+          { type: "file", data: uri, mimeType: "" },
+        ],
+        " image/webp ",
+      ),
+    ).toEqual([
+      { type: "image", data: "QUJD", mimeType: "image/webp" },
+      { type: "resource_link", uri, name: uri, mimeType: "image/webp" },
+    ]);
+  });
+
   it("keeps a file link when its media type is malformed", () => {
     const uri = "https://example.com/notes";
     expect(

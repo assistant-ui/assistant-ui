@@ -362,6 +362,30 @@ describe("getMessageContent file blocks", () => {
     ]);
   });
 
+  it("uses the attachment type for inline, URL and id parts without a type", () => {
+    const content = getMessageContent({
+      content: [{ type: "text", text: "report" }],
+      attachments: [
+        {
+          contentType: " application/pdf ",
+          content: [
+            { type: "file", data: "QUJD", mimeType: " " },
+            { type: "file", data: "https://example.com/report", mimeType: "" },
+            { type: "file", data: "file_1", sourceType: "id", mimeType: " " },
+            { type: "file", data: "data:text/plain;base64,QUJD", mimeType: "" },
+          ],
+        },
+      ],
+    } as unknown as AppendMessage);
+    expect(content).toMatchObject([
+      { type: "text", text: "report" },
+      { data: "QUJD", mime_type: "application/pdf" },
+      { url: "https://example.com/report", mime_type: "application/pdf" },
+      { id: "file_1", mime_type: "application/pdf" },
+      { data: "QUJD", mime_type: "text/plain" },
+    ]);
+  });
+
   it("emits an id source block for attachment content parts", () => {
     const content = getMessageContent({
       content: [{ type: "text", text: "see attached" }],

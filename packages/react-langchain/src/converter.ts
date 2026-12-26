@@ -302,7 +302,16 @@ const audioBlockMimeTypes = new Map<string, "audio/mp3" | "audio/wav">([
 export const getMessageContent = (msg: AppendMessage) => {
   const allContent = [
     ...msg.content,
-    ...(msg.attachments?.flatMap((a) => a.content) ?? []),
+    ...(msg.attachments?.flatMap((attachment) =>
+      attachment.content.map((part) =>
+        part.type === "file" && !normalizeMediaType(part.mimeType)
+          ? {
+              ...part,
+              mimeType: normalizeMediaType(attachment.contentType) ?? "",
+            }
+          : part,
+      ),
+    ) ?? []),
   ];
 
   const hasNonText = allContent.some(

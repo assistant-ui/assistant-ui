@@ -92,14 +92,18 @@ export function threadContentToAcpBlocks(
         break;
       }
       case "file": {
-        const source = resolveFilePartSource(part);
+        const declared =
+          normalizeMediaType(part.mimeType) ?? normalizeMediaType(contentType);
+        const source = resolveFilePartSource({
+          ...part,
+          mimeType: declared ?? "",
+        });
         if (source.kind === "url") {
-          const mimeType = normalizeMediaType(part.mimeType);
           blocks.push({
             type: "resource_link",
             uri: source.url,
             name: part.filename || source.url,
-            ...(mimeType && { mimeType }),
+            ...(declared && { mimeType: declared }),
           });
           break;
         }

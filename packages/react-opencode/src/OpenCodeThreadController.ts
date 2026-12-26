@@ -61,6 +61,13 @@ const flattenMessageParts = (message: AppendMessage) => [
   ...(message.attachments?.flatMap((attachment: any) =>
     (attachment.content ?? []).map((part: any) => ({
       ...part,
+      ...(part.type === "file" && {
+        mimeType: resolveFileMediaType(
+          part.data,
+          part.mimeType,
+          attachment.contentType,
+        ),
+      }),
       ...(attachment.name != null && {
         filename: part.filename ?? attachment.name,
       }),
