@@ -1,4 +1,5 @@
 export type SSEEvent = {
+  /** The last `event` field, including `""` for an empty field. Omitted when absent. Use `event || "message"` for dispatch. */
   event?: string;
   data: string;
   id?: string;
@@ -200,8 +201,7 @@ class SSEEventDecoderImpl {
     }
 
     const event: SSEEvent = { data: this.dataLines.join("\n") };
-    // An empty event type buffer means the default "message" type, the same as no event field.
-    if (this.eventName) event.event = this.eventName;
+    if (this.eventName !== undefined) event.event = this.eventName;
     if (this.lastEventId !== undefined) event.id = this.lastEventId;
     if (this.retry !== undefined) event.retry = this.retry;
     this.resetFrame();

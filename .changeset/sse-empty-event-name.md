@@ -2,4 +2,4 @@
 "assistant-stream": patch
 ---
 
-`SSEEventDecoder` leaves the event name out when an event field is empty, the same as a frame with no event field
+clarify how `SSEEventDecoder` distinguishes an empty event name from a missing field and how to dispatch both as `message`
