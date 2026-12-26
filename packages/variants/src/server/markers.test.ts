@@ -501,8 +501,20 @@ It's live below.
     [`[a\nb]: /guide "<Variants id='g' />"`, []],
     [`[${"a".repeat(998)}\n b]: /guide "<Variants id='g' />"`, ["g"]],
     [`[docs]: /guide "title\n<Variants\n  id={'g'} />\nend"`, ["g"]],
+    [`[docs]: <urn:isbn:0451450523> "<Variants id='g' />"`, []],
+    [`[docs]: /guide (title (aside) <Variants id='g' />)`, ["g"]],
+    [`[docs]: /guide (title \\(aside\\) <Variants id='g' />)`, []],
   ])("finds live MDX tags in %s", (source, ids) => {
     expect(scanTags(source, true).map((tag) => tag.id)).toEqual(ids);
+  });
+
+  it("limits reference labels to 999 characters", () => {
+    const definition = (size: number) =>
+      `[${"a".repeat(size)}]: /guide "<Variants id='g' />"`;
+    expect(scanTags(definition(999), true)).toEqual([]);
+    expect(scanTags(definition(1000), true).map((tag) => tag.id)).toEqual([
+      "g",
+    ]);
   });
 
   it("respects the inline destination nesting limit", () => {
