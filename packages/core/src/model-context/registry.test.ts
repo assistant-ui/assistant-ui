@@ -133,7 +133,21 @@ describe("ModelContextRegistry", () => {
     expect(subscriber).toHaveBeenCalledTimes(1);
   });
 
-  it("ignores instruction handle updates and repeated removals after remove", () => {
+  it("notifies once when a tool is removed repeatedly", () => {
+    const registry = new ModelContextRegistry();
+    const handle = registry.addTool({ toolName: "search" });
+    const subscriber = vi.fn();
+    registry.subscribe(subscriber);
+
+    handle.remove();
+    handle.update({ toolName: "search" });
+    handle.remove();
+
+    expect(registry.getModelContext().tools).toBeUndefined();
+    expect(subscriber).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a removed instruction inactive", () => {
     const registry = new ModelContextRegistry();
     const handle = registry.addInstruction("be concise");
     const subscriber = vi.fn();
@@ -153,18 +167,23 @@ describe("ModelContextRegistry", () => {
 
   it("allows enabling an initially disabled instruction before removal", () => {
     const registry = new ModelContextRegistry();
-    const handle = registry.addInstruction({
-      instruction: "initial",
-      disabled: true,
-    });
+    const disabled = { instruction: "initial", disabled: true };
+    const handle = registry.addInstruction(disabled);
+    const subscriber = vi.fn();
+    registry.subscribe(subscriber);
 
     expect(registry.getModelContext().system).toBeUndefined();
 
     handle.update({ instruction: "enabled", disabled: false });
     expect(registry.getModelContext().system).toBe("enabled");
 
+    handle.update(disabled);
+    expect(registry.getModelContext().system).toBeUndefined();
+    expect(subscriber).toHaveBeenCalledTimes(2);
+    handle.update(disabled);
     handle.remove();
     handle.update({ instruction: "after remove", disabled: false });
     expect(registry.getModelContext().system).toBeUndefined();
+    expect(subscriber).toHaveBeenCalledTimes(2);
   });
 });

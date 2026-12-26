@@ -109,8 +109,7 @@ export class ModelContextRegistry implements ModelContextProvider {
         }
       },
       remove: () => {
-        this._tools.delete(id);
-        this.notifySubscribers();
+        if (this._tools.delete(id)) this.notifySubscribers();
       },
     };
   }
@@ -140,18 +139,15 @@ export class ModelContextRegistry implements ModelContextProvider {
           typeof newConfig === "object" ? newConfig.disabled : false;
 
         if (newDisabled) {
-          this._instructions.delete(id);
+          if (!this._instructions.delete(id)) return;
         } else {
           this._instructions.set(id, newInstruction);
         }
         this.notifySubscribers();
       },
       remove: () => {
-        if (removed) return;
         removed = true;
-
-        this._instructions.delete(id);
-        this.notifySubscribers();
+        if (this._instructions.delete(id)) this.notifySubscribers();
       },
     };
   }

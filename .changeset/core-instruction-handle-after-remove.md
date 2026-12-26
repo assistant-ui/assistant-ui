@@ -2,4 +2,4 @@
 "@assistant-ui/core": patch
 ---
 
-fix(core): ignore instruction handle updates and repeated removals after `remove()`
+keep removed instructions inactive and skip redundant notifications when disabling instructions or removing tools and instructions
