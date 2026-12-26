@@ -9,6 +9,7 @@ import {
   createToolCallCancellationStub,
   parseBase64,
   parseDataUrl,
+  resolveDeclaredMediaType,
   resolveFilePartSource,
   resolveImageMediaType,
   scanPendingToolCalls,
@@ -52,12 +53,16 @@ export const getMessageContent = (msg: AppendMessage) => {
         };
       }
       case "file": {
-        const source = resolveFilePartSource(part);
+        const mimeType = resolveDeclaredMediaType(part, contentType);
+        const source = resolveFilePartSource({
+          ...part,
+          mimeType: mimeType ?? "",
+        });
         if (source.kind === "url") {
           return {
             type: "file_url" as const,
             url: source.url,
-            mimeType: part.mimeType,
+            ...(mimeType && { mimeType }),
             ...(part.filename != null && { filename: part.filename }),
           };
         }

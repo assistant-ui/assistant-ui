@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  resolveDeclaredMediaType,
   resolveFileMediaType,
   resolveImageMediaType,
   toMediaWireUrl,
@@ -12,6 +13,10 @@ describe("resolveImageMediaType", () => {
     expect(
       resolveImageMediaType(`data:image/png;base64,${JPEG}`, "image/webp"),
     ).toBe("image/webp");
+  });
+
+  it("trims whitespace around an image content type", () => {
+    expect(resolveImageMediaType(JPEG, " image/webp ")).toBe("image/webp");
   });
 
   it("ignores a content type that is not an image", () => {
@@ -64,7 +69,33 @@ describe("resolveImageMediaType", () => {
   });
 });
 
+it("reads an explicit URL type but leaves an opaque file id alone", () => {
+  const part = { data: "data:text/plain,hello", mimeType: " " };
+  expect(
+    resolveDeclaredMediaType({ ...part, sourceType: "url" }, "application/pdf"),
+  ).toBe("text/plain");
+  expect(
+    resolveDeclaredMediaType({ ...part, sourceType: "id" }, "application/pdf"),
+  ).toBe("application/pdf");
+  expect(
+    resolveDeclaredMediaType({ data: "https://example.com/file" }),
+  ).toBeUndefined();
+});
+
 describe("resolveFileMediaType", () => {
+  it("uses attachment metadata without interpreting a provider id as a URL", () => {
+    const file = {
+      type: "file",
+      sourceType: "id",
+      data: "data:text/plain,hello",
+      mimeType: " ",
+    } as const;
+    expect(resolveFileMediaType(file, " application/pdf ")).toBe(
+      "application/pdf",
+    );
+    expect(resolveFileMediaType(file)).toBe("application/octet-stream");
+  });
+
   it("prefers the declared type", () => {
     expect(
       resolveFileMediaType(
@@ -72,6 +103,15 @@ describe("resolveFileMediaType", () => {
         "application/pdf",
       ),
     ).toBe("application/pdf");
+  });
+
+  it("trims whitespace around the declared type", () => {
+    expect(resolveFileMediaType("QUJD", " application/pdf ")).toBe(
+      "application/pdf",
+    );
+    expect(resolveFileMediaType("data:text/plain,hello", " ")).toBe(
+      "text/plain",
+    );
   });
 
   it("falls back to the data url declaration when none is declared", () => {
@@ -119,6 +159,36 @@ describe("toMediaWireUrl", () => {
     ).toBe("data:text/plain;charset=utf-8;base64,aGk=");
   });
 
+  it("rebuilds an agreeing envelope whose declared type is padded", () => {
+    expect(
+      toMediaWireUrl("data:\u00a0image/png\u00a0;base64,aGk=", "image/png"),
+    ).toBe("data:image/png;base64,aGk=");
+    expect(
+      toMediaWireUrl(
+        "data: text/plain ;charset=utf-8;base64,aGk=",
+        "text/plain",
+      ),
+    ).toBe("data:text/plain;charset=utf-8;base64,aGk=");
+  });
+
+  it("keeps parameters and payload when trimming a percent-encoded declaration", async () => {
+    const url = toMediaWireUrl(
+      "data: text/plain ;charset=utf-8,one%20two%0Athree",
+      "application/pdf",
+    );
+    expect(url).toBe("data:text/plain;charset=utf-8,one%20two%0Athree");
+    const response = await fetch(url);
+    expect(await response.text()).toBe("one two\nthree");
+  });
+
+  it("stamps malformed declarations without decoding valid MIME tokens", () => {
+    expect(toMediaWireUrl("data:%20,hi%20there", "text/plain")).toBe(
+      "data:text/plain,hi%20there",
+    );
+    const token = "data:application/x-%20;base64,QUJD";
+    expect(toMediaWireUrl(token, resolveFileMediaType(token))).toBe(token);
+  });
+
   it("rebuilds an envelope that disagrees", () => {
     expect(
       toMediaWireUrl("data:application/octet-stream;base64,QUJD", "image/jpeg"),
@@ -137,6 +207,7 @@ describe("toMediaWireUrl", () => {
   it.each([
     ["data:,hello", "data:text/plain,hello"],
     ["data:;charset=utf-8,hello", "data:text/plain;charset=utf-8,hello"],
+    ["data: ;charset=utf-8,hello", "data:text/plain;charset=utf-8,hello"],
   ])("stamps a media-less percent-encoded URL %s", (payload, expected) => {
     expect(toMediaWireUrl(payload, "text/plain")).toBe(expected);
   });

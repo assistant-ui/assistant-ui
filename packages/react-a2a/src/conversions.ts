@@ -6,8 +6,10 @@ import type {
   ThreadMessage,
 } from "@assistant-ui/core";
 import {
+  normalizeMediaType,
   parseBase64,
   parseDataUrl,
+  resolveDeclaredMediaType,
   resolveFilePartSource,
   resolveImageMediaType,
 } from "@assistant-ui/core/internal";
@@ -181,6 +183,7 @@ export function contentPartsToA2AParts(
   }>,
   fallbackMimeType?: string,
 ): A2APart[] {
+  const fallback = normalizeMediaType(fallbackMimeType);
   return content
     .map((part): A2APart | null => {
       switch (part.type) {
@@ -195,20 +198,27 @@ export function contentPartsToA2AParts(
               raw: data,
               mediaType: resolveImageMediaType(
                 parsed ? part.image : data,
-                fallbackMimeType,
+                fallback,
               ),
               ...(part.filename && { filename: part.filename }),
             };
           }
           return {
             url: part.image,
-            ...(fallbackMimeType && { mediaType: fallbackMimeType }),
+            ...(fallback && { mediaType: fallback }),
             ...(part.filename && { filename: part.filename }),
           };
         }
         case "file": {
           if (typeof part.data !== "string") return null;
-          const declaredMimeType = part.mimeType || fallbackMimeType;
+          const declaredMimeType = resolveDeclaredMediaType(
+            {
+              data: part.data,
+              mimeType: part.mimeType,
+              sourceType: part.sourceType,
+            },
+            fallback,
+          );
           const source = resolveFilePartSource({
             data: part.data,
             mimeType: declaredMimeType ?? "application/octet-stream",
@@ -221,18 +231,10 @@ export function contentPartsToA2AParts(
               ...(part.filename && { filename: part.filename }),
             };
           }
-          const parsed = parseDataUrl(part.data);
-          if (parsed) {
+          if (/^data:/i.test(part.data)) {
             return {
               raw: source.data,
               mediaType: source.mimeType,
-              ...(part.filename && { filename: part.filename }),
-            };
-          }
-          if (/^data:/i.test(part.data)) {
-            return {
-              url: part.data,
-              ...(declaredMimeType && { mediaType: declaredMimeType }),
               ...(part.filename && { filename: part.filename }),
             };
           }

@@ -18,6 +18,7 @@ import {
 import {
   httpUrlPattern,
   isParsableUrl,
+  resolveFileMediaType,
   resolveFilePartSource,
   resolveImageMediaType,
   stringifyToolCallInput,
@@ -340,7 +341,10 @@ export const getFlueSendMessage = (message: AppendMessage): FlueSendMessage => {
         break;
       case "file": {
         const filename = part.filename ?? attachment?.name;
-        const mimeType = part.mimeType.toLowerCase();
+        const mimeType = resolveFileMediaType(
+          part,
+          attachment?.contentType,
+        ).toLowerCase();
         if (mimeType === "application/pdf") {
           documents.push(
             toDeliveredDocument(part.data, filename, part.sourceType),

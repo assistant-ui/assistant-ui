@@ -244,13 +244,50 @@ describe("threadContentToAcpBlocks", () => {
     ]);
   });
 
+  it("uses the attachment type for blank inline files and resource links", () => {
+    const data = "data:text/plain,hello";
+    const uri = "https://example.com/notes";
+    expect(
+      threadContentToAcpBlocks(
+        [
+          { type: "file", data: "QUJD", mimeType: " " },
+          { type: "file", data: uri, mimeType: "" },
+          { type: "file", data, mimeType: " ", sourceType: "url" },
+        ],
+        " image/webp ",
+      ),
+    ).toEqual([
+      { type: "image", data: "QUJD", mimeType: "image/webp" },
+      { type: "resource_link", uri, name: uri, mimeType: "image/webp" },
+      { type: "resource_link", uri: data, name: data, mimeType: "text/plain" },
+    ]);
+  });
+
+  it("keeps a file link when its media type is malformed", () => {
+    const uri = "https://example.com/notes";
+    expect(
+      threadContentToAcpBlocks([
+        { type: "file", data: uri, mimeType: 42 as unknown as string },
+      ]),
+    ).toEqual([{ type: "resource_link", uri, name: uri }]);
+  });
+
+  it("keeps a percent-encoded image file as a resource link", () => {
+    const uri = "data:image/svg+xml,%3Csvg%2F%3E";
+    expect(
+      threadContentToAcpBlocks([{ type: "file", data: uri, mimeType: " " }]),
+    ).toEqual([
+      { type: "resource_link", uri, name: uri, mimeType: "image/svg+xml" },
+    ]);
+  });
+
   it("converts url files to resource links", () => {
     expect(
       threadContentToAcpBlocks([
         {
           type: "file",
           data: "https://example.com/notes.pdf",
-          mimeType: "application/pdf",
+          mimeType: " application/pdf ",
           sourceType: "url",
         },
       ]),

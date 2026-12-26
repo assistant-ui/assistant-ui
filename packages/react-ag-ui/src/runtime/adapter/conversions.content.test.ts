@@ -63,6 +63,41 @@ describe("toAgUiMessages data URLs", () => {
     },
   );
 
+  it("classifies a file by its attachment type when its own type is blank", () => {
+    expect(
+      contentOf(
+        userMessage([], [
+          {
+            name: "clip.wav",
+            contentType: " audio/wav ",
+            content: [
+              { type: "file", data: "aGk=", mimeType: " " },
+              {
+                type: "file",
+                data: "data:text/plain,hello",
+                sourceType: "url",
+                mimeType: " ",
+              },
+            ],
+          },
+        ] as Message["attachments"]),
+      ),
+    ).toEqual([
+      {
+        type: "audio",
+        source: { type: "data", value: "aGk=", mimeType: "audio/wav" },
+      },
+      {
+        type: "document",
+        source: {
+          type: "url",
+          value: "data:text/plain,hello",
+          mimeType: "text/plain",
+        },
+      },
+    ]);
+  });
+
   it("sniffs a media-less image data URL", () => {
     expect(
       contentOf(
