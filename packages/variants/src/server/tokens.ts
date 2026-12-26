@@ -13,6 +13,9 @@ export type Token =
 
 const NAME = /[A-Za-z_$][\w$.:-]*/y;
 const JSX_START = /<(?:>|[A-Za-z_$][\w$.:-]*(?=[\s/><])(?!\s+extends\s|\s*=))/y;
+// Even an unfinished URL keeps its double slash out of the JSX attribute scanner.
+const MDX_URL =
+  /<[A-Za-z][A-Za-z0-9+.-]*:\/\/(?:(?:\\[^\r\n]|[^\\<>\r\n])*>)?/y;
 const ID_VALUE =
   /\s*=\s*(?:"([^"]*)"|'([^']*)'|\{\s*(?:"([^"]*)"|'([^']*)'|`([^`$]*)`)\s*\})/y;
 const KEYWORDS = new Set([
@@ -239,8 +242,12 @@ export const tokenize = (source: string, mdx = false): Token[] => {
         i = close === -1 ? length : close + 1;
         tokens.push({ kind: "close", name: closing, start, end: i });
         if (name !== undefined) return;
-      } else if (char === "<" && jsxAt(i)) element(markdown);
-      else if (
+      } else if (char === "<") {
+        MDX_URL.lastIndex = i;
+        if (markdown && MDX_URL.test(source)) i = MDX_URL.lastIndex;
+        else if (jsxAt(i)) element(markdown);
+        else i++;
+      } else if (
         markdown &&
         char === "\\" &&
         (source[i + 1] === "\\" ||

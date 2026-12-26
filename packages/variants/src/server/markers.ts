@@ -124,11 +124,6 @@ export const countGroups = (source: string, group: string, mdx = false) =>
 const lineOf = (source: string, offset: number) =>
   source.slice(0, offset).split("\n").length;
 
-const indentAt = (source: string, offset: number) => {
-  const lineStart = source.lastIndexOf("\n", offset - 1) + 1;
-  return /^[ \t]*/.exec(source.slice(lineStart))?.[0] ?? "";
-};
-
 const readNote = (source: string, marker: Marker): SourceNote | undefined => {
   const { owner, id, ts, text, start } = marker;
   if (!owner || owner.id === undefined) return undefined;
@@ -232,18 +227,23 @@ export const insertNote = (
     stamp?.ts ?? new Date().toISOString(),
     payload,
   );
-  const indent = indentAt(source, tag.start);
+  const lineStart = source.lastIndexOf("\n", tag.start - 1) + 1;
+  const prefix = source.slice(lineStart, tag.start);
+  const indent = /^[ \t]*/.exec(prefix)![0];
+  const inline =
+    mdx &&
+    (prefix !== indent || !/^[ \t]*(?:\r?\n|$)/.test(source.slice(tag.end)));
+  const inner = inline ? "" : `\n${indent}  `;
   let next: string;
   let markerOffset: number;
   if (tag.selfClosing) {
     const slash = source.lastIndexOf("/", tag.end - 1);
     const open = `${source.slice(tag.start, slash).trimEnd()}>`;
-    const inner = `\n${indent}  `;
-    const replacement = `${open}${inner}${marker}\n${indent}</Variant>`;
+    const closing = inline ? "" : `\n${indent}`;
+    const replacement = `${open}${inner}${marker}${closing}</Variant>`;
     next = source.slice(0, tag.start) + replacement + source.slice(tag.end);
     markerOffset = tag.start + open.length + inner.length;
   } else {
-    const inner = `\n${indent}  `;
     next = source.slice(0, tag.end) + inner + marker + source.slice(tag.end);
     markerOffset = tag.end + inner.length;
   }
