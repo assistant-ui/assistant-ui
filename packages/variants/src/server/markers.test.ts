@@ -292,6 +292,16 @@ export const Page = () => (
     expect(deletion.source).not.toContain(marker);
   });
 
+  it.each(["function f(x = {})", "class C extends mixin(Base)"])(
+    "ignores a marker in the body of an exported %s across a blank line",
+    (header) => {
+      const source = `<Variants id="g">\n\nexport ${header}\n\n${fake}\n\n${marker}\n</Variants>`;
+      expect(listNotes(source, true).map((note) => note.id)).toEqual([
+        stamp.id,
+      ]);
+    },
+  );
+
   it("skips MDX code fences and inline code", () => {
     const source = `# Variants
 
@@ -504,6 +514,89 @@ It's live below.
     [`[docs]: <urn:isbn:0451450523> "<Variants id='g' />"`, []],
     [`[docs]: /guide (title (aside) <Variants id='g' />)`, ["g"]],
     [`[docs]: /guide (title \\(aside\\) <Variants id='g' />)`, []],
+    [
+      `export const s = "<Variants id='g' />";\n\n<Variants id="live" />`,
+      ["live"],
+    ],
+    [
+      `import x from "./x" // <Variants id="g" />\n\n<Variants id="live" />`,
+      ["live"],
+    ],
+    [
+      'export const s = `<Variants id="g" />`;\n\n<Variants id="live" />',
+      ["live"],
+    ],
+    [
+      `export const a = 1; /* <Variants id="g" /> */\n\n<Variants id="live" />`,
+      ["live"],
+    ],
+    [
+      `import x from "./x";\nexport const o = {\n\n  s: "<Variants id='g' />",\n};\n\n<Variants id="live" />`,
+      ["live"],
+    ],
+    [
+      `export const el = <Variants id="g" />;\n\n<Variants id="live" />`,
+      ["g", "live"],
+    ],
+    [
+      `Intro\nexport const s = "<Variants id='g' />";\n\n<Variants id="live" />`,
+      ["g", "live"],
+    ],
+    [
+      `  export const s = "<Variants id='g' />";\n\n<Variants id="live" />`,
+      ["g", "live"],
+    ],
+    [
+      `# Title\nexport const s = "<Variants id='g' />";\n\n<Variants id="live" />`,
+      ["live"],
+    ],
+    [
+      `<Variants id="g" />\nexport const s = "<Variants id='h' />";\n\n<Variants id="live" />`,
+      ["g", "live"],
+    ],
+    [`import x from "./x" // ignored\r\r<Variants id="g" />`, ["g"]],
+    [`import"<Variants id='g' />"`, ["g"]],
+    [`export\tconst s = "<Variants id='g' />";`, ["g"]],
+    [`export default <Variants id="g" />`, ["g"]],
+    [`export const x = // view\n  <Variants id="g" />;`, ["g"]],
+    [
+      `export function f(x) { if (x) /'/.test(x); }\n\n<Variants id="g" />`,
+      ["g"],
+    ],
+    [`export const s = "prefix" +\n\n  "<Variants id='g' />";`, []],
+    [`[ref]: /url\nexport const s = "<Variants id='g' />";`, ["g"]],
+    [`export const s = /x/;\n\n<Variants id="g" />`, ["g"]],
+    [`export const s = "unfinished\n\n<Variants id="g" />`, ["g"]],
+    [`export const re = /unfinished\n\n<Variants id="g" />`, ["g"]],
+    [`\uFEFFimport source\n\nfrom "<Variants id='g' />"`, []],
+    [`export let\n\nvalue = "<Variants id='g' />"`, []],
+    [`export var\n\nvalue = "<Variants id='g' />"`, []],
+    [`export let [a]\n\n= "<Variants id='g' />"`, []],
+    [`export var a = 1, {b}\n\n= "<Variants id='g' />"`, []],
+    [`export let of\n\n"<Variants id='g' />"`, ["g"]],
+    [`export let value\n\n= "<Variants id='g' />"`, ["g"]],
+    [`export var value\n\n<Variants id='g' />`, ["g"]],
+    [`export let a = 1,\n\nb = "<Variants id='g' />"`, []],
+    [`export var a = 1, b =\n\n"<Variants id='g' />"`, []],
+    [`export let a = 1, b\n\n= "<Variants id='g' />"`, ["g"]],
+    [`export var a = 1, b\n\n= "<Variants id='g' />"`, ["g"]],
+    [`export const a = 1, b\n\n= "<Variants id='g' />"`, []],
+    [`export const value\n\n= "<Variants id='g' />"`, []],
+    [
+      `export const x = obj.default / 2; export const card = <Variants id="g" />`,
+      ["g"],
+    ],
+    [`export const x = n++\n\n"<Variants id='g' />"`, ["g"]],
+    [`<X></X>\nexport const s = "<Variants id='g' />"`, []],
+    [`<X>text</X>\nexport const s = "<Variants id='g' />"`, ["g"]],
+    [`[^1]: note\nexport const s = "<Variants id='g' />"`, []],
+    [`=\nexport const s = "<Variants id='g' />"`, ["g"]],
+    [`>\nexport const s = "<Variants id='g' />"`, []],
+    [`import "./x.css";\n\n<Variants id="live" />`, ["live"]],
+    [
+      `export const s = "<Variants id='g' />";\r\n\r\n<Variants id="live" />`,
+      ["live"],
+    ],
   ])("finds live MDX tags in %s", (source, ids) => {
     expect(scanTags(source, true).map((tag) => tag.id)).toEqual(ids);
   });
@@ -545,10 +638,23 @@ It's live below.
     },
   );
 
-  it("writes only to the live MDX variant after a link and an inline example", () => {
-    const guide =
-      '<Variant id="guide">[docs](<https://example.com/a b`c> "<Variant id=\'v\'>title</Variant>") then `<Variant id="v">example</Variant>`</Variant>';
-    const source = `<Variants id="g">\n  ${guide}\n  <Variant id="v">live</Variant>\n</Variants>`;
+  const guide =
+    '<Variant id="guide">[docs](<https://example.com/a b`c> "<Variant id=\'v\'>title</Variant>") then `<Variant id="v">example</Variant>`</Variant>';
+  it.each([
+    [
+      "a link title and an inline example",
+      `<Variants id="g">\n  ${guide}\n  <Variant id="v">live</Variant>\n</Variants>`,
+    ],
+    [
+      "a continued export with a matching string",
+      `export const card = /* featured */ <Variants id="g"><Variant id="v">live</Variant></Variants>;
+export const example =
+
+  "<Variants id='g'><Variant id='v'>sample</Variant></Variants>";
+
+{card}`,
+    ],
+  ])("writes only to the live MDX variant with %s", (_, source) => {
     const added = insertNote(
       source,
       { group: "g", variant: "v" },

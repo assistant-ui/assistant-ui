@@ -12,12 +12,14 @@ export type Token =
   | { kind: "comment"; start: number; end: number };
 
 const NAME = /[A-Za-z_$][\w$.:-]*/y;
+const JSX_CLOSE = /<\/[\w$.:-]*[ \t]*>/y;
 const JSX_START = /<(?:>|[A-Za-z_$][\w$.:-]*(?=[\s/><])(?!\s+extends\s|\s*=))/y;
 // Even an unfinished URL keeps its double slash out of the JSX attribute scanner.
 const MDX_URL =
   /<[A-Za-z][A-Za-z0-9+.-]*:\/\/(?:(?:\\[^\r\n]|[^\\<>\r\n])*>)?/y;
 const ID_VALUE =
   /\s*=\s*(?:"([^"]*)"|'([^']*)'|\{\s*(?:"([^"]*)"|'([^']*)'|`([^`$]*)`)\s*\})/y;
+const WORD = /[\w$]+/y;
 const KEYWORDS = new Set([
   "return",
   "yield",
@@ -25,61 +27,51 @@ const KEYWORDS = new Set([
   "case",
   "typeof",
   "in",
-  "of",
   "else",
   "do",
   "void",
   "delete",
+  "default",
+  "new",
+  "instanceof",
+  "export",
+  "let",
+  "var",
 ]);
 const HEADING = /^[ \t]*#{1,6}(?:[ \t]|$)/;
 const FENCE = /^[ \t]*(`{3,}|~{3,})/;
+const ESM = /^(?:import|export) /;
 
 /**
  * Splits JSX, JS or MDX source into JSX tags and JS block comments, skipping
  * strings, template literals, regular expressions, line comments, JSX text and
- * (in MDX) code fences and inline code, so text that only looks like a tag or
- * a comment is never reported.
+ * (in MDX) code fences, inline code and import/export blocks, so text that
+ * only looks like a tag or a comment is never reported.
  */
 export const tokenize = (source: string, mdx = false): Token[] => {
   const tokens: Token[] = [];
   const length = source.length;
-  let i = 0;
-
-  const startsExpression = (at: number) => {
-    let cursor = at - 1;
-    while (cursor >= 0 && /\s/.test(source[cursor]!)) cursor--;
-    if (cursor < 0) return true;
-    const char = source[cursor]!;
-    if (/[\w$]/.test(char)) {
-      let begin = cursor;
-      while (begin > 0 && /[\w$]/.test(source[begin - 1]!)) begin--;
-      return KEYWORDS.has(source.slice(begin, cursor + 1));
-    }
-    return "([{,;=:?!&|+-*%~^<>".includes(char);
-  };
+  let i = mdx && source[0] === "\uFEFF" ? 1 : 0;
 
   const skipQuoted = () => {
-    const quote = source[i];
-    i++;
-    while (i < length && source[i] !== quote && source[i] !== "\n") {
-      if (source[i] === "\\") i++;
-      i++;
+    const quote = source[i++];
+    while (i < length && !isBreak(i)) {
+      const char = source[i++];
+      if (char === quote) break;
+      if (char === "\\") i = isBreak(i) ? afterBreak(i) : i + 1;
     }
-    i++;
   };
 
   const skipRegex = () => {
     let inClass = false;
     i++;
-    while (i < length && source[i] !== "\n") {
-      const char = source[i];
-      if (char === "\\") i++;
+    while (i < length && !isBreak(i)) {
+      const char = source[i++];
+      if (char === "\\" && !isBreak(i)) i++;
       else if (char === "[") inClass = true;
       else if (char === "]") inClass = false;
       else if (char === "/" && !inClass) break;
-      i++;
     }
-    i++;
   };
 
   const template = () => {
@@ -92,7 +84,7 @@ export const tokenize = (source: string, mdx = false): Token[] => {
         return;
       } else if (char === "$" && source[i + 1] === "{") {
         i += 2;
-        code(true);
+        code("expression");
       } else i++;
     }
   };
@@ -107,26 +99,57 @@ export const tokenize = (source: string, mdx = false): Token[] => {
   const unclosed = new Set<number>();
   let probing = false;
 
-  /**
-   * JS until EOF, or until the `}` that closes an expression when `braced`.
-   * Only a block comment directly inside a JSX child expression is
-   * reported, so an ordinary block comment can never be taken for a marker.
-   */
-  function code(braced: boolean, child = false) {
+  // Only comments directly inside a JSX child expression can be note markers.
+  function code(mode: "script" | "esm" | "expression" | "child") {
+    const braced = mode === "expression" || mode === "child";
     const opens = probing && braced ? [i - 1] : undefined;
     const jsxDepths: number[] | undefined = probing ? [] : undefined;
-    let depth = 0;
+    // A control condition can be followed by a regex statement, unlike a call.
+    const controlParens: boolean[] = [];
+    let previous = ";";
+    let pending: "source" | "=" | "{" | undefined;
+    // A bare name after a comma completes a let or var declaration, but const still needs an initializer.
+    let constBinding = false;
     while (i < length) {
       const char = source[i]!;
       const next = source[i + 1];
+      const depth = controlParens.length;
       if (char === "/" && next === "/") {
-        const end = source.indexOf("\n", i);
-        i = end === -1 ? length : end;
-      } else if (char === "/" && next === "*") comment(child && depth === 0);
-      else if (char === '"' || char === "'") skipQuoted();
+        i = lineEnd(i);
+        continue;
+      }
+      if (char === "/" && next === "*") {
+        comment(mode === "child" && depth === 0);
+        continue;
+      }
+      const needsOperand =
+        previous.length === 1
+          ? "([{,=:?!&|+-*/%~^<>".includes(previous)
+          : KEYWORDS.has(previous) || (depth > 0 && previous === "of");
+      if (isBreak(i)) {
+        i = afterBreak(i);
+        // A blank line only ends a complete module statement.
+        if (
+          mode === "esm" &&
+          depth === 0 &&
+          !needsOperand &&
+          !pending &&
+          isBreak(skipSpace(i))
+        )
+          return;
+        continue;
+      }
+      if (/\s/.test(char)) {
+        i++;
+        continue;
+      }
+      const startsExpression = needsOperand || previous === ";";
+      // Literals and property names finish a value, even when a property spells a keyword.
+      let token = "";
+      if (char === '"' || char === "'") skipQuoted();
       else if (char === "`") template();
-      else if (char === "/" && startsExpression(i)) skipRegex();
-      else if (char === "<" && startsExpression(i) && jsxAt(i)) {
+      else if (char === "/" && startsExpression) skipRegex();
+      else if (char === "<" && startsExpression && jsxAt(i)) {
         if (jsxDepths) {
           // Keep unfinished JSX attributes on this stack during lookahead.
           jsxDepths.push(depth);
@@ -136,20 +159,61 @@ export const tokenize = (source: string, mdx = false): Token[] => {
         jsxDepths.pop();
         i++;
         if (source[i - 2] !== "/") children(false);
+      } else if (/[\w$]/.test(char)) {
+        WORD.lastIndex = i;
+        const word = WORD.exec(source)![0];
+        if (previous !== ".") token = word;
+        i = WORD.lastIndex;
+      } else if ((char === "+" || char === "-") && char === next) {
+        if (startsExpression) token = char;
+        i += 2;
       } else {
-        if (char === "{") {
-          opens?.push(i);
-          depth++;
-        } else if (char === "}") {
-          opens?.pop();
-          if (depth === 0 && braced) {
-            i++;
-            return;
-          }
-          depth--;
-        }
+        token = char;
         i++;
+        if ("([{".includes(char)) {
+          if (char === "{") opens?.push(i - 1);
+          controlParens.push(
+            char === "(" && /^(?:if|for|while|with)$/.test(previous),
+          );
+        } else if (")]}".includes(char)) {
+          if (char === "}") {
+            opens?.pop();
+            if (depth === 0 && braced) return;
+          }
+          if (controlParens.pop()) token = ";";
+        }
       }
+      if (mode === "esm" && depth === 0) {
+        if (token === "export" || token === ";") {
+          pending = undefined;
+          constBinding = false;
+        } else if (token === "function" || token === "class") {
+          pending = "{";
+        } else if (token === "const" || (constBinding && token === ",")) {
+          constBinding = true;
+          pending = "=";
+        } else if (
+          (token === "[" || token === "{") &&
+          (previous === "let" ||
+            previous === "var" ||
+            (previous === "," && !pending))
+        ) {
+          pending = "=";
+        } else if (
+          token === "import" ||
+          (previous === "export" && token === "*") ||
+          (previous === "}" && token === "from")
+        ) {
+          pending = "source";
+        } else if (
+          pending === "source"
+            ? char === "'" || char === '"' || token === "(" || token === "."
+            : token === pending
+        ) {
+          pending = undefined;
+        }
+      }
+      previous = token;
     }
     // Only unmatched openers can be skipped on later lines of the same title.
     if (opens) for (const open of opens) unclosed.add(open);
@@ -193,7 +257,7 @@ export const tokenize = (source: string, mdx = false): Token[] => {
       if (char === "{") {
         if (probing && unclosed.has(i)) return undefined;
         i++;
-        code(true);
+        code("expression");
       } else if (char === "/" && source[i + 1] === "/") i = lineEnd(i);
       else if (char === "/" && source[i + 1] === "*") {
         const close = source.indexOf("*/", i + 2);
@@ -260,7 +324,7 @@ export const tokenize = (source: string, mdx = false): Token[] => {
   const mdxBlock = (at: number) => {
     const start = skipSpace(at);
     const expression = source[start] === "{";
-    if (expression ? unclosed.has(start) : !jsxAt(start)) return false;
+    if (expression ? unclosed.has(start) : source[start] !== "<") return false;
     MDX_URL.lastIndex = start;
     if (!expression && MDX_URL.test(source)) return false;
     // Speculative JSX and expressions must not emit tags or note markers.
@@ -271,10 +335,19 @@ export const tokenize = (source: string, mdx = false): Token[] => {
     let complete;
     if (expression) {
       i++;
-      code(true);
+      code("expression");
       complete = !unclosed.has(start);
     } else {
-      complete = openingTag(true) !== undefined;
+      do {
+        JSX_CLOSE.lastIndex = i;
+        if (JSX_CLOSE.test(source)) {
+          i = JSX_CLOSE.lastIndex;
+          complete = true;
+        } else {
+          complete = jsxAt(i) && openingTag(true) !== undefined;
+        }
+        i = skipSpace(i);
+      } while (complete && source[i] === "<");
     }
     probing = false;
     const end = skipSpace(i);
@@ -283,12 +356,15 @@ export const tokenize = (source: string, mdx = false): Token[] => {
     return complete && (end === length || isBreak(end));
   };
 
-  const endsParagraph = (line: string, at: number) =>
+  const endsParagraph = (line: string, at: number, inParagraph = true) =>
     HEADING.test(line) ||
     mdxBlock(at) ||
-    /^[ \t]*(?:$|(?:=+|-+)[ \t]*$)/.test(line) ||
-    /^[ \t]*(?:(?:\*[ \t]*){3,}|(?:_[ \t]*){3,}|(?:-[ \t]*){3,})$/.test(line) ||
-    /^[ \t]*<\/[\w$.:-]*>[ \t]*$/.test(line);
+    /^[ \t]*(?:$|>[ \t]*$)/.test(line) ||
+    (inParagraph
+      ? /^[ \t]*(?:=+|-+)[ \t]*$/
+      : /^[ \t]*(?:[-+*]|\d{1,9}[.)])[ \t]*$/
+    ).test(line) ||
+    /^[ \t]*(?:(?:\*[ \t]*){3,}|(?:_[ \t]*){3,}|(?:-[ \t]*){3,})$/.test(line);
 
   const containerStart = (line: string) =>
     /^[ \t]*(?:>|(?:[-+*]|1[.)])[ \t]+\S)/.test(line);
@@ -430,8 +506,10 @@ export const tokenize = (source: string, mdx = false): Token[] => {
     const brackets: { start: number; imageStart: number | undefined }[] = [];
     let lastLinkEnd = 0;
     let headingEnd = length;
-    let lineStart = i === 0;
+    let lineStart = markdown;
     let canDefine = true;
+    // A reference definition can be followed by another definition, but not directly by ESM.
+    let afterDefinition = false;
     while (i < length) {
       const char = source[i]!;
       if (markdown && lineStart) {
@@ -440,20 +518,29 @@ export const tokenize = (source: string, mdx = false): Token[] => {
         if (fence) {
           brackets.length = 0;
           canDefine = true;
+          afterDefinition = false;
           skipFence(fence[1]!);
           continue;
         }
         if (canDefine) {
+          if (!afterDefinition && ESM.test(line)) {
+            brackets.length = 0;
+            headingEnd = length;
+            code("esm");
+            continue;
+          }
           const end = definitionEnd(i);
           if (end !== -1) {
             i = end;
             lineStart = false;
+            afterDefinition = true;
             continue;
           }
         }
         canDefine =
-          endsParagraph(line, i) ||
+          endsParagraph(line, i, !canDefine) ||
           (canDefine && /^[ \t]*\[\^[^\]]+\]:/.test(line));
+        afterDefinition = false;
         if (headingEnd < i || canDefine || containerStart(line))
           brackets.length = 0;
         headingEnd = HEADING.test(line) ? i + line.length : length;
@@ -488,7 +575,7 @@ export const tokenize = (source: string, mdx = false): Token[] => {
         i = end;
       } else if (char === "{") {
         i++;
-        code(true, true);
+        code("child");
       } else if (char === "<" && source[i + 1] === "/") {
         const start = i;
         i += 2;
@@ -530,6 +617,6 @@ export const tokenize = (source: string, mdx = false): Token[] => {
   }
 
   if (mdx) children(true);
-  else code(false);
+  else code("script");
   return tokens;
 };
