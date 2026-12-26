@@ -542,8 +542,34 @@ It's live below.
     ],
     [
       `<Variants id="g" />\nexport const s = "<Variants id='h' />";\n\n<Variants id="live" />`,
-      ["g", "h", "live"],
+      ["g", "live"],
     ],
+    [`import x from "./x" // ignored\r\r<Variants id="g" />`, ["g"]],
+    [`import"<Variants id='g' />"`, ["g"]],
+    [`export\tconst s = "<Variants id='g' />";`, ["g"]],
+    [`export default <Variants id="g" />`, ["g"]],
+    [`export const x = // view\n  <Variants id="g" />;`, ["g"]],
+    [
+      `export function f(x) { if (x) /'/.test(x); }\n\n<Variants id="g" />`,
+      ["g"],
+    ],
+    [`export const s = "prefix" +\n\n  "<Variants id='g' />";`, []],
+    [`[ref]: /url\nexport const s = "<Variants id='g' />";`, ["g"]],
+    [`export const s = /x/;\n\n<Variants id="g" />`, ["g"]],
+    [`export const s = "unfinished\n\n<Variants id="g" />`, ["g"]],
+    [`export const re = /unfinished\n\n<Variants id="g" />`, ["g"]],
+    [`\uFEFFimport example\n\nfrom "<Variants id='g' />"`, []],
+    [`export const value\n\n= "<Variants id='g' />"`, []],
+    [
+      `export const x = obj.default / 2; export const card = <Variants id="g" />`,
+      ["g"],
+    ],
+    [`export const x = n++\n\n"<Variants id='g' />"`, ["g"]],
+    [`<X></X>\nexport const s = "<Variants id='g' />"`, []],
+    [`<X>text</X>\nexport const s = "<Variants id='g' />"`, ["g"]],
+    [`[^1]: note\nexport const s = "<Variants id='g' />"`, []],
+    [`=\nexport const s = "<Variants id='g' />"`, ["g"]],
+    [`>\nexport const s = "<Variants id='g' />"`, []],
     [`import "./x.css";\n\n<Variants id="live" />`, ["live"]],
     [
       `export const s = "<Variants id='g' />";\r\n\r\n<Variants id="live" />`,
@@ -590,10 +616,23 @@ It's live below.
     },
   );
 
-  it("writes only to the live MDX variant after a link and an inline example", () => {
-    const guide =
-      '<Variant id="guide">[docs](<https://example.com/a b`c> "<Variant id=\'v\'>title</Variant>") then `<Variant id="v">example</Variant>`</Variant>';
-    const source = `<Variants id="g">\n  ${guide}\n  <Variant id="v">live</Variant>\n</Variants>`;
+  const guide =
+    '<Variant id="guide">[docs](<https://example.com/a b`c> "<Variant id=\'v\'>title</Variant>") then `<Variant id="v">example</Variant>`</Variant>';
+  it.each([
+    [
+      "a link title and an inline example",
+      `<Variants id="g">\n  ${guide}\n  <Variant id="v">live</Variant>\n</Variants>`,
+    ],
+    [
+      "a continued export with a matching string",
+      `export const card = /* featured */ <Variants id="g"><Variant id="v">live</Variant></Variants>;
+export const example =
+
+  "<Variants id='g'><Variant id='v'>sample</Variant></Variants>";
+
+{card}`,
+    ],
+  ])("writes only to the live MDX variant with %s", (_, source) => {
     const added = insertNote(
       source,
       { group: "g", variant: "v" },
