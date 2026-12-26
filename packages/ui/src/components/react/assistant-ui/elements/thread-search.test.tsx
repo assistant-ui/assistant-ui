@@ -144,6 +144,16 @@ describe("ThreadSearch", () => {
     expect(onSelect).not.toHaveBeenCalled();
   });
 
+  it("ignores the spaces around the query", () => {
+    render(
+      <ThreadSearch threads={threads} query="  release  " activeId="release" />,
+    );
+
+    const options = screen.getAllByRole("option");
+    expect(options).toHaveLength(1);
+    expect(options[0]!.textContent).toContain("Release notes");
+  });
+
   it("keeps the empty status outside the collapsed listbox", () => {
     render(
       <ThreadSearch threads={threads} query="missing" activeId="pinned" />,

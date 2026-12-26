@@ -40,8 +40,9 @@ export function PromptLibrary({
 }) {
   const listId = useId();
   const optionId = (id: string) => `${listId}-${id}`;
+  const needle = query.trim().toLowerCase();
   const matches = prompts.filter((prompt) =>
-    prompt.name.toLowerCase().includes(query.toLowerCase()),
+    prompt.name.toLowerCase().includes(needle),
   );
   const selected = matches.find((prompt) => prompt.id === selectedId);
 
