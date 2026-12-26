@@ -31,6 +31,7 @@ const KEYWORDS = new Set([
   "void",
   "delete",
 ]);
+const HEADING = /^[ \t]*#{1,6}(?:[ \t]|$)/;
 const FENCE = /^[ \t]*(`{3,}|~{3,})/;
 
 /**
@@ -103,12 +104,17 @@ export const tokenize = (source: string, mdx = false): Token[] => {
     i = end;
   };
 
+  const unclosed = new Set<number>();
+  let probing = false;
+
   /**
    * JS until EOF, or until the `}` that closes an expression when `braced`.
    * Only a block comment directly inside a JSX child expression is
    * reported, so an ordinary block comment can never be taken for a marker.
    */
   function code(braced: boolean, child = false) {
+    const opens = probing && braced ? [i - 1] : undefined;
+    const jsxDepths: number[] | undefined = probing ? [] : undefined;
     let depth = 0;
     while (i < length) {
       const char = source[i]!;
@@ -120,10 +126,22 @@ export const tokenize = (source: string, mdx = false): Token[] => {
       else if (char === '"' || char === "'") skipQuoted();
       else if (char === "`") template();
       else if (char === "/" && startsExpression(i)) skipRegex();
-      else if (char === "<" && startsExpression(i) && jsxAt(i)) element(false);
-      else {
-        if (char === "{") depth++;
-        else if (char === "}") {
+      else if (char === "<" && startsExpression(i) && jsxAt(i)) {
+        if (jsxDepths) {
+          // Keep unfinished JSX attributes on this stack during lookahead.
+          jsxDepths.push(depth);
+          i++;
+        } else element(false);
+      } else if (char === ">" && jsxDepths?.at(-1) === depth) {
+        jsxDepths.pop();
+        i++;
+        if (source[i - 2] !== "/") children(false);
+      } else {
+        if (char === "{") {
+          opens?.push(i);
+          depth++;
+        } else if (char === "}") {
+          opens?.pop();
           if (depth === 0 && braced) {
             i++;
             return;
@@ -133,6 +151,8 @@ export const tokenize = (source: string, mdx = false): Token[] => {
         i++;
       }
     }
+    // Only unmatched openers can be skipped on later lines of the same title.
+    if (opens) for (const open of opens) unclosed.add(open);
   }
 
   const jsxAt = (at: number) => {
@@ -148,11 +168,11 @@ export const tokenize = (source: string, mdx = false): Token[] => {
     return match[0];
   };
 
-  function element(markdown: boolean) {
+  const openingTag = (markdown: boolean) => {
     const start = i;
     i++;
     const name = readName();
-    if (source[i] === "<") {
+    if (!markdown && source[i] === "<") {
       for (let depth = 0; i < length; i++) {
         if (source[i] === "<") depth++;
         else if (source[i] === ">" && --depth === 0) {
@@ -164,14 +184,14 @@ export const tokenize = (source: string, mdx = false): Token[] => {
     let id: string | undefined;
     while (i < length) {
       const char = source[i]!;
+      if (markdown && char === "<") return undefined;
       if (char === ">" || (char === "/" && source[i + 1] === ">")) {
         const selfClosing = char === "/";
         i += selfClosing ? 2 : 1;
-        tokens.push({ kind: "open", name, id, start, end: i, selfClosing });
-        if (!selfClosing) children(name, markdown);
-        return;
+        return { name, id, start, end: i, selfClosing };
       }
       if (char === "{") {
+        if (probing && unclosed.has(i)) return undefined;
         i++;
         code(true);
       } else if (char === "/" && source[i + 1] === "/") i = lineEnd(i);
@@ -193,23 +213,36 @@ export const tokenize = (source: string, mdx = false): Token[] => {
         }
       } else i++;
     }
+    return undefined;
+  };
+
+  function element(markdown: boolean) {
+    const tag = openingTag(markdown);
+    if (!tag) return;
+    tokens.push({ kind: "open", ...tag });
+    // MDX stays in text mode across tags. Only JSX in JS needs to return to code.
+    if (!markdown && !tag.selfClosing) children(false);
   }
 
-  /** JSX children (or MDX text when `name` is undefined) until the closing tag. */
+  const breaks = /[\r\n]/g;
+  const isBreak = (at: number) => source[at] === "\r" || source[at] === "\n";
+  const afterBreak = (at: number) =>
+    source[at] === "\r" && source[at + 1] === "\n" ? at + 2 : at + 1;
   const lineEnd = (at: number) => {
-    const end = source.indexOf("\n", at);
-    return end === -1 ? length : end;
+    breaks.lastIndex = at;
+    return breaks.exec(source)?.index ?? length;
   };
 
   const skipFence = (marker: string) => {
     let cursor = lineEnd(i);
     while (cursor < length) {
-      const end = lineEnd(cursor + 1);
-      const line = source.slice(cursor + 1, end);
+      const start = afterBreak(cursor);
+      const end = lineEnd(start);
+      const line = source.slice(start, end);
       const fence = FENCE.exec(line);
       if (
         fence?.[1]?.startsWith(marker) &&
-        /^[ \t]*\r?$/.test(line.slice(fence[0].length))
+        /^[ \t]*$/.test(line.slice(fence[0].length))
       ) {
         i = end;
         return;
@@ -219,19 +252,182 @@ export const tokenize = (source: string, mdx = false): Token[] => {
     i = length;
   };
 
-  function children(name: string | undefined, markdown: boolean) {
-    let lineStart = true;
+  const skipSpace = (at: number) => {
+    while (source[at] === " " || source[at] === "\t") at++;
+    return at;
+  };
+
+  const mdxBlock = (at: number) => {
+    const start = skipSpace(at);
+    const expression = source[start] === "{";
+    if (expression ? unclosed.has(start) : !jsxAt(start)) return false;
+    MDX_URL.lastIndex = start;
+    if (!expression && MDX_URL.test(source)) return false;
+    // Speculative JSX and expressions must not emit tags or note markers.
+    const saved = i;
+    const count = tokens.length;
+    i = start;
+    probing = true;
+    let complete;
+    if (expression) {
+      i++;
+      code(true);
+      complete = !unclosed.has(start);
+    } else {
+      complete = openingTag(true) !== undefined;
+    }
+    probing = false;
+    const end = skipSpace(i);
+    i = saved;
+    tokens.length = count;
+    return complete && (end === length || isBreak(end));
+  };
+
+  const blockStart = (line: string, at: number) =>
+    HEADING.test(line) ||
+    mdxBlock(at) ||
+    /^[ \t]*(?:$|>|(?:[-+*]|1[.)])[ \t]+\S|(?:=+|-+)[ \t]*$)/.test(line) ||
+    /^[ \t]*(?:(?:\*[ \t]*){3,}|(?:_[ \t]*){3,}|(?:-[ \t]*){3,})$/.test(line) ||
+    FENCE.test(line) ||
+    /^[ \t]*<\/[\w$.:-]*>[ \t]*$/.test(line);
+
+  const continuation = (at: number) => {
+    const next = afterBreak(at);
+    return blockStart(source.slice(next, lineEnd(next)), next)
+      ? -1
+      : skipSpace(next);
+  };
+
+  const gapEnd = (at: number) => {
+    const end = skipSpace(at);
+    return isBreak(end) ? continuation(end) : end;
+  };
+
+  const destinationEnd = (at: number) => {
+    let cursor = at;
+    if (source[cursor] === "<") {
+      while (++cursor < length) {
+        const char = source[cursor];
+        if (char === ">") return cursor + 1;
+        if (char === "<" || isBreak(cursor)) return -1;
+        if (char === "\\" && /[<>\\]/.test(source[cursor + 1] ?? "")) cursor++;
+      }
+      return -1;
+    }
+    let depth = 0;
+    while (cursor < length) {
+      const char = source[cursor]!;
+      if (char.charCodeAt(0) <= 32 || char === "\x7f") break;
+      if (char === "\\" && /[()\\]/.test(source[cursor + 1] ?? "")) {
+        cursor++;
+      } else if (char === "(") {
+        // micromark limits inline destinations to 32 nested parentheses.
+        if (++depth > 32) return -1;
+      } else if (char === ")") {
+        if (!depth) break;
+        depth--;
+      }
+      cursor++;
+    }
+    return depth !== 0 || cursor === at ? -1 : cursor;
+  };
+
+  // Nested title candidates share the next unescaped closing parenthesis.
+  let parenTitle: { start: number; stop: number } | undefined;
+  const titleEnd = (at: number) => {
+    const opener = source[at];
+    if (opener !== '"' && opener !== "'" && opener !== "(") return -1;
+    const closer = opener === "(" ? ")" : opener;
+    let cursor = at + 1;
+    if (
+      opener === "(" &&
+      parenTitle &&
+      at >= parenTitle.start &&
+      at < parenTitle.stop
+    ) {
+      cursor = parenTitle.stop;
+    }
+    while (cursor < length && source[cursor] !== closer) {
+      const char = source[cursor];
+      if (isBreak(cursor)) {
+        const next = continuation(cursor);
+        if (next === -1) break;
+        cursor = next;
+      } else {
+        cursor++;
+        if (
+          char === "\\" &&
+          (source[cursor] === closer || source[cursor] === "\\")
+        )
+          cursor++;
+      }
+    }
+    if (opener === "(") parenTitle = { start: at, stop: cursor };
+    return source[cursor] === closer ? cursor + 1 : -1;
+  };
+
+  const linkEnd = (at: number) => {
+    const start = gapEnd(at + 1);
+    if (start === -1) return -1;
+    if (source[start] === ")") return start + 1;
+    const dest = destinationEnd(start);
+    if (dest === -1) return -1;
+    const after = gapEnd(dest);
+    if (source[after] === ")") return after + 1;
+    if (after <= dest) return -1;
+    const title = titleEnd(after);
+    if (title === -1) return -1;
+    const close = gapEnd(title);
+    return source[close] === ")" ? close + 1 : -1;
+  };
+
+  function children(markdown: boolean) {
+    const brackets: { start: number; imageStart: number | undefined }[] = [];
+    let lastLinkEnd = 0;
+    let headingEnd = length;
+    let lineStart = i === 0;
     while (i < length) {
       const char = source[i]!;
       if (markdown && lineStart) {
-        const fence = FENCE.exec(source.slice(i, lineEnd(i)));
+        const line = source.slice(i, lineEnd(i));
+        const fence = FENCE.exec(line);
         if (fence) {
+          brackets.length = 0;
           skipFence(fence[1]!);
           continue;
         }
+        if (headingEnd < i || blockStart(line, i)) brackets.length = 0;
+        headingEnd = HEADING.test(line) ? i + line.length : length;
       }
-      lineStart = char === "\n";
-      if (char === "{") {
+      lineStart = false;
+      if (markdown && isBreak(i)) {
+        i = afterBreak(i);
+        lineStart = true;
+      } else if (
+        markdown &&
+        (char === "[" || (char === "!" && source[i + 1] === "["))
+      ) {
+        const image = char === "!";
+        brackets.push({
+          start: i,
+          imageStart: image ? tokens.length : undefined,
+        });
+        i += image ? 2 : 1;
+      } else if (markdown && char === "]" && brackets.length > 0) {
+        const { start, imageStart } = brackets.pop()!;
+        i++;
+        if (
+          source[i] !== "(" ||
+          (imageStart === undefined && start < lastLinkEnd)
+        )
+          continue;
+        const end = linkEnd(i);
+        if (end === -1 || end > headingEnd) continue;
+        // Image labels become alt text. Only a valid image discards their tokens.
+        if (imageStart !== undefined) tokens.length = imageStart;
+        else lastLinkEnd = end;
+        i = end;
+      } else if (char === "{") {
         i++;
         code(true, true);
       } else if (char === "<" && source[i + 1] === "/") {
@@ -241,7 +437,7 @@ export const tokenize = (source: string, mdx = false): Token[] => {
         const close = source.indexOf(">", i);
         i = close === -1 ? length : close + 1;
         tokens.push({ kind: "close", name: closing, start, end: i });
-        if (name !== undefined) return;
+        if (!markdown) return;
       } else if (char === "<") {
         MDX_URL.lastIndex = i;
         if (markdown && MDX_URL.test(source)) i = MDX_URL.lastIndex;
@@ -253,7 +449,10 @@ export const tokenize = (source: string, mdx = false): Token[] => {
         (source[i + 1] === "\\" ||
           source[i + 1] === "`" ||
           source[i + 1] === "<" ||
-          source[i + 1] === "{")
+          source[i + 1] === "{" ||
+          source[i + 1] === "!" ||
+          source[i + 1] === "[" ||
+          source[i + 1] === "]")
       ) {
         i += 2;
       } else if (markdown && char === "`") {
@@ -271,7 +470,7 @@ export const tokenize = (source: string, mdx = false): Token[] => {
     }
   }
 
-  if (mdx) children(undefined, true);
+  if (mdx) children(true);
   else code(false);
   return tokens;
 };
