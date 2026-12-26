@@ -32,7 +32,10 @@ beforeEach(() => {
   vi.stubGlobal("AI_SDK_DEFAULT_PROVIDER", { languageModel: () => model });
 });
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 const user = (text: unknown = "Fill it in", id = "u1") => ({
   id,
@@ -128,10 +131,25 @@ it.each([
   expect(JSON.stringify(model.doStreamCalls[0])).not.toContain("evil");
 });
 
-it("answers with a long form value", async () => {
+it("gives the model the result of a finished tool call", async () => {
+  const response = await post({ messages: [user(), assistant(toolCall())] });
+  await response.text();
+  expect(model.doStreamCalls[0]!.prompt.at(-1)).toMatchObject({
+    role: "tool",
+    content: [
+      {
+        toolCallId: "call_1",
+        toolName: "set_form_field",
+        output: { type: "json", value: { success: true } },
+      },
+    ],
+  });
+});
+
+it("answers with a long form value and a pasted line separator", async () => {
   const response = await post({
     messages: [user()],
-    system: `Form State:\n${JSON.stringify({ projectIdea: "x".repeat(10_000) })}`,
+    system: `Form State:\n${JSON.stringify({ projectIdea: `a\u2028${"x".repeat(10_000)}` })}`,
   });
   expect(response.status).toBe(200);
   await response.text();

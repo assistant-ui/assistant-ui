@@ -112,7 +112,7 @@ ${JSON.stringify(request.form)}`,
 }
 ```
 
-The route sets the prompt, the tools and the output limit itself, so a caller can't use your model key for anything else. `parseChatRequest`, in the example's `lib/chatRequest.ts`, accepts only the messages this page sends and reads the current form values from the `system` text that `useAssistantForm` adds. The full route also refuses requests from other sites' pages. A public deployment also needs a rate limit.
+The route sets the prompt, the tools and the output limit itself, so a caller can't replace them. The model still reads whatever the caller writes. `parseChatRequest`, in the example's `lib/chatRequest.ts`, accepts only the messages this page sends and reads the current form values from the `system` text that `useAssistantForm` adds. The full route also refuses requests from other sites' pages. A public deployment also needs a rate limit.
 
 `"openai/gpt-6-luna"` goes through the AI SDK's default provider, the Vercel AI Gateway, so running the example on its own needs `AI_GATEWAY_API_KEY`. On this page, the embedded example sends its model calls through the docs' gateway and holds no key. To call OpenAI directly with `OPENAI_API_KEY`, pass `openai("gpt-6-luna")` from `@ai-sdk/openai` instead.
 

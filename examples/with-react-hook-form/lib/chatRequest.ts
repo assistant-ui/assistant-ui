@@ -95,7 +95,7 @@ export const parseChatRequest = (body: string) => {
 
   // `useAssistantForm` puts the current values on one line of the client's
   // system text. The rest of that text is ignored.
-  const values = /^Form State:\n(.+)$/m.exec(parsed.data.system)?.[1];
+  const values = /^Form State:\n([^\n]+)/m.exec(parsed.data.system)?.[1];
   const form = formState.safeParse(parseJson(values ?? "{}"));
   return form.success ? { messages, form: form.data } : null;
 };
