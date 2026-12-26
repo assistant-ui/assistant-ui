@@ -383,13 +383,15 @@ describe("RunAggregator routing after the current message moves", () => {
   });
 
   it.each([
-    { showThinking: true, delta: "plan" },
-    { showThinking: false, delta: "plan" },
-    { showThinking: true, delta: "" },
-    { showThinking: false, delta: "" },
+    { showThinking: true, delta: "plan", active: false },
+    { showThinking: false, delta: "plan", active: false },
+    { showThinking: true, delta: "", active: false },
+    { showThinking: false, delta: "", active: false },
+    { showThinking: true, delta: "plan", active: true },
+    { showThinking: false, delta: "plan", active: true },
   ])(
-    "exports a late signature on the message that inherited reasoning after a tool result (showThinking=$showThinking, delta='$delta')",
-    ({ showThinking, delta }) => {
+    "keeps late reasoning after the tool result (showThinking=$showThinking, delta='$delta', active=$active)",
+    ({ showThinking, delta, active }) => {
       const updates = new Map<string, ChatModelRunResult>();
       let current = "first";
       const retained = vi.fn(
@@ -439,9 +441,24 @@ describe("RunAggregator routing after the current message moves", () => {
           messageId: "r",
           delta,
         });
-      aggregator.handle({ type: "REASONING_MESSAGE_END", messageId: "r" });
+      const end = () =>
+        aggregator.handle({ type: "REASONING_MESSAGE_END", messageId: "r" });
+      if (!active) end();
       text("second");
       text("third");
+      if (active) {
+        const prior = retained.mock.calls.length;
+        aggregator.handle({
+          type: "REASONING_MESSAGE_CONTENT",
+          messageId: "r",
+          delta: " more",
+        });
+        expect(
+          retained.mock.calls.slice(prior).map(([, state]) => state.messageId),
+        ).toEqual(showThinking ? ["second"] : []);
+        end();
+      }
+      const reasoning = active ? delta + " more" : delta;
       const before = retained.mock.calls.length;
       aggregator.handle({
         type: "REASONING_ENCRYPTED_VALUE",
@@ -458,7 +475,7 @@ describe("RunAggregator routing after the current message moves", () => {
         expect(owner?.content).toContainEqual(
           expect.objectContaining({
             type: "reasoning",
-            text: delta,
+            text: reasoning,
             providerMetadata: {
               agui: expect.objectContaining({
                 reasoningId: "r",
@@ -490,7 +507,7 @@ describe("RunAggregator routing after the current message moves", () => {
       expect(messages[2]).toMatchObject({
         role: "reasoning",
         encryptedValue: "sig",
-        content: showThinking ? delta : "",
+        content: showThinking ? reasoning : "",
       });
     },
   );
