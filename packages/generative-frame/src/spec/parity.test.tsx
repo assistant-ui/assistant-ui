@@ -10,7 +10,7 @@ import { createApp, defineComponent, h, nextTick, shallowRef } from "vue";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defineCatalog } from "./catalog";
 import { SpecRenderer as ReactSpecRenderer } from "./react/SpecRenderer";
-import { createStateStore } from "./state";
+import { createStateStore, type SpecStateStore } from "./state";
 import { parseSpecStream } from "./stream";
 import type { Spec } from "./types";
 import {
@@ -729,11 +729,7 @@ const scenarioDrivers = {
   React: {
     mount(props) {
       const content = (input: ScenarioProps) => (
-        <ReactSpecRenderer
-          catalog={catalog}
-          {...input}
-          components={reactComponents}
-        />
+        <ReactSpecRenderer {...input} components={reactComponents} />
       );
       const view = render(content(props));
       return {
@@ -754,7 +750,6 @@ const scenarioDrivers = {
         defineComponent({
           setup: () => () =>
             h(VueSpecRenderer, {
-              catalog,
               ...input.value,
               components: vueComponents,
             }),
@@ -918,10 +913,11 @@ const scenarios: {
     name: "does not stand an element of another type in for one that is still invalid",
     async run({ mount }) {
       const view = mount({
+        catalog,
         spec: tree({ main: { type: "Text", props: { text: "Hi" } } }),
         streaming: true,
       });
-      await view.update({ spec: picture(5), streaming: true });
+      await view.update({ catalog, spec: picture(5), streaming: true });
       expect(view.container.querySelector("p")).toBeNull();
       expect(view.container.querySelector("img")).toBeNull();
     },
@@ -931,6 +927,7 @@ const scenarios: {
     async run({ mount }) {
       const tools = photoTools();
       const view = mount({
+        catalog,
         spec: tree(
           { main: { type: "Text", props: { text: "Hi" } } },
           { tools },
@@ -938,6 +935,7 @@ const scenarios: {
         streaming: true,
       });
       await view.update({
+        catalog,
         spec: picture({ $state: "/tools" }, { tools }),
         streaming: true,
       });
@@ -950,17 +948,22 @@ const scenarios: {
     async run({ mount }) {
       const tools = photoTools();
       const view = mount({
+        catalog,
         spec: picture("https://example.com/first.jpg", { tools }),
         streaming: true,
       });
       await view.update({
+        catalog,
         spec: picture({ $state: "/tools" }, { tools }),
         streaming: true,
       });
       expect(view.container.querySelector("img")?.getAttribute("src")).toBe(
         "https://example.com/first.jpg",
       );
-      await view.update({ spec: picture({ $state: "/tools" }, { tools }) });
+      await view.update({
+        catalog,
+        spec: picture({ $state: "/tools" }, { tools }),
+      });
       expect(view.container.querySelector("img")).toBeNull();
       expect(
         view.container.querySelector(
@@ -974,6 +977,7 @@ const scenarios: {
     async run({ mount }) {
       const tools = photoTools();
       const view = mount({
+        catalog,
         spec: picture({ $state: "/tools" }, { tools }),
         streaming: true,
       });
@@ -985,6 +989,7 @@ const scenarios: {
       expect(view.container.querySelector("img")).toBeNull();
 
       await view.update({
+        catalog,
         spec: picture({ $state: "/tools/photos/0" }, { tools }),
       });
       expect(view.container.querySelector("img")?.getAttribute("src")).toBe(
@@ -996,6 +1001,7 @@ const scenarios: {
     name: "shows invalid props when a primitive prop resolves to an object",
     async run({ mount }) {
       const { container } = mount({
+        catalog,
         spec: picture({ $state: "/tools" }, { tools: photoTools() }),
       });
       expect(
@@ -1008,6 +1014,7 @@ const scenarios: {
     name: "shows invalid props when a bound value breaks the prop schema",
     async run({ mount }) {
       const { container } = mount({
+        catalog,
         spec: picture({ $state: "/src" }, { src: 5 }),
       });
       expect(
@@ -1109,13 +1116,13 @@ const scenarios: {
           },
         }),
       );
-      const view = mount({ spec: broken, streaming: true });
+      const view = mount({ catalog, spec: broken, streaming: true });
       const reasons = () =>
         [...view.container.querySelectorAll("[data-gf-spec-placeholder]")].map(
           (node) => node.getAttribute("data-gf-spec-placeholder"),
         );
       expect(reasons()).toEqual(["pending"]);
-      await view.update({ spec: broken });
+      await view.update({ catalog, spec: broken });
       expect(reasons()).toEqual([
         "invalid-props",
         "unknown-type",
@@ -1142,7 +1149,7 @@ const scenarios: {
         c: { type: "Text", props: { text: "C" } },
         f: { type: "Text", props: { text: "F" } },
       });
-      const view = mount({ spec: streamed({}), streaming: true });
+      const view = mount({ catalog, spec: streamed({}), streaming: true });
       const pending = () =>
         view.container.querySelectorAll('[data-gf-spec-placeholder="pending"]');
       expect(pending()).toHaveLength(1);
@@ -1150,10 +1157,10 @@ const scenarios: {
       expect(pending()[0]?.previousElementSibling?.tagName).toBe("SECTION");
       expect(view.container.querySelector("section")?.textContent).toBe("A");
 
-      await view.update({ spec: complete, streaming: true });
+      await view.update({ catalog, spec: complete, streaming: true });
       expect(pending()).toHaveLength(1);
 
-      await view.update({ spec: streamed({}) });
+      await view.update({ catalog, spec: streamed({}) });
       expect(pending()).toHaveLength(0);
       expect(
         view.container.querySelectorAll('[data-gf-spec-placeholder="missing"]'),
@@ -1191,14 +1198,249 @@ const scenarios: {
     name: "shows a pending placeholder until the root arrives",
     async run({ mount }) {
       const empty: Spec = { root: "", elements: {} };
-      const view = mount({ spec: empty, streaming: true });
+      const view = mount({ catalog, spec: empty, streaming: true });
       expect(
         view.container.querySelectorAll('[data-gf-spec-placeholder="pending"]'),
       ).toHaveLength(1);
-      await view.update({ spec: empty });
+      await view.update({ catalog, spec: empty });
       expect(
         view.container.querySelector("[data-gf-spec-placeholder]"),
       ).toBeNull();
+    },
+  },
+  ...[
+    { children: [], copies: 5000, title: "[]" },
+    { children: ["missing"], copies: 100, title: "[ 'missing' ]" },
+    { children: ["main"], copies: 100, title: "[ 'main' ]" },
+    {
+      children: ["missing", "main"],
+      copies: 100,
+      title: "[ 'missing', 'main' ]",
+    },
+    { children: ["invalid"], copies: 100, title: "[ 'invalid' ]" },
+  ].map(({ children, copies, title }) => ({
+    name: `bounds repeat expansion for ${title} children`,
+    async run({ mount }: ScenarioDriver) {
+      const repeated = tree(
+        {
+          main: {
+            type: "Stack",
+            repeat: { path: "/items" },
+            children: Array.from({ length: 50 }, () => children).flat(),
+          },
+          invalid: { props: {} } as never,
+        },
+        { items: Array(copies).fill(null) },
+      );
+      const view = mount({ spec: repeated });
+      expect(view.container.querySelectorAll("section")).toHaveLength(0);
+      expect(
+        view.container.querySelectorAll(
+          '[data-gf-spec-placeholder="too-large"]',
+        ),
+      ).toHaveLength(1);
+
+      await view.update({ spec: repeated, streaming: true });
+      expect(view.container.querySelectorAll("section")).toHaveLength(0);
+      expect(
+        view.container.querySelectorAll('[data-gf-spec-placeholder="pending"]'),
+      ).toHaveLength(1);
+    },
+  })),
+  {
+    name: "keeps the last fitting tree while streaming and replaces oversized nested repeats with one placeholder",
+    async run({ mount, flush }) {
+      const nested = tree({
+        main: {
+          type: "Stack",
+          repeat: { path: "/items" },
+          children: ["middle"],
+        },
+        middle: {
+          type: "Stack",
+          repeat: { path: "/items" },
+          children: ["inner"],
+        },
+        inner: {
+          type: "Stack",
+          repeat: { path: "/items" },
+          children: ["leaf"],
+        },
+        leaf: { type: "Text", props: { text: "Safe" } },
+      });
+      const state = createStateStore({ items: [1] });
+      const view = mount({ spec: nested, state, streaming: true });
+      expect(view.container.querySelectorAll("p")).toHaveLength(1);
+
+      await flush(() => state.set("/items", Array(200).fill(1)));
+      expect(view.container.querySelectorAll("p")).toHaveLength(1);
+      expect(
+        view.container.querySelector('[data-gf-spec-placeholder="too-large"]'),
+      ).toBeNull();
+
+      await view.update({ spec: nested, state });
+      expect(view.container.querySelectorAll("p")).toHaveLength(0);
+      expect(
+        view.container.querySelectorAll(
+          '[data-gf-spec-placeholder="too-large"]',
+        ),
+      ).toHaveLength(1);
+    },
+  },
+  {
+    name: "runs the watches of more than 50 elements for one change",
+    async run({ mount, flush }) {
+      const onError = vi.fn();
+      const store = createStateStore({ page: 0, seen: {} });
+      const ids = Array.from({ length: 60 }, (_, index) => `item${index}`);
+      mount({
+        catalog,
+        state: store,
+        onError,
+        spec: tree({
+          main: { type: "Stack", children: ids },
+          ...Object.fromEntries(
+            ids.map((id) => [
+              id,
+              {
+                type: "Stack",
+                watch: {
+                  "/page": {
+                    action: "setState",
+                    params: { path: `/seen/${id}`, value: { $state: "/page" } },
+                  },
+                },
+              },
+            ]),
+          ),
+        }),
+      });
+      await flush(() => store.set("/page", 1));
+      expect(store.get("/seen")).toEqual(
+        Object.fromEntries(ids.map((id) => [id, 1])),
+      );
+      expect(onError).not.toHaveBeenCalled();
+    },
+  },
+  {
+    name: "does not dispatch a watch for streamed model state writes",
+    async run({ mount }) {
+      const refresh = vi.fn();
+      const draw = (x: number): ScenarioProps => ({
+        handlers: { refresh },
+        spec: tree(
+          { main: { type: "Stack", watch: { "/x": { action: "refresh" } } } },
+          { x },
+        ),
+        streaming: true,
+      });
+      const view = mount(draw(0));
+      await view.update(draw(1));
+      await view.update(draw(2));
+      expect(refresh).not.toHaveBeenCalled();
+    },
+  },
+  ...[
+    { watchPath: "/x/value", writePath: "/x", value: { value: 1 } },
+    { watchPath: "/x", writePath: "/x/value", value: 1 },
+    { watchPath: "", writePath: "/x/value", value: 1 },
+  ].map(({ watchPath, writePath, value }) => ({
+    name: `dispatches a ${watchPath} watch for a ${writePath} write`,
+    async run({ mount, flush }: ScenarioDriver) {
+      const store = createStateStore({ x: { value: 0 } });
+      const refresh = vi.fn();
+      mount({
+        state: store,
+        handlers: { refresh },
+        spec: tree({
+          main: {
+            type: "Stack",
+            watch: { [watchPath]: { action: "refresh" } },
+          },
+        }),
+      });
+      await flush(() => store.set(writePath, value));
+      expect(refresh).toHaveBeenCalledTimes(1);
+      expect(refresh).toHaveBeenCalledWith(
+        {},
+        expect.objectContaining({ trigger: watchPath }),
+      );
+    },
+  })),
+  ...[
+    { writePath: "/items/0", watchPath: "/items/1", items: ["a", "a", "b"] },
+    { writePath: "/items/-", watchPath: "/items/2", items: ["a", "b", "a"] },
+  ].map(({ writePath, watchPath, items }) => ({
+    name: `dispatches changed array index watches after a ${writePath} insert`,
+    async run({ mount, flush }: ScenarioDriver) {
+      const store = createStateStore({ items: ["a", "b"] });
+      const refresh = vi.fn();
+      const unchanged = vi.fn();
+      mount({
+        state: store,
+        handlers: { refresh, unchanged },
+        spec: tree({
+          main: {
+            type: "Stack",
+            watch: {
+              [watchPath]: {
+                action: "refresh",
+                params: { value: { $state: watchPath } },
+              },
+              "/items/0": { action: "unchanged" },
+            },
+          },
+        }),
+      });
+      expect(refresh).not.toHaveBeenCalled();
+      await flush(() => store.set(writePath, "a"));
+      expect(store.get("/items")).toEqual(items);
+      expect(refresh).toHaveBeenCalledTimes(1);
+      expect(refresh).toHaveBeenCalledWith(
+        { value: "a" },
+        expect.objectContaining({ trigger: watchPath, kind: "watch" }),
+      );
+      expect(unchanged).not.toHaveBeenCalled();
+    },
+  })),
+  {
+    name: "keeps watch dispatch for stores outside createStateStore",
+    async run({ mount, flush }) {
+      const store = { ...createStateStore({ x: 0 }) };
+      const refresh = vi.fn();
+      mount({
+        state: store,
+        handlers: { refresh },
+        spec: tree({
+          main: { type: "Stack", watch: { "/x": { action: "refresh" } } },
+        }),
+      });
+      await flush(() => store.seed({ x: 1 }));
+      expect(refresh).toHaveBeenCalledTimes(1);
+    },
+  },
+  {
+    name: "does not dispatch a watch when the store is swapped for another createStateStore store",
+    async run({ mount, flush }) {
+      const refresh = vi.fn();
+      const draw = (state: SpecStateStore): ScenarioProps => ({
+        state,
+        handlers: { refresh },
+        spec: tree({
+          main: { type: "Stack", watch: { "/x": { action: "refresh" } } },
+        }),
+      });
+      const first = createStateStore({ x: 0 });
+      const second = createStateStore({ x: 0 });
+      second.set("/x", 1);
+      const view = mount(draw(first));
+      await view.update(draw(second));
+      await view.update(draw(first));
+      await view.update(draw(second));
+      expect(refresh).not.toHaveBeenCalled();
+
+      await flush(() => second.set("/x", 2));
+      expect(refresh).toHaveBeenCalledTimes(1);
     },
   },
 ];
