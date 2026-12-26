@@ -159,7 +159,7 @@ describe("useLangGraphMessages", {}, () => {
       aiChunkEvent("run-1", "Hello!"),
       aiChunkEvent("run-1", " How may I assist you today?"),
     ];
-    const imageChunk = aiChunkEvent("run-1", [image]);
+    const imageChunk = aiChunkEvent("run-1", [structuredClone(image)]);
     const mockStreamCallback = mockStreamCallbackFactory([
       metadataEvent,
       ...(imageAt === "first"
@@ -2520,7 +2520,7 @@ describe("useLangGraphMessages", {}, () => {
       events: [
         { event: "updates", data: { messages: [removeMessage("ai-1")] } },
       ],
-      ids: ["h1"],
+      messages: [{ id: "h1", type: "human" }],
       metadata: [],
     },
     {
@@ -2531,7 +2531,7 @@ describe("useLangGraphMessages", {}, () => {
           data: { repair_history: { messages: [removeMessage("ai-1")] } },
         },
       ],
-      ids: ["h1"],
+      messages: [{ id: "h1", type: "human" }],
       metadata: [],
     },
     {
@@ -2542,7 +2542,7 @@ describe("useLangGraphMessages", {}, () => {
           data: [removeMessage("ai-1"), { run_attempt: 1 }],
         },
       ],
-      ids: ["h1"],
+      messages: [{ id: "h1", type: "human" }],
       metadata: [],
     },
     {
@@ -2560,7 +2560,7 @@ describe("useLangGraphMessages", {}, () => {
           },
         },
       ],
-      ids: ["sum-1"],
+      messages: [{ id: "sum-1", type: "ai" }],
       metadata: [],
     },
     {
@@ -2578,10 +2578,10 @@ describe("useLangGraphMessages", {}, () => {
           ],
         },
       ],
-      ids: ["sum-1"],
+      messages: [{ id: "sum-1", type: "ai" }],
       metadata: ["sum-1"],
     },
-  ])("removes messages for $name", async ({ events, ids, metadata }) => {
+  ])("removes messages for $name", async ({ events, messages, metadata }) => {
     const mockStreamCallback = mockStreamCallbackFactory([
       metadataEvent,
       {
@@ -2613,7 +2613,9 @@ describe("useLangGraphMessages", {}, () => {
       );
     });
 
-    expect(result.current.messages.map((m) => m.id)).toEqual(ids);
+    expect(
+      result.current.messages.map(({ id, type }) => ({ id, type })),
+    ).toEqual(messages);
     expect([...result.current.messageMetadata.keys()]).toEqual(metadata);
   });
 
@@ -4292,6 +4294,39 @@ describe("useLangGraphMessages", {}, () => {
     });
   });
 
+  it("routes namespaced updates to onSubgraphUpdates, not onUpdates", async () => {
+    const onUpdates = vi.fn();
+    const mockStreamCallback = mockStreamCallbackFactory([
+      metadataEvent,
+      {
+        event: "updates|tools:tc-1",
+        data: { some_subgraph_node: { messages: [] } },
+      },
+      {
+        event: "updates",
+        data: { agent: { messages: [] } },
+      },
+    ]);
+
+    const { result } = renderHook(() =>
+      useLangGraphMessages({
+        stream: mockStreamCallback,
+        appendMessage: appendLangChainChunk,
+        eventHandlers: { onUpdates },
+      }),
+    );
+
+    act(() => {
+      result.current.sendMessage([{ type: "human", content: "hi" }], {});
+    });
+
+    await waitFor(() => {
+      expect(onUpdates).toHaveBeenCalledExactlyOnceWith({
+        agent: { messages: [] },
+      });
+    });
+  });
+
   it.each([
     {
       event: "values",
@@ -4314,8 +4349,8 @@ describe("useLangGraphMessages", {}, () => {
       const onSubgraph = vi.fn();
       const mockStreamCallback = mockStreamCallbackFactory([
         metadataEvent,
-        { event: `${event}|tools:tc-1`, data: subgraphData },
-        { event, data: parentData },
+        { event: `${event}|tools:tc-1`, data: structuredClone(subgraphData) },
+        { event, data: structuredClone(parentData) },
       ]);
 
       const { result } = renderHook(() =>
