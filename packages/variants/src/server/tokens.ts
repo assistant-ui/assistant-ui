@@ -283,27 +283,32 @@ export const tokenize = (source: string, mdx = false): Token[] => {
     return complete && (end === length || isBreak(end));
   };
 
-  const blockStart = (line: string, at: number) =>
+  const endsParagraph = (line: string, at: number) =>
     HEADING.test(line) ||
     mdxBlock(at) ||
-    /^[ \t]*(?:$|>|(?:[-+*]|1[.)])[ \t]+\S|(?:=+|-+)[ \t]*$)/.test(line) ||
+    /^[ \t]*(?:$|(?:=+|-+)[ \t]*$)/.test(line) ||
     /^[ \t]*(?:(?:\*[ \t]*){3,}|(?:_[ \t]*){3,}|(?:-[ \t]*){3,})$/.test(line) ||
-    FENCE.test(line) ||
     /^[ \t]*<\/[\w$.:-]*>[ \t]*$/.test(line);
+
+  const containerStart = (line: string) =>
+    /^[ \t]*(?:>|(?:[-+*]|1[.)])[ \t]+\S)/.test(line);
 
   const continuation = (at: number) => {
     const next = afterBreak(at);
-    return blockStart(source.slice(next, lineEnd(next)), next)
+    const line = source.slice(next, lineEnd(next));
+    return endsParagraph(line, next) || FENCE.test(line) || containerStart(line)
       ? -1
-      : skipSpace(next);
+      : next;
   };
 
   const gapEnd = (at: number) => {
     const end = skipSpace(at);
-    return isBreak(end) ? continuation(end) : end;
+    if (!isBreak(end)) return end;
+    const next = continuation(end);
+    return next === -1 ? -1 : skipSpace(next);
   };
 
-  const destinationEnd = (at: number) => {
+  const destinationEnd = (at: number, maxDepth: number) => {
     let cursor = at;
     if (source[cursor] === "<") {
       while (++cursor < length) {
@@ -321,8 +326,7 @@ export const tokenize = (source: string, mdx = false): Token[] => {
       if (char === "\\" && /[()\\]/.test(source[cursor + 1] ?? "")) {
         cursor++;
       } else if (char === "(") {
-        // micromark limits inline destinations to 32 nested parentheses.
-        if (++depth > 32) return -1;
+        if (++depth > maxDepth) return -1;
       } else if (char === ")") {
         if (!depth) break;
         depth--;
@@ -370,7 +374,8 @@ export const tokenize = (source: string, mdx = false): Token[] => {
     const start = gapEnd(at + 1);
     if (start === -1) return -1;
     if (source[start] === ")") return start + 1;
-    const dest = destinationEnd(start);
+    // micromark limits inline destinations to 32 nested parentheses.
+    const dest = destinationEnd(start, 32);
     if (dest === -1) return -1;
     const after = gapEnd(dest);
     if (source[after] === ")") return after + 1;
@@ -381,11 +386,52 @@ export const tokenize = (source: string, mdx = false): Token[] => {
     return source[close] === ")" ? close + 1 : -1;
   };
 
+  const definitionEnd = (at: number) => {
+    let cursor = skipSpace(at);
+    if (source[cursor] !== "[" || source[cursor + 1] === "^") return -1;
+    cursor++;
+    let size = 0;
+    let nonblank = false;
+    while (cursor < length && source[cursor] !== "]") {
+      if (source[cursor] === "[") return -1;
+      if (isBreak(cursor)) {
+        cursor = continuation(cursor);
+        if (cursor === -1) return -1;
+        continue;
+      }
+      if (source[cursor] !== " " && source[cursor] !== "\t") nonblank = true;
+      if (source[cursor] === "\\" && /[[\]\\]/.test(source[cursor + 1] ?? "")) {
+        cursor++;
+        size++;
+      }
+      if (++size > 999) return -1;
+      cursor++;
+    }
+    if (!nonblank || source[cursor + 1] !== ":") return -1;
+    const start = gapEnd(cursor + 2);
+    if (start === -1) return -1;
+    const dest = destinationEnd(start, Infinity);
+    if (dest === -1) return -1;
+    const after = skipSpace(dest);
+    const nextLine = isBreak(after);
+    const titleAt = gapEnd(dest);
+    if (titleAt > dest) {
+      const title = titleEnd(titleAt);
+      if (title !== -1) {
+        const end = skipSpace(title);
+        if (end === length || isBreak(end)) return end;
+      }
+    }
+    // A failed title on a separate line leaves a complete definition above it.
+    return nextLine || after === length ? after : -1;
+  };
+
   function children(markdown: boolean) {
     const brackets: { start: number; imageStart: number | undefined }[] = [];
     let lastLinkEnd = 0;
     let headingEnd = length;
     let lineStart = i === 0;
+    let canDefine = true;
     while (i < length) {
       const char = source[i]!;
       if (markdown && lineStart) {
@@ -393,10 +439,23 @@ export const tokenize = (source: string, mdx = false): Token[] => {
         const fence = FENCE.exec(line);
         if (fence) {
           brackets.length = 0;
+          canDefine = true;
           skipFence(fence[1]!);
           continue;
         }
-        if (headingEnd < i || blockStart(line, i)) brackets.length = 0;
+        if (canDefine) {
+          const end = definitionEnd(i);
+          if (end !== -1) {
+            i = end;
+            lineStart = false;
+            continue;
+          }
+        }
+        canDefine =
+          endsParagraph(line, i) ||
+          (canDefine && /^[ \t]*\[\^[^\]]+\]:/.test(line));
+        if (headingEnd < i || canDefine || containerStart(line))
+          brackets.length = 0;
         headingEnd = HEADING.test(line) ? i + line.length : length;
       }
       lineStart = false;

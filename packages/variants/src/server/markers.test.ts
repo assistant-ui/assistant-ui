@@ -421,8 +421,100 @@ It's live below.
     [`[docs](url "start\n{1} text\n<Variants id='g' />")`, []],
     [`[docs](url "start\n{\n1\n}\n<Variants id='g' />")`, ["g"]],
     [`[docs\n{1}\nmore](url "<Variants id='g' />")`, ["g"]],
+    [
+      '[docs]: https://example.com "a ` b"\n\n<Variants id="g" /> and `code`',
+      ["g"],
+    ],
+    [
+      `[docs]: https://example.com "<Variants id='g' />"\n\n<Variants id="live" />`,
+      ["live"],
+    ],
+    [
+      '[docs]: https://example.com \'<Variants id="g" />\'\n\n<Variants id="live" />',
+      ["live"],
+    ],
+    [
+      `[docs]: https://example.com (<Variants id='g' />)\n\n<Variants id="live" />`,
+      ["live"],
+    ],
+    [
+      '[docs]: <https://example.com/a b>\n  \'<Variants id="g" />\'\n\n<Variants id="live" />',
+      ["live"],
+    ],
+    [
+      `[docs]:\n  https://example.com "<Variants id='g' />"\n\n<Variants id="live" />`,
+      ["live"],
+    ],
+    [
+      `  [docs]: https://example.com "<Variants id='g' />"\n\n<Variants id="live" />`,
+      ["live"],
+    ],
+    [
+      `[a [b]]: https://example.com "<Variants id='g' />"\n\n<Variants id="live" />`,
+      ["g", "live"],
+    ],
+    [
+      `[a \\[b\\]]: https://example.com "<Variants id='g' />"\n\n<Variants id="live" />`,
+      ["live"],
+    ],
+    [
+      `[ ]: https://example.com "<Variants id='g' />"\n\n<Variants id="live" />`,
+      ["g", "live"],
+    ],
+    [
+      '[docs]: https://example.com "<Variants id=\'g\' />"\r\n\r\n<Variants id="live" />',
+      ["live"],
+    ],
+    [
+      '[docs]:\r\n  https://example.com\r\n  "<Variants id=\'g\' />"\r\n\r\n<Variants id="live" />',
+      ["live"],
+    ],
+    [
+      `Intro\n[docs]: https://example.com "<Variants id='g' />"\n\n<Variants id="live" />`,
+      ["g", "live"],
+    ],
+    [
+      `# Title\n[docs]: https://example.com "<Variants id='g' />"\n\n<Variants id="live" />`,
+      ["live"],
+    ],
+    [
+      `[a]: https://example.com "<Variants id='g' />"\n[b]: https://example.com "<Variants id='h' />"\n\n<Variants id="live" />`,
+      ["live"],
+    ],
+    ['[docs]:\n<Variants id="g" />\n\n<Variants id="live" />', ["g", "live"]],
+    [
+      `[docs]: https://example.com "title\n<Variants id='g' />\n"\n\n<Variants id="live" />`,
+      ["g", "live"],
+    ],
+    ['[docs]: https://example.com\n\n<Variants id="g" />', ["g"]],
+    ['[docs]: https://example.com junk <Variants id="g" />', ["g"]],
+    ['[^1]: note <Variants id="g" />', ["g"]],
+    [
+      `[docs]: https://example.com "<Variants id='g' />"\n\nSee [docs][docs].\n\n<Variants id="live" />`,
+      ["live"],
+    ],
+    [`[docs]: /guide "start\nend <Variants id='g' />"`, []],
+    [`[docs]: /guide\n"start <Variants id='g' />" tail`, ["g"]],
+    [`{/* block */}\n[docs]: /guide "<Variants id='g' />"`, []],
+    [`[^1]: note\n[docs]: /guide "<Variants id='g' />"`, []],
+    [`[docs]: /guide "start\n{1}\n<Variants id='g' />"`, ["g"]],
+    [`[a\nb]: /guide "<Variants id='g' />"`, []],
+    [`[${"a".repeat(998)}\n b]: /guide "<Variants id='g' />"`, ["g"]],
+    [`[docs]: /guide "title\n<Variants\n  id={'g'} />\nend"`, ["g"]],
+    [`[docs]: <urn:isbn:0451450523> "<Variants id='g' />"`, []],
+    [`[docs]: /guide (title (aside) <Variants id='g' />)`, ["g"]],
+    [`[docs]: /guide (title \\(aside\\) <Variants id='g' />)`, []],
   ])("finds live MDX tags in %s", (source, ids) => {
     expect(scanTags(source, true).map((tag) => tag.id)).toEqual(ids);
+  });
+
+  it("limits reference labels to 999 characters", () => {
+    const definition = (size: number) =>
+      `[${"a".repeat(size)}]: /guide "<Variants id='g' />"`;
+    expect(scanTags(definition(999), true)).toEqual([]);
+    expect(scanTags(definition(1000), true).map((tag) => tag.id)).toEqual([
+      "g",
+    ]);
   });
 
   it("respects the inline destination nesting limit", () => {
