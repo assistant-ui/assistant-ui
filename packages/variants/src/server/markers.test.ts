@@ -412,6 +412,10 @@ It's live below.
     ["[\\![alt](img)](url \"<Variants id='g' />\")", ["g"]],
     [`# [docs](url "start\n<Variants id='g' />")`, ["g"]],
     [`# [docs\nmore](url "<Variants id='g' />")`, ["g"]],
+    [`[docs](url "start\n{/* block */}\n<Variants id='g' />")`, ["g"]],
+    [`[docs](url "start\n{1} text\n<Variants id='g' />")`, []],
+    [`[docs](url "start\n{\n1\n}\n<Variants id='g' />")`, ["g"]],
+    [`[docs\n{1}\nmore](url "<Variants id='g' />")`, ["g"]],
   ])("finds live MDX tags in %s", (source, ids) => {
     expect(scanTags(source, true).map((tag) => tag.id)).toEqual(ids);
   });

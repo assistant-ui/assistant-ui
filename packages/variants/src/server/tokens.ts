@@ -224,21 +224,39 @@ export const tokenize = (source: string, mdx = false): Token[] => {
     i = length;
   };
 
-  const blockStart = (line: string) =>
-    HEADING.test(line) ||
-    /^[ \t]*(?:$|>|(?:[-+*]|1[.)])[ \t]+\S|(?:=+|-+)[ \t]*$)/.test(line) ||
-    /^[ \t]*(?:(?:\*[ \t]*){3,}|(?:_[ \t]*){3,}|(?:-[ \t]*){3,})$/.test(line) ||
-    FENCE.test(line) ||
-    /^[ \t]*<\/?(?:[A-Za-z_$][\w$.:-]*(?:[ \t][^<>]*)?\/?)?>[ \t]*$/.test(line);
-
   const skipSpace = (at: number) => {
     while (source[at] === " " || source[at] === "\t") at++;
     return at;
   };
 
+  const expressionBlock = (at: number) => {
+    const start = skipSpace(at);
+    if (source[start] !== "{") return false;
+    // Look ahead with the JS scanner without recording JSX inside the expression.
+    const saved = i;
+    const count = tokens.length;
+    i = start + 1;
+    code(true);
+    const end = skipSpace(i);
+    const block = source[i - 1] === "}" && (end === length || isBreak(end));
+    i = saved;
+    tokens.length = count;
+    return block;
+  };
+
+  const blockStart = (line: string, at: number) =>
+    HEADING.test(line) ||
+    expressionBlock(at) ||
+    /^[ \t]*(?:$|>|(?:[-+*]|1[.)])[ \t]+\S|(?:=+|-+)[ \t]*$)/.test(line) ||
+    /^[ \t]*(?:(?:\*[ \t]*){3,}|(?:_[ \t]*){3,}|(?:-[ \t]*){3,})$/.test(line) ||
+    FENCE.test(line) ||
+    /^[ \t]*<\/?(?:[A-Za-z_$][\w$.:-]*(?:[ \t][^<>]*)?\/?)?>[ \t]*$/.test(line);
+
   const continuation = (at: number) => {
     const next = afterBreak(at);
-    return blockStart(source.slice(next, lineEnd(next))) ? -1 : skipSpace(next);
+    return blockStart(source.slice(next, lineEnd(next)), next)
+      ? -1
+      : skipSpace(next);
   };
 
   const gapEnd = (at: number) => {
@@ -339,7 +357,7 @@ export const tokenize = (source: string, mdx = false): Token[] => {
           skipFence(fence[1]!);
           continue;
         }
-        if (headingEnd < i || blockStart(line)) brackets.length = 0;
+        if (headingEnd < i || blockStart(line, i)) brackets.length = 0;
         headingEnd = HEADING.test(line) ? i + line.length : length;
       }
       lineStart = false;
