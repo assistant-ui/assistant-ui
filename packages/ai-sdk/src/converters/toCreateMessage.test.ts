@@ -205,7 +205,19 @@ describe("toCreateMessage", () => {
     ]);
   });
 
-  it("keeps converting attachment file content", () => {
+  it.each([
+    [
+      "data:application/pdf;base64,JVBERi0xLjQ=",
+      "application/pdf",
+      "application/pdf",
+    ],
+    [
+      "data:application/pdf;base64,JVBERi0xLjQ=",
+      "",
+      "application/octet-stream",
+    ],
+    ["JVBERi0xLjQ=", " ", "application/pdf"],
+  ])("sends a PDF from %j with part type %j", (data, mimeType, contentType) => {
     const message = {
       ...baseMessage,
       content: [],
@@ -214,13 +226,13 @@ describe("toCreateMessage", () => {
           id: "some-id",
           type: "document",
           name: "invoice.pdf",
-          contentType: "application/pdf",
+          contentType,
           status: { type: "complete" },
           content: [
             {
               type: "file",
-              data: "data:application/pdf;base64,JVBERi0xLjQ=",
-              mimeType: "application/pdf",
+              data,
+              mimeType,
             },
           ],
         },

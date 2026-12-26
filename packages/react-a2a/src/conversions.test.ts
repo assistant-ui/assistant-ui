@@ -696,10 +696,10 @@ describe("contentPartsToA2AParts", () => {
     ]);
   });
 
-  it("falls back to the attachment MIME type when the file part MIME is empty", () => {
+  it.each(["", " "])("uses the attachment type for %j", (mimeType) => {
     const result = contentPartsToA2AParts(
-      [{ type: "file", data: "ZmlsZQ==", mimeType: "" }],
-      "application/pdf",
+      [{ type: "file", data: "ZmlsZQ==", mimeType }],
+      " application/pdf ",
     );
     expect(result).toEqual([{ raw: "ZmlsZQ==", mediaType: "application/pdf" }]);
   });

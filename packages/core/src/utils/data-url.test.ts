@@ -196,9 +196,13 @@ describe("parseDataUrl", () => {
       data: "aGk=",
     });
     expect(parseDataUrl("data:;base64,aGk=", " ")).toEqual({
-      mimeType: "",
+      mimeType: "application/octet-stream",
       data: "aGk=",
     });
+  });
+
+  it("preserves the explicit empty fallback for detecting an absent declaration", () => {
+    expect(parseDataUrl("data:;base64,aGk=", "")?.mimeType).toBe("");
   });
 
   it("treats a non-string fallback as omitted", () => {
@@ -382,15 +386,16 @@ describe("resolveFilePartSource", () => {
     });
   });
 
-  it("uses the binary default when the declared media type is blank", () => {
-    expect(
-      resolveFilePartSource({ data: "data:;base64,SGVsbG8=", mimeType: " " }),
-    ).toEqual({
-      kind: "data",
-      data: "SGVsbG8=",
-      mimeType: "application/octet-stream",
-    });
-  });
+  it.each(["SGVsbG8=", "data:;base64,SGVsbG8="])(
+    "uses a binary default for %s with a blank media type",
+    (data) => {
+      expect(resolveFilePartSource({ data, mimeType: " " })).toEqual({
+        kind: "data",
+        data: "SGVsbG8=",
+        mimeType: "application/octet-stream",
+      });
+    },
+  );
 
   it("passes through opaque data with its declared media type", () => {
     expect(

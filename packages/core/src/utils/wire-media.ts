@@ -2,6 +2,7 @@ import type { Unstable_AudioMessagePart } from "../types/message";
 import {
   dataUrlMediaType,
   isParsableUrl,
+  normalizeMediaType,
   parseDataUrl,
   resolveFilePartSource,
 } from "./data-url";
@@ -20,7 +21,7 @@ export function resolveImageMediaType(
   image: string,
   contentType?: string | undefined,
 ): string {
-  const declaredContentType = contentType?.trim();
+  const declaredContentType = normalizeMediaType(contentType);
   if (
     declaredContentType?.startsWith("image/") &&
     !declaredContentType.includes("*")
@@ -60,7 +61,9 @@ export function resolveFileMediaType(
   mimeType?: string | undefined,
 ): string {
   return (
-    mimeType?.trim() || dataUrlMediaType(data) || "application/octet-stream"
+    normalizeMediaType(mimeType) ??
+    dataUrlMediaType(data) ??
+    "application/octet-stream"
   );
 }
 
@@ -82,40 +85,19 @@ export function resolveFileMediaType(
  * bytes it carries.
  */
 export function toMediaWireUrl(payload: string, mediaType: string): string {
-  const parsed = parseDataUrl(payload, "");
-  if (parsed) {
-    if (parsed.mimeType !== mediaType) {
+  const header = /^data:([^;,]*)(;[^,]*)?,/i.exec(payload);
+  if (header) {
+    const parsed = parseDataUrl(payload, "");
+    if (parsed && parsed.mimeType !== mediaType) {
       return `data:${mediaType};base64,${parsed.data}`;
     }
-    const comma = payload.indexOf(",");
-    const header = payload.slice(5, comma);
-    const parameterIndex = header.indexOf(";");
-    const declared =
-      parameterIndex === -1 ? header : header.slice(0, parameterIndex);
-    if (declared !== declared.trim()) {
-      const parameters =
-        parameterIndex === -1 ? ";base64" : header.slice(parameterIndex);
-      return `data:${mediaType}${parameters},${parsed.data}`;
+    const declared = header[1]!;
+    const type = declared.trim() || mediaType;
+    const data = payload.slice(header[0].length);
+    if (declared !== type) {
+      return `data:${type}${header[2] ?? ""},${parsed?.data ?? data}`;
     }
-    return parsed.data === payload.slice(comma + 1)
-      ? payload
-      : `${payload.slice(0, comma + 1)}${parsed.data}`;
-  }
-
-  const percentEncodedDataUrl = /^data:([^,]*),(.*)$/i.exec(payload);
-  if (percentEncodedDataUrl) {
-    const header = percentEncodedDataUrl[1]!;
-    const parameterIndex = header.indexOf(";");
-    const declared =
-      parameterIndex === -1 ? header : header.slice(0, parameterIndex);
-    const parameters =
-      parameterIndex === -1 ? "" : header.slice(parameterIndex);
-    if (!declared.trim()) {
-      return `data:${mediaType}${parameters},${percentEncodedDataUrl[2]}`;
-    }
-    if (declared !== declared.trim()) {
-      return `data:${declared.trim()}${parameters},${percentEncodedDataUrl[2]}`;
-    }
+    return parsed && parsed.data !== data ? header[0] + parsed.data : payload;
   }
 
   if (isParsableUrl(payload)) return payload;

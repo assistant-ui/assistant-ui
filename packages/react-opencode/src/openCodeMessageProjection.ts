@@ -384,7 +384,7 @@ const getToolModelContent = (
     { type: "text", text: state.output },
     ...attachments.flatMap((attachment) => {
       if (typeof attachment?.url !== "string") return [];
-      const parsed = parseDataUrl(attachment.url, attachment.mime);
+      const parsed = parseDataUrl(attachment.url, attachment.mime || undefined);
       if (!parsed) return [];
       return [
         {

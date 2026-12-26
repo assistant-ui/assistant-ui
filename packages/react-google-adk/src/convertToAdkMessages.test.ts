@@ -508,7 +508,7 @@ describe("getMessageContent", () => {
       makeAppendMessage([
         {
           type: "file",
-          mimeType: "application/pdf",
+          mimeType: " application/pdf ",
           data: "gs://bucket/report.pdf",
           filename: "report.pdf",
           sourceType: "url",
@@ -531,6 +531,22 @@ describe("getMessageContent", () => {
           displayName: "report.pdf",
         },
       },
+    ]);
+  });
+
+  it("omits a blank media type on a file URL", () => {
+    const result = getMessageContent(
+      makeAppendMessage([
+        {
+          type: "file",
+          mimeType: " ",
+          data: "gs://bucket/report",
+          sourceType: "url",
+        },
+      ]),
+    );
+    expect(contentToParts(result)).toEqual([
+      { fileData: { fileUri: "gs://bucket/report" } },
     ]);
   });
 

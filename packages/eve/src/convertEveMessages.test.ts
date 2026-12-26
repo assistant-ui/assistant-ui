@@ -2562,7 +2562,7 @@ describe("getEveMessageContent", () => {
     },
   );
 
-  it("uses a file attachment's content type when its part has none", () => {
+  it.each(["", " "])("uses the attachment type for %j", (mimeType) => {
     const message = {
       ...baseAppendMessage,
       content: [],
@@ -2576,7 +2576,7 @@ describe("getEveMessageContent", () => {
             {
               type: "file",
               data: "https://example.com/report.pdf",
-              mimeType: "",
+              mimeType,
             },
           ],
           status: { type: "complete" },

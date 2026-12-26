@@ -114,10 +114,11 @@ function buildPartSource(
 
 export function toContentPart(
   part: unknown,
-  fallbackMimeType: string | undefined,
+  contentType: string | undefined,
 ): ContentPart | null {
   if (!isObject(part)) return null;
   const type = getString(part, "type");
+  const fallbackMimeType = contentType?.trim() || undefined;
 
   if (type === "text") {
     const text = getString(part, "text");
@@ -146,7 +147,8 @@ export function toContentPart(
   if (type === "file") {
     const data = getString(part, "data");
     if (data === undefined) return null;
-    const declaredMimeType = getString(part, "mimeType") || fallbackMimeType;
+    const declaredMimeType =
+      getString(part, "mimeType")?.trim() || fallbackMimeType;
     const filename = getString(part, "filename");
     const source = buildPartSource(
       data,

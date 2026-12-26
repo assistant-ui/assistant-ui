@@ -144,6 +144,15 @@ describe("toMediaWireUrl", () => {
     ).toBe("data:text/plain;charset=utf-8;base64,aGk=");
   });
 
+  it("keeps parameters and payload when trimming a percent-encoded declaration", () => {
+    expect(
+      toMediaWireUrl(
+        "data: text/plain ;charset=utf-8,one%20two\nthree",
+        "application/pdf",
+      ),
+    ).toBe("data:text/plain;charset=utf-8,one%20two\nthree");
+  });
+
   it("rebuilds an envelope that disagrees", () => {
     expect(
       toMediaWireUrl("data:application/octet-stream;base64,QUJD", "image/jpeg"),

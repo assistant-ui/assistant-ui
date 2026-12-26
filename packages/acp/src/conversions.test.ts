@@ -250,7 +250,7 @@ describe("threadContentToAcpBlocks", () => {
         {
           type: "file",
           data: "https://example.com/notes.pdf",
-          mimeType: "application/pdf",
+          mimeType: " application/pdf ",
           sourceType: "url",
         },
       ]),

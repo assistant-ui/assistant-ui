@@ -8,6 +8,7 @@ import type {
 import {
   parseBase64,
   parseDataUrl,
+  resolveFileMediaType,
   resolveFilePartSource,
   resolveImageMediaType,
   toMediaWireUrl,
@@ -337,7 +338,7 @@ export const getMessageContent = (msg: AppendMessage) => {
           return {
             type: "file" as const,
             id: part.data,
-            mime_type: part.mimeType,
+            mime_type: part.mimeType?.trim() || "application/octet-stream",
             filename: metadata.filename,
             metadata,
             source_type: "id" as const,
@@ -348,7 +349,7 @@ export const getMessageContent = (msg: AppendMessage) => {
           return {
             type: "file" as const,
             url: source.url,
-            mime_type: part.mimeType,
+            mime_type: resolveFileMediaType(source.url, part.mimeType),
             filename: metadata.filename,
             metadata,
             source_type: "url" as const,

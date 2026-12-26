@@ -209,7 +209,7 @@ describe("getMessageContent file blocks", () => {
       appendMessage({
         type: "file",
         data: "https://r2.example/u/abc/file.pdf",
-        mimeType: "application/pdf",
+        mimeType: " application/pdf ",
         filename: "file.pdf",
       }),
     );
@@ -302,7 +302,7 @@ describe("getMessageContent file blocks", () => {
       appendMessage({
         type: "file",
         data: "flx::storage:file_object:abc",
-        mimeType: "application/pdf",
+        mimeType: " application/pdf ",
         filename: "invoice.pdf",
         sourceType: "id",
       }),

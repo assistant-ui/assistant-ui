@@ -399,7 +399,7 @@ describe("getFlueSendMessage", () => {
     expect(
       getFlueSendMessage(
         appendMessage([
-          { type: "file", data: "aGVsbG8=", mimeType: "Application/PDF" },
+          { type: "file", data: "aGVsbG8=", mimeType: " Application/PDF " },
         ]),
       ).documents,
     ).toEqual([

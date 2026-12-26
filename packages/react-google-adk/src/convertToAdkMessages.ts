@@ -54,10 +54,11 @@ export const getMessageContent = (msg: AppendMessage) => {
       case "file": {
         const source = resolveFilePartSource(part);
         if (source.kind === "url") {
+          const mimeType = part.mimeType?.trim();
           return {
             type: "file_url" as const,
             url: source.url,
-            mimeType: part.mimeType,
+            ...(mimeType && { mimeType }),
             ...(part.filename != null && { filename: part.filename }),
           };
         }

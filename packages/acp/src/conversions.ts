@@ -73,7 +73,7 @@ export function threadContentToAcpBlocks(
                 type: "resource_link",
                 uri: part.image,
                 name: part.filename || part.image,
-                ...(contentType?.startsWith("image/")
+                ...(contentType?.trim().startsWith("image/")
                   ? { mimeType: resolveImageMediaType(part.image, contentType) }
                   : undefined),
               },
@@ -93,16 +93,16 @@ export function threadContentToAcpBlocks(
       case "file": {
         const source = resolveFilePartSource(part);
         if (source.kind === "url") {
+          const mimeType = part.mimeType?.trim();
           blocks.push({
             type: "resource_link",
             uri: source.url,
             name: part.filename || source.url,
-            ...(part.mimeType ? { mimeType: part.mimeType } : undefined),
+            ...(mimeType && { mimeType }),
           });
           break;
         }
-        const mimeType =
-          source.mimeType || part.mimeType || "application/octet-stream";
+        const { mimeType } = source;
         if (mimeType.startsWith("image/")) {
           blocks.push({ type: "image", data: source.data, mimeType });
           break;

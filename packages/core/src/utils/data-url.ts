@@ -7,10 +7,13 @@ export type FilePartSource =
 const DEFAULT_DATA_URL_MEDIA_TYPE = "text/plain";
 const DEFAULT_BINARY_DATA_URL_MEDIA_TYPE = "application/octet-stream";
 
+export const normalizeMediaType = (value: unknown): string | undefined =>
+  typeof value === "string" ? value.trim() || undefined : undefined;
+
 /**
  * Extracts a base64 payload and the URL's media type without parameters.
- * An omitted type uses `fallbackMimeType`, which defaults to
- * `application/octet-stream` because this helper only accepts base64 payloads.
+ * A blank declaration defaults to `application/octet-stream` unless the caller
+ * supplies a fallback. An explicit empty string preserves a missing declaration.
  * A payload folded across lines is accepted and returned compact, matching
  * `parseBase64`: real producers wrap at a fixed column.
  */
@@ -20,13 +23,13 @@ export function parseDataUrl(
 ): { mimeType: string; data: string } | null {
   const match = value.match(/^data:([^;,]*)(?:;[^;,]+)*;base64,([\s\S]*)$/i);
   if (!match) return null;
-  const declared = match[1]!.trim().toLowerCase();
+  const fallback =
+    fallbackMimeType === ""
+      ? ""
+      : (normalizeMediaType(fallbackMimeType) ??
+        DEFAULT_BINARY_DATA_URL_MEDIA_TYPE);
   return {
-    mimeType:
-      declared ||
-      (typeof fallbackMimeType === "string"
-        ? fallbackMimeType.trim()
-        : DEFAULT_BINARY_DATA_URL_MEDIA_TYPE),
+    mimeType: match[1]!.trim().toLowerCase() || fallback,
     data: match[2]!
       .replace(/%([\da-f]{2})/gi, (_match, hex: string) =>
         String.fromCharCode(Number.parseInt(hex, 16)),
@@ -44,11 +47,13 @@ export const resolveFilePartSource = (part: {
     return { kind: "url", url: part.data };
   }
 
-  const parsed = parseDataUrl(part.data, part.mimeType.trim() || undefined);
+  const mimeType =
+    normalizeMediaType(part.mimeType) ?? DEFAULT_BINARY_DATA_URL_MEDIA_TYPE;
+  const parsed = parseDataUrl(part.data, mimeType);
   return {
     kind: "data",
     data: parsed?.data ?? part.data,
-    mimeType: parsed?.mimeType ?? part.mimeType.trim(),
+    mimeType: parsed?.mimeType ?? mimeType,
   };
 };
 

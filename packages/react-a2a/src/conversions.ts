@@ -181,6 +181,7 @@ export function contentPartsToA2AParts(
   }>,
   fallbackMimeType?: string,
 ): A2APart[] {
+  const fallback = fallbackMimeType?.trim() || undefined;
   return content
     .map((part): A2APart | null => {
       switch (part.type) {
@@ -195,20 +196,20 @@ export function contentPartsToA2AParts(
               raw: data,
               mediaType: resolveImageMediaType(
                 parsed ? part.image : data,
-                fallbackMimeType,
+                fallback,
               ),
               ...(part.filename && { filename: part.filename }),
             };
           }
           return {
             url: part.image,
-            ...(fallbackMimeType && { mediaType: fallbackMimeType }),
+            ...(fallback && { mediaType: fallback }),
             ...(part.filename && { filename: part.filename }),
           };
         }
         case "file": {
           if (typeof part.data !== "string") return null;
-          const declaredMimeType = part.mimeType || fallbackMimeType;
+          const declaredMimeType = part.mimeType?.trim() || fallback;
           const source = resolveFilePartSource({
             data: part.data,
             mimeType: declaredMimeType ?? "application/octet-stream",
