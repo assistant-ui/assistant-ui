@@ -99,8 +99,7 @@ function buildPartSource(
   const source = resolveFilePartSource({
     data: value,
     mimeType: declaredMimeType ?? "application/octet-stream",
-    sourceType:
-      /^data:/i.test(value) && !parseDataUrl(value) ? "url" : sourceType,
+    sourceType,
   });
   if (source.kind === "url") {
     return declaredMimeType !== undefined

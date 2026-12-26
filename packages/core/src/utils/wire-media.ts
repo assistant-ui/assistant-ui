@@ -113,7 +113,7 @@ export function toMediaWireUrl(payload: string, mediaType: string): string {
       return `data:${mediaType};base64,${parsed.data}`;
     }
     const declared = header.declaration;
-    const type = declared.trim() || mediaType;
+    const type = header.mediaType ? declared.trim() : mediaType;
     const data = payload.slice(header.prefix.length);
     if (declared !== type) {
       return `data:${type}${header.parameters},${parsed?.data ?? data}`;

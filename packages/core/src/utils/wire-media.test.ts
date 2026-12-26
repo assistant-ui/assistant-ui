@@ -181,6 +181,14 @@ describe("toMediaWireUrl", () => {
     expect(await response.text()).toBe("one two\nthree");
   });
 
+  it("stamps malformed declarations without decoding valid MIME tokens", () => {
+    expect(toMediaWireUrl("data:%20,hi%20there", "text/plain")).toBe(
+      "data:text/plain,hi%20there",
+    );
+    const token = "data:application/x-%20;base64,QUJD";
+    expect(toMediaWireUrl(token, resolveFileMediaType(token))).toBe(token);
+  });
+
   it("rebuilds an envelope that disagrees", () => {
     expect(
       toMediaWireUrl("data:application/octet-stream;base64,QUJD", "image/jpeg"),

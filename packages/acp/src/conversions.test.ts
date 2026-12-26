@@ -272,6 +272,15 @@ describe("threadContentToAcpBlocks", () => {
     ).toEqual([{ type: "resource_link", uri, name: uri }]);
   });
 
+  it("keeps a percent-encoded image file as a resource link", () => {
+    const uri = "data:image/svg+xml,%3Csvg%2F%3E";
+    expect(
+      threadContentToAcpBlocks([{ type: "file", data: uri, mimeType: " " }]),
+    ).toEqual([
+      { type: "resource_link", uri, name: uri, mimeType: "image/svg+xml" },
+    ]);
+  });
+
   it("converts url files to resource links", () => {
     expect(
       threadContentToAcpBlocks([

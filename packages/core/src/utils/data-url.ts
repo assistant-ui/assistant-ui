@@ -10,6 +10,20 @@ const DEFAULT_BINARY_DATA_URL_MEDIA_TYPE = "application/octet-stream";
 export const normalizeMediaType = (value: unknown): string | undefined =>
   typeof value === "string" ? value.trim() || undefined : undefined;
 
+const mimeToken = /^[!#$%&'*+.^_`|~a-z0-9-]+$/i;
+
+function dataUrlDeclaration(raw: string) {
+  const value = raw.trim();
+  const slash = value.indexOf("/");
+  if (
+    slash < 1 ||
+    !mimeToken.test(value.slice(0, slash)) ||
+    !mimeToken.test(value.slice(slash + 1))
+  )
+    return undefined;
+  return value.toLowerCase();
+}
+
 /**
  * Extracts a base64 payload and the URL's media type without parameters.
  * A blank declaration defaults to `application/octet-stream` unless the caller
@@ -29,7 +43,7 @@ export function parseDataUrl(
       : (normalizeMediaType(fallbackMimeType) ??
         DEFAULT_BINARY_DATA_URL_MEDIA_TYPE);
   return {
-    mimeType: match[1]!.trim().toLowerCase() || fallback,
+    mimeType: dataUrlDeclaration(match[1]!) ?? fallback,
     data: match[2]!
       .replace(/%([\da-f]{2})/gi, (_match, hex: string) =>
         String.fromCharCode(Number.parseInt(hex, 16)),
@@ -50,6 +64,9 @@ export const resolveFilePartSource = (part: {
   const mimeType =
     normalizeMediaType(part.mimeType) ?? DEFAULT_BINARY_DATA_URL_MEDIA_TYPE;
   const parsed = parseDataUrl(part.data, mimeType);
+  if (!parsed && /^data:/i.test(part.data)) {
+    return { kind: "url", url: part.data };
+  }
   return {
     kind: "data",
     data: parsed?.data ?? part.data,
@@ -97,7 +114,7 @@ export function parseDataUrlHeader(value: string) {
   return {
     prefix: match[0],
     declaration: match[1]!,
-    mediaType: normalizeMediaType(match[1])?.toLowerCase(),
+    mediaType: dataUrlDeclaration(match[1]!),
     parameters,
     defaultType: parameters.toLowerCase().endsWith(";base64")
       ? DEFAULT_BINARY_DATA_URL_MEDIA_TYPE

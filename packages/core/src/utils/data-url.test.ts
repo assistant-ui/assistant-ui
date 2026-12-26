@@ -205,6 +205,18 @@ describe("parseDataUrl", () => {
     expect(parseDataUrl("data:;base64,aGk=", "")?.mimeType).toBe("");
   });
 
+  it.each(["%20", "image/", "text/pla in", "a/b/c"])(
+    "ignores a malformed declaration %j",
+    (type) => {
+      const data = `data:${type};base64,QUJD`;
+      expect(parseDataUrl(data, "image/png")).toEqual({
+        mimeType: "image/png",
+        data: "QUJD",
+      });
+      expect(dataUrlMediaType(data)).toBe("application/octet-stream");
+    },
+  );
+
   it("treats a non-string fallback as omitted", () => {
     expect(
       parseDataUrl("data:;base64,aGk=", null as unknown as string),
@@ -336,6 +348,14 @@ describe("resolveFilePartSource", () => {
         sourceType: "url",
       }),
     ).toEqual({ kind: "url", url: "provider-file-id" });
+  });
+
+  it("keeps a non-base64 data URL out of inline byte fields", () => {
+    const data = "data:audio/wav,%52%49%46%46";
+    expect(resolveFilePartSource({ data, mimeType: "" })).toEqual({
+      kind: "url",
+      url: data,
+    });
   });
 
   it("uses http URLs as url sources", () => {

@@ -231,18 +231,10 @@ export function contentPartsToA2AParts(
               ...(part.filename && { filename: part.filename }),
             };
           }
-          const parsed = parseDataUrl(part.data);
-          if (parsed) {
+          if (/^data:/i.test(part.data)) {
             return {
               raw: source.data,
               mediaType: source.mimeType,
-              ...(part.filename && { filename: part.filename }),
-            };
-          }
-          if (/^data:/i.test(part.data)) {
-            return {
-              url: part.data,
-              ...(declaredMimeType && { mediaType: declaredMimeType }),
               ...(part.filename && { filename: part.filename }),
             };
           }
