@@ -12,7 +12,8 @@ export type Token =
   | { kind: "comment"; start: number; end: number };
 
 const NAME = /[A-Za-z_$][\w$.:-]*/y;
-const JSX_START = /<(?:>|[A-Za-z_$][\w$.:-]*(?=[\s/><])(?!\s+extends\s|\s*=))/y;
+const JSX_START =
+  /<(?![A-Za-z][A-Za-z0-9+.-]*:\/\/)(?:>|[A-Za-z_$][\w$.:-]*(?=[\s/><])(?!\s+extends\s|\s*=))/y;
 const ID_VALUE =
   /\s*=\s*(?:"([^"]*)"|'([^']*)'|\{\s*(?:"([^"]*)"|'([^']*)'|`([^`$]*)`)\s*\})/y;
 const KEYWORDS = new Set([
