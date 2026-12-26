@@ -1,5 +1,11 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  getByRole,
+  render,
+} from "@testing-library/react";
 import { createApp, defineComponent, h, nextTick, shallowRef } from "vue";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defineCatalog } from "./catalog";
@@ -713,7 +719,6 @@ type ScenarioProps = Pick<
 type ScenarioDriver = {
   mount: (props: ScenarioProps) => {
     container: HTMLElement;
-    click: () => Promise<void>;
     update: (props: ScenarioProps) => Promise<void>;
   };
   flush: (work: () => void) => Promise<void>;
@@ -732,9 +737,6 @@ const scenarioDrivers = {
       const view = render(content(props));
       return {
         container: view.container,
-        click: async () => {
-          await act(async () => fireEvent.click(view.getByRole("button")));
-        },
         update: async (next) => view.rerender(content(next)),
       };
     },
@@ -761,10 +763,6 @@ const scenarioDrivers = {
       mounted.push(app);
       return {
         container,
-        click: async () => {
-          container.querySelector("button")!.click();
-          await nextTick();
-        },
         update: async (next) => {
           input.value = next;
           await nextTick();
@@ -773,10 +771,14 @@ const scenarioDrivers = {
     },
     flush: async (work) => {
       work();
-      await nextTick();
+      // The action list can resume after Vue's next tick for each awaited handler.
+      await new Promise<void>((resolve) => setImmediate(resolve));
     },
   },
 } satisfies Record<string, ScenarioDriver>;
+
+const clickDelete = (container: HTMLElement) =>
+  getByRole(container, "button", { name: "Delete" }).click();
 
 const picture = (src: unknown, state?: Spec["state"]) =>
   tree({ main: { type: "Picture", props: { src } } }, state);
@@ -821,8 +823,8 @@ const scenarios: {
         onError,
       };
       const view = mount({ ...props, confirmAction });
-      await view.click();
-      await vi.waitFor(() => expect(store.get("/done")).toBe(true));
+      await flush(() => clickDelete(view.container));
+      expect(store.get("/done")).toBe(true);
       expect(calls).toEqual(["refresh", "confirm", "delete"]);
       expect(confirmAction).toHaveBeenCalledExactlyOnceWith({
         action: "deleteItem",
@@ -833,15 +835,15 @@ const scenarios: {
       await flush(() => store.set("/done", false));
       calls.length = 0;
       await view.update({ ...props, confirmAction: () => false });
-      await view.click();
+      await flush(() => clickDelete(view.container));
       expect(calls).toEqual(["refresh"]);
       expect(deleteItem).toHaveBeenCalledTimes(1);
       expect(store.get("/done")).toBe(false);
       expect(onError).not.toHaveBeenCalled();
 
       await view.update(props);
-      await view.click();
-      await vi.waitFor(() => expect(onError).toHaveBeenCalledOnce());
+      await flush(() => clickDelete(view.container));
+      expect(onError).toHaveBeenCalledOnce();
       expect(deleteItem).toHaveBeenCalledTimes(1);
       expect(onError.mock.calls[0]?.[0].message).toContain("confirm option");
     },
@@ -869,7 +871,7 @@ const scenarios: {
           },
         }),
       });
-      await view.click();
+      await flush(() => clickDelete(view.container));
       expect(confirmAction).toHaveBeenCalledExactlyOnceWith({
         action: "deleteItem",
         params: { id: 7 },
@@ -878,11 +880,9 @@ const scenarios: {
       expect(deleteItem).not.toHaveBeenCalled();
       binding.action = "refresh";
       await flush(() => approve(true));
-      await vi.waitFor(() =>
-        expect(deleteItem).toHaveBeenCalledExactlyOnceWith(
-          { id: 7 },
-          expect.objectContaining({ elementId: "main", kind: "event" }),
-        ),
+      expect(deleteItem).toHaveBeenCalledExactlyOnceWith(
+        { id: 7 },
+        expect.objectContaining({ elementId: "main", kind: "event" }),
       );
       expect(refresh).not.toHaveBeenCalled();
     },
