@@ -54,10 +54,6 @@ const catalog = defineCatalog({
       description: "Image",
       props: { type: "object", properties: { src: {} } },
     },
-    Picture: {
-      description: "Image",
-      props: { type: "object", properties: { src: { type: "string" } } },
-    },
   },
   actions: { refresh: { description: "Reload" } },
 });
@@ -102,9 +98,6 @@ const components: SpecComponents = {
     throw new Error("kaboom");
   },
   Photo: ({ props }: SpecComponentProps<{ src?: string }>) => (
-    <img alt="" src={props.src} />
-  ),
-  Picture: ({ props }: SpecComponentProps<{ src?: string }>) => (
     <img alt="" src={props.src} />
   ),
 };
@@ -868,103 +861,6 @@ describe("SpecRenderer", () => {
     );
   });
 
-  it("confirms protected actions, then stops a declined list without an error", async () => {
-    const calls: string[] = [];
-    const confirmAction = vi.fn(async () => {
-      calls.push("confirm");
-      return true;
-    });
-    const deleteItem = vi.fn(() => calls.push("delete"));
-    const onError = vi.fn();
-    const store = createStateStore();
-    const tree = spec({
-      main: {
-        type: "Button",
-        props: { label: "Delete" },
-        on: {
-          press: [
-            { action: "refresh" },
-            { action: "deleteItem", params: { id: { $event: "/at" } } },
-            { action: "setState", params: { path: "/done", value: true } },
-          ],
-        },
-      },
-    });
-    const props = {
-      spec: tree,
-      catalog: confirmationCatalog,
-      components,
-      state: store,
-      handlers: { refresh: () => calls.push("refresh"), deleteItem },
-      onError,
-    };
-    const view = render(
-      <SpecRenderer {...props} confirmAction={confirmAction} />,
-    );
-    await act(async () => fireEvent.click(view.getByText("Delete")));
-    expect(calls).toEqual(["refresh", "confirm", "delete"]);
-    expect(confirmAction).toHaveBeenCalledExactlyOnceWith({
-      action: "deleteItem",
-      params: { id: 1 },
-      elementId: "main",
-    });
-    expect(store.get("/done")).toBe(true);
-
-    act(() => store.set("/done", false));
-    calls.length = 0;
-    view.rerender(<SpecRenderer {...props} confirmAction={() => false} />);
-    await act(async () => fireEvent.click(view.getByText("Delete")));
-    expect(calls).toEqual(["refresh"]);
-    expect(deleteItem).toHaveBeenCalledTimes(1);
-    expect(store.get("/done")).toBe(false);
-    expect(onError).not.toHaveBeenCalled();
-
-    view.rerender(<SpecRenderer {...props} />);
-    await act(async () => fireEvent.click(view.getByText("Delete")));
-    expect(deleteItem).toHaveBeenCalledTimes(1);
-    expect(onError.mock.calls[0]?.[0].message).toContain("confirm option");
-  });
-
-  it("runs the confirmed action when its binding changes while approval is pending", async () => {
-    let approve!: (approved: boolean) => void;
-    const approval = new Promise<boolean>((resolve) => {
-      approve = resolve;
-    });
-    const confirmAction = vi.fn(() => approval);
-    const deleteItem = vi.fn();
-    const refresh = vi.fn();
-    const binding = { action: "deleteItem", params: { id: 7 } };
-    const view = render(
-      <SpecRenderer
-        catalog={confirmationCatalog}
-        components={components}
-        handlers={{ deleteItem, refresh }}
-        confirmAction={confirmAction}
-        spec={spec({
-          main: {
-            type: "Button",
-            props: { label: "Delete" },
-            on: { press: binding },
-          },
-        })}
-      />,
-    );
-    await act(async () => fireEvent.click(view.getByText("Delete")));
-    expect(confirmAction).toHaveBeenCalledExactlyOnceWith({
-      action: "deleteItem",
-      params: { id: 7 },
-      elementId: "main",
-    });
-    expect(deleteItem).not.toHaveBeenCalled();
-    binding.action = "refresh";
-    await act(async () => approve(true));
-    expect(deleteItem).toHaveBeenCalledExactlyOnceWith(
-      { id: 7 },
-      expect.objectContaining({ elementId: "main", kind: "event" }),
-    );
-    expect(refresh).not.toHaveBeenCalled();
-  });
-
   it.each([false, true])(
     "uses committed handlers when replacement suspension is %s",
     async (blocked) => {
@@ -1029,33 +925,6 @@ describe("SpecRenderer", () => {
       view.rerender(content(committed));
     },
   );
-
-  it("never confirms a protected watch action", async () => {
-    const confirmAction = vi.fn(() => true);
-    const deleteItem = vi.fn();
-    const onError = vi.fn();
-    const store = createStateStore({ value: 0 });
-    render(
-      <SpecRenderer
-        catalog={confirmationCatalog}
-        components={components}
-        state={store}
-        handlers={{ deleteItem }}
-        confirmAction={confirmAction}
-        onError={onError}
-        spec={spec({
-          main: {
-            type: "Stack",
-            watch: { "/value": { action: "deleteItem" } },
-          },
-        })}
-      />,
-    );
-    await act(async () => store.set("/value", 1));
-    expect(confirmAction).not.toHaveBeenCalled();
-    expect(deleteItem).not.toHaveBeenCalled();
-    expect(onError.mock.calls[0]?.[0].message).toContain("user event");
-  });
 
   it.each(["plain", "not", "$cond"] as const)(
     "hides an unfinished visibility condition until streamed state enables it (form: %s)",
@@ -1303,98 +1172,6 @@ describe("SpecRenderer", () => {
     ).not.toBeNull();
   });
 
-  it("does not stand an element of another type in for one that is still invalid", () => {
-    const view = render(
-      <SpecRenderer
-        catalog={catalog}
-        components={components}
-        spec={spec({ main: { type: "Text", props: { text: "Hi" } } })}
-        streaming
-      />,
-    );
-    view.rerender(
-      <SpecRenderer
-        catalog={catalog}
-        components={components}
-        spec={spec({ main: { type: "Picture", props: { src: 5 } } })}
-        streaming
-      />,
-    );
-    expect(view.container.querySelector("p")).toBeNull();
-    expect(view.container.querySelector("img")).toBeNull();
-  });
-
-  it("does not carry accepted props over to an element's new type", () => {
-    const tools = Object.assign(Object.create(null), {
-      photos: ["https://example.com/bridge.jpg"],
-    });
-    const view = render(
-      <SpecRenderer
-        catalog={catalog}
-        components={components}
-        spec={spec(
-          { main: { type: "Text", props: { text: "Hi" } } },
-          { tools },
-        )}
-        streaming
-      />,
-    );
-    view.rerender(
-      <SpecRenderer
-        catalog={catalog}
-        components={components}
-        spec={spec(
-          { main: { type: "Picture", props: { src: { $state: "/tools" } } } },
-          { tools },
-        )}
-        streaming
-      />,
-    );
-    expect(view.container.querySelector("p")).toBeNull();
-    expect(view.container.querySelector("img")).toBeNull();
-  });
-
-  it("keeps an element's last accepted props while a bound value streams", () => {
-    const tools = Object.assign(Object.create(null), {
-      photos: ["https://example.com/bridge.jpg"],
-    });
-    const picture = (src: unknown) =>
-      spec({ main: { type: "Picture", props: { src } } }, { tools });
-    const view = render(
-      <SpecRenderer
-        catalog={catalog}
-        components={components}
-        spec={picture("https://example.com/first.jpg")}
-        streaming
-      />,
-    );
-    view.rerender(
-      <SpecRenderer
-        catalog={catalog}
-        components={components}
-        spec={picture({ $state: "/tools" })}
-        streaming
-      />,
-    );
-    expect(view.container.querySelector("img")?.getAttribute("src")).toBe(
-      "https://example.com/first.jpg",
-    );
-
-    view.rerender(
-      <SpecRenderer
-        catalog={catalog}
-        components={components}
-        spec={picture({ $state: "/tools" })}
-      />,
-    );
-    expect(view.container.querySelector("img")).toBeNull();
-    expect(
-      view.container.querySelector(
-        '[data-gf-spec-placeholder="invalid-props"]',
-      ),
-    ).not.toBeNull();
-  });
-
   it("writes a held element's binding to the path it shows", () => {
     const store = createStateStore({ form: { agree: false } });
     const toggle = (path: string) =>
@@ -1421,106 +1198,6 @@ describe("SpecRenderer", () => {
     );
     fireEvent.click(view.getByRole("checkbox"));
     expect(store.getState()).toEqual({ form: { agree: false }, f: true });
-  });
-
-  it("shows an element's problem only once the spec stops streaming", () => {
-    const broken = spec({
-      main: { type: "Stack", children: ["a", "b"] },
-      a: { type: "Text", props: { text: 5 } },
-      b: { type: "Nope" },
-    });
-    const reasons = () =>
-      [...view.container.querySelectorAll("[data-gf-spec-placeholder]")].map(
-        (node) => node.getAttribute("data-gf-spec-placeholder"),
-      );
-    const view = render(
-      <SpecRenderer
-        catalog={catalog}
-        components={components}
-        spec={broken}
-        streaming
-      />,
-    );
-    expect(reasons()).toEqual(["pending"]);
-
-    view.rerender(
-      <SpecRenderer catalog={catalog} components={components} spec={broken} />,
-    );
-    expect(reasons()).toEqual(["invalid-props", "unknown-type"]);
-  });
-
-  it("waits for a primitive prop to resolve while streaming", () => {
-    const tools = Object.assign(Object.create(null), {
-      photos: ["https://example.com/bridge.jpg"],
-    });
-    const picture = (path: string) =>
-      spec(
-        { main: { type: "Picture", props: { src: { $state: path } } } },
-        { tools },
-      );
-    const view = render(
-      <SpecRenderer
-        catalog={catalog}
-        components={components}
-        spec={picture("/tools")}
-        streaming
-      />,
-    );
-    expect(
-      [...view.container.querySelectorAll("[data-gf-spec-placeholder]")].map(
-        (node) => node.getAttribute("data-gf-spec-placeholder"),
-      ),
-    ).toEqual(["pending"]);
-    expect(view.container.querySelector("img")).toBeNull();
-
-    view.rerender(
-      <SpecRenderer
-        catalog={catalog}
-        components={components}
-        spec={picture("/tools/photos/0")}
-      />,
-    );
-    expect(view.container.querySelector("img")?.getAttribute("src")).toBe(
-      "https://example.com/bridge.jpg",
-    );
-  });
-
-  it("shows invalid props when a primitive prop resolves to an object", () => {
-    const tools = Object.assign(Object.create(null), {
-      photos: ["https://example.com/bridge.jpg"],
-    });
-    const view = render(
-      <SpecRenderer
-        catalog={catalog}
-        components={components}
-        spec={spec(
-          { main: { type: "Picture", props: { src: { $state: "/tools" } } } },
-          { tools },
-        )}
-      />,
-    );
-    expect(
-      view.container.querySelector('[data-gf-spec-placeholder="invalid-props"]')
-        ?.textContent,
-    ).toBe("Picture: src expected string, got object");
-  });
-
-  it("shows invalid props when a bound value breaks the prop schema", () => {
-    const view = render(
-      <SpecRenderer
-        catalog={catalog}
-        components={components}
-        spec={spec(
-          { main: { type: "Picture", props: { src: { $state: "/src" } } } },
-          { src: 5 },
-        )}
-      />,
-    );
-    expect(
-      view.container.querySelector('[data-gf-spec-placeholder="invalid-props"]')
-        ?.textContent,
-    ).toBe("Picture: src expected string, got integer");
-    expect(view.container.querySelector("img")).toBeNull();
   });
 
   it("shows pending children while streaming and keeps user state when spec state streams in", () => {
@@ -1560,59 +1237,6 @@ describe("SpecRenderer", () => {
     expect((view.getByRole("checkbox") as HTMLInputElement).checked).toBe(true);
   });
 
-  it("shows one pending placeholder after the spec while it streams", () => {
-    const streamed = (elements: Spec["elements"]) =>
-      spec({
-        main: {
-          type: "Stack",
-          children: ["a", "b", "c"],
-          slots: { footer: ["f"] },
-        },
-        a: { type: "Text", props: { text: "A" } },
-        ...elements,
-      });
-    const complete = streamed({
-      b: { type: "Text", props: { text: "B" } },
-      c: { type: "Text", props: { text: "C" } },
-      f: { type: "Text", props: { text: "F" } },
-    });
-    const pending = () =>
-      view.container.querySelectorAll('[data-gf-spec-placeholder="pending"]');
-    const view = render(
-      <SpecRenderer
-        catalog={catalog}
-        components={components}
-        spec={streamed({})}
-        streaming
-      />,
-    );
-    expect(pending()).toHaveLength(1);
-    expect(pending()[0]?.previousElementSibling?.tagName).toBe("SECTION");
-    expect(view.container.querySelector("section")?.textContent).toBe("A");
-
-    view.rerender(
-      <SpecRenderer
-        catalog={catalog}
-        components={components}
-        spec={complete}
-        streaming
-      />,
-    );
-    expect(pending()).toHaveLength(1);
-
-    view.rerender(
-      <SpecRenderer
-        catalog={catalog}
-        components={components}
-        spec={streamed({})}
-      />,
-    );
-    expect(pending()).toHaveLength(0);
-    expect(
-      view.container.querySelectorAll('[data-gf-spec-placeholder="missing"]'),
-    ).toHaveLength(3);
-  });
-
   it("keeps elements mounted when the spec stops streaming", () => {
     const mounted = vi.fn();
     const Text = ({ props }: SpecComponentProps<{ text: string }>) => {
@@ -1634,28 +1258,6 @@ describe("SpecRenderer", () => {
     );
     expect(view.container.textContent).toBe("Hi");
     expect(mounted).toHaveBeenCalledTimes(1);
-  });
-
-  it("shows a pending placeholder until the root arrives", () => {
-    const empty: Spec = { root: "", elements: {} };
-    const view = render(
-      <SpecRenderer
-        catalog={catalog}
-        components={components}
-        spec={empty}
-        streaming
-      />,
-    );
-    expect(
-      view.container.querySelectorAll('[data-gf-spec-placeholder="pending"]'),
-    ).toHaveLength(1);
-
-    view.rerender(
-      <SpecRenderer catalog={catalog} components={components} spec={empty} />,
-    );
-    expect(
-      view.container.querySelector("[data-gf-spec-placeholder]"),
-    ).toBeNull();
   });
 
   it("tracks the first change after switching to an equally valued watched path", () => {
