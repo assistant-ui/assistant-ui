@@ -1,5 +1,17 @@
 # @assistant-ui/ai-sdk
 
+## 0.0.27
+
+### Patch Changes
+
+- [#11713](https://github.com/assistant-ui/assistant-ui/pull/11713) [`cea601d`](https://github.com/assistant-ui/assistant-ui/commit/cea601ddad7093bf57fe26a71cc1b7da07b6e980) - perf(ai-sdk): streamed tool arguments continue where the last chunk ended instead of being parsed from the start ([@Yonom](https://github.com/Yonom))
+
+- [#11740](https://github.com/assistant-ui/assistant-ui/pull/11740) [`88497f2`](https://github.com/assistant-ui/assistant-ui/commit/88497f238909bde97880181c69bced723498d0f4) - trim declared media types before choosing attachment and data URL fallbacks so whitespace cannot hide a file's type ([@jimmyallinai](https://github.com/jimmyallinai))
+- Updated dependencies [[`b050149`](https://github.com/assistant-ui/assistant-ui/commit/b0501499882d4032325837e85860872451d3f55b), [`8e8aedc`](https://github.com/assistant-ui/assistant-ui/commit/8e8aedc2aa40462ed8af2b0b721b70d07315df52), [`3ca87b4`](https://github.com/assistant-ui/assistant-ui/commit/3ca87b4bacc90d45f69a1a1550aced7999d0ae9e), [`027cf59`](https://github.com/assistant-ui/assistant-ui/commit/027cf59049f6efb857f1b8bd4852e4b3289a85f3), [`1f0e77c`](https://github.com/assistant-ui/assistant-ui/commit/1f0e77cee28dec0a8427fa05724a76b249c05e44), [`639dbfa`](https://github.com/assistant-ui/assistant-ui/commit/639dbfa2c205cae8f54193c6e3fd9e55b27a9544), [`88497f2`](https://github.com/assistant-ui/assistant-ui/commit/88497f238909bde97880181c69bced723498d0f4), [`8f47a2e`](https://github.com/assistant-ui/assistant-ui/commit/8f47a2e6c6bfcbda31b56d4d42864ff47be9a664), [`1a44e89`](https://github.com/assistant-ui/assistant-ui/commit/1a44e898326d48946d91d1ff5058a39f8807a5dd), [`5d0236c`](https://github.com/assistant-ui/assistant-ui/commit/5d0236ca038dd8c39627402c454fa4840fd52f81), [`8660590`](https://github.com/assistant-ui/assistant-ui/commit/86605908e2cae7e2f6552904b3fe3dc7e4508d91), [`09a14d6`](https://github.com/assistant-ui/assistant-ui/commit/09a14d63714ec0e1a993c066c28a18bafa62783c)]:
+  - assistant-cloud@0.3.5
+  - @assistant-ui/core@0.3.48
+  - assistant-stream@0.3.66
+
 ## 0.0.26
 
 ### Patch Changes

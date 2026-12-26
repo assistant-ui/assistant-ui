@@ -1,5 +1,11 @@
 # @assistant-ui/trajectory
 
+## 0.1.5
+
+### Patch Changes
+
+- [#11645](https://github.com/assistant-ui/assistant-ui/pull/11645) [`586aaa3`](https://github.com/assistant-ui/assistant-ui/commit/586aaa3a902e07c2b33f2af80f9f17bcb97c7b73) - fix(trajectory): use the recorded execution start for OpenCode 2 tools so their durations exclude the wait before execution. ([@jlapenna](https://github.com/jlapenna))
+
 ## 0.1.4
 
 ### Patch Changes

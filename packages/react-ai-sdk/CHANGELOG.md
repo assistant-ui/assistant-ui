@@ -1,5 +1,12 @@
 # @assistant-ui/react-ai-sdk
 
+## 1.5.2
+
+### Patch Changes
+
+- Updated dependencies [[`cea601d`](https://github.com/assistant-ui/assistant-ui/commit/cea601ddad7093bf57fe26a71cc1b7da07b6e980), [`88497f2`](https://github.com/assistant-ui/assistant-ui/commit/88497f238909bde97880181c69bced723498d0f4)]:
+  - @assistant-ui/ai-sdk@0.0.27
+
 ## 1.5.1
 
 ### Patch Changes

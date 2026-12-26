@@ -1,5 +1,21 @@
 # assistant-cloud
 
+## 0.3.5
+
+### Patch Changes
+
+- [#11723](https://github.com/assistant-ui/assistant-ui/pull/11723) [`b050149`](https://github.com/assistant-ui/assistant-ui/commit/b0501499882d4032325837e85860872451d3f55b) - treat blank model IDs as missing in run and sampling telemetry. ([@jimmyallinai](https://github.com/jimmyallinai))
+
+- [#11711](https://github.com/assistant-ui/assistant-ui/pull/11711) [`8e8aedc`](https://github.com/assistant-ui/assistant-ui/commit/8e8aedc2aa40462ed8af2b0b721b70d07315df52) - skip empty model IDs when falling back to custom or step metadata and omit empty model IDs from run reports. ([@jimmyallinai](https://github.com/jimmyallinai))
+
+- [#11599](https://github.com/assistant-ui/assistant-ui/pull/11599) [`3ca87b4`](https://github.com/assistant-ui/assistant-ui/commit/3ca87b4bacc90d45f69a1a1550aced7999d0ae9e) - omit invalid token counts from runs, steps and stored sampling calls. use valid legacy or step counts when the reported totals are incomplete. clamp negative tool and step timestamps, sampling durations and total step counts to zero and omit nonfinite values. ([@jimmyallinai](https://github.com/jimmyallinai))
+
+- [#11719](https://github.com/assistant-ui/assistant-ui/pull/11719) [`027cf59`](https://github.com/assistant-ui/assistant-ui/commit/027cf59049f6efb857f1b8bd4852e4b3289a85f3) - use the first nonempty model hint in MCP sampling telemetry when the response has no model ID. ([@jimmyallinai](https://github.com/jimmyallinai))
+
+- [#11602](https://github.com/assistant-ui/assistant-ui/pull/11602) [`1f0e77c`](https://github.com/assistant-ui/assistant-ui/commit/1f0e77cee28dec0a8427fa05724a76b249c05e44) - fix: omit non-finite, negative or over-maximum sampling usage counts and fall back to legacy count names instead of recording values the runs endpoint rejects. ([@jimmyallinai](https://github.com/jimmyallinai))
+- Updated dependencies [[`09a14d6`](https://github.com/assistant-ui/assistant-ui/commit/09a14d63714ec0e1a993c066c28a18bafa62783c)]:
+  - assistant-stream@0.3.66
+
 ## 0.3.4
 
 ### Patch Changes
