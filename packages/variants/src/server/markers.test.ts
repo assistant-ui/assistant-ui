@@ -400,18 +400,45 @@ It's live below.
     ["[docs](url \"a\nb <Variants id='g' />\")", []],
     [`[![alt](img)](url "<Variants id='g' />")`, []],
     ["[docs\nmore](url \"<Variants id='g' />\")", []],
+    ["[docs](url \"title\n- item <Variants id='g' />\")", ["g"]],
+    ["[docs](url \"title\r\r<Variants id='g' />\")", ["g"]],
+    ["[docs](url \"title\r\n> <Variants id='g' />\")", ["g"]],
+    ["[docs](url \"title\n<Variants id='g' />\nend\")", ["g"]],
+    ["[docs](url \"title\n<Variants id='g' />\")", []],
+    ["[docs](url (a (<Variants id='g' />))", []],
+    ['![<Variants id="alt" />](img) [<Variants id="link" />](url)', ["link"]],
+    ['![<Variants id="g" />](not a link)', ["g"]],
+    ["[\\\\![alt](img)](url \"<Variants id='g' />\")", []],
+    ["[\\![alt](img)](url \"<Variants id='g' />\")", ["g"]],
+    [`# [docs](url "start\n<Variants id='g' />")`, ["g"]],
+    [`# [docs\nmore](url "<Variants id='g' />")`, ["g"]],
   ])("finds live MDX tags in %s", (source, ids) => {
     expect(scanTags(source, true).map((tag) => tag.id)).toEqual(ids);
   });
 
-  it("does not rescan the suffix for every failed link candidate", () => {
-    const source = "[x](".repeat(20_000) + ' <Variants id="g" />';
+  it("respects the inline destination nesting limit", () => {
+    const nested = (n: number) =>
+      `[docs](${"(".repeat(n)}url${")".repeat(n)} "<Variants id='g' />")`;
+    expect(scanTags(nested(32), true)).toEqual([]);
+    expect(scanTags(nested(33), true).map((tag) => tag.id)).toEqual(["g"]);
+  });
+
+  it("recognizes an inner link after a long malformed destination", () => {
+    const source = `[outer](${"a".repeat(1040)}[inner](url "<Variants id='title' />") <Variants id="g" />`;
     expect(scanTags(source, true).map((tag) => tag.id)).toEqual(["g"]);
   });
 
+  it.each(["[x](", "[x](url ("])(
+    "keeps tags after repeated incomplete %s links",
+    (prefix) => {
+      const source = prefix.repeat(20_000) + ' <Variants id="g" />';
+      expect(scanTags(source, true).map((tag) => tag.id)).toEqual(["g"]);
+    },
+  );
+
   it("writes only to the live MDX variant after a link and an inline example", () => {
     const guide =
-      '<Variant id="guide">[docs](<https://example.com/a b`c>) then `<Variant id="v">example</Variant>`</Variant>';
+      '<Variant id="guide">[docs](<https://example.com/a b`c> "<Variant id=\'v\'>title</Variant>") then `<Variant id="v">example</Variant>`</Variant>';
     const source = `<Variants id="g">\n  ${guide}\n  <Variant id="v">live</Variant>\n</Variants>`;
     const added = insertNote(
       source,
