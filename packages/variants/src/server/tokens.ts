@@ -14,6 +14,7 @@ export type Token =
 const NAME = /[A-Za-z_$][\w$.:-]*/y;
 const JSX_START =
   /<(?![A-Za-z][A-Za-z0-9+.-]*:\/\/)(?:>|[A-Za-z_$][\w$.:-]*(?=[\s/><])(?!\s+extends\s|\s*=))/y;
+const AUTOLINK = /<[A-Za-z][A-Za-z0-9+.-]*:\/\/[^\s<>]*>/y;
 const ID_VALUE =
   /\s*=\s*(?:"([^"]*)"|'([^']*)'|\{\s*(?:"([^"]*)"|'([^']*)'|`([^`$]*)`)\s*\})/y;
 const KEYWORDS = new Set([
@@ -138,6 +139,11 @@ export const tokenize = (source: string, mdx = false): Token[] => {
     return JSX_START.test(source);
   };
 
+  const autolinkAt = (at: number) => {
+    AUTOLINK.lastIndex = at;
+    return AUTOLINK.test(source);
+  };
+
   const readName = () => {
     NAME.lastIndex = i;
     const match = NAME.exec(source);
@@ -241,7 +247,9 @@ export const tokenize = (source: string, mdx = false): Token[] => {
         tokens.push({ kind: "close", name: closing, start, end: i });
         if (name !== undefined) return;
       } else if (char === "<" && jsxAt(i)) element(markdown);
-      else if (
+      else if (markdown && char === "<" && autolinkAt(i)) {
+        i = AUTOLINK.lastIndex;
+      } else if (
         markdown &&
         char === "\\" &&
         (source[i + 1] === "\\" ||

@@ -345,6 +345,10 @@ It's live below.
       '<Variants id="g">Docs at <https://example.com/a> <Variant id="v" /></Variants>',
       ["g", "v"],
     ],
+    [
+      'See <https://example.com/a`b> then <Variants id="g"><Variant id="v" /></Variants> and `code`',
+      ["g", "v"],
+    ],
   ])("finds live MDX tags in %s", (source, ids) => {
     expect(scanTags(source, true).map((tag) => tag.id)).toEqual(ids);
   });
