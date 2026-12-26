@@ -125,7 +125,8 @@ export function partKey(scope: string, id: string): string {
   return scope === ROOT_SCOPE ? id : `${scope}\u0000${id}`;
 }
 
-// Anonymous snapshots use their owner's numeric index, distinct from any wire ID.
+// Wire IDs are strings. Anonymous activities use a numeric owner index on
+// replay and no ID in a live buffer, which already belongs to one message.
 export const a2uiBucketKey = (
   subagentRunId: string | undefined,
   messageId: string | number | undefined,
