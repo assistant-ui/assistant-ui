@@ -68,7 +68,7 @@ The function will:
 
 - Write each channel value directly onto the state (`state[channel] = value`), so the node name is not retained.
 - Skip the `messages` channel, since messages are handled by message events.
-- Apply a list of updates in order, so the last write to a channel wins.
+- Apply updates in order. The last write to a channel wins in the assistant state. This helper does not run the graph's channel reducers, so a channel that accumulates values can differ from the graph's final state.
 - Skip an update that is not a dict.
 
 ```python

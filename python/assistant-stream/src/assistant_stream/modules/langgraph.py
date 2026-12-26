@@ -156,7 +156,7 @@ def append_langgraph_event(
             state["messages"].append(message_dict)
 
     elif type == "updates":
-        for _node_name, node_updates in payload.items():
+        for node_updates in payload.values():
             # LangGraph lists a node's updates when it writes one channel twice.
             if not isinstance(node_updates, list):
                 node_updates = [node_updates]
