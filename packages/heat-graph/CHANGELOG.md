@@ -1,5 +1,11 @@
 # heat-graph
 
+## 0.0.31
+
+### Patch Changes
+
+- [#11600](https://github.com/assistant-ui/assistant-ui/pull/11600) [`f069639`](https://github.com/assistant-ui/assistant-ui/commit/f069639acad6b53ba394f5ae73ad3a51bcd5e35b) - fix(heat-graph): a NaN or -Infinity count no longer erases a valid count for the same day ([@jimmyallinai](https://github.com/jimmyallinai))
+
 ## 0.0.30
 
 ### Patch Changes

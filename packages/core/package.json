@@ -1,6 +1,6 @@
 {
   "name": "@assistant-ui/core",
-  "version": "0.3.47",
+  "version": "0.3.48",
   "description": "Framework-agnostic core runtime for assistant-ui",
   "keywords": [
     "assistant",
@@ -76,8 +76,8 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "assistant-cloud": "^0.3.4",
-    "assistant-stream": "^0.3.65",
+    "assistant-cloud": "^0.3.5",
+    "assistant-stream": "^0.3.66",
     "nanoid": "^6.0.2"
   },
   "optionalDevDependencies": {

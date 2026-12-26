@@ -1,5 +1,15 @@
 # @assistant-ui/react-a2a
 
+## 0.2.63
+
+### Patch Changes
+
+- [#11740](https://github.com/assistant-ui/assistant-ui/pull/11740) [`88497f2`](https://github.com/assistant-ui/assistant-ui/commit/88497f238909bde97880181c69bced723498d0f4) - trim declared media types before choosing attachment and data URL fallbacks so whitespace cannot hide a file's type ([@jimmyallinai](https://github.com/jimmyallinai))
+- Updated dependencies [[`639dbfa`](https://github.com/assistant-ui/assistant-ui/commit/639dbfa2c205cae8f54193c6e3fd9e55b27a9544), [`88497f2`](https://github.com/assistant-ui/assistant-ui/commit/88497f238909bde97880181c69bced723498d0f4), [`8f47a2e`](https://github.com/assistant-ui/assistant-ui/commit/8f47a2e6c6bfcbda31b56d4d42864ff47be9a664), [`1a44e89`](https://github.com/assistant-ui/assistant-ui/commit/1a44e898326d48946d91d1ff5058a39f8807a5dd), [`5d0236c`](https://github.com/assistant-ui/assistant-ui/commit/5d0236ca038dd8c39627402c454fa4840fd52f81), [`054e434`](https://github.com/assistant-ui/assistant-ui/commit/054e43446ddaebd7a40727f94e4c534278303501), [`8660590`](https://github.com/assistant-ui/assistant-ui/commit/86605908e2cae7e2f6552904b3fe3dc7e4508d91), [`09a14d6`](https://github.com/assistant-ui/assistant-ui/commit/09a14d63714ec0e1a993c066c28a18bafa62783c)]:
+  - @assistant-ui/core@0.3.48
+  - @assistant-ui/generative-ui@0.0.21
+  - assistant-stream@0.3.66
+
 ## 0.2.62
 
 ### Patch Changes
