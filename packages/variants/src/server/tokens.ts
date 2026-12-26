@@ -108,6 +108,7 @@ export const tokenize = (source: string, mdx = false): Token[] => {
     const controlParens: boolean[] = [];
     let previous = ";";
     let pending: "source" | "=" | "{" | undefined;
+    // A bare name after a comma completes a let or var declaration, but const still needs an initializer.
     let constBinding = false;
     while (i < length) {
       const char = source[i]!;
@@ -205,9 +206,9 @@ export const tokenize = (source: string, mdx = false): Token[] => {
         ) {
           pending = "source";
         } else if (
-          token === pending ||
-          (pending === "source" &&
-            (char === "'" || char === '"' || token === "(" || token === "."))
+          pending === "source"
+            ? char === "'" || char === '"' || token === "(" || token === "."
+            : token === pending
         ) {
           pending = undefined;
         }
