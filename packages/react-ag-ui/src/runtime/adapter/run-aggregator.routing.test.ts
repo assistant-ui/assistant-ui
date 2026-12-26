@@ -3,6 +3,7 @@ import type { ChatModelRunResult } from "@assistant-ui/core";
 import type { JoinStrategy } from "@assistant-ui/core/react";
 import { RunAggregator, type RetainedMessageState } from "./run-aggregator";
 import type { AgUiEvent } from "../types";
+import { toAgUiMessages } from "./conversions";
 
 const setup = (joinStrategy?: JoinStrategy) => {
   const current: ChatModelRunResult[] = [];
@@ -380,6 +381,136 @@ describe("RunAggregator routing after the current message moves", () => {
     expect(aggregator.isRetained("answer")).toBe(false);
     expect(aggregator.hasToolCall("task")).toBe(false);
   });
+
+  it.each([
+    { showThinking: true, delta: "plan", active: false },
+    { showThinking: false, delta: "plan", active: false },
+    { showThinking: true, delta: "", active: false },
+    { showThinking: false, delta: "", active: false },
+    { showThinking: true, delta: "plan", active: true },
+    { showThinking: false, delta: "plan", active: true },
+  ])(
+    "keeps late reasoning after the tool result (showThinking=$showThinking, delta='$delta', active=$active)",
+    ({ showThinking, delta, active }) => {
+      const updates = new Map<string, ChatModelRunResult>();
+      let current = "first";
+      const retained = vi.fn(
+        (update: ChatModelRunResult, state: RetainedMessageState) => {
+          updates.set(state.messageId, update);
+        },
+      );
+      const aggregator = new RunAggregator({
+        showThinking,
+        logger: { debug: vi.fn(), error: vi.fn() },
+        emit: (update) => updates.set(current, update),
+        onRetainedMessage: retained,
+        onTextMessageStart: (nextId) => {
+          const outgoing = current;
+          current = nextId;
+          return outgoing;
+        },
+      });
+      const text = (messageId: string) => {
+        aggregator.handle({ type: "TEXT_MESSAGE_START", messageId });
+        aggregator.handle({
+          type: "TEXT_MESSAGE_CONTENT",
+          messageId,
+          delta: messageId,
+        });
+        aggregator.handle({ type: "TEXT_MESSAGE_END", messageId });
+      };
+
+      text("first");
+      aggregator.handle({
+        type: "TOOL_CALL_START",
+        toolCallId: "call",
+        toolCallName: "lookup",
+        parentMessageId: "first",
+      });
+      aggregator.handle({ type: "TOOL_CALL_END", toolCallId: "call" });
+      aggregator.handle({
+        type: "TOOL_CALL_RESULT",
+        toolCallId: "call",
+        messageId: "result",
+        content: "ok",
+      });
+      aggregator.handle({ type: "REASONING_MESSAGE_START", messageId: "r" });
+      if (delta)
+        aggregator.handle({
+          type: "REASONING_MESSAGE_CONTENT",
+          messageId: "r",
+          delta,
+        });
+      const end = () =>
+        aggregator.handle({ type: "REASONING_MESSAGE_END", messageId: "r" });
+      if (!active) end();
+      text("second");
+      text("third");
+      if (active) {
+        const prior = retained.mock.calls.length;
+        aggregator.handle({
+          type: "REASONING_MESSAGE_CONTENT",
+          messageId: "r",
+          delta: " more",
+        });
+        expect(
+          retained.mock.calls.slice(prior).map(([, state]) => state.messageId),
+        ).toEqual(showThinking ? ["second"] : []);
+        end();
+      }
+      const reasoning = active ? delta + " more" : delta;
+      const before = retained.mock.calls.length;
+      aggregator.handle({
+        type: "REASONING_ENCRYPTED_VALUE",
+        subtype: "message",
+        entityId: "r",
+        encryptedValue: "sig",
+      });
+
+      expect(
+        retained.mock.calls.slice(before).map(([, state]) => state.messageId),
+      ).toEqual(["second"]);
+      const owner = updates.get("second");
+      if (showThinking && delta) {
+        expect(owner?.content).toContainEqual(
+          expect.objectContaining({
+            type: "reasoning",
+            text: reasoning,
+            providerMetadata: {
+              agui: expect.objectContaining({
+                reasoningId: "r",
+                encryptedValue: "sig",
+              }),
+            },
+          }),
+        );
+      } else {
+        expect(owner?.metadata?.custom?.agui).toMatchObject({
+          opaqueReasoning: [{ id: "r", encryptedValue: "sig", index: 0 }],
+        });
+      }
+      const messages = toAgUiMessages(
+        Array.from(updates, ([id, update]) => ({
+          id,
+          role: "assistant" as const,
+          content: update.content ?? [],
+          metadata: update.metadata,
+        })),
+      );
+      expect(messages.map((message) => message.id)).toEqual([
+        "first",
+        "result",
+        "r",
+        "second",
+        "third",
+      ]);
+      expect(messages[2]).toMatchObject({
+        role: "reasoning",
+        encryptedValue: "sig",
+        content: showThinking ? reasoning : "",
+      });
+    },
+  );
 
   it("control: concat-content routes everything to the current message", () => {
     const { send, lastCurrent, retained } = setup("concat-content");
