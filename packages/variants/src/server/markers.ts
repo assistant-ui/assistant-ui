@@ -233,17 +233,17 @@ export const insertNote = (
     payload,
   );
   const indent = indentAt(source, tag.start);
+  const inner = mdx ? "" : `\n${indent}  `;
   let next: string;
   let markerOffset: number;
   if (tag.selfClosing) {
     const slash = source.lastIndexOf("/", tag.end - 1);
     const open = `${source.slice(tag.start, slash).trimEnd()}>`;
-    const inner = `\n${indent}  `;
-    const replacement = `${open}${inner}${marker}\n${indent}</Variant>`;
+    const closing = mdx ? "" : `\n${indent}`;
+    const replacement = `${open}${inner}${marker}${closing}</Variant>`;
     next = source.slice(0, tag.start) + replacement + source.slice(tag.end);
     markerOffset = tag.start + open.length + inner.length;
   } else {
-    const inner = `\n${indent}  `;
     next = source.slice(0, tag.end) + inner + marker + source.slice(tag.end);
     markerOffset = tag.end + inner.length;
   }

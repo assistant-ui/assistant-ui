@@ -12,9 +12,9 @@ export type Token =
   | { kind: "comment"; start: number; end: number };
 
 const NAME = /[A-Za-z_$][\w$.:-]*/y;
-const JSX_START =
-  /<(?![A-Za-z][A-Za-z0-9+.-]*:\/\/)(?:>|[A-Za-z_$][\w$.:-]*(?=[\s/><])(?!\s+extends\s|\s*=))/y;
-const AUTOLINK = /<[A-Za-z][A-Za-z0-9+.-]*:\/\/[^\s<>]*>/y;
+const JSX_START = /<(?:>|[A-Za-z_$][\w$.:-]*(?=[\s/><])(?!\s+extends\s|\s*=))/y;
+const LINK_DESTINATION =
+  /<[A-Za-z][A-Za-z0-9+.-]*:\/\/(?:\\[^\r\n]|[^\\<>\r\n])*>/y;
 const ID_VALUE =
   /\s*=\s*(?:"([^"]*)"|'([^']*)'|\{\s*(?:"([^"]*)"|'([^']*)'|`([^`$]*)`)\s*\})/y;
 const KEYWORDS = new Set([
@@ -139,11 +139,6 @@ export const tokenize = (source: string, mdx = false): Token[] => {
     return JSX_START.test(source);
   };
 
-  const autolinkAt = (at: number) => {
-    AUTOLINK.lastIndex = at;
-    return AUTOLINK.test(source);
-  };
-
   const readName = () => {
     NAME.lastIndex = i;
     const match = NAME.exec(source);
@@ -246,9 +241,12 @@ export const tokenize = (source: string, mdx = false): Token[] => {
         i = close === -1 ? length : close + 1;
         tokens.push({ kind: "close", name: closing, start, end: i });
         if (name !== undefined) return;
-      } else if (char === "<" && jsxAt(i)) element(markdown);
-      else if (markdown && char === "<" && autolinkAt(i)) {
-        i = AUTOLINK.lastIndex;
+      } else if (char === "<") {
+        LINK_DESTINATION.lastIndex = i;
+        if (markdown && LINK_DESTINATION.test(source))
+          i = LINK_DESTINATION.lastIndex;
+        else if (jsxAt(i)) element(markdown);
+        else i++;
       } else if (
         markdown &&
         char === "\\" &&

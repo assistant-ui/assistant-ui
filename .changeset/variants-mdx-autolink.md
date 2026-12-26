@@ -2,4 +2,4 @@
 "@assistant-ui/variants": patch
 ---
 
-recognize live groups after MDX autolinks on the same line instead of reading the autolink as a tag.
+keep MDX notes on live variants after links and preserve inline JSX when inserting notes
