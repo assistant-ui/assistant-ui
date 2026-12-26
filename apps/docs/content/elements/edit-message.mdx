@@ -80,7 +80,7 @@ function EditComposer() {
 
 <StandaloneMode>
 
-Standalone, `EditMessage` is a controlled component: the bubble calls `onStartEdit`, and while `editing` is true it renders a textarea plus Cancel and Send.
+The standalone `EditMessage` is a controlled component. Pass `onStartEdit` to make the sent bubble clickable. While `editing` is true, the component shows a textarea and only the actions you provide handlers for.
 
 <Steps>
   <Step>
@@ -226,10 +226,10 @@ Both lanes take `className` on the root. The bubble and the textarea read the `f
 | `value` | `string` | required | The text in the edit textarea. |
 | `discardedReplies` | `number` | required | Shown in the branch notice when greater than `0`. |
 | `editing` | `boolean` | required | Switches between the bubble and the composer. |
-| `onValueChange` | `(value: string) => void` | | Called as the textarea changes. |
-| `onSave` | `() => void` | | Called when Send is pressed. Send is disabled while `value` is empty or only whitespace. |
-| `onCancel` | `() => void` | | Called when Cancel is pressed. |
-| `onStartEdit` | `() => void` | | Called when the bubble is clicked. |
+| `onValueChange` | `(value: string) => void` | | Called as the textarea changes. Without it, the textarea is read-only. |
+| `onSave` | `() => void` | | Shows Send and receives the save action. Send stays disabled while `value` is empty or contains only whitespace. |
+| `onCancel` | `() => void` | | Shows Cancel and runs when pressed. |
+| `onStartEdit` | `() => void` | | Makes the bubble a button and runs when pressed. |
 | `className` | `string` | | Merged onto the root. |
 
 All other `div` props are forwarded to the root.
