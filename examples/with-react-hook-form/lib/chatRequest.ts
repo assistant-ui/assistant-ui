@@ -8,7 +8,11 @@ const MAX_CHARS = 100_000;
 const MAX_MESSAGES = 60;
 
 const id = z.string().max(100);
-const textPart = z.object({ type: z.literal("text"), text: z.string() });
+const textPart = z.object({
+  type: z.literal("text"),
+  text: z.string(),
+  state: z.enum(["streaming", "done"]).optional(),
+});
 const userTextPart = textPart.extend({ text: z.string().regex(/\S/) });
 
 const toolPart = z.object({

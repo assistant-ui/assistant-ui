@@ -92,6 +92,13 @@ it("sends the server's prompt, tools and output cap, whatever the client asks fo
 it.each([
   ["a finished tool call", [user(), assistant(toolCall())]],
   [
+    "a finished tool call followed by text",
+    [
+      user(),
+      assistant(toolCall(), { type: "text", text: "Done.", state: "done" }),
+    ],
+  ],
+  [
     "a message after an unanswered tool call",
     [
       user(),
@@ -146,13 +153,15 @@ it("gives the model the result of a finished tool call", async () => {
   });
 });
 
-it("answers with a long form value and a pasted line separator", async () => {
+it("gives the model a long form value with a pasted line separator", async () => {
+  const projectIdea = `a\u2028${"x".repeat(10_000)}`;
   const response = await post({
     messages: [user()],
-    system: `Form State:\n${JSON.stringify({ projectIdea: `a\u2028${"x".repeat(10_000)}` })}`,
+    system: `Form State:\n${JSON.stringify({ projectIdea })}`,
   });
   expect(response.status).toBe(200);
   await response.text();
+  expect(model.doStreamCalls[0]!.prompt[0]!.content).toContain(projectIdea);
 });
 
 it.each([
