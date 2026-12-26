@@ -33,12 +33,13 @@ const KEYWORDS = new Set([
 ]);
 const HEADING = /^[ \t]*#{1,6}(?:[ \t]|$)/;
 const FENCE = /^[ \t]*(`{3,}|~{3,})/;
+const ESM = /^(?:import|export)(?=[\s{*"'])/;
 
 /**
  * Splits JSX, JS or MDX source into JSX tags and JS block comments, skipping
  * strings, template literals, regular expressions, line comments, JSX text and
- * (in MDX) code fences and inline code, so text that only looks like a tag or
- * a comment is never reported.
+ * (in MDX) code fences, inline code and import/export blocks, so text that
+ * only looks like a tag or a comment is never reported.
  */
 export const tokenize = (source: string, mdx = false): Token[] => {
   const tokens: Token[] = [];
@@ -426,12 +427,55 @@ export const tokenize = (source: string, mdx = false): Token[] => {
     return nextLine || after === length ? after : -1;
   };
 
+  // An MDX import/export block is JS until the blank line that ends it, so
+  // its strings and comments hold no live tags, while real JSX still counts.
+  const skipEsm = () => {
+    let depth = 0;
+    while (i < length) {
+      const char = source[i]!;
+      const next = source[i + 1];
+      if (isBreak(i)) {
+        const start = afterBreak(i);
+        if (
+          depth === 0 &&
+          /^[ \t]*$/.test(source.slice(start, lineEnd(start)))
+        ) {
+          i = start;
+          return;
+        }
+        i = start;
+      } else if (char === "/" && next === "/") {
+        const end = source.indexOf("\n", i);
+        i = end === -1 ? length : end;
+      } else if (char === "/" && next === "*") comment(false);
+      else if (char === '"' || char === "'") skipQuoted();
+      else if (char === "`") template();
+      else if (char === "/" && startsExpression(i)) skipRegex();
+      else if (char === "<" && startsExpression(i) && jsxAt(i)) element(false);
+      else {
+        if ("{[(".includes(char)) depth++;
+        else if ("}])".includes(char)) depth = Math.max(0, depth - 1);
+        i++;
+      }
+    }
+  };
+
+  // Import/export blocks cannot interrupt a paragraph or follow a JSX block
+  // or a link reference definition without a blank line between.
+  const esmAfter = (line: string, at: number) =>
+    HEADING.test(line) ||
+    /^[ \t]*(?:$|(?:=+|-+)[ \t]*$)/.test(line) ||
+    /^[ \t]*(?:(?:\*[ \t]*){3,}|(?:_[ \t]*){3,}|(?:-[ \t]*){3,})$/.test(line) ||
+    /^[ \t]*<\/[\w$.:-]*>[ \t]*$/.test(line) ||
+    (source[skipSpace(at)] === "{" && mdxBlock(at));
+
   function children(markdown: boolean) {
     const brackets: { start: number; imageStart: number | undefined }[] = [];
     let lastLinkEnd = 0;
     let headingEnd = length;
     let lineStart = i === 0;
     let canDefine = true;
+    let canEsm = true;
     while (i < length) {
       const char = source[i]!;
       if (markdown && lineStart) {
@@ -440,7 +484,15 @@ export const tokenize = (source: string, mdx = false): Token[] => {
         if (fence) {
           brackets.length = 0;
           canDefine = true;
+          canEsm = true;
           skipFence(fence[1]!);
+          continue;
+        }
+        if (canEsm && brackets.length === 0 && ESM.test(line)) {
+          brackets.length = 0;
+          headingEnd = length;
+          skipEsm();
+          lineStart = true;
           continue;
         }
         if (canDefine) {
@@ -448,12 +500,14 @@ export const tokenize = (source: string, mdx = false): Token[] => {
           if (end !== -1) {
             i = end;
             lineStart = false;
+            canEsm = false;
             continue;
           }
         }
         canDefine =
           endsParagraph(line, i) ||
           (canDefine && /^[ \t]*\[\^[^\]]+\]:/.test(line));
+        canEsm = esmAfter(line, i);
         if (headingEnd < i || canDefine || containerStart(line))
           brackets.length = 0;
         headingEnd = HEADING.test(line) ? i + line.length : length;

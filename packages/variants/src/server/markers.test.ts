@@ -504,6 +504,51 @@ It's live below.
     [`[docs]: <urn:isbn:0451450523> "<Variants id='g' />"`, []],
     [`[docs]: /guide (title (aside) <Variants id='g' />)`, ["g"]],
     [`[docs]: /guide (title \\(aside\\) <Variants id='g' />)`, []],
+    [
+      `export const s = "<Variants id='g' />";\n\n<Variants id="live" />`,
+      ["live"],
+    ],
+    [
+      `import x from "./x" // <Variants id="g" />\n\n<Variants id="live" />`,
+      ["live"],
+    ],
+    [
+      'export const s = `<Variants id="g" />`;\n\n<Variants id="live" />',
+      ["live"],
+    ],
+    [
+      `export const a = 1; /* <Variants id="g" /> */\n\n<Variants id="live" />`,
+      ["live"],
+    ],
+    [
+      `import x from "./x";\nexport const o = {\n\n  s: "<Variants id='g' />",\n};\n\n<Variants id="live" />`,
+      ["live"],
+    ],
+    [
+      `export const el = <Variants id="g" />;\n\n<Variants id="live" />`,
+      ["g", "live"],
+    ],
+    [
+      `Intro\nexport const s = "<Variants id='g' />";\n\n<Variants id="live" />`,
+      ["g", "live"],
+    ],
+    [
+      `  export const s = "<Variants id='g' />";\n\n<Variants id="live" />`,
+      ["g", "live"],
+    ],
+    [
+      `# Title\nexport const s = "<Variants id='g' />";\n\n<Variants id="live" />`,
+      ["live"],
+    ],
+    [
+      `<Variants id="g" />\nexport const s = "<Variants id='h' />";\n\n<Variants id="live" />`,
+      ["g", "h", "live"],
+    ],
+    [`import "./x.css";\n\n<Variants id="live" />`, ["live"]],
+    [
+      `export const s = "<Variants id='g' />";\r\n\r\n<Variants id="live" />`,
+      ["live"],
+    ],
   ])("finds live MDX tags in %s", (source, ids) => {
     expect(scanTags(source, true).map((tag) => tag.id)).toEqual(ids);
   });
