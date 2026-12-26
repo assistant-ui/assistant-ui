@@ -545,6 +545,12 @@ describe("getMessageContent", () => {
           contentType: " application/pdf ",
           status: { type: "complete" },
           content: [
+            {
+              type: "file",
+              data: "data:text/plain,hello",
+              sourceType: "url",
+              mimeType: " ",
+            },
             { type: "file", data: "data:;base64,QUJD", mimeType: " " },
             {
               type: "file",
@@ -557,6 +563,9 @@ describe("getMessageContent", () => {
       ],
     });
     expect(contentToParts(content)).toEqual([
+      {
+        fileData: { fileUri: "data:text/plain,hello", mimeType: "text/plain" },
+      },
       { inlineData: { data: "QUJD", mimeType: "application/pdf" } },
       {
         fileData: {

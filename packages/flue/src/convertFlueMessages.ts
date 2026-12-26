@@ -342,8 +342,7 @@ export const getFlueSendMessage = (message: AppendMessage): FlueSendMessage => {
       case "file": {
         const filename = part.filename ?? attachment?.name;
         const mimeType = resolveFileMediaType(
-          part.data,
-          part.mimeType,
+          part,
           attachment?.contentType,
         ).toLowerCase();
         if (mimeType === "application/pdf") {

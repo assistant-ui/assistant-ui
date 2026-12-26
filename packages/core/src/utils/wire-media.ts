@@ -1,4 +1,7 @@
-import type { Unstable_AudioMessagePart } from "../types/message";
+import type {
+  FileMessagePart,
+  Unstable_AudioMessagePart,
+} from "../types/message";
 import {
   dataUrlMediaType,
   isParsableUrl,
@@ -48,23 +51,40 @@ export function resolveImageMediaType(
   return "image/png";
 }
 
+/** An opaque file id can look like a data URL but carries no media declaration. */
+export function resolveDeclaredMediaType(
+  part: {
+    data: string;
+    mimeType?: string | undefined;
+    sourceType?: string | undefined;
+  },
+  contentType?: string | undefined,
+): string | undefined {
+  return (
+    normalizeMediaType(part.mimeType) ??
+    (part.sourceType === "id"
+      ? undefined
+      : parseDataUrlHeader(part.data)?.mediaType) ??
+    normalizeMediaType(contentType)
+  );
+}
+
 /**
- * An explicit part or data URL type takes precedence over the attachment.
- * Only an untyped payload uses the URL default or the binary fallback.
+ * With a raw payload the supplied type is its declaration. With a file part
+ * the attachment type is a fallback after the part and its data URL.
  */
 export function resolveFileMediaType(
-  data: string,
-  mimeType?: string | undefined,
-  contentType?: string | undefined,
+  file: string | FileMessagePart,
+  mediaType?: string | undefined,
 ): string {
-  const declared = normalizeMediaType(mimeType);
+  const part =
+    typeof file === "string" ? { data: file, mimeType: mediaType } : file;
+  const declared = resolveDeclaredMediaType(part, mediaType);
   if (declared) return declared;
-  const header = parseDataUrlHeader(data);
   return (
-    header?.mediaType ??
-    normalizeMediaType(contentType) ??
-    header?.defaultType ??
-    "application/octet-stream"
+    (typeof file === "string" || file.sourceType !== "id"
+      ? dataUrlMediaType(part.data)
+      : undefined) ?? "application/octet-stream"
   );
 }
 

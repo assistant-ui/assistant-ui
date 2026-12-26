@@ -62,11 +62,7 @@ const flattenMessageParts = (message: AppendMessage) => [
     (attachment.content ?? []).map((part: any) => ({
       ...part,
       ...(part.type === "file" && {
-        mimeType: resolveFileMediaType(
-          part.data,
-          part.mimeType,
-          attachment.contentType,
-        ),
+        mimeType: resolveFileMediaType(part, attachment.contentType),
       }),
       ...(attachment.name != null && {
         filename: part.filename ?? attachment.name,
@@ -105,7 +101,7 @@ const getPromptParts = (message: AppendMessage) => {
     }
 
     if (part.type === "file") {
-      const fileMime = resolveFileMediaType(part.data, part.mimeType);
+      const fileMime = resolveFileMediaType(part);
       promptParts.push({
         type: "file",
         filename: part.filename,

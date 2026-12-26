@@ -9,6 +9,7 @@ import {
   normalizeMediaType,
   parseBase64,
   parseDataUrl,
+  resolveDeclaredMediaType,
   resolveFileMediaType,
   resolveFilePartSource,
   resolveImageMediaType,
@@ -304,10 +305,11 @@ export const getMessageContent = (msg: AppendMessage) => {
     ...msg.content,
     ...(msg.attachments?.flatMap((attachment) =>
       attachment.content.map((part) =>
-        part.type === "file" && !normalizeMediaType(part.mimeType)
+        part.type === "file"
           ? {
               ...part,
-              mimeType: normalizeMediaType(attachment.contentType) ?? "",
+              mimeType:
+                resolveDeclaredMediaType(part, attachment.contentType) ?? "",
             }
           : part,
       ),

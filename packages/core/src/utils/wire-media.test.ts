@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  resolveDeclaredMediaType,
   resolveFileMediaType,
   resolveImageMediaType,
   toMediaWireUrl,
@@ -68,7 +69,33 @@ describe("resolveImageMediaType", () => {
   });
 });
 
+it("reads an explicit URL type but leaves an opaque file id alone", () => {
+  const part = { data: "data:text/plain,hello", mimeType: " " };
+  expect(
+    resolveDeclaredMediaType({ ...part, sourceType: "url" }, "application/pdf"),
+  ).toBe("text/plain");
+  expect(
+    resolveDeclaredMediaType({ ...part, sourceType: "id" }, "application/pdf"),
+  ).toBe("application/pdf");
+  expect(
+    resolveDeclaredMediaType({ data: "https://example.com/file" }),
+  ).toBeUndefined();
+});
+
 describe("resolveFileMediaType", () => {
+  it("uses attachment metadata without interpreting a provider id as a URL", () => {
+    const file = {
+      type: "file",
+      sourceType: "id",
+      data: "data:text/plain,hello",
+      mimeType: " ",
+    } as const;
+    expect(resolveFileMediaType(file, " application/pdf ")).toBe(
+      "application/pdf",
+    );
+    expect(resolveFileMediaType(file)).toBe("application/octet-stream");
+  });
+
   it("prefers the declared type", () => {
     expect(
       resolveFileMediaType(

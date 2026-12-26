@@ -9,6 +9,7 @@ import {
   normalizeMediaType,
   parseBase64,
   parseDataUrl,
+  resolveDeclaredMediaType,
   resolveFilePartSource,
   resolveImageMediaType,
 } from "@assistant-ui/core/internal";
@@ -210,8 +211,14 @@ export function contentPartsToA2AParts(
         }
         case "file": {
           if (typeof part.data !== "string") return null;
-          const declaredMimeType =
-            normalizeMediaType(part.mimeType) ?? fallback;
+          const declaredMimeType = resolveDeclaredMediaType(
+            {
+              data: part.data,
+              mimeType: part.mimeType,
+              sourceType: part.sourceType,
+            },
+            fallback,
+          );
           const source = resolveFilePartSource({
             data: part.data,
             mimeType: declaredMimeType ?? "application/octet-stream",

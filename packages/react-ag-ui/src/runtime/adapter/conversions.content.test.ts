@@ -70,7 +70,15 @@ describe("toAgUiMessages data URLs", () => {
           {
             name: "clip.wav",
             contentType: " audio/wav ",
-            content: [{ type: "file", data: "aGk=", mimeType: " " }],
+            content: [
+              { type: "file", data: "aGk=", mimeType: " " },
+              {
+                type: "file",
+                data: "data:text/plain,hello",
+                sourceType: "url",
+                mimeType: " ",
+              },
+            ],
           },
         ] as Message["attachments"]),
       ),
@@ -78,6 +86,14 @@ describe("toAgUiMessages data URLs", () => {
       {
         type: "audio",
         source: { type: "data", value: "aGk=", mimeType: "audio/wav" },
+      },
+      {
+        type: "document",
+        source: {
+          type: "url",
+          value: "data:text/plain,hello",
+          mimeType: "text/plain",
+        },
       },
     ]);
   });

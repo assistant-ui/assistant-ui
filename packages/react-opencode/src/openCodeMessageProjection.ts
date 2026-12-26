@@ -662,7 +662,7 @@ const splitUserParts = (
             part.image,
             (part as { contentType?: string }).contentType,
           )
-        : resolveFileMediaType(part.data, part.mimeType);
+        : resolveFileMediaType(part);
     attachments.push({
       id: attachments.length.toString(),
       type: mediaType.startsWith("image/") ? "image" : "file",

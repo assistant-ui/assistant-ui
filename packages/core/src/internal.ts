@@ -127,6 +127,7 @@ export {
 export { detectImageMediaType } from "./utils/image-media-type";
 export {
   resolveAudioWireSource,
+  resolveDeclaredMediaType,
   resolveFileMediaType,
   resolveImageMediaType,
   toMediaWireUrl,

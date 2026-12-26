@@ -16,6 +16,7 @@ import {
   isRecord,
   normalizeMediaType,
   parseDataUrl,
+  resolveDeclaredMediaType,
   resolveFilePartSource,
   resolveImageMediaType,
 } from "@assistant-ui/core/internal";
@@ -92,8 +93,7 @@ export function threadContentToAcpBlocks(
         break;
       }
       case "file": {
-        const declared =
-          normalizeMediaType(part.mimeType) ?? normalizeMediaType(contentType);
+        const declared = resolveDeclaredMediaType(part, contentType);
         const source = resolveFilePartSource({
           ...part,
           mimeType: declared ?? "",

@@ -6,6 +6,7 @@ import type {
 import {
   normalizeMediaType,
   parseDataUrl,
+  resolveDeclaredMediaType,
   resolveFilePartSource,
   resolveImageMediaType,
 } from "@assistant-ui/core/internal";
@@ -148,14 +149,13 @@ export function toContentPart(
   if (type === "file") {
     const data = getString(part, "data");
     if (data === undefined) return null;
-    const declaredMimeType =
-      normalizeMediaType(part.mimeType) ?? fallbackMimeType;
-    const filename = getString(part, "filename");
-    const source = buildPartSource(
-      data,
-      declaredMimeType,
-      getString(part, "sourceType"),
+    const sourceType = getString(part, "sourceType");
+    const declaredMimeType = resolveDeclaredMediaType(
+      { data, sourceType, mimeType: getString(part, "mimeType") },
+      fallbackMimeType,
     );
+    const filename = getString(part, "filename");
+    const source = buildPartSource(data, declaredMimeType, sourceType);
     const metadata = buildPartMetadata(part, filename);
     switch (mediaTypeForMime(source.mimeType)) {
       case "image":

@@ -369,6 +369,12 @@ describe("getMessageContent file blocks", () => {
         {
           contentType: " application/pdf ",
           content: [
+            {
+              type: "file",
+              data: "data:text/plain,hello",
+              sourceType: "url",
+              mimeType: "",
+            },
             { type: "file", data: "QUJD", mimeType: " " },
             { type: "file", data: "https://example.com/report", mimeType: "" },
             { type: "file", data: "file_1", sourceType: "id", mimeType: " " },
@@ -379,6 +385,7 @@ describe("getMessageContent file blocks", () => {
     } as unknown as AppendMessage);
     expect(content).toMatchObject([
       { type: "text", text: "report" },
+      { url: "data:text/plain,hello", mime_type: "text/plain" },
       { data: "QUJD", mime_type: "application/pdf" },
       { url: "https://example.com/report", mime_type: "application/pdf" },
       { id: "file_1", mime_type: "application/pdf" },

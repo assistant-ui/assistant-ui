@@ -55,11 +55,7 @@ export const toCreateMessage = <UI_MESSAGE extends UIMessage = UIMessage>(
         };
       }
       case "file": {
-        const mediaType = resolveFileMediaType(
-          part.data,
-          part.mimeType,
-          part.contentType,
-        );
+        const mediaType = resolveFileMediaType(part, part.contentType);
         return {
           type: "file",
           // An `id` reference is an opaque provider handle, not base64, and
