@@ -5,7 +5,7 @@ import {
   toUIMessageStream,
 } from "ai";
 import { formTools } from "@assistant-ui/react-hook-form";
-import { type FormState, parseChatRequest } from "@/lib/chatRequest";
+import { type FormState, parseChatRequest } from "../../../lib/chatRequest";
 
 const instructions = (form: FormState) =>
   `Help users sign up for Simon's hackathon by filling in the form on this page. Politely decline anything else.
