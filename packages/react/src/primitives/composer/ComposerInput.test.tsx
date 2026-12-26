@@ -152,10 +152,14 @@ const fireKeyDown = (
   return event;
 };
 
-const firePaste = (textarea: HTMLTextAreaElement, files: File[]) => {
+const firePaste = (
+  textarea: HTMLTextAreaElement,
+  files: File[],
+  data: Record<string, string> = {},
+) => {
   const event = new Event("paste", { bubbles: true, cancelable: true });
   Object.defineProperty(event, "clipboardData", {
-    value: { files },
+    value: { files, getData: (type: string) => data[type] ?? "" },
     configurable: true,
   });
   textarea.dispatchEvent(event);
@@ -690,6 +694,85 @@ describe("ComposerPrimitiveInput", () => {
       expect(addAttachment).toHaveBeenCalledTimes(3);
       expect(errorSpy).not.toHaveBeenCalled();
       errorSpy.mockRestore();
+    });
+
+    it("leaves copied office text to the browser when a picture of it comes along", async () => {
+      threadState.capabilities = { queue: false, attachments: true };
+      const textarea = await mount();
+
+      let event!: Event;
+      await act(async () => {
+        event = firePaste(
+          textarea,
+          [new File(["png"], "image.png", { type: "image/png" })],
+          {
+            "text/plain": "Region\tQ1\r\nNorth\t1200",
+            "text/html": "<table><tr><td>Region</td><td>Q1</td></tr></table>",
+          },
+        );
+        await Promise.resolve();
+      });
+
+      expect(addAttachment).not.toHaveBeenCalled();
+      expect(event.defaultPrevented).toBe(false);
+    });
+
+    it.each([
+      [
+        "an image copied from a page",
+        "image/png",
+        { "text/html": '<img src="https://example.com/a.png">' },
+      ],
+      [
+        "an image copied with its address as text",
+        "image/png",
+        {
+          "text/html": '<img src="https://example.com/a.png" alt="A">',
+          "text/plain": "https://example.com/a.png",
+        },
+      ],
+      [
+        "a picture copied with its caption",
+        "image/png",
+        {
+          "text/html": '<p><img src="file:///a.png"></p><p>Figure 1</p>',
+          "text/plain": "Figure 1",
+        },
+      ],
+      [
+        "a picture of cells copied without their text",
+        "image/png",
+        {
+          "text/html": "<table><tr><td></td></tr></table>",
+          "text/plain": "\t\r\n",
+        },
+      ],
+      [
+        "an image copied with its name as text",
+        "image/png",
+        { "text/plain": "a.png" },
+      ],
+      [
+        "a document copied with a link to it",
+        "application/pdf",
+        {
+          "text/html": '<a href="file:///a.pdf">a.pdf</a>',
+          "text/plain": "a.pdf",
+        },
+      ],
+    ])("attaches %s", async (_, type, data) => {
+      threadState.capabilities = { queue: false, attachments: true };
+      const textarea = await mount();
+      const file = new File(["content"], "a", { type });
+
+      let event!: Event;
+      await act(async () => {
+        event = firePaste(textarea, [file], data);
+        await Promise.resolve();
+      });
+
+      expect(addAttachment).toHaveBeenCalledExactlyOnceWith(file);
+      expect(event.defaultPrevented).toBe(true);
     });
 
     it("does not add attachments on paste when attachments are unsupported", async () => {

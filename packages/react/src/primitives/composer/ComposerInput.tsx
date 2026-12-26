@@ -37,6 +37,18 @@ import {
 
 const TOUCH_PRIMARY_QUERY = "(pointer: coarse) and (not (any-pointer: fine))";
 
+// Office apps copy selected text together with a picture of it. The markup of a
+// copied image has an <img>, and its plain text can be the image's address.
+const isTextWithPicture = (data: DataTransfer, files: File[]) => {
+  const html = data.getData("text/html");
+  return (
+    html !== "" &&
+    !/<img\b/i.test(html) &&
+    data.getData("text/plain").trim() !== "" &&
+    files.every((file) => file.type.startsWith("image/"))
+  );
+};
+
 export namespace ComposerPrimitiveInput {
   export type Element = HTMLTextAreaElement;
 
@@ -303,7 +315,11 @@ export const ComposerPrimitiveInput = forwardRef<
       const threadCapabilities = aui.thread.getState().capabilities;
       const files = Array.from(e.clipboardData?.files || []);
 
-      if (threadCapabilities.attachments && files.length > 0) {
+      if (
+        threadCapabilities.attachments &&
+        files.length > 0 &&
+        !isTextWithPicture(e.clipboardData, files)
+      ) {
         e.preventDefault();
         await Promise.all(
           files.map(async (file) => {
