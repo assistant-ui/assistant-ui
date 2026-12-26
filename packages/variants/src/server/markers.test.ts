@@ -442,6 +442,14 @@ It's live below.
     },
   );
 
+  it.each(["<X a", "<X a={", "{a", "<X\n>"])(
+    "keeps the live group after repeated %s lines in an unfinished edit",
+    (line) => {
+      const source = `[docs](url "title\n${(line + "\n").repeat(20_000)}end") <Variants id={'g'} />`;
+      expect(scanTags(source, true).map((tag) => tag.id)).toEqual(["g"]);
+    },
+  );
+
   it("writes only to the live MDX variant after a link and an inline example", () => {
     const guide =
       '<Variant id="guide">[docs](<https://example.com/a b`c> "<Variant id=\'v\'>title</Variant>") then `<Variant id="v">example</Variant>`</Variant>';

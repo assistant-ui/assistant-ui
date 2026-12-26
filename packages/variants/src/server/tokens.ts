@@ -104,12 +104,16 @@ export const tokenize = (source: string, mdx = false): Token[] => {
     i = end;
   };
 
+  const unclosed = new Set<number>();
+  let probing = false;
+
   /**
    * JS until EOF, or until the `}` that closes an expression when `braced`.
    * Only a block comment directly inside a JSX child expression is
    * reported, so an ordinary block comment can never be taken for a marker.
    */
   function code(braced: boolean, child = false) {
+    const opens = probing && braced ? [i - 1] : undefined;
     let depth = 0;
     while (i < length) {
       const char = source[i]!;
@@ -121,10 +125,14 @@ export const tokenize = (source: string, mdx = false): Token[] => {
       else if (char === '"' || char === "'") skipQuoted();
       else if (char === "`") template();
       else if (char === "/" && startsExpression(i)) skipRegex();
-      else if (char === "<" && startsExpression(i) && jsxAt(i)) element(false);
+      else if (!probing && char === "<" && startsExpression(i) && jsxAt(i))
+        element(false);
       else {
-        if (char === "{") depth++;
-        else if (char === "}") {
+        if (char === "{") {
+          opens?.push(i);
+          depth++;
+        } else if (char === "}") {
+          opens?.pop();
           if (depth === 0 && braced) {
             i++;
             return;
@@ -134,6 +142,8 @@ export const tokenize = (source: string, mdx = false): Token[] => {
         i++;
       }
     }
+    // Only unmatched openers can be skipped on later lines of the same title.
+    if (opens) for (const open of opens) unclosed.add(open);
   }
 
   const jsxAt = (at: number) => {
@@ -149,11 +159,11 @@ export const tokenize = (source: string, mdx = false): Token[] => {
     return match[0];
   };
 
-  const openingTag = () => {
+  const openingTag = (markdown: boolean) => {
     const start = i;
     i++;
     const name = readName();
-    if (source[i] === "<") {
+    if (!markdown && source[i] === "<") {
       for (let depth = 0; i < length; i++) {
         if (source[i] === "<") depth++;
         else if (source[i] === ">" && --depth === 0) {
@@ -165,12 +175,14 @@ export const tokenize = (source: string, mdx = false): Token[] => {
     let id: string | undefined;
     while (i < length) {
       const char = source[i]!;
+      if (markdown && char === "<") return undefined;
       if (char === ">" || (char === "/" && source[i + 1] === ">")) {
         const selfClosing = char === "/";
         i += selfClosing ? 2 : 1;
         return { name, id, start, end: i, selfClosing };
       }
       if (char === "{") {
+        if (probing && unclosed.has(i)) return undefined;
         i++;
         code(true);
       } else if (char === "/" && source[i + 1] === "/") i = lineEnd(i);
@@ -196,10 +208,11 @@ export const tokenize = (source: string, mdx = false): Token[] => {
   };
 
   function element(markdown: boolean) {
-    const tag = openingTag();
+    const tag = openingTag(markdown);
     if (!tag) return;
     tokens.push({ kind: "open", ...tag });
-    if (!tag.selfClosing) children(tag.name, markdown);
+    // MDX stays in text mode across tags. Only JSX in JS needs to return to code.
+    if (!markdown && !tag.selfClosing) children(tag.name, false);
   }
 
   const breaks = /[\r\n]/g;
@@ -238,24 +251,24 @@ export const tokenize = (source: string, mdx = false): Token[] => {
   const mdxBlock = (at: number) => {
     const start = skipSpace(at);
     const expression = source[start] === "{";
-    if (!expression && !jsxAt(start)) return false;
+    if (expression ? unclosed.has(start) : !jsxAt(start)) return false;
     MDX_URL.lastIndex = start;
     if (!expression && MDX_URL.test(source)) return false;
     // Speculative JSX and expressions must not emit tags or note markers.
     const saved = i;
-    const count = tokens.length;
     i = start;
+    probing = true;
     let complete;
     if (expression) {
       i++;
       code(true);
-      complete = source[i - 1] === "}";
+      complete = !unclosed.has(start);
     } else {
-      complete = openingTag() !== undefined;
+      complete = openingTag(true) !== undefined;
     }
+    probing = false;
     const end = skipSpace(i);
     i = saved;
-    tokens.length = count;
     return complete && (end === length || isBreak(end));
   };
 
