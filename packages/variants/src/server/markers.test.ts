@@ -338,6 +338,20 @@ It's live below.
     ['\\\\<Variants id="g" />', ["g"]],
     ['\\<Variants id="g" /> <Variants id="live" />', ["live"]],
     [
+      'See <https://example.com/docs> then <Variants id="g"><Variant id="v" /></Variants>',
+      ["g", "v"],
+    ],
+    [
+      '<Variants id="g">Docs at <https://example.com/a> <Variant id="v" /></Variants>',
+      ["g", "v"],
+    ],
+    [
+      'See <https://example.com/a`b> then <Variants id="g"><Variant id="v" /></Variants> and `code`',
+      ["g", "v"],
+    ],
+    ['<https://example.com/ <Variants id="g" />', ["g"]],
+    ['<https://example.com/\n<Variants id="g" />', ["g"]],
+    [
       'See [docs](<https://example.com/docs>) then <Variants id="g"><Variant id="v" /></Variants>',
       ["g", "v"],
     ],
@@ -387,6 +401,24 @@ It's live below.
     );
     if (!added.ok) throw new Error(added.error);
     expect(added.source).toBe(source.replace(" />", `>${marker}</Variant>`));
+  });
+
+  it("keeps a block MDX note on its own indented line", () => {
+    const source =
+      '<Variants id="g">\n  <Variant id="v">\n    live\n  </Variant>\n</Variants>';
+    const added = insertNote(
+      source,
+      { group: "g", variant: "v" },
+      { note: "real" },
+      stamp,
+      true,
+    );
+    if (!added.ok) throw new Error(added.error);
+    expect(added.source).toBe(source.replace("live", `${marker}\n    live`));
+    expect(deleteNote(added.source, stamp.id, "g", true)).toEqual({
+      ok: true,
+      source,
+    });
   });
 
   it("skips an escaped MDX expression marker", () => {
