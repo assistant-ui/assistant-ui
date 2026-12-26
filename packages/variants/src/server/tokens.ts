@@ -237,21 +237,24 @@ export const tokenize = (source: string, mdx = false): Token[] => {
     };
     cursor++;
     const labelStart = cursor;
-    let depth = 1;
-    while (cursor < length && depth > 0 && cursor - labelStart <= 999) {
+    let labelHasText = false;
+    while (cursor < length && source[cursor] !== "]") {
+      if (cursor - labelStart > 999) return -1;
       const char = source[cursor]!;
       if (char === "\\" && punctuation(source[cursor + 1])) {
+        labelHasText = true;
         cursor += 2;
         continue;
       }
-      if (char === "[") depth++;
-      else if (char === "]") depth--;
-      else if (char === "\n" && /^[ \t]*\r?\n/.test(source.slice(cursor + 1)))
+      if (char === "[") return -1;
+      if (char === "\n" && /^[ \t]*\r?\n/.test(source.slice(cursor + 1)))
         return -1;
+      if (!" \t\r\n".includes(char)) labelHasText = true;
       cursor++;
     }
-    if (depth !== 0 || cursor - labelStart <= 1 || source[cursor] !== ":")
+    if (!labelHasText || source[cursor] !== "]" || source[cursor + 1] !== ":")
       return -1;
+    cursor++;
     cursor++;
     const gap = () => {
       let separated = false;
@@ -259,18 +262,34 @@ export const tokenize = (source: string, mdx = false): Token[] => {
         separated = true;
         cursor++;
       }
-      if (source[cursor] === "\n") {
-        let next = cursor + 1;
+      const newline =
+        source[cursor] === "\n"
+          ? 1
+          : source[cursor] === "\r" && source[cursor + 1] === "\n"
+            ? 2
+            : 0;
+      if (newline) {
+        let next = cursor + newline;
         while (source[next] === " " || source[next] === "\t") next++;
-        if (next < length && source[next] !== "\n") {
+        if (
+          next < length &&
+          source[next] !== "\n" &&
+          !(source[next] === "\r" && source[next + 1] === "\n")
+        ) {
           cursor = next;
           return 2;
         }
       }
       return separated ? 1 : 0;
     };
+    const atLineEnd = () =>
+      cursor >= length ||
+      source[cursor] === "\n" ||
+      (source[cursor] === "\r" && source[cursor + 1] === "\n");
     if (gap() === 2 && blockLine(cursor)) return -1;
     if (source[cursor] === "<") {
+      MDX_URL.lastIndex = cursor;
+      if (!MDX_URL.test(source) && jsxAt(cursor)) return -1;
       cursor++;
       while (
         cursor < length &&
@@ -331,39 +350,51 @@ export const tokenize = (source: string, mdx = false): Token[] => {
           continue;
         }
         if (closer === ")" && char === "(") break;
-        if (
-          char === "\n" &&
-          (/^[ \t]*\r?\n/.test(source.slice(cursor + 1)) ||
-            blockLine(cursor + 1))
-        )
-          break;
+        if (char === "\n") {
+          let next = cursor + 1;
+          while (source[next] === " " || source[next] === "\t") next++;
+          MDX_URL.lastIndex = next;
+          if (
+            /^[ \t]*\r?\n/.test(source.slice(cursor + 1)) ||
+            blockLine(cursor + 1) ||
+            (source[next] === "<" && !MDX_URL.test(source) && jsxAt(next))
+          )
+            break;
+        }
         cursor++;
       }
       if (closed) {
         while (source[cursor] === " " || source[cursor] === "\t") cursor++;
-        if (cursor >= length || source[cursor] === "\n") return cursor;
+        if (atLineEnd()) return cursor;
       }
       return separated === 2 ? destinationEnd : -1;
     }
     if (separated === 2) return destinationEnd;
-    return cursor >= length || source[cursor] === "\n" ? cursor : -1;
+    return atLineEnd() ? cursor : -1;
   };
 
   function children(name: string | undefined, markdown: boolean) {
     let lineStart = true;
+    let definitionEligible = true;
     while (i < length) {
       const char = source[i]!;
       if (markdown && lineStart) {
         const fence = FENCE.exec(source.slice(i, lineEnd(i)));
         if (fence) {
           skipFence(fence[1]!);
+          definitionEligible = true;
           continue;
         }
-        const definition = referenceDefinitionEnd(i);
-        if (definition !== -1) {
-          i = definition;
-          continue;
+        if (definitionEligible) {
+          const definition = referenceDefinitionEnd(i);
+          if (definition !== -1) {
+            i = definition;
+            continue;
+          }
         }
+        const line = source.slice(i, lineEnd(i));
+        definitionEligible =
+          /^[ \t]*\r?$/.test(line) || /^ {0,3}#{1,6}(?:[ \t\r]|$)/.test(line);
       }
       lineStart = char === "\n";
       if (char === "{") {

@@ -393,7 +393,40 @@ It's live below.
     ],
     [
       `[a [b]]: https://example.com "<Variants id='g' />"\n\n<Variants id="live" />`,
+      ["g", "live"],
+    ],
+    [
+      `[a \\[b\\]]: https://example.com "<Variants id='g' />"\n\n<Variants id="live" />`,
       ["live"],
+    ],
+    [
+      `[ ]: https://example.com "<Variants id='g' />"\n\n<Variants id="live" />`,
+      ["g", "live"],
+    ],
+    [
+      '[docs]: https://example.com "<Variants id=\'g\' />"\r\n\r\n<Variants id="live" />',
+      ["live"],
+    ],
+    [
+      '[docs]:\r\n  https://example.com\r\n  "<Variants id=\'g\' />"\r\n\r\n<Variants id="live" />',
+      ["live"],
+    ],
+    [
+      `Intro\n[docs]: https://example.com "<Variants id='g' />"\n\n<Variants id="live" />`,
+      ["g", "live"],
+    ],
+    [
+      `# Title\n[docs]: https://example.com "<Variants id='g' />"\n\n<Variants id="live" />`,
+      ["live"],
+    ],
+    [
+      `[a]: https://example.com "<Variants id='g' />"\n[b]: https://example.com "<Variants id='h' />"\n\n<Variants id="live" />`,
+      ["live"],
+    ],
+    ['[docs]:\n<Variants id="g" />\n\n<Variants id="live" />', ["g", "live"]],
+    [
+      `[docs]: https://example.com "title\n<Variants id='g' />\n"\n\n<Variants id="live" />`,
+      ["g", "live"],
     ],
     ['[docs]: https://example.com\n\n<Variants id="g" />', ["g"]],
     ['[docs]: https://example.com junk <Variants id="g" />', ["g"]],
