@@ -36,6 +36,8 @@ export interface OptionListProps extends Omit<
    * rejected promise reopens the list, because the answer never landed.
    */
   onConfirm?: ((ids: string[]) => void | Promise<void>) | undefined;
+  /** Called with the checked ids each time a multiple selection changes. */
+  onSelectionChange?: ((ids: string[]) => void) | undefined;
   confirmLabel?: string | undefined;
   /**
    * The committed answer. Once set, the list is a receipt of just these
@@ -69,6 +71,7 @@ export function OptionList({
   minSelections = 1,
   maxSelections,
   onConfirm,
+  onSelectionChange,
   confirmLabel = "Confirm",
   choice,
   className,
@@ -187,14 +190,11 @@ export function OptionList({
 
   const toggle = (id: string) => {
     if (locked) return;
-    setSelected((current) => {
-      const available = current.filter((value) => optionIds.has(value));
-      return available.includes(id)
-        ? available.filter((value) => value !== id)
-        : available.length < max
-          ? [...available, id]
-          : available;
-    });
+    const next = selectedIds.includes(id)
+      ? selectedIds.filter((value) => value !== id)
+      : [...selectedIds, id];
+    setSelected(next);
+    onSelectionChange?.(next);
   };
 
   const count = selectedIds.length;

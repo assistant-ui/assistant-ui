@@ -122,6 +122,20 @@ describe("QuestionFlow", () => {
     ).toContain("bg-foreground/[0.06]");
   });
 
+  it("keeps a selection that was not confirmed when going back", () => {
+    render(<QuestionFlow steps={STEPS} onComplete={() => {}} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "The whole team" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Unit tests" }));
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    fireEvent.click(screen.getByRole("button", { name: "The whole team" }));
+
+    const checked = (name: string) =>
+      screen.getByRole("checkbox", { name }).getAttribute("aria-checked");
+    expect(checked("Unit tests")).toBe("true");
+    expect(checked("Typecheck")).toBe("false");
+  });
+
   it("excludes answers for steps removed before completion", async () => {
     const onComplete = vi.fn();
     const { rerender } = render(

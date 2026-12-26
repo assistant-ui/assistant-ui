@@ -53,6 +53,9 @@ export function QuestionFlow({
     }
     return initial;
   });
+  // Checked but not confirmed with Next, so Back can restore it without
+  // counting it as an answer.
+  const [drafts, setDrafts] = useState<Record<string, string[]>>({});
   const [confirmedAnswers, setConfirmedAnswers] = useState<
     Record<string, string[]> | undefined
   >();
@@ -265,10 +268,13 @@ export function QuestionFlow({
           aria-labelledby={questionId}
           options={currentStep.options}
           selectionMode={currentStep.selectionMode}
-          defaultValue={currentAnswer}
+          defaultValue={drafts[currentStep.id] ?? currentAnswer}
           minSelections={currentStep.minSelections}
           maxSelections={currentStep.maxSelections}
           onConfirm={confirm}
+          onSelectionChange={(ids) =>
+            setDrafts((current) => ({ ...current, [currentStep.id]: ids }))
+          }
           confirmLabel={finalStep ? completeLabel : "Next"}
           className="max-w-none border-0 bg-transparent p-0 dark:bg-transparent"
         />
