@@ -297,12 +297,32 @@ export const tokenize = (source: string, mdx = false): Token[] => {
     return breaks.exec(source)?.index ?? length;
   };
 
+  // A backtick fence's info string cannot itself contain a backtick.
+  const fenceAt = (line: string) => {
+    const fence = FENCE.exec(line);
+    return fence &&
+      !(fence[1]!.startsWith("`") && line.slice(fence[0].length).includes("`"))
+      ? fence
+      : null;
+  };
+
+  // A fence can open inside a blockquote or list item, behind its marker.
+  const containerFenceAt = (line: string) => {
+    const fence =
+      /^[ \t]*(?:(?:>[ \t]*)+|(?:[-+*]|\d{1,9}[.)])[ \t]+)(`{3,}|~{3,})(.*)$/.exec(
+        line,
+      );
+    return fence && !(fence[1]!.startsWith("`") && fence[2]!.includes("`"))
+      ? fence[1]!
+      : null;
+  };
+
   const skipFence = (marker: string) => {
     let cursor = lineEnd(i);
     while (cursor < length) {
       const start = afterBreak(cursor);
       const end = lineEnd(start);
-      const line = source.slice(start, end);
+      const line = source.slice(start, end).replace(/^[ \t]*(?:>[ \t]*)+/, "");
       const fence = FENCE.exec(line);
       if (
         fence?.[1]?.startsWith(marker) &&
@@ -369,10 +389,60 @@ export const tokenize = (source: string, mdx = false): Token[] => {
   const containerStart = (line: string) =>
     /^[ \t]*(?:>|(?:[-+*]|1[.)])[ \t]+\S)/.test(line);
 
+  // A code span stays in its paragraph: a blank or block line between the
+  // opening and closing runs makes the opening run literal text instead.
+  const spanInterrupted = (from: number, to: number) => {
+    let lineStart = from;
+    while (lineStart > 0 && !isBreak(lineStart - 1)) lineStart--;
+    const opening = source.slice(lineStart, lineEnd(lineStart));
+    const inQuote = /^[ \t]*>/.test(opening);
+    const listIndent = /^[ \t]*(?=(?:[-+*]|\d{1,9}[.)])[ \t])/.exec(opening);
+    let cursor = from;
+    while (cursor < to) {
+      if (!isBreak(cursor)) {
+        cursor++;
+        continue;
+      }
+      const next = afterBreak(cursor);
+      if (next >= to) return false;
+      const line = source.slice(next, lineEnd(next));
+      if (
+        /^[ \t]*$/.test(line) ||
+        fenceAt(line) ||
+        containerFenceAt(line) ||
+        endsParagraph(line, next)
+      )
+        return true;
+      if (containerStart(line)) {
+        const marker = /^[ \t]*(?:>[ \t]*|(?:[-+*]|\d{1,9}[.)])[ \t]+)/.exec(
+          line,
+        )!;
+        const rest = line.slice(marker[0].length);
+        if (
+          /^[ \t]*$/.test(rest) ||
+          fenceAt(rest) ||
+          endsParagraph(rest, next + marker[0].length)
+        )
+          return true;
+        const quote = /^[ \t]*>/.test(line);
+        if (quote ? !inQuote : !listIndent) return true;
+        if (!quote && listIndent) {
+          const indent = /^[ \t]*/.exec(line)![0].length;
+          if (indent <= listIndent[0].length) return true;
+        }
+      }
+      cursor = next;
+    }
+    return false;
+  };
+
   const continuation = (at: number) => {
     const next = afterBreak(at);
     const line = source.slice(next, lineEnd(next));
-    return endsParagraph(line, next) || FENCE.test(line) || containerStart(line)
+    return endsParagraph(line, next) ||
+      fenceAt(line) ||
+      containerFenceAt(line) ||
+      containerStart(line)
       ? -1
       : next;
   };
@@ -514,12 +584,12 @@ export const tokenize = (source: string, mdx = false): Token[] => {
       const char = source[i]!;
       if (markdown && lineStart) {
         const line = source.slice(i, lineEnd(i));
-        const fence = FENCE.exec(line);
+        const fence = fenceAt(line)?.[1] ?? containerFenceAt(line);
         if (fence) {
           brackets.length = 0;
           canDefine = true;
           afterDefinition = false;
-          skipFence(fence[1]!);
+          skipFence(fence);
           continue;
         }
         if (canDefine) {
@@ -611,6 +681,7 @@ export const tokenize = (source: string, mdx = false): Token[] => {
           while (source[close] === "`") close++;
           close = source.indexOf(delimiter, close);
         }
+        if (close !== -1 && spanInterrupted(i + run, close)) close = -1;
         i = close === -1 ? i + run : close + run;
       } else i++;
     }
