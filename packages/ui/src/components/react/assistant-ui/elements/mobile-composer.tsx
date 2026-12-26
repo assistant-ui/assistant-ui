@@ -115,7 +115,7 @@ export function MobileComposer({
             aria-label="Message"
             className="text-foreground/85 placeholder:text-muted-foreground min-w-0 flex-1 bg-transparent text-[16px] outline-none"
           />
-          {value === "" && (
+          {isBlank && (
             <MicIcon className="text-muted-foreground size-4 shrink-0" />
           )}
         </div>

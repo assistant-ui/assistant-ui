@@ -1773,18 +1773,21 @@ describe("state that is carried by more than colour", () => {
       actions: [],
       onSend,
     };
-    const { getByRole, rerender } = render(
-      <MobileComposer {...props} value="   " />,
+    const { container, getByRole, rerender } = render(
+      <MobileComposer {...props} value={" \u3000"} />,
     );
     const input = getByRole("textbox", { name: "Message" });
     const send = getByRole("button", { name: "Send" }) as HTMLButtonElement;
 
     expect(send.disabled).toBe(true);
+    expect(container.querySelector(".lucide-mic")).not.toBeNull();
+    send.click();
     dispatchPlainEnter(input);
     expect(onSend).not.toHaveBeenCalled();
 
     rerender(<MobileComposer {...props} value=" Draft " />);
     expect(send.disabled).toBe(false);
+    expect(container.querySelector(".lucide-mic")).toBeNull();
     dispatchPlainEnter(input);
     expect(onSend).toHaveBeenCalledOnce();
   });
