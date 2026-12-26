@@ -412,6 +412,8 @@ It's live below.
     ["[\\![alt](img)](url \"<Variants id='g' />\")", ["g"]],
     [`# [docs](url "start\n<Variants id='g' />")`, ["g"]],
     [`# [docs\nmore](url "<Variants id='g' />")`, ["g"]],
+    [`[docs](url "title\n<Variants\n  id={'g'} />\n")`, ["g"]],
+    [`[docs](url "title\n<Variants\n  id={'g'} />")`, []],
     [`[docs](url "start\n{/* block */}\n<Variants id='g' />")`, ["g"]],
     [`[docs](url "start\n{1} text\n<Variants id='g' />")`, []],
     [`[docs](url "start\n{\n1\n}\n<Variants id='g' />")`, ["g"]],

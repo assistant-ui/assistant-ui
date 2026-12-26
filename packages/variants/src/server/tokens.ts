@@ -149,7 +149,7 @@ export const tokenize = (source: string, mdx = false): Token[] => {
     return match[0];
   };
 
-  function element(markdown: boolean) {
+  const openingTag = () => {
     const start = i;
     i++;
     const name = readName();
@@ -168,9 +168,7 @@ export const tokenize = (source: string, mdx = false): Token[] => {
       if (char === ">" || (char === "/" && source[i + 1] === ">")) {
         const selfClosing = char === "/";
         i += selfClosing ? 2 : 1;
-        tokens.push({ kind: "open", name, id, start, end: i, selfClosing });
-        if (!selfClosing) children(name, markdown);
-        return;
+        return { name, id, start, end: i, selfClosing };
       }
       if (char === "{") {
         i++;
@@ -194,6 +192,14 @@ export const tokenize = (source: string, mdx = false): Token[] => {
         }
       } else i++;
     }
+    return undefined;
+  };
+
+  function element(markdown: boolean) {
+    const tag = openingTag();
+    if (!tag) return;
+    tokens.push({ kind: "open", ...tag });
+    if (!tag.selfClosing) children(tag.name, markdown);
   }
 
   const breaks = /[\r\n]/g;
@@ -229,28 +235,37 @@ export const tokenize = (source: string, mdx = false): Token[] => {
     return at;
   };
 
-  const expressionBlock = (at: number) => {
+  const mdxBlock = (at: number) => {
     const start = skipSpace(at);
-    if (source[start] !== "{") return false;
-    // Look ahead with the JS scanner without recording JSX inside the expression.
+    const expression = source[start] === "{";
+    if (!expression && !jsxAt(start)) return false;
+    MDX_URL.lastIndex = start;
+    if (!expression && MDX_URL.test(source)) return false;
+    // Speculative JSX and expressions must not emit tags or note markers.
     const saved = i;
     const count = tokens.length;
-    i = start + 1;
-    code(true);
+    i = start;
+    let complete;
+    if (expression) {
+      i++;
+      code(true);
+      complete = source[i - 1] === "}";
+    } else {
+      complete = openingTag() !== undefined;
+    }
     const end = skipSpace(i);
-    const block = source[i - 1] === "}" && (end === length || isBreak(end));
     i = saved;
     tokens.length = count;
-    return block;
+    return complete && (end === length || isBreak(end));
   };
 
   const blockStart = (line: string, at: number) =>
     HEADING.test(line) ||
-    expressionBlock(at) ||
+    mdxBlock(at) ||
     /^[ \t]*(?:$|>|(?:[-+*]|1[.)])[ \t]+\S|(?:=+|-+)[ \t]*$)/.test(line) ||
     /^[ \t]*(?:(?:\*[ \t]*){3,}|(?:_[ \t]*){3,}|(?:-[ \t]*){3,})$/.test(line) ||
     FENCE.test(line) ||
-    /^[ \t]*<\/?(?:[A-Za-z_$][\w$.:-]*(?:[ \t][^<>]*)?\/?)?>[ \t]*$/.test(line);
+    /^[ \t]*<\/[\w$.:-]*>[ \t]*$/.test(line);
 
   const continuation = (at: number) => {
     const next = afterBreak(at);
