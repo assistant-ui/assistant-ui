@@ -1,806 +1,565 @@
 import { describe, expect, it } from "vitest";
+import type { JSONSchema7 } from "json-schema";
 import type { StandardJSONSchemaV1 } from "@standard-schema/spec";
 import {
+  type ToolJSONSchema,
   toJSONSchema,
   toPartialJSONSchema,
   toToolsJSONSchema,
 } from "./schema-utils";
 import type { Tool } from "./tool-types";
 
-const standardSchemaReturning = (result: Record<string, unknown>) => ({
-  "~standard": {
+const DRAFT_2020_12 = "https://json-schema.org/draft/2020-12/schema";
+const emptyParams = (): JSONSchema7 => ({ type: "object", properties: {} });
+
+const makeStandardSchema = ({
+  vendor = "test",
+  input,
+  extra,
+  asFunction = false,
+}: {
+  vendor?: string;
+  input?: (options: StandardJSONSchemaV1.Options) => Record<string, unknown>;
+  extra?: Record<string, unknown>;
+  asFunction?: boolean;
+} = {}) => {
+  const standard = {
     version: 1 as const,
-    vendor: "test",
+    vendor,
     validate: () => ({ value: {} }),
-    jsonSchema: {
-      input: () => ({ type: "object", ...result }),
-      output: () => ({ type: "object" }),
-    },
-  },
-});
+    ...(input
+      ? { jsonSchema: { input, output: () => ({ type: "object" }) } }
+      : {}),
+    ...extra,
+  };
+  return asFunction
+    ? Object.assign(() => {}, { "~standard": standard })
+    : { "~standard": standard };
+};
 
 describe("toJSONSchema", () => {
-  it("ignores the non-spec ~standard.toJSONSchema hook", () => {
-    const mockStandardSchema = {
-      "~standard": {
-        version: 1 as const,
-        vendor: "test",
-        validate: () => ({ value: {} }),
-        toJSONSchema: () => ({
-          type: "object",
-          properties: { name: { type: "string" } },
-        }),
-      },
-    };
+  it.each([
+    { label: "object", vendor: "test", asFunction: false },
+    { label: "function", vendor: "arktype", asFunction: true },
+  ])(
+    "converts a $label Standard JSON Schema with the draft-07 target",
+    ({ vendor, asFunction }) => {
+      let receivedOptions: StandardJSONSchemaV1.Options | undefined;
+      const schema = makeStandardSchema({
+        vendor,
+        asFunction,
+        input: (options) => {
+          receivedOptions = options;
+          return { type: "object", properties: { name: { type: "string" } } };
+        },
+      });
 
-    expect(() => toJSONSchema(mockStandardSchema)).toThrow(
-      'Could not convert the "test" schema to JSON Schema',
-    );
-  });
+      const expected = {
+        type: "object",
+        properties: { name: { type: "string" } },
+      };
+      expect(toJSONSchema(schema)).toEqual(expected);
+      expect(receivedOptions).toEqual({ target: "draft-07" });
+    },
+  );
 
-  it("passes the draft-07 target to object with toJSONSchema() method", () => {
+  it("passes the draft-07 target to a toJSONSchema() method", () => {
     let receivedOptions: StandardJSONSchemaV1.Options | undefined;
-    const schemaWithMethod = {
+    const schema = {
       toJSONSchema: (options: StandardJSONSchemaV1.Options) => {
         receivedOptions = options;
         return {
           $schema:
             options.target === "draft-07"
               ? "http://json-schema.org/draft-07/schema#"
-              : "https://json-schema.org/draft/2020-12/schema",
+              : DRAFT_2020_12,
           type: "object",
           properties: { age: { type: "number" } },
         };
       },
     };
 
-    const result = toJSONSchema(schemaWithMethod as never);
-    expect(receivedOptions).toEqual({ target: "draft-07" });
-    expect(result).toEqual({
+    expect(toJSONSchema(schema as never)).toEqual({
       $schema: "http://json-schema.org/draft-07/schema#",
       type: "object",
       properties: { age: { type: "number" } },
     });
+    expect(receivedOptions).toEqual({ target: "draft-07" });
   });
 
-  it("converts object with toJSON() method", () => {
+  it("converts an object with a toJSON() method and passes through plain JSONSchema7", () => {
     const schemaWithToJSON = {
       toJSON: () => ({
         type: "object",
         properties: { active: { type: "boolean" } },
       }),
     };
-
-    const result = toJSONSchema(schemaWithToJSON as never);
-    expect(result).toEqual({
+    expect(toJSONSchema(schemaWithToJSON as never)).toEqual({
       type: "object",
       properties: { active: { type: "boolean" } },
     });
-  });
 
-  it("converts a Standard Schema that is a function", () => {
-    const schema = Object.assign(() => {}, {
-      "~standard": {
-        version: 1,
-        vendor: "arktype",
-        validate: () => ({ value: {} }),
-        jsonSchema: {
-          input: () => ({ type: "object", properties: {} }),
-          output: () => ({ type: "object", properties: {} }),
-        },
-      },
-    });
-
-    expect(toJSONSchema(schema as never)).toEqual({
+    const plainSchema: JSONSchema7 = {
       type: "object",
-      properties: {},
-    });
-  });
-
-  it("throws for a function Standard Schema with no converter", () => {
-    const schema = Object.assign(() => {}, {
-      "~standard": {
-        version: 1,
-        vendor: "arktype",
-        validate: () => ({ value: {} }),
-      },
-    });
-
-    expect(() => toJSONSchema(schema as never)).toThrow(
-      /Could not convert the "arktype" schema/,
-    );
-  });
-
-  it("passes through plain JSONSchema7", () => {
-    const plainSchema = {
-      type: "object" as const,
-      properties: {
-        email: { type: "string" as const, format: "email" },
-      },
+      properties: { email: { type: "string", format: "email" } },
       required: ["email"],
     };
-
-    const result = toJSONSchema(plainSchema);
-    expect(result).toEqual(plainSchema);
+    expect(toJSONSchema(structuredClone(plainSchema))).toEqual(plainSchema);
   });
 
-  it("prioritizes StandardSchema over toJSONSchema method", () => {
-    const mixedSchema = {
-      "~standard": {
-        version: 1 as const,
-        vendor: "test",
-        validate: () => ({ value: {} }),
-        jsonSchema: {
+  it.each([
+    {
+      label: "StandardSchema over toJSONSchema()",
+      schema: {
+        ...makeStandardSchema({
           input: () => ({ type: "string", description: "from standard" }),
-          output: () => ({ type: "number" }),
-        },
+        }),
+        toJSONSchema: () => ({ type: "number", description: "from method" }),
       },
-      toJSONSchema: () => ({ type: "number", description: "from method" }),
-    };
-
-    const result = toJSONSchema(mixedSchema);
-    expect(result).toEqual({ type: "string", description: "from standard" });
+      expected: { type: "string", description: "from standard" },
+    },
+    {
+      label: "toJSONSchema() over toJSON()",
+      schema: {
+        toJSONSchema: () => ({
+          type: "string",
+          description: "from toJSONSchema",
+        }),
+        toJSON: () => ({ type: "number", description: "from toJSON" }),
+      },
+      expected: { type: "string", description: "from toJSONSchema" },
+    },
+  ])("prioritizes $label", ({ schema, expected }) => {
+    expect(toJSONSchema(schema as never)).toEqual(expected);
   });
 
-  it("prioritizes toJSONSchema over toJSON method", () => {
-    const mixedSchema = {
-      toJSONSchema: () => ({
-        type: "string",
-        description: "from toJSONSchema",
-      }),
-      toJSON: () => ({ type: "number", description: "from toJSON" }),
-    };
-
-    const result = toJSONSchema(mixedSchema as never);
-    expect(result).toEqual({
-      type: "string",
-      description: "from toJSONSchema",
-    });
-  });
-
-  it("throws when StandardSchema has no JSON Schema conversion method", () => {
-    const schemaWithoutMethod = {
-      "~standard": {
-        version: 1 as const,
-        vendor: "test",
-        validate: () => ({ value: {} }),
-        // no toJSONSchema method and no jsonSchema property
-      },
-    };
-
-    expect(() => toJSONSchema(schemaWithoutMethod)).toThrow(
-      "wrap the schema with test's Standard JSON Schema helper",
-    );
-  });
-
-  it("names the Zod helper when a Zod schema has no converter", () => {
-    const zodMiniSchema = {
-      "~standard": {
-        version: 1 as const,
-        vendor: "zod",
-        validate: () => ({ value: {} }),
-      },
-    };
-
-    expect(() => toJSONSchema(zodMiniSchema)).toThrow(
-      "convert it with z.toJSONSchema(schema)",
-    );
-  });
-
-  it("converts Standard JSON Schema inputs to draft-07 for tool parameters", () => {
-    const schema = {
-      "~standard": {
-        version: 1 as const,
-        vendor: "test",
-        validate: () => ({ value: {} }),
-        jsonSchema: {
-          input: ({ target }: StandardJSONSchemaV1.Options) => {
-            expect(target).toBe("draft-07");
-            return {
-              type: "object",
-              properties: { name: { type: "string" } },
-            };
-          },
-          output: () => ({ type: "number" }),
-        },
-      },
-    };
-
-    const result = toJSONSchema(schema);
-    expect(result).toEqual({
-      type: "object",
-      properties: { name: { type: "string" } },
-    });
-    expect(toToolsJSONSchema({ example: { parameters: schema } })).toEqual({
-      example: {
-        parameters: {
-          type: "object",
-          properties: { name: { type: "string" } },
-        },
-      },
-    });
-  });
-
-  it("rejects a Standard JSON Schema converter that ignores the target", () => {
-    const schema = {
-      "~standard": {
-        version: 1 as const,
-        vendor: "test",
-        validate: () => ({ value: {} }),
-        jsonSchema: {
-          input: () => ({
-            $schema: "https://json-schema.org/draft/2020-12/schema",
+  it.each([
+    {
+      label: "non-spec ~standard.toJSONSchema hook",
+      schema: makeStandardSchema({
+        extra: {
+          toJSONSchema: () => ({
             type: "object",
+            properties: { name: { type: "string" } },
           }),
-          output: () => ({ type: "object" }),
         },
-      },
-    };
+      }),
+      expectedError: 'Could not convert the "test" schema to JSON Schema',
+    },
+    {
+      label: "object Standard Schema with no converter",
+      schema: makeStandardSchema({ vendor: "test" }),
+      expectedError: "wrap the schema with test's Standard JSON Schema helper",
+    },
+    {
+      label: "function Standard Schema with no converter",
+      schema: makeStandardSchema({ vendor: "arktype", asFunction: true }),
+      expectedError: 'Could not convert the "arktype" schema',
+    },
+    {
+      label: "Zod Standard Schema with no converter",
+      schema: makeStandardSchema({ vendor: "zod" }),
+      expectedError: "convert it with z.toJSONSchema(schema)",
+    },
+  ])("throws a helpful error for $label", ({ schema, expectedError }) => {
+    expect(() => toJSONSchema(schema)).toThrow(expectedError);
+  });
+
+  it("rejects a Standard JSON Schema converter that ignores the draft-07 target", () => {
+    const schema = makeStandardSchema({
+      input: () => ({ $schema: DRAFT_2020_12, type: "object" }),
+    });
 
     expect(() => toJSONSchema(schema)).toThrow(
-      'asked for a draft-07 JSON Schema and returned "https://json-schema.org/draft/2020-12/schema"',
+      `asked for a draft-07 JSON Schema and returned "${DRAFT_2020_12}"`,
     );
   });
 
-  it("accepts every spelling of the draft-07 dialect id", () => {
-    for (const $schema of [
-      "http://json-schema.org/draft-07/schema#",
-      "http://json-schema.org/draft-07/schema",
-      "https://json-schema.org/draft-07/schema#",
-      "https://json-schema.org/draft-07/schema",
-    ]) {
-      expect(toJSONSchema(standardSchemaReturning({ $schema }))).toEqual({
-        $schema,
-        type: "object",
-      });
-    }
+  it.each([
+    "http://json-schema.org/draft-07/schema#",
+    "http://json-schema.org/draft-07/schema",
+    "https://json-schema.org/draft-07/schema#",
+    "https://json-schema.org/draft-07/schema",
+  ])("accepts draft-07 dialect id %s", ($schema) => {
+    const schema = makeStandardSchema({
+      input: () => ({ type: "object", $schema }),
+    });
+    expect(toJSONSchema(schema)).toEqual({ $schema, type: "object" });
   });
 
   it("accepts an undeclared dialect from the Standard JSON Schema converter", () => {
-    const declared = {
+    const undeclared = {
       type: "object",
       properties: { item: { $ref: "#/$defs/item" } },
       $defs: { item: { type: "string" } },
     };
-
-    expect(toJSONSchema(standardSchemaReturning(declared))).toEqual(declared);
+    const schema = makeStandardSchema({
+      input: () => structuredClone(undeclared),
+    });
+    expect(toJSONSchema(schema)).toEqual(undeclared);
   });
 
-  it("passes through a toJSONSchema() method answering in another dialect", () => {
-    const schema = {
-      toJSONSchema: () => ({
-        $schema: "https://json-schema.org/draft/2020-12/schema",
-        type: "object",
-      }),
-    };
-
+  it.each([
+    {
+      label: "toJSONSchema() method",
+      schema: {
+        toJSONSchema: () => ({ $schema: DRAFT_2020_12, type: "object" }),
+      },
+    },
+    {
+      label: "toJSON() method",
+      schema: {
+        toJSON: () => ({ $schema: DRAFT_2020_12, type: "object" }),
+      },
+    },
+    {
+      label: "plain JSON Schema",
+      schema: { $schema: DRAFT_2020_12, type: "object" as const },
+    },
+  ])("passes through another dialect from $label", ({ schema }) => {
     expect(toJSONSchema(schema as never)).toEqual({
-      $schema: "https://json-schema.org/draft/2020-12/schema",
+      $schema: DRAFT_2020_12,
       type: "object",
     });
-  });
-
-  it("passes through a toJSON() result in another dialect", () => {
-    const schema = {
-      toJSON: () => ({
-        $schema: "https://json-schema.org/draft/2020-12/schema",
-        type: "object",
-      }),
-    };
-
-    expect(toJSONSchema(schema as never)).toEqual({
-      $schema: "https://json-schema.org/draft/2020-12/schema",
-      type: "object",
-    });
-  });
-
-  it("passes through a plain schema in another dialect", () => {
-    const plainSchema = {
-      $schema: "https://json-schema.org/draft/2020-12/schema",
-      type: "object" as const,
-    };
-
-    expect(toJSONSchema(plainSchema)).toEqual(plainSchema);
-  });
-
-  it("keeps converting tools whose parameters arrive in another dialect", () => {
-    const remoteInputSchema = {
-      $schema: "https://json-schema.org/draft/2020-12/schema",
-      type: "object" as const,
-      properties: { query: { type: "string" as const } },
-    };
-
-    expect(
-      toToolsJSONSchema({ remote: { parameters: remoteInputSchema } }),
-    ).toEqual({ remote: { parameters: remoteInputSchema } });
   });
 });
 
 describe("toPartialJSONSchema", () => {
-  it("removes required from a flat object schema", () => {
-    const schema = {
-      type: "object" as const,
-      properties: {
-        name: { type: "string" as const },
-        age: { type: "number" as const },
-      },
-      required: ["name", "age"],
-    };
-    const result = toPartialJSONSchema(schema);
-    expect(result.required).toBeUndefined();
-    expect(result.properties).toEqual(schema.properties);
-  });
-
-  it("recursively removes required from nested objects", () => {
-    const schema = {
-      type: "object" as const,
-      properties: {
-        address: {
-          type: "object" as const,
-          properties: {
-            street: { type: "string" as const },
-            city: { type: "string" as const },
-          },
-          required: ["street", "city"],
+  it.each([
+    {
+      label: "flat object with additionalProperties",
+      input: {
+        type: "object" as const,
+        properties: {
+          name: { type: "string" as const },
+          age: { type: "number" as const },
         },
+        required: ["name", "age"],
+        additionalProperties: false,
       },
-      required: ["address"],
-    };
-    const result = toPartialJSONSchema(schema);
-    expect(result.required).toBeUndefined();
-    const address = result.properties!.address as Record<string, unknown>;
-    expect(address.required).toBeUndefined();
-  });
-
-  it("removes nested required without properties and preserves value constraints", () => {
-    const schema = {
-      type: "object" as const,
-      properties: {
-        settings: {
-          type: "object" as const,
-          required: ["name"],
-          additionalProperties: { type: "string" as const },
-        },
+      expected: {
+        type: "object",
+        properties: { name: { type: "string" }, age: { type: "number" } },
+        additionalProperties: false,
       },
-      required: ["settings"],
-    };
-
-    expect(toPartialJSONSchema(schema)).toEqual({
-      type: "object",
-      properties: {
-        settings: {
-          type: "object",
-          additionalProperties: { type: "string" },
-        },
-      },
-    });
-    expect(schema.properties.settings.required).toEqual(["name"]);
-  });
-
-  it("leaves array item schemas unchanged", () => {
-    const schema = {
-      type: "object" as const,
-      properties: {
-        tags: {
-          type: "array" as const,
-          items: {
+    },
+    {
+      label: "nested object with properties",
+      input: {
+        type: "object" as const,
+        properties: {
+          address: {
             type: "object" as const,
-            properties: { label: { type: "string" as const } },
-            required: ["label"],
+            properties: {
+              street: { type: "string" as const },
+              city: { type: "string" as const },
+            },
+            required: ["street", "city"],
+          },
+        },
+        required: ["address"],
+      },
+      expected: {
+        type: "object",
+        properties: {
+          address: {
+            type: "object",
+            properties: {
+              street: { type: "string" },
+              city: { type: "string" },
+            },
           },
         },
       },
-      required: ["tags"],
-    };
-    const result = toPartialJSONSchema(schema);
-    expect(result.required).toBeUndefined();
-    const tags = result.properties!.tags as Record<string, unknown>;
-    const items = tags.items as Record<string, unknown>;
-    expect(items.required).toEqual(["label"]);
-  });
-
-  it("handles schema with no required field", () => {
-    const schema = {
-      type: "object" as const,
-      properties: { x: { type: "string" as const } },
-    };
-    const result = toPartialJSONSchema(schema);
-    expect(result).toEqual(schema);
-  });
-
-  it("does not mutate the input schema", () => {
-    const schema = {
-      type: "object" as const,
-      properties: { a: { type: "string" as const } },
-      required: ["a"],
-    };
-    toPartialJSONSchema(schema);
-    expect(schema.required).toEqual(["a"]);
-  });
-
-  it("preserves additionalProperties", () => {
-    const schema = {
-      type: "object" as const,
-      properties: { x: { type: "string" as const } },
-      required: ["x"],
-      additionalProperties: false,
-    };
-    const result = toPartialJSONSchema(schema);
-    expect(result.additionalProperties).toBe(false);
-    expect(result.required).toBeUndefined();
-  });
+    },
+    {
+      label: "nested object without properties",
+      input: {
+        type: "object" as const,
+        properties: {
+          settings: {
+            type: "object" as const,
+            required: ["name"],
+            additionalProperties: { type: "string" as const },
+          },
+        },
+        required: ["settings"],
+      },
+      expected: {
+        type: "object",
+        properties: {
+          settings: {
+            type: "object",
+            additionalProperties: { type: "string" },
+          },
+        },
+      },
+    },
+    {
+      label: "array items left unchanged",
+      input: {
+        type: "object" as const,
+        properties: {
+          tags: {
+            type: "array" as const,
+            items: {
+              type: "object" as const,
+              properties: { label: { type: "string" as const } },
+              required: ["label"],
+            },
+          },
+        },
+        required: ["tags"],
+      },
+      expected: {
+        type: "object",
+        properties: {
+          tags: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: { label: { type: "string" } },
+              required: ["label"],
+            },
+          },
+        },
+      },
+    },
+    {
+      label: "schema with no required field",
+      input: {
+        type: "object" as const,
+        properties: { x: { type: "string" as const } },
+      },
+      expected: {
+        type: "object",
+        properties: { x: { type: "string" } },
+      },
+    },
+  ])(
+    "removes required recursively without mutating input ($label)",
+    ({ input, expected }) => {
+      const snapshot = structuredClone(input);
+      expect(toPartialJSONSchema(input)).toStrictEqual(expected);
+      expect(input).toEqual(snapshot);
+    },
+  );
 });
 
 describe("toToolsJSONSchema", () => {
   describe("filtering", () => {
-    it("excludes disabled tools by default", () => {
-      const tools: Record<string, Tool> = {
-        enabledTool: {
-          description: "Enabled tool",
-          parameters: { type: "object", properties: {} },
+    it.each<{ label: string; tool: Tool; included: boolean }>([
+      {
+        label: "enabled tool with undefined type",
+        tool: {
+          description: "Default tool",
+          parameters: emptyParams(),
         },
-        disabledTool: {
-          disabled: true,
-          description: "Disabled tool",
-          parameters: { type: "object", properties: {} },
+        included: true,
+      },
+      {
+        label: "disabled tool",
+        tool: { disabled: true, parameters: emptyParams() },
+        included: false,
+      },
+      {
+        label: "backend tool",
+        tool: { type: "backend" },
+        included: false,
+      },
+      {
+        label: "frontend tool without execute",
+        tool: { type: "frontend", parameters: emptyParams() },
+        included: false,
+      },
+      {
+        label: "human tool",
+        tool: { type: "human", parameters: emptyParams() },
+        included: true,
+      },
+      {
+        label: "frontend tool with backend-default parameters",
+        tool: {
+          type: "frontend",
+          parameters: emptyParams(),
+          execute: async () => {},
+          unstable_backendDefault: { parameters: true },
         },
-      };
-
-      const result = toToolsJSONSchema(tools);
-      expect(result).toHaveProperty("enabledTool");
-      expect(result).not.toHaveProperty("disabledTool");
+        included: false,
+      },
+      {
+        label: "human tool with backend-default parameters",
+        tool: {
+          type: "human",
+          parameters: emptyParams(),
+          unstable_backendDefault: { parameters: true },
+        },
+        included: false,
+      },
+    ])("default filter handles $label", ({ tool, included }) => {
+      const result = toToolsJSONSchema({ target: tool });
+      if (included) {
+        expect(result).toHaveProperty("target");
+      } else {
+        expect(result).not.toHaveProperty("target");
+      }
     });
 
-    it("excludes backend tools by default", () => {
+    it("respects a custom filter while still excluding missing or backend-default parameters", () => {
       const tools: Record<string, Tool> = {
-        frontendTool: {
-          type: "frontend",
-          description: "Frontend tool",
-          parameters: { type: "object", properties: {} },
-          execute: async () => {},
+        prefixed_enabled: {
+          description: "Enabled match",
+          parameters: emptyParams(),
         },
-        backendTool: {
+        prefixed_undescribed: { parameters: emptyParams() },
+        prefixed_disabled: {
+          disabled: true,
+          description: "Included via custom filter",
+          parameters: emptyParams(),
+        },
+        prefixed_backend: {
           type: "backend",
         },
-      };
-
-      const result = toToolsJSONSchema(tools);
-      expect(result).toHaveProperty("frontendTool");
-      expect(result).not.toHaveProperty("backendTool");
-    });
-
-    it("includes frontend tools", () => {
-      const tools: Record<string, Tool> = {
-        myTool: {
+        prefixed_backendDefault: {
           type: "frontend",
-          description: "A frontend tool",
-          parameters: { type: "object", properties: { x: { type: "number" } } },
-          execute: async () => {},
-        },
-      };
-
-      const result = toToolsJSONSchema(tools);
-      expect(result).toEqual({
-        myTool: {
-          description: "A frontend tool",
-          parameters: { type: "object", properties: { x: { type: "number" } } },
-        },
-      });
-    });
-
-    it("excludes frontend tools without execute by default", () => {
-      const tools: Record<string, Tool> = {
-        stubbedTool: {
-          type: "frontend",
-          description: "A frontend tool supplied by local overrides",
-          parameters: { type: "object", properties: {} },
-        },
-      };
-
-      const result = toToolsJSONSchema(tools);
-      expect(result).not.toHaveProperty("stubbedTool");
-    });
-
-    it("includes human tools", () => {
-      const tools: Record<string, Tool> = {
-        humanTool: {
-          type: "human",
-          description: "A human tool",
-          parameters: { type: "object", properties: {} },
-        },
-      };
-
-      const result = toToolsJSONSchema(tools);
-      expect(result).toHaveProperty("humanTool");
-    });
-
-    it("omits schemas for tools with backend parameter defaults", () => {
-      const tools: Record<string, Tool> = {
-        generatedFrontendTool: {
-          type: "frontend",
-          description: "A generated frontend tool",
-          parameters: { type: "object", properties: {} },
+          description: "Excluded despite custom filter",
+          parameters: emptyParams(),
           execute: async () => {},
           unstable_backendDefault: { parameters: true },
-        },
-        generatedHumanTool: {
-          type: "human",
-          description: "A generated human tool",
-          parameters: { type: "object", properties: {} },
-          unstable_backendDefault: { parameters: true },
-        },
-        olderFrontendTool: {
-          type: "frontend",
-          description: "An older frontend tool",
-          parameters: { type: "object", properties: {} },
-          execute: async () => {},
-        },
-      };
-
-      const result = toToolsJSONSchema(tools);
-      expect(result).not.toHaveProperty("generatedFrontendTool");
-      expect(result).not.toHaveProperty("generatedHumanTool");
-      expect(result).toHaveProperty("olderFrontendTool");
-    });
-
-    it("respects custom filter function", () => {
-      const tools: Record<string, Tool> = {
-        tool_a: {
-          disabled: true,
-          parameters: { type: "object", properties: {} },
-        },
-        tool_b: {
-          type: "backend",
-        },
-        tool_c: {
-          parameters: { type: "object", properties: {} },
-        },
-      };
-
-      // Custom filter that includes all tools regardless of disabled/backend
-      const result = toToolsJSONSchema(tools, {
-        filter: () => true,
-      });
-
-      // tool_a and tool_c have parameters, tool_b does not
-      expect(result).toHaveProperty("tool_a");
-      expect(result).not.toHaveProperty("tool_b"); // still excluded due to no parameters
-      expect(result).toHaveProperty("tool_c");
-    });
-
-    it("always excludes backend-default parameters with a custom filter", () => {
-      const tools: Record<string, Tool> = {
-        backendDefaultTool: {
-          type: "frontend",
-          parameters: { type: "object", properties: {} },
-          execute: async () => {},
-          unstable_backendDefault: { parameters: true },
-        },
-        normalTool: {
-          parameters: { type: "object", properties: {} },
-        },
-      };
-
-      const result = toToolsJSONSchema(tools, {
-        filter: () => true,
-      });
-
-      expect(result).not.toHaveProperty("backendDefaultTool");
-      expect(result).toHaveProperty("normalTool");
-    });
-
-    it("custom filter receives name and tool", () => {
-      const tools: Record<string, Tool> = {
-        prefixed_tool: {
-          description: "Should include",
-          parameters: { type: "object", properties: {} },
         },
         other_tool: {
-          description: "Should exclude",
-          parameters: { type: "object", properties: {} },
+          description: "Filtered out by name",
+          parameters: emptyParams(),
         },
       };
 
       const result = toToolsJSONSchema(tools, {
         filter: (name, tool) =>
-          name.startsWith("prefixed_") && tool.description !== undefined,
+          name.startsWith("prefixed_") &&
+          (tool.type === "backend" || tool.description !== undefined),
       });
 
-      expect(result).toHaveProperty("prefixed_tool");
-      expect(result).not.toHaveProperty("other_tool");
+      expect(Object.keys(result)).toEqual([
+        "prefixed_disabled",
+        "prefixed_enabled",
+      ]);
     });
   });
 
   describe("output format", () => {
-    it("includes description when present", () => {
-      const tools: Record<string, Tool> = {
-        myTool: {
+    it.each<{ label: string; tool: Tool; expected: ToolJSONSchema }>([
+      {
+        label: "emits only the description and parameters of a frontend tool",
+        tool: {
+          type: "frontend",
+          description: "A frontend tool",
+          parameters: { type: "object", properties: { x: { type: "number" } } },
+          execute: async () => {},
+        },
+        expected: {
+          description: "A frontend tool",
+          parameters: { type: "object", properties: { x: { type: "number" } } },
+        },
+      },
+      {
+        label: "includes description and providerOptions when present",
+        tool: {
           description: "This is my tool",
-          parameters: { type: "object", properties: {} },
-        },
-      };
-
-      const result = toToolsJSONSchema(tools);
-      expect(result.myTool).toEqual({
-        description: "This is my tool",
-        parameters: { type: "object", properties: {} },
-      });
-    });
-
-    it("omits description when absent", () => {
-      const tools: Record<string, Tool> = {
-        myTool: {
-          parameters: { type: "object", properties: {} },
-        },
-      };
-
-      const result = toToolsJSONSchema(tools);
-      expect(result.myTool).toEqual({
-        parameters: { type: "object", properties: {} },
-      });
-      expect(result.myTool).not.toHaveProperty("description");
-    });
-
-    it("omits description when empty string", () => {
-      const tools: Record<string, Tool> = {
-        myTool: {
-          description: "",
-          parameters: { type: "object", properties: {} },
-        },
-      };
-
-      const result = toToolsJSONSchema(tools);
-      expect(result.myTool).not.toHaveProperty("description");
-    });
-
-    it("converts parameters via toJSONSchema", () => {
-      const mockStandardSchema = {
-        "~standard": {
-          version: 1 as const,
-          vendor: "test",
-          validate: () => ({ value: {} }),
-          jsonSchema: {
-            input: () => ({
-              type: "object",
-              properties: { converted: { type: "boolean" } },
-            }),
-            output: () => ({ type: "object" }),
-          },
-        },
-      };
-
-      const tools: Record<string, Tool> = {
-        myTool: {
-          description: "Test",
-          parameters: mockStandardSchema,
-        },
-      };
-
-      const result = toToolsJSONSchema(tools);
-      expect(result.myTool!.parameters).toEqual({
-        type: "object",
-        properties: { converted: { type: "boolean" } },
-      });
-    });
-
-    it("forwards providerOptions verbatim when present", () => {
-      const tools: Record<string, Tool> = {
-        myTool: {
-          description: "Test",
-          parameters: { type: "object", properties: {} },
+          parameters: emptyParams(),
           providerOptions: { anthropic: { deferLoading: true } },
         },
-      };
-
-      const result = toToolsJSONSchema(tools);
-      expect(result.myTool).toEqual({
-        description: "Test",
-        parameters: { type: "object", properties: {} },
-        providerOptions: { anthropic: { deferLoading: true } },
-      });
+        expected: {
+          description: "This is my tool",
+          parameters: emptyParams(),
+          providerOptions: { anthropic: { deferLoading: true } },
+        },
+      },
+      {
+        label: "omits description and providerOptions when absent",
+        tool: { parameters: emptyParams() },
+        expected: { parameters: emptyParams() },
+      },
+      {
+        label: "omits description when empty string",
+        tool: { description: "", parameters: emptyParams() },
+        expected: { parameters: emptyParams() },
+      },
+    ])("$label", ({ tool, expected }) => {
+      const result = toToolsJSONSchema({ myTool: tool });
+      expect(result).toStrictEqual({ myTool: expected });
     });
 
-    it("omits providerOptions when absent", () => {
-      const tools: Record<string, Tool> = {
-        myTool: {
-          parameters: { type: "object", properties: {} },
+    it("converts Standard Schema parameters and preserves non-draft-07 plain schemas", () => {
+      const standardParams = makeStandardSchema({
+        input: ({ target }) => {
+          expect(target).toBe("draft-07");
+          return {
+            type: "object",
+            properties: { converted: { type: "boolean" } },
+          };
         },
+      });
+      const remoteParams: JSONSchema7 = {
+        $schema: DRAFT_2020_12,
+        type: "object",
+        properties: { query: { type: "string" } },
       };
 
-      const result = toToolsJSONSchema(tools);
-      expect(result.myTool).not.toHaveProperty("providerOptions");
+      const result = toToolsJSONSchema({
+        local: { description: "Local", parameters: standardParams },
+        remote: { parameters: structuredClone(remoteParams) },
+      });
+
+      expect(result).toEqual({
+        local: {
+          description: "Local",
+          parameters: {
+            type: "object",
+            properties: { converted: { type: "boolean" } },
+          },
+        },
+        remote: {
+          parameters: remoteParams,
+        },
+      });
     });
   });
 
   describe("stable ordering", () => {
-    it("emits tool names in alphabetical order", () => {
-      const tools: Record<string, Tool> = {
-        zebra: { parameters: { type: "object", properties: {} } },
-        apple: { parameters: { type: "object", properties: {} } },
-        mango: { parameters: { type: "object", properties: {} } },
-      };
-
-      const result = toToolsJSONSchema(tools);
-      expect(Object.keys(result)).toEqual(["apple", "mango", "zebra"]);
-    });
-
-    it("produces byte-identical output regardless of insertion order", () => {
+    it("emits tool names alphabetically with byte-identical JSON regardless of insertion order", () => {
       const a: Record<string, Tool> = {
-        zebra: { parameters: { type: "object", properties: {} } },
-        apple: { parameters: { type: "object", properties: {} } },
+        zebra: { parameters: emptyParams() },
+        skipped: { disabled: true, parameters: emptyParams() },
+        apple: { parameters: emptyParams() },
+        mango: { parameters: emptyParams() },
       };
       const b: Record<string, Tool> = {
-        apple: { parameters: { type: "object", properties: {} } },
-        zebra: { parameters: { type: "object", properties: {} } },
+        apple: { parameters: emptyParams() },
+        mango: { parameters: emptyParams() },
+        zebra: { parameters: emptyParams() },
       };
 
-      expect(JSON.stringify(toToolsJSONSchema(a))).toBe(
+      const resultA = toToolsJSONSchema(a);
+      expect(Object.keys(resultA)).toEqual(["apple", "mango", "zebra"]);
+      expect(JSON.stringify(resultA)).toBe(
         JSON.stringify(toToolsJSONSchema(b)),
       );
     });
   });
 
   describe("edge cases", () => {
-    it("returns empty object for undefined tools", () => {
-      const result = toToolsJSONSchema(undefined);
-      expect(result).toEqual({});
-    });
-
-    it("returns empty object for empty tools", () => {
-      const result = toToolsJSONSchema({});
-      expect(result).toEqual({});
-    });
-
-    it("returns empty object when all tools are filtered out", () => {
-      const tools: Record<string, Tool> = {
-        disabled1: {
-          disabled: true,
-          parameters: { type: "object", properties: {} },
-        },
-        disabled2: {
-          disabled: true,
-          parameters: { type: "object", properties: {} },
-        },
-      };
-
-      const result = toToolsJSONSchema(tools);
-      expect(result).toEqual({});
-    });
-
-    it("handles tools with undefined type (defaults to frontend behavior)", () => {
-      const tools: Record<string, Tool> = {
-        myTool: {
-          // no type specified
-          description: "Tool without type",
-          parameters: { type: "object", properties: {} },
-        },
-      };
-
-      const result = toToolsJSONSchema(tools);
-      expect(result).toHaveProperty("myTool");
-    });
-
-    it("handles multiple tools correctly", () => {
-      const tools: Record<string, Tool> = {
-        tool_1: {
-          description: "First tool",
-          parameters: { type: "object", properties: { a: { type: "string" } } },
-        },
-        tool_2: {
-          description: "Second tool",
-          parameters: { type: "object", properties: { b: { type: "number" } } },
-        },
-        tool_3: {
-          disabled: true,
-          parameters: { type: "object", properties: {} },
-        },
-      };
-
-      const result = toToolsJSONSchema(tools);
-      expect(Object.keys(result)).toHaveLength(2);
-      expect(result).toHaveProperty("tool_1");
-      expect(result).toHaveProperty("tool_2");
-      expect(result).not.toHaveProperty("tool_3");
+    it.each([
+      { label: "undefined tools", tools: undefined },
+      { label: "empty tools record", tools: {} },
+      {
+        label: "all tools filtered out",
+        tools: {
+          disabled1: { disabled: true, parameters: emptyParams() },
+          disabled2: { disabled: true, parameters: emptyParams() },
+        } satisfies Record<string, Tool>,
+      },
+    ])("returns empty object for $label", ({ tools }) => {
+      expect(toToolsJSONSchema(tools)).toEqual({});
     });
   });
 });

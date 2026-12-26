@@ -209,7 +209,7 @@ describe("getMessageContent file blocks", () => {
       appendMessage({
         type: "file",
         data: "https://r2.example/u/abc/file.pdf",
-        mimeType: "application/pdf",
+        mimeType: " application/pdf ",
         filename: "file.pdf",
       }),
     );
@@ -297,12 +297,28 @@ describe("getMessageContent file blocks", () => {
     ]);
   });
 
+  it("keeps a file id when its media type is malformed", () => {
+    const content = getMessageContent(
+      appendMessage({
+        type: "file",
+        data: "file_1",
+        mimeType: {},
+        sourceType: "id",
+      }),
+    );
+    expect(content[1]).toMatchObject({
+      id: "file_1",
+      mime_type: "application/octet-stream",
+      source_type: "id",
+    });
+  });
+
   it("emits an id source block with the value in the id key for sourceType id", () => {
     const content = getMessageContent(
       appendMessage({
         type: "file",
         data: "flx::storage:file_object:abc",
-        mimeType: "application/pdf",
+        mimeType: " application/pdf ",
         filename: "invoice.pdf",
         sourceType: "id",
       }),
@@ -343,6 +359,39 @@ describe("getMessageContent file blocks", () => {
         metadata: { filename: "key.pdf" },
         source_type: "url",
       },
+    ]);
+  });
+
+  it("uses the attachment type for inline, URL and id parts without a type", () => {
+    const content = getMessageContent({
+      content: [{ type: "text", text: "report" }],
+      attachments: [
+        {
+          contentType: " application/pdf ",
+          content: [
+            {
+              type: "file",
+              data: "data:text/plain,hello",
+              sourceType: "url",
+              mimeType: "",
+            },
+            { type: "file", data: "QUJD", mimeType: " " },
+            { type: "file", data: "data:%20;base64,SGk=", mimeType: "" },
+            { type: "file", data: "https://example.com/report", mimeType: "" },
+            { type: "file", data: "file_1", sourceType: "id", mimeType: " " },
+            { type: "file", data: "data:text/plain;base64,QUJD", mimeType: "" },
+          ],
+        },
+      ],
+    } as unknown as AppendMessage);
+    expect(content).toMatchObject([
+      { type: "text", text: "report" },
+      { url: "data:text/plain,hello", mime_type: "text/plain" },
+      { data: "QUJD", mime_type: "application/pdf" },
+      { data: "SGk=", mime_type: "application/pdf" },
+      { url: "https://example.com/report", mime_type: "application/pdf" },
+      { id: "file_1", mime_type: "application/pdf" },
+      { data: "QUJD", mime_type: "text/plain" },
     ]);
   });
 

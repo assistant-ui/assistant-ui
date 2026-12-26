@@ -368,8 +368,8 @@ describe("getFlueSendMessage", () => {
               content: [
                 {
                   type: "file",
-                  data: "data:application/pdf;base64,d29ybGQ=",
-                  mimeType: "application/pdf",
+                  data: "data:;base64,d29ybGQ=",
+                  mimeType: " ",
                 },
               ],
             },
@@ -399,7 +399,7 @@ describe("getFlueSendMessage", () => {
     expect(
       getFlueSendMessage(
         appendMessage([
-          { type: "file", data: "aGVsbG8=", mimeType: "Application/PDF" },
+          { type: "file", data: "aGVsbG8=", mimeType: " Application/PDF " },
         ]),
       ).documents,
     ).toEqual([

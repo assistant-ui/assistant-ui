@@ -696,12 +696,23 @@ describe("contentPartsToA2AParts", () => {
     ]);
   });
 
-  it("falls back to the attachment MIME type when the file part MIME is empty", () => {
+  it.each(["", " "])("uses the attachment type for %j", (mimeType) => {
     const result = contentPartsToA2AParts(
-      [{ type: "file", data: "ZmlsZQ==", mimeType: "" }],
-      "application/pdf",
+      [
+        { type: "file", data: "ZmlsZQ==", mimeType },
+        {
+          type: "file",
+          data: "data:text/plain,hello",
+          sourceType: "url",
+          mimeType,
+        },
+      ],
+      " application/pdf ",
     );
-    expect(result).toEqual([{ raw: "ZmlsZQ==", mediaType: "application/pdf" }]);
+    expect(result).toEqual([
+      { raw: "ZmlsZQ==", mediaType: "application/pdf" },
+      { url: "data:text/plain,hello", mediaType: "text/plain" },
+    ]);
   });
 
   it("omits mediaType when no MIME type is known", () => {

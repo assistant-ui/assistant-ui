@@ -364,6 +364,64 @@ It's live below.
       ["g", "v"],
     ],
     [
+      `[docs](https://example.com "<Variants id='g' />") then <Variants id="live" />`,
+      ["live"],
+    ],
+    [
+      '[docs](https://example.com "a ` b") then <Variants id="live" /> and `code`',
+      ["live"],
+    ],
+    [
+      '[docs](https://example.com "a { b") then <Variants id="live" />',
+      ["live"],
+    ],
+    [
+      `[docs](https://example.com (<Variants id='g' />)) then <Variants id="live" />`,
+      ["live"],
+    ],
+    [
+      '<Variants id="g">[docs](https://example.com "a ` b") <Variant id="v" /></Variants> and `code`',
+      ["g", "v"],
+    ],
+    ['[docs](not a link <Variants id="g" />)', ["g"]],
+    ['a](<Variants id="g" />)', ["g"]],
+    [`\\[docs](https://example.com "<Variants id='g' />")`, ["g"]],
+    [`[docs]("x <Variants id='g' /> y")`, ["g"]],
+    [`[docs]("a" "<Variants id='g' />")`, []],
+    ["[docs](foo\\ bar \"<Variants id='g' />\")", ["g"]],
+    ["[docs](url \"a\\\n\n<Variants id='g' />\")", ["g"]],
+    ["[docs](url\u00a0\"<Variants id='g' />\")", ["g"]],
+    ["[docs](url \"title\n# Heading\n<Variants id='g' />\")", ["g"]],
+    ["[\n# Heading\ndocs](url \"<Variants id='g' />\")", ["g"]],
+    ["[open\n```text\ncode\n```\n](url \"<Variants id='g' />\")", ["g"]],
+    [`[outer [inner](url)](url "<Variants id='g' />")`, ["g"]],
+    ["[docs](<url\\\n<Variants id='g' /> >)", ["g"]],
+    [`[docs](url\\(x\\) "<Variants id='g' />")`, []],
+    ["[docs](url \"a\nb <Variants id='g' />\")", []],
+    [`[![alt](img)](url "<Variants id='g' />")`, []],
+    ["[docs\nmore](url \"<Variants id='g' />\")", []],
+    ["[docs](url \"title\n- item <Variants id='g' />\")", ["g"]],
+    ["[docs](url \"title\r\r<Variants id='g' />\")", ["g"]],
+    ["[docs](url \"title\r\n> <Variants id='g' />\")", ["g"]],
+    ["[docs](url \"title\n<Variants id='g' />\nend\")", ["g"]],
+    ["[docs](url \"title\n<Variants id='g' />\")", []],
+    ["[docs](url (a (<Variants id='g' />))", []],
+    ['![<Variants id="alt" />](img) [<Variants id="link" />](url)', ["link"]],
+    ['![<Variants id="g" />](not a link)', ["g"]],
+    ["[\\\\![alt](img)](url \"<Variants id='g' />\")", []],
+    ["[\\![alt](img)](url \"<Variants id='g' />\")", ["g"]],
+    [`# [docs](url "start\n<Variants id='g' />")`, ["g"]],
+    [`# [docs\nmore](url "<Variants id='g' />")`, ["g"]],
+    [`[docs](url "title\n<Variants\n  id={'g'} />\n")`, ["g"]],
+    [`[docs](url "title\n<Variants\n  id={'g'} />")`, []],
+    [`[docs](url "start\n{<div> } <Variants id='g' />\n</div>}\n")`, ["g"]],
+    [`[docs](url "start\n{<div>it's <Variants id='g' />\n</div>}\n")`, ["g"]],
+    [`[docs](url "start\n{<div><Variants id='g' /></div>} more")`, []],
+    [`[docs](url "start\n{/* block */}\n<Variants id='g' />")`, ["g"]],
+    [`[docs](url "start\n{1} text\n<Variants id='g' />")`, []],
+    [`[docs](url "start\n{\n1\n}\n<Variants id='g' />")`, ["g"]],
+    [`[docs\n{1}\nmore](url "<Variants id='g' />")`, ["g"]],
+    [
       '[docs]: https://example.com "a ` b"\n\n<Variants id="g" /> and `code`',
       ["g"],
     ],
@@ -435,13 +493,49 @@ It's live below.
       `[docs]: https://example.com "<Variants id='g' />"\n\nSee [docs][docs].\n\n<Variants id="live" />`,
       ["live"],
     ],
+    [`[docs]: /guide "start\nend <Variants id='g' />"`, []],
+    [`[docs]: /guide\n"start <Variants id='g' />" tail`, ["g"]],
+    [`{/* block */}\n[docs]: /guide "<Variants id='g' />"`, []],
+    [`[^1]: note\n[docs]: /guide "<Variants id='g' />"`, []],
+    [`[docs]: /guide "start\n{1}\n<Variants id='g' />"`, ["g"]],
+    [`[a\nb]: /guide "<Variants id='g' />"`, []],
+    [`[${"a".repeat(998)}\n b]: /guide "<Variants id='g' />"`, ["g"]],
+    [`[docs]: /guide "title\n<Variants\n  id={'g'} />\nend"`, ["g"]],
   ])("finds live MDX tags in %s", (source, ids) => {
     expect(scanTags(source, true).map((tag) => tag.id)).toEqual(ids);
   });
 
+  it("respects the inline destination nesting limit", () => {
+    const nested = (n: number) =>
+      `[docs](${"(".repeat(n)}url${")".repeat(n)} "<Variants id='g' />")`;
+    expect(scanTags(nested(32), true)).toEqual([]);
+    expect(scanTags(nested(33), true).map((tag) => tag.id)).toEqual(["g"]);
+  });
+
+  it("recognizes an inner link after a long malformed destination", () => {
+    const source = `[outer](${"a".repeat(1040)}[inner](url "<Variants id='title' />") <Variants id="g" />`;
+    expect(scanTags(source, true).map((tag) => tag.id)).toEqual(["g"]);
+  });
+
+  it.each(["[x](", "[x](url ("])(
+    "keeps tags after repeated incomplete %s links",
+    (prefix) => {
+      const source = prefix.repeat(20_000) + ' <Variants id="g" />';
+      expect(scanTags(source, true).map((tag) => tag.id)).toEqual(["g"]);
+    },
+  );
+
+  it.each(["<X a", "<X a={", "{a", "<X\n>"])(
+    "keeps the live group after repeated %s lines in an unfinished edit",
+    (line) => {
+      const source = `[docs](url "title\n${(line + "\n").repeat(20_000)}end") <Variants id={'g'} />`;
+      expect(scanTags(source, true).map((tag) => tag.id)).toEqual(["g"]);
+    },
+  );
+
   it("writes only to the live MDX variant after a link and an inline example", () => {
     const guide =
-      '<Variant id="guide">[docs](<https://example.com/a b`c>) then `<Variant id="v">example</Variant>`</Variant>';
+      '<Variant id="guide">[docs](<https://example.com/a b`c> "<Variant id=\'v\'>title</Variant>") then `<Variant id="v">example</Variant>`</Variant>';
     const source = `<Variants id="g">\n  ${guide}\n  <Variant id="v">live</Variant>\n</Variants>`;
     const added = insertNote(
       source,

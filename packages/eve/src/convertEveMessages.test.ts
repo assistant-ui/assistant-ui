@@ -2562,36 +2562,58 @@ describe("getEveMessageContent", () => {
     },
   );
 
-  it("uses a file attachment's content type when its part has none", () => {
-    const message = {
-      ...baseAppendMessage,
-      content: [],
-      attachments: [
-        {
-          id: "file-1",
-          type: "file",
-          name: "report.pdf",
-          contentType: "application/pdf",
-          content: [
-            {
-              type: "file",
-              data: "https://example.com/report.pdf",
-              mimeType: "",
-            },
-          ],
-          status: { type: "complete" },
-        },
-      ],
-    } satisfies AppendMessage;
+  it.each([
+    [
+      "https://example.com/report.pdf",
+      "",
+      "https://example.com/report.pdf",
+      "application/pdf",
+    ],
+    [
+      "data:;base64,JVBERi0=",
+      " ",
+      "data:application/pdf;base64,JVBERi0=",
+      "application/pdf",
+    ],
+    [
+      "data:text/plain;base64,SGk=",
+      " ",
+      "data:text/plain;base64,SGk=",
+      "text/plain",
+    ],
+  ])(
+    "resolves a blank attachment part type for %s",
+    (data, mimeType, expected, mediaType) => {
+      const message = {
+        ...baseAppendMessage,
+        content: [],
+        attachments: [
+          {
+            id: "file-1",
+            type: "file",
+            name: "report.pdf",
+            contentType: "application/pdf",
+            content: [
+              {
+                type: "file",
+                data,
+                mimeType,
+              },
+            ],
+            status: { type: "complete" },
+          },
+        ],
+      } satisfies AppendMessage;
 
-    expect(getEveMessageContent(message)).toEqual([
-      {
-        type: "file",
-        data: "https://example.com/report.pdf",
-        mediaType: "application/pdf",
-      },
-    ]);
-  });
+      expect(getEveMessageContent(message)).toEqual([
+        {
+          type: "file",
+          data: expected,
+          mediaType,
+        },
+      ]);
+    },
+  );
 
   it("preserves opaque file references", () => {
     const message = {

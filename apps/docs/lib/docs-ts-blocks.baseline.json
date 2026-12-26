@@ -1998,11 +1998,6 @@
     "TS2304 <DraftRestore className=\"max-w-md\" draft={draft} savedAt={savedAt} onRestore={restore} onDiscard={discard} />",
     "TS2304 <DraftRestore className=\"max-w-md\" draft={draft} savedAt={savedAt} onRestore={restore} onDiscard={discard} />"
   ],
-  "apps/docs/content/elements/edit-message.mdx": [
-    "TS2304 <EditComposer />",
-    "TS2304 await resend(value);",
-    "TS2305 import { EditMessage } from \"@/components/assistant-ui/elements/edit-message\";"
-  ],
   "apps/docs/content/elements/elicitation-form.mdx": [
     "TS1005 { name: \"repo\", label: \"Repository\", value: \"\", kind: \"text\", required: true }",
     "TS1005 { name: \"repo\", label: \"Repository\", value: \"\", kind: \"text\", required: true }",
