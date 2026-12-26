@@ -20,8 +20,12 @@ export function resolveImageMediaType(
   image: string,
   contentType?: string | undefined,
 ): string {
-  if (contentType?.startsWith("image/") && !contentType.includes("*")) {
-    return contentType;
+  const declaredContentType = contentType?.trim();
+  if (
+    declaredContentType?.startsWith("image/") &&
+    !declaredContentType.includes("*")
+  ) {
+    return declaredContentType;
   }
 
   const declared = dataUrlMediaType(image);
@@ -55,7 +59,9 @@ export function resolveFileMediaType(
   data: string,
   mimeType?: string | undefined,
 ): string {
-  return mimeType || dataUrlMediaType(data) || "application/octet-stream";
+  return (
+    mimeType?.trim() || dataUrlMediaType(data) || "application/octet-stream"
+  );
 }
 
 /**

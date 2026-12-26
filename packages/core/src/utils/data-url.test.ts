@@ -183,6 +183,24 @@ describe("parseDataUrl", () => {
     });
   });
 
+  it("trims whitespace around the captured mime type", () => {
+    expect(parseDataUrl("data: image/png ;base64,aGVsbG8=")).toEqual({
+      mimeType: "image/png",
+      data: "aGVsbG8=",
+    });
+  });
+
+  it("treats a whitespace-only mime type as omitted", () => {
+    expect(parseDataUrl("data: ;base64,aGk=")).toEqual({
+      mimeType: "application/octet-stream",
+      data: "aGk=",
+    });
+    expect(parseDataUrl("data:;base64,aGk=", " ")).toEqual({
+      mimeType: "",
+      data: "aGk=",
+    });
+  });
+
   it("lowercases the captured mime type", () => {
     expect(parseDataUrl("data:IMAGE/PNG;base64,aGVsbG8=")).toEqual({
       mimeType: "image/png",
@@ -226,6 +244,15 @@ describe("dataUrlMediaType", () => {
     expect(
       dataUrlMediaType("data:IMAGE/SVG+XML;charset=utf-8,%3Csvg/%3E"),
     ).toBe("image/svg+xml");
+  });
+
+  it("trims whitespace around the declared type", () => {
+    expect(dataUrlMediaType("data: text/plain ;charset=utf-8,hello")).toBe(
+      "text/plain",
+    );
+    expect(dataUrlMediaType("data: ;base64,SGVsbG8=")).toBe(
+      "application/octet-stream",
+    );
   });
 
   it.each(["SGVsbG8=", "https://example.com/file", "data:"])(
@@ -339,6 +366,16 @@ describe("resolveFilePartSource", () => {
         data: "data:;base64,SGVsbG8=",
         mimeType: "",
       }),
+    ).toEqual({
+      kind: "data",
+      data: "SGVsbG8=",
+      mimeType: "application/octet-stream",
+    });
+  });
+
+  it("uses the binary default when the declared media type is blank", () => {
+    expect(
+      resolveFilePartSource({ data: "data:;base64,SGVsbG8=", mimeType: " " }),
     ).toEqual({
       kind: "data",
       data: "SGVsbG8=",

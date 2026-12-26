@@ -20,8 +20,9 @@ export function parseDataUrl(
 ): { mimeType: string; data: string } | null {
   const match = value.match(/^data:([^;,]*)(?:;[^;,]+)*;base64,([\s\S]*)$/i);
   if (!match) return null;
+  const declared = match[1]!.trim().toLowerCase();
   return {
-    mimeType: match[1] ? match[1].toLowerCase() : fallbackMimeType,
+    mimeType: declared || fallbackMimeType.trim(),
     data: match[2]!
       .replace(/%([\da-f]{2})/gi, (_match, hex: string) =>
         String.fromCharCode(Number.parseInt(hex, 16)),
@@ -39,11 +40,11 @@ export const resolveFilePartSource = (part: {
     return { kind: "url", url: part.data };
   }
 
-  const parsed = parseDataUrl(part.data, part.mimeType || undefined);
+  const parsed = parseDataUrl(part.data, part.mimeType.trim() || undefined);
   return {
     kind: "data",
     data: parsed?.data ?? part.data,
-    mimeType: parsed?.mimeType ?? part.mimeType,
+    mimeType: parsed?.mimeType ?? part.mimeType.trim(),
   };
 };
 
@@ -95,8 +96,9 @@ export function dataUrlMediaType(value: string): string | undefined {
 
   const header = value.slice(5, commaIndex);
   const parameterIndex = header.indexOf(";");
-  const mediaType =
-    parameterIndex === -1 ? header : header.slice(0, parameterIndex);
+  const mediaType = (
+    parameterIndex === -1 ? header : header.slice(0, parameterIndex)
+  ).trim();
 
   if (mediaType) return mediaType.toLowerCase();
   return header.toLowerCase().endsWith(";base64")

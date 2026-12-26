@@ -14,6 +14,10 @@ describe("resolveImageMediaType", () => {
     ).toBe("image/webp");
   });
 
+  it("trims whitespace around an image content type", () => {
+    expect(resolveImageMediaType(JPEG, " image/webp ")).toBe("image/webp");
+  });
+
   it("ignores a content type that is not an image", () => {
     expect(resolveImageMediaType(JPEG, "application/octet-stream")).toBe(
       "image/jpeg",
@@ -72,6 +76,15 @@ describe("resolveFileMediaType", () => {
         "application/pdf",
       ),
     ).toBe("application/pdf");
+  });
+
+  it("trims whitespace around the declared type", () => {
+    expect(resolveFileMediaType("QUJD", " application/pdf ")).toBe(
+      "application/pdf",
+    );
+    expect(resolveFileMediaType("data:text/plain,hello", " ")).toBe(
+      "text/plain",
+    );
   });
 
   it("falls back to the data url declaration when none is declared", () => {
