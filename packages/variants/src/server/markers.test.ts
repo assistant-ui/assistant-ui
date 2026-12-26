@@ -386,8 +386,27 @@ It's live below.
     ['[docs](not a link <Variants id="g" />)', ["g"]],
     ['a](<Variants id="g" />)', ["g"]],
     [`\\[docs](https://example.com "<Variants id='g' />")`, ["g"]],
+    [`[docs]("x <Variants id='g' /> y")`, ["g"]],
+    [`[docs]("a" "<Variants id='g' />")`, []],
+    ["[docs](foo\\ bar \"<Variants id='g' />\")", ["g"]],
+    ["[docs](url \"a\\\n\n<Variants id='g' />\")", ["g"]],
+    ["[docs](url\u00a0\"<Variants id='g' />\")", ["g"]],
+    ["[docs](url \"title\n# Heading\n<Variants id='g' />\")", ["g"]],
+    ["[\n# Heading\ndocs](url \"<Variants id='g' />\")", ["g"]],
+    ["[open\n```text\ncode\n```\n](url \"<Variants id='g' />\")", ["g"]],
+    [`[outer [inner](url)](url "<Variants id='g' />")`, ["g"]],
+    ["[docs](<url\\\n<Variants id='g' /> >)", ["g"]],
+    [`[docs](url\\(x\\) "<Variants id='g' />")`, []],
+    ["[docs](url \"a\nb <Variants id='g' />\")", []],
+    [`[![alt](img)](url "<Variants id='g' />")`, []],
+    ["[docs\nmore](url \"<Variants id='g' />\")", []],
   ])("finds live MDX tags in %s", (source, ids) => {
     expect(scanTags(source, true).map((tag) => tag.id)).toEqual(ids);
+  });
+
+  it("does not rescan the suffix for every failed link candidate", () => {
+    const source = "[x](".repeat(20_000) + ' <Variants id="g" />';
+    expect(scanTags(source, true).map((tag) => tag.id)).toEqual(["g"]);
   });
 
   it("writes only to the live MDX variant after a link and an inline example", () => {

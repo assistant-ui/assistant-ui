@@ -44,7 +44,8 @@ export const tokenize = (source: string, mdx = false): Token[] => {
   const tokens: Token[] = [];
   const length = source.length;
   let i = 0;
-  let brackets = 0;
+  let brackets: { image: boolean; active: boolean }[] = [];
+  let linkDeadUntil = 0;
 
   const startsExpression = (at: number) => {
     let cursor = at - 1;
@@ -224,20 +225,35 @@ export const tokenize = (source: string, mdx = false): Token[] => {
   /** Offset just after an inline link's `)`, or -1 when `at` opens no link. */
   const linkEnd = (at: number) => {
     let cursor = at + 1;
+    const fail = () => {
+      if (cursor - at > 1024) linkDeadUntil = Math.max(linkDeadUntil, cursor);
+      return -1;
+    };
+    const punctuation = (char: string | undefined) =>
+      char !== undefined && /[!-/:-@[-`{-~]/.test(char);
+    const space = (char: string) =>
+      char === " " ||
+      char === "\t" ||
+      char === "\n" ||
+      char === "\r" ||
+      char === "\f";
+    const blockAfter = (newline: number) => {
+      const line = source.slice(newline + 1, lineEnd(newline + 1));
+      return (
+        /^[ \t]*\r?$/.test(line) ||
+        /^ {0,3}#{1,6}(?:[ \t\r]|$)/.test(line) ||
+        FENCE.test(line)
+      );
+    };
     const whitespace = () => {
       const start = cursor;
-      while (cursor < length && /\s/.test(source[cursor]!)) {
-        if (
-          source[cursor] === "\n" &&
-          /^[ \t]*\r?\n/.test(source.slice(cursor + 1))
-        )
-          return -1;
+      while (cursor < length && space(source[cursor]!)) {
+        if (source[cursor] === "\n" && blockAfter(cursor)) return -1;
         cursor++;
       }
       return cursor > start ? 1 : 0;
     };
-    if (whitespace() === -1) return -1;
-    const hadDestination = source[cursor] !== '"' && source[cursor] !== "'";
+    if (whitespace() === -1) return fail();
     if (source[cursor] === "<") {
       cursor++;
       while (
@@ -246,47 +262,52 @@ export const tokenize = (source: string, mdx = false): Token[] => {
         source[cursor] !== "<" &&
         source[cursor] !== "\n"
       ) {
-        if (source[cursor] === "\\") cursor++;
+        if (source[cursor] === "\\" && punctuation(source[cursor + 1]))
+          cursor++;
         cursor++;
       }
-      if (source[cursor] !== ">") return -1;
+      if (source[cursor] !== ">") return fail();
       cursor++;
-    } else if (source[cursor] !== '"' && source[cursor] !== "'") {
+    } else {
       let depth = 0;
-      while (cursor < length && !/\s/.test(source[cursor]!)) {
+      while (cursor < length) {
         const char = source[cursor]!;
-        if (char === "\\") cursor++;
-        else if (char === "(") depth++;
+        if (space(char) || char.charCodeAt(0) < 32 || char === "\x7f") break;
+        if (char === "\\" && punctuation(source[cursor + 1])) {
+          cursor += 2;
+          continue;
+        }
+        if (char === "(") depth++;
         else if (char === ")") {
           if (depth === 0) break;
           depth--;
         }
         cursor++;
       }
-      if (depth !== 0) return -1;
+      if (depth !== 0) return fail();
     }
     const separated = whitespace();
-    if (separated === -1) return -1;
+    if (separated === -1) return fail();
     const opener = source[cursor];
     if (opener === '"' || opener === "'" || opener === "(") {
-      if (hadDestination && !separated) return -1;
+      if (!separated) return fail();
       const closer = opener === "(" ? ")" : opener;
       cursor++;
       while (cursor < length && source[cursor] !== closer) {
-        if (source[cursor] === "\\") cursor++;
-        else if (closer === ")" && source[cursor] === "(") return -1;
-        else if (
-          source[cursor] === "\n" &&
-          /^[ \t]*\r?\n/.test(source.slice(cursor + 1))
-        )
-          return -1;
+        const char = source[cursor]!;
+        if (char === "\\" && punctuation(source[cursor + 1])) {
+          cursor += 2;
+          continue;
+        }
+        if (closer === ")" && char === "(") return fail();
+        if (char === "\n" && blockAfter(cursor)) return fail();
         cursor++;
       }
-      if (cursor >= length) return -1;
+      if (cursor >= length) return fail();
       cursor++;
-      if (whitespace() === -1) return -1;
+      if (whitespace() === -1) return fail();
     }
-    return source[cursor] === ")" ? cursor + 1 : -1;
+    return source[cursor] === ")" ? cursor + 1 : fail();
   };
 
   function children(name: string | undefined, markdown: boolean) {
@@ -294,21 +315,33 @@ export const tokenize = (source: string, mdx = false): Token[] => {
     while (i < length) {
       const char = source[i]!;
       if (markdown && lineStart) {
-        const fence = FENCE.exec(source.slice(i, lineEnd(i)));
+        const line = source.slice(i, lineEnd(i));
+        const fence = FENCE.exec(line);
         if (fence) {
+          brackets = [];
           skipFence(fence[1]!);
           continue;
         }
+        if (/^ {0,3}#{1,6}(?:[ \t\r]|$)/.test(line)) brackets = [];
       }
       lineStart = char === "\n";
       if (markdown && char === "\n" && /^[ \t]*\r?\n/.test(source.slice(i + 1)))
-        brackets = 0;
+        brackets = [];
       if (markdown && char === "[") {
-        brackets++;
+        brackets.push({
+          image: source[i - 1] === "!" && source[i - 2] !== "\\",
+          active: true,
+        });
         i++;
-      } else if (markdown && char === "]" && brackets > 0) {
-        brackets--;
-        const end = source[i + 1] === "(" ? linkEnd(i + 1) : -1;
+      } else if (markdown && char === "]" && brackets.length > 0) {
+        const opener = brackets.pop()!;
+        const end =
+          opener.active && source[i + 1] === "(" && i + 1 >= linkDeadUntil
+            ? linkEnd(i + 1)
+            : -1;
+        if (end !== -1 && !opener.image)
+          for (const enclosing of brackets)
+            if (!enclosing.image) enclosing.active = false;
         i = end === -1 ? i + 1 : end;
       } else if (char === "{") {
         i++;
