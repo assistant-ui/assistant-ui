@@ -39,7 +39,7 @@ npm run dev
 
 ## What the route accepts
 
-`app/api/chat/route.ts` sets the prompt, the tools and the output limit on the server. `lib/chatRequest.ts` accepts only the messages this page sends, up to 60 messages and 100,000 characters, and the route answers 400 to anything else. When you change the form's fields, change them in `lib/chatRequest.ts` too. Add sign-in or a rate limit before you deploy the app publicly.
+`app/api/chat/route.ts` sets the prompt, the tools and the output limit on the server. `lib/chatRequest.ts` accepts only the messages this page sends, up to 60 messages and 100,000 characters, and the route answers 400 to anything else. A request from another site's page gets a 403. When you change the form's fields, change them in `lib/chatRequest.ts` too. Add sign-in or a rate limit before you deploy the app publicly.
 
 ## How the docs run it
 

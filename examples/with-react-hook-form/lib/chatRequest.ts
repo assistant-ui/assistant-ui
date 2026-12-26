@@ -11,30 +11,25 @@ const id = z.string().max(100);
 const textPart = z.object({ type: z.literal("text"), text: z.string() });
 const userTextPart = textPart.extend({ text: z.string().regex(/\S/) });
 
-const assistantPart = z.discriminatedUnion("type", [
+const toolPart = z.object({
+  type: z.enum(["tool-set_form_field", "tool-submit_form", "tool-reset_form"]),
+  toolCallId: z.string().regex(/^[\w-]{1,100}$/),
+  // A failed call keeps its arguments as sent, which may be no object.
+  input: z.record(z.string(), z.unknown()).catch({}),
+});
+
+const assistantPart = z.union([
   textPart,
   z.object({ type: z.literal("step-start") }),
-  z.object({ type: z.literal("reasoning") }),
-  z.object({
-    type: z.enum([
-      "tool-set_form_field",
-      "tool-submit_form",
-      "tool-reset_form",
-    ]),
-    toolCallId: z.string().regex(/^[\w-]{1,100}$/),
-    state: z.enum([
-      "input-streaming",
-      "input-available",
-      "output-available",
-      "output-error",
-    ]),
-    input: z.record(z.string(), z.unknown()).default({}),
-    output: z.unknown().optional(),
-    errorText: z.string().optional(),
+  toolPart.extend({ state: z.enum(["input-streaming", "input-available"]) }),
+  toolPart.extend({
+    state: z.literal("output-available"),
+    output: z.json(),
   }),
+  toolPart.extend({ state: z.literal("output-error"), errorText: z.string() }),
 ]);
 
-const field = z.string().max(2_000).default("");
+const field = z.string().default("");
 const formState = z.object({
   firstName: field,
   lastName: field,
@@ -58,9 +53,15 @@ const chatRequest = z.object({
         z.object({
           id,
           role: z.literal("assistant"),
-          parts: z
-            .array(assistantPart)
-            .transform((parts) => parts.filter((p) => p.type !== "reasoning")),
+          // The page sends the whole history each time, so a part the model
+          // doesn't need (its reasoning, a call to a tool that doesn't exist)
+          // is dropped: refusing it would end the conversation.
+          parts: z.array(z.unknown()).transform((parts) =>
+            parts.flatMap((part) => {
+              const parsed = assistantPart.safeParse(part);
+              return parsed.success ? [parsed.data] : [];
+            }),
+          ),
         }),
       ]),
     )

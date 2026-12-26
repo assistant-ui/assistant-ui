@@ -97,12 +97,27 @@ it.each([
     ],
   ],
   [
-    "reasoning, which is dropped",
+    "reasoning and an unknown tool, which are dropped",
     [
       user(),
       assistant(
         { type: "reasoning", text: "", providerMetadata: { openai: {} } },
+        toolCall({ type: "tool-evil", toolCallId: "call_0" }),
         toolCall(),
+      ),
+    ],
+  ],
+  [
+    "a failed tool call whose arguments were no JSON",
+    [
+      user(),
+      assistant(
+        toolCall({
+          state: "output-error",
+          input: "{broken",
+          output: undefined,
+          errorText: "Invalid input",
+        }),
       ),
     ],
   ],
@@ -110,6 +125,16 @@ it.each([
   const response = await post({ messages });
   expect(response.status).toBe(200);
   expect(await response.text()).toContain("Hi.");
+  expect(JSON.stringify(model.doStreamCalls[0])).not.toContain("evil");
+});
+
+it("answers with a long form value", async () => {
+  const response = await post({
+    messages: [user()],
+    system: `Form State:\n${JSON.stringify({ projectIdea: "x".repeat(10_000) })}`,
+  });
+  expect(response.status).toBe(200);
+  await response.text();
 });
 
 it.each([
@@ -121,8 +146,8 @@ it.each([
   ["blank text", { messages: [user(" ")] }],
   ["text that is no string", { messages: [user({})] }],
   [
-    "an unknown tool",
-    { messages: [user(), assistant(toolCall({ type: "tool-evil" }))] },
+    "a tool result without an output at the end",
+    { messages: [user(), assistant(toolCall({ output: undefined }))] },
   ],
   [
     "an assistant text at the end",
