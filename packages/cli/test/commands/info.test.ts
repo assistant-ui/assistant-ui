@@ -311,6 +311,43 @@ describe("info command", () => {
     }
   });
 
+  it.each([
+    { name: "the installed version", installed: true, expected: "npm 9.8.7" },
+    { name: "unknown when missing", installed: false, expected: "npm unknown" },
+  ])(
+    "reports the package manager version: $name",
+    async ({ installed, expected }) => {
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), "aui-info-pm-"));
+      const bin = path.join(root, "bin");
+      const consoleLog = vi.spyOn(console, "log").mockImplementation(() => {});
+
+      try {
+        fs.writeFileSync(path.join(root, "package.json"), "{}");
+        fs.writeFileSync(path.join(root, "package-lock.json"), "{}");
+        fs.mkdirSync(bin);
+        if (installed) {
+          // Package managers are `.cmd` shims on Windows.
+          fs.writeFileSync(path.join(bin, "npm.cmd"), "@echo 9.8.7\r\n");
+          fs.writeFileSync(path.join(bin, "npm"), "#!/bin/sh\necho 9.8.7\n", {
+            mode: 0o755,
+          });
+        }
+        vi.stubEnv("PATH", bin);
+
+        await info.parseAsync(["--cwd", root], { from: "user" });
+
+        const report = consoleLog.mock.calls.flat().join("\n").split("```")[1];
+        expect(report).toMatch(
+          new RegExp(`^  Package Manager:  ${expected}$`, "m"),
+        );
+      } finally {
+        vi.unstubAllEnvs();
+        consoleLog.mockRestore();
+        fs.rmSync(root, { recursive: true, force: true });
+      }
+    },
+  );
+
   it("lists a first-party peer once, under Packages", async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "aui-info-"));
     const consoleLog = vi.spyOn(console, "log").mockImplementation(() => {});
