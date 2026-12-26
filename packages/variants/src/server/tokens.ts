@@ -37,12 +37,14 @@ const FENCE = /^[ \t]*(`{3,}|~{3,})/;
  * Splits JSX, JS or MDX source into JSX tags and JS block comments, skipping
  * strings, template literals, regular expressions, line comments, JSX text and
  * (in MDX) code fences and inline code, so text that only looks like a tag or
- * a comment is never reported.
+ * a comment is never reported. In MDX, a link destination and title are
+ * skipped for the same reason: they are not text a tag can live in.
  */
 export const tokenize = (source: string, mdx = false): Token[] => {
   const tokens: Token[] = [];
   const length = source.length;
   let i = 0;
+  let brackets = 0;
 
   const startsExpression = (at: number) => {
     let cursor = at - 1;
@@ -219,6 +221,74 @@ export const tokenize = (source: string, mdx = false): Token[] => {
     i = length;
   };
 
+  /** Offset just after an inline link's `)`, or -1 when `at` opens no link. */
+  const linkEnd = (at: number) => {
+    let cursor = at + 1;
+    const whitespace = () => {
+      const start = cursor;
+      while (cursor < length && /\s/.test(source[cursor]!)) {
+        if (
+          source[cursor] === "\n" &&
+          /^[ \t]*\r?\n/.test(source.slice(cursor + 1))
+        )
+          return -1;
+        cursor++;
+      }
+      return cursor > start ? 1 : 0;
+    };
+    if (whitespace() === -1) return -1;
+    const hadDestination = source[cursor] !== '"' && source[cursor] !== "'";
+    if (source[cursor] === "<") {
+      cursor++;
+      while (
+        cursor < length &&
+        source[cursor] !== ">" &&
+        source[cursor] !== "<" &&
+        source[cursor] !== "\n"
+      ) {
+        if (source[cursor] === "\\") cursor++;
+        cursor++;
+      }
+      if (source[cursor] !== ">") return -1;
+      cursor++;
+    } else if (source[cursor] !== '"' && source[cursor] !== "'") {
+      let depth = 0;
+      while (cursor < length && !/\s/.test(source[cursor]!)) {
+        const char = source[cursor]!;
+        if (char === "\\") cursor++;
+        else if (char === "(") depth++;
+        else if (char === ")") {
+          if (depth === 0) break;
+          depth--;
+        }
+        cursor++;
+      }
+      if (depth !== 0) return -1;
+    }
+    const separated = whitespace();
+    if (separated === -1) return -1;
+    const opener = source[cursor];
+    if (opener === '"' || opener === "'" || opener === "(") {
+      if (hadDestination && !separated) return -1;
+      const closer = opener === "(" ? ")" : opener;
+      cursor++;
+      while (cursor < length && source[cursor] !== closer) {
+        if (source[cursor] === "\\") cursor++;
+        else if (closer === ")" && source[cursor] === "(") return -1;
+        else if (
+          source[cursor] === "\n" &&
+          /^[ \t]*\r?\n/.test(source.slice(cursor + 1))
+        )
+          return -1;
+        cursor++;
+      }
+      if (cursor >= length) return -1;
+      cursor++;
+      if (whitespace() === -1) return -1;
+    }
+    return source[cursor] === ")" ? cursor + 1 : -1;
+  };
+
   function children(name: string | undefined, markdown: boolean) {
     let lineStart = true;
     while (i < length) {
@@ -231,7 +301,16 @@ export const tokenize = (source: string, mdx = false): Token[] => {
         }
       }
       lineStart = char === "\n";
-      if (char === "{") {
+      if (markdown && char === "\n" && /^[ \t]*\r?\n/.test(source.slice(i + 1)))
+        brackets = 0;
+      if (markdown && char === "[") {
+        brackets++;
+        i++;
+      } else if (markdown && char === "]" && brackets > 0) {
+        brackets--;
+        const end = source[i + 1] === "(" ? linkEnd(i + 1) : -1;
+        i = end === -1 ? i + 1 : end;
+      } else if (char === "{") {
         i++;
         code(true, true);
       } else if (char === "<" && source[i + 1] === "/") {
@@ -253,7 +332,9 @@ export const tokenize = (source: string, mdx = false): Token[] => {
         (source[i + 1] === "\\" ||
           source[i + 1] === "`" ||
           source[i + 1] === "<" ||
-          source[i + 1] === "{")
+          source[i + 1] === "{" ||
+          source[i + 1] === "[" ||
+          source[i + 1] === "]")
       ) {
         i += 2;
       } else if (markdown && char === "`") {

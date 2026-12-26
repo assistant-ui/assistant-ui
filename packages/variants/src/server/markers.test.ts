@@ -363,6 +363,29 @@ It's live below.
       'See [docs](<https://example.com/a`b>) then <Variants id="g"><Variant id="v" /></Variants> and `code`',
       ["g", "v"],
     ],
+    [
+      `[docs](https://example.com "<Variants id='g' />") then <Variants id="live" />`,
+      ["live"],
+    ],
+    [
+      '[docs](https://example.com "a ` b") then <Variants id="live" /> and `code`',
+      ["live"],
+    ],
+    [
+      '[docs](https://example.com "a { b") then <Variants id="live" />',
+      ["live"],
+    ],
+    [
+      `[docs](https://example.com (<Variants id='g' />)) then <Variants id="live" />`,
+      ["live"],
+    ],
+    [
+      '<Variants id="g">[docs](https://example.com "a ` b") <Variant id="v" /></Variants> and `code`',
+      ["g", "v"],
+    ],
+    ['[docs](not a link <Variants id="g" />)', ["g"]],
+    ['a](<Variants id="g" />)', ["g"]],
+    [`\\[docs](https://example.com "<Variants id='g' />")`, ["g"]],
   ])("finds live MDX tags in %s", (source, ids) => {
     expect(scanTags(source, true).map((tag) => tag.id)).toEqual(ids);
   });
