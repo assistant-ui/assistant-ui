@@ -966,9 +966,7 @@ describe("POST /api/chat signed-out prompt", () => {
     ]);
     expect(options().tools).toEqual({});
     expect(options().maxOutputTokens).toBe(PLACEHOLDER_MAX_OUTPUT_TOKENS);
-    expect(options().prepareStep({ stepNumber: 0 })).toEqual({
-      toolChoice: "none",
-    });
+    expect(options().prepareStep({ stepNumber: 0 })).toBeUndefined();
     expect(await logged()).toMatchObject({
       access: "placeholder",
       demo: "none",

@@ -8,6 +8,7 @@ import {
   type ToolSet,
   type UIMessage,
 } from "ai";
+import { callsForbiddenTools } from "@/lib/model";
 import { getDistinctId } from "@/lib/posthog-server";
 import type { resolveChatModel } from "./provider";
 import { posthogTelemetry } from "./telemetry";
@@ -57,6 +58,20 @@ type ChatStreamOptions = Omit<
   | "telemetry"
   | "prompt"
 > & { messages: ModelMessage[] };
+
+const LAST_STEP_NOTE =
+  "You have no tool calls left in this reply. Answer now from what you already have, and say what you could not confirm.";
+
+/**
+ * The settings of a turn's last step, which has to answer. A model that calls
+ * forbidden tools gets none; the others keep them, because Anthropic refuses a
+ * conversation with tool calls in it when no tools are sent.
+ */
+export const lastStepSettings = (system: string, modelId: string) => ({
+  ...(callsForbiddenTools(modelId) ? { activeTools: [] } : {}),
+  toolChoice: "none" as const,
+  instructions: [system, LAST_STEP_NOTE].filter(Boolean).join("\n\n"),
+});
 
 function messageMetadata({ part }: { part: TextStreamPart<ToolSet> }) {
   if (part.type === "finish-step") return { modelId: part.response.modelId };

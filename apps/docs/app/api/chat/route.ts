@@ -1,6 +1,7 @@
 import {
   prepareChatMessages,
   prepareDemoChatMessages,
+  lastStepSettings,
   streamDocsChat,
 } from "@/lib/ai/chat-route";
 import {
@@ -317,7 +318,8 @@ async function chat(req: Request) {
     // Each step is charged its prompt when it starts and the rest of its
     // usage when it ends, so a step an abort or an error cuts off still
     // counts. The first prompt is reserved here, before the model is called;
-    // a later step's prompt is at least the one before it.
+    // a later step's prompt is at least the one before it, except a last step
+    // sent without tools, which stays charged for them.
     const firstPrompt = estimatePromptTokens(
       system,
       prunedMessages,
@@ -390,7 +392,9 @@ async function chat(req: Request) {
                 : 4096,
             stopWhen: stepCountIs(stepBudget),
             prepareStep: ({ stepNumber }) =>
-              stepNumber >= stepBudget - 1 ? { toolChoice: "none" } : undefined,
+              stepNumber >= stepBudget - 1 && !placeholder
+                ? lastStepSettings(system, modelId)
+                : undefined,
             onStepStart: async ({ steps }) => {
               const previous = steps.at(-1);
               if (!previous) return;

@@ -1,4 +1,8 @@
-import { prepareDocChatMessages, streamDocsChat } from "@/lib/ai/chat-route";
+import {
+  lastStepSettings,
+  prepareDocChatMessages,
+  streamDocsChat,
+} from "@/lib/ai/chat-route";
 import {
   checkDocsChatRateLimit,
   checkPublicAssistantRateLimit,
@@ -283,6 +287,7 @@ async function docChat(req: Request): Promise<Response> {
       { signedIn },
     );
 
+    const modelId = modelIdOf(modelConfig?.model);
     const topic = classifyDocsTopic(latestQuestionText(messages), pagePath);
     let turnLogged = false;
     const logTurn = (
@@ -297,12 +302,19 @@ async function docChat(req: Request): Promise<Response> {
       turnLogged = true;
       return captureDocsAssistantTurn({
         topic,
-        model: modelIdOf(modelConfig?.model),
+        model: modelId,
         ...summarizeDocsTurn({ steps, maxSteps: MAX_STEPS, ended }),
         input_tokens: usage?.inputTokens,
         output_tokens: usage?.outputTokens,
       });
     };
+
+    const system = [
+      SYSTEM_PROMPT,
+      pagePath ? `The user is currently viewing: ${pagePath}` : undefined,
+    ]
+      .filter(Boolean)
+      .join("\n\n");
 
     const { result, messageMetadata } = streamDocsChat(
       req,
@@ -313,19 +325,16 @@ async function docChat(req: Request): Promise<Response> {
         properties: { topic },
       },
       {
-        system: [
-          SYSTEM_PROMPT,
-          pagePath ? `The user is currently viewing: ${pagePath}` : undefined,
-        ]
-          .filter(Boolean)
-          .join("\n\n"),
+        system,
         messages: prunedMessages,
         maxOutputTokens: 8192,
         stopWhen: stepCountIs(MAX_STEPS),
         // The last step answers with what the earlier ones found, so a turn
         // never ends on a tool call the reader has no answer for.
         prepareStep: ({ stepNumber }) =>
-          stepNumber >= MAX_STEPS - 1 ? { toolChoice: "none" } : undefined,
+          stepNumber >= MAX_STEPS - 1
+            ? lastStepSettings(system, modelId)
+            : undefined,
         tools,
         onEnd: ({ steps, totalUsage }) =>
           logTurn("finished", steps, totalUsage),
