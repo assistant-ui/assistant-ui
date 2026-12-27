@@ -84,6 +84,9 @@ export function collectRuntimeImports(
   return imports;
 }
 
+export const bridgeImportRule =
+  "These bindings must work without a React peer. Only packages with a React peer may use the React compiler in aui-build.";
+
 export function forbiddenBridgeImports(entry: string) {
   const pending = [entry];
   const visited = new Set<string>();
