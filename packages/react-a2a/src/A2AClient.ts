@@ -711,11 +711,12 @@ function signalInit(signal?: AbortSignal): RequestInit {
 const SKIPPED_FRAME_SNIPPET_LENGTH = 120;
 
 function describeSkippedFrame(data: string, reason: string): string {
-  const collapsed = data.replace(/\s+/g, " ");
-  const snippet =
-    collapsed.length > SKIPPED_FRAME_SNIPPET_LENGTH
-      ? `${collapsed.slice(0, SKIPPED_FRAME_SNIPPET_LENGTH)}…`
-      : collapsed;
+  let snippet = data.replace(/\s+/g, " ");
+  if (snippet.length > SKIPPED_FRAME_SNIPPET_LENGTH) {
+    let end = SKIPPED_FRAME_SNIPPET_LENGTH;
+    if (snippet.codePointAt(end - 1)! > 0xffff) end--;
+    snippet = `${snippet.slice(0, end)}…`;
+  }
   return `${reason} (frame: ${snippet})`;
 }
 
