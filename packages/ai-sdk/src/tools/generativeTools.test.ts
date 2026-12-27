@@ -771,18 +771,7 @@ describe("AISDKToolkit", () => {
       }),
     );
 
-    const toolkit = new AISDKToolkit({
-      toolkit: {
-        docs: {
-          type: "mcp",
-          server: {
-            type: "http",
-            url: "http://localhost:3001/mcp",
-            connectionTimeout: 10_000,
-          },
-        },
-      },
-    });
+    const toolkit = createTimeoutToolkit();
 
     try {
       const toolsPromise = toolkit.tools();
@@ -807,18 +796,7 @@ describe("AISDKToolkit", () => {
       close,
     });
 
-    const toolkit = new AISDKToolkit({
-      toolkit: {
-        docs: {
-          type: "mcp",
-          server: {
-            type: "http",
-            url: "http://localhost:3001/mcp",
-            connectionTimeout: 10_000,
-          },
-        },
-      },
-    });
+    const toolkit = createTimeoutToolkit();
 
     try {
       const toolsPromise = toolkit.tools();

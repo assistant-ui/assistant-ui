@@ -927,6 +927,7 @@ describe("useAISDKRuntime tool approvals with a Chat", () => {
       .respondToToolApproval({ approved: true })
       .catch(() => {});
     await waitFor(() => expect(handler).toHaveBeenCalledOnce());
+    await waitFor(() => expect(approvalIn(view)?.approved).toBe(true));
 
     // The runtime moves to a different owner while the answer is in flight.
     owner = ownerB;
