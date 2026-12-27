@@ -1229,6 +1229,18 @@ const approvalData: MessageFixture = {
 };
 
 describe("useEveAgentRuntime concurrent sends", () => {
+  const createGatedSend = () => {
+    let resolveFirstSend!: () => void;
+    const firstSend = new Promise<void>((resolve) => {
+      resolveFirstSend = resolve;
+    });
+    const send = vi
+      .fn()
+      .mockReturnValueOnce(firstSend)
+      .mockResolvedValue(undefined);
+    return { send, resolveFirstSend };
+  };
+
   it("defers an approval clicked while a turn is in flight until the turn parks", async () => {
     let resolveFirstSend!: () => void;
     const send = vi.fn().mockImplementationOnce(
@@ -1272,16 +1284,7 @@ describe("useEveAgentRuntime concurrent sends", () => {
   });
 
   it("queues a send issued while a turn is in flight and preserves order", async () => {
-    let resolveFirstSend!: () => void;
-    const send = vi
-      .fn()
-      .mockImplementationOnce(
-        () =>
-          new Promise<void>((resolve) => {
-            resolveFirstSend = resolve;
-          }),
-      )
-      .mockResolvedValue(undefined);
+    const { send, resolveFirstSend } = createGatedSend();
     const agent = createAgent({ messages: settledData.messages, send });
     mockUseEveAgent.mockReturnValue(agent as never);
     const { result } = renderHook(() => useEveAgentRuntime());
@@ -1311,16 +1314,7 @@ describe("useEveAgentRuntime concurrent sends", () => {
   });
 
   it("drops a queued send when the run is cancelled before it dispatches", async () => {
-    let resolveFirstSend!: () => void;
-    const send = vi
-      .fn()
-      .mockImplementationOnce(
-        () =>
-          new Promise<void>((resolve) => {
-            resolveFirstSend = resolve;
-          }),
-      )
-      .mockResolvedValue(undefined);
+    const { send, resolveFirstSend } = createGatedSend();
     const agent = createAgent({ messages: settledData.messages, send });
     mockUseEveAgent.mockReturnValue(agent as never);
     const { result } = renderHook(() => useEveAgentRuntime());
@@ -1351,16 +1345,7 @@ describe("useEveAgentRuntime concurrent sends", () => {
   });
 
   it("returns a cancelled queued send to the composer", async () => {
-    let resolveFirstSend!: () => void;
-    const send = vi
-      .fn()
-      .mockImplementationOnce(
-        () =>
-          new Promise<void>((resolve) => {
-            resolveFirstSend = resolve;
-          }),
-      )
-      .mockResolvedValue(undefined);
+    const { send, resolveFirstSend } = createGatedSend();
     const agent = createAgent({ messages: settledData.messages, send });
     mockUseEveAgent.mockReturnValue(agent as never);
     const { result } = renderHook(() => useEveAgentRuntime());
@@ -1394,16 +1379,7 @@ describe("useEveAgentRuntime concurrent sends", () => {
   });
 
   it("returns the queued send when cancel keeps the trailing message", async () => {
-    let resolveFirstSend!: () => void;
-    const send = vi
-      .fn()
-      .mockImplementationOnce(
-        () =>
-          new Promise<void>((resolve) => {
-            resolveFirstSend = resolve;
-          }),
-      )
-      .mockResolvedValue(undefined);
+    const { send, resolveFirstSend } = createGatedSend();
     // Before the turn streams, the dispatched message is the thread's trailing
     // user leaf. Eve owns that message and cannot remove it on cancel.
     const agent = createAgent({
@@ -1488,16 +1464,7 @@ describe("useEveAgentRuntime concurrent sends", () => {
   });
 
   it("drops a queued send when the hook unmounts before it dispatches", async () => {
-    let resolveFirstSend!: () => void;
-    const send = vi
-      .fn()
-      .mockImplementationOnce(
-        () =>
-          new Promise<void>((resolve) => {
-            resolveFirstSend = resolve;
-          }),
-      )
-      .mockResolvedValue(undefined);
+    const { send, resolveFirstSend } = createGatedSend();
     const agent = createAgent({ messages: settledData.messages, send });
     mockUseEveAgent.mockReturnValue(agent as never);
     const { result, unmount } = renderHook(() => useEveAgentRuntime());
@@ -1518,9 +1485,9 @@ describe("useEveAgentRuntime concurrent sends", () => {
     });
     unmount();
 
-    resolveFirstSend();
-    await Promise.resolve();
-    await Promise.resolve();
+    await act(async () => {
+      resolveFirstSend();
+    });
     expect(send).toHaveBeenCalledTimes(1);
   });
 
@@ -1542,16 +1509,7 @@ describe("useEveAgentRuntime concurrent sends", () => {
   });
 
   it("orders a send issued mid-promotion after the in-flight staged draft", async () => {
-    let resolveFirstSend!: () => void;
-    const send = vi
-      .fn()
-      .mockImplementationOnce(
-        () =>
-          new Promise<void>((resolve) => {
-            resolveFirstSend = resolve;
-          }),
-      )
-      .mockResolvedValue(undefined);
+    const { send, resolveFirstSend } = createGatedSend();
     const agent = createAgent({ messages: settledData.messages, send });
     mockUseEveAgent.mockReturnValue(agent as never);
     const { result } = renderHook(() => useEveAgentRuntime());

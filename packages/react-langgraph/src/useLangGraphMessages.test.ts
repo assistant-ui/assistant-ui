@@ -1388,7 +1388,18 @@ describe("useLangGraphMessages", {}, () => {
     expect(result.current.messages).toEqual([previousMessage]);
   });
 
-  it("restores an explicitly removed message when the stream fails before its first event", async () => {
+  it.each([
+    [
+      "restores an explicitly removed message when the stream fails before its first event",
+      "earlier",
+      ["later", "failed"],
+    ],
+    [
+      "restores all removed messages when the stream fails before its first event",
+      "__remove_all__",
+      ["failed"],
+    ],
+  ])("%s", async (_name, removedId, pendingIds) => {
     const streamError = new Error("stream failed before the first event");
     const streamSpy = vi.fn(async function* () {
       throw streamError;
@@ -1407,44 +1418,14 @@ describe("useLangGraphMessages", {}, () => {
     act(() => {
       sendMessagePromise = result.current.sendMessage(
         [
-          { id: "earlier", type: "remove", content: [] },
+          { id: removedId, type: "remove", content: [] },
           { id: "failed", type: "human", content: "Failed turn" },
         ],
         {},
       );
     });
 
-    await act(async () => {
-      await expect(sendMessagePromise).rejects.toBe(streamError);
-    });
-    expect(result.current.messages).toEqual([earlier, later]);
-  });
-
-  it("restores all removed messages when the stream fails before its first event", async () => {
-    const streamError = new Error("stream failed before the first event");
-    const streamSpy = vi.fn(async function* () {
-      throw streamError;
-    });
-    const { result } = renderHook(() =>
-      useLangGraphMessages({
-        stream: streamSpy,
-        appendMessage: appendLangChainChunk,
-      }),
-    );
-    const earlier = { id: "earlier", type: "human" as const, content: "First" };
-    const later = { id: "later", type: "human" as const, content: "Second" };
-    act(() => result.current.setMessages([earlier, later]));
-
-    let sendMessagePromise!: Promise<void>;
-    act(() => {
-      sendMessagePromise = result.current.sendMessage(
-        [
-          { id: "__remove_all__", type: "remove", content: [] },
-          { id: "failed", type: "human", content: "Failed turn" },
-        ],
-        {},
-      );
-    });
+    expect(result.current.messages.map(({ id }) => id)).toEqual(pendingIds);
 
     await act(async () => {
       await expect(sendMessagePromise).rejects.toBe(streamError);

@@ -2201,55 +2201,27 @@ describe("AISDKMessageConverter", () => {
     });
   });
 
-  it("maps TextUIPart.state onto the per-part status", () => {
+  it.each([
+    ["TextUIPart", "text"],
+    ["ReasoningUIPart", "reasoning"],
+  ])("maps %s.state onto the per-part status", (_name, type) => {
     const converted = AISDKMessageConverter.toThreadMessages([
       {
         id: "a1",
         role: "assistant",
         parts: [
-          { type: "text", text: "streaming", state: "streaming" },
-          { type: "text", text: "done", state: "done" },
-          { type: "text", text: "unset" },
+          { type, text: "live", state: "streaming" },
+          { type, text: "settled", state: "done" },
+          { type, text: "unset" },
         ],
       } as any,
     ]);
 
-    expect(converted[0]?.content[0]).toMatchObject({
-      type: "text",
-      text: "streaming",
-      status: { type: "running" },
-    });
-    expect(converted[0]?.content[1]).toMatchObject({
-      type: "text",
-      text: "done",
-      status: { type: "complete" },
-    });
-    expect(converted[0]?.content[2]).not.toHaveProperty("status");
-  });
-
-  it("maps ReasoningUIPart.state onto the per-part status", () => {
-    const converted = AISDKMessageConverter.toThreadMessages([
-      {
-        id: "a1",
-        role: "assistant",
-        parts: [
-          { type: "reasoning", text: "thinking", state: "streaming" },
-          { type: "reasoning", text: "settled", state: "done" },
-          { type: "reasoning", text: "unset" },
-        ],
-      } as any,
+    expect(converted[0]?.content).toMatchObject([
+      { type, text: "live", status: { type: "running" } },
+      { type, text: "settled", status: { type: "complete" } },
+      { type, text: "unset" },
     ]);
-
-    expect(converted[0]?.content[0]).toMatchObject({
-      type: "reasoning",
-      text: "thinking",
-      status: { type: "running" },
-    });
-    expect(converted[0]?.content[1]).toMatchObject({
-      type: "reasoning",
-      text: "settled",
-      status: { type: "complete" },
-    });
     expect(converted[0]?.content[2]).not.toHaveProperty("status");
   });
 
@@ -2352,7 +2324,18 @@ describe("AISDKMessageConverter", () => {
     });
   });
 
-  it("prefers output._meta.ui.resourceUri over output._meta['ui/resourceUri']", () => {
+  it.each([
+    [
+      "prefers output._meta.ui.resourceUri over output._meta['ui/resourceUri']",
+      "ui://app/nested.html",
+      "ui://app/nested.html",
+    ],
+    [
+      "falls back to output._meta['ui/resourceUri'] when the nested resourceUri is not a ui:// app uri",
+      "https://example.com/not-an-app",
+      "ui://app/flat.html",
+    ],
+  ])("%s", (_name, nestedUri, resourceUri) => {
     const converted = AISDKMessageConverter.toThreadMessages([
       {
         id: "a1",
@@ -2366,7 +2349,7 @@ describe("AISDKMessageConverter", () => {
             toolMetadata: { toolName: "hello_ui" },
             output: {
               _meta: {
-                ui: { resourceUri: "ui://app/nested.html" },
+                ui: { resourceUri: nestedUri },
                 "ui/resourceUri": "ui://app/flat.html",
               },
               content: [{ type: "text", text: "" }],
@@ -2379,41 +2362,7 @@ describe("AISDKMessageConverter", () => {
     const call = converted[0]?.content.find(
       (part): part is any => part.type === "tool-call",
     );
-    expect(call?.mcp?.app).toEqual({
-      resourceUri: "ui://app/nested.html",
-    });
-  });
-
-  it("falls back to output._meta['ui/resourceUri'] when the nested resourceUri is not a ui:// app uri", () => {
-    const converted = AISDKMessageConverter.toThreadMessages([
-      {
-        id: "a1",
-        role: "assistant",
-        parts: [
-          {
-            type: "tool-hello_ui",
-            toolCallId: "tc-1",
-            state: "output-available",
-            input: {},
-            toolMetadata: { toolName: "hello_ui" },
-            output: {
-              _meta: {
-                ui: { resourceUri: "https://example.com/not-an-app" },
-                "ui/resourceUri": "ui://app/flat.html",
-              },
-              content: [{ type: "text", text: "" }],
-            },
-          },
-        ],
-      } as any,
-    ]);
-
-    const call = converted[0]?.content.find(
-      (part): part is any => part.type === "tool-call",
-    );
-    expect(call?.mcp?.app).toEqual({
-      resourceUri: "ui://app/flat.html",
-    });
+    expect(call?.mcp?.app).toEqual({ resourceUri });
   });
 
   it("reads the output._meta pointer when callProviderMetadata.mcp marks the call", () => {
