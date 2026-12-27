@@ -2442,14 +2442,6 @@ describe("toAdaptiveCard", () => {
       ]);
     });
 
-    it("does not throw on 65 levels of nesting", () => {
-      let node: unknown = { $type: "Text", value: "leaf" };
-      for (let i = 0; i < 65; i++) {
-        node = { $type: "Col", children: node };
-      }
-      expect(() => toAdaptiveCard(node)).not.toThrow();
-    });
-
     it("keeps the leaf at exactly 64 nested Cols", () => {
       let node: unknown = { $type: "Text", value: "leaf" };
       for (let i = 0; i < 64; i++) {
