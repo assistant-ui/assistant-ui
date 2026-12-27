@@ -102,7 +102,7 @@ const mountParent = async () => {
   return parent.result.current;
 };
 
-it("pins the thread load controller across Fast Refresh", async () => {
+const mountPendingLoad = async () => {
   const pending = deferred<{ messages: LangChainMessage[] }>();
   const load = vi.fn(
     (_id: string, _config?: { signal: AbortSignal }) => pending.promise,
@@ -131,9 +131,20 @@ it("pins the thread load controller across Fast Refresh", async () => {
     </AssistantRuntimeProvider>,
   );
   await waitFor(() => expect(load).toHaveBeenCalledTimes(1));
+  return {
+    pending,
+    load,
+    view,
+    refreshHost: () => refresh(Before, After),
+    getRuntime: () => runtime,
+  };
+};
+
+it("pins the thread load controller across Fast Refresh", async () => {
+  const { refreshHost, view } = await mountPendingLoad();
   const createdBefore = controllerCreated.mock.calls.length;
 
-  await refresh(Before, After);
+  await refreshHost();
   expect(controllerCreated).toHaveBeenCalledTimes(createdBefore);
 
   view.unmount();
@@ -141,37 +152,11 @@ it("pins the thread load controller across Fast Refresh", async () => {
 });
 
 it("keeps an in-flight thread load and lands its history after Fast Refresh", async () => {
-  const pending = deferred<{ messages: LangChainMessage[] }>();
-  const load = vi.fn(
-    (_id: string, _config?: { signal: AbortSignal }) => pending.promise,
-  );
-  const stream = vi.fn(async function* () {});
-  let runtime!: ReturnType<typeof useLangGraphRuntime>;
-  const host = (label: string) => () => {
-    rendered = label;
-    runtime = useLangGraphRuntime({
-      stream,
-      load,
-      unstable_threadListAdapter: adapter,
-    });
-    return (
-      <AssistantRuntimeProvider runtime={runtime}>
-        <Observer />
-      </AssistantRuntimeProvider>
-    );
-  };
-  const Before = host("before");
-  const After = host("after");
-  const parent = await mountParent();
-  const view = render(
-    <AssistantRuntimeProvider runtime={parent}>
-      <Before />
-    </AssistantRuntimeProvider>,
-  );
-  await waitFor(() => expect(load).toHaveBeenCalledTimes(1));
+  const { pending, load, refreshHost, view, getRuntime } =
+    await mountPendingLoad();
   const signal = load.mock.calls[0]![1]!.signal;
 
-  await refresh(Before, After);
+  await refreshHost();
   expect(signal.aborted).toBe(false);
   expect(load).toHaveBeenCalledTimes(1);
   await act(async () => {
@@ -181,7 +166,7 @@ it("keeps an in-flight thread load and lands its history after Fast Refresh", as
   });
   await waitFor(() =>
     expect(
-      runtime.thread.getState().messages.map(getThreadMessageText),
+      getRuntime().thread.getState().messages.map(getThreadMessageText),
     ).toContain("saved"),
   );
 

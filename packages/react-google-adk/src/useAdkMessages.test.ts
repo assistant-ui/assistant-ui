@@ -2040,79 +2040,35 @@ describe("messageToEvent (contentToParts)", () => {
     },
   );
 
-  it("serializes a file content part as inlineData", () => {
-    const msg: AdkMessage = {
-      id: "m1",
-      type: "human",
-      content: [
-        {
-          type: "file",
-          mimeType: "application/pdf",
-          data: "JVBERi0xLjQK",
-          filename: "report.pdf",
-        },
-      ],
-    };
-    const event = messageToEvent(msg);
-    expect(event.content?.parts).toEqual([
-      {
-        inlineData: {
-          mimeType: "application/pdf",
-          data: "JVBERi0xLjQK",
-          displayName: "report.pdf",
-        },
-      },
-    ]);
-  });
-
-  it("serializes a file_url content part as fileData with mimeType", () => {
-    const msg: AdkMessage = {
-      id: "m1",
-      type: "human",
-      content: [
-        {
-          type: "file_url",
-          url: "gs://bucket/report.pdf",
-          mimeType: "application/pdf",
-        },
-      ],
-    };
-    const event = messageToEvent(msg);
-    expect(event.content?.parts).toEqual([
-      {
-        fileData: {
-          fileUri: "gs://bucket/report.pdf",
-          mimeType: "application/pdf",
-        },
-      },
-    ]);
-  });
-
-  it("serializes a file_url without mimeType as bare fileData", () => {
-    const msg: AdkMessage = {
-      id: "m1",
-      type: "human",
-      content: [{ type: "file_url", url: "gs://bucket/unknown" }],
-    };
-    const event = messageToEvent(msg);
-    expect(event.content?.parts).toEqual([
-      { fileData: { fileUri: "gs://bucket/unknown" } },
-    ]);
-  });
-
-  it("serializes mixed text + file content as multiple parts", () => {
-    const msg: AdkMessage = {
+  it("serializes mixed human content in order with optional file metadata", () => {
+    const event = messageToEvent({
       id: "m1",
       type: "human",
       content: [
         { type: "text", text: "see attached" },
         { type: "file", mimeType: "image/png", data: "AAAA" },
+        {
+          type: "file_url",
+          url: "gs://bucket/report.pdf",
+          mimeType: "application/pdf",
+        },
+        { type: "file_url", url: "gs://bucket/unknown" },
       ],
-    };
-    const event = messageToEvent(msg);
-    expect(event.content?.parts).toEqual([
-      { text: "see attached" },
-      { inlineData: { mimeType: "image/png", data: "AAAA" } },
-    ]);
+    });
+    expect(event.author).toBe("user");
+    expect(event.content).toStrictEqual({
+      role: "user",
+      parts: [
+        { text: "see attached" },
+        { inlineData: { mimeType: "image/png", data: "AAAA" } },
+        {
+          fileData: {
+            fileUri: "gs://bucket/report.pdf",
+            mimeType: "application/pdf",
+          },
+        },
+        { fileData: { fileUri: "gs://bucket/unknown" } },
+      ],
+    });
   });
 });

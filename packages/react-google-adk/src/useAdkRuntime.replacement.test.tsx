@@ -702,7 +702,7 @@ describe("useAdkRuntime replacement runs", () => {
     expect(messages).not.toContain("stale");
   });
 
-  it("reports the thread running while an edit looks up its checkpoint", async () => {
+  const createCheckpointRun = () => {
     const checkpoint = deferred();
     const stream = vi.fn(async function* (): AsyncGenerator<AdkEvent> {
       yield {
@@ -712,10 +712,16 @@ describe("useAdkRuntime replacement runs", () => {
         content: { role: "model", parts: [{ text: "answer" }] },
       };
     });
-    const runtime = await mountWithCheckpoint(stream, async () => {
+    const lookup = async () => {
       await checkpoint.promise;
       return "cp-1";
-    });
+    };
+    return { checkpoint, stream, lookup };
+  };
+
+  it("reports the thread running while an edit looks up its checkpoint", async () => {
+    const { checkpoint, stream, lookup } = createCheckpointRun();
+    const runtime = await mountWithCheckpoint(stream, lookup);
 
     await act(async () => {
       runtime.thread.append({
@@ -756,23 +762,8 @@ describe("useAdkRuntime replacement runs", () => {
   });
 
   it("stops an edit that is still looking up its checkpoint", async () => {
-    const checkpoint = deferred();
-    const stream = vi.fn(async function* (): AsyncGenerator<AdkEvent> {
-      yield {
-        id: "answer",
-        invocationId: "run",
-        author: "agent",
-        content: { role: "model", parts: [{ text: "answer" }] },
-      };
-    });
-    const runtime = await mountWithCheckpoint(
-      stream,
-      async () => {
-        await checkpoint.promise;
-        return "cp-1";
-      },
-      true,
-    );
+    const { checkpoint, stream, lookup } = createCheckpointRun();
+    const runtime = await mountWithCheckpoint(stream, lookup, true);
 
     await act(async () => {
       runtime.thread.append({
@@ -1098,19 +1089,8 @@ describe("useAdkRuntime replacement runs", () => {
   });
 
   it("sends a message sent while an edit looks up its checkpoint instead of the edit", async () => {
-    const checkpoint = deferred();
-    const stream = vi.fn(async function* (): AsyncGenerator<AdkEvent> {
-      yield {
-        id: "answer",
-        invocationId: "run",
-        author: "agent",
-        content: { role: "model", parts: [{ text: "answer" }] },
-      };
-    });
-    const runtime = await mountWithCheckpoint(stream, async () => {
-      await checkpoint.promise;
-      return "cp-1";
-    });
+    const { checkpoint, stream, lookup } = createCheckpointRun();
+    const runtime = await mountWithCheckpoint(stream, lookup);
 
     await act(async () => {
       runtime.thread.append({
@@ -1150,19 +1130,8 @@ describe("useAdkRuntime replacement runs", () => {
   });
 
   it("stops an edit that is still looking up its checkpoint when a staged edit replaces it", async () => {
-    const checkpoint = deferred();
-    const stream = vi.fn(async function* (): AsyncGenerator<AdkEvent> {
-      yield {
-        id: "answer",
-        invocationId: "run",
-        author: "agent",
-        content: { role: "model", parts: [{ text: "answer" }] },
-      };
-    });
-    const runtime = await mountWithCheckpoint(stream, async () => {
-      await checkpoint.promise;
-      return "cp-1";
-    });
+    const { checkpoint, stream, lookup } = createCheckpointRun();
+    const runtime = await mountWithCheckpoint(stream, lookup);
 
     await act(async () => {
       runtime.thread.append({
