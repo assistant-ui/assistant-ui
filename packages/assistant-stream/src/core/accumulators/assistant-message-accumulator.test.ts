@@ -522,42 +522,7 @@ describe("AssistantMessageAccumulator timing", () => {
     expect(messages.at(-1)?.metadata.timing?.tokenCount).toBe(9);
   });
 
-  it("should track tool calls in timing", async () => {
-    const chunks: AssistantStreamChunk[] = [
-      {
-        type: "part-start",
-        path: [0],
-        part: {
-          type: "tool-call",
-          toolCallId: "tc-1",
-          toolName: "search",
-        },
-      },
-      { type: "text-delta", path: [0], textDelta: '{"q":"test"}' },
-      { type: "tool-call-args-text-finish", path: [0] },
-      {
-        type: "result",
-        path: [0],
-        result: "found",
-        isError: false,
-      },
-      { type: "part-finish", path: [0] },
-      {
-        type: "message-finish",
-        path: [],
-        finishReason: "stop",
-        usage: { inputTokens: 0, outputTokens: 0 },
-      },
-    ];
-
-    const messages = await collectStream(chunks);
-    const last = messages.at(-1)!;
-
-    expect(last.metadata.timing).toBeDefined();
-    expect(last.metadata.timing!.toolCallCount).toBe(1);
-  });
-
-  it("should record per-tool-call timing on the part", async () => {
+  it("should count tool calls and record per-tool-call timing on the part", async () => {
     const before = Date.now();
     const chunks: AssistantStreamChunk[] = [
       {
@@ -588,6 +553,8 @@ describe("AssistantMessageAccumulator timing", () => {
 
     const messages = await collectStream(chunks);
     const after = Date.now();
+
+    expect(messages.at(-1)!.metadata.timing!.toolCallCount).toBe(1);
 
     const runningPart = messages
       .find((m) =>
