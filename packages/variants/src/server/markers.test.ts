@@ -657,6 +657,8 @@ It's live below.
       "a tab indent across nested list items",
       "- - ~~~\n\t" + example + "\n\n" + live,
     ],
+    ["a tab after a quote marker", ">\t- ~~~\n>   " + live],
+    ["a tab on a continued quote", "> intro\n>\t- ~~~\n>   " + live],
     ["a tab after a list marker", "1.\t~~~\n    " + example + "\n\n" + live],
     [
       "a quoted reference definition",

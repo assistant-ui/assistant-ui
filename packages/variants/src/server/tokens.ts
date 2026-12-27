@@ -314,6 +314,10 @@ export const tokenize = (source: string, mdx = false): Token[] => {
     return column;
   };
 
+  // A quote consumes one optional column, even when a tab spans several.
+  const quoteIndent = (at: number, column: number) =>
+    source[at] === " " || source[at] === "\t" ? column + 1 : column;
+
   const prefixAt = (start: number) => {
     let at = start;
     let depth = 0;
@@ -323,11 +327,9 @@ export const tokenize = (source: string, mdx = false): Token[] => {
       if (container === ">") {
         const marker = skipSpace(at);
         if (source[marker] !== ">") break;
-        let next = marker + 1;
-        if (source[next] === " " || source[next] === "\t") next++;
-        column = columns(source.slice(at, next), column);
-        indent = column;
-        at = next;
+        column = columns(source.slice(at, marker + 1), column);
+        at = marker + 1;
+        indent = quoteIndent(at, column);
       } else {
         const target = indent + container;
         let next = at;
@@ -423,9 +425,7 @@ export const tokenize = (source: string, mdx = false): Token[] => {
     THEMATIC_BREAK.test(line);
 
   const containerAt = (line: string, interrupt: boolean) => {
-    const match = /^[ \t]*(?:>[ \t]?|([-+*]|(\d{1,9})[.)])(?:[ \t]+|$))/.exec(
-      line,
-    );
+    const match = /^[ \t]*(?:>|([-+*]|(\d{1,9})[.)])(?:[ \t]+|$))/.exec(line);
     if (!match) return;
     const [marker, list, number] = match;
     if (
@@ -624,8 +624,8 @@ export const tokenize = (source: string, mdx = false): Token[] => {
             ? columns(marker.trimEnd(), column) + 1
             : columns(marker, column);
           containers[depth++] = quote ? ">" : column - indent;
-          indent = column;
           at += marker.length;
+          indent = quote ? quoteIndent(at, column) : column;
           line = source.slice(at, end);
           marker = containerAt(line, false);
         }
