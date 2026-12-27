@@ -138,7 +138,32 @@ describe("ComposerInput", () => {
     expect(setText).toHaveBeenNthCalledWith(3, "helo", { origin: "user" });
   });
 
-  it("submits on enter when submitOnEnter is enabled", async () => {
+  it.each([
+    {
+      name: "submits on enter when submitOnEnter is enabled",
+      thread: { isRunning: false, capabilities: { queue: false } },
+      sends: 1,
+    },
+    {
+      name: "does not send on enter while the thread is running without queue support",
+      thread: { isRunning: true, capabilities: { queue: false } },
+      sends: 0,
+    },
+    {
+      name: "sends on enter while a spoken reply runs during a voice session",
+      thread: {
+        isRunning: true,
+        capabilities: { queue: false },
+        voice: { status: { type: "running" }, canSendText: true },
+      },
+      sends: 1,
+    },
+    {
+      name: "sends on enter while running when the runtime supports queueing",
+      thread: { isRunning: true, capabilities: { queue: true } },
+      sends: 1,
+    },
+  ])("$name", async ({ thread, sends }) => {
     const send = vi.fn(() => undefined);
     const buffer = createBuffer("hello");
 
@@ -147,22 +172,17 @@ describe("ComposerInput", () => {
     );
     mockUseTextBuffer.mockReturnValue(buffer);
     mockUseAui.mockReturnValue({
-      composer: {
-        send,
-        setText: vi.fn(),
-      },
-      thread: {
-        getState: () => ({ isRunning: false, capabilities: { queue: false } }),
-      },
+      composer: { send, setText: vi.fn() },
+      thread: { getState: () => thread },
     });
     mockUseFocus.mockReturnValue({ isFocused: true });
 
     render(<ComposerInput submitOnEnter />);
     await flush();
 
-    inputHandler?.("", { return: true });
+    inputHandler!("", { return: true });
 
-    expect(send).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledTimes(sends);
   });
 
   it("disabled thread ignores text changes and Enter", async () => {
@@ -199,91 +219,6 @@ describe("ComposerInput", () => {
       sends: send.mock.calls.length,
       inputActive: inputOptions?.isActive,
     }).toEqual({ textChanges: 0, sends: 0, inputActive: true });
-  });
-
-  it("does not send on enter while the thread is running without queue support", async () => {
-    const send = vi.fn(() => undefined);
-    const buffer = createBuffer("hello");
-
-    mockUseAuiState.mockImplementation((selector: UseAuiStateSelector) =>
-      selector({ composer: { text: "hello" } } as never),
-    );
-    mockUseTextBuffer.mockReturnValue(buffer);
-    mockUseAui.mockReturnValue({
-      composer: {
-        send,
-        setText: vi.fn(),
-      },
-      thread: {
-        getState: () => ({ isRunning: true, capabilities: { queue: false } }),
-      },
-    });
-    mockUseFocus.mockReturnValue({ isFocused: true });
-
-    render(<ComposerInput submitOnEnter />);
-    await flush();
-
-    inputHandler?.("", { return: true });
-
-    expect(send).not.toHaveBeenCalled();
-  });
-
-  it("sends on enter while a spoken reply runs during a voice session", async () => {
-    const send = vi.fn(() => undefined);
-    const buffer = createBuffer("hello");
-
-    mockUseAuiState.mockImplementation((selector: UseAuiStateSelector) =>
-      selector({ composer: { text: "hello" } } as never),
-    );
-    mockUseTextBuffer.mockReturnValue(buffer);
-    mockUseAui.mockReturnValue({
-      composer: {
-        send,
-        setText: vi.fn(),
-      },
-      thread: {
-        getState: () => ({
-          isRunning: true,
-          capabilities: { queue: false },
-          voice: { status: { type: "running" }, canSendText: true },
-        }),
-      },
-    });
-    mockUseFocus.mockReturnValue({ isFocused: true });
-
-    render(<ComposerInput submitOnEnter />);
-    await flush();
-
-    inputHandler?.("", { return: true });
-
-    expect(send).toHaveBeenCalledTimes(1);
-  });
-
-  it("sends on enter while running when the runtime supports queueing", async () => {
-    const send = vi.fn(() => undefined);
-    const buffer = createBuffer("hello");
-
-    mockUseAuiState.mockImplementation((selector: UseAuiStateSelector) =>
-      selector({ composer: { text: "hello" } } as never),
-    );
-    mockUseTextBuffer.mockReturnValue(buffer);
-    mockUseAui.mockReturnValue({
-      composer: {
-        send,
-        setText: vi.fn(),
-      },
-      thread: {
-        getState: () => ({ isRunning: true, capabilities: { queue: true } }),
-      },
-    });
-    mockUseFocus.mockReturnValue({ isFocused: true });
-
-    render(<ComposerInput submitOnEnter />);
-    await flush();
-
-    inputHandler?.("", { return: true });
-
-    expect(send).toHaveBeenCalledTimes(1);
   });
 
   it("uses onSubmit instead of the default send path", async () => {
@@ -337,65 +272,46 @@ describe("ComposerInput", () => {
     expect(onSubmit).toHaveBeenCalledWith("hello");
   });
 
-  it("inserts a newline in multi-line mode", async () => {
-    const state = { composer: { text: "hello" } };
-    const buffer = createBuffer("hello");
-    const setText = vi.fn();
+  it.each([
+    { name: "enter", props: {}, input: "", key: { return: true } },
+    {
+      name: "ctrl-j",
+      props: { submitOnEnter: true },
+      input: "j",
+      key: { ctrl: true },
+    },
+  ])(
+    "inserts a newline on $name in multi-line mode",
+    async ({ props, input, key }) => {
+      const state = { composer: { text: "hello" } };
+      const buffer = createBuffer("hello");
+      const setText = vi.fn();
 
-    mockUseAuiState.mockImplementation((selector: UseAuiStateSelector) =>
-      selector(state as never),
-    );
-    mockUseTextBuffer.mockReturnValue(buffer);
-    mockUseAui.mockReturnValue({
-      composer: {
-        send: vi.fn(),
-        setText,
-      },
-    });
-    mockUseFocus.mockReturnValue({ isFocused: true });
+      mockUseAuiState.mockImplementation((selector: UseAuiStateSelector) =>
+        selector(state as never),
+      );
+      mockUseTextBuffer.mockReturnValue(buffer);
+      mockUseAui.mockReturnValue({
+        composer: {
+          send: vi.fn(),
+          setText,
+        },
+      });
+      mockUseFocus.mockReturnValue({ isFocused: true });
 
-    render(<ComposerInput multiLine />);
-    await flush();
+      render(<ComposerInput multiLine {...props} />);
+      await flush();
 
-    inputHandler?.("", { return: true });
-    await flush();
+      inputHandler!(input, key);
+      await flush();
 
-    expect(buffer.dispatchAction).toHaveBeenCalledWith({
-      type: "insert",
-      text: "\n",
-    });
-    expect(setText).toHaveBeenCalledWith("hello\n", { origin: "user" });
-  });
-
-  it("inserts a newline on ctrl-j in multi-line mode", async () => {
-    const state = { composer: { text: "hello" } };
-    const buffer = createBuffer("hello");
-    const setText = vi.fn();
-
-    mockUseAuiState.mockImplementation((selector: UseAuiStateSelector) =>
-      selector(state as never),
-    );
-    mockUseTextBuffer.mockReturnValue(buffer);
-    mockUseAui.mockReturnValue({
-      composer: {
-        send: vi.fn(),
-        setText,
-      },
-    });
-    mockUseFocus.mockReturnValue({ isFocused: true });
-
-    render(<ComposerInput multiLine submitOnEnter />);
-    await flush();
-
-    inputHandler?.("j", { ctrl: true });
-    await flush();
-
-    expect(buffer.dispatchAction).toHaveBeenCalledWith({
-      type: "insert",
-      text: "\n",
-    });
-    expect(setText).toHaveBeenCalledWith("hello\n", { origin: "user" });
-  });
+      expect(buffer.dispatchAction).toHaveBeenCalledWith({
+        type: "insert",
+        text: "\n",
+      });
+      expect(setText).toHaveBeenCalledWith("hello\n", { origin: "user" });
+    },
+  );
 
   it("inserts a newline on shift-enter in multi-line submit mode", async () => {
     const state = { composer: { text: "hello" } };
