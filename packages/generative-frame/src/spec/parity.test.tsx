@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { defineCatalog } from "./catalog";
 import { SpecRenderer as ReactSpecRenderer } from "./react/SpecRenderer";
 import { createStateStore } from "./state";
+import { parseSpecStream } from "./stream";
 import type { Spec } from "./types";
 import {
   SpecRenderer as VueSpecRenderer,
@@ -1017,13 +1018,97 @@ const scenarios: {
     },
   },
   {
+    name: "revalidates the same element when the host changes catalogs",
+    async run({ mount }) {
+      const spec = tree({ main: { type: "Text", props: { text: "Hi" } } });
+      const restricted = defineCatalog({
+        components: {
+          Text: {
+            description: "Text",
+            props: {
+              type: "object",
+              properties: { text: { type: "string", enum: ["Bye"] } },
+            },
+          },
+        },
+      });
+      const view = mount({ catalog, spec });
+      const text = () => view.container.querySelector("p")?.textContent;
+      expect(text()).toBe("Hi");
+
+      await view.update({ spec, catalog: restricted });
+      expect(text()).toBeUndefined();
+      expect(
+        view.container.querySelector(
+          '[data-gf-spec-placeholder="invalid-props"]',
+        ),
+      ).not.toBeNull();
+
+      await view.update({ catalog, spec });
+      expect(text()).toBe("Hi");
+    },
+  },
+  {
+    name: "preserves each occurrence of a repeated child id during a reorder",
+    async run({ mount }) {
+      const reordered = (children: string[]) =>
+        tree({
+          main: { type: "Stack", children },
+          a: { type: "Text", props: { text: "A" } },
+          b: { type: "Text", props: { text: "B" } },
+        });
+      const view = mount({ catalog, spec: reordered(["a", "a", "a", "b"]) });
+      const nodes = () => [...view.container.querySelectorAll("p")];
+      const before = nodes();
+      expect(view.container.textContent).toBe("AAAB");
+
+      await view.update({ catalog, spec: reordered(["b", "a", "a", "a"]) });
+      expect(view.container.textContent).toBe("BAAA");
+      expect(nodes().map((node) => before.indexOf(node))).toEqual([3, 0, 1, 2]);
+    },
+  },
+  {
+    name: "names the component when catalog validation throws on literal props",
+    async run({ mount, flush }) {
+      const brokenCatalog = defineCatalog({
+        components: {
+          Text: {
+            description: "Text",
+            props: {
+              type: "object",
+              get properties(): never {
+                throw new Error("schema broke");
+              },
+            },
+          },
+        },
+      });
+      const { container } = mount({
+        spec: tree({ main: { type: "Text", props: { text: "Hi" } } }),
+        catalog: brokenCatalog,
+      });
+      await flush(() => {});
+      expect(
+        container.querySelector('[data-gf-spec-placeholder="error"]')
+          ?.textContent,
+      ).toBe("Text failed: schema broke");
+    },
+  },
+  {
     name: "shows an element's problem only once the spec stops streaming",
     async run({ mount }) {
-      const broken = tree({
-        main: { type: "Stack", children: ["a", "b"] },
-        a: { type: "Text", props: { text: 5 } },
-        b: { type: "Nope" },
-      });
+      const { spec: broken } = parseSpecStream(
+        JSON.stringify({
+          root: "main",
+          elements: {
+            main: { type: "Stack", children: ["a", "b", "c", "d"] },
+            a: { type: "Text", props: { text: 5 } },
+            b: { type: "Nope" },
+            c: null,
+            d: {},
+          },
+        }),
+      );
       const view = mount({ spec: broken, streaming: true });
       const reasons = () =>
         [...view.container.querySelectorAll("[data-gf-spec-placeholder]")].map(
@@ -1031,7 +1116,12 @@ const scenarios: {
         );
       expect(reasons()).toEqual(["pending"]);
       await view.update({ spec: broken });
-      expect(reasons()).toEqual(["invalid-props", "unknown-type"]);
+      expect(reasons()).toEqual([
+        "invalid-props",
+        "unknown-type",
+        "missing",
+        "missing",
+      ]);
     },
   },
   {
@@ -1056,6 +1146,7 @@ const scenarios: {
       const pending = () =>
         view.container.querySelectorAll('[data-gf-spec-placeholder="pending"]');
       expect(pending()).toHaveLength(1);
+      expect(pending()[0]?.getAttribute("aria-hidden")).toBe("true");
       expect(pending()[0]?.previousElementSibling?.tagName).toBe("SECTION");
       expect(view.container.querySelector("section")?.textContent).toBe("A");
 
@@ -1067,6 +1158,33 @@ const scenarios: {
       expect(
         view.container.querySelectorAll('[data-gf-spec-placeholder="missing"]'),
       ).toHaveLength(3);
+    },
+  },
+  {
+    name: "keeps the previous tree when streaming replaces it with an oversized spec",
+    async run({ mount }) {
+      const spec = tree({
+        main: { type: "Text", props: { text: "Still here" } },
+      });
+      const oversized: Spec = {
+        root: "replacement",
+        elements: {
+          replacement: {
+            type: "Stack",
+            children: Array<string>(5001).fill("row"),
+          },
+          row: { type: "Text", props: { text: "New row" } },
+        },
+      };
+      const view = mount({ catalog, spec, streaming: true });
+      await view.update({ catalog, spec: oversized, streaming: true });
+      expect(view.container.querySelector("p")?.textContent).toBe("Still here");
+
+      await view.update({ catalog, spec: oversized });
+      expect(view.container.querySelector("p")).toBeNull();
+      expect(
+        view.container.querySelector('[data-gf-spec-placeholder="too-large"]'),
+      ).not.toBeNull();
     },
   },
   {
