@@ -239,8 +239,14 @@ describe("useAgUiRuntime tool approvals", () => {
       gateApproval({ approved: true }),
     );
     expect(
-      allToolCalls(runtime.current).every((part) => part.result === undefined),
-    ).toBe(true);
+      allToolCalls(runtime.current).map((part) => ({
+        toolCallId: part.toolCallId,
+        result: part.result,
+      })),
+    ).toEqual([
+      { toolCallId: "tc-1", result: undefined },
+      { toolCallId: "tc-2", result: undefined },
+    ]);
   });
 
   it("cancels a locally approved gate when the batch is discarded for both", async () => {
@@ -279,10 +285,18 @@ describe("useAgUiRuntime tool approvals", () => {
     ]);
 
     expect(
-      allToolCalls(runtime.current).every(
-        (part) => part.approval === undefined,
-      ),
-    ).toBe(true);
+      allToolCalls(runtime.current).map((part) => ({
+        toolCallId: part.toolCallId,
+        approval: part.approval,
+      })),
+    ).toEqual([
+      { toolCallId: "tc-1", approval: undefined },
+      { toolCallId: "tc-x", approval: undefined },
+    ]);
+    expect(interruptsRef.current.map((interrupt) => interrupt.id)).toEqual([
+      "int-1",
+      "int-2",
+    ]);
   });
 
   it("marks a discarded gate cancelled, matching the entry actually sent", async () => {
@@ -485,8 +499,11 @@ describe("useAgUiRuntime tool approvals", () => {
     // resolving the call with a local result.
     expect(execute).not.toHaveBeenCalled();
     expect(
-      allToolCalls(runtime.current).every((part) => part.result === undefined),
-    ).toBe(true);
+      allToolCalls(runtime.current).map((part) => ({
+        toolCallId: part.toolCallId,
+        result: part.result,
+      })),
+    ).toEqual([{ toolCallId: "tc-1", result: undefined }]);
   });
 });
 

@@ -966,35 +966,6 @@ describe("adapter conversions", () => {
     });
   });
 
-  it("folds the answer onto the tool call container the run opened for it", () => {
-    const result = fromAgUiMessages([
-      { id: "u-1", role: "user", content: "weather?" },
-      { id: "r-1", role: "reasoning", content: "check the tool" },
-      {
-        id: "c-1",
-        role: "assistant",
-        content: "",
-        toolCalls: [
-          {
-            id: "c-1",
-            type: "function",
-            function: { name: "lookup", arguments: "{}" },
-          },
-        ],
-      },
-      { id: "t-1", role: "tool", content: "sunny", toolCallId: "c-1" },
-      { id: "m-2", role: "assistant", content: "it is sunny" },
-    ] as any);
-
-    expect(result.map((m) => m.role)).toEqual(["user", "assistant"]);
-    expect(result[1]).toMatchObject({ id: "m-2" });
-    expect((result[1] as any).content.map((p: any) => p.type)).toEqual([
-      "reasoning",
-      "tool-call",
-      "text",
-    ]);
-  });
-
   it("folds every container of a turn whose parallel calls arrive interleaved with their results", () => {
     const result = fromAgUiMessages([
       { id: "u-1", role: "user", content: "weather?" },
@@ -1423,6 +1394,14 @@ describe("adapter conversions", () => {
       { id: "t-1", role: "tool", content: "sunny", toolCallId: "c-1" },
       { id: "m-2", role: "assistant", content: "it is sunny" },
     ] as any);
+
+    expect(imported.map((m) => m.role)).toEqual(["user", "assistant"]);
+    expect(imported[1]).toMatchObject({ id: "m-2" });
+    expect((imported[1] as any).content.map((p: any) => p.type)).toEqual([
+      "reasoning",
+      "tool-call",
+      "text",
+    ]);
 
     const exported = toAgUiMessages(imported);
 
@@ -3440,11 +3419,8 @@ describe("a2ui surface rehydration from restored activity messages", () => {
 });
 
 describe("package exports", () => {
-  it("exposes fromAgUiMessages from the package root", () => {
+  it("exposes fromAgUiMessages and toAgUiMessages from the package root", () => {
     expect(publicFromAgUiMessages).toBe(fromAgUiMessages);
-  });
-
-  it("exposes toAgUiMessages from the package root", () => {
     expect(publicToAgUiMessages).toBe(toAgUiMessages);
   });
 
