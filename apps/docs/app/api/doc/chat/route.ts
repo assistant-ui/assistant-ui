@@ -1,5 +1,5 @@
 import {
-  lastStepSettings,
+  chatStepOptions,
   prepareDocChatMessages,
   streamDocsChat,
 } from "@/lib/ai/chat-route";
@@ -28,7 +28,6 @@ import { createRepoSandbox } from "@/lib/repo-sandbox";
 import {
   createUIMessageStream,
   createUIMessageStreamResponse,
-  stepCountIs,
   tool,
   zodSchema,
 } from "ai";
@@ -328,13 +327,7 @@ async function docChat(req: Request): Promise<Response> {
         system,
         messages: prunedMessages,
         maxOutputTokens: 8192,
-        stopWhen: stepCountIs(MAX_STEPS),
-        // The last step answers with what the earlier ones found, so a turn
-        // never ends on a tool call the reader has no answer for.
-        prepareStep: ({ stepNumber, messages }) =>
-          stepNumber >= MAX_STEPS - 1
-            ? lastStepSettings(system, modelId, messages)
-            : undefined,
+        ...chatStepOptions(MAX_STEPS, { system, modelId }),
         tools,
         onEnd: ({ steps, totalUsage }) =>
           logTurn("finished", steps, totalUsage),

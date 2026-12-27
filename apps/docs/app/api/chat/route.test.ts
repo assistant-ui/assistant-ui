@@ -613,6 +613,7 @@ describe("POST /api/chat hardening", () => {
   type Usage = { inputTokens?: number; outputTokens?: number };
   type Step = { finishReason: string; usage: Usage };
   type StepOptions = {
+    stopWhen: (event: { steps: unknown[] }) => boolean;
     prepareStep: (step: {
       stepNumber: number;
       messages?: unknown[];
@@ -670,6 +671,10 @@ describe("POST /api/chat hardening", () => {
 
     await (await send({ messages: continuing(17) })).text();
     await (await send({ messages: continuing(25) })).text();
+
+    expect(options(0).stopWhen({ steps: Array(2) })).toBe(false);
+    expect(options(0).stopWhen({ steps: Array(3) })).toBe(true);
+    expect(options(1).stopWhen({ steps: Array(1) })).toBe(true);
 
     // 20 steps per turn: 3 left, the third answers.
     expect(toolChoices(0, 3)).toEqual([undefined, undefined, "none"]);
@@ -928,6 +933,7 @@ describe("POST /api/chat signed-out prompt", () => {
     messages: unknown[];
     tools: Record<string, unknown>;
     maxOutputTokens: number;
+    stopWhen: (event: { steps: unknown[] }) => boolean;
     prepareStep: (step: {
       stepNumber: number;
       messages?: unknown[];
@@ -975,6 +981,7 @@ describe("POST /api/chat signed-out prompt", () => {
     ]);
     expect(options().tools).toEqual({});
     expect(options().maxOutputTokens).toBe(PLACEHOLDER_MAX_OUTPUT_TOKENS);
+    expect(options().stopWhen({ steps: Array(1) })).toBe(true);
     expect(options().prepareStep({ stepNumber: 0 })).toBeUndefined();
     expect(await logged()).toMatchObject({
       access: "placeholder",
