@@ -554,7 +554,7 @@ describe("ExternalThread composer", () => {
     expect(steer).not.toHaveBeenCalled();
   });
 
-  it("dispatches a same-tick beginEdit + setText + send sequence", async () => {
+  const renderUserEdit = () => {
     const onEdit = vi.fn();
     const { aui } = renderThread({
       messages: [
@@ -572,6 +572,11 @@ describe("ExternalThread composer", () => {
     });
 
     const composer = () => aui().thread.message({ id: "u1" }).composer();
+    return { onEdit, composer };
+  };
+
+  it("dispatches a same-tick beginEdit + setText + send sequence", async () => {
+    const { onEdit, composer } = renderUserEdit();
     composer().beginEdit();
     composer().setText("edited");
     composer().send();
@@ -613,23 +618,7 @@ describe("ExternalThread composer", () => {
   });
 
   it("does not carry a quote set during a cancelled edit into the next edit", async () => {
-    const onEdit = vi.fn();
-    const { aui } = renderThread({
-      messages: [
-        {
-          id: "u1",
-          role: "user",
-          content: [{ type: "text", text: "hi" }],
-          createdAt: new Date(0),
-          attachments: [],
-          metadata: { custom: {} },
-        } as unknown as ExternalThreadMessage,
-      ],
-      isRunning: false,
-      onEdit,
-    });
-
-    const composer = () => aui().thread.message({ id: "u1" }).composer();
+    const { onEdit, composer } = renderUserEdit();
     composer().beginEdit();
     await waitFor(() => expect(composer().getState().isEditing).toBe(true));
     composer().setQuote({ text: "stale", messageId: "a0" });
@@ -727,27 +716,24 @@ describe("ExternalThread composer", () => {
     ]);
   });
 
-  it("keeps the non-text parts of an edited assistant message", async () => {
+  const renderAssistantEdit = () => {
     const onEdit = vi.fn();
     const { aui } = renderThread({
       messages: [
-        {
-          id: "a1",
-          role: "assistant",
-          content: [
-            { type: "reasoning", text: "thinking" },
-            { type: "text", text: "answer" },
-          ],
-          createdAt: new Date(0),
-          status: { type: "complete", reason: "stop" },
-          metadata: { custom: {} },
-        } as unknown as ExternalThreadMessage,
+        assistantMessageWithContent({ type: "complete", reason: "stop" }, [
+          { type: "reasoning", text: "thinking" },
+          { type: "text", text: "answer" },
+        ]),
       ],
       isRunning: false,
       onEdit,
     });
-
     const composer = () => aui().thread.message({ id: "a1" }).composer();
+    return { onEdit, composer };
+  };
+
+  it("keeps the non-text parts of an edited assistant message", async () => {
+    const { onEdit, composer } = renderAssistantEdit();
     composer().beginEdit();
     await waitFor(() => expect(composer().getState().isEditing).toBe(true));
     composer().setText("better answer");
@@ -761,26 +747,7 @@ describe("ExternalThread composer", () => {
   });
 
   it("drops the kept non-text parts when the edit composer is reset", async () => {
-    const onEdit = vi.fn();
-    const { aui } = renderThread({
-      messages: [
-        {
-          id: "a1",
-          role: "assistant",
-          content: [
-            { type: "reasoning", text: "thinking" },
-            { type: "text", text: "answer" },
-          ],
-          createdAt: new Date(0),
-          status: { type: "complete", reason: "stop" },
-          metadata: { custom: {} },
-        } as unknown as ExternalThreadMessage,
-      ],
-      isRunning: false,
-      onEdit,
-    });
-
-    const composer = () => aui().thread.message({ id: "a1" }).composer();
+    const { onEdit, composer } = renderAssistantEdit();
     composer().beginEdit();
     await waitFor(() => expect(composer().getState().isEditing).toBe(true));
     await composer().reset();

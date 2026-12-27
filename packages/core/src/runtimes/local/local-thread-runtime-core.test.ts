@@ -307,7 +307,7 @@ describe("LocalThreadRuntimeCore events", () => {
     },
   );
 
-  it("disconnects an active voice session when its adapter is removed", async () => {
+  const createThreadWithVoice = () => {
     const disconnect = vi.fn();
     const chatModel: ChatModelAdapter = {
       async run() {
@@ -325,6 +325,11 @@ describe("LocalThreadRuntimeCore events", () => {
       },
     });
 
+    return { thread, chatModel, disconnect };
+  };
+
+  it("disconnects an active voice session when its adapter is removed", async () => {
+    const { thread, chatModel, disconnect } = createThreadWithVoice();
     thread.connectVoice();
     await flush();
     expect(thread.voice).toBeDefined();
@@ -373,23 +378,7 @@ describe("LocalThreadRuntimeCore events", () => {
   });
 
   it("keeps voice connected when the adapter object is recreated", async () => {
-    const disconnect = vi.fn();
-    const chatModel: ChatModelAdapter = {
-      async run() {
-        return { content: [] };
-      },
-    };
-    const thread = createThread(chatModel, {
-      voice: {
-        connect: (options) =>
-          createVoiceSession(options, async () => ({
-            disconnect,
-            mute: vi.fn(),
-            unmute: vi.fn(),
-          })),
-      },
-    });
-
+    const { thread, chatModel, disconnect } = createThreadWithVoice();
     thread.connectVoice();
     await flush();
     thread.__internal_setOptions({
@@ -1278,7 +1267,7 @@ describe("LocalThreadRuntimeCore history persistence", () => {
     });
   });
 
-  it("persists a tool result added after a completed message", async () => {
+  const createWeatherThread = () => {
     const update = vi.fn(async (_item: ExportedMessageRepositoryItem) => {});
     const thread = createThread(
       {
@@ -1296,6 +1285,11 @@ describe("LocalThreadRuntimeCore history persistence", () => {
         },
       },
     );
+    return { thread, update };
+  };
+
+  it("persists a tool result added after a completed message", async () => {
+    const { thread, update } = createWeatherThread();
 
     await thread.append(userMessage("what is the weather"));
     const assistantMessage = thread.messages.at(-1)!;
@@ -1361,23 +1355,7 @@ describe("LocalThreadRuntimeCore history persistence", () => {
   });
 
   it("persists a tool result added after later turns follow its message", async () => {
-    const update = vi.fn(async (_item: ExportedMessageRepositoryItem) => {});
-    const thread = createThread(
-      {
-        async run() {
-          return { content: [toolCallPart("lookup_weather")] };
-        },
-      },
-      {
-        history: {
-          async load() {
-            return { messages: [] };
-          },
-          async append() {},
-          update,
-        },
-      },
-    );
+    const { thread, update } = createWeatherThread();
 
     await thread.append(userMessage("what is the weather"));
     const [question, answer] = thread.messages;
@@ -6871,7 +6849,7 @@ describe("LocalThreadRuntimeCore tool approval persistence", () => {
     expect(updated.at(-1)?.message.status?.type).toBe("complete");
   });
 
-  it("still appends a restored paused message when the adapter cannot update", async () => {
+  const createPausedHistory = () => {
     const { history, appended } = createHistory({ update: false });
     const paused: ExportedMessageRepositoryItem = {
       parentId: null,
@@ -6890,20 +6868,19 @@ describe("LocalThreadRuntimeCore tool approval persistence", () => {
         },
       },
     };
+    const load = async () => ({ headId: "restored", messages: [paused] });
+    return { history: { ...history, load }, appended };
+  };
+
+  it("still appends a restored paused message when the adapter cannot update", async () => {
+    const { history, appended } = createPausedHistory();
     const thread = createThread(
       {
         async run() {
           return { content: [{ type: "text", text: "done" }] };
         },
       },
-      {
-        history: {
-          ...history,
-          async load() {
-            return { headId: "restored", messages: [paused] };
-          },
-        },
-      },
+      { history },
     );
 
     thread.__internal_load();
@@ -6918,24 +6895,7 @@ describe("LocalThreadRuntimeCore tool approval persistence", () => {
   });
 
   it("appends a resumed pause again when a later run started while its roundtrip is still open", async () => {
-    const { history, appended } = createHistory({ update: false });
-    const paused: ExportedMessageRepositoryItem = {
-      parentId: null,
-      message: {
-        id: "restored",
-        role: "assistant",
-        content: [toolCallPart("send_email", { id: "a1" })],
-        status: { type: "requires-action", reason: "tool-calls" },
-        createdAt: new Date(),
-        metadata: {
-          unstable_state: null,
-          unstable_annotations: [],
-          unstable_data: [],
-          steps: [],
-          custom: {},
-        },
-      },
-    };
+    const { history, appended } = createPausedHistory();
     let release!: () => void;
     const released = new Promise<void>((resolve) => {
       release = resolve;
@@ -6947,14 +6907,7 @@ describe("LocalThreadRuntimeCore tool approval persistence", () => {
           await released;
         },
       },
-      {
-        history: {
-          ...history,
-          async load() {
-            return { headId: "restored", messages: [paused] };
-          },
-        },
-      },
+      { history },
     );
 
     thread.__internal_load();
@@ -6981,24 +6934,7 @@ describe("LocalThreadRuntimeCore tool approval persistence", () => {
   });
 
   it("appends a resumed pause again before a turn that follows it while its run is open", async () => {
-    const { history, appended } = createHistory({ update: false });
-    const paused: ExportedMessageRepositoryItem = {
-      parentId: null,
-      message: {
-        id: "restored",
-        role: "assistant",
-        content: [toolCallPart("send_email", { id: "a1" })],
-        status: { type: "requires-action", reason: "tool-calls" },
-        createdAt: new Date(),
-        metadata: {
-          unstable_state: null,
-          unstable_annotations: [],
-          unstable_data: [],
-          steps: [],
-          custom: {},
-        },
-      },
-    };
+    const { history, appended } = createPausedHistory();
     let release!: () => void;
     const released = new Promise<void>((resolve) => {
       release = resolve;
@@ -7010,14 +6946,7 @@ describe("LocalThreadRuntimeCore tool approval persistence", () => {
           await released;
         },
       },
-      {
-        history: {
-          ...history,
-          async load() {
-            return { headId: "restored", messages: [paused] };
-          },
-        },
-      },
+      { history },
     );
 
     thread.__internal_load();
@@ -8307,7 +8236,7 @@ describe("LocalThreadRuntimeCore runs", () => {
     expect(thread.capabilities.feedback).toBe(false);
   });
 
-  it("loads history when the adapter arrives after the first load", async () => {
+  const createThreadWithoutHistory = () => {
     const adapter: ChatModelAdapter = {
       run: async () => ({ content: [] }),
     };
@@ -8329,6 +8258,11 @@ describe("LocalThreadRuntimeCore runs", () => {
       ],
     }));
 
+    return { adapter, thread, load };
+  };
+
+  it("loads history when the adapter arrives after the first load", async () => {
+    const { adapter, thread, load } = createThreadWithoutHistory();
     thread.__internal_load();
     expect(load).not.toHaveBeenCalled();
     expect(thread.messages).toHaveLength(0);
@@ -9086,27 +9020,7 @@ describe("LocalThreadRuntimeCore runs", () => {
   });
 
   it("does not load late history over a thread that already has messages", async () => {
-    const adapter: ChatModelAdapter = {
-      run: async () => ({ content: [] }),
-    };
-    const thread = createPlainThread(adapter);
-    const load = vi.fn<ThreadHistoryAdapter["load"]>(async () => ({
-      headId: "restored",
-      messages: [
-        {
-          parentId: null,
-          message: {
-            id: "restored",
-            role: "user" as const,
-            content: [{ type: "text" as const, text: "hello" }],
-            attachments: [],
-            createdAt: new Date(0),
-            metadata: { custom: {} },
-          },
-        },
-      ],
-    }));
-
+    const { adapter, thread, load } = createThreadWithoutHistory();
     thread.__internal_load();
     await thread.append({ ...userMessage("typed"), startRun: false });
     expect(thread.messages).toHaveLength(1);

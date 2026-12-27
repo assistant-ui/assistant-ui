@@ -105,7 +105,7 @@ describe("useRemoteThreadListRuntime reload", () => {
     },
   );
 
-  it("remounts the provider over a visited thread the reload hid without throwing", async () => {
+  const setupReload = () => {
     const error = vi.spyOn(console, "error");
     let calls = 0;
     const adapter = makeAdapter({
@@ -129,6 +129,11 @@ describe("useRemoteThreadListRuntime reload", () => {
         messages: EMPTY_MESSAGES,
         onNew: async () => {},
       } as never);
+    return { error, adapter, runtimeRef, useThreadRuntime };
+  };
+
+  it("remounts the provider over a visited thread the reload hid without throwing", async () => {
+    const { error, adapter, runtimeRef, useThreadRuntime } = setupReload();
 
     const App = ({ mounted }: { mounted: boolean }) => {
       const runtime = useRemoteThreadListRuntime({
@@ -168,29 +173,7 @@ describe("useRemoteThreadListRuntime reload", () => {
   });
 
   it("detaches a visited thread the reload hid", async () => {
-    const error = vi.spyOn(console, "error");
-    let calls = 0;
-    const adapter = makeAdapter({
-      list: vi.fn(async () => {
-        calls++;
-        return {
-          threads: [
-            { status: "regular" as const, remoteId: "t1" },
-            ...(calls === 1
-              ? [{ status: "regular" as const, remoteId: "t2" }]
-              : []),
-          ],
-        };
-      }),
-    });
-    const runtimeRef: { current: AssistantRuntime | null } = {
-      current: null,
-    };
-    const useThreadRuntime = () =>
-      useExternalStoreRuntime({
-        messages: EMPTY_MESSAGES,
-        onNew: async () => {},
-      } as never);
+    const { error, adapter, runtimeRef, useThreadRuntime } = setupReload();
 
     const App = () => {
       const runtime = useRemoteThreadListRuntime({

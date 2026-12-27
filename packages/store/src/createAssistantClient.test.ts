@@ -509,7 +509,7 @@ describe("createAssistantClient", () => {
     parent.destroy();
   });
 
-  it("notifies child subscribers after removed parent scopes are unavailable", () => {
+  const createParentWithExtra = () => {
     let config: Record<string, unknown> = {
       extra: MessageClient({ id: "extra" }),
     };
@@ -522,6 +522,16 @@ describe("createAssistantClient", () => {
         return () => listeners.delete(listener);
       },
     });
+
+    const removeExtra = () => {
+      config = {};
+      flushTapSync(notify);
+    };
+    return { parent, removeExtra };
+  };
+
+  it("notifies child subscribers after removed parent scopes are unavailable", () => {
+    const { parent, removeExtra } = createParentWithExtra();
     const child = createTestClient({}, { parent });
     const seen: boolean[] = [];
     child.subscribe(() => {
@@ -535,8 +545,7 @@ describe("createAssistantClient", () => {
     });
     seen.length = 0;
 
-    config = {};
-    flushTapSync(notify);
+    removeExtra();
 
     expect(seen).toEqual([false]);
 
@@ -545,23 +554,11 @@ describe("createAssistantClient", () => {
   });
 
   it("reads parent changes made before the child's first lazy render", () => {
-    let config: Record<string, unknown> = {
-      extra: MessageClient({ id: "extra" }),
-    };
-    const listeners = new Set<() => void>();
-    const notify = () => listeners.forEach((listener) => listener());
-    const parent = createAssistantClient({
-      getConfig: () => config as never,
-      subscribe: (listener) => {
-        listeners.add(listener);
-        return () => listeners.delete(listener);
-      },
-    });
+    const { parent, removeExtra } = createParentWithExtra();
     parent.subscribe(() => {});
     const child = createTestClient({}, { parent });
 
-    config = {};
-    flushTapSync(notify);
+    removeExtra();
 
     expect(() => child.getClient().extra.getState()).toThrow(
       'does not have a "extra" property',
@@ -572,24 +569,12 @@ describe("createAssistantClient", () => {
   });
 
   it("refreshes an unmounted child after its first lazy render", () => {
-    let config: Record<string, unknown> = {
-      extra: MessageClient({ id: "extra" }),
-    };
-    const listeners = new Set<() => void>();
-    const notify = () => listeners.forEach((listener) => listener());
-    const parent = createAssistantClient({
-      getConfig: () => config as never,
-      subscribe: (listener) => {
-        listeners.add(listener);
-        return () => listeners.delete(listener);
-      },
-    });
+    const { parent, removeExtra } = createParentWithExtra();
     parent.subscribe(() => {});
     const child = createTestClient({}, { parent });
     expect(child.getClient().extra.getState().id).toBe("extra");
 
-    config = {};
-    flushTapSync(notify);
+    removeExtra();
 
     expect(() => child.getClient().extra.getState()).toThrow(
       'does not have a "extra" property',
@@ -600,18 +585,7 @@ describe("createAssistantClient", () => {
   });
 
   it("remounts with parent changes made while the child was unwired", async () => {
-    let config: Record<string, unknown> = {
-      extra: MessageClient({ id: "extra" }),
-    };
-    const listeners = new Set<() => void>();
-    const notify = () => listeners.forEach((listener) => listener());
-    const parent = createAssistantClient({
-      getConfig: () => config as never,
-      subscribe: (listener) => {
-        listeners.add(listener);
-        return () => listeners.delete(listener);
-      },
-    });
+    const { parent, removeExtra } = createParentWithExtra();
     parent.subscribe(() => {});
     const child = createTestClient({}, { parent });
     const release = child.subscribe(() => {});
@@ -622,8 +596,7 @@ describe("createAssistantClient", () => {
 
     release();
     await flushEvents();
-    config = {};
-    flushTapSync(notify);
+    removeExtra();
 
     expect(() => child.getClient().extra.getState()).toThrow(
       'does not have a "extra" property',
