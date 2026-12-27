@@ -56,6 +56,13 @@ const createPermissionRequest = (
   ...overrides,
 });
 
+const createPermissionAskedEvent = (): OpenCodeServerEvent => ({
+  type: "permission.asked",
+  sessionId: "ses_1",
+  properties: createPermissionRequest(),
+  raw: {},
+});
+
 const createQuestionRequest = (
   overrides: Partial<QuestionRequest> = {},
 ): QuestionRequest => ({
@@ -149,6 +156,19 @@ const createReconnectClient = ({
   },
   permission: { list: permissions },
   question: { list: questions },
+});
+
+const createSessionClient = (
+  messages: (params: { sessionID: string }) => Promise<unknown>,
+) => ({
+  session: {
+    get: vi.fn(({ sessionID }: { sessionID: string }) =>
+      Promise.resolve({
+        data: { id: sessionID, title: sessionID, time: {} },
+      }),
+    ),
+    messages,
+  },
 });
 
 describe("OpenCodeThreadController", () => {
@@ -875,16 +895,7 @@ describe("OpenCodeThreadController", () => {
             : [],
       }),
     );
-    const client = {
-      session: {
-        get: vi.fn(({ sessionID }: { sessionID: string }) =>
-          Promise.resolve({
-            data: { id: sessionID, title: sessionID, time: {} },
-          }),
-        ),
-        messages,
-      },
-    };
+    const client = createSessionClient(messages);
     const controller = new OpenCodeThreadController(
       client as never,
       () => eventSource,
@@ -2571,16 +2582,7 @@ describe("OpenCodeThreadController", () => {
             : [],
       }),
     );
-    const client = {
-      session: {
-        get: vi.fn(({ sessionID }: { sessionID: string }) =>
-          Promise.resolve({
-            data: { id: sessionID, title: sessionID, time: {} },
-          }),
-        ),
-        messages,
-      },
-    };
+    const client = createSessionClient(messages);
     const controller = new OpenCodeThreadController(
       client as never,
       () => eventSource,
@@ -2617,16 +2619,7 @@ describe("OpenCodeThreadController", () => {
         resolveChildMessages = resolve;
       });
     });
-    const client = {
-      session: {
-        get: vi.fn(({ sessionID }: { sessionID: string }) =>
-          Promise.resolve({
-            data: { id: sessionID, title: sessionID, time: {} },
-          }),
-        ),
-        messages,
-      },
-    };
+    const client = createSessionClient(messages);
     const controller = new OpenCodeThreadController(
       client as never,
       () => eventSource,
@@ -2995,16 +2988,7 @@ describe("OpenCodeThreadController", () => {
       if (sessionID === "ses_child") return childMessages.promise;
       return Promise.resolve({ data: [] });
     });
-    const client = {
-      session: {
-        get: vi.fn(({ sessionID }: { sessionID: string }) =>
-          Promise.resolve({
-            data: { id: sessionID, title: sessionID, time: {} },
-          }),
-        ),
-        messages,
-      },
-    };
+    const client = createSessionClient(messages);
     const controller = new OpenCodeThreadController(
       client as never,
       () => eventSource,
@@ -3920,17 +3904,7 @@ describe("OpenCodeThreadController", () => {
   );
   it("removes a permission settled while the event stream was disconnected", async () => {
     const { eventSource, controller } = createReconnectingController();
-    eventSource.emit({
-      type: "permission.asked",
-      sessionId: "ses_1",
-      properties: {
-        id: "perm_1",
-        sessionID: "ses_1",
-        permission: "fs.write",
-        metadata: {},
-      },
-      raw: {},
-    });
+    eventSource.emit(createPermissionAskedEvent());
 
     eventSource.emit(streamReconnected);
 
@@ -4056,17 +4030,7 @@ describe("OpenCodeThreadController", () => {
       "ses_1",
     );
     controller.subscribe(vi.fn());
-    eventSource.emit({
-      type: "permission.asked",
-      sessionId: "ses_1",
-      properties: {
-        id: "perm_1",
-        sessionID: "ses_1",
-        permission: "fs.write",
-        metadata: {},
-      },
-      raw: {},
-    });
+    eventSource.emit(createPermissionAskedEvent());
 
     const replying = controller.replyToPermission("perm_1", "once" as never);
     eventSource.emit({
@@ -4211,17 +4175,7 @@ describe("OpenCodeThreadController", () => {
       "ses_1",
     );
     controller.subscribe(vi.fn());
-    eventSource.emit({
-      type: "permission.asked",
-      sessionId: "ses_1",
-      properties: {
-        id: "perm_1",
-        sessionID: "ses_1",
-        permission: "fs.write",
-        metadata: {},
-      },
-      raw: {},
-    });
+    eventSource.emit(createPermissionAskedEvent());
 
     eventSource.emit(streamReconnected);
     await waitFor(() => expect(client.permission.list).toHaveBeenCalled());
