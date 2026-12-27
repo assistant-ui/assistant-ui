@@ -25,7 +25,7 @@ import type {
   TeamsCardElement,
   TeamsTextBlock,
 } from "./types";
-import { fabricatedLength, hostileSpecies } from "../../test/array-fixtures";
+import { fabricatedLength, hostileSpecies } from "../tests/array-fixtures";
 
 const throwingNode = () =>
   new Proxy(

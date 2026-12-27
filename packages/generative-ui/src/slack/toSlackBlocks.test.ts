@@ -52,7 +52,7 @@ import type {
   SlackSectionBlock,
   SlackStaticSelectElement,
 } from "./types";
-import { fabricatedLength, hostileSpecies } from "../../test/array-fixtures";
+import { fabricatedLength, hostileSpecies } from "../tests/array-fixtures";
 
 describe("toSlackBlocks", () => {
   it("maps input constraints and warns for actions that cannot require a value", () => {
@@ -2894,7 +2894,7 @@ describe("toSlackBlocks", () => {
     });
 
     it.each([7, "7"])(
-      "keeps a %s title when reshaping a card with numeric child text",
+      "keeps a %j title when reshaping a card with numeric child text",
       (title) => {
         const { blocks } = toSlackBlocks({
           $type: "Carousel",
@@ -3095,7 +3095,7 @@ describe("toSlackBlocks", () => {
         },
       ],
     ])(
-      "reports %s that a reshape cannot carry, however deep",
+      "reports %s that a reshape cannot carry, however deep (case %#)",
       (kind, child) => {
         const { warnings } = toSlackBlocks({
           $type: "Carousel",
@@ -3761,7 +3761,7 @@ describe("toSlackBlocks", () => {
       },
     );
 
-    it.each([8, "8"])("flattens %s text props in a list item", (text) => {
+    it.each([8, "8"])("flattens %j text props in a list item", (text) => {
       const { blocks } = toSlackBlocks({
         $type: "ListView",
         children: [
