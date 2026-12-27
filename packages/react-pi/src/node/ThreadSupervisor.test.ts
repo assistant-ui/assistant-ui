@@ -142,6 +142,15 @@ const createLiveSession = (prompt: AgentSession["prompt"]): LiveSession => {
   return session as unknown as LiveSession;
 };
 
+const createPendingSessionSupervisor = <T>(session: T) => {
+  const opening = Promise.withResolvers<{ session: T }>();
+  sdk.createAgentSession.mockReturnValue(opening.promise);
+  return {
+    supervisor: new PiThreadSupervisor({ workspacePath: "/ws" }),
+    openSession: () => opening.resolve({ session }),
+  };
+};
+
 const subscribeToErrors = async (
   supervisor: PiThreadSupervisor,
 ): Promise<string[]> => {
@@ -389,14 +398,7 @@ describe("PiThreadSupervisor", () => {
   it("cancels a send while its cold session is opening", async () => {
     const prompt = vi.fn(async () => {});
     const session = createLiveSession(prompt);
-    let resolveSession!: (value: { session: AgentSession }) => void;
-    sdk.createAgentSession.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          resolveSession = resolve;
-        }),
-    );
-    const supervisor = new PiThreadSupervisor({ workspacePath: "/ws" });
+    const { supervisor, openSession } = createPendingSessionSupervisor(session);
     const httpClient = createPiHttpClient({
       baseUrl: "http://localhost/api/pi",
       fetchImpl: async (request, init) => {
@@ -443,7 +445,7 @@ describe("PiThreadSupervisor", () => {
       );
 
       await controller.cancel();
-      resolveSession({ session });
+      openSession();
 
       await expect(sending).resolves.toBeUndefined();
       await vi.waitFor(() =>
@@ -542,14 +544,7 @@ describe("PiThreadSupervisor", () => {
       setThinkingLevel: vi.fn(),
       dispose: vi.fn(),
     };
-    let resolveSession!: (value: { session: typeof session }) => void;
-    sdk.createAgentSession.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          resolveSession = resolve;
-        }),
-    );
-    const supervisor = new PiThreadSupervisor({ workspacePath: "/ws" });
+    const { supervisor, openSession } = createPendingSessionSupervisor(session);
 
     const opening = supervisor.setThinkingLevel("t1", "high");
     const openingResult = expect(opening).rejects.toThrow(
@@ -568,7 +563,7 @@ describe("PiThreadSupervisor", () => {
     await vi.waitFor(() =>
       expect(sdk.unlink).toHaveBeenCalledWith(SESSION.path),
     );
-    resolveSession({ session });
+    openSession();
 
     await openingResult;
     await expect(supervisor.setThinkingLevel("t1", "low")).rejects.toThrow(
@@ -593,14 +588,7 @@ describe("PiThreadSupervisor", () => {
       setThinkingLevel: vi.fn(),
       dispose: vi.fn(),
     };
-    let resolveSession!: (value: { session: typeof session }) => void;
-    sdk.createAgentSession.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          resolveSession = resolve;
-        }),
-    );
-    const supervisor = new PiThreadSupervisor({ workspacePath: "/ws" });
+    const { supervisor, openSession } = createPendingSessionSupervisor(session);
 
     const opening = supervisor.setThinkingLevel("t1", "high");
     const openingResult = expect(opening).rejects.toThrow(
@@ -619,7 +607,7 @@ describe("PiThreadSupervisor", () => {
     sdk.createAgentSession.mockResolvedValue({ session: reopenedSession });
 
     const reopened = supervisor.setThinkingLevel("t1", "low");
-    resolveSession({ session });
+    openSession();
 
     await Promise.all([openingResult, reopened]);
     expect(session.dispose).toHaveBeenCalledOnce();
@@ -632,14 +620,7 @@ describe("PiThreadSupervisor", () => {
   it("settles a cancelled send whose session is still opening", async () => {
     const prompt = vi.fn(async () => {});
     const session = createLiveSession(prompt);
-    let resolveSession!: (value: { session: AgentSession }) => void;
-    sdk.createAgentSession.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          resolveSession = resolve;
-        }),
-    );
-    const supervisor = new PiThreadSupervisor({ workspacePath: "/ws" });
+    const { supervisor, openSession } = createPendingSessionSupervisor(session);
 
     const sending = supervisor.sendMessage("t1", { content: "hello" });
     await vi.waitFor(() => expect(sdk.createAgentSession).toHaveBeenCalled());
@@ -648,7 +629,7 @@ describe("PiThreadSupervisor", () => {
     // yet, so cancelRun must mark the in-flight send instead of no-opping.
     await supervisor.cancelRun("t1");
 
-    resolveSession({ session });
+    openSession();
     await expect(sending).resolves.toBeUndefined();
 
     expect(prompt).not.toHaveBeenCalled();
@@ -657,14 +638,7 @@ describe("PiThreadSupervisor", () => {
   it("cancels every send sharing an in-flight cold open", async () => {
     const prompt = vi.fn(async () => {});
     const session = createLiveSession(prompt);
-    let resolveSession!: (value: { session: AgentSession }) => void;
-    sdk.createAgentSession.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          resolveSession = resolve;
-        }),
-    );
-    const supervisor = new PiThreadSupervisor({ workspacePath: "/ws" });
+    const { supervisor, openSession } = createPendingSessionSupervisor(session);
 
     // Two sends for the same thread share the single cold open; cancelRun must
     // reach both, not just the newest.
@@ -674,7 +648,7 @@ describe("PiThreadSupervisor", () => {
 
     await supervisor.cancelRun("t1");
 
-    resolveSession({ session });
+    openSession();
     await expect(first).resolves.toBeUndefined();
     await expect(second).resolves.toBeUndefined();
 
