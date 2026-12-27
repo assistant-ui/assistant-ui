@@ -35,14 +35,9 @@ describe("packagedFileUrl", () => {
 });
 
 describe("buildDownloadCommand", () => {
-  it("fails on HTTP errors instead of writing the error body into a source file", () => {
-    expect(buildDownloadCommand([streamRoute], "radix")).toMatch(
-      /^curl -fsSL --create-dirs/,
-    );
-  });
-
-  it("single-quotes the -o path so bracketed segments survive zsh nomatch", () => {
+  it("fails on HTTP errors and single-quotes the -o path with an encoded URL", () => {
     const command = buildDownloadCommand([streamRoute], "radix");
+    expect(command).toMatch(/^curl -fsSL --create-dirs/);
     expect(command).toContain(
       "-o 'app/api/chat/resume/[streamId]/route.ts' https://r.assistant-ui.com/files/ai-sdk-backend-resumable/app/api/chat/resume/%5BstreamId%5D/route.ts",
     );
