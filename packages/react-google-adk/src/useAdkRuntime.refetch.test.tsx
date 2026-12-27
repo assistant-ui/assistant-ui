@@ -544,16 +544,16 @@ describe("useAdkRuntime refetch", () => {
     const { result: aui } = renderHook(() => useAui(), {
       wrapper: wrapperFactory(capture.runtime!),
     });
-    return { capture, aui, streamMock, firstStreamStarted, consoleError };
+    return { capture, aui, streamMock, firstStreamStarted };
   };
 
   it("restores the original turn when a second pending edit fails", async () => {
     const { capture, aui, streamMock, firstStreamStarted } =
       await renderFailingResend();
 
-    act(() => editAt(aui.current, 2, "first edit"));
+    await act(async () => editAt(aui.current, 2, "first edit"));
     await firstStreamStarted.promise;
-    act(() => editAt(aui.current, 2, "second edit"));
+    await act(async () => editAt(aui.current, 2, "second edit"));
 
     await waitFor(() => expect(streamMock).toHaveBeenCalledTimes(2));
     await waitFor(() =>
@@ -576,12 +576,12 @@ describe("useAdkRuntime refetch", () => {
       "assistant:first answer",
     ];
 
-    act(() => editAt(aui.current, 2, "first edit"));
+    await act(async () => editAt(aui.current, 2, "first edit"));
     await firstStreamStarted.promise;
     await waitFor(() =>
       expect(threadTexts(capture.runtime!)).toEqual(progressTexts),
     );
-    act(() => editAt(aui.current, 2, "second edit"));
+    await act(async () => editAt(aui.current, 2, "second edit"));
 
     await waitFor(() => expect(streamMock).toHaveBeenCalledTimes(2));
     await waitFor(() =>
@@ -596,11 +596,11 @@ describe("useAdkRuntime refetch", () => {
       .runtime!.thread.getState()
       .messages.findLast((message) => message.role === "assistant")!;
 
-    act(() => {
+    await act(async () => {
       capture.runtime!.thread.getMessageById(answer.id).reload();
     });
     await firstStreamStarted.promise;
-    act(() => {
+    await act(async () => {
       capture.runtime!.thread.getMessageById(answer.id).reload();
     });
 
@@ -611,35 +611,37 @@ describe("useAdkRuntime refetch", () => {
   });
 
   it("restores an earlier answer when a reload follows a pending edit and fails", async () => {
-    const { capture, aui, streamMock, firstStreamStarted, consoleError } =
+    const { capture, aui, streamMock, firstStreamStarted } =
       await renderFailingResend();
     const earlierAnswer = capture.runtime!.thread.getState().messages[1]!;
 
-    act(() => editAt(aui.current, 2, "first edit"));
+    await act(async () => editAt(aui.current, 2, "first edit"));
     await firstStreamStarted.promise;
-    act(() => {
+    await act(async () => {
       capture.runtime!.thread.getMessageById(earlierAnswer.id).reload();
     });
 
     await waitFor(() => expect(streamMock).toHaveBeenCalledTimes(2));
     await waitFor(() => {
-      expect(consoleError).toHaveBeenCalled();
+      expect(capture.runtime!.thread.getState().isRunning).toBe(false);
       expect(threadTexts(capture.runtime!)).toEqual(originalTexts);
     });
   });
 
   it("restores the original turn when an edit follows a pending reload and fails", async () => {
-    const { capture, aui, streamMock, firstStreamStarted, consoleError } =
+    const { capture, aui, streamMock, firstStreamStarted } =
       await renderFailingResend();
     const answer = capture.runtime!.thread.getState().messages[3]!;
 
-    act(() => capture.runtime!.thread.getMessageById(answer.id).reload());
+    await act(async () =>
+      capture.runtime!.thread.getMessageById(answer.id).reload(),
+    );
     await firstStreamStarted.promise;
-    act(() => editAt(aui.current, 2, "chained edit"));
+    await act(async () => editAt(aui.current, 2, "chained edit"));
 
     await waitFor(() => expect(streamMock).toHaveBeenCalledTimes(2));
     await waitFor(() => {
-      expect(consoleError).toHaveBeenCalled();
+      expect(capture.runtime!.thread.getState().isRunning).toBe(false);
       expect(threadTexts(capture.runtime!)).toEqual(originalTexts);
     });
   });
@@ -656,9 +658,6 @@ describe("useAdkRuntime refetch", () => {
       if (lookupCall++ === 0) return null;
       throw new Error("checkpoint lookup failed");
     });
-    const consoleError = vi
-      .spyOn(console, "error")
-      .mockImplementation(() => {});
     try {
       const { capture } = await renderAdk(
         originalTurn,
@@ -669,17 +668,18 @@ describe("useAdkRuntime refetch", () => {
         wrapper: wrapperFactory(capture.runtime!),
       });
 
-      act(() => editAt(result.current, 2, "first edit"));
+      await act(async () => editAt(result.current, 2, "first edit"));
       await firstStarted.promise;
-      act(() => editAt(result.current, 2, "second edit"));
+      await act(async () => editAt(result.current, 2, "second edit"));
 
       await waitFor(() => expect(getCheckpointId).toHaveBeenCalledTimes(2));
-      await waitFor(() => expect(consoleError).toHaveBeenCalled());
+      await waitFor(() => {
+        expect(capture.runtime!.thread.getState().isRunning).toBe(false);
+        expect(threadTexts(capture.runtime!)).toEqual(originalTexts);
+      });
       expect(streamMock).toHaveBeenCalledOnce();
-      expect(threadTexts(capture.runtime!)).toEqual(originalTexts);
     } finally {
       releaseFirst.resolve();
-      consoleError.mockRestore();
     }
   });
 
@@ -707,11 +707,11 @@ describe("useAdkRuntime refetch", () => {
         wrapper: wrapperFactory(capture.runtime!),
       });
 
-      act(() => editAt(result.current, 2, "first edit"));
+      await act(async () => editAt(result.current, 2, "first edit"));
       await firstStarted.promise;
-      act(() => editAt(result.current, 2, "second edit"));
+      await act(async () => editAt(result.current, 2, "second edit"));
       await waitFor(() => expect(getCheckpointId).toHaveBeenCalledTimes(2));
-      act(() => capture.runtime!.thread.cancelRun());
+      await act(async () => capture.runtime!.thread.cancelRun());
 
       await waitFor(() =>
         expect(threadTexts(capture.runtime!)).toEqual(originalTexts),
@@ -737,9 +737,6 @@ describe("useAdkRuntime refetch", () => {
       }
       throw new Error("third edit failed before its first event");
     });
-    const consoleError = vi
-      .spyOn(console, "error")
-      .mockImplementation(() => {});
     try {
       const { capture } = await renderAdk(
         originalTurn,
@@ -750,18 +747,19 @@ describe("useAdkRuntime refetch", () => {
         wrapper: wrapperFactory(capture.runtime!),
       });
 
-      act(() => editAt(result.current, 2, "first edit"));
+      await act(async () => editAt(result.current, 2, "first edit"));
       await firstStarted.promise;
-      act(() => editAt(result.current, 2, "second edit"));
+      await act(async () => editAt(result.current, 2, "second edit"));
       await secondStarted.promise;
-      act(() => editAt(result.current, 2, "third edit"));
+      await act(async () => editAt(result.current, 2, "third edit"));
 
       await waitFor(() => expect(streamMock).toHaveBeenCalledTimes(3));
-      await waitFor(() => expect(consoleError).toHaveBeenCalled());
-      expect(threadTexts(capture.runtime!)).toEqual(originalTexts);
+      await waitFor(() => {
+        expect(capture.runtime!.thread.getState().isRunning).toBe(false);
+        expect(threadTexts(capture.runtime!)).toEqual(originalTexts);
+      });
     } finally {
       releasePending.resolve();
-      consoleError.mockRestore();
     }
   });
 
@@ -822,21 +820,31 @@ describe("useAdkRuntime refetch", () => {
           .runtime!.thread.getMessageById("a-1")
           .getMessagePartByToolCallId("x");
 
-        act(() => editAt(result.current, 2, "first edit"));
+        await act(async () => editAt(result.current, 2, "first edit"));
         await started[0]!.promise;
-        act(() => heldCall.addToolResult({ value: "X" }));
+        await act(async () => heldCall.addToolResult({ value: "X" }));
         expect(streamMock).toHaveBeenCalledOnce();
 
         for (let edit = 1; edit < editCount; edit++) {
           if (lastOperation === "reload" && edit === editCount - 1)
-            act(() => capture.runtime!.thread.getMessageById("a-0").reload());
-          else act(() => editAt(result.current, 2, `edit ${edit + 1}`));
+            await act(async () =>
+              capture.runtime!.thread.getMessageById("a-0").reload(),
+            );
+          else
+            await act(async () =>
+              editAt(result.current, 2, `edit ${edit + 1}`),
+            );
           if (edit < editCount - 1) await started[edit]!.promise;
         }
         await waitFor(() =>
           expect(streamMock).toHaveBeenCalledTimes(editCount),
         );
-        await waitFor(() => expect(consoleError).toHaveBeenCalled());
+        await waitFor(() => {
+          expect(capture.runtime!.thread.getState().isRunning).toBe(false);
+          expect(capture.runtime!.thread.getState().messages.at(-1)?.id).toBe(
+            "a-1",
+          );
+        });
 
         const messages = capture.runtime!.thread.getState().messages;
         expect(messages.map((message) => message.role)).toEqual([
@@ -858,7 +866,7 @@ describe("useAdkRuntime refetch", () => {
         );
         expect(capture.longRunningToolIds).toEqual(["x", "y"]);
 
-        act(() =>
+        await act(async () =>
           capture
             .runtime!.thread.getMessageById("a-1")
             .getMessagePartByToolCallId("y")
@@ -901,9 +909,6 @@ describe("useAdkRuntime refetch", () => {
           throw new Error("chained edit failed before its first event");
         }
       });
-      const consoleError = vi
-        .spyOn(console, "error")
-        .mockImplementation(() => {});
       try {
         const { capture } = await renderAdk(
           async () => ({
@@ -933,9 +938,9 @@ describe("useAdkRuntime refetch", () => {
           .runtime!.thread.getMessageById("a-1")
           .getMessagePartByToolCallId("old-x");
 
-        act(() => editAt(result.current, 2, "first edit"));
+        await act(async () => editAt(result.current, 2, "first edit"));
         await firstStarted.promise;
-        act(() => restoredCall.addToolResult({ value: "old" }));
+        await act(async () => restoredCall.addToolResult({ value: "old" }));
         await act(async () => {
           await capture.send!(
             [
@@ -952,11 +957,14 @@ describe("useAdkRuntime refetch", () => {
         });
         expect(streamMock).toHaveBeenCalledOnce();
 
-        act(() => editAt(result.current, 2, "second edit"));
-        await waitFor(() => expect(consoleError).toHaveBeenCalled());
-        expect(
-          JSON.stringify(capture.runtime!.thread.getState().messages),
-        ).not.toContain("new-x");
+        await act(async () => editAt(result.current, 2, "second edit"));
+        await waitFor(() => {
+          expect(streamMock).toHaveBeenCalledTimes(2);
+          const { isRunning, messages } = capture.runtime!.thread.getState();
+          expect(isRunning).toBe(false);
+          expect(messages.at(-1)?.id).toBe("a-1");
+          expect(JSON.stringify(messages)).not.toContain("new-x");
+        });
 
         await act(async () => {
           await capture.runtime!.thread.append({
@@ -972,7 +980,6 @@ describe("useAdkRuntime refetch", () => {
         expect(sent).toEqual(["old-x"]);
       } finally {
         releaseFirst.resolve();
-        consoleError.mockRestore();
       }
     },
   );
