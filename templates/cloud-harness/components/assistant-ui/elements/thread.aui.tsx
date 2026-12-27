@@ -90,7 +90,9 @@ export const Thread: FC = () => {
       <ThreadPrimitive.Viewport
         turnAnchor="top"
         data-slot="aui_thread-viewport"
-        className="relative flex flex-1 flex-col overflow-x-auto overflow-y-scroll scroll-smooth"
+        // The padding matches the footer's height with an empty composer. Applied
+        // while the footer has focus, it would scroll the thread as the user types.
+        className="relative flex flex-1 flex-col overflow-x-auto overflow-y-scroll scroll-smooth has-[.aui-edit-composer-input:focus]:scroll-pb-28 md:has-[.aui-edit-composer-input:focus]:scroll-pb-30"
       >
         <div
           className={cn(
