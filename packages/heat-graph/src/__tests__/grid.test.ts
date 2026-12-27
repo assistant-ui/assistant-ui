@@ -5,7 +5,7 @@ import { computeGrid } from "../utils/grid";
 import { dateToKey } from "../utils/date-utils";
 
 describe("computeGrid", () => {
-  it("generates cells for date range", () => {
+  it("generates cells for date range and fills missing dates with count 0", () => {
     const result = computeGrid({
       data: [{ date: "2025-01-15", count: 5 }],
       start: "2025-01-13", // Monday
@@ -15,15 +15,6 @@ describe("computeGrid", () => {
 
     expect(result.cells).toHaveLength(7);
     expect(result.totalWeeks).toBe(1);
-  });
-
-  it("fills missing dates with count 0", () => {
-    const result = computeGrid({
-      data: [{ date: "2025-01-15", count: 5 }],
-      start: "2025-01-13",
-      end: "2025-01-19",
-      weekStart: "monday",
-    });
 
     const zeroCells = result.cells.filter((c) => c.count === 0);
     expect(zeroCells).toHaveLength(6);
@@ -248,6 +239,11 @@ describe("computeGrid", () => {
       end: "2025-03-03",
     });
 
+    const march2 = result.cells.find(
+      (cell) => dateToKey(cell.date) === "2025-03-02",
+    );
+    expect(march2).toBeDefined();
+    expect(march2!.count).toBe(0);
     expect(result.cells.every((cell) => cell.count === 0)).toBe(true);
   });
 

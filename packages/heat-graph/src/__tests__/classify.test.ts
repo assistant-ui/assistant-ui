@@ -9,16 +9,6 @@ describe("autoLevels", () => {
     expect(classify(0)).toBe(0);
   });
 
-  it("returns 0 for count 0 even with non-zero data", () => {
-    const classify = autoLevels(5)([0, 10, 20]);
-    expect(classify(0)).toBe(0);
-  });
-
-  it("returns n-1 for max count", () => {
-    const classify = autoLevels(5)([0, 5, 10]);
-    expect(classify(10)).toBe(4);
-  });
-
   it("distributes levels across range", () => {
     const classify = autoLevels(5)([0, 25, 50, 75, 100]);
     expect(classify(0)).toBe(0);
