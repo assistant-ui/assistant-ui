@@ -44,13 +44,13 @@ const LINK_TARGET =
 const hasFileLink = (html: string) => {
   for (const match of html.matchAll(LINK_TARGET)) {
     const target = match[1]!.replace(
-      /&#(?:x([\da-f]+)|(\d+));/gi,
+      /&#(?:x([\da-f]+)|(\d+));?/gi,
       (entity, hex, decimal) => {
         const code = hex ? Number.parseInt(hex, 16) : Number(decimal);
         return code < 128 ? String.fromCharCode(code) : entity;
       },
     );
-    if (/^file:/i.test(target.trimStart())) return true;
+    if (/^file(?::|&colon;)/i.test(target.trimStart())) return true;
   }
   return false;
 };

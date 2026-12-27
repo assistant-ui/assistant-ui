@@ -803,6 +803,22 @@ describe("ComposerPrimitiveInput", () => {
         },
       ],
       [
+        "a linked file with a named reference in its URL",
+        "image/png",
+        {
+          "text/html": '<a href="file&colon;///photo.png">photo.png</a>',
+          "text/plain": "photo.png",
+        },
+      ],
+      [
+        "a linked file with an unterminated reference in its URL",
+        "image/png",
+        {
+          "text/html": '<a href="file&#58///photo.png">photo.png</a>',
+          "text/plain": "photo.png",
+        },
+      ],
+      [
         "an image with blank markup",
         "image/png",
         { "text/html": "   ", "text/plain": "photo.png" },
