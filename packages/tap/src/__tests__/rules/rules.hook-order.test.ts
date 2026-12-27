@@ -165,6 +165,7 @@ describe("Rules of Hooks - Hook Order", () => {
   });
 
   it("should throw on nested hook calls", () => {
+    const checkedCounts: number[] = [];
     const resource = createTestResource(() => {
       const [count, setCount] = useState(0);
 
@@ -174,6 +175,7 @@ describe("Rules of Hooks - Hook Order", () => {
           expect(() => {
             const [_nested] = useState(0); // Invalid: hook inside effect
           }).toThrow("No resource fiber available");
+          checkedCounts.push(count);
         }
       });
 
@@ -188,5 +190,6 @@ describe("Rules of Hooks - Hook Order", () => {
     });
 
     renderTest(resource);
+    expect(checkedCounts).toEqual([1]);
   });
 });
