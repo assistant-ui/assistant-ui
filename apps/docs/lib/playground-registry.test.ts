@@ -569,8 +569,9 @@ it.each([
     customCSS: `/*${wide(CUSTOM_CSS_MAX_LENGTH - 4)}*/`,
   };
   expect(configIssue(config)).toBeUndefined();
-  expect(encodeConfig(config).length).toBeLessThan(MAX_ENCODED_CONFIG_LENGTH);
-  expect(decodeConfig(encodeConfig(config))).toEqual(config);
+  const encoded = encodeConfig(config);
+  expect(encoded.length).toBeLessThan(MAX_ENCODED_CONFIG_LENGTH);
+  expect(decodeConfig(encoded)).toEqual(config);
 });
 
 it("round-trips an encoded configuration", () => {
