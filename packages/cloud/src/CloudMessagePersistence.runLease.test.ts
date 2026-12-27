@@ -228,7 +228,7 @@ describe("CloudMessagePersistence run leases", () => {
     });
   });
 
-  it("applies writes waiting on one lease-less append in append order", async () => {
+  it("applies queued writes in order after a running append", async () => {
     const { messages, persistence, placeholder, resolveCreate } =
       startPendingRunAppend();
     const order: string[] = [];
