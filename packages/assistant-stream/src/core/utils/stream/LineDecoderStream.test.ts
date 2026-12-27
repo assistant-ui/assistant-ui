@@ -24,85 +24,26 @@ function createTextStream(chunks: string[]): ReadableStream<string> {
 }
 
 describe("LineDecoderStream", () => {
-  it("should split lines on LF (\\n)", async () => {
-    const stream = createTextStream(["line1\nline2\nline3\n"]);
-    const lines = await collectLines(
-      stream.pipeThrough(new LineDecoderStream()),
-    );
-    expect(lines).toEqual(["line1", "line2", "line3"]);
-  });
+  const threeLines = ["line1", "line2", "line3"];
+  const emptyLine = ["line1", "", "line2"];
 
-  it("should split lines on CRLF (\\r\\n)", async () => {
-    const stream = createTextStream(["line1\r\nline2\r\nline3\r\n"]);
+  it.each<[string, string[], string[]]>([
+    ["LF", ["line1\nline2\nline3\n"], threeLines],
+    ["CRLF", ["line1\r\nline2\r\nline3\r\n"], threeLines],
+    ["CR", ["line1\rline2\rline3\r"], threeLines],
+    ["CR at chunk ends", ["line1\r", "line2\r", "line3\r"], threeLines],
+    ["split CRLF", ["line1\r", "\nline2\r\n"], ["line1", "line2"]],
+    ["empty lines with LF", ["line1\n\nline2\n"], emptyLine],
+    ["empty lines with CRLF", ["line1\r\n\r\nline2\r\n"], emptyLine],
+    ["empty lines with CR", ["line1\r\rline2\r"], emptyLine],
+    ["mixed endings", ["line1\nline2\r\nline3\r"], threeLines],
+    ["fragmented lines", ["li", "ne1\nli", "ne2\n"], ["line1", "line2"]],
+  ])("decodes %s", async (_, chunks, expected) => {
+    const stream = createTextStream(chunks);
     const lines = await collectLines(
       stream.pipeThrough(new LineDecoderStream()),
     );
-    expect(lines).toEqual(["line1", "line2", "line3"]);
-  });
-
-  it("should split lines on CR (\\r)", async () => {
-    const stream = createTextStream(["line1\rline2\rline3\r"]);
-    const lines = await collectLines(
-      stream.pipeThrough(new LineDecoderStream()),
-    );
-    expect(lines).toEqual(["line1", "line2", "line3"]);
-  });
-
-  it("should handle CR line endings split across chunks", async () => {
-    const stream = createTextStream(["line1\r", "line2\r", "line3\r"]);
-    const lines = await collectLines(
-      stream.pipeThrough(new LineDecoderStream()),
-    );
-    expect(lines).toEqual(["line1", "line2", "line3"]);
-  });
-
-  it("should handle CRLF split across chunks", async () => {
-    // The \r is at the end of one chunk and \n at the start of the next
-    const stream = createTextStream(["line1\r", "\nline2\r\n"]);
-    const lines = await collectLines(
-      stream.pipeThrough(new LineDecoderStream()),
-    );
-    expect(lines).toEqual(["line1", "line2"]);
-  });
-
-  it("should handle empty lines with LF", async () => {
-    const stream = createTextStream(["line1\n\nline2\n"]);
-    const lines = await collectLines(
-      stream.pipeThrough(new LineDecoderStream()),
-    );
-    expect(lines).toEqual(["line1", "", "line2"]);
-  });
-
-  it("should handle empty lines with CRLF", async () => {
-    const stream = createTextStream(["line1\r\n\r\nline2\r\n"]);
-    const lines = await collectLines(
-      stream.pipeThrough(new LineDecoderStream()),
-    );
-    expect(lines).toEqual(["line1", "", "line2"]);
-  });
-
-  it("should handle empty lines with CR", async () => {
-    const stream = createTextStream(["line1\r\rline2\r"]);
-    const lines = await collectLines(
-      stream.pipeThrough(new LineDecoderStream()),
-    );
-    expect(lines).toEqual(["line1", "", "line2"]);
-  });
-
-  it("should handle mixed standard line endings", async () => {
-    const stream = createTextStream(["line1\nline2\r\nline3\r"]);
-    const lines = await collectLines(
-      stream.pipeThrough(new LineDecoderStream()),
-    );
-    expect(lines).toEqual(["line1", "line2", "line3"]);
-  });
-
-  it("should handle multiple chunks", async () => {
-    const stream = createTextStream(["li", "ne1\nli", "ne2\n"]);
-    const lines = await collectLines(
-      stream.pipeThrough(new LineDecoderStream()),
-    );
-    expect(lines).toEqual(["line1", "line2"]);
+    expect(lines).toEqual(expected);
   });
 
   it("should throw on incomplete line at end of stream", async () => {

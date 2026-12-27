@@ -155,21 +155,11 @@ async def test_require_resume_returns_replay_when_exists() -> None:
 
 
 @pytest.mark.anyio
-async def test_status_tracks_lifecycle() -> None:
+async def test_status_tracks_stream_through_deletion() -> None:
     ctx = create_resumable_stream_context(
         store=create_in_memory_resumable_stream_store()
     )
     assert await ctx.status("a") == "missing"
-    stream = await ctx.run("a", lambda: _make_string_stream(["x"]))
-    await _collect(stream)
-    assert await ctx.status("a") == "done"
-
-
-@pytest.mark.anyio
-async def test_delete_removes_stream_state() -> None:
-    ctx = create_resumable_stream_context(
-        store=create_in_memory_resumable_stream_store()
-    )
     stream = await ctx.run("a", lambda: _make_string_stream(["x"]))
     await _collect(stream)
     assert await ctx.status("a") == "done"
