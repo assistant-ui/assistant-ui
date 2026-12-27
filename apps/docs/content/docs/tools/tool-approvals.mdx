@@ -104,6 +104,9 @@ const approval = {
 A renderer answers with the chosen option instead of a boolean, and the option's kind resolves the decision:
 
 ```tsx
+import type { ToolCallMessagePartProps } from "@assistant-ui/react";
+
+declare const respondToApproval: ToolCallMessagePartProps["respondToApproval"];
 respondToApproval({ optionId: "session" });
 ```
 

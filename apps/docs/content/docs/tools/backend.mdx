@@ -29,6 +29,7 @@ A tool the server registers without an `execute` is a client tool to the AI SDK:
 import type { FrontendTools } from "@assistant-ui/ai-sdk";
 import type { UIMessage } from "ai";
 
+declare const req: Request;
 const {
   messages,
   system,
@@ -146,6 +147,7 @@ import {
 } from "ai";
 import { openai } from "@ai-sdk/openai";
 import { z } from "zod";
+import { db } from "@/lib/db";
 
 export async function POST(req: Request) {
   const { messages, system, tools } = await req.json();

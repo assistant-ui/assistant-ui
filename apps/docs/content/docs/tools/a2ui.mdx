@@ -111,6 +111,8 @@ Sending an action triggers a run with no new user message, and the agent receive
 A `Button` whose action is a `functionCall` runs on the client and never reaches the agent. It dispatches type `"a2ui:functionCall"` with the function's `call` name, its resolved `args`, `surfaceId`, and `sourceComponentId`, so register a handler for each function you support. The basic catalog's only function with a side effect is `openUrl`; the agent chose its URL, so check the protocol before opening it:
 
 ```tsx
+import { sendA2uiAction } from "./actions";
+
 createActionRegistry({
   "a2ui:action": ({ payload }) => sendA2uiAction(payload),
   "a2ui:functionCall": ({ payload }) => {
