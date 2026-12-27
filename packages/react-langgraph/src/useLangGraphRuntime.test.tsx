@@ -2872,7 +2872,19 @@ describe("useLangGraphRuntime", () => {
         return { streamMock, runtimeResult, controls };
       };
 
-      it("addresses a bare resume to the interrupt shown when it was sent", async () => {
+      it.each([
+        {
+          behavior:
+            "addresses a bare resume to the interrupt shown when it was sent",
+          resume: "approved",
+          sent: { "0123456789abcdef0123456789abcdef": "approved" },
+        },
+        {
+          behavior: "sends a null resume bare so the interrupt stays pending",
+          resume: null,
+          sent: null,
+        },
+      ])("$behavior", async ({ resume, sent }) => {
         const { streamMock, runtimeResult, controls } = renderInterrupt();
 
         await act(async () => {
@@ -2892,11 +2904,11 @@ describe("useLangGraphRuntime", () => {
         );
 
         await act(async () => {
-          controls.current.command({ resume: "approved" });
+          controls.current.command({ resume });
         });
         await waitFor(() => expect(streamMock).toHaveBeenCalledTimes(2));
         expect(streamMock.mock.calls[1]?.[1].command).toEqual({
-          resume: { "0123456789abcdef0123456789abcdef": "approved" },
+          resume: sent,
         });
       });
 
@@ -2947,34 +2959,6 @@ describe("useLangGraphRuntime", () => {
         await waitFor(() => expect(streamMock).toHaveBeenCalledTimes(2));
         expect(streamMock.mock.calls[1]?.[1].command).toEqual({
           resume: "approved",
-        });
-      });
-
-      it("sends a null resume bare so the interrupt stays pending", async () => {
-        const { streamMock, runtimeResult, controls } = renderInterrupt();
-
-        await act(async () => {
-          controls.current.send([{ type: "human", content: "hello" }], {});
-        });
-        await waitFor(() =>
-          expect(
-            (
-              runtimeResult.current.thread.getState().extras as {
-                interrupt?: unknown;
-              }
-            ).interrupt,
-          ).toEqual({
-            id: "0123456789abcdef0123456789abcdef",
-            value: "approval-needed",
-          }),
-        );
-
-        await act(async () => {
-          controls.current.command({ resume: null });
-        });
-        await waitFor(() => expect(streamMock).toHaveBeenCalledTimes(2));
-        expect(streamMock.mock.calls[1]?.[1].command).toEqual({
-          resume: null,
         });
       });
 
