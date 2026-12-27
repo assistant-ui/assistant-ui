@@ -3188,30 +3188,50 @@ describe("UIMessageStreamDecoder reset-step", () => {
     ]);
   });
 
-  it("opens a same-id retry after a reset rolled the call back", async () => {
-    // The `start-step` repeats the message id of `start`, so it opens the same
-    // step: the reset below rolls back the call that step opened.
-    const message = await decodeLastMessage([
-      { type: "start", messageId: "msg_1" },
-      { type: "tool-input-start", toolCallId: "c1", toolName: "weather" },
-      {
-        type: "tool-input-available",
-        toolCallId: "c1",
-        input: { city: "NYC" },
-      },
-      { type: "start-step", messageId: "msg_1" },
-      { type: "reset-step" },
-      { type: "tool-input-start", toolCallId: "c1", toolName: "weather" },
-      {
-        type: "tool-input-available",
-        toolCallId: "c1",
-        input: { retry: true },
-      },
-      { type: "tool-output-available", toolCallId: "c1", output: { ok: true } },
-      { type: "finish", finishReason: "stop", usage },
-    ]);
+  it.each([
+    {
+      name: "explicit",
+      start: { messageId: "msg_1" },
+      step: { messageId: "msg_1" },
+    },
+    { name: "inherited", start: { messageId: "msg_1" }, step: {} },
+    { name: "generated", start: {}, step: {} },
+  ])(
+    "opens a same-id retry after a reset ($name message id)",
+    async ({ start, step }) => {
+      const message = await decodeLastMessage([
+        { type: "start", ...start },
+        { type: "tool-input-start", toolCallId: "c1", toolName: "weather" },
+        {
+          type: "tool-input-available",
+          toolCallId: "c1",
+          input: { city: "NYC" },
+        },
+        { type: "start-step", ...step },
+        { type: "reset-step" },
+        { type: "tool-input-start", toolCallId: "c1", toolName: "weather" },
+        {
+          type: "tool-input-available",
+          toolCallId: "c1",
+          input: { retry: true },
+        },
+        {
+          type: "tool-output-available",
+          toolCallId: "c1",
+          output: { ok: true },
+        },
+        { type: "finish", finishReason: "stop", usage },
+      ]);
 
-    const toolCall = message.parts.find((part) => part.type === "tool-call");
-    expect(toolCall).toMatchObject({ result: { ok: true } });
-  });
+      expect(message.parts).toMatchObject([
+        {
+          type: "tool-call",
+          toolCallId: "c1",
+          toolName: "weather",
+          args: { retry: true },
+          result: { ok: true },
+        },
+      ]);
+    },
+  );
 });
