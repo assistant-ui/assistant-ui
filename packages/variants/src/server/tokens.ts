@@ -39,6 +39,8 @@ const KEYWORDS = new Set([
   "var",
 ]);
 const HEADING = /^[ \t]*#{1,6}(?:[ \t]|$)/;
+const THEMATIC_BREAK =
+  /^[ \t]*(?:(?:\*[ \t]*){3,}|(?:_[ \t]*){3,}|(?:-[ \t]*){3,})$/;
 const FENCE = /^[ \t]*(`{3,}|~{3,})/;
 const ESM = /^(?:import|export) /;
 
@@ -297,18 +299,74 @@ export const tokenize = (source: string, mdx = false): Token[] => {
     return breaks.exec(source)?.index ?? length;
   };
 
+  const openingFence = (line: string) => {
+    const match = FENCE.exec(line);
+    if (!match) return;
+    const marker = match[1]!;
+    if (marker[0] === "`" && line.includes("`", match[0].length)) return;
+    return marker;
+  };
+
+  // A quote needs its marker. List indentation counts columns, including partial tabs.
+  const containers: (">" | number)[] = [];
+  const columns = (text: string, column: number) => {
+    for (const char of text) column += char === "\t" ? 4 - (column % 4) : 1;
+    return column;
+  };
+
+  // A quote consumes one optional column, even when a tab spans several.
+  const quoteIndent = (at: number, column: number) =>
+    source[at] === " " || source[at] === "\t" ? column + 1 : column;
+
+  const prefixAt = (start: number) => {
+    let at = start;
+    let depth = 0;
+    let column = 0;
+    let indent = 0;
+    for (const container of containers) {
+      if (container === ">") {
+        const marker = skipSpace(at);
+        if (source[marker] !== ">") break;
+        column = columns(source.slice(at, marker + 1), column);
+        at = marker + 1;
+        indent = quoteIndent(at, column);
+      } else {
+        const target = indent + container;
+        let next = at;
+        let width = column;
+        while (
+          width < target &&
+          (source[next] === " " || source[next] === "\t")
+        ) {
+          width = columns(source[next++]!, width);
+        }
+        if (width < target && next < length && !isBreak(next)) break;
+        column = width;
+        indent = target;
+        at = next;
+      }
+      depth++;
+    }
+    return { at, depth, column, indent };
+  };
+
   const skipFence = (marker: string) => {
     let cursor = lineEnd(i);
     while (cursor < length) {
       const start = afterBreak(cursor);
-      const end = lineEnd(start);
-      const line = source.slice(start, end);
+      const { at, depth } = prefixAt(start);
+      if (depth < containers.length) {
+        i = start;
+        return;
+      }
+      const end = lineEnd(at);
+      const line = source.slice(at, end);
       const fence = FENCE.exec(line);
       if (
         fence?.[1]?.startsWith(marker) &&
         /^[ \t]*$/.test(line.slice(fence[0].length))
       ) {
-        i = end;
+        i = end === length ? end : afterBreak(end);
         return;
       }
       cursor = end;
@@ -364,17 +422,45 @@ export const tokenize = (source: string, mdx = false): Token[] => {
       ? /^[ \t]*(?:=+|-+)[ \t]*$/
       : /^[ \t]*(?:[-+*]|\d{1,9}[.)])[ \t]*$/
     ).test(line) ||
-    /^[ \t]*(?:(?:\*[ \t]*){3,}|(?:_[ \t]*){3,}|(?:-[ \t]*){3,})$/.test(line);
+    THEMATIC_BREAK.test(line);
 
-  const containerStart = (line: string) =>
-    /^[ \t]*(?:>|(?:[-+*]|1[.)])[ \t]+\S)/.test(line);
+  const containerAt = (line: string, interrupt: boolean) => {
+    const match = /^[ \t]*(?:>|([-+*]|(\d{1,9})[.)])(?:[ \t]+|$))/.exec(line);
+    if (!match) return;
+    const [marker, list, number] = match;
+    if (
+      interrupt &&
+      list &&
+      (marker.length === line.length || (number && number !== "1"))
+    )
+      return;
+    return marker;
+  };
 
   const continuation = (at: number) => {
-    const next = afterBreak(at);
+    const { at: next, depth } = prefixAt(afterBreak(at));
     const line = source.slice(next, lineEnd(next));
-    return endsParagraph(line, next) || FENCE.test(line) || containerStart(line)
+    return endsParagraph(line, next) ||
+      openingFence(line) ||
+      containerAt(line, depth === containers.length)
       ? -1
       : next;
+  };
+
+  const codeSpanEnd = (start: number, limit: number) => {
+    const ticks = /`+|[\r\n]/g;
+    ticks.lastIndex = start;
+    const open = ticks.exec(source)![0];
+    let match;
+    while ((match = ticks.exec(source)) && match.index < limit) {
+      if (match[0] === open) return ticks.lastIndex;
+      if (isBreak(match.index)) {
+        const next = continuation(match.index);
+        if (next === -1) break;
+        ticks.lastIndex = next;
+      }
+    }
+    return start + open.length;
   };
 
   const gapEnd = (at: number) => {
@@ -508,42 +594,72 @@ export const tokenize = (source: string, mdx = false): Token[] => {
     let headingEnd = length;
     let lineStart = markdown;
     let canDefine = true;
+    let emptyItem = false;
     // A reference definition can be followed by another definition, but not directly by ESM.
     let afterDefinition = false;
     while (i < length) {
       const char = source[i]!;
       if (markdown && lineStart) {
-        const line = source.slice(i, lineEnd(i));
-        const fence = FENCE.exec(line);
+        const end = lineEnd(i);
+        let { at, depth, column, indent } = prefixAt(i);
+        let line = source.slice(at, end);
+        if (emptyItem && depth === containers.length && /^[ \t]*$/.test(line))
+          depth--;
+        emptyItem = false;
+        let marker = containerAt(
+          line,
+          !canDefine && depth === containers.length,
+        );
+        let previous = "";
+        while (marker) {
+          const kind = marker.trim();
+          // A run of identical markers can only form a thematic break from its start.
+          if (kind !== previous && THEMATIC_BREAK.test(line)) break;
+          previous = kind;
+          brackets.length = 0;
+          canDefine = true;
+          const quote = kind === ">";
+          emptyItem = !quote && marker.length === line.length;
+          column = emptyItem
+            ? columns(marker.trimEnd(), column) + 1
+            : columns(marker, column);
+          containers[depth++] = quote ? ">" : column - indent;
+          at += marker.length;
+          indent = quote ? quoteIndent(at, column) : column;
+          line = source.slice(at, end);
+          marker = containerAt(line, false);
+        }
+        const fence = openingFence(line);
+        // A paragraph can continue without repeating its quote or list prefix.
+        const boundary = endsParagraph(line, at, !canDefine);
+        if (canDefine || fence || boundary) containers.length = depth;
         if (fence) {
           brackets.length = 0;
           canDefine = true;
           afterDefinition = false;
-          skipFence(fence[1]!);
+          skipFence(fence);
           continue;
         }
         if (canDefine) {
-          if (!afterDefinition && ESM.test(line)) {
+          if (at === i && !afterDefinition && ESM.test(line)) {
             brackets.length = 0;
             headingEnd = length;
             code("esm");
             continue;
           }
-          const end = definitionEnd(i);
-          if (end !== -1) {
-            i = end;
+          const definition = definitionEnd(at);
+          if (definition !== -1) {
+            i = definition;
             lineStart = false;
             afterDefinition = true;
             continue;
           }
         }
         canDefine =
-          endsParagraph(line, i, !canDefine) ||
-          (canDefine && /^[ \t]*\[\^[^\]]+\]:/.test(line));
+          boundary || (canDefine && /^[ \t]*\[\^[^\]]+\]:/.test(line));
         afterDefinition = false;
-        if (headingEnd < i || canDefine || containerStart(line))
-          brackets.length = 0;
-        headingEnd = HEADING.test(line) ? i + line.length : length;
+        if (headingEnd < i || canDefine) brackets.length = 0;
+        headingEnd = HEADING.test(line) ? end : length;
       }
       lineStart = false;
       if (markdown && isBreak(i)) {
@@ -602,16 +718,7 @@ export const tokenize = (source: string, mdx = false): Token[] => {
       ) {
         i += 2;
       } else if (markdown && char === "`") {
-        let run = 1;
-        while (source[i + run] === "`") run++;
-        const delimiter = "`".repeat(run);
-        let close = source.indexOf(delimiter, i + run);
-        while (close !== -1 && source[close + run] === "`") {
-          close += run;
-          while (source[close] === "`") close++;
-          close = source.indexOf(delimiter, close);
-        }
-        i = close === -1 ? i + run : close + run;
+        i = codeSpanEnd(i, headingEnd);
       } else i++;
     }
   }
