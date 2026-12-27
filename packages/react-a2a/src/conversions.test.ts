@@ -349,36 +349,37 @@ describe("a2aMessageToContent", () => {
 });
 
 describe("task state mapping", () => {
-  it.each<
+  const cases: Record<
+    A2ATaskState,
     [
-      state: A2ATaskState,
       status: ReturnType<typeof taskStateToMessageStatus>,
       terminal: boolean,
       interrupted: boolean,
     ]
-  >([
-    ["submitted", { type: "running" }, false, false],
-    ["working", { type: "running" }, false, false],
-    ["completed", { type: "complete", reason: "stop" }, true, false],
-    ["failed", { type: "incomplete", reason: "error" }, true, false],
-    ["canceled", { type: "incomplete", reason: "cancelled" }, true, false],
-    ["rejected", { type: "incomplete", reason: "error" }, true, false],
-    [
-      "input_required",
+  > = {
+    submitted: [{ type: "running" }, false, false],
+    working: [{ type: "running" }, false, false],
+    completed: [{ type: "complete", reason: "stop" }, true, false],
+    failed: [{ type: "incomplete", reason: "error" }, true, false],
+    canceled: [{ type: "incomplete", reason: "cancelled" }, true, false],
+    rejected: [{ type: "incomplete", reason: "error" }, true, false],
+    input_required: [
       { type: "requires-action", reason: "interrupt" },
       false,
       true,
     ],
-    [
-      "auth_required",
+    auth_required: [
       { type: "requires-action", reason: "interrupt" },
       false,
       true,
     ],
-    ["unspecified", { type: "running" }, false, false],
-  ])(
+    unspecified: [{ type: "running" }, false, false],
+  };
+
+  it.each(Object.keys(cases) as A2ATaskState[])(
     "maps %s to its message status, terminal, and interrupted flags",
-    (state, status, terminal, interrupted) => {
+    (state) => {
+      const [status, terminal, interrupted] = cases[state];
       expect(taskStateToMessageStatus(state)).toEqual(status);
       expect(isTerminalTaskState(state)).toBe(terminal);
       expect(isInterruptedTaskState(state)).toBe(interrupted);
