@@ -3,6 +3,7 @@ import {
   createPiEventStreamConnection,
   createSseDecoder,
   openPiEventStream,
+  type PiEventStreamOptions,
 } from "./eventSource";
 import type {
   PiAnyClientEvent,
@@ -61,6 +62,27 @@ const sseFrame = (event: PiAnyClientEvent): string =>
 
 const rawSseFrame = (event: unknown): string =>
   `data: ${JSON.stringify(event)}\n\n`;
+
+const streamUntilFirstEvent = async (
+  options: Pick<PiEventStreamOptions, "fetchImpl" | "expectedThreadId">,
+) => {
+  const events: PiAnyClientEvent[] = [];
+  const errors: unknown[] = [];
+  await new Promise<void>((resolve) => {
+    const close = openPiEventStream({
+      url: "/events",
+      reconnectDelay: () => Promise.resolve(),
+      ...options,
+      onError: (error) => errors.push(error),
+      onEvent: (event) => {
+        events.push(event);
+        close();
+        resolve();
+      },
+    });
+  });
+  return { events, errors };
+};
 
 const assistantMessage: PiAssistantMessage = {
   role: "assistant",
@@ -347,19 +369,7 @@ describe("openPiEventStream", () => {
       ]);
     }) as unknown as typeof fetch;
 
-    const errors: unknown[] = [];
-    await new Promise<void>((resolve) => {
-      const close = openPiEventStream({
-        url: "/events",
-        fetchImpl,
-        reconnectDelay: () => Promise.resolve(),
-        onError: (error) => errors.push(error),
-        onEvent: () => {
-          close();
-          resolve();
-        },
-      });
-    });
+    const { errors } = await streamUntilFirstEvent({ fetchImpl });
 
     expect(calls).toBe(2);
     expect(cancelBody).toHaveBeenCalledOnce();
@@ -372,6 +382,7 @@ describe("openPiEventStream", () => {
 
   it("cancels a failed response body before reconnecting", async () => {
     let calls = 0;
+    let cancelledBeforeReconnect = false;
     const cancelBody = vi.fn();
     const fetchImpl = (async () => {
       calls += 1;
@@ -381,27 +392,16 @@ describe("openPiEventStream", () => {
           { status: 503 },
         );
       }
-      expect(cancelBody).toHaveBeenCalledOnce();
+      cancelledBeforeReconnect = cancelBody.mock.calls.length === 1;
       return sseResponse([
         sseFrame({ type: "agent_start", threadId: "t1", seq: 1 }),
       ]);
     }) as unknown as typeof fetch;
 
-    const errors: unknown[] = [];
-    await new Promise<void>((resolve) => {
-      const close = openPiEventStream({
-        url: "/events",
-        fetchImpl,
-        reconnectDelay: () => Promise.resolve(),
-        onError: (error) => errors.push(error),
-        onEvent: () => {
-          close();
-          resolve();
-        },
-      });
-    });
+    const { errors } = await streamUntilFirstEvent({ fetchImpl });
 
     expect(calls).toBe(2);
+    expect(cancelledBeforeReconnect).toBe(true);
     expect(cancelBody).toHaveBeenCalledOnce();
     expect(errors).toEqual([new Error("Pi event stream failed: HTTP 503")]);
   });
@@ -482,19 +482,7 @@ describe("openPiEventStream", () => {
       ]);
     }) as unknown as typeof fetch;
 
-    const errors: unknown[] = [];
-    await new Promise<void>((resolve) => {
-      const close = openPiEventStream({
-        url: "/events",
-        fetchImpl,
-        reconnectDelay: () => Promise.resolve(),
-        onError: (error) => errors.push(error),
-        onEvent: () => {
-          close();
-          resolve();
-        },
-      });
-    });
+    const { errors } = await streamUntilFirstEvent({ fetchImpl });
 
     expect(calls).toBeGreaterThanOrEqual(2);
     expect(errors).toHaveLength(1);
@@ -830,27 +818,13 @@ describe("openPiEventStream", () => {
   });
 
   it("reports a bad-JSON frame via onError without crashing the stream", async () => {
-    const events: PiAnyClientEvent[] = [];
-    const errors: unknown[] = [];
     const fetchImpl = (async () =>
       sseResponse([
         "data: not-json\n\n",
         sseFrame({ type: "agent_end", threadId: "t1", seq: 5 }),
       ])) as unknown as typeof fetch;
 
-    await new Promise<void>((resolve) => {
-      const close = openPiEventStream({
-        url: "/events",
-        fetchImpl,
-        reconnectDelay: () => Promise.resolve(),
-        onError: (error) => errors.push(error),
-        onEvent: (event) => {
-          events.push(event);
-          close();
-          resolve();
-        },
-      });
-    });
+    const { events, errors } = await streamUntilFirstEvent({ fetchImpl });
 
     expect(errors).toHaveLength(1);
     expect(events.map((e) => e.type)).toEqual(["agent_end"]);
@@ -1001,8 +975,6 @@ describe("openPiEventStream", () => {
   ])(
     "reports malformed event payloads without delivering them",
     async (malformedEvent, expectedMessage) => {
-      const events: PiAnyClientEvent[] = [];
-      const errors: unknown[] = [];
       const fetchImpl = vi
         .fn<(url: RequestInfo | URL, init?: RequestInit) => Promise<Response>>()
         .mockResolvedValueOnce(
@@ -1017,19 +989,7 @@ describe("openPiEventStream", () => {
           ]),
         );
 
-      await new Promise<void>((resolve) => {
-        const close = openPiEventStream({
-          url: "/events",
-          fetchImpl,
-          reconnectDelay: () => Promise.resolve(),
-          onError: (error) => errors.push(error),
-          onEvent: (event) => {
-            events.push(event);
-            close();
-            resolve();
-          },
-        });
-      });
+      const { events, errors } = await streamUntilFirstEvent({ fetchImpl });
 
       expect(errors).toEqual([
         expect.objectContaining({
@@ -1043,8 +1003,6 @@ describe("openPiEventStream", () => {
   );
 
   it("reconnects when an event belongs to another thread", async () => {
-    const events: PiAnyClientEvent[] = [];
-    const errors: unknown[] = [];
     const fetchImpl = vi
       .fn()
       .mockResolvedValueOnce(
@@ -1058,19 +1016,9 @@ describe("openPiEventStream", () => {
         ]),
       ) as unknown as typeof fetch;
 
-    await new Promise<void>((resolve) => {
-      const close = openPiEventStream({
-        url: "/events",
-        expectedThreadId: "t1",
-        fetchImpl,
-        reconnectDelay: () => Promise.resolve(),
-        onError: (error) => errors.push(error),
-        onEvent: (event) => {
-          events.push(event);
-          close();
-          resolve();
-        },
-      });
+    const { events, errors } = await streamUntilFirstEvent({
+      expectedThreadId: "t1",
+      fetchImpl,
     });
 
     expect(errors).toEqual([
