@@ -1,5 +1,11 @@
 import { createRef, version } from "react";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  render,
+  renderHook,
+  screen,
+} from "@testing-library/react";
 import { FileTextIcon } from "lucide-react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -8,6 +14,7 @@ import {
   ComposerCommandItem,
   ComposerMenu,
   ComposerVoice,
+  useMentionMatches,
 } from "./composer";
 
 const COMPOSER_WIDTH = 260;
@@ -205,5 +212,22 @@ describe("ComposerVoice", () => {
     expect(row.firstElementChild).toBe(dotSlot);
     expect(dotSlot?.classList.contains("size-1.5")).toBe(true);
     expect(dotSlot?.childElementCount).toBe(0);
+  });
+});
+
+describe("useMentionMatches", () => {
+  it.each([
+    ["@m", ["Mara"]],
+    ["ask @m", ["Mara"]],
+    ["first line\n@m", ["Mara"]],
+    ["write to ben@m", []],
+  ])("matches people for %j only when the @ starts a word", (value, names) => {
+    const people = [
+      { name: "Mara", role: "human" as const },
+      { name: "Aiden", role: "agent" as const },
+    ];
+    const { result } = renderHook(() => useMentionMatches(value, people));
+
+    expect(result.current.map((person) => person.name)).toEqual(names);
   });
 });

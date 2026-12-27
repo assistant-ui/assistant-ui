@@ -98,14 +98,17 @@ export function useSlashMatches(
   }, [commands, value]);
 }
 
-/** People matching a trailing @mention, or none when the caret is not in one. */
+/**
+ * People matching a trailing @mention, or none when the caret is not in one.
+ * The `@` must start the text or follow a space, so an email address is not a mention.
+ */
 export function useMentionMatches(
   value: string,
   people: readonly ComposerPerson[] | undefined,
 ): ComposerPerson[] {
   return useMemo(() => {
     if (!people) return [];
-    const match = /@([\w]*)$/.exec(value);
+    const match = /(?:^|\s)@([\w]*)$/.exec(value);
     if (!match) return [];
     const query = match[1]?.toLowerCase() ?? "";
     return people.filter((person) =>
