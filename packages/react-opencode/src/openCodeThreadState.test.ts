@@ -67,7 +67,7 @@ describe("reduceOpenCodeThreadState", () => {
     },
   );
 
-  it("keeps sessionStatus as server truth across run start and send failure", () => {
+  const queueUserMessage = () => {
     const initial = createOpenCodeThreadState("ses_1");
     const pending: PendingUserMessage = {
       clientId: "local_1",
@@ -85,6 +85,11 @@ describe("reduceOpenCodeThreadState", () => {
       type: "local.message.queued",
       pending,
     });
+    return { pending, queued };
+  };
+
+  it("keeps sessionStatus as server truth across run start and send failure", () => {
+    const { queued } = queueUserMessage();
     const started = reduceOpenCodeThreadState(queued, {
       type: "run.started",
     });
@@ -228,23 +233,7 @@ describe("reduceOpenCodeThreadState", () => {
   });
 
   it("reconciles a pending user message with loaded history", () => {
-    const initial = createOpenCodeThreadState("ses_1");
-    const pending: PendingUserMessage = {
-      clientId: "local_1",
-      sessionId: "ses_1",
-      createdAt: 1000,
-      parentId: null,
-      sourceId: null,
-      runConfig: undefined,
-      contentText: "hello world",
-      parts: [{ type: "text", text: "hello world" }],
-      status: "pending",
-    };
-
-    const queued = reduceOpenCodeThreadState(initial, {
-      type: "local.message.queued",
-      pending,
-    });
+    const { pending, queued } = queueUserMessage();
 
     const history = reduceOpenCodeThreadState(queued, {
       type: "history.loaded",

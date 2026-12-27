@@ -26,6 +26,20 @@ const installLocalStorage = (storage: Storage): void => {
   });
 };
 
+const installEmptyLocalStorage = () => {
+  const values = new Map<string, string>();
+  installLocalStorage({
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => {
+      values.set(key, value);
+    },
+    removeItem: (key) => {
+      values.delete(key);
+    },
+  } as Storage);
+  return values;
+};
+
 const mockAnonymousTokenFetch = (nextRefreshToken = refreshToken) => {
   const fetchMock = vi.fn().mockResolvedValue({
     ok: true,
@@ -180,16 +194,7 @@ describe("AssistantCloudAnonymousAuthStrategy", () => {
   });
 
   it("deduplicates anonymous token requests across strategy instances", async () => {
-    const values = new Map<string, string>();
-    installLocalStorage({
-      getItem: (key) => values.get(key) ?? null,
-      setItem: (key, value) => {
-        values.set(key, value);
-      },
-      removeItem: (key) => {
-        values.delete(key);
-      },
-    } as Storage);
+    const values = installEmptyLocalStorage();
     const fetchMock = mockAnonymousTokenFetch();
     const first = new AssistantCloudAnonymousAuthStrategy(baseUrl);
     const second = new AssistantCloudAnonymousAuthStrategy(baseUrl);
@@ -205,16 +210,7 @@ describe("AssistantCloudAnonymousAuthStrategy", () => {
   });
 
   it("reuses an in-flight anonymous token request after invalidation", async () => {
-    const values = new Map<string, string>();
-    installLocalStorage({
-      getItem: (key) => values.get(key) ?? null,
-      setItem: (key, value) => {
-        values.set(key, value);
-      },
-      removeItem: (key) => {
-        values.delete(key);
-      },
-    } as Storage);
+    const values = installEmptyLocalStorage();
     let resolveResponse: (response: Response) => void = () => {};
     const response = new Promise<Response>((resolve) => {
       resolveResponse = resolve;
@@ -250,16 +246,7 @@ describe("AssistantCloudAnonymousAuthStrategy", () => {
   });
 
   it("coordinates anonymous token requests across realms", async () => {
-    const values = new Map<string, string>();
-    installLocalStorage({
-      getItem: (key) => values.get(key) ?? null,
-      setItem: (key, value) => {
-        values.set(key, value);
-      },
-      removeItem: (key) => {
-        values.delete(key);
-      },
-    } as Storage);
+    const values = installEmptyLocalStorage();
     let lockTail: Promise<unknown> = Promise.resolve();
     const lockRequest = vi.fn(
       (_name: string, callback: () => Promise<string | null>) => {
@@ -322,16 +309,7 @@ describe("AssistantCloudAnonymousAuthStrategy", () => {
   });
 
   it("retries shared anonymous token requests after a failure", async () => {
-    const values = new Map<string, string>();
-    installLocalStorage({
-      getItem: (key) => values.get(key) ?? null,
-      setItem: (key, value) => {
-        values.set(key, value);
-      },
-      removeItem: (key) => {
-        values.delete(key);
-      },
-    } as Storage);
+    installEmptyLocalStorage();
     const failure = new Error("authentication unavailable");
     const fetchMock = vi
       .fn()
