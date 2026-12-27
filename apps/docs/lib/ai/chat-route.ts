@@ -2,6 +2,7 @@ import { injectQuoteContext } from "@assistant-ui/ai-sdk";
 import {
   convertToModelMessages,
   pruneMessages,
+  stepCountIs,
   streamText,
   type ModelMessage,
   type TextStreamPart,
@@ -62,23 +63,26 @@ type ChatStreamOptions = Omit<
 const LAST_STEP_NOTE =
   "You have no tool calls left in this reply. Answer now from what you already have, and say what you could not confirm.";
 
-/**
- * The settings of a turn's last step, which has to answer. A model that calls
- * forbidden tools gets none; the others keep them, because Anthropic refuses a
- * conversation with tool calls in it when no tools are sent. The note is also
- * the newest message: with it only in the instructions, DeepSeek and GLM carry
- * on the pattern of the earlier calls and write the next one out as text.
- */
-export const lastStepSettings = (
-  system: string,
-  modelId: string,
-  messages: ModelMessage[],
-) => ({
-  ...(callsForbiddenTools(modelId) ? { activeTools: [] } : {}),
-  toolChoice: "none" as const,
-  instructions: [system, LAST_STEP_NOTE].filter(Boolean).join("\n\n"),
-  messages: [...messages, { role: "user" as const, content: LAST_STEP_NOTE }],
-});
+/** Anthropic requires tools with prior calls. DeepSeek and GLM need the final instruction as a message to avoid writing another call as text. */
+export function chatStepOptions(
+  budget: number,
+  answer: { system: string; modelId: string } | undefined,
+): Pick<ChatStreamOptions, "stopWhen" | "prepareStep"> {
+  return {
+    stopWhen: stepCountIs(budget),
+    prepareStep: ({ stepNumber, messages }) => {
+      if (!answer || stepNumber < budget - 1) return undefined;
+      return {
+        ...(callsForbiddenTools(answer.modelId) ? { activeTools: [] } : {}),
+        toolChoice: "none",
+        instructions: [answer.system, LAST_STEP_NOTE]
+          .filter(Boolean)
+          .join("\n\n"),
+        messages: [...messages, { role: "user", content: LAST_STEP_NOTE }],
+      };
+    },
+  };
+}
 
 function messageMetadata({ part }: { part: TextStreamPart<ToolSet> }) {
   if (part.type === "finish-step") return { modelId: part.response.modelId };

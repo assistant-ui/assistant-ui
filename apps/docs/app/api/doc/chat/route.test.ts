@@ -292,6 +292,8 @@ describe("POST /api/doc/chat access boundary", () => {
     await post({ messages: [question()] });
 
     const { options } = modelCall();
+    expect(options.stopWhen({ steps: Array(24) })).toBe(false);
+    expect(options.stopWhen({ steps: Array(25) })).toBe(true);
     expect(options.prepareStep({ stepNumber: 0 })).toBeUndefined();
     expect(options.prepareStep({ stepNumber: 23 })).toBeUndefined();
     const looked = [{ role: "user", content: "How do I add a tool?" }];

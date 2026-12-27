@@ -1,7 +1,7 @@
 import {
+  chatStepOptions,
   prepareChatMessages,
   prepareDemoChatMessages,
-  lastStepSettings,
   streamDocsChat,
 } from "@/lib/ai/chat-route";
 import {
@@ -56,11 +56,7 @@ import {
   resolvePublicChatPolicy,
 } from "@/lib/ai/public-chat-policy";
 import docsToolkit from "@/lib/docs-toolkit";
-import {
-  createUIMessageStream,
-  createUIMessageStreamResponse,
-  stepCountIs,
-} from "ai";
+import { createUIMessageStream, createUIMessageStreamResponse } from "ai";
 
 export const maxDuration = 300;
 
@@ -390,11 +386,10 @@ async function chat(req: Request) {
               : modelConfig.reasoning
                 ? 16384
                 : 4096,
-            stopWhen: stepCountIs(stepBudget),
-            prepareStep: ({ stepNumber, messages }) =>
-              stepNumber >= stepBudget - 1 && !placeholder
-                ? lastStepSettings(system, modelId, messages)
-                : undefined,
+            ...chatStepOptions(
+              stepBudget,
+              placeholder ? undefined : { system, modelId },
+            ),
             onStepStart: async ({ steps }) => {
               const previous = steps.at(-1);
               if (!previous) return;
