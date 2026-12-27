@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import type { JSONSchema7 } from "json-schema";
 import type { StandardJSONSchemaV1 } from "@standard-schema/spec";
 import {
-  type ToolJSONSchema,
   toJSONSchema,
   toPartialJSONSchema,
   toToolsJSONSchema,
@@ -348,61 +347,33 @@ describe("toPartialJSONSchema", () => {
 
 describe("toToolsJSONSchema", () => {
   describe("filtering", () => {
-    it.each<{ label: string; tool: Tool; included: boolean }>([
-      {
-        label: "enabled tool with undefined type",
-        tool: {
+    it("excludes disabled, backend, non-executable frontend, and backend-default tools by default", () => {
+      const tools: Record<string, Tool> = {
+        enabled_default: {
           description: "Default tool",
           parameters: emptyParams(),
         },
-        included: true,
-      },
-      {
-        label: "disabled tool",
-        tool: { disabled: true, parameters: emptyParams() },
-        included: false,
-      },
-      {
-        label: "backend tool",
-        tool: { type: "backend" },
-        included: false,
-      },
-      {
-        label: "frontend tool without execute",
-        tool: { type: "frontend", parameters: emptyParams() },
-        included: false,
-      },
-      {
-        label: "human tool",
-        tool: { type: "human", parameters: emptyParams() },
-        included: true,
-      },
-      {
-        label: "frontend tool with backend-default parameters",
-        tool: {
+        disabled_tool: { disabled: true, parameters: emptyParams() },
+        backend_tool: { type: "backend" },
+        frontend_no_execute: { type: "frontend", parameters: emptyParams() },
+        human_tool: { type: "human", parameters: emptyParams() },
+        frontend_backend_default: {
           type: "frontend",
           parameters: emptyParams(),
           execute: async () => {},
           unstable_backendDefault: { parameters: true },
         },
-        included: false,
-      },
-      {
-        label: "human tool with backend-default parameters",
-        tool: {
+        human_backend_default: {
           type: "human",
           parameters: emptyParams(),
           unstable_backendDefault: { parameters: true },
         },
-        included: false,
-      },
-    ])("default filter handles $label", ({ tool, included }) => {
-      const result = toToolsJSONSchema({ target: tool });
-      if (included) {
-        expect(result).toHaveProperty("target");
-      } else {
-        expect(result).not.toHaveProperty("target");
-      }
+      };
+
+      expect(Object.keys(toToolsJSONSchema(tools))).toEqual([
+        "enabled_default",
+        "human_tool",
+      ]);
     });
 
     it("respects a custom filter while still excluding missing or backend-default parameters", () => {
@@ -447,46 +418,36 @@ describe("toToolsJSONSchema", () => {
   });
 
   describe("output format", () => {
-    it.each<{ label: string; tool: Tool; expected: ToolJSONSchema }>([
-      {
-        label: "emits only the description and parameters of a frontend tool",
-        tool: {
+    it("emits only defined non-empty metadata fields per tool", () => {
+      const result = toToolsJSONSchema({
+        frontend: {
           type: "frontend",
           description: "A frontend tool",
           parameters: { type: "object", properties: { x: { type: "number" } } },
           execute: async () => {},
         },
-        expected: {
+        withProviderOptions: {
+          description: "This is my tool",
+          parameters: emptyParams(),
+          providerOptions: { anthropic: { deferLoading: true } },
+        },
+        minimal: { parameters: emptyParams() },
+        emptyDescription: { description: "", parameters: emptyParams() },
+      });
+
+      expect(result).toStrictEqual({
+        emptyDescription: { parameters: emptyParams() },
+        frontend: {
           description: "A frontend tool",
           parameters: { type: "object", properties: { x: { type: "number" } } },
         },
-      },
-      {
-        label: "includes description and providerOptions when present",
-        tool: {
+        minimal: { parameters: emptyParams() },
+        withProviderOptions: {
           description: "This is my tool",
           parameters: emptyParams(),
           providerOptions: { anthropic: { deferLoading: true } },
         },
-        expected: {
-          description: "This is my tool",
-          parameters: emptyParams(),
-          providerOptions: { anthropic: { deferLoading: true } },
-        },
-      },
-      {
-        label: "omits description and providerOptions when absent",
-        tool: { parameters: emptyParams() },
-        expected: { parameters: emptyParams() },
-      },
-      {
-        label: "omits description when empty string",
-        tool: { description: "", parameters: emptyParams() },
-        expected: { parameters: emptyParams() },
-      },
-    ])("$label", ({ tool, expected }) => {
-      const result = toToolsJSONSchema({ myTool: tool });
-      expect(result).toStrictEqual({ myTool: expected });
+      });
     });
 
     it("converts Standard Schema parameters and preserves non-draft-07 plain schemas", () => {
