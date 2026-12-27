@@ -470,6 +470,14 @@ const notifyWeatherToolCall = (subscriber: any): void => {
   });
 };
 
+const successfulRun = (runId: string) => ({
+  event: {
+    type: "RUN_FINISHED",
+    runId,
+    outcome: { type: "success" },
+  },
+});
+
 const notifyRunFinished = (
   subscriber: AgentSubscriber | undefined,
   runId: string,
@@ -3665,13 +3673,7 @@ describe("AGUIThreadRuntimeCore", () => {
             result: "ra",
             isError: false,
           });
-          subscriber.onRunFinishedEvent?.({
-            event: {
-              type: "RUN_FINISHED",
-              runId: input.runId,
-              outcome: { type: "success" },
-            },
-          });
+          subscriber.onRunFinishedEvent?.(successfulRun(input.runId));
           subscriber.onRunFinalized?.();
         } else {
           subscriber.onRunFinalized?.();
@@ -4722,13 +4724,7 @@ describe("AGUIThreadRuntimeCore", () => {
       subscriber.onTextMessageContentEvent?.({
         event: { type: "TEXT_MESSAGE_CONTENT", delta: "Done." },
       });
-      subscriber.onRunFinishedEvent?.({
-        event: {
-          type: "RUN_FINISHED",
-          runId: input.runId,
-          outcome: { type: "success" },
-        },
-      });
+      subscriber.onRunFinishedEvent?.(successfulRun(input.runId));
       subscriber.onRunFinalized?.();
     });
     const agent = { runAgent } as unknown as HttpAgent;
@@ -4800,13 +4796,7 @@ describe("AGUIThreadRuntimeCore", () => {
         subscriber.onTextMessageContentEvent?.({
           event: { type: "TEXT_MESSAGE_CONTENT", delta: "Done." },
         });
-        subscriber.onRunFinishedEvent?.({
-          event: {
-            type: "RUN_FINISHED",
-            runId: input.runId,
-            outcome: { type: "success" },
-          },
-        });
+        subscriber.onRunFinishedEvent?.(successfulRun(input.runId));
         subscriber.onRunFinalized?.();
       });
     };
@@ -4975,13 +4965,7 @@ describe("AGUIThreadRuntimeCore", () => {
       subscriber.onTextMessageContentEvent?.({
         event: { type: "TEXT_MESSAGE_CONTENT", delta: "Done." },
       });
-      subscriber.onRunFinishedEvent?.({
-        event: {
-          type: "RUN_FINISHED",
-          runId: input.runId,
-          outcome: { type: "success" },
-        },
-      });
+      subscriber.onRunFinishedEvent?.(successfulRun(input.runId));
       subscriber.onRunFinalized?.();
     });
 
@@ -5033,13 +5017,7 @@ describe("AGUIThreadRuntimeCore", () => {
         subscriber.onRunFinalized?.();
         return;
       }
-      subscriber.onRunFinishedEvent?.({
-        event: {
-          type: "RUN_FINISHED",
-          runId: input.runId,
-          outcome: { type: "success" },
-        },
-      });
+      subscriber.onRunFinishedEvent?.(successfulRun(input.runId));
       subscriber.onRunFinalized?.();
     });
 
@@ -5068,13 +5046,7 @@ describe("AGUIThreadRuntimeCore", () => {
     const runAgent = vi.fn(async (input: any, subscriber: any) => {
       runInputs.push(JSON.parse(JSON.stringify(input)));
       runCount++;
-      subscriber.onRunFinishedEvent?.({
-        event: {
-          type: "RUN_FINISHED",
-          runId: input.runId,
-          outcome: { type: "success" },
-        },
-      });
+      subscriber.onRunFinishedEvent?.(successfulRun(input.runId));
       subscriber.onRunFinalized?.();
     });
 
@@ -5111,13 +5083,7 @@ describe("AGUIThreadRuntimeCore", () => {
         subscriber.onRunFinalized?.();
         return;
       }
-      subscriber.onRunFinishedEvent?.({
-        event: {
-          type: "RUN_FINISHED",
-          runId: input.runId,
-          outcome: { type: "success" },
-        },
-      });
+      subscriber.onRunFinishedEvent?.(successfulRun(input.runId));
       subscriber.onRunFinalized?.();
     });
 
@@ -5152,13 +5118,7 @@ describe("AGUIThreadRuntimeCore", () => {
     let runCount = 0;
     const runAgent = vi.fn(async (input: any, subscriber: any) => {
       runCount++;
-      subscriber.onRunFinishedEvent?.({
-        event: {
-          type: "RUN_FINISHED",
-          runId: input.runId,
-          outcome: { type: "success" },
-        },
-      });
+      subscriber.onRunFinishedEvent?.(successfulRun(input.runId));
       subscriber.onRunFinalized?.();
     });
 
@@ -5244,13 +5204,7 @@ describe("AGUIThreadRuntimeCore", () => {
           },
         });
       } else {
-        subscriber.onRunFinishedEvent?.({
-          event: {
-            type: "RUN_FINISHED",
-            runId: input.runId,
-            outcome: { type: "success" },
-          },
-        });
+        subscriber.onRunFinishedEvent?.(successfulRun(input.runId));
       }
       subscriber.onRunFinalized?.();
     });
@@ -5260,9 +5214,9 @@ describe("AGUIThreadRuntimeCore", () => {
 
     expect(core.getPendingToolCalls()?.toolCallIds).toEqual(["A"]);
     const wire = toAgUiMessages(core.getMessages());
-    expect(
-      wire.find((message) => message.role === "assistant")?.metadata,
-    ).toBeUndefined();
+    const sent = wire.find((message) => message.role === "assistant");
+    expect(sent?.toolCalls?.map((call) => call.id)).toEqual(["A", "B"]);
+    expect(sent!.metadata).toBeUndefined();
     const reloaded = createCore(agent);
     reloaded.applyExternalMessages(core.getMessages());
     expect(reloaded.getPendingToolCalls()?.toolCallIds).toEqual(["A"]);
@@ -5786,13 +5740,7 @@ describe("AGUIThreadRuntimeCore", () => {
       subscriber.onTextMessageContentEvent?.({
         event: { type: "TEXT_MESSAGE_CONTENT", delta: "Done." },
       });
-      subscriber.onRunFinishedEvent?.({
-        event: {
-          type: "RUN_FINISHED",
-          runId: input.runId,
-          outcome: { type: "success" },
-        },
-      });
+      subscriber.onRunFinishedEvent?.(successfulRun(input.runId));
       subscriber.onRunFinalized?.();
     });
 
@@ -5888,13 +5836,7 @@ describe("AGUIThreadRuntimeCore", () => {
     const runAgent = vi.fn(async (input: any, subscriber: AgUiSubscriber) => {
       runInputs.push(JSON.parse(JSON.stringify(input)));
       if (runInputs.length === 1) emitNestedSearch(subscriber, '{"q":"x"}');
-      subscriber.onRunFinishedEvent?.({
-        event: {
-          type: "RUN_FINISHED",
-          runId: input.runId,
-          outcome: { type: "success" },
-        },
-      });
+      subscriber.onRunFinishedEvent?.(successfulRun(input.runId));
       subscriber.onRunFinalized?.();
     });
 
@@ -5953,13 +5895,7 @@ describe("AGUIThreadRuntimeCore", () => {
       runCount++;
       if (runCount === 1) {
         emitNestedSearch(subscriber);
-        subscriber.onRunFinishedEvent?.({
-          event: {
-            type: "RUN_FINISHED",
-            runId: input.runId,
-            outcome: { type: "success" },
-          },
-        });
+        subscriber.onRunFinishedEvent?.(successfulRun(input.runId));
         subscriber.onRunFinalized?.();
         return;
       }
@@ -5983,13 +5919,7 @@ describe("AGUIThreadRuntimeCore", () => {
       subscriber.onTextMessageEndEvent?.({
         event: { type: "TEXT_MESSAGE_END", messageId: "t2" },
       });
-      subscriber.onRunFinishedEvent?.({
-        event: {
-          type: "RUN_FINISHED",
-          runId: input.runId,
-          outcome: { type: "success" },
-        },
-      });
+      subscriber.onRunFinishedEvent?.(successfulRun(input.runId));
       subscriber.onRunFinalized?.();
     });
 
@@ -6028,13 +5958,7 @@ describe("AGUIThreadRuntimeCore", () => {
     const runAgent = vi.fn(async (input: any, subscriber: AgUiSubscriber) => {
       runInputs.push(JSON.parse(JSON.stringify(input)));
       if (runInputs.length === 1) emitNestedSearch(subscriber);
-      subscriber.onRunFinishedEvent?.({
-        event: {
-          type: "RUN_FINISHED",
-          runId: input.runId,
-          outcome: { type: "success" },
-        },
-      });
+      subscriber.onRunFinishedEvent?.(successfulRun(input.runId));
       subscriber.onRunFinalized?.();
     });
 
@@ -6128,13 +6052,7 @@ describe("AGUIThreadRuntimeCore", () => {
       subscriber.onTextMessageEndEvent?.({
         event: { type: "TEXT_MESSAGE_END", messageId: "t1" },
       });
-      subscriber.onRunFinishedEvent?.({
-        event: {
-          type: "RUN_FINISHED",
-          runId: input.runId,
-          outcome: { type: "success" },
-        },
-      });
+      subscriber.onRunFinishedEvent?.(successfulRun(input.runId));
       subscriber.onRunFinalized?.();
     });
 
@@ -6215,13 +6133,7 @@ describe("AGUIThreadRuntimeCore", () => {
             subagentRunId: "sub-1",
           },
         });
-        subscriber.onRunFinishedEvent?.({
-          event: {
-            type: "RUN_FINISHED",
-            runId: input.runId,
-            outcome: { type: "success" },
-          },
-        });
+        subscriber.onRunFinishedEvent?.(successfulRun(input.runId));
         subscriber.onRunFinalized?.();
         return;
       }
@@ -6236,13 +6148,7 @@ describe("AGUIThreadRuntimeCore", () => {
           },
         },
       });
-      subscriber.onRunFinishedEvent?.({
-        event: {
-          type: "RUN_FINISHED",
-          runId: input.runId,
-          outcome: { type: "success" },
-        },
-      });
+      subscriber.onRunFinishedEvent?.(successfulRun(input.runId));
       subscriber.onRunFinalized?.();
     });
 
@@ -6352,13 +6258,7 @@ describe("AGUIThreadRuntimeCore", () => {
         subscriber.onRunFinalized?.();
         return;
       }
-      subscriber.onRunFinishedEvent?.({
-        event: {
-          type: "RUN_FINISHED",
-          runId: input.runId,
-          outcome: { type: "success" },
-        },
-      });
+      subscriber.onRunFinishedEvent?.(successfulRun(input.runId));
       subscriber.onRunFinalized?.();
     });
 
@@ -6432,13 +6332,7 @@ describe("AGUIThreadRuntimeCore", () => {
         notifyRunFinished(subscriber, "run");
         return;
       }
-      subscriber.onRunFinishedEvent?.({
-        event: {
-          type: "RUN_FINISHED",
-          runId: input.runId,
-          outcome: { type: "success" },
-        },
-      });
+      subscriber.onRunFinishedEvent?.(successfulRun(input.runId));
       subscriber.onRunFinalized?.();
     });
 
@@ -6495,13 +6389,7 @@ describe("AGUIThreadRuntimeCore", () => {
         notifyRunFinished(subscriber, "run");
         return;
       }
-      subscriber.onRunFinishedEvent?.({
-        event: {
-          type: "RUN_FINISHED",
-          runId: input.runId,
-          outcome: { type: "success" },
-        },
-      });
+      subscriber.onRunFinishedEvent?.(successfulRun(input.runId));
       subscriber.onRunFinalized?.();
     });
 
@@ -6628,13 +6516,7 @@ describe("AGUIThreadRuntimeCore", () => {
       subscriber.onTextMessageContentEvent?.({
         event: { type: "TEXT_MESSAGE_CONTENT", delta: "Done." },
       });
-      subscriber.onRunFinishedEvent?.({
-        event: {
-          type: "RUN_FINISHED",
-          runId: input.runId,
-          outcome: { type: "success" },
-        },
-      });
+      subscriber.onRunFinishedEvent?.(successfulRun(input.runId));
       subscriber.onRunFinalized?.();
     });
     return {
@@ -6888,13 +6770,7 @@ describe("AGUIThreadRuntimeCore", () => {
       subscriber.onTextMessageContentEvent?.({
         event: { type: "TEXT_MESSAGE_CONTENT", delta: "Done." },
       });
-      subscriber.onRunFinishedEvent?.({
-        event: {
-          type: "RUN_FINISHED",
-          runId: input.runId,
-          outcome: { type: "success" },
-        },
-      });
+      subscriber.onRunFinishedEvent?.(successfulRun(input.runId));
       subscriber.onRunFinalized?.();
     });
     const agent = { runAgent } as unknown as HttpAgent;
@@ -6944,13 +6820,7 @@ describe("AGUIThreadRuntimeCore", () => {
           role: "tool",
         },
       });
-      subscriber.onRunFinishedEvent?.({
-        event: {
-          type: "RUN_FINISHED",
-          runId: input.runId,
-          outcome: { type: "success" },
-        },
-      });
+      subscriber.onRunFinishedEvent?.(successfulRun(input.runId));
       subscriber.onRunFinalized?.();
     });
     const agent = { runAgent } as unknown as HttpAgent;
@@ -7005,13 +6875,7 @@ describe("AGUIThreadRuntimeCore", () => {
       subscriber.onTextMessageContentEvent?.({
         event: { type: "TEXT_MESSAGE_CONTENT", delta: "It is 42." },
       });
-      subscriber.onRunFinishedEvent?.({
-        event: {
-          type: "RUN_FINISHED",
-          runId: input.runId,
-          outcome: { type: "success" },
-        },
-      });
+      subscriber.onRunFinishedEvent?.(successfulRun(input.runId));
       subscriber.onRunFinalized?.();
     });
     const agent = { runAgent } as unknown as HttpAgent;
@@ -7092,13 +6956,7 @@ describe("AGUIThreadRuntimeCore", () => {
           role: "tool",
         },
       });
-      subscriber.onRunFinishedEvent?.({
-        event: {
-          type: "RUN_FINISHED",
-          runId: input.runId,
-          outcome: { type: "success" },
-        },
-      });
+      subscriber.onRunFinishedEvent?.(successfulRun(input.runId));
       subscriber.onRunFinalized?.();
     });
     const agent = { runAgent } as unknown as HttpAgent;
@@ -7196,31 +7054,44 @@ describe("AGUIThreadRuntimeCore", () => {
     ]);
   });
 
-  it("applies a later cross-run result when the snapshot only attached the app", async () => {
-    const runAgent = vi.fn(async (_input: any, subscriber: any) => {
-      subscriber.onMessagesSnapshotEvent?.({
-        event: {
-          type: "MESSAGES_SNAPSHOT",
-          messages: [
-            { id: "msg-1", role: "user", content: "What's the weather?" },
+  const snapshotWeatherCall = (core: AgUiThreadController) => {
+    const assistant = core.getMessages().find((m) => m.role === "assistant");
+    const call = assistant?.content.find((part) => part.type === "tool-call");
+    expect(call).toMatchObject({
+      toolCallId: "call-1",
+      toolName: "get_weather",
+      args: { city: "Paris" },
+    });
+    return call!;
+  };
+
+  const weatherSnapshot = () => ({
+    event: {
+      type: "MESSAGES_SNAPSHOT",
+      messages: [
+        { id: "msg-1", role: "user", content: "What's the weather?" },
+        {
+          id: "msg-2",
+          role: "assistant",
+          content: "",
+          toolCalls: [
             {
-              id: "msg-2",
-              role: "assistant",
-              content: "",
-              toolCalls: [
-                {
-                  id: "call-1",
-                  type: "function",
-                  function: {
-                    name: "get_weather",
-                    arguments: '{"city":"Paris"}',
-                  },
-                },
-              ],
+              id: "call-1",
+              type: "function",
+              function: {
+                name: "get_weather",
+                arguments: '{"city":"Paris"}',
+              },
             },
           ],
         },
-      });
+      ],
+    },
+  });
+
+  it("applies a later cross-run result when the snapshot only attached the app", async () => {
+    const runAgent = vi.fn(async (_input: any, subscriber: any) => {
+      subscriber.onMessagesSnapshotEvent?.(weatherSnapshot());
       subscriber.onActivitySnapshotEvent?.({
         event: {
           type: "ACTIVITY_SNAPSHOT",
@@ -7248,13 +7119,8 @@ describe("AGUIThreadRuntimeCore", () => {
     const core = createCore(agent);
     await core.append(createAppendMessage());
 
-    const assistant = core
-      .getMessages()
-      .find((m) => m.role === "assistant") as ThreadAssistantMessage;
-    const toolPart = assistant.content.find(
-      (p) => p.type === "tool-call",
-    ) as any;
-    expect(toolPart.mcp.app).toEqual({
+    const toolPart = snapshotWeatherCall(core);
+    expect(toolPart.mcp?.app).toEqual({
       resourceUri: "ui://srv/mcp-app.html",
       serverId: "srv",
     });
@@ -7263,29 +7129,7 @@ describe("AGUIThreadRuntimeCore", () => {
 
   it("attaches mcp app metadata from a cross-run TOOL_CALL_RESULT's _meta ui/resourceUri carrier", async () => {
     const runAgent = vi.fn(async (_input: any, subscriber: any) => {
-      subscriber.onMessagesSnapshotEvent?.({
-        event: {
-          type: "MESSAGES_SNAPSHOT",
-          messages: [
-            { id: "msg-1", role: "user", content: "What's the weather?" },
-            {
-              id: "msg-2",
-              role: "assistant",
-              content: "",
-              toolCalls: [
-                {
-                  id: "call-1",
-                  type: "function",
-                  function: {
-                    name: "get_weather",
-                    arguments: '{"city":"Paris"}',
-                  },
-                },
-              ],
-            },
-          ],
-        },
-      });
+      subscriber.onMessagesSnapshotEvent?.(weatherSnapshot());
       subscriber.onToolCallResultEvent?.({
         event: {
           type: "TOOL_CALL_RESULT",
@@ -7303,12 +7147,7 @@ describe("AGUIThreadRuntimeCore", () => {
     const core = createCore(agent);
     await core.append(createAppendMessage());
 
-    const assistant = core
-      .getMessages()
-      .find((m) => m.role === "assistant") as ThreadAssistantMessage;
-    const toolPart = assistant.content.find(
-      (p) => p.type === "tool-call",
-    ) as any;
+    const toolPart = snapshotWeatherCall(core);
     expect(toolPart.mcp).toEqual({
       app: { resourceUri: "ui://example/widget" },
     });
@@ -7321,29 +7160,7 @@ describe("AGUIThreadRuntimeCore", () => {
       isError: false,
     };
     const runAgent = vi.fn(async (_input: any, subscriber: any) => {
-      subscriber.onMessagesSnapshotEvent?.({
-        event: {
-          type: "MESSAGES_SNAPSHOT",
-          messages: [
-            { id: "msg-1", role: "user", content: "What's the weather?" },
-            {
-              id: "msg-2",
-              role: "assistant",
-              content: "",
-              toolCalls: [
-                {
-                  id: "call-1",
-                  type: "function",
-                  function: {
-                    name: "get_weather",
-                    arguments: '{"city":"Paris"}',
-                  },
-                },
-              ],
-            },
-          ],
-        },
-      });
+      subscriber.onMessagesSnapshotEvent?.(weatherSnapshot());
       subscriber.onActivitySnapshotEvent?.({
         event: {
           type: "ACTIVITY_SNAPSHOT",
@@ -7372,12 +7189,7 @@ describe("AGUIThreadRuntimeCore", () => {
     const core = createCore(agent);
     await core.append(createAppendMessage());
 
-    const assistant = core
-      .getMessages()
-      .find((m) => m.role === "assistant") as ThreadAssistantMessage;
-    const toolPart = assistant.content.find(
-      (p) => p.type === "tool-call",
-    ) as any;
+    const toolPart = snapshotWeatherCall(core);
     expect(toolPart.result).toEqual(callToolResult);
     expect(toolPart.modelContent).toEqual([
       { type: "text", text: '{"temperature":"22C"}' },
@@ -7444,29 +7256,7 @@ describe("AGUIThreadRuntimeCore", () => {
 
   it("clears a stale cross-run error when the snapshot result succeeds", async () => {
     const runAgent = vi.fn(async (_input: any, subscriber: any) => {
-      subscriber.onMessagesSnapshotEvent?.({
-        event: {
-          type: "MESSAGES_SNAPSHOT",
-          messages: [
-            { id: "msg-1", role: "user", content: "What's the weather?" },
-            {
-              id: "msg-2",
-              role: "assistant",
-              content: "",
-              toolCalls: [
-                {
-                  id: "call-1",
-                  type: "function",
-                  function: {
-                    name: "get_weather",
-                    arguments: '{"city":"Paris"}',
-                  },
-                },
-              ],
-            },
-          ],
-        },
-      });
+      subscriber.onMessagesSnapshotEvent?.(weatherSnapshot());
       subscriber.onToolCallResultEvent?.({
         event: {
           type: "TOOL_CALL_RESULT",
@@ -7499,12 +7289,7 @@ describe("AGUIThreadRuntimeCore", () => {
     const core = createCore(agent);
     await core.append(createAppendMessage());
 
-    const assistant = core
-      .getMessages()
-      .find((m) => m.role === "assistant") as ThreadAssistantMessage;
-    const toolPart = assistant.content.find(
-      (p) => p.type === "tool-call",
-    ) as any;
+    const toolPart = snapshotWeatherCall(core);
     expect(toolPart.isError).toBe(false);
     expect(toolPart.result).toEqual({
       content: [{ type: "text", text: "22C" }],
@@ -8430,13 +8215,7 @@ describe("AGUIThreadRuntimeCore", () => {
           },
         });
       } else {
-        subscriber.onRunFinishedEvent?.({
-          event: {
-            type: "RUN_FINISHED",
-            runId: input.runId,
-            outcome: { type: "success" },
-          },
-        });
+        subscriber.onRunFinishedEvent?.(successfulRun(input.runId));
       }
       subscriber.onRunFinalized?.();
     });
@@ -9768,13 +9547,7 @@ describe("AGUIThreadRuntimeCore", () => {
             },
           });
         } else {
-          subscriber.onRunFinishedEvent?.({
-            event: {
-              type: "RUN_FINISHED",
-              runId: input.runId,
-              outcome: { type: "success" },
-            },
-          });
+          subscriber.onRunFinishedEvent?.(successfulRun(input.runId));
         }
         subscriber.onRunFinalized?.();
       }),
@@ -9794,6 +9567,7 @@ describe("AGUIThreadRuntimeCore", () => {
     ]);
 
     expect(runCount).toBe(2);
+    expect(core.getPendingInterrupts()).toBeNull();
     expect(runInputs[1].forwardedProps.a2uiAction).toBeUndefined();
   });
 
