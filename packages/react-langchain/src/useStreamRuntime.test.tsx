@@ -836,7 +836,18 @@ describe("useStreamRuntime staged messages", () => {
     expect(stream.submit).not.toHaveBeenCalled();
   });
 
-  it("keeps a staged edit truncated when stream messages update before promotion", async () => {
+  it.each([
+    {
+      name: "keeps a staged edit across refresh",
+      drafts: [],
+      beforeEdit: ["first", "first answer", "second"],
+    },
+    {
+      name: "keeps an edited draft truncated",
+      drafts: ["draft"],
+      beforeEdit: ["first", "first answer", "second", "draft"],
+    },
+  ])("$name", async ({ drafts, beforeEdit }) => {
     const stream = createMockStream([
       message("u1", "human", "first"),
       message("a1", "ai", "first answer"),
@@ -845,53 +856,16 @@ describe("useStreamRuntime staged messages", () => {
     const { auiResult, rerender } = renderAui(stream);
 
     await act(async () => {
-      auiResult.current.thread.append({
-        role: "user",
-        parentId: "u1",
-        content: [{ type: "text", text: "edited" }],
-        startRun: false,
-      });
-    });
-
-    await waitFor(() => {
-      expect(getText(auiResult.current)).toEqual(["first", "edited"]);
-    });
-
-    stream.messages = [
-      message("u1", "human", "first"),
-      message("a1", "ai", "first answer from refresh"),
-      message("u2", "human", "second from refresh"),
-    ];
-    rerender();
-
-    await waitFor(() => {
-      expect(getText(auiResult.current)).toEqual(["first", "edited"]);
-    });
-    expect(stream.submit).not.toHaveBeenCalled();
-  });
-
-  it("does not resurrect a staged draft that an edit already truncated", async () => {
-    const stream = createMockStream([
-      message("u1", "human", "first"),
-      message("a1", "ai", "first answer"),
-      message("u2", "human", "second"),
-    ]);
-    const { auiResult, rerender } = renderAui(stream);
-
-    await act(async () => {
-      auiResult.current.thread.append({
-        role: "user",
-        content: [{ type: "text", text: "draft" }],
-        startRun: false,
-      });
+      for (const text of drafts) {
+        auiResult.current.thread.append({
+          role: "user",
+          content: [{ type: "text", text }],
+          startRun: false,
+        });
+      }
     });
     await waitFor(() => {
-      expect(getText(auiResult.current)).toEqual([
-        "first",
-        "first answer",
-        "second",
-        "draft",
-      ]);
+      expect(getText(auiResult.current)).toEqual(beforeEdit);
     });
 
     await act(async () => {
@@ -912,10 +886,9 @@ describe("useStreamRuntime staged messages", () => {
       message("u2", "human", "second from refresh"),
     ];
     rerender();
+    await act(async () => {});
 
-    await waitFor(() => {
-      expect(getText(auiResult.current)).toEqual(["first", "edited"]);
-    });
+    expect(getText(auiResult.current)).toEqual(["first", "edited"]);
     expect(stream.submit).not.toHaveBeenCalled();
   });
 

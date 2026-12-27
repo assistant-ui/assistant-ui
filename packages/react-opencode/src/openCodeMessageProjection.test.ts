@@ -7,7 +7,32 @@ import {
   createOpenCodeThreadState,
   reduceOpenCodeThreadState,
 } from "./openCodeThreadState";
-import type { OpenCodeThreadState } from "./types";
+import type { AssistantMessage, OpenCodeThreadState } from "./types";
+
+const assistantMessageInfo = (
+  info: Pick<
+    AssistantMessage,
+    "id" | "sessionID" | "parentID" | "mode" | "time"
+  > & {
+    agent?: string;
+    finish?: string;
+    error?: unknown;
+  },
+) =>
+  ({
+    role: "assistant",
+    modelID: "model",
+    providerID: "provider",
+    path: { cwd: "/", root: "/" },
+    cost: 0,
+    tokens: {
+      input: 0,
+      output: 0,
+      reasoning: 0,
+      cache: { read: 0, write: 0 },
+    },
+    ...info,
+  }) as AssistantMessage;
 
 describe("projectOpenCodeThreadMessages", () => {
   it("merges consecutive assistant messages into one projected message", () => {
@@ -17,24 +42,13 @@ describe("projectOpenCodeThreadMessages", () => {
       messagesById: {
         "assistant-1": {
           id: "assistant-1",
-          info: {
+          info: assistantMessageInfo({
             id: "assistant-1",
-            role: "assistant",
             sessionID: "ses_1",
             parentID: "user-1",
-            modelID: "model",
-            providerID: "provider",
             mode: "primary",
-            path: { cwd: "/", root: "/" },
-            cost: 0,
-            tokens: {
-              input: 0,
-              output: 0,
-              reasoning: 0,
-              cache: { read: 0, write: 0 },
-            },
             time: { created: 1 },
-          } as never,
+          }),
           parts: [
             {
               id: "step-1",
@@ -47,25 +61,14 @@ describe("projectOpenCodeThreadMessages", () => {
         },
         "assistant-2": {
           id: "assistant-2",
-          info: {
+          info: assistantMessageInfo({
             id: "assistant-2",
-            role: "assistant",
             sessionID: "ses_1",
             parentID: "assistant-1",
-            modelID: "model",
-            providerID: "provider",
             mode: "primary",
-            path: { cwd: "/", root: "/" },
-            cost: 0,
-            tokens: {
-              input: 0,
-              output: 0,
-              reasoning: 0,
-              cache: { read: 0, write: 0 },
-            },
             time: { created: 2 },
             finish: "stop",
-          } as never,
+          }),
           parts: [
             {
               id: "patch-1",
@@ -99,25 +102,14 @@ describe("projectOpenCodeThreadMessages", () => {
       messagesById: {
         "assistant-1": {
           id: "assistant-1",
-          info: {
+          info: assistantMessageInfo({
             id: "assistant-1",
-            role: "assistant",
             sessionID: "ses_1",
             parentID: "user-1",
-            modelID: "model",
-            providerID: "provider",
             mode: "primary",
-            path: { cwd: "/", root: "/" },
-            cost: 0,
-            tokens: {
-              input: 0,
-              output: 0,
-              reasoning: 0,
-              cache: { read: 0, write: 0 },
-            },
             time: { created: 1 },
             finish: "stop",
-          } as never,
+          }),
           parts: [
             {
               id: "tool-1",
@@ -193,24 +185,13 @@ describe("projectOpenCodeThreadMessages", () => {
       messagesById: {
         "assistant-1": {
           id: "assistant-1",
-          info: {
+          info: assistantMessageInfo({
             id: "assistant-1",
-            role: "assistant",
             sessionID: "ses_1",
             parentID: "user-1",
-            modelID: "model",
-            providerID: "provider",
             mode: "build",
-            path: { cwd: "/", root: "/" },
-            cost: 0,
-            tokens: {
-              input: 0,
-              output: 0,
-              reasoning: 0,
-              cache: { read: 0, write: 0 },
-            },
             time: { created: 1 },
-          } as never,
+          }),
           parts: [
             {
               id: "tool-1",
@@ -299,25 +280,14 @@ describe("projectOpenCodeThreadMessages", () => {
       messagesById: {
         "assistant-1": {
           id: "assistant-1",
-          info: {
+          info: assistantMessageInfo({
             id: "assistant-1",
-            role: "assistant",
             sessionID: "ses_1",
             parentID: "user-1",
-            modelID: "model",
-            providerID: "provider",
             mode: "primary",
             agent: "build",
-            path: { cwd: "/", root: "/" },
-            cost: 0,
-            tokens: {
-              input: 0,
-              output: 0,
-              reasoning: 0,
-              cache: { read: 0, write: 0 },
-            },
             time: { created: 1 },
-          },
+          }),
           parts: [
             {
               id: "tool-1",
@@ -419,26 +389,15 @@ describe("projectOpenCodeThreadMessages", () => {
       messagesById: {
         "assistant-1": {
           id: "assistant-1",
-          info: {
+          info: assistantMessageInfo({
             id: "assistant-1",
-            role: "assistant",
             sessionID: "ses_1",
             parentID: "user-1",
-            modelID: "model",
-            providerID: "provider",
             mode: "primary",
             agent: "build",
-            path: { cwd: "/", root: "/" },
-            cost: 0,
-            tokens: {
-              input: 0,
-              output: 0,
-              reasoning: 0,
-              cache: { read: 0, write: 0 },
-            },
             time: { created: 1 },
             finish: "stop",
-          },
+          }),
           parts: [
             {
               id: "tool-1",
@@ -588,25 +547,14 @@ describe("projectOpenCodeThreadMessages", () => {
       messagesById: {
         "grandchild-assistant": {
           id: "grandchild-assistant",
-          info: {
+          info: assistantMessageInfo({
             id: "grandchild-assistant",
-            role: "assistant",
             sessionID: "ses_grandchild",
             parentID: "grandchild-user",
-            modelID: "model",
-            providerID: "provider",
             mode: "subagent",
-            path: { cwd: "/", root: "/" },
-            cost: 0,
-            tokens: {
-              input: 0,
-              output: 0,
-              reasoning: 0,
-              cache: { read: 0, write: 0 },
-            },
             time: { created: 4 },
             finish: "stop",
-          } as never,
+          }),
           parts: [
             {
               id: "grandchild-text",
@@ -647,25 +595,14 @@ describe("projectOpenCodeThreadMessages", () => {
         },
         "child-assistant": {
           id: "child-assistant",
-          info: {
+          info: assistantMessageInfo({
             id: "child-assistant",
-            role: "assistant",
             sessionID: "ses_child",
             parentID: "child-user",
-            modelID: "model",
-            providerID: "provider",
             mode: "subagent",
-            path: { cwd: "/", root: "/" },
-            cost: 0,
-            tokens: {
-              input: 0,
-              output: 0,
-              reasoning: 0,
-              cache: { read: 0, write: 0 },
-            },
             time: { created: 3 },
             finish: "stop",
-          } as never,
+          }),
           parts: [
             {
               id: "child-assistant-text",
@@ -700,25 +637,14 @@ describe("projectOpenCodeThreadMessages", () => {
       messagesById: {
         "assistant-1": {
           id: "assistant-1",
-          info: {
+          info: assistantMessageInfo({
             id: "assistant-1",
-            role: "assistant",
             sessionID: "ses_parent",
             parentID: "user-1",
-            modelID: "model",
-            providerID: "provider",
             mode: "primary",
-            path: { cwd: "/", root: "/" },
-            cost: 0,
-            tokens: {
-              input: 0,
-              output: 0,
-              reasoning: 0,
-              cache: { read: 0, write: 0 },
-            },
             time: { created: 1 },
             finish: "stop",
-          } as never,
+          }),
           parts: [
             {
               id: "tool-1",
@@ -784,34 +710,25 @@ describe("projectOpenCodeThreadMessages", () => {
   });
 
   it("does not associate non-Task tools or invalid child metadata", () => {
+    const childState: OpenCodeThreadState = {
+      ...createOpenCodeThreadState("ses_child"),
+      loadState: { type: "ready" },
+    };
     const state: OpenCodeThreadState = {
       ...createOpenCodeThreadState("ses_parent"),
-      childSessionsById: {
-        ses_child: createOpenCodeThreadState("ses_child"),
-      },
+      childSessionsById: { ses_child: childState, 42: childState },
       messageOrder: ["assistant-1"],
       messagesById: {
         "assistant-1": {
           id: "assistant-1",
-          info: {
+          info: assistantMessageInfo({
             id: "assistant-1",
-            role: "assistant",
             sessionID: "ses_parent",
             parentID: "user-1",
-            modelID: "model",
-            providerID: "provider",
             mode: "primary",
-            path: { cwd: "/", root: "/" },
-            cost: 0,
-            tokens: {
-              input: 0,
-              output: 0,
-              reasoning: 0,
-              cache: { read: 0, write: 0 },
-            },
             time: { created: 1 },
             finish: "stop",
-          } as never,
+          }),
           parts: [
             {
               id: "tool-1",
@@ -887,25 +804,14 @@ describe("projectOpenCodeThreadMessages", () => {
       messagesById: {
         "assistant-1": {
           id: "assistant-1",
-          info: {
+          info: assistantMessageInfo({
             id: "assistant-1",
-            role: "assistant",
             sessionID: "ses_1",
             parentID: "user-1",
-            modelID: "model",
-            providerID: "provider",
             mode: "primary",
-            path: { cwd: "/", root: "/" },
-            cost: 0,
-            tokens: {
-              input: 0,
-              output: 0,
-              reasoning: 0,
-              cache: { read: 0, write: 0 },
-            },
             time: { created: 1 },
             finish: "stop",
-          } as never,
+          }),
           parts: [
             {
               id: "tool-1",
@@ -986,25 +892,14 @@ describe("projectOpenCodeThreadMessages", () => {
       messagesById: {
         "assistant-1": {
           id: "assistant-1",
-          info: {
+          info: assistantMessageInfo({
             id: "assistant-1",
-            role: "assistant",
             sessionID: "ses_1",
             parentID: "user-1",
-            modelID: "model",
-            providerID: "provider",
             mode: "primary",
-            path: { cwd: "/", root: "/" },
-            cost: 0,
-            tokens: {
-              input: 0,
-              output: 0,
-              reasoning: 0,
-              cache: { read: 0, write: 0 },
-            },
             time: { created: 1 },
             finish: "stop",
-          } as never,
+          }),
           parts: [
             {
               id: "tool-1",
@@ -1042,24 +937,13 @@ describe("projectOpenCodeThreadMessages", () => {
   it("attaches a request only to the call in the message it names", () => {
     const assistant = (id: string, created: number, state: unknown) => ({
       id,
-      info: {
+      info: assistantMessageInfo({
         id,
-        role: "assistant",
         sessionID: "ses_1",
         parentID: "user-1",
-        modelID: "model",
-        providerID: "provider",
         mode: "primary",
-        path: { cwd: "/", root: "/" },
-        cost: 0,
-        tokens: {
-          input: 0,
-          output: 0,
-          reasoning: 0,
-          cache: { read: 0, write: 0 },
-        },
         time: { created },
-      } as never,
+      }),
       parts: [
         {
           id: `tool-${id}`,
@@ -1213,25 +1097,14 @@ describe("projectOpenCodeThreadMessages", () => {
       messagesById: {
         "assistant-1": {
           id: "assistant-1",
-          info: {
+          info: assistantMessageInfo({
             id: "assistant-1",
-            role: "assistant",
             sessionID: "ses_1",
             parentID: "user-1",
-            modelID: "model",
-            providerID: "provider",
             mode: "primary",
-            path: { cwd: "/", root: "/" },
-            cost: 0,
-            tokens: {
-              input: 0,
-              output: 0,
-              reasoning: 0,
-              cache: { read: 0, write: 0 },
-            },
             time: { created: 1 },
             finish: "stop",
-          } as never,
+          }),
           parts: [
             {
               id: "tool-1",
@@ -1358,25 +1231,14 @@ describe("projectOpenCodeThreadMessages", () => {
       messagesById: {
         "assistant-1": {
           id: "assistant-1",
-          info: {
+          info: assistantMessageInfo({
             id: "assistant-1",
-            role: "assistant",
             sessionID: "ses_1",
             parentID: "user-1",
-            modelID: "model",
-            providerID: "provider",
             mode: "primary",
-            path: { cwd: "/", root: "/" },
-            cost: 0,
-            tokens: {
-              input: 0,
-              output: 0,
-              reasoning: 0,
-              cache: { read: 0, write: 0 },
-            },
             time: { created: 1 },
             finish: "stop",
-          } as never,
+          }),
           parts: [
             {
               id: "reasoning-1",
@@ -1436,25 +1298,14 @@ describe("projectOpenCodeThreadMessages", () => {
       messagesById: {
         "assistant-1": {
           id: "assistant-1",
-          info: {
+          info: assistantMessageInfo({
             id: "assistant-1",
-            role: "assistant",
             sessionID: "ses_1",
             parentID: "user-1",
-            modelID: "model",
-            providerID: "provider",
             mode: "primary",
-            path: { cwd: "/", root: "/" },
-            cost: 0,
-            tokens: {
-              input: 0,
-              output: 0,
-              reasoning: 0,
-              cache: { read: 0, write: 0 },
-            },
             time: { created: 1 },
             finish: "stop",
-          } as never,
+          }),
           parts: [
             {
               id: "custom-1",
@@ -1485,25 +1336,14 @@ describe("projectOpenCodeThreadMessages", () => {
       messagesById: {
         "assistant-1": {
           id: "assistant-1",
-          info: {
+          info: assistantMessageInfo({
             id: "assistant-1",
-            role: "assistant",
             sessionID: "ses_1",
             parentID: "user-1",
-            modelID: "model",
-            providerID: "provider",
             mode: "primary",
-            path: { cwd: "/", root: "/" },
-            cost: 0,
-            tokens: {
-              input: 0,
-              output: 0,
-              reasoning: 0,
-              cache: { read: 0, write: 0 },
-            },
             time: { created: 1 },
             error: "Request failed",
-          } as never,
+          }),
           parts: [],
           shadowParts: undefined,
         },
@@ -1525,29 +1365,18 @@ describe("projectOpenCodeThreadMessages", () => {
       messagesById: {
         "assistant-1": {
           id: "assistant-1",
-          info: {
+          info: assistantMessageInfo({
             id: "assistant-1",
-            role: "assistant",
             sessionID: "ses_1",
             parentID: "user-1",
-            modelID: "model",
-            providerID: "provider",
             mode: "primary",
             agent: "build",
-            path: { cwd: "/", root: "/" },
-            cost: 0,
-            tokens: {
-              input: 0,
-              output: 0,
-              reasoning: 0,
-              cache: { read: 0, write: 0 },
-            },
             time: { created: 1, completed: 2 },
             error: {
               name: "MessageAbortedError",
               data: { message: "Aborted" },
             },
-          } as never,
+          }),
           parts: [
             {
               id: "text-1",
@@ -1580,29 +1409,18 @@ describe("projectOpenCodeThreadMessages", () => {
       messagesById: {
         "assistant-1": {
           id: "assistant-1",
-          info: {
+          info: assistantMessageInfo({
             id: "assistant-1",
-            role: "assistant",
             sessionID: "ses_1",
             parentID: "user-1",
-            modelID: "model",
-            providerID: "provider",
             mode: "primary",
             agent: "build",
-            path: { cwd: "/", root: "/" },
-            cost: 0,
-            tokens: {
-              input: 0,
-              output: 0,
-              reasoning: 0,
-              cache: { read: 0, write: 0 },
-            },
             time: { created: 1, completed: 2 },
             error: {
               name: "APIError",
               data: { message: "Rate limit exceeded", isRetryable: false },
             },
-          } as never,
+          }),
           parts: [],
           shadowParts: undefined,
         },
@@ -1626,25 +1444,14 @@ describe("projectOpenCodeThreadMessages", () => {
       messagesById: {
         "child-assistant": {
           id: "child-assistant",
-          info: {
+          info: assistantMessageInfo({
             id: "child-assistant",
-            role: "assistant",
             sessionID: "ses_child",
             parentID: "child-user",
-            modelID: "model",
-            providerID: "provider",
             mode: "subagent",
-            path: { cwd: "/", root: "/" },
-            cost: 0,
-            tokens: {
-              input: 0,
-              output: 0,
-              reasoning: 0,
-              cache: { read: 0, write: 0 },
-            },
             time: { created: 2 },
             finish: "stop",
-          } as never,
+          }),
           parts: [
             {
               id: "child-text",
@@ -1665,25 +1472,14 @@ describe("projectOpenCodeThreadMessages", () => {
       messagesById: {
         "assistant-1": {
           id: "assistant-1",
-          info: {
+          info: assistantMessageInfo({
             id: "assistant-1",
-            role: "assistant",
             sessionID: "ses_parent",
             parentID: "user-1",
-            modelID: "model",
-            providerID: "provider",
             mode: "primary",
-            path: { cwd: "/", root: "/" },
-            cost: 0,
-            tokens: {
-              input: 0,
-              output: 0,
-              reasoning: 0,
-              cache: { read: 0, write: 0 },
-            },
             time: { created: 1 },
             finish: "stop",
-          } as never,
+          }),
           parts: [
             {
               id: "task-part",
@@ -1737,24 +1533,13 @@ describe("projectOpenCodeThreadMessages", () => {
         messagesById: {
           "assistant-1": {
             id: "assistant-1",
-            info: {
+            info: assistantMessageInfo({
               id: "assistant-1",
-              role: "assistant",
               sessionID: "ses_parent",
               parentID: "user-1",
-              modelID: "model",
-              providerID: "provider",
               mode: "primary",
-              path: { cwd: "/", root: "/" },
-              cost: 0,
-              tokens: {
-                input: 0,
-                output: 0,
-                reasoning: 0,
-                cache: { read: 0, write: 0 },
-              },
               time: { created: 1 },
-            } as never,
+            }),
             parts: [
               {
                 id: "task-part",

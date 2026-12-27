@@ -2,10 +2,7 @@ import type { AssistantClient, ScopesConfig } from "@assistant-ui/store";
 import { Derived } from "@assistant-ui/store/client";
 import { ModelContext } from "./model-context-client";
 
-export const baseRuntimeAdapterTransformScopes = (
-  scopes: ScopesConfig,
-  parent: AssistantClient,
-): void => {
+export const addMainThreadScopes = (scopes: ScopesConfig): void => {
   scopes.thread ??= Derived({
     source: "threads",
     query: { type: "main" },
@@ -21,10 +18,12 @@ export const baseRuntimeAdapterTransformScopes = (
     query: {},
     get: (aui) => aui.threads.thread("main").composer(),
   });
+};
 
-  if (!scopes.modelContext && parent.modelContext.source === null) {
-    scopes.modelContext = ModelContext();
-  }
+export const addSuggestionsScope = (
+  scopes: ScopesConfig,
+  parent: AssistantClient,
+): void => {
   if (!scopes.suggestions && parent.suggestions.source === null) {
     scopes.suggestions = Derived({
       source: "thread",
@@ -32,4 +31,15 @@ export const baseRuntimeAdapterTransformScopes = (
       get: (aui) => aui.thread.suggestions(),
     });
   }
+};
+
+export const baseRuntimeAdapterTransformScopes = (
+  scopes: ScopesConfig,
+  parent: AssistantClient,
+): void => {
+  addMainThreadScopes(scopes);
+  if (!scopes.modelContext && parent.modelContext.source === null) {
+    scopes.modelContext = ModelContext();
+  }
+  addSuggestionsScope(scopes, parent);
 };

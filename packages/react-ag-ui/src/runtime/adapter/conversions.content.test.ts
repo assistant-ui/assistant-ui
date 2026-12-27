@@ -736,6 +736,55 @@ describe("fromAgUiMessages A2UI activities", () => {
       ]),
     ).toEqual([[], []]);
   });
+  it("keeps the latest update to a shared surface and restores the previous one on removal", () => {
+    const latest = panel("p", "latest", "left");
+    const records = [
+      a,
+      panel("p", "first", "left"),
+      panel("p", "second", "right"),
+      latest,
+    ];
+    expect(calls(records)).toMatchObject([
+      [{ toolCallId: "a2ui:p", argsText: expect.stringContaining('"latest"') }],
+    ]);
+    expect(
+      calls([...records, { ...latest, content: { a2ui_operations: [] } }]),
+    ).toMatchObject([
+      [{ toolCallId: "a2ui:p", argsText: expect.stringContaining('"second"') }],
+    ]);
+  });
+  it.each(["activity", "tool"])(
+    "keeps a panel in place before a following %s",
+    (next) => {
+      const progress = {
+        role: "activity",
+        activityType: "progress",
+        content: { percent: 55 },
+      };
+      const result = {
+        role: "tool",
+        id: "r",
+        toolCallId: "a2ui:p",
+        content: "42",
+      };
+      expect(
+        fromAgUiMessages([
+          a,
+          panel("p", "text", "act"),
+          ...(next === "activity" ? [progress, result] : [result, progress]),
+        ]),
+      ).toMatchObject([
+        {
+          id: "a",
+          content: [
+            { type: "text", text: "first" },
+            { type: "tool-call", toolCallId: "a2ui:p", result: 42 },
+            { type: "data", name: "agui-activity/progress" },
+          ],
+        },
+      ]);
+    },
+  );
   it("keeps anonymous panels local when a named panel updates an earlier message", () => {
     const records = [
       a,

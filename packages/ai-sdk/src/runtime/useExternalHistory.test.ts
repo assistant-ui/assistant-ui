@@ -344,7 +344,13 @@ describe("useExternalHistory withFormat contract", () => {
     await waitFor(() => expect(result.current.isLoading).toBe(false));
   });
 
-  it("imports history beneath live messages when a run wins the load race", async () => {
+  const renderPendingHistoryLoad = async ({
+    setMessages = () => {},
+    toolInteractions,
+  }: {
+    setMessages?: (messages: unknown[]) => void;
+    toolInteractions?: Map<string, Unstable_ToolInteractionLog>;
+  } = {}) => {
     mocks.hasThreadListItem = true;
     mocks.remoteId = "remote-thread";
     let resolveLoad!: (repo: MessageFormatRepository<unknown>) => void;
@@ -359,15 +365,15 @@ describe("useExternalHistory withFormat contract", () => {
       messages: [] as ThreadMessage[],
     };
     const threadImport = vi.fn();
-    const setMessages = vi.fn();
-    const thread = {
-      subscribe: () => () => {},
-      getState: () => threadState,
-      import: threadImport,
-      export: () => ({ headId: null, messages: [] }),
-    } as unknown as AssistantRuntime["thread"];
     const historyRuntimeRef = {
-      current: { thread } as AssistantRuntime,
+      current: {
+        thread: {
+          subscribe: () => () => {},
+          getState: () => threadState,
+          import: threadImport,
+          export: () => ({ headId: null, messages: [] }),
+        },
+      } as unknown as AssistantRuntime,
     };
     const adapter: ThreadHistoryAdapter = {
       load: vi.fn(),
@@ -385,10 +391,25 @@ describe("useExternalHistory withFormat contract", () => {
         (messages) => messages.map((message) => message as ThreadMessage),
         storageFormat,
         setMessages,
+        undefined,
+        undefined,
+        toolInteractions && (() => toolInteractions),
+        toolInteractions &&
+          ((next) => {
+            toolInteractions.clear();
+            for (const [id, log] of next) toolInteractions.set(id, log);
+          }),
       ),
     );
 
     await waitFor(() => expect(load).toHaveBeenCalledTimes(1));
+    return { result, threadState, threadImport, resolveLoad };
+  };
+
+  it("imports history beneath live messages when a run wins the load race", async () => {
+    const setMessages = vi.fn();
+    const { result, threadState, threadImport, resolveLoad } =
+      await renderPendingHistoryLoad({ setMessages });
     const liveMessages = [
       { id: "live-user" },
       { id: "live-assistant" },
@@ -417,49 +438,8 @@ describe("useExternalHistory withFormat contract", () => {
   });
 
   it("keeps a live message out of the merged tail when history already holds it", async () => {
-    mocks.hasThreadListItem = true;
-    mocks.remoteId = "remote-thread";
-    let resolveLoad!: (repo: MessageFormatRepository<unknown>) => void;
-    const load = vi.fn(
-      () =>
-        new Promise<MessageFormatRepository<unknown>>((resolve) => {
-          resolveLoad = resolve;
-        }),
-    );
-    const threadState = {
-      isRunning: false,
-      messages: [] as ThreadMessage[],
-    };
-    const threadImport = vi.fn();
-    const thread = {
-      subscribe: () => () => {},
-      getState: () => threadState,
-      import: threadImport,
-      export: () => ({ headId: null, messages: [] }),
-    } as unknown as AssistantRuntime["thread"];
-    const historyRuntimeRef = {
-      current: { thread } as AssistantRuntime,
-    };
-    const adapter: ThreadHistoryAdapter = {
-      load: vi.fn(),
-      append: vi.fn(),
-      withFormat: vi.fn().mockReturnValue({
-        load,
-        append: vi.fn().mockResolvedValue(undefined),
-      }),
-    };
-
-    const { result } = renderHook(() =>
-      useExternalHistory(
-        historyRuntimeRef,
-        adapter,
-        (messages) => messages.map((message) => message as ThreadMessage),
-        storageFormat,
-        () => {},
-      ),
-    );
-
-    await waitFor(() => expect(load).toHaveBeenCalledTimes(1));
+    const { result, threadState, threadImport, resolveLoad } =
+      await renderPendingHistoryLoad();
     await act(async () => {
       threadState.isRunning = true;
       threadState.messages = [
@@ -483,46 +463,8 @@ describe("useExternalHistory withFormat contract", () => {
   });
 
   it("keeps the live content of a resumed assistant reply with a stored id", async () => {
-    mocks.hasThreadListItem = true;
-    mocks.remoteId = "remote-thread";
-    let resolveLoad!: (repo: MessageFormatRepository<unknown>) => void;
-    const load = vi.fn(
-      () =>
-        new Promise<MessageFormatRepository<unknown>>((resolve) => {
-          resolveLoad = resolve;
-        }),
-    );
-    const threadState = {
-      isRunning: false,
-      messages: [] as ThreadMessage[],
-    };
-    const threadImport = vi.fn();
-    const thread = {
-      subscribe: () => () => {},
-      getState: () => threadState,
-      import: threadImport,
-      export: () => ({ headId: null, messages: [] }),
-    } as unknown as AssistantRuntime["thread"];
-    const adapter: ThreadHistoryAdapter = {
-      load: vi.fn(),
-      append: vi.fn(),
-      withFormat: vi.fn().mockReturnValue({
-        load,
-        append: vi.fn().mockResolvedValue(undefined),
-      }),
-    };
-
-    renderHook(() =>
-      useExternalHistory(
-        { current: { thread } as AssistantRuntime },
-        adapter,
-        (messages) => messages.map((message) => message as ThreadMessage),
-        storageFormat,
-        () => {},
-      ),
-    );
-
-    await waitFor(() => expect(load).toHaveBeenCalledTimes(1));
+    const { threadState, threadImport, resolveLoad } =
+      await renderPendingHistoryLoad();
     const liveReply: ThreadAssistantMessage = {
       id: "assistant",
       role: "assistant",
@@ -565,24 +507,6 @@ describe("useExternalHistory withFormat contract", () => {
   });
 
   it("merges live and stored tool interactions when history loads during a run", async () => {
-    mocks.hasThreadListItem = true;
-    mocks.remoteId = "remote-thread";
-    let resolveLoad!: (repo: MessageFormatRepository<unknown>) => void;
-    const load = vi.fn(
-      () =>
-        new Promise<MessageFormatRepository<unknown>>((resolve) => {
-          resolveLoad = resolve;
-        }),
-    );
-    const threadState = {
-      isRunning: false,
-      messages: [] as ThreadMessage[],
-    };
-    const thread = {
-      subscribe: () => () => {},
-      getState: () => threadState,
-      import: vi.fn(),
-    } as unknown as AssistantRuntime["thread"];
     const toolInteractions = new Map<string, Unstable_ToolInteractionLog>();
     const shared = { type: "action" as const, occurredAt: 1, payload: {} };
     const stored = {
@@ -595,33 +519,10 @@ describe("useExternalHistory withFormat contract", () => {
       occurredAt: 3,
       payload: "live",
     };
-    const adapter: ThreadHistoryAdapter = {
-      load: vi.fn(),
-      append: vi.fn(),
-      withFormat: vi.fn().mockReturnValue({
-        load,
-        append: vi.fn().mockResolvedValue(undefined),
-      }),
-    };
+    const { threadState, resolveLoad } = await renderPendingHistoryLoad({
+      toolInteractions,
+    });
 
-    renderHook(() =>
-      useExternalHistory(
-        { current: { thread } as AssistantRuntime },
-        adapter,
-        (messages) => messages.map((message) => message as ThreadMessage),
-        storageFormat,
-        () => {},
-        undefined,
-        undefined,
-        () => toolInteractions,
-        (next) => {
-          toolInteractions.clear();
-          for (const [id, log] of next) toolInteractions.set(id, log);
-        },
-      ),
-    );
-
-    await waitFor(() => expect(load).toHaveBeenCalledTimes(1));
     await act(async () => {
       threadState.isRunning = true;
       threadState.messages = [{ id: "live" } as ThreadMessage];

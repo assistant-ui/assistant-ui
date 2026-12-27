@@ -1979,7 +1979,7 @@ describe("useLangGraphRuntime", () => {
       });
     };
 
-    it("defers a tool-result resume until the in-flight run drains, without dropping isRunning", async () => {
+    const renderGatedToolCallRun = () => {
       const gate = deferred<void>();
       const streamMock = vi.fn(async function* (_messages: LangChainMessage[]) {
         if (streamMock.mock.calls.length === 1) {
@@ -1993,6 +1993,12 @@ describe("useLangGraphRuntime", () => {
       );
       const wrapper = wrapperFactory(runtimeResult.current);
       const { result: auiResult } = renderHook(() => useAui(), { wrapper });
+      return { gate, streamMock, runtimeResult, auiResult, wrapper };
+    };
+
+    it("defers a tool-result resume until the in-flight run drains, without dropping isRunning", async () => {
+      const { gate, streamMock, runtimeResult, auiResult, wrapper } =
+        renderGatedToolCallRun();
       const observedIsRunning: boolean[] = [];
       renderHook(
         () => {
@@ -2437,19 +2443,8 @@ describe("useLangGraphRuntime", () => {
     });
 
     it("replaces a duplicate result in the queued resume instead of double-sending", async () => {
-      const gate = deferred<void>();
-      const streamMock = vi.fn(async function* (_messages: LangChainMessage[]) {
-        if (streamMock.mock.calls.length === 1) {
-          yield toolCallEvent;
-          await gate.promise;
-        }
-      });
-
-      const { result: runtimeResult } = renderHook(() =>
-        useLangGraphRuntime({ stream: streamMock }),
-      );
-      const wrapper = wrapperFactory(runtimeResult.current);
-      const { result: auiResult } = renderHook(() => useAui(), { wrapper });
+      const { gate, streamMock, runtimeResult, auiResult } =
+        renderGatedToolCallRun();
 
       await act(async () => {
         auiResult.current.composer.setText("what's the weather?");
@@ -2473,6 +2468,14 @@ describe("useLangGraphRuntime", () => {
         tool_call_id: "tc-1",
         content: JSON.stringify({ attempt: 2 }),
       });
+
+      await waitFor(() =>
+        expect(auiResult.current.thread.getState().isRunning).toBe(false),
+      );
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 0));
+      });
+      expect(streamMock).toHaveBeenCalledTimes(2);
     });
 
     it("drops the queued resume when the run ends with a top-level error event", async () => {
@@ -2552,19 +2555,8 @@ describe("useLangGraphRuntime", () => {
     });
 
     it("drops the queued resume when a new user turn starts, cancelling the dangling tool call", async () => {
-      const gate = deferred<void>();
-      const streamMock = vi.fn(async function* (_messages: LangChainMessage[]) {
-        if (streamMock.mock.calls.length === 1) {
-          yield toolCallEvent;
-          await gate.promise;
-        }
-      });
-
-      const { result: runtimeResult } = renderHook(() =>
-        useLangGraphRuntime({ stream: streamMock }),
-      );
-      const wrapper = wrapperFactory(runtimeResult.current);
-      const { result: auiResult } = renderHook(() => useAui(), { wrapper });
+      const { gate, streamMock, runtimeResult, auiResult } =
+        renderGatedToolCallRun();
 
       await act(async () => {
         auiResult.current.composer.setText("what's the weather?");

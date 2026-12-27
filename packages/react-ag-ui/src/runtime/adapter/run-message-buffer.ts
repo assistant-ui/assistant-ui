@@ -1,5 +1,8 @@
 import type { MessagePartTiming, MessageStatus } from "@assistant-ui/core";
-import type { A2uiState } from "@assistant-ui/generative-ui/a2ui";
+import type {
+  A2uiState,
+  A2uiSurfaceState,
+} from "@assistant-ui/generative-ui/a2ui";
 import type { Logger } from "../logger";
 import type { ToolCallState } from "./run-tool-calls";
 
@@ -131,3 +134,25 @@ export const a2uiBucketKey = (
   subagentRunId: string | undefined,
   messageId: string | number | undefined,
 ) => JSON.stringify([subagentRunId, messageId]);
+
+export function replaceA2uiBucket(
+  buckets: Map<string, A2uiState>,
+  key: string,
+  state: A2uiState,
+) {
+  // The most recently updated bucket wins when several contain the same surface.
+  buckets.delete(key);
+  buckets.set(key, state);
+}
+
+export function mergeA2uiBuckets(
+  buckets: ReadonlyMap<string, A2uiState>,
+): A2uiState {
+  const surfaces = new Map<string, A2uiSurfaceState>();
+  for (const bucket of buckets.values()) {
+    for (const [surfaceId, surface] of bucket) {
+      surfaces.set(surfaceId, surface);
+    }
+  }
+  return surfaces;
+}

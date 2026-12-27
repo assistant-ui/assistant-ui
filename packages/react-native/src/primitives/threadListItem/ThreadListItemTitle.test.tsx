@@ -126,15 +126,6 @@ describe("ThreadListItemTitle", () => {
     ).not.toBeNull();
   });
 
-  it("renders the fallback through Text when there is no title", async () => {
-    await act(async () => {
-      root.render(<ThreadListItemTitle {...fallbackProps} />);
-    });
-
-    expect(h.textChildren).toEqual(["New chat"]);
-    expect(container.textContent).toBe("New chat");
-  });
-
   it("renders an empty title with the fallback", async () => {
     h.setTitle("");
 
@@ -149,6 +140,7 @@ describe("ThreadListItemTitle", () => {
     await act(async () => {
       root.render(<ThreadListItemTitle {...fallbackProps} />);
     });
+    expect(h.textChildren).toEqual(["New chat"]);
     expect(container.textContent).toBe("New chat");
 
     await act(async () => {

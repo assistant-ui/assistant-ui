@@ -52,14 +52,6 @@ describe("ExternalStoreThreadListRuntimeCore - construction", () => {
     expect(core.getItemById(core.mainThreadId)).toBeDefined();
   });
 
-  it("picks up mainThreadId from adapter.threadId on construction", () => {
-    const core = new ExternalStoreThreadListRuntimeCore(
-      makeAdapter({ threadId: "thread-alpha" }),
-      makeFactory(),
-    );
-    expect(core.mainThreadId).toBe("thread-alpha");
-  });
-
   it("exposes threadIds from adapter.threads on construction", () => {
     const core = new ExternalStoreThreadListRuntimeCore(
       makeAdapter({
@@ -123,6 +115,7 @@ describe("ExternalStoreThreadListRuntimeCore - construction", () => {
       makeAdapter({ threadId: "thread-alpha" }),
       makeFactory(),
     );
+    expect(core.mainThreadId).toBe("thread-alpha");
     expect(core.threadIds).toEqual([]);
     expect(Object.keys(core.threadItems)).toEqual(["thread-alpha"]);
   });

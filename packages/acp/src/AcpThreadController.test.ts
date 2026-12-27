@@ -3,7 +3,7 @@ import type { AppendMessage } from "@assistant-ui/core";
 import { AcpThreadController } from "./AcpThreadController";
 import { AcpClient, type AcpWebSocketLike } from "./AcpClient";
 import { filterPromptBlocks } from "./conversions";
-import { toThreadMessage } from "./acpMessageProjection";
+import { projectAcpThreadRepository } from "./acpMessageProjection";
 import type {
   AcpConnectionState,
   AcpPermissionRequest,
@@ -370,7 +370,8 @@ describe("AcpThreadController", () => {
     await c.attach();
     await c.load();
 
-    const done = c.append(userAppend("hello"));
+    const createdAt = new Date(123);
+    const done = c.append(userAppend("hello", { createdAt }));
     await flush();
     expect(c.getState().run.type).toBe("running");
 
@@ -381,6 +382,9 @@ describe("AcpThreadController", () => {
     client.unblock();
     await done;
 
+    createdAt.setTime(456);
+    const [question] = projectAcpThreadRepository(c.getState()).messages;
+    expect(question!.message.createdAt).toEqual(new Date(123));
     const message = assistantOf(c);
     expect(message.status).toEqual({ type: "complete", reason: "stop" });
     expect(message.content).toEqual([{ type: "text", text: "Hi there" }]);
@@ -1017,7 +1021,9 @@ describe("AcpThreadController", () => {
     const user = state.messagesById[userId!]!;
     expect(user.role).toBe("user");
     expect(user.role === "user" ? user.attachments : []).toHaveLength(1);
-    expect(toThreadMessage(user).attachments).toHaveLength(1);
+    expect(
+      projectAcpThreadRepository(state).messages[0]!.message.attachments,
+    ).toHaveLength(1);
   });
 
   it("uses attachment image types for media-less data URLs and image links", async () => {

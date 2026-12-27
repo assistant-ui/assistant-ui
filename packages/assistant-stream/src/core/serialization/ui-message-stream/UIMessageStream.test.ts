@@ -1238,56 +1238,63 @@ describe("UIMessageStreamDecoder", () => {
   });
 
   describe("AI SDK v6 tool chunk names", () => {
+    const messageStart = { type: "start", messageId: "msg_123" };
+    const inputStart = {
+      type: "tool-input-start",
+      toolCallId: "call_abc",
+      toolName: "weather",
+    };
+    const inputDelta = (inputTextDelta: string) => ({
+      type: "tool-input-delta",
+      toolCallId: "call_abc",
+      inputTextDelta,
+    });
+    const input = {
+      type: "tool-input-available",
+      toolCallId: "call_abc",
+      toolName: "weather",
+      input: { city: "Berlin" },
+    };
+    const output = (temp: number) => ({
+      type: "tool-output-available",
+      toolCallId: "call_abc",
+      output: { temp },
+    });
+    const preliminaryOutput = (temp: number) => ({
+      ...output(temp),
+      preliminary: true,
+    });
+    const decodeFrames = (frames: readonly object[]) =>
+      collectChunks(
+        createUIMessageStream([
+          ...frames.map((frame) => JSON.stringify(frame)),
+          "[DONE]",
+        ]).pipeThrough(new UIMessageStreamDecoder()),
+      );
+
     it("decodes a streamed tool call (tool-input-start/delta/available, tool-output-available)", async () => {
-      const events = [
-        JSON.stringify({ type: "start", messageId: "msg_123" }),
-        JSON.stringify({
-          type: "tool-input-start",
-          toolCallId: "call_abc",
-          toolName: "weather",
-        }),
-        JSON.stringify({
-          type: "tool-input-delta",
-          toolCallId: "call_abc",
-          inputTextDelta: '{"city":',
-        }),
-        JSON.stringify({
-          type: "tool-input-delta",
-          toolCallId: "call_abc",
-          inputTextDelta: '"Berlin"}',
-        }),
-        JSON.stringify({
-          type: "tool-input-available",
-          toolCallId: "call_abc",
-          toolName: "weather",
-          input: { city: "Berlin" },
-        }),
-        JSON.stringify({
-          type: "tool-output-available",
-          toolCallId: "call_abc",
-          output: { temp: 20 },
-        }),
-        JSON.stringify({
+      const chunks = await decodeFrames([
+        messageStart,
+        inputStart,
+        inputDelta('{"city":'),
+        inputDelta('"Berlin"}'),
+        input,
+        output(20),
+        {
           type: "finish",
           finishReason: "tool-calls",
           usage: { inputTokens: 10, outputTokens: 5 },
-        }),
-        "[DONE]",
-      ];
-
-      const chunks = await collectChunks(
-        createUIMessageStream(events).pipeThrough(new UIMessageStreamDecoder()),
-      );
+        },
+      ]);
 
       const toolCallStart = chunks.find(
         (c): c is AssistantStreamChunk & { type: "part-start" } =>
           c.type === "part-start" && c.part.type === "tool-call",
       );
-      expect(toolCallStart).toBeDefined();
-      if (toolCallStart?.part.type === "tool-call") {
-        expect(toolCallStart.part.toolName).toBe("weather");
-        expect(toolCallStart.part.toolCallId).toBe("call_abc");
-      }
+      expect(toolCallStart?.part).toMatchObject({
+        toolCallId: "call_abc",
+        toolName: "weather",
+      });
 
       const argsText = chunks
         .filter(
@@ -1307,31 +1314,16 @@ describe("UIMessageStreamDecoder", () => {
     });
 
     it("decodes a non-streamed tool-input-available without a prior tool-input-start", async () => {
-      const events = [
-        JSON.stringify({ type: "start", messageId: "msg_123" }),
-        JSON.stringify({
-          type: "tool-input-available",
-          toolCallId: "call_abc",
-          toolName: "weather",
-          input: { city: "Berlin" },
-        }),
-        JSON.stringify({
-          type: "tool-output-available",
-          toolCallId: "call_abc",
-          output: { temp: 20 },
-        }),
-        "[DONE]",
-      ];
-
-      const chunks = await collectChunks(
-        createUIMessageStream(events).pipeThrough(new UIMessageStreamDecoder()),
-      );
+      const chunks = await decodeFrames([messageStart, input, output(20)]);
 
       const toolCallStart = chunks.find(
         (c): c is AssistantStreamChunk & { type: "part-start" } =>
           c.type === "part-start" && c.part.type === "tool-call",
       );
-      expect(toolCallStart).toBeDefined();
+      expect(toolCallStart?.part).toMatchObject({
+        toolCallId: "call_abc",
+        toolName: "weather",
+      });
 
       const argsText = chunks
         .filter(
@@ -1373,35 +1365,13 @@ describe("UIMessageStreamDecoder", () => {
     });
 
     it("prefers tool-input-available.input over earlier deltas", async () => {
-      const events = [
-        JSON.stringify({ type: "start", messageId: "msg_123" }),
-        JSON.stringify({
-          type: "tool-input-start",
-          toolCallId: "call_abc",
-          toolName: "weather",
-        }),
-        JSON.stringify({
-          type: "tool-input-delta",
-          toolCallId: "call_abc",
-          inputTextDelta: '{"cit',
-        }),
-        JSON.stringify({
-          type: "tool-input-available",
-          toolCallId: "call_abc",
-          toolName: "weather",
-          input: { city: "Berlin" },
-        }),
-        JSON.stringify({
-          type: "tool-output-available",
-          toolCallId: "call_abc",
-          output: { temp: 20 },
-        }),
-        "[DONE]",
-      ];
-
-      const chunks = await collectChunks(
-        createUIMessageStream(events).pipeThrough(new UIMessageStreamDecoder()),
-      );
+      const chunks = await decodeFrames([
+        messageStart,
+        inputStart,
+        inputDelta('{"cit'),
+        input,
+        output(20),
+      ]);
 
       const argsText = chunks
         .filter(
@@ -1414,35 +1384,17 @@ describe("UIMessageStreamDecoder", () => {
     });
 
     it("maps tool-output-error to an error response", async () => {
-      const events = [
-        JSON.stringify({ type: "start", messageId: "msg_123" }),
-        JSON.stringify({
-          type: "tool-input-start",
-          toolCallId: "call_abc",
-          toolName: "weather",
-        }),
-        JSON.stringify({
-          type: "tool-input-delta",
-          toolCallId: "call_abc",
-          inputTextDelta: '{"city":"Berlin"}',
-        }),
-        JSON.stringify({
-          type: "tool-input-available",
-          toolCallId: "call_abc",
-          toolName: "weather",
-          input: { city: "Berlin" },
-        }),
-        JSON.stringify({
+      const chunks = await decodeFrames([
+        messageStart,
+        inputStart,
+        inputDelta('{"city":"Berlin"}'),
+        input,
+        {
           type: "tool-output-error",
           toolCallId: "call_abc",
           errorText: "city not found",
-        }),
-        "[DONE]",
-      ];
-
-      const chunks = await collectChunks(
-        createUIMessageStream(events).pipeThrough(new UIMessageStreamDecoder()),
-      );
+        },
+      ]);
 
       const result = chunks.find(
         (c): c is AssistantStreamChunk & { type: "result" } =>
@@ -1527,37 +1479,13 @@ describe("UIMessageStreamDecoder", () => {
     });
 
     it("surfaces preliminary tool outputs before the final one", async () => {
-      const events = [
-        JSON.stringify({ type: "start", messageId: "msg_123" }),
-        JSON.stringify({
-          type: "tool-input-available",
-          toolCallId: "call_abc",
-          toolName: "weather",
-          input: { city: "Berlin" },
-        }),
-        JSON.stringify({
-          type: "tool-output-available",
-          toolCallId: "call_abc",
-          output: { temp: 0 },
-          preliminary: true,
-        }),
-        JSON.stringify({
-          type: "tool-output-available",
-          toolCallId: "call_abc",
-          output: { temp: 10 },
-          preliminary: true,
-        }),
-        JSON.stringify({
-          type: "tool-output-available",
-          toolCallId: "call_abc",
-          output: { temp: 20 },
-        }),
-        "[DONE]",
-      ];
-
-      const chunks = await collectChunks(
-        createUIMessageStream(events).pipeThrough(new UIMessageStreamDecoder()),
-      );
+      const chunks = await decodeFrames([
+        messageStart,
+        input,
+        preliminaryOutput(0),
+        preliminaryOutput(10),
+        output(20),
+      ]);
 
       const results = chunks.filter(
         (c): c is AssistantStreamChunk & { type: "result" } =>
@@ -1577,45 +1505,20 @@ describe("UIMessageStreamDecoder", () => {
     });
 
     it("holds preliminary outputs until the tool input is available", async () => {
-      const events = [
-        JSON.stringify({ type: "start", messageId: "msg_123" }),
-        JSON.stringify({
-          type: "tool-input-start",
-          toolCallId: "call_abc",
-          toolName: "weather",
-        }),
-        JSON.stringify({
-          type: "tool-output-available",
-          toolCallId: "call_abc",
-          output: { temp: 0 },
-          preliminary: true,
-        }),
-        JSON.stringify({
-          type: "tool-output-available",
-          toolCallId: "call_abc",
-          output: { temp: 10 },
-          preliminary: true,
-        }),
-        JSON.stringify({
-          type: "tool-input-available",
-          toolCallId: "call_abc",
-          toolName: "weather",
-          input: { city: "Berlin" },
-        }),
-        JSON.stringify({
-          type: "tool-output-available",
-          toolCallId: "call_abc",
-          output: { temp: 20 },
-        }),
-        "[DONE]",
-      ];
+      const chunks = await decodeFrames([
+        messageStart,
+        inputStart,
+        preliminaryOutput(0),
+        preliminaryOutput(10),
+        input,
+        output(20),
+      ]);
 
-      const chunks = await collectChunks(
-        createUIMessageStream(events).pipeThrough(new UIMessageStreamDecoder()),
-      );
-
-      const types = chunks.map((c) => c.type);
-      expect(types.indexOf("text-delta")).toBeLessThan(types.indexOf("result"));
+      expect(
+        chunks
+          .map((c) => c.type)
+          .filter((type) => type === "text-delta" || type === "result"),
+      ).toEqual(["text-delta", "result", "result", "result"]);
       const results = chunks.filter(
         (c): c is AssistantStreamChunk & { type: "result" } =>
           c.type === "result",
@@ -1632,17 +1535,6 @@ describe("UIMessageStreamDecoder", () => {
       ]);
     });
 
-    const input = {
-      type: "tool-input-available",
-      toolCallId: "call_abc",
-      toolName: "weather",
-      input: { city: "Berlin" },
-    };
-    const inputStart = {
-      type: "tool-input-start",
-      toolCallId: "call_abc",
-      toolName: "weather",
-    };
     const inputError = {
       ...input,
       type: "tool-input-error",

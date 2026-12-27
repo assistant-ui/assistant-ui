@@ -1,3 +1,4 @@
+import { clampText } from "./clampText";
 import type { SamplingCallData } from "./instrumentMcpSampling";
 import type { AssistantCloudRunReport } from "./AssistantCloudRuns";
 
@@ -68,12 +69,6 @@ export function deriveRunOutcome(
 
 const MAX_RUN_ERROR_CODE_LENGTH = 64;
 const MAX_RUN_ERROR_LENGTH = 2048;
-
-const clampText = (value: string, max: number): string => {
-  if (value.length <= max) return value;
-  const splitsPair = value.codePointAt(max - 1)! > 0xffff;
-  return value.slice(0, splitsPair ? max - 1 : max);
-};
 
 export const isNonBlankModelId = (value: unknown): value is string =>
   typeof value === "string" && value.trim() !== "";

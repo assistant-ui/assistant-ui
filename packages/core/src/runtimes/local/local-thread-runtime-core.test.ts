@@ -1741,6 +1741,32 @@ describe("LocalThreadRuntimeCore - detach", () => {
 });
 
 describe("LocalThreadRuntimeCore optimistic append", () => {
+  const createDeferredInitThread = () => {
+    const initialization = Promise.withResolvers<void>();
+    const run = vi.fn(async () => ({ content: [] }));
+    const appendHistory = vi.fn(
+      async (_item: ExportedMessageRepositoryItem) => {},
+    );
+    const thread = createThread(
+      { run },
+      {
+        history: {
+          async load() {
+            return { messages: [] };
+          },
+          append: appendHistory,
+          async update() {},
+        },
+      },
+    );
+    thread.__internal_setGetInitializePromise(() => initialization.promise);
+    const runStart = vi.fn();
+    const runEnd = vi.fn();
+    thread.unstable_on("runStart", runStart);
+    thread.unstable_on("runEnd", runEnd);
+    return { thread, initialization, run, runStart, runEnd, appendHistory };
+  };
+
   it("reopens an edited draft when initialization rejects before starting a run", async () => {
     const initialization = Promise.withResolvers<void>();
     const run = vi.fn(async () => ({ content: [] }));
@@ -1843,31 +1869,8 @@ describe("LocalThreadRuntimeCore optimistic append", () => {
   });
 
   it("drops a pending append when reset lands during deferred initialization", async () => {
-    let resolveInitialization!: () => void;
-    const initialization = new Promise<void>((resolve) => {
-      resolveInitialization = resolve;
-    });
-    const run = vi.fn(async () => ({ content: [] }));
-    const appendHistory = vi.fn(
-      async (_item: ExportedMessageRepositoryItem) => {},
-    );
-    const thread = createThread(
-      { run },
-      {
-        history: {
-          async load() {
-            return { messages: [] };
-          },
-          append: appendHistory,
-          async update() {},
-        },
-      },
-    );
-    thread.__internal_setGetInitializePromise(() => initialization);
-    const runStart = vi.fn();
-    const runEnd = vi.fn();
-    thread.unstable_on("runStart", runStart);
-    thread.unstable_on("runEnd", runEnd);
+    const { thread, initialization, run, runStart, runEnd, appendHistory } =
+      createDeferredInitThread();
 
     const appendPromise = thread.append(userMessage("hello"));
     await Promise.resolve();
@@ -1876,7 +1879,7 @@ describe("LocalThreadRuntimeCore optimistic append", () => {
     thread.reset();
     expect(thread.messages).toEqual([]);
 
-    resolveInitialization();
+    initialization.resolve();
     await expect(appendPromise).resolves.toBeUndefined();
     await flush();
 
@@ -1889,31 +1892,8 @@ describe("LocalThreadRuntimeCore optimistic append", () => {
   });
 
   it("drops a pending append when import lands during deferred initialization", async () => {
-    let resolveInitialization!: () => void;
-    const initialization = new Promise<void>((resolve) => {
-      resolveInitialization = resolve;
-    });
-    const run = vi.fn(async () => ({ content: [] }));
-    const appendHistory = vi.fn(
-      async (_item: ExportedMessageRepositoryItem) => {},
-    );
-    const thread = createThread(
-      { run },
-      {
-        history: {
-          async load() {
-            return { messages: [] };
-          },
-          append: appendHistory,
-          async update() {},
-        },
-      },
-    );
-    thread.__internal_setGetInitializePromise(() => initialization);
-    const runStart = vi.fn();
-    const runEnd = vi.fn();
-    thread.unstable_on("runStart", runStart);
-    thread.unstable_on("runEnd", runEnd);
+    const { thread, initialization, run, runStart, runEnd, appendHistory } =
+      createDeferredInitThread();
 
     const appendPromise = thread.append(userMessage("hello"));
     await Promise.resolve();
@@ -1928,7 +1908,7 @@ describe("LocalThreadRuntimeCore optimistic append", () => {
       { id: "kept", content: [{ type: "text", text: "imported" }] },
     ]);
 
-    resolveInitialization();
+    initialization.resolve();
     await expect(appendPromise).resolves.toBeUndefined();
     await flush();
 
@@ -1946,31 +1926,8 @@ describe("LocalThreadRuntimeCore optimistic append", () => {
   });
 
   it("drops a pending append when an import re-parents the optimistic message object", async () => {
-    let resolveInitialization!: () => void;
-    const initialization = new Promise<void>((resolve) => {
-      resolveInitialization = resolve;
-    });
-    const run = vi.fn(async () => ({ content: [] }));
-    const appendHistory = vi.fn(
-      async (_item: ExportedMessageRepositoryItem) => {},
-    );
-    const thread = createThread(
-      { run },
-      {
-        history: {
-          async load() {
-            return { messages: [] };
-          },
-          append: appendHistory,
-          async update() {},
-        },
-      },
-    );
-    thread.__internal_setGetInitializePromise(() => initialization);
-    const runStart = vi.fn();
-    const runEnd = vi.fn();
-    thread.unstable_on("runStart", runStart);
-    thread.unstable_on("runEnd", runEnd);
+    const { thread, initialization, run, runStart, runEnd, appendHistory } =
+      createDeferredInitThread();
 
     const appendPromise = thread.append(userMessage("hello"));
     await Promise.resolve();
@@ -1992,7 +1949,7 @@ describe("LocalThreadRuntimeCore optimistic append", () => {
     ]);
     expect(thread.messages[1]).toBe(optimistic);
 
-    resolveInitialization();
+    initialization.resolve();
     await expect(appendPromise).resolves.toBeUndefined();
     await flush();
 
@@ -2008,31 +1965,8 @@ describe("LocalThreadRuntimeCore optimistic append", () => {
   });
 
   it("continues a pending append when import puts its message back unchanged", async () => {
-    let resolveInitialization!: () => void;
-    const initialization = new Promise<void>((resolve) => {
-      resolveInitialization = resolve;
-    });
-    const run = vi.fn(async () => ({ content: [] }));
-    const appendHistory = vi.fn(
-      async (_item: ExportedMessageRepositoryItem) => {},
-    );
-    const thread = createThread(
-      { run },
-      {
-        history: {
-          async load() {
-            return { messages: [] };
-          },
-          append: appendHistory,
-          async update() {},
-        },
-      },
-    );
-    thread.__internal_setGetInitializePromise(() => initialization);
-    const runStart = vi.fn();
-    const runEnd = vi.fn();
-    thread.unstable_on("runStart", runStart);
-    thread.unstable_on("runEnd", runEnd);
+    const { thread, initialization, run, runStart, appendHistory } =
+      createDeferredInitThread();
 
     const appendPromise = thread.append(userMessage("hello"));
     await Promise.resolve();
@@ -2042,7 +1976,7 @@ describe("LocalThreadRuntimeCore optimistic append", () => {
     thread.import(thread.export());
     expect(thread.messages).toEqual([optimistic]);
 
-    resolveInitialization();
+    initialization.resolve();
     await expect(appendPromise).resolves.toBeUndefined();
     await flush();
 
@@ -2500,16 +2434,6 @@ describe("LocalThreadRuntimeCore append during a history load", () => {
 });
 
 describe("LocalThreadRuntimeCore human-in-the-loop tools", () => {
-  it("pauses on requires-action while a listed tool call has no result", async () => {
-    const { thread, runs } = createApprovalThread(toolCallResult("send_email"));
-
-    await thread.append(userMessage("send an email"));
-    await flush();
-
-    expect(runs).toHaveLength(1);
-    expect(thread.messages.at(-1)?.status?.type).toBe("requires-action");
-  });
-
   it("pauses on requires-action while a listed tool call only has a preliminary result", async () => {
     const { thread, runs } = createApprovalThread({
       content: [
@@ -2675,7 +2599,10 @@ describe("LocalThreadRuntimeCore human-in-the-loop tools", () => {
     await thread.append(userMessage("send an email"));
     await flush();
 
+    expect(runs).toHaveLength(1);
     const assistantMessage = thread.messages.at(-1)!;
+    expect(assistantMessage.status?.type).toBe("requires-action");
+
     thread.addToolResult({
       messageId: assistantMessage.id,
       toolCallId: "call-send_email",
@@ -2993,18 +2920,6 @@ describe("LocalThreadRuntimeCore tool approvals", () => {
     });
   });
 
-  it("pauses the run while an approval is pending, even for unlisted tools", async () => {
-    const { thread, runs } = createApprovalThread(
-      toolCallResult("deploy", { id: "a1" }),
-    );
-
-    await thread.append(userMessage("deploy the app"));
-    await flush();
-
-    expect(runs).toHaveLength(1);
-    expect(thread.messages.at(-1)?.status?.type).toBe("requires-action");
-  });
-
   it("records an approval and resumes, exempting the gated tool from the human tool result requirement", async () => {
     const { thread, runs } = createApprovalThread(
       toolCallResult("send_email", { id: "a1" }),
@@ -3308,7 +3223,18 @@ describe("LocalThreadRuntimeCore tool approvals", () => {
     expect(thread.messages.at(-1)?.status?.type).toBe("complete");
   });
 
-  it("records a denial and synthesizes an error result", async () => {
+  it.each([
+    {
+      title: "keeps the supplied denial reason",
+      decision: { approved: false, reason: "not today" },
+      error: "not today",
+    },
+    {
+      title: "synthesizes a default denial reason",
+      decision: { approved: false },
+      error: "Tool approval denied",
+    },
+  ])("$title", async ({ decision, error }) => {
     const { thread, runs } = createApprovalThread(
       toolCallResult("deploy", { id: "a1" }),
     );
@@ -3316,41 +3242,19 @@ describe("LocalThreadRuntimeCore tool approvals", () => {
     await thread.append(userMessage("deploy the app"));
     await flush();
 
-    thread.respondToToolApproval({
-      approvalId: "a1",
-      approved: false,
-      reason: "not today",
-    });
+    expect(runs).toHaveLength(1);
+    expect(thread.messages.at(-1)?.status?.type).toBe("requires-action");
+
+    thread.respondToToolApproval({ approvalId: "a1", ...decision });
     await flush();
 
     expect(runs).toHaveLength(2);
     const toolCall = thread.messages
       .at(-1)!
       .content.find((part) => part.type === "tool-call");
-    expect(toolCall?.approval).toEqual({
-      id: "a1",
-      approved: false,
-      reason: "not today",
-    });
-    expect(toolCall?.result).toEqual({ error: "not today" });
+    expect(toolCall?.approval).toEqual({ id: "a1", ...decision });
+    expect(toolCall?.result).toEqual({ error });
     expect(toolCall?.isError).toBe(true);
-  });
-
-  it("synthesizes a default denial reason", async () => {
-    const { thread } = createApprovalThread(
-      toolCallResult("deploy", { id: "a1" }),
-    );
-
-    await thread.append(userMessage("deploy the app"));
-    await flush();
-
-    thread.respondToToolApproval({ approvalId: "a1", approved: false });
-    await flush();
-
-    const toolCall = thread.messages
-      .at(-1)!
-      .content.find((part) => part.type === "tool-call");
-    expect(toolCall?.result).toEqual({ error: "Tool approval denied" });
   });
 
   it("waits until every pending approval is decided before resuming", async () => {

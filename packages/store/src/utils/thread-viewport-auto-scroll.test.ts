@@ -2015,18 +2015,6 @@ describe("createThreadViewportAutoScroll", () => {
       }
     });
 
-    it("keeps the rows in place when the overflow is shorter than the footer", () => {
-      const view = pagedViewport(30, true, 290);
-      view.controller.registerContentInset().setHeight(40);
-      view.element.dispatchEvent(new WheelEvent("wheel", { deltaY: -30 }));
-      view.setTop(0);
-
-      view.prepend();
-
-      expect(view.element.scrollTop).toBe(320);
-      view.controller.dispose();
-    });
-
     it("keeps the reader in place after scrolling within the footer inset following a prepend", () => {
       const view = pagedViewport(30, true, 290);
       view.controller.registerContentInset().setHeight(40);

@@ -10,8 +10,7 @@ import {
   useAssistantClientRef,
   useAssistantScopeEffect,
 } from "@assistant-ui/store/client";
-import { DataRenderers } from "./client/DataRenderers";
-import { Tools } from "./client/Tools";
+import { addRendererScopes } from "./client/thread-scopes";
 
 const useRuntimeAdapter = (runtime: AssistantRuntime) => {
   const clientRef = useAssistantClientRef();
@@ -43,14 +42,7 @@ export const runtimeAdapterTransformScopes = (
   parent: AssistantClient,
 ): void => {
   baseRuntimeAdapterTransformScopes(scopes, parent);
-
-  if (!scopes.tools && parent.tools.source === null) {
-    scopes.tools = Tools({});
-  }
-
-  if (!scopes.dataRenderers && parent.dataRenderers.source === null) {
-    scopes.dataRenderers = DataRenderers();
-  }
+  addRendererScopes(scopes, parent);
 };
 
 attachTransformScopes(useRuntimeAdapter, runtimeAdapterTransformScopes);

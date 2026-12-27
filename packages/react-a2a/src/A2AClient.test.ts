@@ -79,7 +79,7 @@ describe("A2AClient", () => {
   // --- Headers ---
 
   describe("headers", () => {
-    it("sends A2A-Version header", async () => {
+    it("sends A2A-Version header and application/a2a+json content type for POST", async () => {
       fetchMock.mockResolvedValue(
         mockFetchResponse({
           task: { id: "t1", status: { state: "completed" } },
@@ -90,18 +90,6 @@ describe("A2AClient", () => {
 
       const [, init] = fetchMock.mock.calls[0]!;
       expect(init.headers["A2A-Version"]).toBe("1.0");
-    });
-
-    it("sends application/a2a+json content type for POST", async () => {
-      fetchMock.mockResolvedValue(
-        mockFetchResponse({
-          task: { id: "t1", status: { state: "completed" } },
-        }),
-      );
-
-      await client.sendMessage(userMessage);
-
-      const [, init] = fetchMock.mock.calls[0]!;
       expect(init.headers["Content-Type"]).toBe("application/a2a+json");
     });
 

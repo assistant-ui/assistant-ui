@@ -14,6 +14,7 @@ import {
   DefaultResourceLoader,
   SessionManager,
   SettingsManager,
+  type ExtensionFactory,
 } from "@earendil-works/pi-coding-agent";
 import { PiThreadSupervisor } from "./ThreadSupervisor";
 
@@ -61,6 +62,33 @@ const createSupervisor = (directory?: string) => {
   });
   supervisors.push(supervisor);
   return supervisor;
+};
+
+const createExtensionSupervisor = (
+  ...extensionFactories: ExtensionFactory[]
+) => {
+  const configureSession = vi.fn(async ({ cwd }: { cwd: string }) => {
+    const settingsManager = SettingsManager.inMemory();
+    const resourceLoader = new DefaultResourceLoader({
+      cwd,
+      agentDir,
+      settingsManager,
+      noExtensions: true,
+      noSkills: true,
+      noPromptTemplates: true,
+      noThemes: true,
+      extensionFactories,
+    });
+    await resourceLoader.reload();
+    return { tools: [], resourceLoader, settingsManager };
+  });
+  const supervisor = new PiThreadSupervisor({
+    workspacePath: cwd,
+    agentDir,
+    configureSession,
+  });
+  supervisors.push(supervisor);
+  return { supervisor, configureSession };
 };
 
 beforeEach(async () => {
@@ -291,44 +319,22 @@ describe("PiThreadSupervisor eviction", () => {
     const secondEvents: string[] = [];
     const threadId = customSession.getSessionId();
     const secondId = secondSession.getSessionId();
-    const configureSession = vi.fn(async ({ cwd }: { cwd: string }) => {
-      const settingsManager = SettingsManager.inMemory();
-      const resourceLoader = new DefaultResourceLoader({
-        cwd,
-        agentDir,
-        settingsManager,
-        noExtensions: true,
-        noSkills: true,
-        noPromptTemplates: true,
-        noThemes: true,
-        extensionFactories: [
-          (pi) => {
-            pi.on("session_start", (_event, ctx) => {
-              const target =
-                ctx.sessionManager.getSessionId() === threadId
-                  ? events
-                  : secondEvents;
-              target.push("start");
-            });
-            pi.on("session_shutdown", (event, ctx) => {
-              const target =
-                ctx.sessionManager.getSessionId() === threadId
-                  ? events
-                  : secondEvents;
-              target.push(`shutdown:${event.reason}`);
-            });
-          },
-        ],
+    const { supervisor } = createExtensionSupervisor((pi) => {
+      pi.on("session_start", (_event, ctx) => {
+        const target =
+          ctx.sessionManager.getSessionId() === threadId
+            ? events
+            : secondEvents;
+        target.push("start");
       });
-      await resourceLoader.reload();
-      return { tools: [], resourceLoader, settingsManager };
+      pi.on("session_shutdown", (event, ctx) => {
+        const target =
+          ctx.sessionManager.getSessionId() === threadId
+            ? events
+            : secondEvents;
+        target.push(`shutdown:${event.reason}`);
+      });
     });
-    const supervisor = new PiThreadSupervisor({
-      workspacePath: cwd,
-      agentDir,
-      configureSession,
-    });
-    supervisors.push(supervisor);
 
     await supervisor.setThinkingLevel(threadId, "off");
     await supervisor.setThinkingLevel(secondId, "off");
@@ -340,44 +346,21 @@ describe("PiThreadSupervisor eviction", () => {
   });
 
   it("waits for async session_shutdown to complete before reopening the evicted thread", async () => {
-    vi.stubEnv("PI_CODING_AGENT_DIR", defaultAgentDir);
     const events: string[] = [];
     let releaseShutdown!: () => void;
     const shutdownGate = new Promise<void>((resolve) => {
       releaseShutdown = resolve;
     });
-    const configureSession = vi.fn(async ({ cwd }: { cwd: string }) => {
-      const settingsManager = SettingsManager.inMemory();
-      const resourceLoader = new DefaultResourceLoader({
-        cwd,
-        agentDir,
-        settingsManager,
-        noExtensions: true,
-        noSkills: true,
-        noPromptTemplates: true,
-        noThemes: true,
-        extensionFactories: [
-          (pi) => {
-            pi.on("session_start", () => {
-              events.push("start");
-            });
-            pi.on("session_shutdown", async () => {
-              events.push("shutdown:start");
-              await shutdownGate;
-              events.push("shutdown:end");
-            });
-          },
-        ],
+    const { supervisor, configureSession } = createExtensionSupervisor((pi) => {
+      pi.on("session_start", () => {
+        events.push("start");
       });
-      await resourceLoader.reload();
-      return { tools: [], resourceLoader, settingsManager };
+      pi.on("session_shutdown", async () => {
+        events.push("shutdown:start");
+        await shutdownGate;
+        events.push("shutdown:end");
+      });
     });
-    const supervisor = new PiThreadSupervisor({
-      workspacePath: cwd,
-      agentDir,
-      configureSession,
-    });
-    supervisors.push(supervisor);
     const threadId = customSession.getSessionId();
 
     await supervisor.setThinkingLevel(threadId, "off");
@@ -388,7 +371,7 @@ describe("PiThreadSupervisor eviction", () => {
       });
 
       const reopening = supervisor.setThinkingLevel(threadId, "off");
-      await Promise.resolve();
+      await new Promise((resolve) => setTimeout(resolve, 0));
       expect(configureSession).toHaveBeenCalledTimes(1);
       expect(events).toEqual(["start", "shutdown:start"]);
 
@@ -407,40 +390,19 @@ describe("PiThreadSupervisor eviction", () => {
   });
 
   it("keeps eviction nonfatal when a session_shutdown handler throws", async () => {
-    vi.stubEnv("PI_CODING_AGENT_DIR", defaultAgentDir);
     const seen: string[] = [];
-    const configureSession = vi.fn(async ({ cwd }: { cwd: string }) => {
-      const settingsManager = SettingsManager.inMemory();
-      const resourceLoader = new DefaultResourceLoader({
-        cwd,
-        agentDir,
-        settingsManager,
-        noExtensions: true,
-        noSkills: true,
-        noPromptTemplates: true,
-        noThemes: true,
-        extensionFactories: [
-          (pi) => {
-            pi.on("session_shutdown", () => {
-              throw new Error("cleanup failed");
-            });
-          },
-          (pi) => {
-            pi.on("session_shutdown", (event) => {
-              seen.push(event.reason);
-            });
-          },
-        ],
-      });
-      await resourceLoader.reload();
-      return { tools: [], resourceLoader, settingsManager };
-    });
-    const supervisor = new PiThreadSupervisor({
-      workspacePath: cwd,
-      agentDir,
-      configureSession,
-    });
-    supervisors.push(supervisor);
+    const { supervisor, configureSession } = createExtensionSupervisor(
+      (pi) => {
+        pi.on("session_shutdown", () => {
+          throw new Error("cleanup failed");
+        });
+      },
+      (pi) => {
+        pi.on("session_shutdown", (event) => {
+          seen.push(event.reason);
+        });
+      },
+    );
     const threadId = customSession.getSessionId();
 
     await supervisor.setThinkingLevel(threadId, "off");
@@ -453,85 +415,43 @@ describe("PiThreadSupervisor eviction", () => {
   });
 
   it("auto-dismisses host UI dialogs opened during session_shutdown", async () => {
-    vi.stubEnv("PI_CODING_AGENT_DIR", defaultAgentDir);
     const answers: Array<boolean | string | undefined> = [];
-    const configureSession = vi.fn(async ({ cwd }: { cwd: string }) => {
-      const settingsManager = SettingsManager.inMemory();
-      const resourceLoader = new DefaultResourceLoader({
-        cwd,
-        agentDir,
-        settingsManager,
-        noExtensions: true,
-        noSkills: true,
-        noPromptTemplates: true,
-        noThemes: true,
-        extensionFactories: [
-          (pi) => {
-            pi.on("session_shutdown", async (_event, ctx) => {
-              answers.push(await ctx.ui.confirm("Flush?", "Proceed?"));
-              answers.push(await ctx.ui.input("Note?"));
-              answers.push(await ctx.ui.editor("Draft?"));
-            });
-          },
-        ],
+    const { supervisor } = createExtensionSupervisor((pi) => {
+      pi.on("session_shutdown", async (_event, ctx) => {
+        answers.push(await ctx.ui.confirm("Flush?", "Proceed?"));
+        answers.push(await ctx.ui.input("Note?"));
+        answers.push(await ctx.ui.editor("Draft?"));
       });
-      await resourceLoader.reload();
-      return { tools: [], resourceLoader, settingsManager };
     });
-    const supervisor = new PiThreadSupervisor({
-      workspacePath: cwd,
-      agentDir,
-      configureSession,
-    });
-    supervisors.push(supervisor);
     const threadId = customSession.getSessionId();
 
     await supervisor.setThinkingLevel(threadId, "off");
-    await expect(supervisor.evictThread(threadId)).resolves.toBeUndefined();
-    expect(answers).toEqual([false, undefined, undefined]);
+    const evicting = supervisor.evictThread(threadId);
+    await vi.waitFor(() => {
+      expect(answers).toEqual([false, undefined, undefined]);
+    });
+    await expect(evicting).resolves.toBeUndefined();
   });
 
   it("emits session_shutdown with reason quit before deleting a live thread", async () => {
-    vi.stubEnv("PI_CODING_AGENT_DIR", defaultAgentDir);
     const events: string[] = [];
     const sessionFile = customSession.getSessionFile()!;
     let releaseShutdown!: () => void;
     const gate = new Promise<void>((resolve) => {
       releaseShutdown = resolve;
     });
-    const configureSession = vi.fn(async ({ cwd }: { cwd: string }) => {
-      const settingsManager = SettingsManager.inMemory();
-      const resourceLoader = new DefaultResourceLoader({
-        cwd,
-        agentDir,
-        settingsManager,
-        noExtensions: true,
-        noSkills: true,
-        noPromptTemplates: true,
-        noThemes: true,
-        extensionFactories: [
-          (pi) => {
-            pi.on("session_start", () => {
-              events.push("start");
-            });
-            pi.on("session_shutdown", async (event) => {
-              await access(sessionFile);
-              events.push(`shutdown:${event.reason}`);
-              await gate;
-              await access(sessionFile);
-            });
-          },
-        ],
+    const { supervisor } = createExtensionSupervisor((pi) => {
+      pi.on("session_start", () => {
+        events.push("start");
       });
-      await resourceLoader.reload();
-      return { tools: [], resourceLoader, settingsManager };
+      pi.on("session_shutdown", async (event) => {
+        await access(sessionFile);
+        events.push(`shutdown:${event.reason}`);
+        await gate;
+        await access(sessionFile);
+        events.push("shutdown:end");
+      });
     });
-    const supervisor = new PiThreadSupervisor({
-      workspacePath: cwd,
-      agentDir,
-      configureSession,
-    });
-    supervisors.push(supervisor);
     const threadId = customSession.getSessionId();
 
     await supervisor.setThinkingLevel(threadId, "off");
@@ -540,11 +460,12 @@ describe("PiThreadSupervisor eviction", () => {
       await vi.waitFor(() => {
         expect(events).toEqual(["start", "shutdown:quit"]);
       });
-      await access(sessionFile);
+      await expect(access(sessionFile)).resolves.toBeUndefined();
     } finally {
       releaseShutdown();
       await deleting;
     }
+    expect(events).toEqual(["start", "shutdown:quit", "shutdown:end"]);
     await expect(access(sessionFile)).rejects.toMatchObject({ code: "ENOENT" });
   });
 
@@ -555,44 +476,22 @@ describe("PiThreadSupervisor eviction", () => {
     const secondEvents: string[] = [];
     const threadId = customSession.getSessionId();
     const secondId = secondSession.getSessionId();
-    const configureSession = vi.fn(async ({ cwd }: { cwd: string }) => {
-      const settingsManager = SettingsManager.inMemory();
-      const resourceLoader = new DefaultResourceLoader({
-        cwd,
-        agentDir,
-        settingsManager,
-        noExtensions: true,
-        noSkills: true,
-        noPromptTemplates: true,
-        noThemes: true,
-        extensionFactories: [
-          (pi) => {
-            pi.on("session_start", (_event, ctx) => {
-              const target =
-                ctx.sessionManager.getSessionId() === threadId
-                  ? events
-                  : secondEvents;
-              target.push("start");
-            });
-            pi.on("session_shutdown", (event, ctx) => {
-              const target =
-                ctx.sessionManager.getSessionId() === threadId
-                  ? events
-                  : secondEvents;
-              target.push(`shutdown:${event.reason}`);
-            });
-          },
-        ],
+    const { supervisor } = createExtensionSupervisor((pi) => {
+      pi.on("session_start", (_event, ctx) => {
+        const target =
+          ctx.sessionManager.getSessionId() === threadId
+            ? events
+            : secondEvents;
+        target.push("start");
       });
-      await resourceLoader.reload();
-      return { tools: [], resourceLoader, settingsManager };
+      pi.on("session_shutdown", (event, ctx) => {
+        const target =
+          ctx.sessionManager.getSessionId() === threadId
+            ? events
+            : secondEvents;
+        target.push(`shutdown:${event.reason}`);
+      });
     });
-    const supervisor = new PiThreadSupervisor({
-      workspacePath: cwd,
-      agentDir,
-      configureSession,
-    });
-    supervisors.push(supervisor);
 
     await supervisor.setThinkingLevel(threadId, "off");
     await supervisor.setThinkingLevel(secondId, "off");

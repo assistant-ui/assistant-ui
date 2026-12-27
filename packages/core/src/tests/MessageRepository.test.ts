@@ -87,17 +87,6 @@ describe("MessageRepository", () => {
       expect(retrievedMessage.content).toEqual(updatedContent);
     });
 
-    it("should establish parent-child relationships between messages", () => {
-      const parent = createTestMessage({ id: "parent-id" });
-      const child = createTestMessage({ id: "child-id" });
-
-      repository.addOrUpdateMessage(null, parent);
-      repository.addOrUpdateMessage("parent-id", child);
-
-      const childWithParent = repository.getMessage("child-id");
-      expect(childWithParent.parentId).toBe("parent-id");
-    });
-
     it("should throw an error when parent message is not found", () => {
       const message = createTestMessage();
 
@@ -136,7 +125,7 @@ describe("MessageRepository", () => {
       ]);
     });
 
-    it("should track the head message", () => {
+    it("should delete a message and adjust the head", () => {
       const parent = createTestMessage({ id: "parent-id" });
       const child = createTestMessage({ id: "child-id" });
 
@@ -145,16 +134,7 @@ describe("MessageRepository", () => {
 
       repository.addOrUpdateMessage("parent-id", child);
       expect(repository.headId).toBe("child-id");
-    });
-
-    it("should delete a message and adjust the head", () => {
-      const parent = createTestMessage({ id: "parent-id" });
-      const child = createTestMessage({ id: "child-id" });
-
-      repository.addOrUpdateMessage(null, parent);
-      repository.addOrUpdateMessage("parent-id", child);
-
-      expect(repository.headId).toBe("child-id");
+      expect(repository.getMessage("child-id").parentId).toBe("parent-id");
 
       repository.deleteMessage("child-id");
 

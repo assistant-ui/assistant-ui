@@ -7,7 +7,6 @@ import {
   applyA2uiOperations,
   surfaceToPresentToolCall,
   type A2uiState,
-  type A2uiSurfaceState,
 } from "@assistant-ui/generative-ui/a2ui";
 import type { ReadonlyJSONObject } from "assistant-stream/utils";
 import {
@@ -34,7 +33,11 @@ import {
   extractAssistantToolCalls,
   applyToolResult,
 } from "./conversion-tools";
-import { a2uiBucketKey } from "./run-message-buffer";
+import {
+  a2uiBucketKey,
+  mergeA2uiBuckets,
+  replaceA2uiBucket,
+} from "./run-message-buffer";
 import { foldSnapshotTurns } from "./snapshot-turns";
 import { projectAgUiToolApprovals } from "./tool-approval";
 
@@ -168,10 +171,9 @@ export function convertAgUiMessages(
   const joinAdjacentAssistantMessages =
     options?.joinAdjacentAssistantMessages ?? false;
   const converted: CoreThreadMessageLike[] = [];
-  const a2uiBuckets = new Map<
-    string,
-    { ownerIndex: number; state: A2uiState }
-  >();
+  const a2uiOwners = new Map<string, number>();
+  const a2uiBuckets = new Map<number, Map<string, A2uiState>>();
+  const pendingA2ui = new Set<number>();
   const activityParts = new Map<
     string,
     { ownerIndex: number; part: { type: "data"; name: string; data: unknown } }
@@ -189,6 +191,17 @@ export function convertAgUiMessages(
     id: string | undefined;
     part: ReasoningMessagePart;
   }[] = [];
+
+  // Tool results can target a panel and ordinary activities append after it.
+  const flushPendingA2ui = () => {
+    for (const index of pendingA2ui) {
+      converted[index] = attachA2uiSurfaces(
+        converted[index]!,
+        mergeA2uiBuckets(a2uiBuckets.get(index)!),
+      );
+    }
+    pendingA2ui.clear();
+  };
 
   const flushPendingReasoning = () => {
     for (const { id, part } of pendingReasoning) {
@@ -235,6 +248,7 @@ export function convertAgUiMessages(
 
     if (role === "tool") {
       flushPendingReasoning();
+      flushPendingA2ui();
       applyToolResult(rawMessage, converted);
       continue;
     }
@@ -259,8 +273,9 @@ export function convertAgUiMessages(
       }
       if (ownerIndex === -1) continue;
 
-      const owner = converted[ownerIndex]!;
       if (activityType !== A2UI_SURFACE_ACTIVITY_TYPE) {
+        flushPendingA2ui();
+        const owner = converted[ownerIndex]!;
         const bucketKey =
           getString(rawMessage, "id") ?? `agui-activity:${activityType}`;
         const part = {
@@ -306,23 +321,16 @@ export function convertAgUiMessages(
         getString(rawMessage, "subagentRunId"),
         getString(rawMessage, "id") ?? ownerIndex,
       );
-      const targetOwnerIndex =
-        a2uiBuckets.get(bucketKey)?.ownerIndex ?? ownerIndex;
-      const { state } = applyA2uiOperations(new Map(), operations);
-      a2uiBuckets.delete(bucketKey);
-      a2uiBuckets.set(bucketKey, { ownerIndex: targetOwnerIndex, state });
-
-      const ownerState = new Map<string, A2uiSurfaceState>();
-      for (const bucket of a2uiBuckets.values()) {
-        if (bucket.ownerIndex !== targetOwnerIndex) continue;
-        for (const [surfaceId, surface] of bucket.state) {
-          ownerState.set(surfaceId, surface);
-        }
+      const targetOwnerIndex = a2uiOwners.get(bucketKey) ?? ownerIndex;
+      a2uiOwners.set(bucketKey, targetOwnerIndex);
+      let buckets = a2uiBuckets.get(targetOwnerIndex);
+      if (!buckets) {
+        buckets = new Map();
+        a2uiBuckets.set(targetOwnerIndex, buckets);
       }
-      converted[targetOwnerIndex] = attachA2uiSurfaces(
-        converted[targetOwnerIndex]!,
-        ownerState,
-      );
+      const { state } = applyA2uiOperations(new Map(), operations);
+      replaceA2uiBucket(buckets, bucketKey, state);
+      pendingA2ui.add(targetOwnerIndex);
       continue;
     }
 
@@ -406,6 +414,7 @@ export function convertAgUiMessages(
   }
 
   flushPendingReasoning();
+  flushPendingA2ui();
 
   for (const { anchor, ...entry } of opaqueReasoning) {
     // Nothing followed it on the wire, so it trails the last message instead.

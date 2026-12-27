@@ -96,6 +96,38 @@ const killPipeline = (tracker: ToolInvocationTracker) => {
   (tracker as unknown as { _pipelineDead: boolean })._pipelineDead = true;
 };
 
+const startUnfinishedTool = async () => {
+  let finish!: () => void;
+  const execute = vi.fn(async () => {
+    await new Promise<void>((resolve) => (finish = resolve));
+    return { ok: true };
+  });
+  const events: string[] = [];
+  const tracker = new ToolInvocationTracker(
+    () => ({
+      weatherSearch: {
+        parameters: { type: "object", properties: {} },
+        execute,
+      } satisfies Tool,
+    }),
+    {
+      onResult: () => events.push("result"),
+      onStatusesChange: (s: ReadonlyMap<string, ToolExecutionStatus>) => {
+        events.push(s.get("tool-1")?.type ?? "idle");
+      },
+    },
+  );
+  tracker.setState(createState([], false));
+  tracker.setState(
+    createState(
+      [createAssistantMessage('{"query":"London"}', { query: "London" })],
+      false,
+    ),
+  );
+  await waitFor(() => expect(events).toContain("executing"));
+  return { tracker, events, finish };
+};
+
 describe("ToolInvocationTracker", () => {
   it("reports argument depth errors for execute-only tools and keeps later calls live", async () => {
     const execute = vi.fn(async () => "done");
@@ -458,34 +490,7 @@ describe("ToolInvocationTracker", () => {
     // `isRunning || hasExecutingTools`). A status cleared before `onResult`
     // opens a window in which the call is neither executing nor answered, and
     // a queued send cancels a call that has just succeeded.
-    let finish!: () => void;
-    const execute = vi.fn(async () => {
-      await new Promise<void>((resolve) => (finish = resolve));
-      return { ok: true };
-    });
-    const events: string[] = [];
-    const tracker = new ToolInvocationTracker(
-      () => ({
-        weatherSearch: {
-          parameters: { type: "object", properties: {} },
-          execute,
-        } satisfies Tool,
-      }),
-      {
-        onResult: () => events.push("result"),
-        onStatusesChange: (s: ReadonlyMap<string, ToolExecutionStatus>) => {
-          events.push(s.get("tool-1")?.type ?? "idle");
-        },
-      },
-    );
-    tracker.setState(createState([], false));
-    tracker.setState(
-      createState(
-        [createAssistantMessage('{"query":"London"}', { query: "London" })],
-        false,
-      ),
-    );
-    await waitFor(() => expect(events).toContain("executing"));
+    const { events, finish } = await startUnfinishedTool();
 
     finish();
     await waitFor(() => {
@@ -502,34 +507,7 @@ describe("ToolInvocationTracker", () => {
 
   it("clears a call's executing status at the end of execute when the pipeline is dead", async () => {
     // A dead pipeline delivers no result chunk to wait for.
-    let finish!: () => void;
-    const execute = vi.fn(async () => {
-      await new Promise<void>((resolve) => (finish = resolve));
-      return { ok: true };
-    });
-    const events: string[] = [];
-    const tracker = new ToolInvocationTracker(
-      () => ({
-        weatherSearch: {
-          parameters: { type: "object", properties: {} },
-          execute,
-        } satisfies Tool,
-      }),
-      {
-        onResult: () => events.push("result"),
-        onStatusesChange: (s: ReadonlyMap<string, ToolExecutionStatus>) => {
-          events.push(s.get("tool-1")?.type ?? "idle");
-        },
-      },
-    );
-    tracker.setState(createState([], false));
-    tracker.setState(
-      createState(
-        [createAssistantMessage('{"query":"London"}', { query: "London" })],
-        false,
-      ),
-    );
-    await waitFor(() => expect(events).toContain("executing"));
+    const { tracker, events, finish } = await startUnfinishedTool();
 
     killPipeline(tracker);
     finish();
@@ -539,34 +517,7 @@ describe("ToolInvocationTracker", () => {
   });
 
   it("clears executing immediately when ToolExecutionStream drops a result after step-reset", async () => {
-    let finish!: () => void;
-    const execute = vi.fn(async () => {
-      await new Promise<void>((resolve) => (finish = resolve));
-      return { ok: true };
-    });
-    const events: string[] = [];
-    const tracker = new ToolInvocationTracker(
-      () => ({
-        weatherSearch: {
-          parameters: { type: "object", properties: {} },
-          execute,
-        } satisfies Tool,
-      }),
-      {
-        onResult: () => events.push("result"),
-        onStatusesChange: (s: ReadonlyMap<string, ToolExecutionStatus>) => {
-          events.push(s.get("tool-1")?.type ?? "idle");
-        },
-      },
-    );
-    tracker.setState(createState([], false));
-    tracker.setState(
-      createState(
-        [createAssistantMessage('{"query":"London"}', { query: "London" })],
-        false,
-      ),
-    );
-    await waitFor(() => expect(events).toContain("executing"));
+    const { tracker, events, finish } = await startUnfinishedTool();
 
     // Reset the step before execute resolves so ToolExecutionStream drops the result chunk.
     (
@@ -577,7 +528,10 @@ describe("ToolInvocationTracker", () => {
 
     finish();
     await waitFor(() => expect(events).toContain("idle"));
-    expect(events).not.toContain("result");
+    expect(events.slice(events.indexOf("executing"))).toEqual([
+      "executing",
+      "idle",
+    ]);
   });
 
   it.each(["resume", "abort"] as const)(

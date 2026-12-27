@@ -581,79 +581,47 @@ describe("POST /api/mcp", () => {
     expect(mocks.checkTemplateRateLimit).not.toHaveBeenCalled();
   });
 
-  it("lists pages under a legacy tap docs prefix", async () => {
+  it.each([
+    [
+      "lists pages under a legacy tap docs prefix",
+      {
+        path: "/tap/docs/store",
+        listed: "/docs/store/scopes",
+        omitted: "/docs/installation",
+      },
+    ],
+    [
+      "lists the page a moved docs path now lives at",
+      {
+        path: "/docs/guides/context-api",
+        listed: "/docs/concepts/context-api",
+        omitted: "/docs/installation",
+      },
+    ],
+    [
+      "lists the pages still in a folder whose overview moved",
+      {
+        path: "/docs/runtimes/custom",
+        listed: "/docs/runtimes/custom/local-runtime",
+        omitted: "/docs/runtimes/pick-a-runtime",
+      },
+    ],
+  ])("%s", async (_, { path, listed, omitted }) => {
     const { source } = await import("@/lib/source");
-    vi.mocked(source.getPages).mockReturnValueOnce([
-      {
-        url: "/docs/store/scopes",
-        data: { title: "Scopes", description: "Scopes." },
-      },
-      {
-        url: "/docs/installation",
-        data: { title: "Installation", description: "Install." },
-      },
-    ] as never);
+    vi.mocked(source.getPages).mockReturnValueOnce(
+      [listed, omitted].map((url) => ({
+        url,
+        data: { title: url, description: "A docs page." },
+      })) as never,
+    );
 
     const response = await requestMcp("tools/call", {
       name: "list_pages",
-      arguments: { path: "/tap/docs/store" },
+      arguments: { path },
     });
-    const text = getToolCallResult(response).content.find(
-      (block) => block.type === "text",
-    )?.text;
+    const pages = searchedPages(getToolCallResult(response));
 
-    expect(text).toContain("/docs/store/scopes");
-    expect(text).not.toContain("/docs/installation");
-  });
-
-  it("lists the page a moved docs path now lives at", async () => {
-    const { source } = await import("@/lib/source");
-    vi.mocked(source.getPages).mockReturnValueOnce([
-      {
-        url: "/docs/concepts/context-api",
-        data: { title: "Context API", description: "Context." },
-      },
-      {
-        url: "/docs/installation",
-        data: { title: "Installation", description: "Install." },
-      },
-    ] as never);
-
-    const response = await requestMcp("tools/call", {
-      name: "list_pages",
-      arguments: { path: "/docs/guides/context-api" },
-    });
-    const text = getToolCallResult(response).content.find(
-      (block) => block.type === "text",
-    )?.text;
-
-    expect(text).toContain("/docs/concepts/context-api");
-    expect(text).not.toContain("/docs/installation");
-  });
-
-  it("lists the pages still in a folder whose overview moved", async () => {
-    const { source } = await import("@/lib/source");
-    vi.mocked(source.getPages).mockReturnValueOnce([
-      {
-        url: "/docs/runtimes/custom/local-runtime",
-        data: { title: "LocalRuntime", description: "Local." },
-      },
-      {
-        url: "/docs/runtimes/pick-a-runtime",
-        data: { title: "Pick a runtime", description: "Pick." },
-      },
-    ] as never);
-
-    const response = await requestMcp("tools/call", {
-      name: "list_pages",
-      arguments: { path: "/docs/runtimes/custom" },
-    });
-    const text = getToolCallResult(response).content.find(
-      (block) => block.type === "text",
-    )?.text;
-
-    expect(text).toContain("/docs/runtimes/custom/local-runtime");
-    expect(text).not.toContain("/docs/runtimes/pick-a-runtime");
+    expect(pages.map((page) => page.url)).toEqual([listed]);
   });
 
   it("meters the docs resources that repeat the tool work", async () => {
