@@ -1,9 +1,9 @@
 /// <reference types="node" />
 import { describe, expect, it } from "vitest";
-import { parseAst, type Vite } from "vitest/node";
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
+import { collectRuntimeImports } from "../../../../scripts/lib/runtime-imports";
 
 const SRC_DIR = resolve(__dirname, "..");
 
@@ -44,86 +44,6 @@ function resolveRelative(fromFile: string, spec: string): string | null {
     }
   }
   return null;
-}
-
-function collectRuntimeImports(
-  file: string,
-  content = readFileSync(file, "utf8"),
-) {
-  const ast = parseAst(
-    content,
-    { lang: file.endsWith(".tsx") ? "tsx" : "ts" },
-    file,
-  );
-  const imports: { spec: string; names: string[] }[] = [];
-  const nameOf = (name: Vite.ESTree.ModuleExportName) =>
-    name.type === "Identifier" ? name.name : name.value;
-
-  function visit(node: Vite.ESTree.Node) {
-    if (node.type === "ImportDeclaration") {
-      if (node.importKind === "type") return;
-      const bindings = node.specifiers.filter(
-        (s) => s.type !== "ImportSpecifier" || s.importKind !== "type",
-      );
-      imports.push({
-        spec: node.source.value,
-        names: bindings.flatMap((s) => {
-          if (s.type === "ImportSpecifier") return [nameOf(s.imported)];
-          return s.type === "ImportDefaultSpecifier" ? ["default"] : [];
-        }),
-      });
-      return;
-    }
-    if (node.type === "ExportNamedDeclaration" && node.source) {
-      if (node.exportKind === "type") return;
-      const bindings = node.specifiers.filter((s) => s.exportKind !== "type");
-      imports.push({
-        spec: node.source.value,
-        names: bindings.map((s) => nameOf(s.local)),
-      });
-      return;
-    }
-    if (node.type === "ExportAllDeclaration" && node.exportKind !== "type") {
-      imports.push({ spec: node.source.value, names: [] });
-    }
-    if (
-      node.type === "TSImportEqualsDeclaration" &&
-      node.importKind !== "type" &&
-      node.moduleReference.type === "TSExternalModuleReference"
-    ) {
-      imports.push({ spec: node.moduleReference.expression.value, names: [] });
-    }
-    if (
-      node.type === "ImportExpression" ||
-      (node.type === "CallExpression" &&
-        node.callee.type === "Identifier" &&
-        node.callee.name === "require")
-    ) {
-      const source =
-        node.type === "ImportExpression" ? node.source : node.arguments[0];
-      if (source?.type === "Literal" && typeof source.value === "string") {
-        imports.push({ spec: source.value, names: [] });
-      } else if (
-        source?.type === "TemplateLiteral" &&
-        source.expressions.length === 0
-      ) {
-        const value = source.quasis[0]?.value.cooked;
-        if (value != null) imports.push({ spec: value, names: [] });
-      }
-    }
-    for (const child of Object.values(node)) {
-      if (Array.isArray(child)) {
-        for (const item of child) {
-          if (item?.type) visit(item);
-        }
-      } else if (child?.type) {
-        visit(child);
-      }
-    }
-  }
-
-  visit(ast);
-  return imports;
 }
 
 function walkFrom(entry: string): { forbidden: string[]; jsxFiles: string[] } {
@@ -171,6 +91,23 @@ describe("framework neutral boundary", () => {
       { spec: "react-dom/client", names: [] },
       { spec: "react-dom/client", names: ["createRoot"] },
       { spec: "@assistant-ui/store/internal", names: [] },
+    ]);
+  });
+
+  it("distinguishes runtime imports from examples in emitted JavaScript", () => {
+    const imports = collectRuntimeImports(
+      "fixture.js",
+      `
+      const example = 'from "react"'; // import "react/compiler-runtime";
+      const load = () => import(/* lazy */
+        "react/jsx-runtime"
+      );
+      require("react");
+    `,
+    );
+    expect(imports.map(({ spec }) => spec)).toEqual([
+      "react/jsx-runtime",
+      "react",
     ]);
   });
 
