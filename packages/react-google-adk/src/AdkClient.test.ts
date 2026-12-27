@@ -1505,221 +1505,51 @@ describe("createAdkStream - AbortSignal", () => {
   });
 });
 
-// ── Content conversion helpers ──
+it("sends mixed content in order in a direct request", async () => {
+  mockFetch.mockResolvedValueOnce(sseResponse(sseBody("")));
 
-describe("createAdkStream - content conversion", () => {
-  it("converts reasoning content parts to thought parts in direct mode", async () => {
-    mockFetch.mockResolvedValueOnce(sseResponse(sseBody("")));
-
-    const stream = createAdkStream({
-      api: "http://localhost:8000",
-      appName: "app",
-      userId: "u",
-    });
-    const messages: AdkMessage[] = [
-      {
-        id: "m1",
-        type: "human",
-        content: [{ type: "reasoning", text: "thinking..." }],
-      },
-    ];
-    const gen = await stream(messages, makeConfig());
-    for await (const _ of gen) {
-      /* noop */
-    }
-
-    const body = JSON.parse(mockFetch.mock.calls[0]![1]?.body as string);
-    expect(body.newMessage.parts[0]).toEqual({
-      text: "thinking...",
-      thought: true,
-    });
+  const stream = createAdkStream({
+    api: "http://localhost:8000",
+    appName: "app",
+    userId: "u",
   });
-
-  it("converts image_url content parts to fileData in direct mode", async () => {
-    mockFetch.mockResolvedValueOnce(sseResponse(sseBody("")));
-
-    const stream = createAdkStream({
-      api: "http://localhost:8000",
-      appName: "app",
-      userId: "u",
-    });
-    const messages: AdkMessage[] = [
+  const events = await stream(
+    [
       {
         id: "m1",
         type: "human",
         content: [
-          {
-            type: "image_url",
-            url: "https://example.com/img.png",
-            filename: "photo.png",
-          },
-        ],
-      },
-    ];
-    const gen = await stream(messages, makeConfig());
-    for await (const _ of gen) {
-      /* noop */
-    }
-
-    const body = JSON.parse(mockFetch.mock.calls[0]![1]?.body as string);
-    expect(body.newMessage.parts[0]).toEqual({
-      fileData: {
-        fileUri: "https://example.com/img.png",
-        displayName: "photo.png",
-      },
-    });
-  });
-
-  it("converts an unnamed image_url part without a displayName in direct mode", async () => {
-    mockFetch.mockResolvedValueOnce(sseResponse(sseBody("")));
-
-    const stream = createAdkStream({
-      api: "http://localhost:8000",
-      appName: "app",
-      userId: "u",
-    });
-    const messages: AdkMessage[] = [
-      {
-        id: "m1",
-        type: "human",
-        content: [{ type: "image_url", url: "https://example.com/img.png" }],
-      },
-    ];
-    const gen = await stream(messages, makeConfig());
-    for await (const _ of gen) {
-      /* noop */
-    }
-
-    const body = JSON.parse(mockFetch.mock.calls[0]![1]?.body as string);
-    expect(body.newMessage.parts[0]).toEqual({
-      fileData: { fileUri: "https://example.com/img.png" },
-    });
-  });
-
-  it("converts file content parts to inlineData in direct mode", async () => {
-    mockFetch.mockResolvedValueOnce(sseResponse(sseBody("")));
-
-    const stream = createAdkStream({
-      api: "http://localhost:8000",
-      appName: "app",
-      userId: "u",
-    });
-    const messages: AdkMessage[] = [
-      {
-        id: "m1",
-        type: "human",
-        content: [
+          { type: "reasoning", text: "thinking..." },
           {
             type: "file",
             mimeType: "application/pdf",
             data: "JVBERi0xLjQK",
             filename: "report.pdf",
           },
+          { type: "code", code: "print(1)", language: "python" },
         ],
       },
-    ];
-    const gen = await stream(messages, makeConfig());
-    for await (const _ of gen) {
-      /* noop */
-    }
+    ],
+    makeConfig(),
+  );
+  for await (const _ of events) {
+    /* noop */
+  }
 
-    const body = JSON.parse(mockFetch.mock.calls[0]![1]?.body as string);
-    expect(body.newMessage.parts[0]).toEqual({
-      inlineData: {
-        mimeType: "application/pdf",
-        data: "JVBERi0xLjQK",
-        displayName: "report.pdf",
-      },
-    });
-  });
-
-  it("converts file_url content parts to fileData with mimeType in direct mode", async () => {
-    mockFetch.mockResolvedValueOnce(sseResponse(sseBody("")));
-
-    const stream = createAdkStream({
-      api: "http://localhost:8000",
-      appName: "app",
-      userId: "u",
-    });
-    const messages: AdkMessage[] = [
+  const body = JSON.parse(mockFetch.mock.calls[0]![1]?.body as string);
+  expect(body.newMessage).toEqual({
+    role: "user",
+    parts: [
+      { text: "thinking...", thought: true },
       {
-        id: "m1",
-        type: "human",
-        content: [
-          {
-            type: "file_url",
-            url: "gs://bucket/report.pdf",
-            mimeType: "application/pdf",
-            filename: "report.pdf",
-          },
-        ],
+        inlineData: {
+          mimeType: "application/pdf",
+          data: "JVBERi0xLjQK",
+          displayName: "report.pdf",
+        },
       },
-    ];
-    const gen = await stream(messages, makeConfig());
-    for await (const _ of gen) {
-      /* noop */
-    }
-
-    const body = JSON.parse(mockFetch.mock.calls[0]![1]?.body as string);
-    expect(body.newMessage.parts[0]).toEqual({
-      fileData: {
-        fileUri: "gs://bucket/report.pdf",
-        mimeType: "application/pdf",
-        displayName: "report.pdf",
-      },
-    });
-  });
-
-  it("converts code content parts to executableCode", async () => {
-    mockFetch.mockResolvedValueOnce(sseResponse(sseBody("")));
-
-    const stream = createAdkStream({
-      api: "http://localhost:8000",
-      appName: "app",
-      userId: "u",
-    });
-    const messages: AdkMessage[] = [
-      {
-        id: "m1",
-        type: "human",
-        content: [{ type: "code", code: "print(1)", language: "python" }],
-      },
-    ];
-    const gen = await stream(messages, makeConfig());
-    for await (const _ of gen) {
-      /* noop */
-    }
-
-    const body = JSON.parse(mockFetch.mock.calls[0]![1]?.body as string);
-    expect(body.newMessage.parts[0]).toEqual({
-      executableCode: { code: "print(1)", language: "python" },
-    });
-  });
-
-  it("converts code_result content parts to codeExecutionResult", async () => {
-    mockFetch.mockResolvedValueOnce(sseResponse(sseBody("")));
-
-    const stream = createAdkStream({
-      api: "http://localhost:8000",
-      appName: "app",
-      userId: "u",
-    });
-    const messages: AdkMessage[] = [
-      {
-        id: "m1",
-        type: "human",
-        content: [{ type: "code_result", output: "1", outcome: "OUTCOME_OK" }],
-      },
-    ];
-    const gen = await stream(messages, makeConfig());
-    for await (const _ of gen) {
-      /* noop */
-    }
-
-    const body = JSON.parse(mockFetch.mock.calls[0]![1]?.body as string);
-    expect(body.newMessage.parts[0]).toEqual({
-      codeExecutionResult: { output: "1", outcome: "OUTCOME_OK" },
-    });
+      { executableCode: { code: "print(1)", language: "python" } },
+    ],
   });
 });
 

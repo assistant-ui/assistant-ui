@@ -821,16 +821,24 @@ describe("useSubagentTranscripts", () => {
     });
   });
 
-  it("keeps finalized nested timing when the namespace resolves after completion", async () => {
+  const renderPromotion = (promotedText: string) => {
     const placeholder = createSource([message("one-ai", "ai", "partial")]);
     serve(
       new Map([
         ["tools:task-one", placeholder],
-        ["tools:promoted", createSource([message("one-ai", "ai", "answer")])],
+        [
+          "tools:promoted",
+          createSource([message("one-ai", "ai", promotedText)]),
+        ],
       ]),
     );
     const stream = streamOf([subagent("task-one", ["tools:task-one"])]);
     const hook = renderTranscripts(stream);
+    return { placeholder, stream, hook };
+  };
+
+  it("keeps finalized nested timing when the namespace resolves after completion", async () => {
+    const { placeholder, stream, hook } = renderPromotion("answer");
 
     act(() => placeholder.set([message("one-ai", "ai", "partial answer")]));
     setSubagents(hook, stream, [
@@ -855,17 +863,7 @@ describe("useSubagentTranscripts", () => {
   });
 
   it("keeps counting a streaming message across a namespace promotion", async () => {
-    serve(
-      new Map([
-        ["tools:task-one", createSource([message("one-ai", "ai", "partial")])],
-        [
-          "tools:promoted",
-          createSource([message("one-ai", "ai", "partial answer")]),
-        ],
-      ]),
-    );
-    const stream = streamOf([subagent("task-one", ["tools:task-one"])]);
-    const hook = renderTranscripts(stream);
+    const { stream, hook } = renderPromotion("partial answer");
 
     expect(messagesOf(hook.result.current, "task-one")).toHaveLength(1);
 
@@ -886,17 +884,7 @@ describe("useSubagentTranscripts", () => {
   });
 
   it("finalizes nested timing when one update both promotes and completes", async () => {
-    serve(
-      new Map([
-        ["tools:task-one", createSource([message("one-ai", "ai", "partial")])],
-        [
-          "tools:promoted",
-          createSource([message("one-ai", "ai", "partial answer")]),
-        ],
-      ]),
-    );
-    const stream = streamOf([subagent("task-one", ["tools:task-one"])]);
-    const hook = renderTranscripts(stream);
+    const { stream, hook } = renderPromotion("partial answer");
 
     expect(messagesOf(hook.result.current, "task-one")).toHaveLength(1);
 

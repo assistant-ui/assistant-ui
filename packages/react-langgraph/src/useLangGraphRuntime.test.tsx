@@ -25,7 +25,7 @@ import {
 } from "./hooks";
 import { mockStreamCallbackFactory } from "./testUtils";
 import { settleOutsideAct } from "./tests/settleOutsideAct";
-import type { LangChainMessage } from "./types";
+import type { LangChainMessage, UseLangGraphRuntimeOptions } from "./types";
 import type {
   LangGraphInterruptState,
   LangGraphStreamCallback,
@@ -94,196 +94,42 @@ describe("useLangGraphRuntime", () => {
     return Wrapper;
   };
 
-  it("should handle metadata events", async () => {
-    const onMetadata = vi.fn();
-
-    const streamMock = vi
-      .fn()
-      .mockImplementation(() => mockStreamCallbackFactory([metadataEvent])());
-
-    const { result: runtimeResult } = renderHook(
-      () =>
-        useLangGraphRuntime({
-          stream: streamMock,
-          eventHandlers: {
-            onMetadata,
-          },
-        }),
-      {},
+  const sendEvents = async (
+    events: Parameters<typeof mockStreamCallbackFactory>[0],
+    eventHandlers: UseLangGraphRuntimeOptions["eventHandlers"],
+  ) => {
+    const stream = vi.fn(mockStreamCallbackFactory(events));
+    const { result: runtime } = renderHook(() =>
+      useLangGraphRuntime({ stream, eventHandlers }),
     );
-
-    const wrapper = wrapperFactory(runtimeResult.current);
-    const {
-      result: { current: sendResult },
-    } = renderHook(() => useLangGraphSend(), {
-      wrapper,
+    const { result: send } = renderHook(() => useLangGraphSend(), {
+      wrapper: wrapperFactory(runtime.current),
     });
 
-    // Wait two ticks for the runtime to be fully mounted
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    await new Promise((resolve) => setTimeout(resolve, 0));
-
-    act(() => {
-      sendResult(
-        [
-          {
-            type: "human",
-            content: "Hello, world!",
-          },
-        ],
-        {},
-      );
+    await act(async () => {
+      await send.current([{ type: "human", content: "Hello, world!" }], {});
     });
+    expect(stream).toHaveBeenCalledTimes(1);
+    return runtime;
+  };
 
-    await waitFor(() => {
-      expect(streamMock).toHaveBeenCalled();
-      expect(onMetadata).toHaveBeenCalledWith(metadataEvent.data);
-    });
-  });
-
-  it("should handle info events", async () => {
-    const onInfo = vi.fn();
-
-    const streamMock = vi
-      .fn()
-      .mockImplementation(() => mockStreamCallbackFactory([infoEvent])());
-
-    const { result: runtimeResult } = renderHook(
-      () =>
-        useLangGraphRuntime({
-          stream: streamMock,
-          eventHandlers: {
-            onInfo,
-          },
-        }),
-      {},
-    );
-
-    const wrapper = wrapperFactory(runtimeResult.current);
-
-    const { result: sendResult } = renderHook(() => useLangGraphSend(), {
-      wrapper,
-    });
-
-    // Wait a tick for the runtime to be fully mounted
-    await waitFor(() => {
-      expect(sendResult.current).toBeDefined();
-    });
-
-    act(() => {
-      sendResult.current(
-        [
-          {
-            type: "human",
-            content: "Hello, world!",
-          },
-        ],
-        {},
-      );
-    });
-
-    await waitFor(() => {
-      expect(streamMock).toHaveBeenCalled();
-      expect(onInfo).toHaveBeenCalledWith(infoEvent.data);
-    });
-  });
-
-  it("should handle error events", async () => {
-    const onError = vi.fn();
-
-    const streamMock = vi
-      .fn()
-      .mockImplementation(() => mockStreamCallbackFactory([errorEvent])());
-
-    const { result: runtimeResult } = renderHook(
-      () =>
-        useLangGraphRuntime({
-          stream: streamMock,
-          eventHandlers: {
-            onError,
-          },
-        }),
-      {},
-    );
-
-    const wrapper = wrapperFactory(runtimeResult.current);
-
-    const { result: sendResult } = renderHook(() => useLangGraphSend(), {
-      wrapper,
-    });
-
-    // Wait a tick for the runtime to be fully mounted
-    await waitFor(() => {
-      expect(sendResult.current).toBeDefined();
-    });
-
-    act(() => {
-      sendResult.current(
-        [
-          {
-            type: "human",
-            content: "Hello, world!",
-          },
-        ],
-        {},
-      );
-    });
-
-    await waitFor(() => {
-      expect(streamMock).toHaveBeenCalled();
-      expect(onError).toHaveBeenCalledWith(errorEvent.data);
-    });
-  });
-
-  it("should handle custom events", async () => {
-    const onCustomEvent = vi.fn();
-
-    const streamMock = vi
-      .fn()
-      .mockImplementation(() => mockStreamCallbackFactory([customEvent])());
-
-    const { result: runtimeResult } = renderHook(
-      () =>
-        useLangGraphRuntime({
-          stream: streamMock,
-          eventHandlers: {
-            onCustomEvent,
-          },
-        }),
-      {},
-    );
-
-    const wrapper = wrapperFactory(runtimeResult.current);
-
-    const { result: sendResult } = renderHook(() => useLangGraphSend(), {
-      wrapper,
-    });
-
-    // Wait a tick for the runtime to be fully mounted
-    await waitFor(() => {
-      expect(sendResult.current).toBeDefined();
-    });
-
-    act(() => {
-      sendResult.current(
-        [
-          {
-            type: "human",
-            content: "Hello, world!",
-          },
-        ],
-        {},
-      );
-    });
-
-    await waitFor(() => {
-      expect(streamMock).toHaveBeenCalled();
-      expect(onCustomEvent).toHaveBeenCalledWith(
-        customEvent.event,
-        customEvent.data,
-      );
-    });
-  });
+  it.each([
+    { event: metadataEvent, handler: "onMetadata", args: [metadataEvent.data] },
+    { event: infoEvent, handler: "onInfo", args: [infoEvent.data] },
+    { event: errorEvent, handler: "onError", args: [errorEvent.data] },
+    {
+      event: customEvent,
+      handler: "onCustomEvent",
+      args: ["custom", customEvent.data],
+    },
+  ] as const)(
+    "dispatches $event.event to $handler",
+    async ({ event, handler, args }) => {
+      const callback = vi.fn();
+      await sendEvents([event], { [handler]: callback });
+      expect(callback).toHaveBeenCalledExactlyOnceWith(...args);
+    },
+  );
 
   it("attaches UI messages carrying JS SDK parent IDs", async () => {
     const streamMock = vi.fn().mockImplementation(() =>
@@ -405,56 +251,25 @@ describe("useLangGraphRuntime", () => {
     });
   });
 
-  it("should work without any provided callbacks", async () => {
-    const streamMock = vi
-      .fn()
-      .mockImplementation(() =>
-        mockStreamCallbackFactory([
-          metadataEvent,
-          infoEvent,
-          errorEvent,
-          customEvent,
-        ])(),
-      );
-
-    const { result: runtimeResult } = renderHook(
-      () =>
-        useLangGraphRuntime({
-          stream: streamMock,
-          eventHandlers: {},
-        }),
+  it("finishes the reply after events without callbacks", async () => {
+    const runtime = await sendEvents(
+      [
+        metadataEvent,
+        infoEvent,
+        errorEvent,
+        customEvent,
+        {
+          event: "messages",
+          data: [{ type: "ai", id: "ai-1", content: "Still here" }, {}],
+        },
+      ],
       {},
     );
 
-    const wrapper = wrapperFactory(runtimeResult.current);
-
-    const { result: sendResult } = renderHook(() => useLangGraphSend(), {
-      wrapper,
-    });
-
-    // Wait a tick for the runtime to be fully mounted
     await waitFor(() => {
-      expect(sendResult.current).toBeDefined();
+      expect(textsOf(runtime.current).at(-1)).toBe("Still here");
+      expect(runtime.current.thread.getState().isRunning).toBe(false);
     });
-
-    act(() => {
-      sendResult.current(
-        [
-          {
-            type: "human",
-            content: "Hello, world!",
-          },
-        ],
-        {},
-      );
-    });
-
-    await waitFor(() => {
-      expect(streamMock).toHaveBeenCalled();
-    });
-
-    // Should not throw any errors even when events are processed without handlers
-    expect(runtimeResult.current).toBeDefined();
   });
 
   it("serializes attachment file content in flat LangGraph format", async () => {
@@ -735,21 +550,23 @@ describe("useLangGraphRuntime", () => {
     })),
   });
 
-  it("should set thread.isLoading to true while load is pending and false after it resolves", async () => {
+  const renderPendingLoad = () => {
     const pending = deferred<LoadResult>();
     const load = vi.fn(() => pending.promise);
 
-    const streamMock = vi
-      .fn()
-      .mockImplementation(() => mockStreamCallbackFactory([])());
-
+    const stream = mockStreamCallbackFactory([]);
     const { result: runtimeResult } = renderHook(() =>
       useLangGraphRuntime({
-        stream: streamMock,
+        stream,
         load,
         unstable_threadListAdapter: makeThreadListAdapter(),
       }),
     );
+    return { pending, load, runtimeResult };
+  };
+
+  it("should set thread.isLoading to true while load is pending and false after it resolves", async () => {
+    const { pending, load, runtimeResult } = renderPendingLoad();
 
     const wrapper = wrapperFactory(runtimeResult.current);
     const { result: isLoadingResult } = renderHook(
@@ -1715,20 +1532,7 @@ describe("useLangGraphRuntime", () => {
   });
 
   it("reloadMainThread defers to an initial load that is still in flight", async () => {
-    const pending = deferred<LoadResult>();
-    const load = vi.fn(() => pending.promise);
-
-    const streamMock = vi
-      .fn()
-      .mockImplementation(() => mockStreamCallbackFactory([])());
-
-    const { result: runtimeResult } = renderHook(() =>
-      useLangGraphRuntime({
-        stream: streamMock,
-        load,
-        unstable_threadListAdapter: makeThreadListAdapter(),
-      }),
-    );
+    const { pending, load, runtimeResult } = renderPendingLoad();
     const wrapper = wrapperFactory(runtimeResult.current);
     renderHook(() => useAuiState((s) => s.thread.isLoading), { wrapper });
 
@@ -1771,20 +1575,7 @@ describe("useLangGraphRuntime", () => {
   });
 
   it("a send while the initial load is pending leaves the history and loading flag intact", async () => {
-    const pending = deferred<LoadResult>();
-    const load = vi.fn(() => pending.promise);
-
-    const streamMock = vi
-      .fn()
-      .mockImplementation(() => mockStreamCallbackFactory([])());
-
-    const { result: runtimeResult } = renderHook(() =>
-      useLangGraphRuntime({
-        stream: streamMock,
-        load,
-        unstable_threadListAdapter: makeThreadListAdapter(),
-      }),
-    );
+    const { pending, load, runtimeResult } = renderPendingLoad();
 
     const wrapper = wrapperFactory(runtimeResult.current);
     renderHook(() => useAuiState((s) => s.thread.isLoading), { wrapper });
@@ -1816,20 +1607,7 @@ describe("useLangGraphRuntime", () => {
   });
 
   it("should abort the pending load when the runtime unmounts", async () => {
-    const pending = deferred<LoadResult>();
-    const load = vi.fn(() => pending.promise);
-
-    const streamMock = vi
-      .fn()
-      .mockImplementation(() => mockStreamCallbackFactory([])());
-
-    const { result: runtimeResult } = renderHook(() =>
-      useLangGraphRuntime({
-        stream: streamMock,
-        load,
-        unstable_threadListAdapter: makeThreadListAdapter(),
-      }),
-    );
+    const { load, runtimeResult } = renderPendingLoad();
 
     const wrapper = wrapperFactory(runtimeResult.current);
     const { unmount } = renderHook(
@@ -3067,7 +2845,7 @@ describe("useLangGraphRuntime", () => {
         });
       });
 
-      it("addresses a bare resume to the interrupt shown when it was sent", async () => {
+      const renderInterrupt = () => {
         const streamMock = vi.fn(async function* (
           _messages: LangChainMessage[],
           _config: { command?: unknown },
@@ -3099,6 +2877,11 @@ describe("useLangGraphRuntime", () => {
           }),
           { wrapper },
         );
+        return { streamMock, runtimeResult, controls };
+      };
+
+      it("addresses a bare resume to the interrupt shown when it was sent", async () => {
+        const { streamMock, runtimeResult, controls } = renderInterrupt();
 
         await act(async () => {
           controls.current.send([{ type: "human", content: "hello" }], {});
@@ -3176,37 +2959,7 @@ describe("useLangGraphRuntime", () => {
       });
 
       it("sends a null resume bare so the interrupt stays pending", async () => {
-        const streamMock = vi.fn(async function* (
-          _messages: LangChainMessage[],
-          _config: { command?: unknown },
-        ) {
-          if (streamMock.mock.calls.length === 1) {
-            yield {
-              event: "updates",
-              data: {
-                __interrupt__: [
-                  {
-                    id: "0123456789abcdef0123456789abcdef",
-                    value: "approval-needed",
-                  },
-                ],
-              },
-            };
-          }
-        });
-        const { result: runtimeResult } = renderHook(() =>
-          useLangGraphRuntime({ stream: streamMock }),
-        );
-        const wrapper = wrapperWithTool(runtimeResult.current, async () => ({
-          ok: true,
-        }));
-        const { result: controls } = renderHook(
-          () => ({
-            send: useLangGraphSend(),
-            command: useLangGraphSendCommand(),
-          }),
-          { wrapper },
-        );
+        const { streamMock, runtimeResult, controls } = renderInterrupt();
 
         await act(async () => {
           controls.current.send([{ type: "human", content: "hello" }], {});
@@ -3626,7 +3379,7 @@ describe("useLangGraphRuntime", () => {
       ]);
     });
 
-    it("resumes the graph with a frontend tool result when a sibling tool call has no id", async () => {
+    const renderToolCallsWithMissingId = () => {
       const streamMock = vi.fn(async function* (_messages: LangChainMessage[]) {
         if (streamMock.mock.calls.length === 1) {
           yield {
@@ -3651,6 +3404,12 @@ describe("useLangGraphRuntime", () => {
       );
       const wrapper = wrapperFactory(runtimeResult.current);
       const { result: auiResult } = renderHook(() => useAui(), { wrapper });
+      return { streamMock, runtimeResult, auiResult };
+    };
+
+    it("resumes the graph with a frontend tool result when a sibling tool call has no id", async () => {
+      const { streamMock, runtimeResult, auiResult } =
+        renderToolCallsWithMissingId();
 
       await act(async () => {
         auiResult.current.composer.setText("what's the weather?");
@@ -3750,30 +3509,7 @@ describe("useLangGraphRuntime", () => {
     });
 
     it("cancels only the pending tool calls that carry an id", async () => {
-      const streamMock = vi.fn(async function* (_messages: LangChainMessage[]) {
-        if (streamMock.mock.calls.length === 1) {
-          yield {
-            event: "messages/complete",
-            data: [
-              {
-                id: "ai-1",
-                type: "ai" as const,
-                content: "",
-                tool_calls: [
-                  { name: "lookup", args: {} },
-                  { id: "tc-1", name: "get_weather", args: { city: "sf" } },
-                ],
-              },
-            ],
-          };
-        }
-      });
-
-      const { result: runtimeResult } = renderHook(() =>
-        useLangGraphRuntime({ stream: streamMock }),
-      );
-      const wrapper = wrapperFactory(runtimeResult.current);
-      const { result: auiResult } = renderHook(() => useAui(), { wrapper });
+      const { streamMock, auiResult } = renderToolCallsWithMissingId();
 
       await act(async () => {
         auiResult.current.composer.setText("what's the weather?");
