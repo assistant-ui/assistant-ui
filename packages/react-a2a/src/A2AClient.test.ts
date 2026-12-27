@@ -2035,17 +2035,27 @@ describe("A2AClient", () => {
       });
     });
 
-    it("truncates an oversized skipped frame", async () => {
-      const frame = `{"nonsense":"${"x".repeat(400)}"}`;
-      fetchMock.mockResolvedValue(mockSSEResponse([`data: ${frame}`, "", ""]));
+    it.each([
+      [120, "x", ""],
+      [119, "😀", ""],
+      [118, "😀", "😀"],
+    ] as const)(
+      "keeps complete characters when a skipped frame has a prefix of %i code units",
+      async (width, next, kept) => {
+        const prefix = '{"nonsense":"'.padEnd(width, "x");
+        const frame = `${prefix}${next}tail"}`;
+        fetchMock.mockResolvedValue(
+          mockSSEResponse([`data: ${frame}`, "", ""]),
+        );
 
-      const stream = client.streamMessage(userMessage);
-      const result = await stream.next();
+        const stream = client.streamMessage(userMessage);
+        const result = await stream.next();
 
-      expect(result.value).toBe(
-        `unrecognized event shape (frame: ${frame.slice(0, 120)}…)`,
-      );
-    });
+        expect(result.value).toBe(
+          `unrecognized event shape (frame: ${prefix}${kept}…)`,
+        );
+      },
+    );
   });
 
   // --- Push notification configs ---
