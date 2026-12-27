@@ -15,6 +15,7 @@ import type {
 import type { A2AClient } from "./A2AClient";
 import type { A2AStreamEvent } from "./types";
 import { useA2ARuntime } from "./useA2ARuntime";
+import { deferred } from "./__tests__/deferred";
 
 const createMockClient = (waitForAbort = false) => {
   let streamSignal: AbortSignal | undefined;
@@ -116,6 +117,33 @@ const createThreadMessage = (id: string): ThreadMessage => ({
   metadata: { custom: {} },
 });
 
+const expectSelection = (
+  runtime: ReturnType<typeof useA2ARuntime>,
+  threadId: string,
+  ids: string[],
+) => {
+  expect(runtime.threads.getState().mainThreadId).toBe(threadId);
+  expect(runtime.thread.getState().messages.map((m) => m.id)).toEqual(ids);
+  expect(runtime.thread.export().messages.map((m) => m.message.id)).toEqual(
+    ids,
+  );
+};
+
+const expectSendAfterSwitch = async (
+  runtime: ReturnType<typeof useA2ARuntime>,
+  streamMessage: ReturnType<typeof createMockClient>["streamMessage"],
+) => {
+  act(() => runtime.thread.append("after switch"));
+  await waitFor(() => expect(streamMessage).toHaveBeenCalledTimes(2));
+  expect(streamMessage.mock.calls[1]![0]).toMatchObject({
+    parts: [{ text: "after switch" }],
+  });
+  const signal = streamMessage.mock.calls[1]![3];
+  expect(signal?.aborted).toBe(false);
+  await act(async () => runtime.thread.cancelRun());
+  expect(signal?.aborted).toBe(true);
+};
+
 afterEach(() => {
   vi.unstubAllGlobals();
 });
@@ -143,10 +171,8 @@ describe("useA2ARuntime", () => {
   it("re-renders when the core publishes loaded history", async () => {
     const { client, getAgentCard } = createMockClient();
     getAgentCard.mockImplementation(() => new Promise(() => {}));
-    let resolveHistory!: (repo: ExportedMessageRepository) => void;
-    const pendingHistory = new Promise<ExportedMessageRepository>((resolve) => {
-      resolveHistory = resolve;
-    });
+    const { promise: pendingHistory, resolve: resolveHistory } =
+      deferred<ExportedMessageRepository>();
     const history = {
       load: vi.fn(() => pendingHistory),
       append: async () => {},
@@ -209,7 +235,18 @@ describe("useA2ARuntime", () => {
       { initialProps: { client: first.client } },
     );
 
-    await waitFor(() => expect(history.load).toHaveBeenCalledOnce());
+    await waitFor(() =>
+      expect(
+        result.current.thread.getState().messages.map((m) => m.id),
+      ).toEqual(["restored"]),
+    );
+    expect(history.load).toHaveBeenCalledOnce();
+    history.load.mockResolvedValue({
+      headId: "replacement",
+      messages: [
+        { parentId: null, message: createThreadMessage("replacement") },
+      ],
+    });
 
     rerender({ client: second.client });
 
@@ -217,7 +254,7 @@ describe("useA2ARuntime", () => {
     await waitFor(() =>
       expect(
         result.current.thread.getState().messages.map((m) => m.id),
-      ).toEqual(["restored"]),
+      ).toEqual(["replacement"]),
     );
     expect(history.load).toHaveBeenCalledTimes(2);
   });
@@ -350,14 +387,8 @@ describe("useA2ARuntime", () => {
 
   it("ignores an older thread load after a newer selection", async () => {
     const { client } = createMockClient();
-    let resolveFirst!: (value: { messages: ThreadMessage[] }) => void;
-    let resolveSecond!: (value: { messages: ThreadMessage[] }) => void;
-    const first = new Promise<{ messages: ThreadMessage[] }>((resolve) => {
-      resolveFirst = resolve;
-    });
-    const second = new Promise<{ messages: ThreadMessage[] }>((resolve) => {
-      resolveSecond = resolve;
-    });
+    const first = deferred<{ messages: ThreadMessage[] }>();
+    const second = deferred<{ messages: ThreadMessage[] }>();
     const { result } = renderHook(() => {
       const [threadId, setThreadId] = useState("initial");
       return useA2ARuntime({
@@ -367,7 +398,9 @@ describe("useA2ARuntime", () => {
             threadId,
             onSwitchToThread: async (nextThreadId) => {
               setThreadId(nextThreadId);
-              return nextThreadId === "thread-a" ? first : second;
+              return nextThreadId === "thread-a"
+                ? first.promise
+                : second.promise;
             },
           },
         },
@@ -383,25 +416,21 @@ describe("useA2ARuntime", () => {
     expect(result.current.threads.getState().mainThreadId).toBe("thread-b");
 
     await act(async () => {
-      resolveSecond({ messages: [createThreadMessage("thread-b")] });
+      second.resolve({ messages: [createThreadMessage("thread-b")] });
       await switchB;
     });
+    expectSelection(result.current, "thread-b", ["thread-b"]);
     await act(async () => {
-      resolveFirst({ messages: [createThreadMessage("thread-a")] });
+      first.resolve({ messages: [createThreadMessage("thread-a")] });
       await switchA;
     });
 
-    expect(result.current.thread.getState().messages.map((m) => m.id)).toEqual([
-      "thread-b",
-    ]);
+    expectSelection(result.current, "thread-b", ["thread-b"]);
   });
 
   it("does not keep the previous thread as a sibling branch after a switch", async () => {
     const { client } = createMockClient();
-    let resolveNext!: (value: { messages: ThreadMessage[] }) => void;
-    let pending = new Promise<{ messages: ThreadMessage[] }>((resolve) => {
-      resolveNext = resolve;
-    });
+    let pending = deferred<{ messages: ThreadMessage[] }>();
     const { result } = renderHook(() => {
       const [threadId, setThreadId] = useState("initial");
       return useA2ARuntime({
@@ -411,7 +440,7 @@ describe("useA2ARuntime", () => {
             threadId,
             onSwitchToThread: async (nextThreadId) => {
               setThreadId(nextThreadId);
-              return pending;
+              return pending.promise;
             },
           },
         },
@@ -420,41 +449,29 @@ describe("useA2ARuntime", () => {
 
     await act(async () => {
       const switchA = result.current.threads.switchToThread("thread-a");
-      resolveNext({ messages: [createThreadMessage("thread-a")] });
+      pending.resolve({ messages: [createThreadMessage("thread-a")] });
       await switchA;
     });
-    expect(
-      result.current.thread.export().messages.map((m) => m.message.id),
-    ).toEqual(["thread-a"]);
+    expectSelection(result.current, "thread-a", ["thread-a"]);
 
-    pending = new Promise<{ messages: ThreadMessage[] }>((resolve) => {
-      resolveNext = resolve;
-    });
+    pending = deferred<{ messages: ThreadMessage[] }>();
     let switchB!: Promise<void>;
     act(() => {
       switchB = result.current.threads.switchToThread("thread-b");
     });
-    expect(result.current.thread.export().messages).toEqual([]);
+    expectSelection(result.current, "thread-b", []);
 
     await act(async () => {
-      resolveNext({ messages: [createThreadMessage("thread-b")] });
+      pending.resolve({ messages: [createThreadMessage("thread-b")] });
       await switchB;
     });
-    expect(
-      result.current.thread.export().messages.map((m) => m.message.id),
-    ).toEqual(["thread-b"]);
+    expectSelection(result.current, "thread-b", ["thread-b"]);
   });
 
   it("does not keep the previous thread as a sibling branch after switching to a new thread", async () => {
     const { client, streamMessage } = createMockClient(true);
-    let resolveNext!: (value: { messages: ThreadMessage[] }) => void;
-    let pending = new Promise<{ messages: ThreadMessage[] }>((resolve) => {
-      resolveNext = resolve;
-    });
-    let resolveNew!: () => void;
-    const pendingNew = new Promise<void>((resolve) => {
-      resolveNew = resolve;
-    });
+    const pending = deferred<{ messages: ThreadMessage[] }>();
+    const pendingNew = deferred();
     const { result } = renderHook(() => {
       const [threadId, setThreadId] = useState("initial");
       return useA2ARuntime({
@@ -464,11 +481,11 @@ describe("useA2ARuntime", () => {
             threadId,
             onSwitchToThread: async (nextThreadId) => {
               setThreadId(nextThreadId);
-              return pending;
+              return pending.promise;
             },
             onSwitchToNewThread: async () => {
               setThreadId("thread-new");
-              await pendingNew;
+              await pendingNew.promise;
             },
           },
         },
@@ -477,12 +494,10 @@ describe("useA2ARuntime", () => {
 
     await act(async () => {
       const switchA = result.current.threads.switchToThread("thread-a");
-      resolveNext({ messages: [createThreadMessage("thread-a")] });
+      pending.resolve({ messages: [createThreadMessage("thread-a")] });
       await switchA;
     });
-    expect(
-      result.current.thread.export().messages.map((m) => m.message.id),
-    ).toEqual(["thread-a"]);
+    expectSelection(result.current, "thread-a", ["thread-a"]);
 
     act(() => {
       void result.current.thread.append("still running");
@@ -493,23 +508,20 @@ describe("useA2ARuntime", () => {
     act(() => {
       switchNew = result.current.threads.switchToNewThread();
     });
-    expect(result.current.thread.export().messages).toEqual([]);
+    expectSelection(result.current, "thread-new", []);
 
     await act(async () => {
-      resolveNew();
+      pendingNew.resolve();
       await switchNew;
     });
-    expect(result.current.thread.export().messages).toEqual([]);
+    expectSelection(result.current, "thread-new", []);
   });
 
   it.each(["existing", "new"] as const)(
     "drops a send started by onCancel while switching to the %s thread",
     async (destination) => {
       const { client, streamMessage } = createMockClient(true);
-      let resolveSwitch!: () => void;
-      const pendingSwitch = new Promise<void>((resolve) => {
-        resolveSwitch = resolve;
-      });
+      const pendingSwitch = deferred();
       let result!: { current: ReturnType<typeof useA2ARuntime> };
       let cancelled = false;
       ({ result } = renderHook(() => {
@@ -526,12 +538,12 @@ describe("useA2ARuntime", () => {
               threadId,
               onSwitchToThread: async (id) => {
                 setThreadId(id);
-                await pendingSwitch;
+                await pendingSwitch.promise;
                 return { messages: [createThreadMessage("loaded")] };
               },
               onSwitchToNewThread: async () => {
                 setThreadId("thread-new");
-                await pendingSwitch;
+                await pendingSwitch.promise;
               },
             },
           },
@@ -556,26 +568,27 @@ describe("useA2ARuntime", () => {
       await act(async () => {
         await new Promise((resolve) => setTimeout(resolve, 0));
       });
+      expect(cancelled).toBe(true);
+      expect(streamMessage).toHaveBeenCalledOnce();
       await act(async () => {
-        resolveSwitch();
+        pendingSwitch.resolve();
         await switching;
       });
 
-      expect(cancelled).toBe(true);
       expect(streamMessage).toHaveBeenCalledOnce();
       expect(result.current.thread.getState().isRunning).toBe(false);
-      expect(
-        result.current.thread.getState().messages.map((m) => m.id),
-      ).toEqual(destination === "existing" ? ["loaded"] : []);
+      expectSelection(
+        result.current,
+        destination === "existing" ? "thread-a" : "thread-new",
+        destination === "existing" ? ["loaded"] : [],
+      );
+      await expectSendAfterSwitch(result.current, streamMessage);
     },
   );
 
   it("leaves a new thread empty after an active run and failed creation", async () => {
     const { client, streamMessage } = createMockClient(true);
-    let rejectNew!: (error: Error) => void;
-    const pendingNew = new Promise<void>((_, reject) => {
-      rejectNew = reject;
-    });
+    const pendingNew = deferred();
     const { result } = renderHook(() => {
       const [threadId, setThreadId] = useState("initial");
       return useA2ARuntime({
@@ -585,7 +598,7 @@ describe("useA2ARuntime", () => {
             threadId,
             onSwitchToNewThread: async () => {
               setThreadId("thread-new");
-              await pendingNew;
+              await pendingNew.promise;
             },
           },
         },
@@ -604,21 +617,19 @@ describe("useA2ARuntime", () => {
     await waitFor(() =>
       expect(result.current.threads.getState().mainThreadId).toBe("thread-new"),
     );
-    rejectNew(new Error("create failed"));
+    pendingNew.reject(new Error("create failed"));
     await expect(switchNew).rejects.toThrow("create failed");
 
     expect(result.current.thread.export()).toEqual({
       headId: null,
       messages: [],
     });
+    await expectSendAfterSwitch(result.current, streamMessage);
   });
 
   it("does not clear a newer thread when an older creation finishes", async () => {
     const { client } = createMockClient();
-    let resolveNew!: () => void;
-    const pendingNew = new Promise<void>((resolve) => {
-      resolveNew = resolve;
-    });
+    const pendingNew = deferred();
     const { result } = renderHook(() => {
       const [threadId, setThreadId] = useState("initial");
       return useA2ARuntime({
@@ -632,7 +643,7 @@ describe("useA2ARuntime", () => {
             },
             onSwitchToNewThread: async () => {
               setThreadId("thread-new");
-              await pendingNew;
+              await pendingNew.promise;
             },
           },
         },
@@ -646,75 +657,63 @@ describe("useA2ARuntime", () => {
     await act(async () => {
       await result.current.threads.switchToThread("thread-b");
     });
+    expectSelection(result.current, "thread-b", ["thread-b"]);
     await act(async () => {
-      resolveNew();
+      pendingNew.resolve();
       await switchNew;
     });
 
-    expect(result.current.threads.getState().mainThreadId).toBe("thread-b");
-    expect(result.current.thread.getState().messages.map((m) => m.id)).toEqual([
-      "thread-b",
-    ]);
+    expectSelection(result.current, "thread-b", ["thread-b"]);
   });
 
   it("does not restore initial history next to the switched thread", async () => {
     const { client } = createMockClient();
-    let resolveHistory!: (repo: ExportedMessageRepository) => void;
-    const pendingHistory = new Promise<ExportedMessageRepository>((resolve) => {
-      resolveHistory = resolve;
-    });
-    let resolveSwitch!: (value: { messages: ThreadMessage[] }) => void;
-    const pendingSwitch = new Promise<{ messages: ThreadMessage[] }>(
-      (resolve) => {
-        resolveSwitch = resolve;
-      },
-    );
+    const history = deferred<ExportedMessageRepository>();
+    const load = vi.fn(() => history.promise);
+    const pendingSwitch = deferred<{ messages: ThreadMessage[] }>();
     const { result } = renderHook(() => {
       const [threadId, setThreadId] = useState("initial");
       return useA2ARuntime({
         client,
         adapters: {
-          history: { load: () => pendingHistory, append: async () => {} },
+          history: { load, append: async () => {} },
           threadList: {
             threadId,
             onSwitchToThread: async (nextThreadId) => {
               setThreadId(nextThreadId);
-              return pendingSwitch;
+              return pendingSwitch.promise;
             },
           },
         },
       });
     });
 
+    expect(load).toHaveBeenCalledOnce();
     let switchB!: Promise<void>;
     act(() => {
       switchB = result.current.threads.switchToThread("thread-b");
     });
     await act(async () => {
-      resolveHistory({
+      history.resolve({
         headId: "history-a",
         messages: [
           { parentId: null, message: createThreadMessage("history-a") },
         ],
       });
-      await pendingHistory;
+      await history.promise;
     });
+    expectSelection(result.current, "thread-b", []);
     await act(async () => {
-      resolveSwitch({ messages: [createThreadMessage("thread-b")] });
+      pendingSwitch.resolve({ messages: [createThreadMessage("thread-b")] });
       await switchB;
     });
 
-    expect(
-      result.current.thread.export().messages.map((m) => m.message.id),
-    ).toEqual(["thread-b"]);
+    expectSelection(result.current, "thread-b", ["thread-b"]);
   });
 
   it("keeps pending history when a run is cancelled in the same thread", async () => {
     const { client, streamMessage } = createMockClient(true);
-    let resolve!: (repo: ExportedMessageRepository) => void;
-    const pending = new Promise<ExportedMessageRepository>((res) => {
-      resolve = res;
-    });
+    const { promise: pending, resolve } = deferred<ExportedMessageRepository>();
     const { result } = renderHook(() =>
       useA2ARuntime({
         client,
@@ -747,11 +746,11 @@ describe("useA2ARuntime", () => {
     "keeps the selected %s thread when initial history finishes later",
     async (target) => {
       const { client } = createMockClient();
-      let resolveHistory!: (repo: ExportedMessageRepository) => void;
-      const pending = new Promise<ExportedMessageRepository>((resolve) => {
-        resolveHistory = resolve;
-      });
-      const history = { load: () => pending, append: async () => {} };
+      const pending = deferred<ExportedMessageRepository>();
+      const history = {
+        load: vi.fn(() => pending.promise),
+        append: async () => {},
+      };
       const { result } = renderHook(() => {
         const [threadId, setThreadId] = useState("thread-a");
         return useA2ARuntime({
@@ -772,23 +771,26 @@ describe("useA2ARuntime", () => {
         });
       });
 
+      expect(history.load).toHaveBeenCalledOnce();
       await act(async () => {
         if (target === "existing")
           await result.current.threads.switchToThread("thread-b");
         else await result.current.threads.switchToNewThread();
       });
-      const selectedId = result.current.threads.getState().mainThreadId;
+      const selectedId = target === "existing" ? "thread-b" : "thread-new";
+      const ids = target === "existing" ? ["message-b"] : [];
+      expectSelection(result.current, selectedId, ids);
       const selectedMessages = result.current.thread.getState().messages;
       await act(async () => {
-        resolveHistory({
+        pending.resolve({
           headId: "message-a",
           messages: [
             { parentId: null, message: createThreadMessage("message-a") },
           ],
         });
-        await pending;
+        await pending.promise;
       });
-      expect(result.current.threads.getState().mainThreadId).toBe(selectedId);
+      expectSelection(result.current, selectedId, ids);
       expect(result.current.thread.getState().messages).toEqual(
         selectedMessages,
       );
@@ -798,10 +800,7 @@ describe("useA2ARuntime", () => {
 
   it("ignores a thread load superseded by a new thread", async () => {
     const { client } = createMockClient();
-    let resolveLoad!: (value: { messages: ThreadMessage[] }) => void;
-    const load = new Promise<{ messages: ThreadMessage[] }>((resolve) => {
-      resolveLoad = resolve;
-    });
+    const load = deferred<{ messages: ThreadMessage[] }>();
     const { result } = renderHook(() => {
       const [threadId, setThreadId] = useState("initial");
       return useA2ARuntime({
@@ -811,7 +810,7 @@ describe("useA2ARuntime", () => {
             threadId,
             onSwitchToThread: async (nextThreadId) => {
               setThreadId(nextThreadId);
-              return load;
+              return load.promise;
             },
             onSwitchToNewThread: async () => {
               setThreadId("thread-new");
@@ -828,11 +827,12 @@ describe("useA2ARuntime", () => {
     await act(async () => {
       await result.current.threads.switchToNewThread();
     });
+    expectSelection(result.current, "thread-new", []);
     await act(async () => {
-      resolveLoad({ messages: [createThreadMessage("thread-a")] });
+      load.resolve({ messages: [createThreadMessage("thread-a")] });
       await staleSwitch;
     });
 
-    expect(result.current.thread.getState().messages).toEqual([]);
+    expectSelection(result.current, "thread-new", []);
   });
 });

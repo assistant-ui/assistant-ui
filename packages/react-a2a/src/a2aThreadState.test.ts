@@ -313,6 +313,7 @@ describe("reduceA2AThreadState", () => {
         type: "statusUpdate",
         event: statusEvent(status),
       });
+      expect(withTask.currentTask?.status.state).toBe(status);
       expect(
         reduceA2AThreadState(withTask, { type: "prepareRun" }).currentTask,
       ).toBeUndefined();
@@ -328,11 +329,26 @@ describe("reduceA2AThreadState", () => {
     expect(prepared.currentTask).toBeUndefined();
     expect(prepared.contextId).toBe("context-1");
 
-    const running = reduceA2AThreadState(prepared, { type: "runStarted" });
+    const populated = reduceA2AThreadState(prepared, {
+      type: "taskSnapshot",
+      task: {
+        id: "task-2",
+        status: { state: "working" },
+        history: [surfaceMessage],
+        artifacts: [{ artifactId: "file-1", parts: [{ text: "live" }] }],
+      },
+    });
+    expect(populated.currentTask?.id).toBe("task-2");
+    expect(populated.currentArtifacts[0]?.artifactId).toBe("file-1");
+    expect(populated.a2uiState.has("summary")).toBe(true);
+    expect(populated.a2uiMessageIds.has("message-1")).toBe(true);
+    const running = reduceA2AThreadState(populated, { type: "runStarted" });
     const loading = reduceA2AThreadState(running, { type: "loadStarted" });
     const reset = reduceA2AThreadState(loading, { type: "reset" });
     expect(reset.isRunning).toBe(true);
     expect(reset.isLoading).toBe(true);
+    expect(reset.currentTask).toBeUndefined();
+    expect(reset.a2uiState.size).toBe(0);
     expect(reset.currentArtifacts).toEqual([]);
     expect(reset.a2uiMessageIds.size).toBe(0);
     const contextReset = reduceA2AThreadState(reset, {
