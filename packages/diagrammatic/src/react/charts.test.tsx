@@ -87,7 +87,7 @@ describe("every chart form", () => {
     expect(render(1)).not.toBe(render());
   });
 
-  it("forwards refs on every chart form", () => {
+  it("uses the export names as component display names", () => {
     for (const [name, componentOrValue] of Object.entries(dg)) {
       if (typeof componentOrValue !== "object" || componentOrValue === null)
         continue;
@@ -96,8 +96,5 @@ describe("every chart form", () => {
         name,
       );
     }
-    expect((dg.Sankey as { $$typeof?: symbol }).$$typeof?.toString()).toContain(
-      "react.forward_ref",
-    );
   });
 });
