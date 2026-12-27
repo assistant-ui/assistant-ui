@@ -51,10 +51,9 @@ export function ThreadSearch({
 }: ThreadSearchProps) {
   const listId = useId();
   const optionId = (id: string) => `${listId}-${id}`;
+  const needle = query.trim().toLowerCase();
   const matches = threads.filter((thread) =>
-    `${thread.title} ${thread.preview}`
-      .toLowerCase()
-      .includes(query.toLowerCase()),
+    `${thread.title} ${thread.preview}`.toLowerCase().includes(needle),
   );
   const pinned = matches.filter((thread) => thread.pinned);
   const groups = [

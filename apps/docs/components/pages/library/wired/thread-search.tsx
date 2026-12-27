@@ -58,7 +58,7 @@ const matching = (query: string) =>
   THREADS.filter((thread) =>
     `${thread.title} ${thread.preview}`
       .toLowerCase()
-      .includes(query.toLowerCase()),
+      .includes(query.trim().toLowerCase()),
   );
 
 /** Ask for an old thread, find it in the search, and open it. */

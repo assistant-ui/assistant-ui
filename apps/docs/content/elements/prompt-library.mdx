@@ -133,7 +133,7 @@ export function PromptLibraryPanel({
 </div>
 ```
 
-Filtering matches `prompts` against `query` by substring on `name` only, case-insensitively; the preview panel at the bottom renders only when `selectedId` is among the current matches, so a query that filters the selected prompt out of the list hides its preview along with it. With `onSelect`, arrow keys move the highlighted row within the current matches; if the selected id has been filtered out, ArrowDown starts from the first match and ArrowUp from the last. Enter inserts the highlighted match, the same action a double click on a row performs. With only `onInsert`, rows are tabbable and insert on one pointer or keyboard activation.
+Filtering matches `prompts` against `query` by substring on `name` only, ignoring case and any spaces around the query; the preview panel at the bottom renders only when `selectedId` is among the current matches, so a query that filters the selected prompt out of the list hides its preview along with it. With `onSelect`, arrow keys move the highlighted row within the current matches; if the selected id has been filtered out, ArrowDown starts from the first match and ArrowUp from the last. Enter inserts the highlighted match, the same action a double click on a row performs. With only `onInsert`, rows are tabbable and insert on one pointer or keyboard activation.
 
 ## Examples
 
