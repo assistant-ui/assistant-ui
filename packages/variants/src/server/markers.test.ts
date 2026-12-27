@@ -638,9 +638,51 @@ It's live below.
     },
   );
 
+  const live = '<Variants id="g"><Variant id="v">live</Variant></Variants>';
+  const example = live.replace("live", "example");
   const guide =
     '<Variant id="guide">[docs](<https://example.com/a b`c> "<Variant id=\'v\'>title</Variant>") then `<Variant id="v">example</Variant>`</Variant>';
   it.each([
+    [
+      "a tab indent across nested list items",
+      "- - ~~~\n\t" + example + "\n\n" + live,
+    ],
+    ["a tab after a list marker", "1.\t~~~\n    " + example + "\n\n" + live],
+    [
+      "a quoted reference definition",
+      "> [x]: /url \"<Variants id='g' />\"\n\n" + live,
+    ],
+    ["a heading before inline code", "# `a\n" + live + " b`"],
+    ["a sibling after a wide list indent", "-     ~~~\n  - ~~~\n  " + live],
+    ["a literal fence opener", "```mdx `x`\n" + live],
+    ["backticks across paragraphs", "`a\r\n\r\n" + live + "\r\nb`"],
+    [
+      "a block interrupting inline code",
+      '`a\n<Variants id="g">\n<Variant id="v">live</Variant>\n</Variants>\nb`',
+    ],
+    ["a soft break", "`a\nb " + example + " c`\n\n" + live],
+    [
+      "a lazy quote continuation",
+      "> intro\n`a\n> b " + example + " c`\n\n" + live,
+    ],
+    ["a nested quote", "> `a\n> > " + live + "\n> b`"],
+    ["a nested list", "- `a\n  - " + live + "\n  b`"],
+    [
+      "a quoted fence marker in root code",
+      "~~~\n> ~~~\n" + example + "\n~~~\n" + live,
+    ],
+    ["an unclosed quote fence", "> ```\n> " + example + "\n\n" + live],
+    ["an unclosed list fence", "- ~~~\n  " + example + "\n\n" + live],
+    [
+      "consecutive fences in a quoted list",
+      "> - ~~~\n>   ~~~\n>   ~~~\n>   " + example + "\n> " + live,
+    ],
+    ["a list inside a quote", "> - ```\n>   " + example + "\n>   ```\n" + live],
+    ["a quote inside a list", "- > ~~~\n  > " + example + "\n  > ~~~\n" + live],
+    [
+      "a numbered line in a link title",
+      "[a](b \"t\n2. ```\n<Variants id='g' />\")\nand " + live,
+    ],
     [
       "a link title and an inline example",
       `<Variants id="g">\n  ${guide}\n  <Variant id="v">live</Variant>\n</Variants>`,
