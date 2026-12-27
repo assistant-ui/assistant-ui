@@ -736,6 +736,41 @@ describe("messageProjection", () => {
     }
   });
 
+  it.each([
+    ["error", "error"],
+    ["aborted", "cancelled"],
+    ["length", "length"],
+  ] as const)(
+    "preserves the %s status when a hidden message starts another run",
+    (stopReason, reason) => {
+      const messages: PiAgentMessage[] = [
+        assistant([{ type: "text", text: "first" }], { stopReason }),
+        {
+          role: "custom",
+          customType: "reminder",
+          content: "continue",
+          display: false,
+          timestamp: 2,
+        },
+        assistant([{ type: "text", text: "second" }]),
+      ];
+      const projector = new PiThreadMessageProjector();
+      projector.project(input(messages.slice(0, 1)));
+      const pending = input(messages.slice(0, 2), { runStatus: "running" });
+      expect(projector.project(pending)[0]!.status).toMatchObject({
+        type: "incomplete",
+        reason,
+      });
+      const done = input(messages);
+      const projected = projectPiThreadMessages(done);
+      expect(projected).toMatchObject([
+        { id: "pi-msg:0", status: { type: "incomplete", reason } },
+        { id: "pi-msg:2", status: { type: "complete", reason: "stop" } },
+      ]);
+      expect(projector.project(done)).toEqual(projected);
+    },
+  );
+
   it("projects unknown roles to a pi-unsupported-message data part", () => {
     const out = projectPiThreadMessages(
       input([{ role: "futuristic_role", foo: "bar" } as PiAgentMessage]),

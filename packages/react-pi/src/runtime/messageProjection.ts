@@ -392,9 +392,15 @@ const projectPiThreadMessagesFrom = (
 
       case "custom": {
         const m = message as PiCustomMessage;
-        // Hidden from UI, still in LLM context. Extensions insert these between
-        // the assistant messages of one run, so the group stays open.
-        if (!m.display) break;
+        if (!m.display) {
+          if (
+            group &&
+            assistantStatus(group, input, false)?.type === "incomplete"
+          ) {
+            flush(false);
+          }
+          break;
+        }
         flush(false);
         out.push({
           id: messageId(index),
