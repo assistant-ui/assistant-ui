@@ -3,7 +3,7 @@
   "extends": ["//"],
   "tasks": {
     "test": {
-      "dependsOn": ["^build", "build", "@assistant-ui/react-hook-form#build"],
+      "dependsOn": ["^build", "build"],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/.gitignore",
@@ -21,12 +21,14 @@
         "$TURBO_ROOT$/examples/with-generative-ui/lib/**/*.ts",
         "!$TURBO_ROOT$/examples/with-generative-ui/lib/**/*.test.ts",
         "$TURBO_ROOT$/packages/react-google-adk/src/**/*.ts",
+        "$TURBO_ROOT$/packages/react-hook-form/src/**/*.ts",
+        "!$TURBO_ROOT$/packages/react-hook-form/src/**/*.test.ts",
         "$TURBO_ROOT$/examples/with-expo/**/*.{ts,tsx}",
         "!$TURBO_ROOT$/examples/with-expo/**/{node_modules,.next,dist,build}/**"
       ]
     },
     "test:coverage": {
-      "dependsOn": ["^build", "build", "@assistant-ui/react-hook-form#build"],
+      "dependsOn": ["^build", "build"],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/.gitignore",
@@ -44,6 +46,8 @@
         "$TURBO_ROOT$/examples/with-generative-ui/lib/**/*.ts",
         "!$TURBO_ROOT$/examples/with-generative-ui/lib/**/*.test.ts",
         "$TURBO_ROOT$/packages/react-google-adk/src/**/*.ts",
+        "$TURBO_ROOT$/packages/react-hook-form/src/**/*.ts",
+        "!$TURBO_ROOT$/packages/react-hook-form/src/**/*.test.ts",
         "$TURBO_ROOT$/examples/with-expo/**/*.{ts,tsx}",
         "!$TURBO_ROOT$/examples/with-expo/**/{node_modules,.next,dist,build}/**"
       ]

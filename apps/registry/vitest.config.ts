@@ -22,6 +22,9 @@ export default defineConfig({
           import.meta.url,
         ),
       ),
+      "@assistant-ui/react-hook-form": fileURLToPath(
+        new URL("../../packages/react-hook-form/src/index.ts", import.meta.url),
+      ),
       "@/lib/resumable-context": fileURLToPath(
         new URL(
           "./templates/ai-sdk-backend-resumable/lib/resumable-context.ts",
