@@ -19,7 +19,13 @@ renders it against the library.
 
 ```tsx
 import { JSONGenerativeUI } from "@assistant-ui/generative-ui/react";
-import { Thread, Tools } from "@assistant-ui/react";
+import {
+  AssistantRuntimeProvider,
+  AuiConfig,
+  Tools,
+} from "@assistant-ui/react";
+import { useChatRuntime } from "@assistant-ui/ai-sdk";
+import { lastAssistantMessageIsCompleteWithToolCalls } from "ai";
 import { z } from "zod";
 
 const generativeUI = new JSONGenerativeUI({
@@ -47,14 +53,20 @@ const toolkit = {
 };
 
 function App() {
+  const runtime = useChatRuntime({
+    sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithToolCalls,
+  });
+  const config = AuiConfig({ tools: Tools({ toolkit }) });
+
   return (
-    <Thread>
-      <Tools toolkit={toolkit} />
-      {/* MessageList, Composer, ... */}
-    </Thread>
+    <AssistantRuntimeProvider runtime={runtime} config={config}>
+      {/* your thread UI */}
+    </AssistantRuntimeProvider>
   );
 }
 ```
+
+This example uses the AI SDK runtime, which needs `@assistant-ui/ai-sdk` and `ai`.
 
 A node's `children` prop is rendered recursively, so components can be nested:
 
