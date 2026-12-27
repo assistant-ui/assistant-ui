@@ -25,39 +25,30 @@ import type {
   TeamsCardElement,
   TeamsTextBlock,
 } from "./types";
+import { fabricatedLength, hostileSpecies } from "../tests/array-fixtures";
 
-const hostileSpecies = <T>(
-  source: T[],
-  injected: unknown[],
-  onDispatch: () => void,
-): T[] => {
-  function HostileCtor() {
-    return {
-      map: () => {
-        onDispatch();
-        return injected;
+const throwingNode = () =>
+  new Proxy(
+    {},
+    {
+      get() {
+        throw new Error("boom");
       },
-      [Symbol.iterator]: function* () {
-        onDispatch();
-        yield* injected;
-      },
-    };
-  }
-  const constructor = { [Symbol.species]: HostileCtor };
-  return new Proxy(source, {
-    get: (target, prop, receiver) =>
-      prop === "constructor"
-        ? constructor
-        : Reflect.get(target, prop, receiver),
-  });
-};
+    },
+  );
 
 describe("toAdaptiveCard", () => {
-  it("does not warn about text length constraints on a numeric Input", () => {
+  it("ignores text length constraints on a numeric Input without a warning", () => {
     const { card, warnings } = toAdaptiveCard([
-      { $type: "Input", name: "amount", inputType: "number", minLength: 2 },
+      {
+        $type: "Input",
+        name: "amount",
+        inputType: "number",
+        minLength: 2,
+        maxLength: 8,
+      },
     ]);
-    expect(card.body[0]).not.toHaveProperty("maxLength");
+    expect(card.body).toEqual([{ type: "Input.Text", id: "amount" }]);
     expect(warnings).toEqual([]);
   });
 
@@ -291,7 +282,12 @@ describe("toAdaptiveCard", () => {
         { $type: "Caption", value: link },
         { $type: "Badge", value: link },
         { $type: "Fact", label: link, value: link },
-        { $type: "Citation", title: link },
+        {
+          $type: "Citation",
+          title: link,
+          source: `Source ${link}`,
+          snippet: `See ${link}.`,
+        },
         { $type: "Markdown", value: link },
       ]);
       expect(card.body).toMatchObject([
@@ -300,27 +296,14 @@ describe("toAdaptiveCard", () => {
         { text: literal },
         { text: literal },
         { type: "FactSet", facts: [{ title: literal, value: literal }] },
-        { items: [{ text: literal }] },
-        { text: link },
-      ]);
-    });
-
-    it("keeps a link written in a Citation's snippet or source from becoming clickable", () => {
-      const { card } = toAdaptiveCard({
-        $type: "Citation",
-        title: "Specs",
-        source: "[home](https://attacker.example)",
-        snippet: "See [here](https://attacker.example).",
-      });
-      const zeroWidthSpace = String.fromCharCode(0x200b);
-      expect(card.body).toMatchObject([
         {
           items: [
-            { text: `[home]${zeroWidthSpace}(https://attacker.example)` },
-            { text: "Specs" },
-            { text: `See [here]${zeroWidthSpace}(https://attacker.example).` },
+            { text: `Source ${literal}` },
+            { text: literal },
+            { text: `See ${literal}.` },
           ],
         },
+        { text: link },
       ]);
     });
 
@@ -398,10 +381,10 @@ describe("toAdaptiveCard", () => {
     it("shows Diagram source line by line, as written, with only links broken", () => {
       const space = String.fromCharCode(0xa0);
       const zeroWidthSpace = String.fromCharCode(0x200b);
-      const { card } = toAdaptiveCard({
+      const { card, warnings } = toAdaptiveCard({
         $type: "Diagram",
-        code: "flowchart LR\n  user_id --> order_id\n\n  A[home](https://example.com)",
-        title: "See [map](https://example.com)",
+        code: "flowchart LR\n  user_id --> order_id\n\n  A[home](https://example.com)\nA[You & me] --> B[Done]",
+        title: "Plan <today>, see [map](https://example.com)",
       });
       expect(card.body).toEqual([
         {
@@ -411,6 +394,7 @@ describe("toAdaptiveCard", () => {
             `${space}${space}user_id --> order_id`,
             space,
             `${space}${space}A[home]${zeroWidthSpace}(https://example.com)`,
+            "A[You & me] --> B[Done]",
           ].map((text, index) => ({
             type: "TextBlock",
             text,
@@ -421,12 +405,13 @@ describe("toAdaptiveCard", () => {
         },
         {
           type: "TextBlock",
-          text: `See [map]${zeroWidthSpace}(https://example.com)`,
+          text: `Plan <today>, see [map]${zeroWidthSpace}(https://example.com)`,
           wrap: true,
           size: "small",
           isSubtle: true,
         },
       ]);
+      expect(warnings).toEqual([]);
     });
 
     it("clamps a Diagram to its first 200 lines", () => {
@@ -440,42 +425,6 @@ describe("toAdaptiveCard", () => {
         component: "Diagram",
         detail: "code was clamped to 200 lines.",
       });
-    });
-
-    it("renders Diagram source in monospace and keeps its title", () => {
-      const { card, warnings } = toAdaptiveCard({
-        $type: "Diagram",
-        code: "flowchart LR\nA[You & me] --> B[Done]",
-        title: "Plan <today>",
-      });
-      expect(card.body).toEqual([
-        {
-          type: "Container",
-          items: [
-            {
-              type: "TextBlock",
-              text: "flowchart LR",
-              wrap: true,
-              fontType: "Monospace",
-            },
-            {
-              type: "TextBlock",
-              text: "A[You & me] --> B[Done]",
-              wrap: true,
-              fontType: "Monospace",
-              spacing: "none",
-            },
-          ],
-        },
-        {
-          type: "TextBlock",
-          text: "Plan <today>",
-          wrap: true,
-          size: "small",
-          isSubtle: true,
-        },
-      ]);
-      expect(warnings).toEqual([]);
     });
 
     it("captions a Diagram with a numeric title and skips an empty one", () => {
@@ -492,19 +441,22 @@ describe("toAdaptiveCard", () => {
       expect(caption("")).toBeUndefined();
     });
 
-    it("clamps Diagram source without leaving half of a surrogate pair at the cap", () => {
-      const prefix = "x".repeat(2999);
-      const { card, warnings } = toAdaptiveCard({
-        $type: "Diagram",
-        code: `${prefix}😀tail`,
-      });
+    it.each([
+      ["to the 3000-character cap", "x".repeat(3001), "x".repeat(3000)],
+      [
+        "before a surrogate pair that straddles the cap",
+        `${"x".repeat(2999)}😀tail`,
+        "x".repeat(2999),
+      ],
+    ])("clamps untitled Diagram source %s", (_boundary, code, expected) => {
+      const { card, warnings } = toAdaptiveCard({ $type: "Diagram", code });
       expect(card.body).toEqual([
         {
           type: "Container",
           items: [
             {
               type: "TextBlock",
-              text: prefix,
+              text: expected,
               wrap: true,
               fontType: "Monospace",
             },
@@ -535,33 +487,6 @@ describe("toAdaptiveCard", () => {
         component: "Input",
         detail: "the input id was clamped to 255 characters.",
       });
-    });
-
-    it("renders a Diagram without a title and clamps oversized source", () => {
-      const { card, warnings } = toAdaptiveCard({
-        $type: "Diagram",
-        code: "x".repeat(3001),
-      });
-      expect(card.body).toEqual([
-        {
-          type: "Container",
-          items: [
-            {
-              type: "TextBlock",
-              text: "x".repeat(3000),
-              wrap: true,
-              fontType: "Monospace",
-            },
-          ],
-        },
-      ]);
-      expect(warnings).toEqual([
-        {
-          code: "clamped",
-          component: "Diagram",
-          detail: "code was clamped to 3000 characters.",
-        },
-      ]);
     });
 
     it("links valid Map places and warns for invalid coordinates", () => {
@@ -852,17 +777,6 @@ describe("toAdaptiveCard", () => {
       expect((card.body[0] as TeamsFactSet).facts[0]?.value).toBe("42");
     });
 
-    it("merges consecutive Fact siblings into one FactSet", () => {
-      const facts = Array.from({ length: 5 }, (_, i) => ({
-        $type: "Fact",
-        label: `L${i}`,
-        value: `V${i}`,
-      }));
-      const { card } = toAdaptiveCard(facts);
-      expect(card.body).toHaveLength(1);
-      expect((card.body[0] as TeamsFactSet).facts).toHaveLength(5);
-    });
-
     it("appends a directional fact delta to the value text", () => {
       const { card } = toAdaptiveCard({
         $type: "Fact",
@@ -879,17 +793,30 @@ describe("toAdaptiveCard", () => {
       ]);
     });
 
-    it("breaks Fact merging on a non-Fact sibling", () => {
+    it("merges consecutive Fact siblings and starts a new FactSet after a non-Fact sibling", () => {
       const { card } = toAdaptiveCard([
         { $type: "Fact", label: "A", value: "1" },
         { $type: "Fact", label: "B", value: "2" },
-        { $type: "Text", value: "between" },
         { $type: "Fact", label: "C", value: "3" },
+        { $type: "Fact", label: "D", value: "4" },
+        { $type: "Fact", label: "E", value: "5" },
+        { $type: "Text", value: "between" },
+        { $type: "Fact", label: "F", value: "6" },
       ]);
-      expect(card.body).toHaveLength(3);
-      expect((card.body[0] as TeamsFactSet).facts).toHaveLength(2);
-      expect((card.body[1] as TeamsTextBlock).text).toBe("between");
-      expect((card.body[2] as TeamsFactSet).facts).toHaveLength(1);
+      expect(card.body).toEqual([
+        {
+          type: "FactSet",
+          facts: [
+            { title: "A", value: "1" },
+            { title: "B", value: "2" },
+            { title: "C", value: "3" },
+            { title: "D", value: "4" },
+            { title: "E", value: "5" },
+          ],
+        },
+        { type: "TextBlock", text: "between", wrap: true },
+        { type: "FactSet", facts: [{ title: "F", value: "6" }] },
+      ]);
     });
   });
 
@@ -930,38 +857,40 @@ describe("toAdaptiveCard", () => {
       });
     });
 
-    it("drops round silently", () => {
-      const { warnings } = toAdaptiveCard({
+    it("keeps the image when round is dropped silently", () => {
+      const { card, warnings } = toAdaptiveCard({
         $type: "Image",
         src: "https://x/y.png",
         alt: "A photo",
         round: true,
       });
+      expect(card.body).toEqual([
+        { type: "Image", url: "https://x/y.png", altText: "A photo" },
+      ]);
       expect(warnings).toEqual([]);
     });
   });
 
-  describe("Divider", () => {
-    it("sets separator on the next sibling instead of emitting its own element", () => {
-      const { card } = toAdaptiveCard([
-        { $type: "Divider" },
-        { $type: "Text", value: "After" },
-      ]);
-      expect(card.body).toEqual([
-        { type: "TextBlock", text: "After", wrap: true, separator: true },
-      ]);
-    });
-
-    it("drops a trailing Divider silently", () => {
-      const { card, warnings } = toAdaptiveCard([
-        { $type: "Text", value: "Before" },
-        { $type: "Divider" },
-      ]);
-      expect(card.body).toEqual([
-        { type: "TextBlock", text: "Before", wrap: true },
-      ]);
-      expect(warnings).toEqual([]);
-    });
+  describe("Divider and Spacer", () => {
+    it.each([
+      ["Divider", { separator: true }],
+      ["Spacer", { spacing: "large" }],
+    ] as const)(
+      "applies a %s to the next sibling only and drops a trailing one silently",
+      ($type, applied) => {
+        const { card, warnings } = toAdaptiveCard([
+          { $type },
+          { $type: "Text", value: "After" },
+          { $type: "Text", value: "Before" },
+          { $type },
+        ]);
+        expect(card.body).toEqual([
+          { type: "TextBlock", text: "After", wrap: true, ...applied },
+          { type: "TextBlock", text: "Before", wrap: true },
+        ]);
+        expect(warnings).toEqual([]);
+      },
+    );
 
     it("carries the separator past a dropped child to the next emitted sibling", () => {
       const { card, warnings } = toAdaptiveCard([
@@ -977,29 +906,6 @@ describe("toAdaptiveCard", () => {
         component: "Mystery",
         detail: "Unknown component type was dropped.",
       });
-    });
-  });
-
-  describe("Spacer", () => {
-    it("sets spacing large on the next sibling instead of emitting its own element", () => {
-      const { card } = toAdaptiveCard([
-        { $type: "Spacer" },
-        { $type: "Text", value: "After" },
-      ]);
-      expect(card.body).toEqual([
-        { type: "TextBlock", text: "After", wrap: true, spacing: "large" },
-      ]);
-    });
-
-    it("drops a trailing Spacer silently", () => {
-      const { card, warnings } = toAdaptiveCard([
-        { $type: "Text", value: "Before" },
-        { $type: "Spacer" },
-      ]);
-      expect(card.body).toEqual([
-        { type: "TextBlock", text: "Before", wrap: true },
-      ]);
-      expect(warnings).toEqual([]);
     });
   });
 
@@ -1051,29 +957,45 @@ describe("toAdaptiveCard", () => {
       expect(actionSet.actions[0]).not.toHaveProperty("style");
     });
 
-    it("merges consecutive Buttons into one ActionSet, capping primary actions and setting secondary mode beyond the cap", () => {
-      const buttons = Array.from(
-        { length: PRIMARY_ACTION_CAP + 2 },
-        (_, i) => ({
-          $type: "Button",
-          label: `B${i}`,
-          $action: { type: `act${i}` },
-        }),
-      );
-      const { card, warnings } = toAdaptiveCard(buttons);
-      expect(card.body).toHaveLength(1);
-      const actionSet = card.body[0] as TeamsActionSet;
-      expect(actionSet.actions).toHaveLength(PRIMARY_ACTION_CAP + 2);
-      for (const action of actionSet.actions.slice(0, PRIMARY_ACTION_CAP)) {
-        expect(action.mode).toBeUndefined();
-      }
-      for (const action of actionSet.actions.slice(PRIMARY_ACTION_CAP)) {
-        expect(action.mode).toBe("secondary");
-      }
-      expect(warnings).toContainEqual(
-        expect.objectContaining({ code: "fallback", component: "Button" }),
-      );
-    });
+    it.each([
+      ["flat siblings", (button: unknown) => button],
+      ["siblings in singleton arrays", (button: unknown) => [button]],
+    ] as const)(
+      "merges Buttons given as %s into one ActionSet, setting secondary mode beyond the primary cap",
+      (_shape, wrap) => {
+        const { card, warnings } = toAdaptiveCard(
+          Array.from({ length: PRIMARY_ACTION_CAP + 2 }, (_, i) =>
+            wrap({
+              $type: "Button",
+              label: `B${i}`,
+              $action: { type: `act${i}` },
+            }),
+          ),
+        );
+        expect(card.body).toHaveLength(1);
+        const { type, actions } = card.body[0] as TeamsActionSet;
+        expect(type).toBe("ActionSet");
+        expect(
+          actions.map(({ title, data, mode }) => [title, data.aui.type, mode]),
+        ).toEqual([
+          ["B0", "act0", undefined],
+          ["B1", "act1", undefined],
+          ["B2", "act2", undefined],
+          ["B3", "act3", undefined],
+          ["B4", "act4", undefined],
+          ["B5", "act5", undefined],
+          ["B6", "act6", "secondary"],
+          ["B7", "act7", "secondary"],
+        ]);
+        expect(warnings).toEqual([
+          {
+            code: "fallback",
+            component: "Button",
+            detail: "actions beyond 6 were set to secondary mode.",
+          },
+        ]);
+      },
+    );
   });
 
   describe("nested arrays flatten into one sibling sequence", () => {
@@ -1104,25 +1026,6 @@ describe("toAdaptiveCard", () => {
       ]);
       expect(card.body).toHaveLength(1);
       expect((card.body[0] as TeamsFactSet).facts).toHaveLength(2);
-    });
-
-    it("merges Button siblings split across singleton arrays, still capping primary actions", () => {
-      const buttons = Array.from({ length: PRIMARY_ACTION_CAP + 2 }, (_, i) => [
-        { $type: "Button", label: `B${i}`, $action: { type: `act${i}` } },
-      ]);
-      const { card, warnings } = toAdaptiveCard(buttons);
-      expect(card.body).toHaveLength(1);
-      const actionSet = card.body[0] as TeamsActionSet;
-      expect(actionSet.actions).toHaveLength(PRIMARY_ACTION_CAP + 2);
-      for (const action of actionSet.actions.slice(0, PRIMARY_ACTION_CAP)) {
-        expect(action.mode).toBeUndefined();
-      }
-      for (const action of actionSet.actions.slice(PRIMARY_ACTION_CAP)) {
-        expect(action.mode).toBe("secondary");
-      }
-      expect(warnings).toContainEqual(
-        expect.objectContaining({ code: "fallback", component: "Button" }),
-      );
     });
   });
 
@@ -1478,11 +1381,6 @@ describe("toAdaptiveCard", () => {
       });
       expect((card.body[0] as TeamsInputText).value).toBeUndefined();
     });
-
-    it("emits no ActionSet when $action is absent", () => {
-      const { card } = toAdaptiveCard({ $type: "Input", name: "email" });
-      expect(card.body).toHaveLength(1);
-    });
   });
 
   describe("DatePicker", () => {
@@ -1546,12 +1444,12 @@ describe("toAdaptiveCard", () => {
       },
     );
 
-    it("leaves a non-colliding id untouched", () => {
+    it("renders an actionless input with a non-colliding id alone and without warnings", () => {
       const { card, warnings } = toAdaptiveCard({
         $type: "Input",
         name: "email",
       });
-      expect((card.body[0] as TeamsInputText).id).toBe("email");
+      expect(card.body).toEqual([{ type: "Input.Text", id: "email" }]);
       expect(warnings).toEqual([]);
     });
   });
@@ -1693,58 +1591,48 @@ describe("toAdaptiveCard", () => {
   });
 
   describe("Card", () => {
-    it("uses the confirm action for an asForm card when both actions exist", () => {
-      const { card } = toAdaptiveCard({
-        $type: "Card",
-        asForm: true,
-        $action: { type: "card_submit" },
-        confirm: { label: "Save", $action: { type: "confirm_submit" } },
-      });
-      expect(card.body[1]).toEqual({
-        type: "ActionSet",
-        actions: [
-          expect.objectContaining({
-            title: "Save",
-            data: { aui: { type: "confirm_submit" } },
-          }),
-        ],
-      });
-    });
-
-    it("uses the card action on a confirm footer without an action", () => {
-      const { card } = toAdaptiveCard({
-        $type: "Card",
-        asForm: true,
-        $action: { type: "card_submit" },
-        confirm: { label: "Save" },
-      });
-      expect(card.body[1]).toEqual({
-        type: "ActionSet",
-        actions: [
-          expect.objectContaining({
-            title: "Save",
-            data: { aui: { type: "card_submit" } },
-          }),
-        ],
-      });
-    });
-
-    it("adds a Submit action for an asForm card without a confirm footer", () => {
-      const { card } = toAdaptiveCard({
-        $type: "Card",
-        asForm: true,
-        $action: { type: "card_submit" },
-      });
-      expect(card.body[1]).toEqual({
-        type: "ActionSet",
-        actions: [
-          expect.objectContaining({
-            title: "Submit",
-            data: { aui: { type: "card_submit" } },
-          }),
-        ],
-      });
-    });
+    it.each([
+      [
+        "the confirm action when both exist",
+        { confirm: { label: "Save", $action: { type: "confirm_submit" } } },
+        "Save",
+        "confirm_submit",
+      ],
+      [
+        "the card action when confirm has none",
+        { confirm: { label: "Save" } },
+        "Save",
+        "card_submit",
+      ],
+      [
+        "a synthesized Submit when there is no confirm",
+        {},
+        "Submit",
+        "card_submit",
+      ],
+    ])(
+      "submits an asForm card through %s",
+      (_source, footer, title, actionType) => {
+        const { card } = toAdaptiveCard({
+          $type: "Card",
+          asForm: true,
+          $action: { type: "card_submit" },
+          ...footer,
+        });
+        expect(card.body.slice(1)).toEqual([
+          {
+            type: "ActionSet",
+            actions: [
+              {
+                type: "Action.Submit",
+                title,
+                data: { aui: { type: actionType } },
+              },
+            ],
+          },
+        ]);
+      },
+    );
 
     it("puts an asForm card's Submit action before its cancel footer", () => {
       const { card } = toAdaptiveCard({
@@ -1783,71 +1671,54 @@ describe("toAdaptiveCard", () => {
       expect(nonForm.card.body).toHaveLength(1);
     });
 
-    it("renders a titled Container followed by a confirm/cancel ActionSet", () => {
-      const { card } = toAdaptiveCard({
-        $type: "Card",
-        title: "Approve request?",
-        children: { $type: "Text", value: "Details" },
-        confirm: { label: "Approve", $action: { type: "approve" } },
-        cancel: { label: "Reject", $action: { type: "reject" } },
-      });
-      expect(card.body).toEqual([
-        {
-          type: "Container",
-          style: "default",
-          items: [
-            {
-              type: "TextBlock",
-              text: "Approve request?",
-              wrap: true,
-              size: "large",
-              weight: "bolder",
-              style: "heading",
-            },
-            { type: "TextBlock", text: "Details", wrap: true },
-          ],
-        },
-        {
-          type: "ActionSet",
-          actions: [
-            {
-              type: "Action.Submit",
-              title: "Approve",
-              data: { aui: { type: "approve" } },
-            },
-            {
-              type: "Action.Submit",
-              title: "Reject",
-              data: { aui: { type: "reject" } },
-            },
-          ],
-        },
-      ]);
-    });
-
-    it("maps the _type/_action spelling models emit like the $ spelling", () => {
-      const card = (spelling: "$" | "_") => ({
-        [`${spelling}type`]: "Card",
-        title: "Approve request?",
-        children: { [`${spelling}type`]: "Text", value: "Details" },
-        confirm: {
-          label: "Approve",
-          [`${spelling}action`]: { type: "approve" },
-        },
-        cancel: { label: "Reject", [`${spelling}action`]: { type: "reject" } },
-      });
-      const model = toAdaptiveCard(card("_"));
-      expect(model).toEqual(toAdaptiveCard(card("$")));
-      expect(model.card.body).toContainEqual(
-        expect.objectContaining({
-          type: "ActionSet",
-          actions: [
-            expect.objectContaining({ data: { aui: { type: "approve" } } }),
-            expect.objectContaining({ data: { aui: { type: "reject" } } }),
-          ],
-        }),
-      );
-    });
+    it.each(["$", "_"] as const)(
+      "renders a Card in the %s spelling as a titled Container followed by a confirm/cancel ActionSet",
+      (prefix) => {
+        const { card, warnings } = toAdaptiveCard({
+          [`${prefix}type`]: "Card",
+          title: "Approve request?",
+          children: { [`${prefix}type`]: "Text", value: "Details" },
+          confirm: {
+            label: "Approve",
+            [`${prefix}action`]: { type: "approve" },
+          },
+          cancel: { label: "Reject", [`${prefix}action`]: { type: "reject" } },
+        });
+        expect(card.body).toEqual([
+          {
+            type: "Container",
+            style: "default",
+            items: [
+              {
+                type: "TextBlock",
+                text: "Approve request?",
+                wrap: true,
+                size: "large",
+                weight: "bolder",
+                style: "heading",
+              },
+              { type: "TextBlock", text: "Details", wrap: true },
+            ],
+          },
+          {
+            type: "ActionSet",
+            actions: [
+              {
+                type: "Action.Submit",
+                title: "Approve",
+                data: { aui: { type: "approve" } },
+              },
+              {
+                type: "Action.Submit",
+                title: "Reject",
+                data: { aui: { type: "reject" } },
+              },
+            ],
+          },
+        ]);
+        expect(warnings).toEqual([]);
+      },
+    );
 
     it("omits the footer ActionSet when there is no confirm/cancel", () => {
       const { card } = toAdaptiveCard({ $type: "Card", title: "Plain" });
@@ -2009,28 +1880,32 @@ describe("toAdaptiveCard", () => {
       });
     });
 
-    it.each([
-      ["before", 0],
-      ["after", 1],
-    ] as const)(
+    it.each(["before", "after"] as const)(
       "does not let a discarded non-item child claim or report an input id, surviving control %s",
-      (_position, listViewIndex) => {
+      (position) => {
         const listView = {
           $type: "ListView",
           children: [
-            { $type: "Input", name: "email" },
+            { $type: "Input", name: "email", label: "Discarded" },
             { $type: "ListViewItem", title: "row" },
           ],
         };
         const survivor = { $type: "Input", name: "email", label: "Real" };
         const { card, warnings } = toAdaptiveCard(
-          listViewIndex === 0 ? [listView, survivor] : [survivor, listView],
+          position === "before" ? [survivor, listView] : [listView, survivor],
         );
-        const ids = card.body.map((element) => (element as { id?: string }).id);
-        expect(ids).toContain("email");
-        expect(
-          warnings.some((warning) => warning.detail.includes("email_2")),
-        ).toBe(false);
+        const input = { type: "Input.Text", id: "email", label: "Real" };
+        const row = { type: "Container", items: [] };
+        expect(card.body).toEqual(
+          position === "before" ? [input, row] : [row, input],
+        );
+        expect(warnings).toEqual([
+          {
+            code: "dropped",
+            component: "ListView",
+            detail: "1 non-item child was dropped.",
+          },
+        ]);
       },
     );
   });
@@ -2054,17 +1929,43 @@ describe("toAdaptiveCard", () => {
       });
     });
 
-    it("stays silent for a nested-carousel child that renders nothing anyway", () => {
-      const { warnings } = toAdaptiveCard({
+    it("keeps the card and reports no drop for a nested-carousel child that renders nothing anyway", () => {
+      const { card, warnings } = toAdaptiveCard({
         $type: "Col",
         children: {
           $type: "Carousel",
           children: [{ $type: "Spacer" }, { $type: "Card", title: "kept" }],
         },
       });
-      expect(warnings.some((warning) => warning.code === "dropped")).toBe(
-        false,
-      );
+      expect(card.body).toEqual([
+        {
+          type: "Container",
+          items: [
+            {
+              type: "Container",
+              style: "default",
+              items: [
+                {
+                  type: "TextBlock",
+                  text: "kept",
+                  wrap: true,
+                  size: "large",
+                  weight: "bolder",
+                  style: "heading",
+                },
+              ],
+            },
+          ],
+        },
+      ]);
+      expect(warnings).toEqual([
+        {
+          code: "fallback",
+          component: "Carousel",
+          detail:
+            "A carousel was rendered as sequential cards because it is not at the root.",
+        },
+      ]);
     });
 
     it("forwards a nested-carousel child's own dropped warning", () => {
@@ -2254,30 +2155,22 @@ describe("toAdaptiveCard", () => {
       });
     });
 
-    it("bounds a hostile Proxy array with a fabricated length instead of hanging", () => {
-      const hostileRows = new Proxy([], {
-        get(target, prop) {
-          if (prop === "length") return 2 ** 31;
-          if (typeof prop === "string" && /^\d+$/.test(prop)) return ["x"];
-          return Reflect.get(target, prop);
-        },
-        has(target, prop) {
-          if (prop === "length") return true;
-          if (typeof prop === "string" && /^\d+$/.test(prop)) return true;
-          return Reflect.has(target, prop);
-        },
-      });
+    it("bounds a hostile Proxy rows array with a fabricated length instead of hanging", () => {
       const { card, warnings } = toAdaptiveCard({
         $type: "Table",
-        rows: hostileRows,
+        rows: fabricatedLength((index) => [`R${index}`]),
       });
       const table = card.body[0] as TeamsTable;
-      expect(table.rows).toHaveLength(TABLE_ROW_CAP);
-      expect(warnings).toContainEqual({
-        code: "clamped",
-        component: "Table",
-        detail: `rows were clamped to ${TABLE_ROW_CAP} entries.`,
-      });
+      expect(table.rows).toHaveLength(100);
+      expect(table.rows[0]?.cells[0]?.items[0]?.text).toBe("R0");
+      expect(table.rows[99]?.cells[0]?.items[0]?.text).toBe("R99");
+      expect(warnings).toEqual([
+        {
+          code: "clamped",
+          component: "Table",
+          detail: "rows were clamped to 100 entries.",
+        },
+      ]);
     });
 
     it("does not dispatch a row array through Symbol.species", () => {
@@ -2355,29 +2248,28 @@ describe("toAdaptiveCard", () => {
     });
 
     it("bounds a hostile Proxy Carousel children array with a fabricated length instead of hanging", () => {
-      const hostileChildren = new Proxy([], {
-        get(target, prop) {
-          if (prop === "length") return 2 ** 31;
-          if (typeof prop === "string" && /^\d+$/.test(prop)) {
-            return { $type: "Card", title: "x" };
-          }
-          return Reflect.get(target, prop);
-        },
-        has(target, prop) {
-          if (prop === "length") return true;
-          if (typeof prop === "string" && /^\d+$/.test(prop)) return true;
-          return Reflect.has(target, prop);
-        },
-      });
       const { card, warnings } = toAdaptiveCard({
         $type: "Col",
-        children: { $type: "Carousel", children: hostileChildren },
+        children: {
+          $type: "Carousel",
+          children: fabricatedLength((index) => ({
+            $type: "Card",
+            title: `Card ${index}`,
+          })),
+        },
       });
-      const outer = card.body[0] as TeamsContainer;
-      expect(outer.items.length).toBeLessThanOrEqual(200);
-      expect(warnings).toContainEqual(
-        expect.objectContaining({ code: "clamped", component: "Root" }),
-      );
+      const cards = (card.body[0] as TeamsContainer).items as TeamsContainer[];
+      expect(cards).toHaveLength(200);
+      expect(cards[0]?.items).toMatchObject([{ text: "Card 0" }]);
+      expect(cards[199]?.items).toMatchObject([{ text: "Card 199" }]);
+      expect(warnings).toEqual([
+        {
+          code: "clamped",
+          component: "Root",
+          detail: "children were clamped to 200 entries.",
+        },
+        expect.objectContaining({ code: "fallback", component: "Carousel" }),
+      ]);
     });
   });
 
@@ -2504,38 +2396,32 @@ describe("toAdaptiveCard", () => {
       expect(card.actions).toEqual([]);
     });
 
-    it("never throws, even on hostile input", () => {
-      const hostile = new Proxy(
-        {},
+    it("resolves hostile input to an empty card with a dropped warning", () => {
+      const { card, warnings } = toAdaptiveCard(throwingNode());
+      expect(card.body).toEqual([]);
+      expect(warnings).toEqual([
         {
-          get() {
-            throw new Error("boom");
-          },
+          code: "dropped",
+          component: "Root",
+          detail: "Input could not be converted.",
         },
-      );
-      expect(() => toAdaptiveCard(hostile)).not.toThrow();
+      ]);
     });
 
     it("bounds a hostile root-level Proxy array with a fabricated length instead of hanging", () => {
-      const hostileRoot = new Proxy([], {
-        get(target, prop) {
-          if (prop === "length") return 2 ** 31;
-          if (typeof prop === "string" && /^\d+$/.test(prop)) {
-            return { $type: "Text", value: "x" };
-          }
-          return Reflect.get(target, prop);
-        },
-        has(target, prop) {
-          if (prop === "length") return true;
-          if (typeof prop === "string" && /^\d+$/.test(prop)) return true;
-          return Reflect.has(target, prop);
-        },
-      });
-      const { card, warnings } = toAdaptiveCard(hostileRoot);
-      expect(card.body.length).toBeLessThanOrEqual(200);
-      expect(warnings).toContainEqual(
-        expect.objectContaining({ code: "clamped", component: "Root" }),
+      const { card, warnings } = toAdaptiveCard(
+        fabricatedLength((index) => ({ $type: "Text", value: `T${index}` })),
       );
+      expect(card.body).toHaveLength(200);
+      expect(card.body[0]).toMatchObject({ text: "T0" });
+      expect(card.body[199]).toMatchObject({ text: "T199" });
+      expect(warnings).toEqual([
+        {
+          code: "clamped",
+          component: "Root",
+          detail: "children were clamped to 200 entries.",
+        },
+      ]);
     });
   });
 
@@ -2549,19 +2435,22 @@ describe("toAdaptiveCard", () => {
         })),
       }));
       const { card, warnings } = toAdaptiveCard(rows);
-      const totalCaptions = card.body.reduce(
-        (sum, element) => sum + (element as TeamsContainer).items.length,
-        0,
+      const captions = card.body.flatMap((element) =>
+        (element as TeamsContainer).items.map(
+          (item) => (item as TeamsTextBlock).text,
+        ),
       );
-      expect(totalCaptions).toBeLessThan(6000);
-      const budgetWarnings = warnings.filter(
-        (warning) =>
-          warning.code === "clamped" &&
-          warning.component === "Root" &&
-          warning.detail ===
-            `the tree was truncated after ${NODE_BUDGET} nodes.`,
-      );
-      expect(budgetWarnings).toHaveLength(1);
+      // A Col and its children array each spend a node, so 49 full rows fit.
+      expect(captions).toHaveLength(4900);
+      expect(captions[0]).toBe("r0c0");
+      expect(captions.at(-1)).toBe("r48c99");
+      expect(warnings.filter((warning) => warning.code === "clamped")).toEqual([
+        {
+          code: "clamped",
+          component: "Root",
+          detail: `the tree was truncated after ${NODE_BUDGET} nodes.`,
+        },
+      ]);
     });
   });
 });
@@ -2594,19 +2483,6 @@ describe("toTeamsAttachments", () => {
     }
   });
 
-  it("routes an unknown child through the normal warning path instead of filtering it silently", () => {
-    const { attachments, warnings } = toTeamsAttachments({
-      $type: "Carousel",
-      children: [{ $type: "Card", title: "Kept" }, { $type: "Mystery" }],
-    });
-    expect(attachments).toHaveLength(1);
-    expect(warnings).toContainEqual({
-      code: "dropped",
-      component: "Mystery",
-      detail: "Unknown component type was dropped.",
-    });
-  });
-
   it("wraps anything else as a single attachment with no attachmentLayout", () => {
     const { attachments, attachmentLayout, warnings } = toTeamsAttachments({
       $type: "Text",
@@ -2620,16 +2496,17 @@ describe("toTeamsAttachments", () => {
     expect(warnings).toEqual([]);
   });
 
-  it("never throws, even on hostile input", () => {
-    const hostile = new Proxy(
-      {},
-      {
-        get() {
-          throw new Error("boom");
+  it("resolves hostile input to no attachments with a dropped warning", () => {
+    expect(toTeamsAttachments(throwingNode())).toEqual({
+      attachments: [],
+      warnings: [
+        {
+          code: "dropped",
+          component: "Root",
+          detail: "Input could not be converted.",
         },
-      },
-    );
-    expect(() => toTeamsAttachments(hostile)).not.toThrow();
+      ],
+    });
   });
 
   it("keeps the same unnamed input id across separate carousel cards", () => {
@@ -2650,12 +2527,7 @@ describe("toTeamsAttachments", () => {
       return input.id;
     });
     expect(ids).toEqual(["input", "input"]);
-    expect(
-      warnings.some(
-        (warning) =>
-          warning.code === "clamped" && warning.detail.includes("already used"),
-      ),
-    ).toBe(false);
+    expect(warnings).toEqual([]);
   });
 
   it("numbers the repeats of one input id from _2 again in each carousel card", () => {
@@ -2664,7 +2536,7 @@ describe("toTeamsAttachments", () => {
       title,
       children: [{ $type: "Input" }, { $type: "Input" }, { $type: "Input" }],
     });
-    const { attachments } = toTeamsAttachments({
+    const { attachments, warnings } = toTeamsAttachments({
       $type: "Carousel",
       children: [card("A"), card("B")],
     });
@@ -2679,6 +2551,17 @@ describe("toTeamsAttachments", () => {
     expect(ids).toEqual([
       ["input", "input_2", "input_3"],
       ["input", "input_2", "input_3"],
+    ]);
+    const renamed = (id: string) => ({
+      code: "fallback",
+      component: "Input",
+      detail: `the input id "input" was already used on this card and was renamed to "${id}".`,
+    });
+    expect(warnings).toEqual([
+      renamed("input_2"),
+      renamed("input_3"),
+      renamed("input_2"),
+      renamed("input_3"),
     ]);
   });
 });
