@@ -84,8 +84,8 @@ describe.each(SCENES)("%s scene under page translation", (_, Scene) => {
     };
     window.addEventListener("error", onError);
 
-    let shown: string | null = null;
-    let expected: string | undefined;
+    const firstRun: (string | null)[] = [];
+    const secondRun: (string | null)[] = [];
     try {
       // One copy is translated as it runs; the other is the untranslated reference.
       const translated = render(<Harness Scene={Scene} hidden={false} />);
@@ -93,17 +93,20 @@ describe.each(SCENES)("%s scene under page translation", (_, Scene) => {
       const readShown = () => translated.container.textContent;
       const readExpected = () => reference.container.textContent?.toUpperCase();
 
-      const play = () => {
+      const play = (frames: (string | null)[]) => {
         for (let t = 0; t < RUN_MS; t += TICK_MS) {
           act(() => {
             vi.advanceTimersByTime(TICK_MS);
           });
           translate(translated.container);
-          expect(readShown()).toBe(readExpected());
+          const shown = readShown();
+          expect(shown).toBe(readExpected());
+          frames.push(shown);
+          if (vi.getTimerCount() === 0) break;
         }
       };
 
-      play();
+      play(firstRun);
       // Leaving the page hides it; coming back shows the kept page and restarts the scene.
       for (const hidden of [true, false]) {
         act(() => {
@@ -111,15 +114,20 @@ describe.each(SCENES)("%s scene under page translation", (_, Scene) => {
           reference.rerender(<Harness Scene={Scene} hidden={hidden} />);
         });
       }
-      play();
-      shown = readShown();
-      expected = readExpected();
+      play(secondRun);
     } finally {
       window.removeEventListener("error", onError);
     }
 
     expect(errors).toEqual([]);
     expect(translation.staleWrites).toEqual([]);
-    expect(shown).toBe(expected);
+    // Both copies stopping together would still match, so each run must move by itself.
+    expect(new Set(firstRun).size, "texts on arrival").toBeGreaterThan(1);
+    expect(new Set(secondRun).size, "texts after coming back").toBeGreaterThan(
+      1,
+    );
+    expect(secondRun.at(-1), "final text after coming back").toBe(
+      firstRun.at(-1),
+    );
   });
 });
