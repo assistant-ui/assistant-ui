@@ -40,6 +40,22 @@ describe("the Vue and Svelte block checker", () => {
   const page = "apps/docs/content/docs/__vue-svelte-fixture__.mdx";
   const fence = "```";
 
+  // Starting both checkers dominates the cost, so independent pages share one run.
+  const fixtures = new Map<string, string>();
+  let fixturesCheck: ReturnType<typeof checkVueSvelteBlocks> | undefined;
+  const addFixture = (name: string, lines: string[]) => {
+    const file = `apps/docs/content/docs/__vue-svelte-${name}__.mdx`;
+    fixtures.set(file, lines.join("\n"));
+    return async () => {
+      fixturesCheck ??= checkVueSvelteBlocks([...fixtures.keys()], (fixture) =>
+        fixtures.get(fixture)!,
+      );
+      await expect(fixturesCheck).resolves.toHaveProperty("checkerErrors", []);
+      const { results } = await fixturesCheck;
+      return results.filter((result) => result.page === file);
+    };
+  };
+
   it("parses spaced info strings and ignores mismatched closing fences", () => {
     const source = [
       `${fence} vue title="app/Spaced.vue"`,
@@ -57,47 +73,49 @@ describe("the Vue and Svelte block checker", () => {
     expect(blocks[0]!.code).toContain("</template>");
   });
 
+  const brokenLines = [
+    `${fence}vue`,
+    "<MissingFragment />",
+    fence,
+    `${fence}svelte`,
+    "<MissingFragment />",
+    fence,
+    `${fence}vue title="${"../".repeat(12)}escaped-docs-block.vue"`,
+    '<script setup lang="ts">',
+    'import { MissingVueExport } from "@assistant-ui/vue";',
+    "const bad: string = 1;",
+    "const count: number = 1;",
+    "</script>",
+    "<template><div>{{ count.toUpperCase() }}</div></template>",
+    fence,
+    `${fence}svelte title="src/Bad.svelte"`,
+    '<script lang="ts">',
+    '  import { missingSvelteExport } from "@assistant-ui/svelte";',
+    "  const bad: string = 1;",
+    "  const count: number = 1;",
+    "</script>",
+    "<p>{bad}</p>",
+    "<p>{count.toUpperCase()}</p>",
+    fence,
+  ];
+  const checkBroken = addFixture("broken", brokenLines);
+
   it("skips untitled blocks, prevents path traversal, and reports script and template errors", async () => {
-    const lines = [
-      `${fence}vue`,
-      "<MissingFragment />",
-      fence,
-      `${fence}svelte`,
-      "<MissingFragment />",
-      fence,
-      `${fence}vue title="${"../".repeat(12)}escaped-docs-block.vue"`,
-      '<script setup lang="ts">',
-      'import { MissingVueExport } from "@assistant-ui/vue";',
-      "const bad: string = 1;",
-      "const count: number = 1;",
-      "</script>",
-      "<template><div>{{ count.toUpperCase() }}</div></template>",
-      fence,
-      `${fence}svelte title="src/Bad.svelte"`,
-      '<script lang="ts">',
-      '  import { missingSvelteExport } from "@assistant-ui/svelte";',
-      "  const bad: string = 1;",
-      "  const count: number = 1;",
-      "</script>",
-      "<p>{bad}</p>",
-      "<p>{count.toUpperCase()}</p>",
-      fence,
-    ];
     const vueTemplateLine =
-      lines.indexOf(
+      brokenLines.indexOf(
         "<template><div>{{ count.toUpperCase() }}</div></template>",
       ) + 1;
     const svelteTemplateLine =
-      lines.indexOf("<p>{count.toUpperCase()}</p>") + 1;
+      brokenLines.indexOf("<p>{count.toUpperCase()}</p>") + 1;
 
-    const { results, checkerErrors } = await checkVueSvelteBlocks([page], () =>
-      lines.join("\n"),
-    );
-    expect(checkerErrors).toEqual([]);
+    const results = await checkBroken();
     expect(
-      [ROOT, path.dirname(ROOT), path.join(ROOT, "apps/docs")].some((dir) =>
-        existsSync(path.join(dir, "escaped-docs-block.vue")),
-      ),
+      [
+        path.parse(ROOT).root,
+        ROOT,
+        path.dirname(ROOT),
+        path.join(ROOT, "apps/docs"),
+      ].some((dir) => existsSync(path.join(dir, "escaped-docs-block.vue"))),
     ).toBe(false);
     expect(results).toHaveLength(2);
     expect(results[0]!.errors.some((e) => e.includes("TS2305"))).toBe(true);
@@ -121,46 +139,56 @@ describe("the Vue and Svelte block checker", () => {
     ).toBe(true);
   }, 120_000);
 
-  it("handles repeated extensionless titles without hanging", async () => {
-    const source = [
-      `${fence}vue title="App"`,
-      '<script setup lang="ts">',
-      "const ok: number = 1;",
-      "</script>",
-      "<template><div>{{ ok }}</div></template>",
-      fence,
-      `${fence}vue title="App"`,
-      '<script setup lang="ts">',
-      'const bad: number = "no";',
-      "</script>",
-      "<template><div>{{ bad }}</div></template>",
-      fence,
-      `${fence}svelte title="Counter"`,
-      '<script lang="ts">',
-      "  const ok: number = 1;",
-      "</script>",
-      "<p>{ok}</p>",
-      fence,
-      `${fence}svelte title="Counter"`,
-      '<script lang="ts">',
-      '  const bad: number = "no";',
-      "</script>",
-      "<p>{bad}</p>",
-      fence,
-    ].join("\n");
+  const checkRepeated = addFixture("repeated", [
+    `${fence}vue title="App"`,
+    '<script setup lang="ts">',
+    "const ok: number = 1;",
+    "</script>",
+    "<template><div>{{ ok }}</div></template>",
+    fence,
+    `${fence}vue title="App"`,
+    '<script setup lang="ts">',
+    'const bad: number = "no";',
+    "</script>",
+    "<template><div>{{ bad }}</div></template>",
+    fence,
+    `${fence}svelte title="Counter"`,
+    '<script lang="ts">',
+    "  const ok: number = 1;",
+    "</script>",
+    "<p>{ok}</p>",
+    fence,
+    `${fence}svelte title="Counter"`,
+    '<script lang="ts">',
+    '  const bad: number = "no";',
+    "</script>",
+    "<p>{bad}</p>",
+    fence,
+    `${fence}vue title="App"`,
+    '<script setup lang="ts">',
+    "const last: number = 2;",
+    "</script>",
+    "<template><div>{{ last }}</div></template>",
+    fence,
+    `${fence}svelte title="Counter"`,
+    '<script lang="ts">',
+    "  const last: number = 2;",
+    "</script>",
+    "<p>{last}</p>",
+    fence,
+  ]);
 
-    const { results, checkerErrors } = await checkVueSvelteBlocks(
-      [page],
-      () => source,
-    );
-    expect(checkerErrors).toEqual([]);
-    expect(results).toHaveLength(4);
+  it("handles repeated extensionless titles without hanging", async () => {
+    const results = await checkRepeated();
+    expect(results).toHaveLength(6);
     expect(results[0]!.errors).toEqual([]);
     expect(results[1]!.errors.some((e) => e.includes("TS2322"))).toBe(true);
     expect(results[2]!.errors).toEqual([]);
     expect(results[3]!.errors.some((e) => e.includes("not assignable"))).toBe(
       true,
     );
+    expect(results[4]!.errors).toEqual([]);
+    expect(results[5]!.errors).toEqual([]);
   }, 120_000);
 
   it("checks imports and reports errors in the TypeScript files on the same page", async () => {
@@ -216,83 +244,86 @@ describe("the Vue and Svelte block checker", () => {
     );
   }, 120_000);
 
-  it("stubs missing relative and dynamic imports while resolving same-page relative blocks", async () => {
-    const source = [
-      `${fence}vue title="app/components/Child.vue"`,
-      '<script setup lang="ts">',
-      "defineProps<{ label: string }>();",
-      "</script>",
-      "<template><span /></template>",
-      fence,
-      `${fence}vue title="app/components/Parent.vue"`,
-      '<script setup lang="ts">',
-      'import Child from "./Child.vue";',
-      'import MissingComp from "./MissingComp.vue";',
-      'const loadAlias = () => import("~/lib/dynamic");',
-      'const loadRel = () => import("./dynamic-rel");',
-      "void loadAlias;",
-      "void loadRel;",
-      "</script>",
-      '<template><div><Child label="ok" /><MissingComp /></div></template>',
-      fence,
-      `${fence}svelte title="src/SvelteParent.svelte"`,
-      '<script lang="ts">',
-      '  import MissingSvelte from "./MissingSvelte.svelte";',
-      '  const loadAlias = () => import("~/lib/dynamic-svelte");',
-      "  void loadAlias;",
-      "</script>",
-      "<MissingSvelte />",
-      fence,
-    ].join("\n");
+  const relativeLines = [
+    `${fence}vue title="app/components/Child.vue"`,
+    '<script setup lang="ts">',
+    "defineProps<{ label: string }>();",
+    "</script>",
+    "<template><span /></template>",
+    fence,
+    `${fence}vue title="app/components/Parent.vue"`,
+    '<script setup lang="ts">',
+    'import Child from "./Child.vue";',
+    'import MissingComp from "./MissingComp.vue";',
+    'const loadAlias = () => import("~/lib/dynamic");',
+    'const loadRel = () => import("./dynamic-rel");',
+    "void loadAlias;",
+    "void loadRel;",
+    "</script>",
+    '<template><div><Child label="ok" /><MissingComp /></div></template>',
+    fence,
+    `${fence}svelte title="src/SvelteParent.svelte"`,
+    '<script lang="ts">',
+    '  import MissingSvelte from "./MissingSvelte.svelte";',
+    '  const loadAlias = () => import("~/lib/dynamic-svelte");',
+    "  void loadAlias;",
+    "</script>",
+    "<MissingSvelte />",
+    fence,
+    `${fence}vue title="app/components/BadParent.vue"`,
+    '<script setup lang="ts">',
+    'import Child from "./Child.vue";',
+    "</script>",
+    '<template><Child :label="1" /></template>',
+    fence,
+  ];
+  const checkRelative = addFixture("relative", relativeLines);
 
-    const { results, checkerErrors } = await checkVueSvelteBlocks(
-      [page],
-      () => source,
-    );
-    expect(checkerErrors).toEqual([]);
-    expect(results.map((r) => r.errors)).toEqual([[], [], []]);
+  it("stubs missing relative and dynamic imports while resolving same-page relative blocks", async () => {
+    const results = await checkRelative();
+    expect(results).toHaveLength(4);
+    expect(results.slice(0, 3).map((r) => r.errors)).toEqual([[], [], []]);
+    const mismatchLine =
+      relativeLines.indexOf('<template><Child :label="1" /></template>') + 1;
+    expect(
+      results[3]!.errors.some(
+        (e) => e.startsWith(`${mismatchLine}:`) && e.includes("TS2322"),
+      ),
+    ).toBe(true);
   }, 120_000);
 
-  it("stubs uninstalled bare packages and subpaths as any without suppressing installed or node: imports", async () => {
-    const source = [
-      `${fence}vue title="app/components/UninstalledBare.vue"`,
-      '<script setup lang="ts">',
-      'import { join } from "node:path";',
-      'import DefaultWidget, { makeWidget, type WidgetOpts } from "a-package-nobody-installs";',
-      'import * as SubPkg from "a-package-nobody-installs/subpath";',
-      'import { scopedHelper } from "@scope-nobody-installs/pkg/client";',
-      "const opts: WidgetOpts<string> = { label: join('a', 'b') };",
-      "const built = makeWidget(opts);",
-      "const picked = SubPkg.pick(built);",
-      "void scopedHelper(picked);",
-      "</script>",
-      "<template><DefaultWidget /></template>",
-      fence,
-      `${fence}svelte title="src/UninstalledBare.svelte"`,
-      '<script lang="ts">',
-      '  import { join } from "node:path";',
-      '  import DefaultWidget, { makeWidget, type WidgetOpts } from "a-package-nobody-installs";',
-      '  import * as SubPkg from "a-package-nobody-installs/subpath";',
-      '  import { scopedHelper } from "@scope-nobody-installs/pkg/client";',
-      "  const opts: WidgetOpts<string> = { label: join('a', 'b') };",
-      "  const built = makeWidget(opts);",
-      "  const picked = SubPkg.pick(built);",
-      "  void scopedHelper(picked);",
-      "</script>",
-      "<DefaultWidget />",
-      fence,
-    ].join("\n");
+  const checkUninstalled = addFixture("uninstalled", [
+    `${fence}vue title="app/components/UninstalledBare.vue"`,
+    '<script setup lang="ts">',
+    'import { join } from "node:path";',
+    'import DefaultWidget, { makeWidget, type WidgetOpts } from "a-package-nobody-installs";',
+    'import * as SubPkg from "a-package-nobody-installs/subpath";',
+    'import { scopedHelper } from "@scope-nobody-installs/pkg/client";',
+    "const opts: WidgetOpts<string> = { label: join('a', 'b') };",
+    "const built = makeWidget(opts);",
+    "const picked = SubPkg.pick(built);",
+    "void scopedHelper(picked);",
+    "</script>",
+    "<template><DefaultWidget /></template>",
+    fence,
+    `${fence}svelte title="src/UninstalledBare.svelte"`,
+    '<script lang="ts">',
+    '  import { join } from "node:path";',
+    '  import DefaultWidget, { makeWidget, type WidgetOpts } from "a-package-nobody-installs";',
+    '  import * as SubPkg from "a-package-nobody-installs/subpath";',
+    '  import { scopedHelper } from "@scope-nobody-installs/pkg/client";',
+    "  const opts: WidgetOpts<string> = { label: join('a', 'b') };",
+    "  const built = makeWidget(opts);",
+    "  const picked = SubPkg.pick(built);",
+    "  void scopedHelper(picked);",
+    "</script>",
+    "<DefaultWidget />",
+    fence,
+  ]);
 
-    const { results, checkerErrors } = await checkVueSvelteBlocks(
-      [page],
-      () => source,
-    );
-    expect(checkerErrors).toEqual([]);
-    expect(results).toHaveLength(2);
-    for (const result of results) {
-      expect(result.errors.join("\n")).not.toContain("Cannot find module");
-      expect(result.errors).toEqual([]);
-    }
+  it("stubs uninstalled bare packages and subpaths as any without suppressing installed or node: imports", async () => {
+    const results = await checkUninstalled();
+    expect(results.map((r) => r.errors)).toEqual([[], []]);
   }, 120_000);
 
   it("isolates same-named $lib imports across pages", async () => {
