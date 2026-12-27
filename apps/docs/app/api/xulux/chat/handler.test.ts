@@ -248,19 +248,7 @@ describe("createXuluxChatHandler access boundary", () => {
       .spyOn(console, "error")
       .mockImplementation(() => {});
     onTestFinished(() => consoleError.mockRestore());
-    mocks.requireSession.mockReturnValue({
-      id: "signed-session-1234567890",
-      expiresAt: Date.now() + 60_000,
-    });
-    mocks.checkRateLimit.mockResolvedValue(null);
-    mocks.beginTurn.mockResolvedValue({
-      denied: null,
-      budgetDate: "2026-08-27",
-      reservedMicroUsd: 50_000,
-    });
-    mocks.streamText.mockReturnValue({
-      toUIMessageStreamResponse: () => new Response("ok"),
-    });
+    mockMeteredTurn();
 
     const response = await createXuluxChatHandler(agent)(request());
 
@@ -274,19 +262,7 @@ describe("createXuluxChatHandler access boundary", () => {
   });
 
   it("forwards the request abort signal to streamText", async () => {
-    mocks.requireSession.mockReturnValue({
-      id: "signed-session-1234567890",
-      expiresAt: Date.now() + 60_000,
-    });
-    mocks.checkRateLimit.mockResolvedValue(null);
-    mocks.beginTurn.mockResolvedValue({
-      denied: null,
-      budgetDate: "2026-08-27",
-      reservedMicroUsd: 50_000,
-    });
-    mocks.streamText.mockReturnValue({
-      toUIMessageStreamResponse: () => new Response("ok"),
-    });
+    mockMeteredTurn();
 
     const req = request();
     const response = await createXuluxChatHandler(agent)(req);
@@ -296,19 +272,7 @@ describe("createXuluxChatHandler access boundary", () => {
   });
 
   it("converts messages with the tool set it streams with", async () => {
-    mocks.requireSession.mockReturnValue({
-      id: "signed-session-1234567890",
-      expiresAt: Date.now() + 60_000,
-    });
-    mocks.checkRateLimit.mockResolvedValue(null);
-    mocks.beginTurn.mockResolvedValue({
-      denied: null,
-      budgetDate: "2026-08-27",
-      reservedMicroUsd: 50_000,
-    });
-    mocks.streamText.mockReturnValue({
-      toUIMessageStreamResponse: () => new Response("ok"),
-    });
+    mockMeteredTurn();
     const tools = {};
 
     await createXuluxChatHandler({ ...agent, prepareTools: () => tools })(
@@ -320,19 +284,7 @@ describe("createXuluxChatHandler access boundary", () => {
   });
 
   it("hands the agent an empty tool map when the request sends none", async () => {
-    mocks.requireSession.mockReturnValue({
-      id: "signed-session-1234567890",
-      expiresAt: Date.now() + 60_000,
-    });
-    mocks.checkRateLimit.mockResolvedValue(null);
-    mocks.beginTurn.mockResolvedValue({
-      denied: null,
-      budgetDate: "2026-08-27",
-      reservedMicroUsd: 50_000,
-    });
-    mocks.streamText.mockReturnValue({
-      toUIMessageStreamResponse: () => new Response("ok"),
-    });
+    mockMeteredTurn();
     const prepareTools = vi.fn(() => ({}));
 
     const response = await createXuluxChatHandler({ ...agent, prepareTools })(
@@ -346,19 +298,7 @@ describe("createXuluxChatHandler access boundary", () => {
   });
 
   it("runs the metered model whatever model the request names", async () => {
-    mocks.requireSession.mockReturnValue({
-      id: "signed-session-1234567890",
-      expiresAt: Date.now() + 60_000,
-    });
-    mocks.checkRateLimit.mockResolvedValue(null);
-    mocks.beginTurn.mockResolvedValue({
-      denied: null,
-      budgetDate: "2026-08-27",
-      reservedMicroUsd: 50_000,
-    });
-    mocks.streamText.mockReturnValue({
-      toUIMessageStreamResponse: () => new Response("ok"),
-    });
+    mockMeteredTurn();
 
     const response = await createXuluxChatHandler(agent)(
       request({ modelName: "gpt-6-luna", reasoningEffort: "medium" }),
