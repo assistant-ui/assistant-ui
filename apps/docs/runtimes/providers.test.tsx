@@ -1,9 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { renderToString } from "react-dom/server";
-import {
-  CloudFileAttachmentAdapter,
-  SimpleImageAttachmentAdapter,
-} from "@assistant-ui/react";
+import { SimpleImageAttachmentAdapter } from "@assistant-ui/react";
 import { DocsRuntimeProvider } from "./docs";
 import { InteractableRuntimeProvider } from "./interactable";
 import { DocsAssistantRuntimeProvider } from "./docs-assistant";
@@ -27,11 +24,11 @@ vi.mock("@assistant-ui/react", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   AssistantRuntimeProvider: ({ children }: { children?: unknown }) => children,
   useAui: () => ({}),
+  useAuiEvent: () => {},
   Tools: (v: unknown) => v,
   Suggestions: (v: unknown) => v,
   unstable_Interactables: () => ({}),
   ModelContextClient: () => ({}),
-  CloudFileAttachmentAdapter: class CloudFileAttachmentAdapter {},
   SimpleImageAttachmentAdapter: class SimpleImageAttachmentAdapter {},
 }));
 
@@ -50,20 +47,18 @@ const runtimeOptions = () =>
     adapters?: Record<string, unknown>;
   };
 
-it("wires the docs surface with a cloud, dictation and cloud attachments", () => {
+it("wires the docs surface with a cloud, dictation and the default attachments", () => {
   renderToString(<DocsRuntimeProvider>{null}</DocsRuntimeProvider>);
 
   expect(useSpeechAdapters).toHaveBeenCalledWith({ dictation: true });
   expect(useDocsCloud).toHaveBeenCalled();
   expect(runtimeOptions().cloud).toBe("cloud");
   expect(runtimeOptions().sendAutomatically).toBe(true);
-  expect(runtimeOptions().adapters?.attachments).toBeInstanceOf(
-    CloudFileAttachmentAdapter,
-  );
+  expect(runtimeOptions().adapters?.attachments).toBeUndefined();
   expect(runtimeOptions().adapters?.feedback).toBeDefined();
 });
 
-it("wires the interactable sample with a cloud and image attachments", () => {
+it("wires the interactable sample with a cloud and the default attachments", () => {
   renderToString(
     <InteractableRuntimeProvider>{null}</InteractableRuntimeProvider>,
   );
@@ -71,10 +66,7 @@ it("wires the interactable sample with a cloud and image attachments", () => {
   expect(useDocsCloud).toHaveBeenCalled();
   expect(runtimeOptions().cloud).toBe("cloud");
   expect(runtimeOptions().sendAutomatically).toBe(true);
-  expect(runtimeOptions().adapters?.attachments).toBeInstanceOf(
-    SimpleImageAttachmentAdapter,
-  );
-  expect(runtimeOptions().adapters?.feedback).toBeUndefined();
+  expect(runtimeOptions().adapters).toBeUndefined();
   expect(useSpeechAdapters).not.toHaveBeenCalled();
 });
 

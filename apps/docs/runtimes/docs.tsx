@@ -3,7 +3,6 @@
 import { useEffect, useMemo, type ReactNode } from "react";
 import {
   AssistantRuntimeProvider,
-  CloudFileAttachmentAdapter,
   Suggestions,
   Tools,
   unstable_Interactables,
@@ -15,6 +14,7 @@ import { feedbackAdapter } from "@/lib/feedback-adapter";
 import docsToolkit from "@/lib/docs-toolkit";
 import { DOCS_CHAT_SUGGESTIONS } from "@/lib/chat-example-prompts";
 import { MemoryInstructions } from "@/components/shared/memory";
+import { AttachmentErrorToast } from "./attachments";
 import {
   followUpSuggestionAdapter,
   useDocsCloud,
@@ -47,10 +47,9 @@ export function DocsRuntimeProvider({
     () => ({
       ...speech,
       feedback: feedbackAdapter,
-      attachments: new CloudFileAttachmentAdapter(cloud),
       ...(followUps ? { suggestion: followUpSuggestionAdapter } : {}),
     }),
-    [cloud, followUps, speech],
+    [followUps, speech],
   );
 
   const runtime = useDocsChatRuntime({
@@ -80,6 +79,7 @@ export function DocsRuntimeProvider({
   return (
     <AssistantRuntimeProvider config={config} runtime={runtime}>
       <MemoryInstructions />
+      <AttachmentErrorToast />
       {children}
 
       {devtools ? <DevToolsModal /> : null}

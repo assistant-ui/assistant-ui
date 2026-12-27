@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, type ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import {
   AssistantRuntimeProvider,
   AuiProvider,
-  SimpleImageAttachmentAdapter,
   unstable_Interactables,
   AuiConfig,
 } from "@assistant-ui/react";
+import { AttachmentErrorToast } from "./attachments";
 import { useDocsCloud, useDocsChatRuntime } from "./chat-runtime";
 
 const EMPTY_CONFIG = AuiConfig({});
@@ -33,14 +33,8 @@ function InteractableRuntimeProviderInner({
 }) {
   const { cloud, claims } = useDocsCloud();
 
-  const adapters = useMemo(
-    () => ({ attachments: new SimpleImageAttachmentAdapter() }),
-    [],
-  );
-
   const runtime = useDocsChatRuntime({
     cloud,
-    adapters,
     sendAutomatically: true,
   });
 
@@ -55,6 +49,7 @@ function InteractableRuntimeProviderInner({
 
   return (
     <AssistantRuntimeProvider config={config} runtime={runtime}>
+      <AttachmentErrorToast />
       {children}
     </AssistantRuntimeProvider>
   );
