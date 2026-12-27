@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { auiV0DecodeSafely, auiV0Encode } from "../react/runtimes/cloud/auiV0";
+import type { CompleteAttachment } from "../types/attachment";
 
 describe("auiV0Encode", () => {
   it("warns about non-JSON data on both paths without serializing it for the warning", () => {
@@ -212,35 +213,6 @@ describe("auiV0Encode", () => {
     ]);
   });
 
-  it("preserves a pending tool-call approval in the core cloud encoder", () => {
-    const encoded = auiV0Encode({
-      id: "m1",
-      createdAt: new Date("2026-03-15T00:00:00.000Z"),
-      role: "assistant",
-      status: { type: "requires-action", reason: "tool-calls" },
-      metadata: {
-        unstable_state: null,
-        unstable_annotations: [],
-        unstable_data: [],
-        steps: [],
-        custom: {},
-      },
-      content: [
-        {
-          type: "tool-call",
-          toolCallId: "call-1",
-          toolName: "send_email",
-          args: {},
-          argsText: "{}",
-          approval: { id: "a1" },
-        },
-      ],
-    });
-
-    const toolCall = encoded.content.find((p) => p.type === "tool-call");
-    expect(toolCall).toMatchObject({ approval: { id: "a1" } });
-  });
-
   it("round-trips an answered questionnaire approval", () => {
     const approval = {
       id: "a1",
@@ -293,51 +265,6 @@ describe("auiV0Encode", () => {
       (p) => p.type === "tool-call",
     );
     expect(toolCall).toMatchObject({ approval });
-  });
-
-  it("preserves user attachments in the core cloud encoder", () => {
-    const encoded = auiV0Encode({
-      id: "m1",
-      createdAt: new Date("2026-03-15T00:00:00.000Z"),
-      role: "user",
-      metadata: { custom: {} },
-      content: [{ type: "text", text: "please review this" }],
-      attachments: [
-        {
-          id: "att-1",
-          type: "document",
-          name: "proposal.pdf",
-          contentType: "application/pdf",
-          status: { type: "complete" },
-          content: [
-            {
-              type: "file",
-              data: "data:application/pdf;base64,JVBERi0xLjQ=",
-              mimeType: "application/pdf",
-              filename: "proposal.pdf",
-            },
-          ],
-        },
-      ],
-    });
-
-    expect(encoded.attachments).toEqual([
-      {
-        id: "att-1",
-        type: "document",
-        name: "proposal.pdf",
-        contentType: "application/pdf",
-        status: { type: "complete" },
-        content: [
-          {
-            type: "file",
-            data: "data:application/pdf;base64,JVBERi0xLjQ=",
-            mimeType: "application/pdf",
-            filename: "proposal.pdf",
-          },
-        ],
-      },
-    ]);
   });
 
   it("preserves file sourceType in the core cloud encoder", () => {
@@ -574,33 +501,6 @@ describe("auiV0Encode", () => {
     ]);
   });
 
-  it("preserves data message parts verbatim in the core cloud encoder", () => {
-    const encoded = auiV0Encode({
-      id: "m1",
-      createdAt: new Date("2026-03-15T00:00:00.000Z"),
-      role: "assistant",
-      status: { type: "complete", reason: "stop" },
-      metadata: {
-        unstable_state: null,
-        unstable_annotations: [],
-        unstable_data: [],
-        steps: [],
-        custom: {},
-      },
-      content: [
-        { type: "text", text: "planned" },
-        { type: "data", name: "PredictState", data: { steps: ["a"] } },
-        { type: "data", name: "PredictState", data: '{"steps":["a","b"]}' },
-      ],
-    });
-
-    expect(encoded.content).toEqual([
-      { type: "text", text: "planned" },
-      { type: "data", name: "PredictState", data: { steps: ["a"] } },
-      { type: "data", name: "PredictState", data: '{"steps":["a","b"]}' },
-    ]);
-  });
-
   it("omits absent image filename and provider metadata", () => {
     const content = auiV0Encode({
       id: "local",
@@ -777,6 +677,8 @@ describe("auiV0DecodeSafely", () => {
       ],
     });
 
+    expect(content.content[0]).toHaveProperty("approval", { id: "a1" });
+
     const decoded = auiV0DecodeSafely({
       id: "cloud",
       parent_id: null,
@@ -798,44 +700,7 @@ describe("auiV0DecodeSafely", () => {
   });
 
   it("restores user attachments from core cloud history", () => {
-    const content = auiV0Encode({
-      id: "local",
-      createdAt: new Date("2026-03-15T00:00:00.000Z"),
-      role: "user",
-      metadata: { custom: {} },
-      content: [{ type: "text", text: "please review this" }],
-      attachments: [
-        {
-          id: "att-1",
-          type: "document",
-          name: "proposal.pdf",
-          contentType: "application/pdf",
-          status: { type: "complete" },
-          content: [
-            {
-              type: "file",
-              data: "data:application/pdf;base64,JVBERi0xLjQ=",
-              mimeType: "application/pdf",
-              filename: "proposal.pdf",
-            },
-          ],
-        },
-      ],
-    });
-
-    const decoded = auiV0DecodeSafely({
-      id: "cloud",
-      parent_id: null,
-      height: 0,
-      created_at: new Date("2026-03-15T00:00:00.000Z"),
-      updated_at: new Date("2026-03-15T00:00:00.000Z"),
-      format: "aui/v0",
-      content: content as never,
-    });
-
-    expect(decoded?.message.role).toBe("user");
-    if (decoded?.message.role !== "user") throw new Error("expected user");
-    expect(decoded.message.attachments).toEqual([
+    const attachments: CompleteAttachment[] = [
       {
         id: "att-1",
         type: "document",
@@ -851,7 +716,31 @@ describe("auiV0DecodeSafely", () => {
           },
         ],
       },
-    ]);
+    ];
+    const content = auiV0Encode({
+      id: "local",
+      createdAt: new Date("2026-03-15T00:00:00.000Z"),
+      role: "user",
+      metadata: { custom: {} },
+      content: [{ type: "text", text: "please review this" }],
+      attachments: structuredClone(attachments),
+    });
+
+    expect(content.attachments).toEqual(attachments);
+
+    const decoded = auiV0DecodeSafely({
+      id: "cloud",
+      parent_id: null,
+      height: 0,
+      created_at: new Date("2026-03-15T00:00:00.000Z"),
+      updated_at: new Date("2026-03-15T00:00:00.000Z"),
+      format: "aui/v0",
+      content: content as never,
+    });
+
+    expect(decoded?.message.role).toBe("user");
+    if (decoded?.message.role !== "user") throw new Error("expected user");
+    expect(decoded.message.attachments).toEqual(attachments);
   });
 
   const toolCallMessage = (
@@ -902,6 +791,18 @@ describe("auiV0DecodeSafely", () => {
 
     const toolCall = encoded.content.find((p) => p.type === "tool-call");
     expect(toolCall).toHaveProperty("result", result);
+
+    const decoded = auiV0DecodeSafely({
+      id: "m1",
+      parent_id: null,
+      format: "aui/v0",
+      content: encoded,
+      created_at: new Date("2026-03-15T00:00:00.000Z"),
+    } as unknown as Parameters<typeof auiV0DecodeSafely>[0]);
+
+    expect(
+      decoded?.message.content.find((p) => p.type === "tool-call"),
+    ).toHaveProperty("result", result);
   });
 
   it("omits absent fields without warning for an unsettled tool call", () => {
@@ -919,23 +820,6 @@ describe("auiV0DecodeSafely", () => {
     }
   });
 
-  it("keeps tool-call artifact, model content, and provider metadata", () => {
-    const encoded = auiV0Encode(
-      toolCallMessage({
-        artifact,
-        modelContent: artifactModelContent,
-        providerMetadata,
-      }),
-    );
-
-    const toolCall = encoded.content.find((p) => p.type === "tool-call");
-    expect(toolCall).toMatchObject({
-      artifact,
-      modelContent: artifactModelContent,
-      providerMetadata,
-    });
-  });
-
   it("restores tool-call artifact, model content, and provider metadata", () => {
     const encoded = auiV0Encode(
       toolCallMessage({
@@ -944,6 +828,12 @@ describe("auiV0DecodeSafely", () => {
         providerMetadata,
       }),
     );
+    expect(encoded.content.find((p) => p.type === "tool-call")).toMatchObject({
+      artifact,
+      modelContent: artifactModelContent,
+      providerMetadata,
+    });
+
     const decoded = auiV0DecodeSafely({
       id: "m1",
       parent_id: null,
@@ -1062,22 +952,6 @@ describe("auiV0DecodeSafely", () => {
     );
   });
 
-  it("carries a falsy tool-call result through a decode round trip", () => {
-    const encoded = auiV0Encode(toolCallMessage({ result: false }));
-    const decoded = auiV0DecodeSafely({
-      id: "m1",
-      parent_id: null,
-      format: "aui/v0",
-      content: encoded,
-      created_at: new Date("2026-03-15T00:00:00.000Z"),
-    } as unknown as Parameters<typeof auiV0DecodeSafely>[0]);
-
-    const toolCall = decoded?.message.content.find(
-      (p) => p.type === "tool-call",
-    );
-    expect(toolCall).toHaveProperty("result", false);
-  });
-
   const modelContent = [
     { type: "text" as const, text: "The report is ready." },
     {
@@ -1148,6 +1022,11 @@ describe("auiV0DecodeSafely", () => {
   });
 
   it("round-trips data message parts, keeping repeated names in order", () => {
+    const parts = [
+      { type: "text", text: "planned" },
+      { type: "data", name: "PredictState", data: { steps: ["a"] } },
+      { type: "data", name: "PredictState", data: '{"steps":["a","b"]}' },
+    ] as const;
     const content = auiV0Encode({
       id: "local",
       createdAt: new Date("2026-03-15T00:00:00.000Z"),
@@ -1160,12 +1039,10 @@ describe("auiV0DecodeSafely", () => {
         steps: [],
         custom: {},
       },
-      content: [
-        { type: "text", text: "planned" },
-        { type: "data", name: "PredictState", data: { steps: ["a"] } },
-        { type: "data", name: "PredictState", data: '{"steps":["a","b"]}' },
-      ],
+      content: structuredClone(parts),
     });
+
+    expect(content.content).toEqual(parts);
 
     const decoded = auiV0DecodeSafely({
       id: "cloud",
@@ -1179,11 +1056,7 @@ describe("auiV0DecodeSafely", () => {
 
     if (decoded?.message.role !== "assistant")
       throw new Error("expected assistant");
-    expect(decoded.message.content).toEqual([
-      { type: "text", text: "planned" },
-      { type: "data", name: "PredictState", data: { steps: ["a"] } },
-      { type: "data", name: "PredictState", data: '{"steps":["a","b"]}' },
-    ]);
+    expect(decoded.message.content).toEqual(parts);
   });
 
   it("round-trips parent IDs and tool-call state", () => {
