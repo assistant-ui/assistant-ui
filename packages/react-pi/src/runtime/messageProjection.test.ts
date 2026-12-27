@@ -686,15 +686,23 @@ describe("messageProjection", () => {
     expect(parts[1]).toMatchObject({ type: "text", text: "visible note" });
   });
 
-  it("leaves system messages out of the thread without splitting a turn", () => {
-    const system = (extra: Partial<PiAgentMessage> = {}): PiAgentMessage => ({
+  it.each<PiAgentMessage>([
+    {
       role: "system",
       content: "",
-      timestamp: 1,
-      ...extra,
-    });
+      toolsAdded: [{ name: "search" }],
+      timestamp: 4,
+    },
+    {
+      role: "custom",
+      customType: "reminder",
+      content: "review the diff",
+      display: false,
+      timestamp: 4,
+    },
+  ])("leaves a hidden $role message out without splitting a turn", (hidden) => {
     const messages: PiAgentMessage[] = [
-      system({ content: "You are a coding agent." }),
+      hidden,
       { role: "user", content: "add a tool", timestamp: 2 },
       assistant([toolCall("tc1", "install", {})], { stopReason: "toolUse" }),
       {
@@ -705,7 +713,7 @@ describe("messageProjection", () => {
         isError: false,
         timestamp: 3,
       },
-      system({ toolsAdded: [{ name: "search" }] }),
+      hidden,
       assistant([{ type: "text", text: "done" }]),
     ];
 
@@ -716,9 +724,14 @@ describe("messageProjection", () => {
       "text",
     ]);
 
+    const waiting = input(messages.slice(0, -1), { runStatus: "running" });
+    expect(projectPiThreadMessages(waiting).at(-1)!.status).toEqual({
+      type: "running",
+    });
+
     const projector = new PiThreadMessageProjector();
     for (let length = 1; length <= messages.length; length++) {
-      const step = input(messages.slice(0, length));
+      const step = input(messages.slice(0, length), { runStatus: "running" });
       expect(projector.project(step)).toEqual(projectPiThreadMessages(step));
     }
   });

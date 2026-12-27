@@ -391,9 +391,11 @@ const projectPiThreadMessagesFrom = (
       }
 
       case "custom": {
-        flush(false);
         const m = message as PiCustomMessage;
-        if (!m.display) break; // hidden from UI, still in LLM context
+        // Hidden from UI, still in LLM context. Extensions insert these between
+        // the assistant messages of one run, so the group stays open.
+        if (!m.display) break;
+        flush(false);
         out.push({
           id: messageId(index),
           role: "assistant",
@@ -681,7 +683,12 @@ const changedHostUiToolCallIds = (
 
 const isAssistantGroupMessage = (message: PiAgentMessage | undefined) => {
   const role = message?.role;
-  return role === "assistant" || role === "toolResult" || role === "system";
+  return (
+    role === "assistant" ||
+    role === "toolResult" ||
+    role === "system" ||
+    (role === "custom" && !(message as PiCustomMessage).display)
+  );
 };
 
 const assistantGroupStart = (
@@ -698,9 +705,9 @@ const assistantGroupStart = (
 
 const trailingAssistantMessageIndex = (messages: readonly PiAgentMessage[]) => {
   for (let index = messages.length - 1; index >= 0; index--) {
-    const role = messages[index]!.role;
-    if (role === "assistant") return index;
-    if (role !== "toolResult" && role !== "system") return undefined;
+    const message = messages[index]!;
+    if (message.role === "assistant") return index;
+    if (!isAssistantGroupMessage(message)) return undefined;
   }
   return undefined;
 };
