@@ -26,8 +26,10 @@ const installLocalStorage = (storage: Storage): void => {
   });
 };
 
-const installEmptyLocalStorage = () => {
-  const values = new Map<string, string>();
+const installMapLocalStorage = (
+  entries: Iterable<readonly [string, string]> = [],
+) => {
+  const values = new Map(entries);
   installLocalStorage({
     getItem: (key) => values.get(key) ?? null,
     setItem: (key, value) => {
@@ -76,39 +78,19 @@ describe("AssistantCloudAnonymousAuthStrategy", () => {
   });
 
   it("reads the stored anonymous refresh token", () => {
-    const values = new Map([[refreshTokenKey, JSON.stringify(refreshToken)]]);
-    installLocalStorage({
-      getItem: (key) => values.get(key) ?? null,
-      setItem: (key, value) => {
-        values.set(key, value);
-      },
-      removeItem: (key) => {
-        values.delete(key);
-      },
-    } as Storage);
+    installMapLocalStorage([[refreshTokenKey, JSON.stringify(refreshToken)]]);
 
     expect(readAnonymousRefreshToken(baseUrl)).toBe(refreshToken.token);
   });
 
   it("reads the token stored for a base url given with a trailing slash", () => {
-    // The two-step cast below erases the contextual Storage typing the plain
-    // `as Storage` sites get, so this parameter needs its own annotation.
-    installLocalStorage({
-      getItem: (key: string) =>
-        key === refreshTokenKey ? JSON.stringify(refreshToken) : null,
-      setItem: vi.fn(),
-      removeItem: vi.fn(),
-    } as unknown as Storage);
+    installMapLocalStorage([[refreshTokenKey, JSON.stringify(refreshToken)]]);
 
     expect(readAnonymousRefreshToken(`${baseUrl}/`)).toBe(refreshToken.token);
   });
 
   it("returns null when no anonymous refresh token is stored", () => {
-    installLocalStorage({
-      getItem: () => null,
-      setItem: vi.fn(),
-      removeItem: vi.fn(),
-    } as unknown as Storage);
+    installMapLocalStorage();
 
     expect(readAnonymousRefreshToken(baseUrl)).toBeNull();
   });
@@ -119,7 +101,7 @@ describe("AssistantCloudAnonymousAuthStrategy", () => {
       vi.useFakeTimers();
       const now = Date.UTC(2026, 8, 4, 12, 0, 0);
       vi.setSystemTime(now);
-      const values = new Map([
+      installMapLocalStorage([
         [
           refreshTokenKey,
           JSON.stringify({
@@ -128,15 +110,6 @@ describe("AssistantCloudAnonymousAuthStrategy", () => {
           }),
         ],
       ]);
-      installLocalStorage({
-        getItem: (key) => values.get(key) ?? null,
-        setItem: (key, value) => {
-          values.set(key, value);
-        },
-        removeItem: (key) => {
-          values.delete(key);
-        },
-      } as Storage);
 
       expect(readAnonymousRefreshToken(baseUrl)).toBeNull();
     },
@@ -150,16 +123,7 @@ describe("AssistantCloudAnonymousAuthStrategy", () => {
     "2099-01-01 00:00:00+00",
   ])("persists refresh tokens with expiry %s", async (expiresAt) => {
     const nextRefreshToken = { ...refreshToken, expires_at: expiresAt };
-    const values = new Map<string, string>();
-    installLocalStorage({
-      getItem: (key) => values.get(key) ?? null,
-      setItem: (key, value) => {
-        values.set(key, value);
-      },
-      removeItem: (key) => {
-        values.delete(key);
-      },
-    } as Storage);
+    const values = installMapLocalStorage();
     const fetchMock = mockAnonymousTokenFetch(nextRefreshToken);
 
     const strategy = new AssistantCloudAnonymousAuthStrategy(baseUrl);
@@ -194,7 +158,7 @@ describe("AssistantCloudAnonymousAuthStrategy", () => {
   });
 
   it("deduplicates anonymous token requests across strategy instances", async () => {
-    const values = installEmptyLocalStorage();
+    const values = installMapLocalStorage();
     const fetchMock = mockAnonymousTokenFetch();
     const first = new AssistantCloudAnonymousAuthStrategy(baseUrl);
     const second = new AssistantCloudAnonymousAuthStrategy(baseUrl);
@@ -210,7 +174,7 @@ describe("AssistantCloudAnonymousAuthStrategy", () => {
   });
 
   it("reuses an in-flight anonymous token request after invalidation", async () => {
-    const values = installEmptyLocalStorage();
+    const values = installMapLocalStorage();
     let resolveResponse: (response: Response) => void = () => {};
     const response = new Promise<Response>((resolve) => {
       resolveResponse = resolve;
@@ -246,7 +210,7 @@ describe("AssistantCloudAnonymousAuthStrategy", () => {
   });
 
   it("coordinates anonymous token requests across realms", async () => {
-    const values = installEmptyLocalStorage();
+    const values = installMapLocalStorage();
     let lockTail: Promise<unknown> = Promise.resolve();
     const lockRequest = vi.fn(
       (_name: string, callback: () => Promise<string | null>) => {
@@ -309,7 +273,7 @@ describe("AssistantCloudAnonymousAuthStrategy", () => {
   });
 
   it("retries shared anonymous token requests after a failure", async () => {
-    installEmptyLocalStorage();
+    installMapLocalStorage();
     const failure = new Error("authentication unavailable");
     const fetchMock = vi
       .fn()
@@ -339,16 +303,7 @@ describe("AssistantCloudAnonymousAuthStrategy", () => {
 
   it("aborts shared anonymous token requests at the deadline before retrying", async () => {
     vi.useFakeTimers();
-    const values = new Map<string, string>();
-    installLocalStorage({
-      getItem: (key) => values.get(key) ?? null,
-      setItem: (key, value) => {
-        values.set(key, value);
-      },
-      removeItem: (key) => {
-        values.delete(key);
-      },
-    } as Storage);
+    const values = installMapLocalStorage();
     let requestSignal: AbortSignal | null | undefined;
     const fetchMock = vi
       .fn()
@@ -402,16 +357,9 @@ describe("AssistantCloudAnonymousAuthStrategy", () => {
 
   it("aborts refresh requests at the deadline without replacing the identity", async () => {
     vi.useFakeTimers();
-    const values = new Map([[refreshTokenKey, JSON.stringify(refreshToken)]]);
-    installLocalStorage({
-      getItem: (key) => values.get(key) ?? null,
-      setItem: (key, value) => {
-        values.set(key, value);
-      },
-      removeItem: (key) => {
-        values.delete(key);
-      },
-    } as Storage);
+    const values = installMapLocalStorage([
+      [refreshTokenKey, JSON.stringify(refreshToken)],
+    ]);
     let requestSignal: AbortSignal | null | undefined;
     const rotatedRefreshToken = { token: "r2", expires_at: "2099-02-01" };
     const fetchMock = vi
@@ -478,16 +426,7 @@ describe("AssistantCloudAnonymousAuthStrategy", () => {
 
   it("scopes anonymous refresh tokens by backend", async () => {
     const secondBaseUrl = "https://other.example.com";
-    const values = new Map<string, string>();
-    installLocalStorage({
-      getItem: (key) => values.get(key) ?? null,
-      setItem: (key, value) => {
-        values.set(key, value);
-      },
-      removeItem: (key) => {
-        values.delete(key);
-      },
-    } as Storage);
+    const values = installMapLocalStorage();
     const secondRefreshToken = {
       token: "r2",
       expires_at: "2099-01-01",
@@ -537,18 +476,9 @@ describe("AssistantCloudAnonymousAuthStrategy", () => {
       token: "r2",
       expires_at: "2099-01-01",
     };
-    const values = new Map([
+    const values = installMapLocalStorage([
       ["aui:refresh_token", JSON.stringify(refreshToken)],
     ]);
-    installLocalStorage({
-      getItem: (key) => values.get(key) ?? null,
-      setItem: (key, value) => {
-        values.set(key, value);
-      },
-      removeItem: (key) => {
-        values.delete(key);
-      },
-    } as Storage);
     const fetchMock = vi
       .fn()
       .mockResolvedValueOnce({
@@ -601,19 +531,10 @@ describe("AssistantCloudAnonymousAuthStrategy", () => {
       token: "r2",
       expires_at: "2099-01-01",
     };
-    const values = new Map([
+    const values = installMapLocalStorage([
       ["aui:refresh_token", JSON.stringify(refreshToken)],
       [refreshTokenKey, JSON.stringify(scopedRefreshToken)],
     ]);
-    installLocalStorage({
-      getItem: (key) => values.get(key) ?? null,
-      setItem: (key, value) => {
-        values.set(key, value);
-      },
-      removeItem: (key) => {
-        values.delete(key);
-      },
-    } as Storage);
     const fetchMock = vi
       .fn()
       .mockResolvedValueOnce({
@@ -712,16 +633,7 @@ describe("AssistantCloudAnonymousAuthStrategy", () => {
   });
 
   it("treats corrupted refresh token JSON as absent", async () => {
-    const values = new Map([["aui:refresh_token", "not-json{"]]);
-    installLocalStorage({
-      getItem: (key) => values.get(key) ?? null,
-      setItem: (key, value) => {
-        values.set(key, value);
-      },
-      removeItem: (key) => {
-        values.delete(key);
-      },
-    } as Storage);
+    const values = installMapLocalStorage([["aui:refresh_token", "not-json{"]]);
     mockAnonymousTokenFetch();
 
     const strategy = new AssistantCloudAnonymousAuthStrategy(baseUrl);
@@ -851,16 +763,9 @@ describe("AssistantCloudAnonymousAuthStrategy", () => {
   it.each([429, 500, 503])(
     "preserves the anonymous identity after transient status %i",
     async (status) => {
-      const values = new Map([[refreshTokenKey, JSON.stringify(refreshToken)]]);
-      installLocalStorage({
-        getItem: (key) => values.get(key) ?? null,
-        setItem: (key, value) => {
-          values.set(key, value);
-        },
-        removeItem: (key) => {
-          values.delete(key);
-        },
-      } as Storage);
+      const values = installMapLocalStorage([
+        [refreshTokenKey, JSON.stringify(refreshToken)],
+      ]);
       const fetchMock = vi.fn().mockResolvedValue({ ok: false, status });
       vi.stubGlobal("fetch", fetchMock);
 
@@ -881,16 +786,9 @@ describe("AssistantCloudAnonymousAuthStrategy", () => {
         token: "r2",
         expires_at: "2099-02-01",
       };
-      const values = new Map([[refreshTokenKey, JSON.stringify(refreshToken)]]);
-      installLocalStorage({
-        getItem: (key) => values.get(key) ?? null,
-        setItem: (key, value) => {
-          values.set(key, value);
-        },
-        removeItem: (key) => {
-          values.delete(key);
-        },
-      } as Storage);
+      const values = installMapLocalStorage([
+        [refreshTokenKey, JSON.stringify(refreshToken)],
+      ]);
       const fetchMock = vi
         .fn()
         .mockResolvedValueOnce({ ok: false, status })
@@ -920,16 +818,9 @@ describe("AssistantCloudAnonymousAuthStrategy", () => {
   );
 
   it("preserves a rejected refresh token until its replacement succeeds", async () => {
-    const values = new Map([[refreshTokenKey, JSON.stringify(refreshToken)]]);
-    installLocalStorage({
-      getItem: (key) => values.get(key) ?? null,
-      setItem: (key, value) => {
-        values.set(key, value);
-      },
-      removeItem: (key) => {
-        values.delete(key);
-      },
-    } as Storage);
+    const values = installMapLocalStorage([
+      [refreshTokenKey, JSON.stringify(refreshToken)],
+    ]);
     vi.stubGlobal(
       "fetch",
       vi

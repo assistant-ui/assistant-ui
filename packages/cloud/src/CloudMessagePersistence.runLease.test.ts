@@ -34,6 +34,36 @@ const createCloud = () => {
 const running = { role: "assistant", status: { type: "running" } };
 const done = { role: "assistant", content: [{ type: "text", text: "done" }] };
 
+/** Starts a running append whose row is still being created. */
+const startPendingRunAppend = () => {
+  const { cloud, messages, runs } = createCloud();
+  let resolveCreate!: (value: unknown) => void;
+  let rejectCreate!: (error: unknown) => void;
+  messages.create.mockReturnValueOnce(
+    new Promise((resolve, reject) => {
+      resolveCreate = resolve;
+      rejectCreate = reject;
+    }),
+  );
+  const persistence = new CloudMessagePersistence(cloud);
+  const placeholder = persistence.append(
+    "t1",
+    "local-a",
+    null,
+    "aui/v0",
+    running,
+    "running",
+  );
+  return {
+    messages,
+    runs,
+    persistence,
+    placeholder,
+    resolveCreate,
+    rejectCreate,
+  };
+};
+
 describe("CloudMessagePersistence run leases", () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -106,23 +136,9 @@ describe("CloudMessagePersistence run leases", () => {
   });
 
   it("waits for an in-flight running append before writing the final answer", async () => {
-    const { cloud, messages } = createCloud();
-    let resolveCreate!: (value: unknown) => void;
-    messages.create.mockReturnValueOnce(
-      new Promise((resolve) => {
-        resolveCreate = resolve;
-      }),
-    );
-    const persistence = new CloudMessagePersistence(cloud);
+    const { messages, runs, persistence, placeholder, resolveCreate } =
+      startPendingRunAppend();
 
-    const placeholder = persistence.append(
-      "t1",
-      "local-a",
-      null,
-      "aui/v0",
-      running,
-      "running",
-    );
     const final = persistence.append(
       "t1",
       "local-a",
@@ -138,28 +154,16 @@ describe("CloudMessagePersistence run leases", () => {
       content: done,
       lease_id: "lease_1",
     });
+    expect(runs.end).toHaveBeenCalledWith("t1", "lease_1", {
+      reason: "cancelled",
+    });
   });
 
   it("creates the row with the final answer when the in-flight running append fails", async () => {
-    const { cloud, messages } = createCloud();
-    let rejectCreate!: (error: unknown) => void;
-    messages.create
-      .mockReturnValueOnce(
-        new Promise((_, reject) => {
-          rejectCreate = reject;
-        }),
-      )
-      .mockResolvedValueOnce({ message_id: "msg_2" });
-    const persistence = new CloudMessagePersistence(cloud);
+    const { messages, persistence, placeholder, rejectCreate } =
+      startPendingRunAppend();
+    messages.create.mockResolvedValueOnce({ message_id: "msg_2" });
 
-    const placeholder = persistence.append(
-      "t1",
-      "local-a",
-      null,
-      "aui/v0",
-      running,
-      "running",
-    );
     const final = persistence.append("t1", "local-a", null, "aui/v0", done);
     rejectCreate(new Error("network"));
     await expect(placeholder).rejects.toThrow("network");
@@ -177,23 +181,9 @@ describe("CloudMessagePersistence run leases", () => {
   });
 
   it("drops a final write that waited on an in-flight append across a reset", async () => {
-    const { cloud, messages } = createCloud();
-    let rejectCreate!: (error: unknown) => void;
-    messages.create.mockReturnValueOnce(
-      new Promise((_, reject) => {
-        rejectCreate = reject;
-      }),
-    );
-    const persistence = new CloudMessagePersistence(cloud);
+    const { messages, persistence, placeholder, rejectCreate } =
+      startPendingRunAppend();
 
-    const placeholder = persistence.append(
-      "t1",
-      "local-a",
-      null,
-      "aui/v0",
-      running,
-      "running",
-    );
     const final = persistence.append("t1", "local-a", null, "aui/v0", done);
     // The lease opens and the first store is in flight before the reset.
     await vi.advanceTimersByTimeAsync(0);
@@ -208,23 +198,9 @@ describe("CloudMessagePersistence run leases", () => {
   });
 
   it("drops a final write that waited on an in-flight append the message was deleted during", async () => {
-    const { cloud, messages } = createCloud();
-    let rejectCreate!: (error: unknown) => void;
-    messages.create.mockReturnValueOnce(
-      new Promise((_, reject) => {
-        rejectCreate = reject;
-      }),
-    );
-    const persistence = new CloudMessagePersistence(cloud);
+    const { messages, persistence, placeholder, rejectCreate } =
+      startPendingRunAppend();
 
-    const placeholder = persistence.append(
-      "t1",
-      "local-a",
-      null,
-      "aui/v0",
-      running,
-      "running",
-    );
     const final = persistence.append("t1", "local-a", null, "aui/v0", done);
     const deleted = persistence.delete("t1", ["local-a"]);
     rejectCreate(new Error("network"));
@@ -236,24 +212,10 @@ describe("CloudMessagePersistence run leases", () => {
   });
 
   it("keeps a final write that waited across a delete that failed", async () => {
-    const { cloud, messages } = createCloud();
-    let resolveCreate!: (value: unknown) => void;
-    messages.create.mockReturnValueOnce(
-      new Promise((resolve) => {
-        resolveCreate = resolve;
-      }),
-    );
+    const { messages, persistence, placeholder, resolveCreate } =
+      startPendingRunAppend();
     messages.delete.mockRejectedValueOnce(new Error("delete failed"));
-    const persistence = new CloudMessagePersistence(cloud);
 
-    const placeholder = persistence.append(
-      "t1",
-      "local-a",
-      null,
-      "aui/v0",
-      running,
-      "running",
-    );
     const final = persistence.append("t1", "local-a", null, "aui/v0", done);
     const deleted = persistence.delete("t1", ["local-a"]);
     resolveCreate({ message_id: "msg_1" });
@@ -267,13 +229,8 @@ describe("CloudMessagePersistence run leases", () => {
   });
 
   it("applies writes waiting on one lease-less append in append order", async () => {
-    const { cloud, messages } = createCloud();
-    let resolveCreate!: (value: unknown) => void;
-    messages.create.mockReturnValueOnce(
-      new Promise((resolve) => {
-        resolveCreate = resolve;
-      }),
-    );
+    const { messages, persistence, placeholder, resolveCreate } =
+      startPendingRunAppend();
     const order: string[] = [];
     let releaseFirst!: () => void;
     messages.update
@@ -286,20 +243,11 @@ describe("CloudMessagePersistence run leases", () => {
       .mockImplementationOnce(async (_t, _m, body) => {
         order.push(body.content.content[0].text);
       });
-    const persistence = new CloudMessagePersistence(cloud);
     const checkpoint = {
       role: "assistant",
       content: [{ type: "text", text: "partial" }],
     };
 
-    const placeholder = persistence.append(
-      "t1",
-      "local-a",
-      null,
-      "aui/v0",
-      running,
-      "running",
-    );
     const first = persistence.append(
       "t1",
       "local-a",
@@ -317,23 +265,9 @@ describe("CloudMessagePersistence run leases", () => {
   });
 
   it("writes the final answer over an in-flight running append as the lease holder", async () => {
-    const { cloud, messages } = createCloud();
-    let resolveCreate!: (value: unknown) => void;
-    messages.create.mockReturnValueOnce(
-      new Promise((resolve) => {
-        resolveCreate = resolve;
-      }),
-    );
-    const persistence = new CloudMessagePersistence(cloud);
+    const { messages, persistence, placeholder, resolveCreate } =
+      startPendingRunAppend();
 
-    const placeholder = persistence.append(
-      "t1",
-      "local-a",
-      null,
-      "aui/v0",
-      running,
-      "running",
-    );
     const final = persistence.append("t1", "local-a", null, "aui/v0", done);
     resolveCreate({ message_id: "msg_1" });
     await Promise.all([placeholder, final]);
