@@ -340,7 +340,6 @@ describe("interactiveVocabulary", () => {
   });
 
   it("RadioGroup with missing options renders an empty fieldset without throwing", () => {
-    expect(() => render({ $type: "RadioGroup" })).not.toThrow();
     expect(render({ $type: "RadioGroup" })).toBe(
       '<fieldset data-aui="radiogroup"></fieldset>',
     );
