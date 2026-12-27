@@ -18,23 +18,40 @@ import {
 } from "vitest";
 import { pageTranslation } from "@/test/page-translation";
 
-// Each demo is a `lib/dynamic` import; load them all up front so a demo
-// renders on its first commit, under fake timers.
-const loaders = vi.hoisted(
-  () => [] as { load: () => Promise<unknown>; Component?: ComponentType }[],
-);
-vi.mock("@/lib/dynamic", () => ({
+type DemoProps = { onPreload?: (preload: () => Promise<void>) => void };
+
+// The first commit must include the loaded demo before the fake clock advances.
+vi.mock("@/lib/dynamic", async (importOriginal) => ({
+  ...(await importOriginal()),
   default: (load: () => Promise<unknown>) => {
-    const entry: (typeof loaders)[number] = { load };
-    loaders.push(entry);
-    return (props: object) => {
-      if (!entry.Component) throw new Error("demo not preloaded");
-      return createElement(entry.Component, props);
+    let Component: ComponentType | undefined;
+    const preload = async () => {
+      const loaded = await load();
+      Component = ((loaded as { default?: ComponentType }).default ??
+        loaded) as ComponentType;
+    };
+    return ({ onPreload, ...props }: DemoProps) => {
+      if (onPreload) {
+        onPreload(preload);
+        return null;
+      }
+      if (!Component) throw new Error("demo not preloaded");
+      return createElement(Component, props);
     };
   },
 }));
 
 const { ELEMENT_DEMOS } = await import("./element-demos");
+
+async function loadDemo(key: string) {
+  const Demo = ELEMENT_DEMOS[key] as ComponentType<DemoProps>;
+  const preloads: (() => Promise<void>)[] = [];
+  const view = render(<Demo onPreload={(preload) => preloads.push(preload)} />);
+  view.unmount();
+  if (!preloads.length) throw new Error(`Missing demo loader for ${key}`);
+  await Promise.all(preloads.map((preload) => preload()));
+  return Demo;
+}
 
 /** Long enough for every scripted demo to play through and loop once. */
 const RUN_MS = 12_000;
@@ -51,7 +68,7 @@ class NoopObserver {
 
 const translation = pageTranslation();
 
-beforeAll(async () => {
+beforeAll(() => {
   Object.assign(globalThis, {
     ResizeObserver: NoopObserver,
     IntersectionObserver: NoopObserver,
@@ -67,13 +84,6 @@ beforeAll(async () => {
     }) as unknown as MediaQueryList;
   Element.prototype.scrollIntoView ??= () => {};
   Element.prototype.scrollTo ??= () => {};
-  await Promise.all(
-    loaders.map(async (entry) => {
-      const loaded = await entry.load();
-      entry.Component = ((loaded as { default?: ComponentType }).default ??
-        loaded) as ComponentType;
-    }),
-  );
 });
 
 afterEach(() => {
@@ -97,7 +107,7 @@ describe("element demos under page translation", () => {
   it.each(Object.keys(ELEMENT_DEMOS).sort())(
     "%s keeps running and shows its new text",
     async (key) => {
-      const Demo = ELEMENT_DEMOS[key]!;
+      const Demo = await loadDemo(key);
       vi.useFakeTimers({
         toFake: [
           "setInterval",
@@ -173,7 +183,7 @@ describe("controls under page translation", () => {
     key: string,
     exercise: (view: ReturnType<typeof render>) => Promise<void> | void,
   ) => {
-    const Demo = ELEMENT_DEMOS[key]!;
+    const Demo = await loadDemo(key);
     const errors: unknown[] = [];
     const onError = (event: ErrorEvent) => {
       errors.push(event.error);
@@ -201,8 +211,8 @@ describe("controls under page translation", () => {
     );
   };
 
-  it("read-aloud's speed button shows each new rate", () => {
-    const Demo = ELEMENT_DEMOS["read-aloud"]!;
+  it("read-aloud's speed button shows each new rate", async () => {
+    const Demo = await loadDemo("read-aloud");
     const stale = translation.staleWrites;
     stale.length = 0;
     const view = render(<Demo />);
@@ -248,8 +258,8 @@ describe("controls under page translation", () => {
   });
 
   it("tool-error updates retrying label and attempt count on retry", async () => {
-    vi.useFakeTimers();
     await runInteractive("tool-error", async (view) => {
+      vi.useFakeTimers();
       fireEvent.click(view.getByRole("button", { name: /retry/i }));
       expect(view.container.textContent).toContain("Retrying");
       translation.translate(view.container);
