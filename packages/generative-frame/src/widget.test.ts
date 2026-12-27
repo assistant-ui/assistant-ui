@@ -130,6 +130,20 @@ const setupWithInitialState = () => {
   return { onWidgetState, fake, widget, result };
 };
 
+const bootWidget = async (options: Partial<CreateWidgetOptions> = {}) => {
+  const { container, fake, widget } = setup(options);
+  const result = {
+    size: { width: 1, height: 1 },
+    blank: false,
+    errorCount: 0,
+  };
+  await fake.connect(0, { onRequest: () => result });
+  await widget.ready;
+  widget.write("<script>run()</script>");
+  await widget.end();
+  return { container, fake, widget, result };
+};
+
 describe("createWidget", () => {
   it("sends initial state and the latest accepted state to each new session", async () => {
     const { onWidgetState, fake, widget, result } = setupWithInitialState();
@@ -189,16 +203,7 @@ describe("createWidget", () => {
 
   it("keeps state set while a replacement loads and seeds the next remount", async () => {
     const onWidgetState = vi.fn();
-    const { fake, widget } = setup({ onWidgetState });
-    const result = {
-      size: { width: 1, height: 1 },
-      blank: false,
-      errorCount: 0,
-    };
-    await fake.connect(0, { onRequest: () => result });
-    await widget.ready;
-    widget.write("<script>run()</script>");
-    await widget.end();
+    const { fake, widget, result } = await bootWidget({ onWidgetState });
 
     let finishReplace!: (value: unknown) => void;
     const replacement = widget.replace("<script>again()</script>");
@@ -293,16 +298,7 @@ describe("createWidget", () => {
 
   it("ignores a notification from a superseded pending session", async () => {
     const onWidgetState = vi.fn();
-    const { fake, widget } = setup({ onWidgetState });
-    const result = {
-      size: { width: 1, height: 1 },
-      blank: false,
-      errorCount: 0,
-    };
-    await fake.connect(0, { onRequest: () => result });
-    await widget.ready;
-    widget.write("<script>run()</script>");
-    await widget.end();
+    const { fake, widget, result } = await bootWidget({ onWidgetState });
 
     let finishFirst!: (value: unknown) => void;
     const firstReplacement = widget.replace("<script>first()</script>");
@@ -338,16 +334,7 @@ describe("createWidget", () => {
 
   it("retires a superseded replacement as soon as a newer one starts", async () => {
     const onPrompt = vi.fn();
-    const { container, fake, widget } = setup({ onPrompt });
-    const result = {
-      size: { width: 1, height: 1 },
-      blank: false,
-      errorCount: 0,
-    };
-    await fake.connect(0, { onRequest: () => result });
-    await widget.ready;
-    widget.write("<script>run()</script>");
-    await widget.end();
+    const { container, fake, widget, result } = await bootWidget({ onPrompt });
 
     let replacing = false;
     const firstReplacement = widget.replace("<script>first()</script>");
@@ -382,16 +369,7 @@ describe("createWidget", () => {
 
   it("disposes a replacement that is still booting with the widget", async () => {
     const onPrompt = vi.fn();
-    const { container, fake, widget } = setup({ onPrompt });
-    const result = {
-      size: { width: 1, height: 1 },
-      blank: false,
-      errorCount: 0,
-    };
-    await fake.connect(0, { onRequest: () => result });
-    await widget.ready;
-    widget.write("<script>run()</script>");
-    await widget.end();
+    const { container, fake, widget } = await bootWidget({ onPrompt });
 
     const replacement = widget.replace("<script>next()</script>");
     const booting = await fake.connect(1, {
@@ -410,16 +388,7 @@ describe("createWidget", () => {
 
   it("remounts a scriptless replacement while an earlier remount is pending", async () => {
     const onPrompt = vi.fn();
-    const { container, fake, widget } = setup({ onPrompt });
-    const result = {
-      size: { width: 1, height: 1 },
-      blank: false,
-      errorCount: 0,
-    };
-    await fake.connect(0, { onRequest: () => result });
-    await widget.ready;
-    widget.write("<script>run()</script>");
-    await widget.end();
+    const { container, fake, widget, result } = await bootWidget({ onPrompt });
 
     let replacing = false;
     const first = widget.replace("<p>first</p>");
@@ -455,16 +424,7 @@ describe("createWidget", () => {
   });
 
   it("rejects a replacement disposed during its replace request as disposed", async () => {
-    const { fake, widget } = setup();
-    const result = {
-      size: { width: 1, height: 1 },
-      blank: false,
-      errorCount: 0,
-    };
-    await fake.connect(0, { onRequest: () => result });
-    await widget.ready;
-    widget.write("<script>run()</script>");
-    await widget.end();
+    const { fake, widget } = await bootWidget();
 
     let replacing = false;
     const replacement = widget.replace("<script>next()</script>");

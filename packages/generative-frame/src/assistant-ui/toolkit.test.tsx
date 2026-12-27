@@ -15,7 +15,10 @@ import {
 } from "../spec/assistant-ui/thread";
 import { defineCatalog } from "../spec/catalog";
 import { SPEC_TOOL_RESULTS_RULE } from "../spec/tools";
-import type { SpecComponentProps } from "../spec/react/SpecRenderer";
+import type {
+  SpecComponentProps,
+  SpecComponents,
+} from "../spec/react/SpecRenderer";
 import { resolveWidgetCode, resolveWidgetOrigin } from "./history";
 import { createWidgetToolkit, useWidgetInstructions } from "./toolkit";
 
@@ -165,6 +168,18 @@ const call = (
   argsText: JSON.stringify(args),
   result,
 });
+
+const sameMessageEdit = () => [
+  {
+    content: [
+      call("a", "show_widget", { title: "w", widget_code: "<p>one</p>" }),
+      call("b", "edit_widget", {
+        title: "w",
+        edits: [{ old_string: "one", new_string: "two" }],
+      }),
+    ],
+  },
+];
 
 const catalog = defineCatalog({
   components: {
@@ -377,17 +392,7 @@ describe("supersededInMessage", () => {
 
 describe("createWidgetToolkit", () => {
   it("renders only the last same-title show or edit call in a message", () => {
-    mocks.messages = [
-      {
-        content: [
-          call("a", "show_widget", { title: "w", widget_code: "<p>one</p>" }),
-          call("b", "edit_widget", {
-            title: "w",
-            edits: [{ old_string: "one", new_string: "two" }],
-          }),
-        ],
-      },
-    ];
+    mocks.messages = sameMessageEdit();
     mocks.propStatus = { widget_code: "complete" };
     const { toolkit } = createWidgetToolkit({ renderReport: false });
     const tools = entries(toolkit);
@@ -617,17 +622,7 @@ describe("createWidgetToolkit", () => {
   });
 
   it("returns immediately for a superseded widget's render report", async () => {
-    mocks.messages = [
-      {
-        content: [
-          call("a", "show_widget", { title: "w", widget_code: "<p>one</p>" }),
-          call("b", "edit_widget", {
-            title: "w",
-            edits: [{ old_string: "one", new_string: "two" }],
-          }),
-        ],
-      },
-    ];
+    mocks.messages = sameMessageEdit();
     const tools = entries(
       createWidgetToolkit({ renderReport: { timeoutMs: 1 } }).toolkit,
     );
@@ -1089,17 +1084,7 @@ describe("createWidgetToolkit", () => {
   it("renders edit_widget with code replayed from the thread", () => {
     const { toolkit, registry } = createWidgetToolkit();
     const EditWidget = entries(toolkit)["edit_widget"]!.render;
-    mocks.messages = [
-      {
-        content: [
-          call("a", "show_widget", { title: "w", widget_code: "<p>one</p>" }),
-          call("b", "edit_widget", {
-            title: "w",
-            edits: [{ old_string: "one", new_string: "two" }],
-          }),
-        ],
-      },
-    ];
+    mocks.messages = sameMessageEdit();
     mocks.argsStatus = "streaming";
     const view = render(<EditWidget {...partProps("b", { title: "w" })} />);
     expect(view.getByRole("status").textContent).toBe("Updating w…");
@@ -1875,21 +1860,26 @@ describe("createWidgetToolkit", () => {
     const spec = {
       root: "t",
       elements: {
-        t: { type: "Text", props: { text: { $state: "/tools/0" } } },
+        t: {
+          type: "Text",
+          props: { text: { $state: "/tools/get_price/0/price" } },
+        },
       },
-      state: { tools: ["hammer"] },
+      state: { note: "model" },
     };
     mocks.messages = [
       { content: [call("price", "get_price", {}, { price: "$42" })] },
       { content: [call("s", "render_spec", { title: "s", spec })] },
     ];
+    let stateSnapshot: Record<string, unknown> | undefined;
     const { toolkit } = createWidgetToolkit({
       execution: "backend",
       spec: createSpecToolkit(catalog, {
         components: {
-          Text: ({ props }: SpecComponentProps<{ text: string }>) => (
-            <p>{props.text}</p>
-          ),
+          Text: ({ props, state }: SpecComponentProps<{ text: string }>) => {
+            stateSnapshot = state.getState();
+            return <p>{props.text}</p>;
+          },
         },
       }),
     });
@@ -1897,7 +1887,8 @@ describe("createWidgetToolkit", () => {
     const view = render(
       <RenderSpec {...partProps("s", { title: "s", spec })} />,
     );
-    expect(view.container.textContent).toBe("hammer");
+    expect(view.container.textContent).toBe("");
+    expect(stateSnapshot).toEqual({ note: "model" });
   });
 
   it("mounts earlier tool results in backend execution when the server carries their rule", () => {
@@ -2091,6 +2082,14 @@ describe("render_spec validation", () => {
     patches:
       '{"op":"test","path":"/elements/t/props/text","value":"a"}\n{"op":"replace","path":"/elements/t/props/text","value":"b"}',
   };
+  const patchedThread = () => [
+    {
+      content: [
+        call("e", "render_spec", first),
+        call("f", "render_spec", fromA),
+      ],
+    },
+  ];
   const setup = () => {
     const { toolkit } = createWidgetToolkit({
       spec: createSpecToolkit(catalog, { components }),
@@ -2099,14 +2098,7 @@ describe("render_spec validation", () => {
   };
 
   it("patches the spec the thread held after a reload", async () => {
-    mocks.messages = [
-      {
-        content: [
-          call("e", "render_spec", first),
-          call("f", "render_spec", fromA),
-        ],
-      },
-    ];
+    mocks.messages = patchedThread();
     const renderSpec = setup();
     const RenderSpec = renderSpec.render;
     render(<RenderSpec {...partProps("f", fromA)} />);
@@ -2117,14 +2109,7 @@ describe("render_spec validation", () => {
   });
 
   it("applies a call's patches once when it renders before it executes", async () => {
-    mocks.messages = [
-      {
-        content: [
-          call("e", "render_spec", first),
-          call("f", "render_spec", fromA),
-        ],
-      },
-    ];
+    mocks.messages = patchedThread();
     const renderSpec = setup();
     const RenderSpec = renderSpec.render;
     render(<RenderSpec {...partProps("e", first)} />);
@@ -2153,14 +2138,7 @@ describe("render_spec validation", () => {
     ];
     render(<RenderSpec {...partProps("y", other)} />);
     await renderSpec.execute!(other, { toolCallId: "y" });
-    mocks.messages = [
-      {
-        content: [
-          call("e", "render_spec", first),
-          call("f", "render_spec", fromA),
-        ],
-      },
-    ];
+    mocks.messages = patchedThread();
     render(<RenderSpec {...partProps("f", fromA)} />);
 
     expect(await renderSpec.execute!(fromA, { toolCallId: "f" })).toMatchObject(
@@ -2169,14 +2147,7 @@ describe("render_spec validation", () => {
   });
 
   it("renders on the same-title base when the call mounts before its title arrives", async () => {
-    mocks.messages = [
-      {
-        content: [
-          call("e", "render_spec", first),
-          call("f", "render_spec", fromA),
-        ],
-      },
-    ];
+    mocks.messages = patchedThread();
     mocks.argsStatus = "streaming";
     const RenderSpec = setup().render;
     const view = render(<RenderSpec {...partProps("f", {})} />);
@@ -2189,14 +2160,7 @@ describe("render_spec validation", () => {
   });
 
   it("rebuilds on the same-title base when patches stream before the title", () => {
-    mocks.messages = [
-      {
-        content: [
-          call("e", "render_spec", first),
-          call("f", "render_spec", fromA),
-        ],
-      },
-    ];
+    mocks.messages = patchedThread();
     mocks.argsStatus = "streaming";
     const RenderSpec = setup().render;
     const view = render(
@@ -2212,14 +2176,7 @@ describe("render_spec validation", () => {
   });
 
   it("shows a spec once when a later call in its message patches the same title", () => {
-    mocks.messages = [
-      {
-        content: [
-          call("e", "render_spec", first),
-          call("f", "render_spec", fromA),
-        ],
-      },
-    ];
+    mocks.messages = patchedThread();
     const RenderSpec = setup().render;
     const earlier = render(<RenderSpec {...partProps("e", first)} />);
     const later = render(<RenderSpec {...partProps("f", fromA)} />);
@@ -2238,14 +2195,7 @@ describe("render_spec validation", () => {
     provider.subscribe(listener);
     view.rerender(<RenderSpec {...partProps("e", first)} />);
     expect(listener).not.toHaveBeenCalled();
-    mocks.messages = [
-      {
-        content: [
-          call("e", "render_spec", first),
-          call("f", "render_spec", fromA),
-        ],
-      },
-    ];
+    mocks.messages = patchedThread();
     view.rerender(<RenderSpec {...partProps("e", first)} />);
     expect(listener).toHaveBeenCalledTimes(1);
   });
@@ -2298,14 +2248,7 @@ describe("render_spec validation", () => {
   });
 
   it("resolves the base from the title the call executes with", async () => {
-    mocks.messages = [
-      {
-        content: [
-          call("e", "render_spec", first),
-          call("f", "render_spec", fromA),
-        ],
-      },
-    ];
+    mocks.messages = patchedThread();
     mocks.argsStatus = "streaming";
     const renderSpec = setup();
     const RenderSpec = renderSpec.render;
@@ -2559,17 +2502,7 @@ describe("frame widget state persistence", () => {
 
   it("restores and records edit state under the edit call", () => {
     vi.useFakeTimers();
-    mocks.messages = [
-      {
-        content: [
-          call("a", "show_widget", { title: "w", widget_code: "<p>one</p>" }),
-          call("b", "edit_widget", {
-            title: "w",
-            edits: [{ old_string: "one", new_string: "two" }],
-          }),
-        ],
-      },
-    ];
+    mocks.messages = sameMessageEdit();
     const record = vi.fn(async () => {});
     const { toolkit } = createWidgetToolkit();
     const EditWidget = entries(toolkit)["edit_widget"]!.render;
@@ -2745,8 +2678,10 @@ describe("sharing with the model", () => {
   });
 
   it("does not send a message from a watch binding", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const record = vi.fn(async (_input: unknown) => {});
     const RenderSpec = entries(specToolkit())["render_spec"]!.render;
-    render(
+    const view = render(
       <RenderSpec
         {...partProps("s", {
           title: "flights",
@@ -2760,12 +2695,34 @@ describe("sharing with the model", () => {
             },
           }),
         })}
+        unstable_recordInteraction={record}
       />,
     );
     await act(async () => {
       fireEvent.click(screen.getByText("Go"));
     });
+    expect(mocks.setText).not.toHaveBeenCalled();
     expect(mocks.append).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledTimes(2);
+    expect(warn).toHaveBeenNthCalledWith(
+      1,
+      "[generative-frame]",
+      expect.stringContaining("sendMessage runs only from an event"),
+    );
+    expect(warn).toHaveBeenNthCalledWith(
+      2,
+      "[generative-frame]",
+      expect.stringContaining("sendMessage runs only from an event"),
+    );
+    view.unmount();
+    expect(record).toHaveBeenCalledExactlyOnceWith({
+      type: "action",
+      payload: {
+        type: "setState",
+        toolCallId: "s",
+        writes: [["/n", 1]],
+      },
+    });
   });
 
   it("stops sharing a spec's choice once a later call in its message patches the same title", () => {
@@ -2829,6 +2786,7 @@ describe("sharing with the model", () => {
       fireEvent.click(screen.getByText("Go"));
       await vi.advanceTimersByTimeAsync(500);
     });
+    expect(mocks.setText).not.toHaveBeenCalled();
     expect(mocks.append).not.toHaveBeenCalled();
     expect(warn).toHaveBeenCalledExactlyOnceWith(
       "[generative-frame]",
@@ -2872,6 +2830,7 @@ describe("sharing with the model", () => {
       fireEvent.click(screen.getByText("Go"));
       await vi.advanceTimersByTimeAsync(500);
     });
+    expect(mocks.setText).not.toHaveBeenCalled();
     expect(mocks.append).not.toHaveBeenCalled();
     expect(warn).toHaveBeenCalledExactlyOnceWith(
       "[generative-frame]",
@@ -3069,14 +3028,48 @@ describe("render_spec state persistence", () => {
       payload: { type: "setState", toolCallId: "s", writes },
     })),
   });
-  const setup = () => {
+  const toggles = {
+    Text: ({ props, state }: SpecComponentProps<{ text: string }>) => (
+      <button
+        type="button"
+        onClick={() =>
+          state.set("/name", state.get("/name") === "Ada" ? "Grace" : "Ada")
+        }
+      >
+        {props.text}
+      </button>
+    ),
+  };
+  const growing = {
+    Text: ({ props, state }: SpecComponentProps<{ text: string }>) => (
+      <button
+        type="button"
+        onClick={() => state.set("/name", `${state.get("/name")}+`)}
+      >
+        {props.text}
+      </button>
+    ),
+  };
+  const setup = (specComponents: SpecComponents = editable) => {
     mocks.messages = [
       { content: [call("s", "render_spec", { title: "s", spec })] },
     ];
     const { toolkit } = createWidgetToolkit({
-      spec: createSpecToolkit(catalog, { components: editable }),
+      spec: createSpecToolkit(catalog, { components: specComponents }),
     });
     return entries(toolkit)["render_spec"]!.render;
+  };
+  const renderRecordedSpec = (
+    specComponents: SpecComponents,
+    record: (input: { payload: Record<string, unknown> }) => Promise<void>,
+  ) => {
+    const RenderSpec = setup(specComponents);
+    return render(
+      <RenderSpec
+        {...partProps("s", { title: "s", spec })}
+        unstable_recordInteraction={record}
+      />,
+    );
   };
 
   afterEach(() => {
@@ -3270,16 +3263,19 @@ describe("render_spec state persistence", () => {
 
   it("falls back to the model's state after a save that could not be recorded", async () => {
     vi.useFakeTimers();
-    const calls: unknown[] = [];
+    const calls: Record<string, unknown>[] = [];
+    const persisted: { type: "action"; payload: Record<string, unknown> }[] =
+      [];
     const record = vi.fn(
-      async (input: { payload: Record<string, unknown> }) => {
+      async (input: { type: "action"; payload: Record<string, unknown> }) => {
         calls.push(input.payload);
         if (input.payload["writes"] !== null && calls.length > 1) {
           throw new Error("too large");
         }
+        persisted.push(input);
       },
     );
-    const RenderSpec = setup();
+    const RenderSpec = setup(toggles);
     const view = render(
       <RenderSpec
         {...partProps("s", { title: "s", spec })}
@@ -3291,9 +3287,33 @@ describe("render_spec state persistence", () => {
     expect(calls).toEqual([
       { type: "setState", toolCallId: "s", writes: [["/name", "Ada"]] },
     ]);
-    const store = (view.container.querySelector("button") as HTMLButtonElement)
-      .textContent;
-    expect(store).toBe("Ada");
+    expect(view.container.textContent).toBe("Ada");
+    const beforeRejection = [...persisted];
+
+    act(() => view.getByRole("button").click());
+    await act(async () => vi.advanceTimersByTime(500));
+    await act(async () => {});
+    expect(view.container.textContent).toBe("Grace");
+    expect(calls).toEqual([
+      { type: "setState", toolCallId: "s", writes: [["/name", "Ada"]] },
+      { type: "setState", toolCallId: "s", writes: [["/name", "Grace"]] },
+      { type: "setState", toolCallId: "s", writes: null },
+    ]);
+    expect(persisted).toEqual([
+      {
+        type: "action",
+        payload: {
+          type: "setState",
+          toolCallId: "s",
+          writes: [["/name", "Ada"]],
+        },
+      },
+      {
+        type: "action",
+        payload: { type: "setState", toolCallId: "s", writes: null },
+      },
+    ]);
+
     view.rerender(
       <RenderSpec
         {...partProps("s", {
@@ -3309,15 +3329,25 @@ describe("render_spec state persistence", () => {
       />,
     );
     await act(async () => vi.advanceTimersByTime(500));
-    expect(calls).toHaveLength(1);
+    expect(calls).toHaveLength(3);
+    view.unmount();
 
-    const restored = render(
+    const restoredBefore = render(
       <RenderSpec
         {...partProps("s", { title: "s", spec })}
-        unstable_interactions={saved([["/name", "Ada"]], null)}
+        unstable_interactions={{ entries: beforeRejection }}
       />,
     );
-    expect(restored.container.textContent).toBe("model");
+    expect(restoredBefore.container.textContent).toBe("Ada");
+    restoredBefore.unmount();
+
+    const restoredAfter = render(
+      <RenderSpec
+        {...partProps("s", { title: "s", spec })}
+        unstable_interactions={{ entries: persisted }}
+      />,
+    );
+    expect(restoredAfter.container.textContent).toBe("model");
   });
 
   it("marks the saved state stale when a later save is rejected", async () => {
@@ -3331,37 +3361,7 @@ describe("render_spec state persistence", () => {
           throw new Error("rejected");
       },
     );
-    const states = { name: "model", other: "x" };
-    const twoSpec = {
-      root: "t",
-      elements: { t: { type: "Text", props: { text: { $state: "/name" } } } },
-      state: states,
-    };
-    const toggles = {
-      Text: ({ props, state }: SpecComponentProps<{ text: string }>) => (
-        <button
-          type="button"
-          onClick={() =>
-            state.set("/name", state.get("/name") === "Ada" ? "Grace" : "Ada")
-          }
-        >
-          {props.text}
-        </button>
-      ),
-    };
-    mocks.messages = [
-      { content: [call("s", "render_spec", { title: "s", spec: twoSpec })] },
-    ];
-    const { toolkit } = createWidgetToolkit({
-      spec: createSpecToolkit(catalog, { components: toggles }),
-    });
-    const RenderSpec = entries(toolkit)["render_spec"]!.render;
-    const view = render(
-      <RenderSpec
-        {...partProps("s", { title: "s", spec: twoSpec })}
-        unstable_recordInteraction={record}
-      />,
-    );
+    const view = renderRecordedSpec(toggles, record);
     act(() => view.getByRole("button").click());
     await act(async () => vi.advanceTimersByTime(500));
     accept = false;
@@ -3389,31 +3389,7 @@ describe("render_spec state persistence", () => {
           })
         : Promise.resolve();
     });
-    const toggles = {
-      Text: ({ props, state }: SpecComponentProps<{ text: string }>) => (
-        <button
-          type="button"
-          onClick={() =>
-            state.set("/name", state.get("/name") === "Ada" ? "Grace" : "Ada")
-          }
-        >
-          {props.text}
-        </button>
-      ),
-    };
-    mocks.messages = [
-      { content: [call("s", "render_spec", { title: "s", spec })] },
-    ];
-    const { toolkit } = createWidgetToolkit({
-      spec: createSpecToolkit(catalog, { components: toggles }),
-    });
-    const RenderSpec = entries(toolkit)["render_spec"]!.render;
-    const view = render(
-      <RenderSpec
-        {...partProps("s", { title: "s", spec })}
-        unstable_recordInteraction={record}
-      />,
-    );
+    const view = renderRecordedSpec(toggles, record);
     act(() => view.getByRole("button").click());
     await act(async () => vi.advanceTimersByTime(500));
     act(() => view.getByRole("button").click());
@@ -3434,31 +3410,7 @@ describe("render_spec state persistence", () => {
           })
         : Promise.resolve();
     });
-    const toggles = {
-      Text: ({ props, state }: SpecComponentProps<{ text: string }>) => (
-        <button
-          type="button"
-          onClick={() =>
-            state.set("/name", state.get("/name") === "Ada" ? "Grace" : "Ada")
-          }
-        >
-          {props.text}
-        </button>
-      ),
-    };
-    mocks.messages = [
-      { content: [call("s", "render_spec", { title: "s", spec })] },
-    ];
-    const { toolkit } = createWidgetToolkit({
-      spec: createSpecToolkit(catalog, { components: toggles }),
-    });
-    const RenderSpec = entries(toolkit)["render_spec"]!.render;
-    const view = render(
-      <RenderSpec
-        {...partProps("s", { title: "s", spec })}
-        unstable_recordInteraction={record}
-      />,
-    );
+    const view = renderRecordedSpec(toggles, record);
     for (let click = 0; click < 3; click++) {
       act(() => view.getByRole("button").click());
       await act(async () => vi.advanceTimersByTime(500));
@@ -3481,29 +3433,7 @@ describe("render_spec state persistence", () => {
         if (!accept) throw new Error("rejected");
       },
     );
-    const growing = {
-      Text: ({ props, state }: SpecComponentProps<{ text: string }>) => (
-        <button
-          type="button"
-          onClick={() => state.set("/name", `${state.get("/name")}+`)}
-        >
-          {props.text}
-        </button>
-      ),
-    };
-    mocks.messages = [
-      { content: [call("s", "render_spec", { title: "s", spec })] },
-    ];
-    const { toolkit } = createWidgetToolkit({
-      spec: createSpecToolkit(catalog, { components: growing }),
-    });
-    const RenderSpec = entries(toolkit)["render_spec"]!.render;
-    const view = render(
-      <RenderSpec
-        {...partProps("s", { title: "s", spec })}
-        unstable_recordInteraction={record}
-      />,
-    );
+    const view = renderRecordedSpec(growing, record);
     act(() => view.getByRole("button").click());
     await act(async () => vi.advanceTimersByTime(500));
     accept = false;
@@ -3535,29 +3465,7 @@ describe("render_spec state persistence", () => {
         throw new Error("rejected");
       },
     );
-    const growing = {
-      Text: ({ props, state }: SpecComponentProps<{ text: string }>) => (
-        <button
-          type="button"
-          onClick={() => state.set("/name", `${state.get("/name")}+`)}
-        >
-          {props.text}
-        </button>
-      ),
-    };
-    mocks.messages = [
-      { content: [call("s", "render_spec", { title: "s", spec })] },
-    ];
-    const { toolkit } = createWidgetToolkit({
-      spec: createSpecToolkit(catalog, { components: growing }),
-    });
-    const RenderSpec = entries(toolkit)["render_spec"]!.render;
-    const view = render(
-      <RenderSpec
-        {...partProps("s", { title: "s", spec })}
-        unstable_recordInteraction={record}
-      />,
-    );
+    const view = renderRecordedSpec(growing, record);
     for (let click = 0; click < 3; click++) {
       act(() => view.getByRole("button").click());
       await act(async () => vi.advanceTimersByTime(500));
@@ -3586,25 +3494,7 @@ describe("render_spec state persistence", () => {
             })
           : Promise.resolve();
       });
-      const toggles = {
-        Text: ({ props, state }: SpecComponentProps<{ text: string }>) => (
-          <button
-            type="button"
-            onClick={() =>
-              state.set("/name", state.get("/name") === "Ada" ? "Grace" : "Ada")
-            }
-          >
-            {props.text}
-          </button>
-        ),
-      };
-      mocks.messages = [
-        { content: [call("s", "render_spec", { title: "s", spec })] },
-      ];
-      const { toolkit } = createWidgetToolkit({
-        spec: createSpecToolkit(catalog, { components: toggles }),
-      });
-      const RenderSpec = entries(toolkit)["render_spec"]!.render;
+      const RenderSpec = setup(toggles);
       const Host = ({ hidden }: { hidden: boolean }) => (
         <Activity mode={hidden ? "hidden" : "visible"}>
           <RenderSpec
