@@ -37,33 +37,35 @@ import {
 
 const TOUCH_PRIMARY_QUERY = "(pointer: coarse) and (not (any-pointer: fine))";
 
-// Skip quoted attributes without assigning clipboard HTML to a Trusted Types sink.
-const LINK_TARGET =
-  /<a(?=\s)(?:[^"'<>]|"[^"]*"|'[^']*')*?\shref\s*=\s*(?:["']\s*)?([^\s"'<>]+)/gi;
-
-const hasFileLink = (html: string) => {
-  for (const match of html.matchAll(LINK_TARGET)) {
-    const target = match[1]!.replace(
-      /&#(?:x([\da-f]+)|(\d+));?/gi,
-      (entity, hex, decimal) => {
-        const code = hex ? Number.parseInt(hex, 16) : Number(decimal);
-        return code < 128 ? String.fromCharCode(code) : entity;
-      },
-    );
-    if (/^file(?::|&colon;)/i.test(target.trimStart())) return true;
-  }
-  return false;
-};
-
 // Office can put a single preview image on the clipboard alongside the selected text.
 const isTextWithPicture = (data: DataTransfer, files: File[]) => {
   if (files.length !== 1 || !files[0]!.type.startsWith("image/")) return false;
   const html = data.getData("text/html").trim();
-  return (
-    html !== "" &&
-    !/<(?:img|v:imagedata)\b/i.test(html) &&
-    !hasFileLink(html) &&
-    data.getData("text/plain").trim() !== ""
+  const text = data.getData("text/plain").trim();
+  if (!html || !text) return false;
+  if (!/<(?:a|img|v:imagedata)\b/i.test(html)) return true;
+
+  const template = document.createElement("template");
+  try {
+    if (typeof template.setHTML === "function") {
+      // The default sanitizer removes images, including those inside a link.
+      template.setHTML(html, {
+        sanitizer: { removeElements: [], attributes: ["href"] },
+      });
+    } else {
+      template.innerHTML = html;
+    }
+  } catch {
+    // Trusted Types can block parsing on browsers without setHTML.
+    return (
+      !/<(?:img|v:imagedata)\b/i.test(html) &&
+      text !== files[0]!.name &&
+      !/^file:/i.test(data.getData("text/uri-list").trimStart())
+    );
+  }
+  if (template.content.querySelector("img, v\\:imagedata")) return false;
+  return !Array.from(template.content.querySelectorAll("a")).some(
+    (link) => link.protocol === "file:",
   );
 };
 
