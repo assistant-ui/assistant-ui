@@ -751,33 +751,21 @@ describe("ToolInvocationTracker", () => {
     return { tracker, onResult };
   };
 
-  it("does not auto-submit a parse-error result for a non-executable tool whose divergent argsText closes", async () => {
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
-
-    try {
-      const streamCall = vi.fn();
-      const { tracker, onResult } = createNonExecutableTracker(streamCall);
-      tracker.setState(createState([]));
-
-      // Incomplete prefix while the run is still streaming.
-      tracker.setState(
-        createState([createAssistantMessage('{"a":1', { a: 1 })], true),
-      );
-
-      // Run settles and the snapshot regresses to a complete divergent text.
-      tracker.setState(
-        createState([createAssistantMessage('{"a":2}', { a: 2 })], false),
-      );
-
-      for (let i = 0; i < 5; i++) {
-        await new Promise((r) => setTimeout(r, 0));
-      }
-
-      expect(streamCall).toHaveBeenCalledOnce();
-      expect(onResult).not.toHaveBeenCalled();
-    } finally {
-      warnSpy.mockRestore();
-    }
+  it("hands over divergent args without submitting a parse error", async () => {
+    const streamCall = vi.fn<NonNullable<Tool["streamCall"]>>();
+    const { tracker, onResult } = createNonExecutableTracker(streamCall);
+    tracker.setState(createState([]));
+    tracker.setState(
+      createState([createAssistantMessage('{"a":1', { a: 1 })], true),
+    );
+    await waitFor(() => expect(streamCall).toHaveBeenCalledOnce());
+    tracker.setState(
+      createState([createAssistantMessage('{"a":2}', { a: 2 })], false),
+    );
+    await waitFor(() => expect(streamCall).toHaveBeenCalledTimes(2));
+    const [replacement] = streamCall.mock.calls[1]!;
+    await expect(replacement.args.get("a")).resolves.toBe(2);
+    expect(onResult).not.toHaveBeenCalled();
   });
 
   it("clears executing status under the logical toolCallId when reset() lands while execute is pending", async () => {
