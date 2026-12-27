@@ -10,55 +10,6 @@ import {
 
 const BASELINE = path.join(__dirname, "docs-ts-blocks.baseline.json");
 
-const INCOMPLETE_PAGES = new Set(
-  [
-    "docs-sites/diagrammatic/(figures)/axes-and-scales.mdx",
-    "docs-sites/diagrammatic/(figures)/legends-and-copy.mdx",
-    "docs-sites/diagrammatic/(figures)/sizing.mdx",
-    "docs-sites/diagrammatic/(figures)/small-multiples.mdx",
-    "docs-sites/diagrammatic/(guides)/accessibility.mdx",
-    "docs-sites/diagrammatic/(guides)/ai-specs.mdx",
-    "docs-sites/diagrammatic/(guides)/migrating-from-recharts.mdx",
-    "docs-sites/diagrammatic/(interaction)/motion.mdx",
-    "docs-sites/diagrammatic/(interaction)/zoom.mdx",
-    "docs-sites/generative-frame/api-reference.mdx",
-    "docs-sites/generative-frame/index.mdx",
-    "docs-sites/generative-frame/quickstart.mdx",
-    "docs-sites/generative-frame/react.mdx",
-    "docs-sites/generative-frame/repair.mdx",
-    "docs-sites/generative-frame/security.mdx",
-    "docs-sites/generative-frame/theming.mdx",
-    "docs-sites/generative-frame/tools.mdx",
-    "docs-sites/remote-components/(concepts)/keyboard.mdx",
-    "docs-sites/remote-components/(concepts)/layout.mdx",
-    "docs-sites/remote-components/(concepts)/loading.mdx",
-    "docs-sites/remote-components/(concepts)/network.mdx",
-    "docs-sites/remote-components/(concepts)/overlays.mdx",
-    "docs-sites/remote-components/(concepts)/props.mdx",
-    "docs-sites/remote-components/(concepts)/security.mdx",
-    "docs-sites/remote-components/(concepts)/theming.mdx",
-    "docs-sites/remote-components/(get-started)/cli.mdx",
-    "docs-sites/remote-components/(get-started)/pages.mdx",
-    "docs-sites/remote-components/(guides)/html.mdx",
-    "docs-sites/remote-components/(guides)/serving.mdx",
-    "docs-sites/remote-components/(reference)/page-api.mdx",
-    "docs-sites/remote-components/(reference)/vite.mdx",
-    "docs/(reference)/api-reference/tools/component-tools.mdx",
-    "docs/(reference)/api-reference/tools/interactables.mdx",
-    "docs/(reference)/api-reference/tools/rendering.mdx",
-    "docs/(reference)/api-reference/tools/toolkits.mdx",
-    "docs/tools/generative-ui-primitive.mdx",
-    "docs/tools/generative-ui-slack.mdx",
-    "docs/tools/generative-ui-spec-migration.mdx",
-    "docs/tools/generative-ui-teams.mdx",
-    "docs/tools/mcp-apps.mdx",
-    "docs/tools/mcp.mdx",
-    "docs/tools/multi-agent.mdx",
-    "docs/tools/tool-ui.mdx",
-    "docs/tools/user-managed-mcp.mdx",
-  ].map((page) => `apps/docs/content/${page}`),
-);
-
 const PAGES = docsSamplePages().filter(
   (page) =>
     !/^apps\/docs\/content\/docs\/runtimes\/ai-sdk\/v\d-legacy\.mdx$/.test(
@@ -117,21 +68,11 @@ describe("TypeScript blocks in the docs", () => {
       expect(
         checked.results.some(
           ({ page, fragment }) =>
-            !fragment &&
-            !INCOMPLETE_PAGES.has(page) &&
-            page.startsWith(`apps/docs/content/${section}/`),
+            !fragment && page.startsWith(`apps/docs/content/${section}/`),
         ),
         section,
       ).toBe(true);
     }
-  });
-
-  it("keeps exceptions only for pages that still have errors", () => {
-    const fixed = new Set(INCOMPLETE_PAGES);
-    for (const { page, errors } of checked.results) {
-      if (errors.length) fixed.delete(page);
-    }
-    expect([...fixed], "remove these pages from INCOMPLETE_PAGES").toEqual([]);
   });
 
   it("compiles the checker's own files", () => {
@@ -143,9 +84,7 @@ describe("TypeScript blocks in the docs", () => {
   // the list may only shrink. Run with UPDATE_DOCS_TS_BASELINE=1 to rewrite
   // it after fixing a block.
   it("fail only where the baseline says", () => {
-    const { byPage: current, messages } = signatures(
-      checked.results.filter(({ page }) => !INCOMPLETE_PAGES.has(page)),
-    );
+    const { byPage: current, messages } = signatures(checked.results);
     if (process.env.UPDATE_DOCS_TS_BASELINE === "1") {
       writeFileSync(BASELINE, `${JSON.stringify(current, null, 2)}\n`);
       return;
@@ -214,6 +153,22 @@ describe("the TypeScript block checker", () => {
       results.map((result) => result.errors.map((e) => e.split(" ")[1])),
     ).toEqual([[], [], [], ["TS2322"]]);
   }, 120_000);
+
+  it("resolves native exports only for native files on a mixed page", async () => {
+    const mixed = ["widget.native.tsx", "widget.tsx"].flatMap((title) => [
+      `${fence}tsx title="${title}"`,
+      'import { useListViewItemText } from "@assistant-ui/generative-ui/spec";',
+      fence,
+    ]);
+    const { results, checkerErrors } = await checkTsBlocks([page], () =>
+      mixed.join("\n"),
+    );
+    expect(checkerErrors).toEqual([]);
+    expect(
+      results.map((result) => result.errors.map((e) => e.split(" ")[1])),
+    ).toEqual([[], ["TS2305"]]);
+  }, 120_000);
+
   it("resolves public exports and upstream types in integration signatures", async () => {
     const integrationPages =
       "apps/docs/content/docs/(reference)/api-reference/integrations";

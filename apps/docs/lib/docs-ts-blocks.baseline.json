@@ -1,4 +1,237 @@
 {
+  "apps/docs/content/docs-sites/diagrammatic/(figures)/axes-and-scales.mdx": [
+    "TS2304 <Line labels={months} data={stars} yScale=\"log\" yTicks={3} format={formatCompact} />",
+    "TS2304 <Line labels={months} data={stars} yScale=\"log\" yTicks={3} format={formatCompact} />",
+    "TS2304 <Line labels={months} data={stars} yScale=\"log\" yTicks={3} format={formatCompact} />",
+    "TS2304 <Line labels={months} data={stars} yScale=\"log\" yTicks={3} format={formatCompact} />",
+    "TS2657 <Column items={deploys} target={{ at: 25, label: \"goal\" }} highlight=\"max\" />"
+  ],
+  "apps/docs/content/docs-sites/diagrammatic/(figures)/legends-and-copy.mdx": [
+    "TS2304 <Column items={revenue} values format={(v) => `$${formatCompact(v)}`} />",
+    "TS2304 <Column title=\"FrontierBench 1.1 scores\" items={scores} categorical values />",
+    "TS2657 <Legend names={series.map((s) => s.name)} />"
+  ],
+  "apps/docs/content/docs-sites/diagrammatic/(figures)/sizing.mdx": [
+    "TS2304 <Fit>{({ width }) => <Area data={signups} width={width} aspect={3} yTicks={3} />}</Fit>;"
+  ],
+  "apps/docs/content/docs-sites/diagrammatic/(figures)/small-multiples.mdx": [
+    "TS2304 {regions.map((region) => (",
+    "TS7006 {regions.map((region) => ("
+  ],
+  "apps/docs/content/docs-sites/diagrammatic/(guides)/accessibility.mdx": [
+    "TS2304 <Column",
+    "TS2304 items={deploys}"
+  ],
+  "apps/docs/content/docs-sites/diagrammatic/(guides)/ai-specs.mdx": [
+    "TS2304 const spec = validateSpec(JSON.parse(modelOutput));"
+  ],
+  "apps/docs/content/docs-sites/diagrammatic/(guides)/migrating-from-recharts.mdx": [
+    "TS1005 >",
+    "TS17008 <Root",
+    "TS2304 </Fit>",
+    "TS2304 </ResponsiveContainer>",
+    "TS2304 </Zoom>",
+    "TS2304 <Area data={values} labels={ticks} width={420} height={180} yTicks={4} />",
+    "TS2304 <Area data={values} labels={ticks} width={420} height={180} yTicks={4} />",
+    "TS2304 <Area data={values} labels={ticks} width={420} height={180} yTicks={4} />",
+    "TS2304 <Area data={values} labels={ticks} width={width} height={180} yTicks={4} />",
+    "TS2304 <Area data={values} labels={ticks} width={width} height={180} yTicks={4} />",
+    "TS2304 <Area data={values} labels={ticks} width={width} height={180} yTicks={4} />",
+    "TS2304 <Area series={series} labels={ticks} width={width} yTicks={4} />",
+    "TS2304 <Area series={series} labels={ticks} width={width} yTicks={4} />",
+    "TS2304 <Area series={series} labels={ticks} width={width} yTicks={4} />",
+    "TS2304 <Area series={series} labels={ticks} width={width} yTicks={4} />",
+    "TS2304 <AreaChart data={rows}>…</AreaChart>",
+    "TS2304 <AreaChart data={rows}>…</AreaChart>",
+    "TS2304 <AreaChart data={rows}>…</AreaChart>",
+    "TS2304 <Fit>",
+    "TS2304 <ResponsiveContainer width=\"100%\" height={180}>",
+    "TS2304 <Tooltip>{({ datum }) => <CountryTip iso={datum.series} />}</Tooltip>",
+    "TS2304 <WorldMap",
+    "TS2304 <Zoom max={8}>",
+    "TS2304 <div className=\"font-mono text-xs\">{fmtDay(row.date)}</div>",
+    "TS2304 {series.map((s) => (",
+    "TS2552 <Row key={s.name} label={s.name} value={format(row[s.name])} />",
+    "TS2552 <Row key={s.name} label={s.name} value={format(row[s.name])} />",
+    "TS2552 const row = rows[datum.index ?? 0];",
+    "TS2657 <Area series={series} legend={false} width={width} />",
+    "TS2657 <YAxis tickFormatter={fmtCompact} tickCount={4} />",
+    "TS2882 import \"diagrammatic/shadcn.css\";",
+    "TS7006 {(view) => (",
+    "TS7006 {series.map((s) => (",
+    "TS7031 {({ width }) => ("
+  ],
+  "apps/docs/content/docs-sites/diagrammatic/(interaction)/motion.mdx": [
+    "TS2304 <Sankey graph={graph} />",
+    "TS2882 import \"diagrammatic/styles.css\";"
+  ],
+  "apps/docs/content/docs-sites/diagrammatic/(interaction)/zoom.mdx": [
+    "TS2304 <Zoom max={8}>{(view) => <WorldMap values={byCountry} view={view} />}</Zoom>;"
+  ],
+  "apps/docs/content/docs-sites/generative-frame/api-reference.mdx": [
+    "TS1005 buildWidgetGuidance(options?: GuidanceOptions): string",
+    "TS1005 createSpecToolkit(catalog: Catalog, options: SpecToolkitOptions): VueSpecToolkit",
+    "TS1005 createSpecToolkit(catalog: Catalog, options: SpecToolkitOptions): VueSpecToolkit",
+    "TS1005 createSpecToolkit(catalog: Catalog, options: SpecToolkitOptions): VueSpecToolkit",
+    "TS1005 createSpecToolkit(catalog: Catalog, options: SpecToolkitOptions): WidgetToolkitExtension",
+    "TS1005 createSpecToolkit(catalog: Catalog, options: SpecToolkitOptions): WidgetToolkitExtension",
+    "TS1005 createSpecToolkit(catalog: Catalog, options: SpecToolkitOptions): WidgetToolkitExtension",
+    "TS1005 createWidgetToolkit(options?: WidgetToolkitOptions): { toolkit, tools, registry }",
+    "TS1005 previewWidget(code: string, options?: PreviewOptions): Promise<PreviewResult>",
+    "TS1005 previewWidget(code: string, options?: PreviewOptions): Promise<PreviewResult>",
+    "TS1005 useAssistantUiThemeTokens(element?): ThemeTokens",
+    "TS1005 useWidgetInstructions(tools, { preload? }): void",
+    "TS1109 buildWidgetGuidance(options?: GuidanceOptions): string",
+    "TS1109 createWidgetToolkit(options?: WidgetToolkitOptions): { toolkit, tools, registry }",
+    "TS1109 previewWidget(code: string, options?: PreviewOptions): Promise<PreviewResult>",
+    "TS1109 useAssistantUiThemeTokens(element?): ThemeTokens",
+    "TS2552 const widget: WidgetHandle = createWidget(options);"
+  ],
+  "apps/docs/content/docs-sites/generative-frame/index.mdx": [
+    "TS2304 for await (const chunk of modelStream) widget.write(chunk);",
+    "TS2304 onPrompt: (text) => sendChatMessage(text),"
+  ],
+  "apps/docs/content/docs-sites/generative-frame/quickstart.mdx": [
+    "TS18004 const widget = createWidget({ container, code: savedWidgetCode });",
+    "TS18004 container,",
+    "TS18004 createWidget({ container, id: `${conversationId}:${widgetKey}` });",
+    "TS2304 await widget.replace(nextCode);",
+    "TS2304 const widget = createWidget({ container, code: savedWidgetCode });",
+    "TS2304 createWidget({ container, id: `${conversationId}:${widgetKey}` });",
+    "TS2304 createWidget({ container, id: `${conversationId}:${widgetKey}` });",
+    "TS2304 for await (const chunk of modelStream) {",
+    "TS2304 onCallTool: async ({ name, arguments: args }) => runAllowedTool(name, args),",
+    "TS2304 onCopyText: (text) => offerToCopy(text),",
+    "TS2304 onError: (error) => reportToModel(error),",
+    "TS2304 onPrompt: (text) => sendChatMessage(text),",
+    "TS2304 onPrompt: (text) => sendChatMessage(text),"
+  ],
+  "apps/docs/content/docs-sites/generative-frame/react.mdx": [
+    "TS2304 const tokens = useThemeTokens(element, sources);",
+    "TS2304 onPrompt={(text) => sendChatMessage(text)}",
+    "TS2552 const tokens = useThemeTokens(element, sources);",
+    "TS2552 if (shot) download(shot.dataUrl);"
+  ],
+  "apps/docs/content/docs-sites/generative-frame/repair.mdx": [
+    "TS2304 askModel({ previousCode, feedback: feedback?.text }),",
+    "TS2304 const result = await previewWidget(code, { width: 680, appearance: \"dark\" });",
+    "TS2304 const { dataUrl, width, height } = await widget.screenshot({ scale: 2 });"
+  ],
+  "apps/docs/content/docs-sites/generative-frame/security.mdx": [
+    "TS18004 container,",
+    "TS18004 createWidget({ container, csp });",
+    "TS18004 createWidget({ container, opaqueOrigin: true });",
+    "TS18004 createWidget({ container, unsafeShimDomain: \"usercontent.example\" });",
+    "TS2304 buildWidgetGuidance(csp);",
+    "TS2304 createWidget({",
+    "TS2304 createWidget({ container, csp });",
+    "TS2304 createWidget({ container, opaqueOrigin: true });",
+    "TS2304 createWidget({ container, unsafeShimDomain: \"usercontent.example\" });"
+  ],
+  "apps/docs/content/docs-sites/generative-frame/theming.mdx": [
+    "TS2304 const panelTokens = readThemeTokens(panelElement);",
+    "TS2304 widget.setTheme(readThemeTokens());"
+  ],
+  "apps/docs/content/docs-sites/generative-frame/tools.mdx": [
+    "TS18004 const registry = createWidgetRegistry([{ title: \"q3_revenue\", code }]);",
+    "TS2304 const system = `${basePrompt}\\n\\n${await buildWidgetInstructions(tools)}`;",
+    "TS2304 extraTools: createSpecTools(catalog),",
+    "TS2304 inputSchema: JsonSchema;",
+    "TS2304 modules: [specGuidanceModule(catalog)],",
+    "TS2552 messages,"
+  ],
+  "apps/docs/content/docs-sites/remote-components/(concepts)/keyboard.mdx": [
+    "TS2657 <input placeholder=\"Name\" />"
+  ],
+  "apps/docs/content/docs-sites/remote-components/(concepts)/layout.mdx": [
+    "TS18004 <RemoteComponent src=\"https://widgets.example/centered.html\" style={{ height }} />",
+    "TS18004 <div style={{ display: \"flex\", gap: 8, height }}>",
+    "TS18004 <div style={{ width }}>",
+    "TS2304 <RemoteComponent",
+    "TS2304 <RemoteComponent src=\"https://widgets.example/centered.html\" style={{ height }} />",
+    "TS2304 <RemoteComponent src={panelUrl} title=\"Remote panel\" style={{ flex: 1 }} />",
+    "TS2304 <RemoteComponent src={panelUrl} title=\"Remote panel\" style={{ flex: 1 }} />",
+    "TS2657 <div style={{ display: \"flex\", gap: 8 }}>"
+  ],
+  "apps/docs/content/docs-sites/remote-components/(concepts)/loading.mdx": [
+    "TS1003 <RemoteComponent src=\"/robots.txt\" sandbox=\"allow-scripts\" errorFallback={…} />",
+    "TS1003 <RemoteComponent src=\"/robots.txt\" sandbox=\"allow-scripts\" timeout={2000} errorFallback={…} />",
+    "TS1127 <RemoteComponent src=\"/robots.txt\" sandbox=\"allow-scripts\" errorFallback={…} />",
+    "TS1127 <RemoteComponent src=\"/robots.txt\" sandbox=\"allow-scripts\" timeout={2000} errorFallback={…} />",
+    "TS2304 <RemoteComponent",
+    "TS2304 onError={(error, { fatal }) => log(error.code, fatal)}",
+    "TS2657 <RemoteComponent",
+    "TS2657 <RemoteComponent src=\"/robots.txt\" sandbox=\"allow-scripts\" errorFallback={…} />",
+    "TS7006 errorFallback={(error, retry) => (",
+    "TS7006 errorFallback={(error, retry) => (",
+    "TS7006 onError={(error, { fatal }) => log(error.code, fatal)}",
+    "TS7031 onError={(error, { fatal }) => log(error.code, fatal)}"
+  ],
+  "apps/docs/content/docs-sites/remote-components/(concepts)/network.mdx": [
+    "TS2304 <RemoteComponent",
+    "TS2304 loadOrders={async (status: string) => api.orders({ status, user: session.userId })}",
+    "TS2304 loadOrders={async (status: string) => api.orders({ status, user: session.userId })}",
+    "TS2657 <RemoteComponent src=\"https://widgets.example/weather.html\" />"
+  ],
+  "apps/docs/content/docs-sites/remote-components/(concepts)/overlays.mdx": [
+    "TS2304 <RemoteComponent src=\"https://widgets.example/menu-button.html\" />"
+  ],
+  "apps/docs/content/docs-sites/remote-components/(concepts)/props.mdx": [
+    "TS2304 <RemoteComponent",
+    "TS2304 await sleep(1500, signal);",
+    "TS2304 return cities.filter((c) => c.toLowerCase().includes(query));",
+    "TS2657 <input value={name} onChange={(e) => setName(e.target.value)} />",
+    "TS7006 return cities.filter((c) => c.toLowerCase().includes(query));"
+  ],
+  "apps/docs/content/docs-sites/remote-components/(concepts)/security.mdx": [
+    "TS2304 normalizeHtml(html, { frameAncestors: [\"https://app.example\"] });",
+    "TS2304 normalizeHtml(html, { frameAncestors: [\"https://app.example\"] });",
+    "TS2304 remoteComponents({ frameAncestors: [\"https://app.example\"] });   // Vite plugin",
+    "TS2304 remoteComponentsMiddleware({ root: \"widgets\", frameAncestors: [\"https://app.example\"] });",
+    "TS2657 <RemoteComponent src=\"https://widgets.example/probe.html\" network=\"none\" />"
+  ],
+  "apps/docs/content/docs-sites/remote-components/(concepts)/theming.mdx": [
+    "TS1005 >",
+    "TS17008 <RemoteHostProvider",
+    "TS2304 <RemoteComponent src=\"https://widgets.example/theme-card.html\" />",
+    "TS2304 <div className={theme}>   {/* sets --foreground, --primary, font-family, … */}"
+  ],
+  "apps/docs/content/docs-sites/remote-components/(get-started)/cli.mdx": [
+    "TS7006 return <RemoteComponent html={rating} value={stars} onRate={async (n) => setStars(n)} />;"
+  ],
+  "apps/docs/content/docs-sites/remote-components/(get-started)/pages.mdx": [
+    "TS2304 <RemoteComponent"
+  ],
+  "apps/docs/content/docs-sites/remote-components/(guides)/html.mdx": [
+    "TS2304 <RemoteComponent",
+    "TS2304 <RemoteComponent html={modelOutput} isolation=\"scf\" network=\"none\" />",
+    "TS2304 <RemoteComponent html={modelOutput} isolation=\"scf\" network=\"none\" />",
+    "TS2304 html={modelOutput}",
+    "TS2304 onAsk={async (question: string) => sendToChat(question)}"
+  ],
+  "apps/docs/content/docs-sites/remote-components/(guides)/serving.mdx": [
+    "TS2304 </RemoteHostProvider>",
+    "TS2304 <RemoteComponent src=\"https://widgets.example/weather.html\" instanceId=\"w1\" />",
+    "TS2304 <RemoteHostProvider",
+    "TS2304 const { html: page, headers } = normalizeHtml(html, {",
+    "TS2304 for await (const chunk of model.stream()) res.write(chunk);",
+    "TS2304 res.end();",
+    "TS2304 res.write(streamPrefix());          // doctype + runtime tag",
+    "TS2304 res.writeHead(200, headers).end(page);",
+    "TS2304 res.writeHead(200, headers);",
+    "TS2304 root: path.resolve(\"widgets\"),           // every *.html under it",
+    "TS2339 for await (const chunk of model.stream()) res.write(chunk);",
+    "TS2552 res.writeHead(200, headers);"
+  ],
+  "apps/docs/content/docs-sites/remote-components/(reference)/page-api.mdx": [
+    "TS1005 { \"compilerOptions\": { \"types\": [\"@assistant-ui/remote-components-runtime/global\"] } }",
+    "TS1005 { \"compilerOptions\": { \"types\": [\"@assistant-ui/remote-components-runtime/global\"] } }",
+    "TS2304 draw(ref.current!, data, color);"
+  ],
+  "apps/docs/content/docs-sites/remote-components/(reference)/vite.mdx": [
+    "TS2304 <RemoteComponent src=\"http://127.0.0.1:5173/tags/\" tags={[\"hmr\", \"dev\", \"vite\"]} />",
+    "TS2552 const html = await buildSingleFile({ file: \"widget.tsx\", plugins: [react()] });"
+  ],
   "apps/docs/content/docs/(reference)/api-reference/adapters/persistence.mdx": [
     "TS2304 adapter: myRemoteThreadListAdapter,",
     "TS2304 const runtime = useLocalRuntime(chatModelAdapter, {",
@@ -109,6 +342,50 @@
     "TS2304 {() => <MyMessage />}",
     "TS2304 {() => <MyMessage />}",
     "TS2304 {() => <MyMessage />}"
+  ],
+  "apps/docs/content/docs/(reference)/api-reference/tools/component-tools.mdx": [
+    "TS2304 execute: async ({ city }: { city: string }) => fetchWeather(city),",
+    "TS2304 parameters: weatherSchema,",
+    "TS2304 render?: ToolCallMessagePartComponent<TArgs, TResult> | undefined;",
+    "TS2304 render?: ToolCallMessagePartComponent<TArgs, TResult> | undefined;",
+    "TS2304 renderText?: ToolCallText<TArgs, TResult> | undefined;",
+    "TS2304 renderText?: ToolCallText<TArgs, TResult> | undefined;",
+    "TS2304 type AssistantToolProps = CoreAssistantToolProps<TArgs, TResult> & {",
+    "TS2304 type AssistantToolProps = CoreAssistantToolProps<TArgs, TResult> & {",
+    "TS2304 } satisfies AssistantToolProps<{ city: string }, Weather>;",
+    "TS2315 const makeAssistantTool: <TArgs extends Record<string, unknown>, TResult>(tool: AssistantToolProps<TArgs, TResult>) => A",
+    "TS2315 } satisfies AssistantToolProps<{ city: string }, Weather>;",
+    "TS2552 render: WeatherToolUI,"
+  ],
+  "apps/docs/content/docs/(reference)/api-reference/tools/interactables.mdx": [
+    "TS1109 }),",
+    "TS2304 unstable_interactables: unstable_Interactables({ persistence: adapter }),"
+  ],
+  "apps/docs/content/docs/(reference)/api-reference/tools/rendering.mdx": [
+    "TS2304 render: DataMessagePartComponent<T>;",
+    "TS2304 render: ToolCallMessagePartComponent<TArgs, TResult>;",
+    "TS2304 render: ToolCallMessagePartComponent<TArgs, TResult>;",
+    "TS2315 const makeAssistantDataUI: <T = any>(dataUI: AssistantDataUIProps<T>) => AssistantDataUI;",
+    "TS2315 const makeAssistantToolUI: <TArgs, TResult>(tool: AssistantToolUIProps<TArgs, TResult>) => AssistantToolUI;"
+  ],
+  "apps/docs/content/docs/(reference)/api-reference/tools/toolkits.mdx": [
+    "TS1005 confirm: { execute: humanTool(), render: (props) => <Confirm {...props} /> }",
+    "TS1005 execute: stubTool(),",
+    "TS1005 parameters: manageTasksParameters,",
+    "TS1005 render: ({ args, result }) => (",
+    "TS1005 renderText: { running: \"Updating tasks…\", complete: \"Tasks updated\" },",
+    "TS1005 renderText: { running: \"Updating tasks…\", complete: \"Tasks updated\" },",
+    "TS1109 },",
+    "TS1109 },",
+    "TS1128 renderText: { running: \"Updating tasks…\", complete: \"Tasks updated\" },",
+    "TS1128 },",
+    "TS1128 },",
+    "TS1128 },",
+    "TS2304 <WeatherCard city={args.city} weather={result} />",
+    "TS2304 execute: async ({ city }) => fetchWeather(city),",
+    "TS2304 execute: async ({ city }: { city: string }) => fetchWeather(city),",
+    "TS2304 parameters: weatherSchema,",
+    "TS2304 render: WeatherToolUI,"
   ],
   "apps/docs/content/docs/(reference)/api-reference/transport/frame.mdx": [
     "TS1005 return <iframe ref={iframeRef} src=\"...\" />;",
@@ -1576,6 +1853,132 @@
     "TS2304 console.log(handle.getValue().count);",
     "TS2304 handle.getValue().increment();",
     "TS2304 return useResource(Counter());"
+  ],
+  "apps/docs/content/docs/tools/generative-ui-primitive.mdx": [
+    "TS1005 case \"generative-ui\":",
+    "TS1005 case \"tool-call\":",
+    "TS1005 props: { title: \"Welcome\" },",
+    "TS1005 spec: {",
+    "TS1109 },",
+    "TS1128 case \"generative-ui\":",
+    "TS1128 case \"tool-call\":",
+    "TS1128 props: { title: \"Welcome\" },",
+    "TS1128 },",
+    "TS1128 },",
+    "TS2304 Fallback: UnknownComponentFallback,"
+  ],
+  "apps/docs/content/docs/tools/generative-ui-slack.mdx": [
+    "TS2304 const action = decodeBlockAction(payload.actions[0], payload.state?.values ?? payload.view?.state?.values);",
+    "TS2304 const action = decodeBlockAction(payload.actions[0], payload.state?.values ?? payload.view?.state?.values);",
+    "TS2304 const action = decodeBlockAction(payload.actions[0], payload.state?.values ?? payload.view?.state?.values);",
+    "TS2304 for await (const line of specLines) {"
+  ],
+  "apps/docs/content/docs/tools/generative-ui-spec-migration.mdx": [
+    "TS18004 const { blocks } = toSlackBlocks(specToUISpec(spec, { state }));",
+    "TS2304 const { blocks } = toSlackBlocks(specToUISpec(spec, { state }));"
+  ],
+  "apps/docs/content/docs/tools/generative-ui-teams.mdx": [
+    "TS2304 await context.sendActivity({",
+    "TS2304 await context.sendActivity({ attachments, attachmentLayout });",
+    "TS2304 await context.updateActivity({ id: activityId, type: \"message\", attachments });",
+    "TS2304 const action = decodeSubmitData(context.activity.value);",
+    "TS2304 const sent = await context.sendActivity({ attachments });",
+    "TS2304 const { attachments, attachmentLayout } = toTeamsAttachments(tree);",
+    "TS2304 const { attachments, attachmentLayout } = toTeamsAttachments(tree);",
+    "TS2304 for await (const line of specLines) {"
+  ],
+  "apps/docs/content/docs/tools/mcp-apps.mdx": [
+    "TS18004 hostContext: { theme },",
+    "TS18004 theme,",
+    "TS2304 ? { output: widgetResults.get(part.toolCallId) }",
+    "TS2304 abortSignal: req.signal,",
+    "TS2304 const aiTools = await client.tools();",
+    "TS2304 const result = streamText({",
+    "TS2304 const { host, app, output, scopeKey } = useAuthorizedWidget(part.toolCallId);",
+    "TS2304 const { modelVisible } = splitMCPAppTools(await client.listTools());",
+    "TS2304 headers: () => getWorkspaceHeaders(workspaceId),",
+    "TS2304 headers: () => getWorkspaceHeaders(workspaceId),",
+    "TS2304 requestDisplayMode: ({ mode }) => applyHostDisplayMode(mode),",
+    "TS2304 toolkit: myToolkit,",
+    "TS2304 tools: client.toolsFromDefinitions(modelVisible),",
+    "TS2304 updateModelContext: applyHostModelContext,",
+    "TS2304 widgetResults.has(part.toolCallId)",
+    "TS2304 workspaceId,",
+    "TS2345 McpAppRenderer({",
+    "TS2345 Object.entries(aiTools).map(([name, t]) => [name, withTemplateUri(t, name)]),",
+    "TS2552 model: openai(\"gpt-6-luna\"),",
+    "TS2552 tools.tools",
+    "TS7006 .filter((t) => typeof t._meta?.[\"openai/outputTemplate\"] === \"string\")",
+    "TS7006 .map((t) => [t.name, t._meta[\"openai/outputTemplate\"] as string]),",
+    "TS7031 function MyAssistant({ children }) {"
+  ],
+  "apps/docs/content/docs/tools/mcp.mdx": [
+    "TS2304 const aiSDKTools = await aiToolkit.tools({ frontend: tools ?? {} });",
+    "TS2304 const session = await getSession(req);",
+    "TS2304 tools: aiSDKTools,",
+    "TS2552 const session = await getSession(req);"
+  ],
+  "apps/docs/content/docs/tools/multi-agent.mdx": [
+    "TS18004 assistantId,",
+    "TS18004 client,",
+    "TS2304 <MyAssistantMessage />",
+    "TS2304 <MyUserMessage />",
+    "TS2304 [client, assistantId],",
+    "TS2304 [client, assistantId],",
+    "TS2304 const convertMessage = (message: MyMessage): ThreadMessageLike => ({",
+    "TS2304 if (message.role === \"user\") return <MyUserMessage />;",
+    "TS2304 if (message.role === \"user\") return <MyUserMessage />;",
+    "TS2304 message.role === \"user\" ? <MyUserMessage /> : <MyAssistantMessage />",
+    "TS2304 message.role === \"user\" ? <MyUserMessage /> : <MyAssistantMessage />",
+    "TS2304 return <MyAssistantMessage />;",
+    "TS2552 if (part.type === \"text\") return <MyText />;",
+    "TS2552 return <MyToolFallback {...part} />;",
+    "TS7006 content: message.parts.map((part) =>"
+  ],
+  "apps/docs/content/docs/tools/tool-ui.mdx": [
+    "TS1005 complete: ({ result }) => `Found ${result?.length ?? 0} results`,",
+    "TS1005 web_search: { execute: externalTool(), render: SearchToolUI },",
+    "TS1108 if (argsStatus !== \"complete\" || status === \"incomplete\") return null;",
+    "TS1109 },",
+    "TS1109 },",
+    "TS1128 web_search: { execute: externalTool(), render: SearchToolUI },",
+    "TS1128 },",
+    "TS2304 <ProductDetails />",
+    "TS2304 <SizePicker",
+    "TS2304 const { argsStatus, status } = useToolArgsStatus<ChartArgs>();",
+    "TS2304 export const ChartToolUI: ToolCallMessagePartComponent<ChartArgs> = ({",
+    "TS2304 return <Chart title={args.title} data={args.series} />;",
+    "TS2304 return <Chart {...chartCall.args} />;",
+    "TS2304 return <ResultList results={result.results} />;",
+    "TS2304 return fetchWeatherAPI(location, unit);",
+    "TS2304 { results: SearchResult[] }",
+    "TS7006 onPick={(size) => {"
+  ],
+  "apps/docs/content/docs/tools/user-managed-mcp.mdx": [
+    "TS1109 clientId?: \"…\",                                   // skip registration with a static client",
+    "TS1109 clientSecret?: \"…\",",
+    "TS1109 scopes?: [\"read\"],",
+    "TS1109 { type: \"bearer\", token?: \"…\" }                     // Authorization: Bearer …",
+    "TS1109 }",
+    "TS18004 const id = await aui.mcp.addCustomServer({ name, url, auth: { type: \"bearer\", token } });",
+    "TS18004 const out = await aui.mcp.server({ id: \"linear\" }).callTool(\"search\", { q });",
+    "TS18004 const page = await aui.mcp.server({ id }).listResources({ cursor });",
+    "TS2304 <McpAddFormPrimitive.Root onSubmitted={() => closeDialog()}>",
+    "TS2304 ReviewCommentsToolUI,",
+    "TS2304 const preview = await aui.mcp.server({ id }).readResource(uri);",
+    "TS2304 { type: \"mcp-tool-approval\", serverId, serverName, toolName, arguments }",
+    "TS2304 { type: \"mcp-tool-approval\", serverId, serverName, toolName, arguments }",
+    "TS2304 { type: \"mcp-tool-approval\", serverId, serverName, toolName, arguments }",
+    "TS2304 { type: \"mcp-tool-approval\", serverId, serverName, toolName, arguments }",
+    "TS2322 const id = await aui.mcp.addCustomServer({ name, url, auth: { type: \"bearer\", token } });",
+    "TS2322 fetch(\"/api/mcp/servers\", { method: \"PUT\", body: JSON.stringify(records) }),",
+    "TS2322 fetch(`/api/mcp/auth/${id}`, { method: \"DELETE\" }),",
+    "TS2322 fetch(`/api/mcp/auth/${id}`, { method: \"PUT\", body: JSON.stringify(state) }),",
+    "TS2552 const id = await aui.mcp.addCustomServer({ name, url, auth: { type: \"bearer\", token } });",
+    "TS2695 { type: \"mcp-tool-approval\", serverId, serverName, toolName, arguments }",
+    "TS2695 { type: \"mcp-tool-approval\", serverId, serverName, toolName, arguments }",
+    "TS2695 { type: \"mcp-tool-approval\", serverId, serverName, toolName, arguments }",
+    "TS2695 { type: \"mcp-tool-approval\", serverId, serverName, toolName, arguments }"
   ],
   "apps/docs/content/docs/utilities/heat-graph.mdx": [
     "TS1005 <HeatGraph.Root data={data} classify={myClassify}>",

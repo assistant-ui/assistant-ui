@@ -211,7 +211,7 @@ A Vue component receives the resolved props it declares, in its own `props` or t
 
 On React Native, Metro resolves `generative-frame/spec/react` and `generative-frame/spec/assistant-ui` to React Native builds through the `react-native` export condition, so the imports stay the same. The renderer is the one React uses; only its default placeholder is drawn with React Native views, and `react-native` is an optional peer of those entries. Components receive the same props as on the web and render React Native primitives:
 
-```tsx
+```tsx title="renderer.native.tsx"
 import { Pressable, Text, View } from "react-native";
 import {
   SpecRenderer,

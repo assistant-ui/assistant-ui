@@ -282,6 +282,7 @@ The result reaches the model only if the client sends another request. Set `send
 Pause the run until the user supplies a result through the rendered UI. Author `execute: humanTool()` and a `render` that calls `addResult` exactly once:
 
 ```tsx
+import { humanTool } from "@assistant-ui/react";
 import { DatePicker } from "./date-picker";
 
 export default defineToolkit({
@@ -302,13 +303,15 @@ export default defineToolkit({
 });
 ```
 
-`humanTool` is imported from `@assistant-ui/react`. Human tools render standalone unless they set `display: "inline"`. The user's answer reaches the model only if the client sends another request, so set `sendAutomaticallyWhen` on the runtime, as in the [quick start](#register-the-toolkit). See [Tool UI](/docs/tools/tool-ui#user-input-collection) for the full pattern.
+Human tools render standalone unless they set `display: "inline"`. The user's answer reaches the model only if the client sends another request, so set `sendAutomaticallyWhen` on the runtime, as in the [quick start](#register-the-toolkit). See [Tool UI](/docs/tools/tool-ui#user-input-collection) for the full pattern.
 
 ### Provider tools
 
 Executed by the model provider (for example OpenAI web search). Author `execute: providerTool({ … })`; the compiler lifts the config onto the tool entry. The config must be an inline object literal of static, non-function properties:
 
 ```tsx
+import { providerTool } from "@assistant-ui/react";
+
 export default defineToolkit({
   web_search: {
     execute: providerTool({
@@ -324,6 +327,7 @@ export default defineToolkit({
 Use `externalTool()` when a non-MCP tool is already defined and executed by another system (for example a separate backend route or LangGraph node) and you want assistant-ui to render its calls. The entry must declare `render` or `renderText`, and its key must match the tool name the other system publishes:
 
 ```tsx
+import { externalTool } from "@assistant-ui/react";
 import { SearchResults } from "./search-results";
 
 export default defineToolkit({
@@ -609,7 +613,13 @@ At build time the compiler also enforces that every tool declares an `execute`, 
 The client build skips uploading frontend and human schemas because it assumes your backend imported the same file's server build and already knows them. When no server of yours does (for example, cloud-hosted runs), that assumption breaks and the model never learns about those tools. Compile with the `backendless` option so the client keeps every schema uploadable, including the `present`/`prompt_user` schema of a `JSONGenerativeUI` component library:
 
 ```ts title="next.config.ts"
-export default withAui({ aui: { backendless: true } });
+import { withAui } from "@assistant-ui/next";
+
+const nextConfig = {
+  /* ...your Next config... */
+};
+
+export default withAui({ ...nextConfig, aui: { backendless: true } });
 ```
 
 ```ts title="vite.config.ts"
