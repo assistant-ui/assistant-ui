@@ -17,7 +17,7 @@ const meta = {
 };
 
 describe("getClientId", () => {
-  it("resolves accessors over the same client to the same identity", () => {
+  it("resolves accessors over the same client to the same WeakMap-keyable identity", () => {
     const methods: ClientMethods = { getState: () => ({}) };
     const first = createClientAccessor(meta, () => methods);
     const second = createClientAccessor(meta, () => methods);
@@ -25,6 +25,10 @@ describe("getClientId", () => {
     expect(Object.is(first, second)).toBe(false);
     expect(getClientId(first)).toBe(getClientId(second));
     expect(getClientId(first)).toBe(getClientId(methods));
+
+    const cache = new WeakMap<getClientId.ClientId, string>();
+    cache.set(getClientId(first), "value");
+    expect(cache.get(getClientId(second))).toBe("value");
   });
 
   it("is stable across nested accessor layers", () => {
@@ -66,17 +70,6 @@ describe("getClientId", () => {
     expect(getClientId(createClientAccessor(meta, () => a))).not.toBe(
       getClientId(createClientAccessor(meta, () => b)),
     );
-  });
-
-  it("works as a WeakMap key shared between accessors of the same client", () => {
-    const methods: ClientMethods = { getState: () => ({}) };
-    const cache = new WeakMap<getClientId.ClientId, string>();
-
-    cache.set(getClientId(createClientAccessor(meta, () => methods)), "value");
-
-    expect(
-      cache.get(getClientId(createClientAccessor(meta, () => methods))),
-    ).toBe("value");
   });
 
   it("throws for an unavailable scope's accessor", () => {
