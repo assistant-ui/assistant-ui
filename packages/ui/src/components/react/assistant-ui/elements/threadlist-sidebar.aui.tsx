@@ -1,3 +1,5 @@
+"use client";
+
 import type * as React from "react";
 import { MessagesSquare } from "lucide-react";
 import { GitHubIcon } from "@/components/icons/github";
@@ -10,12 +12,15 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarRail,
+  useSidebar,
 } from "@/components/ui/sidebar";
 import { ThreadList } from "@/components/assistant-ui/elements/thread-list.aui";
 
 export function ThreadListSidebar({
   ...props
 }: React.ComponentProps<typeof Sidebar>) {
+  const { isMobile, setOpenMobile } = useSidebar();
+
   return (
     <Sidebar {...props}>
       <SidebarHeader className="aui-sidebar-header mb-2 border-b">
@@ -45,7 +50,20 @@ export function ThreadListSidebar({
           </SidebarMenu>
         </div>
       </SidebarHeader>
-      <SidebarContent className="aui-sidebar-content px-2">
+      <SidebarContent
+        className="aui-sidebar-content px-2"
+        onClick={(event) => {
+          if (!isMobile || event.defaultPrevented) return;
+          const target = event.target as Element;
+          if (
+            target.closest(
+              "[data-slot='aui_thread-list-item-trigger'], [data-slot='aui_thread-list-new']",
+            )
+          ) {
+            setOpenMobile(false);
+          }
+        }}
+      >
         <ThreadList />
       </SidebarContent>
       {props.collapsible !== "none" && <SidebarRail />}

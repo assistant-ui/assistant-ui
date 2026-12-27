@@ -19,6 +19,7 @@ const web = {
         __dirname,
         "src/components/react/assistant-ui",
       ),
+      "@/components/icons": resolve(__dirname, "src/components/react/icons"),
       "@/components/ui/radix": resolve(
         __dirname,
         "src/components/react/ui/radix",
