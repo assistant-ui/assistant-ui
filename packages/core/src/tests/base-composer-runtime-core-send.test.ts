@@ -2189,7 +2189,7 @@ describe("BaseComposerRuntimeCore.send with an upload still running in add()", (
       ...overrides,
     });
 
-  it("waits for the upload before handing the attachment to the adapter", async () => {
+  const startUpload = () => {
     const upload = deferred();
     const send = completeSend();
     const { composer, append } = makeComposer(
@@ -2198,6 +2198,11 @@ describe("BaseComposerRuntimeCore.send with an upload still running in add()", (
 
     composer.setText("hello");
     const adding = composer.addAttachment(textFile());
+    return { composer, append, upload, send, adding };
+  };
+
+  it("waits for the upload before handing the attachment to the adapter", async () => {
+    const { composer, append, upload, send, adding } = startUpload();
     await vi.waitFor(() =>
       expect(composer.attachments[0]?.status.type).toBe("running"),
     );
@@ -2274,14 +2279,7 @@ describe("BaseComposerRuntimeCore.send with an upload still running in add()", (
   });
 
   it("drops the send when a reset lands while the upload is still running", async () => {
-    const upload = deferred();
-    const send = completeSend();
-    const { composer, append } = makeComposer(
-      uploadingAdapter(upload.promise, { send }),
-    );
-
-    composer.setText("hello");
-    const adding = composer.addAttachment(textFile());
+    const { composer, append, upload, send, adding } = startUpload();
     await vi.waitFor(() =>
       expect(composer.attachments[0]?.status.type).toBe("running"),
     );
@@ -2299,14 +2297,7 @@ describe("BaseComposerRuntimeCore.send with an upload still running in add()", (
   });
 
   it("leaves out an attachment removed while it was still uploading", async () => {
-    const upload = deferred();
-    const send = completeSend();
-    const { composer, append } = makeComposer(
-      uploadingAdapter(upload.promise, { send }),
-    );
-
-    composer.setText("hello");
-    const adding = composer.addAttachment(textFile());
+    const { composer, append, upload, send, adding } = startUpload();
     await vi.waitFor(() =>
       expect(composer.attachments[0]?.status.type).toBe("running"),
     );
@@ -2421,14 +2412,7 @@ describe("BaseComposerRuntimeCore.send with an upload still running in add()", (
   });
 
   it("keeps an attachment re-added under a removed id out of the send", async () => {
-    const upload = deferred();
-    const send = completeSend();
-    const { composer, append } = makeComposer(
-      uploadingAdapter(upload.promise, { send }),
-    );
-
-    composer.setText("hello");
-    const adding = composer.addAttachment(textFile());
+    const { composer, append, upload, send, adding } = startUpload();
     await vi.waitFor(() =>
       expect(composer.attachments[0]?.status.type).toBe("running"),
     );

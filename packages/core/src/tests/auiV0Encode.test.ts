@@ -904,17 +904,15 @@ describe("auiV0DecodeSafely", () => {
     expect(toolCall).toHaveProperty("result", result);
   });
 
-  it("omits the result of a tool call that has not settled", () => {
-    const encoded = auiV0Encode(toolCallMessage({}));
-
-    const toolCall = encoded.content.find((p) => p.type === "tool-call");
-    expect(toolCall).not.toHaveProperty("result");
-  });
-
-  it("does not warn about a tool call that has not settled", () => {
+  it("omits absent fields without warning for an unsettled tool call", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {
-      auiV0Encode(toolCallMessage({}));
+      const encoded = auiV0Encode(toolCallMessage({}));
+      const toolCall = encoded.content.find((p) => p.type === "tool-call");
+      expect(toolCall).not.toHaveProperty("result");
+      expect(toolCall).not.toHaveProperty("artifact");
+      expect(toolCall).not.toHaveProperty("modelContent");
+      expect(toolCall).not.toHaveProperty("providerMetadata");
       expect(warn).not.toHaveBeenCalled();
     } finally {
       warn.mockRestore();
@@ -1007,15 +1005,6 @@ describe("auiV0DecodeSafely", () => {
     expect(
       (toolCall as { artifact?: Record<string, unknown> }).artifact,
     ).not.toHaveProperty("error");
-  });
-
-  it("omits absent tool-call artifact, model content, and provider metadata", () => {
-    const encoded = auiV0Encode(toolCallMessage({}));
-
-    const toolCall = encoded.content.find((p) => p.type === "tool-call");
-    expect(toolCall).not.toHaveProperty("artifact");
-    expect(toolCall).not.toHaveProperty("modelContent");
-    expect(toolCall).not.toHaveProperty("providerMetadata");
   });
 
   it("stores and restores readable tool-call interactions", () => {

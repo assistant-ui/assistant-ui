@@ -1043,7 +1043,7 @@ describe("UIMessageStreamDecoder", () => {
     expect(chunks.some((c) => c.type === "message-finish")).toBe(true);
   });
 
-  it("drops frames that are not objects with a string type", async () => {
+  it("warns for each malformed JSON or invalid frame and continues decoding", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const invalidFrames = [
       "null",
@@ -1052,6 +1052,8 @@ describe("UIMessageStreamDecoder", () => {
       "[1,2]",
       '{"foo":1}',
       '{"type":5}',
+      '{"type":"te',
+      "not json",
     ];
     const events = [
       ...invalidFrames,
@@ -1067,7 +1069,9 @@ describe("UIMessageStreamDecoder", () => {
     expect(warn.mock.calls.map((c) => c[0])).toEqual(
       invalidFrames.map((f) => `Dropped invalid UIMessageStream chunk: ${f}`),
     );
-    expect(chunks.some((c) => c.type === "text-delta")).toBe(true);
+    expect(chunks.filter((chunk) => chunk.type === "text-delta")).toMatchObject(
+      [{ textDelta: "ok" }],
+    );
     warn.mockRestore();
   });
 
@@ -1096,27 +1100,6 @@ describe("UIMessageStreamDecoder", () => {
     );
     expect(data?.data).toEqual([{ name: "invoice", data: { amount: 1 } }]);
     expect(Object.prototype).not.toHaveProperty("polluted");
-    warn.mockRestore();
-  });
-
-  it("drops frames that are not valid JSON", async () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const invalidFrames = ['{"type":"te', "not json"];
-    const events = [
-      ...invalidFrames,
-      JSON.stringify({ type: "start", messageId: "msg_123" }),
-      JSON.stringify({ type: "text-delta", id: "t", delta: "ok" }),
-      "[DONE]",
-    ];
-
-    const chunks = await collectChunks(
-      createUIMessageStream(events).pipeThrough(new UIMessageStreamDecoder()),
-    );
-
-    expect(warn.mock.calls.map((c) => c[0])).toEqual(
-      invalidFrames.map((f) => `Dropped invalid UIMessageStream chunk: ${f}`),
-    );
-    expect(chunks.some((c) => c.type === "text-delta")).toBe(true);
     warn.mockRestore();
   });
 

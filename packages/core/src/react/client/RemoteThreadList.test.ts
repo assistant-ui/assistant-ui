@@ -713,7 +713,7 @@ describe("RemoteThreadList", () => {
     handle.destroy();
   });
 
-  it("moves off the main thread when a delete of its listed duplicate lands on it", async () => {
+  const mountPendingThreadList = () => {
     const list = deferred<{ threads: RemoteThreadMetadata[] }>();
     const initialize = deferred<{ remoteId: string; externalId: undefined }>();
     const adapter = makeAdapter({
@@ -722,6 +722,11 @@ describe("RemoteThreadList", () => {
     });
     const { handle } = mountList(adapter);
     const aui = handle.getClient();
+    return { list, initialize, adapter, handle, aui };
+  };
+
+  it("moves off the main thread when a delete of its listed duplicate lands on it", async () => {
+    const { list, initialize, adapter, handle, aui } = mountPendingThreadList();
     const loading = aui.threads.getLoadThreadsPromise();
     const localId = aui.threads.getState().mainThreadId;
     const initialization = aui.threads.item("main").initialize();
@@ -750,14 +755,7 @@ describe("RemoteThreadList", () => {
   });
 
   it("moves off the main thread when an archive of its listed duplicate settles before initialize", async () => {
-    const list = deferred<{ threads: RemoteThreadMetadata[] }>();
-    const initialize = deferred<{ remoteId: string; externalId: undefined }>();
-    const adapter = makeAdapter({
-      list: vi.fn(() => list.promise),
-      initialize: vi.fn(() => initialize.promise),
-    });
-    const { handle } = mountList(adapter);
-    const aui = handle.getClient();
+    const { list, initialize, adapter, handle, aui } = mountPendingThreadList();
     const loading = aui.threads.getLoadThreadsPromise();
     const localId = aui.threads.getState().mainThreadId;
     const initialization = aui.threads.item("main").initialize();
@@ -786,14 +784,7 @@ describe("RemoteThreadList", () => {
   });
 
   it("moves off the main thread when a delete of its listed duplicate settles before initialize", async () => {
-    const list = deferred<{ threads: RemoteThreadMetadata[] }>();
-    const initialize = deferred<{ remoteId: string; externalId: undefined }>();
-    const adapter = makeAdapter({
-      list: vi.fn(() => list.promise),
-      initialize: vi.fn(() => initialize.promise),
-    });
-    const { handle } = mountList(adapter);
-    const aui = handle.getClient();
+    const { list, initialize, adapter, handle, aui } = mountPendingThreadList();
     const loading = aui.threads.getLoadThreadsPromise();
     const localId = aui.threads.getState().mainThreadId;
     const initialization = aui.threads.item("main").initialize();
@@ -935,7 +926,7 @@ describe("RemoteThreadList", () => {
     handle.destroy();
   });
 
-  it("switches to a listed thread and back to a new thread", async () => {
+  const mountListedThread = () => {
     const adapter = makeAdapter({
       list: vi.fn(async () => ({
         threads: [{ status: "regular" as const, remoteId: "t1", title: "One" }],
@@ -943,6 +934,11 @@ describe("RemoteThreadList", () => {
     });
     const { handle } = mountList(adapter);
     const aui = handle.getClient();
+    return { adapter, handle, aui };
+  };
+
+  it("switches to a listed thread and back to a new thread", async () => {
+    const { handle, aui } = mountListedThread();
     await aui.threads.getLoadThreadsPromise();
 
     flushTapSync(() => aui.threads.switchToThread("t1"));
@@ -1088,13 +1084,7 @@ describe("RemoteThreadList", () => {
   });
 
   it("renames and deletes through the adapter", async () => {
-    const adapter = makeAdapter({
-      list: vi.fn(async () => ({
-        threads: [{ status: "regular" as const, remoteId: "t1", title: "One" }],
-      })),
-    });
-    const { handle } = mountList(adapter);
-    const aui = handle.getClient();
+    const { adapter, handle, aui } = mountListedThread();
     await aui.threads.getLoadThreadsPromise();
     await waitFor(() => {
       expect(handle.getClient().threads.getState().threadIds).toEqual(["t1"]);
@@ -1350,13 +1340,7 @@ describe("RemoteThreadList", () => {
   });
 
   it("preserves an existing title when generation returns no title", async () => {
-    const adapter = makeAdapter({
-      list: vi.fn(async () => ({
-        threads: [{ status: "regular" as const, remoteId: "t1", title: "One" }],
-      })),
-    });
-    const { handle } = mountList(adapter);
-    const aui = handle.getClient();
+    const { adapter, handle, aui } = mountListedThread();
     await aui.threads.getLoadThreadsPromise();
     await waitFor(() => {
       expect(aui.threads.getState().threadIds).toEqual(["t1"]);
@@ -3713,13 +3697,7 @@ describe("RemoteThreadList", () => {
   });
 
   it("keeps item(main) resolvable after a same-tick switch then delete", async () => {
-    const adapter = makeAdapter({
-      list: vi.fn(async () => ({
-        threads: [{ status: "regular" as const, remoteId: "t1", title: "One" }],
-      })),
-    });
-    const { handle } = mountList(adapter);
-    const aui = handle.getClient();
+    const { handle, aui } = mountListedThread();
     await aui.threads.getLoadThreadsPromise();
     await waitFor(() => {
       expect(handle.getClient().threads.getState().threadIds).toEqual(["t1"]);

@@ -12,6 +12,7 @@ import type {
 } from "@assistant-ui/core";
 import { EventType, HttpAgent, type AgentSubscriber } from "@ag-ui/client";
 import { AgUiThreadController } from "../src/runtime/AgUiThreadController";
+import type { AgUiSubscriber } from "../src/runtime/adapter/subscriber";
 import {
   agUiWireMessageId,
   toAgUiMessages,
@@ -4101,7 +4102,7 @@ describe("AGUIThreadRuntimeCore", () => {
     expect(core.isRunning()).toBe(false);
   });
 
-  it("feeds history.resume() stream on unstable_resume instead of re-running", async () => {
+  const createResumeHistory = () => {
     const runAgent = vi.fn(async (_input, subscriber) => {
       subscriber.onRunFinalized?.();
     });
@@ -4115,6 +4116,11 @@ describe("AGUIThreadRuntimeCore", () => {
       attachments: [],
       metadata: { custom: {} },
     };
+    return { runAgent, agent, userMessage };
+  };
+
+  it("feeds history.resume() stream on unstable_resume instead of re-running", async () => {
+    const { runAgent, agent, userMessage } = createResumeHistory();
 
     const resume = vi.fn(async function* (): AsyncGenerator<
       ChatModelRunResult,
@@ -4211,19 +4217,7 @@ describe("AGUIThreadRuntimeCore", () => {
   });
 
   it("resumeInFlightRun feeds history.resume() stream instead of re-running", async () => {
-    const runAgent = vi.fn(async (_input, subscriber) => {
-      subscriber.onRunFinalized?.();
-    });
-    const agent = { runAgent } as unknown as HttpAgent;
-
-    const userMessage: ThreadMessage = {
-      id: "msg-1",
-      role: "user",
-      createdAt: new Date(),
-      content: [{ type: "text", text: "Hello" }],
-      attachments: [],
-      metadata: { custom: {} },
-    };
+    const { runAgent, agent, userMessage } = createResumeHistory();
 
     const resume = vi.fn(async function* (): AsyncGenerator<
       ChatModelRunResult,
@@ -4495,7 +4489,7 @@ describe("AGUIThreadRuntimeCore", () => {
     });
   });
 
-  it("preserves branchable history while resuming loaded history", async () => {
+  const createBranchingHistory = () => {
     const runAgent = vi.fn(async (_input, subscriber) => {
       subscriber.onRunFinalized?.();
     });
@@ -4529,6 +4523,11 @@ describe("AGUIThreadRuntimeCore", () => {
       ],
       { headId: "msg-2b" },
     );
+    return { runAgent, agent, repository };
+  };
+
+  it("preserves branchable history while resuming loaded history", async () => {
+    const { runAgent, agent, repository } = createBranchingHistory();
 
     const resume = vi.fn(async function* (): AsyncGenerator<
       ChatModelRunResult,
@@ -4740,39 +4739,7 @@ describe("AGUIThreadRuntimeCore", () => {
   });
 
   it("retains branchable history when a new turn is appended after load", async () => {
-    const runAgent = vi.fn(async (_input, subscriber) => {
-      subscriber.onRunFinalized?.();
-    });
-    const agent = { runAgent } as unknown as HttpAgent;
-    const repository = ExportedMessageRepository.fromBranchableArray(
-      [
-        {
-          message: {
-            id: "msg-1",
-            role: "user",
-            content: [{ type: "text", text: "Hello" }],
-          },
-          parentId: null,
-        },
-        {
-          message: {
-            id: "msg-2a",
-            role: "assistant",
-            content: [{ type: "text", text: "Option A" }],
-          },
-          parentId: "msg-1",
-        },
-        {
-          message: {
-            id: "msg-2b",
-            role: "assistant",
-            content: [{ type: "text", text: "Option B" }],
-          },
-          parentId: "msg-1",
-        },
-      ],
-      { headId: "msg-2b" },
-    );
+    const { agent, repository } = createBranchingHistory();
     const historyAdapter: ThreadHistoryAdapter = {
       load: vi.fn().mockResolvedValue(repository),
       append: vi.fn().mockResolvedValue(undefined),
@@ -4831,19 +4798,7 @@ describe("AGUIThreadRuntimeCore", () => {
   });
 
   it("triggers startRun when unstable_resume is true", async () => {
-    const runAgent = vi.fn(async (_input, subscriber) => {
-      subscriber.onRunFinalized?.();
-    });
-    const agent = { runAgent } as unknown as HttpAgent;
-
-    const userMessage: ThreadMessage = {
-      id: "msg-1",
-      role: "user",
-      createdAt: new Date(),
-      content: [{ type: "text", text: "Hello" }],
-      attachments: [],
-      metadata: { custom: {} },
-    };
+    const { runAgent, agent, userMessage } = createResumeHistory();
 
     const historyAdapter: ThreadHistoryAdapter = {
       load: vi.fn().mockResolvedValue({
@@ -4858,7 +4813,14 @@ describe("AGUIThreadRuntimeCore", () => {
     await core.__internal_load();
 
     expect(runAgent).toHaveBeenCalledTimes(1);
-    expect(core.getMessages().length).toBeGreaterThanOrEqual(1);
+    expect(runAgent.mock.calls[0]?.[0]).toMatchObject({
+      messages: [{ id: "msg-1", role: "user", content: "Hello" }],
+    });
+    expect(core.getMessages()[0]).toMatchObject({
+      id: "msg-1",
+      role: "user",
+      content: [{ type: "text", text: "Hello" }],
+    });
   });
 
   it("calls onError when history.load() throws", async () => {
@@ -5269,13 +5231,11 @@ describe("AGUIThreadRuntimeCore", () => {
     expect(assistant.metadata.custom.agui).toBeUndefined();
   });
 
-  it("steerAway cancels every open interrupt", async () => {
+  const createTwoInterruptThread = () => {
     const runInputs: any[] = [];
-    let runCount = 0;
-    const runAgent = vi.fn(async (input: any, subscriber: any) => {
+    const runAgent = vi.fn(async (input: any, subscriber: AgUiSubscriber) => {
       runInputs.push(JSON.parse(JSON.stringify(input)));
-      runCount++;
-      if (runCount === 1) {
+      if (runInputs.length === 1) {
         subscriber.onRunFinishedEvent?.({
           event: {
             type: "RUN_FINISHED",
@@ -5303,13 +5263,18 @@ describe("AGUIThreadRuntimeCore", () => {
     });
 
     const core = createCore({ runAgent } as unknown as HttpAgent);
+    return { runInputs, core };
+  };
+
+  it("steerAway cancels every open interrupt", async () => {
+    const { runInputs, core } = createTwoInterruptThread();
     await core.append(createAppendMessage());
     const pending = core.getPendingInterrupts();
     expect(pending?.interrupts).toHaveLength(2);
 
     await core.steerAway(createAppendMessage({ parentId: pending!.messageId }));
 
-    expect(runCount).toBe(2);
+    expect(runInputs).toHaveLength(2);
     expect(runInputs[1].resume).toEqual([
       { interruptId: "int-1", status: "cancelled" },
       { interruptId: "int-2", status: "cancelled" },
@@ -5389,39 +5354,7 @@ describe("AGUIThreadRuntimeCore", () => {
   });
 
   it("steerAway honors an explicit resume override and cancels the rest", async () => {
-    const runInputs: any[] = [];
-    let runCount = 0;
-    const runAgent = vi.fn(async (input: any, subscriber: any) => {
-      runInputs.push(JSON.parse(JSON.stringify(input)));
-      runCount++;
-      if (runCount === 1) {
-        subscriber.onRunFinishedEvent?.({
-          event: {
-            type: "RUN_FINISHED",
-            runId: input.runId,
-            outcome: {
-              type: "interrupt",
-              interrupts: [
-                { id: "int-1", reason: "tool_call" },
-                { id: "int-2", reason: "confirmation" },
-              ],
-            },
-          },
-        });
-        subscriber.onRunFinalized?.();
-        return;
-      }
-      subscriber.onRunFinishedEvent?.({
-        event: {
-          type: "RUN_FINISHED",
-          runId: input.runId,
-          outcome: { type: "success" },
-        },
-      });
-      subscriber.onRunFinalized?.();
-    });
-
-    const core = createCore({ runAgent } as unknown as HttpAgent);
+    const { runInputs, core } = createTwoInterruptThread();
     await core.append(createAppendMessage());
 
     await core.steerAway("never mind", [
@@ -5458,10 +5391,8 @@ describe("AGUIThreadRuntimeCore", () => {
     expect(runCount).toBe(1);
   });
 
-  it("steerAway rejects unknown or duplicate interrupt ids", async () => {
-    let runCount = 0;
-    const runAgent = vi.fn(async (input: any, subscriber: any) => {
-      runCount++;
+  const createInterruptedThread = () => {
+    const runAgent = vi.fn(async (input: any, subscriber: AgUiSubscriber) => {
       subscriber.onRunFinishedEvent?.({
         event: {
           type: "RUN_FINISHED",
@@ -5474,8 +5405,14 @@ describe("AGUIThreadRuntimeCore", () => {
       });
       subscriber.onRunFinalized?.();
     });
+    const agent = { runAgent } as unknown as HttpAgent;
 
-    const core = createCore({ runAgent } as unknown as HttpAgent);
+    const core = createCore(agent);
+    return { core, runAgent };
+  };
+
+  it("steerAway rejects unknown or duplicate interrupt ids", async () => {
+    const { core, runAgent } = createInterruptedThread();
     await core.append(createAppendMessage());
 
     await expect(
@@ -5487,27 +5424,11 @@ describe("AGUIThreadRuntimeCore", () => {
         { interruptId: "int-1", status: "resolved" },
       ]),
     ).rejects.toThrow("duplicate response");
-    expect(runCount).toBe(1);
+    expect(runAgent).toHaveBeenCalledTimes(1);
   });
 
   it("steerAway rejects entries without an interruptId or with an invalid status", async () => {
-    let runCount = 0;
-    const runAgent = vi.fn(async (input: any, subscriber: any) => {
-      runCount++;
-      subscriber.onRunFinishedEvent?.({
-        event: {
-          type: "RUN_FINISHED",
-          runId: input.runId,
-          outcome: {
-            type: "interrupt",
-            interrupts: [{ id: "int-1", reason: "tool_call" }],
-          },
-        },
-      });
-      subscriber.onRunFinalized?.();
-    });
-
-    const core = createCore({ runAgent } as unknown as HttpAgent);
+    const { core, runAgent } = createInterruptedThread();
     await core.append(createAppendMessage());
 
     await expect(
@@ -5516,7 +5437,7 @@ describe("AGUIThreadRuntimeCore", () => {
     await expect(
       core.steerAway("x", [{ interruptId: "int-1", status: "nope" } as any]),
     ).rejects.toThrow(/invalid status "nope" for interrupt int-1/);
-    expect(runCount).toBe(1);
+    expect(runAgent).toHaveBeenCalledTimes(1);
   });
 
   it("waits only for listed tool calls across a run, reload, and resume", async () => {
@@ -6126,73 +6047,66 @@ describe("AGUIThreadRuntimeCore", () => {
     ).toBe(true);
   });
 
+  const emitNestedSearch = (subscriber: AgUiSubscriber, args?: string) => {
+    subscriber.onToolCallStartEvent?.({
+      event: {
+        type: "TOOL_CALL_START",
+        toolCallId: "t-spawn",
+        toolCallName: "task",
+      },
+    });
+    subscriber.onToolCallEndEvent?.({
+      event: { type: "TOOL_CALL_END", toolCallId: "t-spawn" },
+    });
+    subscriber.onToolCallResultEvent?.({
+      event: {
+        type: "TOOL_CALL_RESULT",
+        messageId: "m-spawn",
+        toolCallId: "t-spawn",
+        content: "spawned",
+        role: "tool",
+      },
+    });
+    subscriber.onSubagentStartedEvent?.({
+      event: {
+        type: "SUBAGENT_STARTED",
+        subagentRunId: "sub-1",
+        name: "investigate",
+        parentToolCallId: "t-spawn",
+      },
+    });
+    subscriber.onToolCallStartEvent?.({
+      event: {
+        type: "TOOL_CALL_START",
+        toolCallId: "nested-1",
+        toolCallName: "search",
+        subagentRunId: "sub-1",
+      },
+    });
+    if (args !== undefined) {
+      subscriber.onToolCallArgsEvent?.({
+        event: {
+          type: "TOOL_CALL_ARGS",
+          toolCallId: "nested-1",
+          delta: args,
+          subagentRunId: "sub-1",
+        },
+      });
+    }
+    subscriber.onToolCallEndEvent?.({
+      event: {
+        type: "TOOL_CALL_END",
+        toolCallId: "nested-1",
+        subagentRunId: "sub-1",
+      },
+    });
+  };
+
   it("resolves a subagent's frontend tool call through addToolResult and resumes the run", async () => {
     const runInputs: any[] = [];
-    let runCount = 0;
-    const runAgent = vi.fn(async (input: any, subscriber: any) => {
+    const runAgent = vi.fn(async (input: any, subscriber: AgUiSubscriber) => {
       runInputs.push(JSON.parse(JSON.stringify(input)));
-      runCount++;
-      if (runCount === 1) {
-        subscriber.onToolCallStartEvent?.({
-          event: {
-            type: "TOOL_CALL_START",
-            toolCallId: "t-spawn",
-            toolCallName: "task",
-          },
-        });
-        subscriber.onToolCallEndEvent?.({
-          event: { type: "TOOL_CALL_END", toolCallId: "t-spawn" },
-        });
-        subscriber.onToolCallResultEvent?.({
-          event: {
-            type: "TOOL_CALL_RESULT",
-            messageId: "m-spawn",
-            toolCallId: "t-spawn",
-            content: "spawned",
-            role: "tool",
-          },
-        });
-        subscriber.onSubagentStartedEvent?.({
-          event: {
-            type: "SUBAGENT_STARTED",
-            subagentRunId: "sub-1",
-            name: "investigate",
-            parentToolCallId: "t-spawn",
-          },
-        });
-        subscriber.onToolCallStartEvent?.({
-          event: {
-            type: "TOOL_CALL_START",
-            toolCallId: "nested-1",
-            toolCallName: "search",
-            subagentRunId: "sub-1",
-          },
-        });
-        subscriber.onToolCallArgsEvent?.({
-          event: {
-            type: "TOOL_CALL_ARGS",
-            toolCallId: "nested-1",
-            delta: '{"q":"x"}',
-            subagentRunId: "sub-1",
-          },
-        });
-        subscriber.onToolCallEndEvent?.({
-          event: {
-            type: "TOOL_CALL_END",
-            toolCallId: "nested-1",
-            subagentRunId: "sub-1",
-          },
-        });
-        subscriber.onRunFinishedEvent?.({
-          event: {
-            type: "RUN_FINISHED",
-            runId: input.runId,
-            outcome: { type: "success" },
-          },
-        });
-        subscriber.onRunFinalized?.();
-        return;
-      }
+      if (runInputs.length === 1) emitNestedSearch(subscriber, '{"q":"x"}');
       subscriber.onRunFinishedEvent?.({
         event: {
           type: "RUN_FINISHED",
@@ -6205,16 +6119,14 @@ describe("AGUIThreadRuntimeCore", () => {
 
     const core = createCore({ runAgent } as unknown as HttpAgent);
     await core.append(createAppendMessage());
-    await new Promise((r) => setTimeout(r, 0));
 
     const pending = core.getPendingToolCalls();
     expect(pending?.toolCallIds).toEqual(["nested-1"]);
 
-    expect(core.findMessageIdForToolCall("nested-1")).toBe(pending!.messageId);
+    const owner = core.getMessages().find((m) => m.role === "assistant")!;
+    expect(pending?.messageId).toBe(owner.id);
+    expect(core.findMessageIdForToolCall("nested-1")).toBe(owner.id);
 
-    // Core's ToolInvocationTracker path resolves a nested call to the nested
-    // subagent message's id ("sub-1"), not a session message id — the runtime
-    // must re-anchor it onto the owning top-level message.
     core.addToolResult({
       messageId: "sub-1",
       toolCallId: "nested-1",
@@ -6222,14 +6134,24 @@ describe("AGUIThreadRuntimeCore", () => {
       result: { found: true },
       isError: false,
     });
-    await new Promise((r) => setTimeout(r, 0));
-
-    expect(runCount).toBe(2);
+    await vi.waitFor(() => {
+      expect(runAgent).toHaveBeenCalledTimes(2);
+      expect(core.isRunning()).toBe(false);
+    });
     const run2Messages = runInputs[1]?.messages ?? [];
     const toolMsg = run2Messages.find(
       (m: any) => m.role === "tool" && m.toolCallId === "nested-1",
     );
-    expect(toolMsg?.content).toContain("found");
+    expect(JSON.parse(toolMsg.content)).toEqual({ found: true });
+    const assistantInput = run2Messages.find(
+      (m: any) => m.role === "assistant",
+    );
+    expect(assistantInput.toolCalls).toContainEqual(
+      expect.objectContaining({
+        id: "nested-1",
+        function: { name: "search", arguments: '{"q":"x"}' },
+      }),
+    );
 
     const assistant = core
       .getMessages()
@@ -6246,51 +6168,10 @@ describe("AGUIThreadRuntimeCore", () => {
 
   it("applies a cross-run TOOL_CALL_RESULT to a nested tool call from an earlier run", async () => {
     let runCount = 0;
-    const runAgent = vi.fn(async (input: any, subscriber: any) => {
+    const runAgent = vi.fn(async (input: any, subscriber: AgUiSubscriber) => {
       runCount++;
       if (runCount === 1) {
-        subscriber.onToolCallStartEvent?.({
-          event: {
-            type: "TOOL_CALL_START",
-            toolCallId: "t-spawn",
-            toolCallName: "task",
-          },
-        });
-        subscriber.onToolCallEndEvent?.({
-          event: { type: "TOOL_CALL_END", toolCallId: "t-spawn" },
-        });
-        subscriber.onToolCallResultEvent?.({
-          event: {
-            type: "TOOL_CALL_RESULT",
-            messageId: "m-spawn",
-            toolCallId: "t-spawn",
-            content: "spawned",
-            role: "tool",
-          },
-        });
-        subscriber.onSubagentStartedEvent?.({
-          event: {
-            type: "SUBAGENT_STARTED",
-            subagentRunId: "sub-1",
-            name: "investigate",
-            parentToolCallId: "t-spawn",
-          },
-        });
-        subscriber.onToolCallStartEvent?.({
-          event: {
-            type: "TOOL_CALL_START",
-            toolCallId: "nested-1",
-            toolCallName: "search",
-            subagentRunId: "sub-1",
-          },
-        });
-        subscriber.onToolCallEndEvent?.({
-          event: {
-            type: "TOOL_CALL_END",
-            toolCallId: "nested-1",
-            subagentRunId: "sub-1",
-          },
-        });
+        emitNestedSearch(subscriber);
         subscriber.onRunFinishedEvent?.({
           event: {
             type: "RUN_FINISHED",
@@ -6335,7 +6216,6 @@ describe("AGUIThreadRuntimeCore", () => {
       autoCancelPendingToolCalls: false,
     });
     await core.append(createAppendMessage());
-    await new Promise((r) => setTimeout(r, 0));
 
     const firstAssistant = core
       .getMessages()
@@ -6345,7 +6225,6 @@ describe("AGUIThreadRuntimeCore", () => {
     await core.append(
       createAppendMessage({ parentId: core.getMessages().at(-1)!.id }),
     );
-    await new Promise((r) => setTimeout(r, 0));
 
     expect(runCount).toBe(2);
     const updated = core
@@ -6364,64 +6243,10 @@ describe("AGUIThreadRuntimeCore", () => {
   });
 
   it("cancels a subagent's pending tool call on steerAway", async () => {
-    let runCount = 0;
     const runInputs: any[] = [];
-    const runAgent = vi.fn(async (input: any, subscriber: any) => {
+    const runAgent = vi.fn(async (input: any, subscriber: AgUiSubscriber) => {
       runInputs.push(JSON.parse(JSON.stringify(input)));
-      runCount++;
-      if (runCount === 1) {
-        subscriber.onToolCallStartEvent?.({
-          event: {
-            type: "TOOL_CALL_START",
-            toolCallId: "t-spawn",
-            toolCallName: "task",
-          },
-        });
-        subscriber.onToolCallEndEvent?.({
-          event: { type: "TOOL_CALL_END", toolCallId: "t-spawn" },
-        });
-        subscriber.onToolCallResultEvent?.({
-          event: {
-            type: "TOOL_CALL_RESULT",
-            messageId: "m-spawn",
-            toolCallId: "t-spawn",
-            content: "spawned",
-            role: "tool",
-          },
-        });
-        subscriber.onSubagentStartedEvent?.({
-          event: {
-            type: "SUBAGENT_STARTED",
-            subagentRunId: "sub-1",
-            name: "investigate",
-            parentToolCallId: "t-spawn",
-          },
-        });
-        subscriber.onToolCallStartEvent?.({
-          event: {
-            type: "TOOL_CALL_START",
-            toolCallId: "nested-1",
-            toolCallName: "search",
-            subagentRunId: "sub-1",
-          },
-        });
-        subscriber.onToolCallEndEvent?.({
-          event: {
-            type: "TOOL_CALL_END",
-            toolCallId: "nested-1",
-            subagentRunId: "sub-1",
-          },
-        });
-        subscriber.onRunFinishedEvent?.({
-          event: {
-            type: "RUN_FINISHED",
-            runId: input.runId,
-            outcome: { type: "success" },
-          },
-        });
-        subscriber.onRunFinalized?.();
-        return;
-      }
+      if (runInputs.length === 1) emitNestedSearch(subscriber);
       subscriber.onRunFinishedEvent?.({
         event: {
           type: "RUN_FINISHED",
@@ -6434,11 +6259,10 @@ describe("AGUIThreadRuntimeCore", () => {
 
     const core = createCore({ runAgent } as unknown as HttpAgent);
     await core.append(createAppendMessage());
-    await new Promise((r) => setTimeout(r, 0));
     expect(core.getPendingToolCalls()?.toolCallIds).toEqual(["nested-1"]);
 
     await core.steerAway("changed my mind");
-    expect(runCount).toBe(2);
+    expect(runAgent).toHaveBeenCalledTimes(2);
 
     const assistant = core
       .getMessages()
@@ -6458,7 +6282,9 @@ describe("AGUIThreadRuntimeCore", () => {
     const toolMsg = run2Messages.find(
       (m: any) => m.role === "tool" && m.toolCallId === "nested-1",
     );
-    expect(toolMsg?.content).toContain("cancelled");
+    expect(JSON.parse(toolMsg.content)).toEqual({
+      error: "Tool call cancelled by user",
+    });
   });
 
   it("preserves a frontend-injected nested result across an aggregator re-emit", async () => {
@@ -8652,22 +8478,7 @@ describe("AGUIThreadRuntimeCore", () => {
   });
 
   it("rejects resume responses with unknown interrupt ids", async () => {
-    const runAgent = vi.fn(async (input: any, subscriber: any) => {
-      subscriber.onRunFinishedEvent?.({
-        event: {
-          type: "RUN_FINISHED",
-          runId: input.runId,
-          outcome: {
-            type: "interrupt",
-            interrupts: [{ id: "int-1", reason: "tool_call" }],
-          },
-        },
-      });
-      subscriber.onRunFinalized?.();
-    });
-    const agent = { runAgent } as unknown as HttpAgent;
-
-    const core = createCore(agent);
+    const { core, runAgent } = createInterruptedThread();
     await core.append(createAppendMessage());
 
     await expect(
@@ -8680,22 +8491,7 @@ describe("AGUIThreadRuntimeCore", () => {
   });
 
   it("reports an unknown interrupt id even when open interrupts are unanswered", async () => {
-    const runAgent = vi.fn(async (input: any, subscriber: any) => {
-      subscriber.onRunFinishedEvent?.({
-        event: {
-          type: "RUN_FINISHED",
-          runId: input.runId,
-          outcome: {
-            type: "interrupt",
-            interrupts: [{ id: "int-1", reason: "tool_call" }],
-          },
-        },
-      });
-      subscriber.onRunFinalized?.();
-    });
-    const agent = { runAgent } as unknown as HttpAgent;
-
-    const core = createCore(agent);
+    const { core, runAgent } = createInterruptedThread();
     await core.append(createAppendMessage());
 
     await expect(
@@ -8707,22 +8503,7 @@ describe("AGUIThreadRuntimeCore", () => {
   });
 
   it("reports an unknown interrupt id when the same unknown id is submitted twice", async () => {
-    const runAgent = vi.fn(async (input: any, subscriber: any) => {
-      subscriber.onRunFinishedEvent?.({
-        event: {
-          type: "RUN_FINISHED",
-          runId: input.runId,
-          outcome: {
-            type: "interrupt",
-            interrupts: [{ id: "int-1", reason: "tool_call" }],
-          },
-        },
-      });
-      subscriber.onRunFinalized?.();
-    });
-    const agent = { runAgent } as unknown as HttpAgent;
-
-    const core = createCore(agent);
+    const { core, runAgent } = createInterruptedThread();
     await core.append(createAppendMessage());
 
     await expect(
@@ -8763,22 +8544,7 @@ describe("AGUIThreadRuntimeCore", () => {
   });
 
   it("rejects duplicate interruptId in resume responses", async () => {
-    const runAgent = vi.fn(async (input: any, subscriber: any) => {
-      subscriber.onRunFinishedEvent?.({
-        event: {
-          type: "RUN_FINISHED",
-          runId: input.runId,
-          outcome: {
-            type: "interrupt",
-            interrupts: [{ id: "int-1", reason: "tool_call" }],
-          },
-        },
-      });
-      subscriber.onRunFinalized?.();
-    });
-    const agent = { runAgent } as unknown as HttpAgent;
-
-    const core = createCore(agent);
+    const { core, runAgent } = createInterruptedThread();
     await core.append(createAppendMessage());
 
     await expect(
@@ -8791,22 +8557,7 @@ describe("AGUIThreadRuntimeCore", () => {
   });
 
   it("rejects resume entries without an interruptId or with an invalid status", async () => {
-    const runAgent = vi.fn(async (input: any, subscriber: any) => {
-      subscriber.onRunFinishedEvent?.({
-        event: {
-          type: "RUN_FINISHED",
-          runId: input.runId,
-          outcome: {
-            type: "interrupt",
-            interrupts: [{ id: "int-1", reason: "tool_call" }],
-          },
-        },
-      });
-      subscriber.onRunFinalized?.();
-    });
-    const agent = { runAgent } as unknown as HttpAgent;
-
-    const core = createCore(agent);
+    const { core, runAgent } = createInterruptedThread();
     await core.append(createAppendMessage());
 
     await expect(
@@ -8874,22 +8625,7 @@ describe("AGUIThreadRuntimeCore", () => {
   });
 
   it("blocks append/reload/resume while interrupts are pending", async () => {
-    const runAgent = vi.fn(async (input: any, subscriber: any) => {
-      subscriber.onRunFinishedEvent?.({
-        event: {
-          type: "RUN_FINISHED",
-          runId: input.runId,
-          outcome: {
-            type: "interrupt",
-            interrupts: [{ id: "int-1", reason: "tool_call" }],
-          },
-        },
-      });
-      subscriber.onRunFinalized?.();
-    });
-    const agent = { runAgent } as unknown as HttpAgent;
-
-    const core = createCore(agent);
+    const { core, runAgent } = createInterruptedThread();
     await core.append(createAppendMessage());
     expect(core.getPendingInterrupts()?.interrupts).toHaveLength(1);
 

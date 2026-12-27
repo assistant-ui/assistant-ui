@@ -613,7 +613,7 @@ describe("suggestion identity and scopes", () => {
     expect(runtime.thread.composer.getState().text).toBe("new prompt");
   });
 
-  it("reports a mounted out-of-bounds provider after microtask expiry", async () => {
+  const mountFirstSuggestion = () => {
     const { runtime } = createTestRuntime();
     const [suggestions, setSuggestions] = createSignal(
       initialSuggestions.slice(0, 1),
@@ -629,6 +629,11 @@ describe("suggestion identity and scopes", () => {
         }),
       suggestions,
     );
+    return { el, setSuggestions };
+  };
+
+  it("reports a mounted out-of-bounds provider after microtask expiry", async () => {
+    const { el, setSuggestions } = mountFirstSuggestion();
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     flushSync(() => setSuggestions([]));
     expect(el.textContent).toBe("Say hello");
@@ -644,21 +649,7 @@ describe("suggestion identity and scopes", () => {
   });
 
   it("keeps a recovered cache through expiry and guards a later shrink", async () => {
-    const { runtime } = createTestRuntime();
-    const [suggestions, setSuggestions] = createSignal(
-      initialSuggestions.slice(0, 1),
-    );
-    const { el } = mountView(
-      runtime,
-      () =>
-        createComponent(SuggestionByIndexProvider, {
-          index: 0,
-          get children() {
-            return createComponent(SuggestionPrimitiveTitle, {});
-          },
-        }),
-      suggestions,
-    );
+    const { el, setSuggestions } = mountFirstSuggestion();
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     flushSync(() => setSuggestions([]));
     flushSync(() => setSuggestions([initialSuggestions[1]!]));

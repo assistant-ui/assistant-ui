@@ -176,7 +176,7 @@ describe("useAISDKRuntime", () => {
     }
   });
 
-  it("marks only the stopped output cancelled", async () => {
+  const createStoppableChat = () => {
     let resolveStop!: () => void;
     const chat = createChatHelpers([
       {
@@ -192,6 +192,11 @@ describe("useAISDKRuntime", () => {
           resolveStop = resolve;
         }),
     );
+    return { chat, resolveStop: () => resolveStop() };
+  };
+
+  it("marks only the stopped output cancelled", async () => {
+    const { chat, resolveStop } = createStoppableChat();
 
     const { result, rerender } = renderHook(() => useAISDKRuntime(chat));
 
@@ -1074,7 +1079,7 @@ describe("useAISDKRuntime", () => {
     expect(chat.messages[0].parts[1].output).toEqual({ temp: 72 });
   });
 
-  it("strips stale approval when cancelling a tool pending approval so history stays valid", async () => {
+  const renderPendingApproval = () => {
     const chat = createChatHelpers([
       {
         id: "a1",
@@ -1093,6 +1098,11 @@ describe("useAISDKRuntime", () => {
     ]);
 
     const { result } = renderHook(() => useAISDKRuntime(chat));
+    return { chat, result };
+  };
+
+  it("strips stale approval when cancelling a tool pending approval so history stays valid", async () => {
+    const { chat, result } = renderPendingApproval();
 
     await waitFor(() => {
       expect(result.current.thread.getState().messages.length).toBeGreaterThan(
@@ -1123,24 +1133,7 @@ describe("useAISDKRuntime", () => {
   });
 
   it("cancels a pending tool call left behind a staged message", async () => {
-    const chat = createChatHelpers([
-      {
-        id: "a1",
-        role: "assistant",
-        parts: [
-          {
-            type: "dynamic-tool",
-            toolName: "mcp_search",
-            toolCallId: "tc-1",
-            state: "approval-requested",
-            input: { q: "hi" },
-            approval: { id: "appr-1" },
-          },
-        ],
-      },
-    ]);
-
-    const { result } = renderHook(() => useAISDKRuntime(chat));
+    const { chat, result } = renderPendingApproval();
 
     await waitFor(() => {
       expect(result.current.thread.getState().messages.length).toBeGreaterThan(
@@ -1180,8 +1173,8 @@ describe("useAISDKRuntime", () => {
     ).resolves.toBeDefined();
   });
 
-  it("attaches a tool artifact to the live part and forwards its result through addToolOutput", async () => {
-    const chat = createChatHelpers([
+  const createWeatherChat = () =>
+    createChatHelpers([
       {
         id: "a1",
         role: "assistant",
@@ -1195,6 +1188,9 @@ describe("useAISDKRuntime", () => {
         ],
       },
     ]);
+
+  it("attaches a tool artifact to the live part and forwards its result through addToolOutput", async () => {
+    const chat = createWeatherChat();
 
     const { result, rerender } = renderHook(() => useAISDKRuntime(chat));
 
@@ -1262,20 +1258,7 @@ describe("useAISDKRuntime", () => {
   });
 
   it("shows recorded tool interactions without writing them to chat messages", async () => {
-    const chat = createChatHelpers([
-      {
-        id: "a1",
-        role: "assistant",
-        parts: [
-          {
-            type: "tool-weather",
-            toolCallId: "tc-1",
-            state: "input-available",
-            input: { city: "NYC" },
-          },
-        ],
-      },
-    ]);
+    const chat = createWeatherChat();
     const persistToolInteractions = vi.fn().mockResolvedValue(undefined);
     vi.mocked(useExternalHistory).mockReturnValue({
       isLoading: false,
@@ -1404,15 +1387,7 @@ describe("useAISDKRuntime", () => {
     );
   });
 
-  it("deletes only the selected message from AI SDK state", async () => {
-    const deleteMessage = vi.fn().mockResolvedValue(undefined);
-    vi.mocked(useExternalHistory).mockReturnValue({
-      isLoading: false,
-      deleteMessage,
-      markRunCancelled: vi.fn(),
-      persistToolInteractions: vi.fn().mockResolvedValue(undefined),
-      persistToolApprovalResponses: vi.fn().mockResolvedValue(undefined),
-    });
+  const renderTwoTurns = () => {
     const chat = createChatHelpers([
       { id: "u1", role: "user", parts: [{ type: "text", text: "first" }] },
       {
@@ -1429,6 +1404,24 @@ describe("useAISDKRuntime", () => {
     ]);
 
     const { result } = renderHook(() => useAISDKRuntime(chat));
+    return { chat, result };
+  };
+
+  const mockHistoryDeletion = () => {
+    const deleteMessage = vi.fn().mockResolvedValue(undefined);
+    vi.mocked(useExternalHistory).mockReturnValue({
+      isLoading: false,
+      deleteMessage,
+      markRunCancelled: vi.fn(),
+      persistToolInteractions: vi.fn().mockResolvedValue(undefined),
+      persistToolApprovalResponses: vi.fn().mockResolvedValue(undefined),
+    });
+    return deleteMessage;
+  };
+
+  it("deletes only the selected message from AI SDK state", async () => {
+    const deleteMessage = mockHistoryDeletion();
+    const { chat, result } = renderTwoTurns();
 
     await waitFor(() => {
       expect(result.current.thread.getState().messages).toHaveLength(4);
@@ -1447,28 +1440,8 @@ describe("useAISDKRuntime", () => {
   });
 
   it("removes tool artifacts with their deleted message", async () => {
-    const deleteMessage = vi.fn().mockResolvedValue(undefined);
-    vi.mocked(useExternalHistory).mockReturnValue({
-      isLoading: false,
-      deleteMessage,
-      markRunCancelled: vi.fn(),
-      persistToolInteractions: vi.fn().mockResolvedValue(undefined),
-      persistToolApprovalResponses: vi.fn().mockResolvedValue(undefined),
-    });
-    const chat = createChatHelpers([
-      {
-        id: "a1",
-        role: "assistant",
-        parts: [
-          {
-            type: "tool-weather",
-            toolCallId: "tc-1",
-            state: "input-available",
-            input: { city: "NYC" },
-          },
-        ],
-      },
-    ]);
+    const deleteMessage = mockHistoryDeletion();
+    const chat = createWeatherChat();
 
     const { result } = renderHook(() => useAISDKRuntime(chat));
 
@@ -1508,14 +1481,7 @@ describe("useAISDKRuntime", () => {
   });
 
   it("removes tool interactions with their deleted message", async () => {
-    const deleteMessage = vi.fn().mockResolvedValue(undefined);
-    vi.mocked(useExternalHistory).mockReturnValue({
-      isLoading: false,
-      deleteMessage,
-      markRunCancelled: vi.fn(),
-      persistToolInteractions: vi.fn().mockResolvedValue(undefined),
-      persistToolApprovalResponses: vi.fn().mockResolvedValue(undefined),
-    });
+    const deleteMessage = mockHistoryDeletion();
     const chat = createChatHelpers([
       {
         id: "a1",
@@ -1562,22 +1528,7 @@ describe("useAISDKRuntime", () => {
   });
 
   it("edit slices history to parentId and sends the edited message", async () => {
-    const chat = createChatHelpers([
-      { id: "u1", role: "user", parts: [{ type: "text", text: "first" }] },
-      {
-        id: "a1",
-        role: "assistant",
-        parts: [{ type: "text", text: "first-answer" }],
-      },
-      { id: "u2", role: "user", parts: [{ type: "text", text: "second" }] },
-      {
-        id: "a2",
-        role: "assistant",
-        parts: [{ type: "text", text: "second-answer" }],
-      },
-    ]);
-
-    const { result } = renderHook(() => useAISDKRuntime(chat));
+    const { chat, result } = renderTwoTurns();
 
     await waitFor(() => {
       expect(result.current.thread.getState().messages.length).toBe(4);
@@ -1728,22 +1679,7 @@ describe("useAISDKRuntime", () => {
   });
 
   it("reload slices history and regenerates with metadata", async () => {
-    const chat = createChatHelpers([
-      { id: "u1", role: "user", parts: [{ type: "text", text: "first" }] },
-      {
-        id: "a1",
-        role: "assistant",
-        parts: [{ type: "text", text: "first-answer" }],
-      },
-      { id: "u2", role: "user", parts: [{ type: "text", text: "second" }] },
-      {
-        id: "a2",
-        role: "assistant",
-        parts: [{ type: "text", text: "second-answer" }],
-      },
-    ]);
-
-    const { result } = renderHook(() => useAISDKRuntime(chat));
+    const { chat, result } = renderTwoTurns();
 
     await waitFor(() => {
       expect(result.current.thread.getState().messages.length).toBe(4);
@@ -2654,21 +2590,7 @@ describe("useAISDKRuntime", () => {
   });
 
   it("keeps a cancelled output when the runtime remounts over its owner", async () => {
-    let resolveStop!: () => void;
-    const chat = createChatHelpers([
-      {
-        id: "assistant-1",
-        role: "assistant",
-        parts: [{ type: "text", text: "partial", state: "streaming" }],
-      },
-    ]);
-    chat.status = "streaming";
-    chat.stop = vi.fn(
-      () =>
-        new Promise<void>((resolve) => {
-          resolveStop = resolve;
-        }),
-    );
+    const { chat, resolveStop } = createStoppableChat();
     const owner = {};
 
     const first = renderHook(() =>
@@ -2738,21 +2660,7 @@ describe("useAISDKRuntime", () => {
   });
 
   it("keeps a cancellation when the runtime unmounts before rendering it", async () => {
-    let resolveStop!: () => void;
-    const chat = createChatHelpers([
-      {
-        id: "assistant-1",
-        role: "assistant",
-        parts: [{ type: "text", text: "partial", state: "streaming" }],
-      },
-    ]);
-    chat.status = "streaming";
-    chat.stop = vi.fn(
-      () =>
-        new Promise<void>((resolve) => {
-          resolveStop = resolve;
-        }),
-    );
+    const { chat, resolveStop } = createStoppableChat();
     const owner = {};
     const first = renderHook(() =>
       useAISDKRuntime(chat, { unstable_hostApprovalOwner: owner }),

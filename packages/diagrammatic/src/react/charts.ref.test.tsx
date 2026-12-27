@@ -19,9 +19,9 @@ it("forwards refs to the mounted SVG on every chart form", () => {
         ref,
       }),
     );
-    expect(ref.current, name).toBeInstanceOf(SVGSVGElement);
-    expect(ref.current, name).toBe(container.firstElementChild);
+    expect.soft(ref.current, name).toBeInstanceOf(SVGSVGElement);
+    expect.soft(ref.current, name).toBe(container.firstElementChild);
     unmount();
-    expect(ref.current, name).toBeNull();
+    expect.soft(ref.current, name).toBeNull();
   }
 });

@@ -46,32 +46,22 @@ describe("in-transit submission matching", () => {
     ).toBe(0);
   });
 
-  it("ignores a same-role message prepended before the known messages", () => {
-    const entry = { role: "user", known: new Set(["u2|user", "a2|assistant"]) };
-    const match = matchInTransit(
-      [entry],
-      () => ["u1|user", "a1|assistant", "u2|user", "a2|assistant"],
-      (e, key) => key.endsWith(`|${e.role}`),
-    );
-    expect([...match.landed]).toEqual([]);
-    expect([...match.claimed]).toEqual([]);
-  });
-
-  it("does not let prepended history settle multiple waiting sends", () => {
-    const first = { role: "user", known: new Set(["u2|user", "a2|assistant"]) };
-    const second = {
-      role: "user",
-      known: new Set(["u2|user", "a2|assistant"]),
-    };
-    const keys = ["u1|user", "a1|assistant", "u2|user", "a2|assistant"];
-    const match = matchInTransit(
-      [first, second],
-      () => keys,
-      (e, key) => key.endsWith(`|${e.role}`),
-    );
-    expect([...match.landed]).toEqual([]);
-    expect([...match.claimed]).toEqual([]);
-  });
+  it.each([1, 2])(
+    "ignores prepended history with %i pending submissions",
+    (count) => {
+      const entries = Array.from({ length: count }, () => ({
+        role: "user",
+        known: new Set(["u2|user", "a2|assistant"]),
+      }));
+      const match = matchInTransit(
+        entries,
+        () => ["u1|user", "a1|assistant", "u2|user", "a2|assistant"],
+        (e, key) => key.endsWith(`|${e.role}`),
+      );
+      expect([...match.landed]).toEqual([]);
+      expect([...match.claimed]).toEqual([]);
+    },
+  );
 
   it("still lands a same-role message appended after the known ones", () => {
     const entry = { role: "user", known: new Set(["u2|user", "a2|assistant"]) };

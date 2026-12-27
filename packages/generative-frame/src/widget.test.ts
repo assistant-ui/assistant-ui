@@ -116,18 +116,23 @@ const setup = (options: Partial<CreateWidgetOptions> = {}) => {
   return { container, fake, widget };
 };
 
+const setupWithInitialState = () => {
+  const onWidgetState = vi.fn();
+  const { fake, widget } = setup({
+    initialState: { count: 1 },
+    onWidgetState,
+  });
+  const result = {
+    size: { width: 1, height: 1 },
+    blank: false,
+    errorCount: 0,
+  };
+  return { onWidgetState, fake, widget, result };
+};
+
 describe("createWidget", () => {
   it("sends initial state and the latest accepted state to each new session", async () => {
-    const onWidgetState = vi.fn();
-    const { fake, widget } = setup({
-      initialState: { count: 1 },
-      onWidgetState,
-    });
-    const result = {
-      size: { width: 1, height: 1 },
-      blank: false,
-      errorCount: 0,
-    };
+    const { onWidgetState, fake, widget, result } = setupWithInitialState();
     const first = await fake.connect(0, { onRequest: () => result });
     expect((fake.rendered[0]!.sent[0]!.data as InitMessage).state).toEqual({
       count: 1,
@@ -149,7 +154,7 @@ describe("createWidget", () => {
     });
     await vi.waitFor(() => expect(finishReplace).toBeDefined());
     second.notify(METHODS.widgetState, { state: { count: 99 } });
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await second.request(METHODS.initialize, {});
     expect(onWidgetState).toHaveBeenCalledTimes(1);
     finishReplace(result);
     await remounted;
@@ -221,16 +226,7 @@ describe("createWidget", () => {
   });
 
   it("keeps what the shown frame set when its replacement fails, and drops the replacement's state", async () => {
-    const onWidgetState = vi.fn();
-    const { fake, widget } = setup({
-      initialState: { count: 1 },
-      onWidgetState,
-    });
-    const result = {
-      size: { width: 1, height: 1 },
-      blank: false,
-      errorCount: 0,
-    };
+    const { onWidgetState, fake, widget, result } = setupWithInitialState();
     const first = await fake.connect(0, { onRequest: () => result });
     await widget.ready;
     widget.write("<script>run()</script>");
@@ -268,16 +264,7 @@ describe("createWidget", () => {
   });
 
   it("ignores the old session's state while its replacement is pending", async () => {
-    const onWidgetState = vi.fn();
-    const { fake, widget } = setup({
-      initialState: { count: 1 },
-      onWidgetState,
-    });
-    const result = {
-      size: { width: 1, height: 1 },
-      blank: false,
-      errorCount: 0,
-    };
+    const { onWidgetState, fake, widget, result } = setupWithInitialState();
     const first = await fake.connect(0, { onRequest: () => result });
     await widget.ready;
     widget.write("<script>run()</script>");

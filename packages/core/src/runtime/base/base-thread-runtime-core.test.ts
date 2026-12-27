@@ -2312,7 +2312,7 @@ describe("BaseThreadRuntimeCore voice transcripts", () => {
     expect(reloaded.messages[1]?.metadata.modality).toBe("voice");
   });
 
-  it("rejects starting a voice session while a send awaits initialization", async () => {
+  const createVoiceThread = () => {
     const voiceAdapter = createVoiceAdapter();
     const run = vi.fn(async () => ({}));
     const runtime = new LocalRuntimeCore(
@@ -2320,6 +2320,11 @@ describe("BaseThreadRuntimeCore voice transcripts", () => {
       undefined,
     );
     const thread = runtime.threads.getMainThreadRuntimeCore();
+    return { thread, run, voiceAdapter };
+  };
+
+  it("rejects starting a voice session while a send awaits initialization", async () => {
+    const { thread, run } = createVoiceThread();
     let release!: () => void;
     const barrier = new Promise<void>((resolve) => {
       release = resolve;
@@ -3004,13 +3009,7 @@ describe("BaseThreadRuntimeCore voice transcripts", () => {
   });
 
   it("blocks an edit while connected and accepts it once the session ends", async () => {
-    const voiceAdapter = createVoiceAdapter();
-    const run = vi.fn(async () => ({}));
-    const runtime = new LocalRuntimeCore(
-      { adapters: { chatModel: { run }, voice: voiceAdapter.adapter } },
-      undefined,
-    );
-    const thread = runtime.threads.getMainThreadRuntimeCore();
+    const { thread, run, voiceAdapter } = createVoiceThread();
     thread.connectVoice();
 
     try {
@@ -3049,13 +3048,7 @@ describe("BaseThreadRuntimeCore voice transcripts", () => {
   });
 
   it("blocks a reload while connected and allows it once the session ends", async () => {
-    const voiceAdapter = createVoiceAdapter();
-    const run = vi.fn(async () => ({}));
-    const runtime = new LocalRuntimeCore(
-      { adapters: { chatModel: { run }, voice: voiceAdapter.adapter } },
-      undefined,
-    );
-    const thread = runtime.threads.getMainThreadRuntimeCore();
+    const { thread, run, voiceAdapter } = createVoiceThread();
     thread.connectVoice();
 
     try {
@@ -3091,13 +3084,7 @@ describe("BaseThreadRuntimeCore voice transcripts", () => {
   });
 
   it("blocks an approval response while connected before deciding it", () => {
-    const voiceAdapter = createVoiceAdapter();
-    const run = vi.fn(async () => ({}));
-    const runtime = new LocalRuntimeCore(
-      { adapters: { chatModel: { run }, voice: voiceAdapter.adapter } },
-      undefined,
-    );
-    const thread = runtime.threads.getMainThreadRuntimeCore();
+    const { thread, run } = createVoiceThread();
     thread.connectVoice();
     thread.reset([
       {
@@ -3142,13 +3129,7 @@ describe("BaseThreadRuntimeCore voice transcripts", () => {
   });
 
   it("blocks a tool result continuation while connected", () => {
-    const voiceAdapter = createVoiceAdapter();
-    const run = vi.fn(async () => ({}));
-    const runtime = new LocalRuntimeCore(
-      { adapters: { chatModel: { run }, voice: voiceAdapter.adapter } },
-      undefined,
-    );
-    const thread = runtime.threads.getMainThreadRuntimeCore();
+    const { thread, run } = createVoiceThread();
     const messageId = "assistant";
     const toolCallId = "tool-call";
     thread.connectVoice();

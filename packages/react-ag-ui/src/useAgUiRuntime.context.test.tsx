@@ -122,7 +122,7 @@ describe("useAgUiRuntime run context", () => {
     ]);
   });
 
-  it("calls the getter again when resuming a run", async () => {
+  const createInterruptedAgent = () => {
     const runAgent = vi.fn(
       async (
         _input: RunAgentParameters,
@@ -147,6 +147,11 @@ describe("useAgUiRuntime run context", () => {
       },
     );
     const agent = { runAgent, abortRun: vi.fn() } as unknown as HttpAgent;
+    return { runAgent, agent };
+  };
+
+  it("calls the getter again when resuming a run", async () => {
+    const { runAgent, agent } = createInterruptedAgent();
     const getRunContext = vi
       .fn()
       .mockReturnValueOnce([{ description: "account", value: "before" }])
@@ -173,30 +178,7 @@ describe("useAgUiRuntime run context", () => {
   });
 
   it("sends an interrupt response when the resume getter throws", async () => {
-    const runAgent = vi.fn(
-      async (
-        _input: RunAgentParameters,
-        subscriber: {
-          onRunFinishedEvent?: (params: unknown) => unknown;
-          onRunFinalized?: (params: unknown) => unknown;
-        },
-      ) => {
-        if (runAgent.mock.calls.length === 1) {
-          subscriber.onRunFinishedEvent?.({
-            event: {
-              type: "RUN_FINISHED",
-              runId: "first",
-              outcome: {
-                type: "interrupt",
-                interrupts: [{ id: "input", reason: "input_required" }],
-              },
-            },
-          });
-        }
-        subscriber.onRunFinalized?.(undefined);
-      },
-    );
-    const agent = { runAgent, abortRun: vi.fn() } as unknown as HttpAgent;
+    const { runAgent, agent } = createInterruptedAgent();
     const error = new Error("context unavailable");
     const onError = vi.fn();
     const getRunContext = vi

@@ -716,7 +716,7 @@ describe("AISDKThreads", () => {
     });
   });
 
-  it("wires model context and per-thread transports onto the wire", async () => {
+  const stubChatRequests = () => {
     const bodies: unknown[] = [];
     const fetchStub = vi.fn(async (_url: unknown, init?: RequestInit) => {
       bodies.push(JSON.parse(String(init?.body)));
@@ -735,6 +735,11 @@ describe("AISDKThreads", () => {
       );
     });
     vi.stubGlobal("fetch", fetchStub);
+    return { bodies, fetchStub };
+  };
+
+  it("wires model context and per-thread transports onto the wire", async () => {
+    const { bodies, fetchStub } = stubChatRequests();
     try {
       const transports: AssistantChatTransport<never>[] = [];
       const handle = createAssistantClient(
@@ -772,24 +777,7 @@ describe("AISDKThreads", () => {
   });
 
   it("bridges model context on the default transport path", async () => {
-    const bodies: unknown[] = [];
-    const fetchStub = vi.fn(async (_url: unknown, init?: RequestInit) => {
-      bodies.push(JSON.parse(String(init?.body)));
-      return new Response(
-        new ReadableStream({
-          start(c) {
-            c.enqueue(
-              new TextEncoder().encode(
-                'data: {"type":"start"}\n\ndata: [DONE]\n\n',
-              ),
-            );
-            c.close();
-          },
-        }),
-        { headers: { "Content-Type": "text/event-stream" } },
-      );
-    });
-    vi.stubGlobal("fetch", fetchStub);
+    const { bodies, fetchStub } = stubChatRequests();
     try {
       const handle = createAssistantClient(
         AuiConfig({ threads: AISDKThreads() }),
@@ -906,15 +894,16 @@ describe("AISDKThreads", () => {
     handle.destroy();
   });
 
+  const cloudThread = (id: string) => ({
+    id,
+    title: id,
+    is_archived: false,
+    last_message_at: null,
+    external_id: null,
+    metadata: null,
+  });
+
   it("forwards the latest callbacks to a cloud thread's chat", async () => {
-    const cloudThread = (id: string) => ({
-      id,
-      title: id,
-      is_archived: false,
-      last_message_at: null,
-      external_id: null,
-      metadata: null,
-    });
     const cloud = {
       threads: {
         list: vi.fn(async () => ({ threads: [cloudThread("t1")] })),
@@ -968,24 +957,7 @@ describe("AISDKThreads", () => {
   });
 
   it("posts each thread's own id as the chat id", async () => {
-    const bodies: unknown[] = [];
-    const fetchStub = vi.fn(async (_url: unknown, init?: RequestInit) => {
-      bodies.push(JSON.parse(String(init?.body)));
-      return new Response(
-        new ReadableStream({
-          start(c) {
-            c.enqueue(
-              new TextEncoder().encode(
-                'data: {"type":"start"}\n\ndata: [DONE]\n\n',
-              ),
-            );
-            c.close();
-          },
-        }),
-        { headers: { "Content-Type": "text/event-stream" } },
-      );
-    });
-    vi.stubGlobal("fetch", fetchStub);
+    const { bodies, fetchStub } = stubChatRequests();
     try {
       const handle = createAssistantClient(
         AuiConfig({ threads: AISDKThreads() }),
@@ -1012,14 +984,6 @@ describe("AISDKThreads", () => {
   });
 
   it("uses assistant-cloud for listing and lifecycle actions", async () => {
-    const cloudThread = (id: string) => ({
-      id,
-      title: id,
-      is_archived: false,
-      last_message_at: null,
-      external_id: null,
-      metadata: null,
-    });
     const list = vi.fn(async () => ({
       threads: [cloudThread("cloud-1"), cloudThread("cloud-2")],
     }));
@@ -1083,14 +1047,6 @@ describe("AISDKThreads", () => {
   });
 
   it("persists a settled cloud run to the departing thread after a switch", async () => {
-    const cloudThread = (id: string) => ({
-      id,
-      title: id,
-      is_archived: false,
-      last_message_at: null,
-      external_id: null,
-      metadata: null,
-    });
     const create = vi.fn<AssistantCloud["threads"]["messages"]["create"]>(
       async () => ({ message_id: "remote-message-1" }),
     );
@@ -1166,14 +1122,6 @@ describe("AISDKThreads", () => {
   });
 
   it("persists a new cloud draft to the departing thread after a switch", async () => {
-    const cloudThread = (id: string) => ({
-      id,
-      title: id,
-      is_archived: false,
-      last_message_at: null,
-      external_id: null,
-      metadata: null,
-    });
     const createMessage = vi.fn<
       AssistantCloud["threads"]["messages"]["create"]
     >(async () => ({ message_id: "remote-message-1" }));

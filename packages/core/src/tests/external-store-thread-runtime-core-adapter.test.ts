@@ -300,27 +300,32 @@ describe("ExternalStoreThreadRuntimeCore adapter contract", () => {
       );
     });
 
-    it("keeps a partially-streamed optimistic message on cancel", async () => {
-      const optimisticAssistant = {
-        ...createAssistantMessage("server-msg", "partial answer"),
-        status: { type: "running" as const },
-        metadata: {
-          unstable_state: null,
-          unstable_annotations: [],
-          unstable_data: [],
-          steps: [],
-          custom: {},
-          isOptimistic: true,
-        },
-      } as ThreadMessage;
+    const createRunningThread = (messages: ThreadMessage[]) => {
       const setMessages = vi.fn();
       const adapter = createBaseAdapter({
-        messages: [createUserMessage("u1"), optimisticAssistant],
+        messages,
         isRunning: true,
         onCancel: vi.fn(),
         setMessages,
       });
       const core = new ExternalStoreThreadRuntimeCore(contextProvider, adapter);
+      return { core, setMessages };
+    };
+
+    const partialAnswer = (): ThreadAssistantMessage => {
+      const message = createAssistantMessage("server-msg", "partial answer");
+      return {
+        ...message,
+        status: { type: "running" },
+        metadata: { ...message.metadata, isOptimistic: true },
+      };
+    };
+
+    it("keeps a partially-streamed optimistic message on cancel", async () => {
+      const { core, setMessages } = createRunningThread([
+        createUserMessage("u1"),
+        partialAnswer(),
+      ]);
 
       core.cancelRun();
 
@@ -330,26 +335,10 @@ describe("ExternalStoreThreadRuntimeCore adapter contract", () => {
     });
 
     it("does not revert a store update that lands before the resync flushes", async () => {
-      const optimisticAssistant = {
-        ...createAssistantMessage("server-msg", "partial answer"),
-        status: { type: "running" as const },
-        metadata: {
-          unstable_state: null,
-          unstable_annotations: [],
-          unstable_data: [],
-          steps: [],
-          custom: {},
-          isOptimistic: true,
-        },
-      } as ThreadMessage;
-      const setMessages = vi.fn();
-      const adapter = createBaseAdapter({
-        messages: [createUserMessage("u1"), optimisticAssistant],
-        isRunning: true,
-        onCancel: vi.fn(),
-        setMessages,
-      });
-      const core = new ExternalStoreThreadRuntimeCore(contextProvider, adapter);
+      const { core, setMessages } = createRunningThread([
+        createUserMessage("u1"),
+        partialAnswer(),
+      ]);
 
       core.cancelRun();
 
@@ -458,14 +447,9 @@ describe("ExternalStoreThreadRuntimeCore adapter contract", () => {
     });
 
     it("keeps a rolled-back user leaf the store answered in the gap and takes the draft back", async () => {
-      const setMessages = vi.fn();
-      const adapter = createBaseAdapter({
-        messages: [createUserMessage("u1", "cancel me")],
-        isRunning: true,
-        onCancel: vi.fn(),
-        setMessages,
-      });
-      const core = new ExternalStoreThreadRuntimeCore(contextProvider, adapter);
+      const { core, setMessages } = createRunningThread([
+        createUserMessage("u1", "cancel me"),
+      ]);
 
       core.cancelRun();
       expect(core.composer.text).toBe("cancel me");
@@ -489,14 +473,9 @@ describe("ExternalStoreThreadRuntimeCore adapter contract", () => {
     });
 
     it("leaves an edited draft alone when the store answered in the gap", async () => {
-      const setMessages = vi.fn();
-      const adapter = createBaseAdapter({
-        messages: [createUserMessage("u1", "cancel me")],
-        isRunning: true,
-        onCancel: vi.fn(),
-        setMessages,
-      });
-      const core = new ExternalStoreThreadRuntimeCore(contextProvider, adapter);
+      const { core, setMessages } = createRunningThread([
+        createUserMessage("u1", "cancel me"),
+      ]);
 
       core.cancelRun();
       core.composer.setText("edited");
@@ -520,14 +499,9 @@ describe("ExternalStoreThreadRuntimeCore adapter contract", () => {
     });
 
     it("drops a placeholder regenerated between cancel and flush", async () => {
-      const setMessages = vi.fn();
-      const adapter = createBaseAdapter({
-        messages: [createUserMessage("u1", "cancel me")],
-        isRunning: true,
-        onCancel: vi.fn(),
-        setMessages,
-      });
-      const core = new ExternalStoreThreadRuntimeCore(contextProvider, adapter);
+      const { core, setMessages } = createRunningThread([
+        createUserMessage("u1", "cancel me"),
+      ]);
 
       core.cancelRun();
 
