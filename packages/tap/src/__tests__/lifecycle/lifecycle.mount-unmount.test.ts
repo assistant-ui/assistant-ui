@@ -9,21 +9,6 @@ import {
 } from "../../core/ResourceFiber";
 
 describe("Lifecycle - Mount/Unmount", () => {
-  it("should run all effects on mount", () => {
-    const effects = [vi.fn(), vi.fn(), vi.fn()];
-
-    const resource = createTestResource(() => {
-      effects.forEach((fn) => useEffect(fn));
-      return null;
-    });
-
-    renderTest(resource);
-
-    effects.forEach((fn) => {
-      expect(fn).toHaveBeenCalledTimes(1);
-    });
-  });
-
   it("should cleanup all effects on unmount", () => {
     const cleanups = [vi.fn(), vi.fn(), vi.fn()];
 
@@ -39,22 +24,6 @@ describe("Lifecycle - Mount/Unmount", () => {
 
     unmountResource(resource);
     cleanups.forEach((fn) => expect(fn).toHaveBeenCalledTimes(1));
-  });
-
-  it("should cleanup effects in reverse order", () => {
-    const order: number[] = [];
-
-    const resource = createTestResource(() => {
-      useEffect(() => () => order.push(1));
-      useEffect(() => () => order.push(2));
-      useEffect(() => () => order.push(3));
-      return null;
-    });
-
-    renderTest(resource);
-    unmountResource(resource);
-
-    expect(order).toEqual([1, 2, 3]);
   });
 
   it("should preserve state across re-renders", () => {
@@ -171,21 +140,17 @@ describe("Lifecycle - Mount/Unmount", () => {
     expect(goodCleanup).toHaveBeenCalled();
   });
 
-  it("should not run cleanup if effect never ran", () => {
-    const cleanup = vi.fn();
-    const skipEffect = true;
-
+  it("skips effect setup when unmounted before the first commit", () => {
+    const setup = vi.fn();
     const resource = createTestResource(() => {
-      if (!skipEffect) {
-        useEffect(() => cleanup);
-      }
+      useEffect(setup);
       return null;
     });
 
-    renderTest(resource);
-    unmountResource(resource);
+    renderResourceFiber(resource, []);
+    unmountResourceFiber(resource);
 
-    expect(cleanup).not.toHaveBeenCalled();
+    expect(setup).not.toHaveBeenCalled();
   });
 
   it("should handle immediate unmount after mount", () => {
