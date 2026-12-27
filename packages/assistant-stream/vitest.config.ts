@@ -4,6 +4,7 @@ export default defineConfig({
   test: {
     coverage: {
       include: ["src/**/*.{ts,tsx}"],
+      exclude: ["src/core/serialization/__tests__/**"],
       thresholds: {
         lines: 91,
         functions: 91,
