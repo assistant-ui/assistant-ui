@@ -282,6 +282,41 @@ describe("applyA2uiOperations", () => {
     });
   });
 
+  it("auto-vivifies nested arrays through array pointer segments and bounds them", () => {
+    const write = (path: string, value: unknown) => ({
+      version: "v1.0" as const,
+      updateDataModel: { surfaceId: "main", path, value },
+    });
+    const result = applyA2uiOperations(new Map(), [
+      {
+        version: "v1.0",
+        createSurface: {
+          surfaceId: "main",
+          dataModel: { objects: [{ "0": "old" }] },
+        },
+      },
+      write("/matrix/0/0", "a"),
+      write("/matrix/0/-", "b"),
+      write("/matrix/-/0", "c"),
+      write("/matrix/1/-", "d"),
+      write("/rows/0/label", "row-0"),
+      write("/objects/0/0", "new"),
+      write("/matrix/2/10001", "unsafe"),
+    ]);
+
+    expect(result.state.get("main")!.dataModel).toEqual({
+      objects: [{ "0": "new" }],
+      matrix: [
+        ["a", "b"],
+        ["c", "d"],
+      ],
+      rows: [{ label: "row-0" }],
+    });
+    expect(result.warnings).toEqual([
+      "Operation at index 7 has an invalid JSON Pointer path.",
+    ]);
+  });
+
   it("stores prototype-named JSON Pointer segments as own properties", () => {
     const state: A2uiState = new Map([
       ["main", { components: new Map(), dataModel: {} }],
