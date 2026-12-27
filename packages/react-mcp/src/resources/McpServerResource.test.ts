@@ -1460,7 +1460,7 @@ describe("McpServerResource completeAuth", () => {
 describe("McpServerResource elicitation", () => {
   beforeEach(resetMocks);
 
-  it("surfaces pending elicitation requests in server state", async () => {
+  it("surfaces pending elicitation requests in server state and clears them when cancelled", async () => {
     const root = mount();
     const requestedSchema = {
       type: "object",
@@ -1491,6 +1491,9 @@ describe("McpServerResource elicitation", () => {
         action: "cancel",
       });
       await expect(response).resolves.toEqual({ action: "cancel" });
+      await waitForResourceUpdate(
+        () => root.getValue().getState().pendingElicitations.length === 0,
+      );
     } finally {
       root.unmount();
     }
@@ -1660,33 +1663,6 @@ describe("McpServerResource elicitation", () => {
     }
   });
 
-  it("cancels pending elicitations", async () => {
-    const root = mount();
-
-    try {
-      await root.getValue().connect();
-      const response = requestElicitation(mocks.clients[0], "Confirm access", {
-        type: "object",
-        properties: {},
-      });
-      await waitForResourceUpdate(
-        () => root.getValue().getState().pendingElicitations.length === 1,
-      );
-      const [elicitation] = root.getValue().getState().pendingElicitations;
-
-      root.getValue().answerElicitation(elicitation!.id, {
-        action: "cancel",
-      });
-
-      await expect(response).resolves.toEqual({ action: "cancel" });
-      await waitForResourceUpdate(
-        () => root.getValue().getState().pendingElicitations.length === 0,
-      );
-    } finally {
-      root.unmount();
-    }
-  });
-
   it("ignores answers for unknown elicitations", () => {
     const root = mount();
 
@@ -1843,7 +1819,7 @@ describe("McpServerResource elicitation", () => {
     }
   });
 
-  it("advertises form elicitation capability and registers its handler by default", async () => {
+  it("advertises form elicitation capability and registers its handler by default, with automatic tool refresh and no cache TTL", async () => {
     const root = mount();
 
     try {
@@ -1867,10 +1843,14 @@ describe("McpServerResource elicitation", () => {
           },
         },
       );
+      expect(mocks.Client.mock.calls[0]?.[1]).not.toHaveProperty(
+        "defaultCacheTtlMs",
+      );
       expect(mocks.clients[0].setRequestHandler).toHaveBeenCalledWith(
         "elicitation/create",
         expect.any(Function),
       );
+      expect(mocks.clients[0].setNotificationHandler).not.toHaveBeenCalled();
     } finally {
       root.unmount();
     }
@@ -1896,36 +1876,6 @@ describe("McpServerResource elicitation", () => {
 
 describe("McpServerResource tools listChanged", () => {
   beforeEach(resetMocks);
-
-  it("opts into automatic listChanged tool refreshes", async () => {
-    const root = mount();
-
-    try {
-      await root.getValue().connect();
-
-      expect(mocks.Client).toHaveBeenCalledWith(
-        {
-          name: "assistant-ui-mcp",
-          version: "0.0.0",
-        },
-        {
-          capabilities: {
-            elicitation: {},
-          },
-          listChanged: {
-            tools: {
-              autoRefresh: true,
-              debounceMs: 300,
-              onChanged: expect.any(Function),
-            },
-          },
-        },
-      );
-      expect(mocks.clients[0].setNotificationHandler).not.toHaveBeenCalled();
-    } finally {
-      root.unmount();
-    }
-  });
 
   it("applies refreshed tools from the listChanged callback", async () => {
     mocks.listToolsResults.push(async () => ({
@@ -2130,19 +2080,6 @@ describe("McpServerResource tools listChanged", () => {
           defaultCacheTtlMs: 5_000,
         },
       );
-    } finally {
-      root.unmount();
-    }
-  });
-
-  it("omits defaultCacheTtlMs when cache is not configured", async () => {
-    const root = mount();
-
-    try {
-      await root.getValue().connect();
-
-      const options = mocks.Client.mock.calls[0]?.[1];
-      expect(options).not.toHaveProperty("defaultCacheTtlMs");
     } finally {
       root.unmount();
     }
