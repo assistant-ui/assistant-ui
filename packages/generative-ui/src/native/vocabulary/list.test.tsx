@@ -413,27 +413,28 @@ describe("list vocabulary on React Native", () => {
     ).toBe("Orders");
   });
 
+  const orderRow = (name: string) =>
+    spec({
+      main: { type: "ListView", children: ["row"] },
+      row: {
+        type: "ListViewItem",
+        children: ["name", "status"],
+        on: { press: { action: "open" } },
+      },
+      name: { type: "Text", props: { value: name } },
+      status: { type: "Caption", props: { value: "Shipped" } },
+    });
+
   it("joins row text and updates its name when text changes", async () => {
-    const input = (name: string) =>
-      spec({
-        main: { type: "ListView", children: ["row"] },
-        row: {
-          type: "ListViewItem",
-          children: ["name", "status"],
-          on: { press: { action: "open" } },
-        },
-        name: { type: "Text", props: { value: name } },
-        status: { type: "Caption", props: { value: "Shipped" } },
-      });
     const rendered = renderNativeSpec(
-      input("Order 42"),
+      orderRow("Order 42"),
       { open: vi.fn() },
       { open: { description: "Open" } },
     );
     expect(
       byRole(rendered.container, "button", "Order 42, Shipped"),
     ).toBeTruthy();
-    await rendered.update(input("Order 43"));
+    await rendered.update(orderRow("Order 43"));
     expect(
       byRole(rendered.container, "button", "Order 43, Shipped"),
     ).toBeTruthy();
@@ -506,28 +507,17 @@ describe("list vocabulary on React Native", () => {
   });
 
   it("keeps a text that clears and refills in its place", async () => {
-    const input = (name: string) =>
-      spec({
-        main: { type: "ListView", children: ["row"] },
-        row: {
-          type: "ListViewItem",
-          children: ["name", "status"],
-          on: { press: { action: "open" } },
-        },
-        name: { type: "Text", props: { value: name } },
-        status: { type: "Caption", props: { value: "Shipped" } },
-      });
     const rendered = renderNativeSpec(
-      input("Order 42"),
+      orderRow("Order 42"),
       { open: vi.fn() },
       { open: { description: "Open" } },
     );
     expect(
       byRole(rendered.container, "button", "Order 42, Shipped"),
     ).toBeTruthy();
-    await rendered.update(input(""));
+    await rendered.update(orderRow(""));
     expect(byRole(rendered.container, "button", "Shipped")).toBeTruthy();
-    await rendered.update(input("Order 42"));
+    await rendered.update(orderRow("Order 42"));
     expect(
       byRole(rendered.container, "button", "Order 42, Shipped"),
     ).toBeTruthy();
