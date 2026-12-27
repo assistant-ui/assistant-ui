@@ -130,11 +130,14 @@ describe("threadMessages", () => {
         onValue,
       },
     });
-    return { errorSpy, messages, echo, onValue, probe };
+    let released: Promise<void> | undefined;
+    const unmountProbe = () => (released ??= unmount(probe));
+    onTestFinished(unmountProbe);
+    return { errorSpy, messages, echo, onValue, unmountProbe };
   };
 
   it("serves the last valid item through a shrink and reports once settled", async () => {
-    const { errorSpy, messages, echo, onValue, probe } = mountSecondMessage();
+    const { errorSpy, messages, echo, onValue } = mountSecondMessage();
 
     await vi.waitFor(() => expect(onValue).toHaveBeenCalledWith("second"));
 
@@ -150,22 +153,21 @@ describe("threadMessages", () => {
       () =>
         useAuiState((s) => s.message.role, { item: messages.item(5) }).current,
     ).toThrow();
-
-    flushSync(() => void unmount(probe));
   });
 
   it.each(["before", "after"])(
     "stays quiet when the last observer leaves %s a shrink",
     async (order) => {
-      const { errorSpy, messages, echo, onValue, probe } = mountSecondMessage();
+      const { errorSpy, messages, echo, onValue, unmountProbe } =
+        mountSecondMessage();
 
       await vi.waitFor(() => expect(onValue).toHaveBeenCalledWith("second"));
 
-      if (order === "before") flushSync(() => void unmount(probe));
+      if (order === "before") flushSync(() => void unmountProbe());
       flushTapSync(() =>
         echo.setMessages([{ id: "u0", role: "user", text: "first" }]),
       );
-      if (order === "after") flushSync(() => void unmount(probe));
+      if (order === "after") flushSync(() => void unmountProbe());
       await flushEvents();
       await flushEvents();
       expect(messages.items).toHaveLength(1);
