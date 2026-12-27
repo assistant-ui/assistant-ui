@@ -1,6 +1,7 @@
 import {
   act,
   type ComponentRef,
+  type JSXElementConstructor,
   type ReactElement,
   type ReactNode,
   type Ref,
@@ -139,107 +140,53 @@ const click = (el: Element) => {
   );
 };
 
-const primitives: ReadonlyArray<{
-  name: string;
-  action: string;
-  hookDisabled: boolean;
-  forwardsRef: boolean;
-  render: (
-    child: ReactElement,
-    ref?: Ref<ComponentRef<typeof Pressable>>,
-  ) => ReactNode;
-}> = [
+const asChild = (
+  Component: JSXElementConstructor<{ asChild: true; children: ReactElement }>,
+  action: string,
+  options?: { hookDisabled: boolean },
+) => ({
+  action,
+  ...options,
+  render: (child: ReactElement) => <Component asChild>{child}</Component>,
+});
+
+const primitives: Record<
+  string,
   {
-    name: "ActionBarCopy",
-    action: "copy",
+    action: string;
+    hookDisabled?: boolean;
+    forwardsRef?: boolean;
+    render: (
+      child: ReactElement,
+      ref?: Ref<ComponentRef<typeof Pressable>>,
+    ) => ReactNode;
+  }
+> = {
+  ActionBarCopy: asChild(ActionBarCopy, "copy", { hookDisabled: true }),
+  ActionBarEdit: asChild(ActionBarEdit, "edit", { hookDisabled: true }),
+  ActionBarFeedbackNegative: asChild(
+    ActionBarFeedbackNegative,
+    "feedbackNegative",
+  ),
+  ActionBarFeedbackPositive: asChild(
+    ActionBarFeedbackPositive,
+    "feedbackPositive",
+  ),
+  ActionBarReload: asChild(ActionBarReload, "reload", { hookDisabled: true }),
+  ActionBarSpeak: asChild(ActionBarSpeak, "speak", { hookDisabled: true }),
+  ActionBarStopSpeaking: asChild(ActionBarStopSpeaking, "stopSpeaking", {
     hookDisabled: true,
-    forwardsRef: false,
-    render: (child) => <ActionBarCopy asChild>{child}</ActionBarCopy>,
-  },
-  {
-    name: "ActionBarEdit",
-    action: "edit",
+  }),
+  AttachmentRemove: asChild(AttachmentRemove, "attachmentRemove"),
+  BranchPickerNext: asChild(BranchPickerNext, "next", { hookDisabled: true }),
+  BranchPickerPrevious: asChild(BranchPickerPrevious, "previous", {
     hookDisabled: true,
-    forwardsRef: false,
-    render: (child) => <ActionBarEdit asChild>{child}</ActionBarEdit>,
-  },
-  {
-    name: "ActionBarFeedbackNegative",
-    action: "feedbackNegative",
-    hookDisabled: false,
-    forwardsRef: false,
-    render: (child) => (
-      <ActionBarFeedbackNegative asChild>{child}</ActionBarFeedbackNegative>
-    ),
-  },
-  {
-    name: "ActionBarFeedbackPositive",
-    action: "feedbackPositive",
-    hookDisabled: false,
-    forwardsRef: false,
-    render: (child) => (
-      <ActionBarFeedbackPositive asChild>{child}</ActionBarFeedbackPositive>
-    ),
-  },
-  {
-    name: "ActionBarReload",
-    action: "reload",
-    hookDisabled: true,
-    forwardsRef: false,
-    render: (child) => <ActionBarReload asChild>{child}</ActionBarReload>,
-  },
-  {
-    name: "ActionBarSpeak",
-    action: "speak",
-    hookDisabled: true,
-    forwardsRef: false,
-    render: (child) => <ActionBarSpeak asChild>{child}</ActionBarSpeak>,
-  },
-  {
-    name: "ActionBarStopSpeaking",
-    action: "stopSpeaking",
-    hookDisabled: true,
-    forwardsRef: false,
-    render: (child) => (
-      <ActionBarStopSpeaking asChild>{child}</ActionBarStopSpeaking>
-    ),
-  },
-  {
-    name: "AttachmentRemove",
-    action: "attachmentRemove",
-    hookDisabled: false,
-    forwardsRef: false,
-    render: (child) => <AttachmentRemove asChild>{child}</AttachmentRemove>,
-  },
-  {
-    name: "BranchPickerNext",
-    action: "next",
-    hookDisabled: true,
-    forwardsRef: false,
-    render: (child) => <BranchPickerNext asChild>{child}</BranchPickerNext>,
-  },
-  {
-    name: "BranchPickerPrevious",
-    action: "previous",
-    hookDisabled: true,
-    forwardsRef: false,
-    render: (child) => (
-      <BranchPickerPrevious asChild>{child}</BranchPickerPrevious>
-    ),
-  },
-  {
-    name: "ChainOfThoughtAccordionTrigger",
-    action: "setCollapsed",
-    hookDisabled: false,
-    forwardsRef: false,
-    render: (child) => (
-      <ChainOfThoughtAccordionTrigger asChild>
-        {child}
-      </ChainOfThoughtAccordionTrigger>
-    ),
-  },
-  {
-    name: "ComposerAddAttachment",
+  }),
+  ChainOfThoughtAccordionTrigger: asChild(
+    ChainOfThoughtAccordionTrigger,
+    "setCollapsed",
+  ),
+  ComposerAddAttachment: {
     action: "pick",
     hookDisabled: true,
     forwardsRef: true,
@@ -253,8 +200,7 @@ const primitives: ReadonlyArray<{
       </ComposerAddAttachment>
     ),
   },
-  {
-    name: "ComposerCancel",
+  ComposerCancel: {
     action: "cancel",
     hookDisabled: true,
     forwardsRef: true,
@@ -264,10 +210,8 @@ const primitives: ReadonlyArray<{
       </ComposerCancel>
     ),
   },
-  {
-    name: "ComposerQuoteDismiss",
+  ComposerQuoteDismiss: {
     action: "setQuote",
-    hookDisabled: false,
     forwardsRef: true,
     render: (child, ref) => (
       <ComposerQuoteDismiss asChild ref={ref}>
@@ -275,8 +219,7 @@ const primitives: ReadonlyArray<{
       </ComposerQuoteDismiss>
     ),
   },
-  {
-    name: "ComposerSend",
+  ComposerSend: {
     action: "send",
     hookDisabled: true,
     forwardsRef: true,
@@ -286,82 +229,26 @@ const primitives: ReadonlyArray<{
       </ComposerSend>
     ),
   },
-  {
-    name: "QueueItemRemove",
-    action: "queueRemove",
-    hookDisabled: false,
-    forwardsRef: false,
-    render: (child) => <QueueItemRemove asChild>{child}</QueueItemRemove>,
-  },
-  {
-    name: "QueueItemSteer",
-    action: "steer",
-    hookDisabled: false,
-    forwardsRef: false,
-    render: (child) => <QueueItemSteer asChild>{child}</QueueItemSteer>,
-  },
-  {
-    name: "SuggestionTrigger",
+  QueueItemRemove: asChild(QueueItemRemove, "queueRemove"),
+  QueueItemSteer: asChild(QueueItemSteer, "steer"),
+  SuggestionTrigger: asChild(SuggestionTrigger, "suggest", {
+    hookDisabled: true,
+  }),
+  ThreadSuggestion: {
     action: "suggest",
     hookDisabled: true,
-    forwardsRef: false,
-    render: (child) => <SuggestionTrigger asChild>{child}</SuggestionTrigger>,
-  },
-  {
-    name: "ThreadSuggestion",
-    action: "suggest",
-    hookDisabled: true,
-    forwardsRef: false,
     render: (child) => (
       <ThreadSuggestion asChild prompt="Try this">
         {child}
       </ThreadSuggestion>
     ),
   },
-  {
-    name: "ThreadListNew",
-    action: "newThread",
-    hookDisabled: false,
-    forwardsRef: false,
-    render: (child) => <ThreadListNew asChild>{child}</ThreadListNew>,
-  },
-  {
-    name: "ThreadListItemArchive",
-    action: "archive",
-    hookDisabled: false,
-    forwardsRef: false,
-    render: (child) => (
-      <ThreadListItemArchive asChild>{child}</ThreadListItemArchive>
-    ),
-  },
-  {
-    name: "ThreadListItemDelete",
-    action: "delete",
-    hookDisabled: false,
-    forwardsRef: false,
-    render: (child) => (
-      <ThreadListItemDelete asChild>{child}</ThreadListItemDelete>
-    ),
-  },
-  {
-    name: "ThreadListItemTrigger",
-    action: "switchTo",
-    hookDisabled: false,
-    forwardsRef: false,
-    render: (child) => (
-      <ThreadListItemTrigger asChild>{child}</ThreadListItemTrigger>
-    ),
-  },
-  {
-    name: "ThreadListItemUnarchive",
-    action: "unarchive",
-    hookDisabled: false,
-    forwardsRef: false,
-    render: (child) => (
-      <ThreadListItemUnarchive asChild>{child}</ThreadListItemUnarchive>
-    ),
-  },
-];
+  ThreadListNew: asChild(ThreadListNew, "newThread"),
+  ThreadListItemArchive: asChild(ThreadListItemArchive, "archive"),
+  ThreadListItemDelete: asChild(ThreadListItemDelete, "delete"),
+  ThreadListItemTrigger: asChild(ThreadListItemTrigger, "switchTo"),
+  ThreadListItemUnarchive: asChild(ThreadListItemUnarchive, "unarchive"),
+};
 
 const kitButton = (
   <Pressable testID="kit" onPress={() => h.calls.push("child")}>
@@ -398,13 +285,10 @@ describe("react-native primitives with asChild", () => {
     return buttons[0]!;
   };
 
-  for (const {
+  for (const [
     name,
-    action,
-    hookDisabled,
-    forwardsRef,
-    render,
-  } of primitives) {
+    { action, hookDisabled, forwardsRef, render },
+  ] of Object.entries(primitives)) {
     if (forwardsRef) {
       it(`${name} composes the wrapper and child refs`, async () => {
         const wrapperRef = vi.fn();
@@ -423,11 +307,7 @@ describe("react-native primitives with asChild", () => {
       });
     }
 
-    it(`${name} renders the child as its only press target`, async () => {
-      await mount(render(kitButton));
-    });
-
-    it(`${name} runs the child's onPress, then its own action`, async () => {
+    it(`${name} renders one press target and runs the child's onPress before its own action`, async () => {
       const el = await mount(render(kitButton));
 
       await act(async () => click(el));
