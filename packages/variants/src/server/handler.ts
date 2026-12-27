@@ -354,16 +354,13 @@ export const handleNotesRequest = async (
         const located = await locateGroup(root, group);
         if (!located.ok) return fail(located.status, located.error);
         const result = insertNote(
-          located.source,
-          { group, variant: variant as string | undefined },
+          located.scan,
+          variant,
           hint ? { note: note.trim(), hint } : { note: note.trim() },
-          id === undefined
-            ? undefined
-            : { id: id as string, ts: new Date().toISOString() },
-          located.mdx,
+          id === undefined ? undefined : { id, ts: new Date().toISOString() },
         );
         if (!result.ok) return fail(result.status, result.error);
-        if (result.source !== located.source)
+        if (result.source !== located.scan.source)
           await writeSource(root, located.file, result.source);
         return {
           status: 201,
@@ -384,7 +381,7 @@ export const handleNotesRequest = async (
       return await serialized(async () => {
         const located = await locateGroup(root, group);
         if (!located.ok) return fail(located.status, located.error);
-        const result = deleteNote(located.source, id, group, located.mdx);
+        const result = deleteNote(located.scan, id);
         if (!result.ok) return fail(result.status, result.error);
         await writeSource(root, located.file, result.source);
         return { status: 200, body: { ok: true } };
