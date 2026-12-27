@@ -727,7 +727,7 @@ type ScenarioDriver = {
   };
   /** Runs `work` and waits for one renderer update. */
   commit: (work: () => void) => Promise<void>;
-  /** Runs `work` and waits for the actions it starts to settle. */
+  /** Action lists can resume after an awaited handler while a confirmation stays pending. */
   flush: (work: () => void) => Promise<void>;
 };
 

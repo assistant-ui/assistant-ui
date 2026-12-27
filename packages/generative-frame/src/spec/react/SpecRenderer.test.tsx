@@ -19,7 +19,10 @@ import {
 } from "./SpecRenderer";
 import { useSpecStream } from "./useSpecStream";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 const catalog = defineCatalog({
   components: {
