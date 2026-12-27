@@ -344,14 +344,17 @@ describe("A2AThreadController", () => {
       expect(core.isLoading).toBe(false);
     });
 
-    it("keeps initial history loading across same-thread message resyncs", async () => {
-      const { promise: pending, resolve } =
-        deferred<ExportedMessageRepository>();
+    function startHistoryLoad() {
+      const { promise, resolve } = deferred<ExportedMessageRepository>();
       const core = createCore(
         {},
-        { history: { load: () => pending, append: async () => {} } },
+        { history: { load: () => promise, append: async () => {} } },
       );
-      const loading = core.__internal_load();
+      return { core, loading: core.__internal_load(), resolve };
+    }
+
+    it("keeps initial history loading across same-thread message resyncs", async () => {
+      const { core, loading, resolve } = startHistoryLoad();
       core.applyExternalMessages([]);
       const wasLoading = core.isLoading;
       const restored = createHistoryMessage(
@@ -416,13 +419,7 @@ describe("A2AThreadController", () => {
     );
 
     it("ends initial loading immediately when switching threads", async () => {
-      const { promise: pending, resolve } =
-        deferred<ExportedMessageRepository>();
-      const core = createCore(
-        {},
-        { history: { load: () => pending, append: async () => {} } },
-      );
-      const loading = core.__internal_load();
+      const { core, loading, resolve } = startHistoryLoad();
       expect(core.isLoading).toBe(true);
       core.applyExternalMessages([]);
       core.resetContext();
@@ -685,8 +682,10 @@ describe("A2AThreadController", () => {
 
     it("does not persist a partial message when switching away mid-run", async () => {
       const gate = deferred();
+      const delivered = deferred();
       const streamMessage = vi.fn().mockImplementation(async function* () {
         yield statusUpdateEvent("working", "Partial answer");
+        delivered.resolve();
         await gate.promise;
       });
       const history = {
@@ -696,9 +695,8 @@ describe("A2AThreadController", () => {
       const core = createCore({ streamMessage }, { history });
 
       const run = core.append(createUserAppendMessage("First"));
-      await vi.waitFor(() =>
-        expect(core.getTask()?.status.state).toBe("working"),
-      );
+      await delivered.promise;
+      expect(core.getTask()?.status.state).toBe("working");
       expect(core.getMessages()[1]?.content).toEqual([
         { type: "text", text: "Partial answer" },
       ]);
@@ -2388,6 +2386,7 @@ describe("A2AThreadController", () => {
 
   describe("cancel", () => {
     function createCancellableTask() {
+      const started = deferred();
       const reply = deferred<A2ATask>();
       const cancelTask = vi.fn().mockReturnValue(reply.promise);
       const streamMessage = vi.fn().mockImplementationOnce(async function* (
@@ -2397,18 +2396,19 @@ describe("A2AThreadController", () => {
         signal: AbortSignal,
       ) {
         yield statusUpdateEvent("working");
+        started.resolve();
         await waitForAbort(signal);
       });
-      return { reply, cancelTask, streamMessage };
+      return { started: started.promise, reply, cancelTask, streamMessage };
     }
 
     it("updates task from server cancel response", async () => {
-      const { reply, cancelTask, streamMessage } = createCancellableTask();
+      const { started, reply, cancelTask, streamMessage } =
+        createCancellableTask();
       const core = createCore({ cancelTask, streamMessage });
       const run = core.append(createUserAppendMessage("First"));
-      await vi.waitFor(() =>
-        expect(core.getTask()?.status.state).toBe("working"),
-      );
+      await started;
+      expect(core.getTask()?.status.state).toBe("working");
       const cancelling = core.cancel();
       await run;
       expect(cancelTask).toHaveBeenCalledExactlyOnceWith("t1");
@@ -2435,14 +2435,16 @@ describe("A2AThreadController", () => {
     });
 
     it("ignores a cancellation response that resolves after a newer task snapshot", async () => {
-      const { reply, cancelTask, streamMessage } = createCancellableTask();
+      const { started, reply, cancelTask, streamMessage } =
+        createCancellableTask();
       streamMessage.mockImplementationOnce(async function* () {
         yield statusUpdateEvent("working", "Second answer");
       });
       const core = createCore({ cancelTask, streamMessage });
 
       const firstRun = core.append(createUserAppendMessage("First"));
-      await vi.waitFor(() => expect(core.getTask()?.id).toBe("t1"));
+      await started;
+      expect(core.getTask()?.id).toBe("t1");
 
       const cancelPromise = core.cancel();
       await firstRun;
@@ -2467,25 +2469,30 @@ describe("A2AThreadController", () => {
     });
 
     it("ignores a cancellation response that resolves after a newer run starts", async () => {
-      const { reply, cancelTask, streamMessage } = createCancellableTask();
+      const { started, reply, cancelTask, streamMessage } =
+        createCancellableTask();
+      const nextStarted = deferred();
       streamMessage.mockImplementationOnce(async function* (
         _message,
         _configuration,
         _metadata,
         signal: AbortSignal,
       ) {
+        nextStarted.resolve();
         await waitForAbort(signal);
       });
       const core = createCore({ cancelTask, streamMessage });
 
       const firstRun = core.append(createUserAppendMessage("First"));
-      await vi.waitFor(() => expect(core.getTask()?.id).toBe("t1"));
+      await started;
+      expect(core.getTask()?.id).toBe("t1");
 
       const cancelPromise = core.cancel();
       await firstRun;
 
       const secondRun = core.append(createUserAppendMessage("Second"));
-      await vi.waitFor(() => expect(streamMessage).toHaveBeenCalledTimes(2));
+      await nextStarted.promise;
+      expect(streamMessage).toHaveBeenCalledTimes(2);
       expect(core.isRunning()).toBe(true);
 
       reply.resolve({ id: "t1", status: { state: "canceled" } });
@@ -2556,7 +2563,8 @@ describe("A2AThreadController", () => {
     });
 
     it("still cancels the server task when onCancel clears the thread", async () => {
-      const { reply, cancelTask, streamMessage } = createCancellableTask();
+      const { started, reply, cancelTask, streamMessage } =
+        createCancellableTask();
       let core!: A2AThreadController;
       core = createCore(
         { cancelTask, streamMessage },
@@ -2564,7 +2572,8 @@ describe("A2AThreadController", () => {
       );
 
       const runPromise = core.append(createUserAppendMessage("Go"));
-      await vi.waitFor(() => expect(core.getTask()?.id).toBe("t1"));
+      await started;
+      expect(core.getTask()?.id).toBe("t1");
 
       const cancelPromise = core.cancel();
       await runPromise;
