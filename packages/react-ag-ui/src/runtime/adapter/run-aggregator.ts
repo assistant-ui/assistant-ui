@@ -413,12 +413,18 @@ export class RunAggregator {
       }
 
       case "CUSTOM": {
-        this.message.buffer.activeTextMessageIdByScope.delete(ROOT_SCOPE);
-        this.message.buffer.partOrder.push({
-          kind: "data",
-          name: event.name,
-          value: event.value,
-        });
+        const scope = scopeOf(event);
+        this.message.buffer.activeTextMessageIdByScope.delete(scope);
+        this.message.buffer.partOrder.push(
+          scope === ROOT_SCOPE
+            ? { kind: "data", name: event.name, value: event.value }
+            : {
+                kind: "data",
+                name: event.name,
+                value: event.value,
+                subagentRunId: scope,
+              },
+        );
         this.emit();
         break;
       }
