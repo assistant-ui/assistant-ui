@@ -702,6 +702,11 @@ describe("ComposerPrimitiveInput", () => {
         "<table><tr><td>Region</td><td>Q1</td></tr></table>",
       ],
       ["Project notes", "<p>Project notes</p>"],
+      ["File reference", '<a data-href="file:///a.png">File reference</a>'],
+      [
+        "Link text",
+        '<a title="see href=file:///a.png" href="https://example.com">Link text</a>',
+      ],
     ])(
       "leaves copied text to the browser with its preview: %s",
       async (text, html) => {

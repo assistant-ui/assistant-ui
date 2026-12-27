@@ -41,10 +41,18 @@ const TOUCH_PRIMARY_QUERY = "(pointer: coarse) and (not (any-pointer: fine))";
 const isTextWithPicture = (data: DataTransfer, files: File[]) => {
   if (files.length !== 1 || !files[0]!.type.startsWith("image/")) return false;
   const html = data.getData("text/html").trim();
-  return (
-    html !== "" &&
-    !/<(?:img|v:imagedata)\b|<a\b[^>]*\bhref\s*=\s*["']?file:/i.test(html) &&
-    data.getData("text/plain").trim() !== ""
+  if (!html || !data.getData("text/plain").trim()) return false;
+  if (/<(?:img|v:imagedata)\b/i.test(html)) return false;
+  if (!/<a\b/i.test(html)) return true;
+
+  const template = document.createElement("template");
+  try {
+    template.innerHTML = html;
+  } catch {
+    return false;
+  }
+  return !Array.from(template.content.querySelectorAll("a")).some(
+    (link) => link.protocol === "file:",
   );
 };
 
