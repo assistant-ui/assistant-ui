@@ -59,12 +59,6 @@ describe("ExternalThread isEmpty", () => {
     expect(t.auiIfRendered()).toBe(true);
   });
 
-  it("does not render empty-state consumers while loading", () => {
-    const t = renderThread({ messages: [], isLoading: true });
-    expect(t.hookSaysEmpty()).toBe(false);
-    expect(t.auiIfRendered()).toBe(false);
-  });
-
   it("is not empty once messages arrive", () => {
     const t = renderThread({ messages: [userMessage("m1")] });
     expect(t.state().isEmpty).toBe(false);
@@ -73,6 +67,7 @@ describe("ExternalThread isEmpty", () => {
   it("becomes empty when loading finishes with no messages", () => {
     const t = renderThread({ messages: [], isLoading: true });
     expect(t.state().isEmpty).toBe(false);
+    expect(t.hookSaysEmpty()).toBe(false);
     expect(t.auiIfRendered()).toBe(false);
 
     t.rerender({ messages: [], isLoading: false });
