@@ -58,6 +58,20 @@ type ChatStreamOptions = Omit<
   | "prompt"
 > & { messages: ModelMessage[] };
 
+const LAST_STEP_NOTE =
+  "You have no tool calls left in this reply. Answer now from what you already have, and say what you could not confirm.";
+
+/**
+ * The settings of a turn's last step, which has to answer. The tools are left
+ * out rather than only forbidden, because DeepSeek calls a listed tool even
+ * when tool choice is none, and the turn then ends in an error.
+ */
+export const lastStepSettings = (system: string) => ({
+  activeTools: [],
+  toolChoice: "none" as const,
+  instructions: [system, LAST_STEP_NOTE].filter(Boolean).join("\n\n"),
+});
+
 function messageMetadata({ part }: { part: TextStreamPart<ToolSet> }) {
   if (part.type === "finish-step") return { modelId: part.response.modelId };
   if (part.type === "finish") return { usage: part.totalUsage };

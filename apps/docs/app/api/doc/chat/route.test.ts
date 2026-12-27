@@ -290,7 +290,9 @@ describe("POST /api/doc/chat access boundary", () => {
     expect(options.prepareStep({ stepNumber: 0 })).toBeUndefined();
     expect(options.prepareStep({ stepNumber: 23 })).toBeUndefined();
     expect(options.prepareStep({ stepNumber: 24 })).toEqual({
+      activeTools: [],
       toolChoice: "none",
+      instructions: expect.stringMatching(/no tool calls left/),
     });
   });
 

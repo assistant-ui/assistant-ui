@@ -1,6 +1,7 @@
 import {
   prepareChatMessages,
   prepareDemoChatMessages,
+  lastStepSettings,
   streamDocsChat,
 } from "@/lib/ai/chat-route";
 import {
@@ -390,7 +391,9 @@ async function chat(req: Request) {
                 : 4096,
             stopWhen: stepCountIs(stepBudget),
             prepareStep: ({ stepNumber }) =>
-              stepNumber >= stepBudget - 1 ? { toolChoice: "none" } : undefined,
+              stepNumber >= stepBudget - 1 && !placeholder
+                ? lastStepSettings(system)
+                : undefined,
             onStepStart: async ({ steps }) => {
               const previous = steps.at(-1);
               if (!previous) return;

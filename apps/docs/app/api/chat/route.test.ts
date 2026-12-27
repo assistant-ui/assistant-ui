@@ -624,12 +624,16 @@ describe("POST /api/chat hardening", () => {
   };
   const options = (call = 0) =>
     mocks.streamDocsChat.mock.calls[call]![3] as StepOptions;
-  const toolChoices = (call = 0, steps = 10) =>
+  // The tools each step may use; undefined is all of them.
+  const activeTools = (call = 0, steps = 10) =>
     Array.from(
       { length: steps },
       (_, stepNumber) =>
-        (options(call).prepareStep({ stepNumber }) as { toolChoice?: string })
-          ?.toolChoice,
+        (
+          options(call).prepareStep({ stepNumber }) as {
+            activeTools?: string[];
+          }
+        )?.activeTools,
     );
   const continuing = (steps: number) => [
     message,
@@ -655,7 +659,7 @@ describe("POST /api/chat hardening", () => {
 
     await (await send({ messages: [message] })).text();
 
-    expect(toolChoices()).toEqual([...Array(9).fill(undefined), "none"]);
+    expect(activeTools()).toEqual([...Array(9).fill(undefined), []]);
   });
 
   it("gives a continued turn only the steps it has left", async () => {
@@ -666,9 +670,9 @@ describe("POST /api/chat hardening", () => {
     await (await send({ messages: continuing(25) })).text();
 
     // 20 steps per turn: 3 left, the third answers.
-    expect(toolChoices(0, 3)).toEqual([undefined, undefined, "none"]);
+    expect(activeTools(0, 3)).toEqual([undefined, undefined, []]);
     // Spent: one step, which answers.
-    expect(toolChoices(1, 1)).toEqual(["none"]);
+    expect(activeTools(1, 1)).toEqual([[]]);
   });
 
   it("stops at the daily limits before reading the body or choosing a model", async () => {
@@ -966,9 +970,7 @@ describe("POST /api/chat signed-out prompt", () => {
     ]);
     expect(options().tools).toEqual({});
     expect(options().maxOutputTokens).toBe(PLACEHOLDER_MAX_OUTPUT_TOKENS);
-    expect(options().prepareStep({ stepNumber: 0 })).toEqual({
-      toolChoice: "none",
-    });
+    expect(options().prepareStep({ stepNumber: 0 })).toBeUndefined();
     expect(await logged()).toMatchObject({
       access: "placeholder",
       demo: "none",
