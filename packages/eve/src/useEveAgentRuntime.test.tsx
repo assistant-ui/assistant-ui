@@ -284,12 +284,9 @@ describe("useEveAgentRuntime status forwarding", () => {
     });
   });
 
-  it("prefers the reload-time runConfig over the staged one", async () => {
-    const agent = createAgent({
-      messages: [],
-    });
+  const renderWithStagedRunConfig = async () => {
+    const agent = createAgent({ messages: [] });
     mockUseEveAgent.mockReturnValue(agent as never);
-
     const { result } = renderHook(() => useEveAgentRuntime());
 
     act(() => {
@@ -305,6 +302,11 @@ describe("useEveAgentRuntime status forwarding", () => {
       expect(result.current.thread.getState().messages.length).toBe(1);
     });
     const stagedId = result.current.thread.getState().messages[0]!.id;
+    return { agent, result, stagedId };
+  };
+
+  it("prefers the reload-time runConfig over the staged one", async () => {
+    const { agent, result, stagedId } = await renderWithStagedRunConfig();
 
     act(() => {
       result.current.thread.startRun({
@@ -321,26 +323,7 @@ describe("useEveAgentRuntime status forwarding", () => {
   });
 
   it("falls back to the staged runConfig when reload passes none", async () => {
-    const agent = createAgent({
-      messages: [],
-    });
-    mockUseEveAgent.mockReturnValue(agent as never);
-
-    const { result } = renderHook(() => useEveAgentRuntime());
-
-    act(() => {
-      result.current.thread.append({
-        role: "user",
-        content: [{ type: "text", text: "hello" }],
-        startRun: false,
-        runConfig: { custom: { page: "/staged" } },
-      });
-    });
-
-    await waitFor(() => {
-      expect(result.current.thread.getState().messages.length).toBe(1);
-    });
-    const stagedId = result.current.thread.getState().messages[0]!.id;
+    const { agent, result, stagedId } = await renderWithStagedRunConfig();
 
     act(() => {
       result.current.thread.startRun({ parentId: stagedId });
@@ -358,26 +341,7 @@ describe("useEveAgentRuntime status forwarding", () => {
   // explicit empty reload config is indistinguishable from an omitted one at
   // the adapter and cannot clear the staged context.
   it("cannot clear the staged runConfig with an explicit empty reload config", async () => {
-    const agent = createAgent({
-      messages: [],
-    });
-    mockUseEveAgent.mockReturnValue(agent as never);
-
-    const { result } = renderHook(() => useEveAgentRuntime());
-
-    act(() => {
-      result.current.thread.append({
-        role: "user",
-        content: [{ type: "text", text: "hello" }],
-        startRun: false,
-        runConfig: { custom: { page: "/staged" } },
-      });
-    });
-
-    await waitFor(() => {
-      expect(result.current.thread.getState().messages.length).toBe(1);
-    });
-    const stagedId = result.current.thread.getState().messages[0]!.id;
+    const { agent, result, stagedId } = await renderWithStagedRunConfig();
 
     act(() => {
       result.current.thread.startRun({ parentId: stagedId, runConfig: {} });
@@ -1043,7 +1007,7 @@ describe("useEveAgentRuntime extras wiring", () => {
     expect(agent.newSession).toHaveBeenCalledTimes(1);
   });
 
-  it("drops a send queued behind an active turn when reset is invoked", async () => {
+  const queueStagedReloadBehindActiveTurn = async () => {
     let releaseFirstSend: (() => void) | undefined;
     const send = vi
       .fn()
@@ -1081,12 +1045,25 @@ describe("useEveAgentRuntime extras wiring", () => {
     // Let the reload reach `enqueueSend` and park behind the active turn.
     await act(async () => {});
 
+    return {
+      agent,
+      result,
+      send,
+      queuedReload,
+      releaseFirstSend: () => releaseFirstSend?.(),
+    };
+  };
+
+  it("drops a send queued behind an active turn when reset is invoked", async () => {
+    const { result, send, queuedReload, releaseFirstSend } =
+      await queueStagedReloadBehindActiveTurn();
+
     act(() => {
       eveExtras.tryGet(result.current.thread.getState().extras)!.reset();
     });
 
     await act(async () => {
-      releaseFirstSend?.();
+      releaseFirstSend();
       await queuedReload;
     });
 
@@ -1097,48 +1074,15 @@ describe("useEveAgentRuntime extras wiring", () => {
   });
 
   it("keeps a staged draft when a queued send is cancelled instead of reset", async () => {
-    let releaseFirstSend: (() => void) | undefined;
-    const send = vi
-      .fn()
-      .mockImplementationOnce(
-        () =>
-          new Promise<void>((resolve) => {
-            releaseFirstSend = resolve;
-          }),
-      )
-      .mockResolvedValue(undefined);
-    const agent = createAgent({ messages: settledData.messages, send });
-    mockUseEveAgent.mockReturnValue(agent as never);
-    const { result } = renderHook(() => useEveAgentRuntime());
-
-    await stageMessage(result.current, "queued draft");
-    const queuedDraftId = result.current.thread.getState().messages[2]!.id;
-
-    act(() => {
-      result.current.thread.append({
-        role: "user",
-        content: [{ type: "text", text: "first" }],
-      });
-    });
-    await waitFor(() => {
-      expect(send).toHaveBeenCalledTimes(1);
-    });
-
-    const queuedReload = Promise.resolve(
-      result.current.thread.startRun({
-        parentId: queuedDraftId,
-        sourceId: null,
-        runConfig: {},
-      }),
-    );
-    await act(async () => {});
+    const { agent, result, send, queuedReload, releaseFirstSend } =
+      await queueStagedReloadBehindActiveTurn();
 
     act(() => {
       result.current.thread.cancelRun();
     });
 
     await act(async () => {
-      releaseFirstSend?.();
+      releaseFirstSend();
       await queuedReload;
     });
 
