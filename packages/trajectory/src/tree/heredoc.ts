@@ -256,7 +256,8 @@ const LANGUAGES: Record<string, string> = {
 };
 
 export const languageOf = (path: string | undefined) => {
-  const name = path?.split(/[\\/]/).pop()?.toLowerCase() ?? "";
+  const separator = path?.startsWith("/") ? "/" : /[\\/]/;
+  const name = path?.split(separator).pop()?.toLowerCase() ?? "";
   if (name === "dockerfile") return "docker";
   return LANGUAGES[name.split(".").pop() ?? ""] ?? "text";
 };

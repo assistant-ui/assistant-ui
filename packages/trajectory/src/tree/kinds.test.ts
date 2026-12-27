@@ -276,6 +276,34 @@ describe("labels", () => {
     );
   });
 
+  it.each([
+    ["C:\\", "C:\\src\\a.ts", "src\\a.ts"],
+    ["C:\\repo\\", "C:\\repo\\src\\a.ts", "src\\a.ts"],
+    ["/repo", "/repo\\a.ts", "/repo\\a.ts"],
+    ["/repo", "/repo/src\\a.ts", "src\\a.ts"],
+  ])("under %s labels %s as %s", (cwd, file_path, subject) => {
+    const document = doc([agent([act("Read", { file_path })])]);
+    document.trajectories[0]!.trajectory.environments = [{ cwd }];
+    const [call] = toTree(document)!.children[0]!.children as CallNode[];
+    expect(call!.label).toMatchObject({ verb: "Read", subject });
+  });
+
+  it("keeps a backslash in a POSIX file name when reading its language", () => {
+    const document = doc([
+      agent([
+        act("Write", {
+          file_path: "/repo/a\\Dockerfile",
+          content: "FROM node",
+        }),
+      ]),
+    ]);
+    const [call] = toTree(document)!.children[0]!.children as CallNode[];
+    const input = result(call!, "output").input!;
+    expect("content" in input && input.content.properties["className"]).toEqual(
+      ["language-text"],
+    );
+  });
+
   it("labels an edit with its lines added and deleted, and many files' patch by its files", () => {
     expect(
       label(
