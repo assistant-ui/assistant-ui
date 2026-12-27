@@ -1726,20 +1726,13 @@ describe("useExternalHistory persistence", () => {
     ]);
   });
 
+  const refreshLog = (): Unstable_ToolInteractionLog => ({
+    entries: [{ type: "action", occurredAt: 1, payload: { refresh: true } }],
+  });
+
   it("keeps tool interactions and approval responses out of run telemetry", async () => {
     const toolInteractions = new Map<string, Unstable_ToolInteractionLog>([
-      [
-        "call-1",
-        {
-          entries: [
-            {
-              type: "action",
-              occurredAt: 1,
-              payload: { refresh: true },
-            },
-          ],
-        },
-      ],
+      ["call-1", refreshLog()],
     ]);
     const toolApprovalResponses = new Map<string, RespondToToolApprovalOptions>(
       [
@@ -1801,15 +1794,7 @@ describe("useExternalHistory persistence", () => {
     );
 
     await waitFor(() => expect(load).toHaveBeenCalledTimes(1));
-    toolInteractions.set("call-1", {
-      entries: [
-        {
-          type: "action",
-          occurredAt: 1,
-          payload: { refresh: true },
-        },
-      ],
-    });
+    toolInteractions.set("call-1", refreshLog());
     toolApprovalResponses.set("approval-1", {
       approvalId: "approval-1",
       approved: true,
@@ -1821,7 +1806,7 @@ describe("useExternalHistory persistence", () => {
     await waitFor(() => expect(reportTelemetry).toHaveBeenCalledTimes(1));
     expect(append.mock.calls[0]?.[0].message).toMatchObject({
       metadata: {
-        __aui_toolInteractions: { "call-1": toolInteractions.get("call-1") },
+        __aui_toolInteractions: { "call-1": refreshLog() },
         __aui_toolApprovalResponses: {
           "approval-1": { approved: true, reason: "Approved" },
         },
@@ -2002,18 +1987,7 @@ describe("useExternalHistory persistence", () => {
 
   it("stores tool interactions with the first message write", async () => {
     const toolInteractions = new Map<string, Unstable_ToolInteractionLog>([
-      [
-        "call-1",
-        {
-          entries: [
-            {
-              type: "action",
-              occurredAt: 1,
-              payload: { refresh: true },
-            },
-          ],
-        },
-      ],
+      ["call-1", refreshLog()],
     ]);
     const { append, load, runCycle } = createPersistenceHarness(false, {
       toolArtifacts: new Map(),
@@ -2050,15 +2024,7 @@ describe("useExternalHistory persistence", () => {
     );
 
     await waitFor(() => expect(load).toHaveBeenCalledTimes(1));
-    toolInteractions.set("call-1", {
-      entries: [
-        {
-          type: "action",
-          occurredAt: 1,
-          payload: { refresh: true },
-        },
-      ],
-    });
+    toolInteractions.set("call-1", refreshLog());
 
     await runCycle([message]);
 
@@ -2069,7 +2035,7 @@ describe("useExternalHistory persistence", () => {
           ...innerMessage,
           metadata: {
             __aui_toolInteractions: {
-              "call-1": toolInteractions.get("call-1"),
+              "call-1": refreshLog(),
             },
           },
         },

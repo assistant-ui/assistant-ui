@@ -199,7 +199,7 @@ describe("PiThreadSupervisor", () => {
     });
   });
 
-  it("dedupes concurrent cold opens into a single AgentSession", async () => {
+  const mockColdSession = () => {
     const session = {
       sessionId: "t1",
       sessionFile: SESSION.path,
@@ -209,6 +209,11 @@ describe("PiThreadSupervisor", () => {
       setThinkingLevel: vi.fn(),
     };
     sdk.createAgentSession.mockResolvedValue({ session });
+    return session;
+  };
+
+  it("dedupes concurrent cold opens into a single AgentSession", async () => {
+    const session = mockColdSession();
     const supervisor = new PiThreadSupervisor({ workspacePath: "/ws" });
 
     // The typical racing pair: a subscribe and an operation arrive together
@@ -281,15 +286,7 @@ describe("PiThreadSupervisor", () => {
   });
 
   it("opens a cold thread with configured options and its own model runtime", async () => {
-    const session = {
-      sessionId: "t1",
-      sessionFile: SESSION.path,
-      state: { pendingToolCalls: new Set<string>() },
-      subscribe: vi.fn(() => () => {}),
-      bindExtensions: vi.fn(async () => {}),
-      setThinkingLevel: vi.fn(),
-    };
-    sdk.createAgentSession.mockResolvedValue({ session });
+    mockColdSession();
     const configureSession = vi.fn(() => ({ tools: [] }));
     const supervisor = new PiThreadSupervisor({
       workspacePath: "/ws",
@@ -339,15 +336,7 @@ describe("PiThreadSupervisor", () => {
   });
 
   it("keeps supervisor-owned fields out of configured session options", async () => {
-    const session = {
-      sessionId: "t1",
-      sessionFile: SESSION.path,
-      state: { pendingToolCalls: new Set<string>() },
-      subscribe: vi.fn(() => () => {}),
-      bindExtensions: vi.fn(async () => {}),
-      setThinkingLevel: vi.fn(),
-    };
-    sdk.createAgentSession.mockResolvedValue({ session });
+    mockColdSession();
     const supervisor = new PiThreadSupervisor({
       workspacePath: "/ws",
       configureSession: () =>

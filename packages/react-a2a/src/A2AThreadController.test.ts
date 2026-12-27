@@ -629,7 +629,7 @@ describe("A2AThreadController", () => {
   });
 
   describe("updateOptions", () => {
-    it("keeps the server-assigned contextId across re-renders", async () => {
+    const createContextThread = () => {
       const streamMessage = vi.fn().mockImplementation(async function* () {
         yield statusUpdateEvent("completed", "Answer");
       });
@@ -637,6 +637,11 @@ describe("A2AThreadController", () => {
       const core = new A2AThreadController({
         client,
       });
+      return { streamMessage, client, core };
+    };
+
+    it("keeps the server-assigned contextId across re-renders", async () => {
+      const { streamMessage, client, core } = createContextThread();
 
       await core.append(createUserAppendMessage("First"));
 
@@ -649,13 +654,7 @@ describe("A2AThreadController", () => {
     });
 
     it("resets the contextId when the thread is switched", async () => {
-      const streamMessage = vi.fn().mockImplementation(async function* () {
-        yield statusUpdateEvent("completed", "Answer");
-      });
-      const client = createMockClient({ streamMessage });
-      const core = new A2AThreadController({
-        client,
-      });
+      const { streamMessage, core } = createContextThread();
 
       await core.append(createUserAppendMessage("First"));
       core.applyExternalMessages([]);
@@ -702,13 +701,7 @@ describe("A2AThreadController", () => {
     });
 
     it("keeps the contextId across a bare external apply", async () => {
-      const streamMessage = vi.fn().mockImplementation(async function* () {
-        yield statusUpdateEvent("completed", "Answer");
-      });
-      const client = createMockClient({ streamMessage });
-      const core = new A2AThreadController({
-        client,
-      });
+      const { streamMessage, core } = createContextThread();
 
       await core.append(createUserAppendMessage("First"));
       // Branch switches, deletes, and cancel resyncs route through
@@ -721,13 +714,7 @@ describe("A2AThreadController", () => {
     });
 
     it("applies a changed contextId option", async () => {
-      const streamMessage = vi.fn().mockImplementation(async function* () {
-        yield statusUpdateEvent("completed", "Answer");
-      });
-      const client = createMockClient({ streamMessage });
-      const core = new A2AThreadController({
-        client,
-      });
+      const { streamMessage, client, core } = createContextThread();
 
       await core.append(createUserAppendMessage("First"));
       core.updateOptions({ client, contextId: "ctx-override" });

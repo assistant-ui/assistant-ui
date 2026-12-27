@@ -1753,25 +1753,27 @@ describe("convertEveMessages", () => {
       });
     });
 
-    it("maps an auth-suspended message to requires-action instead of cancelled", () => {
-      const data = {
-        messages: [
-          {
-            id: "a1",
-            role: "assistant",
-            metadata: { status: "streaming" },
-            parts: [
-              signInPart({
-                kind: "sign-in",
-                prompt: "Sign in to GitHub",
-                signIn: { name: "github", displayName: "GitHub" },
-              }),
-            ],
-          },
-        ],
-      } satisfies MessageData;
+    const pendingAuthorization = (): MessageData => ({
+      messages: [
+        {
+          id: "a1",
+          role: "assistant",
+          metadata: { status: "streaming" },
+          parts: [
+            signInPart({
+              kind: "sign-in",
+              prompt: "Sign in to GitHub",
+              signIn: { name: "github", displayName: "GitHub" },
+            }),
+          ],
+        },
+      ],
+    });
 
-      const [message] = convertEveMessages(data, { isRunning: false });
+    it("maps an auth-suspended message to requires-action instead of cancelled", () => {
+      const [message] = convertEveMessages(pendingAuthorization(), {
+        isRunning: false,
+      });
 
       expect(message?.status).toEqual({
         type: "requires-action",
@@ -1830,25 +1832,8 @@ describe("convertEveMessages", () => {
     });
 
     it("reports a failed turn with a pending authorization", () => {
-      const data = {
-        messages: [
-          {
-            id: "a1",
-            role: "assistant",
-            metadata: { status: "streaming" },
-            parts: [
-              signInPart({
-                kind: "sign-in",
-                prompt: "Sign in to GitHub",
-                signIn: { name: "github", displayName: "GitHub" },
-              }),
-            ],
-          },
-        ],
-      } satisfies MessageData;
-
       const error = new Error("authorization failed");
-      const [message] = convertEveMessages(data, {
+      const [message] = convertEveMessages(pendingAuthorization(), {
         isRunning: false,
         error,
       });

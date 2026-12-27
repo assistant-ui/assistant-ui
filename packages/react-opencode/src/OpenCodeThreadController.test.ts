@@ -331,7 +331,7 @@ describe("OpenCodeThreadController", () => {
     });
   });
 
-  it("re-envelopes a file payload so the declared mime wins", async () => {
+  const createAttachmentController = () => {
     const client = {
       session: { promptAsync: vi.fn().mockResolvedValue({}) },
     };
@@ -340,6 +340,11 @@ describe("OpenCodeThreadController", () => {
       () => ({ subscribe: () => () => {} }),
       "ses_1",
     );
+    return { client, controller };
+  };
+
+  it("re-envelopes a file payload so the declared mime wins", async () => {
+    const { client, controller } = createAttachmentController();
 
     await controller.stageMessage(
       {
@@ -376,14 +381,7 @@ describe("OpenCodeThreadController", () => {
   });
 
   it("names the pending message from the attachment rather than its payload", async () => {
-    const client = {
-      session: { promptAsync: vi.fn().mockResolvedValue({}) },
-    };
-    const controller = new OpenCodeThreadController(
-      client as never,
-      () => ({ subscribe: () => () => {} }),
-      "ses_1",
-    );
+    const { controller } = createAttachmentController();
 
     await controller.stageMessage(
       {
@@ -415,14 +413,7 @@ describe("OpenCodeThreadController", () => {
   });
 
   it("uses the attachment name and content type its parts do not carry", async () => {
-    const client = {
-      session: { promptAsync: vi.fn().mockResolvedValue({}) },
-    };
-    const controller = new OpenCodeThreadController(
-      client as never,
-      () => ({ subscribe: () => () => {} }),
-      "ses_1",
-    );
+    const { client, controller } = createAttachmentController();
 
     await controller.stageMessage(
       {
@@ -481,14 +472,7 @@ describe("OpenCodeThreadController", () => {
   });
 
   it("leaves an id reference unwrapped rather than shipping it as base64", async () => {
-    const client = {
-      session: { promptAsync: vi.fn().mockResolvedValue({}) },
-    };
-    const controller = new OpenCodeThreadController(
-      client as never,
-      () => ({ subscribe: () => () => {} }),
-      "ses_1",
-    );
+    const { client, controller } = createAttachmentController();
 
     await controller.stageMessage(
       {
@@ -3132,7 +3116,7 @@ describe("OpenCodeThreadController", () => {
     expect(eventSource.unsubscribe).toHaveBeenCalledTimes(2);
   });
 
-  it("re-syncs history and status when the stream reconnects", async () => {
+  const createReconnectingController = () => {
     const eventSource = createEventSource();
     const client = createReconnectClient();
     const controller = new OpenCodeThreadController(
@@ -3141,6 +3125,11 @@ describe("OpenCodeThreadController", () => {
       "ses_1",
     );
     controller.subscribe(vi.fn());
+    return { eventSource, client, controller };
+  };
+
+  it("re-syncs history and status when the stream reconnects", async () => {
+    const { eventSource, client, controller } = createReconnectingController();
 
     eventSource.emit({
       type: "session.status",
@@ -4002,14 +3991,7 @@ describe("OpenCodeThreadController", () => {
     },
   );
   it("removes a permission settled while the event stream was disconnected", async () => {
-    const eventSource = createEventSource();
-    const client = createReconnectClient();
-    const controller = new OpenCodeThreadController(
-      client as never,
-      () => eventSource,
-      "ses_1",
-    );
-    controller.subscribe(vi.fn());
+    const { eventSource, controller } = createReconnectingController();
     eventSource.emit({
       type: "permission.asked",
       sessionId: "ses_1",
@@ -4338,14 +4320,7 @@ describe("OpenCodeThreadController", () => {
   });
 
   it("removes a question settled while the event stream was disconnected", async () => {
-    const eventSource = createEventSource();
-    const client = createReconnectClient();
-    const controller = new OpenCodeThreadController(
-      client as never,
-      () => eventSource,
-      "ses_1",
-    );
-    controller.subscribe(vi.fn());
+    const { eventSource, controller } = createReconnectingController();
     eventSource.emit({
       type: "question.asked",
       sessionId: "ses_1",
@@ -4788,7 +4763,7 @@ describe("OpenCodeThreadController", () => {
     await send;
   });
 
-  it("preserves live events received while history is loading", async () => {
+  const createHistoryController = () => {
     const session = createDeferred<{ data: unknown }>();
     const messages = createDeferred<{ data: unknown[] }>();
     const eventSource = createEventSource();
@@ -4804,6 +4779,12 @@ describe("OpenCodeThreadController", () => {
       "ses_1",
     );
     controller.subscribe(vi.fn());
+    return { session, messages, eventSource, controller };
+  };
+
+  it("preserves live events received while history is loading", async () => {
+    const { session, messages, eventSource, controller } =
+      createHistoryController();
 
     const load = controller.load();
     const liveMessage = createTaskMessage("ses_1", "live_message", []);
@@ -4989,21 +4970,8 @@ describe("OpenCodeThreadController", () => {
   });
 
   it("preserves loaded parts after a live message info update", async () => {
-    const session = createDeferred<{ data: unknown }>();
-    const messages = createDeferred<{ data: unknown[] }>();
-    const eventSource = createEventSource();
-    const client = {
-      session: {
-        get: vi.fn().mockReturnValue(session.promise),
-        messages: vi.fn().mockReturnValue(messages.promise),
-      },
-    };
-    const controller = new OpenCodeThreadController(
-      client as never,
-      () => eventSource,
-      "ses_1",
-    );
-    controller.subscribe(vi.fn());
+    const { session, messages, eventSource, controller } =
+      createHistoryController();
 
     const load = controller.load();
     const message = createTaskMessage("ses_1", "message_1", []);
@@ -5038,21 +5006,8 @@ describe("OpenCodeThreadController", () => {
   });
 
   it("preserves optimistic shadow parts after a live message update", async () => {
-    const session = createDeferred<{ data: unknown }>();
-    const messages = createDeferred<{ data: unknown[] }>();
-    const eventSource = createEventSource();
-    const client = {
-      session: {
-        get: vi.fn().mockReturnValue(session.promise),
-        messages: vi.fn().mockReturnValue(messages.promise),
-      },
-    };
-    const controller = new OpenCodeThreadController(
-      client as never,
-      () => eventSource,
-      "ses_1",
-    );
-    controller.subscribe(vi.fn());
+    const { session, messages, eventSource, controller } =
+      createHistoryController();
 
     const shadowParts = [{ type: "text", text: "Pending text" }] as const;
     (
@@ -5097,21 +5052,8 @@ describe("OpenCodeThreadController", () => {
   });
 
   it("does not duplicate deltas already present in loaded history", async () => {
-    const session = createDeferred<{ data: unknown }>();
-    const messages = createDeferred<{ data: unknown[] }>();
-    const eventSource = createEventSource();
-    const client = {
-      session: {
-        get: vi.fn().mockReturnValue(session.promise),
-        messages: vi.fn().mockReturnValue(messages.promise),
-      },
-    };
-    const controller = new OpenCodeThreadController(
-      client as never,
-      () => eventSource,
-      "ses_1",
-    );
-    controller.subscribe(vi.fn());
+    const { session, messages, eventSource, controller } =
+      createHistoryController();
 
     const message = createTaskMessage("ses_1", "message_1", []);
     const initialPart = {
@@ -5218,6 +5160,7 @@ describe("OpenCodeThreadController", () => {
 
   it.each([
     ["Hello", "Hello world"],
+    ["Hello w", "Hello w"],
     ["Hello world", "Hello world"],
     ["Hello other", "Hello other"],
   ])(
@@ -5275,21 +5218,8 @@ describe("OpenCodeThreadController", () => {
   );
 
   it("uses loaded history when it contains more complete part content", async () => {
-    const session = createDeferred<{ data: unknown }>();
-    const messages = createDeferred<{ data: unknown[] }>();
-    const eventSource = createEventSource();
-    const client = {
-      session: {
-        get: vi.fn().mockReturnValue(session.promise),
-        messages: vi.fn().mockReturnValue(messages.promise),
-      },
-    };
-    const controller = new OpenCodeThreadController(
-      client as never,
-      () => eventSource,
-      "ses_1",
-    );
-    controller.subscribe(vi.fn());
+    const { session, messages, eventSource, controller } =
+      createHistoryController();
 
     const message = createTaskMessage("ses_1", "message_1", []);
     const initialPart = {
@@ -5341,21 +5271,8 @@ describe("OpenCodeThreadController", () => {
   });
 
   it("keeps loaded same-id parts authoritative over live updates", async () => {
-    const session = createDeferred<{ data: unknown }>();
-    const messages = createDeferred<{ data: unknown[] }>();
-    const eventSource = createEventSource();
-    const client = {
-      session: {
-        get: vi.fn().mockReturnValue(session.promise),
-        messages: vi.fn().mockReturnValue(messages.promise),
-      },
-    };
-    const controller = new OpenCodeThreadController(
-      client as never,
-      () => eventSource,
-      "ses_1",
-    );
-    controller.subscribe(vi.fn());
+    const { session, messages, eventSource, controller } =
+      createHistoryController();
 
     const message = createTaskMessage("ses_1", "message_1", []);
     const part = {
@@ -5474,21 +5391,8 @@ describe("OpenCodeThreadController", () => {
   );
 
   it("does not resurrect parts removed during a history load", async () => {
-    const session = createDeferred<{ data: unknown }>();
-    const messages = createDeferred<{ data: unknown[] }>();
-    const eventSource = createEventSource();
-    const client = {
-      session: {
-        get: vi.fn().mockReturnValue(session.promise),
-        messages: vi.fn().mockReturnValue(messages.promise),
-      },
-    };
-    const controller = new OpenCodeThreadController(
-      client as never,
-      () => eventSource,
-      "ses_1",
-    );
-    controller.subscribe(vi.fn());
+    const { session, messages, eventSource, controller } =
+      createHistoryController();
 
     const message = createTaskMessage("ses_1", "message_1", []);
     const part = {
