@@ -222,6 +222,7 @@ Two loops decide whether the model sees a tool result and continues:
 - **Browser and human tools** finish after the response ends. The client sends the result back only when `sendAutomaticallyWhen` returns true, and the runtime defaults to never.
 
 ```tsx
+import { useChatRuntime } from "@assistant-ui/ai-sdk";
 import { lastAssistantMessageIsCompleteWithToolCalls } from "ai";
 
 const runtime = useChatRuntime({
