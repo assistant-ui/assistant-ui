@@ -76,8 +76,8 @@ const replyFor = (text: string, files: readonly string[]) => {
       ? "Reviewed the current diff: 3 files, one missing null check in composer-draft.ts."
       : text.startsWith("/")
         ? `Ran ${text.split(" ")[0]}. The result is in the thread.`
-        : /@(\w+)/.test(text)
-          ? `Sent to ${/@(\w+)/.exec(text)?.[1]}. They will answer in this thread.`
+        : /(?:^|\s)@(\w+)/.test(text)
+          ? `Sent to ${/(?:^|\s)@(\w+)/.exec(text)?.[1]}. They will answer in this thread.`
           : "Answered. Here is the short version.",
   ];
   if (files.length > 0) parts.push(`Read ${files.join(" and ")}.`);

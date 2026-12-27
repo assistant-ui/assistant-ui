@@ -100,7 +100,7 @@ export function useSlashMatches(
 
 /**
  * People matching a trailing @mention, or none when the caret is not in one.
- * The `@` must start the text or follow a space, so an email address is not a mention.
+ * The `@` must start the text or follow whitespace, so an email address is not a mention.
  */
 export function useMentionMatches(
   value: string,
