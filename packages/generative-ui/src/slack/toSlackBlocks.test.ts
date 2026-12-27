@@ -35,6 +35,7 @@ import {
   PLACEHOLDER_TEXT_CAP,
   SECTION_TEXT_CAP,
   SELECT_OPTION_CAP,
+  TABLE_CAPTION,
 } from "./constants";
 import type {
   SlackActionsBlock,
@@ -3648,7 +3649,7 @@ describe("toSlackBlocks", () => {
         rows: Array.from({ length: 200 }, (_, r) => [String(r)]),
       });
       const table = blocks[0] as SlackDataTableBlock;
-      expect(table.caption).toBe("Table");
+      expect(table.caption).toBe(TABLE_CAPTION);
       expect(table.rows).toHaveLength(201);
       expect(warnings).toEqual([]);
     });
