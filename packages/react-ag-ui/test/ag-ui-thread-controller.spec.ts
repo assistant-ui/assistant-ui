@@ -10569,52 +10569,149 @@ describe("AGUIThreadRuntimeCore", () => {
     ]);
   });
 
-  it("keeps opaque reasoning through a run that ends in an interrupt", async () => {
-    const runInputs: any[] = [];
-    const runAgent = vi.fn(async (input, subscriber) => {
-      runInputs.push(JSON.parse(JSON.stringify(input)));
-      if (runInputs.length === 1) {
-        subscriber.onMessagesSnapshotEvent?.({
-          event: {
-            type: "MESSAGES_SNAPSHOT",
-            messages: [
-              { id: "u-1", role: "user", content: "hi" },
-              {
-                id: "r-1",
-                role: "reasoning",
-                content: "",
-                encryptedValue: "opaque",
-              },
-              { id: "a-1", role: "assistant", content: "done" },
-            ],
-          },
-        });
-        subscriber.onRunFinishedEvent?.({
-          event: {
+  const snapshotInterrupt = {
+    id: "int-1",
+    reason: "input_required",
+    message: "approve?",
+  };
+  const answer = { id: "a-1", role: "assistant", content: "done" };
+  const snapshotAgent = (
+    turns: { messages?: object[]; interrupt?: boolean }[],
+  ) => {
+    const requests: { messages: object[]; resume?: unknown }[] = [];
+    const agent = new HttpAgent({
+      url: "https://example.invalid",
+      fetch: async (_url, init) => {
+        const input = JSON.parse(init!.body as string);
+        const turn = turns[requests.length]!;
+        requests.push(input);
+        const ids = { threadId: input.threadId, runId: input.runId };
+        const events = [
+          { type: "RUN_STARTED", ...ids },
+          ...(turn.messages
+            ? [
+                {
+                  type: "MESSAGES_SNAPSHOT",
+                  messages: [input.messages[0], ...turn.messages],
+                },
+              ]
+            : []),
+          {
             type: "RUN_FINISHED",
-            runId: input.runId,
-            outcome: {
-              type: "interrupt",
-              interrupts: [
-                { id: "int-1", reason: "tool_call", message: "approve?" },
-              ],
-            },
+            ...ids,
+            ...(turn.interrupt
+              ? {
+                  outcome: {
+                    type: "interrupt",
+                    interrupts: [snapshotInterrupt],
+                  },
+                }
+              : {}),
           },
-        });
-      }
-      subscriber.onRunFinalized?.();
+        ];
+        return new Response(
+          events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(""),
+          {
+            headers: { "Content-Type": "text/event-stream" },
+          },
+        );
+      },
     });
-    const core = createCore({ runAgent } as unknown as HttpAgent);
+    return { agent, requests };
+  };
 
-    await core.append(createAppendMessage());
-    const last = core.getMessages().at(-1)!;
-    await core.append(createAppendMessage({ parentId: last.id }));
+  it.each([
+    { showThinking: true, opaque: true },
+    { showThinking: false, opaque: true },
+    { showThinking: true, opaque: false },
+    { showThinking: false, opaque: false },
+  ])(
+    "resumes an interrupted snapshot without losing its answer (thinking $showThinking, opaque $opaque)",
+    async ({ showThinking, opaque }) => {
+      const reasoning = {
+        id: "r-1",
+        role: "reasoning",
+        content: "",
+        encryptedValue: "opaque",
+      };
+      const messages = opaque ? [reasoning, answer] : [answer];
+      const { agent, requests } = snapshotAgent([
+        { messages, interrupt: true },
+        {},
+      ]);
+      const append = vi.fn<ThreadHistoryAdapter["append"]>(async () => {});
+      const core = new AgUiThreadController({
+        agent,
+        logger: noopLogger,
+        showThinking,
+        history: { load: async () => ({ messages: [] }), append },
+      });
+      await core.append(createAppendMessage());
+      expect(core.getMessages().map((m) => m.role)).toEqual([
+        "user",
+        "assistant",
+      ]);
+      const assistant = core.getMessages().at(-1)!;
+      expect(assistant).toMatchObject({
+        id: "a-1",
+        content: [{ type: "text", text: "done" }],
+        status: { type: "requires-action", reason: "interrupt" },
+      });
+      expect(core.getPendingInterrupts()).toEqual({
+        messageId: "a-1",
+        interrupts: [snapshotInterrupt],
+      });
+      await vi.waitFor(() =>
+        expect(append.mock.calls.map(([entry]) => entry.message)).toMatchObject(
+          [
+            { role: "user" },
+            {
+              id: "a-1",
+              status: { type: "requires-action", reason: "interrupt" },
+              metadata: {
+                custom: { agui: { interrupts: [snapshotInterrupt] } },
+              },
+            },
+          ],
+        ),
+      );
+      await expect(
+        core.append(createAppendMessage({ parentId: assistant.id })),
+      ).rejects.toThrow(/interrupts are pending/);
+      const response = {
+        interruptId: "int-1",
+        status: "resolved" as const,
+        payload: { ok: true },
+      };
+      await core.submitInterruptResponses([response]);
+      expect(core.getPendingInterrupts()).toBeNull();
+      expect(requests).toHaveLength(2);
+      expect(requests[1]!.resume).toEqual([response]);
+      expect(requests[1]!.messages).toMatchObject([
+        { role: "user", content: "hi" },
+        ...messages,
+      ]);
+    },
+  );
 
-    expect(
-      runInputs[1].messages.filter((m: any) => m.role === "reasoning"),
-    ).toEqual([
-      { id: "r-1", role: "reasoning", content: "", encryptedValue: "opaque" },
+  it("leaves an earlier turn alone when a snapshot restores its answer before an interrupt", async () => {
+    const { agent, requests } = snapshotAgent([
+      { messages: [answer] },
+      { messages: [answer], interrupt: true },
     ]);
+    const core = createCore(agent);
+    await core.append(createAppendMessage());
+    expect(core.getMessages().at(-1)).toMatchObject({
+      id: "a-1",
+      status: { type: "complete" },
+    });
+    await core.append(createAppendMessage({ parentId: "a-1" }));
+    expect(requests).toHaveLength(2);
+    expect(core.getPendingInterrupts()).toBeNull();
+    expect(core.getMessages().find((m) => m.id === "a-1")).toMatchObject({
+      status: { type: "complete" },
+      content: [{ type: "text", text: "done" }],
+    });
   });
 
   it("carries a live reasoning signature into the next run input", async () => {
