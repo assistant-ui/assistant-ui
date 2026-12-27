@@ -544,7 +544,7 @@ describe("useAdkRuntime refetch", () => {
     const { result: aui } = renderHook(() => useAui(), {
       wrapper: wrapperFactory(capture.runtime!),
     });
-    return { capture, aui, streamMock, firstStreamStarted };
+    return { capture, aui, streamMock, firstStreamStarted, consoleError };
   };
 
   it("restores the original turn when a second pending edit fails", async () => {
@@ -611,85 +611,37 @@ describe("useAdkRuntime refetch", () => {
   });
 
   it("restores an earlier answer when a reload follows a pending edit and fails", async () => {
-    const firstStarted = deferred<void>();
-    const releaseFirst = deferred<void>();
-    let streamCall = 0;
-    const streamMock = vi.fn(async function* (): AsyncGenerator<AdkEvent> {
-      if (streamCall++ === 0) {
-        firstStarted.resolve();
-        await releaseFirst.promise;
-        return;
-      }
-      throw new Error("reload failed before its first event");
+    const { capture, aui, streamMock, firstStreamStarted, consoleError } =
+      await renderFailingResend();
+    const earlierAnswer = capture.runtime!.thread.getState().messages[1]!;
+
+    act(() => editAt(aui.current, 2, "first edit"));
+    await firstStreamStarted.promise;
+    act(() => {
+      capture.runtime!.thread.getMessageById(earlierAnswer.id).reload();
     });
-    const consoleError = vi
-      .spyOn(console, "error")
-      .mockImplementation(() => {});
-    try {
-      const { capture } = await renderAdk(
-        originalTurn,
-        async () => null,
-        streamMock,
-      );
-      const { result } = renderHook(() => useAui(), {
-        wrapper: wrapperFactory(capture.runtime!),
-      });
-      const earlierAnswer = capture.runtime!.thread.getState().messages[1]!;
 
-      act(() => editAt(result.current, 2, "first edit"));
-      await firstStarted.promise;
-      act(() => {
-        capture.runtime!.thread.getMessageById(earlierAnswer.id).reload();
-      });
-
-      await waitFor(() => expect(streamMock).toHaveBeenCalledTimes(2));
-      await waitFor(() =>
-        expect(threadTexts(capture.runtime!)).toEqual(originalTexts),
-      );
-    } finally {
-      releaseFirst.resolve();
-      consoleError.mockRestore();
-    }
+    await waitFor(() => expect(streamMock).toHaveBeenCalledTimes(2));
+    await waitFor(() => {
+      expect(consoleError).toHaveBeenCalled();
+      expect(threadTexts(capture.runtime!)).toEqual(originalTexts);
+    });
   });
 
   it("restores the original turn when an edit follows a pending reload and fails", async () => {
-    const firstStarted = deferred<void>();
-    const releaseFirst = deferred<void>();
-    let streamCall = 0;
-    const streamMock = vi.fn(async function* (): AsyncGenerator<AdkEvent> {
-      if (streamCall++ === 0) {
-        firstStarted.resolve();
-        await releaseFirst.promise;
-        return;
-      }
-      throw new Error("edit failed before its first event");
+    const { capture, aui, streamMock, firstStreamStarted, consoleError } =
+      await renderFailingResend();
+    const answer = capture.runtime!.thread.getState().messages[3]!;
+
+    act(() => capture.runtime!.thread.getMessageById(answer.id).reload());
+    await firstStreamStarted.promise;
+    act(() => editAt(aui.current, 2, "chained edit"));
+
+    await waitFor(() => expect(streamMock).toHaveBeenCalledTimes(2));
+    await waitFor(() => {
+      expect(consoleError).toHaveBeenCalled();
+      expect(threadTexts(capture.runtime!)).toEqual(originalTexts);
     });
-    const consoleError = vi
-      .spyOn(console, "error")
-      .mockImplementation(() => {});
-    try {
-      const { capture } = await renderAdk(
-        originalTurn,
-        async () => null,
-        streamMock,
-      );
-      const { result } = renderHook(() => useAui(), {
-        wrapper: wrapperFactory(capture.runtime!),
-      });
-      const answer = capture.runtime!.thread.getState().messages[3]!;
-
-      act(() => capture.runtime!.thread.getMessageById(answer.id).reload());
-      await firstStarted.promise;
-      act(() => editAt(result.current, 2, "chained edit"));
-
-      await waitFor(() => expect(streamMock).toHaveBeenCalledTimes(2));
-      await waitFor(() =>
-        expect(threadTexts(capture.runtime!)).toEqual(originalTexts),
-      );
-    } finally {
-      releaseFirst.resolve();
-      consoleError.mockRestore();
-    }
   });
 
   it("restores the original turn when a chained edit's checkpoint lookup fails", async () => {
