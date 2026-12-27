@@ -331,9 +331,9 @@ async function docChat(req: Request): Promise<Response> {
         stopWhen: stepCountIs(MAX_STEPS),
         // The last step answers with what the earlier ones found, so a turn
         // never ends on a tool call the reader has no answer for.
-        prepareStep: ({ stepNumber }) =>
+        prepareStep: ({ stepNumber, messages }) =>
           stepNumber >= MAX_STEPS - 1
-            ? lastStepSettings(system, modelId)
+            ? lastStepSettings(system, modelId, messages)
             : undefined,
         tools,
         onEnd: ({ steps, totalUsage }) =>

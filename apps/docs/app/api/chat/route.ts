@@ -391,9 +391,9 @@ async function chat(req: Request) {
                 ? 16384
                 : 4096,
             stopWhen: stepCountIs(stepBudget),
-            prepareStep: ({ stepNumber }) =>
+            prepareStep: ({ stepNumber, messages }) =>
               stepNumber >= stepBudget - 1 && !placeholder
-                ? lastStepSettings(system, modelId)
+                ? lastStepSettings(system, modelId, messages)
                 : undefined,
             onStepStart: async ({ steps }) => {
               const previous = steps.at(-1);
