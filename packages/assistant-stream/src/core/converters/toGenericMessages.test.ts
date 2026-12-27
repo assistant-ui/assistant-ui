@@ -80,19 +80,6 @@ describe("toGenericMessages", () => {
   });
 
   describe("system messages", () => {
-    it("converts text content", () => {
-      const result = toGenericMessages([
-        {
-          role: "system",
-          content: [{ type: "text", text: "You are a helpful assistant." }],
-        },
-      ]);
-
-      expect(result).toEqual([
-        { role: "system", content: "You are a helpful assistant." },
-      ]);
-    });
-
     it("handles empty text", () => {
       const result = toGenericMessages([
         {
@@ -168,32 +155,6 @@ describe("toGenericMessages", () => {
       );
 
       it.each([
-        "https://example.com/recording",
-        "data:audio/FORMAT;base64,UklGRg==",
-      ])("preserves an audio URL: %s", (value) => {
-        const data = value.replace("FORMAT", format);
-        expect(
-          toGenericMessages([
-            {
-              role: "user",
-              content: [{ type: "audio", audio: { data, format } }],
-            },
-          ]),
-        ).toEqual([
-          {
-            role: "user",
-            content: [
-              {
-                type: "file",
-                data: new URL(data),
-                mediaType: `audio/${format}`,
-              },
-            ],
-          },
-        ]);
-      });
-
-      it.each([
         {
           name: "a mismatched data URL",
           input: "data:audio/mpeg;base64,QUJD",
@@ -204,6 +165,12 @@ describe("toGenericMessages", () => {
           name: "a matching data URL",
           input: `data:audio/${format};base64,QUJD`,
           expected: `data:audio/${format};base64,QUJD`,
+          isUrl: true,
+        },
+        {
+          name: "a padded data URL",
+          input: `data:audio/${format};base64,UklGRg==`,
+          expected: `data:audio/${format};base64,UklGRg==`,
           isUrl: true,
         },
         {
@@ -266,19 +233,6 @@ describe("toGenericMessages", () => {
       },
     );
 
-    it("converts text parts", () => {
-      const result = toGenericMessages([
-        {
-          role: "user",
-          content: [{ type: "text", text: "Hello!" }],
-        },
-      ]);
-
-      expect(result).toEqual([
-        { role: "user", content: [{ type: "text", text: "Hello!" }] },
-      ]);
-    });
-
     it("converts image parts with media type inference", () => {
       const result = toGenericMessages([
         {
@@ -299,6 +253,11 @@ describe("toGenericMessages", () => {
           ],
         },
       ]);
+      const content = (result[0] as { content: { data: unknown }[] }).content;
+      expect(content[0]!.data).toBeInstanceOf(URL);
+      expect((content[0]!.data as URL).href).toBe(
+        "https://example.com/photo.jpg",
+      );
     });
 
     it("converts file parts", () => {
@@ -327,6 +286,8 @@ describe("toGenericMessages", () => {
           ],
         },
       ]);
+      const part = (result[0] as { content: unknown[] }).content[0];
+      expect(part).not.toHaveProperty("filename");
     });
 
     it("preserves zero-byte file parts", () => {
@@ -605,24 +566,6 @@ describe("toGenericMessages", () => {
           ],
         },
       ]);
-    });
-
-    it("omits filename when the part has none", () => {
-      const result = toGenericMessages([
-        {
-          role: "user",
-          content: [
-            {
-              type: "file",
-              data: "https://cdn.example.com/a.pdf",
-              mimeType: "application/pdf",
-            },
-          ],
-        },
-      ] as never);
-
-      const part = (result[0] as { content: unknown[] }).content[0];
-      expect(part).not.toHaveProperty("filename");
     });
 
     it("filters invalid parts", () => {
@@ -1059,7 +1002,10 @@ describe("toGenericMessages", () => {
       },
     );
 
-    it.each(awaitingHost)(
+    it.each([
+      ...awaitingHost,
+      ["a call with no approval or interrupt", {}],
+    ] as const)(
       "closes out %s in a message a later message follows",
       (_label, extra) => {
         const result = toGenericMessages([
@@ -1169,56 +1115,6 @@ describe("toGenericMessages", () => {
               result: "<no result>",
             },
           ],
-        },
-      ]);
-    });
-
-    it("closes out a tool call left unresolved before a later message", () => {
-      const result = toGenericMessages([
-        {
-          role: "assistant",
-          content: [
-            {
-              type: "tool-call",
-              toolCallId: "call_123",
-              toolName: "get_weather",
-              args: { city: "London" },
-            },
-          ],
-        },
-        {
-          role: "user",
-          content: [{ type: "text", text: "never mind" }],
-        },
-      ]);
-
-      expect(result).toEqual([
-        {
-          role: "assistant",
-          content: [
-            {
-              type: "tool-call",
-              toolCallId: "call_123",
-              toolName: "get_weather",
-              args: { city: "London" },
-            },
-          ],
-        },
-        {
-          role: "tool",
-          content: [
-            {
-              type: "tool-result",
-              toolCallId: "call_123",
-              toolName: "get_weather",
-              result: { error: "Tool call was not completed" },
-              isError: true,
-            },
-          ],
-        },
-        {
-          role: "user",
-          content: [{ type: "text", text: "never mind" }],
         },
       ]);
     });
@@ -1561,20 +1457,6 @@ describe("toGenericMessages", () => {
   });
 
   describe("toUrlOrString", () => {
-    it("converts valid URL to URL object", () => {
-      const result = toGenericMessages([
-        {
-          role: "user",
-          content: [{ type: "image", image: "https://example.com/photo.png" }],
-        },
-      ]);
-      const content = (result[0] as { content: { data: unknown }[] }).content;
-      expect(content[0]!.data).toBeInstanceOf(URL);
-      expect((content[0]!.data as URL).href).toBe(
-        "https://example.com/photo.png",
-      );
-    });
-
     it("converts data URL to URL object", () => {
       const dataUrl = "data:image/png;base64,abc123";
       const result = toGenericMessages([
@@ -1585,19 +1467,6 @@ describe("toGenericMessages", () => {
       ]);
       const content = (result[0] as { content: { data: unknown }[] }).content;
       expect(content[0]!.data).toBeInstanceOf(URL);
-    });
-
-    it("keeps relative path as string", () => {
-      const result = toGenericMessages([
-        {
-          role: "user",
-          content: [
-            { type: "file", data: "/path/to/file.txt", mimeType: "text/plain" },
-          ],
-        },
-      ]);
-      const content = (result[0] as { content: { data: unknown }[] }).content;
-      expect(content[0]!.data).toBe("/path/to/file.txt");
     });
 
     it("keeps invalid URL as string", () => {
