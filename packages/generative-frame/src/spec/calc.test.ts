@@ -669,14 +669,12 @@ describe("formula bounds and parsing", () => {
     "true ? 1 : unknown()",
     String.raw`'bad\n'`,
   ])("never throws for malformed input %j", (formula) => {
-    expect(() => evaluateFormula(formula, ctx)).not.toThrow();
     expect(evaluateFormula(formula, ctx)).toBeNull();
     expect(formulaIssue(formula)).toEqual(expect.any(String));
   });
 
   it("never throws for runtime inputs outside JSON", () => {
     for (const value of [undefined, null, 1, {}, Symbol("formula")]) {
-      expect(() => evaluateFormula(value as never, ctx)).not.toThrow();
       expect(evaluateFormula(value as never, ctx)).toBeNull();
     }
     const cycle: { self?: unknown } = {};

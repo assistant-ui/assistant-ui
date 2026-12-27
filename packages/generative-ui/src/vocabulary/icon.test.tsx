@@ -55,16 +55,12 @@ describe("iconVocabulary", () => {
   });
 
   it("an unknown name renders nothing rather than throwing", () => {
-    expect(() =>
-      render({ $type: "Icon", name: "not-a-real-icon" }),
-    ).not.toThrow();
     expect(render({ $type: "Icon", name: "not-a-real-icon" })).toBe("");
   });
 
   it.each(["constructor", "toString", "__proto__"])(
     "renders nothing for the inherited key %s",
     (name) => {
-      expect(() => render({ $type: "Icon", name })).not.toThrow();
       expect(render({ $type: "Icon", name })).toBe("");
     },
   );
