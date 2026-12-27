@@ -689,7 +689,7 @@ describe("messageProjection", () => {
   it.each<PiAgentMessage>([
     {
       role: "system",
-      content: "",
+      content: "Answer concisely.",
       toolsAdded: [{ name: "search" }],
       timestamp: 4,
     },
