@@ -2294,14 +2294,29 @@ export class AgUiThreadController {
       if (
         settlingRun &&
         messageId === snapshotAssistantId &&
-        !hasStreamContent &&
         terminalStatus?.type === "requires-action" &&
-        terminalStatus.reason === "interrupt"
+        terminalStatus.reason === "interrupt" &&
+        update.content?.every(
+          (part) => part.type === "data" || part.type === "reasoning",
+        )
       ) {
-        primaryUpdate = {
-          status: terminalStatus,
-          ...(update.metadata ? { metadata: update.metadata } : {}),
-        };
+        const snapshot = this.session.tryGetMessage(messageId)?.message;
+        if (snapshot?.role === "assistant") {
+          primaryUpdate = {
+            ...update,
+            content: mergeSnapshotAssistantContent(
+              update.content as ThreadAssistantMessage["content"],
+              snapshot.content,
+              {
+                showThinking: this.showThinking,
+                snapshotHasReasoning: snapshot.content.some(
+                  (part) => part.type === "reasoning",
+                ),
+                snapshotHasActivity: snapshot.content.some(isActivityPart),
+              },
+            ),
+          };
+        }
       }
       if (ownerParts) {
         const interrupt =
