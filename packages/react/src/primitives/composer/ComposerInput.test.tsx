@@ -152,10 +152,14 @@ const fireKeyDown = (
   return event;
 };
 
-const firePaste = (textarea: HTMLTextAreaElement, files: File[]) => {
+const firePaste = (
+  textarea: HTMLTextAreaElement,
+  files: File[],
+  data: Record<string, string> = {},
+) => {
   const event = new Event("paste", { bubbles: true, cancelable: true });
   Object.defineProperty(event, "clipboardData", {
-    value: { files },
+    value: { files, getData: (type: string) => data[type] ?? "" },
     configurable: true,
   });
   textarea.dispatchEvent(event);
@@ -690,6 +694,199 @@ describe("ComposerPrimitiveInput", () => {
       expect(addAttachment).toHaveBeenCalledTimes(3);
       expect(errorSpy).not.toHaveBeenCalled();
       errorSpy.mockRestore();
+    });
+
+    it.each([
+      [
+        "Region\tQ1\r\nNorth\t1200",
+        "<table><tr><td>Region</td><td>Q1</td></tr></table>",
+      ],
+      ["Online notes", '<a href="&#104;ttps://example.com">Online notes</a>'],
+      [
+        "Comment",
+        '<!-- <a href="file:///image.png">example</a> --><p>Comment</p>',
+      ],
+      [
+        "Example",
+        '<textarea><a href="file:///image.png">example</a></textarea>',
+      ],
+      ["Project notes", "<p>Project notes</p>"],
+      ["File reference", '<a data-href="file:///a.png">File reference</a>'],
+      [
+        "Link text",
+        '<a title="see href=file:///a.png" href="https://example.com">Link text</a>',
+      ],
+    ])(
+      "leaves copied text to the browser with its preview: %s",
+      async (text, html) => {
+        threadState.capabilities = { queue: false, attachments: true };
+        const textarea = await mount();
+
+        const event = firePaste(
+          textarea,
+          [new File(["png"], "image.png", { type: "image/png" })],
+          {
+            "text/plain": text,
+            "text/html": html,
+          },
+        );
+        expect(addAttachment).not.toHaveBeenCalled();
+        expect(event.defaultPrevented).toBe(false);
+      },
+    );
+
+    it.each([
+      ['<a href="file:///photo.png">Open</a>', true],
+      ['<a href="&#102;ile&colon;///photo.png">Open</a>', true],
+      [
+        '<a data-href="file:///photo.png" href="https://example.com">Open</a>',
+        false,
+      ],
+      ['<!--note--!><img src="photo.png">', true],
+      ['<!--><img src="photo.png">', true],
+      ['<!---><img src="photo.png">', true],
+      ['<!-- <a href="file:///photo.png">Open</a> --><p>Open</p>', false],
+    ] as const)(
+      "handles %s when clipboard parsing is blocked",
+      async (html, attach) => {
+        threadState.capabilities = { queue: false, attachments: true };
+        const textarea = await mount();
+        const file = new File(["png"], "image.png", { type: "image/png" });
+        const blocked = vi
+          .spyOn(Element.prototype, "innerHTML", "set")
+          .mockImplementation(() => {
+            throw new TypeError("TrustedHTML required");
+          });
+        try {
+          const event = firePaste(textarea, [file], {
+            "text/plain": "Open",
+            "text/html": html,
+          });
+          expect(event.defaultPrevented).toBe(attach);
+          expect(addAttachment).toHaveBeenCalledTimes(attach ? 1 : 0);
+        } finally {
+          blocked.mockRestore();
+        }
+      },
+    );
+
+    it("attaches every image when several accompany text", async () => {
+      threadState.capabilities = { queue: false, attachments: true };
+      const textarea = await mount();
+      const files = ["one.png", "two.png"].map(
+        (name) => new File(["png"], name, { type: "image/png" }),
+      );
+      const event = firePaste(textarea, files, {
+        "text/plain": "Photos",
+        "text/html": "<p>Photos</p>",
+      });
+      expect(addAttachment.mock.calls.map(([file]) => file)).toEqual(files);
+      expect(event.defaultPrevented).toBe(true);
+    });
+
+    it.each([
+      [
+        "an image copied from a page",
+        "image/png",
+        { "text/html": '<img src="https://example.com/a.png">' },
+      ],
+      [
+        "an image copied with its address as text",
+        "image/png",
+        {
+          "text/html": '<img src="https://example.com/a.png" alt="A">',
+          "text/plain": "https://example.com/a.png",
+        },
+      ],
+      [
+        "a picture copied with its caption",
+        "image/png",
+        {
+          "text/html": '<p><img src="file:///a.png"></p><p>Figure 1</p>',
+          "text/plain": "Figure 1",
+        },
+      ],
+      [
+        "a Word picture whose markup has no img",
+        "image/png",
+        {
+          "text/html":
+            '<v:shape><v:imagedata src="file:///a.png"/></v:shape><p>Logo</p>',
+          "text/plain": "Logo",
+        },
+      ],
+      [
+        "a picture of cells copied without their text",
+        "image/png",
+        {
+          "text/html": "<table><tr><td></td></tr></table>",
+          "text/plain": "\t\r\n",
+        },
+      ],
+      [
+        "an image copied with its name as text",
+        "image/png",
+        { "text/plain": "a.png" },
+      ],
+      [
+        "a linked image file",
+        "image/png",
+        {
+          "text/html": '<a href="file:///photo.png">photo.png</a>',
+          "text/plain": "photo.png",
+        },
+      ],
+      [
+        "a linked file with an encoded URL",
+        "image/png",
+        {
+          "text/html":
+            '<a title="Images" href=" &#102;ile:///photo.png">photo.png</a>',
+          "text/plain": "photo.png",
+        },
+      ],
+      [
+        "a linked file with a named reference in its URL",
+        "image/png",
+        {
+          "text/html": '<a href="file&colon;///photo.png">photo.png</a>',
+          "text/plain": "photo.png",
+        },
+      ],
+      [
+        "a linked file with an unterminated reference in its URL",
+        "image/png",
+        {
+          "text/html": '<a href="file&#58///photo.png">photo.png</a>',
+          "text/plain": "photo.png",
+        },
+      ],
+      [
+        "an image with blank markup",
+        "image/png",
+        { "text/html": "   ", "text/plain": "photo.png" },
+      ],
+      [
+        "a document copied with a link to it",
+        "application/pdf",
+        {
+          "text/html": '<a href="file:///a.pdf">a.pdf</a>',
+          "text/plain": "a.pdf",
+        },
+      ],
+    ])("attaches %s", async (_, type, data) => {
+      threadState.capabilities = { queue: false, attachments: true };
+      const textarea = await mount();
+      const file = new File(["content"], "a", { type });
+
+      let event!: Event;
+      await act(async () => {
+        event = firePaste(textarea, [file], data);
+        await Promise.resolve();
+      });
+
+      expect(addAttachment).toHaveBeenCalledExactlyOnceWith(file);
+      expect(event.defaultPrevented).toBe(true);
     });
 
     it("does not add attachments on paste when attachments are unsupported", async () => {
