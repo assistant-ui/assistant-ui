@@ -8,7 +8,9 @@ Follow the root [test conventions](../../../AGENTS.md#tests) for placement and i
 
 For a fix, first find the test that already reaches the failure. Add an assertion if the same steps expose it, or a table row if only the input and expected outcome differ. Add a separate test when no existing scenario exercises the failure mode or boundary. Confirm that the assertion fails without the fix.
 
-Keep distinct event orders and integration paths observable. Share repeated setup only when each case gets fresh state and the actions that trigger the failure remain visible. Check intermediate state when a later update could hide an error.
+Keep separate tests when event order, integration paths, or the conditions for completion differ. Share setup only when each case gets fresh state and the actions that trigger the failure remain visible. Check intermediate state when a later update could hide an error.
+
+Generate only the inputs a test consumes. Keep earlier steps when they affect later results, as in an incremental parser or a stateful stream.
 
 Before removing or combining cases, name the surviving check for each supported behavior. In an isolated checkout, break that behavior, confirm the expected assertion fails, then restore it and rerun. When moving a check to a lower layer, also verify that a test still fails if the caller stops using it. For a test that never exercised the claimed behavior, explain why it could pass with the defect present.
 
@@ -32,6 +34,8 @@ Tests of pure modules can stay small. A hook or wiring bug needs coverage throug
 - Derive expected values from the supported contract, a checked example, or an independent fixture. Reusing the production converter, normalizer, or copied algorithm to construct the expectation can reproduce its bug. A round trip can also hide matching encoder and decoder mistakes; add an independent expected representation when format compatibility is the claim.
 - Assert outcomes beyond existence or truthiness when their content matters. Check the retained draft, selected thread, tool result, or failure status that establishes correctness.
 - Cover one coherent scenario per test. Several assertions may be needed to establish it, such as preserving the selected thread and removing a deleted item.
+- Establish that the expected items exist before checking a property of every item. An empty array also passes `every`.
+- Before asserting that an operation had no effect, establish that it ran and wait for it to settle. A negative assertion inside `waitFor` can pass on the first attempt.
 - Add input variants for distinct branches or contracts. Avoid multiplying cases whose inputs exercise the same mechanism without exposing another risk.
 - Cover malformed provider payloads when the integration encounters them or promises to handle them. Do not invent impossible internal states merely to increase coverage.
 
