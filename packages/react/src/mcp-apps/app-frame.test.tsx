@@ -16,6 +16,7 @@ import type { CreateMcpAppBridgeOptions, McpAppBridge } from "./bridge";
 import type * as BridgeModule from "./bridge";
 import {
   MCP_APP_MIME_TYPE,
+  type McpAppFrameProps,
   type McpAppHostContext,
   type McpAppInitializeParams,
 } from "./types";
@@ -35,6 +36,18 @@ vi.mock("./bridge", async (importOriginal) => ({
 }));
 
 import { McpAppFrame } from "./app-frame";
+
+const WidgetFrame = (props: Omit<McpAppFrameProps, "app" | "resource">) => (
+  <McpAppFrame
+    app={{ resourceUri: "ui://example/widget" }}
+    resource={{
+      uri: "ui://example/widget",
+      mimeType: MCP_APP_MIME_TYPE,
+      html: "",
+    }}
+    {...props}
+  />
+);
 
 describe("McpAppFrame", () => {
   afterEach(() => {
@@ -107,16 +120,7 @@ describe("McpAppFrame", () => {
       blocked: boolean,
     ) => (
       <Suspense fallback={null}>
-        <McpAppFrame
-          app={{ resourceUri: "ui://example/widget" }}
-          resource={{
-            uri: "ui://example/widget",
-            mimeType: MCP_APP_MIME_TYPE,
-            html: "",
-          }}
-          handlers={{ callTool }}
-          hostContext={{ workspace }}
-        />
+        <WidgetFrame handlers={{ callTool }} hostContext={{ workspace }} />
         {blocked ? <Block /> : null}
       </Suspense>
     );
@@ -166,13 +170,7 @@ describe("McpAppFrame", () => {
       });
       const callTool = vi.fn(() => ({ content: [] }));
       const view = (allowedTools: readonly string[] | undefined) => (
-        <McpAppFrame
-          app={{ resourceUri: "ui://example/widget" }}
-          resource={{
-            uri: "ui://example/widget",
-            mimeType: MCP_APP_MIME_TYPE,
-            html: "",
-          }}
+        <WidgetFrame
           handlers={
             allowedTools === undefined
               ? { callTool }
@@ -251,15 +249,7 @@ describe("McpAppFrame", () => {
     const initialOnSizeChange = vi.fn();
     const replacementOnSizeChange = vi.fn();
     const view = (onSizeChange: typeof initialOnSizeChange) => (
-      <McpAppFrame
-        app={{ resourceUri: "ui://example/widget" }}
-        resource={{
-          uri: "ui://example/widget",
-          mimeType: MCP_APP_MIME_TYPE,
-          html: "",
-        }}
-        handlers={{ onSizeChange }}
-      />
+      <WidgetFrame handlers={{ onSizeChange }} />
     );
     const { rendered, sandboxBridge, options, setHeight } = mountFrame(
       view(initialOnSizeChange),
@@ -291,15 +281,7 @@ describe("McpAppFrame", () => {
   it("forwards initialization metadata to the live handler", () => {
     const onInitialized = vi.fn();
     const view = (handler: typeof onInitialized) => (
-      <McpAppFrame
-        app={{ resourceUri: "ui://example/widget" }}
-        resource={{
-          uri: "ui://example/widget",
-          mimeType: MCP_APP_MIME_TYPE,
-          html: "",
-        }}
-        handlers={{ onInitialized: handler }}
-      />
+      <WidgetFrame handlers={{ onInitialized: handler }} />
     );
     const { rendered, sandboxBridge, options } = mountFrame(
       view(onInitialized),
@@ -322,16 +304,7 @@ describe("McpAppFrame", () => {
   });
 
   it("disposes the underlying bridge with the sandbox bridge", () => {
-    const { sandboxBridge, bridge } = mountFrame(
-      <McpAppFrame
-        app={{ resourceUri: "ui://example/widget" }}
-        resource={{
-          uri: "ui://example/widget",
-          mimeType: MCP_APP_MIME_TYPE,
-          html: "",
-        }}
-      />,
-    );
+    const { sandboxBridge, bridge } = mountFrame(<WidgetFrame />);
 
     sandboxBridge.dispose();
 
@@ -340,15 +313,7 @@ describe("McpAppFrame", () => {
 
   it("only notifies the widget when host context actually changes", () => {
     const view = (hostContext: McpAppHostContext) => (
-      <McpAppFrame
-        app={{ resourceUri: "ui://example/widget" }}
-        resource={{
-          uri: "ui://example/widget",
-          mimeType: MCP_APP_MIME_TYPE,
-          html: "",
-        }}
-        hostContext={hostContext}
-      />
+      <WidgetFrame hostContext={hostContext} />
     );
     const { rendered, sandboxBridge, bridge, options } = mountFrame(
       view({ displayMode: "inline", availableDisplayModes: ["inline", "pip"] }),
@@ -394,15 +359,7 @@ describe("McpAppFrame", () => {
 
   it("cancels a queued host context that returns to the delivered value", () => {
     const view = (hostContext: McpAppHostContext) => (
-      <McpAppFrame
-        app={{ resourceUri: "ui://example/widget" }}
-        resource={{
-          uri: "ui://example/widget",
-          mimeType: MCP_APP_MIME_TYPE,
-          html: "",
-        }}
-        hostContext={hostContext}
-      />
+      <WidgetFrame hostContext={hostContext} />
     );
     const { rendered, sandboxBridge, bridge, options } = mountFrame(
       view({ displayMode: "inline" }),
@@ -420,13 +377,7 @@ describe("McpAppFrame", () => {
 
   it("treats an equal host context as unchanged when it is not strict JSON", () => {
     const view = () => (
-      <McpAppFrame
-        app={{ resourceUri: "ui://example/widget" }}
-        resource={{
-          uri: "ui://example/widget",
-          mimeType: MCP_APP_MIME_TYPE,
-          html: "",
-        }}
+      <WidgetFrame
         hostContext={{ displayMode: "inline", workspace: undefined }}
       />
     );
@@ -442,15 +393,7 @@ describe("McpAppFrame", () => {
 
   it("notifies when a context value changes behind an unchanged key set", () => {
     const view = (updatedAt: Date) => (
-      <McpAppFrame
-        app={{ resourceUri: "ui://example/widget" }}
-        resource={{
-          uri: "ui://example/widget",
-          mimeType: MCP_APP_MIME_TYPE,
-          html: "",
-        }}
-        hostContext={{ updatedAt }}
-      />
+      <WidgetFrame hostContext={{ updatedAt }} />
     );
     const { rendered, sandboxBridge, bridge, options } = mountFrame(
       view(new Date(1)),
@@ -472,15 +415,7 @@ describe("McpAppFrame", () => {
     }
     const view = (output: unknown) => (
       <>
-        <McpAppFrame
-          app={{ resourceUri: "ui://example/widget" }}
-          resource={{
-            uri: "ui://example/widget",
-            mimeType: MCP_APP_MIME_TYPE,
-            html: "",
-          }}
-          output={output}
-        />
+        <WidgetFrame output={output} />
         <InitializeBeforePassiveEffects />
       </>
     );
@@ -503,15 +438,7 @@ describe("McpAppFrame", () => {
     }
     const view = (output: unknown) => (
       <>
-        <McpAppFrame
-          app={{ resourceUri: "ui://example/widget" }}
-          resource={{
-            uri: "ui://example/widget",
-            mimeType: MCP_APP_MIME_TYPE,
-            html: "",
-          }}
-          output={output}
-        />
+        <WidgetFrame output={output} />
         <InitializeBeforePassiveEffects />
       </>
     );
@@ -530,15 +457,7 @@ describe("McpAppFrame", () => {
 
   it("does not repeat the empty context the bridge already delivered", () => {
     const view = (hostContext?: McpAppHostContext) => (
-      <McpAppFrame
-        app={{ resourceUri: "ui://example/widget" }}
-        resource={{
-          uri: "ui://example/widget",
-          mimeType: MCP_APP_MIME_TYPE,
-          html: "",
-        }}
-        {...(hostContext === undefined ? {} : { hostContext })}
-      />
+      <WidgetFrame {...(hostContext === undefined ? {} : { hostContext })} />
     );
     const { rendered, sandboxBridge, bridge, options } = mountFrame(view());
 
