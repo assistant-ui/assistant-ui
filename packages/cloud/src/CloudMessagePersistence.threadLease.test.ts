@@ -588,10 +588,12 @@ describe("CloudMessagePersistence thread leases", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const persistence = new CloudMessagePersistence(cloud);
 
-    expect(await persistence.beginRun("t1", "a".repeat(256), null)).toBe(false);
+    const prefix = "a".repeat(39);
+    const id = prefix + "😀" + "b".repeat(215);
+    expect(await persistence.beginRun("t1", id, null)).toBe(false);
     expect(runs.open).not.toHaveBeenCalled();
     expect(warn).toHaveBeenCalledWith(
-      expect.stringContaining("cannot be an external id"),
+      expect.stringContaining(`"${prefix}…" cannot be an external id`),
     );
   });
 
