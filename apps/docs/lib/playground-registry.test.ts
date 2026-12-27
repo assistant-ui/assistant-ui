@@ -289,7 +289,7 @@ it("renders the user avatar beside a left aligned message", () => {
   expect(content).not.toContain("grid-cols");
 });
 
-it("imports UserIcon only when the avatar renders", () => {
+it("imports avatar icons and places the assistant avatar beside the message body", () => {
   const withAvatar =
     generateRegistryJson({
       ...DEFAULT_CONFIG,
@@ -300,19 +300,6 @@ it("imports UserIcon only when the avatar renders", () => {
 
   expect(withAvatar).toContain('  UserIcon,\n} from "lucide-react"');
   expect(withAvatar).toContain('<UserIcon className="size-4" />');
-  expect(withoutAvatar).not.toContain("UserIcon");
-  expect(withoutAvatar).not.toContain("BotIcon");
-});
-
-it("places the assistant avatar beside the message body", () => {
-  const withAvatar =
-    generateRegistryJson({
-      ...DEFAULT_CONFIG,
-      components: { ...DEFAULT_CONFIG.components, avatar: true },
-    }).files[0]?.content ?? "";
-  const withoutAvatar =
-    generateRegistryJson(DEFAULT_CONFIG).files[0]?.content ?? "";
-
   expect(withAvatar).toContain(`      <div className="flex gap-3">
         <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/10">
           <BotIcon className="size-4" />
@@ -322,12 +309,14 @@ it("places the assistant avatar beside the message body", () => {
   expect(withAvatar).toContain(
     `          <div className="mt-1 ml-2 flex min-h-6 items-center">`,
   );
-  expect(withoutAvatar).not.toContain("flex gap-3");
-  expect(withoutAvatar).toContain(`    >
-      <div className="break-words leading-relaxed text-foreground">`);
   expect(withAvatar).toContain(
     'className="relative mx-auto w-full max-w-[var(--thread-max-width)] px-2 fade-in slide-in-from-bottom-1 animate-in duration-150"\n      data-role="assistant"',
   );
+  expect(withoutAvatar).not.toContain("UserIcon");
+  expect(withoutAvatar).not.toContain("BotIcon");
+  expect(withoutAvatar).not.toContain("flex gap-3");
+  expect(withoutAvatar).toContain(`    >
+      <div className="break-words leading-relaxed text-foreground">`);
 });
 
 it.each([
