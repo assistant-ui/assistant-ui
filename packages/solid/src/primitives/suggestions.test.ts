@@ -490,7 +490,12 @@ describe("suggestion identity and scopes", () => {
     const [first, second] = chips(el);
     expect(mounts).toBe(2);
     flush(() => setSuggestions(([a, b]) => [b!, a!]));
-    await vi.waitFor(() => expect(chips(el)).toEqual([second, first]));
+    await vi.waitFor(() => {
+      const current = chips(el);
+      expect(current).toHaveLength(2);
+      expect(current[0]).toBe(second);
+      expect(current[1]).toBe(first);
+    });
     expect(chips(el).map((button) => button.title)).toEqual([
       "Ask the time",
       "Say hello",
@@ -532,8 +537,13 @@ describe("suggestion identity and scopes", () => {
     );
     const [first, second] = chips(el);
     expect(first).not.toBe(second);
-    flush(() => setSuggestions((items) => items.map((item) => ({ ...item }))));
-    await vi.waitFor(() => expect(chips(el)).toEqual([first, second]));
+    flushSync(() =>
+      setSuggestions((items) => items.map((item) => ({ ...item }))),
+    );
+    const current = chips(el);
+    expect(current).toHaveLength(2);
+    expect(current[0]).toBe(first);
+    expect(current[1]).toBe(second);
     expect(mounts).toBe(2);
     setSuggestions((items) => [
       { ...items[0]!, prompt: "new prompt" },
@@ -559,10 +569,19 @@ describe("suggestion identity and scopes", () => {
     flush(() =>
       setSuggestions([initialSuggestions[0]!, initialSuggestions[2]!]),
     );
-    await vi.waitFor(() => expect(chips(el)).toEqual([first, third]));
+    await vi.waitFor(() => {
+      const current = chips(el);
+      expect(current).toHaveLength(2);
+      expect(current[0]).toBe(first);
+      expect(current[1]).toBe(third);
+    });
     expect(third!.querySelector("b")!.textContent).toBe("Empty");
     flush(() => setSuggestions([initialSuggestions[2]!]));
-    await vi.waitFor(() => expect(chips(el)).toEqual([third]));
+    await vi.waitFor(() => {
+      const current = chips(el);
+      expect(current).toHaveLength(1);
+      expect(current[0]).toBe(third);
+    });
     third!.click();
     expect(runtime.thread.composer.getState().text).toBe("");
     flush(() => setSuggestions([]));
