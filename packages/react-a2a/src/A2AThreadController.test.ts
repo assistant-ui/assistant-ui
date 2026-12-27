@@ -269,23 +269,11 @@ describe("A2AThreadController", () => {
   // --- Basic state ---
 
   describe("initial state", () => {
-    it("starts with no messages", () => {
+    it("starts with no messages, run, task, or artifacts", () => {
       const core = createCore();
       expect(core.getMessages()).toEqual([]);
-    });
-
-    it("starts not running", () => {
-      const core = createCore();
       expect(core.isRunning()).toBe(false);
-    });
-
-    it("starts with no task", () => {
-      const core = createCore();
       expect(core.getTask()).toBeUndefined();
-    });
-
-    it("starts with no artifacts", () => {
-      const core = createCore();
       expect(core.getArtifacts()).toEqual([]);
     });
   });
