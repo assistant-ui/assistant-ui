@@ -171,8 +171,9 @@ test("a tool format answered in prose is an error", async () => {
   assert.deepEqual(answer.errors, ["The model never called `present`."]);
 });
 
-test("a spec answer is the spec its patches build", async () => {
-  const patches = [
+const planSpec = {
+  title: "Plan",
+  patches: [
     { op: "add", path: "/root", value: "main" },
     {
       op: "add",
@@ -181,9 +182,14 @@ test("a spec answer is the spec its patches build", async () => {
     },
   ]
     .map((patch) => JSON.stringify(patch))
-    .join("\n");
+    .join("\n"),
+};
+
+const greetingSpec = { title: "Greeting", patches: planSpec.patches };
+
+test("a spec answer is the spec its patches build", async () => {
   const answer = await generateAnswer(
-    streamingModel(call("render_spec", { title: "Greeting", patches })),
+    streamingModel(call("render_spec", greetingSpec)),
     task,
     "spec",
     2,
@@ -197,23 +203,8 @@ test("a spec answer is the spec its patches build", async () => {
 });
 
 test("a spec answer keeps text written before its tool call", async () => {
-  const patches = [
-    { op: "add", path: "/root", value: "main" },
-    {
-      op: "add",
-      path: "/elements/main",
-      value: { type: "Text", props: { value: "Hi" } },
-    },
-  ]
-    .map((patch) => JSON.stringify(patch))
-    .join("\n");
   const answer = await generateAnswer(
-    streamingModel(
-      textThenCall("Here is your plan.", "render_spec", {
-        title: "Plan",
-        patches,
-      }),
-    ),
+    streamingModel(textThenCall("Here is your plan.", "render_spec", planSpec)),
     task,
     "spec",
     1,
@@ -311,18 +302,8 @@ test("an auto answer in prose is a valid text answer", async () => {
 });
 
 test("an auto answer is in the format of the tool it called", async () => {
-  const patches = [
-    { op: "add", path: "/root", value: "main" },
-    {
-      op: "add",
-      path: "/elements/main",
-      value: { type: "Text", props: { value: "Hi" } },
-    },
-  ]
-    .map((patch) => JSON.stringify(patch))
-    .join("\n");
   const spec = await generateAnswer(
-    streamingModel(call("render_spec", { title: "Greeting", patches })),
+    streamingModel(call("render_spec", greetingSpec)),
     task,
     "auto",
     2,
@@ -429,20 +410,10 @@ test("a spec answer whose tool call fails before it runs says so", async () => {
 });
 
 test("an auto answer that calls a spec and a widget at once is an error", async () => {
-  const patches = [
-    { op: "add", path: "/root", value: "main" },
-    {
-      op: "add",
-      path: "/elements/main",
-      value: { type: "Text", props: { value: "Hi" } },
-    },
-  ]
-    .map((patch) => JSON.stringify(patch))
-    .join("\n");
   const answer = await generateAnswer(
     streamingModel(
       parallelCalls(
-        ["render_spec", { title: "Greeting", patches }],
+        ["render_spec", greetingSpec],
         ["show_widget", { title: "Hello", widget_code: "<p>Hello</p>" }],
       ),
     ),
@@ -465,20 +436,6 @@ test("a model error fails the trial instead of scoring it", async () => {
   });
   await assert.rejects(generateAnswer(model, task, "text", 2), /rate limited/);
 });
-
-const planSpec = {
-  title: "Plan",
-  patches: [
-    { op: "add", path: "/root", value: "main" },
-    {
-      op: "add",
-      path: "/elements/main",
-      value: { type: "Text", props: { value: "Hi" } },
-    },
-  ]
-    .map((patch) => JSON.stringify(patch))
-    .join("\n"),
-};
 
 test("text written after the answer call in the same step renders below the answer", async () => {
   const answer = await generateAnswer(

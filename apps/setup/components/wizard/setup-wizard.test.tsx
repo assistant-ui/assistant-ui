@@ -268,42 +268,39 @@ describe("SetupWizard", () => {
     expect(eyebrows).toEqual(["assistant-ui", "cloud", "convex", undefined]);
   });
 
+  const installingSteps = (...statuses: Checkout.StepStatus[]) =>
+    context(
+      connected({
+        status: "installing",
+        steps: statuses.map((status, index) => ({
+          id: `s${index + 1}`,
+          title: `Step ${index + 1}`,
+          status,
+          createdAt: 0,
+        })),
+      }),
+    );
+
   it("shows the list being planned and written until a step starts, then the progress", () => {
-    const step = (id: string, status: Checkout.StepStatus): Checkout.Step => ({
-      id,
-      title: `Step ${id.slice(1)}`,
-      status,
-      createdAt: 0,
-    });
-    const installing = (steps: Checkout.Step[]) =>
-      context(connected({ status: "installing", steps }));
     const titles = () =>
       within(screen.getByRole("list", { name: "Installation steps" }))
         .getAllByRole("listitem")
         .map((item) => item.querySelector("p")!.textContent);
-    const { rerender } = render(<SetupWizard checkout={installing([])} />);
+    const { rerender } = render(<SetupWizard checkout={installingSteps()} />);
     expect(titles()).toEqual(["Planning the steps…"]);
     expect(
       screen.getByRole("progressbar", { name: "Planning the steps" }),
     ).toBeTruthy();
     expect(screen.queryByText(/steps done/)).toBeNull();
 
-    rerender(
-      <SetupWizard
-        checkout={installing([step("s1", "pending"), step("s2", "pending")])}
-      />,
-    );
+    rerender(<SetupWizard checkout={installingSteps("pending", "pending")} />);
     expect(titles()).toEqual(["Step 1", "Step 2", "Writing the next step…"]);
     expect(
       screen.getByRole("progressbar", { name: "Planning the steps" }),
     ).toBeTruthy();
     expect(screen.queryByText(/steps done/)).toBeNull();
 
-    rerender(
-      <SetupWizard
-        checkout={installing([step("s1", "active"), step("s2", "pending")])}
-      />,
-    );
+    rerender(<SetupWizard checkout={installingSteps("active", "pending")} />);
     expect(titles()).toEqual(["Step 1", "Step 2"]);
     expect(
       screen
@@ -314,18 +311,10 @@ describe("SetupWizard", () => {
   });
 
   it("animates the steps in as they are written and fades the drafting row out once the first one starts", () => {
-    const step = (id: string, status: Checkout.StepStatus): Checkout.Step => ({
-      id,
-      title: `Step ${id.slice(1)}`,
-      status,
-      createdAt: 0,
-    });
-    const installing = (steps: Checkout.Step[]) =>
-      context(connected({ status: "installing", steps }));
     const row = (title: string) => screen.getByText(title).closest("li")!;
     const fade = (title: string) => row(title).firstElementChild!.className;
     vi.useFakeTimers();
-    const { rerender } = render(<SetupWizard checkout={installing([])} />);
+    const { rerender } = render(<SetupWizard checkout={installingSteps()} />);
     const planning = row("Planning the steps…");
     expect(planning.className).toContain("motion-safe:animate-unfold");
     expect(fade("Planning the steps…")).toContain("motion-safe:fade-in");
@@ -334,20 +323,12 @@ describe("SetupWizard", () => {
     );
     expect(within(planning).getByText("being written")).toBeTruthy();
 
-    rerender(
-      <SetupWizard
-        checkout={installing([step("s1", "pending"), step("s2", "pending")])}
-      />,
-    );
+    rerender(<SetupWizard checkout={installingSteps("pending", "pending")} />);
     expect(row("Step 1").className).toContain("motion-safe:animate-unfold");
     expect(fade("Step 1")).toContain("motion-safe:slide-in-from-bottom-2");
     expect(fade("Writing the next step…")).toContain("motion-safe:fade-in");
 
-    rerender(
-      <SetupWizard
-        checkout={installing([step("s1", "active"), step("s2", "pending")])}
-      />,
-    );
+    rerender(<SetupWizard checkout={installingSteps("active", "pending")} />);
     const drafting = row("Writing the next step…");
     expect(drafting.getAttribute("aria-hidden")).toBe("true");
     expect(drafting.className).toContain("motion-safe:animate-fold");
@@ -780,18 +761,10 @@ describe("SetupWizard", () => {
   });
 
   it("fills the install bar with time within the current step and snaps to the step count when one completes", () => {
-    const step = (id: string, status: Checkout.StepStatus): Checkout.Step => ({
-      id,
-      title: `Step ${id.slice(1)}`,
-      status,
-      createdAt: 0,
-    });
-    const installing = (steps: Checkout.Step[]) =>
-      context(connected({ status: "installing", steps }));
     const value = () =>
       Number(screen.getByRole("progressbar").getAttribute("aria-valuenow"));
     vi.useFakeTimers();
-    const { rerender } = render(<SetupWizard checkout={installing([])} />);
+    const { rerender } = render(<SetupWizard checkout={installingSteps()} />);
     expect(value()).toBe(0);
     act(() => vi.advanceTimersByTime(10_000));
     const planned = value();
@@ -800,9 +773,9 @@ describe("SetupWizard", () => {
     expect(value()).toBeGreaterThan(planned);
     expect(value()).toBeLessThan(100);
 
-    const running = (first: Checkout.StepStatus, second: Checkout.StepStatus) =>
-      installing([step("s1", "done"), step("s2", first), step("s3", second)]);
-    rerender(<SetupWizard checkout={running("active", "pending")} />);
+    rerender(
+      <SetupWizard checkout={installingSteps("done", "active", "pending")} />,
+    );
     expect(value()).toBe(33);
     act(() => vi.advanceTimersByTime(10_000));
     const partial = value();
@@ -812,7 +785,9 @@ describe("SetupWizard", () => {
     expect(value()).toBeGreaterThan(partial);
     expect(value()).toBeLessThan(67);
 
-    rerender(<SetupWizard checkout={running("done", "active")} />);
+    rerender(
+      <SetupWizard checkout={installingSteps("done", "done", "active")} />,
+    );
     expect(value()).toBe(67);
     act(() => vi.advanceTimersByTime(5_000));
     expect(value()).toBeGreaterThan(67);
