@@ -424,7 +424,10 @@ describe("computeDiff", () => {
 
   it("assigns no hunkIndex when there are no changes", () => {
     const { lines } = computeDiff("a\nb\n", "a\nb\n");
-    expect(lines.every((l) => l.hunkIndex === undefined)).toBe(true);
+    expect(lines).toEqual([
+      makeNormalLine("a", 1, 1),
+      makeNormalLine("b", 2, 2),
+    ]);
   });
 
   it("shows the files as one replacement when the line diff runs out of time", () => {
