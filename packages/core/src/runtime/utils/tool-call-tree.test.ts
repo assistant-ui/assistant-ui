@@ -233,10 +233,9 @@ describe("mapToolCallPartsDeep", () => {
 
     expect(changed).toBe(true);
     const parts = [...iterateToolCallParts(next)];
-    expect(parts.find((part) => part.toolCallId === "c")?.isError).toBe(true);
-    expect(
-      parts.find((part) => part.toolCallId === "d")?.isError,
-    ).toBeUndefined();
+    expect(parts.map((part) => part.toolCallId)).toEqual(["a", "b", "c", "d"]);
+    expect(parts[2]!.isError).toBe(true);
+    expect(parts[3]!.isError).toBeUndefined();
   });
 
   it("skips a nested message whose content is not an array", () => {
