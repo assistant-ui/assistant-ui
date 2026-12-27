@@ -43,14 +43,24 @@ vi.mock("@/lib/dynamic", async (importOriginal) => ({
 
 const { ELEMENT_DEMOS } = await import("./element-demos");
 
-async function loadDemo(key: string) {
+function testDemo(
+  key: string,
+  name: string,
+  exercise: (Demo: ComponentType) => Promise<void> | void,
+) {
   const Demo = ELEMENT_DEMOS[key] as ComponentType<DemoProps>;
-  const preloads: (() => Promise<void>)[] = [];
-  const view = render(<Demo onPreload={(preload) => preloads.push(preload)} />);
-  view.unmount();
-  if (!preloads.length) throw new Error(`Missing demo loader for ${key}`);
-  await Promise.all(preloads.map((preload) => preload()));
-  return Demo;
+  describe(key, () => {
+    beforeAll(async () => {
+      const preloads: (() => Promise<void>)[] = [];
+      const view = render(
+        <Demo onPreload={(preload) => preloads.push(preload)} />,
+      );
+      view.unmount();
+      if (!preloads.length) throw new Error(`Missing demo loader for ${key}`);
+      await Promise.all(preloads.map((preload) => preload()));
+    }, 30_000);
+    it(name, () => exercise(Demo));
+  });
 }
 
 /** Long enough for every scripted demo to play through and loop once. */
@@ -104,10 +114,8 @@ function Harness({
 }
 
 describe("element demos under page translation", () => {
-  it.each(Object.keys(ELEMENT_DEMOS).sort())(
-    "%s keeps running and shows its new text",
-    async (key) => {
-      const Demo = await loadDemo(key);
+  for (const key of Object.keys(ELEMENT_DEMOS).sort()) {
+    testDemo(key, "keeps running and shows its new text", async (Demo) => {
       vi.useFakeTimers({
         toFake: [
           "setInterval",
@@ -174,45 +182,48 @@ describe("element demos under page translation", () => {
         stale.join("\n"),
         "text updated where the translation hid it",
       ).toBe("");
-    },
-  );
+    });
+  }
 });
 
 describe("controls under page translation", () => {
-  const runInteractive = async (
+  const testInteraction = (
     key: string,
+    name: string,
     exercise: (view: ReturnType<typeof render>) => Promise<void> | void,
-  ) => {
-    const Demo = await loadDemo(key);
-    const errors: unknown[] = [];
-    const onError = (event: ErrorEvent) => {
-      errors.push(event.error);
-      event.preventDefault();
-    };
-    window.addEventListener("error", onError);
-    const consoleError = vi
-      .spyOn(console, "error")
-      .mockImplementation((...args) => errors.push(args.map(String).join(" ")));
-    const stale = translation.staleWrites;
-    stale.length = 0;
+  ) =>
+    testDemo(key, name, async (Demo) => {
+      const errors: unknown[] = [];
+      const onError = (event: ErrorEvent) => {
+        errors.push(event.error);
+        event.preventDefault();
+      };
+      window.addEventListener("error", onError);
+      const consoleError = vi
+        .spyOn(console, "error")
+        .mockImplementation((...args) =>
+          errors.push(args.map(String).join(" ")),
+        );
+      const stale = translation.staleWrites;
+      stale.length = 0;
 
-    try {
-      const view = render(<Demo />);
-      translation.translate(document.body);
-      await exercise(view);
-    } finally {
-      window.removeEventListener("error", onError);
-      consoleError.mockRestore();
-    }
+      try {
+        const view = render(<Demo />);
+        translation.translate(document.body);
+        await exercise(view);
+      } finally {
+        window.removeEventListener("error", onError);
+        consoleError.mockRestore();
+      }
 
-    expect(errors.map(String).join("\n"), "errors").toBe("");
-    expect(stale.join("\n"), "text updated where the translation hid it").toBe(
-      "",
-    );
-  };
+      expect(errors.map(String).join("\n"), "errors").toBe("");
+      expect(
+        stale.join("\n"),
+        "text updated where the translation hid it",
+      ).toBe("");
+    });
 
-  it("read-aloud's speed button shows each new rate", async () => {
-    const Demo = await loadDemo("read-aloud");
+  testDemo("read-aloud", "speed button shows each new rate", (Demo) => {
     const stale = translation.staleWrites;
     stale.length = 0;
     const view = render(<Demo />);
@@ -230,18 +241,22 @@ describe("controls under page translation", () => {
     );
   });
 
-  it("message-branches updates counter on previous and next", async () => {
-    await runInteractive("message-branches", (view) => {
+  testInteraction(
+    "message-branches",
+    "updates counter on previous and next",
+    (view) => {
       fireEvent.click(view.getByLabelText("Show next response"));
       expect(view.container.textContent).toContain("2 / 3");
       translation.translate(view.container);
       fireEvent.click(view.getByLabelText("Show previous response"));
       expect(view.container.textContent).toContain("1 / 3");
-    });
-  });
+    },
+  );
 
-  it("reviewable-diff updates kept and apply counts on keep and discard", async () => {
-    await runInteractive("reviewable-diff", (view) => {
+  testInteraction(
+    "reviewable-diff",
+    "updates kept and apply counts on keep and discard",
+    (view) => {
       fireEvent.click(view.getByLabelText("Keep hunk @@ -12,6 +12,7"));
       expect(view.container.textContent).toContain("1 of 2 kept");
       expect(view.container.textContent).toContain("Apply 1");
@@ -254,11 +269,13 @@ describe("controls under page translation", () => {
       fireEvent.click(view.getByRole("button", { name: /apply 1/i }));
       expect(view.container.textContent).toContain("0 of 2 kept");
       expect(view.container.textContent).toContain("Apply 0");
-    });
-  });
+    },
+  );
 
-  it("tool-error updates retrying label and attempt count on retry", async () => {
-    await runInteractive("tool-error", async (view) => {
+  testInteraction(
+    "tool-error",
+    "updates retrying label and attempt count on retry",
+    async (view) => {
       vi.useFakeTimers();
       fireEvent.click(view.getByRole("button", { name: /retry/i }));
       expect(view.container.textContent).toContain("Retrying");
@@ -268,20 +285,20 @@ describe("controls under page translation", () => {
       });
       expect(view.container.textContent).toContain("2/3");
       expect(view.container.textContent).toContain("Retry");
-    });
+    },
+  );
+
+  testInteraction("message-queue", "updates queued count on cancel", (view) => {
+    fireEvent.click(
+      view.getByLabelText('Remove "Also add a changeset" from the queue'),
+    );
+    expect(view.container.textContent).toContain("2 queued");
   });
 
-  it("message-queue updates queued count on cancel", async () => {
-    await runInteractive("message-queue", (view) => {
-      fireEvent.click(
-        view.getByLabelText('Remove "Also add a changeset" from the queue'),
-      );
-      expect(view.container.textContent).toContain("2 queued");
-    });
-  });
-
-  it("image-gallery updates visible counter and dialog title on navigation", async () => {
-    await runInteractive("image-gallery", (view) => {
+  testInteraction(
+    "image-gallery",
+    "updates visible counter and dialog title on navigation",
+    (view) => {
       const firstThumb = view.container.querySelector("button");
       expect(firstThumb).not.toBeNull();
       fireEvent.click(firstThumb!);
@@ -293,11 +310,13 @@ describe("controls under page translation", () => {
       fireEvent.click(view.getByLabelText("Previous image"));
       expect(document.body.textContent).toContain("1 / 5");
       expect(document.body.textContent).toContain("Image 1 of 5");
-    });
-  });
+    },
+  );
 
-  it("media-player/audio updates current time label on timeupdate", async () => {
-    await runInteractive("media-player/audio", (view) => {
+  testInteraction(
+    "media-player/audio",
+    "updates current time label on timeupdate",
+    (view) => {
       const audio = view.container.querySelector("audio");
       expect(audio).not.toBeNull();
       Object.defineProperty(audio!, "currentTime", {
@@ -306,6 +325,6 @@ describe("controls under page translation", () => {
       });
       fireEvent.timeUpdate(audio!);
       expect(view.container.textContent).toContain("0:03\u00a0/ 0:05");
-    });
-  });
+    },
+  );
 });
