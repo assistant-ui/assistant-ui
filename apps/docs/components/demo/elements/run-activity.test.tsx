@@ -230,8 +230,8 @@ describe("run activity external-store recipe", () => {
     });
   });
 
-  it("renders persisted duration and keeps the answer outside the runtime disclosure", async () => {
-    render(<ActivityRunExample run={RUN} />);
+  it("restores the recorded duration after a JSON round trip and keeps the answer outside the disclosure", async () => {
+    render(<ActivityRunExample run={JSON.parse(JSON.stringify(RUN))} />);
     expect(
       await screen.findByRole("button", { name: "Worked for 2m 13s" }),
     ).toBeTruthy();
@@ -248,6 +248,7 @@ describe("run activity external-store recipe", () => {
     expect(
       screen.getByText("I found the issue; checking the fix."),
     ).toBeTruthy();
+    expect(screen.getByText("The final answer.").closest("ol")).toBeNull();
   });
 
   it("keeps text and tool classifications distinct when their IDs match", async () => {
@@ -362,48 +363,6 @@ describe("run activity external-store recipe", () => {
         .getAttribute("aria-expanded"),
     ).toBe("true");
     expect(screen.getByText("The final answer.")).toBeTruthy();
-  });
-
-  it("keeps a pending tool approval actionable even when classified as a tool", async () => {
-    const onRespondToToolApproval = vi.fn();
-    const run: ActivityRun = {
-      ...RUN,
-      status: { type: "requires-action", reason: "tool-calls" },
-      parts: [
-        ...RUN.parts.slice(0, 1),
-        {
-          id: "approval",
-          kind: "tool",
-          label: "Run tests",
-          part: {
-            type: "tool-call",
-            toolCallId: "approval",
-            toolName: "run_command",
-            args: {},
-            argsText: "{}",
-            approval: { id: "approval-1", prompt: "Run the tests?" },
-          },
-        },
-      ],
-    };
-    render(
-      <ActivityRunExample
-        run={run}
-        onRespondToToolApproval={onRespondToToolApproval}
-      />,
-    );
-    const approve = await screen.findByRole("button", { name: "Allow" });
-    expect(
-      screen
-        .getByRole("button", { name: /Needs your input/ })
-        .getAttribute("aria-expanded"),
-    ).toBe("false");
-    fireEvent.click(approve);
-    await waitFor(() => expect(onRespondToToolApproval).toHaveBeenCalledOnce());
-    expect(onRespondToToolApproval.mock.calls[0]?.[0]).toMatchObject({
-      approvalId: "approval-1",
-      approved: true,
-    });
   });
 
   it("keeps automatically approved tools in history through completion", async () => {
@@ -601,7 +560,7 @@ describe("run activity external-store recipe", () => {
   });
 
   it.each([true, false])(
-    "keeps the decision visible with approved=%s",
+    "reports a pending tool decision and keeps it visible with approved=%s",
     async (approved) => {
       const approvalPart = {
         type: "tool-call" as const,
@@ -635,7 +594,19 @@ describe("run activity external-store recipe", () => {
       const decision = await screen.findByRole("button", {
         name: approved ? "Allow" : "Deny",
       });
+      expect(
+        screen
+          .getByRole("button", { name: /Needs your input/ })
+          .getAttribute("aria-expanded"),
+      ).toBe("false");
       fireEvent.click(decision);
+      await waitFor(() =>
+        expect(onRespondToToolApproval).toHaveBeenCalledOnce(),
+      );
+      expect(onRespondToToolApproval.mock.calls[0]?.[0]).toMatchObject({
+        approvalId: "approval-1",
+        approved,
+      });
       await act(async () =>
         view.rerender(
           example({
@@ -747,14 +718,6 @@ describe("run activity external-store recipe", () => {
       vi.advanceTimersByTime(3800);
     });
     expect(screen.getByRole("status").textContent).toBe("Worked for 4.8s");
-  });
-
-  it("restores the recorded duration after a JSON persistence round trip", async () => {
-    render(<ActivityRunExample run={JSON.parse(JSON.stringify(RUN))} />);
-    expect(
-      await screen.findByRole("button", { name: "Worked for 2m 13s" }),
-    ).toBeTruthy();
-    expect(screen.getByText("The final answer.")).toBeTruthy();
   });
 
   it.each([
