@@ -1290,7 +1290,18 @@ describe("useLangGraphMessages", {}, () => {
     expect(result.current.messages[0]?.content).toBe("trigger error");
   });
 
-  it("restores the earlier message when a synchronous stream failure reuses its id", async () => {
+  it.each([
+    {
+      title:
+        "restores the earlier message when a synchronous stream failure reuses its id",
+      submittedId: "previous-message",
+    },
+    {
+      title:
+        "removes a fresh submitted message when the stream throws synchronously",
+      submittedId: "failed-message",
+    },
+  ])("$title", async ({ submittedId }) => {
     const streamError = new Error("stream failed before the first event");
     const streamSpy = vi.fn().mockImplementation(() => {
       throw streamError;
@@ -1312,37 +1323,7 @@ describe("useLangGraphMessages", {}, () => {
     let sendMessagePromise!: Promise<void>;
     act(() => {
       sendMessagePromise = result.current.sendMessage(
-        [{ ...previousMessage, content: "Failed turn" }],
-        {},
-      );
-    });
-
-    await expect(sendMessagePromise).rejects.toBe(streamError);
-    expect(result.current.messages).toEqual([previousMessage]);
-  });
-
-  it("removes a fresh submitted message when the stream throws synchronously", async () => {
-    const streamError = new Error("stream failed before the first event");
-    const streamSpy = vi.fn().mockImplementation(() => {
-      throw streamError;
-    });
-    const { result } = renderHook(() =>
-      useLangGraphMessages({
-        stream: streamSpy,
-        appendMessage: appendLangChainChunk,
-      }),
-    );
-    const previousMessage = {
-      id: "previous-message",
-      type: "human" as const,
-      content: "Earlier turn",
-    };
-    act(() => result.current.setMessages([previousMessage]));
-
-    let sendMessagePromise!: Promise<void>;
-    act(() => {
-      sendMessagePromise = result.current.sendMessage(
-        [{ id: "failed-message", type: "human", content: "Failed turn" }],
+        [{ id: submittedId, type: "human", content: "Failed turn" }],
         {},
       );
     });
@@ -4731,13 +4712,16 @@ describe("useLangGraphMessages", {}, () => {
     ]);
   });
 
-  it("ignores invalid UI entries when reconciling loaded history", () => {
-    const { result } = renderHook(() =>
+  const renderEmptyMessages = () =>
+    renderHook(() =>
       useLangGraphMessages({
         stream: mockStreamCallbackFactory([]),
         appendMessage: appendLangChainChunk,
       }),
     );
+
+  it("ignores invalid UI entries when reconciling loaded history", () => {
+    const { result } = renderEmptyMessages();
     const card = { type: "ui", id: "ui-1", name: "card", props: {} };
     act(() =>
       result.current.reconcileUIMessages(
@@ -4749,12 +4733,7 @@ describe("useLangGraphMessages", {}, () => {
   });
 
   it("uses the server order when reconciling unchanged UI messages", () => {
-    const { result } = renderHook(() =>
-      useLangGraphMessages({
-        stream: mockStreamCallbackFactory([]),
-        appendMessage: appendLangChainChunk,
-      }),
-    );
+    const { result } = renderEmptyMessages();
     const baseline: UIMessage[] = [
       { type: "ui", id: "ui-1", name: "card", props: { value: 1 } },
       { type: "ui", id: "ui-2", name: "card", props: { value: 2 } },
@@ -4816,12 +4795,7 @@ describe("useLangGraphMessages", {}, () => {
   });
 
   it("adds server-appended UI messages during an idle reconcile", () => {
-    const { result } = renderHook(() =>
-      useLangGraphMessages({
-        stream: mockStreamCallbackFactory([]),
-        appendMessage: appendLangChainChunk,
-      }),
-    );
+    const { result } = renderEmptyMessages();
     const baseline: UIMessage[] = [
       { type: "ui", id: "ui-1", name: "card", props: { value: 1 } },
     ];

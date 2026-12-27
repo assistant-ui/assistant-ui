@@ -186,6 +186,18 @@ const nestedSubagents = () => [
   ),
 ];
 
+const serveParentChild = () => {
+  serve(
+    new Map([
+      ["tools:parent", createSource([delegating("parent-ai", "task-child")])],
+      [
+        "tools:parent/tools:child",
+        createSource([message("child-ai", "ai", "child answer")]),
+      ],
+    ]),
+  );
+};
+
 describe("useSubagentTranscripts", () => {
   it("reads each subagent's messages and custom events once and stops reading on unmount", () => {
     const one = createSource([message("one-ai", "ai", "one")]);
@@ -281,28 +293,6 @@ describe("useSubagentTranscripts", () => {
     expect(promoted.listeners.size).toBe(1);
   });
 
-  it("rebuilds after a messages update and preserves identity otherwise", () => {
-    const store = createSource([message("subagent-ai", "ai", "one")]);
-    serve(new Map([["tools:one", store]]));
-    const hook = renderTranscripts(
-      streamOf([subagent("task-one", ["tools:one"])]),
-    );
-
-    const initial = hook.result.current;
-    hook.rerender();
-    expect(hook.result.current).toBe(initial);
-
-    act(() => store.notify());
-    expect(hook.result.current).toBe(initial);
-
-    act(() => store.set([message("subagent-ai", "ai", "two")]));
-
-    expect(hook.result.current).not.toBe(initial);
-    expect(
-      messagesOf(hook.result.current, "task-one")?.[0]?.content,
-    ).toMatchObject([{ type: "text", text: "two" }]);
-  });
-
   it("keeps unchanged transcript messages when an update replaces one", () => {
     const question = message("subagent-human", "human", "question");
     const store = createSource([question, message("subagent-ai", "ai", "par")]);
@@ -323,33 +313,7 @@ describe("useSubagentTranscripts", () => {
     expect(updated?.[1]).not.toBe(initial?.[1]);
   });
 
-  it("adds UI messages to the nested message they belong to", () => {
-    serve(
-      new Map([
-        ["tools:one", createSource([message("subagent-ai", "ai", "answer")])],
-      ]),
-    );
-    let uiMessagesByParent = noUIMessages;
-    const hook = renderTranscripts(
-      streamOf([subagent("task-one", ["tools:one"])]),
-      () => uiMessagesByParent,
-    );
-
-    expect(hook.result.current.has("task-one")).toBe(true);
-    uiMessagesByParent = new Map([
-      ["subagent-ai", [chart("ui-1", "subagent-ai")]],
-    ]);
-    hook.rerender();
-
-    expect(
-      messagesOf(hook.result.current, "task-one")?.[0]?.content,
-    ).toMatchObject([
-      { type: "text", text: "answer" },
-      { type: "data", name: "chart", data: { points: [1, 2, 3] } },
-    ]);
-  });
-
-  it("rebuilds only the transcripts whose UI messages changed", () => {
+  it("attaches UI messages to their parent and rebuilds only affected transcripts", () => {
     serve(
       new Map([
         ["tools:one", createSource([message("one-ai", "ai", "one")])],
@@ -379,6 +343,10 @@ describe("useSubagentTranscripts", () => {
     expect(messagesOf(withUI, "task-one")).not.toBe(
       messagesOf(initial, "task-one"),
     );
+    expect(messagesOf(withUI, "task-one")?.[0]?.content).toMatchObject([
+      { type: "text", text: "one" },
+      { type: "data", name: "chart", data: { points: [1, 2, 3] } },
+    ]);
     expect(withUI.get("task-two")).toBe(initial.get("task-two"));
 
     uiMessagesByParent = new Map([["one-ai", [ui]]]);
@@ -408,7 +376,7 @@ describe("useSubagentTranscripts", () => {
     ).toMatchObject({ type: "complete" });
   });
 
-  it("keeps unchanged sibling transcript identities after an update", () => {
+  it("preserves identity across no-op updates and rebuilds only changed siblings", () => {
     const one = createSource([message("one-ai", "ai", "one")]);
     serve(
       new Map([
@@ -427,10 +395,19 @@ describe("useSubagentTranscripts", () => {
     const initialOne = messagesOf(initial, "task-one");
     const initialTwo = messagesOf(initial, "task-two");
 
+    hook.rerender();
+    expect(hook.result.current).toBe(initial);
+
+    act(() => one.notify());
+    expect(hook.result.current).toBe(initial);
+
     act(() => one.set([message("one-ai", "ai", "updated")]));
 
     expect(hook.result.current).not.toBe(initial);
     expect(messagesOf(hook.result.current, "task-one")).not.toBe(initialOne);
+    expect(
+      messagesOf(hook.result.current, "task-one")?.[0]?.content,
+    ).toMatchObject([{ type: "text", text: "updated" }]);
     expect(messagesOf(hook.result.current, "task-two")).toBe(initialTwo);
   });
 
@@ -500,15 +477,7 @@ describe("useSubagentTranscripts", () => {
   });
 
   it("nests child transcripts under the task call in their parent transcript", () => {
-    serve(
-      new Map([
-        ["tools:parent", createSource([delegating("parent-ai", "task-child")])],
-        [
-          "tools:parent/tools:child",
-          createSource([message("child-ai", "ai", "child answer")]),
-        ],
-      ]),
-    );
+    serveParentChild();
     const hook = renderTranscripts(
       streamOf([
         subagent("task-parent", ["tools:parent"]),
@@ -683,15 +652,7 @@ describe("useSubagentTranscripts", () => {
   });
 
   it("carries the subagent's wall clock onto its task call", () => {
-    serve(
-      new Map([
-        ["tools:parent", createSource([delegating("parent-ai", "task-child")])],
-        [
-          "tools:parent/tools:child",
-          createSource([message("child-ai", "ai", "child answer")]),
-        ],
-      ]),
-    );
+    serveParentChild();
     const child = (status: "running" | "complete", completedAt: Date | null) =>
       subagent(
         "task-child",
@@ -748,15 +709,7 @@ describe("useSubagentTranscripts", () => {
   });
 
   it("gives a task seeded from a checkpoint no wall clock", () => {
-    serve(
-      new Map([
-        ["tools:parent", createSource([delegating("parent-ai", "task-child")])],
-        [
-          "tools:parent/tools:child",
-          createSource([message("child-ai", "ai", "child answer")]),
-        ],
-      ]),
-    );
+    serveParentChild();
     const seeded = new Date(2_000);
     const hook = renderTranscripts(
       streamOf([
