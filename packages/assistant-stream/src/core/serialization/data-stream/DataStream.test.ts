@@ -1601,6 +1601,19 @@ describe("DataStreamDecoder malformed frame values", () => {
     );
   });
 
+  it("keeps a rejected value preview intact in errors and warnings", async () => {
+    const preview = '"' + "x".repeat(198);
+    const frame = `b:${preview}😀"`;
+    await expect(decodeLines([frame])).rejects.toThrow(
+      new Error(`Invalid value for data-stream chunk type "b": ${preview}`),
+    );
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    await decodeLines([frame], { strict: false });
+    expect(error).toHaveBeenCalledWith(
+      `Dropped data-stream chunk with invalid value for type "b": ${preview}`,
+    );
+  });
+
   it("logs each rejected type once with a preview of the value", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     await decodeLines(["b:null", 'b:{"toolCallId":1}', "0:null"], {

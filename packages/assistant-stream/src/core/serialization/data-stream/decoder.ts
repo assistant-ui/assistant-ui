@@ -1,3 +1,4 @@
+import { framePreview } from "../../../utils/json/parse-frame-json";
 import type { AssistantStreamChunk } from "../../AssistantStreamChunk";
 import { AssistantTransformStream } from "../../utils/stream/AssistantTransformStream";
 import { LineDecoderStream } from "../../utils/stream/LineDecoderStream";
@@ -57,7 +58,7 @@ export class DataStreamDecoder extends PipeableTransformStream<
             ? VALUE_RULES[type]
             : undefined;
           if (rule && !rule(value)) {
-            const preview = JSON.stringify(value)?.slice(0, 200);
+            const preview = framePreview(JSON.stringify(value) ?? "undefined");
             if (strict)
               throw new Error(
                 `Invalid value for data-stream chunk type "${type}": ${preview}`,

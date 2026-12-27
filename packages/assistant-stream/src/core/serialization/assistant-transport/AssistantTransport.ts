@@ -1,4 +1,7 @@
-import { parseFrameJson } from "../../../utils/json/parse-frame-json";
+import {
+  framePreview,
+  parseFrameJson,
+} from "../../../utils/json/parse-frame-json";
 import { assertJsonDepth } from "../../../utils/json/json-depth";
 import type { AssistantStreamChunk } from "../../AssistantStreamChunk";
 import { PipeableTransformStream } from "../../utils/stream/PipeableTransformStream";
@@ -122,7 +125,7 @@ export class AssistantTransportDecoder extends PipeableTransformStream<
             if (!warnedReasons.has(chunk)) {
               warnedReasons.add(chunk);
               console.warn(
-                `Dropped invalid assistant-transport chunk (${chunk}): ${data.slice(0, 200)}`,
+                `Dropped invalid assistant-transport chunk (${chunk}): ${framePreview(data)}`,
               );
             }
           } else {
