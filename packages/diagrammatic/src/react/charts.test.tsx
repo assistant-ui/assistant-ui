@@ -88,10 +88,14 @@ describe("every chart form", () => {
   });
 
   it("uses the export names as component display names", () => {
+    const charts = new Set<unknown>(
+      Object.values(FIXTURES).map((element) => element.type),
+    );
     for (const [name, componentOrValue] of Object.entries(dg)) {
       if (typeof componentOrValue !== "object" || componentOrValue === null)
         continue;
-      if (!("displayName" in componentOrValue)) continue;
+      if (!charts.has(componentOrValue) && !("displayName" in componentOrValue))
+        continue;
       expect((componentOrValue as { displayName?: string }).displayName).toBe(
         name,
       );
