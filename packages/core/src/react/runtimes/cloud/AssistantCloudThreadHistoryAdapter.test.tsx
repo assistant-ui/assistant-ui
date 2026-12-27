@@ -7,6 +7,7 @@ import {
   CloudRunReporter,
 } from "assistant-cloud";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { MessageFormatAdapter } from "../../../adapters/thread-history";
 import type { ThreadAssistantMessage } from "../../../types/message";
 import {
   useAssistantCloudThreadHistoryAdapter,
@@ -131,6 +132,19 @@ const deferred = <T,>() => {
 function assertDefined<T>(value: T): asserts value is NonNullable<T> {
   if (value == null) throw new Error("Expected adapter method to be defined");
 }
+
+const createTestFormatAdapter = (): MessageFormatAdapter<
+  { id: string },
+  Record<string, unknown>
+> => ({
+  format: "test",
+  encode: ({ message }) => message,
+  decode: ({ parent_id, content }) => ({
+    parentId: parent_id,
+    message: content as { id: string },
+  }),
+  getId: (message) => message.id,
+});
 
 type TelemetryMessage = { id: string; [key: string]: unknown };
 
@@ -676,18 +690,7 @@ describe("useAssistantCloudThreadHistoryAdapter", () => {
       useAssistantCloudThreadHistoryAdapter(cloudRef),
     );
     assertDefined(result.current.withFormat);
-    const formatted = result.current.withFormat<
-      { id: string },
-      Record<string, unknown>
-    >({
-      format: "test",
-      encode: ({ message }) => message,
-      decode: ({ parent_id, content }) => ({
-        parentId: parent_id,
-        message: content as { id: string },
-      }),
-      getId: (message) => message.id,
-    });
+    const formatted = result.current.withFormat(createTestFormatAdapter());
 
     await formatted.load();
     await formatted.load();
@@ -920,18 +923,7 @@ describe("useAssistantCloudThreadHistoryAdapter", () => {
       useScopedAssistantCloudThreadHistoryAdapter(cloudRef, scopeRef),
     );
     assertDefined(result.current.withFormat);
-    const formatted = result.current.withFormat<
-      { id: string },
-      Record<string, unknown>
-    >({
-      format: "test",
-      encode: ({ message }) => message,
-      decode: ({ parent_id, content }) => ({
-        parentId: parent_id,
-        message: content as { id: string },
-      }),
-      getId: (message) => message.id,
-    });
+    const formatted = result.current.withFormat(createTestFormatAdapter());
 
     const append = formatted.append({
       parentId: null,
@@ -1044,18 +1036,7 @@ describe("useAssistantCloudThreadHistoryAdapter", () => {
       useAssistantCloudThreadHistoryAdapter({ current: cloud }),
     );
     assertDefined(result.current.withFormat);
-    const formatted = result.current.withFormat<
-      { id: string },
-      Record<string, unknown>
-    >({
-      format: "test",
-      encode: ({ message }) => message,
-      decode: ({ parent_id, content }) => ({
-        parentId: parent_id,
-        message: content as { id: string },
-      }),
-      getId: (message) => message.id,
-    });
+    const formatted = result.current.withFormat(createTestFormatAdapter());
 
     const loaded = await formatted.load();
     expect(loaded.headId).toBe("local-msg_user");
@@ -1080,18 +1061,7 @@ describe("useAssistantCloudThreadHistoryAdapter", () => {
       useAssistantCloudThreadHistoryAdapter(cloudRef),
     );
     assertDefined(result.current.withFormat);
-    const formatted = result.current.withFormat<
-      { id: string },
-      Record<string, unknown>
-    >({
-      format: "test",
-      encode: ({ message }) => message,
-      decode: ({ parent_id, content }) => ({
-        parentId: parent_id,
-        message: content as { id: string },
-      }),
-      getId: (message) => message.id,
-    });
+    const formatted = result.current.withFormat(createTestFormatAdapter());
 
     await formatted.load();
     expect(cloud.threads.messages.list).toHaveBeenCalledWith("thread-1", {
@@ -1999,18 +1969,7 @@ describe("useAssistantCloudThreadHistoryAdapter", () => {
       useAssistantCloudThreadHistoryAdapter(cloudRef),
     );
     assertDefined(result.current.withFormat);
-    const formatted = result.current.withFormat<
-      { id: string },
-      Record<string, unknown>
-    >({
-      format: "test",
-      encode: ({ message }) => message,
-      decode: ({ parent_id, content }) => ({
-        parentId: parent_id,
-        message: content as { id: string },
-      }),
-      getId: (message) => message.id,
-    });
+    const formatted = result.current.withFormat(createTestFormatAdapter());
 
     formatted.pin!();
     await formatted.load();
