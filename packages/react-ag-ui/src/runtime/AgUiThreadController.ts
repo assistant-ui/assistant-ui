@@ -2304,17 +2304,19 @@ export class AgUiThreadController {
         if (snapshot?.role === "assistant") {
           primaryUpdate = {
             ...update,
-            content: mergeSnapshotAssistantContent(
-              update.content as ThreadAssistantMessage["content"],
-              snapshot.content,
-              {
-                showThinking: this.showThinking,
-                snapshotHasReasoning: snapshot.content.some(
-                  (part) => part.type === "reasoning",
-                ),
-                snapshotHasActivity: snapshot.content.some(isActivityPart),
-              },
-            ),
+            content: hasStreamContent
+              ? mergeSnapshotAssistantContent(
+                  update.content as ThreadAssistantMessage["content"],
+                  snapshot.content,
+                  {
+                    showThinking: this.showThinking,
+                    snapshotHasReasoning: snapshot.content.some(
+                      (part) => part.type === "reasoning",
+                    ),
+                    snapshotHasActivity: snapshot.content.some(isActivityPart),
+                  },
+                )
+              : snapshot.content,
           };
         }
       }

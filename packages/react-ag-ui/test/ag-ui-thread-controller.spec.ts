@@ -10659,6 +10659,33 @@ describe("AGUIThreadRuntimeCore", () => {
     },
   );
 
+  it("keeps a superseded data-only placeholder out of the interrupted answer and history", async () => {
+    const { agent } = snapshotAgent([
+      {
+        events: [{ type: "CUSTOM", name: "sources", value: { id: "s1" } }],
+        messages: [answer],
+        interrupt: true,
+      },
+    ]);
+    const append = vi.fn<ThreadHistoryAdapter["append"]>(async () => {});
+    const core = createCore(agent, {
+      history: { load: async () => ({ messages: [] }), append },
+    });
+    await core.append(createAppendMessage());
+    const expected = {
+      id: "a-1",
+      content: [{ type: "text", text: "done" }],
+      status: { type: "requires-action", reason: "interrupt" },
+    };
+    expect(core.getMessages()).toMatchObject([{ role: "user" }, expected]);
+    await vi.waitFor(() =>
+      expect(append.mock.calls.map(([entry]) => entry.message)).toMatchObject([
+        { role: "user" },
+        expected,
+      ]),
+    );
+  });
+
   it("leaves an earlier turn alone when a snapshot restores its answer before an interrupt", async () => {
     const { agent, requests } = snapshotAgent([
       { messages: [answer] },
