@@ -11,17 +11,25 @@ import { FIXTURES } from "./testUtils";
 
 afterEach(cleanup);
 
-it("forwards refs to the mounted SVG on every chart form", () => {
-  for (const [name, element] of Object.entries(FIXTURES)) {
+const forms = new Map(
+  Object.entries(FIXTURES).map(([name, element]) => [
+    element.type,
+    { name, element },
+  ]),
+);
+
+it.each([...forms.values()])(
+  "forwards the $name ref to the root SVG and clears it on unmount",
+  ({ element }) => {
     const ref = createRef<SVGSVGElement>();
     const { container, unmount } = render(
       cloneElement(element as ReactElement<RefAttributes<SVGSVGElement>>, {
         ref,
       }),
     );
-    expect(ref.current, name).toBeInstanceOf(SVGSVGElement);
-    expect(ref.current, name).toBe(container.firstElementChild);
+    expect(ref.current).toBeInstanceOf(SVGSVGElement);
+    expect(ref.current).toBe(container.firstElementChild);
     unmount();
-    expect(ref.current, name).toBeNull();
-  }
-});
+    expect(ref.current).toBeNull();
+  },
+);
