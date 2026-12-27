@@ -1329,8 +1329,10 @@ describe("AISDKMessageConverter", () => {
 
   describe("streamed arguments continued across conversions", () => {
     // What a conversion that starts over gives for the same text.
-    const expectParsedFromStart = (part: any) => {
-      const expected = parsePartialJsonObject(part.argsText)!;
+    const expectParsedFromStart = (
+      part: any,
+      expected = parsePartialJsonObject(part.argsText)!,
+    ) => {
       expect(JSON.stringify(part.args)).toBe(JSON.stringify(expected));
       expect(getPartialJsonObjectMeta(part.args)).toEqual(
         getPartialJsonObjectMeta(expected),
@@ -1439,10 +1441,16 @@ describe("AISDKMessageConverter", () => {
             calls.map((inputs) => inputs[Math.min(index, inputs.length - 1)]),
             { id: `a${run % 3}` },
           );
+          expect.assert(
+            parts.length === calls.length &&
+              parts[0].toolCallId === "tc-0" &&
+              parts[1].toolCallId === "tc-1",
+            "expected tc-0 and tc-1 in order",
+          );
           for (const part of parts) {
             // An unsafe key keeps the SDK's input, as a parse that fails does.
-            if (parsePartialJsonObject(part.argsText) !== undefined)
-              expectParsedFromStart(part);
+            const expected = parsePartialJsonObject(part.argsText);
+            if (expected !== undefined) expectParsedFromStart(part, expected);
           }
         }
         if (run % 2 === 0)
