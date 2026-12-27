@@ -2,7 +2,6 @@ import { isMcpAppUri } from "@assistant-ui/core";
 import {
   applyA2uiOperations,
   surfaceToPresentToolCall,
-  type A2uiSurfaceState,
 } from "@assistant-ui/generative-ui/a2ui";
 import { applyJsonPatch } from "../json-patch";
 import {
@@ -13,6 +12,8 @@ import {
 import {
   ROOT_SCOPE,
   a2uiBucketKey,
+  mergeA2uiBuckets,
+  replaceA2uiBucket,
   scopeOf,
   partKey,
   type RunMessageContext,
@@ -116,8 +117,7 @@ function handleA2uiActivitySnapshot(
   for (const warning of warnings) {
     message.logger.debug("[agui] a2ui operation warning", warning);
   }
-  message.buffer.a2uiBuckets.delete(key);
-  message.buffer.a2uiBuckets.set(key, state);
+  replaceA2uiBucket(message.buffer.a2uiBuckets, key, state);
   const removed = synthesizeA2uiToolCalls(message);
   message.emit(removed);
 }
@@ -160,13 +160,7 @@ function handleDataActivitySnapshot(
 }
 
 function synthesizeA2uiToolCalls(message: RunMessageContext) {
-  const surfaces = new Map<string, A2uiSurfaceState>();
-
-  for (const bucket of message.buffer.a2uiBuckets.values()) {
-    for (const [surfaceId, surface] of bucket) {
-      surfaces.set(surfaceId, surface);
-    }
-  }
+  const surfaces = mergeA2uiBuckets(message.buffer.a2uiBuckets);
 
   const removed = message.buffer.a2uiToolCallIds;
   const activeToolCallIds = new Set<string>();
