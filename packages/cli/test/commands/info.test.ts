@@ -312,11 +312,13 @@ describe("info command", () => {
   });
 
   it.each([
-    { name: "the installed version", installed: true, expected: "npm 9.8.7" },
-    { name: "unknown when missing", installed: false, expected: "npm unknown" },
+    { output: "9.8.7", code: 0, expected: "9.8.7" },
+    { output: "", code: 0, expected: "unknown" },
+    { output: "9.8.7", code: 1, expected: "unknown" },
+    { output: null, code: null, expected: "unknown" },
   ])(
-    "reports the package manager version: $name",
-    async ({ installed, expected }) => {
+    "reports npm $expected for output $output and exit code $code",
+    async ({ output, code, expected }) => {
       const root = fs.mkdtempSync(path.join(os.tmpdir(), "aui-info-pm-"));
       const bin = path.join(root, "bin");
       const consoleLog = vi.spyOn(console, "log").mockImplementation(() => {});
@@ -325,12 +327,19 @@ describe("info command", () => {
         fs.writeFileSync(path.join(root, "package.json"), "{}");
         fs.writeFileSync(path.join(root, "package-lock.json"), "{}");
         fs.mkdirSync(bin);
-        if (installed) {
-          // Package managers are `.cmd` shims on Windows.
-          fs.writeFileSync(path.join(bin, "npm.cmd"), "@echo 9.8.7\r\n");
-          fs.writeFileSync(path.join(bin, "npm"), "#!/bin/sh\necho 9.8.7\n", {
-            mode: 0o755,
-          });
+        if (output !== null) {
+          if (process.platform === "win32") {
+            fs.writeFileSync(
+              path.join(bin, "npm.cmd"),
+              `@echo off\r\necho(${output}\r\nexit /b ${code}\r\n`,
+            );
+          } else {
+            fs.writeFileSync(
+              path.join(bin, "npm"),
+              `#!/bin/sh\necho "${output}"\nexit ${code}\n`,
+              { mode: 0o755 },
+            );
+          }
         }
         vi.stubEnv("PATH", bin);
         vi.stubEnv("PATHEXT", ".CMD");
@@ -338,8 +347,8 @@ describe("info command", () => {
         await info.parseAsync(["--cwd", root], { from: "user" });
 
         const report = consoleLog.mock.calls.flat().join("\n").split("```")[1];
-        expect(report).toMatch(
-          new RegExp(`^  Package Manager:  ${expected}$`, "m"),
+        expect(report?.split("\n")).toContain(
+          `  Package Manager:  npm ${expected}`,
         );
       } finally {
         vi.unstubAllEnvs();

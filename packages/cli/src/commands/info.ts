@@ -212,7 +212,8 @@ async function getPackageManagerInfo(
     encoding: "utf8",
     cwd,
   });
-  const version = result.stdout?.trim() || "unknown";
+  const version =
+    result.status === 0 ? result.stdout.trim() || "unknown" : "unknown";
   return { name: pm, version };
 }
 
