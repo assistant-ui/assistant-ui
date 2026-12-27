@@ -169,97 +169,96 @@ describe("the TypeScript block checker", () => {
     ).toEqual([[], ["TS2305"]]);
   }, 120_000);
 
-  it("resolves public exports and upstream types in integration signatures", async () => {
-    const integrationPages =
-      "apps/docs/content/docs/(reference)/api-reference/integrations";
-    const sources: Record<string, string> = {
-      [`${integrationPages}/flue.mdx`]: [
-        `${fence}ts`,
-        "const useFlueRuntimeExtras: () => FlueRuntimeExtras;",
-        fence,
-        `${fence}ts`,
-        "const invalidExtras: FlueRuntimeExtras = 123;",
-        fence,
-        `${fence}ts`,
-        "const convertFlueMessage: (message: FlueConversationMessage) => void;",
-        fence,
-        `${fence}ts`,
-        'const convertFlueMessages: (message: Pick<FlueConversationMessage, "missing">) => void;',
-        fence,
-        `${fence}ts`,
-        "const example: FlueConversationMessage = {};",
-        fence,
-      ].join("\n"),
-      [`${integrationPages}/assistant-cloud-ai-sdk.mdx`]: [
-        `${fence}ts`,
-        "const format: AISDKStorageFormat;",
-        fence,
-      ].join("\n"),
-    };
-    const { results, checkerErrors } = await checkTsBlocks(
-      Object.keys(sources),
-      (page) => sources[page]!,
+  const marker =
+    "{/* AUTO-GENERATED PAGE by scripts/generate-api-reference.mts */}";
+  const rootType = "function useAssistantTransportState(): UserExternalState;";
+  const fenced = (...blocks: string[]) =>
+    blocks.map((code) => [`${fence}ts`, code, fence].join("\n")).join("\n");
+
+  const fluePage =
+    "apps/docs/content/docs/(reference)/api-reference/integrations/flue.mdx";
+  const cloudPage =
+    "apps/docs/content/docs/(reference)/api-reference/integrations/assistant-cloud-ai-sdk.mdx";
+  const vuePage = "apps/docs/content/docs/vue/__checker-fixture__.mdx";
+  const vueReferencePage =
+    "apps/docs/content/docs/vue/api-reference/__checker-fixture__.mdx";
+  const referencePage =
+    "apps/docs/content/docs/__checker-fixture__/api-reference.mdx";
+  const generativeUIPage =
+    "apps/docs/content/docs/(reference)/api-reference/generative-ui/components.mdx";
+  const signaturePages: Record<string, string> = {
+    [fluePage]: fenced(
+      "const useFlueRuntimeExtras: () => FlueRuntimeExtras;",
+      "const invalidExtras: FlueRuntimeExtras = 123;",
+      "const convertFlueMessage: (message: FlueConversationMessage) => void;",
+      'const convertFlueMessages: (message: Pick<FlueConversationMessage, "missing">) => void;',
+      "const example: FlueConversationMessage = {};",
+    ),
+    [cloudPage]: fenced("const format: AISDKStorageFormat;"),
+    [page]: [
+      marker,
+      fenced(
+        "const unstable_createExternalMessageConversionCache: () => ExternalMessageConversionCache;",
+        rootType,
+        'const unstable_useTriggerPopoverRootContext: () => Pick<TriggerPopoverRootContextValue, "missing">;',
+        "function useAssistantTransportState(): GenerativeUIComponent;",
+        "const example: UserExternalState = {};",
+        "const unknownSignature: UserExternalState;",
+      ),
+    ].join("\n"),
+    [vuePage]: fenced(rootType),
+    [vueReferencePage]: fenced(
+      "function useAuiState<T>(selector: (state: AssistantState) => T): ComputedRef<T>;",
+    ),
+    [referencePage]: fenced(
+      "function useClientResource<TMethods extends ClientMethods>(element: ResourceElement<TMethods>): { state: InferClientState<TMethods> };",
+      "function getClientId(client: object): getClientId.ClientId;",
+    ),
+    [generativeUIPage]: [
+      marker,
+      fenced(
+        'type GenerativeUILibrary = Pick<GenerativeUIComponent, "render">;',
+      ),
+    ].join("\n"),
+  };
+
+  // Compiling the workspace types dominates the cost, so these pages share one run.
+  let signatureCheck: ReturnType<typeof checkTsBlocks> | undefined;
+  const signatureErrorCodes = async (file: string) => {
+    signatureCheck ??= checkTsBlocks(
+      Object.keys(signaturePages),
+      (source) => signaturePages[source]!,
     );
-    expect(checkerErrors).toEqual([]);
-    expect(
-      results.map((result) => result.errors.map((e) => e.split(" ")[1])),
-    ).toEqual([[], ["TS2322"], [], ["TS2344"], ["TS2304"], []]);
+    await expect(signatureCheck).resolves.toHaveProperty("checkerErrors", []);
+    const { results } = await signatureCheck;
+    return results
+      .filter((result) => result.page === file)
+      .map((result) => result.errors.map((e) => e.split(" ")[1]));
+  };
+
+  it("resolves public exports and upstream types in integration signatures", async () => {
+    expect(await signatureErrorCodes(fluePage)).toEqual([
+      [],
+      ["TS2322"],
+      [],
+      ["TS2344"],
+      ["TS2304"],
+    ]);
+    expect(await signatureErrorCodes(cloudPage)).toEqual([[]]);
   }, 120_000);
 
   it("borrows types only for documented signatures on API reference pages", async () => {
-    const marker =
-      "{/* AUTO-GENERATED PAGE by scripts/generate-api-reference.mts */}";
-    const rootType =
-      "function useAssistantTransportState(): UserExternalState;";
-    const blocks = [
-      "const unstable_createExternalMessageConversionCache: () => ExternalMessageConversionCache;",
-      rootType,
-      'const unstable_useTriggerPopoverRootContext: () => Pick<TriggerPopoverRootContextValue, "missing">;',
-      "function useAssistantTransportState(): GenerativeUIComponent;",
-      "const example: UserExternalState = {};",
-      "const unknownSignature: UserExternalState;",
-    ];
-    const fenced = (code: string) => [`${fence}ts`, code, fence].join("\n");
-    const sources: Record<string, string> = {
-      [page]: [marker, ...blocks.map(fenced)].join("\n"),
-      "apps/docs/content/docs/vue/__checker-fixture__.mdx": fenced(rootType),
-      "apps/docs/content/docs/vue/api-reference/__checker-fixture__.mdx":
-        fenced(
-          "function useAuiState<T>(selector: (state: AssistantState) => T): ComputedRef<T>;",
-        ),
-      "apps/docs/content/docs/__checker-fixture__/api-reference.mdx": [
-        "function useClientResource<TMethods extends ClientMethods>(element: ResourceElement<TMethods>): { state: InferClientState<TMethods> };",
-        "function getClientId(client: object): getClientId.ClientId;",
-      ]
-        .map(fenced)
-        .join("\n"),
-      "apps/docs/content/docs/(reference)/api-reference/generative-ui/components.mdx":
-        [
-          marker,
-          fenced(
-            'type GenerativeUILibrary = Pick<GenerativeUIComponent, "render">;',
-          ),
-        ].join("\n"),
-    };
-    const { results, checkerErrors } = await checkTsBlocks(
-      Object.keys(sources),
-      (file) => sources[file]!,
-    );
-    expect(checkerErrors).toEqual([]);
-    expect(
-      results.map((result) => result.errors.map((e) => e.split(" ")[1])),
-    ).toEqual([
+    expect(await signatureErrorCodes(page)).toEqual([
       [],
       [],
       ["TS2344"],
       ["TS2304"],
       ["TS2304"],
       ["TS2304"],
-      ["TS2304"],
-      [],
-      [],
-      ["TS2503"],
-      [],
     ]);
+    expect(await signatureErrorCodes(vuePage)).toEqual([["TS2304"]]);
+    expect(await signatureErrorCodes(vueReferencePage)).toEqual([[]]);
+    expect(await signatureErrorCodes(referencePage)).toEqual([[], ["TS2503"]]);
+    expect(await signatureErrorCodes(generativeUIPage)).toEqual([[]]);
   }, 120_000);
 });
