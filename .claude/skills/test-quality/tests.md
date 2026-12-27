@@ -4,6 +4,14 @@ A test earns its place by catching a realistic failure of supported behavior. Na
 
 Follow the root [test conventions](../../../AGENTS.md#tests) for placement and imports. [x-buildutils tests](../../../packages/x-buildutils/AGENTS.md#rules) use `node:test` with relative `.ts` imports. [Cross-package performance contracts](../../../packages/x-performance/README.md#disciplines-and-ci-tiers) live in `packages/x-performance/contracts/` and import measured packages through public entries against built dists; colocated tests of package internals still use relative imports. Consult [mocking.md](mocking.md) when choosing test doubles.
 
+## Extend the closest scenario
+
+For a fix, first find the test that already reaches the failure. Add an assertion if the same steps expose it, or a table row if only the input and expected outcome differ. Add a separate test when no existing scenario exercises the failure mode or boundary. Confirm that the assertion fails without the fix.
+
+Keep distinct event orders and integration paths observable. Share repeated setup only when each case gets fresh state and the actions that trigger the failure remain visible. Check intermediate state when a later update could hide an error.
+
+Before removing or combining cases, name the surviving check for each supported behavior. In an isolated checkout, break that behavior, confirm the expected assertion fails, then restore it and rerun. When moving a check to a lower layer, also verify that a test still fails if the caller stops using it. For a test that never exercised the claimed behavior, explain why it could pass with the defect present.
+
 ## Choose the owning boundary
 
 | Change | Boundary and behavior to exercise |
