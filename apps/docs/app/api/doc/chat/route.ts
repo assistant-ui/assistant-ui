@@ -287,6 +287,7 @@ async function docChat(req: Request): Promise<Response> {
       { signedIn },
     );
 
+    const modelId = modelIdOf(modelConfig?.model);
     const topic = classifyDocsTopic(latestQuestionText(messages), pagePath);
     let turnLogged = false;
     const logTurn = (
@@ -301,7 +302,7 @@ async function docChat(req: Request): Promise<Response> {
       turnLogged = true;
       return captureDocsAssistantTurn({
         topic,
-        model: modelIdOf(modelConfig?.model),
+        model: modelId,
         ...summarizeDocsTurn({ steps, maxSteps: MAX_STEPS, ended }),
         input_tokens: usage?.inputTokens,
         output_tokens: usage?.outputTokens,
@@ -331,7 +332,9 @@ async function docChat(req: Request): Promise<Response> {
         // The last step answers with what the earlier ones found, so a turn
         // never ends on a tool call the reader has no answer for.
         prepareStep: ({ stepNumber }) =>
-          stepNumber >= MAX_STEPS - 1 ? lastStepSettings(system) : undefined,
+          stepNumber >= MAX_STEPS - 1
+            ? lastStepSettings(system, modelId)
+            : undefined,
         tools,
         onEnd: ({ steps, totalUsage }) =>
           logTurn("finished", steps, totalUsage),

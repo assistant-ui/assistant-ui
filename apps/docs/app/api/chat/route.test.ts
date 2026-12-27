@@ -624,16 +624,12 @@ describe("POST /api/chat hardening", () => {
   };
   const options = (call = 0) =>
     mocks.streamDocsChat.mock.calls[call]![3] as StepOptions;
-  // The tools each step may use; undefined is all of them.
-  const activeTools = (call = 0, steps = 10) =>
+  const toolChoices = (call = 0, steps = 10) =>
     Array.from(
       { length: steps },
       (_, stepNumber) =>
-        (
-          options(call).prepareStep({ stepNumber }) as {
-            activeTools?: string[];
-          }
-        )?.activeTools,
+        (options(call).prepareStep({ stepNumber }) as { toolChoice?: string })
+          ?.toolChoice,
     );
   const continuing = (steps: number) => [
     message,
@@ -659,7 +655,7 @@ describe("POST /api/chat hardening", () => {
 
     await (await send({ messages: [message] })).text();
 
-    expect(activeTools()).toEqual([...Array(9).fill(undefined), []]);
+    expect(toolChoices()).toEqual([...Array(9).fill(undefined), "none"]);
   });
 
   it("gives a continued turn only the steps it has left", async () => {
@@ -670,9 +666,9 @@ describe("POST /api/chat hardening", () => {
     await (await send({ messages: continuing(25) })).text();
 
     // 20 steps per turn: 3 left, the third answers.
-    expect(activeTools(0, 3)).toEqual([undefined, undefined, []]);
+    expect(toolChoices(0, 3)).toEqual([undefined, undefined, "none"]);
     // Spent: one step, which answers.
-    expect(activeTools(1, 1)).toEqual([[]]);
+    expect(toolChoices(1, 1)).toEqual(["none"]);
   });
 
   it("stops at the daily limits before reading the body or choosing a model", async () => {
