@@ -1040,15 +1040,20 @@ describe("AgUiThreadController branch flows", () => {
       },
     };
 
+    let runningId!: string;
     const resume = vi.fn(async function* (): AsyncGenerator<
       ChatModelRunResult,
       void,
       unknown
     > {
       yield { content: [{ type: "text", text: "resumed content" }] };
+      const inFlight = core.getMessages().at(-1) as ThreadAssistantMessage;
+      runningId = inFlight.id;
+      expect(inFlight.metadata.isOptimistic).toBe(true);
       yield { status: { type: "complete", reason: "unknown" } };
     });
 
+    const append = vi.fn().mockResolvedValue(undefined);
     const historyAdapter: ThreadHistoryAdapter = {
       load: vi.fn().mockResolvedValue({
         headId: "msg-2",
@@ -1059,7 +1064,7 @@ describe("AgUiThreadController branch flows", () => {
         unstable_resume: true,
       }),
       resume,
-      append: vi.fn().mockResolvedValue(undefined),
+      append,
     };
 
     const core = createCore(agent, { history: historyAdapter });
@@ -1070,13 +1075,36 @@ describe("AgUiThreadController branch flows", () => {
 
     const messages = core.getMessages();
     const tail = messages.at(-1) as ThreadAssistantMessage;
-    expect(messages.map((m) => m.id).slice(0, 2)).toEqual(["msg-1", "msg-2"]);
+    expect(messages.map((m) => m.id)).toEqual(["msg-1", "msg-2", runningId]);
+    expect(tail.id).toBe(runningId);
     expect(tail.content.at(-1)).toMatchObject({
       type: "text",
       text: "resumed content",
     });
     expect(tail.metadata.isOptimistic).toBe(false);
-    expect(tail.id.startsWith("__optimistic__")).toBe(false);
+
+    const repository = core.getMessageRepository();
+    expect(repository.headId).toBe(runningId);
+    expect(
+      repository.messages.map(({ message, parentId }) => ({
+        id: message.id,
+        parentId,
+      })),
+    ).toEqual([
+      { id: "msg-1", parentId: null },
+      { id: "msg-2", parentId: "msg-1" },
+      { id: runningId, parentId: "msg-2" },
+    ]);
+    await vi.waitFor(() =>
+      expect(append).toHaveBeenCalledWith({
+        parentId: "msg-2",
+        message: expect.objectContaining({
+          id: runningId,
+          role: "assistant",
+          metadata: expect.objectContaining({ isOptimistic: false }),
+        }),
+      }),
+    );
   });
 
   it("edit: adds the edited message as a sibling branch and keeps the original turn", async () => {

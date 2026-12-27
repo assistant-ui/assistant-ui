@@ -227,65 +227,43 @@ describe("joinStrategy", () => {
     ]);
   });
 
-  it("keeps the run joined when a messages snapshot repeats its assistant records", async () => {
-    const { messages, atSnapshot } = await runSequence("concat-content", true);
-    for (const visible of [atSnapshot, messages]) {
-      const assistants = visible.filter(
-        (message) => message.role === "assistant",
+  it.each([
+    ["repeats its assistant records", false],
+    ["omits its streamed message id", true],
+  ] as const)(
+    "keeps the run joined when a messages snapshot %s",
+    async (_name, snapshotOmitsFirst) => {
+      const { messages, atSnapshot } = await runSequence(
+        "concat-content",
+        true,
+        snapshotOmitsFirst,
       );
-      expect(assistants).toHaveLength(1);
-      expect(
-        assistants[0]?.content.map((part) =>
-          part.type === "text"
-            ? `text:${part.text}`
-            : part.type === "tool-call"
-              ? `tool:${part.toolCallId}`
-              : part.type === "reasoning"
-                ? `reasoning:${part.text}`
-                : part.type,
-        ),
-      ).toEqual([
-        "text:A",
-        "tool:t1",
-        "tool:t2",
-        "reasoning:after tools",
-        "tool:t3",
-        "text:C",
-      ]);
-    }
-  });
-
-  it("keeps streamed content when a snapshot omits its message id", async () => {
-    const { messages, atSnapshot } = await runSequence(
-      "concat-content",
-      true,
-      true,
-    );
-    for (const visible of [atSnapshot, messages]) {
-      const assistants = visible.filter(
-        (message) => message.role === "assistant",
-      );
-      expect(assistants).toHaveLength(1);
-      expect(
-        assistants[0]?.content.map((part) =>
-          part.type === "text"
-            ? `text:${part.text}`
-            : part.type === "tool-call"
-              ? `tool:${part.toolCallId}`
-              : part.type === "reasoning"
-                ? `reasoning:${part.text}`
-                : part.type,
-        ),
-      ).toEqual([
-        "text:A",
-        "tool:t1",
-        "tool:t2",
-        "reasoning:after tools",
-        "tool:t3",
-        "text:C",
-      ]);
-    }
-  });
+      for (const visible of [atSnapshot, messages]) {
+        const assistants = visible.filter(
+          (message) => message.role === "assistant",
+        );
+        expect(assistants).toHaveLength(1);
+        expect(
+          assistants[0]?.content.map((part) =>
+            part.type === "text"
+              ? `text:${part.text}`
+              : part.type === "tool-call"
+                ? `tool:${part.toolCallId}`
+                : part.type === "reasoning"
+                  ? `reasoning:${part.text}`
+                  : part.type,
+          ),
+        ).toEqual([
+          "text:A",
+          "tool:t1",
+          "tool:t2",
+          "reasoning:after tools",
+          "tool:t3",
+          "text:C",
+        ]);
+      }
+    },
+  );
 
   it("joins snapshot-only assistants after the current user without folding earlier turns", async () => {
     const agent = {
@@ -3996,10 +3974,8 @@ describe("AGUIThreadRuntimeCore", () => {
     return { runAgent, agent, userMessage };
   };
 
-  it("feeds history.resume() stream on unstable_resume instead of re-running", async () => {
-    const { runAgent, agent, userMessage } = createResumeHistory();
-
-    const resume = vi.fn(async function* (): AsyncGenerator<
+  const createRecoveredResume = () =>
+    vi.fn(async function* (): AsyncGenerator<
       ChatModelRunResult,
       void,
       unknown
@@ -4009,6 +3985,11 @@ describe("AGUIThreadRuntimeCore", () => {
         status: { type: "complete", reason: "unknown" },
       };
     });
+
+  it("feeds history.resume() stream on unstable_resume instead of re-running", async () => {
+    const { runAgent, agent, userMessage } = createResumeHistory();
+
+    const resume = createRecoveredResume();
 
     const historyAdapter: ThreadHistoryAdapter = {
       load: vi.fn().mockResolvedValue({
@@ -4096,16 +4077,7 @@ describe("AGUIThreadRuntimeCore", () => {
   it("resumeInFlightRun feeds history.resume() stream instead of re-running", async () => {
     const { runAgent, agent, userMessage } = createResumeHistory();
 
-    const resume = vi.fn(async function* (): AsyncGenerator<
-      ChatModelRunResult,
-      void,
-      unknown
-    > {
-      yield {
-        content: [{ type: "text", text: "recovered" }],
-        status: { type: "complete", reason: "unknown" },
-      };
-    });
+    const resume = createRecoveredResume();
 
     const historyAdapter: ThreadHistoryAdapter = {
       load: vi.fn().mockResolvedValue(null),
@@ -4290,9 +4262,8 @@ describe("AGUIThreadRuntimeCore", () => {
     ]);
   });
 
-  it("preserves branchable history on __internal_load", async () => {
-    const agent = { runAgent: vi.fn() } as unknown as HttpAgent;
-    const repository = ExportedMessageRepository.fromBranchableArray(
+  const createBranchingRepository = () =>
+    ExportedMessageRepository.fromBranchableArray(
       [
         {
           message: {
@@ -4321,6 +4292,10 @@ describe("AGUIThreadRuntimeCore", () => {
       ],
       { headId: "msg-2b" },
     );
+
+  it("preserves branchable history on __internal_load", async () => {
+    const agent = { runAgent: vi.fn() } as unknown as HttpAgent;
+    const repository = createBranchingRepository();
 
     const historyAdapter: ThreadHistoryAdapter = {
       load: vi.fn().mockResolvedValue(repository),
@@ -4371,51 +4346,14 @@ describe("AGUIThreadRuntimeCore", () => {
       subscriber.onRunFinalized?.();
     });
     const agent = { runAgent } as unknown as HttpAgent;
-    const repository = ExportedMessageRepository.fromBranchableArray(
-      [
-        {
-          message: {
-            id: "msg-1",
-            role: "user",
-            content: [{ type: "text", text: "Hello" }],
-          },
-          parentId: null,
-        },
-        {
-          message: {
-            id: "msg-2a",
-            role: "assistant",
-            content: [{ type: "text", text: "Option A" }],
-          },
-          parentId: "msg-1",
-        },
-        {
-          message: {
-            id: "msg-2b",
-            role: "assistant",
-            content: [{ type: "text", text: "Option B" }],
-          },
-          parentId: "msg-1",
-        },
-      ],
-      { headId: "msg-2b" },
-    );
+    const repository = createBranchingRepository();
     return { runAgent, agent, repository };
   };
 
   it("preserves branchable history while resuming loaded history", async () => {
     const { runAgent, agent, repository } = createBranchingHistory();
 
-    const resume = vi.fn(async function* (): AsyncGenerator<
-      ChatModelRunResult,
-      void,
-      unknown
-    > {
-      yield {
-        content: [{ type: "text", text: "recovered" }],
-        status: { type: "complete", reason: "unknown" },
-      };
-    });
+    const resume = createRecoveredResume();
     const historyAdapter: ThreadHistoryAdapter = {
       load: vi.fn().mockResolvedValue({
         ...repository,
@@ -4479,35 +4417,7 @@ describe("AGUIThreadRuntimeCore", () => {
       subscriber.onRunFinalized?.();
     });
     const agent = { runAgent } as unknown as HttpAgent;
-    const repository = ExportedMessageRepository.fromBranchableArray(
-      [
-        {
-          message: {
-            id: "msg-1",
-            role: "user",
-            content: [{ type: "text", text: "Hello" }],
-          },
-          parentId: null,
-        },
-        {
-          message: {
-            id: "msg-2a",
-            role: "assistant",
-            content: [{ type: "text", text: "Option A" }],
-          },
-          parentId: "msg-1",
-        },
-        {
-          message: {
-            id: "msg-2b",
-            role: "assistant",
-            content: [{ type: "text", text: "Option B" }],
-          },
-          parentId: "msg-1",
-        },
-      ],
-      { headId: "msg-2b" },
-    );
+    const repository = createBranchingRepository();
     const append = vi.fn().mockResolvedValue(undefined);
     const historyAdapter: ThreadHistoryAdapter = {
       load: vi.fn().mockResolvedValue(repository),
@@ -4546,8 +4456,8 @@ describe("AGUIThreadRuntimeCore", () => {
       ),
     ).toHaveLength(1);
     expect(
-      loadedRepository?.messages.some(({ message }) =>
-        message.id.startsWith("__optimistic__"),
+      loadedRepository?.messages.some(
+        ({ message }) => message.metadata.isOptimistic,
       ),
     ).toBe(false);
     expect(append).not.toHaveBeenCalled();
@@ -4700,26 +4610,40 @@ describe("AGUIThreadRuntimeCore", () => {
     });
   });
 
-  it("calls onError when history.load() throws", async () => {
-    const agent = { runAgent: vi.fn() } as unknown as HttpAgent;
-    const onError = vi.fn<(error: Error) => void>();
+  it.each([
+    {
+      label: "an Error",
+      rejection: new Error("load failed"),
+      expectedMessage: "load failed",
+    },
+    {
+      label: "a non-Error string",
+      rejection: "string error",
+      expectedMessage: "string error",
+    },
+  ])(
+    "calls onError with an Error when history.load() rejects with $label",
+    async ({ rejection, expectedMessage }) => {
+      const agent = { runAgent: vi.fn() } as unknown as HttpAgent;
+      const onError = vi.fn<(error: Error) => void>();
 
-    const historyAdapter: ThreadHistoryAdapter = {
-      load: vi.fn().mockRejectedValue(new Error("load failed")),
-      append: vi.fn(),
-    };
+      const historyAdapter: ThreadHistoryAdapter = {
+        load: vi.fn().mockRejectedValue(rejection),
+        append: vi.fn(),
+      };
 
-    const core = createCore(agent, { onError, history: historyAdapter });
-    await core.__internal_load();
+      const core = createCore(agent, { onError, history: historyAdapter });
+      await core.__internal_load();
 
-    expect(onError).toHaveBeenCalledTimes(1);
-    expect(onError).toHaveBeenCalledWith(expect.any(Error));
-    const error = onError.mock.calls[0]?.[0];
-    expect(error).toBeDefined();
-    if (!error) throw new Error("expected an error");
-    expect(error.message).toBe("load failed");
-    expect(core.isLoading).toBe(false);
-  });
+      expect(onError).toHaveBeenCalledTimes(1);
+      expect(onError).toHaveBeenCalledWith(expect.any(Error));
+      const error = onError.mock.calls[0]?.[0];
+      expect(error).toBeDefined();
+      if (!error) throw new Error("expected an error");
+      expect(error.message).toBe(expectedMessage);
+      expect(core.isLoading).toBe(false);
+    },
+  );
 
   it("settles history loading when onError throws", async () => {
     const consoleError = vi
@@ -4764,26 +4688,6 @@ describe("AGUIThreadRuntimeCore", () => {
 
     expect(core.isLoading).toBe(false);
     expect(core.getMessages()).toHaveLength(0);
-  });
-
-  it("converts non-Error throws to Error in onError callback", async () => {
-    const agent = { runAgent: vi.fn() } as unknown as HttpAgent;
-    const onError = vi.fn<(error: Error) => void>();
-
-    const historyAdapter: ThreadHistoryAdapter = {
-      load: vi.fn().mockRejectedValue("string error"),
-      append: vi.fn(),
-    };
-
-    const core = createCore(agent, { onError, history: historyAdapter });
-    await core.__internal_load();
-
-    expect(onError).toHaveBeenCalledTimes(1);
-    expect(onError).toHaveBeenCalledWith(expect.any(Error));
-    const error = onError.mock.calls[0]?.[0];
-    expect(error).toBeDefined();
-    if (!error) throw new Error("expected an error");
-    expect(error.message).toBe("string error");
   });
 
   it("captures pending interrupts and resumes via submitInterruptResponses", async () => {
@@ -8354,41 +8258,43 @@ describe("AGUIThreadRuntimeCore", () => {
     expect(onCancel).not.toHaveBeenCalled();
   });
 
-  it("rejects resume responses with unknown interrupt ids", async () => {
+  it.each([
+    {
+      label: "unknown interrupt id alongside answered interrupt",
+      responses: [
+        { interruptId: "int-1", status: "resolved" as const },
+        { interruptId: "int-unknown", status: "resolved" as const },
+      ],
+      error: /unknown interrupt id int-unknown/,
+    },
+    {
+      label: "unknown interrupt id when open interrupts are unanswered",
+      responses: [{ interruptId: "int-unknown", status: "resolved" as const }],
+      error: /unknown interrupt id int-unknown/,
+    },
+    {
+      label: "same unknown interrupt id submitted twice",
+      responses: [
+        { interruptId: "int-unknown", status: "resolved" as const },
+        { interruptId: "int-unknown", status: "cancelled" as const },
+      ],
+      error: /unknown interrupt id int-unknown/,
+    },
+    {
+      label: "duplicate known interrupt id",
+      responses: [
+        { interruptId: "int-1", status: "resolved" as const },
+        { interruptId: "int-1", status: "cancelled" as const },
+      ],
+      error: /duplicate response/,
+    },
+  ])("rejects resume responses with $label", async ({ responses, error }) => {
     const { core, runAgent } = createInterruptedThread();
     await core.append(createAppendMessage());
 
-    await expect(
-      core.submitInterruptResponses([
-        { interruptId: "int-1", status: "resolved" },
-        { interruptId: "int-unknown", status: "resolved" },
-      ]),
-    ).rejects.toThrow(/unknown interrupt id int-unknown/);
-    expect(runAgent).toHaveBeenCalledTimes(1);
-  });
-
-  it("reports an unknown interrupt id even when open interrupts are unanswered", async () => {
-    const { core, runAgent } = createInterruptedThread();
-    await core.append(createAppendMessage());
-
-    await expect(
-      core.submitInterruptResponses([
-        { interruptId: "int-unknown", status: "resolved" },
-      ]),
-    ).rejects.toThrow(/unknown interrupt id int-unknown/);
-    expect(runAgent).toHaveBeenCalledTimes(1);
-  });
-
-  it("reports an unknown interrupt id when the same unknown id is submitted twice", async () => {
-    const { core, runAgent } = createInterruptedThread();
-    await core.append(createAppendMessage());
-
-    await expect(
-      core.submitInterruptResponses([
-        { interruptId: "int-unknown", status: "resolved" },
-        { interruptId: "int-unknown", status: "cancelled" },
-      ]),
-    ).rejects.toThrow(/unknown interrupt id int-unknown/);
+    await expect(core.submitInterruptResponses(responses)).rejects.toThrow(
+      error,
+    );
     expect(runAgent).toHaveBeenCalledTimes(1);
   });
 
@@ -8418,19 +8324,6 @@ describe("AGUIThreadRuntimeCore", () => {
         { interruptId: "int-1", status: "resolved" },
       ]),
     ).rejects.toThrow(/malformed expiresAt/);
-  });
-
-  it("rejects duplicate interruptId in resume responses", async () => {
-    const { core, runAgent } = createInterruptedThread();
-    await core.append(createAppendMessage());
-
-    await expect(
-      core.submitInterruptResponses([
-        { interruptId: "int-1", status: "resolved" },
-        { interruptId: "int-1", status: "cancelled" },
-      ]),
-    ).rejects.toThrow(/duplicate response/);
-    expect(runAgent).toHaveBeenCalledTimes(1);
   });
 
   it("rejects resume entries without an interruptId or with an invalid status", async () => {
@@ -8577,19 +8470,7 @@ describe("AGUIThreadRuntimeCore", () => {
     expect(stateAtRun).toEqual({ initial: false, snapshot: 42 });
   });
 
-  it("setState updates getState immediately", () => {
-    const agent = {
-      runAgent: vi.fn(async (_input, subscriber) => {
-        subscriber.onRunFinalized?.();
-      }),
-    } as unknown as HttpAgent;
-
-    const core = createCore(agent);
-    core.setState({ count: 7 });
-    expect(core.getState()).toEqual({ count: 7 });
-  });
-
-  it("setState rides the next run as input.state", async () => {
+  it("setState updates getState immediately and rides the next run as input.state", async () => {
     const runInputs: any[] = [];
     const agent = {
       runAgent: vi.fn(async (input, subscriber) => {
@@ -8600,6 +8481,7 @@ describe("AGUIThreadRuntimeCore", () => {
 
     const core = createCore(agent);
     core.setState({ count: 3, label: "optimistic" });
+    expect(core.getState()).toEqual({ count: 3, label: "optimistic" });
     await core.append(createAppendMessage());
 
     expect(runInputs[0].state).toEqual({ count: 3, label: "optimistic" });
@@ -8735,11 +8617,20 @@ describe("AGUIThreadRuntimeCore", () => {
       append,
     } as unknown as ThreadHistoryAdapter;
 
+    let runningId!: string;
     const agent = {
       runAgent: vi.fn(async (_input, subscriber) => {
         subscriber.onTextMessageContentEvent?.({
           event: { type: "TEXT_MESSAGE_CONTENT", delta: "ok" },
         });
+        const inFlight = core.getMessages().at(-1) as ThreadAssistantMessage;
+        runningId = inFlight.id;
+        expect(inFlight.metadata.isOptimistic).toBe(true);
+        expect(
+          append.mock.calls.some(
+            ([entry]) => entry.message.role === "assistant",
+          ),
+        ).toBe(false);
         subscriber.onRunFinalized?.();
       }),
     } as unknown as HttpAgent;
@@ -8747,6 +8638,7 @@ describe("AGUIThreadRuntimeCore", () => {
     const core = createCore(agent, { history });
     await core.append(createAppendMessage());
 
+    const [user, assistant] = core.getMessages();
     const assistantAppendEntry = append.mock.calls
       .map(([entry]) => entry)
       .find((entry) => entry.message.role === "assistant");
@@ -8757,17 +8649,22 @@ describe("AGUIThreadRuntimeCore", () => {
     ) {
       throw new Error("expected an assistant history entry");
     }
-    expect(assistantAppendEntry.message.id.startsWith("__optimistic__")).toBe(
-      false,
-    );
+    expect(assistantAppendEntry.parentId).toBe(user!.id);
+    expect(assistantAppendEntry.message.id).toBe(runningId);
+    expect(assistant!.id).toBe(runningId);
+    expect(assistantAppendEntry.message.metadata.isOptimistic).toBe(false);
   });
 
   it("stabilizes the assistant id at terminal state when no server messageId is provided", async () => {
+    let runningId!: string;
     const agent = {
       runAgent: vi.fn(async (_input, subscriber) => {
         subscriber.onTextMessageContentEvent?.({
           event: { type: "TEXT_MESSAGE_CONTENT", delta: "ok" },
         });
+        const inFlight = core.getMessages().at(-1) as ThreadAssistantMessage;
+        runningId = inFlight.id;
+        expect(inFlight.metadata.isOptimistic).toBe(true);
         notifyRunFinished(subscriber, "run");
       }),
     } as unknown as HttpAgent;
@@ -8776,8 +8673,10 @@ describe("AGUIThreadRuntimeCore", () => {
     await core.append(createAppendMessage());
 
     const assistant = core.getMessages().at(-1) as ThreadAssistantMessage;
-    expect(assistant.id.startsWith("__optimistic__")).toBe(false);
+    expect(assistant.id).toBe(runningId);
     expect(assistant.id.length).toBeGreaterThan(0);
+    expect(agUiWireMessageId(assistant)).toBe(runningId);
+    expect(assistant.metadata.isOptimistic).toBe(false);
     expect(assistant.status).toMatchObject({ type: "complete" });
   });
 
@@ -8843,6 +8742,7 @@ describe("AGUIThreadRuntimeCore", () => {
       append,
     } as unknown as ThreadHistoryAdapter;
 
+    let runningId: string | undefined;
     const agent = {
       runAgent: vi.fn(async (_input, subscriber) => {
         subscriber.onToolCallStartEvent?.({
@@ -8852,9 +8752,15 @@ describe("AGUIThreadRuntimeCore", () => {
             toolCallName: "lookup",
           },
         });
+        if (!runningId) {
+          const inFlight = core.getMessages().at(-1) as ThreadAssistantMessage;
+          runningId = inFlight.id;
+          expect(inFlight.metadata.isOptimistic).toBe(true);
+        }
         subscriber.onToolCallEndEvent?.({
           event: { type: "TOOL_CALL_END", toolCallId: "tc-leaky" },
         });
+        notifyRunFinished(subscriber, "run");
         subscriber.onRunFinalized?.();
       }),
     } as unknown as HttpAgent;
@@ -8862,10 +8768,19 @@ describe("AGUIThreadRuntimeCore", () => {
     const core = createCore(agent, { history });
     await core.append(createAppendMessage());
 
+    const user = core.getMessages()[0]!;
     const assistant = core
       .getMessages()
       .findLast((m) => m.role === "assistant") as ThreadAssistantMessage;
-    expect(assistant.id.startsWith("__optimistic__")).toBe(false);
+    expect(assistant.id).toBe(runningId);
+    expect(assistant.status).toEqual({
+      type: "requires-action",
+      reason: "tool-calls",
+    });
+    expect(assistant.metadata.isOptimistic).toBe(false);
+    expect(
+      append.mock.calls.some(([entry]) => entry.message.role === "assistant"),
+    ).toBe(false);
 
     core.addToolResult({
       messageId: assistant.id,
@@ -8885,8 +8800,15 @@ describe("AGUIThreadRuntimeCore", () => {
     ) {
       throw new Error("expected an assistant history entry");
     }
-    expect(assistantAppendEntry.message.id.startsWith("__optimistic__")).toBe(
-      false,
+    expect(assistantAppendEntry.parentId).toBe(user.id);
+    expect(assistantAppendEntry.message.id).toBe(runningId);
+    expect(assistantAppendEntry.message.metadata.isOptimistic).toBe(false);
+    expect(assistantAppendEntry.message.content).toContainEqual(
+      expect.objectContaining({
+        type: "tool-call",
+        toolCallId: "tc-leaky",
+        result: { ok: true },
+      }),
     );
   });
 
@@ -8966,22 +8888,28 @@ describe("AGUIThreadRuntimeCore", () => {
     const core = createCore(agent);
     await core.append(createAppendMessage());
 
-    expect(midRunAssistant?.id.startsWith("__optimistic__")).toBe(false);
+    expect(midRunAssistant?.id.length).toBeGreaterThan(0);
     expect(midRunAssistant?.metadata.isOptimistic).toBe(true);
 
     const assistant = core
       .getMessages()
       .find((m) => agUiWireMessageId(m) === serverId) as ThreadAssistantMessage;
     expect(assistant).toBeDefined();
+    expect(assistant.id).toBe(midRunAssistant?.id);
+    expect(agUiWireMessageId(assistant)).toBe(serverId);
     expect(assistant.metadata.isOptimistic).toBeUndefined();
   });
 
   it("clears the optimistic flag when the id stabilizes without a server id", async () => {
+    let runningId!: string;
     const agent = {
       runAgent: vi.fn(async (_input, subscriber) => {
         subscriber.onTextMessageContentEvent?.({
           event: { type: "TEXT_MESSAGE_CONTENT", delta: "ok" },
         });
+        const inFlight = core.getMessages().at(-1) as ThreadAssistantMessage;
+        runningId = inFlight.id;
+        expect(inFlight.metadata.isOptimistic).toBe(true);
         subscriber.onRunFinalized?.();
       }),
     } as unknown as HttpAgent;
@@ -8990,7 +8918,9 @@ describe("AGUIThreadRuntimeCore", () => {
     await core.append(createAppendMessage());
 
     const assistant = core.getMessages().at(-1) as ThreadAssistantMessage;
-    expect(assistant.id.startsWith("__optimistic__")).toBe(false);
+    expect(assistant.id).toBe(runningId);
+    expect(assistant.id.length).toBeGreaterThan(0);
+    expect(agUiWireMessageId(assistant)).toBe(runningId);
     expect(assistant.metadata.isOptimistic).toBe(false);
   });
 
@@ -9051,13 +8981,25 @@ describe("AGUIThreadRuntimeCore", () => {
       role: "user",
       content: [{ type: "text", text: "hi" }],
     });
-    expect(
-      messages.some((message) => message.id.startsWith("__optimistic__")),
-    ).toBe(false);
-    expect(core.getMessageRepository().messages).toContainEqual({
+    const repository = core.getMessageRepository();
+    expect(repository.headId).toBe(messages[0]!.id);
+    expect(repository.messages).toHaveLength(2);
+    expect(repository.messages).toContainEqual({
       parentId: null,
       message: historyMessage,
     });
+    expect(repository.messages).toContainEqual({
+      parentId: null,
+      message: messages[0],
+    });
+    expect(
+      repository.messages.some(({ message }) => message.metadata.isOptimistic),
+    ).toBe(false);
+    expect(
+      vi
+        .mocked(history.append)
+        .mock.calls.some(([entry]) => entry.message.role === "assistant"),
+    ).toBe(false);
   });
 
   it("skips duplicate ids in flat snapshots", () => {
@@ -9496,7 +9438,7 @@ describe("AGUIThreadRuntimeCore", () => {
     expect(runInputs[2].forwardedProps.a2uiAction).toBeUndefined();
   });
 
-  it("defers A2UI action runs until the active run settles", async () => {
+  const createHeldA2uiRun = () => {
     const runInputs: any[] = [];
     let releaseRun!: () => void;
     const activeRun = new Promise<void>((resolve) => {
@@ -9508,8 +9450,14 @@ describe("AGUIThreadRuntimeCore", () => {
         if (runInputs.length === 1) await activeRun;
         subscriber.onRunFinalized?.();
       }),
+      abortRun: vi.fn(),
     } as unknown as HttpAgent;
     const core = createCore(agent);
+    return { agent, core, runInputs, releaseRun };
+  };
+
+  it("defers A2UI action runs until the active run settles", async () => {
+    const { agent, core, runInputs, releaseRun } = createHeldA2uiRun();
 
     const initialRun = core.append(createAppendMessage());
     expect(agent.runAgent).toHaveBeenCalledTimes(1);
@@ -9532,23 +9480,20 @@ describe("AGUIThreadRuntimeCore", () => {
   });
 
   it("clears deferred A2UI actions when external messages replace the thread", async () => {
-    const runInputs: any[] = [];
-    let releaseRun!: () => void;
-    const activeRun = new Promise<void>((resolve) => {
-      releaseRun = resolve;
-    });
-    const agent = {
-      runAgent: vi.fn(async (input, subscriber) => {
-        runInputs.push(input);
-        if (runInputs.length === 1) await activeRun;
-        subscriber.onRunFinalized?.();
-      }),
-    } as unknown as HttpAgent;
-    const core = createCore(agent);
+    const { core, runInputs, releaseRun } = createHeldA2uiRun();
 
     const initialRun = core.append(createAppendMessage());
     core.sendA2uiAction({ type: "a2ui:action", name: "continue" });
-    core.applyExternalMessages([]);
+    core.applyExternalMessages([
+      {
+        id: "replacement",
+        role: "user",
+        createdAt: new Date(),
+        content: [{ type: "text", text: "replacement" }],
+        attachments: [],
+        metadata: { custom: {} },
+      },
+    ]);
 
     releaseRun();
     await initialRun;
@@ -9680,20 +9625,7 @@ describe("AGUIThreadRuntimeCore", () => {
   });
 
   it("does not start an actionless run when an append consumes a deferred A2UI action", async () => {
-    const runInputs: any[] = [];
-    let releaseRun!: () => void;
-    const activeRun = new Promise<void>((resolve) => {
-      releaseRun = resolve;
-    });
-    const agent = {
-      runAgent: vi.fn(async (input, subscriber) => {
-        runInputs.push(input);
-        if (runInputs.length === 1) await activeRun;
-        subscriber.onRunFinalized?.();
-      }),
-      abortRun: vi.fn(),
-    } as unknown as HttpAgent;
-    const core = createCore(agent);
+    const { agent, core, runInputs, releaseRun } = createHeldA2uiRun();
 
     const initialRun = core.append(createAppendMessage());
     core.sendA2uiAction({ type: "a2ui:action", name: "continue" });
@@ -9750,20 +9682,7 @@ describe("AGUIThreadRuntimeCore", () => {
   });
 
   it("clears pending A2UI actions before replaying a resume stream", async () => {
-    const runInputs: any[] = [];
-    let releaseRun!: () => void;
-    const activeRun = new Promise<void>((resolve) => {
-      releaseRun = resolve;
-    });
-    const agent = {
-      runAgent: vi.fn(async (input, subscriber) => {
-        runInputs.push(input);
-        if (runInputs.length === 1) await activeRun;
-        subscriber.onRunFinalized?.();
-      }),
-      abortRun: vi.fn(),
-    } as unknown as HttpAgent;
-    const core = createCore(agent);
+    const { core, runInputs, releaseRun } = createHeldA2uiRun();
 
     const initialRun = core.append(createAppendMessage());
     const userId = core.getMessages()[0]!.id;
@@ -9784,11 +9703,11 @@ describe("AGUIThreadRuntimeCore", () => {
         };
       },
     });
+    await core.append(createAppendMessage());
 
     releaseRun();
     await initialRun;
     await new Promise((resolve) => setTimeout(resolve, 0));
-    await core.append(createAppendMessage());
 
     expect(runInputs).toHaveLength(2);
     expect(runInputs[1].forwardedProps.a2uiAction).toBeUndefined();
