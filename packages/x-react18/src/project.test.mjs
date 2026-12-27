@@ -28,10 +28,20 @@ function fixture() {
   return { cwd, touch };
 }
 
-test("a source git ignores, such as one a cache restore writes after dist, leaves dist fresh", () => {
+test("generated files and tests outside the build leave dist fresh", () => {
   const { cwd, touch } = fixture();
   try {
     touch("src/generated.ts", 3_000);
+    mkdirSync(join(cwd, "src/nested/__tests__"), { recursive: true });
+    for (const file of [
+      "src/a.test.ts",
+      "src/nested/b.test.tsx",
+      "src/nested/__tests__/helper.ts",
+    ]) {
+      writeFileSync(join(cwd, file), "export {};\n");
+      touch(file, 3_000);
+    }
+    assert.equal(spawnSync("git", ["add", "src/a.test.ts"], { cwd }).status, 0);
     assert.equal(declarationState(cwd), "fresh");
   } finally {
     rmSync(cwd, { recursive: true, force: true });
