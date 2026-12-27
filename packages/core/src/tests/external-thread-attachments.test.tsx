@@ -127,6 +127,40 @@ const setupPartialSend = (type: "thread" | "edit" = "thread") => {
   };
 };
 
+const setupDeferredSend = () => {
+  const upload = Promise.withResolvers<CompleteAttachment>();
+  const file = new File(["data"], "notes.txt", { type: "text/plain" });
+  const base = {
+    id: "att-1",
+    type: "file" as const,
+    name: file.name,
+    contentType: file.type,
+  };
+  const send = vi.fn(() => upload.promise);
+  const onNew = vi.fn<NonNullable<ExternalThreadProps["onNew"]>>();
+  const aui = renderThreadWithProps({
+    onNew,
+    attachmentAdapter: {
+      accept: "*",
+      add: async () => ({
+        ...base,
+        file,
+        status: { type: "requires-action", reason: "composer-send" },
+      }),
+      send,
+      remove: async () => {},
+    },
+  });
+  return {
+    composer: () => aui().thread.composer(),
+    file,
+    send,
+    onNew,
+    completeSend: () =>
+      upload.resolve({ ...base, status: { type: "complete" }, content: [] }),
+  };
+};
+
 describe("ExternalThread attachments", () => {
   it.each([0, 1])(
     "removes duplicate attachment %i and retains the other clients",
@@ -1738,30 +1772,7 @@ describe("ExternalThread attachments", () => {
   });
 
   it("preserves composer state while attachments are prepared for send", async () => {
-    let resolveSend!: (attachment: CompleteAttachment) => void;
-    const onNew = vi.fn<NonNullable<ExternalThreadProps["onNew"]>>();
-    const file = new File(["data"], "notes.txt", { type: "text/plain" });
-    const adapter = {
-      accept: "*",
-      add: async () => ({
-        id: "att-1",
-        type: "file" as const,
-        name: file.name,
-        contentType: file.type,
-        file,
-        status: {
-          type: "requires-action" as const,
-          reason: "composer-send" as const,
-        },
-      }),
-      send: () =>
-        new Promise<CompleteAttachment>((resolve) => {
-          resolveSend = resolve;
-        }),
-      remove: async () => {},
-    };
-    const aui = renderThreadWithProps({ attachmentAdapter: adapter, onNew });
-    const composer = () => aui().thread.composer();
+    const { composer, file, send, onNew, completeSend } = setupDeferredSend();
 
     await act(() => composer().addAttachment(file));
     act(() => {
@@ -1772,49 +1783,22 @@ describe("ExternalThread attachments", () => {
       composer().setRole("system");
       composer().setRunConfig({ custom: { model: "model-b" } });
     });
-    await act(async () => {
-      resolveSend({
-        id: "att-1",
-        type: "file",
-        name: file.name,
-        contentType: file.type,
-        status: { type: "complete" },
-        content: [],
-      });
-    });
+    await act(async () => completeSend());
 
     await waitFor(() => expect(onNew).toHaveBeenCalledTimes(1));
+    expect(send).toHaveBeenCalledTimes(1);
     expect(onNew.mock.calls[0]![0]).toMatchObject({
       role: "assistant",
       runConfig: { custom: { model: "model-a" } },
     });
+    expect(composer().getState()).toMatchObject({
+      role: "system",
+      runConfig: { custom: { model: "model-b" } },
+    });
   });
 
   it("serializes sends while attachments are prepared", async () => {
-    let resolveSend!: (attachment: CompleteAttachment) => void;
-    const onNew = vi.fn<NonNullable<ExternalThreadProps["onNew"]>>();
-    const file = new File(["data"], "notes.txt", { type: "text/plain" });
-    const adapter = {
-      accept: "*",
-      add: async () => ({
-        id: "att-1",
-        type: "file" as const,
-        name: file.name,
-        contentType: file.type,
-        file,
-        status: {
-          type: "requires-action" as const,
-          reason: "composer-send" as const,
-        },
-      }),
-      send: () =>
-        new Promise<CompleteAttachment>((resolve) => {
-          resolveSend = resolve;
-        }),
-      remove: async () => {},
-    };
-    const aui = renderThreadWithProps({ attachmentAdapter: adapter, onNew });
-    const composer = () => aui().thread.composer();
+    const { composer, file, send, onNew, completeSend } = setupDeferredSend();
 
     await act(() => composer().addAttachment(file));
     act(() => {
@@ -1824,21 +1808,19 @@ describe("ExternalThread attachments", () => {
       composer().send();
     });
 
+    await waitFor(() =>
+      expect(composer().getState()).toMatchObject({
+        text: "second message",
+        canSend: false,
+      }),
+    );
+    expect(send).toHaveBeenCalledTimes(1);
     expect(onNew).not.toHaveBeenCalled();
-    await waitFor(() => expect(composer().getState().canSend).toBe(false));
 
-    await act(async () => {
-      resolveSend({
-        id: "att-1",
-        type: "file",
-        name: file.name,
-        contentType: file.type,
-        status: { type: "complete" },
-        content: [],
-      });
-    });
+    await act(async () => completeSend());
 
     await waitFor(() => expect(onNew).toHaveBeenCalledTimes(1));
+    expect(send).toHaveBeenCalledTimes(1);
     expect(onNew.mock.calls[0]![0]).toMatchObject({
       content: [{ type: "text", text: "first message" }],
     });
