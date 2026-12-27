@@ -209,6 +209,33 @@ const mountListWithTitleMessage = (adapter: RemoteThreadListAdapter) => {
   return { handle };
 };
 
+const createAdapterConfigSource = (
+  getAdapter: () => RemoteThreadListAdapter,
+) => {
+  const listeners = new Set<() => void>();
+  const source: AssistantConfigSource = {
+    getConfig: () =>
+      AuiConfig({
+        threads: RemoteThreadList({
+          adapter: getAdapter(),
+          thread: (id) => StubThread({ threadId: id }) as never,
+        }),
+      }),
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
+  const notify = () => {
+    flushTapSync(() => {
+      for (const listener of listeners) listener();
+    });
+  };
+  return { source, notify };
+};
+
 describe("RemoteThreadList without adapter unarchive", () => {
   const makeArchivedAdapter = () => {
     const adapter = makeAdapter({
@@ -713,7 +740,7 @@ describe("RemoteThreadList", () => {
     handle.destroy();
   });
 
-  const mountPendingThreadList = () => {
+  const mountListedDuplicate = async () => {
     const list = deferred<{ threads: RemoteThreadMetadata[] }>();
     const initialize = deferred<{ remoteId: string; externalId: undefined }>();
     const adapter = makeAdapter({
@@ -722,11 +749,6 @@ describe("RemoteThreadList", () => {
     });
     const { handle } = mountList(adapter);
     const aui = handle.getClient();
-    return { list, initialize, adapter, handle, aui };
-  };
-
-  it("moves off the main thread when a delete of its listed duplicate lands on it", async () => {
-    const { list, initialize, adapter, handle, aui } = mountPendingThreadList();
     const loading = aui.threads.getLoadThreadsPromise();
     const localId = aui.threads.getState().mainThreadId;
     const initialization = aui.threads.item("main").initialize();
@@ -739,6 +761,12 @@ describe("RemoteThreadList", () => {
     await waitFor(() => {
       expect(aui.threads.getState().threadIds).toContain("remote-1");
     });
+    return { initialize, initialization, localId, adapter, handle, aui };
+  };
+
+  it("moves off the main thread when a delete of its listed duplicate lands on it", async () => {
+    const { initialize, initialization, localId, adapter, handle, aui } =
+      await mountListedDuplicate();
 
     const deletion = aui.threads.item({ id: "remote-1" }).delete();
     initialize.resolve({ remoteId: "remote-1", externalId: undefined });
@@ -755,19 +783,8 @@ describe("RemoteThreadList", () => {
   });
 
   it("moves off the main thread when an archive of its listed duplicate settles before initialize", async () => {
-    const { list, initialize, adapter, handle, aui } = mountPendingThreadList();
-    const loading = aui.threads.getLoadThreadsPromise();
-    const localId = aui.threads.getState().mainThreadId;
-    const initialization = aui.threads.item("main").initialize();
-    await waitFor(() => {
-      expect(aui.threads.item("main").getState().status).toBe("regular");
-    });
-
-    list.resolve({ threads: [{ status: "regular", remoteId: "remote-1" }] });
-    await loading;
-    await waitFor(() => {
-      expect(aui.threads.getState().threadIds).toContain("remote-1");
-    });
+    const { initialize, initialization, localId, adapter, handle, aui } =
+      await mountListedDuplicate();
     await aui.threads.item({ id: "remote-1" }).archive();
 
     initialize.resolve({ remoteId: "remote-1", externalId: undefined });
@@ -784,19 +801,8 @@ describe("RemoteThreadList", () => {
   });
 
   it("moves off the main thread when a delete of its listed duplicate settles before initialize", async () => {
-    const { list, initialize, adapter, handle, aui } = mountPendingThreadList();
-    const loading = aui.threads.getLoadThreadsPromise();
-    const localId = aui.threads.getState().mainThreadId;
-    const initialization = aui.threads.item("main").initialize();
-    await waitFor(() => {
-      expect(aui.threads.item("main").getState().status).toBe("regular");
-    });
-
-    list.resolve({ threads: [{ status: "regular", remoteId: "remote-1" }] });
-    await loading;
-    await waitFor(() => {
-      expect(aui.threads.getState().threadIds).toContain("remote-1");
-    });
+    const { initialize, initialization, localId, adapter, handle, aui } =
+      await mountListedDuplicate();
     await aui.threads.item({ id: "remote-1" }).delete();
 
     initialize.resolve({ remoteId: "remote-1", externalId: undefined });
@@ -2640,22 +2646,7 @@ describe("RemoteThreadList", () => {
       })),
     });
     let adapter: RemoteThreadListAdapter = { ...methods };
-    const listeners = new Set<() => void>();
-    const source: AssistantConfigSource = {
-      getConfig: () =>
-        AuiConfig({
-          threads: RemoteThreadList({
-            adapter,
-            thread: (id) => StubThread({ threadId: id }) as never,
-          }),
-        }),
-      subscribe: (listener) => {
-        listeners.add(listener);
-        return () => {
-          listeners.delete(listener);
-        };
-      },
-    };
+    const { source, notify } = createAdapterConfigSource(() => adapter);
     const handle = createAssistantClient(source);
     handle.subscribe(() => {});
     await handle.getClient().threads.getLoadThreadsPromise();
@@ -2664,7 +2655,7 @@ describe("RemoteThreadList", () => {
     });
     expect(methods.list).toHaveBeenCalledTimes(1);
     adapter = { ...methods };
-    for (const listener of listeners) listener();
+    notify();
     await waitFor(() => {
       expect(handle.getClient().threads.getState().threadIds).toEqual(["t1"]);
     });
@@ -2688,22 +2679,7 @@ describe("RemoteThreadList", () => {
       })),
     });
     let adapter: RemoteThreadListAdapter = { ...methodsA };
-    const listeners = new Set<() => void>();
-    const source: AssistantConfigSource = {
-      getConfig: () =>
-        AuiConfig({
-          threads: RemoteThreadList({
-            adapter,
-            thread: (id) => StubThread({ threadId: id }) as never,
-          }),
-        }),
-      subscribe: (listener) => {
-        listeners.add(listener);
-        return () => {
-          listeners.delete(listener);
-        };
-      },
-    };
+    const { source, notify } = createAdapterConfigSource(() => adapter);
     const handle = createAssistantClient(source);
     handle.subscribe(() => {});
     await handle.getClient().threads.getLoadThreadsPromise();
@@ -2715,7 +2691,7 @@ describe("RemoteThreadList", () => {
     });
 
     adapter = { ...methodsB };
-    for (const listener of listeners) listener();
+    notify();
     await vi.waitFor(async () => {
       await handle.getClient().threads.reload();
       expect(handle.getClient().threads.getState().threadIds).toEqual([
@@ -2932,22 +2908,7 @@ describe("RemoteThreadList", () => {
         }),
     });
     let adapter: RemoteThreadListAdapter = { ...methodsA };
-    const listeners = new Set<() => void>();
-    const source: AssistantConfigSource = {
-      getConfig: () =>
-        AuiConfig({
-          threads: RemoteThreadList({
-            adapter,
-            thread: (id) => StubThread({ threadId: id }) as never,
-          }),
-        }),
-      subscribe: (listener) => {
-        listeners.add(listener);
-        return () => {
-          listeners.delete(listener);
-        };
-      },
-    };
+    const { source, notify } = createAdapterConfigSource(() => adapter);
     const handle = createAssistantClient(source);
     handle.subscribe(() => {});
     await handle.getClient().threads.getLoadThreadsPromise();
@@ -2959,7 +2920,7 @@ describe("RemoteThreadList", () => {
     });
 
     adapter = { ...methodsB };
-    for (const listener of listeners) listener();
+    notify();
     const consoleError = vi
       .spyOn(console, "error")
       .mockImplementation(() => {});
@@ -3173,22 +3134,7 @@ describe("RemoteThreadList", () => {
       })),
     });
     let adapter: RemoteThreadListAdapter = { ...methodsA };
-    const listeners = new Set<() => void>();
-    const source: AssistantConfigSource = {
-      getConfig: () =>
-        AuiConfig({
-          threads: RemoteThreadList({
-            adapter,
-            thread: (id) => StubThread({ threadId: id }) as never,
-          }),
-        }),
-      subscribe: (listener) => {
-        listeners.add(listener);
-        return () => {
-          listeners.delete(listener);
-        };
-      },
-    };
+    const { source, notify } = createAdapterConfigSource(() => adapter);
     const handle = createAssistantClient(source);
     handle.subscribe(() => {});
     await handle.getClient().threads.getLoadThreadsPromise();
@@ -3196,7 +3142,7 @@ describe("RemoteThreadList", () => {
     const renameTask = handle.getClient().threads.item("main").rename("leaked");
 
     adapter = { ...methodsB };
-    for (const listener of listeners) listener();
+    notify();
     await vi.waitFor(async () => {
       await handle.getClient().threads.reload();
       expect(handle.getClient().threads.getState().threadIds).toEqual([

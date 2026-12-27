@@ -800,22 +800,24 @@ describe("ToolInvocationTracker", () => {
       onResult,
       onStatusesChange,
     });
-    tracker.setState(createState([]));
+    tracker.setState(createState([], false));
 
     tracker.setState(
-      createState([
-        createAssistantMessage(
-          '{"query":"London"}',
-          { query: "London" },
-          { result: { source: "history" } },
-        ),
-      ]),
+      createState(
+        [
+          createAssistantMessage(
+            '{"query":"London"}',
+            { query: "London" },
+            { result: { source: "history" } },
+          ),
+        ],
+        false,
+      ),
     );
 
-    await waitFor(() => {
-      expect(execute).not.toHaveBeenCalled();
-      expect(onResult).not.toHaveBeenCalled();
-    });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(execute).not.toHaveBeenCalled();
+    expect(onResult).not.toHaveBeenCalled();
   });
 
   const createDeleteFileTracker = (
@@ -1725,6 +1727,7 @@ describe("ToolInvocationTracker", () => {
 
     await waitFor(() => {
       expect(execute).toHaveBeenCalledTimes(1);
+      expect(onResult).toHaveBeenCalledTimes(1);
     });
 
     tracker.reset();
@@ -1746,10 +1749,9 @@ describe("ToolInvocationTracker", () => {
       ),
     );
 
-    await waitFor(() => {
-      expect(execute).toHaveBeenCalledTimes(1);
-      expect(onResult).toHaveBeenCalledTimes(1);
-    });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(onResult).toHaveBeenCalledTimes(1);
   });
 
   it("still processes nested unresolved tool calls when the parent tool call is already resolved", async () => {
@@ -1906,61 +1908,82 @@ describe("ToolInvocationTracker", () => {
           resolveExecute = resolve;
         }),
     );
+    const streamCall = vi.fn();
     const getTools = () => ({
       weatherSearch: {
         parameters: { type: "object", properties: {} },
         execute,
+        streamCall,
       } satisfies Tool,
     });
     const onResult = vi.fn();
-    const onStatusesChange = () => {};
+    const statuses: (ToolExecutionStatus | undefined)[] = [];
+    const onStatusesChange = (s: ReadonlyMap<string, ToolExecutionStatus>) => {
+      statuses.push(s.get("tool-1"));
+    };
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
 
-    const tracker = new ToolInvocationTracker(getTools, {
-      onResult,
-      onStatusesChange,
-    });
-    tracker.setState(createState([], false));
+    try {
+      const tracker = new ToolInvocationTracker(getTools, {
+        onResult,
+        onStatusesChange,
+      });
+      tracker.setState(createState([], false));
 
-    tracker.setState(
-      createState(
-        [
-          createAssistantMessage('{"a":1,"b":2}', {
-            a: 1,
-            b: 2,
-          }),
-        ],
-        false,
-      ),
-    );
-
-    await waitFor(() => {
-      expect(execute).toHaveBeenCalledTimes(1);
-    });
-
-    tracker.setState(
-      createState(
-        [
-          createAssistantMessage(
-            '{"b":2,"a":1}',
-            {
+      tracker.setState(
+        createState(
+          [
+            createAssistantMessage('{"a":1,"b":2}', {
               a: 1,
               b: 2,
-            },
-            {
-              result: { source: "backend" },
-            },
-          ),
-        ],
-        false,
-      ),
-    );
+            }),
+          ],
+          false,
+        ),
+      );
 
-    resolveExecute?.({ source: "client" });
-    await Promise.resolve();
+      await waitFor(() => {
+        expect(execute).toHaveBeenCalledTimes(1);
+        expect(statuses).toEqual([{ type: "executing" }]);
+      });
 
-    await waitFor(() => {
+      tracker.setState(
+        createState(
+          [
+            createAssistantMessage(
+              '{"b":2,"a":1}',
+              {
+                a: 1,
+                b: 2,
+              },
+              {
+                result: { source: "backend" },
+              },
+            ),
+          ],
+          false,
+        ),
+      );
+
+      const [reader] = streamCall.mock.calls[0]!;
+      const response = await reader.response.get();
+      expect(response.result).toEqual({ source: "backend" });
+      expect(tracker.getStatuses().get("tool-1")).toEqual({
+        type: "executing",
+      });
+
+      resolveExecute?.({ source: "client" });
+
+      await waitFor(() => {
+        expect(statuses).toEqual([{ type: "executing" }, undefined]);
+      });
+
+      expect(tracker.getStatuses().has("tool-1")).toBe(false);
       expect(onResult).not.toHaveBeenCalled();
-    });
+      expect(warnSpy).not.toHaveBeenCalled();
+    } finally {
+      warnSpy.mockRestore();
+    }
   });
 
   it("fires streamCall for already-resolved tool calls loaded after the initial snapshot", async () => {
