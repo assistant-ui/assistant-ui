@@ -1,4 +1,4 @@
-import { act, type ReactNode } from "react";
+import { act, type JSXElementConstructor, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -94,203 +94,35 @@ declare global {
 
 type Extra = { accessibilityRole?: "link" | undefined };
 
-const actionable: ReadonlyArray<{
-  name: string;
-  render: (extra: Extra) => ReactNode;
-}> = [
-  {
-    name: "ActionBarCopy",
-    render: (e) => (
-      <ActionBarCopy testID="t" {...e}>
-        x
-      </ActionBarCopy>
-    ),
-  },
-  {
-    name: "ActionBarEdit",
-    render: (e) => (
-      <ActionBarEdit testID="t" {...e}>
-        x
-      </ActionBarEdit>
-    ),
-  },
-  {
-    name: "ActionBarFeedbackNegative",
-    render: (e) => (
-      <ActionBarFeedbackNegative testID="t" {...e}>
-        x
-      </ActionBarFeedbackNegative>
-    ),
-  },
-  {
-    name: "ActionBarFeedbackPositive",
-    render: (e) => (
-      <ActionBarFeedbackPositive testID="t" {...e}>
-        x
-      </ActionBarFeedbackPositive>
-    ),
-  },
-  {
-    name: "ActionBarReload",
-    render: (e) => (
-      <ActionBarReload testID="t" {...e}>
-        x
-      </ActionBarReload>
-    ),
-  },
-  {
-    name: "ActionBarSpeak",
-    render: (e) => (
-      <ActionBarSpeak testID="t" {...e}>
-        x
-      </ActionBarSpeak>
-    ),
-  },
-  {
-    name: "ActionBarStopSpeaking",
-    render: (e) => (
-      <ActionBarStopSpeaking testID="t" {...e}>
-        x
-      </ActionBarStopSpeaking>
-    ),
-  },
-  {
-    name: "AttachmentRemove",
-    render: (e) => (
-      <AttachmentRemove testID="t" {...e}>
-        x
-      </AttachmentRemove>
-    ),
-  },
-  {
-    name: "BranchPickerNext",
-    render: (e) => (
-      <BranchPickerNext testID="t" {...e}>
-        x
-      </BranchPickerNext>
-    ),
-  },
-  {
-    name: "BranchPickerPrevious",
-    render: (e) => (
-      <BranchPickerPrevious testID="t" {...e}>
-        x
-      </BranchPickerPrevious>
-    ),
-  },
-  {
-    name: "ChainOfThoughtAccordionTrigger",
-    render: (e) => (
-      <ChainOfThoughtAccordionTrigger testID="t" {...e}>
-        x
-      </ChainOfThoughtAccordionTrigger>
-    ),
-  },
-  {
-    name: "ComposerAddAttachment",
-    render: (e) => (
-      <ComposerAddAttachment testID="t" {...e}>
-        x
-      </ComposerAddAttachment>
-    ),
-  },
-  {
-    name: "ComposerCancel",
-    render: (e) => (
-      <ComposerCancel testID="t" {...e}>
-        x
-      </ComposerCancel>
-    ),
-  },
-  {
-    name: "ComposerSend",
-    render: (e) => (
-      <ComposerSend testID="t" {...e}>
-        x
-      </ComposerSend>
-    ),
-  },
-  {
-    name: "ComposerQuoteDismiss",
-    render: (e) => (
-      <ComposerQuoteDismiss testID="t" {...e}>
-        x
-      </ComposerQuoteDismiss>
-    ),
-  },
-  {
-    name: "QueueItemRemove",
-    render: (e) => (
-      <QueueItemRemove testID="t" {...e}>
-        x
-      </QueueItemRemove>
-    ),
-  },
-  {
-    name: "QueueItemSteer",
-    render: (e) => (
-      <QueueItemSteer testID="t" {...e}>
-        x
-      </QueueItemSteer>
-    ),
-  },
-  {
-    name: "SuggestionTrigger",
-    render: (e) => (
-      <SuggestionTrigger testID="t" {...e}>
-        x
-      </SuggestionTrigger>
-    ),
-  },
-  {
-    name: "ThreadSuggestion",
-    render: (e) => (
-      <ThreadSuggestion testID="t" prompt="p" {...e}>
-        x
-      </ThreadSuggestion>
-    ),
-  },
-  {
-    name: "ThreadListNew",
-    render: (e) => (
-      <ThreadListNew testID="t" {...e}>
-        x
-      </ThreadListNew>
-    ),
-  },
-  {
-    name: "ThreadListItemArchive",
-    render: (e) => (
-      <ThreadListItemArchive testID="t" {...e}>
-        x
-      </ThreadListItemArchive>
-    ),
-  },
-  {
-    name: "ThreadListItemDelete",
-    render: (e) => (
-      <ThreadListItemDelete testID="t" {...e}>
-        x
-      </ThreadListItemDelete>
-    ),
-  },
-  {
-    name: "ThreadListItemTrigger",
-    render: (e) => (
-      <ThreadListItemTrigger testID="t" {...e}>
-        x
-      </ThreadListItemTrigger>
-    ),
-  },
-  {
-    name: "ThreadListItemUnarchive",
-    render: (e) => (
-      <ThreadListItemUnarchive testID="t" {...e}>
-        x
-      </ThreadListItemUnarchive>
-    ),
-  },
-];
+const actionable: Record<
+  string,
+  JSXElementConstructor<Extra & { testID: string; children: string }>
+> = {
+  ActionBarCopy,
+  ActionBarEdit,
+  ActionBarFeedbackNegative,
+  ActionBarFeedbackPositive,
+  ActionBarReload,
+  ActionBarSpeak,
+  ActionBarStopSpeaking,
+  AttachmentRemove,
+  BranchPickerNext,
+  BranchPickerPrevious,
+  ChainOfThoughtAccordionTrigger,
+  ComposerAddAttachment,
+  ComposerCancel,
+  ComposerSend,
+  ComposerQuoteDismiss,
+  QueueItemRemove,
+  QueueItemSteer,
+  SuggestionTrigger,
+  ThreadSuggestion: (props) => <ThreadSuggestion prompt="p" {...props} />,
+  ThreadListNew,
+  ThreadListItemArchive,
+  ThreadListItemDelete,
+  ThreadListItemTrigger,
+  ThreadListItemUnarchive,
+};
 
 describe("react-native primitive accessibility roles", () => {
   let container: HTMLDivElement;
@@ -339,10 +171,16 @@ describe("react-native primitive accessibility roles", () => {
 
     expect(
       wrappers.map(([file]) => file.replace(/^.*\/|\.tsx$/g, "")).sort(),
-    ).toEqual(actionable.map(({ name }) => name).sort());
+    ).toEqual(Object.keys(actionable).sort());
   });
 
-  for (const { name, render } of actionable) {
+  for (const [name, Component] of Object.entries(actionable)) {
+    const render = (extra: Extra) => (
+      <Component testID="t" {...extra}>
+        x
+      </Component>
+    );
+
     it(`${name} defaults its accessibilityRole to button`, async () => {
       const el = await mount(render({}));
       expect(el.getAttribute("role")).toBe("button");
