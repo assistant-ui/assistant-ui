@@ -87,9 +87,6 @@ function sourceMtimes(cwd) {
       "--exclude-standard",
       "--",
       "src",
-      ":(exclude)src/*.test.ts",
-      ":(exclude)src/*.test.tsx",
-      ":(exclude,glob)src/**/__tests__/**",
     ],
     { cwd, encoding: "utf8" },
   );
@@ -99,7 +96,20 @@ function sourceMtimes(cwd) {
   }
   return listed.stdout
     .split("\0")
-    .filter((file) => file !== "" && existsSync(join(cwd, file)))
+    .filter((file) => {
+      const segments = file.split("/");
+      const name = segments.at(-1);
+      return (
+        name &&
+        !/\.(test|bench)\.tsx?$/.test(name) &&
+        !/^testUtils\.tsx?$/.test(name) &&
+        segments.every(
+          (part) =>
+            part !== "tests" && part !== "__tests__" && !part.startsWith("."),
+        ) &&
+        existsSync(join(cwd, file))
+      );
+    })
     .map((file) => statSync(join(cwd, file)).mtimeMs);
 }
 
