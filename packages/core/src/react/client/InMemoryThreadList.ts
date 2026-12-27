@@ -7,7 +7,6 @@ import type {
 } from "@assistant-ui/store";
 import {
   useClientLookup,
-  Derived,
   attachTransformScopes,
   useClientResource,
   useDestroySignalProvider,
@@ -18,9 +17,8 @@ import {
   useThreadSelectionEvents,
 } from "../../store/clients/thread-selection-events";
 import { generateId } from "../../utils/id";
-import { ModelContext } from "../../store/clients/model-context-client";
-import { Tools } from "./Tools";
-import { DataRenderers } from "./DataRenderers";
+import { addMainThreadScopes } from "../../store/clients/runtime-adapter";
+import { addThreadContextScopes } from "./thread-scopes";
 
 const RESOLVED_PROMISE = Promise.resolve();
 
@@ -366,38 +364,8 @@ export const inMemoryThreadListTransformScopes = (
   scopes: ScopesConfig,
   parent: AssistantClient,
 ): void => {
-  scopes.thread ??= Derived({
-    source: "threads",
-    query: { type: "main" },
-    get: (aui) => aui.threads.thread("main"),
-  });
-  scopes.threadListItem ??= Derived({
-    source: "threads",
-    query: { type: "main" },
-    get: (aui) => aui.threads.item("main"),
-  });
-  scopes.composer ??= Derived({
-    source: "thread",
-    query: {},
-    get: (aui) => aui.threads.thread("main").composer(),
-  });
-
-  if (!scopes.modelContext && parent.modelContext.source === null) {
-    scopes.modelContext = ModelContext();
-  }
-  if (!scopes.tools && parent.tools.source === null) {
-    scopes.tools = Tools({});
-  }
-  if (!scopes.dataRenderers && parent.dataRenderers.source === null) {
-    scopes.dataRenderers = DataRenderers();
-  }
-  if (!scopes.suggestions && parent.suggestions.source === null) {
-    scopes.suggestions = Derived({
-      source: "thread",
-      query: {},
-      get: (aui) => aui.thread.suggestions(),
-    });
-  }
+  addMainThreadScopes(scopes);
+  addThreadContextScopes(scopes, parent);
 };
 
 attachTransformScopes(useInMemoryThreadList, inMemoryThreadListTransformScopes);
