@@ -82,7 +82,6 @@ describe.each([
     for (let i = 0; i < 70; i++) {
       node = { $type: "Card", children: [node] };
     }
-    expect(() => convert(node)).not.toThrow();
     const { warnings } = convert(node);
     expect(warnings).toContainEqual({
       code: "clamped",

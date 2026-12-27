@@ -7,7 +7,6 @@ import { renderToString } from "react-dom/server";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { DEFAULT_ONLY_STATE_SLUGS, ELEMENT_STATES } from "./index";
 import { ELEMENTS } from "@/components/pages/elements/registry";
-import { GENERATIVE_ELEMENTS } from "@/lib/generative-elements";
 import { GENERATIVE_STATES } from "./generative";
 import { DEFAULT_STATE_KEY, type ElementStates } from "./types";
 
@@ -45,9 +44,25 @@ const NOT_STATE_FILES = new Set(["types.ts", "index.ts", "generative.tsx"]);
 const stateFiles = readdirSync(dir)
   .filter((file) => /\.tsx?$/.test(file) && !file.includes(".test."))
   .filter((file) => !NOT_STATE_FILES.has(file));
-const loaded = (await Promise.all(
-  stateFiles.map((file) => import(`./${file.replace(/\.tsx?$/, "")}.tsx`)),
-)) as { states: ElementStates }[];
+const stateLoaders = import.meta.glob<ElementStates>(
+  ["./*.tsx", "!./*.test.tsx", "!./generative.tsx"],
+  { import: "states" },
+);
+const elements = [
+  ...(await Promise.all(
+    stateFiles.map(async (file) => {
+      const load = stateLoaders[`./${file}`];
+      if (!load) throw new Error(`The glob does not match ${file}`);
+      const states = await load();
+      return { slug: file.replace(/\.tsx?$/, ""), states, source: states };
+    }),
+  )),
+  ...Object.entries(GENERATIVE_STATES).map(([slug, states]) => ({
+    slug,
+    states,
+    source: GENERATIVE_STATES,
+  })),
+];
 
 describe("element states", () => {
   it("defines states for every catalog element", () => {
@@ -61,44 +76,22 @@ describe("element states", () => {
     expect(unknown).toEqual([]);
   });
 
-  it("keys every states file by its own slug", async () => {
-    for (const [i, file] of stateFiles.entries()) {
-      const slug = file.replace(/\.tsx?$/, "");
-      expect(await ELEMENT_STATES[slug]?.(), slug).toBe(loaded[i]!.states);
-    }
+  it("has one set of states for every catalog element", () => {
+    expect(elements.map(({ slug }) => slug).sort()).toEqual(
+      [...catalogSlugs].sort(),
+    );
   });
 
-  it("lists exactly the elements whose states hold only default", async () => {
+  it("loads each element's own states and lists exactly those holding only default", async () => {
     const defaultOnly: string[] = [];
-    for (const slug of catalogSlugs) {
-      const source = await ELEMENT_STATES[slug]?.();
-      const states = Array.isArray(source)
-        ? (source as ElementStates)
-        : (source as Record<string, ElementStates> | undefined)?.[slug];
-      if (states && states.length === 1) defaultOnly.push(slug);
+    for (const { slug, states, source } of elements) {
+      expect(await ELEMENT_STATES[slug]?.(), slug).toBe(source);
+      if (states.length === 1) defaultOnly.push(slug);
     }
     expect(defaultOnly.sort()).toEqual([...DEFAULT_ONLY_STATE_SLUGS].sort());
   });
 
-  it("loads the shared generative states for every generative slug", async () => {
-    for (const { slug } of GENERATIVE_ELEMENTS) {
-      expect(await ELEMENT_STATES[slug]?.(), slug).toBe(GENERATIVE_STATES);
-      expect(GENERATIVE_STATES[slug], slug).toBeDefined();
-    }
-  });
-
-  const fromFiles = Object.entries(
-    Object.fromEntries(
-      stateFiles.map((file, i) => [
-        file.replace(/\.tsx?$/, ""),
-        loaded[i]!.states,
-      ]),
-    ),
-  );
-  for (const [slug, states] of [
-    ...fromFiles,
-    ...Object.entries(GENERATIVE_STATES),
-  ]) {
+  for (const { slug, states } of elements) {
     describe(slug, () => {
       it("starts with the default state and has well-formed entries", () => {
         expect(states[0].key).toBe(DEFAULT_STATE_KEY);

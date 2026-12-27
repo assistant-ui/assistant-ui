@@ -920,7 +920,16 @@ test.describe("resize feedback loops", () => {
     await page.goto("/?case=scrollbar-loop");
     await firstRevealed(page);
     await page.waitForTimeout(1000);
-    expect(await sizes(page)).toBeLessThanOrEqual(8);
+    const count = await sizes(page);
+    expect(count).toBeLessThanOrEqual(8);
+
+    // A stable initial layout can send no updates. Prove the counter sees a real resize.
+    await frame(page)
+      .locator("[data-probe=square]")
+      .evaluate((square) => {
+        square.style.height = "160px";
+      });
+    await expect.poll(() => sizes(page)).toBeGreaterThan(count);
   });
 });
 

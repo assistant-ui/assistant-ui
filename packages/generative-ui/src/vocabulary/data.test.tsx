@@ -312,9 +312,8 @@ describe("dataVocabulary", () => {
   });
 
   it("Chart with missing data renders an empty svg without throwing", () => {
-    expect(() => render({ $type: "Chart", variant: "bar" })).not.toThrow();
     const html = render({ $type: "Chart", variant: "bar" });
-    expect(html).toContain('data-aui="chart"');
+    expect(html).toContain('<svg data-aui="chart"');
     expect(html).not.toContain("<rect");
   });
 
@@ -627,10 +626,9 @@ describe("dataVocabulary Chart area variant", () => {
   });
 
   it("renders an empty series group without throwing when data is empty", () => {
-    expect(() =>
-      render({ $type: "Chart", variant: "area", data: [] }),
-    ).not.toThrow();
     const html = render({ $type: "Chart", variant: "area", data: [] });
+    expect(html).toContain('<svg data-aui="chart"');
+    expect(html).toContain('<g data-aui="chart-series"');
     expect(html).not.toContain("<polygon");
     expect(html).not.toContain("<circle");
   });

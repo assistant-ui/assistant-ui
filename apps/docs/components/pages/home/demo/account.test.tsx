@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { SessionState } from "@/lib/session";
 
 const mocks = vi.hoisted(() => ({
@@ -37,29 +37,42 @@ describe("SidebarAccount", () => {
     mocks.session = { status: "disabled" };
     const { container } = render(<SidebarAccount />);
 
-    expect(container.querySelector("a")).toBeNull();
-    expect(container.querySelector("button")).toBeNull();
+    expect(container.innerHTML).toBe("");
   });
 
-  it("holds the row height while the session resolves", () => {
+  it("shows a placeholder without actions while the session resolves", () => {
     mocks.session = { status: "loading" };
-    render(<SidebarAccount />);
+    const { container } = render(<SidebarAccount />);
 
-    expect(screen.queryByRole("link", { name: "Sign in" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Account" })).toBeNull();
+    expect(container.querySelector('[data-slot="skeleton"]')).not.toBeNull();
+    expect(screen.queryByRole("link")).toBeNull();
+    expect(screen.queryByRole("button")).toBeNull();
   });
 
-  it("returns an anonymous visitor to the page they signed in from", () => {
+  it("tracks an anonymous sign-in and returns the visitor to the same page", () => {
     mocks.session = { status: "anonymous" };
     mocks.pathname = "/docs/getting-started";
     render(<SidebarAccount />);
 
-    expect(
-      screen.getByRole("link", { name: "Sign in" }).getAttribute("href"),
-    ).toBe("/api/auth/login?return=%2Fdocs%2Fgetting-started");
+    const link = screen.getByRole("link", { name: "Sign in" });
+    expect(link.getAttribute("href")).toBe(
+      "/api/auth/login?return=%2Fdocs%2Fgetting-started",
+    );
+    expect(mocks.trackDemoSignInClick).not.toHaveBeenCalled();
+
+    link.addEventListener("click", (event) => event.preventDefault());
+    fireEvent.click(link);
+
+    expect(mocks.trackDemoSignInClick).toHaveBeenCalledExactlyOnceWith(
+      "sidebar",
+    );
   });
 
-  it("names the signed-in visitor and falls back to initials", () => {
+  it("names the signed-in visitor by initials and forgets their analytics identity before signing out", async () => {
+    const submit = vi
+      .spyOn(HTMLFormElement.prototype, "submit")
+      .mockImplementation(() => {});
+    onTestFinished(() => submit.mockRestore());
     mocks.session = {
       status: "signed-in",
       cloudHistory: false,
@@ -76,38 +89,8 @@ describe("SidebarAccount", () => {
     expect(trigger.textContent).toContain("Harry Yep");
     expect(trigger.textContent).toContain("HY");
     expect(screen.queryByRole("link", { name: "Sign in" })).toBeNull();
-  });
 
-  it("tracks the sign-in it offers", () => {
-    mocks.session = { status: "anonymous" };
-    render(<SidebarAccount />);
-
-    const link = screen.getByRole("link", { name: "Sign in" });
-    link.addEventListener("click", (event) => event.preventDefault());
-    fireEvent.click(link);
-
-    expect(mocks.trackDemoSignInClick).toHaveBeenCalledExactlyOnceWith(
-      "sidebar",
-    );
-  });
-
-  it("forgets the analytics identity before signing out", async () => {
-    const submit = vi
-      .spyOn(HTMLFormElement.prototype, "submit")
-      .mockImplementation(() => {});
-    mocks.session = {
-      status: "signed-in",
-      cloudHistory: false,
-      user: {
-        analyticsId: "user_1",
-        name: "Harry Yep",
-        email: "harry@assistant-ui.com",
-        image: null,
-      },
-    };
-    render(<SidebarAccount />);
-
-    fireEvent.click(screen.getByRole("button", { name: "Account" }));
+    fireEvent.click(trigger);
     fireEvent.click(await screen.findByRole("menuitem", { name: "Sign out" }));
 
     expect(mocks.resetAnalyticsUser).toHaveBeenCalledOnce();

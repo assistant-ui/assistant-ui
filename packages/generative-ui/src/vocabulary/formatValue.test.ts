@@ -88,9 +88,6 @@ describe("formatValue", () => {
     expect(formatValue("1234", { kind: "number" })).toBe("1234");
     expect(formatValue("0.2", { kind: "percent" })).toBe("0.2");
     expect(formatValue("not a date", { kind: "date" })).toBe("not a date");
-    expect(() =>
-      formatValue(12, { kind: "currency", currency: "not-a-currency" }),
-    ).not.toThrow();
     expect(
       formatValue(12, { kind: "currency", currency: "not-a-currency" }),
     ).toBe("12");
