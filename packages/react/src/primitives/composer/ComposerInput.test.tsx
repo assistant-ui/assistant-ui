@@ -742,6 +742,9 @@ describe("ComposerPrimitiveInput", () => {
         '<a data-href="file:///photo.png" href="https://example.com">Open</a>',
         false,
       ],
+      ['<!--note--!><img src="photo.png">', true],
+      ['<!--><img src="photo.png">', true],
+      ['<!---><img src="photo.png">', true],
       ['<!-- <a href="file:///photo.png">Open</a> --><p>Open</p>', false],
     ] as const)(
       "handles %s when clipboard parsing is blocked",
