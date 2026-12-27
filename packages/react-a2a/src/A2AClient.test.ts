@@ -1243,6 +1243,17 @@ describe("A2AClient", () => {
   // --- SSE streaming ---
 
   describe("streamMessage", () => {
+    const streamFrame = async (frame: unknown) => {
+      fetchMock.mockResolvedValue(
+        mockSSEResponse([`data: ${JSON.stringify(frame)}`, "", ""]),
+      );
+      const events: A2AStreamEvent[] = [];
+      for await (const event of client.streamMessage(userMessage)) {
+        events.push(event);
+      }
+      return events;
+    };
+
     it("parses SSE status update events", async () => {
       const sseData = JSON.stringify({
         status_update: {
@@ -1351,16 +1362,7 @@ describe("A2AClient", () => {
       ];
 
       for (const frame of frames) {
-        fetchMock.mockResolvedValue(
-          mockSSEResponse([`data: ${JSON.stringify(frame)}`, "", ""]),
-        );
-
-        const events: A2AStreamEvent[] = [];
-        for await (const event of client.streamMessage(userMessage)) {
-          events.push(event);
-        }
-
-        expect(events).toEqual([]);
+        expect(await streamFrame(frame)).toEqual([]);
       }
     });
 
@@ -1405,36 +1407,18 @@ describe("A2AClient", () => {
       ];
 
       for (const frame of frames) {
-        fetchMock.mockResolvedValue(
-          mockSSEResponse([`data: ${JSON.stringify(frame)}`, "", ""]),
-        );
-
-        const events: A2AStreamEvent[] = [];
-        for await (const event of client.streamMessage(userMessage)) {
-          events.push(event);
-        }
-
-        expect(events).toEqual([]);
+        expect(await streamFrame(frame)).toEqual([]);
       }
     });
 
     it("drops a wrapped status update whose contextId is not a string", async () => {
-      const sseData = JSON.stringify({
+      const events = await streamFrame({
         status_update: {
           task_id: "t1",
           context_id: 999,
           status: { state: "TASK_STATE_WORKING" },
         },
       });
-
-      fetchMock.mockResolvedValue(
-        mockSSEResponse([`data: ${sseData}`, "", ""]),
-      );
-
-      const events: A2AStreamEvent[] = [];
-      for await (const event of client.streamMessage(userMessage)) {
-        events.push(event);
-      }
 
       expect(events).toEqual([]);
     });
@@ -1445,20 +1429,9 @@ describe("A2AClient", () => {
         { task_id: 12345, context_id: "c1" },
         { task_id: "t1", context_id: { nested: "object" } },
       ]) {
-        const sseData = JSON.stringify({
-          artifact_update: { ...ids, artifact },
-        });
-
-        fetchMock.mockResolvedValue(
-          mockSSEResponse([`data: ${sseData}`, "", ""]),
-        );
-
-        const events: A2AStreamEvent[] = [];
-        for await (const event of client.streamMessage(userMessage)) {
-          events.push(event);
-        }
-
-        expect(events).toEqual([]);
+        expect(
+          await streamFrame({ artifact_update: { ...ids, artifact } }),
+        ).toEqual([]);
       }
     });
 
@@ -1496,21 +1469,12 @@ describe("A2AClient", () => {
       ];
 
       for (const frame of frames) {
-        fetchMock.mockResolvedValue(
-          mockSSEResponse([`data: ${JSON.stringify(frame)}`, "", ""]),
-        );
-
-        const events: A2AStreamEvent[] = [];
-        for await (const event of client.streamMessage(userMessage)) {
-          events.push(event);
-        }
-
-        expect(events).toEqual([]);
+        expect(await streamFrame(frame)).toEqual([]);
       }
     });
 
     it("keeps artifact updates whose name and description are strings or null", async () => {
-      const sseData = JSON.stringify({
+      const events = await streamFrame({
         artifactUpdate: {
           taskId: "t1",
           contextId: "c1",
@@ -1522,15 +1486,6 @@ describe("A2AClient", () => {
           },
         },
       });
-
-      fetchMock.mockResolvedValue(
-        mockSSEResponse([`data: ${sseData}`, "", ""]),
-      );
-
-      const events: A2AStreamEvent[] = [];
-      for await (const event of client.streamMessage(userMessage)) {
-        events.push(event);
-      }
 
       expect(events).toHaveLength(1);
       expect(events[0]!.type).toBe("artifactUpdate");
