@@ -247,6 +247,35 @@ describe("labels", () => {
     expect(label(action)).toMatchObject(expected);
   });
 
+  it("shortens paths under a Windows working directory and reads their file's language", () => {
+    const document = doc([
+      agent([
+        act("Read", { file_path: "C:\\repo\\src\\a.ts" }),
+        act("Grep", { pattern: "x", path: "C:\\repo\\src" }),
+        act("LS", { path: "C:\\repo" }),
+        act("Read", { file_path: "C:\\repo-2\\a.ts" }),
+        act("Write", {
+          file_path: "C:\\repo\\docker\\Dockerfile",
+          content: "FROM node",
+        }),
+      ]),
+    ]);
+    document.trajectories[0]!.trajectory.environments = [{ cwd: "C:\\repo" }];
+    const calls = toTree(document)!.children[0]!.children as CallNode[];
+
+    expect(calls.map((call) => call.label)).toMatchObject([
+      { verb: "Read", subject: "src\\a.ts" },
+      { verb: "Grep", meta: ["in ", { path: "src" }] },
+      { verb: "List", subject: "." },
+      { verb: "Read", subject: "C:\\repo-2\\a.ts" },
+      { verb: "Write", subject: "docker\\Dockerfile" },
+    ]);
+    const input = result(calls[4]!, "output").input!;
+    expect("content" in input && input.content.properties["className"]).toEqual(
+      ["language-docker"],
+    );
+  });
+
   it("labels an edit with its lines added and deleted, and many files' patch by its files", () => {
     expect(
       label(

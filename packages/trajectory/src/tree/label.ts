@@ -40,7 +40,10 @@ const unprivate = (path: string) =>
 const relative = (path: string | undefined, cwd: string | undefined) => {
   if (path === undefined || !cwd) return path;
   const [p, c] = [unprivate(path), unprivate(cwd)];
-  return p === c ? "." : p.startsWith(`${c}/`) ? p.slice(c.length + 1) : path;
+  if (p === c) return ".";
+  return p.startsWith(`${c}/`) || p.startsWith(`${c}\\`)
+    ? p.slice(c.length + 1)
+    : path;
 };
 
 interface RowLabel {
