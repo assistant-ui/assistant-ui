@@ -103,11 +103,15 @@ function Harness({
   return <Activity mode={hidden ? "hidden" : "visible"}>{children}</Activity>;
 }
 
-describe("element demos under page translation", () => {
-  it.each(Object.keys(ELEMENT_DEMOS).sort())(
-    "%s keeps running and shows its new text",
-    async (key) => {
-      const Demo = await loadDemo(key);
+describe.each(Object.keys(ELEMENT_DEMOS).sort())(
+  "element demos under page translation %s",
+  (key) => {
+    let Demo: ComponentType;
+    beforeAll(async () => {
+      Demo = await loadDemo(key);
+    });
+
+    it("keeps running and shows its new text", async () => {
       vi.useFakeTimers({
         toFake: [
           "setInterval",
@@ -174,9 +178,9 @@ describe("element demos under page translation", () => {
         stale.join("\n"),
         "text updated where the translation hid it",
       ).toBe("");
-    },
-  );
-});
+    });
+  },
+);
 
 describe("controls under page translation", () => {
   const runInteractive = async (
