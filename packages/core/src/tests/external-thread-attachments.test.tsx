@@ -127,6 +127,29 @@ const setupPartialSend = (type: "thread" | "edit" = "thread") => {
   };
 };
 
+const setupPendingSubmissionRemoval = async (type: "thread" | "edit") => {
+  const setup = setupPartialSend(type);
+  const { composer, remove } = setup;
+  const removal = deferred();
+  remove.mockReturnValueOnce(removal.promise);
+  if (type === "edit") act(() => composer().beginEdit());
+  await act(() => composer().addAttachment(new File(["a"], "a")));
+  await act(async () => {
+    composer().setText("hello");
+    composer().send();
+  });
+  await waitFor(() =>
+    expect(composer().getState().submission?.attachments).toMatchObject([
+      { id: "a" },
+    ]),
+  );
+  let removing!: Promise<void>;
+  act(() => {
+    removing = composer().attachment({ id: "a" }).remove();
+  });
+  return { ...setup, removal, removing };
+};
+
 const setupDeferredSend = () => {
   const upload = Promise.withResolvers<CompleteAttachment>();
   const file = new File(["data"], "notes.txt", { type: "text/plain" });
@@ -523,27 +546,8 @@ describe("ExternalThread attachments", () => {
   it.each(["thread", "edit"] as const)(
     "cleans up a removed %s upload when removal fails before dispatch",
     async (type) => {
-      const { composer, successfulUpload, remove, onNew } =
-        setupPartialSend(type);
-      const removal = deferred();
-      remove.mockReturnValueOnce(removal.promise);
-      if (type === "edit") act(() => composer().beginEdit());
-      await act(async () => {
-        await composer().addAttachment(new File(["a"], "a"));
-      });
-      await act(async () => {
-        composer().setText("hello");
-        composer().send();
-      });
-      await waitFor(() =>
-        expect(composer().getState().submission?.attachments).toMatchObject([
-          { id: "a" },
-        ]),
-      );
-      let removing!: Promise<void>;
-      act(() => {
-        removing = composer().attachment({ id: "a" }).remove();
-      });
+      const { successfulUpload, remove, onNew, removal, removing } =
+        await setupPendingSubmissionRemoval(type);
       await act(async () => {
         removal.reject(new Error("remove failed"));
         await expect(removing).rejects.toThrow("remove failed");
@@ -561,27 +565,8 @@ describe("ExternalThread attachments", () => {
   it.each(["thread", "edit"] as const)(
     "cleans up a removed %s upload when removal fails after dispatch",
     async (type) => {
-      const { composer, successfulUpload, remove, onNew } =
-        setupPartialSend(type);
-      const removal = deferred();
-      remove.mockReturnValueOnce(removal.promise);
-      if (type === "edit") act(() => composer().beginEdit());
-      await act(async () => {
-        await composer().addAttachment(new File(["a"], "a"));
-      });
-      await act(async () => {
-        composer().setText("hello");
-        composer().send();
-      });
-      await waitFor(() =>
-        expect(composer().getState().submission?.attachments).toMatchObject([
-          { id: "a" },
-        ]),
-      );
-      let removing!: Promise<void>;
-      act(() => {
-        removing = composer().attachment({ id: "a" }).remove();
-      });
+      const { successfulUpload, remove, onNew, removal, removing } =
+        await setupPendingSubmissionRemoval(type);
       await act(async () => {
         successfulUpload.resolve();
       });
