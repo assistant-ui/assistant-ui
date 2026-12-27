@@ -152,14 +152,17 @@ describe("createTapRoot mountOnSubscribe", () => {
     expect(events).toEqual(["unmount", ...remountEvents]);
   });
 
-  it("keeps effects mounted while any subscriber remains", async () => {
+  it.each([
+    ["keeps effects mounted while any subscriber remains", 1],
+    ["unsubscribe is idempotent", 2],
+  ])("%s", async (_, unsubscribeCalls) => {
     const { root, events } = createCounterRoot();
 
     const unsubscribeA = root.subscribe(() => {});
     const unsubscribeB = root.subscribe(() => {});
     events.length = 0;
 
-    unsubscribeA();
+    for (let i = 0; i < unsubscribeCalls; i++) unsubscribeA();
     await flushUpdates();
     expect(events).toEqual([]);
 
@@ -207,23 +210,6 @@ describe("createTapRoot mountOnSubscribe", () => {
     root.subscribe(() => {});
     await flushUpdates();
     expect(events).toEqual([]);
-  });
-
-  it("unsubscribe is idempotent", async () => {
-    const { root, events } = createCounterRoot();
-
-    const unsubscribeA = root.subscribe(() => {});
-    const unsubscribeB = root.subscribe(() => {});
-    events.length = 0;
-
-    unsubscribeA();
-    unsubscribeA();
-    await flushUpdates();
-    expect(events).toEqual([]);
-
-    unsubscribeB();
-    await flushUpdates();
-    expect(events).toEqual(["unmount"]);
   });
 
   it("preserves state across an unsubscribe/resubscribe cycle", async () => {
