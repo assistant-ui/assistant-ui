@@ -59,22 +59,21 @@ describe("Learn course registry", () => {
 });
 
 describe("Learn course flow", () => {
-  it("moves from the first step through completion", () => {
+  it("moves from the first step through completion and repeats a step on request", () => {
     expect(getNextStep(null)).toMatchObject({
       status: "in_progress",
       step: { id: "meet-the-project", stageId: "S0" },
     });
-    expect(getNextStep("meet-the-project")).toMatchObject({
+    const secondStep = getNextStep("meet-the-project");
+    expect(secondStep).toMatchObject({
       status: "in_progress",
       step: { id: "connect-first-assistant", stageId: "S1" },
     });
     expect(getNextStep("revise-and-branch")).toEqual({ status: "completed" });
+    expect(getNextStep("meet-the-project")).toEqual(secondStep);
   });
 
-  it("keeps progression deterministic and rejects invalid IDs", () => {
-    expect(getNextStep("meet-the-project")).toEqual(
-      getNextStep("meet-the-project"),
-    );
+  it("rejects invalid course and step IDs", () => {
     expect(() => getNextStep(null, "missing-course")).toThrow(
       LearnRegistryError,
     );
