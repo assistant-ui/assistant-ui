@@ -6,7 +6,7 @@ it.each([
   ["text", { type: "text", text: "see attached" }, { text: "see attached" }],
   [
     "inline image",
-    { type: "file", mimeType: "image/png", data: "AAAA" },
+    { type: "image", mimeType: "image/png", data: "AAAA" },
     { inlineData: { mimeType: "image/png", data: "AAAA" } },
   ],
   [
