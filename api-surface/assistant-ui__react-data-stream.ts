@@ -1059,7 +1059,7 @@ type LocalRuntimeOptionsBase = {
 type MakeRequestOptions = {
   method?: "POST" | "PUT" | "DELETE" | undefined;
   headers?: Record<string, string> | undefined;
-  query?: Record<string, string | number | boolean> | undefined;
+  query?: Record<string, string | number | boolean | undefined> | undefined;
   body?: object | undefined;
   keepalive?: boolean | undefined;
 };
