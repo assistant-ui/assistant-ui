@@ -65,12 +65,19 @@ const LAST_STEP_NOTE =
 /**
  * The settings of a turn's last step, which has to answer. A model that calls
  * forbidden tools gets none; the others keep them, because Anthropic refuses a
- * conversation with tool calls in it when no tools are sent.
+ * conversation with tool calls in it when no tools are sent. The note is also
+ * the newest message: with it only in the instructions, DeepSeek and GLM carry
+ * on the pattern of the earlier calls and write the next one out as text.
  */
-export const lastStepSettings = (system: string, modelId: string) => ({
+export const lastStepSettings = (
+  system: string,
+  modelId: string,
+  messages: ModelMessage[],
+) => ({
   ...(callsForbiddenTools(modelId) ? { activeTools: [] } : {}),
   toolChoice: "none" as const,
   instructions: [system, LAST_STEP_NOTE].filter(Boolean).join("\n\n"),
+  messages: [...messages, { role: "user" as const, content: LAST_STEP_NOTE }],
 });
 
 function messageMetadata({ part }: { part: TextStreamPart<ToolSet> }) {

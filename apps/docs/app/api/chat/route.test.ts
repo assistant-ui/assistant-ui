@@ -613,7 +613,10 @@ describe("POST /api/chat hardening", () => {
   type Usage = { inputTokens?: number; outputTokens?: number };
   type Step = { finishReason: string; usage: Usage };
   type StepOptions = {
-    prepareStep: (step: { stepNumber: number }) => unknown;
+    prepareStep: (step: {
+      stepNumber: number;
+      messages?: unknown[];
+    }) => unknown;
     system?: string;
     tools: Record<string, Record<string, unknown>>;
     onStepStart: (event: { steps: Step[] }) => Promise<void>;
@@ -628,8 +631,11 @@ describe("POST /api/chat hardening", () => {
     Array.from(
       { length: steps },
       (_, stepNumber) =>
-        (options(call).prepareStep({ stepNumber }) as { toolChoice?: string })
-          ?.toolChoice,
+        (
+          options(call).prepareStep({ stepNumber, messages: [] }) as {
+            toolChoice?: string;
+          }
+        )?.toolChoice,
     );
   const continuing = (steps: number) => [
     message,
@@ -922,7 +928,10 @@ describe("POST /api/chat signed-out prompt", () => {
     messages: unknown[];
     tools: Record<string, unknown>;
     maxOutputTokens: number;
-    prepareStep: (step: { stepNumber: number }) => unknown;
+    prepareStep: (step: {
+      stepNumber: number;
+      messages?: unknown[];
+    }) => unknown;
     onEnd: (event: { steps: never[]; totalUsage: object }) => Promise<void>;
   };
   const options = () => mocks.streamDocsChat.mock.calls[0]![3] as Options;

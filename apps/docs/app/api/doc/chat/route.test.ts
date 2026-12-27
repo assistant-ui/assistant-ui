@@ -294,10 +294,15 @@ describe("POST /api/doc/chat access boundary", () => {
     const { options } = modelCall();
     expect(options.prepareStep({ stepNumber: 0 })).toBeUndefined();
     expect(options.prepareStep({ stepNumber: 23 })).toBeUndefined();
-    expect(options.prepareStep({ stepNumber: 24 })).toEqual({
+    const looked = [{ role: "user", content: "How do I add a tool?" }];
+    expect(options.prepareStep({ stepNumber: 24, messages: looked })).toEqual({
       ...withoutTools,
       toolChoice: "none",
       instructions: expect.stringMatching(/no tool calls left/),
+      messages: [
+        ...looked,
+        { role: "user", content: expect.stringMatching(/no tool calls left/) },
+      ],
     });
   });
 
