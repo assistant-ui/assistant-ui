@@ -352,11 +352,11 @@ describe("unstable_useWebMcpProvider", () => {
     await vi.waitFor(() => expect(warn).toHaveBeenCalledOnce());
 
     for (let i = 0; i < 10; i++) {
-      provider.setTools({ search: frontendTool({ description: `v${i}` }) });
+      await act(async () =>
+        provider.setTools({ search: frontendTool({ description: `v${i}` }) }),
+      );
     }
-    await vi.waitFor(() =>
-      expect(providerResult().registeredToolNames).toEqual([]),
-    );
+    await waitForNames([]);
     expect(warn).toHaveBeenCalledOnce();
     expect(attempts).toHaveBeenCalledOnce();
 
