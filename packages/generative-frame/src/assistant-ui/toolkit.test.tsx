@@ -3209,9 +3209,17 @@ describe("render_spec state persistence", () => {
     });
   });
 
-  it("records nothing for restored writes alone and survives a runtime that cannot record", () => {
+  it("records nothing for restored writes alone and survives a runtime that cannot record", async () => {
     vi.useFakeTimers();
-    const record = vi.fn(() => Promise.reject(new Error("unsupported")));
+    const writes: unknown[] = [];
+    const record = async ({
+      payload,
+    }: {
+      payload: Record<string, unknown>;
+    }) => {
+      writes.push(payload["writes"]);
+      throw new Error("unsupported");
+    };
     const RenderSpec = setup();
     const view = render(
       <RenderSpec
@@ -3230,12 +3238,12 @@ describe("render_spec state persistence", () => {
         unstable_recordInteraction={record}
       />,
     );
-    act(() => vi.advanceTimersByTime(500));
-    expect(record).not.toHaveBeenCalled();
+    await act(async () => vi.advanceTimersByTimeAsync(500));
+    expect(writes).toEqual([]);
     expect(view.container.textContent).toBe("Grace");
     act(() => view.getByRole("button").click());
-    act(() => vi.advanceTimersByTime(500));
-    expect(record).toHaveBeenCalledTimes(1);
+    await act(async () => vi.advanceTimersByTimeAsync(500));
+    expect(writes).toEqual([[["/name", "Ada"]], null]);
     expect(view.container.textContent).toBe("Ada");
   });
   it("restores only writes saved for its own call", () => {
