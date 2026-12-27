@@ -32,6 +32,8 @@ const externalSources = [
   "examples/with-nuxt/server/api/chat.post.ts",
   "examples/with-nuxt/server/utils/request-context.ts",
   "examples/with-react-router/app/routes/api.chat.ts",
+  "examples/with-react-hook-form/lib/chatRequest.ts",
+  "packages/react-hook-form/src/formTools.ts",
   "examples/with-generative-ui/lib/render-gui-tool.ts",
   "examples/with-generative-ui/lib/data-tools.ts",
   "examples/with-generative-ui/lib/models.ts",
