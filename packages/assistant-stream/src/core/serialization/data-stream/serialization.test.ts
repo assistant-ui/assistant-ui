@@ -117,6 +117,24 @@ describe("DataStreamChunkDecoder", () => {
     ]);
   });
 
+  it("shortens invalid frame previews only when the limit splits a pair", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const prefix = "x".repeat(199);
+    const full = "0:" + "x".repeat(196) + "😀";
+    await collectChunks(
+      createLineStream([
+        `${prefix}😀`,
+        `${full}tail`,
+        `${prefix}\ud83dx`,
+      ]).pipeThrough(new DataStreamChunkDecoder()),
+    );
+    expect(warn.mock.calls.map(([message]) => message)).toEqual([
+      `Dropped invalid data-stream chunk: ${prefix}`,
+      `Dropped invalid data-stream chunk: ${full}`,
+      `Dropped invalid data-stream chunk: ${prefix}\ud83d`,
+    ]);
+  });
+
   it("skips blank and whitespace-only lines silently", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const chunks = await collectChunks(
