@@ -26,7 +26,10 @@ const text = "vi.waitFor(check)";
     hints.map((h) => h.line),
     [3, 6],
   );
-  assert.match(hints[0].message, /item exists/);
+  assert.match(
+    hints[0].message,
+    /item exists if only its field should be absent/,
+  );
   assert.match(hints[1].message, /completion signal/);
   assert.deepEqual(testAdvice("list.test.ts", source, "@@ -2,3 +2,0 @@"), []);
 });

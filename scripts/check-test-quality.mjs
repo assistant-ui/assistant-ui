@@ -86,7 +86,7 @@ export function testAdvice(file, text, patch) {
         ) {
           suggest(
             node,
-            "Check that the item exists before asserting an optional field is absent.",
+            "Check that the item exists if only its field should be absent.",
           );
         }
       }
