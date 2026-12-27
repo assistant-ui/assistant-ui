@@ -33,6 +33,8 @@ export const MODELS = [
     icon: "/icons/zai.svg",
     disabled: false,
     contextWindow: 1_000_000,
+    // It answers as if a PDF were not there.
+    pdf: false,
   },
 ] as const;
 
@@ -71,6 +73,11 @@ export function supportsReasoningEffort(modelId: string): boolean {
   return (
     model !== undefined && "reasoning" in model && model.reasoning === true
   );
+}
+
+export function readsPdf(modelId: string): boolean {
+  const model = MODELS.find((m) => m.value === modelId);
+  return !(model && "pdf" in model && model.pdf === false);
 }
 
 const ACTIVE_MODELS = MODELS.filter((m) => !m.disabled);

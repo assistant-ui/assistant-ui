@@ -5,7 +5,12 @@ import {
   AssistantRuntimeProvider,
   SimpleImageAttachmentAdapter,
 } from "@assistant-ui/react";
+import {
+  CHAT_IMAGE_TYPES,
+  UNSUPPORTED_DOCS_FILE_MESSAGE,
+} from "@/lib/chat-attachments";
 import { feedbackAdapter } from "@/lib/feedback-adapter";
+import { AttachmentErrorToast } from "./attachments";
 import { useDocsChatRuntime } from "./chat-runtime";
 import {
   AssistantAnalyticsTracker,
@@ -17,13 +22,11 @@ export function DocsAssistantRuntimeProvider({
 }: {
   children: ReactNode;
 }) {
-  const adapters = useMemo(
-    () => ({
-      feedback: feedbackAdapter,
-      attachments: new SimpleImageAttachmentAdapter(),
-    }),
-    [],
-  );
+  const adapters = useMemo(() => {
+    const attachments = new SimpleImageAttachmentAdapter();
+    attachments.accept = CHAT_IMAGE_TYPES.join(",");
+    return { feedback: feedbackAdapter, attachments };
+  }, []);
 
   // No automatic sending: the docs assistant has no browser tools, and the
   // server finishes every answer, so a reply never waits on the client.
@@ -36,6 +39,7 @@ export function DocsAssistantRuntimeProvider({
     <AssistantRuntimeProvider runtime={runtime}>
       <AssistantAnalyticsTracker />
       <AssistantPageContext />
+      <AttachmentErrorToast unsupported={UNSUPPORTED_DOCS_FILE_MESSAGE} />
       {children}
     </AssistantRuntimeProvider>
   );

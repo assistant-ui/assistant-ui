@@ -1,4 +1,8 @@
 import type { UIMessage } from "ai";
+import {
+  CHAT_IMAGE_TYPES,
+  UNSUPPORTED_DOCS_FILE_MESSAGE,
+} from "@/lib/chat-attachments";
 
 /**
  * The docs assistant's request contract. The server owns the prompt and the
@@ -46,7 +50,6 @@ const ASSISTANT_PART_TYPES = new Set([
   "dynamic-tool",
   ...DOCS_ASSISTANT_TOOL_NAMES.map((name) => `tool-${name}`),
 ]);
-const IMAGE_MEDIA_TYPE = /^image\/(png|jpeg|gif|webp)$/;
 
 export type DocChatRequest = {
   messages: UIMessage[];
@@ -63,7 +66,7 @@ const REFUSALS = {
   too_many_parts: "Too many message parts",
   invalid_part: "Invalid message part",
   unsupported_part: "Unsupported message part",
-  non_image_file: "Only PNG, JPEG, GIF and WebP images can be attached",
+  non_image_file: UNSUPPORTED_DOCS_FILE_MESSAGE,
   inline_images_only: "Images must be attached inline",
   too_many_images: "Too many images",
   too_many_turns: "Conversation too long",
@@ -110,7 +113,7 @@ function checkUserPart(part: unknown, counts: { images: number }) {
   if (part.type === "file") {
     if (
       typeof part.mediaType !== "string" ||
-      !IMAGE_MEDIA_TYPE.test(part.mediaType)
+      !CHAT_IMAGE_TYPES.includes(part.mediaType)
     ) {
       throw new DocChatRequestError("non_image_file");
     }

@@ -36,9 +36,10 @@ const REFUSALS = {
   invalid_tool: "Invalid tool",
   invalid_config: "Invalid config",
   invalid_option: "Invalid request option",
-  // Checked by the route on the conversation size (validate-input), which
-  // answers with its own message.
+  // Checked by the route, which answers with its own message: the conversation
+  // size (validate-input) and the files the model reads (chat-attachments).
   too_large: "Input too long",
+  unsupported_file: "Unsupported file type",
 } as const;
 
 export type ChatRefusal = keyof typeof REFUSALS;

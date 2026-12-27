@@ -1,8 +1,15 @@
 "use client";
 
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import {
   AssistantCloud,
+  type AssistantRuntime,
   WebSpeechDictationAdapter,
   WebSpeechSynthesisAdapter,
   type SuggestionAdapter,
@@ -20,6 +27,7 @@ import { MAX_FOLLOW_UP_TURNS } from "@/lib/follow-up-request";
 import { followAnalyticsConsent } from "@/lib/consent";
 import { refreshDemoUsage } from "@/lib/demo-usage-client";
 import { useSession } from "@/lib/session";
+import { createChatAttachmentAdapter } from "./attachments";
 
 type Adapters = UseChatRuntimeOptions["adapters"];
 
@@ -253,7 +261,23 @@ export function useDocsChatRuntime({
 } = {}) {
   const anonymousCloud = useAnonymousDocsCloud(!cloud);
   const runtimeCloud = cloud ?? anonymousCloud;
-  return useChatRuntime({
+  const runtimeRef = useRef<AssistantRuntime | null>(null);
+  const attachments = useMemo(
+    () =>
+      runtimeCloud
+        ? createChatAttachmentAdapter(
+            runtimeCloud,
+            () =>
+              runtimeRef.current?.thread.getModelContext()?.config?.modelName,
+          )
+        : undefined,
+    [runtimeCloud],
+  );
+  const runtimeAdapters = useMemo(
+    () => (attachments ? { attachments, ...adapters } : adapters),
+    [attachments, adapters],
+  );
+  const runtime = useChatRuntime({
     transport: new AssistantChatTransport({
       ...(api ? { api } : {}),
       ...(searchDocs || countConversations
@@ -269,7 +293,11 @@ export function useDocsChatRuntime({
     ...(sendAutomatically
       ? { sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithToolCalls }
       : {}),
-    ...(adapters ? { adapters } : {}),
+    ...(runtimeAdapters ? { adapters: runtimeAdapters } : {}),
     ...(runtimeCloud ? { cloud: runtimeCloud } : {}),
   });
+  useEffect(() => {
+    runtimeRef.current = runtime;
+  }, [runtime]);
+  return runtime;
 }

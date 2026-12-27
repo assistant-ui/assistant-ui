@@ -317,6 +317,32 @@ describe("POST /api/chat conversation budget", () => {
   });
 });
 
+describe("POST /api/chat attachments", () => {
+  const xlsx =
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
+  it.each([
+    ["deepseek/deepseek-flash", xlsx, /can't read this type of file/],
+    ["zai/glm-5.3-flash", "application/pdf", /GLM-5\.3-Flash can't read PDFs/],
+  ])("refuses what %s cannot read: %s", async (modelId, mediaType, text) => {
+    allowed();
+    mocks.resolveChatModel.mockReturnValue({ model: { modelId } });
+
+    const file = { type: "file", mediaType, url: "https://files.test/a" };
+    const response = await send({
+      messages: [{ ...message, parts: [...message.parts, file] }],
+    });
+
+    expect(response.status).toBe(400);
+    expect(await response.text()).toMatch(text);
+    expect(mocks.captureRefusal).toHaveBeenCalledWith(
+      "unsupported_file",
+      "no_referrer",
+    );
+    expect(mocks.streamDocsChat).not.toHaveBeenCalled();
+  });
+});
+
 describe("POST /api/chat generative UI", () => {
   const streamed = () =>
     mocks.streamDocsChat.mockReturnValue({

@@ -36,6 +36,10 @@ import {
   classifyChatTopic,
   summarizeChatTurn,
 } from "@/lib/ai/telemetry";
+import {
+  chatFileTypes,
+  unsupportedChatFileMessage,
+} from "@/lib/chat-attachments";
 import { resolveChatModel } from "@/lib/ai/provider";
 import { getSession, withDocsSession } from "@/lib/accounts-auth";
 import { toPublicStreamError } from "@/lib/ai/model-provider-errors";
@@ -181,6 +185,24 @@ async function chat(req: Request) {
 
     const signedIn = (await getSession().catch(() => null)) !== null;
     const modelConfig = resolveChatModel(config, { signedIn });
+    const modelId = modelIdOf(modelConfig?.model);
+    const readable = chatFileTypes(modelId);
+    const unreadable = messages
+      .filter((message) => message.role === "user")
+      .flatMap((message) => message.parts)
+      .find(
+        (part) => part.type === "file" && !readable.includes(part.mediaType),
+      );
+    if (unreadable?.type === "file") {
+      await captureChatRefusal("unsupported_file", surface);
+      return withCors(
+        req,
+        new Response(
+          unsupportedChatFileMessage(unreadable.mediaType, modelId),
+          { status: 400 },
+        ),
+      );
+    }
     const origin = new URL(req.url).origin;
 
     const policy = signedIn
@@ -326,7 +348,7 @@ async function chat(req: Request) {
       turnLogged = true;
       return captureChatTurn({
         surface,
-        model: modelIdOf(modelConfig?.model),
+        model: modelId,
         ...summarizeChatTurn({ steps, stepBudget, ended }),
         step_budget: stepBudget,
         continuation: stepsUsed > 0 ? 1 : 0,
