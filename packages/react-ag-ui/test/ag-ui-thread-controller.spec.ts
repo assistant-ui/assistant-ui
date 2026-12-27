@@ -10495,7 +10495,7 @@ describe("AGUIThreadRuntimeCore", () => {
   };
   const answer = { id: "a-1", role: "assistant", content: "done" };
   const snapshotAgent = (
-    turns: { messages?: object[]; interrupt?: boolean }[],
+    turns: { messages?: object[]; interrupt?: boolean; events?: object[] }[],
   ) => {
     const requests: { messages: object[]; resume?: unknown }[] = [];
     const agent = new HttpAgent({
@@ -10507,6 +10507,7 @@ describe("AGUIThreadRuntimeCore", () => {
         const ids = { threadId: input.threadId, runId: input.runId };
         const events = [
           { type: "RUN_STARTED", ...ids },
+          ...(turn.events ?? []),
           ...(turn.messages
             ? [
                 {
@@ -10612,6 +10613,78 @@ describe("AGUIThreadRuntimeCore", () => {
       ]);
     },
   );
+
+  it.each([false, true])(
+    "keeps the answer after streamed reasoning (snapshot includes reasoning: %s)",
+    async (included) => {
+      const reasoning = { id: "r-1", role: "reasoning", content: "plan" };
+      const { agent, requests } = snapshotAgent([
+        {
+          events: [
+            {
+              type: "REASONING_MESSAGE_START",
+              messageId: "r-1",
+              role: "reasoning",
+            },
+            {
+              type: "REASONING_MESSAGE_CONTENT",
+              messageId: "r-1",
+              delta: "plan",
+            },
+            { type: "REASONING_MESSAGE_END", messageId: "r-1" },
+          ],
+          messages: included ? [reasoning, answer] : [answer],
+          interrupt: true,
+        },
+        {},
+      ]);
+      const core = createCore(agent);
+      await core.append(createAppendMessage());
+      expect(core.getMessages().at(-1)).toMatchObject({
+        id: "a-1",
+        content: [
+          { type: "reasoning", text: "plan" },
+          { type: "text", text: "done" },
+        ],
+        status: { type: "requires-action", reason: "interrupt" },
+      });
+      await core.submitInterruptResponses([
+        { interruptId: "int-1", status: "resolved", payload: { ok: true } },
+      ]);
+      expect(requests[1]!.messages).toMatchObject([
+        { role: "user", content: "hi" },
+        reasoning,
+        answer,
+      ]);
+    },
+  );
+
+  it("keeps a superseded data-only placeholder out of the interrupted answer and history", async () => {
+    const { agent } = snapshotAgent([
+      {
+        events: [{ type: "CUSTOM", name: "sources", value: { id: "s1" } }],
+        messages: [answer],
+        interrupt: true,
+      },
+    ]);
+    const append = vi.fn<ThreadHistoryAdapter["append"]>(async () => {});
+    const core = createCore(agent, {
+      history: { load: async () => ({ messages: [] }), append },
+    });
+    await core.append(createAppendMessage());
+    const expected = {
+      id: "a-1",
+      content: [{ type: "text", text: "done" }],
+      status: { type: "requires-action", reason: "interrupt" },
+    };
+    expect(core.getMessages()).toMatchObject([{ role: "user" }, expected]);
+    await vi.waitFor(() =>
+      expect(append.mock.calls.map(([entry]) => entry.message)).toMatchObject([
+        { role: "user" },
+        expected,
+      ]),
+    );
+  });
 
   it("leaves an earlier turn alone when a snapshot restores its answer before an interrupt", async () => {
     const { agent, requests } = snapshotAgent([
