@@ -69,7 +69,7 @@ type Marker = {
   end: number;
 };
 
-const scanSource = (source: string, mdx: boolean) => {
+export const scanSource = (source: string, mdx = false) => {
   const tags: Tag[] = [];
   const stack: Tag[] = [];
   const markers: Marker[] = [];
@@ -113,13 +113,15 @@ const scanSource = (source: string, mdx: boolean) => {
   return { tags, markers };
 };
 
-export const scanTags = (source: string, mdx = false): Tag[] =>
-  scanSource(source, mdx).tags;
+export const scanGroup = (source: string, groupId: string, mdx = false) => {
+  const { tags, markers } = scanSource(source, mdx);
+  const groups = tags.filter(
+    (tag) => tag.kind === "group" && tag.id === groupId,
+  );
+  return { source, mdx, groupId, groups, tags, markers };
+};
 
-export const countGroups = (source: string, group: string, mdx = false) =>
-  scanTags(source, mdx).filter(
-    (tag) => tag.kind === "group" && tag.id === group,
-  ).length;
+export type GroupScan = ReturnType<typeof scanGroup>;
 
 const lineOf = (source: string, offset: number) =>
   source.slice(0, offset).split("\n").length;
@@ -163,13 +165,11 @@ export type InsertResult =
  * gains a closing tag so the marker has somewhere to go.
  */
 export const insertNote = (
-  source: string,
-  target: { group: string; variant?: string | undefined },
+  { source, mdx, groupId, groups, tags, markers }: GroupScan,
+  variant: string | undefined,
   payload: NotePayload,
   stamp?: { id: string; ts: string },
-  mdx = false,
 ): InsertResult => {
-  const { tags, markers } = scanSource(source, mdx);
   const id = stamp?.id ?? newNoteId();
   const match = lookupMarker(markers, id);
   if (!match.ok) return match;
@@ -181,7 +181,7 @@ export const insertNote = (
         status: 409,
         error: `note id ${id} is already in use`,
       };
-    if (existing.group !== target.group)
+    if (existing.group !== groupId)
       return {
         ok: false,
         status: 409,
@@ -190,31 +190,28 @@ export const insertNote = (
     return { ok: true, source, id: existing.id, line: existing.line };
   }
 
-  const groups = tags.filter(
-    (tag) => tag.kind === "group" && tag.id === target.group,
-  );
   if (groups.length !== 1)
     return {
       ok: false,
       status: groups.length ? 409 : 404,
       error: groups.length
-        ? `<Variants id="${target.group}"> appears ${groups.length} times in one file`
-        : `<Variants id="${target.group}"> not found`,
+        ? `<Variants id="${groupId}"> appears ${groups.length} times in one file`
+        : `<Variants id="${groupId}"> not found`,
     };
   const tag =
-    target.variant === undefined
+    variant === undefined
       ? groups[0]!
       : tags.find(
           (item) =>
             item.kind === "variant" &&
-            item.group === target.group &&
-            item.id === target.variant,
+            item.group === groupId &&
+            item.id === variant,
         );
   if (!tag)
     return {
       ok: false,
       status: 404,
-      error: `<Variant id="${target.variant}"> not found in group "${target.group}"`,
+      error: `<Variant id="${variant}"> not found in group "${groupId}"`,
     };
   if (tag.selfClosing && tag.kind === "group")
     return {
@@ -257,15 +254,13 @@ export const insertNote = (
 
 /** Removes the marker with `id`, together with the line break it was inserted with. */
 export const deleteNote = (
-  source: string,
+  { source, groupId, markers }: GroupScan,
   id: string,
-  group: string,
-  mdx = false,
 ): { ok: true; source: string } | NoteError => {
-  const match = lookupMarker(scanSource(source, mdx).markers, id);
+  const match = lookupMarker(markers, id);
   if (!match.ok) return match;
   const marker = match.marker;
-  if (!marker || readNote(source, marker)?.group !== group)
+  if (!marker || readNote(source, marker)?.group !== groupId)
     return { ok: false, status: 404, error: "note not found" };
   let start = marker.start;
   while (start > 0 && (source[start - 1] === " " || source[start - 1] === "\t"))

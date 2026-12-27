@@ -2,7 +2,6 @@
 
 import { describe, expect, it } from "vitest";
 import {
-  countGroups,
   decodePayload,
   deleteNote,
   encodePayload,
@@ -10,7 +9,8 @@ import {
   insertNote,
   listNotes,
   newNoteId,
-  scanTags,
+  scanGroup,
+  scanSource,
 } from "./markers";
 
 const stamp = { id: "n-0a1b2c3d", ts: "2026-10-08T12:00:00.000Z" };
@@ -51,7 +51,12 @@ const insertOk = (
   target: { group: string; variant?: string },
   payload: { note: string; hint?: string },
 ) => {
-  const result = insertNote(source, target, payload, stamp);
+  const result = insertNote(
+    scanGroup(source, target.group),
+    target.variant,
+    payload,
+    stamp,
+  );
   if (!result.ok) throw new Error(result.error);
   return result;
 };
@@ -71,9 +76,13 @@ describe("payload", () => {
   });
 });
 
-describe("scanTags", () => {
+describe("scanSource", () => {
   it("finds groups and variants with their groups through braces and strings", () => {
-    const tags = scanTags(page).map((tag) => [tag.kind, tag.id, tag.group]);
+    const tags = scanSource(page).tags.map((tag) => [
+      tag.kind,
+      tag.id,
+      tag.group,
+    ]);
     expect(tags).toEqual([
       ["group", "scf-features", undefined],
       ["variant", "current", "scf-features"],
@@ -86,8 +95,8 @@ describe("scanTags", () => {
       ["variant", "quiet", "scf-tone"],
       ["variant", "link", "scf-cta"],
     ]);
-    expect(countGroups(page, "scf-tone")).toBe(1);
-    expect(countGroups(page, "missing")).toBe(0);
+    expect(scanGroup(page, "scf-tone").groups.length).toBe(1);
+    expect(scanGroup(page, "missing").groups.length).toBe(0);
   });
 });
 
@@ -102,7 +111,9 @@ describe("insertNote and deleteNote", () => {
       `<Variant id="cards" label={"Light > cards"}>\n          ${formatMarker(stamp.id, stamp.ts, { note: "bigger icons", hint: "svg" })}\n          <>`,
     );
     expect(result.line).toBe(11);
-    expect(deleteNote(result.source, stamp.id, "scf-features")).toEqual({
+    expect(
+      deleteNote(scanGroup(result.source, "scf-features"), stamp.id),
+    ).toEqual({
       ok: true,
       source: page,
     });
@@ -121,7 +132,7 @@ describe("insertNote and deleteNote", () => {
         line: 19,
       },
     ]);
-    expect(deleteNote(result.source, stamp.id, "scf-cta")).toEqual({
+    expect(deleteNote(scanGroup(result.source, "scf-cta"), stamp.id)).toEqual({
       ok: true,
       source: page,
     });
@@ -198,36 +209,42 @@ describe("insertNote and deleteNote", () => {
   });
 
   it("refuses unknown and duplicated targets", () => {
-    expect(insertNote(page, { group: "nope" }, { note: "x" })).toMatchObject({
+    expect(
+      insertNote(scanGroup(page, "nope"), undefined, { note: "x" }),
+    ).toMatchObject({
       ok: false,
       status: 404,
     });
     expect(
-      insertNote(page, { group: "scf-cta", variant: "nope" }, { note: "x" }),
+      insertNote(scanGroup(page, "scf-cta"), "nope", { note: "x" }),
     ).toMatchObject({ ok: false, status: 404 });
     const twice = `${page}\nexport const B = () => <Variants id="scf-cta"><Variant id="a" /></Variants>;`;
     expect(
-      insertNote(twice, { group: "scf-cta" }, { note: "x" }),
+      insertNote(scanGroup(twice, "scf-cta"), undefined, { note: "x" }),
     ).toMatchObject({ ok: false, status: 409 });
     expect(
-      insertNote('<Variants id="g" />', { group: "g" }, { note: "x" }),
+      insertNote(scanGroup('<Variants id="g" />', "g"), undefined, {
+        note: "x",
+      }),
     ).toMatchObject({ ok: false, status: 422 });
   });
 
   it("deletes only the marker with the given id", () => {
     const first = insertOk(page, { group: "scf-cta" }, { note: "one" });
     const second = insertNote(
-      first.source,
-      { group: "scf-cta", variant: "link" },
+      scanGroup(first.source, "scf-cta"),
+      "link",
       { note: "two" },
       { id: "n-ffffffff", ts: stamp.ts },
     );
     if (!second.ok) throw new Error(second.error);
-    const deletion = deleteNote(second.source, stamp.id, "scf-cta");
+    const deletion = deleteNote(scanGroup(second.source, "scf-cta"), stamp.id);
     if (!deletion.ok) throw new Error(deletion.error);
     const remaining = deletion.source;
     expect(listNotes(remaining).map((note) => note.note)).toEqual(["two"]);
-    expect(deleteNote(remaining, "n-12345678", "scf-cta")).toMatchObject({
+    expect(
+      deleteNote(scanGroup(remaining, "scf-cta"), "n-12345678"),
+    ).toMatchObject({
       ok: false,
       status: 404,
     });
@@ -244,7 +261,7 @@ describe("insertNote and deleteNote", () => {
 
   it("reads the id attribute, not an id inside another attribute's value", () => {
     const source = `<Variants label="see id='other'" id="real"><Variant id="a" title='id="no"'>a</Variant></Variants>`;
-    expect(scanTags(source).map((tag) => tag.id)).toEqual(["real", "a"]);
+    expect(scanSource(source).tags.map((tag) => tag.id)).toEqual(["real", "a"]);
   });
 });
 
@@ -274,20 +291,21 @@ export const Page = () => (
   </Variants>
 );
 `;
-    expect(countGroups(source, "g")).toBe(1);
-    expect(scanTags(source).map((tag) => tag.id)).toEqual(["g", "v", "inner"]);
+    const scan = scanGroup(source, "g");
+    expect(scan.groups.length).toBe(1);
+    expect(scan.tags.map((tag) => tag.id)).toEqual(["g", "v", "inner"]);
     const object = `const sample = {${fake}};\n${source}`;
     expect(listNotes(object).map((note) => note.id)).toEqual([stamp.id]);
-    expect(deleteNote(object, "n-ffffffff", "g")).toMatchObject({
+    expect(deleteNote(scanGroup(object, "g"), "n-ffffffff")).toMatchObject({
       ok: false,
       status: 404,
     });
     expect(listNotes(source).map((note) => note.id)).toEqual([stamp.id]);
-    expect(deleteNote(source, "n-ffffffff", "g")).toMatchObject({
+    expect(deleteNote(scan, "n-ffffffff")).toMatchObject({
       ok: false,
       status: 404,
     });
-    const deletion = deleteNote(source, stamp.id, "g");
+    const deletion = deleteNote(scan, stamp.id);
     if (!deletion.ok) throw new Error(deletion.error);
     expect(deletion.source).not.toContain(marker);
   });
@@ -322,17 +340,17 @@ It's live below.
   </Variant>
 </Variants>
 `;
-    expect(countGroups(source, "g", true)).toBe(1);
+    const scan = scanGroup(source, "g", true);
+    expect(scan.groups.length).toBe(1);
     expect(listNotes(source, true)).toEqual([
       expect.objectContaining({ id: stamp.id, group: "g", variant: "v" }),
     ]);
     expect(
       insertNote(
-        source,
-        { group: "g" },
+        scan,
+        undefined,
         { note: "n" },
         { id: "n-11111111", ts: stamp.ts },
-        true,
       ),
     ).toMatchObject({ ok: true });
   });
@@ -598,35 +616,37 @@ It's live below.
       ["live"],
     ],
   ])("finds live MDX tags in %s", (source, ids) => {
-    expect(scanTags(source, true).map((tag) => tag.id)).toEqual(ids);
+    expect(scanSource(source, true).tags.map((tag) => tag.id)).toEqual(ids);
   });
 
   it("limits reference labels to 999 characters", () => {
     const definition = (size: number) =>
       `[${"a".repeat(size)}]: /guide "<Variants id='g' />"`;
-    expect(scanTags(definition(999), true)).toEqual([]);
-    expect(scanTags(definition(1000), true).map((tag) => tag.id)).toEqual([
-      "g",
-    ]);
+    expect(scanSource(definition(999), true).tags).toEqual([]);
+    expect(
+      scanSource(definition(1000), true).tags.map((tag) => tag.id),
+    ).toEqual(["g"]);
   });
 
   it("respects the inline destination nesting limit", () => {
     const nested = (n: number) =>
       `[docs](${"(".repeat(n)}url${")".repeat(n)} "<Variants id='g' />")`;
-    expect(scanTags(nested(32), true)).toEqual([]);
-    expect(scanTags(nested(33), true).map((tag) => tag.id)).toEqual(["g"]);
+    expect(scanSource(nested(32), true).tags).toEqual([]);
+    expect(scanSource(nested(33), true).tags.map((tag) => tag.id)).toEqual([
+      "g",
+    ]);
   });
 
   it("recognizes an inner link after a long malformed destination", () => {
     const source = `[outer](${"a".repeat(1040)}[inner](url "<Variants id='title' />") <Variants id="g" />`;
-    expect(scanTags(source, true).map((tag) => tag.id)).toEqual(["g"]);
+    expect(scanSource(source, true).tags.map((tag) => tag.id)).toEqual(["g"]);
   });
 
   it.each(["[x](", "[x](url ("])(
     "keeps tags after repeated incomplete %s links",
     (prefix) => {
       const source = prefix.repeat(20_000) + ' <Variants id="g" />';
-      expect(scanTags(source, true).map((tag) => tag.id)).toEqual(["g"]);
+      expect(scanSource(source, true).tags.map((tag) => tag.id)).toEqual(["g"]);
     },
   );
 
@@ -634,7 +654,7 @@ It's live below.
     "keeps the live group after repeated %s lines in an unfinished edit",
     (line) => {
       const source = `[docs](url "title\n${(line + "\n").repeat(20_000)}end") <Variants id={'g'} />`;
-      expect(scanTags(source, true).map((tag) => tag.id)).toEqual(["g"]);
+      expect(scanSource(source, true).tags.map((tag) => tag.id)).toEqual(["g"]);
     },
   );
 
@@ -696,6 +716,10 @@ It's live below.
       "[a](b \"t\n2. ```\n<Variants id='g' />\")\nand " + live,
     ],
     [
+      "nested JSX and a marker in a multiline link title",
+      `[x](url 'title\n{<Card>${example.replace("example", marker)}</Card>} example')\n\n${live}`,
+    ],
+    [
       "a link title and an inline example",
       `<Variants id="g">\n  ${guide}\n  <Variant id="v">live</Variant>\n</Variants>`,
     ],
@@ -710,18 +734,17 @@ export const example =
     ],
   ])("writes only to the live MDX variant with %s", (_, source) => {
     const added = insertNote(
-      source,
-      { group: "g", variant: "v" },
+      scanGroup(source, "g", true),
+      "v",
       { note: "real" },
       stamp,
-      true,
     );
     if (!added.ok) throw new Error(added.error);
     expect(added.source).toBe(source.replace("live", marker + "live"));
     expect(listNotes(added.source, true)).toMatchObject([
       { group: "g", variant: "v", note: "real" },
     ]);
-    expect(deleteNote(added.source, stamp.id, "g", true)).toEqual({
+    expect(deleteNote(scanGroup(added.source, "g", true), stamp.id)).toEqual({
       ok: true,
       source,
     });
@@ -731,11 +754,10 @@ export const example =
     const source =
       'See [docs](<https://example.com/a>) then <Variants id="g"><Variant id="v" /></Variants>';
     const added = insertNote(
-      source,
-      { group: "g", variant: "v" },
+      scanGroup(source, "g", true),
+      "v",
       { note: "real" },
       stamp,
-      true,
     );
     if (!added.ok) throw new Error(added.error);
     expect(added.source).toBe(source.replace(" />", `>${marker}</Variant>`));
@@ -745,15 +767,14 @@ export const example =
     const source =
       '<Variants id="g">\n  <Variant id="v">\n    live\n  </Variant>\n</Variants>';
     const added = insertNote(
-      source,
-      { group: "g", variant: "v" },
+      scanGroup(source, "g", true),
+      "v",
       { note: "real" },
       stamp,
-      true,
     );
     if (!added.ok) throw new Error(added.error);
     expect(added.source).toBe(source.replace("live", `${marker}\n    live`));
-    expect(deleteNote(added.source, stamp.id, "g", true)).toEqual({
+    expect(deleteNote(scanGroup(added.source, "g", true), stamp.id)).toEqual({
       ok: true,
       source,
     });
@@ -779,15 +800,10 @@ export const example =
       "",
     ].join("\r\n");
     const source = example + '<Variants id="g"><Variant id="v" /></Variants>';
-    expect(countGroups(source, "g", true)).toBe(1);
-    expect(scanTags(source, true).map((tag) => tag.id)).toEqual(["g", "v"]);
-    const result = insertNote(
-      source,
-      { group: "g" },
-      { note: "live" },
-      stamp,
-      true,
-    );
+    const scan = scanGroup(source, "g", true);
+    expect(scan.groups.length).toBe(1);
+    expect(scan.tags.map((tag) => tag.id)).toEqual(["g", "v"]);
+    const result = insertNote(scan, undefined, { note: "live" }, stamp);
     if (!result.ok) throw new Error(result.error);
     expect(result.source.startsWith(example)).toBe(true);
     expect(listNotes(result.source, true)).toMatchObject([

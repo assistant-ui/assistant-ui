@@ -91,15 +91,19 @@ export const tokenize = (source: string, mdx = false): Token[] => {
     }
   };
 
+  let probing = false;
+  const emit = (token: Token) => {
+    if (!probing) tokens.push(token);
+  };
+
   const comment = (record: boolean) => {
     const close = source.indexOf("*/", i + 2);
     const end = close === -1 ? length : close + 2;
-    if (record) tokens.push({ kind: "comment", start: i, end });
+    if (record) emit({ kind: "comment", start: i, end });
     i = end;
   };
 
   const unclosed = new Set<number>();
-  let probing = false;
 
   // Only comments directly inside a JSX child expression can be note markers.
   function code(mode: "script" | "esm" | "expression" | "child") {
@@ -285,7 +289,7 @@ export const tokenize = (source: string, mdx = false): Token[] => {
   function element(markdown: boolean) {
     const tag = openingTag(markdown);
     if (!tag) return;
-    tokens.push({ kind: "open", ...tag });
+    emit({ kind: "open", ...tag });
     // MDX stays in text mode across tags. Only JSX in JS needs to return to code.
     if (!markdown && !tag.selfClosing) children(false);
   }
@@ -379,38 +383,39 @@ export const tokenize = (source: string, mdx = false): Token[] => {
     return at;
   };
 
+  const mdxUrlEnd = (at: number) => {
+    MDX_URL.lastIndex = at;
+    return MDX_URL.test(source) ? MDX_URL.lastIndex : -1;
+  };
+
+  const probeBlock = () => {
+    if (source[i] === "{") {
+      const start = i++;
+      code("expression");
+      return !unclosed.has(start);
+    }
+    do {
+      JSX_CLOSE.lastIndex = i;
+      if (JSX_CLOSE.test(source)) i = JSX_CLOSE.lastIndex;
+      else if (!jsxAt(i) || !openingTag(true)) return false;
+      i = skipSpace(i);
+    } while (source[i] === "<");
+    return true;
+  };
+
   const mdxBlock = (at: number) => {
     const start = skipSpace(at);
-    const expression = source[start] === "{";
-    if (expression ? unclosed.has(start) : source[start] !== "<") return false;
-    MDX_URL.lastIndex = start;
-    if (!expression && MDX_URL.test(source)) return false;
-    // Speculative JSX and expressions must not emit tags or note markers.
+    if (source[start] === "{") {
+      if (unclosed.has(start)) return false;
+    } else if (source[start] !== "<" || mdxUrlEnd(start) !== -1) return false;
+
     const saved = i;
-    const count = tokens.length;
     i = start;
     probing = true;
-    let complete;
-    if (expression) {
-      i++;
-      code("expression");
-      complete = !unclosed.has(start);
-    } else {
-      do {
-        JSX_CLOSE.lastIndex = i;
-        if (JSX_CLOSE.test(source)) {
-          i = JSX_CLOSE.lastIndex;
-          complete = true;
-        } else {
-          complete = jsxAt(i) && openingTag(true) !== undefined;
-        }
-        i = skipSpace(i);
-      } while (complete && source[i] === "<");
-    }
+    const complete = probeBlock();
     probing = false;
     const end = skipSpace(i);
     i = saved;
-    tokens.length = count;
     return complete && (end === length || isBreak(end));
   };
 
@@ -698,11 +703,11 @@ export const tokenize = (source: string, mdx = false): Token[] => {
         const closing = readName();
         const close = source.indexOf(">", i);
         i = close === -1 ? length : close + 1;
-        tokens.push({ kind: "close", name: closing, start, end: i });
+        emit({ kind: "close", name: closing, start, end: i });
         if (!markdown) return;
       } else if (char === "<") {
-        MDX_URL.lastIndex = i;
-        if (markdown && MDX_URL.test(source)) i = MDX_URL.lastIndex;
+        const urlEnd = markdown ? mdxUrlEnd(i) : -1;
+        if (urlEnd !== -1) i = urlEnd;
         else if (jsxAt(i)) element(markdown);
         else i++;
       } else if (
