@@ -85,9 +85,16 @@ describe("Library states", () => {
         for (const only of state.only ?? []) {
           expect(variants.has(only), `${state.key} names ${only}`).toBe(true);
         }
-        for (const variant of variants) {
-          if (state.only && !(variant && state.only.includes(variant)))
-            continue;
+        const applicable = [...variants].filter(
+          (variant) =>
+            !state.only ||
+            (variant !== undefined && state.only.includes(variant)),
+        );
+        expect(
+          applicable.length,
+          `${state.key} applies to no variant`,
+        ).toBeGreaterThan(0);
+        for (const variant of applicable) {
           expect(
             () => renderToString(<Component variant={variant} />),
             `${state.key} in ${variant}`,
