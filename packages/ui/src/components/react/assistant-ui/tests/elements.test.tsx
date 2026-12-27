@@ -1,4 +1,4 @@
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { TerminalIcon } from "lucide-react";
 import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -15,6 +15,7 @@ import {
 import { AgentPlan } from "../elements/agent-plan";
 import { AgentStatus, type AgentState } from "../elements/agent-status";
 import { Chart } from "../elements/chart";
+import { CheckpointHistory } from "../elements/checkpoint-history";
 import { CodeDiff } from "../elements/code-diff";
 import { CommandPalette } from "../elements/command-palette";
 import { ComposerInput } from "../elements/composer";
@@ -49,6 +50,7 @@ import { QuotaBanner } from "../elements/quota-banner";
 import { ReadAloud } from "../elements/read-aloud";
 import { ReasoningEffort } from "../elements/reasoning-effort";
 import { ReasoningPanel } from "../elements/reasoning-panel";
+import { ResearchReport } from "../elements/research-report";
 import { RetrievalChunks } from "../elements/retrieval-chunks";
 import { ReviewableDiff } from "../elements/reviewable-diff";
 import { ScoreBreakdown } from "../elements/score-breakdown";
@@ -936,6 +938,68 @@ it.each([
       `${name} has a control with no accessible name: ${control.outerHTML.slice(0, 120)}`,
     ).not.toBe("");
   }
+});
+
+describe("count labels", () => {
+  it.each([
+    [
+      1,
+      "1 file changed",
+      "1 tool",
+      "09:41 · 1 file",
+      "1 page · 0 cited",
+      "1 passage above threshold",
+      "0/0 sections · 1 source read",
+    ],
+    [
+      2,
+      "2 files changed",
+      "2 tools",
+      "09:41 · 2 files",
+      "2 pages · 0 cited",
+      "2 passages above threshold",
+      "0/0 sections · 2 sources read",
+    ],
+  ])("agree with a count of %i", (n, ...labels) => {
+    render(
+      <>
+        {CASES["file-tree"]!(n, n)}
+        <McpServerPanel
+          servers={[
+            {
+              id: "s",
+              name: "s",
+              transport: "stdio",
+              status: "connected",
+              tools: list(n, (i) => `t${i}`),
+            },
+          ]}
+        />
+        <CheckpointHistory
+          checkpoints={[{ id: "c", label: "c", at: "09:41", files: n }]}
+          currentId="c"
+        />
+        <DocumentReference
+          title="doc.pdf"
+          pages={n}
+          anchors={[]}
+          activePage={1}
+        />
+        {CASES["geo-map"]!(n, n)}
+        {CASES["retrieval-chunks"]!(n, n)}
+        <ResearchReport title="r" sections={[]} sourcesRead={n} />
+      </>,
+    );
+
+    for (const label of labels) {
+      expect(screen.getByText(label)).toBeDefined();
+    }
+    expect(
+      screen.getByRole("region", {
+        name: n === 1 ? "Map of 1 place" : "Map of 2 places",
+      }),
+    ).toBeDefined();
+  });
 });
 
 describe("shimmer labels", () => {

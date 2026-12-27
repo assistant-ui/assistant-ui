@@ -252,7 +252,7 @@ export function GeoMap({
       <div
         ref={containerRef}
         role="region"
-        aria-label={`Map of ${validPlaces.length} places`}
+        aria-label={`Map of ${validPlaces.length} ${validPlaces.length === 1 ? "place" : "places"}`}
         aria-busy={!mapReady || undefined}
         style={{ height }}
         data-theme={theme}

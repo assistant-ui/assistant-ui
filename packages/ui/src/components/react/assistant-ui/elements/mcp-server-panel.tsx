@@ -91,7 +91,7 @@ export function McpServerPanel({
             </span>
             <span className={cn(mono, "text-muted-foreground shrink-0")}>
               {server.status === "connected"
-                ? `${server.tools.length} tools`
+                ? `${server.tools.length} ${server.tools.length === 1 ? "tool" : "tools"}`
                 : LABEL[server.status]}
             </span>
             <span

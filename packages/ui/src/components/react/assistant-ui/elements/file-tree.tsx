@@ -45,7 +45,9 @@ export function FileTree({
       {...props}
     >
       <div className="flex items-baseline justify-between px-1">
-        <span className="text-[13.5px] font-medium">{files} files changed</span>
+        <span className="text-[13.5px] font-medium">
+          {files} {files === 1 ? "file" : "files"} changed
+        </span>
         <span className={cn(mono, "tabular-nums")}>
           <span className="text-emerald-600 dark:text-emerald-400">
             +{totalAdditions}
