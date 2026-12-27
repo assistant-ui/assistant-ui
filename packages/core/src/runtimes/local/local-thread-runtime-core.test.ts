@@ -8140,27 +8140,41 @@ describe("LocalThreadRuntimeCore runs", () => {
     expect(thread.capabilities.feedback).toBe(false);
   });
 
+  const storedMessage = (id: string): ExportedMessageRepository => ({
+    headId: id,
+    messages: [
+      {
+        parentId: null,
+        message: {
+          id,
+          role: "user",
+          content: [{ type: "text", text: id }],
+          attachments: [],
+          createdAt: new Date(0),
+          metadata: { custom: {} },
+        },
+      },
+    ],
+  });
+
+  const scopedHistory = (
+    scopeId: string,
+    overrides: Partial<ThreadHistoryAdapter> = {},
+  ): ThreadHistoryAdapter => ({
+    scopeId,
+    load: async () => ({ messages: [] }),
+    append: async () => {},
+    ...overrides,
+  });
+
   const createThreadWithoutHistory = () => {
     const adapter: ChatModelAdapter = {
       run: async () => ({ content: [] }),
     };
     const thread = createPlainThread(adapter);
-    const load = vi.fn<ThreadHistoryAdapter["load"]>(async () => ({
-      headId: "restored",
-      messages: [
-        {
-          parentId: null,
-          message: {
-            id: "restored",
-            role: "user" as const,
-            content: [{ type: "text" as const, text: "hello" }],
-            attachments: [],
-            createdAt: new Date(0),
-            metadata: { custom: {} },
-          },
-        },
-      ],
-    }));
+    const load = vi.fn<ThreadHistoryAdapter["load"]>(async () =>
+      storedMessage("restored"),
+    );
 
     return { adapter, thread, load };
   };
@@ -8195,56 +8209,22 @@ describe("LocalThreadRuntimeCore runs", () => {
     >((resolve) => {
       resolveFirstLoad = resolve;
     });
-    const firstHistory: ThreadHistoryAdapter = {
-      scopeId: "first",
+    const firstHistory: ThreadHistoryAdapter = scopedHistory("first", {
       load: () => firstLoad,
-      append: async () => {},
-    };
-    const secondLoad = vi.fn<ThreadHistoryAdapter["load"]>(async () => ({
-      headId: "second",
-      messages: [
-        {
-          parentId: null,
-          message: {
-            id: "second",
-            role: "user" as const,
-            content: [{ type: "text" as const, text: "second" }],
-            attachments: [],
-            createdAt: new Date(0),
-            metadata: { custom: {} },
-          },
-        },
-      ],
-    }));
+    });
+    const secondLoad = vi.fn<ThreadHistoryAdapter["load"]>(async () =>
+      storedMessage("second"),
+    );
     const thread = createThread(adapter, { history: firstHistory });
 
     const load = thread.__internal_load();
     thread.__internal_setOptions({
       adapters: {
         chatModel: adapter,
-        history: {
-          scopeId: "second",
-          load: secondLoad,
-          append: async () => {},
-        },
+        history: scopedHistory("second", { load: secondLoad }),
       },
     });
-    resolveFirstLoad({
-      headId: "first",
-      messages: [
-        {
-          parentId: null,
-          message: {
-            id: "first",
-            role: "user" as const,
-            content: [{ type: "text" as const, text: "first" }],
-            attachments: [],
-            createdAt: new Date(0),
-            metadata: { custom: {} },
-          },
-        },
-      ],
-    });
+    resolveFirstLoad(storedMessage("first"));
 
     await load;
 
@@ -8264,28 +8244,11 @@ describe("LocalThreadRuntimeCore runs", () => {
     >((resolve) => {
       resolveFirstLoad = resolve;
     });
-    const secondLoad = vi.fn<ThreadHistoryAdapter["load"]>(async () => ({
-      headId: "second",
-      messages: [
-        {
-          parentId: null,
-          message: {
-            id: "second",
-            role: "user" as const,
-            content: [{ type: "text" as const, text: "second" }],
-            attachments: [],
-            createdAt: new Date(0),
-            metadata: { custom: {} },
-          },
-        },
-      ],
-    }));
+    const secondLoad = vi.fn<ThreadHistoryAdapter["load"]>(async () =>
+      storedMessage("second"),
+    );
     const thread = createThread(adapter, {
-      history: {
-        scopeId: "first",
-        load: () => firstLoad,
-        append: async () => {},
-      },
+      history: scopedHistory("first", { load: () => firstLoad }),
     });
 
     const staleLoad = thread.__internal_load();
@@ -8293,11 +8256,7 @@ describe("LocalThreadRuntimeCore runs", () => {
     thread.__internal_setOptions({
       adapters: {
         chatModel: adapter,
-        history: {
-          scopeId: "second",
-          load: secondLoad,
-          append: async () => {},
-        },
+        history: scopedHistory("second", { load: secondLoad }),
       },
     });
     await flush();
@@ -8306,22 +8265,7 @@ describe("LocalThreadRuntimeCore runs", () => {
     expect(thread.isLoading).toBe(false);
     expect(thread.messages.map((message) => message.id)).toEqual(["second"]);
 
-    resolveFirstLoad({
-      headId: "first",
-      messages: [
-        {
-          parentId: null,
-          message: {
-            id: "first",
-            role: "user" as const,
-            content: [{ type: "text" as const, text: "first" }],
-            attachments: [],
-            createdAt: new Date(0),
-            metadata: { custom: {} },
-          },
-        },
-      ],
-    });
+    resolveFirstLoad(storedMessage("first"));
     await staleLoad;
 
     expect(thread.isLoading).toBe(false);
@@ -8341,31 +8285,12 @@ describe("LocalThreadRuntimeCore runs", () => {
       resolveLoad = resolve;
     });
     const load = vi.fn<ThreadHistoryAdapter["load"]>(() => pendingLoad);
-    const history: ThreadHistoryAdapter = {
-      scopeId: "account",
-      load,
-      append: async () => {},
-    };
+    const history: ThreadHistoryAdapter = scopedHistory("account", { load });
     const thread = createThread(adapter, { history });
 
     const loading = thread.__internal_load();
     thread.__internal_setOptions({ adapters: { chatModel: adapter } });
-    resolveLoad({
-      headId: "restored",
-      messages: [
-        {
-          parentId: null,
-          message: {
-            id: "restored",
-            role: "user" as const,
-            content: [{ type: "text" as const, text: "restored" }],
-            attachments: [],
-            createdAt: new Date(0),
-            metadata: { custom: {} },
-          },
-        },
-      ],
-    });
+    resolveLoad(storedMessage("restored"));
     await loading;
 
     thread.__internal_setOptions({
@@ -8384,28 +8309,11 @@ describe("LocalThreadRuntimeCore runs", () => {
     const firstLoad = vi.fn<ThreadHistoryAdapter["load"]>(async () => {
       throw new Error("session expired");
     });
-    const secondLoad = vi.fn<ThreadHistoryAdapter["load"]>(async () => ({
-      headId: "restored",
-      messages: [
-        {
-          parentId: null,
-          message: {
-            id: "restored",
-            role: "user" as const,
-            content: [{ type: "text" as const, text: "restored" }],
-            attachments: [],
-            createdAt: new Date(0),
-            metadata: { custom: {} },
-          },
-        },
-      ],
-    }));
+    const secondLoad = vi.fn<ThreadHistoryAdapter["load"]>(async () =>
+      storedMessage("restored"),
+    );
     const thread = createThread(adapter, {
-      history: {
-        scopeId: "account",
-        load: firstLoad,
-        append: async () => {},
-      },
+      history: scopedHistory("account", { load: firstLoad }),
     });
 
     const loading = thread.__internal_load();
@@ -8415,11 +8323,7 @@ describe("LocalThreadRuntimeCore runs", () => {
     thread.__internal_setOptions({
       adapters: {
         chatModel: adapter,
-        history: {
-          scopeId: "account",
-          load: secondLoad,
-          append: async () => {},
-        },
+        history: scopedHistory("account", { load: secondLoad }),
       },
     });
     await flush();
@@ -8438,22 +8342,9 @@ describe("LocalThreadRuntimeCore runs", () => {
       const firstLoad = new Promise<never>((_, reject) => {
         rejectFirstLoad = reject;
       });
-      const secondLoad = vi.fn<ThreadHistoryAdapter["load"]>(async () => ({
-        headId: "restored",
-        messages: [
-          {
-            parentId: null,
-            message: {
-              id: "restored",
-              role: "user" as const,
-              content: [{ type: "text" as const, text: "restored" }],
-              attachments: [],
-              createdAt: new Date(0),
-              metadata: { custom: {} },
-            },
-          },
-        ],
-      }));
+      const secondLoad = vi.fn<ThreadHistoryAdapter["load"]>(async () =>
+        storedMessage("restored"),
+      );
       const thread = createThread(adapter, {
         history: {
           ...(scopeId !== undefined && { scopeId }),
@@ -8496,22 +8387,14 @@ describe("LocalThreadRuntimeCore runs", () => {
       messages: [],
     }));
     const thread = createThread(adapter, {
-      history: {
-        scopeId: "first",
-        load: () => firstLoad,
-        append: async () => {},
-      },
+      history: scopedHistory("first", { load: () => firstLoad }),
     });
 
     const load = thread.__internal_load();
     thread.__internal_setOptions({
       adapters: {
         chatModel: adapter,
-        history: {
-          scopeId: "second",
-          load: secondLoad,
-          append: async () => {},
-        },
+        history: scopedHistory("second", { load: secondLoad }),
       },
     });
     rejectFirstLoad(new Error("old history unavailable"));
@@ -8534,26 +8417,9 @@ describe("LocalThreadRuntimeCore runs", () => {
       resolveSecondLoad = resolve;
     });
     const thread = createThread(adapter, {
-      history: {
-        scopeId: "first",
-        load: async () => ({
-          headId: "first",
-          messages: [
-            {
-              parentId: null,
-              message: {
-                id: "first",
-                role: "user" as const,
-                content: [{ type: "text" as const, text: "first" }],
-                attachments: [],
-                createdAt: new Date(0),
-                metadata: { custom: {} },
-              },
-            },
-          ],
-        }),
-        append: async () => {},
-      },
+      history: scopedHistory("first", {
+        load: async () => storedMessage("first"),
+      }),
     });
 
     await thread.__internal_load();
@@ -8562,33 +8428,14 @@ describe("LocalThreadRuntimeCore runs", () => {
     thread.__internal_setOptions({
       adapters: {
         chatModel: adapter,
-        history: {
-          scopeId: "second",
-          load: () => secondLoad,
-          append: async () => {},
-        },
+        history: scopedHistory("second", { load: () => secondLoad }),
       },
     });
 
     expect(thread.isLoading).toBe(true);
     expect(thread.messages).toEqual([]);
 
-    resolveSecondLoad({
-      headId: "second",
-      messages: [
-        {
-          parentId: null,
-          message: {
-            id: "second",
-            role: "user" as const,
-            content: [{ type: "text" as const, text: "second" }],
-            attachments: [],
-            createdAt: new Date(0),
-            metadata: { custom: {} },
-          },
-        },
-      ],
-    });
+    resolveSecondLoad(storedMessage("second"));
     await flush();
 
     expect(thread.isLoading).toBe(false);
@@ -8602,11 +8449,7 @@ describe("LocalThreadRuntimeCore runs", () => {
       run: async () => ({ content: [] }),
     };
     const thread = createThread(adapter, {
-      history: {
-        scopeId: "first",
-        load: async () => ({ messages: [] }),
-        append: firstAppend,
-      },
+      history: scopedHistory("first", { append: firstAppend }),
     });
     let releaseInitialization!: () => void;
     const initialization = new Promise<void>((resolve) => {
@@ -8625,11 +8468,7 @@ describe("LocalThreadRuntimeCore runs", () => {
     thread.__internal_setOptions({
       adapters: {
         chatModel: adapter,
-        history: {
-          scopeId: "second",
-          load: async () => ({ messages: [] }),
-          append: secondAppend,
-        },
+        history: scopedHistory("second", { append: secondAppend }),
       },
     });
     releaseInitialization();
@@ -8648,11 +8487,10 @@ describe("LocalThreadRuntimeCore runs", () => {
       run: async () => ({ content: [] }),
     };
     const thread = createThread(adapter, {
-      history: {
-        scopeId: "first",
+      history: scopedHistory("first", {
         load: () => new Promise(() => {}),
         append: firstAppend,
-      },
+      }),
     });
 
     thread.__internal_load();
@@ -8663,11 +8501,7 @@ describe("LocalThreadRuntimeCore runs", () => {
     thread.__internal_setOptions({
       adapters: {
         chatModel: adapter,
-        history: {
-          scopeId: "second",
-          load: async () => ({ messages: [] }),
-          append: secondAppend,
-        },
+        history: scopedHistory("second", { append: secondAppend }),
       },
     });
 
@@ -8701,11 +8535,7 @@ describe("LocalThreadRuntimeCore runs", () => {
       {
         adapters: {
           chatModel: { run },
-          history: {
-            scopeId: "first",
-            load: async () => ({ messages: [] }),
-            append: firstAppend,
-          },
+          history: scopedHistory("first", { append: firstAppend }),
         },
         unstable_enableMessageQueue: true,
       },
@@ -8726,11 +8556,7 @@ describe("LocalThreadRuntimeCore runs", () => {
     thread.__internal_setOptions({
       adapters: {
         chatModel: { run },
-        history: {
-          scopeId: "second",
-          load: async () => ({ messages: [] }),
-          append: secondAppend,
-        },
+        history: scopedHistory("second", { append: secondAppend }),
       },
       unstable_enableMessageQueue: true,
     });
@@ -8768,11 +8594,7 @@ describe("LocalThreadRuntimeCore runs", () => {
       { run: async () => ({ content: [] }) },
       {
         voice,
-        history: {
-          scopeId: "first",
-          load: async () => ({ messages: [] }),
-          append: async () => {},
-        },
+        history: scopedHistory("first"),
       },
     );
 
@@ -8784,11 +8606,7 @@ describe("LocalThreadRuntimeCore runs", () => {
       adapters: {
         chatModel: { run: async () => ({ content: [] }) },
         voice,
-        history: {
-          scopeId: "second",
-          load: async () => ({ messages: [] }),
-          append: appendSecond,
-        },
+        history: scopedHistory("second", { append: appendSecond }),
       },
     });
 
@@ -8809,11 +8627,7 @@ describe("LocalThreadRuntimeCore runs", () => {
     const thread = createThread(
       { run },
       {
-        history: {
-          scopeId: "first",
-          load: async () => ({ messages: [] }),
-          append: async () => {},
-        },
+        history: scopedHistory("first"),
       },
     );
     await thread.__internal_load();
@@ -8822,11 +8636,7 @@ describe("LocalThreadRuntimeCore runs", () => {
     thread.__internal_setOptions({
       adapters: {
         chatModel: { run },
-        history: {
-          scopeId: "second",
-          load: async () => ({ messages: [] }),
-          append: appendSecond,
-        },
+        history: scopedHistory("second", { append: appendSecond }),
       },
     });
     await flush();
@@ -8845,11 +8655,7 @@ describe("LocalThreadRuntimeCore runs", () => {
     const thread = createThread(
       { run },
       {
-        history: {
-          scopeId: "first",
-          load: async () => ({ messages: [] }),
-          append: async () => {},
-        },
+        history: scopedHistory("first"),
       },
     );
     await thread.__internal_load();
@@ -8858,11 +8664,7 @@ describe("LocalThreadRuntimeCore runs", () => {
     thread.__internal_setOptions({
       adapters: {
         chatModel: { run },
-        history: {
-          scopeId: "first",
-          load: async () => ({ messages: [] }),
-          append: async () => {},
-        },
+        history: scopedHistory("first"),
       },
     });
     await flush();
@@ -8900,22 +8702,7 @@ describe("LocalThreadRuntimeCore runs", () => {
         },
       },
     });
-    resolveLoad({
-      headId: "restored",
-      messages: [
-        {
-          parentId: null,
-          message: {
-            id: "restored",
-            role: "user" as const,
-            content: [{ type: "text" as const, text: "restored" }],
-            attachments: [],
-            createdAt: new Date(0),
-            metadata: { custom: {} },
-          },
-        },
-      ],
-    });
+    resolveLoad(storedMessage("restored"));
 
     await load;
 
