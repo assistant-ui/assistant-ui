@@ -18,6 +18,8 @@ them through the `present` tool. The model emits a `{ _type, ...props }` tree
 renders it against the library.
 
 ```tsx
+"use client";
+
 import { JSONGenerativeUI } from "@assistant-ui/react-generative-ui";
 import {
   AssistantRuntimeProvider,
@@ -66,7 +68,9 @@ function App() {
 }
 ```
 
-This example uses the AI SDK runtime, which needs `@assistant-ui/ai-sdk` and `ai`.
+This example uses the AI SDK runtime, so also install `@assistant-ui/ai-sdk` and `ai`.
+
+The client does not upload the `present` schema, so the model only sees the tool if your route [serves the schema](https://www.assistant-ui.com/docs/tools/generative-ui#serve-the-schema). Without a backend of your own, compile with [`backendless`](https://www.assistant-ui.com/docs/tools/defining-tools#running-without-your-own-backend).
 
 A node's `children` prop is rendered recursively, so components can be nested:
 
