@@ -39,6 +39,8 @@ const KEYWORDS = new Set([
   "var",
 ]);
 const HEADING = /^[ \t]*#{1,6}(?:[ \t]|$)/;
+const THEMATIC_BREAK =
+  /^[ \t]*(?:(?:\*[ \t]*){3,}|(?:_[ \t]*){3,}|(?:-[ \t]*){3,})$/;
 const FENCE = /^[ \t]*(`{3,}|~{3,})/;
 const ESM = /^(?:import|export) /;
 
@@ -418,7 +420,7 @@ export const tokenize = (source: string, mdx = false): Token[] => {
       ? /^[ \t]*(?:=+|-+)[ \t]*$/
       : /^[ \t]*(?:[-+*]|\d{1,9}[.)])[ \t]*$/
     ).test(line) ||
-    /^[ \t]*(?:(?:\*[ \t]*){3,}|(?:_[ \t]*){3,}|(?:-[ \t]*){3,})$/.test(line);
+    THEMATIC_BREAK.test(line);
 
   const containerAt = (line: string, interrupt: boolean) => {
     const match = /^[ \t]*(?:>[ \t]?|([-+*]|(\d{1,9})[.)])(?:[ \t]+|$))/.exec(
@@ -592,6 +594,7 @@ export const tokenize = (source: string, mdx = false): Token[] => {
     let headingEnd = length;
     let lineStart = markdown;
     let canDefine = true;
+    let emptyItem = false;
     // A reference definition can be followed by another definition, but not directly by ESM.
     let afterDefinition = false;
     while (i < length) {
@@ -600,17 +603,27 @@ export const tokenize = (source: string, mdx = false): Token[] => {
         const end = lineEnd(i);
         let { at, depth, column, indent } = prefixAt(i);
         let line = source.slice(at, end);
+        if (emptyItem && depth === containers.length && /^[ \t]*$/.test(line))
+          depth--;
+        emptyItem = false;
         let marker = containerAt(
           line,
           !canDefine && depth === containers.length,
         );
-        if (marker) {
+        let previous = "";
+        while (marker) {
+          const kind = marker.trim();
+          // A run of identical markers can only form a thematic break from its start.
+          if (kind !== previous && THEMATIC_BREAK.test(line)) break;
+          previous = kind;
           brackets.length = 0;
           canDefine = true;
-        }
-        while (marker) {
-          column = columns(marker, column);
-          containers[depth++] = marker.includes(">") ? ">" : column - indent;
+          const quote = kind === ">";
+          emptyItem = !quote && marker.length === line.length;
+          column = emptyItem
+            ? columns(marker.trimEnd(), column) + 1
+            : columns(marker, column);
+          containers[depth++] = quote ? ">" : column - indent;
           indent = column;
           at += marker.length;
           line = source.slice(at, end);

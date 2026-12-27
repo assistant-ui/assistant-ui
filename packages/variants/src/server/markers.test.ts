@@ -643,6 +643,16 @@ It's live below.
   const guide =
     '<Variant id="guide">[docs](<https://example.com/a b`c> "<Variant id=\'v\'>title</Variant>") then `<Variant id="v">example</Variant>`</Variant>';
   it.each([
+    ["a spaced thematic break", "- - -\n  ~~~\n" + example + "\n~~~\n" + live],
+    [
+      "a thematic break in a list",
+      "- * * *\n    ~~~\n  " + example + "\n  ~~~\n" + live,
+    ],
+    ["a bare list marker", "-\n ~~~\n" + example + "\n~~~\n" + live],
+    [
+      "an empty item followed by a blank line",
+      "1.\n\n   ~~~\n" + example + "\n~~~\n" + live,
+    ],
     [
       "a tab indent across nested list items",
       "- - ~~~\n\t" + example + "\n\n" + live,
