@@ -55,13 +55,9 @@ describe("ThreadListRuntime.getLoadThreadsPromise", () => {
   it("delegates to the core implementation", async () => {
     const load = Promise.withResolvers<void>();
     const runtime = new ThreadListRuntimeImpl(createMockCore(load.promise));
-    const onLoaded = vi.fn();
 
     const result = runtime.getLoadThreadsPromise();
-    expect(result).toBeInstanceOf(Promise);
-    void result.then(onLoaded);
-    await Promise.resolve();
-    expect(onLoaded).not.toHaveBeenCalled();
+    expect(result).toBe(load.promise);
 
     load.resolve();
     await expect(result).resolves.toBeUndefined();
