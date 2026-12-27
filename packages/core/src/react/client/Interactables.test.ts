@@ -1318,7 +1318,13 @@ describe("Interactables persistence load", () => {
     expect(stateOf(root, "t1")).toEqual({ v: 0 });
   });
 
-  it("does not save loaded state that later registers as thread-scoped", async () => {
+  it.each([
+    [
+      "does not save loaded state that later registers as thread-scoped",
+      ["t1", "n1"],
+    ],
+    ["does not save loaded thread state before its tool UI registers", ["n1"]],
+  ])("%s", async (_title, registeredIds) => {
     const attached = adapter({
       t1: { name: "note", state: { v: 9 } },
       n2: { name: "note", state: { v: 2 } },
@@ -1328,8 +1334,7 @@ describe("Interactables persistence load", () => {
       threadMessages: [createCall("t1")],
     });
     await flushMicrotasks();
-    root.getValue().register(reg("t1"));
-    root.getValue().register(reg("n1"));
+    for (const id of registeredIds) root.getValue().register(reg(id));
 
     root.getValue().setState("n1", () => ({ v: 1 }));
     await vi.advanceTimersByTimeAsync(500);
@@ -1338,27 +1343,9 @@ describe("Interactables persistence load", () => {
       n1: { name: "note", state: { v: 1 } },
       n2: { name: "note", state: { v: 2 } },
     });
-  });
-
-  it("does not save loaded thread state before its tool UI registers", async () => {
-    const attached = adapter({
-      t1: { name: "note", state: { v: 9 } },
-      n2: { name: "note", state: { v: 2 } },
-    });
-    root = mount({
-      persistence: attached,
-      threadMessages: [createCall("t1")],
-    });
-    await flushMicrotasks();
-    root.getValue().register(reg("n1"));
-
-    root.getValue().setState("n1", () => ({ v: 1 }));
-    await vi.advanceTimersByTimeAsync(500);
-
-    expect(attached.save).toHaveBeenCalledWith({
-      n1: { name: "note", state: { v: 1 } },
-      n2: { name: "note", state: { v: 2 } },
-    });
+    expect(
+      attached.save.mock.calls.flatMap(([saved]) => Object.keys(saved)),
+    ).not.toContain("t1");
   });
 
   it.each([
