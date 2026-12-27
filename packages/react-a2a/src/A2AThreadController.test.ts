@@ -1644,7 +1644,7 @@ describe("A2AThreadController", () => {
       expect(artifacts[1]!.artifactId).toBe("a2");
     });
 
-    it("appends parts to existing artifact when append=true", async () => {
+    it("appends artifact parts and stores the merged artifact on the assistant message", async () => {
       const core = createCore({
         streamMessage: vi.fn().mockImplementation(async function* () {
           yield artifactUpdateEvent("a1", [{ text: "part1" }]);
@@ -1662,20 +1662,6 @@ describe("A2AThreadController", () => {
       expect(artifacts[0]!.parts).toHaveLength(2);
       expect(artifacts[0]!.parts[0]!.text).toBe("part1");
       expect(artifacts[0]!.parts[1]!.text).toBe("part2");
-    });
-
-    it("stores merged task artifacts on the assistant message", async () => {
-      const core = createCore({
-        streamMessage: vi.fn().mockImplementation(async function* () {
-          yield artifactUpdateEvent("a1", [{ text: "part1" }]);
-          yield artifactUpdateEvent("a1", [{ text: "part2" }], {
-            append: true,
-          });
-          yield statusUpdateEvent("completed", "Done");
-        }),
-      });
-
-      await core.append(createUserAppendMessage("Go"));
 
       expect(core.getMessages()[1]!.metadata.custom.a2a).toEqual({
         artifacts: [
