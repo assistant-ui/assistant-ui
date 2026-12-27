@@ -586,6 +586,40 @@ const stageMessage = async (
   });
 };
 
+const createGatedSend = () => {
+  let resolveFirstSend!: () => void;
+  const firstSend = new Promise<void>((resolve) => {
+    resolveFirstSend = resolve;
+  });
+  const send = vi
+    .fn()
+    .mockReturnValueOnce(firstSend)
+    .mockResolvedValue(undefined);
+  return { send, resolveFirstSend };
+};
+
+const startStagedPrefixReload = async () => {
+  const { send, resolveFirstSend } = createGatedSend();
+  const agent = createAgent({ messages: settledData.messages, send });
+  mockUseEveAgent.mockReturnValue(agent as never);
+  const { result } = renderHook(() => useEveAgentRuntime());
+
+  await stageMessage(result.current, "first staged");
+  await stageMessage(result.current, "second staged");
+
+  const secondStagedId = result.current.thread.getState().messages[3]!.id;
+  act(() => {
+    void result.current.thread.startRun({
+      parentId: secondStagedId,
+      sourceId: null,
+      runConfig: {},
+    });
+  });
+  await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+
+  return { result, send, resolveFirstSend, secondStagedId };
+};
+
 describe("useEveAgentRuntime staged messages", () => {
   it("stages a user message without submitting when startRun is false", async () => {
     const agent = createAgent({ messages: settledData.messages });
@@ -797,33 +831,8 @@ describe("useEveAgentRuntime staged messages", () => {
   });
 
   it("promotes the staged prefix sequentially when reloading the last staged message", async () => {
-    let resolveFirstSend!: () => void;
-    const send = vi
-      .fn()
-      .mockImplementationOnce(
-        () =>
-          new Promise<void>((resolve) => {
-            resolveFirstSend = resolve;
-          }),
-      )
-      .mockResolvedValue(undefined);
-    const agent = createAgent({ messages: settledData.messages, send });
-    mockUseEveAgent.mockReturnValue(agent as never);
-    const { result } = renderHook(() => useEveAgentRuntime());
-
-    await stageMessage(result.current, "first staged");
-    await stageMessage(result.current, "second staged");
-
-    const secondStagedId = result.current.thread.getState().messages[3]!.id;
-    act(() => {
-      void result.current.thread.startRun({
-        parentId: secondStagedId,
-        sourceId: null,
-        runConfig: {},
-      });
-    });
-
-    await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    const { result, send, resolveFirstSend, secondStagedId } =
+      await startStagedPrefixReload();
     expect(send).toHaveBeenNthCalledWith(1, "first staged", undefined);
 
     await act(async () => {
@@ -895,32 +904,7 @@ describe("useEveAgentRuntime staged messages", () => {
   });
 
   it("stops promoting when the run is cancelled mid-prefix", async () => {
-    let resolveFirstSend!: () => void;
-    const send = vi
-      .fn()
-      .mockImplementationOnce(
-        () =>
-          new Promise<void>((resolve) => {
-            resolveFirstSend = resolve;
-          }),
-      )
-      .mockResolvedValue(undefined);
-    const agent = createAgent({ messages: settledData.messages, send });
-    mockUseEveAgent.mockReturnValue(agent as never);
-    const { result } = renderHook(() => useEveAgentRuntime());
-
-    await stageMessage(result.current, "first staged");
-    await stageMessage(result.current, "second staged");
-
-    const secondStagedId = result.current.thread.getState().messages[3]!.id;
-    act(() => {
-      void result.current.thread.startRun({
-        parentId: secondStagedId,
-        sourceId: null,
-        runConfig: {},
-      });
-    });
-    await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    const { result, send, resolveFirstSend } = await startStagedPrefixReload();
 
     act(() => {
       result.current.thread.cancelRun();
@@ -1173,16 +1157,21 @@ const approvalData: MessageFixture = {
 };
 
 describe("useEveAgentRuntime concurrent sends", () => {
-  const createGatedSend = () => {
-    let resolveFirstSend!: () => void;
-    const firstSend = new Promise<void>((resolve) => {
-      resolveFirstSend = resolve;
+  const startInFlightTurn = async () => {
+    const { send, resolveFirstSend } = createGatedSend();
+    const agent = createAgent({ messages: settledData.messages, send });
+    mockUseEveAgent.mockReturnValue(agent as never);
+    const { result, unmount } = renderHook(() => useEveAgentRuntime());
+
+    await act(async () => {
+      result.current.thread.append({
+        role: "user",
+        content: [{ type: "text", text: "first" }],
+      });
     });
-    const send = vi
-      .fn()
-      .mockReturnValueOnce(firstSend)
-      .mockResolvedValue(undefined);
-    return { send, resolveFirstSend };
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+
+    return { agent, result, unmount, send, resolveFirstSend };
   };
 
   it("defers an approval clicked while a turn is in flight until the turn parks", async () => {
@@ -1228,18 +1217,7 @@ describe("useEveAgentRuntime concurrent sends", () => {
   });
 
   it("queues a send issued while a turn is in flight and preserves order", async () => {
-    const { send, resolveFirstSend } = createGatedSend();
-    const agent = createAgent({ messages: settledData.messages, send });
-    mockUseEveAgent.mockReturnValue(agent as never);
-    const { result } = renderHook(() => useEveAgentRuntime());
-
-    await act(async () => {
-      result.current.thread.append({
-        role: "user",
-        content: [{ type: "text", text: "first" }],
-      });
-    });
-    await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    const { result, send, resolveFirstSend } = await startInFlightTurn();
 
     await act(async () => {
       result.current.thread.append({
@@ -1258,18 +1236,7 @@ describe("useEveAgentRuntime concurrent sends", () => {
   });
 
   it("drops a queued send when the run is cancelled before it dispatches", async () => {
-    const { send, resolveFirstSend } = createGatedSend();
-    const agent = createAgent({ messages: settledData.messages, send });
-    mockUseEveAgent.mockReturnValue(agent as never);
-    const { result } = renderHook(() => useEveAgentRuntime());
-
-    await act(async () => {
-      result.current.thread.append({
-        role: "user",
-        content: [{ type: "text", text: "first" }],
-      });
-    });
-    await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    const { agent, result, send, resolveFirstSend } = await startInFlightTurn();
 
     await act(async () => {
       result.current.thread.append({
@@ -1289,18 +1256,7 @@ describe("useEveAgentRuntime concurrent sends", () => {
   });
 
   it("returns a cancelled queued send to the composer", async () => {
-    const { send, resolveFirstSend } = createGatedSend();
-    const agent = createAgent({ messages: settledData.messages, send });
-    mockUseEveAgent.mockReturnValue(agent as never);
-    const { result } = renderHook(() => useEveAgentRuntime());
-
-    await act(async () => {
-      result.current.thread.append({
-        role: "user",
-        content: [{ type: "text", text: "first" }],
-      });
-    });
-    await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    const { result, send, resolveFirstSend } = await startInFlightTurn();
 
     await act(async () => {
       result.current.thread.composer.setText("queued");
@@ -1408,18 +1364,8 @@ describe("useEveAgentRuntime concurrent sends", () => {
   });
 
   it("drops a queued send when the hook unmounts before it dispatches", async () => {
-    const { send, resolveFirstSend } = createGatedSend();
-    const agent = createAgent({ messages: settledData.messages, send });
-    mockUseEveAgent.mockReturnValue(agent as never);
-    const { result, unmount } = renderHook(() => useEveAgentRuntime());
-
-    await act(async () => {
-      result.current.thread.append({
-        role: "user",
-        content: [{ type: "text", text: "first" }],
-      });
-    });
-    await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    const { result, unmount, send, resolveFirstSend } =
+      await startInFlightTurn();
 
     await act(async () => {
       result.current.thread.append({
@@ -1453,23 +1399,7 @@ describe("useEveAgentRuntime concurrent sends", () => {
   });
 
   it("orders a send issued mid-promotion after the in-flight staged draft", async () => {
-    const { send, resolveFirstSend } = createGatedSend();
-    const agent = createAgent({ messages: settledData.messages, send });
-    mockUseEveAgent.mockReturnValue(agent as never);
-    const { result } = renderHook(() => useEveAgentRuntime());
-
-    await stageMessage(result.current, "first staged");
-    await stageMessage(result.current, "second staged");
-
-    const secondStagedId = result.current.thread.getState().messages[3]!.id;
-    act(() => {
-      void result.current.thread.startRun({
-        parentId: secondStagedId,
-        sourceId: null,
-        runConfig: {},
-      });
-    });
-    await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    const { result, send, resolveFirstSend } = await startStagedPrefixReload();
 
     await act(async () => {
       result.current.thread.append({
