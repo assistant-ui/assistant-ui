@@ -466,6 +466,32 @@ const notifyToolCallEnded = (
   });
 };
 
+const notifyWeatherToolCall = (subscriber: any): void => {
+  subscriber.onToolCallStartEvent?.({
+    event: {
+      type: "TOOL_CALL_START",
+      toolCallId: "call-1",
+      toolCallName: "get_weather",
+      parentMessageId: "assistant-1",
+    },
+  });
+  subscriber.onToolCallArgsEvent?.({
+    event: { type: "TOOL_CALL_ARGS", toolCallId: "call-1", delta: "{}" },
+  });
+  subscriber.onToolCallEndEvent?.({
+    event: { type: "TOOL_CALL_END", toolCallId: "call-1" },
+  });
+  subscriber.onToolCallResultEvent?.({
+    event: {
+      type: "TOOL_CALL_RESULT",
+      messageId: "tool-1",
+      toolCallId: "call-1",
+      content: "Beijing: 26C",
+      role: "tool",
+    },
+  });
+};
+
 const notifyRunFinished = (
   subscriber: AgentSubscriber | undefined,
   runId: string,
@@ -743,29 +769,7 @@ describe("AGUIThreadRuntimeCore", () => {
         subscriber.onTextMessageStartEvent?.({
           event: { type: "TEXT_MESSAGE_START", messageId: "assistant-1" },
         });
-        subscriber.onToolCallStartEvent?.({
-          event: {
-            type: "TOOL_CALL_START",
-            toolCallId: "call-1",
-            toolCallName: "get_weather",
-            parentMessageId: "assistant-1",
-          },
-        });
-        subscriber.onToolCallArgsEvent?.({
-          event: { type: "TOOL_CALL_ARGS", toolCallId: "call-1", delta: "{}" },
-        });
-        subscriber.onToolCallEndEvent?.({
-          event: { type: "TOOL_CALL_END", toolCallId: "call-1" },
-        });
-        subscriber.onToolCallResultEvent?.({
-          event: {
-            type: "TOOL_CALL_RESULT",
-            messageId: "tool-1",
-            toolCallId: "call-1",
-            content: "Beijing: 26C",
-            role: "tool",
-          },
-        });
+        notifyWeatherToolCall(subscriber);
         subscriber.onTextMessageEndEvent?.({
           event: { type: "TEXT_MESSAGE_END", messageId: "assistant-1" },
         });
@@ -855,29 +859,7 @@ describe("AGUIThreadRuntimeCore", () => {
         subscriber.onTextMessageStartEvent?.({
           event: { type: "TEXT_MESSAGE_START", messageId: "assistant-1" },
         });
-        subscriber.onToolCallStartEvent?.({
-          event: {
-            type: "TOOL_CALL_START",
-            toolCallId: "call-1",
-            toolCallName: "get_weather",
-            parentMessageId: "assistant-1",
-          },
-        });
-        subscriber.onToolCallArgsEvent?.({
-          event: { type: "TOOL_CALL_ARGS", toolCallId: "call-1", delta: "{}" },
-        });
-        subscriber.onToolCallEndEvent?.({
-          event: { type: "TOOL_CALL_END", toolCallId: "call-1" },
-        });
-        subscriber.onToolCallResultEvent?.({
-          event: {
-            type: "TOOL_CALL_RESULT",
-            messageId: "tool-1",
-            toolCallId: "call-1",
-            content: "Beijing: 26C",
-            role: "tool",
-          },
-        });
+        notifyWeatherToolCall(subscriber);
         subscriber.onTextMessageEndEvent?.({
           event: { type: "TEXT_MESSAGE_END", messageId: "assistant-1" },
         });
@@ -952,29 +934,7 @@ describe("AGUIThreadRuntimeCore", () => {
   it("splits follow-up text when the run opens with a tool call", async () => {
     const agent = {
       runAgent: vi.fn(async (_input, subscriber) => {
-        subscriber.onToolCallStartEvent?.({
-          event: {
-            type: "TOOL_CALL_START",
-            toolCallId: "call-1",
-            toolCallName: "get_weather",
-            parentMessageId: "assistant-1",
-          },
-        });
-        subscriber.onToolCallArgsEvent?.({
-          event: { type: "TOOL_CALL_ARGS", toolCallId: "call-1", delta: "{}" },
-        });
-        subscriber.onToolCallEndEvent?.({
-          event: { type: "TOOL_CALL_END", toolCallId: "call-1" },
-        });
-        subscriber.onToolCallResultEvent?.({
-          event: {
-            type: "TOOL_CALL_RESULT",
-            messageId: "tool-1",
-            toolCallId: "call-1",
-            content: "Beijing: 26C",
-            role: "tool",
-          },
-        });
+        notifyWeatherToolCall(subscriber);
         subscriber.onTextMessageStartEvent?.({
           event: { type: "TEXT_MESSAGE_START", messageId: "assistant-2" },
         });
@@ -1811,7 +1771,7 @@ describe("AGUIThreadRuntimeCore", () => {
     await vi.waitFor(() => expect(agent.runAgent).toHaveBeenCalledTimes(3));
   });
 
-  it("never adopts a deferred resume another run parked", async () => {
+  const parkDeferredResume = () => {
     const runInputs: any[] = [];
     const runs: Array<{ subscriber: AgentSubscriber; resolve: () => void }> =
       [];
@@ -1830,7 +1790,7 @@ describe("AGUIThreadRuntimeCore", () => {
     } as unknown as HttpAgent;
 
     const core = createCore(agent);
-    void core.append(createAppendMessage());
+    const firstRun = core.append(createAppendMessage());
     notifyToolCallStarted(runs[0]?.subscriber, "call-1", "lookup");
     notifyToolCallEnded(runs[0]?.subscriber, "call-1", "lookup");
     notifyRunFinished(runs[0]?.subscriber, runInputs[0].runId);
@@ -1843,6 +1803,12 @@ describe("AGUIThreadRuntimeCore", () => {
       result: "done",
       isError: false,
     });
+    expect(core.isRunning()).toBe(true);
+    return { agent, core, runs, firstRun };
+  };
+
+  it("never adopts a deferred resume another run parked", async () => {
+    const { agent, core } = parkDeferredResume();
 
     // The cancelled run never settles, so its parked resume outlives it.
     await core.cancel();
@@ -1852,37 +1818,7 @@ describe("AGUIThreadRuntimeCore", () => {
   });
 
   it("drops a deferred resume when external messages replace the thread", async () => {
-    const runInputs: any[] = [];
-    const runs: Array<{ subscriber: AgentSubscriber; resolve: () => void }> =
-      [];
-    const agent = {
-      runAgent: vi.fn((input: any, subscriber: AgentSubscriber) => {
-        runInputs.push(input);
-        if (runs.length === 1) {
-          notifyRunFinalized(subscriber);
-          return Promise.resolve();
-        }
-        return new Promise<void>((resolve) => {
-          runs.push({ subscriber, resolve });
-        });
-      }),
-      abortRun: vi.fn(),
-    } as unknown as HttpAgent;
-
-    const core = createCore(agent);
-    const firstRun = core.append(createAppendMessage());
-    notifyToolCallStarted(runs[0]?.subscriber, "call-1", "lookup");
-    notifyToolCallEnded(runs[0]?.subscriber, "call-1", "lookup");
-    notifyRunFinished(runs[0]?.subscriber, runInputs[0].runId);
-
-    const assistant = core.getMessages().at(-1) as ThreadAssistantMessage;
-    core.addToolResult({
-      messageId: assistant.id,
-      toolCallId: "call-1",
-      toolName: "lookup",
-      result: "done",
-      isError: false,
-    });
+    const { agent, core, runs, firstRun } = parkDeferredResume();
     core.applyExternalMessages([]);
 
     runs[0]?.resolve();
@@ -1892,37 +1828,7 @@ describe("AGUIThreadRuntimeCore", () => {
   });
 
   it("keeps a deferred resume when a snapshot preserves its target", async () => {
-    const runInputs: any[] = [];
-    const runs: Array<{ subscriber: AgentSubscriber; resolve: () => void }> =
-      [];
-    const agent = {
-      runAgent: vi.fn((input: any, subscriber: AgentSubscriber) => {
-        runInputs.push(input);
-        if (runs.length === 1) {
-          notifyRunFinalized(subscriber);
-          return Promise.resolve();
-        }
-        return new Promise<void>((resolve) => {
-          runs.push({ subscriber, resolve });
-        });
-      }),
-      abortRun: vi.fn(),
-    } as unknown as HttpAgent;
-
-    const core = createCore(agent);
-    const firstRun = core.append(createAppendMessage());
-    notifyToolCallStarted(runs[0]?.subscriber, "call-1", "lookup");
-    notifyToolCallEnded(runs[0]?.subscriber, "call-1", "lookup");
-    notifyRunFinished(runs[0]?.subscriber, runInputs[0].runId);
-
-    const assistant = core.getMessages().at(-1) as ThreadAssistantMessage;
-    core.addToolResult({
-      messageId: assistant.id,
-      toolCallId: "call-1",
-      toolName: "lookup",
-      result: "done",
-      isError: false,
-    });
+    const { agent, core, runs, firstRun } = parkDeferredResume();
     core.applyExternalMessages(core.getMessages());
 
     runs[0]?.resolve();
@@ -1931,40 +1837,11 @@ describe("AGUIThreadRuntimeCore", () => {
   });
 
   it("drops a deferred resume a snapshot left off-branch", async () => {
-    const runInputs: any[] = [];
-    const runs: Array<{ subscriber: AgentSubscriber; resolve: () => void }> =
-      [];
-    const agent = {
-      runAgent: vi.fn((input: any, subscriber: AgentSubscriber) => {
-        runInputs.push(input);
-        if (runs.length === 1) {
-          notifyRunFinalized(subscriber);
-          return Promise.resolve();
-        }
-        return new Promise<void>((resolve) => {
-          runs.push({ subscriber, resolve });
-        });
-      }),
-      abortRun: vi.fn(),
-    } as unknown as HttpAgent;
-
-    const core = createCore(agent);
-    const firstRun = core.append(createAppendMessage());
-    notifyToolCallStarted(runs[0]?.subscriber, "call-1", "lookup");
-    notifyToolCallEnded(runs[0]?.subscriber, "call-1", "lookup");
-    notifyRunFinished(runs[0]?.subscriber, runInputs[0].runId);
-
+    const { agent, core, runs, firstRun } = parkDeferredResume();
     const [userMessage, assistant] = core.getMessages() as [
       ThreadMessage,
       ThreadAssistantMessage,
     ];
-    core.addToolResult({
-      messageId: assistant.id,
-      toolCallId: "call-1",
-      toolName: "lookup",
-      result: "done",
-      isError: false,
-    });
     // The snapshot forks a sibling assistant, so the parked target stays in
     // the repository while leaving the head branch.
     core.applyExternalMessages([
