@@ -37,22 +37,33 @@ import {
 
 const TOUCH_PRIMARY_QUERY = "(pointer: coarse) and (not (any-pointer: fine))";
 
+// Skip quoted attributes without assigning clipboard HTML to a Trusted Types sink.
+const LINK_TARGET =
+  /<a(?=\s)(?:[^"'<>]|"[^"]*"|'[^']*')*?\shref\s*=\s*(?:["']\s*)?([^\s"'<>]+)/gi;
+
+const hasFileLink = (html: string) => {
+  for (const match of html.matchAll(LINK_TARGET)) {
+    const target = match[1]!.replace(
+      /&#(?:x([\da-f]+)|(\d+));/gi,
+      (entity, hex, decimal) => {
+        const code = hex ? Number.parseInt(hex, 16) : Number(decimal);
+        return code < 128 ? String.fromCharCode(code) : entity;
+      },
+    );
+    if (/^file:/i.test(target.trimStart())) return true;
+  }
+  return false;
+};
+
 // Office can put a single preview image on the clipboard alongside the selected text.
 const isTextWithPicture = (data: DataTransfer, files: File[]) => {
   if (files.length !== 1 || !files[0]!.type.startsWith("image/")) return false;
   const html = data.getData("text/html").trim();
-  if (!html || !data.getData("text/plain").trim()) return false;
-  if (/<(?:img|v:imagedata)\b/i.test(html)) return false;
-  if (!/<a\b/i.test(html)) return true;
-
-  const template = document.createElement("template");
-  try {
-    template.innerHTML = html;
-  } catch {
-    return false;
-  }
-  return !Array.from(template.content.querySelectorAll("a")).some(
-    (link) => link.protocol === "file:",
+  return (
+    html !== "" &&
+    !/<(?:img|v:imagedata)\b/i.test(html) &&
+    !hasFileLink(html) &&
+    data.getData("text/plain").trim() !== ""
   );
 };
 

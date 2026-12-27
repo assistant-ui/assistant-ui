@@ -701,6 +701,7 @@ describe("ComposerPrimitiveInput", () => {
         "Region\tQ1\r\nNorth\t1200",
         "<table><tr><td>Region</td><td>Q1</td></tr></table>",
       ],
+      ["Online notes", '<a href="&#104;ttps://example.com">Online notes</a>'],
       ["Project notes", "<p>Project notes</p>"],
       ["File reference", '<a data-href="file:///a.png">File reference</a>'],
       [
@@ -789,6 +790,15 @@ describe("ComposerPrimitiveInput", () => {
         "image/png",
         {
           "text/html": '<a href="file:///photo.png">photo.png</a>',
+          "text/plain": "photo.png",
+        },
+      ],
+      [
+        "a linked file with an encoded URL",
+        "image/png",
+        {
+          "text/html":
+            '<a title="Images" href=" &#102;ile:///photo.png">photo.png</a>',
           "text/plain": "photo.png",
         },
       ],
