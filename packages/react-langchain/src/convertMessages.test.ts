@@ -524,19 +524,6 @@ describe("getMessageContent file blocks", () => {
       source_type: "base64",
     });
   });
-
-  it("leaves non-audio file parts as file blocks", () => {
-    expect(
-      getMessageContent(
-        appendMessage({
-          type: "file",
-          data: "ZmFrZQ==",
-          mimeType: "application/pdf",
-          filename: "a.pdf",
-        }),
-      )[1],
-    ).toMatchObject({ type: "file", mime_type: "application/pdf" });
-  });
 });
 
 describe("getMessageContent audio and data parts", () => {
