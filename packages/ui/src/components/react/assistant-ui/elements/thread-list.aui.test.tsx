@@ -514,9 +514,14 @@ describe("ThreadList rename", () => {
       });
 
       expect(document.activeElement).toBe(search);
-      expect(slots(container, "item-rename")).toEqual(
-        outcome === "succeeds" ? [] : [input],
-      );
+      const renameInputs = slots(container, "item-rename");
+      if (outcome === "succeeds") {
+        expect(renameInputs).toHaveLength(0);
+      } else {
+        expect(renameInputs).toHaveLength(1);
+        expect(renameInputs[0]).toBe(input);
+        expect(input.value).toBe("Trip notes");
+      }
     },
   );
 
@@ -599,20 +604,28 @@ describe("ThreadList rename", () => {
     expect(texts(container, "item-title")).toEqual(["Trip planning"]);
   });
 
-  it("keeps the editor open when the rename is rejected", async () => {
-    const adapter = makeAdapter(withTitles("Trip planning"), {
-      rename: vi.fn(async () => {
-        throw new Error("rename failed");
-      }),
-    });
+  it("keeps the editor open for a retry after a rejected rename", async () => {
+    const { promise, reject } = Promise.withResolvers<void>();
+    const rename = vi.fn(async () => {}).mockReturnValueOnce(promise);
+    const adapter = makeAdapter(withTitles("Trip planning"), { rename });
     const { container } = renderThreadList(adapter);
 
     const input = await openRename(container);
     fireEvent.change(input, { target: { value: "Trip notes" } });
     fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(rename).toHaveBeenCalledOnce());
 
-    await waitFor(() => expect(adapter.rename).toHaveBeenCalled());
+    await act(async () => reject(new Error("rename failed")));
     expect(slots(container, "item-rename")).toHaveLength(1);
+    expect(slots(container, "item-rename")[0]).toBe(input);
+    expect(input.value).toBe("Trip notes");
+
+    await act(async () => {
+      fireEvent.keyDown(input, { key: "Enter" });
+    });
+    expect(rename).toHaveBeenCalledTimes(2);
+    expect(rename).toHaveBeenLastCalledWith("t0", "Trip notes");
+    expect(slots(container, "item-rename")).toHaveLength(0);
   });
 });
 
