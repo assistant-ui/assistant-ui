@@ -936,7 +936,7 @@ describe("createThreadViewportAutoScroll", () => {
     controller.dispose();
   });
 
-  it("keeps a reader scroll-up inside the clamp band once input preceded it", () => {
+  const setupClampBand = () => {
     const view = geometry(500, 100);
     view.setTop(400);
     const controller = createThreadViewportAutoScroll({
@@ -949,6 +949,11 @@ describe("createThreadViewportAutoScroll", () => {
 
     view.grow(600);
     view.resize(200);
+    return { view, controller };
+  };
+
+  it("keeps a reader scroll-up inside the clamp band once input preceded it", () => {
+    const { view, controller } = setupClampBand();
     view.element.dispatchEvent(new WheelEvent("wheel", { deltaY: -2 }));
     view.setTop(350);
     observers[0]!.trigger();
@@ -962,18 +967,7 @@ describe("createThreadViewportAutoScroll", () => {
   });
 
   it("keeps following through the same geometry without reader input", () => {
-    const view = geometry(500, 100);
-    view.setTop(400);
-    const controller = createThreadViewportAutoScroll({
-      getOptions: options,
-      onAtBottomChange: vi.fn(),
-    });
-    controller.attach(view.element);
-    observers[0]!.trigger();
-    view.scrollTo.mockClear();
-
-    view.grow(600);
-    view.resize(200);
+    const { view, controller } = setupClampBand();
     view.setTop(350);
     observers[0]!.trigger();
 
@@ -987,18 +981,7 @@ describe("createThreadViewportAutoScroll", () => {
   });
 
   it("keeps following when the wheel points down", () => {
-    const view = geometry(500, 100);
-    view.setTop(400);
-    const controller = createThreadViewportAutoScroll({
-      getOptions: options,
-      onAtBottomChange: vi.fn(),
-    });
-    controller.attach(view.element);
-    observers[0]!.trigger();
-    view.scrollTo.mockClear();
-
-    view.grow(600);
-    view.resize(200);
+    const { view, controller } = setupClampBand();
     view.element.dispatchEvent(new WheelEvent("wheel", { deltaY: 2 }));
     view.setTop(350);
     observers[0]!.trigger();
@@ -1040,18 +1023,7 @@ describe("createThreadViewportAutoScroll", () => {
   );
 
   it("keeps a reader scroll-up that a scroll key preceded", () => {
-    const view = geometry(500, 100);
-    view.setTop(400);
-    const controller = createThreadViewportAutoScroll({
-      getOptions: options,
-      onAtBottomChange: vi.fn(),
-    });
-    controller.attach(view.element);
-    observers[0]!.trigger();
-    view.scrollTo.mockClear();
-
-    view.grow(600);
-    view.resize(200);
+    const { view, controller } = setupClampBand();
     view.element.dispatchEvent(new KeyboardEvent("keydown", { key: "PageUp" }));
     view.setTop(350);
     observers[0]!.trigger();
@@ -1092,18 +1064,7 @@ describe("createThreadViewportAutoScroll", () => {
   });
 
   it("keeps a reader scroll-up whose first scroll event lands a frame after the input", () => {
-    const view = geometry(500, 100);
-    view.setTop(400);
-    const controller = createThreadViewportAutoScroll({
-      getOptions: options,
-      onAtBottomChange: vi.fn(),
-    });
-    controller.attach(view.element);
-    observers[0]!.trigger();
-    view.scrollTo.mockClear();
-
-    view.grow(600);
-    view.resize(200);
+    const { view, controller } = setupClampBand();
     view.element.dispatchEvent(new KeyboardEvent("keydown", { key: "PageUp" }));
     flushFrames();
     view.setTop(350);
@@ -1143,18 +1104,7 @@ describe("createThreadViewportAutoScroll", () => {
   });
 
   it("keeps following when input precedes a scroll onto the clamp point", () => {
-    const view = geometry(500, 100);
-    view.setTop(400);
-    const controller = createThreadViewportAutoScroll({
-      getOptions: options,
-      onAtBottomChange: vi.fn(),
-    });
-    controller.attach(view.element);
-    observers[0]!.trigger();
-    view.scrollTo.mockClear();
-
-    view.grow(600);
-    view.resize(200);
+    const { view, controller } = setupClampBand();
     view.element.dispatchEvent(new WheelEvent("wheel", { deltaY: -2 }));
     view.setTop(300);
     observers[0]!.trigger();
@@ -1254,18 +1204,7 @@ describe("createThreadViewportAutoScroll", () => {
   );
 
   it("keeps following when a drag scrolls down", () => {
-    const view = geometry(500, 100);
-    view.setTop(400);
-    const controller = createThreadViewportAutoScroll({
-      getOptions: options,
-      onAtBottomChange: vi.fn(),
-    });
-    controller.attach(view.element);
-    observers[0]!.trigger();
-    view.scrollTo.mockClear();
-
-    view.grow(600);
-    view.resize(200);
+    const { view, controller } = setupClampBand();
     dispatchTouch(view.element, "touchstart", 200);
     dispatchTouch(view.element, "touchmove", 180);
     view.setTop(350);
@@ -1280,18 +1219,7 @@ describe("createThreadViewportAutoScroll", () => {
   });
 
   it("keeps a reader scroll-up that a drag preceded", () => {
-    const view = geometry(500, 100);
-    view.setTop(400);
-    const controller = createThreadViewportAutoScroll({
-      getOptions: options,
-      onAtBottomChange: vi.fn(),
-    });
-    controller.attach(view.element);
-    observers[0]!.trigger();
-    view.scrollTo.mockClear();
-
-    view.grow(600);
-    view.resize(200);
+    const { view, controller } = setupClampBand();
     dispatchTouch(view.element, "touchstart", 200);
     dispatchTouch(view.element, "touchmove", 220);
     view.setTop(350);
@@ -1304,18 +1232,7 @@ describe("createThreadViewportAutoScroll", () => {
   });
 
   it("keeps following when a pointer press preceded the clamp", () => {
-    const view = geometry(500, 100);
-    view.setTop(400);
-    const controller = createThreadViewportAutoScroll({
-      getOptions: options,
-      onAtBottomChange: vi.fn(),
-    });
-    controller.attach(view.element);
-    observers[0]!.trigger();
-    view.scrollTo.mockClear();
-
-    view.grow(600);
-    view.resize(200);
+    const { view, controller } = setupClampBand();
     view.element.dispatchEvent(new Event("pointerdown"));
     view.setTop(350);
     observers[0]!.trigger();

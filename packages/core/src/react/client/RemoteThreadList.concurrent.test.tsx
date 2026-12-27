@@ -159,7 +159,7 @@ describe("RemoteThreadList concurrent rendering", () => {
     expect(adapterB.rename).not.toHaveBeenCalled();
   });
 
-  it("exposes the selected thread during render, layout effects, and selection events", async () => {
+  const createTwoThreadAdapter = () => {
     const adapter = makeAdapter();
     adapter.list = vi.fn(async () => ({
       threads: [
@@ -175,6 +175,11 @@ describe("RemoteThreadList concurrent rendering", () => {
         },
       ],
     }));
+    return adapter;
+  };
+
+  it("exposes the selected thread during render, layout effects, and selection events", async () => {
+    const adapter = createTwoThreadAdapter();
     const clientRef = createRef<AssistantClient>();
     const renders: string[] = [];
     const layoutReads: string[] = [];
@@ -255,21 +260,7 @@ describe("RemoteThreadList concurrent rendering", () => {
   });
 
   it("updates a selector holding the main-thread facade when switching background threads", async () => {
-    const adapter = makeAdapter();
-    adapter.list = vi.fn(async () => ({
-      threads: [
-        {
-          status: "regular" as const,
-          remoteId: "thread-1",
-          title: "Thread 1",
-        },
-        {
-          status: "regular" as const,
-          remoteId: "thread-2",
-          title: "Thread 2",
-        },
-      ],
-    }));
+    const adapter = createTwoThreadAdapter();
     const clientRef = createRef<AssistantClient>();
     let selectorRuns = 0;
     const bodyRenders: string[] = [];

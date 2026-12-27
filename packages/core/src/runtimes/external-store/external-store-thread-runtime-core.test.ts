@@ -130,7 +130,7 @@ describe("ExternalStoreThreadRuntimeCore message repository", () => {
     expect(visibleIds(runtime)).toEqual(["u1", "a1"]);
   });
 
-  it("keeps imported descendants until the host changes its visible path", () => {
+  const importDescendants = (headId: string) => {
     let hostMessages: readonly ThreadMessage[] = [];
     const store = {
       messages: hostMessages,
@@ -140,7 +140,12 @@ describe("ExternalStoreThreadRuntimeCore message repository", () => {
       },
     };
     const runtime = createRuntime(store);
-    runtime.import(repositoryWithDescendants("a1"));
+    runtime.import(repositoryWithDescendants(headId));
+    return { runtime, store, hostMessages };
+  };
+
+  it("keeps imported descendants until the host changes its visible path", () => {
+    const { runtime, store, hostMessages } = importDescendants("a1");
 
     runtime.__internal_setAdapter({ ...store, messages: hostMessages });
     expect(visibleIds(runtime)).toEqual(["u1", "a1"]);
@@ -162,16 +167,7 @@ describe("ExternalStoreThreadRuntimeCore message repository", () => {
   });
 
   it("keeps imported descendants when the host republishes the same path", () => {
-    let hostMessages: readonly ThreadMessage[] = [];
-    const store = {
-      messages: hostMessages,
-      onNew: async () => {},
-      onImport: (messages: readonly ThreadMessage[]) => {
-        hostMessages = messages;
-      },
-    };
-    const runtime = createRuntime(store);
-    runtime.import(repositoryWithDescendants("a1"));
+    const { runtime, store, hostMessages } = importDescendants("a1");
     runtime.__internal_setAdapter({ ...store, messages: hostMessages });
     expect(exportedIds(runtime)).toEqual(["u1", "a1", "u2", "a2"]);
 
@@ -180,16 +176,7 @@ describe("ExternalStoreThreadRuntimeCore message repository", () => {
   });
 
   it("keeps imported descendants when the host edits the same visible path", () => {
-    let hostMessages: readonly ThreadMessage[] = [];
-    const store = {
-      messages: hostMessages,
-      onNew: async () => {},
-      onImport: (messages: readonly ThreadMessage[]) => {
-        hostMessages = messages;
-      },
-    };
-    const runtime = createRuntime(store);
-    runtime.import(repositoryWithDescendants("a1"));
+    const { runtime, store, hostMessages } = importDescendants("a1");
     runtime.__internal_setAdapter({ ...store, messages: hostMessages });
     expect(exportedIds(runtime)).toEqual(["u1", "a1", "u2", "a2"]);
 
@@ -255,16 +242,7 @@ describe("ExternalStoreThreadRuntimeCore message repository", () => {
   });
 
   it("prunes a host-dropped tail after the import echo", () => {
-    let hostMessages: readonly ThreadMessage[] = [];
-    const store = {
-      messages: hostMessages,
-      onNew: async () => {},
-      onImport: (messages: readonly ThreadMessage[]) => {
-        hostMessages = messages;
-      },
-    };
-    const runtime = createRuntime(store);
-    runtime.import(repositoryWithDescendants("u2"));
+    const { runtime, store, hostMessages } = importDescendants("u2");
     runtime.__internal_setAdapter({ ...store, messages: hostMessages });
     expect(exportedIds(runtime)).toEqual(["u1", "a1", "u2", "a2"]);
 
@@ -277,16 +255,7 @@ describe("ExternalStoreThreadRuntimeCore message repository", () => {
   });
 
   it("prunes below the host tail when its path changes during a run", () => {
-    let hostMessages: readonly ThreadMessage[] = [];
-    const store = {
-      messages: hostMessages,
-      onNew: async () => {},
-      onImport: (messages: readonly ThreadMessage[]) => {
-        hostMessages = messages;
-      },
-    };
-    const runtime = createRuntime(store);
-    runtime.import(repositoryWithDescendants("u2"));
+    const { runtime, store, hostMessages } = importDescendants("u2");
     runtime.__internal_setAdapter({ ...store, messages: hostMessages });
 
     runtime.__internal_setAdapter({
@@ -300,16 +269,7 @@ describe("ExternalStoreThreadRuntimeCore message repository", () => {
   });
 
   it("keeps descendants through a running same-path republish", () => {
-    let hostMessages: readonly ThreadMessage[] = [];
-    const store = {
-      messages: hostMessages,
-      onNew: async () => {},
-      onImport: (messages: readonly ThreadMessage[]) => {
-        hostMessages = messages;
-      },
-    };
-    const runtime = createRuntime(store);
-    runtime.import(repositoryWithDescendants("u2"));
+    const { runtime, store, hostMessages } = importDescendants("u2");
     runtime.__internal_setAdapter({ ...store, messages: hostMessages });
     runtime.__internal_setAdapter({
       ...store,

@@ -135,15 +135,7 @@ describe("ToolInvocationTracker", () => {
     expect(execute).toHaveBeenCalledOnce();
   });
 
-  it("does not crash and does not re-fire streamCall when tool argsText regresses mid-stream", async () => {
-    // The tracker holds the contract: streamCall fires exactly once per
-    // logical toolCallId, no matter how the host's argsText mutates. Under
-    // the legacy restart behavior, this scenario caused a second streamCall
-    // / execute invocation against a synthetic rewrite stream id. With the
-    // new contract, the controller keeps whatever prefix already streamed;
-    // a regressed (non-prefix) argsText is observed but not surfaced through
-    // a re-invocation. EDGE_CASES.md A.2 captures the trade-off; the events
-    // API follow-up will expose the divergence to consumers that opt in.
+  const createStreamingTracker = (onStatusesChange = () => {}) => {
     const execute = vi.fn(async () => ({ forecast: "ok" }));
     const streamCall = vi.fn();
     const getTools = () => ({
@@ -154,14 +146,18 @@ describe("ToolInvocationTracker", () => {
       } satisfies Tool,
     });
     const onResult = vi.fn();
-    const onStatusesChange = () => {};
+    const tracker = new ToolInvocationTracker(getTools, {
+      onResult,
+      onStatusesChange,
+    });
+    return { execute, streamCall, onResult, tracker };
+  };
+
+  it("does not crash and does not re-fire streamCall when tool argsText regresses mid-stream", async () => {
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
 
     try {
-      const tracker = new ToolInvocationTracker(getTools, {
-        onResult,
-        onStatusesChange,
-      });
+      const { tracker, streamCall } = createStreamingTracker();
       tracker.setState(createState([]));
 
       expect(() => {
@@ -287,6 +283,7 @@ describe("ToolInvocationTracker", () => {
       // No bogus parse-error result is auto-submitted, so the host graph is
       // not resumed with a fake tool failure and the pending interrupt is
       // preserved.
+      expect(streamCall).toHaveBeenCalledOnce();
       expect(onResult).not.toHaveBeenCalled();
       // The frontend execute never ran: the stale prefix was never parsed.
       expect(execute).not.toHaveBeenCalled();
@@ -739,25 +736,27 @@ describe("ToolInvocationTracker", () => {
     },
   );
 
-  it("does not auto-submit a parse-error result for a non-executable tool whose divergent argsText closes", async () => {
-    // Same close-gating mismatch as the executable case, but for a tool with
-    // no frontend execute. Closing on the divergent complete snapshot would
-    // still parse the incomplete stale prefix and fabricate a parse-error
-    // result, so the close must gate on the controller's streamed content.
+  const createNonExecutableTracker = (streamCall?: Tool["streamCall"]) => {
     const getTools = () => ({
       weatherSearch: {
+        ...(streamCall && { streamCall }),
         parameters: { type: "object", properties: {} },
       } satisfies Tool,
     });
     const onResult = vi.fn();
-    const onStatusesChange = () => {};
+    const tracker = new ToolInvocationTracker(getTools, {
+      onResult,
+      onStatusesChange: () => {},
+    });
+    return { tracker, onResult };
+  };
+
+  it("does not auto-submit a parse-error result for a non-executable tool whose divergent argsText closes", async () => {
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
 
     try {
-      const tracker = new ToolInvocationTracker(getTools, {
-        onResult,
-        onStatusesChange,
-      });
+      const streamCall = vi.fn();
+      const { tracker, onResult } = createNonExecutableTracker(streamCall);
       tracker.setState(createState([]));
 
       // Incomplete prefix while the run is still streaming.
@@ -774,6 +773,7 @@ describe("ToolInvocationTracker", () => {
         await new Promise((r) => setTimeout(r, 0));
       }
 
+      expect(streamCall).toHaveBeenCalledOnce();
       expect(onResult).not.toHaveBeenCalled();
     } finally {
       warnSpy.mockRestore();
@@ -876,8 +876,11 @@ describe("ToolInvocationTracker", () => {
     });
   });
 
-  it("never executes a tool call that carries a provider approval", async () => {
-    const execute = vi.fn(async () => ({ deleted: true }));
+  const createDeleteFileTracker = (
+    isClientToolCall?: () => boolean,
+    run: () => Promise<{ deleted: boolean }> = async () => ({ deleted: true }),
+  ) => {
+    const execute = vi.fn(run);
     const getTools = () => ({
       deleteFile: {
         parameters: { type: "object", properties: {} },
@@ -885,10 +888,16 @@ describe("ToolInvocationTracker", () => {
       } satisfies Tool,
     });
     const onResult = vi.fn();
-    const tracker = new ToolInvocationTracker(getTools, {
-      onResult,
-      onStatusesChange: () => {},
-    });
+    const tracker = new ToolInvocationTracker(
+      getTools,
+      { onResult, onStatusesChange: () => {} },
+      isClientToolCall,
+    );
+    return { tracker, execute, onResult };
+  };
+
+  it("never executes a tool call that carries a provider approval", async () => {
+    const { tracker, execute, onResult } = createDeleteFileTracker();
     tracker.setState(createState([]));
 
     const gated = (approval: { id: string; approved?: boolean }) =>
@@ -1038,18 +1047,7 @@ describe("ToolInvocationTracker", () => {
   });
 
   it("stops executing a live tool call once a provider approval lands", async () => {
-    const execute = vi.fn(async () => ({ deleted: true }));
-    const getTools = () => ({
-      deleteFile: {
-        parameters: { type: "object", properties: {} },
-        execute,
-      } satisfies Tool,
-    });
-    const onResult = vi.fn();
-    const tracker = new ToolInvocationTracker(getTools, {
-      onResult,
-      onStatusesChange: () => {},
-    });
+    const { tracker, execute, onResult } = createDeleteFileTracker();
     tracker.setState(createState([]));
 
     tracker.setState(
@@ -1083,24 +1081,10 @@ describe("ToolInvocationTracker", () => {
   });
 
   it("drops the result of an in-flight execute once a provider approval lands", async () => {
-    let resolveExecute!: (value: { deleted: boolean }) => void;
-    const execute = vi.fn(
-      () =>
-        new Promise<{ deleted: boolean }>((r) => {
-          resolveExecute = r;
-        }),
-    );
-    const getTools = () => ({
-      deleteFile: {
-        parameters: { type: "object", properties: {} },
-        execute,
-      } satisfies Tool,
-    });
-    const onResult = vi.fn();
-    const tracker = new ToolInvocationTracker(
-      getTools,
-      { onResult, onStatusesChange: () => {} },
+    const execution = Promise.withResolvers<{ deleted: boolean }>();
+    const { tracker, execute, onResult } = createDeleteFileTracker(
       () => true,
+      () => execution.promise,
     );
     tracker.setState(createState([]));
 
@@ -1135,7 +1119,7 @@ describe("ToolInvocationTracker", () => {
         true,
       ),
     );
-    resolveExecute({ deleted: true });
+    execution.resolve({ deleted: true });
     await new Promise((r) => setTimeout(r, 0));
 
     expect(onResult).not.toHaveBeenCalled();
@@ -1187,38 +1171,27 @@ describe("ToolInvocationTracker", () => {
     },
   );
 
+  const completeDeleteCall = (isRunning: boolean) =>
+    createState(
+      [
+        createAssistantMessage(
+          '{"path":"/tmp/a"}',
+          { path: "/tmp/a" },
+          { toolName: "deleteFile" },
+        ),
+      ],
+      isRunning,
+    );
+
   it("does not execute a registered tool while the provider's run is open", async () => {
-    const execute = vi.fn(async () => ({ deleted: true }));
-    const getTools = () => ({
-      deleteFile: {
-        parameters: { type: "object", properties: {} },
-        execute,
-      } satisfies Tool,
-    });
-    const onResult = vi.fn();
-    const tracker = new ToolInvocationTracker(getTools, {
-      onResult,
-      onStatusesChange: () => {},
-    });
+    const { tracker, execute, onResult } = createDeleteFileTracker();
     tracker.setState(createState([]));
 
-    const complete = (isRunning: boolean) =>
-      createState(
-        [
-          createAssistantMessage(
-            '{"path":"/tmp/a"}',
-            { path: "/tmp/a" },
-            { toolName: "deleteFile" },
-          ),
-        ],
-        isRunning,
-      );
-
-    tracker.setState(complete(true));
+    tracker.setState(completeDeleteCall(true));
     await new Promise((r) => setTimeout(r, 0));
     expect(execute).not.toHaveBeenCalled();
 
-    tracker.setState(complete(false));
+    tracker.setState(completeDeleteCall(false));
     await waitFor(() => expect(execute).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(onResult).toHaveBeenCalledTimes(1));
   });
@@ -1296,39 +1269,16 @@ describe("ToolInvocationTracker", () => {
   });
 
   it("never executes a registered tool that was waiting when the turn was aborted", async () => {
-    const execute = vi.fn(async () => ({ deleted: true }));
-    const getTools = () => ({
-      deleteFile: {
-        parameters: { type: "object", properties: {} },
-        execute,
-      } satisfies Tool,
-    });
-    const onResult = vi.fn();
-    const tracker = new ToolInvocationTracker(getTools, {
-      onResult,
-      onStatusesChange: () => {},
-    });
+    const { tracker, execute, onResult } = createDeleteFileTracker();
     tracker.setState(createState([], false));
 
-    const complete = (isRunning: boolean) =>
-      createState(
-        [
-          createAssistantMessage(
-            '{"path":"/tmp/a"}',
-            { path: "/tmp/a" },
-            { toolName: "deleteFile" },
-          ),
-        ],
-        isRunning,
-      );
-
-    tracker.setState(complete(true));
+    tracker.setState(completeDeleteCall(true));
     await new Promise((r) => setTimeout(r, 0));
     expect(execute).not.toHaveBeenCalled();
 
     await tracker.abort({ discardPending: true });
 
-    tracker.setState(complete(false));
+    tracker.setState(completeDeleteCall(false));
     await new Promise((r) => setTimeout(r, 0));
 
     expect(execute).not.toHaveBeenCalled();
@@ -1467,54 +1417,20 @@ describe("ToolInvocationTracker", () => {
   });
 
   it("still executes a waiting tool when an abort only interrupts the turn", async () => {
-    const execute = vi.fn(async () => ({ deleted: true }));
-    const getTools = () => ({
-      deleteFile: {
-        parameters: { type: "object", properties: {} },
-        execute,
-      } satisfies Tool,
-    });
-    const onResult = vi.fn();
-    const tracker = new ToolInvocationTracker(getTools, {
-      onResult,
-      onStatusesChange: () => {},
-    });
+    const { tracker, execute } = createDeleteFileTracker();
     tracker.setState(createState([], false));
 
-    const complete = (isRunning: boolean) =>
-      createState(
-        [
-          createAssistantMessage(
-            '{"path":"/tmp/a"}',
-            { path: "/tmp/a" },
-            { toolName: "deleteFile" },
-          ),
-        ],
-        isRunning,
-      );
-
-    tracker.setState(complete(true));
+    tracker.setState(completeDeleteCall(true));
     await new Promise((r) => setTimeout(r, 0));
 
     await tracker.abort();
 
-    tracker.setState(complete(false));
+    tracker.setState(completeDeleteCall(false));
     await waitFor(() => expect(execute).toHaveBeenCalledTimes(1));
   });
 
   it("keeps a discarded tool call skipped once its args complete", async () => {
-    const execute = vi.fn(async () => ({ deleted: true }));
-    const getTools = () => ({
-      deleteFile: {
-        parameters: { type: "object", properties: {} },
-        execute,
-      } satisfies Tool,
-    });
-    const onResult = vi.fn();
-    const tracker = new ToolInvocationTracker(getTools, {
-      onResult,
-      onStatusesChange: () => {},
-    });
+    const { tracker, execute, onResult } = createDeleteFileTracker();
     tracker.setState(createState([], false));
 
     const live = (argsText: string, isRunning: boolean) =>
@@ -1542,36 +1458,13 @@ describe("ToolInvocationTracker", () => {
   });
 
   it("never executes a tool whose turn is discarded in the tick its run settles", async () => {
-    const execute = vi.fn(async () => ({ deleted: true }));
-    const getTools = () => ({
-      deleteFile: {
-        parameters: { type: "object", properties: {} },
-        execute,
-      } satisfies Tool,
-    });
-    const onResult = vi.fn();
-    const tracker = new ToolInvocationTracker(getTools, {
-      onResult,
-      onStatusesChange: () => {},
-    });
+    const { tracker, execute, onResult } = createDeleteFileTracker();
     tracker.setState(createState([], false));
 
-    const complete = (isRunning: boolean) =>
-      createState(
-        [
-          createAssistantMessage(
-            '{"path":"/tmp/a"}',
-            { path: "/tmp/a" },
-            { toolName: "deleteFile" },
-          ),
-        ],
-        isRunning,
-      );
-
-    tracker.setState(complete(true));
+    tracker.setState(completeDeleteCall(true));
     await new Promise((r) => setTimeout(r, 0));
 
-    tracker.setState(complete(false));
+    tracker.setState(completeDeleteCall(false));
     await tracker.abort({ discardPending: true });
     await new Promise((r) => setTimeout(r, 0));
 
@@ -1580,38 +1473,15 @@ describe("ToolInvocationTracker", () => {
   });
 
   it("keeps a discarded call skipped when the pipeline restarts before it settles", async () => {
-    const execute = vi.fn(async () => ({ deleted: true }));
-    const getTools = () => ({
-      deleteFile: {
-        parameters: { type: "object", properties: {} },
-        execute,
-      } satisfies Tool,
-    });
-    const onResult = vi.fn();
-    const tracker = new ToolInvocationTracker(getTools, {
-      onResult,
-      onStatusesChange: () => {},
-    });
+    const { tracker, execute, onResult } = createDeleteFileTracker();
     tracker.setState(createState([], false));
 
-    const complete = (isRunning: boolean) =>
-      createState(
-        [
-          createAssistantMessage(
-            '{"path":"/tmp/a"}',
-            { path: "/tmp/a" },
-            { toolName: "deleteFile" },
-          ),
-        ],
-        isRunning,
-      );
-
-    tracker.setState(complete(true));
+    tracker.setState(completeDeleteCall(true));
     await new Promise((r) => setTimeout(r, 0));
     await tracker.abort({ discardPending: true });
 
     killPipeline(tracker);
-    tracker.setState(complete(false));
+    tracker.setState(completeDeleteCall(false));
     await new Promise((r) => setTimeout(r, 0));
 
     expect(execute).not.toHaveBeenCalled();
@@ -1619,38 +1489,15 @@ describe("ToolInvocationTracker", () => {
   });
 
   it("still executes a waiting call when the pipeline restarts before it settles", async () => {
-    const execute = vi.fn(async () => ({ deleted: true }));
-    const getTools = () => ({
-      deleteFile: {
-        parameters: { type: "object", properties: {} },
-        execute,
-      } satisfies Tool,
-    });
-    const onResult = vi.fn();
-    const tracker = new ToolInvocationTracker(getTools, {
-      onResult,
-      onStatusesChange: () => {},
-    });
+    const { tracker, execute, onResult } = createDeleteFileTracker();
     tracker.setState(createState([], false));
 
-    const complete = (isRunning: boolean) =>
-      createState(
-        [
-          createAssistantMessage(
-            '{"path":"/tmp/a"}',
-            { path: "/tmp/a" },
-            { toolName: "deleteFile" },
-          ),
-        ],
-        isRunning,
-      );
-
-    tracker.setState(complete(true));
+    tracker.setState(completeDeleteCall(true));
     await new Promise((r) => setTimeout(r, 0));
     expect(execute).not.toHaveBeenCalled();
 
     killPipeline(tracker);
-    tracker.setState(complete(false));
+    tracker.setState(completeDeleteCall(false));
 
     await waitFor(() => expect(execute).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(onResult).toHaveBeenCalledTimes(1));
@@ -1754,18 +1601,7 @@ describe("ToolInvocationTracker", () => {
   );
 
   it("never executes a registered tool the provider gates before its run ends", async () => {
-    const execute = vi.fn(async () => ({ deleted: true }));
-    const getTools = () => ({
-      deleteFile: {
-        parameters: { type: "object", properties: {} },
-        execute,
-      } satisfies Tool,
-    });
-    const onResult = vi.fn();
-    const tracker = new ToolInvocationTracker(getTools, {
-      onResult,
-      onStatusesChange: () => {},
-    });
+    const { tracker, execute, onResult } = createDeleteFileTracker();
     tracker.setState(createState([]));
 
     tracker.setState(
@@ -1891,25 +1727,11 @@ describe("ToolInvocationTracker", () => {
   });
 
   it("keeps the result of a call the adapter stops reporting as client-owned mid-execution", async () => {
-    let resolveExecute!: (value: { deleted: boolean }) => void;
-    const execute = vi.fn(
-      () =>
-        new Promise<{ deleted: boolean }>((r) => {
-          resolveExecute = r;
-        }),
-    );
-    const getTools = () => ({
-      deleteFile: {
-        parameters: { type: "object", properties: {} },
-        execute,
-      } satisfies Tool,
-    });
-    const onResult = vi.fn();
     let clientOwned = true;
-    const tracker = new ToolInvocationTracker(
-      getTools,
-      { onResult, onStatusesChange: () => {} },
+    const execution = Promise.withResolvers<{ deleted: boolean }>();
+    const { tracker, execute, onResult } = createDeleteFileTracker(
       () => clientOwned,
+      () => execution.promise,
     );
     tracker.setState(createState([]));
 
@@ -1930,7 +1752,7 @@ describe("ToolInvocationTracker", () => {
 
     clientOwned = false;
     tracker.setState(live());
-    resolveExecute({ deleted: true });
+    execution.resolve({ deleted: true });
 
     await waitFor(() => expect(onResult).toHaveBeenCalledTimes(1));
   });
@@ -2043,20 +1865,10 @@ describe("ToolInvocationTracker", () => {
   });
 
   it("does not close args stream early for non-executable tool snapshots", () => {
-    const getTools = () => ({
-      weatherSearch: {
-        parameters: { type: "object", properties: {} },
-      } satisfies Tool,
-    });
-    const onResult = vi.fn();
-    const onStatusesChange = () => {};
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
 
     try {
-      const tracker = new ToolInvocationTracker(getTools, {
-        onResult,
-        onStatusesChange,
-      });
+      const { tracker, onResult } = createNonExecutableTracker();
       tracker.setState(createState([]));
 
       tracker.setState(createState([createAssistantMessage("{}", {})]));
@@ -2079,11 +1891,7 @@ describe("ToolInvocationTracker", () => {
       );
 
       expect(warnSpy).not.toHaveBeenCalledWith(
-        "argsText updated after controller was closed:",
-        expect.anything(),
-      );
-      expect(warnSpy).not.toHaveBeenCalledWith(
-        "argsText updated after controller was closed, restarting tool args stream:",
+        expect.stringContaining("changed after first completion"),
         expect.anything(),
       );
       expect(onResult).not.toHaveBeenCalled();
@@ -2093,20 +1901,10 @@ describe("ToolInvocationTracker", () => {
   });
 
   it("closes non-executable complete args stream after run settles", () => {
-    const getTools = () => ({
-      weatherSearch: {
-        parameters: { type: "object", properties: {} },
-      } satisfies Tool,
-    });
-    const onResult = vi.fn();
-    const onStatusesChange = () => {};
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
 
     try {
-      const tracker = new ToolInvocationTracker(getTools, {
-        onResult,
-        onStatusesChange,
-      });
+      const { tracker, onResult } = createNonExecutableTracker();
       tracker.setState(createState([]));
 
       tracker.setState(
@@ -2224,22 +2022,9 @@ describe("ToolInvocationTracker", () => {
   });
 
   it("fires streamCall for already-resolved tool calls loaded after the initial snapshot", async () => {
-    const execute = vi.fn(async () => ({ forecast: "ok" }));
-    const streamCall = vi.fn();
-    const getTools = () => ({
-      weatherSearch: {
-        parameters: { type: "object", properties: {} },
-        execute,
-        streamCall,
-      } satisfies Tool,
-    });
-    const onResult = vi.fn();
-    const onStatusesChangeFn = vi.fn();
-
-    const tracker = new ToolInvocationTracker(getTools, {
-      onResult,
-      onStatusesChange: onStatusesChangeFn,
-    });
+    const onStatusesChange = vi.fn();
+    const { execute, streamCall, onResult, tracker } =
+      createStreamingTracker(onStatusesChange);
     tracker.setState(createState([]));
 
     tracker.setState(
@@ -2263,10 +2048,10 @@ describe("ToolInvocationTracker", () => {
 
     expect(execute).not.toHaveBeenCalled();
     expect(onResult).not.toHaveBeenCalled();
-    expect(onStatusesChangeFn).not.toHaveBeenCalled();
+    expect(onStatusesChange).not.toHaveBeenCalled();
   });
 
-  it("does not fire streamCall for tool calls present in the initial snapshot", async () => {
+  const createTrackerWithHistory = () => {
     const streamCall = vi.fn();
     const getTools = () => ({
       weatherSearch: {
@@ -2290,15 +2075,11 @@ describe("ToolInvocationTracker", () => {
         ),
       ]),
     );
+    return { tracker, streamCall, onResult };
+  };
 
-    // The original test simulated initialProps via renderHook. Here, the
-    // "initial snapshot" semantics come from `_pendingRestore` being true
-    // on the very first setState. To match, we use a fresh tracker and
-    // mark the first snapshot as a restore via isLoading.
-    // Actually: pendingRestore starts true on construction, so the first
-    // setState IS the initial snapshot. Reset the call counter expectation
-    // accordingly.
-    // (No additional setState needed.)
+  it("does not fire streamCall for tool calls present in the initial snapshot", async () => {
+    const { streamCall, onResult } = createTrackerWithHistory();
 
     await new Promise((r) => setTimeout(r, 0));
     expect(streamCall).not.toHaveBeenCalled();
@@ -2306,21 +2087,7 @@ describe("ToolInvocationTracker", () => {
   });
 
   it("keeps a resolved restored tool call historical when its snapshot is reserialized", async () => {
-    const execute = vi.fn(async () => ({ forecast: "ok" }));
-    const streamCall = vi.fn();
-    const getTools = () => ({
-      weatherSearch: {
-        parameters: { type: "object", properties: {} },
-        execute,
-        streamCall,
-      } satisfies Tool,
-    });
-    const onResult = vi.fn();
-    const tracker = new ToolInvocationTracker(getTools, {
-      onResult,
-      onStatusesChange: () => {},
-    });
-
+    const { execute, streamCall, onResult, tracker } = createStreamingTracker();
     tracker.setState(
       createState([
         createAssistantMessage(
@@ -2438,7 +2205,7 @@ describe("ToolInvocationTracker", () => {
     expect(equivalentStreamCall).not.toHaveBeenCalled();
   });
 
-  it("keeps every part under an id named by restore() historical", async () => {
+  const createRestoreTracker = () => {
     const execute = vi.fn(async (_args: unknown) => ({ forecast: "ok" }));
     const tracker = new ToolInvocationTracker(
       () => ({
@@ -2450,6 +2217,11 @@ describe("ToolInvocationTracker", () => {
       { onResult: vi.fn(), onStatusesChange: () => {} },
     );
     tracker.setState(createState([], false));
+    return { tracker, execute };
+  };
+
+  it("keeps every part under an id named by restore() historical", async () => {
+    const { tracker, execute } = createRestoreTracker();
     const london = createAssistantMessage('{"query":"London"}', {
       query: "London",
     });
@@ -2474,17 +2246,7 @@ describe("ToolInvocationTracker", () => {
   });
 
   it("forgets names of an earlier restore() once another hand-over replaces it", async () => {
-    const execute = vi.fn(async (_args: unknown) => ({ forecast: "ok" }));
-    const tracker = new ToolInvocationTracker(
-      () => ({
-        weatherSearch: {
-          parameters: { type: "object", properties: {} },
-          execute,
-        } satisfies Tool,
-      }),
-      { onResult: vi.fn(), onStatusesChange: () => {} },
-    );
-    tracker.setState(createState([], false));
+    const { tracker, execute } = createRestoreTracker();
     const call = createAssistantMessage('{"query":"London"}', {
       query: "London",
     });
@@ -2497,17 +2259,7 @@ describe("ToolInvocationTracker", () => {
   });
 
   it("runs a tool call named by restore() only once its args change after the snapshot that first shows it", async () => {
-    const execute = vi.fn(async (_args: unknown) => ({ forecast: "ok" }));
-    const tracker = new ToolInvocationTracker(
-      () => ({
-        weatherSearch: {
-          parameters: { type: "object", properties: {} },
-          execute,
-        } satisfies Tool,
-      }),
-      { onResult: vi.fn(), onStatusesChange: () => {} },
-    );
-    tracker.setState(createState([], false));
+    const { tracker, execute } = createRestoreTracker();
     const handedOver = createAssistantMessage('{"query":"London"}', {
       query: "London",
     });
@@ -2671,22 +2423,7 @@ describe("ToolInvocationTracker", () => {
   });
 
   it("promotes an in-progress tool call from the initial snapshot when it changes", async () => {
-    const execute = vi.fn(async () => ({ forecast: "ok" }));
-    const streamCall = vi.fn();
-    const getTools = () => ({
-      weatherSearch: {
-        parameters: { type: "object", properties: {} },
-        execute,
-        streamCall,
-      } satisfies Tool,
-    });
-    const onResult = vi.fn();
-    const onStatusesChange = () => {};
-
-    const tracker = new ToolInvocationTracker(getTools, {
-      onResult,
-      onStatusesChange,
-    });
+    const { execute, streamCall, onResult, tracker } = createStreamingTracker();
     tracker.setState(
       createState([createAssistantMessage('{"query":"Lon', { query: "Lon" })]),
     );
@@ -2718,29 +2455,7 @@ describe("ToolInvocationTracker", () => {
   });
 
   it("does not re-fire streamCall when an initial-snapshot tool call is unchanged in later snapshots", async () => {
-    const streamCall = vi.fn();
-    const getTools = () => ({
-      weatherSearch: {
-        parameters: { type: "object", properties: {} },
-        streamCall,
-      } satisfies Tool,
-    });
-    const onResult = vi.fn();
-    const onStatusesChange = () => {};
-
-    const tracker = new ToolInvocationTracker(getTools, {
-      onResult,
-      onStatusesChange,
-    });
-    tracker.setState(
-      createState([
-        createAssistantMessage(
-          '{"query":"London"}',
-          { query: "London" },
-          { result: { source: "history" } },
-        ),
-      ]),
-    );
+    const { tracker, streamCall } = createTrackerWithHistory();
 
     tracker.setState(
       createState([
@@ -2801,22 +2516,7 @@ describe("ToolInvocationTracker", () => {
   });
 
   it("fires streamCall when an initial-snapshot in-progress tool call grows its argsText (no result yet)", async () => {
-    const execute = vi.fn(async () => ({ forecast: "ok" }));
-    const streamCall = vi.fn();
-    const getTools = () => ({
-      weatherSearch: {
-        parameters: { type: "object", properties: {} },
-        execute,
-        streamCall,
-      } satisfies Tool,
-    });
-    const onResult = vi.fn();
-    const onStatusesChange = () => {};
-
-    const tracker = new ToolInvocationTracker(getTools, {
-      onResult,
-      onStatusesChange,
-    });
+    const { execute, streamCall, onResult, tracker } = createStreamingTracker();
     tracker.setState(
       createState([createAssistantMessage('{"query":"Lon', { query: "Lon" })]),
     );
@@ -2844,22 +2544,7 @@ describe("ToolInvocationTracker", () => {
   });
 
   it("fires streamCall exactly once when an initial in-progress tool call is promoted partially, then later resolved", async () => {
-    const execute = vi.fn(async () => ({ forecast: "ok" }));
-    const streamCall = vi.fn();
-    const getTools = () => ({
-      weatherSearch: {
-        parameters: { type: "object", properties: {} },
-        execute,
-        streamCall,
-      } satisfies Tool,
-    });
-    const onResult = vi.fn();
-    const onStatusesChange = () => {};
-
-    const tracker = new ToolInvocationTracker(getTools, {
-      onResult,
-      onStatusesChange,
-    });
+    const { tracker, streamCall } = createStreamingTracker();
     tracker.setState(
       createState([createAssistantMessage('{"query":"Lon', { query: "Lon" })]),
     );
@@ -2900,22 +2585,7 @@ describe("ToolInvocationTracker", () => {
   });
 
   it("exposes the resolved result on the streamCall reader for tool calls observed already-resolved live", async () => {
-    const execute = vi.fn(async () => ({ forecast: "ok" }));
-    const streamCall = vi.fn();
-    const getTools = () => ({
-      weatherSearch: {
-        parameters: { type: "object", properties: {} },
-        execute,
-        streamCall,
-      } satisfies Tool,
-    });
-    const onResult = vi.fn();
-    const onStatusesChange = () => {};
-
-    const tracker = new ToolInvocationTracker(getTools, {
-      onResult,
-      onStatusesChange,
-    });
+    const { execute, streamCall, onResult, tracker } = createStreamingTracker();
     tracker.setState(createState([]));
 
     tracker.setState(
@@ -3889,7 +3559,7 @@ describe("ToolInvocationTracker reset", () => {
     }
   });
 
-  it("keeps a released deferred call client-owned when the run reopens", async () => {
+  const createDeferredTracker = () => {
     const execute = vi.fn(async () => ({ ok: true }));
     const onResult = vi.fn();
     const isClientToolCall = vi.fn<() => boolean | undefined>(() => undefined);
@@ -3905,6 +3575,12 @@ describe("ToolInvocationTracker reset", () => {
     );
 
     tracker.setState(createState([]));
+    return { tracker, execute, onResult, isClientToolCall };
+  };
+
+  it("keeps a released deferred call client-owned when the run reopens", async () => {
+    const { tracker, execute, onResult, isClientToolCall } =
+      createDeferredTracker();
     tracker.setState(
       createState([createAssistantMessage('{"query":', {})], true),
     );
@@ -3954,21 +3630,8 @@ describe("ToolInvocationTracker reset", () => {
   });
 
   it("clears deferred ownership on a graph result without asking the predicate again", async () => {
-    const execute = vi.fn(async () => ({ ok: true }));
-    const onResult = vi.fn();
-    const isClientToolCall = vi.fn<() => boolean | undefined>(() => undefined);
-    const tracker = new ToolInvocationTracker(
-      () => ({
-        weatherSearch: {
-          parameters: { type: "object", properties: {} },
-          execute,
-        } satisfies Tool,
-      }),
-      { onResult, onStatusesChange: () => {} },
-      isClientToolCall,
-    );
-
-    tracker.setState(createState([]));
+    const { tracker, execute, onResult, isClientToolCall } =
+      createDeferredTracker();
     tracker.setState(createState([createAssistantMessage("{}", {})], true));
     tracker.setState(
       createState(

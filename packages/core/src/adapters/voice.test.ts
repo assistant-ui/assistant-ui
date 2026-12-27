@@ -128,7 +128,7 @@ describe("createVoiceSession", () => {
     expect(controls.disconnect).toHaveBeenCalledOnce();
   });
 
-  it("ends a running session when the abort signal fires", async () => {
+  const createAbortableSession = () => {
     const abortController = new AbortController();
     const controls = {
       disconnect: vi.fn(),
@@ -143,10 +143,19 @@ describe("createVoiceSession", () => {
         return controls;
       },
     );
-    await Promise.resolve();
-    if (!helpers) throw new Error("Voice session setup did not start");
+    const getHelpers = () => {
+      if (!helpers) throw new Error("Voice session setup did not start");
+      return helpers;
+    };
+    return { abortController, controls, getHelpers, session };
+  };
 
-    helpers.setStatus({ type: "running" });
+  it("ends a running session when the abort signal fires", async () => {
+    const { abortController, controls, getHelpers, session } =
+      createAbortableSession();
+    await Promise.resolve();
+
+    getHelpers().setStatus({ type: "running" });
     const statusListener = vi.fn();
     session.onStatusChange(statusListener);
 
@@ -162,24 +171,11 @@ describe("createVoiceSession", () => {
   });
 
   it("keeps abort teardown available after the session ends", async () => {
-    const abortController = new AbortController();
-    const controls = {
-      disconnect: vi.fn(),
-      mute: vi.fn(),
-      unmute: vi.fn(),
-    };
-    let helpers: VoiceSessionHelpers | undefined;
-    const session = createVoiceSession(
-      { abortSignal: abortController.signal },
-      async (sessionHelpers) => {
-        helpers = sessionHelpers;
-        return controls;
-      },
-    );
+    const { abortController, controls, getHelpers, session } =
+      createAbortableSession();
     await Promise.resolve();
-    if (!helpers) throw new Error("Voice session setup did not start");
 
-    helpers.end("error");
+    getHelpers().end("error");
     abortController.abort();
 
     expect(session.status).toEqual({

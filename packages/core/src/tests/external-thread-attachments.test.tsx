@@ -67,26 +67,7 @@ const renderThreadWithProps = (props: Partial<ExternalThreadProps>) => {
   return () => captured.aui!;
 };
 
-const renderThread = () => {
-  const captured: { aui?: ReturnType<typeof useAui> } = {};
-  const Capture: FC = () => {
-    captured.aui = useAui();
-    return null;
-  };
-  const App: FC = () => {
-    const aui = useAui({
-      thread: ExternalThread({ messages: [], isRunning: false }),
-    });
-    return (
-      <AuiProvider value={aui}>
-        <Capture />
-      </AuiProvider>
-    );
-  };
-
-  render(<App />);
-  return () => captured.aui!;
-};
+const renderThread = () => renderThreadWithProps({});
 
 const deferred = () => Promise.withResolvers<void>();
 

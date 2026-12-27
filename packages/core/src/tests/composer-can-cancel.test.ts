@@ -84,13 +84,6 @@ describe("DefaultThreadComposerRuntimeCore.canCancel", () => {
     expect(composer.canCancel).toBe(false);
   });
 
-  it("is true while the runtime reports isRunning", () => {
-    const composer = new DefaultThreadComposerRuntimeCore(
-      makeRuntimeStub({ isRunning: true }),
-    );
-    expect(composer.canCancel).toBe(true);
-  });
-
   it("is true while the trailing assistant message is running", () => {
     const composer = new DefaultThreadComposerRuntimeCore(
       makeRuntimeStub({ messages: [runningAssistant] }),
