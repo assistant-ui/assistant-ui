@@ -1937,44 +1937,55 @@ describe("BaseComposerRuntimeCore send event listener isolation", () => {
     vi.restoreAllMocks();
   });
 
-  it.each([
-    ["a throwing", "telemetry failed", false],
-    ["an async-rejecting", "async telemetry failed", true],
-  ] as const)(
-    "isolates %s send listener so send() still resolves and later listeners run",
-    async (_kind, message, isAsync) => {
-      const listenerError = new Error(message);
-      const consoleError = vi
-        .spyOn(console, "error")
-        .mockImplementation(() => {});
-      const laterListener = vi.fn();
-      const { composer, append } = makeComposer();
+  it("isolates a throwing send listener so send() still resolves and later listeners run", async () => {
+    const listenerError = new Error("telemetry failed");
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+    const laterListener = vi.fn();
+    const { composer, append } = makeComposer();
 
-      if (isAsync) {
-        composer.unstable_on("send", async () => {
-          throw listenerError;
-        });
-      } else {
-        composer.unstable_on("send", () => {
-          throw listenerError;
-        });
-      }
-      composer.unstable_on("send", laterListener);
+    composer.unstable_on("send", () => {
+      throw listenerError;
+    });
+    composer.unstable_on("send", laterListener);
 
-      composer.setText("hello");
-      await expect(composer.send()).resolves.toBeUndefined();
+    composer.setText("hello");
+    await expect(composer.send()).resolves.toBeUndefined();
 
-      expect(append).toHaveBeenCalledTimes(1);
-      expect(laterListener).toHaveBeenCalledOnce();
-      const expectLogged = () =>
-        expect(consoleError).toHaveBeenCalledWith(
-          '[assistant-ui] Composer runtime "send" listener threw an error',
-          listenerError,
-        );
-      if (isAsync) await vi.waitFor(expectLogged);
-      else expectLogged();
-    },
-  );
+    expect(append).toHaveBeenCalledTimes(1);
+    expect(laterListener).toHaveBeenCalledOnce();
+    expect(consoleError).toHaveBeenCalledWith(
+      '[assistant-ui] Composer runtime "send" listener threw an error',
+      listenerError,
+    );
+  });
+
+  it("isolates an async-rejecting send listener so send() still resolves and later listeners run", async () => {
+    const listenerError = new Error("async telemetry failed");
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+    const laterListener = vi.fn();
+    const { composer, append } = makeComposer();
+
+    composer.unstable_on("send", async () => {
+      throw listenerError;
+    });
+    composer.unstable_on("send", laterListener);
+
+    composer.setText("hello");
+    await expect(composer.send()).resolves.toBeUndefined();
+
+    expect(append).toHaveBeenCalledTimes(1);
+    expect(laterListener).toHaveBeenCalledOnce();
+    await vi.waitFor(() => {
+      expect(consoleError).toHaveBeenCalledWith(
+        '[assistant-ui] Composer runtime "send" listener threw an error',
+        listenerError,
+      );
+    });
+  });
 });
 
 describe("BaseComposerRuntimeCore.send restore-on-undispatched", () => {
