@@ -33,6 +33,18 @@ function Interactive() {
   );
 }
 
+function renderDocument() {
+  return render(
+    <DocumentReference
+      title="doc.pdf"
+      pages={14}
+      anchors={anchors}
+      activePage={4}
+      onJump={() => {}}
+    />,
+  );
+}
+
 describe("DocumentReference", () => {
   it("marks only the passage the user picked as current", () => {
     render(<Interactive />);
@@ -80,20 +92,12 @@ describe("DocumentReference", () => {
   });
 
   it("drops the pick when the anchors are replaced", () => {
-    const { rerender } = render(
-      <DocumentReference
-        title="doc.pdf"
-        pages={14}
-        anchors={anchors}
-        activePage={4}
-        onJump={() => {}}
-      />,
-    );
+    const { rerender } = renderDocument();
     fireEvent.click(screen.getByRole("button", { name: /second/ }));
 
     rerender(
       <DocumentReference
-        title="other.pdf"
+        title="doc.pdf"
         pages={14}
         anchors={[
           { page: 4, quote: "alpha" },
@@ -110,15 +114,7 @@ describe("DocumentReference", () => {
   });
 
   it("keeps the pick when the parent re-renders the same anchors", () => {
-    const { rerender } = render(
-      <DocumentReference
-        title="doc.pdf"
-        pages={14}
-        anchors={anchors}
-        activePage={4}
-        onJump={() => {}}
-      />,
-    );
+    const { rerender } = renderDocument();
     fireEvent.click(screen.getByRole("button", { name: /second/ }));
 
     rerender(
@@ -137,15 +133,7 @@ describe("DocumentReference", () => {
   });
 
   it("drops the pick when another document reuses the same passages", () => {
-    const { rerender } = render(
-      <DocumentReference
-        title="doc.pdf"
-        pages={14}
-        anchors={anchors}
-        activePage={4}
-        onJump={() => {}}
-      />,
-    );
+    const { rerender } = renderDocument();
     fireEvent.click(screen.getByRole("button", { name: /second/ }));
 
     rerender(
@@ -164,15 +152,7 @@ describe("DocumentReference", () => {
   });
 
   it("ignores the pick once the card becomes read-only", () => {
-    const { rerender } = render(
-      <DocumentReference
-        title="doc.pdf"
-        pages={14}
-        anchors={anchors}
-        activePage={4}
-        onJump={() => {}}
-      />,
-    );
+    const { rerender } = renderDocument();
     fireEvent.click(screen.getByRole("button", { name: /second/ }));
 
     rerender(
