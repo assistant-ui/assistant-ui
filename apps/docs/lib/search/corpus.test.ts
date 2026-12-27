@@ -101,34 +101,17 @@ describe("search corpora", () => {
   it("covers the same pages in the browser index and the content index", async () => {
     const browser = await buildSearchIndex();
     const content = await buildContentIndex();
-
-    expect(browser.map((record) => record.url).sort()).toEqual(
-      content.map((record) => record.url).sort(),
-    );
-  });
-
-  it("reaches an example page from both corpora", async () => {
-    const browser = await buildSearchIndex();
-    const content = await buildContentIndex();
-
-    expect(browser.map((record) => record.url)).toContain(
+    const urls = [
+      "/design/components/sheet",
+      "/docs/ui/thread",
+      "/elements/thread",
+      "/examples",
       "/examples/perplexity",
-    );
-    expect(content.map((record) => record.url)).toContain(
-      "/examples/perplexity",
-    );
-  });
-
-  it("reaches a docs site page from both corpora", async () => {
-    const browser = await buildSearchIndex();
-    const content = await buildContentIndex();
-
-    expect(browser.map((record) => record.url)).toContain(
       "/safe-content-frame/docs/how-it-works",
-    );
-    expect(content.map((record) => record.url)).toContain(
-      "/safe-content-frame/docs/how-it-works",
-    );
+    ];
+
+    expect(browser.map((record) => record.url).sort()).toEqual(urls);
+    expect(content.map((record) => record.url).sort()).toEqual(urls);
   });
 
   it("keeps the browser records metadata-only", async () => {
