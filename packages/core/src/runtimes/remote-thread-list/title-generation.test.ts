@@ -21,6 +21,53 @@ const flushMicrotasks = async () => {
   for (let i = 0; i < 10; i += 1) await Promise.resolve();
 };
 
+const createTitleHarness = () => {
+  const states = new Map<string, ThreadTitleState>();
+  const server = { title: undefined as string | undefined };
+  const runOf = (automatic: boolean, title: string, open?: Promise<void>) =>
+    runThreadTitleGeneration({
+      states,
+      threadId: "t1",
+      readTitle: async () => undefined,
+      automatic,
+      generate: async (onTitle) => {
+        if (open) await open;
+        await onTitle(title);
+        server.title = title;
+      },
+      rename: async (next) => {
+        server.title = next;
+      },
+      applyTitle: noop,
+    });
+  return { states, server, runOf };
+};
+
+const createClaimGenerationHarness = () => {
+  const states = new Map<string, ThreadTitleState>();
+  const applied: (string | undefined)[] = [];
+  const server = { title: undefined as string | undefined };
+  const generate = vi.fn(async (onTitle: (t: string) => Promise<void>) => {
+    server.title = "Generated";
+    await onTitle("Generated");
+  });
+  const runAutomatic = () =>
+    runThreadTitleGeneration({
+      states,
+      threadId: "t1",
+      readTitle: async () => undefined,
+      automatic: true,
+      generate,
+      rename: async (title) => {
+        server.title = title;
+      },
+      applyTitle: async (title) => {
+        applied.push(title);
+      },
+    });
+  return { states, applied, server, generate, runAutomatic };
+};
+
 describe("runThreadTitleGeneration", () => {
   it("reasserts a rename that lands while the generated stream is open", async () => {
     const states = new Map<string, ThreadTitleState>();
@@ -393,57 +440,23 @@ describe("runThreadTitleGeneration", () => {
   });
 
   it("reasserts the explicit title when the superseded run persists last", async () => {
-    const states = new Map<string, ThreadTitleState>();
+    const { server, runOf } = createTitleHarness();
     const streamOpen = deferred<void>();
-    let server: string | undefined;
-    const runOf = (automatic: boolean, title: string, open?: Promise<void>) =>
-      runThreadTitleGeneration({
-        states,
-        threadId: "t1",
-        readTitle: async () => undefined,
-        automatic,
-        generate: async (onTitle) => {
-          if (open) await open;
-          await onTitle(title);
-          server = title;
-        },
-        rename: async (next) => {
-          server = next;
-        },
-        applyTitle: noop,
-      });
 
     const automatic = runOf(true, "Automatic", streamOpen.promise);
     await runOf(false, "Explicit");
-    expect(server).toBe("Explicit");
+    expect(server.title).toBe("Explicit");
 
     streamOpen.resolve();
     await automatic;
 
-    expect(server).toBe("Explicit");
+    expect(server.title).toBe("Explicit");
   });
 
   it("leaves the explicit title alone when the superseded run persists first", async () => {
-    const states = new Map<string, ThreadTitleState>();
+    const { server, runOf } = createTitleHarness();
     const automaticStream = deferred<void>();
     const explicitStream = deferred<void>();
-    let server: string | undefined;
-    const runOf = (automatic: boolean, title: string, open: Promise<void>) =>
-      runThreadTitleGeneration({
-        states,
-        threadId: "t1",
-        readTitle: async () => undefined,
-        automatic,
-        generate: async (onTitle) => {
-          await open;
-          await onTitle(title);
-          server = title;
-        },
-        rename: async (next) => {
-          server = next;
-        },
-        applyTitle: noop,
-      });
 
     const automatic = runOf(true, "Automatic", automaticStream.promise);
     const explicit = runOf(false, "Explicit", explicitStream.promise);
@@ -452,64 +465,30 @@ describe("runThreadTitleGeneration", () => {
     explicitStream.resolve();
     await Promise.all([automatic, explicit]);
 
-    expect(server).toBe("Explicit");
+    expect(server.title).toBe("Explicit");
   });
 
   it("keeps a rename that lands after the superseding explicit generation", async () => {
-    const states = new Map<string, ThreadTitleState>();
+    const { states, server, runOf } = createTitleHarness();
     const streamOpen = deferred<void>();
-    let server: string | undefined;
-    const runOf = (automatic: boolean, title: string, open?: Promise<void>) =>
-      runThreadTitleGeneration({
-        states,
-        threadId: "t1",
-        readTitle: async () => undefined,
-        automatic,
-        generate: async (onTitle) => {
-          if (open) await open;
-          await onTitle(title);
-          server = title;
-        },
-        rename: async (next) => {
-          server = next;
-        },
-        applyTitle: noop,
-      });
 
     const automatic = runOf(true, "Automatic", streamOpen.promise);
     await runOf(false, "Explicit");
 
     const claim = startThreadTitleRename(states, "t1", "Manual");
-    server = "Manual";
+    server.title = "Manual";
     finishThreadTitleRename(states, "t1", claim, true);
 
     streamOpen.resolve();
     await automatic;
 
-    expect(server).toBe("Manual");
+    expect(server.title).toBe("Manual");
   });
 
   it("keeps a rename that lands while the superseded run waits to reassert", async () => {
-    const states = new Map<string, ThreadTitleState>();
+    const { states, server, runOf } = createTitleHarness();
     const automaticStream = deferred<void>();
     const explicitStream = deferred<void>();
-    let server: string | undefined;
-    const runOf = (automatic: boolean, title: string, open: Promise<void>) =>
-      runThreadTitleGeneration({
-        states,
-        threadId: "t1",
-        readTitle: async () => undefined,
-        automatic,
-        generate: async (onTitle) => {
-          await open;
-          await onTitle(title);
-          server = title;
-        },
-        rename: async (next) => {
-          server = next;
-        },
-        applyTitle: noop,
-      });
 
     const automatic = runOf(true, "Automatic", automaticStream.promise);
     const explicit = runOf(false, "Explicit", explicitStream.promise);
@@ -518,13 +497,13 @@ describe("runThreadTitleGeneration", () => {
     await flushMicrotasks();
 
     const claim = startThreadTitleRename(states, "t1", "Manual");
-    server = "Manual";
+    server.title = "Manual";
     finishThreadTitleRename(states, "t1", claim, true);
 
     explicitStream.resolve();
     await Promise.all([automatic, explicit]);
 
-    expect(server).toBe("Manual");
+    expect(server.title).toBe("Manual");
   });
 
   it("keeps a rename that lands while the superseded run reasserts", async () => {
@@ -705,67 +684,33 @@ describe("runThreadTitleGeneration", () => {
   });
 
   it("waits for an earlier rename still in flight after a newer one fails", async () => {
-    const states = new Map<string, ThreadTitleState>();
-    const applied: (string | undefined)[] = [];
-    let server: string | undefined;
-    const generate = vi.fn(async (onTitle: (t: string) => Promise<void>) => {
-      server = "Generated";
-      await onTitle("Generated");
-    });
+    const { states, applied, server, generate, runAutomatic } =
+      createClaimGenerationHarness();
 
     const first = startThreadTitleRename(states, "t1", "First");
     const second = startThreadTitleRename(states, "t1", "Second");
     finishThreadTitleRename(states, "t1", second, false);
 
-    const generation = runThreadTitleGeneration({
-      states,
-      threadId: "t1",
-      readTitle: async () => undefined,
-      automatic: true,
-      generate,
-      rename: async (title) => {
-        server = title;
-      },
-      applyTitle: async (title) => {
-        applied.push(title);
-      },
-    });
+    const generation = runAutomatic();
     await flushMicrotasks();
-    server = "First";
+    server.title = "First";
     finishThreadTitleRename(states, "t1", first, true);
     await generation;
 
     expect(generate).not.toHaveBeenCalled();
-    expect(server).toBe("First");
+    expect(server.title).toBe("First");
     expect(applied).toEqual([]);
   });
 
   it("stands down for a rename that completed while the run waited on claims that then failed", async () => {
-    const states = new Map<string, ThreadTitleState>();
-    const applied: (string | undefined)[] = [];
-    let server: string | undefined;
-    const generate = vi.fn(async (onTitle: (t: string) => Promise<void>) => {
-      server = "Generated";
-      await onTitle("Generated");
-    });
+    const { states, applied, server, generate, runAutomatic } =
+      createClaimGenerationHarness();
 
     const first = startThreadTitleRename(states, "t1", "First");
     const second = startThreadTitleRename(states, "t1", "Second");
-    const generation = runThreadTitleGeneration({
-      states,
-      threadId: "t1",
-      readTitle: async () => undefined,
-      automatic: true,
-      generate,
-      rename: async (title) => {
-        server = title;
-      },
-      applyTitle: async (title) => {
-        applied.push(title);
-      },
-    });
+    const generation = runAutomatic();
     const third = startThreadTitleRename(states, "t1", "Third");
-    server = "First";
+    server.title = "First";
     finishThreadTitleRename(states, "t1", first, true);
     finishThreadTitleRename(states, "t1", second, false);
     await flushMicrotasks();
@@ -773,7 +718,7 @@ describe("runThreadTitleGeneration", () => {
     await generation;
 
     expect(generate).not.toHaveBeenCalled();
-    expect(server).toBe("First");
+    expect(server.title).toBe("First");
     expect(applied).toEqual([]);
   });
 
@@ -893,38 +838,21 @@ describe("runThreadTitleGeneration", () => {
   });
 
   it("waits for an earlier rename still in flight when the rename it waited on fails", async () => {
-    const states = new Map<string, ThreadTitleState>();
-    const applied: (string | undefined)[] = [];
-    let server: string | undefined;
-    const generate = vi.fn(async (onTitle: (t: string) => Promise<void>) => {
-      server = "Generated";
-      await onTitle("Generated");
-    });
+    const { states, applied, server, generate, runAutomatic } =
+      createClaimGenerationHarness();
 
     const first = startThreadTitleRename(states, "t1", "First");
     const second = startThreadTitleRename(states, "t1", "Second");
-    const generation = runThreadTitleGeneration({
-      states,
-      threadId: "t1",
-      readTitle: async () => undefined,
-      automatic: true,
-      generate,
-      rename: async (title) => {
-        server = title;
-      },
-      applyTitle: async (title) => {
-        applied.push(title);
-      },
-    });
+    const generation = runAutomatic();
     await flushMicrotasks();
     finishThreadTitleRename(states, "t1", second, false);
     await flushMicrotasks();
-    server = "First";
+    server.title = "First";
     finishThreadTitleRename(states, "t1", first, true);
     await generation;
 
     expect(generate).not.toHaveBeenCalled();
-    expect(server).toBe("First");
+    expect(server.title).toBe("First");
     expect(applied).toEqual([]);
   });
 });
