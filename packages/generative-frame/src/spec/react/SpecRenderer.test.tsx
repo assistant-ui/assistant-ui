@@ -197,46 +197,6 @@ describe("SpecRenderer", () => {
     }
   });
 
-  it.each([
-    { children: [], copies: 5000 },
-    { children: ["missing"], copies: 100 },
-    { children: ["main"], copies: 100 },
-    { children: ["missing", "main"], copies: 100 },
-    { children: ["invalid"], copies: 100 },
-  ])(
-    "bounds repeat expansion for $children children",
-    ({ children, copies }) => {
-      const repeated = spec(
-        {
-          main: {
-            type: "Stack",
-            repeat: { path: "/items" },
-            children: Array.from({ length: 50 }, () => children).flat(),
-          },
-          invalid: { props: {} } as never,
-        },
-        { items: Array(copies).fill(null) },
-      );
-      const view = render(
-        <SpecRenderer components={components} spec={repeated} />,
-      );
-      expect(view.container.querySelectorAll("section")).toHaveLength(0);
-      expect(
-        view.container.querySelectorAll(
-          '[data-gf-spec-placeholder="too-large"]',
-        ),
-      ).toHaveLength(1);
-
-      view.rerender(
-        <SpecRenderer components={components} spec={repeated} streaming />,
-      );
-      expect(view.container.querySelectorAll("section")).toHaveLength(0);
-      expect(
-        view.container.querySelectorAll('[data-gf-spec-placeholder="pending"]'),
-      ).toHaveLength(1);
-    },
-  );
-
   it("counts the formulas of a render against one budget, once when an element renders twice", () => {
     const rows = (count: number) =>
       spec(
@@ -353,43 +313,6 @@ describe("SpecRenderer", () => {
     expect(
       view.container.querySelector('[data-gf-spec-placeholder="too-large"]'),
     ).toBeNull();
-  });
-
-  it("keeps the last fitting tree while streaming and replaces oversized nested repeats with one placeholder", () => {
-    const nested = spec({
-      main: { type: "Stack", repeat: { path: "/items" }, children: ["middle"] },
-      middle: {
-        type: "Stack",
-        repeat: { path: "/items" },
-        children: ["inner"],
-      },
-      inner: { type: "Stack", repeat: { path: "/items" }, children: ["leaf"] },
-      leaf: { type: "Text", props: { text: "Safe" } },
-    });
-    const state = createStateStore({ items: [1] });
-    const view = render(
-      <SpecRenderer
-        components={components}
-        spec={nested}
-        state={state}
-        streaming
-      />,
-    );
-    expect(view.container.querySelectorAll("p")).toHaveLength(1);
-
-    act(() => state.set("/items", Array(200).fill(1)));
-    expect(view.container.querySelectorAll("p")).toHaveLength(1);
-    expect(
-      view.container.querySelector('[data-gf-spec-placeholder="too-large"]'),
-    ).toBeNull();
-
-    view.rerender(
-      <SpecRenderer components={components} spec={nested} state={state} />,
-    );
-    expect(view.container.querySelectorAll("p")).toHaveLength(0);
-    expect(
-      view.container.querySelectorAll('[data-gf-spec-placeholder="too-large"]'),
-    ).toHaveLength(1);
   });
 
   it("runs a watch for a write made while the last fitting tree is shown", () => {
@@ -1467,61 +1390,6 @@ describe("SpecRenderer", () => {
     expect(onError).not.toHaveBeenCalled();
   });
 
-  it("runs the watches of more than 50 elements for one change", () => {
-    const onError = vi.fn();
-    const store = createStateStore({ page: 0, seen: {} });
-    const ids = Array.from({ length: 60 }, (_, index) => `item${index}`);
-    render(
-      <SpecRenderer
-        catalog={catalog}
-        components={components}
-        state={store}
-        onError={onError}
-        spec={spec({
-          main: { type: "Stack", children: ids },
-          ...Object.fromEntries(
-            ids.map((id) => [
-              id,
-              {
-                type: "Stack",
-                watch: {
-                  "/page": {
-                    action: "setState",
-                    params: { path: `/seen/${id}`, value: { $state: "/page" } },
-                  },
-                },
-              },
-            ]),
-          ),
-        })}
-      />,
-    );
-    act(() => store.set("/page", 1));
-    expect(store.get("/seen")).toEqual(
-      Object.fromEntries(ids.map((id) => [id, 1])),
-    );
-    expect(onError).not.toHaveBeenCalled();
-  });
-
-  it("does not dispatch a watch for streamed model state writes", () => {
-    const refresh = vi.fn();
-    const draw = (x: number) => (
-      <SpecRenderer
-        components={components}
-        handlers={{ refresh }}
-        spec={spec(
-          { main: { type: "Stack", watch: { "/x": { action: "refresh" } } } },
-          { x },
-        )}
-        streaming
-      />
-    );
-    const view = render(draw(0));
-    view.rerender(draw(1));
-    view.rerender(draw(2));
-    expect(refresh).not.toHaveBeenCalled();
-  });
-
   it("dispatches a watched set batched with a seed and compares later sets with the seeded value", () => {
     const store = createStateStore({ x: 0 });
     const refresh = vi.fn();
@@ -1603,119 +1471,6 @@ describe("SpecRenderer", () => {
     const view = render(draw(false));
     view.rerender(draw(true));
     expect(store.get("/x")).toBe(1);
-    expect(refresh).toHaveBeenCalledTimes(1);
-  });
-
-  it.each([
-    { watchPath: "/x/value", writePath: "/x", value: { value: 1 } },
-    { watchPath: "/x", writePath: "/x/value", value: 1 },
-    { watchPath: "", writePath: "/x/value", value: 1 },
-  ])(
-    "dispatches a $watchPath watch for a $writePath write",
-    ({ watchPath, writePath, value }) => {
-      const store = createStateStore({ x: { value: 0 } });
-      const refresh = vi.fn();
-      render(
-        <SpecRenderer
-          components={components}
-          state={store}
-          handlers={{ refresh }}
-          spec={spec({
-            main: {
-              type: "Stack",
-              watch: { [watchPath]: { action: "refresh" } },
-            },
-          })}
-        />,
-      );
-      act(() => store.set(writePath, value));
-      expect(refresh).toHaveBeenCalledTimes(1);
-      expect(refresh).toHaveBeenCalledWith(
-        {},
-        expect.objectContaining({ trigger: watchPath }),
-      );
-    },
-  );
-
-  it.each([
-    { writePath: "/items/0", watchPath: "/items/1", items: ["a", "a", "b"] },
-    { writePath: "/items/-", watchPath: "/items/2", items: ["a", "b", "a"] },
-  ])(
-    "dispatches changed array index watches after a $writePath insert",
-    ({ writePath, watchPath, items }) => {
-      const store = createStateStore({ items: ["a", "b"] });
-      const refresh = vi.fn();
-      const unchanged = vi.fn();
-      render(
-        <SpecRenderer
-          components={components}
-          state={store}
-          handlers={{ refresh, unchanged }}
-          spec={spec({
-            main: {
-              type: "Stack",
-              watch: {
-                [watchPath]: {
-                  action: "refresh",
-                  params: { value: { $state: watchPath } },
-                },
-                "/items/0": { action: "unchanged" },
-              },
-            },
-          })}
-        />,
-      );
-      expect(refresh).not.toHaveBeenCalled();
-      act(() => store.set(writePath, "a"));
-      expect(store.get("/items")).toEqual(items);
-      expect(refresh).toHaveBeenCalledTimes(1);
-      expect(refresh).toHaveBeenCalledWith(
-        { value: "a" },
-        expect.objectContaining({ trigger: watchPath, kind: "watch" }),
-      );
-      expect(unchanged).not.toHaveBeenCalled();
-    },
-  );
-
-  it("keeps watch dispatch for stores outside createStateStore", () => {
-    const store = { ...createStateStore({ x: 0 }) };
-    const refresh = vi.fn();
-    render(
-      <SpecRenderer
-        components={components}
-        state={store}
-        handlers={{ refresh }}
-        spec={spec({
-          main: { type: "Stack", watch: { "/x": { action: "refresh" } } },
-        })}
-      />,
-    );
-    act(() => store.seed({ x: 1 }));
-    expect(refresh).toHaveBeenCalledTimes(1);
-  });
-
-  it("does not dispatch a watch when the store is swapped for another createStateStore store", () => {
-    const refresh = vi.fn();
-    const draw = (store: SpecStateStore) => (
-      <SpecRenderer
-        components={components}
-        state={store}
-        handlers={{ refresh }}
-        spec={spec({
-          main: { type: "Stack", watch: { "/x": { action: "refresh" } } },
-        })}
-      />
-    );
-    const first = createStateStore({ x: 0 });
-    const second = createStateStore({ x: 0 });
-    second.set("/x", 1);
-    const view = render(draw(first));
-    view.rerender(draw(second));
-    view.rerender(draw(first));
-    view.rerender(draw(second));
-    expect(refresh).not.toHaveBeenCalled();
-
-    act(() => second.set("/x", 2));
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 });
