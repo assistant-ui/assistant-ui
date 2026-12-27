@@ -3,282 +3,166 @@ import { OptimisticState } from "../runtimes/remote-thread-list/optimistic-state
 import {
   type RemoteThreadState,
   type RemoteThreadData,
-  type THREAD_MAPPING_ID,
+  createEmptyRemoteThreadState,
   createThreadMappingId,
   updateStatusReducer,
 } from "../runtimes/remote-thread-list/remote-thread-state";
 import { deferred } from "./remote-thread-list-test-helpers";
 
-/**
- * Reproduces the race condition where a stale list() response
- * re-introduces a thread that was deleted/archived while the list
- * was in flight.
- *
- * Root cause (before fix): OptimisticState's `then` callback could
- * overwrite `_baseValue`, erasing effects from transforms that had
- * already completed. The fix re-applies completed `optimistic`
- * callbacks after every `then`.
- */
-
 const EMPTY_STATE: RemoteThreadState = {
+  ...createEmptyRemoteThreadState(),
   isLoading: false,
-  loadError: undefined,
-  isLoadingMore: false,
-  cursor: undefined,
-  newThreadId: undefined,
-  threadIds: [],
-  archivedThreadIds: [],
-  threadIdMap: {},
-  threadData: {},
 };
 
-type ListResult = {
-  threads: {
-    remoteId: string;
-    status: "regular" | "archived";
-    title?: string;
-    externalId?: string | undefined;
-  }[];
-};
+const serverThread = (remoteId: string): RemoteThreadData => ({
+  id: remoteId,
+  remoteId,
+  externalId: undefined,
+  status: "regular",
+  title: remoteId,
+  initializeTask: Promise.resolve({ remoteId, externalId: undefined }),
+});
 
-/** Simulates getLoadThreadsPromise's then callback (plain version, no workarounds). */
-const applyListResult = (
+// Replaces the lists wholesale, so only the replay of completed optimistic
+// effects can keep a stale response from undoing them.
+const applyStaleList = (
   state: RemoteThreadState,
-  l: ListResult,
-): RemoteThreadState => {
-  const newThreadIds: string[] = [];
-  const newArchivedThreadIds: string[] = [];
-  const newThreadIdMap = {} as Record<string, THREAD_MAPPING_ID>;
-  const newThreadData = {} as Record<THREAD_MAPPING_ID, RemoteThreadData>;
+  remoteIds: readonly string[],
+): RemoteThreadState => ({
+  ...state,
+  threadIds: remoteIds,
+  archivedThreadIds: [],
+  threadIdMap: {
+    ...state.threadIdMap,
+    ...Object.fromEntries(
+      remoteIds.map((id) => [id, createThreadMappingId(id)]),
+    ),
+  },
+  threadData: {
+    ...state.threadData,
+    ...Object.fromEntries(remoteIds.map((id) => [id, serverThread(id)])),
+  },
+});
 
-  for (const thread of l.threads) {
-    if (thread.status === "regular") newThreadIds.push(thread.remoteId);
-    else newArchivedThreadIds.push(thread.remoteId);
-
-    const mappingId = createThreadMappingId(thread.remoteId);
-    newThreadIdMap[thread.remoteId] = mappingId;
-    newThreadData[mappingId] = {
-      id: thread.remoteId,
-      remoteId: thread.remoteId,
-      externalId: thread.externalId,
-      status: thread.status,
-      title: thread.title,
-      initializeTask: Promise.resolve({
-        remoteId: thread.remoteId,
-        externalId: thread.externalId,
-      }),
-    };
-  }
-
-  return {
-    ...state,
-    threadIds: newThreadIds,
-    archivedThreadIds: newArchivedThreadIds,
-    threadIdMap: { ...state.threadIdMap, ...newThreadIdMap },
-    threadData: { ...state.threadData, ...newThreadData },
+const startList = (state: OptimisticState<RemoteThreadState>) => {
+  const response = deferred<readonly string[]>();
+  const settled = state.optimisticUpdate({
+    execute: () => response.promise,
+    loading: (s) => ({ ...s, isLoading: true }),
+    then: applyStaleList,
+  });
+  return async (...remoteIds: string[]) => {
+    response.resolve(remoteIds);
+    await settled;
   };
 };
 
+const startStatusUpdate = (
+  state: OptimisticState<RemoteThreadState>,
+  threadId: string,
+  status: "archived" | "deleted",
+) => {
+  const response = deferred<void>();
+  const settled = state.optimisticUpdate({
+    execute: () => response.promise,
+    optimistic: (s) => updateStatusReducer(s, threadId, status),
+  });
+  return async () => {
+    response.resolve();
+    await settled;
+  };
+};
+
+const getData = (state: RemoteThreadState, id: string) =>
+  state.threadData[createThreadMappingId(id)];
+
+// `value` still has completed effects layered on top right after the last
+// transform settles; `baseValue` is what every later update builds on.
+const settledStates = (state: OptimisticState<RemoteThreadState>) => [
+  state.value,
+  state.baseValue,
+];
+
 describe("list + delete race condition", () => {
   it("stale list() does not re-add a thread deleted before list started", async () => {
-    const state = new OptimisticState<RemoteThreadState>(
-      applyListResult(EMPTY_STATE, {
-        threads: [{ remoteId: "thread-A", status: "regular", title: "A" }],
-      }),
+    const state = new OptimisticState(
+      applyStaleList(EMPTY_STATE, ["thread-A"]),
     );
-    const deleteDeferred = deferred<void>();
-    const listDeferred = deferred<ListResult>();
 
-    const deletePromise = state.optimisticUpdate({
-      execute: () => deleteDeferred.promise,
-      optimistic: (s) => updateStatusReducer(s, "thread-A", "deleted"),
-    });
-    const listPromise = state.optimisticUpdate({
-      execute: () => listDeferred.promise,
-      loading: (s) => ({ ...s, isLoading: true }),
-      then: applyListResult,
-    });
+    const resolveDelete = startStatusUpdate(state, "thread-A", "deleted");
+    const resolveList = startList(state);
+    await resolveDelete();
+    await resolveList("thread-A");
 
-    deleteDeferred.resolve();
-    await deletePromise;
-
-    listDeferred.resolve({
-      threads: [{ remoteId: "thread-A", status: "regular", title: "A" }],
-    });
-    await listPromise;
-
-    expect(state.value.threadIds).not.toContain("thread-A");
-    expect(
-      state.value.threadData[createThreadMappingId("thread-A")],
-    ).toBeUndefined();
+    for (const settled of settledStates(state)) {
+      expect(settled.threadIds).toEqual([]);
+      expect(getData(settled, "thread-A")).toBeUndefined();
+    }
   });
 
   it("stale list() does not re-add a thread deleted while list was in flight", async () => {
-    const state = new OptimisticState<RemoteThreadState>(EMPTY_STATE);
+    const state = new OptimisticState(EMPTY_STATE);
 
-    const listDeferred = deferred<ListResult>();
-    const deleteDeferred = deferred<void>();
+    const resolveList = startList(state);
+    const resolveDelete = startStatusUpdate(state, "thread-A", "deleted");
+    await resolveDelete();
+    await resolveList("thread-A");
 
-    // 1. list() starts
-    const listPromise = state.optimisticUpdate({
-      execute: () => listDeferred.promise,
-      loading: (s) => ({ ...s, isLoading: true }),
-      then: applyListResult,
-    });
-
-    // 2. delete starts (while list is in flight)
-    const deletePromise = state.optimisticUpdate({
-      execute: () => deleteDeferred.promise,
-      optimistic: (s) => updateStatusReducer(s, "thread-A", "deleted"),
-    });
-
-    // 3. DELETE resolves first
-    deleteDeferred.resolve();
-    await deletePromise;
-
-    // 4. list resolves with stale data that includes deleted thread
-    listDeferred.resolve({
-      threads: [{ remoteId: "thread-A", status: "regular", title: "A" }],
-    });
-    await listPromise;
-
-    // Thread A must NOT reappear
-    expect(state.value.threadIds).not.toContain("thread-A");
-    expect(
-      state.value.threadData[createThreadMappingId("thread-A")],
-    ).toBeUndefined();
+    for (const settled of settledStates(state)) {
+      expect(settled.threadIds).toEqual([]);
+      expect(getData(settled, "thread-A")).toBeUndefined();
+    }
   });
 
   it("stale list() does not revert archive back to regular", async () => {
-    // Start with thread A already in state
-    const mappingId = createThreadMappingId("thread-A");
-    const initial: RemoteThreadState = {
-      ...EMPTY_STATE,
-      threadIds: ["thread-A"],
-      threadIdMap: { "thread-A": mappingId },
-      threadData: {
-        [mappingId]: {
-          id: "thread-A",
-          remoteId: "thread-A",
-          externalId: undefined,
-          status: "regular",
-          title: "A",
-          initializeTask: Promise.resolve({
-            remoteId: "thread-A",
-            externalId: undefined,
-          }),
-        },
-      },
-    };
+    const state = new OptimisticState(
+      applyStaleList(EMPTY_STATE, ["thread-A"]),
+    );
 
-    const state = new OptimisticState<RemoteThreadState>(initial);
+    const resolveList = startList(state);
+    const resolveArchive = startStatusUpdate(state, "thread-A", "archived");
+    await resolveArchive();
+    await resolveList("thread-A");
 
-    const listDeferred = deferred<ListResult>();
-    const archiveDeferred = deferred<void>();
-
-    // 1. list() starts
-    const listPromise = state.optimisticUpdate({
-      execute: () => listDeferred.promise,
-      loading: (s) => ({ ...s, isLoading: true }),
-      then: applyListResult,
-    });
-
-    // 2. archive starts
-    const archivePromise = state.optimisticUpdate({
-      execute: () => archiveDeferred.promise,
-      optimistic: (s) => updateStatusReducer(s, "thread-A", "archived"),
-    });
-
-    // 3. archive resolves first
-    archiveDeferred.resolve();
-    await archivePromise;
-
-    // 4. list resolves with stale data (thread-A as regular)
-    listDeferred.resolve({
-      threads: [{ remoteId: "thread-A", status: "regular", title: "A" }],
-    });
-    await listPromise;
-
-    // Thread A should remain archived, NOT be reverted to regular
-    expect(state.value.threadIds).not.toContain("thread-A");
-    expect(state.value.archivedThreadIds).toContain("thread-A");
-    expect(
-      state.value.threadData[createThreadMappingId("thread-A")]?.status,
-    ).toBe("archived");
+    for (const settled of settledStates(state)) {
+      expect(settled.threadIds).toEqual([]);
+      expect(settled.archivedThreadIds).toEqual(["thread-A"]);
+      expect(getData(settled, "thread-A")?.status).toBe("archived");
+    }
   });
 
   it("threads NOT modified during list() are loaded normally", async () => {
-    const state = new OptimisticState<RemoteThreadState>(EMPTY_STATE);
+    const state = new OptimisticState(EMPTY_STATE);
 
-    const listDeferred = deferred<ListResult>();
-    const deleteDeferred = deferred<void>();
+    const resolveList = startList(state);
+    const resolveDelete = startStatusUpdate(state, "thread-A", "deleted");
+    await resolveDelete();
+    await resolveList("thread-A", "thread-B");
 
-    // 1. list() starts
-    const listPromise = state.optimisticUpdate({
-      execute: () => listDeferred.promise,
-      loading: (s) => ({ ...s, isLoading: true }),
-      then: applyListResult,
-    });
-
-    // 2. delete thread A (while list is in flight)
-    const deletePromise = state.optimisticUpdate({
-      execute: () => deleteDeferred.promise,
-      optimistic: (s) => updateStatusReducer(s, "thread-A", "deleted"),
-    });
-
-    deleteDeferred.resolve();
-    await deletePromise;
-
-    // 3. list resolves with [A, B] — A should be filtered, B should load
-    listDeferred.resolve({
-      threads: [
-        { remoteId: "thread-A", status: "regular", title: "A" },
-        { remoteId: "thread-B", status: "regular", title: "B" },
-      ],
-    });
-    await listPromise;
-
-    expect(state.value.threadIds).toEqual(["thread-B"]);
-    expect(state.value.threadIds).not.toContain("thread-A");
-    expect(
-      state.value.threadData[createThreadMappingId("thread-B")],
-    ).toBeDefined();
+    for (const settled of settledStates(state)) {
+      expect(settled.threadIds).toEqual(["thread-B"]);
+      expect(getData(settled, "thread-B")).toMatchObject({
+        remoteId: "thread-B",
+        status: "regular",
+      });
+    }
   });
 
   it("list resolves before delete — no race, both work correctly", async () => {
-    const state = new OptimisticState<RemoteThreadState>(EMPTY_STATE);
+    const state = new OptimisticState(EMPTY_STATE);
 
-    const listDeferred = deferred<ListResult>();
-    const deleteDeferred = deferred<void>();
+    const resolveList = startList(state);
+    const resolveDelete = startStatusUpdate(state, "thread-A", "deleted");
+    await resolveList("thread-A");
 
-    const listPromise = state.optimisticUpdate({
-      execute: () => listDeferred.promise,
-      loading: (s) => ({ ...s, isLoading: true }),
-      then: applyListResult,
-    });
+    expect(state.baseValue.threadIds).toEqual(["thread-A"]);
+    expect(state.value.threadIds).toEqual([]);
 
-    const deletePromise = state.optimisticUpdate({
-      execute: () => deleteDeferred.promise,
-      optimistic: (s) => updateStatusReducer(s, "thread-A", "deleted"),
-    });
+    await resolveDelete();
 
-    // list resolves FIRST this time
-    listDeferred.resolve({
-      threads: [{ remoteId: "thread-A", status: "regular", title: "A" }],
-    });
-    await listPromise;
-
-    // thread A is in base state now, but delete's optimistic still hides it
-    expect(state.value.threadIds).not.toContain("thread-A");
-
-    // delete resolves
-    deleteDeferred.resolve();
-    await deletePromise;
-
-    // thread A is gone from both base and cached
-    expect(state.value.threadIds).not.toContain("thread-A");
-    expect(
-      state.value.threadData[createThreadMappingId("thread-A")],
-    ).toBeUndefined();
+    for (const settled of settledStates(state)) {
+      expect(settled.threadIds).toEqual([]);
+      expect(getData(settled, "thread-A")).toBeUndefined();
+    }
   });
 });
