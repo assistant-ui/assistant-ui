@@ -84,25 +84,28 @@ describe("ApprovalCard", () => {
   };
 
   it("offers the three decisions while a request is pending", async () => {
-    const onAllowOnce = vi.fn();
-    const onAlwaysAllow = vi.fn();
-    const onDeny = vi.fn();
-    await render("request", { onAllowOnce, onAlwaysAllow, onDeny });
+    const decisions: string[] = [];
+    await render("request", {
+      onAllowOnce: () => decisions.push("once"),
+      onAlwaysAllow: () => decisions.push("always"),
+      onDeny: () => decisions.push("deny"),
+    });
 
     expect(container.textContent).toContain("Run shell command");
     expect(container.textContent).toContain("in ~/project");
     expect(container.textContent).toContain("rm -rf node_modules");
 
-    for (const [label, handler] of [
-      ["Allow once", onAllowOnce],
-      ["Always allow", onAlwaysAllow],
-      ["Deny", onDeny],
-    ] as const) {
+    const press = async (label: string) => {
       await act(async () => {
         click(container.querySelector(`[aria-label="${label}"]`) as Element);
       });
-      expect(handler).toHaveBeenCalledTimes(1);
-    }
+    };
+    await press("Allow once");
+    expect(decisions).toEqual(["once"]);
+    await press("Always allow");
+    expect(decisions).toEqual(["once", "always"]);
+    await press("Deny");
+    expect(decisions).toEqual(["once", "always", "deny"]);
   });
 
   it("announces decisions as they happen, not a card that mounts resolved", async () => {
@@ -137,10 +140,15 @@ describe("ApprovalCard", () => {
     ["denied", "Denied", "XIcon"],
     ["done", "Finished with exit 0", "CheckIcon"],
   ] as const)("reports the %s state", async (state, text, icon) => {
-    await render(state);
+    await render(state, {
+      onAllowOnce: vi.fn(),
+      onAlwaysAllow: vi.fn(),
+      onDeny: vi.fn(),
+    });
 
     const status = container.querySelector('[aria-live="polite"]');
     expect(status?.textContent).toContain(text);
+    expect(container.querySelector('[role="button"]')).toBeNull();
     expect(container.querySelector('[aria-label="Allow once"]')).toBeNull();
     if (icon) {
       expect(status?.querySelector(`[data-testid="${icon}"]`)).not.toBeNull();

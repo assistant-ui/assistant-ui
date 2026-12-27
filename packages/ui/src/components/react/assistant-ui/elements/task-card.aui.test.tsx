@@ -13,139 +13,41 @@ import {
   Tools,
   useAuiState,
   useExternalStoreRuntime,
-  type ThreadMessage,
+  type ExternalStoreAdapter,
   type ThreadMessageLike,
 } from "@assistant-ui/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  fanOut,
+  nestedAssistant,
+  nestedUser,
+  settled,
+  task,
+  waitingTranscript,
+} from "../../../../__tests__/task-messages";
 
 import { TaskGroup } from "./task-card.aui";
 import { Thread, type ThreadComponents } from "./thread.aui";
 
 const THREAD_COMPONENTS: ThreadComponents = { TaskGroup };
 
-const nestedUser = (id: string, text: string) =>
-  ({
-    id,
-    role: "user",
-    content: [{ type: "text", text }],
-    createdAt: new Date(0),
-    attachments: [],
-    metadata: { custom: {} },
-  }) as unknown as ThreadMessage;
-
-const nestedAssistant = (
-  id: string,
-  content: ThreadMessageLike["content"],
-  status:
-    | { type: "running" }
-    | { type: "complete"; reason: "stop" }
-    | { type: "requires-action"; reason: "tool-calls" },
-) =>
-  ({
-    id,
-    role: "assistant",
-    content,
-    createdAt: new Date(0),
-    status,
-    metadata: {
-      unstable_state: null,
-      unstable_annotations: [],
-      unstable_data: [],
-      steps: [],
-      custom: {},
-    },
-  }) as unknown as ThreadMessage;
-
-const task = (
-  id: string,
-  description: string,
-  options: {
-    messages: readonly ThreadMessage[];
-    result?: unknown;
-    isError?: boolean;
-    approval?: { id: string; prompt?: string };
-  },
-) => ({
-  type: "tool-call" as const,
-  toolCallId: id,
-  toolName: "task",
-  args: { description, subagent_type: "researcher" },
-  messages: options.messages,
-  ...(options.result !== undefined && { result: options.result }),
-  ...(options.isError && { isError: true }),
-  ...(options.approval !== undefined && { approval: options.approval }),
-});
-
-const settled = (id: string, text: string) => [
-  nestedUser(`${id}-user`, "Go"),
-  nestedAssistant(`${id}-assistant`, [{ type: "text", text }], {
-    type: "complete",
-    reason: "stop",
-  }),
-];
-
-const fanOut = (): ThreadMessageLike[] => [
-  { role: "user", content: "Look into it" },
-  {
-    role: "assistant",
-    content: [
-      task("t1", "Explore the runtime", {
-        messages: [
-          nestedUser("t1-user", "Go"),
-          nestedAssistant("t1-assistant", [{ type: "text", text: "Reading" }], {
-            type: "running",
-          }),
-        ],
-      }),
-      task("t2", "Summarize findings", {
-        messages: [
-          nestedUser("t2-user", "Go"),
-          nestedAssistant(
-            "t2-assistant",
-            [
-              { type: "text", text: "Found it" },
-              task("t2-nested", "Check the docs", {
-                messages: settled("t2-nested", "Docs agree"),
-                result: "agreed",
-              }),
-            ],
-            { type: "complete", reason: "stop" },
-          ),
-        ],
-        result: "Found the runtime in packages/core",
-      }),
-      task("t3", "Run the suite", {
-        messages: settled("t3", "Failed"),
-        result: "boom",
-        isError: true,
-      }),
-      task("t4", "Update the docs", {
-        messages: settled("t4", "Updated"),
-        result: "ok",
-      }),
-      task("t5", "Ping the owner", {
-        messages: settled("t5", "Pinged"),
-        result: "ok",
-      }),
-    ],
-  },
-];
-
 function TestThread({
   messages,
   config,
   slot = true,
+  onAddToolResult = () => {},
 }: {
   messages: ThreadMessageLike[];
   config?: ReturnType<typeof AuiConfig>;
   slot?: boolean;
+  onAddToolResult?: ExternalStoreAdapter<ThreadMessageLike>["onAddToolResult"];
 }) {
   const runtime = useExternalStoreRuntime({
     messages,
     convertMessage: (message) => message,
     isRunning: false,
     onNew: async () => {},
-    onAddToolResult: () => {},
+    onAddToolResult,
   });
 
   return (
@@ -258,9 +160,14 @@ describe("TaskGroup", () => {
     ).toBeTruthy();
   });
 
-  it("keeps the approval controls on a lane that waits for input", () => {
+  it.each([
+    ["Allow", "Approved by user"],
+    ["Deny", "User denied tool execution"],
+  ])("submits %s from a lane that waits for input", (decision, result) => {
+    const onAddToolResult = vi.fn();
     render(
       <TestThread
+        onAddToolResult={onAddToolResult}
         messages={[
           { role: "user", content: "Look into it" },
           {
@@ -277,85 +184,36 @@ describe("TaskGroup", () => {
 
     const card = cards()[0]!;
     expect(card.getAttribute("data-state")).toBe("waiting");
-    const actions = card.querySelector('[data-slot="task-card-actions"]');
+    const actions = card.querySelector<HTMLElement>(
+      '[data-slot="task-card-actions"]',
+    )!;
     expect(actions).toBeTruthy();
     expect(
-      within(actions as HTMLElement).getAllByRole("button").length,
-    ).toBeGreaterThan(0);
-    expect(
-      within(actions as HTMLElement).getByRole("region", {
+      within(actions).getByRole("region", {
         name: "Tool arguments",
       }).tabIndex,
     ).toBe(0);
     expect(
-      actions?.querySelector('[data-slot="tool-fallback-args"]')?.textContent,
+      actions.querySelector('[data-slot="tool-fallback-args"]')?.textContent,
     ).toBe(
       JSON.stringify({
         description: "Ship the release",
         subagent_type: "researcher",
       }),
     );
+
+    fireEvent.click(within(actions).getByRole("button", { name: decision }));
+    expect(onAddToolResult).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ toolCallId: "pending", result }),
+    );
   });
 
   it("renders a call waiting inside a transcript with its prompt and without controls", () => {
     render(
       <TestThread
-        messages={[
-          { role: "user", content: "Look into it" },
-          {
-            role: "assistant",
-            content: [
-              task("outer", "Coordinate the release", {
-                messages: [
-                  nestedUser("outer-user", "Go"),
-                  nestedAssistant(
-                    "outer-assistant",
-                    [
-                      {
-                        ...task("gated", "Tag the release", {
-                          messages: [],
-                          approval: {
-                            id: "nested-approval",
-                            prompt: "Tag v1.2.0?",
-                          },
-                        }),
-                        argsText: '{"description":"Tag the release"}',
-                      },
-                      {
-                        type: "tool-call",
-                        toolCallId: "deploy",
-                        toolName: "deploy",
-                        args: {},
-                        argsText: "{}",
-                        approval: {
-                          id: "deploy-approval",
-                          prompt: "Deploy to production?",
-                        },
-                      },
-                      {
-                        type: "tool-call",
-                        toolCallId: "lookup",
-                        toolName: "lookup",
-                        args: {},
-                        argsText: "{}",
-                      },
-                      {
-                        type: "tool-call",
-                        toolCallId: "confirm",
-                        toolName: "confirm",
-                        args: {},
-                        argsText: "{}",
-                        interrupt: { type: "human", payload: {} },
-                      },
-                    ],
-                    { type: "requires-action", reason: "tool-calls" },
-                  ),
-                ],
-                result: "handed back",
-              }),
-            ],
-          },
-        ]}
+        messages={waitingTranscript({
+          argsText: '{"description":"Tag the release"}',
+        })}
       />,
     );
 
