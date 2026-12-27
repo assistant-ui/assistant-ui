@@ -311,6 +311,53 @@ describe("info command", () => {
     }
   });
 
+  it.each([
+    { output: "9.8.7", code: 0, expected: "9.8.7" },
+    { output: "", code: 0, expected: "unknown" },
+    { output: "9.8.7", code: 1, expected: "unknown" },
+    { output: null, code: null, expected: "unknown" },
+  ])(
+    "reports npm $expected for output $output and exit code $code",
+    async ({ output, code, expected }) => {
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), "aui-info-pm-"));
+      const bin = path.join(root, "bin");
+      const consoleLog = vi.spyOn(console, "log").mockImplementation(() => {});
+
+      try {
+        fs.writeFileSync(path.join(root, "package.json"), "{}");
+        fs.writeFileSync(path.join(root, "package-lock.json"), "{}");
+        fs.mkdirSync(bin);
+        if (output !== null) {
+          if (process.platform === "win32") {
+            fs.writeFileSync(
+              path.join(bin, "npm.cmd"),
+              `@echo off\r\necho(${output}\r\nexit /b ${code}\r\n`,
+            );
+          } else {
+            fs.writeFileSync(
+              path.join(bin, "npm"),
+              `#!/bin/sh\necho "${output}"\nexit ${code}\n`,
+              { mode: 0o755 },
+            );
+          }
+        }
+        vi.stubEnv("PATH", bin);
+        vi.stubEnv("PATHEXT", ".CMD");
+
+        await info.parseAsync(["--cwd", root], { from: "user" });
+
+        const report = consoleLog.mock.calls.flat().join("\n").split("```")[1];
+        expect(report?.split("\n")).toContain(
+          `  Package Manager:  npm ${expected}`,
+        );
+      } finally {
+        vi.unstubAllEnvs();
+        consoleLog.mockRestore();
+        fs.rmSync(root, { recursive: true, force: true });
+      }
+    },
+  );
+
   it("lists a first-party peer once, under Packages", async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "aui-info-"));
     const consoleLog = vi.spyOn(console, "log").mockImplementation(() => {});
