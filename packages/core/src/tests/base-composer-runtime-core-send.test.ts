@@ -44,6 +44,18 @@ const makeComposer = (adapter?: AttachmentAdapter, append = vi.fn()) => {
   return { composer, append, runtime };
 };
 
+const makeDeferredSendComposer = () => {
+  let resolveSend!: () => void;
+  const adapter = makeAdapter({
+    send: (a) =>
+      new Promise((resolve) => {
+        resolveSend = () =>
+          resolve({ ...a, status: { type: "complete" }, content: [] });
+      }),
+  });
+  return { ...makeComposer(adapter), resolveSend: () => resolveSend() };
+};
+
 const textFile = () => new File(["content"], "f.txt", { type: "text/plain" });
 
 const deferred = () => {
@@ -957,15 +969,7 @@ describe("BaseComposerRuntimeCore.send restore-on-failure", () => {
   });
 
   it("keeps sent attachments on the submission until the upload resolves", async () => {
-    let resolveSend!: () => void;
-    const adapter = makeAdapter({
-      send: (a) =>
-        new Promise((resolve) => {
-          resolveSend = () =>
-            resolve({ ...a, status: { type: "complete" }, content: [] });
-        }),
-    });
-    const { composer, append } = makeComposer(adapter);
+    const { composer, append, resolveSend } = makeDeferredSendComposer();
 
     composer.setText("hello");
     await composer.addAttachment(textFile());
@@ -990,15 +994,7 @@ describe("BaseComposerRuntimeCore.send restore-on-failure", () => {
   });
 
   it("snapshots role and run config before uploading attachments", async () => {
-    let resolveSend!: () => void;
-    const adapter = makeAdapter({
-      send: (a) =>
-        new Promise((resolve) => {
-          resolveSend = () =>
-            resolve({ ...a, status: { type: "complete" }, content: [] });
-        }),
-    });
-    const { composer, append } = makeComposer(adapter);
+    const { composer, append, resolveSend } = makeDeferredSendComposer();
 
     composer.setText("hello");
     composer.setRole("assistant");
@@ -1690,19 +1686,11 @@ describe("BaseComposerRuntimeCore.send restore-on-failure", () => {
   });
 
   it("discards a stalled send that settles after reset instead of appending it", async () => {
-    let resolveSend!: () => void;
-    const adapter = makeAdapter({
-      send: (a) =>
-        new Promise((resolve) => {
-          resolveSend = () =>
-            resolve({ ...a, status: { type: "complete" }, content: [] });
-        }),
-    });
-    const { composer, append } = makeComposer(adapter);
+    const { composer, append, resolveSend } = makeDeferredSendComposer();
 
     composer.setText("stale draft");
     await composer.addAttachment(textFile());
-    void composer.send();
+    const staleSend = composer.send();
     await Promise.resolve();
 
     await composer.reset();
@@ -1711,8 +1699,7 @@ describe("BaseComposerRuntimeCore.send restore-on-failure", () => {
     expect(append).toHaveBeenCalledTimes(1);
 
     resolveSend();
-    await Promise.resolve();
-    await Promise.resolve();
+    await staleSend;
 
     expect(append).toHaveBeenCalledTimes(1);
     expect(composer.canSend).toBe(false);
@@ -1753,15 +1740,7 @@ describe("BaseComposerRuntimeCore.send restore-on-failure", () => {
   });
 
   it("excludes an attachment removed while its upload was still in flight", async () => {
-    let resolveSend!: () => void;
-    const adapter = makeAdapter({
-      send: (a) =>
-        new Promise((resolve) => {
-          resolveSend = () =>
-            resolve({ ...a, status: { type: "complete" }, content: [] });
-        }),
-    });
-    const { composer, append } = makeComposer(adapter);
+    const { composer, append, resolveSend } = makeDeferredSendComposer();
 
     composer.setText("hello");
     await composer.addAttachment(textFile());
@@ -1777,15 +1756,7 @@ describe("BaseComposerRuntimeCore.send restore-on-failure", () => {
   });
 
   it("does not dispatch an empty message when the only attachment is removed while it is prepared, keeping its quote", async () => {
-    let resolveSend!: () => void;
-    const adapter = makeAdapter({
-      send: (a) =>
-        new Promise((resolve) => {
-          resolveSend = () =>
-            resolve({ ...a, status: { type: "complete" }, content: [] });
-        }),
-    });
-    const { composer, append } = makeComposer(adapter);
+    const { composer, append, resolveSend } = makeDeferredSendComposer();
 
     await composer.addAttachment(textFile());
     composer.setQuote({ text: "quoted", messageId: "m-1" });
@@ -1802,15 +1773,7 @@ describe("BaseComposerRuntimeCore.send restore-on-failure", () => {
   });
 
   it("keeps an attachment re-added under a removed id during an in-flight send", async () => {
-    let resolveSend!: () => void;
-    const adapter = makeAdapter({
-      send: (a) =>
-        new Promise((resolve) => {
-          resolveSend = () =>
-            resolve({ ...a, status: { type: "complete" }, content: [] });
-        }),
-    });
-    const { composer, append } = makeComposer(adapter);
+    const { composer, append, resolveSend } = makeDeferredSendComposer();
 
     composer.setText("hello");
     await composer.addAttachment(textFile());
@@ -1974,55 +1937,44 @@ describe("BaseComposerRuntimeCore send event listener isolation", () => {
     vi.restoreAllMocks();
   });
 
-  it("isolates a throwing send listener so send() still resolves and later listeners run", async () => {
-    const listenerError = new Error("telemetry failed");
-    const consoleError = vi
-      .spyOn(console, "error")
-      .mockImplementation(() => {});
-    const laterListener = vi.fn();
-    const { composer, append } = makeComposer();
+  it.each([
+    ["a throwing", "telemetry failed", false],
+    ["an async-rejecting", "async telemetry failed", true],
+  ] as const)(
+    "isolates %s send listener so send() still resolves and later listeners run",
+    async (_kind, message, isAsync) => {
+      const listenerError = new Error(message);
+      const consoleError = vi
+        .spyOn(console, "error")
+        .mockImplementation(() => {});
+      const laterListener = vi.fn();
+      const { composer, append } = makeComposer();
 
-    composer.unstable_on("send", () => {
-      throw listenerError;
-    });
-    composer.unstable_on("send", laterListener);
+      if (isAsync) {
+        composer.unstable_on("send", async () => {
+          throw listenerError;
+        });
+      } else {
+        composer.unstable_on("send", () => {
+          throw listenerError;
+        });
+      }
+      composer.unstable_on("send", laterListener);
 
-    composer.setText("hello");
-    await expect(composer.send()).resolves.toBeUndefined();
+      composer.setText("hello");
+      await expect(composer.send()).resolves.toBeUndefined();
 
-    expect(append).toHaveBeenCalledTimes(1);
-    expect(laterListener).toHaveBeenCalledOnce();
-    expect(consoleError).toHaveBeenCalledWith(
-      '[assistant-ui] Composer runtime "send" listener threw an error',
-      listenerError,
-    );
-  });
-
-  it("isolates an async-rejecting send listener so send() still resolves and later listeners run", async () => {
-    const listenerError = new Error("async telemetry failed");
-    const consoleError = vi
-      .spyOn(console, "error")
-      .mockImplementation(() => {});
-    const laterListener = vi.fn();
-    const { composer, append } = makeComposer();
-
-    composer.unstable_on("send", async () => {
-      throw listenerError;
-    });
-    composer.unstable_on("send", laterListener);
-
-    composer.setText("hello");
-    await expect(composer.send()).resolves.toBeUndefined();
-
-    expect(append).toHaveBeenCalledTimes(1);
-    expect(laterListener).toHaveBeenCalledOnce();
-    await vi.waitFor(() => {
-      expect(consoleError).toHaveBeenCalledWith(
-        '[assistant-ui] Composer runtime "send" listener threw an error',
-        listenerError,
-      );
-    });
-  });
+      expect(append).toHaveBeenCalledTimes(1);
+      expect(laterListener).toHaveBeenCalledOnce();
+      const expectLogged = () =>
+        expect(consoleError).toHaveBeenCalledWith(
+          '[assistant-ui] Composer runtime "send" listener threw an error',
+          listenerError,
+        );
+      if (isAsync) await vi.waitFor(expectLogged);
+      else expectLogged();
+    },
+  );
 });
 
 describe("BaseComposerRuntimeCore.send restore-on-undispatched", () => {

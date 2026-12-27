@@ -349,32 +349,35 @@ describe("BaseComposerRuntimeCore.addAttachment error events", () => {
     expect(onAdd).toHaveBeenCalledTimes(1);
   });
 
-  it("cancels an add cleared before its first yield", async () => {
-    let startUpload!: () => void;
-    const uploadPending = new Promise<void>((resolve) => {
-      startUpload = resolve;
-    });
-    const composer = makeComposer(
-      makeAdapter({
-        async *add({ file }: { file: File }) {
-          await uploadPending;
-          yield makeUploadingAttachment(file, "att-1");
-        },
-      }),
-    );
-    const onAdd = vi.fn();
-    composer.unstable_on("attachmentAdd", onAdd);
+  it.each(["clearAttachments", "reset"] as const)(
+    "cancels an add when %s runs before its first yield",
+    async (discard) => {
+      let startUpload!: () => void;
+      const uploadPending = new Promise<void>((resolve) => {
+        startUpload = resolve;
+      });
+      const composer = makeComposer(
+        makeAdapter({
+          async *add({ file }: { file: File }) {
+            await uploadPending;
+            yield makeUploadingAttachment(file, "att-1");
+          },
+        }),
+      );
+      const onAdd = vi.fn();
+      composer.unstable_on("attachmentAdd", onAdd);
 
-    const addTask = composer.addAttachment(
-      new File(["x"], "f.png", { type: "image/png" }),
-    );
-    await composer.clearAttachments();
-    startUpload();
-    await addTask;
+      const addTask = composer.addAttachment(
+        new File(["x"], "f.png", { type: "image/png" }),
+      );
+      await composer[discard]();
+      startUpload();
+      await addTask;
 
-    expect(composer.attachments).toHaveLength(0);
-    expect(onAdd).not.toHaveBeenCalled();
-  });
+      expect(composer.attachments).toHaveLength(0);
+      expect(onAdd).not.toHaveBeenCalled();
+    },
+  );
 
   it("cancels a promise add cleared before it resolves", async () => {
     let finishUpload!: () => void;
@@ -397,33 +400,6 @@ describe("BaseComposerRuntimeCore.addAttachment error events", () => {
     );
     await composer.clearAttachments();
     finishUpload();
-    await addTask;
-
-    expect(composer.attachments).toHaveLength(0);
-    expect(onAdd).not.toHaveBeenCalled();
-  });
-
-  it("cancels an add reset before its first yield", async () => {
-    let startUpload!: () => void;
-    const uploadPending = new Promise<void>((resolve) => {
-      startUpload = resolve;
-    });
-    const composer = makeComposer(
-      makeAdapter({
-        async *add({ file }: { file: File }) {
-          await uploadPending;
-          yield makeUploadingAttachment(file, "att-1");
-        },
-      }),
-    );
-    const onAdd = vi.fn();
-    composer.unstable_on("attachmentAdd", onAdd);
-
-    const addTask = composer.addAttachment(
-      new File(["x"], "f.png", { type: "image/png" }),
-    );
-    await composer.reset();
-    startUpload();
     await addTask;
 
     expect(composer.attachments).toHaveLength(0);
