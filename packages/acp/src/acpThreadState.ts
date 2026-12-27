@@ -58,7 +58,7 @@ export type AcpAssistantMessage = {
   readonly content: readonly AssistantPart[];
 };
 
-export type AcpThreadMessage = AcpUserMessage | AcpAssistantMessage;
+type AcpThreadMessage = AcpUserMessage | AcpAssistantMessage;
 
 export type AcpPendingPermission = {
   readonly approvalId: string;

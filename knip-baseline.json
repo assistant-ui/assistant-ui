@@ -67,7 +67,6 @@
     ]
   },
   "exports": {
-    "packages/acp/src/acpMessageProjection.ts": ["toThreadMessageLike"],
     "packages/ai-sdk/src/runtime/useStreamingTiming.ts": [
       "aiSdkStreamingTimingAccessors"
     ],
