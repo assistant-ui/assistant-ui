@@ -33,6 +33,7 @@ export default defineConfig({
   test: {
     coverage: {
       include: ["src/**/*.{ts,tsx,vue}"],
+      exclude: ["src/__tests__/**"],
       thresholds: {
         lines: 60,
         functions: 53,
