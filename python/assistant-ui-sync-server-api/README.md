@@ -212,8 +212,8 @@ Client for interacting with a specific thread.
 
 **Methods:**
 
-- `chat(messages, system=None, tools=None, **kwargs)`: Send an async chat request
-- `chat_sync(messages, system=None, tools=None, **kwargs)`: Send a sync chat request
+- `chat(messages=None, commands=None, system=None, tools=None, unstable_assistantMessageId=None, runConfig=None, state=None, **kwargs)`: Send an async chat request
+- `chat_sync(messages=None, commands=None, system=None, tools=None, unstable_assistantMessageId=None, runConfig=None, state=None, **kwargs)`: Send a sync chat request
 - `cancel()`: Cancel the current async operation
 - `cancel_sync()`: Cancel the current sync operation
 
