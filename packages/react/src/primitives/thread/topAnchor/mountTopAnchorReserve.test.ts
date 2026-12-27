@@ -232,7 +232,7 @@ describe("mountTopAnchorReserve", () => {
     }
   });
 
-  it("preserves the reserve across a transient between-turns anchor gap", () => {
+  const mountActiveTurn = () => {
     const viewport = document.createElement("div");
     const anchor = document.createElement("div");
     const target = document.createElement("div");
@@ -247,29 +247,39 @@ describe("mountTopAnchorReserve", () => {
     defineReadonlyNumber(anchor, "offsetHeight", 64);
     viewport.scrollTo = vi.fn();
 
-    const { store, setState } = makeStore({
+    const initial = {
       turnAnchor: "top",
       element: { viewport, anchor, target },
       targetConfig: numericClamp,
       topAnchorTurn: activeTopAnchorTurn,
-    });
+    } satisfies TestStoreState;
+    const { store, setState } = makeStore(initial);
 
     const unmount = mountTopAnchorReserve(store);
     vi.runOnlyPendingTimers();
 
-    const reserve = reserveHost.querySelector(
+    const reserve = reserveHost.querySelector<HTMLElement>(
       "[data-aui-top-anchor-reserve]",
-    ) as HTMLElement;
+    )!;
+    expect(reserve.isConnected).toBe(true);
+    expect(reserve.style.height).toBe("60px");
+    return { initial, reserveHost, reserve, setState, unmount };
+  };
+
+  it("preserves the reserve across a transient between-turns anchor gap", () => {
+    const { initial, reserveHost, reserve, setState, unmount } =
+      mountActiveTurn();
+    const { viewport } = initial.element;
     const optimisticUserMessage = document.createElement("div");
     reserveHost.append(optimisticUserMessage);
     const appendSpy = vi.spyOn(reserveHost, "append");
 
-    setState({
-      turnAnchor: "top",
+    const betweenTurns = () => ({
+      ...initial,
       element: { viewport, anchor: null, target: null },
       targetConfig: null,
-      topAnchorTurn: activeTopAnchorTurn,
     });
+    setState(betweenTurns());
     vi.runOnlyPendingTimers();
 
     expect(reserve.isConnected).toBe(true);
@@ -277,12 +287,7 @@ describe("mountTopAnchorReserve", () => {
     expect(reserve.previousElementSibling).toBe(optimisticUserMessage);
     expect(appendSpy).toHaveBeenCalledTimes(1);
 
-    setState({
-      turnAnchor: "top",
-      element: { viewport, anchor: null, target: null },
-      targetConfig: null,
-      topAnchorTurn: activeTopAnchorTurn,
-    });
+    setState(betweenTurns());
     vi.runOnlyPendingTimers();
 
     expect(appendSpy).toHaveBeenCalledTimes(1);
@@ -307,168 +312,37 @@ describe("mountTopAnchorReserve", () => {
     expect(reserve.isConnected).toBe(false);
   });
 
-  it("removes the reserve when the active turn is no longer valid", () => {
-    const viewport = document.createElement("div");
-    const anchor = document.createElement("div");
-    const target = document.createElement("div");
-    const reserveHost = document.createElement("div");
-    reserveHost.append(target);
-    document.body.append(reserveHost);
+  const gap = { anchor: null, target: null };
+  const expiredTurn = { targetConfig: null, topAnchorTurn: null };
 
-    defineReadonlyNumber(viewport, "offsetTop", 0);
-    defineReadonlyNumber(viewport, "clientHeight", 400);
-    defineReadonlyNumber(viewport, "scrollHeight", 560);
-    defineReadonlyNumber(anchor, "offsetTop", 220);
-    defineReadonlyNumber(anchor, "offsetHeight", 64);
-    viewport.scrollTo = vi.fn();
-
-    const { store, setState } = makeStore({
-      turnAnchor: "top",
-      element: { viewport, anchor, target },
-      targetConfig: numericClamp,
-      topAnchorTurn: activeTopAnchorTurn,
-    });
-
-    mountTopAnchorReserve(store);
-    vi.runOnlyPendingTimers();
-
-    const reserve = reserveHost.querySelector(
-      "[data-aui-top-anchor-reserve]",
-    ) as HTMLElement;
-
+  it.each([
+    ["the active turn is no longer valid", gap, expiredTurn],
+    [
+      "the viewport disappears during a gap",
+      { ...gap, viewport: null },
+      { targetConfig: null },
+    ],
+    [
+      "top anchoring is disabled during a gap",
+      gap,
+      { targetConfig: null, turnAnchor: "bottom" },
+    ],
+    ["only the registered anchor unmounts", { anchor: null }, {}],
+    ["only the registered target unmounts", { target: null }, {}],
+    ["the viewport is unavailable", { viewport: null }, {}],
+    ["top anchoring is disabled", {}, { turnAnchor: "bottom" }],
+    ["the target config is cleared", {}, { targetConfig: null }],
+  ] as const)("removes the reserve when %s", (_, elements, state) => {
+    const { initial, reserve, setState, unmount } = mountActiveTurn();
     setState({
-      turnAnchor: "top",
-      element: { viewport, anchor: null, target: null },
-      targetConfig: null,
-      topAnchorTurn: null,
+      ...initial,
+      ...state,
+      element: { ...initial.element, ...elements },
     });
     vi.runOnlyPendingTimers();
-
     expect(reserve.isConnected).toBe(false);
     expect(reserve.style.height).toBe("0px");
-  });
-
-  it("removes the reserve when only the registered anchor unmounts", () => {
-    const viewport = document.createElement("div");
-    const anchor = document.createElement("div");
-    const target = document.createElement("div");
-    const reserveHost = document.createElement("div");
-    reserveHost.append(target);
-    document.body.append(reserveHost);
-
-    defineReadonlyNumber(viewport, "offsetTop", 0);
-    defineReadonlyNumber(viewport, "clientHeight", 400);
-    defineReadonlyNumber(viewport, "scrollHeight", 560);
-    defineReadonlyNumber(anchor, "offsetTop", 220);
-    defineReadonlyNumber(anchor, "offsetHeight", 64);
-    viewport.scrollTo = vi.fn();
-
-    const { store, setState } = makeStore({
-      turnAnchor: "top",
-      element: { viewport, anchor, target },
-      targetConfig: numericClamp,
-      topAnchorTurn: activeTopAnchorTurn,
-    });
-
-    mountTopAnchorReserve(store);
-    vi.runOnlyPendingTimers();
-
-    const reserve = reserveHost.querySelector(
-      "[data-aui-top-anchor-reserve]",
-    ) as HTMLElement;
-
-    setState({
-      turnAnchor: "top",
-      element: { viewport, anchor: null, target },
-      targetConfig: numericClamp,
-      topAnchorTurn: activeTopAnchorTurn,
-    });
-    vi.runOnlyPendingTimers();
-
-    expect(reserve.isConnected).toBe(false);
-    expect(reserve.style.height).toBe("0px");
-  });
-
-  it("removes the reserve when the viewport is unavailable", () => {
-    const viewport = document.createElement("div");
-    const anchor = document.createElement("div");
-    const target = document.createElement("div");
-    const reserveHost = document.createElement("div");
-    reserveHost.append(target);
-    document.body.append(reserveHost);
-
-    defineReadonlyNumber(viewport, "offsetTop", 0);
-    defineReadonlyNumber(viewport, "clientHeight", 400);
-    defineReadonlyNumber(viewport, "scrollHeight", 560);
-    defineReadonlyNumber(anchor, "offsetTop", 220);
-    defineReadonlyNumber(anchor, "offsetHeight", 64);
-    viewport.scrollTo = vi.fn();
-
-    const { store, setState } = makeStore({
-      turnAnchor: "top",
-      element: { viewport, anchor, target },
-      targetConfig: numericClamp,
-      topAnchorTurn: activeTopAnchorTurn,
-    });
-
-    mountTopAnchorReserve(store);
-    vi.runOnlyPendingTimers();
-
-    const reserve = reserveHost.querySelector(
-      "[data-aui-top-anchor-reserve]",
-    ) as HTMLElement;
-
-    setState({
-      turnAnchor: "top",
-      element: { viewport: null, anchor: null, target: null },
-      targetConfig: null,
-      topAnchorTurn: null,
-    });
-    vi.runOnlyPendingTimers();
-
-    expect(reserve.isConnected).toBe(false);
-    expect(reserve.style.height).toBe("0px");
-  });
-
-  it("removes the reserve when top anchoring is disabled", () => {
-    const viewport = document.createElement("div");
-    const anchor = document.createElement("div");
-    const target = document.createElement("div");
-    const reserveHost = document.createElement("div");
-    reserveHost.append(target);
-    document.body.append(reserveHost);
-
-    defineReadonlyNumber(viewport, "offsetTop", 0);
-    defineReadonlyNumber(viewport, "clientHeight", 400);
-    defineReadonlyNumber(viewport, "scrollHeight", 560);
-    defineReadonlyNumber(anchor, "offsetTop", 220);
-    defineReadonlyNumber(anchor, "offsetHeight", 64);
-    viewport.scrollTo = vi.fn();
-
-    const { store, setState } = makeStore({
-      turnAnchor: "top",
-      element: { viewport, anchor, target },
-      targetConfig: numericClamp,
-      topAnchorTurn: activeTopAnchorTurn,
-    });
-
-    mountTopAnchorReserve(store);
-    vi.runOnlyPendingTimers();
-
-    const reserve = reserveHost.querySelector(
-      "[data-aui-top-anchor-reserve]",
-    ) as HTMLElement;
-
-    setState({
-      turnAnchor: "bottom",
-      element: { viewport, anchor: null, target: null },
-      targetConfig: null,
-      topAnchorTurn: null,
-    });
-    vi.runOnlyPendingTimers();
-
-    expect(reserve.isConnected).toBe(false);
-    expect(reserve.style.height).toBe("0px");
+    unmount();
   });
 
   const mountPinnedViewport = () => {
