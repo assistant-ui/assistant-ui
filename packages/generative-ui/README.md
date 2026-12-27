@@ -70,7 +70,7 @@ function App() {
 
 This example uses the AI SDK runtime, so also install `@assistant-ui/ai-sdk` and `ai`.
 
-The client does not upload the `present` schema, so the model only sees the tool if your route [serves the schema](https://www.assistant-ui.com/docs/tools/generative-ui#serve-the-schema). Without a backend of your own, compile with [`backendless`](https://www.assistant-ui.com/docs/tools/defining-tools#running-without-your-own-backend).
+The client does not upload the `present` schema, so the model only sees the tool if your route [serves the schema](https://www.assistant-ui.com/docs/tools/generative-ui#serve-the-schema). Without a backend of your own, author the toolkit with `"use generative"` (below) and compile it with [`backendless`](https://www.assistant-ui.com/docs/tools/defining-tools#running-without-your-own-backend).
 
 A node's `children` prop is rendered recursively, so components can be nested:
 
