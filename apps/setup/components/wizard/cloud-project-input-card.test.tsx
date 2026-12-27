@@ -64,7 +64,7 @@ const user = {
   image: null,
 };
 
-const oneProject: CloudProjectsState = {
+const oneProject = (): CloudProjectsState => ({
   status: "ready",
   projects: [
     {
@@ -74,9 +74,9 @@ const oneProject: CloudProjectsState = {
       frontendUrl: "https://proj-a.assistant-api.com",
     },
   ],
-};
+});
 
-const twoOrgs: CloudProjectsState = {
+const twoOrgs = (): CloudProjectsState => ({
   status: "ready",
   projects: [
     {
@@ -92,7 +92,7 @@ const twoOrgs: CloudProjectsState = {
       frontendUrl: "https://proj-b.assistant-api.com",
     },
   ],
-};
+});
 
 const setup = (card = input, answer = vi.fn().mockResolvedValue(undefined)) => {
   const tree = () => (
@@ -150,7 +150,7 @@ describe("CloudProjectInputCard", () => {
   it("lists the signed-in visitor's projects and answers with the chosen one's URL without analytics", async () => {
     expect(window.posthog).toBeUndefined();
     mocks.session = { status: "signed-in", user };
-    mocks.projects = twoOrgs;
+    mocks.projects = twoOrgs();
     const { answer } = setup();
     expect(mocks.enabled).toContain(true);
     expect(screen.queryByRole("link", { name: "Sign in" })).toBeNull();
@@ -175,7 +175,7 @@ describe("CloudProjectInputCard", () => {
 
   it("reveals the field for another project", () => {
     mocks.session = { status: "signed-in", user };
-    mocks.projects = oneProject;
+    mocks.projects = oneProject();
     setup();
     expect(
       screen.getByRole("radio", { name: /Support desk/ }).closest("label")!
@@ -200,7 +200,7 @@ describe("CloudProjectInputCard", () => {
 
   it("picks Another project for a default URL once the listing has projects", () => {
     mocks.session = { status: "signed-in", user };
-    mocks.projects = oneProject;
+    mocks.projects = oneProject();
     setup({ ...input, default: "https://own.example.com" });
     expect(
       screen.getByRole("radio", { name: /Another project/ }),
@@ -249,7 +249,7 @@ describe("CloudProjectInputCard", () => {
       screen.queryByRole("textbox", { name: "Frontend API URL" }),
     ).toBeNull();
     expect(mocks.enabled).toContain(true);
-    mocks.projects = oneProject;
+    mocks.projects = oneProject();
     rerender();
     expect(screen.queryByRole("status")).toBeNull();
     expect(screen.getByRole("radio", { name: /Support desk/ })).toBeTruthy();
@@ -281,7 +281,7 @@ describe("CloudProjectInputCard analytics", () => {
 
   it("tracks an existing project and groups the visitor under its id", async () => {
     mocks.session = { status: "signed-in", user };
-    mocks.projects = twoOrgs;
+    mocks.projects = twoOrgs();
     const { events, group } = trackPosthog();
     const { answer } = setup();
     fireEvent.click(screen.getByRole("radio", { name: /Docs bot/ }));
@@ -298,7 +298,7 @@ describe("CloudProjectInputCard analytics", () => {
 
   it("groups the visitor before reporting the pick", async () => {
     mocks.session = { status: "signed-in", user };
-    mocks.projects = twoOrgs;
+    mocks.projects = twoOrgs();
     const { capture, group } = trackPosthog();
     setup();
     fireEvent.click(screen.getByRole("radio", { name: /Docs bot/ }));
@@ -314,7 +314,7 @@ describe("CloudProjectInputCard analytics", () => {
 
   it("reports no pick and no group when the answer fails", async () => {
     mocks.session = { status: "signed-in", user };
-    mocks.projects = twoOrgs;
+    mocks.projects = twoOrgs();
     const { events, group } = trackPosthog();
     const answer = vi.fn().mockRejectedValue(new Error("offline"));
     setup(input, answer);
@@ -331,7 +331,7 @@ describe("CloudProjectInputCard analytics", () => {
 
   it("tracks another project without grouping", async () => {
     mocks.session = { status: "signed-in", user };
-    mocks.projects = twoOrgs;
+    mocks.projects = twoOrgs();
     const { events, group } = trackPosthog();
     const { answer } = setup();
     fireEvent.click(screen.getByRole("radio", { name: /Another project/ }));
