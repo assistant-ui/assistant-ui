@@ -16,6 +16,7 @@ import type {
 } from "@assistant-ui/core/react";
 import { PartByIndexProvider } from "@assistant-ui/core/react";
 import {
+  getDataRenderer,
   getMessagePartKeys,
   resolveToolRender,
 } from "@assistant-ui/core/internal";
@@ -122,10 +123,9 @@ const DataUIDisplay = ({
   part: Extract<MessageContentStatePart, { type: "data" }>;
   index: number;
 }) => {
-  const Render = useAuiState((s) => {
-    const named = s.dataRenderers.renderers[part.name]?.[0];
-    return named ?? s.dataRenderers.fallbacks[0];
-  });
+  const Render = useAuiState((s) =>
+    getDataRenderer(s.dataRenderers, part.name),
+  );
   if (Render) return <Render {...(part as DataMessagePartProps)} />;
   if (Fallback) return <Fallback part={part} index={index} />;
   return <DefaultDataRenderer index={index} />;
