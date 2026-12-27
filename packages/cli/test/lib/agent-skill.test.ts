@@ -7,7 +7,8 @@ const mocks = vi.hoisted(() => ({
   downloadTemplate: vi.fn(),
 }));
 
-vi.mock("giget", () => ({
+vi.mock("giget", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("giget")>()),
   downloadTemplate: mocks.downloadTemplate,
 }));
 
