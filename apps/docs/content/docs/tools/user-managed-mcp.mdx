@@ -386,14 +386,17 @@ AuiConfig({
     storage: McpCustomStorage({
       scopeId: "api:/api/mcp",
       loadCustomServers: async () => fetch("/api/mcp/servers").then((r) => r.json()),
-      saveCustomServers: async (records) =>
-        fetch("/api/mcp/servers", { method: "PUT", body: JSON.stringify(records) }),
+      saveCustomServers: async (records) => {
+        await fetch("/api/mcp/servers", { method: "PUT", body: JSON.stringify(records) });
+      },
       loadAuthState: async (id) =>
         fetch(`/api/mcp/auth/${id}`).then((r) => (r.ok ? r.json() : null)),
-      saveAuthState: async (id, state) =>
-        fetch(`/api/mcp/auth/${id}`, { method: "PUT", body: JSON.stringify(state) }),
-      clearAuthState: async (id) =>
-        fetch(`/api/mcp/auth/${id}`, { method: "DELETE" }),
+      saveAuthState: async (id, state) => {
+        await fetch(`/api/mcp/auth/${id}`, { method: "PUT", body: JSON.stringify(state) });
+      },
+      clearAuthState: async (id) => {
+        await fetch(`/api/mcp/auth/${id}`, { method: "DELETE" });
+      },
     }),
   }),
 });
