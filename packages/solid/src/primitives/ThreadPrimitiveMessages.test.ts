@@ -153,7 +153,10 @@ describe("ThreadPrimitiveMessages", () => {
       setMessages([message("a", "first"), message("c", "third")]),
     );
     await Promise.resolve();
-    expect([...el.querySelectorAll("li")]).toEqual([first, third]);
+    const rows = el.querySelectorAll("li");
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toBe(first);
+    expect(rows[1]).toBe(third);
     expect(el.querySelector('li[data-id="b"]')).toBeNull();
     expect(third?.textContent).toBe("third");
     expect(error).not.toHaveBeenCalled();
@@ -225,7 +228,10 @@ describe("ThreadPrimitiveMessages", () => {
     flushSync(() =>
       setMessages([message("b", "updated second"), message("a", "first")]),
     );
-    expect([...el.querySelectorAll("li")]).toEqual([second, first]);
+    const rows = el.querySelectorAll("li");
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toBe(second);
+    expect(rows[1]).toBe(first);
     expect(second?.textContent).toBe("updated second");
   });
 });

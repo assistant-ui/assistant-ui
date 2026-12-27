@@ -370,8 +370,11 @@ describe("thread list primitives", () => {
     const [first, second] = items(el);
     flushSync(reverseThreads);
     await vi.waitFor(() => {
-      expect(items(el)).toEqual([second, first]);
-      expect(items(el).map((item) => item.textContent)).toEqual([
+      const current = items(el);
+      expect(current).toHaveLength(2);
+      expect(current[0]).toBe(second);
+      expect(current[1]).toBe(first);
+      expect(current.map((item) => item.textContent)).toEqual([
         "Second thread",
         "First thread",
       ]);
