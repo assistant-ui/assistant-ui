@@ -94,12 +94,12 @@ function ParentGroup({
 
 <MessagePrimitive.GroupedParts
   groupBy={(part) => {
-    if (!part.parentId) return [];
+    if (!("parentId" in part) || !part.parentId) return [];
     return [`group-parent-${part.parentId}`];
   }}
 >
   {({ part, children }) => {
-    if (part.type.startsWith("group-parent-")) {
+    if ("indices" in part) {
       const id = part.type.replace("group-parent-", "");
       return (
         <ParentGroup id={id} count={part.indices.length}>
