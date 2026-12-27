@@ -186,6 +186,8 @@ async function chat(req: Request) {
     const signedIn = (await getSession().catch(() => null)) !== null;
     const modelConfig = resolveChatModel(config, { signedIn });
     const modelId = modelIdOf(modelConfig?.model);
+    // Earlier messages count too: a model that skips a PDF answers without
+    // saying so.
     const readable = chatFileTypes(modelId);
     const unreadable = messages
       .filter((message) => message.role === "user")

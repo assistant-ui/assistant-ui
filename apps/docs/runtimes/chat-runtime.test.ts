@@ -400,14 +400,15 @@ it("passes through the api, cloud and adapters a surface supplies", async () => 
   expect(options().adapters).toEqual(adapters);
 });
 
-it("accepts only files the chat models read, and text files up to 10 KB", async () => {
+it("accepts only files the chat models read, and text files that fit a message", async () => {
   renderHook(() => useDocsChatRuntime({ cloud: {} as never }));
   const { attachments } = options().adapters as {
     attachments: AttachmentAdapter;
   };
-  expect(attachments.accept).not.toContain("*");
-  expect(attachments.accept.split(",")).toEqual(
-    expect.arrayContaining(["image/png", "application/pdf", ".csv", ".md"]),
+  expect(attachments.accept).toBe(
+    "image/png,image/jpeg,image/gif,image/webp,application/pdf," +
+      "text/plain,text/html,text/markdown,text/csv,text/xml,text/json,application/json,text/css," +
+      ".txt,.md,.csv,.json",
   );
   mocks.config = { modelName: "zai/glm-5.3-flash" };
   expect(() =>
@@ -418,9 +419,9 @@ it("accepts only files the chat models read, and text files up to 10 KB", async 
 
   await expect(
     attachments.add({
-      file: new File(["x".repeat(10_001)], "a.csv", { type: "text/csv" }),
+      file: new File(["\\".repeat(6_000)], "a.csv", { type: "text/csv" }),
     }) as Promise<unknown>,
-  ).rejects.toThrow("10 KB");
+  ).rejects.toThrow("too long");
 });
 
 it("asks for the conversation budget only when the surface opts in", async () => {

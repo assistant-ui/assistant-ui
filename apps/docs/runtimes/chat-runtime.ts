@@ -264,17 +264,14 @@ export function useDocsChatRuntime({
   const runtimeRef = useRef<AssistantRuntime | null>(null);
   const attachments = useMemo(
     () =>
-      runtimeCloud
-        ? createChatAttachmentAdapter(
-            runtimeCloud,
-            () =>
-              runtimeRef.current?.thread.getModelContext()?.config?.modelName,
-          )
-        : undefined,
+      createChatAttachmentAdapter(
+        runtimeCloud,
+        () => runtimeRef.current?.thread.getModelContext()?.config?.modelName,
+      ),
     [runtimeCloud],
   );
   const runtimeAdapters = useMemo(
-    () => (attachments ? { attachments, ...adapters } : adapters),
+    () => ({ attachments, ...adapters }),
     [attachments, adapters],
   );
   const runtime = useChatRuntime({
@@ -293,7 +290,7 @@ export function useDocsChatRuntime({
     ...(sendAutomatically
       ? { sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithToolCalls }
       : {}),
-    ...(runtimeAdapters ? { adapters: runtimeAdapters } : {}),
+    adapters: runtimeAdapters,
     ...(runtimeCloud ? { cloud: runtimeCloud } : {}),
   });
   useEffect(() => {
