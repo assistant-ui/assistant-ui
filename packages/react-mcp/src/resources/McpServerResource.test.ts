@@ -344,67 +344,35 @@ describe("McpServerResource automatic authentication", () => {
     }
   });
 
-  it("does not auto-connect with authentication from another server URL", async () => {
-    const storage = createStorage();
-    vi.mocked(storage.loadAuthState).mockResolvedValue({
-      serverUrl: "https://other.example.com/mcp",
-      token: "secret",
-    });
-    const root = mount({
+  it.each<{
+    label: string;
+    auth: MCPAuthConfig;
+    authState: MCPPersistedAuthState;
+  }>([
+    {
+      label: "authentication from another server URL",
       auth: { type: "bearer" },
-      storage,
-      autoConnect: true,
-    });
-
-    try {
-      await waitForResourceUpdate(
-        () => root.getValue().getState().lastError !== null,
-      );
-
-      expect(root.getValue().getState()).toMatchObject({
-        connectionState: "disconnected",
-        lastError: { message: unboundAuthMessage },
-      });
-      expect(mocks.StreamableHTTPClientTransport).not.toHaveBeenCalled();
-    } finally {
-      root.unmount();
-    }
-  });
-
-  it("does not auto-connect with an unbound legacy bearer token", async () => {
-    const storage = createStorage();
-    vi.mocked(storage.loadAuthState).mockResolvedValue({ token: "secret" });
-    const root = mount({
+      authState: {
+        serverUrl: "https://other.example.com/mcp",
+        token: "secret",
+      },
+    },
+    {
+      label: "an unbound legacy bearer token",
       auth: { type: "bearer" },
-      storage,
-      autoConnect: true,
-    });
-
-    try {
-      await waitForResourceUpdate(
-        () => root.getValue().getState().lastError !== null,
-      );
-
-      expect(root.getValue().getState()).toMatchObject({
-        connectionState: "disconnected",
-        lastError: { message: unboundAuthMessage },
-      });
-      expect(mocks.StreamableHTTPClientTransport).not.toHaveBeenCalled();
-    } finally {
-      root.unmount();
-    }
-  });
-
-  it("does not auto-connect with unbound legacy OAuth tokens", async () => {
-    const storage = createStorage();
-    vi.mocked(storage.loadAuthState).mockResolvedValue({
-      tokens: { access_token: "secret", token_type: "bearer" },
-    });
-    const root = mount({
+      authState: { token: "secret" },
+    },
+    {
+      label: "unbound legacy OAuth tokens",
       auth: { type: "oauth" },
-      storage,
-      autoConnect: true,
-    });
+      authState: {
+        tokens: { access_token: "secret", token_type: "bearer" },
+      },
+    },
+  ])("does not auto-connect with $label", async ({ auth, authState }) => {
+    const storage = createStorage();
+    vi.mocked(storage.loadAuthState).mockResolvedValue(authState);
+    const root = mount({ auth, storage, autoConnect: true });
 
     try {
       await waitForResourceUpdate(
@@ -1053,7 +1021,18 @@ describe("McpServerResource completeAuth", () => {
     }
   });
 
-  it("lets callback validation win over mount-time auto-connect", async () => {
+  const usableOAuthState: MCPPersistedAuthState = {
+    serverUrl: "https://example.com/mcp",
+    clientInformation: {
+      client_id: "registered-client",
+      redirect_uris: ["https://example.com/callback"],
+    },
+    clientInformationSource: "registered",
+    tokens: { access_token: "persisted", token_type: "bearer" },
+    tokensClientId: "registered-client",
+  };
+
+  const mountWithPendingAuthLoads = () => {
     const pendingLoads: Array<(value: MCPPersistedAuthState | null) => void> =
       [];
     const storage = createStorage();
@@ -1068,6 +1047,11 @@ describe("McpServerResource completeAuth", () => {
       storage,
       autoConnect: true,
     });
+    return { root, pendingLoads };
+  };
+
+  it("lets callback validation win over mount-time auto-connect", async () => {
+    const { root, pendingLoads } = mountWithPendingAuthLoads();
 
     try {
       await waitFor(() => pendingLoads.length > 1);
@@ -1078,16 +1062,7 @@ describe("McpServerResource completeAuth", () => {
       await waitFor(() => pendingLoads.length > callbackLoadIndex);
 
       for (const resolve of pendingLoads.slice(0, callbackLoadIndex)) {
-        resolve({
-          serverUrl: "https://example.com/mcp",
-          clientInformation: {
-            client_id: "registered-client",
-            redirect_uris: ["https://example.com/callback"],
-          },
-          clientInformationSource: "registered",
-          tokens: { access_token: "persisted", token_type: "bearer" },
-          tokensClientId: "registered-client",
-        });
+        resolve(usableOAuthState);
       }
       await flushMacrotask();
 
@@ -1109,20 +1084,7 @@ describe("McpServerResource completeAuth", () => {
   });
 
   it("resumes auto-connect when callback validation fails", async () => {
-    const pendingLoads: Array<(value: MCPPersistedAuthState | null) => void> =
-      [];
-    const storage = createStorage();
-    vi.mocked(storage.loadAuthState).mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          pendingLoads.push(resolve);
-        }),
-    );
-    const root = mount({
-      auth: { type: "oauth" },
-      storage,
-      autoConnect: true,
-    });
+    const { root, pendingLoads } = mountWithPendingAuthLoads();
 
     try {
       await waitFor(() => pendingLoads.length > 1);
@@ -1133,16 +1095,7 @@ describe("McpServerResource completeAuth", () => {
       await waitFor(() => pendingLoads.length > callbackLoadIndex);
 
       for (const resolve of pendingLoads.slice(0, callbackLoadIndex)) {
-        resolve({
-          serverUrl: "https://example.com/mcp",
-          clientInformation: {
-            client_id: "registered-client",
-            redirect_uris: ["https://example.com/callback"],
-          },
-          clientInformationSource: "registered",
-          tokens: { access_token: "persisted", token_type: "bearer" },
-          tokensClientId: "registered-client",
-        });
+        resolve(usableOAuthState);
       }
       await flushMacrotask();
 

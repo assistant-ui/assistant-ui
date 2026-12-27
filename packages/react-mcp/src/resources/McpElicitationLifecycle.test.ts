@@ -71,6 +71,10 @@ describe("useMcpElicitationLifecycle", () => {
         controller.signal,
         () => true,
       );
+      await vi.waitFor(() =>
+        expect(root.getValue().pendingElicitations).toHaveLength(1),
+      );
+
       controller.abort();
       await expect(response).resolves.toEqual({ action: "cancel" });
       await vi.waitFor(() =>
