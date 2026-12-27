@@ -184,52 +184,7 @@ describe("AgUiThreadController subagent messages in snapshots", () => {
       reason: "interrupt",
     });
   });
-  it("settles a snapshot nested wait when its frontend result arrives", async () => {
-    const core = await run([
-      ...spawn("spawn-1"),
-      {
-        type: "SUBAGENT_STARTED",
-        subagentRunId: "run-1",
-        parentToolCallId: "spawn-1",
-        name: "researcher",
-      },
-      {
-        type: "MESSAGES_SNAPSHOT",
-        messages: [
-          {
-            id: "a",
-            role: "assistant",
-            content: "",
-            toolCalls: [call("spawn-1")],
-          },
-          { id: "t", role: "tool", toolCallId: "spawn-1", content: '"ok"' },
-          {
-            id: "s",
-            role: "assistant",
-            content: "",
-            toolCalls: [call("inner")],
-            subagentRunId: "run-1",
-          },
-        ],
-      },
-    ]);
-    expect(nestedUnder(core, "spawn-1")[0]?.status).toMatchObject({
-      type: "requires-action",
-      reason: "tool-calls",
-    });
-    core.addToolResult({
-      messageId: "run-1",
-      toolCallId: "inner",
-      toolName: "research",
-      result: "done",
-      isError: false,
-    });
-    expect(nestedUnder(core, "spawn-1")[0]?.status).toMatchObject({
-      type: "complete",
-    });
-  });
-
-  it("keeps a snapshot-only nested call pending after run completion", async () => {
+  it("keeps a snapshot nested call pending until its frontend result arrives", async () => {
     const core = await run([
       ...spawn("spawn-1"),
       {
@@ -259,6 +214,20 @@ describe("AgUiThreadController subagent messages in snapshots", () => {
       },
     ]);
     expect(core.getPendingToolCalls()?.toolCallIds).toContain("inner");
+    expect(nestedUnder(core, "spawn-1")[0]?.status).toMatchObject({
+      type: "requires-action",
+      reason: "tool-calls",
+    });
+    core.addToolResult({
+      messageId: "run-1",
+      toolCallId: "inner",
+      toolName: "research",
+      result: "done",
+      isError: false,
+    });
+    expect(nestedUnder(core, "spawn-1")[0]?.status).toMatchObject({
+      type: "complete",
+    });
   });
   it("admits a snapshot nested call past the spawning message's pending list", async () => {
     const core = await run([
