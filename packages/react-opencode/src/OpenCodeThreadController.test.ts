@@ -2771,8 +2771,29 @@ describe("OpenCodeThreadController", () => {
     expect(eventSource.unsubscribe).toHaveBeenCalledTimes(4);
   });
 
-  it("routes live child-session events into the nested state", async () => {
+  const createRunningTaskController = () => {
     const eventSource = createEventSource();
+    const taskMessage = createTaskMessage("ses_parent", "parent-assistant", []);
+    const { finish: _finish, ...info } = taskMessage.info;
+    const parentMessage = {
+      info,
+      parts: [
+        {
+          id: "parent-task",
+          callID: "parent-call",
+          sessionID: "ses_parent",
+          messageID: "parent-assistant",
+          type: "tool",
+          tool: "task",
+          state: {
+            status: "running",
+            input: { description: "Inspect" },
+            metadata: { sessionId: "ses_child" },
+            time: { start: 1 },
+          },
+        },
+      ],
+    };
     const client = {
       session: {
         get: vi.fn(({ sessionID }: { sessionID: string }) =>
@@ -2782,47 +2803,7 @@ describe("OpenCodeThreadController", () => {
         ),
         messages: vi.fn(({ sessionID }: { sessionID: string }) =>
           Promise.resolve({
-            data:
-              sessionID === "ses_parent"
-                ? [
-                    {
-                      info: {
-                        id: "parent-assistant",
-                        role: "assistant",
-                        sessionID: "ses_parent",
-                        parentID: "parent-user",
-                        modelID: "model",
-                        providerID: "provider",
-                        mode: "primary",
-                        path: { cwd: "/", root: "/" },
-                        cost: 0,
-                        tokens: {
-                          input: 0,
-                          output: 0,
-                          reasoning: 0,
-                          cache: { read: 0, write: 0 },
-                        },
-                        time: { created: 1 },
-                      },
-                      parts: [
-                        {
-                          id: "parent-task",
-                          callID: "parent-call",
-                          sessionID: "ses_parent",
-                          messageID: "parent-assistant",
-                          type: "tool",
-                          tool: "task",
-                          state: {
-                            status: "running",
-                            input: { description: "Inspect" },
-                            metadata: { sessionId: "ses_child" },
-                            time: { start: 1 },
-                          },
-                        },
-                      ],
-                    },
-                  ]
-                : [],
+            data: sessionID === "ses_parent" ? [parentMessage] : [],
           }),
         ),
       },
@@ -2832,6 +2813,11 @@ describe("OpenCodeThreadController", () => {
       () => eventSource,
       "ses_parent",
     );
+    return { eventSource, controller };
+  };
+
+  it("routes live child-session events into the nested state", async () => {
+    const { eventSource, controller } = createRunningTaskController();
     const listener = vi.fn();
     const unsubscribe = controller.subscribe(listener);
 
@@ -2844,6 +2830,7 @@ describe("OpenCodeThreadController", () => {
     expect(Object.getPrototypeOf(controller.getState().childSessionsById)).toBe(
       null,
     );
+    listener.mockClear();
 
     eventSource.emit({
       type: "message.updated",
@@ -2896,66 +2883,7 @@ describe("OpenCodeThreadController", () => {
   });
 
   it("removes a child controller when its Task part is removed", async () => {
-    const eventSource = createEventSource();
-    const client = {
-      session: {
-        get: vi.fn(({ sessionID }: { sessionID: string }) =>
-          Promise.resolve({
-            data: { id: sessionID, title: sessionID, time: {} },
-          }),
-        ),
-        messages: vi.fn(({ sessionID }: { sessionID: string }) =>
-          Promise.resolve({
-            data:
-              sessionID === "ses_parent"
-                ? [
-                    {
-                      info: {
-                        id: "parent-assistant",
-                        role: "assistant",
-                        sessionID: "ses_parent",
-                        parentID: "parent-user",
-                        modelID: "model",
-                        providerID: "provider",
-                        mode: "primary",
-                        path: { cwd: "/", root: "/" },
-                        cost: 0,
-                        tokens: {
-                          input: 0,
-                          output: 0,
-                          reasoning: 0,
-                          cache: { read: 0, write: 0 },
-                        },
-                        time: { created: 1 },
-                      },
-                      parts: [
-                        {
-                          id: "parent-task",
-                          callID: "parent-call",
-                          sessionID: "ses_parent",
-                          messageID: "parent-assistant",
-                          type: "tool",
-                          tool: "task",
-                          state: {
-                            status: "running",
-                            input: { description: "Inspect" },
-                            metadata: { sessionId: "ses_child" },
-                            time: { start: 1 },
-                          },
-                        },
-                      ],
-                    },
-                  ]
-                : [],
-          }),
-        ),
-      },
-    };
-    const controller = new OpenCodeThreadController(
-      client as never,
-      () => eventSource,
-      "ses_parent",
-    );
+    const { eventSource, controller } = createRunningTaskController();
     const unsubscribe = controller.subscribe(vi.fn());
 
     await controller.load();
@@ -5051,7 +4979,18 @@ describe("OpenCodeThreadController", () => {
     );
   });
 
-  it("does not duplicate deltas already present in loaded history", async () => {
+  it.each([
+    [
+      "does not duplicate deltas already present in loaded history",
+      " world",
+      "Hello world",
+    ],
+    [
+      "uses loaded history when it contains more complete part content",
+      " again",
+      "Hello world again",
+    ],
+  ])("%s", async (_name, delta, loadedText) => {
     const { session, messages, eventSource, controller } =
       createHistoryController();
 
@@ -5084,23 +5023,27 @@ describe("OpenCodeThreadController", () => {
         messageID: "message_1",
         partID: "part_1",
         field: "text",
-        delta: " world",
+        delta,
       },
       raw: {},
     });
+    expect(controller.getState().messagesById.message_1?.parts).toMatchObject([
+      { id: "part_1", text: `Hello${delta}` },
+    ]);
+
     session.resolve({ data: { id: "ses_1", time: {} } });
     messages.resolve({
       data: [
         {
           ...message,
-          parts: [{ ...initialPart, text: "Hello world" }],
+          parts: [{ ...initialPart, text: loadedText }],
         },
       ],
     });
     await load;
 
     expect(controller.getState().messagesById.message_1?.parts).toMatchObject([
-      { id: "part_1", text: "Hello world" },
+      { id: "part_1", text: loadedText },
     ]);
   });
 
@@ -5216,59 +5159,6 @@ describe("OpenCodeThreadController", () => {
       });
     },
   );
-
-  it("uses loaded history when it contains more complete part content", async () => {
-    const { session, messages, eventSource, controller } =
-      createHistoryController();
-
-    const message = createTaskMessage("ses_1", "message_1", []);
-    const initialPart = {
-      id: "part_1",
-      messageID: "message_1",
-      sessionID: "ses_1",
-      type: "text",
-      text: "Hello",
-    };
-    eventSource.emit({
-      type: "message.updated",
-      sessionId: "ses_1",
-      properties: { info: message.info },
-      raw: {},
-    });
-    eventSource.emit({
-      type: "message.part.updated",
-      sessionId: "ses_1",
-      properties: { part: initialPart },
-      raw: {},
-    });
-
-    const load = controller.load();
-    eventSource.emit({
-      type: "message.part.delta",
-      sessionId: "ses_1",
-      properties: {
-        messageID: "message_1",
-        partID: "part_1",
-        field: "text",
-        delta: " again",
-      },
-      raw: {},
-    });
-    session.resolve({ data: { id: "ses_1", time: {} } });
-    messages.resolve({
-      data: [
-        {
-          ...message,
-          parts: [{ ...initialPart, text: "Hello world again" }],
-        },
-      ],
-    });
-    await load;
-
-    expect(controller.getState().messagesById.message_1?.parts).toMatchObject([
-      { id: "part_1", text: "Hello world again" },
-    ]);
-  });
 
   it("keeps loaded same-id parts authoritative over live updates", async () => {
     const { session, messages, eventSource, controller } =
@@ -5526,7 +5416,7 @@ describe("OpenCodeThreadController", () => {
     ]);
   });
 
-  it("replies to questions and stores answered state", async () => {
+  const createPendingQuestionController = () => {
     const client = {
       session: {
         get: vi.fn(),
@@ -5557,6 +5447,11 @@ describe("OpenCodeThreadController", () => {
         },
       },
     });
+    return { client, controller };
+  };
+
+  it("replies to questions and stores answered state", async () => {
+    const { client, controller } = createPendingQuestionController();
 
     await controller.replyToQuestion("question_1", [["Yes"]]);
 
@@ -5573,41 +5468,15 @@ describe("OpenCodeThreadController", () => {
       answers: [["Yes"]],
     });
     expect(
+      controller.getState().interactions.questions.rejected.question_1,
+    ).toBeUndefined();
+    expect(
       controller.getState().interactions.questions.pending.question_1,
     ).toBeUndefined();
   });
 
   it("rejects questions and stores rejected state", async () => {
-    const client = {
-      session: {
-        get: vi.fn(),
-        messages: vi.fn(),
-      },
-      question: {
-        reply: vi.fn().mockResolvedValue({}),
-        reject: vi.fn().mockResolvedValue({}),
-      },
-    };
-
-    const controller = new OpenCodeThreadController(
-      client as never,
-      () => ({ subscribe: () => () => {} }),
-      "ses_1",
-    );
-
-    (controller as unknown as { dispatch: (event: unknown) => void }).dispatch({
-      type: "question.asked",
-      request: {
-        id: "question_1",
-        sessionID: "ses_1",
-        questions: [],
-        askedAt: 1000,
-        tool: {
-          messageID: "msg_1",
-          callID: "call_1",
-        },
-      },
-    });
+    const { client, controller } = createPendingQuestionController();
 
     await controller.rejectQuestion("question_1");
 
@@ -5619,7 +5488,10 @@ describe("OpenCodeThreadController", () => {
     );
     expect(
       controller.getState().interactions.questions.rejected.question_1,
-    ).toBeDefined();
+    ).toMatchObject({ request: { id: "question_1" } });
+    expect(
+      controller.getState().interactions.questions.answered.question_1,
+    ).toBeUndefined();
     expect(
       controller.getState().interactions.questions.pending.question_1,
     ).toBeUndefined();
