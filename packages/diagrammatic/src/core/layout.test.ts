@@ -45,6 +45,11 @@ describe("swarmLanes", () => {
       }
     }
   });
+
+  it("returns to the innermost lanes once earlier dots clear the gap", () => {
+    const lanes = swarmLanes([0, 1, 2, 20, 21, 22], 6);
+    expect(lanes.map((lane) => Math.abs(lane))).toEqual([0, 1, 1, 0, 1, 1]);
+  });
 });
 
 describe("squarify", () => {
@@ -53,6 +58,7 @@ describe("squarify", () => {
     const values = [50, 30, 15, 5];
     const rects = squarify(values, rect, 0);
     const total = rect.w * rect.h;
+    expect(rects).toHaveLength(values.length);
     rects.forEach((r, i) => {
       expect(r.x).toBeGreaterThanOrEqual(-0.01);
       expect(r.y).toBeGreaterThanOrEqual(-0.01);
@@ -66,6 +72,7 @@ describe("squarify", () => {
 describe("packSiblings", () => {
   it("packs circles without overlap", () => {
     const circles = packSiblings([10, 8, 6, 5, 4, 3]);
+    expect(circles.map((circle) => circle.r)).toEqual([10, 8, 6, 5, 4, 3]);
     for (let i = 0; i < circles.length; i += 1) {
       for (let k = i + 1; k < circles.length; k += 1) {
         const a = circles[i]!;
