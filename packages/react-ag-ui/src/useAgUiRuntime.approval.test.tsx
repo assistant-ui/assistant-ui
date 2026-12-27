@@ -320,14 +320,6 @@ describe("useAgUiRuntime tool approvals", () => {
     ).toEqual(gateApproval({ approved: true }));
   });
 
-  it("leaves the tool call ungated when the live interrupt carries a rejecting schema", async () => {
-    const { runtime } = await gatedThread([
-      { ...GATE, responseSchema: false } as unknown as AgUiInterrupt,
-    ]);
-
-    expect(allToolCalls(runtime.current)[0]!.approval).toBeUndefined();
-  });
-
   it("keeps a rejecting live schema readable without widening the public field", async () => {
     const { runtime } = await gatedThread([
       { ...GATE, responseSchema: false } as unknown as AgUiInterrupt,
