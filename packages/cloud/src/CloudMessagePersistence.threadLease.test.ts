@@ -24,6 +24,19 @@ const createCloud = () => {
   return { cloud, messages, runs };
 };
 
+/** A persistence whose first lease stays opening until `resolveOpen`. */
+const deferLeaseOpen = () => {
+  const { cloud, messages, runs } = createCloud();
+  let resolveOpen!: (value: typeof lease) => void;
+  runs.open.mockReturnValueOnce(
+    new Promise((resolve) => {
+      resolveOpen = resolve;
+    }),
+  );
+  const persistence = new CloudMessagePersistence(cloud);
+  return { messages, runs, persistence, resolveOpen };
+};
+
 const partial = {
   role: "assistant",
   content: [{ type: "text", text: "half" }],
@@ -314,14 +327,7 @@ describe("CloudMessagePersistence thread leases", () => {
   });
 
   it("stores nothing when a reset lands while a running reply's lease opens", async () => {
-    const { cloud, messages, runs } = createCloud();
-    let resolveOpen!: (value: typeof lease) => void;
-    runs.open.mockReturnValueOnce(
-      new Promise((resolve) => {
-        resolveOpen = resolve;
-      }),
-    );
-    const persistence = new CloudMessagePersistence(cloud);
+    const { messages, persistence, resolveOpen } = deferLeaseOpen();
 
     const first = persistence.append(
       "t1",
@@ -398,14 +404,7 @@ describe("CloudMessagePersistence thread leases", () => {
   });
 
   it("ends the lease of a reply deleted while its lease opens", async () => {
-    const { cloud, runs } = createCloud();
-    let resolveOpen!: (value: typeof lease) => void;
-    runs.open.mockReturnValueOnce(
-      new Promise((resolve) => {
-        resolveOpen = resolve;
-      }),
-    );
-    const persistence = new CloudMessagePersistence(cloud);
+    const { runs, persistence, resolveOpen } = deferLeaseOpen();
 
     const begin = persistence.beginRun("t1", "a1", null);
     const deleting = persistence.delete("t1", ["a1"]);
@@ -420,16 +419,8 @@ describe("CloudMessagePersistence thread leases", () => {
   });
 
   it("leaves a newer run of the same id alone when a delete from before a reset ends late", async () => {
-    const { cloud, runs } = createCloud();
-    let resolveOpen!: (value: typeof lease) => void;
-    runs.open
-      .mockReturnValueOnce(
-        new Promise((resolve) => {
-          resolveOpen = resolve;
-        }),
-      )
-      .mockResolvedValueOnce({ ...lease, lease_id: "lease_2" });
-    const persistence = new CloudMessagePersistence(cloud);
+    const { runs, persistence, resolveOpen } = deferLeaseOpen();
+    runs.open.mockResolvedValueOnce({ ...lease, lease_id: "lease_2" });
 
     void persistence.beginRun("t1", "a1", null);
     const deleting = persistence.delete("t1", ["a1"]);
@@ -495,14 +486,7 @@ describe("CloudMessagePersistence thread leases", () => {
   });
 
   it("ends the lease of an unstored reply renamed while its delete is under way", async () => {
-    const { cloud, runs } = createCloud();
-    let resolveOpen!: (value: typeof lease) => void;
-    runs.open.mockReturnValueOnce(
-      new Promise((resolve) => {
-        resolveOpen = resolve;
-      }),
-    );
-    const persistence = new CloudMessagePersistence(cloud);
+    const { runs, persistence, resolveOpen } = deferLeaseOpen();
 
     const begin = persistence.beginRun("t1", "a1", null);
     const renaming = persistence.rename("a1", "b1");
@@ -519,16 +503,8 @@ describe("CloudMessagePersistence thread leases", () => {
   });
 
   it("leaves a newer run of the same id alone when a rename from before a reset resumes", async () => {
-    const { cloud, runs } = createCloud();
-    let resolveOpen!: (value: typeof lease) => void;
-    runs.open
-      .mockReturnValueOnce(
-        new Promise((resolve) => {
-          resolveOpen = resolve;
-        }),
-      )
-      .mockResolvedValueOnce({ ...lease, lease_id: "lease_2" });
-    const persistence = new CloudMessagePersistence(cloud);
+    const { runs, persistence, resolveOpen } = deferLeaseOpen();
+    runs.open.mockResolvedValueOnce({ ...lease, lease_id: "lease_2" });
 
     void persistence.beginRun("t1", "a1", null);
     const renaming = persistence.rename("a1", "b1");
