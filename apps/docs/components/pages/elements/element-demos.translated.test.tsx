@@ -103,6 +103,33 @@ afterEach(() => {
 
 afterAll(() => translation.restore());
 
+/** Fails on any error `run` causes, and on any text it writes where the translation hid it. */
+async function expectCleanRun(run: () => Promise<void> | void) {
+  const errors: unknown[] = [];
+  const onError = (event: ErrorEvent) => {
+    errors.push(event.error);
+    event.preventDefault();
+  };
+  window.addEventListener("error", onError);
+  const consoleError = vi
+    .spyOn(console, "error")
+    .mockImplementation((...args) => errors.push(args.map(String).join(" ")));
+  const stale = translation.staleWrites;
+  stale.length = 0;
+
+  try {
+    await run();
+  } finally {
+    window.removeEventListener("error", onError);
+    consoleError.mockRestore();
+  }
+
+  expect(errors.map(String).join("\n"), "errors").toBe("");
+  expect(stale.join("\n"), "text updated where the translation hid it").toBe(
+    "",
+  );
+}
+
 function Harness({
   children,
   hidden,
@@ -128,28 +155,14 @@ describe("element demos under page translation", () => {
           "Date",
         ],
       });
-      const errors: unknown[] = [];
-      const onError = (event: ErrorEvent) => {
-        errors.push(event.error);
-        event.preventDefault();
-      };
-      window.addEventListener("error", onError);
-      const consoleError = vi
-        .spyOn(console, "error")
-        .mockImplementation((...args) =>
-          errors.push(args.map(String).join(" ")),
-        );
-      const stale = translation.staleWrites;
-      stale.length = 0;
 
-      let rendered = "";
-      try {
+      await expectCleanRun(async () => {
         const view = render(
           <Harness hidden={false}>
             <Demo />
           </Harness>,
         );
-        const play = async () => {
+        const play = async (phase: string) => {
           for (let t = 0; t < RUN_MS; t += TICK_MS) {
             // Async, so a runtime's microtasks settle between ticks.
             await act(async () => {
@@ -157,9 +170,13 @@ describe("element demos under page translation", () => {
             });
             translation.translate(view.container);
           }
+          const roots = [...view.container.children];
+          expect(
+            roots.some((node) => getComputedStyle(node).display !== "none"),
+            phase,
+          ).toBe(true);
         };
-        await play();
-        rendered = view.container.innerHTML;
+        await play("the demo renders");
         // Leaving the page hides it; coming back shows the kept page and restarts its effects.
         for (const hidden of [true, false]) {
           act(() => {
@@ -170,18 +187,8 @@ describe("element demos under page translation", () => {
             );
           });
         }
-        await play();
-      } finally {
-        window.removeEventListener("error", onError);
-        consoleError.mockRestore();
-      }
-
-      expect(errors.map(String).join("\n"), "errors").toBe("");
-      expect(rendered, "the demo renders").not.toBe("");
-      expect(
-        stale.join("\n"),
-        "text updated where the translation hid it",
-      ).toBe("");
+        await play("the demo renders after coming back");
+      });
     });
   }
 });
@@ -192,53 +199,22 @@ describe("controls under page translation", () => {
     name: string,
     exercise: (view: ReturnType<typeof render>) => Promise<void> | void,
   ) =>
-    testDemo(key, name, async (Demo) => {
-      const errors: unknown[] = [];
-      const onError = (event: ErrorEvent) => {
-        errors.push(event.error);
-        event.preventDefault();
-      };
-      window.addEventListener("error", onError);
-      const consoleError = vi
-        .spyOn(console, "error")
-        .mockImplementation((...args) =>
-          errors.push(args.map(String).join(" ")),
-        );
-      const stale = translation.staleWrites;
-      stale.length = 0;
-
-      try {
+    testDemo(key, name, (Demo) =>
+      expectCleanRun(async () => {
         const view = render(<Demo />);
         translation.translate(document.body);
         await exercise(view);
-      } finally {
-        window.removeEventListener("error", onError);
-        consoleError.mockRestore();
-      }
+      }),
+    );
 
-      expect(errors.map(String).join("\n"), "errors").toBe("");
-      expect(
-        stale.join("\n"),
-        "text updated where the translation hid it",
-      ).toBe("");
-    });
-
-  testDemo("read-aloud", "speed button shows each new rate", (Demo) => {
-    const stale = translation.staleWrites;
-    stale.length = 0;
-    const view = render(<Demo />);
+  testInteraction("read-aloud", "speed button shows each new rate", (view) => {
     const speed = () => view.getByRole("button", { name: /^Playback speed/ });
 
     for (const rate of ["1.25", "1.5", "2", "1"]) {
       translation.translate(view.container);
-      act(() => {
-        fireEvent.click(speed());
-      });
+      fireEvent.click(speed());
       expect(speed().textContent).toBe(`${rate}×`);
     }
-    expect(stale.join("\n"), "text updated where the translation hid it").toBe(
-      "",
-    );
   });
 
   testInteraction(
