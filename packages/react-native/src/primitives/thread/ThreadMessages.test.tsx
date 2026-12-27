@@ -1134,6 +1134,10 @@ describe("ThreadMessages", () => {
           nativeEvent: { layout: { height: 60 } },
         });
       });
+      expect(h.scrollToOffset).toHaveBeenCalledWith({
+        animated: false,
+        offset: 240,
+      });
       h.scrollToOffset.mockClear();
       await act(async () => {
         props.onContentSizeChange?.(0, 340);
@@ -1142,21 +1146,6 @@ describe("ThreadMessages", () => {
       expect(h.scrollToOffset).toHaveBeenCalledWith({
         animated: false,
         offset: 280,
-      });
-    });
-
-    it("commands a bottom scroll when the viewport shrinks while pinned", async () => {
-      const props = await mountPinned();
-
-      await act(async () => {
-        props.onLayout?.({
-          nativeEvent: { layout: { height: 60 } },
-        });
-      });
-
-      expect(h.scrollToOffset).toHaveBeenCalledWith({
-        animated: false,
-        offset: 240,
       });
     });
 

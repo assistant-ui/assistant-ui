@@ -829,18 +829,6 @@ describe("Thread", () => {
     expect(spokenMessage?.getAttribute("data-voice-run")).toBe("single");
   });
 
-  it("shows the speaking indicator for a partial assistant transcript", async () => {
-    const { aui, voice } = renderVoiceThread();
-
-    await act(async () => {
-      aui.thread.connectVoice();
-      voice.emitTranscript({ role: "assistant", text: "Hi", isFinal: false });
-      await Promise.resolve();
-    });
-
-    expect(screen.getByLabelText("Assistant is speaking")).toBeTruthy();
-  });
-
   it("keeps the send button instead of stop while a spoken reply is in progress", async () => {
     const { aui, voice } = renderVoiceThread();
 
@@ -850,6 +838,7 @@ describe("Thread", () => {
       await Promise.resolve();
     });
 
+    expect(screen.getByLabelText("Assistant is speaking")).toBeTruthy();
     expect(aui.thread.getState().isRunning).toBe(true);
     expect(screen.getByRole("button", { name: "Send message" })).toBeTruthy();
     expect(
