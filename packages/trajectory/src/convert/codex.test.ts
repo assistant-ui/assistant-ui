@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
+import { toTree } from "../tree/convert.ts";
 import { codex, codexFold } from "./codex.ts";
 
 const THREAD = "0199a1b2-c3d4-4e5f-8a9b-0c1d2e3f4a5b";
@@ -231,6 +232,61 @@ describe("codex", () => {
     expect(codex.convert(new Map([["notes.txt", ""]])).trajectories).toEqual(
       [],
     );
+  });
+
+  it.each([
+    {
+      form: "exec_command",
+      output:
+        "Chunk ID: 1a2b3c\nWall time: 0.0512 seconds\nProcess exited with code 2\nOriginal token count: 7\nOutput:\nExit code: 0\n",
+      text: "Exit code: 0\n",
+      status: "failed",
+    },
+    {
+      form: "apply_patch and older shell_command",
+      output:
+        "Exit code: -1\nWall time: 0.1 seconds\nTotal output lines: 900\nOutput:\nfirst\nlast",
+      text: "first\nlast",
+      status: "failed",
+    },
+    {
+      form: "exec_command that succeeded silently",
+      output:
+        "Wall time: 0.0512 seconds\nProcess exited with code 0\nOutput:\n",
+      text: "",
+      status: "done",
+    },
+    {
+      form: "exec_command still running",
+      output:
+        "Wall time: 10.0021 seconds\nProcess running with session ID 41\nOutput:\nready",
+      text: "Wall time: 10.0021 seconds\nProcess running with session ID 41\nOutput:\nready",
+      status: "done",
+    },
+  ])("reads the text result of $form", ({ output, text, status }) => {
+    const doc = codex.convert(
+      new Map([
+        [
+          PATH,
+          [
+            item(1, {
+              type: "function_call",
+              name: "exec_command",
+              call_id: "c",
+              arguments: JSON.stringify({ cmd: "pnpm test" }),
+            }),
+            item(2, { type: "function_call_output", call_id: "c", output }),
+          ].join("\n"),
+        ],
+      ]),
+    );
+
+    expect(doc.trajectories[0]!.steps[0]!.actions![0]!.output).toEqual([
+      { type: "text", text },
+    ]);
+    expect(toTree(doc)).toMatchObject({
+      children: [{ children: [{ type: "call", status }] }],
+    });
   });
 
   it("marks a turn that was stopped as cancelled, and reports what changed", () => {

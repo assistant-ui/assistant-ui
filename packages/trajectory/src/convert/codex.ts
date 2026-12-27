@@ -97,13 +97,27 @@ function partsOf(content: unknown): OutputContentPart[] {
   return out;
 }
 
-/** A tool's output: plain text, a JSON { output, metadata } (older Codex), or content items. */
+/** Codex's own lines before a finished command's output, with its exit code: exec_command's, and apply_patch's (older Codex: shell_command's too). */
+const COMMAND_RESULTS = [
+  /^(?:Chunk ID: .*\n)?Wall time: .* seconds\nProcess exited with code (-?\d+)\n(?:Original token count: \d+\n)?Output:\n/,
+  /^Exit code: (-?\d+)\nWall time: .* seconds\n(?:Total output lines: \d+\n)?Output:\n/,
+];
+
+/** A tool's output: plain text (a finished command's after Codex's own lines), a JSON { output, metadata } (older Codex), or content items. */
 function outputOf(raw: unknown): {
   parts: OutputContentPart[];
   exitCode?: number;
 } {
   let parsed: unknown = raw;
   if (typeof raw === "string") {
+    for (const result of COMMAND_RESULTS) {
+      const ran = result.exec(raw);
+      if (ran)
+        return {
+          parts: [{ type: "text", text: raw.slice(ran[0].length) }],
+          exitCode: Number(ran[1]),
+        };
+    }
     try {
       parsed = JSON.parse(raw);
     } catch {
