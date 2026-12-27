@@ -36,9 +36,10 @@ afterEach(() => {
 });
 
 describe("optional client view", () => {
-  it("returns the same bound accessor for available scopes", () => {
+  it("returns a stable optional view and bound accessor for available scopes", () => {
     const aui = setup();
 
+    expect(aui.optional).toBe(aui.optional);
     expect(aui.optional.thread).toBe(aui.thread);
     expect((aui.optional as AnyClient).thread?.getState().title).toBe("hello");
   });
@@ -115,12 +116,6 @@ describe("optional client view", () => {
     expect("optional" in aui.optional).toBe(false);
     expect(Object.keys(aui.optional)).toContain("thread");
     expect((aui.optional as AnyClient).__proto__).toBeUndefined();
-  });
-
-  it("keeps the view referentially stable per client", () => {
-    const aui = setup();
-
-    expect(aui.optional).toBe(aui.optional);
   });
 
   it("reports the same shape on the no-provider client", () => {
