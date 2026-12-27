@@ -696,25 +696,43 @@ describe("ComposerPrimitiveInput", () => {
       errorSpy.mockRestore();
     });
 
-    it("leaves copied office text to the browser when a picture of it comes along", async () => {
-      threadState.capabilities = { queue: false, attachments: true };
-      const textarea = await mount();
+    it.each([
+      [
+        "Region\tQ1\r\nNorth\t1200",
+        "<table><tr><td>Region</td><td>Q1</td></tr></table>",
+      ],
+      ["Project notes", "<p>Project notes</p>"],
+    ])(
+      "leaves copied text to the browser with its preview: %s",
+      async (text, html) => {
+        threadState.capabilities = { queue: false, attachments: true };
+        const textarea = await mount();
 
-      let event!: Event;
-      await act(async () => {
-        event = firePaste(
+        const event = firePaste(
           textarea,
           [new File(["png"], "image.png", { type: "image/png" })],
           {
-            "text/plain": "Region\tQ1\r\nNorth\t1200",
-            "text/html": "<table><tr><td>Region</td><td>Q1</td></tr></table>",
+            "text/plain": text,
+            "text/html": html,
           },
         );
-        await Promise.resolve();
-      });
+        expect(addAttachment).not.toHaveBeenCalled();
+        expect(event.defaultPrevented).toBe(false);
+      },
+    );
 
-      expect(addAttachment).not.toHaveBeenCalled();
-      expect(event.defaultPrevented).toBe(false);
+    it("attaches every image when several accompany text", async () => {
+      threadState.capabilities = { queue: false, attachments: true };
+      const textarea = await mount();
+      const files = ["one.png", "two.png"].map(
+        (name) => new File(["png"], name, { type: "image/png" }),
+      );
+      const event = firePaste(textarea, files, {
+        "text/plain": "Photos",
+        "text/html": "<p>Photos</p>",
+      });
+      expect(addAttachment.mock.calls.map(([file]) => file)).toEqual(files);
+      expect(event.defaultPrevented).toBe(true);
     });
 
     it.each([
@@ -760,6 +778,19 @@ describe("ComposerPrimitiveInput", () => {
         "an image copied with its name as text",
         "image/png",
         { "text/plain": "a.png" },
+      ],
+      [
+        "a linked image file",
+        "image/png",
+        {
+          "text/html": '<a href="file:///photo.png">photo.png</a>',
+          "text/plain": "photo.png",
+        },
+      ],
+      [
+        "an image with blank markup",
+        "image/png",
+        { "text/html": "   ", "text/plain": "photo.png" },
       ],
       [
         "a document copied with a link to it",

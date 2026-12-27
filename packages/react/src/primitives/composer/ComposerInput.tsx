@@ -37,16 +37,14 @@ import {
 
 const TOUCH_PRIMARY_QUERY = "(pointer: coarse) and (not (any-pointer: fine))";
 
-// Office apps copy selected text together with a picture of it. The markup of a
-// copied image has an <img>, or <v:imagedata> from Word, and its plain text can
-// be the image's address.
+// Office can put a single preview image on the clipboard alongside the selected text.
 const isTextWithPicture = (data: DataTransfer, files: File[]) => {
-  const html = data.getData("text/html");
+  if (files.length !== 1 || !files[0]!.type.startsWith("image/")) return false;
+  const html = data.getData("text/html").trim();
   return (
     html !== "" &&
-    !/<(img|v:imagedata)\b/i.test(html) &&
-    data.getData("text/plain").trim() !== "" &&
-    files.every((file) => file.type.startsWith("image/"))
+    !/<(?:img|v:imagedata)\b|<a\b[^>]*\bhref\s*=\s*["']?file:/i.test(html) &&
+    data.getData("text/plain").trim() !== ""
   );
 };
 
