@@ -55,20 +55,14 @@ const expectFocusedAndSelected = (name: string) => {
 };
 
 describe("HeroDemos", () => {
-  it("starts on the first scene with one focusable tab", () => {
+  it("starts on the first scene with a focusable stage ahead of one focusable tab", () => {
     render(<HeroDemos />);
-
-    expectSelected("Chat");
-    expect(screen.getByRole("tabpanel").textContent).toBe("Chat scene");
-  });
-
-  it("makes the stage focusable, ahead of the tabs as it appears on screen", () => {
-    render(<HeroDemos />);
-    const tablist = screen.getByRole("tablist");
     const panel = screen.getByRole("tabpanel");
 
+    expectSelected("Chat");
+    expect(panel.textContent).toBe("Chat scene");
     expect(panel.tabIndex).toBe(0);
-    expect(panel.nextElementSibling).toBe(tablist);
+    expect(panel.nextElementSibling).toBe(screen.getByRole("tablist"));
   });
 
   it("moves selection and focus with the arrow, Home and End keys, wrapping at the ends", () => {
@@ -104,6 +98,7 @@ describe("HeroDemos", () => {
 
   it("switches tabs at once and stops the previous scene while the next one loads", () => {
     render(<HeroDemos />);
+    mocks.unmounted.mockClear();
 
     fireEvent.click(tab("Loading"));
 

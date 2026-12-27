@@ -34,14 +34,17 @@ describe("docs header", () => {
     );
   });
 
-  it("does not prefetch destinations in the closed mobile menu on load", () => {
-    const link = screen.getByRole("link", { name: "Elements" });
-    expect(link.getAttribute("data-farm-prefetch")).toBe("intent");
-  });
-
-  it("reaches the featured links from the small screen menu", () => {
+  it("waits for intent to prefetch and reaches the featured links from the small screen menu", () => {
+    const toggle = screen.getByRole("button", { name: /site navigation/i });
+    expect(toggle.querySelector("svg.lucide-menu")).not.toBeNull();
     expect(menuPanel()?.classList.contains("opacity-100")).toBe(false);
-    fireEvent.click(screen.getByRole("button", { name: /site navigation/i }));
+    expect(
+      screen
+        .getByRole("link", { name: "Elements" })
+        .getAttribute("data-farm-prefetch"),
+    ).toBe("intent");
+
+    fireEvent.click(toggle);
     expect(menuPanel()?.classList.contains("opacity-100")).toBe(true);
 
     expect(screen.getByRole("link", { name: "Elements" })).toHaveProperty(
@@ -69,19 +72,10 @@ describe("docs header", () => {
           : "search",
       );
 
-    expect(actions.length).toBeGreaterThan(1);
-    actions.forEach((action, index) => {
-      if (action === "ask") expect(actions[index - 1]).toBe("search");
-    });
-    expect(actions.at(-1)).toBe("ask");
-  });
-
-  it("marks site navigation with the menu icon", () => {
-    expect(
-      screen
-        .getByRole("button", { name: /site navigation/i })
-        .querySelector("svg.lucide-menu"),
-    ).not.toBeNull();
+    const mobile = ["search", "ask"];
+    const condensed = ["search", "ask"];
+    const desktop = ["search", "search", "ask"];
+    expect(actions).toEqual([...mobile, ...condensed, ...desktop]);
   });
 
   it("gives the sidebar its own icon", () => {
