@@ -130,6 +130,21 @@ describe("skillsPluginDir", () => {
 describe("ensureSkillsPlugin", () => {
   let cacheHome: string;
 
+  const mockPluginDownload = () => {
+    mocks.downloadTemplate.mockImplementation(
+      async (_source: string, options: { dir: string }) => {
+        fs.mkdirSync(path.join(options.dir, ".claude-plugin"), {
+          recursive: true,
+        });
+        fs.writeFileSync(
+          path.join(options.dir, ".claude-plugin", "plugin.json"),
+          "{}",
+        );
+        return { dir: options.dir, source: _source };
+      },
+    );
+  };
+
   beforeEach(() => {
     cacheHome = fs.mkdtempSync(path.join(os.tmpdir(), "cli-test-"));
     vi.stubEnv("XDG_CACHE_HOME", cacheHome);
@@ -156,18 +171,7 @@ describe("ensureSkillsPlugin", () => {
   });
 
   it("downloads the pinned plugin into a staging directory and moves it into place", async () => {
-    mocks.downloadTemplate.mockImplementation(
-      async (_source: string, options: { dir: string }) => {
-        fs.mkdirSync(path.join(options.dir, ".claude-plugin"), {
-          recursive: true,
-        });
-        fs.writeFileSync(
-          path.join(options.dir, ".claude-plugin", "plugin.json"),
-          "{}",
-        );
-        return { dir: options.dir, source: _source };
-      },
-    );
+    mockPluginDownload();
 
     const dir = await ensureSkillsPlugin();
 
@@ -294,18 +298,7 @@ describe("ensureSkillsPlugin", () => {
     const dir = skillsPluginDir();
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, "leftover"), "");
-    mocks.downloadTemplate.mockImplementation(
-      async (_source: string, options: { dir: string }) => {
-        fs.mkdirSync(path.join(options.dir, ".claude-plugin"), {
-          recursive: true,
-        });
-        fs.writeFileSync(
-          path.join(options.dir, ".claude-plugin", "plugin.json"),
-          "{}",
-        );
-        return { dir: options.dir, source: _source };
-      },
-    );
+    mockPluginDownload();
 
     await expect(ensureSkillsPlugin()).resolves.toBe(dir);
 
@@ -318,18 +311,7 @@ describe("ensureSkillsPlugin", () => {
 
   it("forwards a GitHub token to giget", async () => {
     vi.stubEnv("GITHUB_TOKEN", "ghp_test");
-    mocks.downloadTemplate.mockImplementation(
-      async (_source: string, options: { dir: string }) => {
-        fs.mkdirSync(path.join(options.dir, ".claude-plugin"), {
-          recursive: true,
-        });
-        fs.writeFileSync(
-          path.join(options.dir, ".claude-plugin", "plugin.json"),
-          "{}",
-        );
-        return { dir: options.dir, source: _source };
-      },
-    );
+    mockPluginDownload();
 
     await ensureSkillsPlugin();
 

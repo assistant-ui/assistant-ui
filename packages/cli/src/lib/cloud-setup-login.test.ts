@@ -66,6 +66,18 @@ const authorization = () => ({
 const update = () => {
   for (const listener of fixture.listeners) listener();
 };
+const connectWithPendingAsk = async () => {
+  let finish!: (result: { inputId: string }) => void;
+  fixture.ask.mockReturnValueOnce(
+    new Promise<{ inputId: string }>((resolve) => {
+      finish = resolve;
+    }),
+  );
+  const bridge = await connectCloudLoginSetup(
+    "https://checkout.assistant-ui.com/session-a",
+  );
+  return { bridge, finish };
+};
 afterEach(() => {
   fixture.state = {
     version: 2,
@@ -232,16 +244,7 @@ describe("cloud setup device login", () => {
     }
   });
   it("observes dismissal even when it arrives before the ask response", async () => {
-    let finish!: (result: { inputId: string }) => void;
-    fixture.ask.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          finish = resolve;
-        }),
-    );
-    const bridge = await connectCloudLoginSetup(
-      "https://checkout.assistant-ui.com/session-a",
-    );
+    const { bridge, finish } = await connectWithPendingAsk();
     const publishing = bridge.publish(authorization(), issuer);
     fixture.state!.inputs = [{ id: "q3", status: "dismissed" }];
     update();
@@ -251,17 +254,8 @@ describe("cloud setup device login", () => {
     await bridge.dispose();
   });
   it("reconciles an accepted prompt from its snapshot when the ask acknowledgment times out", async () => {
-    let finish!: (result: { inputId: string }) => void;
-    fixture.ask.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          finish = resolve;
-        }),
-    );
     fixture.answer.mockResolvedValue(undefined);
-    const bridge = await connectCloudLoginSetup(
-      "https://checkout.assistant-ui.com/session-a",
-    );
+    const { bridge, finish } = await connectWithPendingAsk();
     const deadline = new AbortController();
     const timeout = vi
       .spyOn(AbortSignal, "timeout")
@@ -292,17 +286,8 @@ describe("cloud setup device login", () => {
     timeout.mockRestore();
   });
   it("reconciles a late accepted prompt after cancellation without replaying the ask", async () => {
-    let finish!: (result: { inputId: string }) => void;
-    fixture.ask.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          finish = resolve;
-        }),
-    );
     fixture.answer.mockResolvedValue(undefined);
-    const bridge = await connectCloudLoginSetup(
-      "https://checkout.assistant-ui.com/session-a",
-    );
+    const { bridge, finish } = await connectWithPendingAsk();
     const deadline = new AbortController();
     const timeout = vi
       .spyOn(AbortSignal, "timeout")
@@ -322,16 +307,7 @@ describe("cloud setup device login", () => {
     timeout.mockRestore();
   });
   it("never reconciles a late acknowledgment into a replacement session with reused input IDs", async () => {
-    let finish!: (result: { inputId: string }) => void;
-    fixture.ask.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          finish = resolve;
-        }),
-    );
-    const bridge = await connectCloudLoginSetup(
-      "https://checkout.assistant-ui.com/session-a",
-    );
+    const { bridge, finish } = await connectWithPendingAsk();
     const publishing = bridge.publish(authorization(), issuer);
     fixture.state!.id = "session-b";
     fixture.state!.inputs = [{ id: "q1", status: "pending" }];
