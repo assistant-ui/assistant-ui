@@ -8,6 +8,8 @@ description: The SafeContentFrame class, its options, the render methods, and th
 ```ts
 import { SafeContentFrame } from "safe-content-frame";
 
+const product = "my-app";
+const options = { enableBrowserCaching: true };
 const frame = new SafeContentFrame(product, options);
 ```
 
@@ -113,8 +115,9 @@ Each method appends an iframe to `container` and resolves with a [`RenderedFrame
 Use `isShimLoadError(error)` to narrow a rejection. It checks the `code` rather than `instanceof`, so it works when a bundle contains two copies of the package.
 
 ```ts
-import { isShimLoadError } from "safe-content-frame";
+import { isShimLoadError, type RenderedFrame } from "safe-content-frame";
 
+declare const rendered: RenderedFrame;
 try {
   await rendered.fullyLoadedPromiseWithTimeout(5000);
 } catch (error) {

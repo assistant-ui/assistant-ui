@@ -87,6 +87,7 @@ A line may also hold an array of operations or a whole spec. A malformed line is
 
 ```ts
 import { createSpecStream } from "generative-frame/spec";
+import { modelStream, render } from "./host";
 
 const stream = createSpecStream({ mode: "jsonl" });
 for await (const chunk of modelStream) {
@@ -101,6 +102,7 @@ const { spec, errors } = stream.result();
 ## Render with React
 
 ```tsx
+import { loadRows } from "./data";
 import {
   SpecRenderer,
   useSpecStream,
@@ -209,7 +211,7 @@ A Vue component receives the resolved props it declares, in its own `props` or t
 
 On React Native, Metro resolves `generative-frame/spec/react` and `generative-frame/spec/assistant-ui` to React Native builds through the `react-native` export condition, so the imports stay the same. The renderer is the one React uses; only its default placeholder is drawn with React Native views, and `react-native` is an optional peer of those entries. Components receive the same props as on the web and render React Native primitives:
 
-```tsx
+```tsx title="renderer.native.tsx"
 import { Pressable, Text, View } from "react-native";
 import {
   SpecRenderer,
@@ -288,6 +290,8 @@ Bound edits replace their target, including an entire repeated item bound with `
 Set `confirm: true` on a host action in `defineCatalog` and pass the catalog and `confirmAction` to `SpecRenderer` or `createSpecToolkit`. The host callback receives `{ action, params, elementId? }` and must show its own confirmation UI, then return `true` to run the action or `false` to stop the action list. A decline does not call `onError`; a thrown error does. Without `confirmAction`, the action fails. A `watch` cannot dispatch an action that requires confirmation. The model cannot add or remove this gate; the host owns the confirmation UI and must treat `params` as model-controlled data when composing its copy.
 
 ```tsx
+import { deleteItemHandler, confirmDeleteItem } from "./actions";
+
 const catalog = defineCatalog({
   components: { Button: { description: "Button", events: ["press"] } },
   actions: { deleteItem: { description: "Deletes an item.", confirm: true } },
@@ -335,9 +339,11 @@ const tools = createWidgetTools({
 Spec only, with no frame code in the bundle, put the catalog guidance in the system prompt instead of `read_me`:
 
 ```ts
-import { jsonSchema, streamText } from "ai";
+import { jsonSchema, streamText, type ModelMessage } from "ai";
 import { createSpecTools, toAISDKTools } from "generative-frame/spec/tools";
 
+declare const messages: ModelMessage[];
+const basePrompt = "Build a summary of the selected period.";
 const tools = createSpecTools(catalog);
 const result = streamText({
   model,

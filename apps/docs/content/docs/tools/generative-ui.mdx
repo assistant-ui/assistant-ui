@@ -272,6 +272,7 @@ import {
   createActionRegistry,
   defaultGenerativeUILibrary,
 } from "@assistant-ui/generative-ui/react";
+import { checkout } from "@/lib/checkout";
 
 const actions = createActionRegistry({
   purchase: async ({ payload }) => {
@@ -486,7 +487,7 @@ const Rating: GenerativeUIComponent = {
   render: ({ value, $bindings, $dispatch }) => (
     <Stars
       value={value}
-      onChange={(stars) => {
+      onChange={(stars: number) => {
         $bindings?.value?.(stars);
         $dispatch?.({ type: "rate", $input: stars });
       }}
@@ -570,6 +571,7 @@ To restyle a single component, target its attribute:
 Overriding a component's markup rather than its appearance is a library-level change: spread `defaultGenerativeUILibrary` and replace that one entry through `defineGenerativeComponents`. The default `Markdown` renders its source as plain text, and `Diagram` and `Map` draw nothing, which is why the registry item ships replacements. Wiring them is the same override:
 
 ```tsx title="app/toolkit.tsx"
+import { defaultGenerativeUILibrary } from "@assistant-ui/generative-ui/react";
 import { styledGenerativeUILibrary } from "@/components/assistant-ui/elements/generative-ui";
 
 const markdown = defaultGenerativeUILibrary.Markdown!;

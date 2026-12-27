@@ -1,30 +1,12 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
+import { docsSamplePages, ROOT } from "./ts-blocks";
 import {
   checkVueSvelteBlocks,
   extractTitledBlocks,
   type FrameworkBlockResult,
 } from "./vue-svelte-blocks";
-
-const ROOT = path.resolve(__dirname, "../../..");
-
-const PAGES = ["docs", "elements", "examples", "ui-libs"]
-  .flatMap((section) =>
-    readdirSync(path.join(ROOT, "apps/docs/content", section), {
-      recursive: true,
-    }).map(
-      (file) =>
-        `apps/docs/content/${section}/${String(file).replaceAll("\\", "/")}`,
-    ),
-  )
-  .filter((file) => /\.mdx?$/.test(file))
-  .filter(
-    (file) =>
-      extractTitledBlocks(file, readFileSync(path.join(ROOT, file), "utf8"))
-        .blocks.length > 0,
-  )
-  .sort();
 
 function formatErrors(results: FrameworkBlockResult[]) {
   return results.flatMap((result) =>
@@ -35,7 +17,7 @@ function formatErrors(results: FrameworkBlockResult[]) {
 describe("Vue and Svelte titled blocks in the docs", () => {
   let checked: Awaited<ReturnType<typeof checkVueSvelteBlocks>>;
   beforeAll(async () => {
-    checked = await checkVueSvelteBlocks(PAGES);
+    checked = await checkVueSvelteBlocks(docsSamplePages());
   }, 180_000);
 
   it("finds the titled vue and svelte blocks", () => {

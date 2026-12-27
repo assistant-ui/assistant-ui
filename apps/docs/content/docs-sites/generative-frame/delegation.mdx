@@ -10,6 +10,7 @@ import { generateText, jsonSchema, tool } from "ai";
 import { previewWidget } from "generative-frame";
 import { buildWidgetGuidance } from "generative-frame/prompts";
 import { repairLoop } from "generative-frame/repair";
+import { showWidget, widgetModel } from "./host";
 
 export const generateWidget = tool({
   description:

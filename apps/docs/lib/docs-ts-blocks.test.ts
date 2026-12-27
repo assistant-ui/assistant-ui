@@ -1,36 +1,21 @@
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
-import { checkTsBlocks, type TsBlockResult } from "./ts-blocks";
+import {
+  checkTsBlocks,
+  docsSamplePages,
+  ROOT,
+  type TsBlockResult,
+} from "./ts-blocks";
 
-const ROOT = path.resolve(__dirname, "../../..");
 const BASELINE = path.join(__dirname, "docs-ts-blocks.baseline.json");
 
-const UNCHECKED = [
-  // being rewritten; they join the check once that lands
-  /^apps\/docs\/content\/docs\/tools\//,
-  /^apps\/docs\/content\/docs\/\(reference\)\/api-reference\/tools\//,
-  // written for older `ai` majors than the workspace installs
-  /^apps\/docs\/content\/docs\/runtimes\/ai-sdk\/v\d-legacy\.mdx$/,
-];
-
-const PAGES = ["docs", "elements", "examples", "ui-libs"]
-  .flatMap((section) =>
-    readdirSync(path.join(ROOT, "apps/docs/content", section), {
-      recursive: true,
-    }).map(
-      (file) =>
-        `apps/docs/content/${section}/${String(file).replaceAll("\\", "/")}`,
+const PAGES = docsSamplePages().filter(
+  (page) =>
+    !/^apps\/docs\/content\/docs\/runtimes\/ai-sdk\/v\d-legacy\.mdx$/.test(
+      page,
     ),
-  )
-  .filter((file) => /\.mdx?$/.test(file))
-  .filter((file) => !UNCHECKED.some((pattern) => pattern.test(file)))
-  .filter((file) =>
-    /^\s*(`{3,}|~{3,})(ts|tsx|typescript)(\s|$)/m.test(
-      readFileSync(path.join(ROOT, file), "utf8"),
-    ),
-  )
-  .sort();
+);
 
 /** An error named by its code and the page line it sits on, so the list
  *  survives edits elsewhere on the page and changes in type text. */
@@ -75,6 +60,19 @@ describe("TypeScript blocks in the docs", () => {
 
   it("finds the blocks", () => {
     expect(checked.results.length).toBeGreaterThan(1500);
+    for (const section of [
+      "docs/tools",
+      "docs/(reference)/api-reference/tools",
+      "docs-sites",
+    ]) {
+      expect(
+        checked.results.some(
+          ({ page, fragment }) =>
+            !fragment && page.startsWith(`apps/docs/content/${section}/`),
+        ),
+        section,
+      ).toBe(true);
+    }
   });
 
   it("compiles the checker's own files", () => {
@@ -155,6 +153,22 @@ describe("the TypeScript block checker", () => {
       results.map((result) => result.errors.map((e) => e.split(" ")[1])),
     ).toEqual([[], [], [], ["TS2322"]]);
   }, 120_000);
+
+  it("resolves native exports only for native files on a mixed page", async () => {
+    const mixed = ["widget.native.tsx", "widget.tsx"].flatMap((title) => [
+      `${fence}tsx title="${title}"`,
+      'import { useListViewItemText } from "@assistant-ui/generative-ui/spec";',
+      fence,
+    ]);
+    const { results, checkerErrors } = await checkTsBlocks([page], () =>
+      mixed.join("\n"),
+    );
+    expect(checkerErrors).toEqual([]);
+    expect(
+      results.map((result) => result.errors.map((e) => e.split(" ")[1])),
+    ).toEqual([[], ["TS2305"]]);
+  }, 120_000);
+
   it("resolves public exports and upstream types in integration signatures", async () => {
     const integrationPages =
       "apps/docs/content/docs/(reference)/api-reference/integrations";

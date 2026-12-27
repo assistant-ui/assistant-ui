@@ -55,8 +55,9 @@ The iframe fills its container (`width: 100%; height: 100%`), so give the contai
 `renderHtml` resolves once the iframe has loaded and the content has been posted to it. To wait until the frame reports the content rendered, call `fullyLoadedPromiseWithTimeout`:
 
 ```ts
-import { isShimLoadError } from "safe-content-frame";
+import { isShimLoadError, type RenderedFrame } from "safe-content-frame";
 
+declare const rendered: RenderedFrame;
 try {
   await rendered.fullyLoadedPromiseWithTimeout(5000);
 } catch (error) {
@@ -81,6 +82,8 @@ rendered.sendMessage({ type: "theme", value: "dark" });
 Messages from the frame arrive on your `window`. Accept one only when it comes from this frame's window and this frame's origin:
 
 ```ts
+import { handleFrameMessage } from "./messages";
+
 const onMessage = (event: MessageEvent) => {
   if (event.source !== rendered.iframe.contentWindow) return;
   if (event.origin !== rendered.origin) return;

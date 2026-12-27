@@ -30,6 +30,17 @@ export const ROOT = path.resolve(
 );
 export const DOCS = path.join(ROOT, "apps/docs");
 
+export const docsSamplePages = () =>
+  ["docs", "docs-sites", "elements", "examples", "ui-libs"]
+    .flatMap((section) =>
+      readdirSync(path.join(DOCS, "content", section), { recursive: true }).map(
+        (file) =>
+          `apps/docs/content/${section}/${String(file).replaceAll("\\", "/")}`,
+      ),
+    )
+    .filter((file) => /\.mdx?$/.test(file))
+    .sort();
+
 export type TsBlock = {
   page: string;
   /** 1-based line of the block's first code line in the page */
@@ -758,6 +769,8 @@ const PAGE_FAMILIES: {
     pages: /\/docs\/solid\//,
     compilerOptions: { jsxImportSource: "@solidjs/web" },
   },
+  // Build plugins in the subproject guides introduce ambient types such as Babel.
+  { name: "sites", pages: /\/docs-sites\//, compilerOptions: {} },
   // Svelte declares its runes as globals
   { name: "svelte", pages: /\/docs\/svelte\//, compilerOptions: {} },
 ];
@@ -820,6 +833,7 @@ export async function checkTsBlocks(
         "{/* AUTO-GENERATED PAGE by scripts/generate-api-reference.mts */}",
       );
     const blocks = extractTsBlocks(page, source);
+    if (!blocks.length) continue;
     all.push(...blocks);
     const pageDir = path.join(dir, "pages", slug(page));
     const parsed = blocks
@@ -837,11 +851,9 @@ export async function checkTsBlocks(
     const jsxPackage = family?.compilerOptions.jsxImportSource;
     if (jsxPackage && !located.has(jsxPackage))
       located.set(jsxPackage, locatePackage(jsxPackage, workspace, closure));
-    const program = valid.some(({ block }) =>
+    const isolated = valid.some(({ block }) =>
       /^\s*declare (module|global)\b/m.test(block.code),
-    )
-      ? `${family ? `${family.name}__` : ""}${slug(page).replace(/\//g, "__")}`
-      : (family?.name ?? "main");
+    );
     const integration = INTEGRATION_PAGES.get(path.resolve(ROOT, page));
     const integrationPackage = integration?.packageName;
     if (integrationPackage) {
@@ -968,6 +980,9 @@ export async function checkTsBlocks(
         ...bodies[i]!.carried,
         exports.length ? `export { ${exports.join(", ")} };` : "export {};",
       ].join("\n");
+      const platform = block.title?.match(/\.native\.tsx?$/)
+        ? "native"
+        : family?.name;
       prepared.set(fileOf[i]!, {
         block,
         file: fileOf[i]!,
@@ -983,7 +998,9 @@ export async function checkTsBlocks(
               },
             }
           : {}),
-        program,
+        program: isolated
+          ? `${platform ? `${platform}__` : ""}${slug(page).replace(/\//g, "__")}`
+          : (platform ?? "main"),
       });
     });
   }
