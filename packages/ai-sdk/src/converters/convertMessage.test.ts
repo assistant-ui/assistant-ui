@@ -1358,11 +1358,19 @@ describe("AISDKMessageConverter", () => {
       };
       return (convertAISDKMessage(message as any, metadata) as any).content;
     };
-    const streamedInputs = async (value: unknown, size = 1) => {
+    const streamedInputs = async (
+      value: unknown,
+      size = 1,
+      last = Infinity,
+    ) => {
       const text = JSON.stringify(value);
       const inputs: unknown[] = [];
-      for (let end = size; end < text.length + size; end += size)
-        inputs.push((await parsePartialJson(text.slice(0, end))).value);
+      const count = Math.ceil(text.length / size);
+      for (let i = Math.max(0, count - last); i < count; i++) {
+        inputs.push(
+          (await parsePartialJson(text.slice(0, (i + 1) * size))).value,
+        );
+      }
       return inputs;
     };
 
@@ -1500,7 +1508,7 @@ describe("AISDKMessageConverter", () => {
     it("publishes every value of a large list, however little it grew", async () => {
       const metadata = createCaches();
       const items = Array.from({ length: 400 }, (_, id) => ({ id, name: "n" }));
-      for (const input of (await streamedInputs({ items }, 7)).slice(-40))
+      for (const input of await streamedInputs({ items }, 7, 40))
         expectParsedFromStart(convert(metadata, [input])[0]);
     });
   });
