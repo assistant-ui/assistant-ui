@@ -85,4 +85,21 @@ describe("MessagePrimitiveParts", () => {
 
     expect(fixture.recordInteraction).toHaveBeenCalledWith(interaction);
   });
+
+  it("renders default text parts with white-space: pre-wrap to preserve indentation", () => {
+    const code = "def total(items):\n    return sum(items)";
+    fixture.part = {
+      type: "text",
+      text: code,
+    } as unknown as typeof fixture.part;
+    fixture.state.message.parts = [fixture.part];
+    const target = document.createElement("div");
+    app = createApp(MessagePrimitiveParts);
+
+    app.mount(target);
+
+    const paragraph = target.querySelector("p");
+    expect(paragraph?.textContent).toBe(code);
+    expect(paragraph?.style.whiteSpace).toBe("pre-wrap");
+  });
 });

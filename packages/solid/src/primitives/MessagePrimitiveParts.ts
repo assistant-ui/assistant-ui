@@ -123,7 +123,7 @@ export const MessagePrimitiveParts = (props: {
           ? createComponent(Text, {})
           : createComponent(Dynamic, {
               component: "p",
-              style: "white-space: pre-line",
+              style: "white-space: pre-wrap",
               get children() {
                 return text();
               },

@@ -104,7 +104,7 @@ describe("MessagePrimitiveParts", () => {
       "SPAN",
       "P",
     ]);
-    expect(el.querySelector("p")?.style.whiteSpace).toBe("pre-line");
+    expect(el.querySelector("p")?.style.whiteSpace).toBe("pre-wrap");
   });
 
   it("keeps text rendering when only a default component is provided", () => {
