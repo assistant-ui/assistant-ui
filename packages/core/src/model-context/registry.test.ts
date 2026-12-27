@@ -1,6 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
 import { ModelContextRegistry } from "./registry";
 
+const subscribeThrowingThenLater = (registry: ModelContextRegistry) => {
+  const error = new Error("subscriber failed");
+  const laterSubscriber = vi.fn();
+  registry.subscribe(() => {
+    throw error;
+  });
+  registry.subscribe(laterSubscriber);
+  return { error, laterSubscriber };
+};
+
 describe("ModelContextRegistry", () => {
   it.each(["__proto__", "constructor", "toString"])(
     "retains a tool named %s",
@@ -16,13 +26,7 @@ describe("ModelContextRegistry", () => {
 
   it("notifies every subscriber and rethrows when a registration subscriber throws", () => {
     const registry = new ModelContextRegistry();
-    const error = new Error("subscriber failed");
-    const laterSubscriber = vi.fn();
-
-    registry.subscribe(() => {
-      throw error;
-    });
-    registry.subscribe(laterSubscriber);
+    const { error, laterSubscriber } = subscribeThrowingThenLater(registry);
 
     expect(() => registry.addTool({ toolName: "search" })).toThrow(error);
 
@@ -32,13 +36,7 @@ describe("ModelContextRegistry", () => {
 
   it("keeps a provider registered when a registration subscriber throws", () => {
     const registry = new ModelContextRegistry();
-    const error = new Error("subscriber failed");
-    const laterSubscriber = vi.fn();
-
-    registry.subscribe(() => {
-      throw error;
-    });
-    registry.subscribe(laterSubscriber);
+    const { error, laterSubscriber } = subscribeThrowingThenLater(registry);
 
     expect(() =>
       registry.addProvider({
@@ -52,13 +50,7 @@ describe("ModelContextRegistry", () => {
 
   it("notifies every subscriber and rethrows when registering instructions", () => {
     const registry = new ModelContextRegistry();
-    const error = new Error("subscriber failed");
-    const laterSubscriber = vi.fn();
-
-    registry.subscribe(() => {
-      throw error;
-    });
-    registry.subscribe(laterSubscriber);
+    const { error, laterSubscriber } = subscribeThrowingThenLater(registry);
 
     expect(() => registry.addInstruction("be concise")).toThrow(error);
 
