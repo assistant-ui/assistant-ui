@@ -164,7 +164,7 @@ describe("createXuluxChatHandler access boundary", () => {
     expect(mocks.resolveChatModel).not.toHaveBeenCalled();
   });
 
-  it("binds usage accounting to the signed session identity", async () => {
+  const mockMeteredTurn = () => {
     const publicSession = {
       id: "signed-session-1234567890",
       expiresAt: Date.now() + 60_000,
@@ -179,6 +179,11 @@ describe("createXuluxChatHandler access boundary", () => {
     mocks.streamText.mockReturnValue({
       toUIMessageStreamResponse: () => new Response("ok"),
     });
+    return publicSession;
+  };
+
+  it("binds usage accounting to the signed session identity", async () => {
+    const publicSession = mockMeteredTurn();
 
     const response = await createXuluxChatHandler(agent)(
       request(undefined, undefined, {
@@ -214,20 +219,7 @@ describe("createXuluxChatHandler access boundary", () => {
   });
 
   it("records completed step usage when the turn is aborted", async () => {
-    const publicSession = {
-      id: "signed-session-1234567890",
-      expiresAt: Date.now() + 60_000,
-    };
-    mocks.requireSession.mockReturnValue(publicSession);
-    mocks.checkRateLimit.mockResolvedValue(null);
-    mocks.beginTurn.mockResolvedValue({
-      denied: null,
-      budgetDate: "2026-08-27",
-      reservedMicroUsd: 50_000,
-    });
-    mocks.streamText.mockReturnValue({
-      toUIMessageStreamResponse: () => new Response("ok"),
-    });
+    const publicSession = mockMeteredTurn();
 
     const response = await createXuluxChatHandler(agent)(request());
 
