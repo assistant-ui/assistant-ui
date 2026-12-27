@@ -3,6 +3,29 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ToolUIProps } from "./MessagePrimitiveParts";
 import { MessagePrimitiveParts } from "./MessagePrimitiveParts";
 
+type ToolPart = {
+  type: "tool-call";
+  toolCallId: string;
+  toolName: string;
+  args: Record<string, unknown>;
+  argsText: string;
+  status: { type: "complete" };
+};
+
+type TextPart = {
+  type: "text";
+  text: string;
+};
+
+const createToolPart = (): ToolPart => ({
+  type: "tool-call",
+  toolCallId: "call-1",
+  toolName: "weather",
+  args: {},
+  argsText: "{}",
+  status: { type: "complete" },
+});
+
 const fixture = vi.hoisted(() => ({
   recordInteraction: vi.fn(),
   part: {
@@ -12,7 +35,7 @@ const fixture = vi.hoisted(() => ({
     args: {},
     argsText: "{}",
     status: { type: "complete" },
-  },
+  } as ToolPart | TextPart,
   state: {
     message: { parts: [] as unknown[] },
     optional: { tools: { toolUIs: {} as Record<string, unknown> } },
@@ -58,6 +81,7 @@ let app: ReturnType<typeof createApp> | undefined;
 
 beforeEach(() => {
   fixture.recordInteraction.mockReset();
+  fixture.part = createToolPart();
   fixture.state.message.parts = [fixture.part];
   fixture.state.optional.tools.toolUIs = {};
 });
@@ -88,10 +112,7 @@ describe("MessagePrimitiveParts", () => {
 
   it("renders default text parts with white-space: pre-wrap to preserve indentation", () => {
     const code = "def total(items):\n    return sum(items)";
-    fixture.part = {
-      type: "text",
-      text: code,
-    } as unknown as typeof fixture.part;
+    fixture.part = { type: "text", text: code };
     fixture.state.message.parts = [fixture.part];
     const target = document.createElement("div");
     app = createApp(MessagePrimitiveParts);
