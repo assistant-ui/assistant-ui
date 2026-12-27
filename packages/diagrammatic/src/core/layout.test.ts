@@ -59,13 +59,15 @@ describe("squarify", () => {
     const rects = squarify(values, rect, 0);
     const total = rect.w * rect.h;
     expect(rects).toHaveLength(values.length);
-    rects.forEach((r, i) => {
+    for (const [i, value] of values.entries()) {
+      const r = rects[i];
+      expect.assert(r, `missing tile ${i}`);
       expect(r.x).toBeGreaterThanOrEqual(-0.01);
       expect(r.y).toBeGreaterThanOrEqual(-0.01);
       expect(r.x + r.w).toBeLessThanOrEqual(rect.w + 0.01);
       expect(r.y + r.h).toBeLessThanOrEqual(rect.h + 0.01);
-      expect((r.w * r.h) / total).toBeCloseTo(values[i]! / 100, 1);
-    });
+      expect((r.w * r.h) / total).toBeCloseTo(value / 100, 1);
+    }
   });
 });
 
