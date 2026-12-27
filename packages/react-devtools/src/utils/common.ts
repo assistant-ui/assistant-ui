@@ -82,7 +82,9 @@ export const formatWhen = (
 
 export const truncate = (value: string, max = 120) => {
   if (value.length <= max) return value;
-  // Cutting after a high surrogate would leave half of an emoji, shown as U+FFFD.
+  // Cutting after a high surrogate leaves a lone surrogate, shown as U+FFFD.
+  // This keeps surrogate pairs whole; it does not keep grapheme clusters
+  // (flags, skin tones, ZWJ sequences) together.
   const last = value.charCodeAt(max - 1);
   const end = last >= 0xd800 && last <= 0xdbff ? max - 1 : max;
   return `${value.slice(0, end)}...`;
