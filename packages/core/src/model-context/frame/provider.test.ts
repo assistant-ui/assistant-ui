@@ -40,6 +40,19 @@ const createPendingTool = () => {
   };
 };
 
+const registerSensitiveTool = (targetOrigin?: string) => {
+  const execute = vi.fn(async () => "result");
+  AssistantFrameProvider.addModelContextProvider(
+    {
+      getModelContext: () => ({
+        tools: { sensitiveTool: createTool(execute) },
+      }),
+    },
+    targetOrigin,
+  );
+  return execute;
+};
+
 describe("AssistantFrameProvider", () => {
   let messageHandler: ((event: MessageEvent) => void) | undefined;
   let parentWindow: Window;
@@ -150,15 +163,7 @@ describe("AssistantFrameProvider", () => {
     { type: "tool-call", id: "tool-call-1", toolName: "sensitiveTool" },
     { type: "tool-cancel", id: null },
   ])("ignores malformed frame messages", async (message) => {
-    const execute = vi.fn(async () => "result");
-    AssistantFrameProvider.addModelContextProvider(
-      {
-        getModelContext: () => ({
-          tools: { sensitiveTool: createTool(execute) },
-        }),
-      },
-      "https://parent.example",
-    );
+    const execute = registerSensitiveTool("https://parent.example");
 
     expect(() =>
       messageHandler?.(
@@ -187,17 +192,7 @@ describe("AssistantFrameProvider", () => {
   });
 
   it("only accepts tool calls from the parent window", async () => {
-    const execute = vi.fn(async () => "result");
-    AssistantFrameProvider.addModelContextProvider(
-      {
-        getModelContext: () => ({
-          tools: {
-            sensitiveTool: createTool(execute),
-          },
-        }),
-      },
-      "https://parent.example",
-    );
+    const execute = registerSensitiveTool("https://parent.example");
 
     const otherWindow = {
       postMessage: vi.fn(),
@@ -213,12 +208,7 @@ describe("AssistantFrameProvider", () => {
   });
 
   it("defaults to the current origin", async () => {
-    const execute = vi.fn(async () => "result");
-    AssistantFrameProvider.addModelContextProvider({
-      getModelContext: () => ({
-        tools: { sensitiveTool: createTool(execute) },
-      }),
-    });
+    const execute = registerSensitiveTool();
 
     expect(parentWindow.postMessage).toHaveBeenLastCalledWith(
       expect.anything(),
@@ -319,12 +309,7 @@ describe("AssistantFrameProvider", () => {
   );
 
   it("runs tool calls addressed to its own document", async () => {
-    const execute = vi.fn(async () => "result");
-    AssistantFrameProvider.addModelContextProvider({
-      getModelContext: () => ({
-        tools: { sensitiveTool: createTool(execute) },
-      }),
-    });
+    const execute = registerSensitiveTool();
     const documentId = vi.mocked(parentWindow.postMessage).mock.lastCall![0]
       .message.documentId as string;
 
@@ -808,17 +793,7 @@ describe("AssistantFrameProvider", () => {
       "*",
     );
 
-    const execute = vi.fn(async () => "result");
-    AssistantFrameProvider.addModelContextProvider(
-      {
-        getModelContext: () => ({
-          tools: {
-            sensitiveTool: createTool(execute),
-          },
-        }),
-      },
-      "https://parent.example",
-    );
+    const execute = registerSensitiveTool("https://parent.example");
 
     expect(parentWindow.postMessage).toHaveBeenLastCalledWith(
       expect.anything(),
@@ -835,17 +810,7 @@ describe("AssistantFrameProvider", () => {
   });
 
   it("does not downgrade a strict origin policy for a wildcard provider", async () => {
-    const execute = vi.fn(async () => "result");
-    AssistantFrameProvider.addModelContextProvider(
-      {
-        getModelContext: () => ({
-          tools: {
-            sensitiveTool: createTool(execute),
-          },
-        }),
-      },
-      "https://parent.example",
-    );
+    const execute = registerSensitiveTool("https://parent.example");
     AssistantFrameProvider.addModelContextProvider(
       { getModelContext: () => ({}) },
       "*",
@@ -1330,17 +1295,7 @@ describe("AssistantFrameProvider", () => {
       { getModelContext: () => ({}) },
       "https://parent.example",
     );
-    const execute = vi.fn(async () => "result");
-    AssistantFrameProvider.addModelContextProvider(
-      {
-        getModelContext: () => ({
-          tools: {
-            sensitiveTool: createTool(execute),
-          },
-        }),
-      },
-      "https://parent.example",
-    );
+    const execute = registerSensitiveTool("https://parent.example");
 
     unsubscribeFirst();
 

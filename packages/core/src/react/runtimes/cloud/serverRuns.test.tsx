@@ -146,6 +146,41 @@ const freshRun = (messageId: string | null): Run => ({
   last_heartbeat_ms_ago: 1_000,
 });
 
+/** The newest page lists the running reply; the older page arrives `olderPageDelayMs` later. */
+const makePagedRunCloud = (
+  lastHeartbeatMsAgo: number,
+  olderPageDelayMs: number,
+) => {
+  const cloud = makeCloud({ rows: [user, partial], run: null });
+  vi.mocked(cloud.threads.messages.list).mockImplementation((async (
+    _threadId: string,
+    query?: { after?: string },
+  ) => {
+    if (!query?.after) {
+      return {
+        messages: [
+          {
+            ...partial,
+            run: {
+              status: "running",
+              last_heartbeat_ms_ago: lastHeartbeatMsAgo,
+            },
+          },
+        ],
+        run: {
+          ...freshRun("msg_a1"),
+          last_heartbeat_ms_ago: lastHeartbeatMsAgo,
+        },
+        has_more: true,
+        next_cursor: "page-2",
+      };
+    }
+    await new Promise((resolve) => setTimeout(resolve, olderPageDelayMs));
+    return { messages: [user], run: null, has_more: false };
+  }) as typeof cloud.threads.messages.list);
+  return cloud;
+};
+
 afterEach(() => {
   vi.useRealTimers();
 });
@@ -195,32 +230,7 @@ describe("cloud history with unstable_serverRuns", () => {
   it("does not resume a run that aged past staleAfter while load paged through older messages", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-12-10T00:00:00Z"));
-    const cloud = makeCloud({ rows: [user, partial], run: null });
-    vi.mocked(cloud.threads.messages.list).mockImplementation((async (
-      _threadId: string,
-      query?: { after?: string },
-    ) => {
-      if (!query?.after) {
-        return {
-          messages: [
-            {
-              ...partial,
-              run: { status: "running", last_heartbeat_ms_ago: 20_000 },
-            },
-          ],
-          run: {
-            status: "running",
-            message_id: "msg_a1",
-            parent_id: "msg_u1",
-            last_heartbeat_ms_ago: 20_000,
-          },
-          has_more: true,
-          next_cursor: "page-2",
-        };
-      }
-      await new Promise((resolve) => setTimeout(resolve, 15_000));
-      return { messages: [user], run: null, has_more: false };
-    }) as typeof cloud.threads.messages.list);
+    const cloud = makePagedRunCloud(20_000, 15_000);
 
     const loadPromise = mount(cloud).load();
     await vi.advanceTimersByTimeAsync(15_000);
@@ -240,32 +250,7 @@ describe("cloud history with unstable_serverRuns", () => {
   it("resumes a multi-page load when the run is still fresh after later pages finish", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-12-10T00:00:00Z"));
-    const cloud = makeCloud({ rows: [user, partial], run: null });
-    vi.mocked(cloud.threads.messages.list).mockImplementation((async (
-      _threadId: string,
-      query?: { after?: string },
-    ) => {
-      if (!query?.after) {
-        return {
-          messages: [
-            {
-              ...partial,
-              run: { status: "running", last_heartbeat_ms_ago: 10_000 },
-            },
-          ],
-          run: {
-            status: "running",
-            message_id: "msg_a1",
-            parent_id: "msg_u1",
-            last_heartbeat_ms_ago: 10_000,
-          },
-          has_more: true,
-          next_cursor: "page-2",
-        };
-      }
-      await new Promise((resolve) => setTimeout(resolve, 5_000));
-      return { messages: [user], run: null, has_more: false };
-    }) as typeof cloud.threads.messages.list);
+    const cloud = makePagedRunCloud(10_000, 5_000);
 
     const loadPromise = mount(cloud).load();
     await vi.advanceTimersByTimeAsync(5_000);
@@ -279,32 +264,7 @@ describe("cloud history with unstable_serverRuns", () => {
   it("marks a formatted row run as stale when load paged past staleAfter", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-12-10T00:00:00Z"));
-    const cloud = makeCloud({ rows: [user, partial], run: null });
-    vi.mocked(cloud.threads.messages.list).mockImplementation((async (
-      _threadId: string,
-      query?: { after?: string },
-    ) => {
-      if (!query?.after) {
-        return {
-          messages: [
-            {
-              ...partial,
-              run: { status: "running", last_heartbeat_ms_ago: 20_000 },
-            },
-          ],
-          run: {
-            status: "running",
-            message_id: "msg_a1",
-            parent_id: "msg_u1",
-            last_heartbeat_ms_ago: 20_000,
-          },
-          has_more: true,
-          next_cursor: "page-2",
-        };
-      }
-      await new Promise((resolve) => setTimeout(resolve, 15_000));
-      return { messages: [user], run: null, has_more: false };
-    }) as typeof cloud.threads.messages.list);
+    const cloud = makePagedRunCloud(20_000, 15_000);
 
     const formatted = mount(cloud).withFormat!<
       { id: string },
