@@ -658,16 +658,7 @@ describe("dataVocabulary Chart showAxis niceMax ticks", () => {
     expect(ticksHtml).toContain("<div>25</div>");
     expect(ticksHtml).toContain("<div>12.5</div>");
     expect(ticksHtml).toContain("<div>0</div>");
-  });
-
-  it("scales marks against niceMax (not the raw max) when the axis is shown", () => {
-    const html = render({
-      $type: "Chart",
-      variant: "bar",
-      showAxis: true,
-      data: [{ value: 42 }],
-    });
-    // niceMax = 50, so height = (42/50)*40 = 33.6, not (42/42)*40 = 40.
+    // Bars scale against 50 too: (42/50)*40 = 33.6, not (42/42)*40 = 40.
     expect(html).toContain('height="33.6"');
   });
 

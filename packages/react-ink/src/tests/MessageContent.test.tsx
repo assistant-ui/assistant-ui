@@ -332,7 +332,19 @@ describe("MessageContent", () => {
     });
   });
 
-  it("uses tools.mcpApp for a tool call with a ui:// resource", async () => {
+  it.each([
+    [
+      "uses tools.mcpApp for a tool call with a ui:// resource",
+      { resourceUri: "ui://chart", expected: "mcp app" },
+    ],
+    [
+      "ignores tools.mcpApp for a non-ui:// resource",
+      {
+        resourceUri: "https://example.com/chart",
+        expected: "render prop tool",
+      },
+    ],
+  ])("%s", async (_, { resourceUri, expected }) => {
     const McpUI = () => <Text>mcp app</Text>;
     mockMessageState(mockUseAuiState, {
       tools: {
@@ -348,7 +360,7 @@ describe("MessageContent", () => {
             toolName: "show_chart",
             args: {},
             argsText: "{}",
-            mcp: { app: { resourceUri: "ui://chart" } },
+            mcp: { app: { resourceUri } },
             status: { type: "complete" },
           },
         ],
@@ -367,45 +379,7 @@ describe("MessageContent", () => {
       <MessageContent renderToolCall={() => <Text>render prop tool</Text>} />,
     );
 
-    expect(frame).toBe("mcp app");
-  });
-
-  it("ignores tools.mcpApp for a non-ui:// resource", async () => {
-    const McpUI = () => <Text>mcp app</Text>;
-    mockMessageState(mockUseAuiState, {
-      tools: {
-        toolUIs: {},
-        mcpApp: { render: McpUI },
-      },
-      dataRenderers: { renderers: {}, fallbacks: [] },
-      message: {
-        parts: [
-          {
-            type: "tool-call",
-            toolCallId: "tool-call-1",
-            toolName: "show_chart",
-            args: {},
-            argsText: "{}",
-            mcp: { app: { resourceUri: "https://example.com/chart" } },
-            status: { type: "complete" },
-          },
-        ],
-      },
-    });
-    mockUseAui.mockReturnValue({
-      message: {
-        part: () => ({
-          addToolResult: vi.fn(),
-          resumeToolCall: vi.fn(),
-        }),
-      },
-    });
-
-    const frame = await renderFrame(
-      <MessageContent renderToolCall={() => <Text>render prop tool</Text>} />,
-    );
-
-    expect(frame).toBe("render prop tool");
+    expect(frame).toBe(expected);
   });
 
   it("uses registered named data renderer before renderData", async () => {
