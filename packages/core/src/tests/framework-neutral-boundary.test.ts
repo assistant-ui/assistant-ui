@@ -199,15 +199,13 @@ describe("framework neutral boundary", () => {
     },
   );
 
-  it.skipIf(!existsSync(resolve(SRC_DIR, "../dist/internal.js")))(
-    "loads the built internal entry without React installed",
-    () => {
-      const result = spawnSync(
-        process.execPath,
-        [
-          "--input-type=module",
-          "--eval",
-          `
+  it("loads the built internal entry without React installed", () => {
+    const result = spawnSync(
+      process.execPath,
+      [
+        "--input-type=module",
+        "--eval",
+        `
           import { registerHooks } from "node:module";
           registerHooks({
             resolve(specifier, context, nextResolve) {
@@ -219,12 +217,11 @@ describe("framework neutral boundary", () => {
           });
           await import("@assistant-ui/core/internal");
         `,
-        ],
-        { cwd: SRC_DIR, encoding: "utf8" },
-      );
-      expect(result.status, result.stderr).toBe(0);
-    },
-  );
+      ],
+      { cwd: SRC_DIR, encoding: "utf8" },
+    );
+    expect(result.status, result.stderr).toBe(0);
+  });
 
   it("the store entry graphs stay hostable inside a tap root", () => {
     const violations: string[] = [];

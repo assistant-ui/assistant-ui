@@ -179,42 +179,39 @@ describe("@assistant-ui/tap/standalone-shim import graph", () => {
     }
   });
 
-  it.skipIf(!existsSync(DIST_ENTRY_FILES[0]!))(
-    "keeps the built dist graph free of react and the react-shim",
-    () => {
-      const visited = new Set<string>();
-      const pending = [...DIST_ENTRY_FILES];
-      const violations: string[] = [];
+  it("keeps the built dist graph free of react and the react-shim", () => {
+    const visited = new Set<string>();
+    const pending = [...DIST_ENTRY_FILES];
+    const violations: string[] = [];
 
-      while (pending.length > 0) {
-        const file = pending.pop()!;
-        if (visited.has(file)) continue;
-        visited.add(file);
+    while (pending.length > 0) {
+      const file = pending.pop()!;
+      if (visited.has(file)) continue;
+      visited.add(file);
 
-        const source = readFileSync(file, "utf8");
-        for (const match of source.matchAll(
-          /(?:from\s+|import\s+)["']([^"']+)["']/g,
-        )) {
-          const specifier = match[1]!;
-          if (
-            specifier === "react" ||
-            specifier.startsWith("react/") ||
-            specifier.includes("react-shim")
-          ) {
-            violations.push(`${relative(DIST_DIR, file)} -> ${specifier}`);
-            continue;
-          }
-          if (specifier.startsWith(".")) {
-            pending.push(resolve(dirname(file), specifier));
-          }
+      const source = readFileSync(file, "utf8");
+      for (const match of source.matchAll(
+        /(?:from\s+|import\s+)["']([^"']+)["']/g,
+      )) {
+        const specifier = match[1]!;
+        if (
+          specifier === "react" ||
+          specifier.startsWith("react/") ||
+          specifier.includes("react-shim")
+        ) {
+          violations.push(`${relative(DIST_DIR, file)} -> ${specifier}`);
+          continue;
+        }
+        if (specifier.startsWith(".")) {
+          pending.push(resolve(dirname(file), specifier));
         }
       }
+    }
 
-      expect(
-        violations,
-        `The published standalone entries must resolve without react installed. aui-build rewrites bare react imports to the react-shim, so any react usage in a module reachable from the standalone shim reintroduces the dependency:\n` +
-          violations.map((v) => `  - ${v}`).join("\n"),
-      ).toEqual([]);
-    },
-  );
+    expect(
+      violations,
+      `The published standalone entries must resolve without react installed. aui-build rewrites bare react imports to the react-shim, so any react usage in a module reachable from the standalone shim reintroduces the dependency:\n` +
+        violations.map((v) => `  - ${v}`).join("\n"),
+    ).toEqual([]);
+  });
 });
