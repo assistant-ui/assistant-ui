@@ -1,9 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { AssistantTransportDecoder } from "./AssistantTransport";
-import { AssistantMessageAccumulator } from "../../accumulators/assistant-message-accumulator";
 import type { AssistantStreamChunk } from "../../AssistantStreamChunk";
-import type { AssistantMessage } from "../../utils/types";
+import { expectWeatherMessage } from "../__tests__/weather-message";
 import interop from "../../../../../../python/assistant-stream/tests/fixtures/interop/assistant-transport.json";
 
 const fixture = readFileSync(
@@ -50,117 +49,20 @@ describe("Python encoder interop", () => {
   it("accumulates the decoded fixture into a canonical message", async () => {
     const decoded = await decodeFixture(fixture.length);
     expect(decoded).toHaveLength(53);
-    const source = new ReadableStream<AssistantStreamChunk>({
-      start(controller) {
-        for (const chunk of decoded) {
-          controller.enqueue(chunk);
-        }
-        controller.close();
-      },
-    });
-
-    const messages: AssistantMessage[] = [];
-    await source.pipeThrough(new AssistantMessageAccumulator()).pipeTo(
-      new WritableStream({
-        write(message) {
-          messages.push(message);
-        },
-      }),
-    );
-
-    const interim = messages
-      .filter(
-        (message) =>
-          message.parts[2]?.type === "tool-call" &&
-          message.parts[2].isPreliminary,
-      )
-      .at(-1)!;
-    expect(interim.parts[2]).toMatchObject({
-      type: "tool-call",
-      state: "call",
-      args: { city: "NYC" },
-      result: { status: "working" },
-      isPreliminary: true,
-      status: { type: "running", isArgsComplete: true },
-    });
-
-    const message = messages.at(-1)!;
-    expect(message.metadata.timing?.tokenCount).toBe(48);
+    const message = await expectWeatherMessage(decoded, 7);
     expect(message.parts).toHaveLength(11);
     expect(message.parts[9]).toMatchObject({
       type: "text",
       text: "Updated forecast",
     });
-    expect(message.parts[0]).toMatchObject({
-      type: "reasoning",
-      text: "Let me check the weather.",
-    });
     expect(message.parts[1]).toMatchObject({
-      type: "text",
-      text: "Checking now.",
       providerMetadata: { weather: { requestId: "req_1" } },
-    });
-    expect(message.parts[2]).toMatchObject({
-      type: "tool-call",
-      toolCallId: "call_1",
-      toolName: "get_weather",
-      state: "result",
-      argsText: '{"city": "NYC"}',
-      args: { city: "NYC" },
-      result: { temp: 70 },
-      isError: false,
-      messages: [
-        { role: "assistant", content: [{ type: "text", text: "Sunny" }] },
-      ],
-    });
-    expect(message.parts[2]).not.toHaveProperty("isPreliminary");
-    expect(message.parts[3]).toMatchObject({
-      type: "source",
-      sourceType: "url",
-      id: "s1",
-      url: "https://example.com",
-      title: "Example",
-    });
-    expect(message.parts[4]).toMatchObject({
-      type: "text",
-      text: "It is sunny.",
-    });
-    expect(message.parts[5]).toMatchObject({
-      type: "file",
-      mimeType: "image/png",
-      data: "aGVsbG8=",
     });
     expect(message.parts[6]).toMatchObject({
       type: "tool-call",
       toolCallId: "call_time",
       providerExecuted: true,
       result: "12:00 UTC",
-    });
-    expect(messages.map((snapshot) => snapshot.parts[7])).toContainEqual(
-      expect.objectContaining({
-        toolCallId: "call_report",
-        isPreliminary: true,
-        modelContent: [{ type: "text", text: "Preparing forecast" }],
-      }),
-    );
-    expect(message.parts[7]).toHaveProperty("approval", {
-      id: "approval_report",
-      approved: true,
-    });
-    expect(message.parts[7]).toMatchObject({
-      type: "tool-call",
-      toolCallId: "call_report",
-      state: "result",
-      result: "ready",
-      modelContent: [
-        { type: "text", text: "Forecast attached" },
-        {
-          type: "file",
-          data: "NzA=",
-          mediaType: "text/plain",
-          filename: "forecast.txt",
-        },
-      ],
     });
     expect(message.parts[8]).toMatchObject({
       type: "source",
@@ -177,29 +79,6 @@ describe("Python encoder interop", () => {
       name: "forecast",
       data: { temp: 70 },
       parentId: "call_report",
-    });
-    expect(message.metadata.unstable_state).toEqual({ status: "running" });
-    expect(message.metadata.unstable_data).toEqual([{ progress: 1 }]);
-    expect(message.metadata.unstable_annotations).toEqual([
-      { type: "citation", id: "a1" },
-    ]);
-    expect(message.metadata.steps).toEqual([
-      {
-        state: "finished",
-        messageId: "msg_1",
-        finishReason: "stop",
-        usage: { inputTokens: 12, outputTokens: 34 },
-        isContinued: false,
-      },
-    ]);
-    expect(message.status).toEqual({
-      type: "incomplete",
-      reason: "error",
-      error: {
-        code: "weather_delay",
-        message: "Forecast delayed",
-        severity: "warning",
-      },
     });
   });
 });
