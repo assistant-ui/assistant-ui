@@ -218,6 +218,17 @@ describe("completeExternalMessageConversion", () => {
 });
 
 describe("convertExternalMessageCallback", () => {
+  it("keeps the input preview in conversion errors on a code point boundary", () => {
+    const prefix = "a".repeat(198);
+    expect(() =>
+      convertExternalMessageCallback(
+        prefix + "😀more",
+        () => null as never,
+        {},
+      ),
+    ).toThrow(`for input "${prefix}…`);
+  });
+
   it.each([
     ["a missing toolCallId", { role: "tool", result: "ok" }],
     ["an empty toolCallId", { role: "tool", toolCallId: "", result: "ok" }],

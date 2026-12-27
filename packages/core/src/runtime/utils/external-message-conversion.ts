@@ -1,3 +1,4 @@
+import { textPrefixEnd } from "../../utils/textPrefixEnd";
 import type { ReadonlyJSONValue } from "assistant-stream/utils";
 import type { ToolExecutionStatus } from "../../runtimes/tool-invocations/ToolInvocationTracker";
 import {
@@ -84,7 +85,8 @@ const stringifyForError = (value: unknown) => {
     /* circular */
   }
   text ??= String(value);
-  return text.length > 200 ? `${text.slice(0, 200)}…` : text;
+  if (text.length <= 200) return text;
+  return `${text.slice(0, textPrefixEnd(text, 200))}…`;
 };
 
 const toCallbackOutputs = (
