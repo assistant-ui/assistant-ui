@@ -1030,7 +1030,7 @@ describe("DataStreamDecoder interleaved tool-call args", () => {
 });
 
 describe("file parts on the data stream", () => {
-  it("carries file parts on the wire", async () => {
+  it("encodes a file part on the wire and decodes it back", async () => {
     const lines = await encodeChunks([
       {
         type: "part-start",
@@ -1047,21 +1047,7 @@ describe("file parts on the data stream", () => {
     expect(lines).toEqual([
       'k:{"data":"data:image/png;base64,AAAA","mimeType":"image/png"}',
     ]);
-  });
 
-  it("round-trips a file part", async () => {
-    const lines = await encodeChunks([
-      {
-        type: "part-start",
-        path: [],
-        part: {
-          type: "file",
-          data: "data:image/png;base64,AAAA",
-          mimeType: "image/png",
-        },
-      },
-      { type: "part-finish", path: [0] },
-    ]);
     const chunks = await decodeLines(lines);
 
     expect(
