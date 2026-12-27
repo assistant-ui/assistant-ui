@@ -80,8 +80,13 @@ export const formatWhen = (
   return `${datePart} ${time}`;
 };
 
-export const truncate = (value: string, max = 120) =>
-  value.length > max ? `${value.slice(0, max)}...` : value;
+export const truncate = (value: string, max = 120) => {
+  if (value.length <= max) return value;
+  // Cutting after a high surrogate would leave half of an emoji, shown as U+FFFD.
+  const last = value.charCodeAt(max - 1);
+  const end = last >= 0xd800 && last <= 0xdbff ? max - 1 : max;
+  return `${value.slice(0, end)}...`;
+};
 
 export const formatClockTime = (value: Date) =>
   `${value.getHours().toString().padStart(2, "0")}:${value
