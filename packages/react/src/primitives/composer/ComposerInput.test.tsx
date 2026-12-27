@@ -735,6 +735,38 @@ describe("ComposerPrimitiveInput", () => {
       },
     );
 
+    it.each([
+      ['<a href="file:///photo.png">Open</a>', true],
+      ['<a href="&#102;ile&colon;///photo.png">Open</a>', true],
+      [
+        '<a data-href="file:///photo.png" href="https://example.com">Open</a>',
+        false,
+      ],
+      ['<!-- <a href="file:///photo.png">Open</a> --><p>Open</p>', false],
+    ] as const)(
+      "handles %s when clipboard parsing is blocked",
+      async (html, attach) => {
+        threadState.capabilities = { queue: false, attachments: true };
+        const textarea = await mount();
+        const file = new File(["png"], "image.png", { type: "image/png" });
+        const blocked = vi
+          .spyOn(Element.prototype, "innerHTML", "set")
+          .mockImplementation(() => {
+            throw new TypeError("TrustedHTML required");
+          });
+        try {
+          const event = firePaste(textarea, [file], {
+            "text/plain": "Open",
+            "text/html": html,
+          });
+          expect(event.defaultPrevented).toBe(attach);
+          expect(addAttachment).toHaveBeenCalledTimes(attach ? 1 : 0);
+        } finally {
+          blocked.mockRestore();
+        }
+      },
+    );
+
     it("attaches every image when several accompany text", async () => {
       threadState.capabilities = { queue: false, attachments: true };
       const textarea = await mount();

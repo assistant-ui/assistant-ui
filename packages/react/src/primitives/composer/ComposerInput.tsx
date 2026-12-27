@@ -37,6 +37,28 @@ import {
 
 const TOUCH_PRIMARY_QUERY = "(pointer: coarse) and (not (any-pointer: fine))";
 
+// Trusted Types can block the template fallback on browsers without setHTML.
+const hasAttachmentMarkup = (html: string) => {
+  const markup = html.replace(
+    /<!--[\s\S]*?(?:-->|$)|<(script|style|textarea|title|xmp|iframe|noembed|noframes)\b[^>]*>[\s\S]*?(?:<\/\1\s*>|$)/gi,
+    "",
+  );
+  if (/<(?:img|v:imagedata)\b/i.test(markup)) return true;
+  const links =
+    /<a(?=\s)(?:[^"'<>]|"[^"]*"|'[^']*')*?\shref\s*=\s*(?:["']\s*)?([^\s"'<>]+)/gi;
+  for (const match of markup.matchAll(links)) {
+    const target = match[1]!.replace(
+      /&#(?:x([\da-f]+)|(\d+));?/gi,
+      (entity, hex, decimal) => {
+        const code = hex ? Number.parseInt(hex, 16) : Number(decimal);
+        return code < 128 ? String.fromCharCode(code) : entity;
+      },
+    );
+    if (/^file(?::|&colon;)/i.test(target.trimStart())) return true;
+  }
+  return false;
+};
+
 // Office can put a single preview image on the clipboard alongside the selected text.
 const isTextWithPicture = (data: DataTransfer, files: File[]) => {
   if (files.length !== 1 || !files[0]!.type.startsWith("image/")) return false;
@@ -56,9 +78,8 @@ const isTextWithPicture = (data: DataTransfer, files: File[]) => {
       template.innerHTML = html;
     }
   } catch {
-    // Trusted Types can block parsing on browsers without setHTML.
     return (
-      !/<(?:img|v:imagedata)\b/i.test(html) &&
+      !hasAttachmentMarkup(html) &&
       text !== files[0]!.name &&
       !/^file:/i.test(data.getData("text/uri-list").trimStart())
     );
