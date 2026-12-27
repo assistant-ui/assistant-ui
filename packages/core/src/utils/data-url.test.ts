@@ -97,25 +97,57 @@ describe("parseDataUrl", () => {
     });
   });
 
-  it("allows an empty payload with an omitted media type", () => {
-    expect(parseDataUrl("data:;base64,")).toEqual({
-      mimeType: "application/octet-stream",
-      data: "",
-    });
-  });
-
-  it("parses a base64 data URL", () => {
-    expect(parseDataUrl("data:image/png;base64,aGVsbG8=")).toEqual({
-      mimeType: "image/png",
-      data: "aGVsbG8=",
-    });
-  });
-
-  it("parses a data URL with extra parameters", () => {
-    expect(parseDataUrl("data:text/plain;charset=utf-8;base64,aGk=")).toEqual({
-      mimeType: "text/plain",
-      data: "aGk=",
-    });
+  it.each([
+    [
+      "an empty payload with an omitted media type",
+      "data:;base64,",
+      "application/octet-stream",
+      "",
+    ],
+    [
+      "a base64 payload",
+      "data:image/png;base64,aGVsbG8=",
+      "image/png",
+      "aGVsbG8=",
+    ],
+    [
+      "extra parameters",
+      "data:text/plain;charset=utf-8;base64,aGk=",
+      "text/plain",
+      "aGk=",
+    ],
+    [
+      "an empty payload with a declared media type",
+      "data:image/png;base64,",
+      "image/png",
+      "",
+    ],
+    [
+      "an uppercase scheme",
+      "DATA:image/png;base64,aGVsbG8=",
+      "image/png",
+      "aGVsbG8=",
+    ],
+    [
+      "a mixed-case scheme and base64 token",
+      "Data:image/png;Base64,aGVsbG8=",
+      "image/png",
+      "aGVsbG8=",
+    ],
+    [
+      "whitespace around the media type",
+      "data: image/png ;base64,aGVsbG8=",
+      "image/png",
+      "aGVsbG8=",
+    ],
+    [
+      "an uppercase media type",
+      "data:IMAGE/PNG;base64,aGVsbG8=",
+      "image/png",
+      "aGVsbG8=",
+    ],
+  ])("parses a data URL with %s", (_label, value, mimeType, data) => {
+    expect(parseDataUrl(value)).toEqual({ mimeType, data });
   });
 
   it("returns null for non-base64 data URLs", () => {
@@ -153,40 +185,12 @@ describe("parseDataUrl", () => {
     });
   });
 
-  it("parses a data URL with an empty payload as zero-byte data", () => {
-    expect(parseDataUrl("data:image/png;base64,")).toEqual({
-      mimeType: "image/png",
-      data: "",
-    });
-  });
-
   it("uses a contextual media type when the URL omits one", () => {
     expect(
       parseDataUrl("data:;charset=utf-8;base64,SGVsbG8=", "text/markdown"),
     ).toEqual({
       mimeType: "text/markdown",
       data: "SGVsbG8=",
-    });
-  });
-
-  it("parses an uppercase scheme", () => {
-    expect(parseDataUrl("DATA:image/png;base64,aGVsbG8=")).toEqual({
-      mimeType: "image/png",
-      data: "aGVsbG8=",
-    });
-  });
-
-  it("parses a mixed-case scheme and base64 token", () => {
-    expect(parseDataUrl("Data:image/png;Base64,aGVsbG8=")).toEqual({
-      mimeType: "image/png",
-      data: "aGVsbG8=",
-    });
-  });
-
-  it("trims whitespace around the captured mime type", () => {
-    expect(parseDataUrl("data: image/png ;base64,aGVsbG8=")).toEqual({
-      mimeType: "image/png",
-      data: "aGVsbG8=",
     });
   });
 
@@ -223,13 +227,6 @@ describe("parseDataUrl", () => {
     ).toEqual({
       mimeType: "application/octet-stream",
       data: "aGk=",
-    });
-  });
-
-  it("lowercases the captured mime type", () => {
-    expect(parseDataUrl("data:IMAGE/PNG;base64,aGVsbG8=")).toEqual({
-      mimeType: "image/png",
-      data: "aGVsbG8=",
     });
   });
 
@@ -367,43 +364,32 @@ describe("resolveFilePartSource", () => {
     ).toEqual({ kind: "url", url: "https://example.com/file.pdf" });
   });
 
-  it("decodes data URLs and uses their media type", () => {
-    expect(
-      resolveFilePartSource({
+  it.each([
+    [
+      "a data URL with its own media type",
+      {
         data: "data:image/png;base64,aGVsbG8=",
         mimeType: "application/octet-stream",
-      }),
-    ).toEqual({
-      kind: "data",
-      data: "aGVsbG8=",
-      mimeType: "image/png",
-    });
-  });
-
-  it("decodes data URLs without a media type using the part media type", () => {
-    expect(
-      resolveFilePartSource({
-        data: "data:;base64,SGVsbG8=",
-        mimeType: "application/pdf",
-      }),
-    ).toEqual({
-      kind: "data",
-      data: "SGVsbG8=",
-      mimeType: "application/pdf",
-    });
-  });
-
-  it("uses the binary data URL default when neither source declares a media type", () => {
-    expect(
-      resolveFilePartSource({
-        data: "data:;base64,SGVsbG8=",
-        mimeType: "",
-      }),
-    ).toEqual({
-      kind: "data",
-      data: "SGVsbG8=",
-      mimeType: "application/octet-stream",
-    });
+      },
+      { data: "aGVsbG8=", mimeType: "image/png" },
+    ],
+    [
+      "a data URL using the part media type",
+      { data: "data:;base64,SGVsbG8=", mimeType: "application/pdf" },
+      { data: "SGVsbG8=", mimeType: "application/pdf" },
+    ],
+    [
+      "a data URL using the binary default",
+      { data: "data:;base64,SGVsbG8=", mimeType: "" },
+      { data: "SGVsbG8=", mimeType: "application/octet-stream" },
+    ],
+    [
+      "opaque data with its declared media type",
+      { data: "provider-file-id", mimeType: "application/pdf" },
+      { data: "provider-file-id", mimeType: "application/pdf" },
+    ],
+  ])("resolves %s", (_label, part, expected) => {
+    expect(resolveFilePartSource(part)).toEqual({ kind: "data", ...expected });
   });
 
   it.each(["SGVsbG8=", "data:;base64,SGVsbG8="])(
@@ -416,17 +402,4 @@ describe("resolveFilePartSource", () => {
       });
     },
   );
-
-  it("passes through opaque data with its declared media type", () => {
-    expect(
-      resolveFilePartSource({
-        data: "provider-file-id",
-        mimeType: "application/pdf",
-      }),
-    ).toEqual({
-      kind: "data",
-      data: "provider-file-id",
-      mimeType: "application/pdf",
-    });
-  });
 });
