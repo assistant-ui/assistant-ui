@@ -2,6 +2,8 @@
 
 import { type RefObject, useCallback, useEffect, useRef } from "react";
 import { acquireScrollLock } from "@assistant-ui/core/internal";
+import { useThreadViewportStore } from "../../context/react/ThreadViewportContext";
+import { restoreTopAnchorClamp } from "../thread/topAnchor/mountTopAnchorReserve";
 
 /**
  * Locks scroll position during collapsible/height animations and hides scrollbar.
@@ -10,7 +12,6 @@ import { acquireScrollLock } from "@assistant-ui/core/internal";
  * providing a smooth user experience. It finds the nearest scrollable ancestor and
  * temporarily locks its scroll position while the animation completes.
  *
- * - Prevents forced reflows: no layout reads, mutations scoped to scrollable parent only
  * - Reactive: only intercepts scroll events when browser actually adjusts
  * - Cleans up automatically after animation duration
  *
@@ -33,6 +34,7 @@ export const useScrollLock = <T extends HTMLElement = HTMLElement>(
   animatedElementRef: RefObject<T | null>,
   animationDuration: number,
 ) => {
+  const viewportStore = useThreadViewportStore({ optional: true });
   const cleanupRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
@@ -44,6 +46,9 @@ export const useScrollLock = <T extends HTMLElement = HTMLElement>(
   return useCallback(() => {
     cleanupRef.current?.();
 
+    // A collapse can clamp the viewport before this runs in a layout effect.
+    // Undo that first, or the lock would hold the clamped position.
+    if (viewportStore) restoreTopAnchorClamp(viewportStore);
     const release = acquireScrollLock(animatedElementRef.current);
     if (!release) {
       cleanupRef.current = null;
@@ -60,5 +65,5 @@ export const useScrollLock = <T extends HTMLElement = HTMLElement>(
       release();
       cleanupRef.current = null;
     };
-  }, [animationDuration, animatedElementRef]);
+  }, [animationDuration, animatedElementRef, viewportStore]);
 };
