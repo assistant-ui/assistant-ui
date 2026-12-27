@@ -1697,6 +1697,10 @@ describe("BaseComposerRuntimeCore.send restore-on-failure", () => {
     composer.setText("fresh draft");
     await composer.send();
     expect(append).toHaveBeenCalledTimes(1);
+    expect(append.mock.calls[0]![0]).toMatchObject({
+      content: [{ type: "text", text: "fresh draft" }],
+      attachments: [],
+    });
 
     resolveSend();
     await staleSend;
