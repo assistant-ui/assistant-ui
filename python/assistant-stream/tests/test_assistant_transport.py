@@ -286,25 +286,20 @@ async def test_assistant_transport_encoder_finishes_args_on_a_preliminary_result
     `setResponse` does and keeps the part open; the final result closes it.
     Args arriving after the interim result are dropped, as they are on the
     data stream."""
-    encoder = AssistantTransportEncoder()
-
-    async def stream():
-        yield ToolCallBeginChunk(tool_call_id="tool_1", tool_name="get_weather")
-        yield ToolCallDeltaChunk(tool_call_id="tool_1", args_text_delta='{"city": "NYC"}')
-        yield ToolResultChunk(
-            tool_call_id="tool_1", result={"status": "working"}, is_preliminary=True
-        )
-        yield ToolCallDeltaChunk(tool_call_id="tool_1", args_text_delta=" late")
-        yield ToolResultChunk(
-            tool_call_id="tool_1", result={"temp": 68}, is_preliminary=True
-        )
-        yield ToolResultChunk(tool_call_id="tool_1", result={"temp": 70})
-
-    collected = [
-        json.loads(line[6:-2])
-        async for line in encoder.encode_stream(stream())
-        if line != "data: [DONE]\n\n"
-    ]
+    collected = await _frames(
+        [
+            ToolCallBeginChunk(tool_call_id="tool_1", tool_name="get_weather"),
+            ToolCallDeltaChunk(tool_call_id="tool_1", args_text_delta='{"city": "NYC"}'),
+            ToolResultChunk(
+                tool_call_id="tool_1", result={"status": "working"}, is_preliminary=True
+            ),
+            ToolCallDeltaChunk(tool_call_id="tool_1", args_text_delta=" late"),
+            ToolResultChunk(
+                tool_call_id="tool_1", result={"temp": 68}, is_preliminary=True
+            ),
+            ToolResultChunk(tool_call_id="tool_1", result={"temp": 70}),
+        ]
+    )
 
     assert collected == [
         {
@@ -339,18 +334,13 @@ async def test_assistant_transport_encoder_finishes_args_on_a_preliminary_result
 
 @pytest.mark.anyio
 async def test_assistant_transport_encoder_no_args_preliminary_result_synthesizes_empty_object():
-    encoder = AssistantTransportEncoder()
-
-    async def stream():
-        yield ToolCallBeginChunk(tool_call_id="t1", tool_name="noop")
-        yield ToolResultChunk(tool_call_id="t1", result="working", is_preliminary=True)
-        yield ToolResultChunk(tool_call_id="t1", result="done")
-
-    collected = [
-        json.loads(line[6:-2])
-        async for line in encoder.encode_stream(stream())
-        if line != "data: [DONE]\n\n"
-    ]
+    collected = await _frames(
+        [
+            ToolCallBeginChunk(tool_call_id="t1", tool_name="noop"),
+            ToolResultChunk(tool_call_id="t1", result="working", is_preliminary=True),
+            ToolResultChunk(tool_call_id="t1", result="done"),
+        ]
+    )
 
     assert collected == [
         {
@@ -374,19 +364,14 @@ async def test_assistant_transport_encoder_no_args_preliminary_result_synthesize
 
 @pytest.mark.anyio
 async def test_assistant_transport_encoder_preliminary_only_tool_call_finishes_at_close():
-    encoder = AssistantTransportEncoder()
-
-    async def stream():
-        yield ToolCallBeginChunk(tool_call_id="t1", tool_name="search")
-        yield ToolCallDeltaChunk(tool_call_id="t1", args_text_delta='{"q": 1}')
-        yield ToolResultChunk(tool_call_id="t1", result="working", is_preliminary=True)
-        yield TextDeltaChunk(text_delta="meanwhile")
-
-    collected = [
-        json.loads(line[6:-2])
-        async for line in encoder.encode_stream(stream())
-        if line != "data: [DONE]\n\n"
-    ]
+    collected = await _frames(
+        [
+            ToolCallBeginChunk(tool_call_id="t1", tool_name="search"),
+            ToolCallDeltaChunk(tool_call_id="t1", args_text_delta='{"q": 1}'),
+            ToolResultChunk(tool_call_id="t1", result="working", is_preliminary=True),
+            TextDeltaChunk(text_delta="meanwhile"),
+        ]
+    )
 
     assert collected == [
         {
@@ -490,29 +475,24 @@ async def test_assistant_transport_encoder_canonical_wire_shape():
     accumulator. `update-state` and `error` are already message-level and pass
     through unchanged.
     """
-    encoder = AssistantTransportEncoder()
-
-    async def stream():
-        yield TextDeltaChunk(text_delta="Hello")
-        yield TextDeltaChunk(text_delta=" world")
-        yield ReasoningDeltaChunk(reasoning_delta="thinking")
-        yield ToolCallBeginChunk(tool_call_id="tool_1", tool_name="get_weather")
-        yield ToolCallDeltaChunk(
-            tool_call_id="tool_1", args_text_delta='{"location": "NYC"}'
-        )
-        yield ToolResultChunk(tool_call_id="tool_1", result={"temp": 70})
-        yield SourceChunk(id="src_1", url="https://example.com", title="Example")
-        yield DataChunk(data={"key": "value"})
-        yield UpdateStateChunk(
-            operations=[{"type": "set", "path": [], "value": {"a": 1}}]
-        )
-        yield ErrorChunk(error="boom")
-
-    collected = [
-        json.loads(line[6:-2])
-        async for line in encoder.encode_stream(stream())
-        if line != "data: [DONE]\n\n"
-    ]
+    collected = await _frames(
+        [
+            TextDeltaChunk(text_delta="Hello"),
+            TextDeltaChunk(text_delta=" world"),
+            ReasoningDeltaChunk(reasoning_delta="thinking"),
+            ToolCallBeginChunk(tool_call_id="tool_1", tool_name="get_weather"),
+            ToolCallDeltaChunk(
+                tool_call_id="tool_1", args_text_delta='{"location": "NYC"}'
+            ),
+            ToolResultChunk(tool_call_id="tool_1", result={"temp": 70}),
+            SourceChunk(id="src_1", url="https://example.com", title="Example"),
+            DataChunk(data={"key": "value"}),
+            UpdateStateChunk(
+                operations=[{"type": "set", "path": [], "value": {"a": 1}}]
+            ),
+            ErrorChunk(error="boom"),
+        ]
+    )
 
     assert collected == [
         {"type": "part-start", "part": {"type": "text"}, "path": []},
@@ -560,16 +540,7 @@ async def test_assistant_transport_encoder_canonical_wire_shape():
 async def test_assistant_transport_encoder_wraps_dict_data():
     """A non-list `data` payload is wrapped in a list so the TS accumulator's
     `...chunk.data` spread no longer breaks (the partial-work case in #5153)."""
-    encoder = AssistantTransportEncoder()
-
-    async def stream():
-        yield DataChunk(data={"not": "a list"})
-
-    collected = [
-        json.loads(line[6:-2])
-        async for line in encoder.encode_stream(stream())
-        if line != "data: [DONE]\n\n"
-    ]
+    collected = await _frames([DataChunk(data={"not": "a list"})])
 
     assert collected == [{"type": "data", "data": [{"not": "a list"}]}]
 
@@ -578,23 +549,18 @@ async def test_assistant_transport_encoder_wraps_dict_data():
 async def test_assistant_transport_encoder_parallel_tool_calls_interleave():
     """Parallel tool calls keep their own paths: interleaved args deltas route
     by tool_call_id and neither call's args are truncated by the other."""
-    encoder = AssistantTransportEncoder()
-
-    async def stream():
-        yield ToolCallBeginChunk(tool_call_id="t1", tool_name="alpha")
-        yield ToolCallBeginChunk(tool_call_id="t2", tool_name="beta")
-        yield ToolCallDeltaChunk(tool_call_id="t1", args_text_delta='{"a":')
-        yield ToolCallDeltaChunk(tool_call_id="t2", args_text_delta='{"b":')
-        yield ToolCallDeltaChunk(tool_call_id="t1", args_text_delta="1}")
-        yield ToolCallDeltaChunk(tool_call_id="t2", args_text_delta="2}")
-        yield ToolResultChunk(tool_call_id="t1", result={"r": 1})
-        yield ToolResultChunk(tool_call_id="t2", result={"r": 2})
-
-    collected = [
-        json.loads(line[6:-2])
-        async for line in encoder.encode_stream(stream())
-        if line != "data: [DONE]\n\n"
-    ]
+    collected = await _frames(
+        [
+            ToolCallBeginChunk(tool_call_id="t1", tool_name="alpha"),
+            ToolCallBeginChunk(tool_call_id="t2", tool_name="beta"),
+            ToolCallDeltaChunk(tool_call_id="t1", args_text_delta='{"a":'),
+            ToolCallDeltaChunk(tool_call_id="t2", args_text_delta='{"b":'),
+            ToolCallDeltaChunk(tool_call_id="t1", args_text_delta="1}"),
+            ToolCallDeltaChunk(tool_call_id="t2", args_text_delta="2}"),
+            ToolResultChunk(tool_call_id="t1", result={"r": 1}),
+            ToolResultChunk(tool_call_id="t2", result={"r": 2}),
+        ]
+    )
 
     assert collected == [
         {
@@ -685,17 +651,12 @@ async def test_assistant_transport_encoder_tool_call_without_result_settles_at_c
     controller's dispose path: args-text-finish and part-finish are emitted at
     stream end, so the part renders as a completed call awaiting action rather
     than a perpetually running one."""
-    encoder = AssistantTransportEncoder()
-
-    async def stream():
-        yield ToolCallBeginChunk(tool_call_id="t1", tool_name="ask_human")
-        yield ToolCallDeltaChunk(tool_call_id="t1", args_text_delta='{"q": "ok?"}')
-
-    collected = [
-        json.loads(line[6:-2])
-        async for line in encoder.encode_stream(stream())
-        if line != "data: [DONE]\n\n"
-    ]
+    collected = await _frames(
+        [
+            ToolCallBeginChunk(tool_call_id="t1", tool_name="ask_human"),
+            ToolCallDeltaChunk(tool_call_id="t1", args_text_delta='{"q": "ok?"}'),
+        ]
+    )
 
     assert collected == [
         {
@@ -713,16 +674,7 @@ async def test_assistant_transport_encoder_tool_call_without_result_settles_at_c
 async def test_assistant_transport_encoder_no_args_tool_call_synthesizes_empty_object():
     """A tool call with no streamed args gets the `{}` fallback the TS
     controller synthesizes before args-text-finish."""
-    encoder = AssistantTransportEncoder()
-
-    async def stream():
-        yield ToolCallBeginChunk(tool_call_id="t1", tool_name="noop")
-
-    collected = [
-        json.loads(line[6:-2])
-        async for line in encoder.encode_stream(stream())
-        if line != "data: [DONE]\n\n"
-    ]
+    collected = await _frames([ToolCallBeginChunk(tool_call_id="t1", tool_name="noop")])
 
     assert collected == [
         {
@@ -740,19 +692,14 @@ async def test_assistant_transport_encoder_no_args_tool_call_synthesizes_empty_o
 async def test_assistant_transport_encoder_duplicate_begin_is_dropped():
     """A second tool-call-begin for a still-open call is dropped instead of
     opening a duplicate part; the original part keeps its deltas and result."""
-    encoder = AssistantTransportEncoder()
-
-    async def stream():
-        yield ToolCallBeginChunk(tool_call_id="t1", tool_name="alpha")
-        yield ToolCallBeginChunk(tool_call_id="t1", tool_name="alpha")
-        yield ToolCallDeltaChunk(tool_call_id="t1", args_text_delta="{}")
-        yield ToolResultChunk(tool_call_id="t1", result="ok")
-
-    collected = [
-        json.loads(line[6:-2])
-        async for line in encoder.encode_stream(stream())
-        if line != "data: [DONE]\n\n"
-    ]
+    collected = await _frames(
+        [
+            ToolCallBeginChunk(tool_call_id="t1", tool_name="alpha"),
+            ToolCallBeginChunk(tool_call_id="t1", tool_name="alpha"),
+            ToolCallDeltaChunk(tool_call_id="t1", args_text_delta="{}"),
+            ToolResultChunk(tool_call_id="t1", result="ok"),
+        ]
+    )
 
     assert collected == [
         {
@@ -773,16 +720,7 @@ async def test_assistant_transport_encoder_file_canonical_wire_shape():
     builds a `FilePart` from a `part-start` whose init has `type:"file"`, so the
     Python encoder must emit the part with `data`, `mimeType`, and an optional
     `parentId` at an allocated path, then close it."""
-    encoder = AssistantTransportEncoder()
-
-    async def stream():
-        yield FileChunk(data="aGVsbG8=", mime_type="image/png")
-
-    collected = [
-        json.loads(line[6:-2])
-        async for line in encoder.encode_stream(stream())
-        if line != "data: [DONE]\n\n"
-    ]
+    collected = await _frames([FileChunk(data="aGVsbG8=", mime_type="image/png")])
 
     assert collected == [
         {
@@ -798,16 +736,7 @@ async def test_assistant_transport_encoder_file_canonical_wire_shape():
 async def test_assistant_transport_encoder_file_with_parent_id():
     """A `file` chunk with `parent_id` forwards it as `parentId` on the
     part-start, matching the TS `PartInit` file variant."""
-    encoder = AssistantTransportEncoder()
-
-    async def stream():
-        yield FileChunk(data="x", mime_type="text/plain", parent_id="p1")
-
-    collected = [
-        json.loads(line[6:-2])
-        async for line in encoder.encode_stream(stream())
-        if line != "data: [DONE]\n\n"
-    ]
+    collected = await _frames([FileChunk(data="x", mime_type="text/plain", parent_id="p1")])
 
     assert collected == [
         {
@@ -828,17 +757,12 @@ async def test_assistant_transport_encoder_file_with_parent_id():
 async def test_assistant_transport_encoder_file_takes_next_path():
     """A `file` after a streaming text part allocates the next path, so its
     part-finish does not collide with the preceding text part."""
-    encoder = AssistantTransportEncoder()
-
-    async def stream():
-        yield TextDeltaChunk(text_delta="hi")
-        yield FileChunk(data="f", mime_type="image/png")
-
-    collected = [
-        json.loads(line[6:-2])
-        async for line in encoder.encode_stream(stream())
-        if line != "data: [DONE]\n\n"
-    ]
+    collected = await _frames(
+        [
+            TextDeltaChunk(text_delta="hi"),
+            FileChunk(data="f", mime_type="image/png"),
+        ]
+    )
 
     assert collected == [
         {"type": "part-start", "part": {"type": "text"}, "path": []},
@@ -858,16 +782,7 @@ async def test_assistant_transport_encoder_annotations_message_level():
     """`annotations` is a message-level chunk: it passes through with its
     array payload and no `path` (the TS decoder supplies `path: []` for
     message-kind chunks), matching the `KNOWN_CHUNK_TYPES` entry."""
-    encoder = AssistantTransportEncoder()
-
-    async def stream():
-        yield AnnotationsChunk(annotations=[{"type": "citation", "id": "a1"}])
-
-    collected = [
-        json.loads(line[6:-2])
-        async for line in encoder.encode_stream(stream())
-        if line != "data: [DONE]\n\n"
-    ]
+    collected = await _frames([AnnotationsChunk(annotations=[{"type": "citation", "id": "a1"}])])
 
     assert collected == [
         {"type": "annotations", "annotations": [{"type": "citation", "id": "a1"}]}
@@ -879,16 +794,7 @@ async def test_assistant_transport_encoder_step_start_message_level():
     """`step-start` is a message-level chunk carrying a camelCase `messageId`
     and no `path`; the TS accumulator appends `{state:"started", messageId}`
     to `metadata.steps`."""
-    encoder = AssistantTransportEncoder()
-
-    async def stream():
-        yield StepStartChunk(message_id="msg_1")
-
-    collected = [
-        json.loads(line[6:-2])
-        async for line in encoder.encode_stream(stream())
-        if line != "data: [DONE]\n\n"
-    ]
+    collected = await _frames([StepStartChunk(message_id="msg_1")])
 
     assert collected == [{"type": "step-start", "messageId": "msg_1"}]
 
@@ -899,21 +805,16 @@ async def test_assistant_transport_encoder_step_finish_message_level():
     `usage` (`inputTokens`/`outputTokens`), and `isContinued`; the TS
     accumulator transitions the last started step to finished with these
     fields. Snake_case Python fields convert to camelCase at the boundary."""
-    encoder = AssistantTransportEncoder()
-
-    async def stream():
-        yield StepFinishChunk(
-            finish_reason="stop",
-            input_tokens=12,
-            output_tokens=34,
-            is_continued=False,
-        )
-
-    collected = [
-        json.loads(line[6:-2])
-        async for line in encoder.encode_stream(stream())
-        if line != "data: [DONE]\n\n"
-    ]
+    collected = await _frames(
+        [
+            StepFinishChunk(
+                finish_reason="stop",
+                input_tokens=12,
+                output_tokens=34,
+                is_continued=False,
+            ),
+        ]
+    )
 
     assert collected == [
         {
@@ -1126,16 +1027,7 @@ async def test_assistant_transport_encoder_step_finish_defaults():
     """A `step-finish` with only a finish reason still emits a complete wire
     frame: usage defaults to zero tokens and isContinued to false, so the TS
     accumulator never sees a missing required field."""
-    encoder = AssistantTransportEncoder()
-
-    async def stream():
-        yield StepFinishChunk(finish_reason="length")
-
-    collected = [
-        json.loads(line[6:-2])
-        async for line in encoder.encode_stream(stream())
-        if line != "data: [DONE]\n\n"
-    ]
+    collected = await _frames([StepFinishChunk(finish_reason="length")])
 
     assert collected == [
         {
@@ -1193,20 +1085,15 @@ async def test_assistant_transport_encoder_explicit_args_finish_settles_the_part
     """An explicit args-text-finish settles the tool part where it arrives
     rather than at stream close, so later content is framed after a completed
     call. A repeat finish for the same id is a no-op."""
-    encoder = AssistantTransportEncoder()
-
-    async def stream():
-        yield ToolCallBeginChunk(tool_call_id="t1", tool_name="ask_human")
-        yield ToolCallDeltaChunk(tool_call_id="t1", args_text_delta='{"q": "ok?"}')
-        yield ToolCallArgsTextFinishChunk(tool_call_id="t1")
-        yield ToolCallArgsTextFinishChunk(tool_call_id="t1")
-        yield TextDeltaChunk(text_delta="after")
-
-    collected = [
-        json.loads(line[6:-2])
-        async for line in encoder.encode_stream(stream())
-        if line != "data: [DONE]\n\n"
-    ]
+    collected = await _frames(
+        [
+            ToolCallBeginChunk(tool_call_id="t1", tool_name="ask_human"),
+            ToolCallDeltaChunk(tool_call_id="t1", args_text_delta='{"q": "ok?"}'),
+            ToolCallArgsTextFinishChunk(tool_call_id="t1"),
+            ToolCallArgsTextFinishChunk(tool_call_id="t1"),
+            TextDeltaChunk(text_delta="after"),
+        ]
+    )
 
     assert collected == [
         {
@@ -1229,21 +1116,16 @@ async def test_assistant_transport_encoder_result_after_args_finish_keeps_the_pa
     answers later. The result must still address the tool part, because the
     accumulator only resolves a path of length one and drops anything emitted
     at the message root."""
-    encoder = AssistantTransportEncoder()
-
-    async def stream():
-        yield ToolCallBeginChunk(tool_call_id="t1", tool_name="ask_human")
-        yield ToolCallDeltaChunk(tool_call_id="t1", args_text_delta='{"q": "ok?"}')
-        yield ToolCallArgsTextFinishChunk(tool_call_id="t1")
-        yield ToolResultChunk(
-            tool_call_id="t1", result="yes", artifact=None, is_error=False
-        )
-
-    collected = [
-        json.loads(line[6:-2])
-        async for line in encoder.encode_stream(stream())
-        if line != "data: [DONE]\n\n"
-    ]
+    collected = await _frames(
+        [
+            ToolCallBeginChunk(tool_call_id="t1", tool_name="ask_human"),
+            ToolCallDeltaChunk(tool_call_id="t1", args_text_delta='{"q": "ok?"}'),
+            ToolCallArgsTextFinishChunk(tool_call_id="t1"),
+            ToolResultChunk(
+                tool_call_id="t1", result="yes", artifact=None, is_error=False
+            ),
+        ]
+    )
 
     results = [c for c in collected if c["type"] == "result"]
     assert results == [
@@ -1258,19 +1140,14 @@ async def test_assistant_transport_encoder_carries_trailing_args_on_the_finish_c
     """Trailing arguments delivered on the finish chunk reach the wire and
     satisfy the empty-object default, matching the data-stream encoder for the
     same chunk sequence."""
-    encoder = AssistantTransportEncoder()
-
-    async def stream():
-        yield ToolCallBeginChunk(tool_call_id="t1", tool_name="search")
-        yield ToolCallArgsTextFinishChunk(
-            tool_call_id="t1", args_text_delta='{"q": 1}'
-        )
-
-    collected = [
-        json.loads(line[6:-2])
-        async for line in encoder.encode_stream(stream())
-        if line != "data: [DONE]\n\n"
-    ]
+    collected = await _frames(
+        [
+            ToolCallBeginChunk(tool_call_id="t1", tool_name="search"),
+            ToolCallArgsTextFinishChunk(
+                tool_call_id="t1", args_text_delta='{"q": 1}'
+            ),
+        ]
+    )
 
     assert collected == [
         {
@@ -1288,19 +1165,14 @@ async def test_assistant_transport_encoder_carries_trailing_args_on_the_finish_c
 async def test_assistant_transport_encoder_rejects_args_after_the_part_settled():
     """The path outlives settlement so a deferred result can address the part,
     which must not let late arguments append to an already finished part."""
-    encoder = AssistantTransportEncoder()
-
-    async def stream():
-        yield ToolCallBeginChunk(tool_call_id="t1", tool_name="search")
-        yield ToolCallDeltaChunk(tool_call_id="t1", args_text_delta='{"q": 1}')
-        yield ToolCallArgsTextFinishChunk(tool_call_id="t1")
-        yield ToolCallDeltaChunk(tool_call_id="t1", args_text_delta=' ignored')
-
-    collected = [
-        json.loads(line[6:-2])
-        async for line in encoder.encode_stream(stream())
-        if line != "data: [DONE]\n\n"
-    ]
+    collected = await _frames(
+        [
+            ToolCallBeginChunk(tool_call_id="t1", tool_name="search"),
+            ToolCallDeltaChunk(tool_call_id="t1", args_text_delta='{"q": 1}'),
+            ToolCallArgsTextFinishChunk(tool_call_id="t1"),
+            ToolCallDeltaChunk(tool_call_id="t1", args_text_delta=' ignored'),
+        ]
+    )
 
     deltas = [c["textDelta"] for c in collected if c["type"] == "text-delta"]
     assert deltas == ['{"q": 1}']
@@ -1310,17 +1182,12 @@ async def test_assistant_transport_encoder_rejects_args_after_the_part_settled()
 async def test_assistant_transport_encoder_reasoning_summary_opens_one_part():
     """The summary opens the reasoning part and the deltas that follow extend
     it, rather than opening a second part beside it."""
-    encoder = AssistantTransportEncoder()
-
-    async def stream():
-        yield ReasoningPartStartChunk(unstable_summary="Planning")
-        yield ReasoningDeltaChunk(reasoning_delta="thinking", parent_id=None)
-
-    collected = [
-        json.loads(line[6:-2])
-        async for line in encoder.encode_stream(stream())
-        if line != "data: [DONE]\n\n"
-    ]
+    collected = await _frames(
+        [
+            ReasoningPartStartChunk(unstable_summary="Planning"),
+            ReasoningDeltaChunk(reasoning_delta="thinking", parent_id=None),
+        ]
+    )
 
     assert collected == [
         {
