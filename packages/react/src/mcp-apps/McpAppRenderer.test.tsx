@@ -531,15 +531,17 @@ describe("McpAppRenderer", () => {
     );
   });
 
-  it("reloads remote resources when the URL changes and keeps headers current", async () => {
-    const fetch = vi.fn(
-      async (url: string | URL | Request, init?: RequestInit) =>
-        Response.json({
-          uri: "ui://example/search",
-          mimeType: "text/html;profile=mcp-app",
-          html: `${String(url)}:${new Headers(init?.headers).get("authorization")}`,
-        }),
+  const createResourceFetch = () =>
+    vi.fn(async (url: string | URL | Request, init?: RequestInit) =>
+      Response.json({
+        uri: "ui://example/search",
+        mimeType: "text/html;profile=mcp-app",
+        html: `${String(url)}:${new Headers(init?.headers).get("authorization")}`,
+      }),
     ) as unknown as typeof globalThis.fetch;
+
+  it("reloads remote resources when the URL changes and keeps headers current", async () => {
+    const fetch = createResourceFetch();
 
     const view = render(
       <RemoteHarness
@@ -600,14 +602,7 @@ describe("McpAppRenderer", () => {
   });
 
   it("keeps mutated static headers current without reloading the resource", async () => {
-    const fetch = vi.fn(
-      async (url: string | URL | Request, init?: RequestInit) =>
-        Response.json({
-          uri: "ui://example/search",
-          mimeType: "text/html;profile=mcp-app",
-          html: `${String(url)}:${new Headers(init?.headers).get("authorization")}`,
-        }),
-    ) as unknown as typeof globalThis.fetch;
+    const fetch = createResourceFetch();
     const headers = { authorization: "Bearer a" };
 
     const view = render(
@@ -641,14 +636,7 @@ describe("McpAppRenderer", () => {
   });
 
   it("uses resource keys to reload dynamic headers without callback identity churn", async () => {
-    const fetch = vi.fn(
-      async (url: string | URL | Request, init?: RequestInit) =>
-        Response.json({
-          uri: "ui://example/search",
-          mimeType: "text/html;profile=mcp-app",
-          html: `${String(url)}:${new Headers(init?.headers).get("authorization")}`,
-        }),
-    ) as unknown as typeof globalThis.fetch;
+    const fetch = createResourceFetch();
 
     const view = render(
       <RemoteHarness

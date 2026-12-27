@@ -1,5 +1,11 @@
 // @vitest-environment jsdom
-import { act, startTransition, Suspense, useLayoutEffect } from "react";
+import {
+  act,
+  type ReactElement,
+  startTransition,
+  Suspense,
+  useLayoutEffect,
+} from "react";
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
@@ -212,10 +218,10 @@ describe("McpAppFrame", () => {
     },
   );
 
-  it("forwards size changes to the sandbox host and live handler", () => {
-    let createBridge: SandboxHostProps["createBridge"] | null = null;
+  const mountFrame = (view: ReactElement) => {
+    const captured: { createBridge?: SandboxHostProps["createBridge"] } = {};
     sandboxHostMock.mockImplementation((props: SandboxHostProps) => {
-      createBridge ??= props.createBridge;
+      captured.createBridge ??= props.createBridge;
       return null;
     });
     const bridge: McpAppBridge = {
@@ -226,6 +232,22 @@ describe("McpAppFrame", () => {
       notifyHostContextChanged: vi.fn(),
     };
     createMcpAppBridgeMock.mockReturnValue(bridge);
+    const rendered = render(view);
+    const setHeight = vi.fn();
+    const sandboxBridge = captured.createBridge!(
+      {
+        iframe: document.createElement("iframe"),
+        origin: "https://widget.example",
+        sendMessage: vi.fn(),
+      },
+      { setHeight },
+    );
+    const options = createMcpAppBridgeMock.mock
+      .calls[0]![0] as CreateMcpAppBridgeOptions;
+    return { rendered, sandboxBridge, bridge, options, setHeight };
+  };
+
+  it("forwards size changes to the sandbox host and live handler", () => {
     const initialOnSizeChange = vi.fn();
     const replacementOnSizeChange = vi.fn();
     const view = (onSizeChange: typeof initialOnSizeChange) => (
@@ -239,19 +261,9 @@ describe("McpAppFrame", () => {
         handlers={{ onSizeChange }}
       />
     );
-    const rendered = render(view(initialOnSizeChange));
-
-    const setHeight = vi.fn();
-    const sandboxBridge = createBridge!(
-      {
-        iframe: document.createElement("iframe"),
-        origin: "https://widget.example",
-        sendMessage: vi.fn(),
-      },
-      { setHeight },
+    const { rendered, sandboxBridge, options, setHeight } = mountFrame(
+      view(initialOnSizeChange),
     );
-    const options = createMcpAppBridgeMock.mock
-      .calls[0]![0] as CreateMcpAppBridgeOptions;
 
     try {
       const initialSize = { width: 640, height: 360 };
@@ -277,19 +289,6 @@ describe("McpAppFrame", () => {
   });
 
   it("forwards initialization metadata to the live handler", () => {
-    let createBridge: SandboxHostProps["createBridge"] | null = null;
-    sandboxHostMock.mockImplementation((props: SandboxHostProps) => {
-      createBridge ??= props.createBridge;
-      return null;
-    });
-    const bridge: McpAppBridge = {
-      onMessage: vi.fn(),
-      dispose: vi.fn(),
-      notifyToolInput: vi.fn(),
-      notifyToolResult: vi.fn(),
-      notifyHostContextChanged: vi.fn(),
-    };
-    createMcpAppBridgeMock.mockReturnValue(bridge);
     const onInitialized = vi.fn();
     const view = (handler: typeof onInitialized) => (
       <McpAppFrame
@@ -302,18 +301,10 @@ describe("McpAppFrame", () => {
         handlers={{ onInitialized: handler }}
       />
     );
-    const rendered = render(view(onInitialized));
-
-    const sandboxBridge = createBridge!(
-      {
-        iframe: document.createElement("iframe"),
-        origin: "https://widget.example",
-        sendMessage: vi.fn(),
-      },
-      { setHeight: vi.fn() },
+    const { rendered, sandboxBridge, options } = mountFrame(
+      view(onInitialized),
     );
-    const options = createMcpAppBridgeMock.mock
-      .calls[0]![0] as CreateMcpAppBridgeOptions;
+
     const replacementOnInitialized = vi.fn();
     const params: McpAppInitializeParams = {
       protocolVersion: "2026-01-26",
@@ -331,20 +322,7 @@ describe("McpAppFrame", () => {
   });
 
   it("disposes the underlying bridge with the sandbox bridge", () => {
-    let createBridge: SandboxHostProps["createBridge"] | null = null;
-    sandboxHostMock.mockImplementation((props: SandboxHostProps) => {
-      createBridge ??= props.createBridge;
-      return null;
-    });
-    const bridge: McpAppBridge = {
-      onMessage: vi.fn(),
-      dispose: vi.fn(),
-      notifyToolInput: vi.fn(),
-      notifyToolResult: vi.fn(),
-      notifyHostContextChanged: vi.fn(),
-    };
-    createMcpAppBridgeMock.mockReturnValue(bridge);
-    render(
+    const { sandboxBridge, bridge } = mountFrame(
       <McpAppFrame
         app={{ resourceUri: "ui://example/widget" }}
         resource={{
@@ -355,34 +333,12 @@ describe("McpAppFrame", () => {
       />,
     );
 
-    const sandboxBridge = createBridge!(
-      {
-        iframe: document.createElement("iframe"),
-        origin: "https://widget.example",
-        sendMessage: vi.fn(),
-      },
-      { setHeight: vi.fn() },
-    );
     sandboxBridge.dispose();
 
     expect(bridge.dispose).toHaveBeenCalledOnce();
   });
 
   it("only notifies the widget when host context actually changes", () => {
-    let createBridge: SandboxHostProps["createBridge"] | null = null;
-    sandboxHostMock.mockImplementation((props: SandboxHostProps) => {
-      createBridge ??= props.createBridge;
-      return null;
-    });
-    const bridge: McpAppBridge = {
-      onMessage: vi.fn(),
-      dispose: vi.fn(),
-      notifyToolInput: vi.fn(),
-      notifyToolResult: vi.fn(),
-      notifyHostContextChanged: vi.fn(),
-    };
-    createMcpAppBridgeMock.mockReturnValue(bridge);
-
     const view = (hostContext: McpAppHostContext) => (
       <McpAppFrame
         app={{ resourceUri: "ui://example/widget" }}
@@ -394,20 +350,10 @@ describe("McpAppFrame", () => {
         hostContext={hostContext}
       />
     );
-    const rendered = render(
+    const { rendered, sandboxBridge, bridge, options } = mountFrame(
       view({ displayMode: "inline", availableDisplayModes: ["inline", "pip"] }),
     );
 
-    const sandboxBridge = createBridge!(
-      {
-        iframe: document.createElement("iframe"),
-        origin: "https://widget.example",
-        sendMessage: vi.fn(),
-      },
-      { setHeight: vi.fn() },
-    );
-    const options = createMcpAppBridgeMock.mock
-      .calls[0]![0] as CreateMcpAppBridgeOptions;
     options.handlers?.onInitialized?.({});
 
     rendered.rerender(
@@ -445,21 +391,8 @@ describe("McpAppFrame", () => {
 
     sandboxBridge.dispose();
   });
-  it("cancels a queued host context that returns to the delivered value", () => {
-    let createBridge: SandboxHostProps["createBridge"] | null = null;
-    sandboxHostMock.mockImplementation((props: SandboxHostProps) => {
-      createBridge ??= props.createBridge;
-      return null;
-    });
-    const bridge: McpAppBridge = {
-      onMessage: vi.fn(),
-      dispose: vi.fn(),
-      notifyToolInput: vi.fn(),
-      notifyToolResult: vi.fn(),
-      notifyHostContextChanged: vi.fn(),
-    };
-    createMcpAppBridgeMock.mockReturnValue(bridge);
 
+  it("cancels a queued host context that returns to the delivered value", () => {
     const view = (hostContext: McpAppHostContext) => (
       <McpAppFrame
         app={{ resourceUri: "ui://example/widget" }}
@@ -471,22 +404,13 @@ describe("McpAppFrame", () => {
         hostContext={hostContext}
       />
     );
-    const rendered = render(view({ displayMode: "inline" }));
-
-    const sandboxBridge = createBridge!(
-      {
-        iframe: document.createElement("iframe"),
-        origin: "https://widget.example",
-        sendMessage: vi.fn(),
-      },
-      { setHeight: vi.fn() },
+    const { rendered, sandboxBridge, bridge, options } = mountFrame(
+      view({ displayMode: "inline" }),
     );
 
     rendered.rerender(view({ displayMode: "fullscreen" }));
     rendered.rerender(view({ displayMode: "inline" }));
 
-    const options = createMcpAppBridgeMock.mock
-      .calls[0]![0] as CreateMcpAppBridgeOptions;
     options.handlers?.onInitialized?.({});
 
     expect(bridge.notifyHostContextChanged).not.toHaveBeenCalled();
@@ -495,20 +419,6 @@ describe("McpAppFrame", () => {
   });
 
   it("treats an equal host context as unchanged when it is not strict JSON", () => {
-    let createBridge: SandboxHostProps["createBridge"] | null = null;
-    sandboxHostMock.mockImplementation((props: SandboxHostProps) => {
-      createBridge ??= props.createBridge;
-      return null;
-    });
-    const bridge: McpAppBridge = {
-      onMessage: vi.fn(),
-      dispose: vi.fn(),
-      notifyToolInput: vi.fn(),
-      notifyToolResult: vi.fn(),
-      notifyHostContextChanged: vi.fn(),
-    };
-    createMcpAppBridgeMock.mockReturnValue(bridge);
-
     const view = () => (
       <McpAppFrame
         app={{ resourceUri: "ui://example/widget" }}
@@ -520,18 +430,8 @@ describe("McpAppFrame", () => {
         hostContext={{ displayMode: "inline", workspace: undefined }}
       />
     );
-    const rendered = render(view());
+    const { rendered, sandboxBridge, bridge, options } = mountFrame(view());
 
-    const sandboxBridge = createBridge!(
-      {
-        iframe: document.createElement("iframe"),
-        origin: "https://widget.example",
-        sendMessage: vi.fn(),
-      },
-      { setHeight: vi.fn() },
-    );
-    const options = createMcpAppBridgeMock.mock
-      .calls[0]![0] as CreateMcpAppBridgeOptions;
     options.handlers?.onInitialized?.({});
 
     rendered.rerender(view());
@@ -539,21 +439,8 @@ describe("McpAppFrame", () => {
 
     sandboxBridge.dispose();
   });
-  it("notifies when a context value changes behind an unchanged key set", () => {
-    let createBridge: SandboxHostProps["createBridge"] | null = null;
-    sandboxHostMock.mockImplementation((props: SandboxHostProps) => {
-      createBridge ??= props.createBridge;
-      return null;
-    });
-    const bridge: McpAppBridge = {
-      onMessage: vi.fn(),
-      dispose: vi.fn(),
-      notifyToolInput: vi.fn(),
-      notifyToolResult: vi.fn(),
-      notifyHostContextChanged: vi.fn(),
-    };
-    createMcpAppBridgeMock.mockReturnValue(bridge);
 
+  it("notifies when a context value changes behind an unchanged key set", () => {
     const view = (updatedAt: Date) => (
       <McpAppFrame
         app={{ resourceUri: "ui://example/widget" }}
@@ -565,18 +452,10 @@ describe("McpAppFrame", () => {
         hostContext={{ updatedAt }}
       />
     );
-    const rendered = render(view(new Date(1)));
-
-    const sandboxBridge = createBridge!(
-      {
-        iframe: document.createElement("iframe"),
-        origin: "https://widget.example",
-        sendMessage: vi.fn(),
-      },
-      { setHeight: vi.fn() },
+    const { rendered, sandboxBridge, bridge, options } = mountFrame(
+      view(new Date(1)),
     );
-    const options = createMcpAppBridgeMock.mock
-      .calls[0]![0] as CreateMcpAppBridgeOptions;
+
     options.handlers?.onInitialized?.({});
 
     rendered.rerender(view(new Date(2)));
@@ -586,20 +465,6 @@ describe("McpAppFrame", () => {
   });
 
   it("does not flush output withheld in the same commit as initialization", () => {
-    let createBridge: SandboxHostProps["createBridge"] | null = null;
-    sandboxHostMock.mockImplementation((props: SandboxHostProps) => {
-      createBridge ??= props.createBridge;
-      return null;
-    });
-    const bridge: McpAppBridge = {
-      onMessage: vi.fn(),
-      dispose: vi.fn(),
-      notifyToolInput: vi.fn(),
-      notifyToolResult: vi.fn(),
-      notifyHostContextChanged: vi.fn(),
-    };
-    createMcpAppBridgeMock.mockReturnValue(bridge);
-
     let initialize: (() => void) | undefined;
     function InitializeBeforePassiveEffects() {
       useLayoutEffect(() => initialize?.());
@@ -619,17 +484,9 @@ describe("McpAppFrame", () => {
         <InitializeBeforePassiveEffects />
       </>
     );
-    const rendered = render(view("stale"));
-    const sandboxBridge = createBridge!(
-      {
-        iframe: document.createElement("iframe"),
-        origin: "https://widget.example",
-        sendMessage: vi.fn(),
-      },
-      { setHeight: vi.fn() },
+    const { rendered, sandboxBridge, bridge, options } = mountFrame(
+      view("stale"),
     );
-    const options = createMcpAppBridgeMock.mock
-      .calls[0]![0] as CreateMcpAppBridgeOptions;
     initialize = () => options.handlers?.onInitialized?.({});
 
     rendered.rerender(view(undefined));
@@ -639,20 +496,6 @@ describe("McpAppFrame", () => {
   });
 
   it("flushes only the current output when it changes in the commit that initializes", () => {
-    let createBridge: SandboxHostProps["createBridge"] | null = null;
-    sandboxHostMock.mockImplementation((props: SandboxHostProps) => {
-      createBridge ??= props.createBridge;
-      return null;
-    });
-    const bridge: McpAppBridge = {
-      onMessage: vi.fn(),
-      dispose: vi.fn(),
-      notifyToolInput: vi.fn(),
-      notifyToolResult: vi.fn(),
-      notifyHostContextChanged: vi.fn(),
-    };
-    createMcpAppBridgeMock.mockReturnValue(bridge);
-
     let initialize: (() => void) | undefined;
     function InitializeBeforePassiveEffects() {
       useLayoutEffect(() => initialize?.());
@@ -672,17 +515,9 @@ describe("McpAppFrame", () => {
         <InitializeBeforePassiveEffects />
       </>
     );
-    const rendered = render(view("stale"));
-    const sandboxBridge = createBridge!(
-      {
-        iframe: document.createElement("iframe"),
-        origin: "https://widget.example",
-        sendMessage: vi.fn(),
-      },
-      { setHeight: vi.fn() },
+    const { rendered, sandboxBridge, bridge, options } = mountFrame(
+      view("stale"),
     );
-    const options = createMcpAppBridgeMock.mock
-      .calls[0]![0] as CreateMcpAppBridgeOptions;
     initialize = () => options.handlers?.onInitialized?.({});
 
     rendered.rerender(view("current"));
@@ -694,20 +529,6 @@ describe("McpAppFrame", () => {
   });
 
   it("does not repeat the empty context the bridge already delivered", () => {
-    let createBridge: SandboxHostProps["createBridge"] | null = null;
-    sandboxHostMock.mockImplementation((props: SandboxHostProps) => {
-      createBridge ??= props.createBridge;
-      return null;
-    });
-    const bridge: McpAppBridge = {
-      onMessage: vi.fn(),
-      dispose: vi.fn(),
-      notifyToolInput: vi.fn(),
-      notifyToolResult: vi.fn(),
-      notifyHostContextChanged: vi.fn(),
-    };
-    createMcpAppBridgeMock.mockReturnValue(bridge);
-
     const view = (hostContext?: McpAppHostContext) => (
       <McpAppFrame
         app={{ resourceUri: "ui://example/widget" }}
@@ -719,18 +540,8 @@ describe("McpAppFrame", () => {
         {...(hostContext === undefined ? {} : { hostContext })}
       />
     );
-    const rendered = render(view());
+    const { rendered, sandboxBridge, bridge, options } = mountFrame(view());
 
-    const sandboxBridge = createBridge!(
-      {
-        iframe: document.createElement("iframe"),
-        origin: "https://widget.example",
-        sendMessage: vi.fn(),
-      },
-      { setHeight: vi.fn() },
-    );
-    const options = createMcpAppBridgeMock.mock
-      .calls[0]![0] as CreateMcpAppBridgeOptions;
     options.handlers?.onInitialized?.({});
 
     rendered.rerender(view({}));

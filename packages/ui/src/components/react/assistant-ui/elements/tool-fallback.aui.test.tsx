@@ -877,7 +877,7 @@ describe("settled approval receipts", () => {
     },
   );
 
-  it("does not move focus from another control while a decision is pending", () => {
+  const submitApproval = () => {
     const respondToApproval = vi.fn(async () => {});
     const content = (approved?: boolean) => (
       <>
@@ -892,9 +892,16 @@ describe("settled approval receipts", () => {
     const control = button("Allow");
     control.focus();
     fireEvent.click(control);
+    expect(respondToApproval).toHaveBeenCalledWith({ approved: true });
+    return { control, view, content };
+  };
+
+  it("does not move focus from another control while a decision is pending", () => {
+    const { view, content } = submitApproval();
     const composer = screen.getByRole("textbox", { name: "Message" });
     composer.focus();
     view.rerender(content(true));
+    expect(receipt()).not.toBeNull();
     expect(document.activeElement).toBe(composer);
   });
 
@@ -912,25 +919,13 @@ describe("settled approval receipts", () => {
   });
 
   it("forgets the pending request after focus moves away and is cleared", () => {
-    const respondToApproval = vi.fn(async () => {});
-    const content = (approved?: boolean) => (
-      <>
-        <input aria-label="Message" />
-        <ToolFallbackApproval
-          approval={{ ...pendingApproval, approved }}
-          respondToApproval={respondToApproval}
-        />
-      </>
-    );
-    const view = render(content());
-    const control = button("Allow");
-    control.focus();
-    fireEvent.click(control);
+    const { control, view, content } = submitApproval();
     control.blur();
     const composer = screen.getByRole("textbox", { name: "Message" });
     composer.focus();
     composer.blur();
     view.rerender(content(true));
+    expect(receipt()).not.toBeNull();
     expect(document.activeElement).toBe(document.body);
   });
 
