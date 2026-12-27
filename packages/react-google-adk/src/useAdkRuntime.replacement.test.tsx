@@ -553,7 +553,7 @@ describe("useAdkRuntime replacement runs", () => {
     }
   });
 
-  it("starts an edit made while a run streams from the truncated thread", async () => {
+  const mountWithStreamingRun = async () => {
     const releaseStale = deferred();
     const checkpoint = deferred();
     let calls = 0;
@@ -598,6 +598,12 @@ describe("useAdkRuntime replacement runs", () => {
         "stale partial",
       ),
     );
+    return { runtime, stream, releaseStale, checkpoint };
+  };
+
+  it("starts an edit made while a run streams from the truncated thread", async () => {
+    const { runtime, stream, releaseStale, checkpoint } =
+      await mountWithStreamingRun();
     const original = runtime.thread.getState().messages[0]!;
 
     await act(async () => {
@@ -612,6 +618,9 @@ describe("useAdkRuntime replacement runs", () => {
       releaseStale.resolve();
       await Promise.resolve();
     });
+    const duringLookup = JSON.stringify(runtime.thread.getState().messages);
+    expect(duringLookup).toContain("edited question");
+    expect(duringLookup).not.toContain("stale");
     await act(async () => {
       checkpoint.resolve();
     });
@@ -619,6 +628,11 @@ describe("useAdkRuntime replacement runs", () => {
       expect(runtime.thread.getState().isRunning).toBe(false),
     );
 
+    expect(stream).toHaveBeenCalledTimes(2);
+    expect(stream.mock.calls[1]).toEqual([
+      [expect.objectContaining({ type: "human" })],
+      expect.objectContaining({ checkpointId: "cp-1" }),
+    ]);
     const messages = JSON.stringify(runtime.thread.getState().messages);
     expect(messages).toContain("edited question");
     expect(messages).toContain("fresh answer");
@@ -627,50 +641,8 @@ describe("useAdkRuntime replacement runs", () => {
   });
 
   it("starts a reload made while a run streams from the truncated thread", async () => {
-    const releaseStale = deferred();
-    const checkpoint = deferred();
-    let calls = 0;
-    const stream = vi.fn(async function* (): AsyncGenerator<AdkEvent> {
-      const call = calls++;
-      if (call === 0) {
-        yield {
-          id: "stale-1",
-          invocationId: "run-0",
-          author: "agent",
-          content: { role: "model", parts: [{ text: "stale partial" }] },
-        };
-        await releaseStale.promise;
-        yield {
-          id: "stale-2",
-          invocationId: "run-0",
-          author: "agent",
-          content: { role: "model", parts: [{ text: "stale late" }] },
-        };
-        return;
-      }
-      yield {
-        id: "fresh",
-        invocationId: "run-1",
-        author: "agent",
-        content: { role: "model", parts: [{ text: "fresh answer" }] },
-      };
-    });
-    const runtime = await mountWithCheckpoint(stream, async () => {
-      await checkpoint.promise;
-      return "cp-1";
-    });
-
-    act(() => {
-      runtime.thread.append({
-        role: "user",
-        content: [{ type: "text", text: "original question" }],
-      });
-    });
-    await waitFor(() =>
-      expect(JSON.stringify(runtime.thread.getState().messages)).toContain(
-        "stale partial",
-      ),
-    );
+    const { runtime, stream, releaseStale, checkpoint } =
+      await mountWithStreamingRun();
     const answer = runtime.thread.getState().messages[1]!;
 
     await act(async () => {
@@ -719,7 +691,7 @@ describe("useAdkRuntime replacement runs", () => {
     return { checkpoint, stream, lookup };
   };
 
-  it("reports the thread running while an edit looks up its checkpoint", async () => {
+  const mountWithPendingEdit = async () => {
     const { checkpoint, stream, lookup } = createCheckpointRun();
     const runtime = await mountWithCheckpoint(stream, lookup);
 
@@ -742,6 +714,11 @@ describe("useAdkRuntime replacement runs", () => {
         content: [{ type: "text", text: "edited question" }],
       });
     });
+    return { runtime, stream, checkpoint, original };
+  };
+
+  it("reports the thread running while an edit looks up its checkpoint", async () => {
+    const { runtime, stream, checkpoint } = await mountWithPendingEdit();
     expect(runtime.thread.getState().isRunning).toBe(true);
     expect(runtime.thread.getState().messages[0]!.content).toEqual([
       expect.objectContaining({ text: "edited question" }),
@@ -1089,28 +1066,7 @@ describe("useAdkRuntime replacement runs", () => {
   });
 
   it("sends a message sent while an edit looks up its checkpoint instead of the edit", async () => {
-    const { checkpoint, stream, lookup } = createCheckpointRun();
-    const runtime = await mountWithCheckpoint(stream, lookup);
-
-    await act(async () => {
-      runtime.thread.append({
-        role: "user",
-        content: [{ type: "text", text: "question" }],
-      });
-    });
-    await waitFor(() =>
-      expect(runtime.thread.getState().isRunning).toBe(false),
-    );
-    const original = runtime.thread.getState().messages[0]!;
-
-    await act(async () => {
-      runtime.thread.append({
-        role: "user",
-        parentId: null,
-        sourceId: original.id,
-        content: [{ type: "text", text: "edited question" }],
-      });
-    });
+    const { runtime, stream, checkpoint } = await mountWithPendingEdit();
     await act(async () => {
       runtime.thread.append({
         role: "user",
@@ -1130,28 +1086,8 @@ describe("useAdkRuntime replacement runs", () => {
   });
 
   it("stops an edit that is still looking up its checkpoint when a staged edit replaces it", async () => {
-    const { checkpoint, stream, lookup } = createCheckpointRun();
-    const runtime = await mountWithCheckpoint(stream, lookup);
-
-    await act(async () => {
-      runtime.thread.append({
-        role: "user",
-        content: [{ type: "text", text: "question" }],
-      });
-    });
-    await waitFor(() =>
-      expect(runtime.thread.getState().isRunning).toBe(false),
-    );
-    const original = runtime.thread.getState().messages[0]!;
-
-    await act(async () => {
-      runtime.thread.append({
-        role: "user",
-        parentId: null,
-        sourceId: original.id,
-        content: [{ type: "text", text: "edited question" }],
-      });
-    });
+    const { runtime, stream, checkpoint, original } =
+      await mountWithPendingEdit();
     await act(async () => {
       runtime.thread.append({
         role: "user",
