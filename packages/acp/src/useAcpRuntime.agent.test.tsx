@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import type { AssistantRuntime } from "@assistant-ui/core";
 import { useAcpRuntime } from "./useAcpRuntime";
+import { acpExtras } from "./acpExtras";
 import type { AcpWebSocketLike } from "./AcpClient";
 
 (
@@ -270,7 +271,7 @@ describe("useAcpRuntime against an ACP agent", () => {
     const runtime = mount(agent);
     await settle();
     await send(runtime(), "first");
-    const firstAnswer = runtime().thread.getState().messages[1];
+    const [firstQuestion, firstAnswer] = runtime().thread.getState().messages;
 
     await send(runtime(), "second");
     const pending = runtime().thread.getState().messages[3]!;
@@ -293,8 +294,42 @@ describe("useAcpRuntime against an ACP agent", () => {
       result: { outcome: { outcome: "selected", optionId: "yes" } },
     });
     const messages = runtime().thread.getState().messages;
-    expect(messages[1]).toEqual(firstAnswer);
+    expect(messages[0]).toBe(firstQuestion);
+    expect(messages[1]).toBe(firstAnswer);
     expect(messages[3]!.status).toEqual({ type: "complete", reason: "stop" });
+  });
+
+  it("keeps messages across session updates and replaces only the streaming answer on a chunk", async () => {
+    const agent = new FakeAgent();
+    agent.answerPrompts = false;
+    const runtime = mount(agent);
+    await settle();
+    await send(runtime(), "question");
+    const socket = agent.current();
+    const [question, answer] = runtime().thread.getState().messages;
+    await act(async () => {
+      socket.update("s1", {
+        sessionUpdate: "session_info_update",
+        title: "new title",
+      });
+    });
+    const updated = runtime().thread.getState();
+    expect(acpExtras.tryGet(updated.extras)?.sessionTitle).toBe("new title");
+    expect(updated.messages[1]).toBe(answer);
+
+    await act(async () => {
+      socket.update("s1", {
+        sessionUpdate: "agent_message_chunk",
+        content: { type: "text", text: " continued" },
+      });
+    });
+    expect(transcript(runtime())).toEqual([
+      "user:question",
+      "assistant:reply 1 continued",
+    ]);
+    const messages = runtime().thread.getState().messages;
+    expect(messages[0]).toBe(question);
+    expect(messages[1]).not.toBe(answer);
   });
 
   it("leaves a running turn behind when a new thread starts", async () => {

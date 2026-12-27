@@ -412,7 +412,7 @@ export class AcpThreadController {
       role: "assistant",
       id: generateId(),
       parentId: userMessageId,
-      createdAt: Date.now(),
+      createdAt: new Date(),
       status: { type: "running" },
       content: [],
     };
@@ -488,7 +488,7 @@ export class AcpThreadController {
       role: "user",
       id: threadMessage.id,
       parentId,
-      createdAt: threadMessage.createdAt.getTime(),
+      createdAt: new Date(threadMessage.createdAt),
       content:
         threadMessage.role === "user"
           ? (threadMessage.content as AcpUserMessage["content"])

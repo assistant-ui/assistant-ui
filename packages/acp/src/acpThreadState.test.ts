@@ -18,7 +18,7 @@ const user = (id: string, parentId: string | null = null): AcpUserMessage => ({
   role: "user",
   id,
   parentId,
-  createdAt: 1,
+  createdAt: new Date(1),
   content: [{ type: "text", text: "hi" }],
   attachments: [],
 });
@@ -30,7 +30,7 @@ const assistant = (
   role: "assistant",
   id,
   parentId,
-  createdAt: 2,
+  createdAt: new Date(2),
   status: { type: "running" },
   content: [],
 });
