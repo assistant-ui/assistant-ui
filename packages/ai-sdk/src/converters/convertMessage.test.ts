@@ -1442,8 +1442,10 @@ describe("AISDKMessageConverter", () => {
             { id: `a${run % 3}` },
           );
           expect.assert(
-            parts.length === calls.length,
-            "expected both streamed tool calls",
+            parts.length === calls.length &&
+              parts[0].toolCallId === "tc-0" &&
+              parts[1].toolCallId === "tc-1",
+            "expected tc-0 and tc-1 in order",
           );
           for (const part of parts) {
             // An unsafe key keeps the SDK's input, as a parse that fails does.
