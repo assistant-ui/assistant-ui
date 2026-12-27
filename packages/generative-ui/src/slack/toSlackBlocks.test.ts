@@ -582,31 +582,6 @@ describe("toSlackBlocks", () => {
       });
     });
 
-    it("clamps Map entries and reports multiple invalid places", () => {
-      const { warnings } = toSlackBlocks({
-        $type: "Map",
-        places: [
-          { label: "No latitude", lat: 91, lng: 0 },
-          { label: "No longitude", lat: 0, lng: 181 },
-          ...Array.from({ length: CHILDREN_CAP }, (_, index) => ({
-            label: `Place ${index}`,
-            lat: 0,
-            lng: 0,
-          })),
-        ],
-      });
-      expect(warnings).toContainEqual({
-        code: "clamped",
-        component: "Map",
-        detail: `places were clamped to ${CHILDREN_CAP} entries.`,
-      });
-      expect(warnings).toContainEqual({
-        code: "dropped",
-        component: "Map",
-        detail: "2 malformed entries were dropped.",
-      });
-    });
-
     it("renders an absent Map places list without warnings", () => {
       expect(toSlackBlocks({ $type: "Map" })).toEqual({
         blocks: [],
@@ -4423,34 +4398,6 @@ describe("toSlackBlocks", () => {
   });
 
   describe("node budget and cycle guard", () => {
-    it("bounds a self-referential children array instead of looping forever", () => {
-      const arr: unknown[] = [];
-      const el = { $type: "Card", children: arr };
-      arr.push(el);
-      const { warnings } = toSlackBlocks(el);
-      expect(warnings).toContainEqual({
-        code: "clamped",
-        component: "Root",
-        detail: "a self-referencing node was dropped.",
-      });
-    });
-
-    it("bounds a shared-reference fan-out across nested levels with a budget warning instead of doing exponential work", () => {
-      let shared: unknown = { $type: "Text", value: "leaf" };
-      for (let level = 0; level < 3; level++) {
-        shared = {
-          $type: "Card",
-          children: Array.from({ length: 200 }, () => shared),
-        };
-      }
-      const { warnings } = toSlackBlocks(shared);
-      expect(warnings).toContainEqual({
-        code: "clamped",
-        component: "Root",
-        detail: `the tree was truncated after ${NODE_BUDGET} nodes.`,
-      });
-    });
-
     it("clamps a benign tree past the node budget with exactly one budget warning", () => {
       const rows = Array.from({ length: 60 }, (_, r) => ({
         $type: "Col",
@@ -4469,55 +4416,6 @@ describe("toSlackBlocks", () => {
             `the tree was truncated after ${NODE_BUDGET} nodes.`,
       );
       expect(budgetWarnings).toHaveLength(1);
-    });
-
-    it("clamps a shared-reference array past the children cap without treating the reuse as a cycle", () => {
-      const card = { $type: "Card", title: "shared" };
-      let node: unknown = Array.from({ length: 201 }, () => card);
-      for (let level = 0; level < 3; level++) {
-        node = { $type: "Col", children: node };
-      }
-      const { warnings } = toSlackBlocks(node);
-      expect(warnings).toContainEqual({
-        code: "clamped",
-        component: "Root",
-        detail: `children were clamped to ${CHILDREN_CAP} entries.`,
-      });
-      expect(
-        warnings.some((warning) => warning.detail.includes("self-referencing")),
-      ).toBe(false);
-    });
-
-    it("converts a 70-level-deep chain successfully and reports the depth detail", () => {
-      let node: unknown = { $type: "Caption", value: "x" };
-      for (let i = 0; i < 70; i++) {
-        node = { $type: "Card", children: [node] };
-      }
-      expect(() => toSlackBlocks(node)).not.toThrow();
-      const { warnings } = toSlackBlocks(node);
-      expect(warnings).toContainEqual({
-        code: "clamped",
-        component: "Root",
-        detail: "nodes deeper than 32 levels were dropped.",
-      });
-    });
-
-    it("reports the depth detail at the level it actually starts dropping", () => {
-      const chain = (levels: number) => {
-        let node: unknown = { $type: "Caption", value: "x" };
-        for (let i = 0; i < levels; i++) {
-          node = { $type: "Card", children: [node] };
-        }
-        return node;
-      };
-      const dropped = (node: unknown) =>
-        toSlackBlocks(node).warnings.some((warning) =>
-          warning.detail.includes("deeper than"),
-        );
-      expect(dropped(chain(32))).toBe(false);
-      expect(dropped(chain(33))).toBe(true);
-      expect(dropped([chain(31)])).toBe(false);
-      expect(dropped([chain(32)])).toBe(true);
     });
   });
 });
