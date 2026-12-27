@@ -36,6 +36,11 @@ export interface QuestionFlowProps extends Omit<
   choice?: Readonly<Record<string, readonly string[]>> | undefined;
 }
 
+const answerFor = (
+  values: Readonly<Record<string, readonly string[]>>,
+  id: string,
+) => (Object.hasOwn(values, id) ? values[id] : undefined);
+
 export function QuestionFlow({
   steps,
   defaultValue,
@@ -46,15 +51,11 @@ export function QuestionFlow({
   ...props
 }: QuestionFlowProps) {
   const [stepIndex, setStepIndex] = useState(0);
-  const [answers, setAnswers] = useState<Record<string, string[]>>(() => {
-    const initial: Record<string, string[]> = {};
-    for (const [id, value] of Object.entries(defaultValue ?? {})) {
-      initial[id] = [...value];
-    }
-    return initial;
-  });
-  // Checked but not confirmed with Next, so Back can restore it without
-  // counting it as an answer.
+  const [answers, setAnswers] = useState<Record<string, string[]>>(() =>
+    Object.fromEntries(
+      Object.entries(defaultValue ?? {}).map(([id, ids]) => [id, [...ids]]),
+    ),
+  );
   const [drafts, setDrafts] = useState<Record<string, string[]>>({});
   const [confirmedAnswers, setConfirmedAnswers] = useState<
     Record<string, string[]> | undefined
@@ -108,7 +109,7 @@ export function QuestionFlow({
         className={cn(root, "gap-3")}
       >
         {steps.flatMap((step) => {
-          const selected = completedChoice[step.id];
+          const selected = answerFor(completedChoice, step.id);
           if (!selected?.length) return [];
           const labels = step.options
             .filter((option) => selected.includes(option.id))
@@ -180,7 +181,8 @@ export function QuestionFlow({
   }
 
   const questionId = `${questionPrefix}-${currentStep.id}`;
-  const currentAnswer = answers[currentStep.id];
+  const currentAnswer =
+    answerFor(drafts, currentStep.id) ?? answerFor(answers, currentStep.id);
   const finalStep = currentIndex === steps.length - 1;
 
   const confirm = (ids: string[]) => {
@@ -268,7 +270,7 @@ export function QuestionFlow({
           aria-labelledby={questionId}
           options={currentStep.options}
           selectionMode={currentStep.selectionMode}
-          defaultValue={drafts[currentStep.id] ?? currentAnswer}
+          defaultValue={currentAnswer}
           minSelections={currentStep.minSelections}
           maxSelections={currentStep.maxSelections}
           onConfirm={confirm}

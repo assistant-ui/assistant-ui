@@ -122,19 +122,33 @@ describe("QuestionFlow", () => {
     ).toContain("bg-foreground/[0.06]");
   });
 
-  it("keeps a selection that was not confirmed when going back", () => {
-    render(<QuestionFlow steps={STEPS} onComplete={() => {}} />);
+  it.each(["checks", "toString", "__proto__"])(
+    "restores unconfirmed selections for %s on Back",
+    (id) => {
+      const steps = [STEPS[0]!, { ...STEPS[1]!, id }];
+      render(
+        <QuestionFlow
+          steps={steps}
+          defaultValue={{ [id]: ["types"] }}
+          onComplete={() => {}}
+        />,
+      );
 
-    fireEvent.click(screen.getByRole("button", { name: "The whole team" }));
-    fireEvent.click(screen.getByRole("checkbox", { name: "Unit tests" }));
-    fireEvent.click(screen.getByRole("button", { name: "Back" }));
-    fireEvent.click(screen.getByRole("button", { name: "The whole team" }));
-
-    const checked = (name: string) =>
-      screen.getByRole("checkbox", { name }).getAttribute("aria-checked");
-    expect(checked("Unit tests")).toBe("true");
-    expect(checked("Typecheck")).toBe("false");
-  });
+      const checked = (name: string) =>
+        screen.getByRole("checkbox", { name }).getAttribute("aria-checked");
+      fireEvent.click(screen.getByRole("button", { name: "The whole team" }));
+      expect(checked("Typecheck")).toBe("true");
+      fireEvent.click(screen.getByRole("checkbox", { name: "Typecheck" }));
+      fireEvent.click(screen.getByRole("button", { name: "Back" }));
+      fireEvent.click(screen.getByRole("button", { name: "The whole team" }));
+      expect(checked("Typecheck")).toBe("false");
+      fireEvent.click(screen.getByRole("checkbox", { name: "Unit tests" }));
+      fireEvent.click(screen.getByRole("button", { name: "Back" }));
+      fireEvent.click(screen.getByRole("button", { name: "The whole team" }));
+      expect(checked("Unit tests")).toBe("true");
+      expect(checked("Typecheck")).toBe("false");
+    },
+  );
 
   it("excludes answers for steps removed before completion", async () => {
     const onComplete = vi.fn();
@@ -226,7 +240,7 @@ describe("QuestionFlow", () => {
     render(
       <QuestionFlow
         data-testid="flow"
-        steps={STEPS}
+        steps={[...STEPS, { ...STEPS[0]!, id: "constructor" }]}
         choice={{ audience: ["leads"], checks: ["tests", "types"] }}
       />,
     );
