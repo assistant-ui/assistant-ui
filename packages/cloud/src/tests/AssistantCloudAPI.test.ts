@@ -31,7 +31,7 @@ describe("AssistantCloudAPI", () => {
 
     await api.makeRawRequest("/threads", {
       method: "POST",
-      query: { archived: false, detailed: true, page: 2 },
+      query: { archived: false, detailed: true, page: 2, after: undefined },
       headers: { "X-Test": "1" },
       body: { hello: "world" },
     });
@@ -39,7 +39,7 @@ describe("AssistantCloudAPI", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0]!;
 
-    // false values are excluded from query params; others are serialized
+    // false and undefined values are excluded from query params; others are serialized
     expect(url.toString()).toBe(
       "https://backend.assistant-api.com/v1/threads?detailed=true&page=2",
     );
