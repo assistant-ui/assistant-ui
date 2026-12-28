@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -49,6 +50,30 @@ describe("PromptLibrary search", () => {
     const options = screen.getAllByRole("option");
     expect(options).toHaveLength(1);
     expect(options[0]!.textContent).toBe("Rewrite");
+  });
+
+  it("inserts the first match on Enter once the query filters out the selected prompt", () => {
+    const onInsert = vi.fn();
+    function Library() {
+      const [query, setQuery] = useState("");
+      const [selectedId, setSelectedId] = useState("summary");
+      return (
+        <PromptLibrary
+          prompts={prompts}
+          query={query}
+          selectedId={selectedId}
+          onQueryChange={setQuery}
+          onSelect={setSelectedId}
+          onInsert={onInsert}
+        />
+      );
+    }
+    render(<Library />);
+
+    const input = screen.getByRole("combobox");
+    fireEvent.change(input, { target: { value: "rewrite" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(onInsert).toHaveBeenCalledExactlyOnceWith("rewrite");
   });
 });
 

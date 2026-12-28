@@ -12,6 +12,11 @@ export interface SavedPrompt {
   variables: readonly string[];
 }
 
+const matching = (prompts: readonly SavedPrompt[], query: string) => {
+  const needle = query.trim().toLowerCase();
+  return prompts.filter((prompt) => prompt.name.toLowerCase().includes(needle));
+};
+
 export function PromptLibrary({
   prompts,
   query,
@@ -40,10 +45,7 @@ export function PromptLibrary({
 }) {
   const listId = useId();
   const optionId = (id: string) => `${listId}-${id}`;
-  const needle = query.trim().toLowerCase();
-  const matches = prompts.filter((prompt) =>
-    prompt.name.toLowerCase().includes(needle),
-  );
+  const matches = matching(prompts, query);
   const selected = matches.find((prompt) => prompt.id === selectedId);
 
   const move = (delta: number) => {
@@ -53,6 +55,14 @@ export function PromptLibrary({
     const from = at === -1 ? (delta > 0 ? -1 : 0) : at;
     const next = matches[(from + delta + matches.length) % matches.length];
     if (next && onSelect) onSelect(next.id);
+  };
+
+  // A row the new query filters out can no longer be run, so highlight the first match.
+  const changeQuery = (next: string) => {
+    onQueryChange?.(next);
+    const nextMatches = matching(prompts, next);
+    if (nextMatches.some((prompt) => prompt.id === selectedId)) return;
+    if (nextMatches[0]) onSelect?.(nextMatches[0].id);
   };
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
@@ -90,7 +100,7 @@ export function PromptLibrary({
         <BookmarkIcon className="text-muted-foreground size-3.5 shrink-0" />
         <input
           value={query}
-          onChange={(event) => onQueryChange?.(event.target.value)}
+          onChange={(event) => changeQuery(event.target.value)}
           onKeyDown={onKeyDown}
           placeholder="Search prompts"
           aria-label="Search saved prompts"

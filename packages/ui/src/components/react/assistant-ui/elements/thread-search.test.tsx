@@ -144,6 +144,30 @@ describe("ThreadSearch", () => {
     expect(onSelect).not.toHaveBeenCalled();
   });
 
+  it("activates the first match on Enter once the query filters out the active thread", () => {
+    const onSelect = vi.fn();
+    function Search() {
+      const [query, setQuery] = useState("");
+      const [activeId, setActiveId] = useState("pinned");
+      return (
+        <ThreadSearch
+          threads={threads}
+          query={query}
+          activeId={activeId}
+          onQueryChange={setQuery}
+          onActiveChange={setActiveId}
+          onSelect={onSelect}
+        />
+      );
+    }
+    render(<Search />);
+
+    const input = screen.getByRole("combobox", { name: "Search threads" });
+    fireEvent.change(input, { target: { value: "release" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith("release");
+  });
+
   it("ignores the spaces around the query", () => {
     render(
       <ThreadSearch threads={threads} query="  release  " activeId="release" />,

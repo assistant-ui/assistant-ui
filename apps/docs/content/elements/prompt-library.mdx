@@ -133,7 +133,7 @@ export function PromptLibraryPanel({
 </div>
 ```
 
-Filtering matches `prompts` against `query` by substring on `name` only, ignoring case and any spaces around the query; the preview panel at the bottom renders only when `selectedId` is among the current matches, so a query that filters the selected prompt out of the list hides its preview along with it. With `onSelect`, arrow keys move the highlighted row within the current matches; if the selected id has been filtered out, ArrowDown starts from the first match and ArrowUp from the last. Enter inserts the highlighted match, the same action a double click on a row performs. With only `onInsert`, rows are tabbable and insert on one pointer or keyboard activation.
+Filtering matches `prompts` against `query` by substring on `name` only, ignoring case and any spaces around the query; the preview panel at the bottom renders only when `selectedId` is among the current matches. With `onSelect`, typing a query that filters out the selected prompt selects the first match; without it, the preview hides along with the row. With `onSelect`, arrow keys move the highlighted row within the current matches; if the selected id has been filtered out, ArrowDown starts from the first match and ArrowUp from the last. Enter inserts the highlighted match, the same action a double click on a row performs. With only `onInsert`, rows are tabbable and insert on one pointer or keyboard activation.
 
 ## Examples
 
@@ -179,7 +179,7 @@ There is no selector for a saved-prompt catalog: the list, its storage, and its 
 | `query` | `string` | required | Current search text. |
 | `selectedId` | `string` | required | Which prompt is previewed below the list. |
 | `onQueryChange` | `(query: string) => void` | | Called as the search is typed. |
-| `onSelect` | `(id: string) => void` | | Called when a prompt is highlighted. Without it, rows insert directly when `onInsert` is supplied and are non-interactive otherwise. |
+| `onSelect` | `(id: string) => void` | | Called when a prompt is highlighted, including the first match when typing filters out the selected prompt. Without it, rows insert directly when `onInsert` is supplied and are non-interactive otherwise. |
 | `onInsert` | `(id: string) => void` | | Called on double click or Enter with `onSelect`; without `onSelect`, called on a single pointer or keyboard activation. |
 | `className` | `string` | | Merged onto the root. |
 

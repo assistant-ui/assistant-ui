@@ -14,6 +14,13 @@ export interface PaletteCommand {
 
 const optionId = (listId: string, id: string) => `${listId}-${id}`;
 
+const matching = (commands: readonly PaletteCommand[], query: string) => {
+  const needle = query.trim().toLowerCase();
+  return commands.filter((command) =>
+    command.label.toLowerCase().includes(needle),
+  );
+};
+
 export function CommandPalette({
   commands,
   query,
@@ -41,10 +48,7 @@ export function CommandPalette({
   onRun?: (id: string) => void;
 }) {
   const listId = useId();
-  const needle = query.trim().toLowerCase();
-  const matches = commands.filter((command) =>
-    command.label.toLowerCase().includes(needle),
-  );
+  const matches = matching(commands, query);
   const groups = [...new Set(matches.map((command) => command.group))];
   // display order, which is grouped and so differs from the filter order
   const ordered = groups.flatMap((group) =>
@@ -58,6 +62,14 @@ export function CommandPalette({
     const from = at === -1 ? (delta > 0 ? -1 : 0) : at;
     const next = ordered[(from + delta + ordered.length) % ordered.length];
     if (next && onActiveChange) onActiveChange(next.id);
+  };
+
+  // A row the new query filters out can no longer be run, so highlight the first match.
+  const changeQuery = (next: string) => {
+    onQueryChange?.(next);
+    const nextMatches = matching(commands, next);
+    if (nextMatches.some((command) => command.id === activeId)) return;
+    if (nextMatches[0]) onActiveChange?.(nextMatches[0].id);
   };
 
   // aria-activedescendant moves the highlight without moving focus, and only
@@ -99,7 +111,7 @@ export function CommandPalette({
         <SearchIcon className="text-muted-foreground size-3.5 shrink-0" />
         <input
           value={query}
-          onChange={(event) => onQueryChange?.(event.target.value)}
+          onChange={(event) => changeQuery(event.target.value)}
           onKeyDown={onKeyDown}
           placeholder="Type a command"
           aria-label="Type a command"

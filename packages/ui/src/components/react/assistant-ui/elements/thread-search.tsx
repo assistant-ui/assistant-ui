@@ -39,6 +39,13 @@ type ThreadSearchProps = Omit<
   onQueryChange?: (query: string) => void;
 } & ThreadSearchInteractionProps;
 
+const matching = (threads: readonly SearchableThread[], query: string) => {
+  const needle = query.trim().toLowerCase();
+  return threads.filter((thread) =>
+    `${thread.title} ${thread.preview}`.toLowerCase().includes(needle),
+  );
+};
+
 export function ThreadSearch({
   threads,
   query,
@@ -51,10 +58,7 @@ export function ThreadSearch({
 }: ThreadSearchProps) {
   const listId = useId();
   const optionId = (id: string) => `${listId}-${id}`;
-  const needle = query.trim().toLowerCase();
-  const matches = threads.filter((thread) =>
-    `${thread.title} ${thread.preview}`.toLowerCase().includes(needle),
-  );
+  const matches = matching(threads, query);
   const pinned = matches.filter((thread) => thread.pinned);
   const groups = [
     ...new Set(matches.filter((t) => !t.pinned).map((t) => t.group)),
@@ -79,6 +83,15 @@ export function ThreadSearch({
       .getElementById(optionId(next.id))
       ?.scrollIntoView({ block: "nearest" });
     return true;
+  };
+
+  // A row the new query filters out can no longer be run, so highlight the first match.
+  const changeQuery = (next: string) => {
+    onQueryChange?.(next);
+    const nextMatches = matching(threads, next);
+    if (nextMatches.some((thread) => thread.id === activeId)) return;
+    const first = nextMatches.find((thread) => thread.pinned) ?? nextMatches[0];
+    if (first) onActiveChange?.(first.id);
   };
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
@@ -172,7 +185,7 @@ export function ThreadSearch({
         <SearchIcon className="text-muted-foreground size-3.5 shrink-0" />
         <input
           value={query}
-          onChange={(event) => onQueryChange?.(event.target.value)}
+          onChange={(event) => changeQuery(event.target.value)}
           onKeyDown={onKeyDown}
           placeholder="Search threads"
           aria-label="Search threads"
