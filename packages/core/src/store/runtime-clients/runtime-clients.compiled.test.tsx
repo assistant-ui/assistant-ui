@@ -284,106 +284,61 @@ describe("compiled runtime clients", () => {
     expect(firstRef.deref()).toBeUndefined();
   });
 
-  it("ComposerClient releases a removed item that was queued at mount", async () => {
-    const queue = createMessageQueue({ run: () => {} });
-    queue.hold();
-    const enqueue = (text: string) =>
-      queue.adapter.enqueue({
-        parentId: null,
-        sourceId: null,
-        role: "user",
-        content: [{ type: "text", text }],
-        attachments: [],
-        createdAt: new Date(0),
-        metadata: { custom: {} },
-        runConfig: {},
-      });
-    enqueue("first");
-
-    const store = {
-      messages: [],
-      onNew: async () => {},
-      queue: queue.adapter,
-    };
-    const core = new ExternalStoreRuntimeCore(store);
-    const runtime = new AssistantRuntimeImpl(core);
-    const unsubscribe = queue.subscribe(() => core.setAdapter({ ...store }));
-    try {
-      const client = mountConfig(
-        AuiConfig({
-          composer: ComposerClient({
-            runtime: runtime.thread.composer,
-            threadIdRef: { current: "thread-1" },
-          }),
-        }),
-      );
-      const first = new WeakRef(client.composer().getState().queue[0]!);
-      act(() => {
-        flushTapSync(() => {
-          client.composer().queueItem({ index: 0 }).remove();
-          enqueue("second");
+  it.each(["before", "after"] as const)(
+    "ComposerClient releases a removed item when the next item is queued %s mount",
+    async (when) => {
+      const queue = createMessageQueue({ run: () => {} });
+      queue.hold();
+      const enqueue = (text: string) =>
+        queue.adapter.enqueue({
+          parentId: null,
+          sourceId: null,
+          role: "user",
+          content: [{ type: "text", text }],
+          attachments: [],
+          createdAt: new Date(0),
+          metadata: { custom: {} },
+          runConfig: {},
         });
-      });
-      const next = queue.adapter.items[0]!;
-      expect(next.prompt).toBe("second");
-      expect(client.composer().getState().queue).toEqual([next]);
-      expect(client.composer().queueItem({ id: next.id }).getState()).toBe(
-        next,
-      );
-      expect(client.composer().queueItem({ index: 0 }).getState()).toBe(next);
-      await collectUntilCleared(first);
-      expect(first.deref()).toBeUndefined();
-    } finally {
-      unsubscribe();
-    }
-  });
+      enqueue("first");
+      if (when === "before") enqueue("second");
 
-  it("ComposerClient releases a removed sibling queued before mount", async () => {
-    const queue = createMessageQueue({ run: () => {} });
-    queue.hold();
-    const enqueue = (text: string) =>
-      queue.adapter.enqueue({
-        parentId: null,
-        sourceId: null,
-        role: "user",
-        content: [{ type: "text", text }],
-        attachments: [],
-        createdAt: new Date(0),
-        metadata: { custom: {} },
-        runConfig: {},
-      });
-    enqueue("first");
-    enqueue("second");
-
-    const store = {
-      messages: [],
-      onNew: async () => {},
-      queue: queue.adapter,
-    };
-    const core = new ExternalStoreRuntimeCore(store);
-    const runtime = new AssistantRuntimeImpl(core);
-    const unsubscribe = queue.subscribe(() => core.setAdapter({ ...store }));
-    try {
-      const client = mountConfig(
-        AuiConfig({
-          composer: ComposerClient({
-            runtime: runtime.thread.composer,
-            threadIdRef: { current: "thread-1" },
+      const store = {
+        messages: [],
+        onNew: async () => {},
+        queue: queue.adapter,
+      };
+      const core = new ExternalStoreRuntimeCore(store);
+      const runtime = new AssistantRuntimeImpl(core);
+      const unsubscribe = queue.subscribe(() => core.setAdapter({ ...store }));
+      try {
+        const client = mountConfig(
+          AuiConfig({
+            composer: ComposerClient({
+              runtime: runtime.thread.composer,
+              threadIdRef: { current: "thread-1" },
+            }),
           }),
-        }),
-      );
-      const first = new WeakRef(client.composer().getState().queue[0]!);
-      const second = client.composer().getState().queue[1]!;
-      act(() => {
-        flushTapSync(() => {
-          client.composer().queueItem({ index: 0 }).remove();
+        );
+        const first = new WeakRef(client.composer().getState().queue[0]!);
+        act(() => {
+          flushTapSync(() => {
+            client.composer().queueItem({ index: 0 }).remove();
+            if (when === "after") enqueue("second");
+          });
         });
-      });
-      expect(client.composer().getState().queue).toEqual([second]);
-      await collectUntilCleared(first);
-      expect(first.deref()).toBeUndefined();
-    } finally {
-      unsubscribe();
-    }
-  });
+        const next = queue.adapter.items[0]!;
+        expect(next.prompt).toBe("second");
+        expect(client.composer().getState().queue).toEqual([next]);
+        expect(client.composer().queueItem({ id: next.id }).getState()).toBe(
+          next,
+        );
+        expect(client.composer().queueItem({ index: 0 }).getState()).toBe(next);
+        await collectUntilCleared(first);
+        expect(first.deref()).toBeUndefined();
+      } finally {
+        unsubscribe();
+      }
+    },
+  );
 });
