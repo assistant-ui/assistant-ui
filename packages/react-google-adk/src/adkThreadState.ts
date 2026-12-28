@@ -68,6 +68,8 @@ export type AdkThreadState = {
   messageMetadata: Map<string, AdkMessageMetadata>;
   stagedEntries: ReadonlyMap<string, AdkStagedEntry>;
   toolResultBuffer: ReadonlyMap<string, ToolMessage>;
+  /** Buffered results that Stop produced; the end of a run never sends them. */
+  stoppedResultIds: ReadonlySet<string>;
   runConfigByToolCallId: ReadonlyMap<string, unknown>;
   runIdByToolCallId: ReadonlyMap<string, string>;
   currentRunId: string | null;
@@ -86,6 +88,7 @@ export type AdkThreadAction =
         | "queuedMessageIds"
         | "stagedEntries"
         | "toolResultBuffer"
+        | "stoppedResultIds"
         | "runConfigByToolCallId"
         | "runIdByToolCallId"
         | "currentRunId"
@@ -121,7 +124,7 @@ export type AdkThreadAction =
       authRequests: AdkAuthRequest[];
     }
   | { type: "run.finished"; runId: string }
-  | { type: "run.cancelled" }
+  | { type: "run.cancelled"; keepStoppedResults?: boolean }
   | { type: "run.newTurn" }
   | { type: "results.received"; message: ToolMessage; hold?: boolean }
   | { type: "results.restore"; messages: ToolMessage[] }
@@ -150,6 +153,7 @@ export const createAdkThreadState = (): AdkThreadState => ({
   messageMetadata: new Map(),
   stagedEntries: new Map(),
   toolResultBuffer: new Map(),
+  stoppedResultIds: new Set(),
   runConfigByToolCallId: new Map(),
   runIdByToolCallId: new Map(),
   currentRunId: null,
@@ -280,6 +284,7 @@ export const reduceAdkThreadState = (
         escalated: snapshot.escalated ?? false,
         messageMetadata: snapshot.messageMetadata ?? new Map(),
         toolResultBuffer: new Map(),
+        stoppedResultIds: new Set(),
         runIdByToolCallId: new Map(),
         activeRunIds: new Set(),
         failedRunIds: new Set(),
@@ -298,6 +303,7 @@ export const reduceAdkThreadState = (
         escalated: false,
         messageMetadata: new Map(),
         toolResultBuffer: new Map(),
+        stoppedResultIds: new Set(),
         runIdByToolCallId: new Map(),
         activeRunIds: new Set(),
         failedRunIds: new Set(),
@@ -519,6 +525,10 @@ export const reduceAdkThreadState = (
           ...action.state.toolResultBuffer,
           ...state.toolResultBuffer,
         ]),
+        stoppedResultIds: new Set([
+          ...action.state.stoppedResultIds,
+          ...state.stoppedResultIds,
+        ]),
       };
     }
     case "run.active": {
@@ -559,15 +569,24 @@ export const reduceAdkThreadState = (
         readyBatch: null,
       };
     }
-    case "run.cancelled":
+    case "run.cancelled": {
+      const stoppedResultIds = action.keepStoppedResults
+        ? state.stoppedResultIds
+        : new Set<string>();
       return {
         ...state,
-        toolResultBuffer: new Map(),
+        toolResultBuffer: new Map(
+          [...state.toolResultBuffer].filter(([id]) =>
+            stoppedResultIds.has(id),
+          ),
+        ),
+        stoppedResultIds,
         activeRunIds: new Set(),
         failedRunIds: new Set(),
         currentRunId: null,
         readyBatch: null,
       };
+    }
     case "run.newTurn": {
       const ids = orderedToolCallIds(state);
       const ordered = [
@@ -577,6 +596,7 @@ export const reduceAdkThreadState = (
       return {
         ...state,
         toolResultBuffer: new Map(),
+        stoppedResultIds: new Set(),
         failedRunIds: new Set(),
         readyBatch: ordered.map((id) => state.toolResultBuffer.get(id)!),
       };
@@ -585,18 +605,23 @@ export const reduceAdkThreadState = (
       return {
         ...state,
         toolResultBuffer: new Map(),
+        stoppedResultIds: new Set(),
         failedRunIds: new Set(),
         readyBatch: null,
       };
     case "results.received": {
       const toolResultBuffer = new Map(state.toolResultBuffer);
       toolResultBuffer.set(action.message.tool_call_id, action.message);
+      const stoppedResultIds = new Set(state.stoppedResultIds);
+      if (action.hold) stoppedResultIds.add(action.message.tool_call_id);
+      else stoppedResultIds.delete(action.message.tool_call_id);
       const batch = action.hold
         ? []
         : takeGroup(state, toolResultBuffer, action.message.tool_call_id);
       return {
         ...state,
         toolResultBuffer,
+        stoppedResultIds,
         readyBatch: batch.length > 0 ? batch : null,
       };
     }
@@ -616,6 +641,7 @@ export const reduceAdkThreadState = (
       let batchOwnerKey: string | undefined;
       for (const id of state.toolResultBuffer.keys()) {
         if (!toolResultBuffer.has(id)) continue;
+        if (state.stoppedResultIds.has(id)) continue;
         const owner = state.runIdByToolCallId.get(id);
         if (action.failed && owner === action.runId) continue;
         const ownerKey = getToolResultOwnerKey(state, id);

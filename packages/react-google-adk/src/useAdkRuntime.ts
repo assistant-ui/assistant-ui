@@ -302,7 +302,7 @@ const useAdkRuntimeImpl = (options: UseAdkRuntimeOptions) => {
           controller.getState().loadGeneration,
     )?.snapshot;
     if (!snapshot) return undefined;
-    const toolResultBuffer = controller.getState().toolResultBuffer;
+    const { toolResultBuffer, stoppedResultIds } = controller.getState();
     if (toolResultBuffer.size === 0) return snapshot;
     const toolCallIds = getToolCallIds(snapshot.messages);
     return {
@@ -310,6 +310,10 @@ const useAdkRuntimeImpl = (options: UseAdkRuntimeOptions) => {
       toolResultBuffer: new Map([
         ...snapshot.toolResultBuffer,
         ...[...toolResultBuffer].filter(([id]) => toolCallIds.has(id)),
+      ]),
+      stoppedResultIds: new Set([
+        ...snapshot.stoppedResultIds,
+        ...stoppedResultIds,
       ]),
     };
   };
@@ -454,8 +458,8 @@ const useAdkRuntimeImpl = (options: UseAdkRuntimeOptions) => {
     if (batch) await handleSendMessage(batch, {});
   };
 
-  const stopRun = () => {
-    controller.dispatch({ type: "run.cancelled" });
+  const stopRun = (keepStoppedResults = false) => {
+    controller.dispatch({ type: "run.cancelled", keepStoppedResults });
     runLeases.invalidate();
     setIsRunning(false);
     cancel();
@@ -867,7 +871,7 @@ const useAdkRuntimeImpl = (options: UseAdkRuntimeOptions) => {
           const lookup = pendingLookup?.lease.isCurrent()
             ? pendingLookup
             : null;
-          stopRun();
+          stopRun(true);
           if (lookup)
             controller.dispatch({
               type: "run.rollback",

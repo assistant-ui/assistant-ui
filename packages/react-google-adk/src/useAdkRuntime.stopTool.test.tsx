@@ -10,9 +10,9 @@ import type { AssistantRuntime } from "@assistant-ui/core";
 import type { AdkEvent, AdkMessage } from "./types";
 import { useAdkRuntime } from "./useAdkRuntime";
 
-const callsEvent = (names: Record<string, string>): AdkEvent => ({
-  id: "calls",
-  invocationId: "run-1",
+const callsEvent = (names: Record<string, string>, run = 1): AdkEvent => ({
+  id: `calls-${run}`,
+  invocationId: `run-${run}`,
   author: "agent",
   longRunningToolIds: Object.keys(names),
   content: {
@@ -23,16 +23,18 @@ const callsEvent = (names: Record<string, string>): AdkEvent => ({
   },
 });
 
-/** The agent's run has ended and `lookup` runs in the browser. */
+/** The agent's last run has ended and `lookup` runs in the browser. */
 const startLookup = async (
-  names: Record<string, string>,
+  runs: Record<string, string> | Record<string, string>[],
   options: { honorsAbort?: boolean; autoCancelPendingToolCalls?: boolean } = {},
 ) => {
   const { honorsAbort = false, ...runtimeOptions } = options;
+  const runCalls = [runs].flat();
   const sent: AdkMessage[][] = [];
   const stream = vi.fn(async function* (messages: AdkMessage[]) {
     sent.push(messages);
-    if (sent.length === 1) yield callsEvent(names);
+    const calls = runCalls[sent.length - 1];
+    if (calls) yield callsEvent(calls, sent.length);
   });
   const execute = vi.fn(
     (_args: unknown, { abortSignal }: { abortSignal: AbortSignal }) =>
@@ -66,7 +68,10 @@ const startLookup = async (
     );
   };
   render(<App />);
-  await act(async () => runtime.thread.append("hi"));
+  for (const [index] of runCalls.entries()) {
+    await act(async () => runtime.thread.append("hi"));
+    await waitFor(() => expect(sent).toHaveLength(index + 1));
+  }
   await waitFor(() => expect(execute).toHaveBeenCalledOnce());
   const stop = async () => {
     await act(async () => runtime.thread.cancelRun());
@@ -139,5 +144,45 @@ it("continues with both results when the user answers before the cancellation ar
   expect(sent[1]).toEqual([
     expect.objectContaining({ tool_call_id: "c1" }),
     expect.objectContaining({ tool_call_id: "c2" }),
+  ]);
+});
+
+it("keeps the held result when Stop is called again", async () => {
+  const { runtime, sent, stop } = await startLookup({ c1: "lookup" });
+  await stop();
+  await stop();
+  expect(sent).toHaveLength(1);
+
+  await act(async () => runtime.thread.append("next"));
+  await waitFor(() => expect(sent).toHaveLength(2));
+  expect(sent[1]).toEqual([
+    expect.objectContaining({ tool_call_id: "c1", status: "error" }),
+    expect.objectContaining({ type: "human" }),
+  ]);
+});
+
+it("does not send the held result when a later run ends", async () => {
+  const { runtime, sent, stop } = await startLookup(
+    [{ c0: "ask_user" }, { c1: "lookup" }],
+    { autoCancelPendingToolCalls: false },
+  );
+  await stop();
+  expect(sent).toHaveLength(2);
+
+  await act(async () =>
+    runtime.thread
+      .getMessageByIndex(1)
+      .getMessagePartByToolCallId("c0")
+      .addToolResult("yes"),
+  );
+  await waitFor(() => expect(runtime.thread.getState().isRunning).toBe(false));
+  expect(sent).toHaveLength(3);
+  expect(sent[2]).toEqual([expect.objectContaining({ tool_call_id: "c0" })]);
+
+  await act(async () => runtime.thread.append("next"));
+  await waitFor(() => expect(sent).toHaveLength(4));
+  expect(sent[3]).toEqual([
+    expect.objectContaining({ tool_call_id: "c1", status: "error" }),
+    expect.objectContaining({ type: "human" }),
   ]);
 });
