@@ -75,6 +75,23 @@ describe("PromptLibrary search", () => {
     fireEvent.keyDown(input, { key: "Enter" });
     expect(onInsert).toHaveBeenCalledExactlyOnceWith("rewrite");
   });
+
+  it("keeps the selected prompt when typing cannot change the query", () => {
+    const onSelect = vi.fn();
+    render(
+      <PromptLibrary
+        prompts={prompts}
+        query=""
+        selectedId="summary"
+        onSelect={onSelect}
+      />,
+    );
+
+    fireEvent.change(screen.getByRole("combobox"), {
+      target: { value: "rewrite" },
+    });
+    expect(onSelect).not.toHaveBeenCalled();
+  });
 });
 
 describe("PromptLibrary variable count", () => {

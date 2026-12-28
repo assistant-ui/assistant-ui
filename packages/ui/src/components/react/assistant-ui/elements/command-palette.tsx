@@ -66,7 +66,8 @@ export function CommandPalette({
 
   // A row the new query filters out can no longer be run, so highlight the first match.
   const changeQuery = (next: string) => {
-    onQueryChange?.(next);
+    if (!onQueryChange) return;
+    onQueryChange(next);
     const nextMatches = matching(commands, next);
     if (nextMatches.some((command) => command.id === activeId)) return;
     if (nextMatches[0]) onActiveChange?.(nextMatches[0].id);

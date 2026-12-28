@@ -87,7 +87,8 @@ export function ThreadSearch({
 
   // A row the new query filters out can no longer be run, so highlight the first match.
   const changeQuery = (next: string) => {
-    onQueryChange?.(next);
+    if (!onQueryChange) return;
+    onQueryChange(next);
     const nextMatches = matching(threads, next);
     if (nextMatches.some((thread) => thread.id === activeId)) return;
     const first = nextMatches.find((thread) => thread.pinned) ?? nextMatches[0];

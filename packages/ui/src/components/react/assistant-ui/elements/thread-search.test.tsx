@@ -144,14 +144,22 @@ describe("ThreadSearch", () => {
     expect(onSelect).not.toHaveBeenCalled();
   });
 
-  it("activates the first match on Enter once the query filters out the active thread", () => {
+  it.each([
+    ["the only match", "pinned", "release", "release"],
+    ["a pinned match listed after another match", "migration", "pl", "pinned"],
+    ["the active thread while it still matches", "release", "pl", "release"],
+  ])("activates %s on Enter after a search", (_, active, search, expected) => {
     const onSelect = vi.fn();
     function Search() {
       const [query, setQuery] = useState("");
-      const [activeId, setActiveId] = useState("pinned");
+      const [activeId, setActiveId] = useState(active);
       return (
         <ThreadSearch
-          threads={threads}
+          threads={[
+            { ...threads[1]!, preview: "Ready to deploy" },
+            threads[0]!,
+            threads[2]!,
+          ]}
           query={query}
           activeId={activeId}
           onQueryChange={setQuery}
@@ -163,9 +171,26 @@ describe("ThreadSearch", () => {
     render(<Search />);
 
     const input = screen.getByRole("combobox", { name: "Search threads" });
-    fireEvent.change(input, { target: { value: "release" } });
+    fireEvent.change(input, { target: { value: search } });
     fireEvent.keyDown(input, { key: "Enter" });
-    expect(onSelect).toHaveBeenCalledExactlyOnceWith("release");
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith(expected);
+  });
+
+  it("keeps the active thread when typing cannot change the query", () => {
+    const onActiveChange = vi.fn();
+    render(
+      <ThreadSearch
+        threads={threads}
+        query=""
+        activeId="pinned"
+        onActiveChange={onActiveChange}
+      />,
+    );
+
+    fireEvent.change(screen.getByRole("combobox"), {
+      target: { value: "release" },
+    });
+    expect(onActiveChange).not.toHaveBeenCalled();
   });
 
   it("ignores the spaces around the query", () => {

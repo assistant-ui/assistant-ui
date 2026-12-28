@@ -59,7 +59,8 @@ export function PromptLibrary({
 
   // A row the new query filters out can no longer be run, so highlight the first match.
   const changeQuery = (next: string) => {
-    onQueryChange?.(next);
+    if (!onQueryChange) return;
+    onQueryChange(next);
     const nextMatches = matching(prompts, next);
     if (nextMatches.some((prompt) => prompt.id === selectedId)) return;
     if (nextMatches[0]) onSelect?.(nextMatches[0].id);

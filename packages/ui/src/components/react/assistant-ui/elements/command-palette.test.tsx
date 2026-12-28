@@ -60,4 +60,21 @@ describe("CommandPalette", () => {
     fireEvent.keyDown(input, { key: "Enter" });
     expect(onRun).toHaveBeenCalledExactlyOnceWith("model");
   });
+
+  it("keeps the active command when typing cannot change the query", () => {
+    const onActiveChange = vi.fn();
+    render(
+      <CommandPalette
+        commands={commands}
+        query=""
+        activeId="new"
+        onActiveChange={onActiveChange}
+      />,
+    );
+
+    fireEvent.change(screen.getByRole("combobox"), {
+      target: { value: "model" },
+    });
+    expect(onActiveChange).not.toHaveBeenCalled();
+  });
 });
