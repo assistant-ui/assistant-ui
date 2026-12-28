@@ -78,10 +78,10 @@ Runtime setup: primitives require runtime context. Wrap your UI in `AssistantRun
 The `autohide` prop controls when the action bar is visible:
 
 - **`"never"`** (default): always visible
-- **`"not-last"`**: hidden on all messages except the last, shown on hover
-- **`"always"`**: hidden on all messages, shown on hover
+- **`"not-last"`**: visually hidden on messages except the last, shown on hover or when keyboard focus enters the bar
+- **`"always"`**: visually hidden on all messages, shown on hover or when keyboard focus enters the bar
 
-An auto-hidden action bar is not rendered until the message is hovered. When `autohideFloat` is set, the bar that appears on hover gets the `data-floating` attribute, which you can target with CSS:
+Auto-hidden action bars stay mounted so their controls remain in the keyboard tab order. `hideWhenRunning` still removes the bar while the thread is running. When `autohideFloat` is set, a bar revealed by hover or keyboard focus gets the `data-floating` attribute, which you can target with CSS:
 
 ```tsx
 <ActionBarPrimitive.Root

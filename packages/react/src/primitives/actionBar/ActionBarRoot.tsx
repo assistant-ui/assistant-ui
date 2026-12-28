@@ -9,6 +9,7 @@ import {
   useMemo,
   useState,
 } from "react";
+import { useAuiState } from "@assistant-ui/store";
 import {
   useActionBarFloatStatus,
   HideAndFloatStatus,
@@ -28,8 +29,8 @@ export namespace ActionBarPrimitiveRoot {
     hideWhenRunning?: boolean | undefined;
     /**
      * Controls when the action bar should automatically hide.
-     * - "always": Always hide unless hovered
-     * - "not-last": Hide unless this is the last message
+     * - "always": Visually hide unless hovered or focused
+     * - "not-last": Visually hide unless this is the last message, hovered, or focused
      * - "never": Never auto-hide
      * @default "never"
      */
@@ -70,6 +71,11 @@ export const ActionBarPrimitiveRoot = forwardRef<
   ActionBarPrimitiveRoot.Props
 >(({ hideWhenRunning, autohide, autohideFloat, ...rest }, ref) => {
   const [interactionCount, setInteractionCount] = useState(0);
+  const [isFocusWithin, setIsFocusWithin] = useState(false);
+  const shouldHideWhileRunning = useAuiState(
+    (s) => hideWhenRunning === true && s.thread.runState === "in-progress",
+  );
+  const { onFocusCapture, onBlurCapture, ...rootProps } = rest;
 
   const acquireInteractionLock = useCallback(() => {
     let released = false;
@@ -92,10 +98,10 @@ export const ActionBarPrimitiveRoot = forwardRef<
     hideWhenRunning,
     autohide,
     autohideFloat,
-    forceVisible: interactionCount > 0,
+    forceVisible: interactionCount > 0 || isFocusWithin,
   });
 
-  if (hideAndfloatStatus === HideAndFloatStatus.Hidden) return null;
+  if (shouldHideWhileRunning) return null;
 
   return (
     <ActionBarInteractionContext.Provider value={interactionContext}>
@@ -103,7 +109,21 @@ export const ActionBarPrimitiveRoot = forwardRef<
         {...(hideAndfloatStatus === HideAndFloatStatus.Floating
           ? { "data-floating": "true" }
           : null)}
-        {...rest}
+        {...rootProps}
+        style={
+          hideAndfloatStatus === HideAndFloatStatus.Hidden
+            ? { ...rootProps.style, opacity: 0, pointerEvents: "none" }
+            : rootProps.style
+        }
+        onFocusCapture={(event) => {
+          onFocusCapture?.(event);
+          setIsFocusWithin(true);
+        }}
+        onBlurCapture={(event) => {
+          onBlurCapture?.(event);
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null))
+            setIsFocusWithin(false);
+        }}
         ref={ref}
       />
     </ActionBarInteractionContext.Provider>
