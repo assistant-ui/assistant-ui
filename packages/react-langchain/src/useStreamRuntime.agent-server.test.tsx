@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
 
 import { act, cleanup, render, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AssistantRuntime, ThreadMessage } from "@assistant-ui/core";
-import { AssistantRuntimeProvider } from "@assistant-ui/core/react";
+import {
+  AssistantRuntimeProvider,
+  useAssistantTool,
+} from "@assistant-ui/core/react";
 import { useStreamRuntime } from "./useStreamRuntime";
 
 afterEach(() => cleanup());
@@ -464,11 +467,25 @@ describe("parallel frontend tool calls", () => {
       status,
     });
 
-  const startCalls = async (options?: {
-    autoCancelPendingToolCalls: boolean;
-  }) => {
+  const startCalls = async ({
+    execute,
+    ...options
+  }: {
+    autoCancelPendingToolCalls?: boolean;
+    /** Runs the `weather` tool in the browser. */
+    execute?: () => Promise<unknown>;
+  } = {}) => {
     const server = fakeAgentServer(AGENT_SERVER);
     let runtime!: AssistantRuntime;
+    const WeatherTool = ({ execute }: { execute: () => Promise<unknown> }) => {
+      useAssistantTool({
+        toolName: "weather",
+        type: "frontend",
+        parameters: { type: "object", properties: {} },
+        execute,
+      });
+      return null;
+    };
     const App = () => {
       runtime = useStreamRuntime({
         assistantId: "agent",
@@ -478,7 +495,7 @@ describe("parallel frontend tool calls", () => {
       });
       return (
         <AssistantRuntimeProvider runtime={runtime}>
-          {null}
+          {execute && <WeatherTool execute={execute} />}
         </AssistantRuntimeProvider>
       );
     };
@@ -638,6 +655,82 @@ describe("parallel frontend tool calls", () => {
     ]);
   });
 
+  it("does not start a run when Stop cancels a running tool", async () => {
+    const execute = vi.fn(() => new Promise(() => {}));
+    const { runs, runtime, part, settle } = await startCalls({ execute });
+    act(() => runs[0]!.finish({ messages: [human, callsMessage] }));
+    await waitFor(() => expect(execute).toHaveBeenCalledOnce());
+    await act(async () => part("c2").addToolResult("noon"));
+    await act(async () => runtime.thread.cancelRun());
+    await settle();
+    expect(runs).toHaveLength(1);
+
+    await act(async () => runtime.thread.append("go on"));
+    await waitFor(() => expect(runs).toHaveLength(2));
+    expect(runs[1]!.input).toEqual([
+      expect.objectContaining({ tool_call_id: "c1", status: "error" }),
+      toolMessage("c2", "noon"),
+      expect.objectContaining({ type: "human", content: "go on" }),
+    ]);
+  });
+
+  it("starts a run once the user answers a call that Stop left open", async () => {
+    const execute = vi.fn(() => new Promise(() => {}));
+    const { runs, runtime, part, settle } = await startCalls({ execute });
+    act(() => runs[0]!.finish({ messages: [human, callsMessage] }));
+    await waitFor(() => expect(execute).toHaveBeenCalledOnce());
+    await act(async () => runtime.thread.cancelRun());
+    await settle();
+    expect(runs).toHaveLength(1);
+
+    await act(async () => part("c2").addToolResult("noon"));
+    await waitFor(() => expect(runs).toHaveLength(2));
+    expect(runs[1]!.input).toEqual([
+      expect.objectContaining({ tool_call_id: "c1", status: "error" }),
+      toolMessage("c2", "noon"),
+    ]);
+  });
+
+  it("does not answer a later call with the late result of an earlier one", async () => {
+    let finishTool!: (result: string) => void;
+    const execute = vi.fn(
+      () =>
+        new Promise((resolve) => {
+          finishTool = resolve;
+        }),
+    );
+    const { runs, runtime, settle } = await startCalls({ execute });
+    const call = { ...callsMessage, tool_calls: [callsMessage.tool_calls[0]!] };
+    act(() => runs[0]!.finish({ messages: [human, call] }));
+    await waitFor(() => expect(execute).toHaveBeenCalledOnce());
+    await act(async () => runtime.thread.append("go on"));
+    await waitFor(() => expect(runs).toHaveLength(2));
+    act(() =>
+      runs[1]!.finish({
+        messages: [
+          human,
+          call,
+          { id: "r1", type: "tool", tool_call_id: "c1", content: "rain" },
+          { id: "h2", type: "human", content: "go on" },
+          { ...call, id: "ai2" },
+        ],
+      }),
+    );
+    await settle();
+    await act(async () => finishTool("late"));
+    await settle();
+    expect(runs).toHaveLength(2);
+
+    act(() =>
+      runtime.thread
+        .getMessageByIndex(3)
+        .getMessagePartByToolCallId("c1")
+        .addToolResult("sunny"),
+    );
+    await waitFor(() => expect(runs).toHaveLength(3));
+    expect(runs[2]!.input).toEqual([toolMessage("c1", "sunny")]);
+  });
+
   it("does not start a run with the results of a failed run", async () => {
     const { runs, part, settle, streamCalls } = await startCalls();
     await streamCalls();
@@ -646,6 +739,25 @@ describe("parallel frontend tool calls", () => {
     act(() => runs[0]!.fail());
     await settle();
     expect(runs).toHaveLength(1);
+  });
+
+  it("does not start a run with a result that arrives after its run failed", async () => {
+    const { runs, runtime, part, settle, streamCalls } = await startCalls();
+    await streamCalls();
+    await act(async () => part("c1").addToolResult("sunny"));
+    act(() => runs[0]!.fail());
+    await settle();
+    await act(async () => part("c2").addToolResult("noon"));
+    await settle();
+    expect(runs).toHaveLength(1);
+
+    await act(async () => runtime.thread.append("go on"));
+    await waitFor(() => expect(runs).toHaveLength(2));
+    expect(runs[1]!.input).toEqual([
+      toolMessage("c1", "sunny"),
+      toolMessage("c2", "noon"),
+      expect.objectContaining({ type: "human", content: "go on" }),
+    ]);
   });
 
   it("does not answer a later call that reuses the id of an answered one", async () => {

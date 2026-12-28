@@ -262,7 +262,7 @@ Follow the [Ink setup](/docs/ink).
 | `onThreadIdChange` | `(threadId: string \| undefined) => void` | Optional. Called when the active thread's canonical ID changes. |
 | `unstable_threadListAdapter` | `RemoteThreadListAdapter` | Optional. Replaces the Cloud thread list adapter. |
 | `adapters` | `{ attachments?, speech?, dictation?, voice?, feedback? }` | Optional. Attachment, speech, dictation, voice, and feedback adapters. |
-| `autoCancelPendingToolCalls` | `boolean` | Optional. When the user sends a message while tool calls are still pending, submits `tool` messages that cancel them. A frontend tool that already returned is answered with its result instead, which otherwise waits for the other calls of the turn. Defaults to `true`. |
+| `autoCancelPendingToolCalls` | `boolean` | Optional. When the user sends a message while tool calls are still pending, submits `tool` messages that cancel them. Results that frontend tools already returned go with the message instead, whatever this option is. Without a message, they are sent together, in call order, once every call of the turn has a result and no run is active. Defaults to `true`. |
 | `unstable_allowCancellation` | `boolean` | Optional. Routes the Cancel button to `useStream().stop()`. On by default; pass `false` to disable the Cancel button. |
 | `messagesKey` | `string` | The state key that holds messages. Defaults to `"messages"`. |
 | `uiStateKey` | `string` | The state key that holds generative `UIMessage`s. Defaults to `"ui"`. |

@@ -273,6 +273,7 @@ const useStreamThreadRuntime = (
   const [toolStatuses, setToolStatuses] = useState<
     Record<string, ToolExecutionStatus>
   >({});
+  const stoppedToolCallIdsRef = useRef(new Set<string>());
   const hasExecutingTools = Object.values(toolStatuses).some(
     (s) => s?.type === "executing",
   );
@@ -869,6 +870,7 @@ const useStreamThreadRuntime = (
       isError,
       artifact,
     }) => {
+      const wasStopped = stoppedToolCallIdsRef.current.delete(toolCallId);
       const messages = streamRef.current
         .messages as readonly LangChainBaseMessage[];
       if (!getPendingToolCalls(messages).some(({ id }) => id === toolCallId))
@@ -893,7 +895,9 @@ const useStreamThreadRuntime = (
           },
         ],
       });
-      await releaseToolResults();
+      // Stop reports a running tool as cancelled; sending that would start the
+      // run the user just ended. A failed run waits for the next message too.
+      if (!wasStopped && !streamRef.current.error) await releaseToolResults();
     },
     onRespondToToolApproval: async (options) => {
       const current = streamRef.current;
@@ -1058,6 +1062,8 @@ const useStreamThreadRuntime = (
     onCancel:
       unstable_allowCancellation !== false
         ? async () => {
+            for (const toolCallId of Object.keys(toolStatuses))
+              stoppedToolCallIdsRef.current.add(toolCallId);
             threadController.dispatch({ type: "cancelFork" });
             activeRunConfigRef.current = undefined;
             await stopStream();

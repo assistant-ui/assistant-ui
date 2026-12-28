@@ -2109,6 +2109,35 @@ it("keeps a tool result whose resume failed for the next message", async () => {
   });
 });
 
+it("keeps a held tool result when the message that carries it is not sent", async () => {
+  const stream = createMockStream([
+    message("u1", "human", "look"),
+    {
+      ...callsMessage,
+      tool_calls: [
+        ...callsMessage.tool_calls,
+        { id: "tool-2", name: "lookup", args: {} },
+      ],
+    },
+  ]);
+  stream.submit.mockRejectedValueOnce(new Error("offline"));
+  const { auiResult } = renderAui(stream);
+  await act(async () => addLookupResult(auiResult.current));
+  expect(stream.submit).not.toHaveBeenCalled();
+
+  const held = expect.objectContaining({
+    tool_call_id: "tool-1",
+    content: JSON.stringify({ answer: 42 }),
+  });
+  for (const attempt of [0, 1]) {
+    await act(async () => auiResult.current.thread.append("next"));
+    await waitFor(() =>
+      expect(stream.submit).toHaveBeenCalledTimes(attempt + 1),
+    );
+    expect(stream.submit.mock.calls[attempt]![0].messages[0]).toEqual(held);
+  }
+});
+
 it("does not restore a tool result whose resume failed after an edit", async () => {
   const stream = createMockStream([
     message("u1", "human", "look"),
