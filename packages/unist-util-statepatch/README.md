@@ -187,7 +187,7 @@ The node at `indexes`, or `undefined`.
 | Operation | Does |
 | --- | --- |
 | `{op: "mount", value}` | The whole tree is `value`. On the wire, a mount also names its document. |
-| `{op: "add", path, value}` | Inserts `value` into the list at `path`, before the index its last segment names; when that list is a string, inserts the text `value` at that code point index. An index equal to the length appends. |
+| `{op: "add", path, value}` | Inserts `value` into the list at `path`, before the index its last segment names; when that list is a string, inserts the text `value` at that code point index. An index equal to the length appends. When the last segment is an object key, sets that key, as `replace` does. |
 | `{op: "replace", path, value}` | Sets the object key or list item at `path`; an empty path replaces the tree. |
 | `{op: "remove", path}` | Deletes the object key, or removes the list item, at `path`. |
 

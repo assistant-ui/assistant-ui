@@ -80,6 +80,26 @@ describe("applyStatepatch", () => {
     });
   });
 
+  it.each(["add", "replace"] as const)(
+    "sets an object key with %s, whether the key is new or not",
+    (op) => {
+      const before = tree();
+      const next = applyStatepatch(before, [
+        { op, path: ["children", 1, "lang"], value: "ts" },
+        { op, path: ["children", 1, "value"], value: "y" },
+        { op, path: ["children", 1, "data", "tokens"], value: [] },
+      ]);
+      expect(next.children[1]).toEqual({
+        type: "code",
+        value: "y",
+        lang: "ts",
+        data: { tokens: [] },
+      });
+      expect(next.children[0]).toBe(before.children[0]);
+      expect(before).toEqual(tree());
+    },
+  );
+
   it("creates an own field even when its value equals the inherited one", () => {
     const before = Object.create({ label: "same" });
     const after = applyStatepatch(before, [
@@ -173,7 +193,9 @@ describe("applyStatepatch", () => {
     [{ op: "remove", path: [] }],
     [{ op: "add", path: ["children", 5], value: 1 }],
     [{ op: "add", path: ["children", "x"], value: 1 }],
-    [{ op: "add", path: ["type"], value: 1 }],
+    [{ op: "add", path: ["type"], value: undefined }],
+    [{ op: "add", path: ["type", "x"], value: 1 }],
+    [{ op: "add", path: ["missing", "x"], value: 1 }],
     [{ op: "add", path: ["type", 0], value: 1 }],
     [{ op: "replace", path: ["children", 2], value: 1 }],
     [{ op: "replace", path: ["missing", "deeper"], value: 1 }],

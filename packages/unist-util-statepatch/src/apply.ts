@@ -76,10 +76,10 @@ export function applyStatepatch<T>(tree: T, ops: readonly StatepatchOp[]): T {
     const last = path[path.length - 1]!;
     const parent = path.slice(0, -1);
 
-    if (op.op === "add") {
+    // An `add` whose last segment is a string sets an object key, as `replace` does.
+    if (op.op === "add" && typeof last !== "string") {
       root = update(root, parent, 0, op, (target) => {
-        if (typeof last !== "number" || !Number.isInteger(last) || last < 0)
-          throw invalid(op);
+        if (!Number.isInteger(last) || last < 0) throw invalid(op);
         if (typeof target === "string") {
           if (typeof op.value !== "string") throw invalid(op);
           const next = insertText(target, last, op.value);
@@ -105,8 +105,8 @@ export function applyStatepatch<T>(tree: T, ops: readonly StatepatchOp[]): T {
         )
           throw invalid(op);
         const copy = own(target);
-        if (op.op === "replace") copy[last] = op.value ?? null;
-        else copy.splice(last, 1);
+        if (op.op === "remove") copy.splice(last, 1);
+        else copy[last] = op.value ?? null;
         return copy;
       }
       if (typeof last !== "string") throw invalid(op);
