@@ -55,7 +55,7 @@ The web catalog pages carry a React Native tab for every element that ships nati
 
 ## Thread slots
 
-The thread element exposes the parts a host most often replaces through a `components` prop. `Welcome`, `AssistantMessage` and `ToolFallback` mirror the web thread. `ComposerInput` is the React Native addition: it swaps the text input of both the new message composer and the edit composer, which is how a host with its own rich text editor keeps the attachments row and the send button.
+The thread element exposes the parts a host most often replaces through a `components` prop. `Welcome`, `AssistantMessage`, `AssistantParts` and `ToolFallback` mirror the web thread. Use `AssistantParts` to override any of `Text`, `Image` and `File` inside the default assistant message. Each component receives the corresponding message part props. `ComposerInput` is the React Native addition: it swaps the text input of both the new message composer and the edit composer, which is how a host with its own rich text editor keeps the attachments row and the send button.
 
 ```tsx title="app/index.tsx"
 import { useAui, useAuiState } from "@assistant-ui/react-native";

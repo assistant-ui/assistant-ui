@@ -154,7 +154,9 @@ function FeedbackTestThread({ submit }: { submit?: () => void }) {
 
 function AssistantContentTestThread({
   content,
+  components,
 }: {
+  components?: ThreadProps["components"];
   content: Exclude<ThreadMessageLike["content"], string>;
 }) {
   const runtime = useLocalRuntime(adapter, {
@@ -169,7 +171,7 @@ function AssistantContentTestThread({
 
   return (
     <AssistantRuntimeProvider runtime={runtime}>
-      <Thread autoFocus={false} />
+      <Thread autoFocus={false} components={components} />
     </AssistantRuntimeProvider>
   );
 }
@@ -589,6 +591,35 @@ describe("Thread", () => {
 
     expect(picker.classList.contains("col-span-full")).toBe(true);
     expect(picker.className).not.toMatch(/row-start-/);
+  });
+
+  it("lets the host render assistant content without mounting the default previews", () => {
+    render(
+      <AssistantContentTestThread
+        content={[
+          { type: "text", text: "Read this" },
+          { type: "image", image: PNG_DATA_URI, filename: "map.png" },
+          {
+            type: "file",
+            mimeType: "image/png",
+            data: PNG_DATA_URI,
+            filename: "chart.png",
+          },
+        ]}
+        components={{
+          AssistantParts: {
+            Text: ({ text }) => <span>External: {text}</span>,
+            Image: ({ filename }) => <span>Image: {filename}</span>,
+            File: ({ filename }) => <span>File: {filename}</span>,
+          },
+        }}
+      />,
+    );
+    expect(screen.getByText("External: Read this")).toBeDefined();
+    expect(screen.getByText("Image: map.png")).toBeDefined();
+    expect(screen.getByText("File: chart.png")).toBeDefined();
+    expect(document.querySelector("img")).toBeNull();
+    expect(screen.getByRole("button", { name: "Copy" })).toBeDefined();
   });
 
   it("previews image file parts and names unnamed files by type", () => {
