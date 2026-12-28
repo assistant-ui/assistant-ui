@@ -10,7 +10,7 @@ A conversation as a [unist](https://github.com/syntax-tree/unist) tree. The serv
 npm install @assistant-ui/chat-tree
 ```
 
-`react` is an optional peer that only `/react` needs; `ai` and `@ag-ui/core` are optional peers for the converters in `/server`.
+For `/react`, install `react` and `react-unist-statepatch`. The converters in `/server` use `ai` and `@ag-ui/core` as optional peers.
 
 ## Server
 

@@ -16,7 +16,7 @@ It is like a client that streams HTML from the server, with a different schema: 
 ## Install
 
 ```sh
-npm install @assistant-ui/chat-tree ai
+npm install @assistant-ui/chat-tree react-unist-statepatch ai
 npx shadcn@latest add https://r.assistant-ui.com/chat-tree-thread.json
 ```
 
@@ -33,7 +33,7 @@ A small outer tree holds the conversation's structure. Everything people read in
 | `prose` | | hast: markdown parsed on the server. A user's text stays a plain text node. |
 | `reasoning` | | hast |
 | `tool-call` | `id`, `name`, `args` (parsed as they stream), `status` (`streaming`, `running`, `done`, `failed`) | none, or one `tool-result` |
-| `tool-result` | `value?` or `error?` | |
+| `tool-result` | `value` or `error` | |
 
 Code is a hast `code` element with a `language-xx` class and its colors in `data.tokens`: numbers read three at a time as `[gap, length, class]`, where `class` indexes a fixed list of token classes (keyword, string, comment and so on). The client needs no highlighter, only a color for each class. This is the same encoding the trajectory transcript uses.
 
