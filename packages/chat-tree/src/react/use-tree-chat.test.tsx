@@ -29,6 +29,24 @@ function serve(
   return { store, signals };
 }
 
+function failAfter(response: Response, frames: number) {
+  const reader = response.body!.getReader();
+  return new Response(
+    new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        if (frames-- === 0) {
+          controller.error(new Error("offline"));
+          await reader.cancel();
+          return;
+        }
+        const { value, done } = await reader.read();
+        if (done) controller.close();
+        else controller.enqueue(value);
+      },
+    }),
+  );
+}
+
 const textOf = (tree: ConversationNode | undefined) =>
   JSON.stringify(tree?.children ?? []);
 
@@ -163,19 +181,10 @@ describe("useTreeChat", () => {
     vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
       const response = await served(url, init);
       if (init.method !== "POST") {
-        setTimeout(() => finish(), 5);
+        finish();
         return response;
       }
-      const reader = response.body!.getReader();
-      let reads = 0;
-      return new Response(
-        new ReadableStream<Uint8Array>({
-          async pull(controller) {
-            if (reads++ === 2) return controller.error(new Error("offline"));
-            controller.enqueue((await reader.read()).value!);
-          },
-        }),
-      );
+      return failAfter(response, 2);
     });
     const { result } = renderHook(() => useTreeChat({ api: "/api", id: "a" }));
     await waitFor(() => expect(result.current.status).toBe("idle"));
@@ -197,25 +206,55 @@ describe("useTreeChat", () => {
     vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
       const response = await served(url, init);
       if (loads++ > 0) {
-        setTimeout(() => finish(), 5);
+        finish();
         return response;
       }
-      const reader = response.body!.getReader();
-      let reads = 0;
-      return new Response(
-        new ReadableStream<Uint8Array>({
-          async pull(controller) {
-            if (reads++ === 1) return controller.error(new Error("offline"));
-            controller.enqueue((await reader.read()).value!);
-          },
-        }),
-      );
+      return failAfter(response, 1);
     });
     const { result } = renderHook(() => useTreeChat({ api: "/api", id: "a" }));
     await waitFor(() => expect(result.current.status).toBe("idle"));
     expect(textOf(result.current.tree.get())).toContain("Hi there");
     expect(loads).toBe(2);
   });
+
+  it.each(["sent", "joined"] as const)(
+    "keeps the last frame and reports an error when recovery of a %s run also breaks",
+    async (source) => {
+      const { store } = serve(async () => {});
+      const conversation = store.get("a");
+      const served = fetch;
+      let finish = () => {};
+      const start = () =>
+        conversation.run("Hello", async (builder, changed) => {
+          builder.appendText("prose", "0", "Partial answer");
+          await changed();
+          await new Promise<void>((resolve) => (finish = resolve));
+        });
+      let loads = 0;
+      if (source === "joined") start();
+      vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+        if (source === "sent" && init.method !== "POST" && loads === 0)
+          return served(url, init);
+        const response =
+          init.method === "POST" ? start() : await served(url, init);
+        return failAfter(response, ++loads === 1 ? 2 : 1);
+      });
+      const { result } = renderHook(() =>
+        useTreeChat({ api: "/api", id: "a" }),
+      );
+      try {
+        if (source === "sent") {
+          await waitFor(() => expect(result.current.status).toBe("idle"));
+          await act(() => result.current.send("Hello"));
+        }
+        await waitFor(() => expect(result.current.status).toBe("error"));
+        expect(loads).toBe(2);
+        expect(textOf(result.current.tree.get())).toContain("Partial answer");
+      } finally {
+        finish();
+      }
+    },
+  );
 
   it("says when a stream is lost and cannot be read again", async () => {
     const { store } = serve(async () => {});
