@@ -719,4 +719,20 @@ describe("ThreadList archived threads", () => {
       expect(texts(container, "item-title")).toEqual(["Archived only"]),
     );
   });
+
+  it("ignores pointer events on hidden item-more triggers until revealed", async () => {
+    const adapter = makeAdapter(withTitles("First thread", "Second thread"));
+    const { container } = renderThreadList(adapter);
+
+    await waitFor(() => expect(slots(container, "item-more")).toHaveLength(2));
+
+    for (const trigger of slots(container, "item-more")) {
+      const classes = trigger.className.split(/\s+/);
+      expect(classes).toContain("pointer-events-none");
+      expect(classes).toContain("group-hover:pointer-events-auto");
+      expect(classes).toContain("group-has-focus-visible:pointer-events-auto");
+      expect(classes).toContain("group-data-active:pointer-events-auto");
+      expect(classes).toContain("data-[state=open]:pointer-events-auto");
+    }
+  });
 });
