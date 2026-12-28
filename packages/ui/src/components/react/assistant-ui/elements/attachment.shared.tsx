@@ -30,7 +30,7 @@ type RenderTrigger = (child: ReactElement) => ReactElement;
 type AttachmentPrimitives = {
   Tooltip: Container;
   TooltipProvider: Container;
-  TooltipContent: FC<PropsWithChildren<{ side: "top" }>>;
+  TooltipContent: FC<PropsWithChildren<{ side: "top"; className: string }>>;
   Dialog: Container;
   DialogContent: Container;
   DialogTitle: Container;
@@ -184,7 +184,7 @@ const AttachmentUI: FC<AttachmentProps> = ({ primitives }) => {
               </TooltipIconButton>,
             )}
         </AttachmentPrimitive.Root>
-        <TooltipContent side="top">
+        <TooltipContent side="top" className="flex-wrap wrap-anywhere">
           <AttachmentPrimitive.Name />
           {errorMessage && (
             <p className="aui-attachment-error-message">{errorMessage}</p>
