@@ -564,15 +564,17 @@ class StateProxy:
 
     def clear(self) -> None:
         """Clear a list or dictionary."""
-        value = self._get_value()
+        with self._manager.lock:
+            value = self._get_value()
+            if not isinstance(value, (list, dict)):
+                raise TypeError(
+                    f"'clear' not supported for type {type(value).__name__}"
+                )
 
-        if isinstance(value, (list, dict)):
             empty_value = [] if isinstance(value, list) else {}
             self._manager.add_operations(
                 [{"type": "set", "path": self._path, "value": empty_value}]
             )
-        else:
-            raise TypeError(f"'clear' not supported for type {type(value).__name__}")
 
     # Dictionary operations
     def get(self, key: Any, default: Any = None) -> Any:

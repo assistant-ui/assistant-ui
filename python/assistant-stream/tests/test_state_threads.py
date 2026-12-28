@@ -180,3 +180,37 @@ async def test_setdefault_does_not_write_into_a_replacement_list(monkeypatch):
 
     async for _ in create_run(callback, state={"items": {"0": "old"}}):
         pass
+
+
+@pytest.mark.anyio
+async def test_clear_keeps_the_type_of_a_replacement(monkeypatch):
+    proxy = state_module.StateProxy
+    original = proxy._get_value
+    paused, other_done = threading.Event(), threading.Event()
+
+    def get_value(self: Any) -> Any:
+        value = original(self)
+        if self._path == ["items"] and not paused.is_set():
+            paused.set()
+            # Times out once the second writer has to wait for this one.
+            other_done.wait(timeout=0.3)
+        return value
+
+    async def callback(controller: RunController) -> None:
+        state = controller.state
+        items = state["items"]
+        monkeypatch.setattr(proxy, "_get_value", get_value)
+
+        def replace() -> None:
+            assert paused.wait(timeout=5)
+            state["items"] = {"1": "new"}
+            other_done.set()
+
+        await asyncio.gather(
+            asyncio.to_thread(items.clear), asyncio.to_thread(replace)
+        )
+        # Either order is fine, but a list must not replace the dict.
+        assert isinstance(state._get_value()["items"], dict)
+
+    async for _ in create_run(callback, state={"items": ["old"]}):
+        pass
