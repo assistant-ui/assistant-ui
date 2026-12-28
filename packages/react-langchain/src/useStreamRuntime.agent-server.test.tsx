@@ -741,6 +741,68 @@ describe("parallel frontend tool calls", () => {
     expect(runs).toHaveLength(1);
   });
 
+  it("starts a run when the user answers before the cancellation arrives", async () => {
+    const execute = vi.fn(() => new Promise(() => {}));
+    const { runs, runtime, part } = await startCalls({ execute });
+    act(() => runs[0]!.finish({ messages: [human, callsMessage] }));
+    await waitFor(() => expect(execute).toHaveBeenCalledOnce());
+    await act(async () => {
+      runtime.thread.cancelRun();
+      part("c2").addToolResult("noon");
+    });
+    await waitFor(() => expect(runs).toHaveLength(2));
+    expect(runs[1]!.input).toEqual([
+      expect.objectContaining({ tool_call_id: "c1", status: "error" }),
+      toolMessage("c2", "noon"),
+    ]);
+  });
+
+  it("starts a run for a later call that reuses the id of a stopped one", async () => {
+    const execute = vi.fn(() => new Promise(() => {}));
+    const { runs, runtime, part, settle } = await startCalls({ execute });
+    const call = { ...callsMessage, tool_calls: [callsMessage.tool_calls[0]!] };
+    act(() => runs[0]!.finish({ messages: [human, call] }));
+    await waitFor(() => expect(execute).toHaveBeenCalledOnce());
+    // The call has its answer, so the tool that still runs reports nothing.
+    await act(async () => part("c1").addToolResult("rain"));
+    await waitFor(() => expect(runs).toHaveLength(2));
+    const answer = {
+      id: "r1",
+      type: "tool",
+      tool_call_id: "c1",
+      content: "rain",
+    };
+    act(() => runs[1]!.finish({ messages: [human, call, answer] }));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    await act(async () => runtime.thread.cancelRun());
+    await settle();
+
+    await act(async () => runtime.thread.append("go on"));
+    await waitFor(() => expect(runs).toHaveLength(3));
+    act(() =>
+      runs[2]!.finish({
+        messages: [
+          human,
+          call,
+          answer,
+          { id: "h2", type: "human", content: "go on" },
+          { ...call, id: "ai2" },
+        ],
+      }),
+    );
+    await settle();
+    act(() =>
+      runtime.thread
+        .getMessageByIndex(3)
+        .getMessagePartByToolCallId("c1")
+        .addToolResult("sunny"),
+    );
+    await waitFor(() => expect(runs).toHaveLength(4));
+    expect(runs[3]!.input).toEqual([toolMessage("c1", "sunny")]);
+  });
+
   it("does not start a run with a result that arrives after its run failed", async () => {
     const { runs, runtime, part, settle, streamCalls } = await startCalls();
     await streamCalls();

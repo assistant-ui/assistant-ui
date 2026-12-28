@@ -273,6 +273,8 @@ const useStreamThreadRuntime = (
   const [toolStatuses, setToolStatuses] = useState<
     Record<string, ToolExecutionStatus>
   >({});
+  // The calls Stop interrupted, until each reports its cancellation, the user
+  // answers another call or a run starts.
   const stoppedToolCallIdsRef = useRef(new Set<string>());
   const hasExecutingTools = Object.values(toolStatuses).some(
     (s) => s?.type === "executing",
@@ -485,6 +487,7 @@ const useStreamThreadRuntime = (
     if (!stream.isLoading) return;
     autoResumeBlockedRef.current = false;
     sendingMessageIdRef.current = undefined;
+    stoppedToolCallIdsRef.current.clear();
   }, [stream.isLoading]);
 
   useEffect(() => {
@@ -871,6 +874,7 @@ const useStreamThreadRuntime = (
       artifact,
     }) => {
       const wasStopped = stoppedToolCallIdsRef.current.delete(toolCallId);
+      if (!wasStopped) stoppedToolCallIdsRef.current.clear();
       const messages = streamRef.current
         .messages as readonly LangChainBaseMessage[];
       if (!getPendingToolCalls(messages).some(({ id }) => id === toolCallId))
@@ -896,7 +900,8 @@ const useStreamThreadRuntime = (
         ],
       });
       // Stop reports a running tool as cancelled; sending that would start the
-      // run the user just ended. A failed run waits for the next message too.
+      // run the user just ended. Any other result asks the graph to go on,
+      // unless its last run failed: then it waits for the next message too.
       if (!wasStopped && !streamRef.current.error) await releaseToolResults();
     },
     onRespondToToolApproval: async (options) => {
