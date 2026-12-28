@@ -65,7 +65,19 @@ The bug is in **parse.ts**: see [the line][l] and <span>this</span>.
 
 it("makes the same prose, data.lines and data.chars included, for text without code", () => {
   const { data, ...part } = agentText(TEXT);
-  expect(stream(TEXT)).toEqual({
+  const rendered = stream(TEXT);
+  const labels: unknown[] = [];
+  const check = (node: ElementContent) => {
+    if (node.type !== "element") return;
+    if (node.tagName === "input") {
+      labels.push(node.properties["ariaLabel"]);
+      delete node.properties["ariaLabel"];
+    }
+    node.children.forEach(check);
+  };
+  rendered.children.forEach(check);
+  expect(labels).toEqual(["It keeps the header."]);
+  expect(rendered).toEqual({
     ...part,
     data: { lines: data.lines, chars: data.chars },
   });

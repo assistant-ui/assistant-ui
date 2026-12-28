@@ -8,7 +8,7 @@ import type {
   TableAlign,
   TableRowNode,
 } from "@assistant-ui/markdown";
-import { plainText } from "../plain-text";
+import { plainText } from "@assistant-ui/markdown";
 import {
   override,
   useMarkdown,

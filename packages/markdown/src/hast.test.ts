@@ -28,10 +28,10 @@ describe("markdownToHast", () => {
   });
 
   it("draws task lists, tight and loose, as mdast-util-to-hast does", () => {
-    const checkbox = (checked: boolean) => ({
+    const checkbox = (checked: boolean, ariaLabel: string) => ({
       type: "element",
       tagName: "input",
-      properties: { type: "checkbox", checked, disabled: true },
+      properties: { type: "checkbox", checked, disabled: true, ariaLabel },
       children: [],
     });
     expect(markdownToHast("- [x] a\n- [ ] b")).toMatchObject([
@@ -41,11 +41,11 @@ describe("markdownToHast", () => {
         children: [
           {
             properties: { className: ["task-list-item"] },
-            children: [checkbox(true), t(" "), t("a")],
+            children: [checkbox(true, "a"), t(" "), t("a")],
           },
           {
             properties: { className: ["task-list-item"] },
-            children: [checkbox(false), t(" "), t("b")],
+            children: [checkbox(false, "b"), t(" "), t("b")],
           },
         ],
       },
@@ -53,10 +53,28 @@ describe("markdownToHast", () => {
     expect(markdownToHast("- [x] a\n\n  more")).toMatchObject([
       {
         children: [
-          { children: [p(checkbox(true), t(" "), t("a")), p(t("more"))] },
+          { children: [p(checkbox(true, "a"), t(" "), t("a")), p(t("more"))] },
         ],
       },
     ]);
+  });
+
+  it("names a task's checkbox after the text it draws, and leaves one without text unnamed", () => {
+    const names = (nodes: ReturnType<typeof markdownToHast>): unknown[] =>
+      nodes.flatMap((node) =>
+        node.type !== "element"
+          ? []
+          : node.tagName === "input"
+            ? [node.properties["ariaLabel"]]
+            : names(node.children),
+      );
+    expect(
+      names(
+        markdownToHast(
+          "- [x] ship *the* `cli` <b>now</b>\n  - [ ] nested\n- [ ] <br>",
+        ),
+      ),
+    ).toEqual(["ship the cli now", "nested", undefined]);
   });
 
   it("gives every table row a cell per column, aligned", () => {
@@ -260,6 +278,86 @@ describe("createMarkdownHastSession footnotes", () => {
     expect(
       session.update("Claim[^1].\n\n[^1]: Wikipedia", { final: true }).children,
     ).toEqual(markdownToHast("Claim[^1].\n\n[^1]: Wikipedia"));
+  });
+});
+
+describe("createMarkdownHastSession open footnotes", () => {
+  it.each([
+    ["emphasis", "Claim[^1].\n\n[^1]: a **bo", "Claim[^1].\n\n[^1]: a **bo**"],
+    ["a code span", "Claim[^1].\n\n[^1]: a `bo", "Claim[^1].\n\n[^1]: a `bo`"],
+    [
+      "a link",
+      "Claim[^1].\n\n[^1]: a [bo](https://exa",
+      "Claim[^1].\n\n[^1]: a bo",
+    ],
+    [
+      "a later paragraph of the note",
+      "Claim[^1].\n\n[^1]: a\n\n    b **bo",
+      "Claim[^1].\n\n[^1]: a\n\n    b **bo**",
+    ],
+    [
+      "a note numbered before the one above it",
+      "A[^b] B[^a]\n\n[^a]: **a\n[^b]: **bo",
+      "A[^b] B[^a]\n\n[^a]: \\*\\*a\n[^b]: **bo**",
+    ],
+    [
+      "a note defined in a list item",
+      "- Claim[^1].\n\n  [^1]: a **bo",
+      "- Claim[^1].\n\n  [^1]: a **bo**",
+    ],
+  ])("closes %s until final", (_, open, closed) => {
+    const session = createMarkdownHastSession();
+    expect(session.update(open).children).toEqual(markdownToHast(closed));
+    expect(session.update(open, { final: true }).children).toEqual(
+      markdownToHast(open),
+    );
+  });
+
+  it.each([
+    ["a note starts", "a **b[^1]\n\n[^1]:"],
+    ["a note has text", "a **b[^1]\n\n[^1]: note"],
+    ["a paragraph follows the note", "a[^1]\n\n[^1]: **note\n\nafter"],
+  ])("leaves text before the end as written once %s", (_, text) => {
+    expect(createMarkdownHastSession().update(text).children).toEqual(
+      markdownToHast(text),
+    );
+  });
+});
+
+describe("createMarkdownHastSession footnote identity", () => {
+  it("keeps the section while text after the notes grows, and makes a new one when a note or its references change", () => {
+    const session = createMarkdownHastSession();
+    let text = "Claim[^1].\n\n[^1]: note **b**\n\nMore";
+    const first = session.update(text);
+    const section = first.children.at(-1);
+    expect(section).toMatchObject({ tagName: "section" });
+    expect(first.fresh).toContain(section);
+
+    for (const delta of [" text", ".\n\n", "```ts\nx", "\n```\n\nEnd"]) {
+      const next = session.update((text += delta));
+      expect(next.children.at(-1)).toBe(section);
+      expect(next.fresh).not.toContain(section);
+    }
+    expect(session.update(text, { final: true }).children.at(-1)).toBe(section);
+
+    const referenced = session.update((text += "[^1]"));
+    expect(referenced.children.at(-1)).not.toBe(section);
+    expect(referenced.fresh).toContain(referenced.children.at(-1));
+    expect(referenced.children).toEqual(markdownToHast(text));
+
+    const edited = session.update(text.replace("note", "fact"));
+    expect(edited.fresh).toContain(edited.children.at(-1));
+    expect(edited.children).toEqual(
+      markdownToHast(text.replace("note", "fact")),
+    );
+  });
+
+  it("does not reuse a note whose escapes changed", () => {
+    const session = createMarkdownHastSession();
+    session.update("a[^1]\n\n[^1]: \\*b");
+    expect(session.update("a[^1]\n\n[^1]: *b").children).toEqual(
+      markdownToHast("a[^1]\n\n[^1]: *b*"),
+    );
   });
 });
 

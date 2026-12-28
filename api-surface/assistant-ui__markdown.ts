@@ -198,11 +198,15 @@ declare namespace entry_hast_exports {
 }
 
 declare namespace entry_root_exports {
-  export { BlockNode, BlockquoteNode, CodeBlockNode, CodeSpanNode, EmphasisNode, FootnoteDefinitionNode, HardBreakNode, HeadingNode, HtmlBlockNode, HtmlInlineNode, ImageNode, InlineNode, LineRange, LinkNode, ListItemNode, ListNode, MarkdownNode, MarkdownSession, MarkdownSessionUpdateOptions, MathBlockNode, MathInlineNode, ParagraphNode, RootNode, SoftBreakNode, StrikethroughNode, StrongNode, TableAlign, TableCellNode, TableNode, TableRowNode, TextNode, ThematicBreakNode, createMarkdownSession, parseMarkdown };
+  export { BlockNode, BlockquoteNode, CodeBlockNode, CodeSpanNode, EmphasisNode, FootnoteDefinitionNode, HardBreakNode, HeadingNode, HtmlBlockNode, HtmlInlineNode, ImageNode, InlineNode, LineRange, LinkNode, ListItemNode, ListNode, MarkdownNode, MarkdownSession, MarkdownSessionUpdateOptions, MathBlockNode, MathInlineNode, ParagraphNode, RootNode, SoftBreakNode, StrikethroughNode, StrongNode, TableAlign, TableCellNode, TableNode, TableRowNode, TextNode, ThematicBreakNode, createMarkdownSession, parseMarkdown, plainText };
 }
 
 declare const markdownToHast: (text: string, options?: MarkdownHastOptions) => ElementContent[];
 
 declare const parseMarkdown: (source: string) => RootNode;
+
+declare const plainText: (nodes: readonly InlineNode[], options?: {
+  html?: boolean;
+}) => string;
 
 export { entry_hast_exports as entry_hast, entry_root_exports as entry_root };

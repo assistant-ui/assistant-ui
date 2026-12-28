@@ -6,6 +6,7 @@ import type {
 } from "./ast";
 import { closeOpenBlock } from "./complete";
 import { markdownTokenizer } from "./parse";
+import { syntaxOf } from "./text-node";
 import type { Tokenizer } from "./tokenizer/types";
 
 /** Experimental: any release can change it. */
@@ -61,6 +62,41 @@ const shiftLines = (block: BlockNode, offset: number): BlockNode => {
   return block;
 };
 
+// Text nodes with one value can differ in which characters are literal, which decides what is closed provisionally.
+const contentOf = (notes: FootnoteDefinitionNode[] | undefined) =>
+  JSON.stringify(notes, (_key, value) =>
+    value?.type === "text" ? [value.value, syntaxOf(value)] : value,
+  );
+
+/** Closes the block the text ends in, which can be a footnote's; one that ended before the final line has nothing left open. */
+const closeEnd = (raw: RootNode, text: string): RootNode => {
+  if (/\n[ \t]*\n[ \t]*$/.test(text)) return raw;
+  const lineCount = raw.footnotes?.length
+    ? text.trimEnd().split("\n").length
+    : 0;
+  let open: BlockNode | undefined;
+  let owner: RootNode | FootnoteDefinitionNode = raw;
+  for (const node of [raw, ...(raw.footnotes ?? [])]) {
+    const last = node.children.at(-1);
+    if (!last || last.lines.end < lineCount) continue;
+    // A note defined inside a list or quote ends with it and starts no earlier.
+    if (open && last.lines.start < open.lines.start) continue;
+    open = last;
+    owner = node;
+  }
+  if (!open) return raw;
+  const closed = closeOpenBlock(open, text.slice(text.lastIndexOf("\n") + 1));
+  if (closed === open) return raw;
+  const children = [...owner.children.slice(0, -1), closed];
+  if (owner === raw || !raw.footnotes) return { ...raw, children };
+  return {
+    ...raw,
+    footnotes: raw.footnotes.map((note) =>
+      note === owner ? { ...note, children } : note,
+    ),
+  };
+};
+
 export const createSession = (tokenizer: Tokenizer): MarkdownSession => {
   let state: SessionState | undefined;
 
@@ -93,13 +129,18 @@ export const createSession = (tokenizer: Tokenizer): MarkdownSession => {
 
   const parseWhole = (text: string): RootNode => {
     const result = tokenizer.parse(text);
+    const previous = state?.root.footnotes;
+    const footnotes =
+      previous && contentOf(previous) === contentOf(result.footnotes)
+        ? previous
+        : result.footnotes;
     return commit(
       text,
       lineStartsOf(text),
       [],
       result.blocks,
       result.hasReferenceDefinitions,
-      result.footnotes,
+      footnotes,
     );
   };
 
@@ -155,15 +196,7 @@ export const createSession = (tokenizer: Tokenizer): MarkdownSession => {
   // keeps, so a later update reparses and compares against what was written.
   const closeOpenEnd = (raw: RootNode, text: string): RootNode => {
     if (projected?.raw === raw) return projected.root;
-    const last = raw.children.at(-1);
-    const closed =
-      last && !/\n[ \t]*\n[ \t]*$/.test(text)
-        ? closeOpenBlock(last, text.slice(text.lastIndexOf("\n") + 1))
-        : last;
-    const root: RootNode =
-      closed === last
-        ? raw
-        : { ...raw, children: [...raw.children.slice(0, -1), closed!] };
+    const root = closeEnd(raw, text);
     projected = { raw, root };
     return root;
   };

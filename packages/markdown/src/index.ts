@@ -1,4 +1,5 @@
 export { parseMarkdown } from "./parse";
+export { plainText } from "./plain-text";
 export {
   createMarkdownSession,
   type MarkdownSession,

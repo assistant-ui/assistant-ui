@@ -6,8 +6,7 @@ import type {
   TableAlign,
   TableRowNode,
 } from "@assistant-ui/markdown";
-import { plainText } from "../plain-text";
-import { createMarkdownSession } from "@assistant-ui/markdown";
+import { createMarkdownSession, plainText } from "@assistant-ui/markdown";
 
 import { isSameComponents, type RenderedNode } from "../components";
 

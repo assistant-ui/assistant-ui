@@ -8,6 +8,7 @@ import type {
   RootNode,
   TableNode,
 } from "./ast";
+import { plainText } from "./plain-text";
 import { createSession, type MarkdownSessionUpdateOptions } from "./session";
 import { createMarkdownItTokenizer } from "./tokenizer/markdown-it";
 import type { Tokenizer } from "./tokenizer/types";
@@ -160,12 +161,20 @@ const inline = (
 const item = (node: ListItemNode, tight: boolean, prefix: string): Element => {
   const children = node.children.flatMap((child) => block(child, prefix));
   if (node.checked !== undefined) {
+    const [first] = node.children;
+    const label =
+      first?.type === "paragraph" && plainText(first.children, { html: false });
     let paragraph = children[0];
     if (paragraph?.type !== "element" || paragraph.tagName !== "p")
       children.unshift((paragraph = h("p")));
     if (paragraph.children.length) paragraph.children.unshift(text(" "));
     paragraph.children.unshift(
-      h("input", { type: "checkbox", checked: node.checked, disabled: true }),
+      h("input", {
+        type: "checkbox",
+        checked: node.checked,
+        disabled: true,
+        ...(label && { ariaLabel: label }),
+      }),
     );
   }
   return h(
