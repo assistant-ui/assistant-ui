@@ -231,7 +231,7 @@ export function WiredComposer() {
               <p className="text-muted-foreground text-sm">Working on it</p>
             ) : (
               <div className="fade-in animate-in flex flex-col gap-1 duration-500">
-                <p className="text-sm leading-relaxed">
+                <p className="text-sm leading-relaxed break-words">
                   {run.stopped ? "Stopped before it finished." : run.reply}
                 </p>
                 <p className="text-muted-foreground font-mono text-[11px]">

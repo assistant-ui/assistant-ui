@@ -98,7 +98,7 @@ export function ApprovalCard({
         >
           {icon ?? <TerminalIcon className="size-4" />}
         </span>
-        <div className="flex flex-col">
+        <div className="flex min-w-0 flex-col break-words">
           <p id={titleId} className="text-[13.5px] font-medium">
             {title}
           </p>

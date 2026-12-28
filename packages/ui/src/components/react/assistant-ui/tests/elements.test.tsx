@@ -1907,9 +1907,10 @@ describe("state that is carried by more than colour", () => {
 describe("text with no space to break at", () => {
   const url = `https://example.com/${"path".repeat(40)}`;
 
-  it.each<[string, () => ReactElement]>([
+  it.each<[string, string, () => ReactElement]>([
     [
       "ApprovalCard",
+      "break-words",
       () => (
         <ApprovalCard
           state="request"
@@ -1920,11 +1921,18 @@ describe("text with no space to break at", () => {
       ),
     ],
     [
+      "ApprovalCard title",
+      "break-words",
+      () => <ApprovalCard state="request" title={url} subtitle="Shell" />,
+    ],
+    [
       "EditMessage",
+      "break-words",
       () => <EditMessage value={url} discardedReplies={0} editing={false} />,
     ],
     [
       "ReadAloud",
+      "break-words",
       () => (
         <ReadAloud
           words={[url]}
@@ -1938,6 +1946,7 @@ describe("text with no space to break at", () => {
     ],
     [
       "WebSearch",
+      "wrap-anywhere",
       () => (
         <WebSearch
           query={url}
@@ -1950,6 +1959,7 @@ describe("text with no space to break at", () => {
     ],
     [
       "MessagePair",
+      "break-words",
       () => (
         <MessagePair
           userMessage={url}
@@ -1960,7 +1970,27 @@ describe("text with no space to break at", () => {
       ),
     ],
     [
+      "MessagePair reply",
+      "break-words",
+      () => (
+        <MessagePair
+          userMessage="Hi"
+          words={[url]}
+          visibleWords={1}
+          streaming={false}
+        />
+      ),
+    ],
+    [
+      "StreamingText",
+      "wrap-anywhere",
+      () => (
+        <StreamingText segments={[{ text: url }]} count={1} streaming={false} />
+      ),
+    ],
+    [
       "SharedConversation",
+      "break-words",
       () => (
         <SharedConversation
           title="Thread"
@@ -1972,18 +2002,30 @@ describe("text with no space to break at", () => {
     ],
     [
       "ChatPanelUserMessage",
+      "wrap-anywhere",
       () => <ChatPanelUserMessage>{url}</ChatPanelUserMessage>,
     ],
     [
       "ChatPanelAssistantMessage",
+      "break-words",
       () => <ChatPanelAssistantMessage>{url}</ChatPanelAssistantMessage>,
     ],
-  ])("wraps inside %s", (_name, element) => {
+  ])("wraps inside %s", (_name, wrapping, element) => {
     render(element());
     expect(
-      screen
-        .getByText(url, { exact: false })
-        .closest(".break-words, .wrap-anywhere"),
+      screen.getByText(url, { exact: false }).closest(`.${wrapping}`),
     ).not.toBeNull();
+  });
+
+  it("caps the MessagePair reply at the width of the thread", () => {
+    render(
+      <MessagePair
+        userMessage="Hi"
+        words={[url]}
+        visibleWords={1}
+        streaming={false}
+      />,
+    );
+    expect(screen.getByText(url).closest(".max-w-full")).not.toBeNull();
   });
 });
