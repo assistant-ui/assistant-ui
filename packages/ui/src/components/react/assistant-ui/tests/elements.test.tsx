@@ -2002,7 +2002,7 @@ describe("text with no space to break at", () => {
     ],
     [
       "ChatPanelUserMessage",
-      "wrap-anywhere",
+      "max-w-full.break-words",
       () => <ChatPanelUserMessage>{url}</ChatPanelUserMessage>,
     ],
     [
