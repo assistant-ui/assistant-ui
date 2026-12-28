@@ -288,19 +288,24 @@ describe("labels", () => {
     expect(call!.label).toMatchObject({ verb: "Read", subject });
   });
 
-  it("keeps a backslash in a POSIX file name when reading its language", () => {
+  it.each([
+    ["/repo", "/repo/a\\Dockerfile", "text"],
+    ["/repo", "a\\Dockerfile", "text"],
+    ["C:\\repo", "a\\Dockerfile", "docker"],
+    ["C:\\repo", "/repo/a\\Dockerfile", "text"],
+  ])("under %s reads %s as %s in both views", (cwd, file_path, language) => {
     const document = doc([
-      agent([
-        act("Write", {
-          file_path: "/repo/a\\Dockerfile",
-          content: "FROM node",
-        }),
-      ]),
+      agent([act("Write", { file_path, content: "FROM node" })]),
     ]);
+    document.trajectories[0]!.trajectory.environments = [{ cwd }];
     const [call] = toTree(document)!.children[0]!.children as CallNode[];
     const input = result(call!, "output").input!;
+    const expected = [`language-${language}`];
     expect("content" in input && input.content.properties["className"]).toEqual(
-      ["language-text"],
+      expected,
+    );
+    expect(call!.diff!.hunks[0]!.code.properties["className"]).toEqual(
+      expected,
     );
   });
 

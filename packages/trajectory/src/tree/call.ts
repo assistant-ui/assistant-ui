@@ -64,7 +64,11 @@ const recordedCommands = (action: Action) => {
 /** Argument types shown as label: value rows; any other (an object, a list) keeps the input as JSON. */
 const FLAT = new Set(["string", "number", "boolean"]);
 
-function inputOf(action: Action, kind: ToolKind): Input | undefined {
+function inputOf(
+  action: Action,
+  kind: ToolKind,
+  cwd: string | undefined,
+): Input | undefined {
   const args = action.arguments ?? {};
   if (kind === "edit") {
     const diff = diffOf(action);
@@ -73,7 +77,7 @@ function inputOf(action: Action, kind: ToolKind): Input | undefined {
   const content = argOf(action, "content", "Content");
   if (kind === "write" && content !== undefined) {
     return {
-      content: codeOf(content, fileLanguageOf(filePathOf(action))),
+      content: codeOf(content, fileLanguageOf(filePathOf(action), cwd)),
     };
   }
   const prompt =
@@ -114,6 +118,7 @@ function resultOfCall(
   kind: ToolKind,
   context: TreeContext,
   terminals: Terminal[] | undefined,
+  cwd: string | undefined,
 ): ResultNode {
   if (terminals) return { type: "result", kind: "terminal", terminals };
   const args = action.arguments ?? {};
@@ -169,7 +174,7 @@ function resultOfCall(
     };
   }
   if (kind === "task") return { type: "result", kind: "task" };
-  const input = inputOf(action, kind);
+  const input = inputOf(action, kind, cwd);
   const shown = output && kind === "agents" ? agentsOutputOf(output) : output;
   return {
     type: "result",
@@ -220,7 +225,7 @@ export function callOf(
       ? (str(action.arguments?.["message"]) ??
         str(action.arguments?.["content"]))
       : undefined;
-  const hunks = shell || failed ? [] : hunksOf(action, kind);
+  const hunks = shell || failed ? [] : hunksOf(action, kind, cwd);
   const fallback =
     command !== undefined ||
     isSendMessage(action) ||
@@ -283,7 +288,7 @@ export function callOf(
     }),
     ...(message !== undefined && { message: proseOf(message) }),
     ...(task && { task }),
-    children: [resultOfCall(action, kind, context, shell?.terminals)],
+    children: [resultOfCall(action, kind, context, shell?.terminals, cwd)],
   };
   foldOnto(call, action, entry, context);
   return call;
