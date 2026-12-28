@@ -2,6 +2,7 @@ import {
   createThreadViewportAnchor,
   MESSAGE_SELECTOR,
 } from "./thread-viewport-anchor";
+import { renderLastRows } from "./render-last-rows";
 import {
   isViewportAtBottom,
   observeContentResize,
@@ -96,6 +97,7 @@ export const createThreadViewportAutoScroll = (input: {
   let lastObservedScrollHeight = 0;
   let lastObservedClientHeight = 0;
   let frame: number | null = null;
+  let releaseRows: (() => void) | null = null;
   const anchor = createThreadViewportAnchor();
   let prependFollowSuppressed = false;
   let atNativeBottom = true;
@@ -147,6 +149,29 @@ export const createThreadViewportAutoScroll = (input: {
     handleScroll();
   };
 
+  const holdLastRows = (el: HTMLElement) => {
+    releaseRows?.();
+    const restoreRows = renderLastRows(el);
+    if (!restoreRows) return;
+    // WebKit takes up to two frames to apply and remember the real heights.
+    let framesLeft = 3;
+    const tick = () => {
+      if (--framesLeft === 0) releaseRows?.();
+      else rowsFrame = requestAnimationFrame(tick);
+    };
+    let rowsFrame = requestAnimationFrame(tick);
+    releaseRows = () => {
+      cancelAnimationFrame(rowsFrame);
+      restoreRows();
+      releaseRows = null;
+    };
+  };
+
+  const scrollToLatest = (behavior?: ScrollBehavior) => {
+    if (element) holdLastRows(element);
+    scrollToBottom(behavior);
+  };
+
   const scheduleScrollToBottom = (behavior: ScrollBehavior) => {
     intent = behavior;
     // Initialization can run during SSR, where no frame scheduler exists.
@@ -154,7 +179,7 @@ export const createThreadViewportAutoScroll = (input: {
     cancelFrame();
     frame = requestAnimationFrame(() => {
       frame = null;
-      scrollToBottom(behavior);
+      scrollToLatest(behavior);
     });
   };
 
@@ -439,6 +464,7 @@ export const createThreadViewportAutoScroll = (input: {
           el.removeEventListener(gesture, anchor.release);
         }
         cancelFrame();
+        releaseRows?.();
         clearUpwardInput();
         if (element === el) element = null;
         detachAttached = null;
@@ -449,7 +475,7 @@ export const createThreadViewportAutoScroll = (input: {
     get isAtBottom() {
       return isAtBottom;
     },
-    scrollToBottom,
+    scrollToBottom: scrollToLatest,
     messagesPrepended: (previousFirstMessageId) => {
       if (
         !element ||
@@ -511,8 +537,11 @@ export const createThreadViewportAutoScroll = (input: {
       followPaused = false;
       scrolledSincePause = false;
       clearUpwardInput();
-      if (input.getOptions().scrollToBottomOnThreadSwitch)
+      if (input.getOptions().scrollToBottomOnThreadSwitch) {
+        // Swapping the messages can move the viewport up without a reader.
+        if (element) lastScrollTop = element.scrollTop;
         scheduleScrollToBottom("instant");
+      }
     },
     dispose: () => {
       detachAttached?.();

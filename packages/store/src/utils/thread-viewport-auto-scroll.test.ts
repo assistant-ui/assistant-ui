@@ -209,6 +209,152 @@ describe("createThreadViewportAutoScroll", () => {
     controller.dispose();
   });
 
+  describe("with rows skipped by content-visibility", () => {
+    const REAL_HEIGHT = 300;
+    const skippedRows = (count: number, autoScroll = false) => {
+      vi.stubGlobal("getComputedStyle", () => ({ contentVisibility: "auto" }));
+      const element = document.createElement("div");
+      const shown = new Set<Element>();
+      const rows: HTMLElement[] = Array.from({ length: count }, (_, index) => {
+        const row = document.createElement("div");
+        row.dataset["messageId"] = `m${index}`;
+        element.append(row);
+        return row;
+      });
+      const isReal = (row: HTMLElement) =>
+        shown.has(row) || row.style.contentVisibility === "visible";
+      const heightOf = (row: HTMLElement) => (isReal(row) ? REAL_HEIGHT : 200);
+      const contentHeight = () =>
+        rows.reduce((sum, row) => sum + heightOf(row), 0);
+      let top = 0;
+      Object.defineProperties(element, {
+        clientHeight: { get: () => 500 },
+        scrollHeight: { get: contentHeight },
+        scrollTop: {
+          get: () => top,
+          set: (value: number) => {
+            top = Math.max(0, Math.min(value, contentHeight() - 500));
+          },
+        },
+      });
+      element.scrollTo = ((options: ScrollToOptions) => {
+        element.scrollTop = options.top!;
+      }) as typeof element.scrollTo;
+      const topOf = (row: HTMLElement) =>
+        rows
+          .slice(0, rows.indexOf(row))
+          .reduce((sum, previous) => sum + heightOf(previous), -top);
+      for (const row of rows) {
+        row.getBoundingClientRect = () =>
+          new DOMRect(0, topOf(row), 100, heightOf(row));
+        row.getClientRects = () =>
+          [row.getBoundingClientRect()] as unknown as DOMRectList;
+      }
+      const controller = createThreadViewportAutoScroll({
+        getOptions: () => ({ ...options(), autoScroll }),
+        onAtBottomChange: vi.fn(),
+      });
+      controller.attach(element);
+      return {
+        controller,
+        element,
+        rows,
+        // The browser renders the rows on screen and remembers their height.
+        paint: () => {
+          for (const row of rows) {
+            if (topOf(row) < 500 && topOf(row) + heightOf(row) > 0)
+              shown.add(row);
+            if (row.style.contentVisibility === "visible") shown.add(row);
+          }
+        },
+        gap: () => contentHeight() - top - 500,
+      };
+    };
+    type View = ReturnType<typeof skippedRows>;
+
+    it.each<[string, (view: View) => void]>([
+      ["initialization", ({ controller }) => controller.setHasMessages(true)],
+      ["a thread switch", ({ controller }) => controller.threadSwitched()],
+      ["a requested scroll", ({ controller }) => controller.scrollToBottom()],
+    ])("%s stays at the bottom once the rows are painted", (_, land) => {
+      const view = skippedRows(40);
+      land(view);
+      flushFrames();
+      view.paint();
+      expect(view.gap()).toBe(0);
+
+      while (frames.size > 0) flushFrames();
+      expect(view.gap()).toBe(0);
+      expect(view.rows.some((row) => row.style.contentVisibility)).toBe(false);
+      view.controller.dispose();
+    });
+
+    it("gives the rows their own inline styles back when it is disposed mid-scroll", () => {
+      const view = skippedRows(4);
+      const last = view.rows[3]!.style;
+      Object.assign(last, { contentVisibility: "auto", contain: "style" });
+      view.controller.scrollToBottom("instant");
+      expect(last).toMatchObject({
+        contentVisibility: "visible",
+        contain: "content",
+      });
+
+      view.controller.dispose();
+      expect(last).toMatchObject({
+        contentVisibility: "auto",
+        contain: "style",
+      });
+      for (const { style } of view.rows.slice(0, 3))
+        expect(style.contentVisibility || style.contain || "").toBe("");
+      expect(frames.size).toBe(0);
+    });
+
+    it("renders only the rows near the bottom, with the messages nested in them", () => {
+      const view = skippedRows(200);
+      const nested = Array.from({ length: 30 }, () => {
+        const row = document.createElement("div");
+        row.dataset["messageId"] = "nested";
+        view.rows.at(-1)!.append(row);
+        return row;
+      });
+      view.controller.scrollToBottom("instant");
+      for (const row of nested)
+        expect(row.style.contentVisibility).toBe("visible");
+      const rendered = view.rows.filter(
+        (row) => row.style.contentVisibility === "visible",
+      );
+      expect(rendered.length).toBeGreaterThan(1);
+      expect(rendered.length).toBeLessThan(20);
+      expect(rendered.at(-1)).toBe(view.rows.at(-1));
+      view.controller.dispose();
+    });
+  });
+
+  it.each([
+    ["scrolls down although the switch moved the viewport up", 0, 0, 800],
+    [
+      "leaves the viewport where a script jumped after the switch",
+      300,
+      100,
+      100,
+    ],
+  ])("%s", (_, afterSwitch, atScroll, expected) => {
+    const view = geometry(500, 100);
+    view.setTop(400);
+    const controller = createThreadViewportAutoScroll({
+      getOptions: () => ({ ...options(), autoScroll: false }),
+      onAtBottomChange: vi.fn(),
+    });
+    controller.attach(view.element);
+    view.grow(900);
+    view.element.scrollTop = afterSwitch;
+    controller.threadSwitched();
+    view.setTop(atScroll);
+    flushFrames();
+    expect(view.element.scrollTop).toBe(expected);
+    controller.dispose();
+  });
+
   it("retains bottom intent until content overflows the footer inset", () => {
     const view = geometry(150, 100);
     view.scrollTo.mockImplementation(({ top }) => {
