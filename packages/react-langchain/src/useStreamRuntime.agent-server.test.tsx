@@ -757,6 +757,44 @@ describe("parallel frontend tool calls", () => {
     ]);
   });
 
+  it("does not send the results of a stopped turn when a later run ends", async () => {
+    const execute = vi.fn(() => new Promise(() => {}));
+    const { runs, runtime, part, settle } = await startCalls({
+      execute,
+      autoCancelPendingToolCalls: false,
+    });
+    const [weather, time] = callsMessage.tool_calls;
+    const earlier = [human, { ...callsMessage, id: "a0", tool_calls: [time] }];
+    act(() => runs[0]!.finish({ messages: earlier }));
+    await settle();
+    await act(async () => runtime.thread.append("and the weather?"));
+    await waitFor(() => expect(runs).toHaveLength(2));
+    const messages = [
+      ...earlier,
+      ...runs[1]!.input,
+      { ...callsMessage, tool_calls: [weather] },
+    ];
+    act(() => runs[1]!.finish({ messages }));
+    await waitFor(() => expect(execute).toHaveBeenCalledOnce());
+    await act(async () => runtime.thread.cancelRun());
+    await settle();
+    expect(runs).toHaveLength(2);
+
+    await act(async () => part("c2").addToolResult("noon"));
+    await waitFor(() => expect(runs).toHaveLength(3));
+    expect(runs[2]!.input).toEqual([toolMessage("c2", "noon")]);
+    act(() => runs[2]!.finish({ messages: [...messages, ...runs[2]!.input] }));
+    await settle();
+    expect(runs).toHaveLength(3);
+
+    await act(async () => runtime.thread.append("go on"));
+    await waitFor(() => expect(runs).toHaveLength(4));
+    expect(runs[3]!.input).toEqual([
+      expect.objectContaining({ tool_call_id: "c1", status: "error" }),
+      expect.objectContaining({ type: "human", content: "go on" }),
+    ]);
+  });
+
   it("starts a run for a later call that reuses the id of a stopped one", async () => {
     const execute = vi.fn(() => new Promise(() => {}));
     const { runs, runtime, part, settle } = await startCalls({ execute });

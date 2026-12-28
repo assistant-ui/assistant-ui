@@ -25,6 +25,8 @@ export type HeldToolResult = {
   config: Record<string, unknown> | undefined;
   /** How many calls had this id by then; a provider may reuse one. */
   occurrence: number;
+  /** Stop came first, so it waits for the user, not for a run to end. */
+  stopped: boolean;
 };
 
 export type LangChainThreadState = {
@@ -71,6 +73,7 @@ export type LangChainThreadAction =
       visibleMessages: readonly LangChainBaseMessage[];
     }
   | { type: "holdToolResults"; results: readonly HeldToolResult[] }
+  | { type: "stopToolResults" }
   | { type: "dropToolResults"; toolCallIds: Iterable<string> };
 
 export const createLangChainThreadState = (): LangChainThreadState => ({
@@ -261,6 +264,17 @@ export const reduceLangChainThreadState = (
         heldToolResults.set(result.message.tool_call_id, result);
       return { ...state, heldToolResults };
     }
+    case "stopToolResults":
+      if (state.heldToolResults.size === 0) return state;
+      return {
+        ...state,
+        heldToolResults: new Map(
+          [...state.heldToolResults].map(([id, result]) => [
+            id,
+            { ...result, stopped: true },
+          ]),
+        ),
+      };
     case "dropToolResults": {
       const heldToolResults = new Map(state.heldToolResults);
       for (const id of action.toolCallIds) heldToolResults.delete(id);

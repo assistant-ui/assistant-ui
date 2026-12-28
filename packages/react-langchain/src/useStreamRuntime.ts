@@ -450,7 +450,9 @@ const useStreamThreadRuntime = (
     });
     const turn = getPendingToolCallsByTurn(messages).find(
       (toolCalls) =>
-        toolCalls.some((toolCall) => heldCalls.has(toolCall)) &&
+        toolCalls.some(
+          (toolCall) => heldCalls.get(toolCall)?.stopped === false,
+        ) &&
         toolCalls.every(
           (toolCall) => heldCalls.has(toolCall) || isNamelessCall(toolCall),
         ),
@@ -896,6 +898,7 @@ const useStreamThreadRuntime = (
             },
             config: runConfig,
             occurrence: countToolCalls(messages, toolCallId),
+            stopped: wasStopped,
           },
         ],
       });
@@ -1069,6 +1072,7 @@ const useStreamThreadRuntime = (
         ? async () => {
             for (const toolCallId of Object.keys(toolStatuses))
               stoppedToolCallIdsRef.current.add(toolCallId);
+            threadController.dispatch({ type: "stopToolResults" });
             threadController.dispatch({ type: "cancelFork" });
             activeRunConfigRef.current = undefined;
             await stopStream();
