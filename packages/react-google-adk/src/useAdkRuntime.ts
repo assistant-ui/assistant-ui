@@ -270,6 +270,7 @@ const useAdkRuntimeImpl = (options: UseAdkRuntimeOptions) => {
   const [toolStatuses, setToolStatuses] = useState<
     Record<string, ToolExecutionStatus>
   >({});
+  const stoppedToolCallIdsRef = useRef(new Set<string>());
   const hasExecutingTools = Object.values(toolStatuses).some(
     (s) => s?.type === "executing",
   );
@@ -438,6 +439,9 @@ const useAdkRuntimeImpl = (options: UseAdkRuntimeOptions) => {
     const batch = controller.dispatch({
       type: "results.received",
       message,
+      // Stop reports a running tool as cancelled; sending that would start the
+      // run the user just ended.
+      hold: stoppedToolCallIdsRef.current.delete(message.tool_call_id),
     }).readyBatch;
     if (batch) await handleSendMessage(batch, {});
   };
@@ -849,6 +853,8 @@ const useAdkRuntimeImpl = (options: UseAdkRuntimeOptions) => {
     },
     onCancel: unstable_allowCancellation
       ? async () => {
+          for (const toolCallId of Object.keys(toolStatuses))
+            stoppedToolCallIdsRef.current.add(toolCallId);
           const pendingLookup = checkpointLookupRef.current;
           const lookup = pendingLookup?.lease.isCurrent()
             ? pendingLookup

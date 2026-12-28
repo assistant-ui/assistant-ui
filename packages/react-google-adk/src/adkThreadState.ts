@@ -123,7 +123,7 @@ export type AdkThreadAction =
   | { type: "run.finished"; runId: string }
   | { type: "run.cancelled" }
   | { type: "run.newTurn" }
-  | { type: "results.received"; message: ToolMessage }
+  | { type: "results.received"; message: ToolMessage; hold?: boolean }
   | { type: "results.restore"; messages: ToolMessage[] }
   | { type: "results.flush"; runId: string; failed: boolean }
   | { type: "results.clear" }
@@ -591,11 +591,9 @@ export const reduceAdkThreadState = (
     case "results.received": {
       const toolResultBuffer = new Map(state.toolResultBuffer);
       toolResultBuffer.set(action.message.tool_call_id, action.message);
-      const batch = takeGroup(
-        state,
-        toolResultBuffer,
-        action.message.tool_call_id,
-      );
+      const batch = action.hold
+        ? []
+        : takeGroup(state, toolResultBuffer, action.message.tool_call_id);
       return {
         ...state,
         toolResultBuffer,

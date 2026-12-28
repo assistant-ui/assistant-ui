@@ -8,6 +8,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { createThreadSwitchGuard } from "@assistant-ui/core/internal";
+import { useLatestRef } from "@assistant-ui/core/react/internal";
 import {
   useExternalStoreRuntime,
   useExternalStoreSharedOptions,
@@ -115,6 +116,8 @@ export function useAgUiRuntime(
     Record<string, ToolExecutionStatus>
   >({});
 
+  const toolStatusesRef = useLatestRef(toolStatuses);
+  const stoppedToolCallIdsRef = useRef(new Set<string>());
   const hasExecutingTools = Object.values(toolStatuses).some(
     (s) => s?.type === "executing",
   );
@@ -348,10 +351,17 @@ export function useAgUiRuntime(
         },
         onDelete: (messageId: string) => core.deleteMessage(messageId),
         onCancel: async () => {
+          for (const toolCallId of Object.keys(toolStatusesRef.current))
+            stoppedToolCallIdsRef.current.add(toolCallId);
           queueController?.notifyCancelled();
           core.cancel();
         },
-        onAddToolResult: (options) => core.addToolResult(options),
+        // Stop reports a running tool as cancelled; sending that would start
+        // the run the user just ended.
+        onAddToolResult: (options) =>
+          core.addToolResult(options, {
+            resume: !stoppedToolCallIdsRef.current.delete(options.toolCallId),
+          }),
         unstable_onRecordToolInteraction: (options) =>
           core.recordToolInteraction(options),
         onRespondToToolApproval: (options) =>
@@ -381,6 +391,7 @@ export function useAgUiRuntime(
       switchGuard,
       shared,
       snapshot,
+      toolStatusesRef,
     ],
   );
 
