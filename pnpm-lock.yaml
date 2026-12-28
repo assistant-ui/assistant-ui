@@ -2802,11 +2802,11 @@ importers:
         specifier: workspace:*
         version: link:../../packages/ui
       '@ffmpeg/ffmpeg':
-        specifier: ^0.13.0
-        version: 0.13.0
+        specifier: ^0.12.15
+        version: 0.12.15
       '@ffmpeg/util':
-        specifier: ^0.13.0
-        version: 0.13.0
+        specifier: ^0.12.2
+        version: 0.12.2
       ai:
         specifier: ^7.1.9
         version: 7.1.9(zod@4.6.7)
@@ -10379,22 +10379,17 @@ packages:
       react-dom:
         optional: true
 
-  '@ffmpeg/ffmpeg@0.13.0':
-    resolution: {integrity: sha512-u/Oni6b2l3MuG11V+ymCrnqfNNyX3XdL5zL3E0/NkrE4wMINiiRipwDp8OroNmI4GqXnATX0gGpTNd0k+/ZcEw==}
-    engines: {node: '>=22'}
-    peerDependencies:
-      '@ffmpeg/core': ^0.13.0
-    peerDependenciesMeta:
-      '@ffmpeg/core':
-        optional: true
+  '@ffmpeg/ffmpeg@0.12.15':
+    resolution: {integrity: sha512-1C8Obr4GsN3xw+/1Ww6PFM84wSQAGsdoTuTWPOj2OizsRDLT4CXTaVjPhkw6ARyDus1B9X/L2LiXHqYYsGnRFw==}
+    engines: {node: '>=18.x'}
 
-  '@ffmpeg/types@0.13.0':
-    resolution: {integrity: sha512-gPZQ3ZOEjyhHuV7LSl80rKYXWaYUtAEVDitUjbpZfkBuLRHN/kciNJK9istk7OsloZYEUxmk30gRir9X5sVBTQ==}
-    engines: {node: '>=22'}
+  '@ffmpeg/types@0.12.4':
+    resolution: {integrity: sha512-k9vJQNBGTxE5AhYDtOYR5rO5fKsspbg51gbcwtbkw2lCdoIILzklulcjJfIDwrtn7XhDeF2M+THwJ2FGrLeV6A==}
+    engines: {node: '>=16.x'}
 
-  '@ffmpeg/util@0.13.0':
-    resolution: {integrity: sha512-D31pXXVxUQY29oGz1M/6+cnUa4YfCLfHMVadxWe30sT38lmmSJqz3U1iW8ZEqCAyvrBZoQaC29c5UZp595A5JA==}
-    engines: {node: '>=22'}
+  '@ffmpeg/util@0.12.2':
+    resolution: {integrity: sha512-ouyoW+4JB7WxjeZ2y6KpRvB+dLp7Cp4ro8z0HIVpZVCM7AwFlHa0c4R8Y/a4M3wMqATpYKhC7lSFHQ0T11MEDw==}
+    engines: {node: '>=18.x'}
 
   '@floating-ui/core@1.8.1':
     resolution: {integrity: sha512-ICELHXRERaMRzWhB8/3NbOyS+2C/bCmb1xblaZnXoI8Uv5L1vRLtw7ZHKKWC3OXstsWfBxQQRYFWnJbE4pR1lA==}
@@ -27161,13 +27156,13 @@ snapshots:
       - takumi-js
       - waku
 
-  '@ffmpeg/ffmpeg@0.13.0':
+  '@ffmpeg/ffmpeg@0.12.15':
     dependencies:
-      '@ffmpeg/types': 0.13.0
+      '@ffmpeg/types': 0.12.4
 
-  '@ffmpeg/types@0.13.0': {}
+  '@ffmpeg/types@0.12.4': {}
 
-  '@ffmpeg/util@0.13.0': {}
+  '@ffmpeg/util@0.12.2': {}
 
   '@floating-ui/core@1.8.1':
     dependencies:
