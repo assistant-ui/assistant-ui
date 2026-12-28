@@ -4,17 +4,40 @@ const ROWS_PER_LAYOUT = 8;
 // Chromium also renders rows up to one and a half screens above the visible ones.
 const SCREENS = 3;
 
-/** The laid out messages of this thread, without those nested inside a message. */
+/** The messages of this thread, without those nested inside a message. */
 const outerRows = (viewport: HTMLElement) =>
   [...viewport.querySelectorAll<HTMLElement>(MESSAGE_SELECTOR)].filter(
     (row) => {
       const parentRow = row.parentElement!.closest(MESSAGE_SELECTOR);
-      return (
-        (!parentRow || !viewport.contains(parentRow)) &&
-        row.getClientRects().length > 0
-      );
+      return !parentRow || !viewport.contains(parentRow);
     },
   );
+
+const withNestedRows = (row: HTMLElement) => [
+  row,
+  ...row.querySelectorAll<HTMLElement>(MESSAGE_SELECTOR),
+];
+
+// The computed `content-visibility` is `auto` either way, and only what is inside
+// a skipped row counts as not visible. Unknown means it has to be rendered.
+const isSkipped = (row: HTMLElement) =>
+  ![...row.children].some((child) =>
+    child.checkVisibility?.({ contentVisibilityAuto: true }),
+  );
+
+const setStyle = (style: CSSStyleDeclaration, name: string, value: string) => {
+  const previous = style.getPropertyValue(name);
+  const priority = style.getPropertyPriority(name);
+  style.setProperty(name, value);
+  return () => {
+    // Anything else was written by the app in the meantime.
+    if (
+      style.getPropertyValue(name) === value &&
+      !style.getPropertyPriority(name)
+    )
+      style.setProperty(name, previous, priority);
+  };
+};
 
 /**
  * A row under `content-visibility: auto` counts as its placeholder height until
@@ -26,28 +49,52 @@ const outerRows = (viewport: HTMLElement) =>
 export const renderLastRows = (viewport: HTMLElement): (() => void) | null => {
   const rows = outerRows(viewport);
   const restore: (() => void)[] = [];
-  for (let end = rows.length; end > 0; end -= ROWS_PER_LAYOUT) {
-    const batch = rows.slice(Math.max(0, end - ROWS_PER_LAYOUT), end);
-    const skippable = batch
-      .flatMap((row) => [
-        row,
-        ...row.querySelectorAll<HTMLElement>(MESSAGE_SELECTOR),
-      ])
-      .filter((row) => getComputedStyle(row).contentVisibility === "auto");
-    for (const { style } of skippable) {
-      const { contentVisibility, contain } = style;
-      restore.push(() => Object.assign(style, { contentVisibility, contain }));
-      style.contentVisibility = "visible";
+  const needsRendering = (row: HTMLElement) =>
+    withNestedRows(row).some(isSkipped);
+  const screensFromEnd = (row: HTMLElement) =>
+    (viewport.scrollHeight -
+      viewport.scrollTop -
+      (row.getBoundingClientRect().top - viewport.getBoundingClientRect().top) +
+      1) /
+    viewport.clientHeight;
+
+  let batch: HTMLElement[] = [];
+  const render = () => {
+    const skipped = batch
+      .flatMap(withNestedRows)
+      .filter(
+        (row) =>
+          isSkipped(row) && getComputedStyle(row).contentVisibility === "auto",
+      );
+    for (const { style } of skipped) {
       // `auto` contains a rendered row as well, which keeps its margins inside.
-      style.contain = "content";
+      restore.push(
+        setStyle(style, "content-visibility", "visible"),
+        setStyle(style, "contain", "content"),
+      );
     }
-    const height =
-      rows.at(-1)!.getBoundingClientRect().bottom -
-      batch[0]!.getBoundingClientRect().top;
-    if (height >= viewport.clientHeight * SCREENS) break;
+    batch = [];
+  };
+
+  for (const row of rows.reverse()) {
+    // A hidden row has no place to measure from. `getClientRects` would tell too,
+    // but leaves WebKit slow at every later layout.
+    if (row.offsetHeight === 0) continue;
+    if (needsRendering(row)) {
+      batch.push(row);
+      if (batch.length < ROWS_PER_LAYOUT) continue;
+      render();
+      if (screensFromEnd(row) >= SCREENS) break;
+    } else {
+      // The browser renders rows near the reader, so with the whole last screen
+      // known the scroll reveals nothing new.
+      render();
+      if (screensFromEnd(row) >= 1) break;
+    }
   }
+  render();
   if (restore.length === 0) return null;
   return () => {
-    for (const restoreRow of restore) restoreRow();
+    for (const restoreStyle of restore) restoreStyle();
   };
 };

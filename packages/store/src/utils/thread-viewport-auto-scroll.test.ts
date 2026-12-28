@@ -247,8 +247,9 @@ describe("createThreadViewportAutoScroll", () => {
       for (const row of rows) {
         row.getBoundingClientRect = () =>
           new DOMRect(0, topOf(row), 100, heightOf(row));
-        row.getClientRects = () =>
-          [row.getBoundingClientRect()] as unknown as DOMRectList;
+        Object.defineProperty(row, "offsetHeight", {
+          get: () => heightOf(row),
+        });
       }
       const controller = createThreadViewportAutoScroll({
         getOptions: () => ({ ...options(), autoScroll }),
@@ -259,6 +260,7 @@ describe("createThreadViewportAutoScroll", () => {
         controller,
         element,
         rows,
+        isReal,
         // The browser renders the rows on screen and remembers their height.
         paint: () => {
           for (const row of rows) {
@@ -291,22 +293,43 @@ describe("createThreadViewportAutoScroll", () => {
 
     it("gives the rows their own inline styles back when it is disposed mid-scroll", () => {
       const view = skippedRows(4);
-      const last = view.rows[3]!.style;
-      Object.assign(last, { contentVisibility: "auto", contain: "style" });
+      const [plain, rewritten, , important] = view.rows.map((row) => row.style);
+      important!.setProperty("content-visibility", "auto", "important");
+      important!.setProperty("contain", "style");
       view.controller.scrollToBottom("instant");
-      expect(last).toMatchObject({
-        contentVisibility: "visible",
-        contain: "content",
-      });
+      expect(important!.cssText).toBe(
+        "content-visibility: visible; contain: content;",
+      );
+      rewritten!.setProperty("content-visibility", "hidden");
+      rewritten!.setProperty("contain", "content", "important");
 
       view.controller.dispose();
-      expect(last).toMatchObject({
-        contentVisibility: "auto",
-        contain: "style",
-      });
-      for (const { style } of view.rows.slice(0, 3))
-        expect(style.contentVisibility || style.contain || "").toBe("");
+      expect(important!.getPropertyPriority("content-visibility")).toBe(
+        "important",
+      );
+      expect(important!.getPropertyValue("content-visibility")).toBe("auto");
+      expect(important!.getPropertyValue("contain")).toBe("style");
+      expect(rewritten!.cssText).toBe(
+        "content-visibility: hidden; contain: content !important;",
+      );
+      expect(plain!.cssText).toBe("");
       expect(frames.size).toBe(0);
+    });
+
+    it("leaves the rows alone when the last screen is already rendered", () => {
+      const view = skippedRows(40);
+      for (const row of view.rows) {
+        const child = row.appendChild(document.createElement("div"));
+        child.checkVisibility = () => view.isReal(row);
+      }
+      view.controller.scrollToBottom("instant");
+      view.paint();
+      while (frames.size > 0) flushFrames();
+
+      view.controller.scrollToBottom("instant");
+      expect(view.rows.every((row) => row.style.cssText === "")).toBe(true);
+      expect(view.gap()).toBe(0);
+      view.controller.dispose();
     });
 
     it("renders only the rows near the bottom, with the messages nested in them", () => {
