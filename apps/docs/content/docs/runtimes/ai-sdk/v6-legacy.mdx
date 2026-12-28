@@ -319,7 +319,7 @@ export async function POST(req: Request) {
     deploy: tool({
       description: "Deploy the current build to an environment.",
       inputSchema: z.object({ target: z.string() }),
-      needsApproval: ({ input }) => input.target === "production",
+      needsApproval: ({ target }) => target === "production",
       execute: async ({ target }) => ({ deployed: target }),
     }),
   };
