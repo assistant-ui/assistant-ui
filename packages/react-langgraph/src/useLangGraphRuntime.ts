@@ -68,6 +68,7 @@ import { getServerMessageId } from "./LangGraphMessageAccumulator";
 import { appendLangChainChunk } from "./appendLangChainChunk";
 import { useLangGraphStreamingTiming } from "./useLangGraphStreamingTiming";
 import { LangGraphThreadController } from "./LangGraphThreadController";
+import { getHeldToolResults } from "./langGraphThreadState";
 import {
   createSerialRunQueue,
   SerialRunQueueDropError,
@@ -805,41 +806,41 @@ const useLangGraphRuntimeImpl = (
   };
 
   const runUserMessage = async (msg: AppendMessage) => {
-    // A new turn abandons any half-collected parallel tool batch and any
-    // queued resume; the cancellations below answer the dangling tool calls.
+    // A new turn takes over any half-collected parallel tool batch and any
+    // queued resume: a result they hold answers its call, and a cancellation
+    // answers a call that has none.
     const previous = threadController.getState();
+    const heldResults = getHeldToolResults(previous);
     threadController.dispatch({ type: "run.newTurn" });
     runQueue.drop();
-    const cancellations =
-      autoCancelPendingToolCalls !== false
-        ? getPendingToolCalls(messages)
-            .filter((t) => t.id)
-            .map(
-              (t) =>
-                createToolCallCancellationStub(t) satisfies LangChainMessage & {
-                  type: "tool";
-                },
-            )
-        : [];
+    const answers = getPendingToolCalls(messages)
+      .filter((t) => t.id)
+      .flatMap((t): (LangChainMessage & { type: "tool" })[] => {
+        const held = heldResults.get(t.id);
+        if (held) return [held];
+        return autoCancelPendingToolCalls !== false
+          ? [createToolCallCancellationStub(t)]
+          : [];
+      });
     threadController.dispatch({
       type: "cancellations.add",
-      messages: cancellations,
+      messages: answers,
     });
 
     const humanMessage = toLangGraphUserMessage(msg);
     stageAttachments(humanMessage.id, msg.attachments);
     return handleSendMessage(
-      [...cancellations, ...getUnsentTranscripts(), humanMessage],
+      [...answers, ...getUnsentTranscripts(), humanMessage],
       { runConfig: msg.runConfig },
       undefined,
       undefined,
       () => threadController.dispatch({ type: "run.preEventFailed", previous }),
     ).catch((error: unknown) => {
-      for (const { tool_call_id: toolCallId } of cancellations) {
+      for (const { tool_call_id: toolCallId } of answers) {
         threadController.dispatch({
           type: "cancellations.remove",
           toolCallId,
-          token: cancellations,
+          token: answers,
         });
       }
       throw error;

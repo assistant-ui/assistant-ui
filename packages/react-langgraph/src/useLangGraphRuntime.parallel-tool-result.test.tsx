@@ -168,6 +168,7 @@ describe("useLangGraphRuntime parallel tool results", () => {
   const mount = (
     stream: (messages: unknown[]) => AsyncGenerator<any>,
     allowCancellation = false,
+    autoCancelPendingToolCalls = true,
   ) => {
     const host = renderHook(() =>
       useLangGraphRuntime({ stream: emptyStream() }),
@@ -177,6 +178,7 @@ describe("useLangGraphRuntime parallel tool results", () => {
       capture.runtime = useLangGraphRuntime({
         stream,
         ...(allowCancellation && { unstable_allowCancellation: true }),
+        autoCancelPendingToolCalls,
         unstable_threadListAdapter: createThreadListAdapter(),
       });
       return null;
@@ -760,4 +762,43 @@ describe("useLangGraphRuntime parallel tool results", () => {
       reported.mockRestore();
     }
   });
+
+  it.each([true, false])(
+    "sends a held result with a new user turn (autoCancelPendingToolCalls: %s)",
+    async (autoCancel) => {
+      const sent: unknown[][] = [];
+      const stream = vi.fn(async function* (messages: unknown[]) {
+        sent.push(messages);
+        if (sent.length === 1) yield aiWith(["c1", "c2", "c3"]);
+      });
+      const runtime = mount(stream, false, autoCancel);
+
+      act(() => runtime.thread.append("go"));
+      await waitForCall(runtime, "c3");
+      await waitFor(() =>
+        expect(runtime.thread.getState().isRunning).toBe(false),
+      );
+      act(() => addResult(runtime, "c2"));
+      act(() => runtime.thread.append("never mind"));
+
+      const cancelled = (id: string) => ({
+        type: "tool",
+        tool_call_id: id,
+        content: JSON.stringify({ cancelled: true }),
+        status: "error",
+      });
+      await waitFor(() => expect(sent).toHaveLength(2));
+      expect(sent[1]).toMatchObject([
+        ...(autoCancel ? [cancelled("c1")] : []),
+        {
+          type: "tool",
+          tool_call_id: "c2",
+          content: JSON.stringify({ ok: true }),
+          status: "success",
+        },
+        ...(autoCancel ? [cancelled("c3")] : []),
+        { type: "human", content: "never mind" },
+      ]);
+    },
+  );
 });

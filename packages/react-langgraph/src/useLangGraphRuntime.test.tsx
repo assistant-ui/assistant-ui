@@ -2554,7 +2554,7 @@ describe("useLangGraphRuntime", () => {
       );
     });
 
-    it("drops the queued resume when a new user turn starts, cancelling the dangling tool call", async () => {
+    it("sends the queued result with a new user turn instead of resuming", async () => {
       const { gate, streamMock, runtimeResult, auiResult } =
         renderGatedToolCallRun();
 
@@ -2577,13 +2577,12 @@ describe("useLangGraphRuntime", () => {
       });
       await waitFor(() => expect(streamMock).toHaveBeenCalledTimes(2));
 
-      // the second run is the new turn (with the pending call cancelled), not the resume
       expect(streamMock.mock.calls[1]?.[0]).toMatchObject([
         {
           type: "tool",
           tool_call_id: "tc-1",
-          content: JSON.stringify({ cancelled: true }),
-          status: "error",
+          content: JSON.stringify({ temperature: 72 }),
+          status: "success",
         },
         { type: "human", content: "never mind" },
       ]);

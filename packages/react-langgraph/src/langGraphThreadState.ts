@@ -128,6 +128,18 @@ export const createLangGraphThreadState = (): LangGraphThreadState => ({
   startedMessages: null,
 });
 
+/** The tool results the thread has received and not sent yet, by tool call id. */
+export const getHeldToolResults = ({
+  pendingResume,
+  toolResultBuffer,
+}: LangGraphThreadState): ReadonlyMap<string, ToolMessage> =>
+  new Map(
+    [
+      ...[...pendingResume.values()].flatMap(({ messages }) => messages),
+      ...toolResultBuffer.values(),
+    ].map((message) => [message.tool_call_id, message]),
+  );
+
 const restoreMissingEntries = <K, V>(
   previous: ReadonlyMap<K, V>,
   current: ReadonlyMap<K, V>,
