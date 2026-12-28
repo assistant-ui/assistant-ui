@@ -9,7 +9,7 @@ Update every package's dependencies across the monorepo (packages, apps, example
 
 ## JS / TS (pnpm workspaces)
 
-Preview what would change without writing anything:
+Preview what would change without writing anything (it also lists overrides from `pnpm-workspace.yaml`, which the update leaves alone):
 
 ```bash
 pnpm deps:check
