@@ -23,6 +23,8 @@ export type HeldToolResult = {
     status: "error" | "success";
   };
   config: Record<string, unknown> | undefined;
+  /** How many calls had this id by then; a provider may reuse one. */
+  occurrence: number;
 };
 
 export type LangChainThreadState = {

@@ -54,11 +54,11 @@ export type LangChainMessageConverterMetadata =
 
 /** Tool calls whose result waits for the other calls of the turn. */
 export type BufferedReplyMetadata = {
-  bufferedReplyIds?: Pick<ReadonlySet<string>, "has" | "size"> | undefined;
+  bufferedCalls?: Pick<ReadonlySet<LangChainToolCall>, "has"> | undefined;
 };
 
-const getBufferedReplyIds = (metadata: object) =>
-  (metadata as BufferedReplyMetadata).bufferedReplyIds;
+const isBufferedCall = (call: LangChainToolCall, metadata: object) =>
+  (metadata as BufferedReplyMetadata).bufferedCalls?.has(call) === true;
 
 const getToolApprovals = (
   message: LangChainBaseMessage,
@@ -120,16 +120,14 @@ export const createLangChainMetadataKey =
           previous === current || isJSONValueEqual(previous, current),
       },
       {
-        select: (message, metadata) => {
-          const bufferedReplyIds = getBufferedReplyIds(metadata);
-          if (!bufferedReplyIds?.size || getMessageType(message) !== "ai")
-            return undefined;
-          return message.tool_calls
-            ?.flatMap((call) =>
-              call?.id && bufferedReplyIds.has(call.id) ? [call.id] : [],
-            )
-            .join();
-        },
+        select: (message, metadata) =>
+          getMessageType(message) === "ai"
+            ? message.tool_calls
+                ?.flatMap((call, index) =>
+                  call && isBufferedCall(call, metadata) ? [index] : [],
+                )
+                .join()
+            : undefined,
       },
     ]);
 
@@ -261,10 +259,9 @@ export const convertLangChainBaseMessage = (
               args,
               argsText,
               ...(approval && { approval }),
-              ...(tc.id &&
-                getBufferedReplyIds(metadata)?.has(tc.id) && {
-                  responseDeliveryStatus: "queued" as const,
-                }),
+              ...(isBufferedCall(tc, metadata) && {
+                responseDeliveryStatus: "queued" as const,
+              }),
               ...(!tc.id && message !== metadata.streamingMessage
                 ? {
                     result: "The provider sent this tool call without an id.",

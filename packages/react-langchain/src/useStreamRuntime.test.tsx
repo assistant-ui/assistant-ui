@@ -2070,3 +2070,36 @@ describe("useStreamRuntime subagent transcripts", () => {
     ]);
   });
 });
+
+it("keeps a tool result whose resume failed for the next message", async () => {
+  const calls = {
+    ...message("a1", "ai", ""),
+    tool_calls: [{ id: "tool-1", name: "lookup", args: {} }],
+  };
+  const stream = createMockStream([message("u1", "human", "look"), calls]);
+  stream.submit.mockRejectedValueOnce(new Error("offline"));
+  const { auiResult, rerender } = renderAui(stream);
+
+  await act(async () => {
+    auiResult.current.thread
+      .message({ index: 1 })
+      .part({ toolCallId: "tool-1" })
+      .addToolResult({ answer: 42 });
+  });
+  stream.messages = [...stream.messages];
+  rerender();
+  await act(async () => {});
+  expect(stream.submit).toHaveBeenCalledOnce();
+
+  await act(async () => auiResult.current.thread.append("next"));
+  await waitFor(() => expect(stream.submit).toHaveBeenCalledTimes(2));
+  expect(stream.submit.mock.calls[1]![0]).toEqual({
+    messages: [
+      expect.objectContaining({
+        tool_call_id: "tool-1",
+        content: JSON.stringify({ answer: 42 }),
+      }),
+      expect.objectContaining({ type: "human", content: "next" }),
+    ],
+  });
+});

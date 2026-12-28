@@ -15,6 +15,7 @@ type FakeRun = {
   readonly input: readonly unknown[];
   send(event: string, data: unknown): void;
   finish(values: Record<string, unknown>): void;
+  fail(): void;
   closed(): Promise<void>;
 };
 
@@ -155,6 +156,11 @@ const fakeAgentServer = (flags: ServerFlags) => {
             run.done = true;
             for (const wake of run.wake) wake();
           },
+          fail() {
+            run.send("error", { error: "Error", message: "failed" });
+            run.done = true;
+            for (const wake of run.wake) wake();
+          },
           closed() {
             return new Promise<void>((resolve) => {
               run.whenClosed.add(resolve);
@@ -193,7 +199,9 @@ const fakeAgentServer = (flags: ServerFlags) => {
     info: async () => ({ flags }),
   };
 
-  return { client, runs };
+  const save = (values: Record<string, unknown>) => state.set("t1", values);
+
+  return { client, runs, save };
 };
 
 const card = (id: string, messageId: string) => ({
@@ -496,7 +504,15 @@ describe("parallel frontend tool calls", () => {
         await new Promise((resolve) => setTimeout(resolve, 0));
       });
     };
-    return { runs: server.runs, runtime, part, settle };
+    /** The first run streams the calls, and the server has saved them. */
+    const streamCalls = async () => {
+      server.save({ messages: [human, callsMessage] });
+      act(() =>
+        server.runs[0]!.send("values", { messages: [human, callsMessage] }),
+      );
+      await waitFor(() => expect(part("c1").getState().type).toBe("tool-call"));
+    };
+    return { runs: server.runs, runtime, part, settle, streamCalls };
   };
 
   it("resumes the graph once, with every result of the turn in call order", async () => {
@@ -603,4 +619,119 @@ describe("parallel frontend tool calls", () => {
     expect(runs).toHaveLength(1);
     expect(part("c1").getState()).not.toHaveProperty("responseDeliveryStatus");
   });
+
+  it("does not start a run with the results of a stopped run", async () => {
+    const { runs, runtime, part, settle, streamCalls } = await startCalls();
+    await streamCalls();
+    await act(async () => part("c1").addToolResult("sunny"));
+    await act(async () => part("c2").addToolResult("noon"));
+    await act(async () => runtime.thread.cancelRun());
+    await settle();
+    expect(runs).toHaveLength(1);
+
+    await act(async () => runtime.thread.append("go on"));
+    await waitFor(() => expect(runs).toHaveLength(2));
+    expect(runs[1]!.input).toEqual([
+      toolMessage("c1", "sunny"),
+      toolMessage("c2", "noon"),
+      expect.objectContaining({ type: "human", content: "go on" }),
+    ]);
+  });
+
+  it("does not start a run with the results of a failed run", async () => {
+    const { runs, part, settle, streamCalls } = await startCalls();
+    await streamCalls();
+    await act(async () => part("c1").addToolResult("sunny"));
+    await act(async () => part("c2").addToolResult("noon"));
+    act(() => runs[0]!.fail());
+    await settle();
+    expect(runs).toHaveLength(1);
+  });
+
+  it("does not answer a later call that reuses the id of an answered one", async () => {
+    const { runs, part, settle, streamCalls } = await startCalls();
+    await streamCalls();
+    await act(async () => part("c1").addToolResult("sunny"));
+    act(() =>
+      runs[0]!.finish({
+        messages: [
+          human,
+          callsMessage,
+          { id: "r1", type: "tool", tool_call_id: "c1", content: "rain" },
+          { id: "r2", type: "tool", tool_call_id: "c2", content: "noon" },
+          {
+            ...callsMessage,
+            id: "a2",
+            tool_calls: [callsMessage.tool_calls[0]],
+          },
+        ],
+      }),
+    );
+    await settle();
+    expect(runs).toHaveLength(1);
+  });
+
+  it("answers a call without a name, which nothing on the page can answer", async () => {
+    const { runs, part, settle } = await startCalls();
+    const [first] = callsMessage.tool_calls;
+    act(() =>
+      runs[0]!.finish({
+        messages: [
+          human,
+          { ...callsMessage, tool_calls: [first, { id: "c2", args: {} }] },
+        ],
+      }),
+    );
+    await settle();
+    await act(async () => part("c1").addToolResult("sunny"));
+    await waitFor(() => expect(runs).toHaveLength(2));
+    expect(runs[1]!.input).toEqual([
+      toolMessage("c1", "sunny"),
+      expect.objectContaining({ tool_call_id: "c2", status: "error" }),
+    ]);
+  });
+
+  it.each(["edit", "reload"])(
+    "drops a held result on a staged %s",
+    async (action) => {
+      const { runs, runtime, part, settle } = await startCalls();
+      act(() => runs[0]!.finish({ messages: [human, callsMessage] }));
+      await settle();
+      const stage = (parentId: string | null) =>
+        act(async () =>
+          runtime.thread.append({
+            role: "user",
+            parentId,
+            content: [{ type: "text", text: "staged" }],
+            startRun: false,
+          }),
+        );
+      if (action === "reload")
+        await stage(runtime.thread.getState().messages.at(-1)!.id);
+      await act(async () => part("c1").addToolResult("sunny"));
+      if (action === "edit") await stage(null);
+      else
+        await act(async () => {
+          void runtime.thread.startRun({
+            parentId: runtime.thread.getState().messages.at(-1)!.id,
+          });
+        });
+      if (action === "edit")
+        await act(async () => runtime.thread.append("next"));
+      await waitFor(() => expect(runs).toHaveLength(2));
+      act(() =>
+        runs[1]!.finish({
+          messages: [human, callsMessage, { ...human, id: "h2" }],
+        }),
+      );
+      await settle();
+      expect(JSON.stringify(runs.map((run) => run.input))).not.toContain(
+        "sunny",
+      );
+      if (action === "edit") return;
+      await act(async () => runtime.thread.append("next"));
+      await waitFor(() => expect(runs).toHaveLength(3));
+      expect(JSON.stringify(runs[2]!.input)).not.toContain("sunny");
+    },
+  );
 });
