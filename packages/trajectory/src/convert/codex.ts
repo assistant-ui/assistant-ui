@@ -17,6 +17,8 @@
 //   response_item function_call, custom_tool_call, local_shell_call, web_search_call
 //                                    an action on the agent step (shell calls with a shell_command canonical)
 //   response_item *_output           the output and end of the action with that call_id
+//   event_msg item_completed         what a script (the custom_tool_call `exec`, which newer Codex runs its tools from)
+//                                    ran: the command, patch or MCP call, shown in the script's place (addCall)
 //   event_msg token_count            ends a model call: its step's metrics (last_token_usage; input counts the cached)
 //   event_msg task_complete, turn_aborted   the turn's end: its last agent step completed, or cancelled
 //   event_msg error                  a system step with the error
@@ -92,6 +94,14 @@ function partsOf(content: unknown): OutputContentPart[] {
           uri: c.image_url,
         },
       });
+    else if (c.type === "image" && str(c.data) && str(c.mimeType))
+      out.push({
+        type: "image",
+        source: {
+          media_type: c.mimeType,
+          uri: `data:${c.mimeType};base64,${c.data}`,
+        },
+      });
     else out.push({ type: "data", data: { ...c } });
   }
   return out;
@@ -161,7 +171,7 @@ function outputOf(
   };
 }
 
-/** A shell command as one line: the script of `bash -lc <script>`, else its words. */
+/** A shell command as one line: the script of `bash -lc <script>` or `powershell.exe -Command <script>`, else its words. */
 function commandOf(v: unknown): string | undefined {
   if (typeof v === "string") return v || undefined;
   if (!Array.isArray(v) || !v.every((w) => typeof w === "string") || !v.length)
@@ -169,6 +179,13 @@ function commandOf(v: unknown): string | undefined {
   const [shell = "", flag = "", script] = v;
   if (v.length === 3 && /(^|\/)(ba|z)?sh$/.test(shell) && /^-l?c$/.test(flag))
     return script;
+  if (
+    v.length > 2 &&
+    ((/(^|[\\/])(powershell|pwsh)(\.exe)?$/i.test(shell) &&
+      /^-c(ommand)?$/i.test(v.at(-2)!)) ||
+      (/(^|[\\/])cmd(\.exe)?$/i.test(shell) && /^\/c$/i.test(v.at(-2)!)))
+  )
+    return v.at(-1);
   return v.join(" ");
 }
 
@@ -194,7 +211,179 @@ function canonicalOf(name: string, args: Json): CanonicalAction | undefined {
         }
       : undefined;
   }
-  return undefined;
+  const query = name === "web_search" ? str(args.query) : undefined;
+  return query
+    ? { type: "search", search: { query, source: "web" } }
+    : undefined;
+}
+
+/** A path Codex recorded as a file URI, as its system writes it. */
+function pathOf(v: unknown): string | undefined {
+  const uri = str(v);
+  if (!uri?.startsWith("file:///")) return uri;
+  try {
+    const path = decodeURIComponent(uri.slice("file://".length));
+    return /^\/[a-z]:/i.test(path) ? path.slice(1).replaceAll("/", "\\") : path;
+  } catch {
+    return uri;
+  }
+}
+
+/** Recorded file changes as the apply_patch body that makes them. */
+function patchOf(changes: Json): string {
+  const lines = Object.entries(changes).flatMap(([path, change]) => {
+    if (!isObj(change)) return [];
+    const text = (v: unknown) => (str(v) ?? "").replace(/\n$/, "");
+    if (change.type === "delete") return [`*** Delete File: ${path}`];
+    if (change.type === "add")
+      return [
+        `*** Add File: ${path}`,
+        ...(change.content
+          ? text(change.content)
+              .split("\n")
+              .map((line) => `+${line}`)
+          : []),
+      ];
+    return [
+      `*** Update File: ${path}`,
+      ...(str(change.move_path) ? [`*** Move to: ${change.move_path}`] : []),
+      text(change.unified_diff),
+    ];
+  });
+  return ["*** Begin Patch", ...lines, "*** End Patch"].join("\n");
+}
+
+/** What a script ran, as the call Codex makes when the model uses that tool directly. */
+function directCallOf(
+  item: Json,
+): { name: string; args: Json; output?: OutputContentPart[] } | undefined {
+  switch (item.type) {
+    case "CommandExecution": {
+      // A command the user typed (`!ls`) while a script ran.
+      if (item.source === "user_shell") return undefined;
+      const cmd = commandOf(item.command);
+      const workdir = pathOf(item.cwd);
+      return {
+        name: "exec_command",
+        args: { ...(cmd && { cmd }), ...(workdir && { workdir }) },
+        output: partsOf(item.aggregated_output),
+      };
+    }
+    case "FileChange":
+      return {
+        name: "apply_patch",
+        args: { input: patchOf(isObj(item.changes) ? item.changes : {}) },
+        output: [item.stderr, item.stdout].flatMap(partsOf),
+      };
+    case "McpToolCall":
+      if (!str(item.server) || !str(item.tool)) return undefined;
+      return {
+        name: `mcp__${item.server}__${item.tool}`,
+        args: isObj(item.arguments) ? item.arguments : {},
+        output: partsOf(isObj(item.result) ? item.result.content : undefined),
+      };
+    case "ImageView":
+      return { name: "view_image", args: { path: pathOf(item.path) } };
+    case "Extension":
+      return item.kind === "web.search"
+        ? {
+            name: "web_search",
+            args: {
+              ...(str(item.query) && { query: item.query }),
+              ...(isObj(item.action) && item.action),
+            },
+          }
+        : undefined;
+    default:
+      return undefined;
+  }
+}
+
+/** Ends an action: its output, and a failure when its exit code says so. */
+function end(
+  action: Action,
+  at: string | undefined,
+  output: OutputContentPart[] | undefined,
+  exitCode: number | undefined,
+) {
+  if (output) action.output = output;
+  if (at) action.end_time = at;
+  if (exitCode !== undefined && exitCode !== 0) {
+    action.errored = true;
+    action.error = { message: `exit code ${exitCode}` };
+  }
+}
+
+const timeOf = (ms: unknown) =>
+  typeof ms === "number" ? (new Date(ms).toJSON() ?? undefined) : undefined;
+
+/** A call of one of Codex's tools. */
+function actionOf(
+  id: string,
+  name: string,
+  args: Json,
+  at: string | undefined,
+): Action {
+  const canonical = canonicalOf(name, args);
+  return {
+    action_id: id,
+    type: "tool",
+    executor: name === "web_search" ? "provider" : "environment",
+    name,
+    arguments: args,
+    ...(at && { start_time: at }),
+    ...(canonical && { canonical }),
+  };
+}
+
+/** A script Codex runs its tools from: an `exec` call. */
+interface Script {
+  /** The script's own row, which its first call takes the place of. */
+  action: Action;
+  step: Step;
+  /** The calls Codex recorded in it, in the order they ended. */
+  ran: Action[];
+  /** When it ran (epoch ms); no end while it does. */
+  start: number;
+  end?: number;
+}
+
+function insertAfter(step: Step, before: Action, action: Action) {
+  step.actions!.splice(step.actions!.lastIndexOf(before) + 1, 0, action);
+  step.content!.splice(
+    step.content!.findLastIndex((c) => c.action_id === before.action_id) + 1,
+    0,
+    { type: "action", action_id: action.action_id },
+  );
+}
+
+/** Shows a call a script made: the first in the script's place, under its id, so a reader following the log keeps that row. */
+function addCall({ action, step, ran }: Script, call: Action) {
+  if (ran.length) insertAfter(step, ran.at(-1)!, call);
+  else {
+    call.action_id = action.action_id;
+    action.action_id += ".script";
+    step.actions![step.actions!.lastIndexOf(action)] = call;
+  }
+  ran.push(call);
+}
+
+/** The lines an action printed, without the ones Codex starts a script's output with. */
+const linesOf = (action: Action) =>
+  (action.output ?? [])
+    .map((part) => part.text ?? "")
+    .join("\n")
+    .replace(/^Script .*\nWall time .*\nOutput:\n/, "")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+/** Shows a script after its calls when it failed or printed a line none of them did. */
+function keepScript({ action, step, ran }: Script) {
+  if (step.actions!.includes(action)) return;
+  const shown = new Set(ran.flatMap(linesOf));
+  if (action.errored || linesOf(action).some((line) => !shown.has(line)))
+    insertAfter(step, ran.at(-1)!, action);
 }
 
 export interface CodexFoldOptions {
@@ -206,7 +395,10 @@ export interface CodexFoldOptions {
 /** A rollout to one trajectory, a line at a time (shared.ts's LogFold). Codex only appends, so it never asks for a replay. */
 export function codexFold({ path, session }: CodexFoldOptions): LogFold {
   const steps: Step[] = [];
-  const calls = new Map<string, { action: Action; step: Step }>();
+  const calls = new Map<
+    string,
+    { action: Action; step: Step; script?: Script }
+  >();
   let changed = new Set<Step>();
   let version: string | undefined;
   let cwd: string | undefined;
@@ -214,6 +406,9 @@ export function codexFold({ path, session }: CodexFoldOptions): LogFold {
   let model:
     | { name: string; provider: string; reasoning_effort?: string }
     | undefined;
+  const scripts: Script[] = [];
+  /** The scripts that outlived their call's output, by the cell id a later `wait` names. */
+  const cells = new Map<string, Script>();
   /** The agent step of the model call going on. */
   let open: Step | undefined;
 
@@ -227,13 +422,16 @@ export function codexFold({ path, session }: CodexFoldOptions): LogFold {
     if (at) step.end_time = at;
     changed.add(step);
   };
+  const extend = (step: Step, at: string | undefined, n: number) => {
+    const x = step.extensions?.[NAMESPACE] as
+      | { lines: [number, number] }
+      | undefined;
+    if (x) x.lines[1] = n;
+    touch(step, at);
+  };
   const agentStep = (at: string | undefined, n: number) => {
     if (open) {
-      const x = open.extensions?.[NAMESPACE] as
-        | { lines: [number, number] }
-        | undefined;
-      if (x) x.lines[1] = n;
-      touch(open, at);
+      extend(open, at, n);
       return open;
     }
     return (open = push({
@@ -253,6 +451,45 @@ export function codexFold({ path, session }: CodexFoldOptions): LogFold {
     step.content!.push({ type: "action", action_id: action.action_id });
     step.stop_reason = "tools";
     calls.set(action.action_id, { action, step });
+    return step;
+  };
+  /**
+   * The script an item ran in. An item doesn't name it, and is written when it ends: a command left running ends during
+   * a later call or none, so it is the last script that was running when the item started.
+   */
+  const scriptAt = (started: number | undefined) =>
+    (started !== undefined
+      ? scripts.findLast(
+          (s) => s.start <= started && (s.end ?? Infinity) >= started,
+        )
+      : undefined) ?? scripts.findLast((s) => s.end === undefined);
+  const addRan = (p: Json, at: string | undefined, n: number) => {
+    const item: Json = isObj(p.item) ? p.item : {};
+    const id = str(item.id);
+    // An item with a call's id is that call's own.
+    if (!id || calls.has(id)) return;
+    const call = directCallOf(item);
+    const script = call && scriptAt(num(p.started_at_ms));
+    if (!script) return;
+    const action = actionOf(id, call.name, call.args, timeOf(p.started_at_ms));
+    end(
+      action,
+      timeOf(p.completed_at_ms) ?? at,
+      call.output,
+      num(item.exit_code),
+    );
+    if (
+      (item.status === "failed" || item.status === "declined") &&
+      !action.errored
+    ) {
+      action.errored = true;
+      const message = isObj(item.error) ? str(item.error.message) : undefined;
+      if (message) action.error = { message };
+    }
+    calls.set(id, { action, step: script.step });
+    addCall(script, action);
+    if (script.ran.length === 1) keepScript(script);
+    extend(script.step, at, n);
   };
 
   const line = (text: string, n: number) => {
@@ -320,6 +557,8 @@ export function codexFold({ path, session }: CodexFoldOptions): LogFold {
         };
         touch(open, at);
         open = undefined;
+      } else if (p.type === "item_completed") {
+        addRan(p, at, n);
       } else if (
         p.type === "task_complete" ||
         p.type === "turn_complete" ||
@@ -409,42 +648,22 @@ export function codexFold({ path, session }: CodexFoldOptions): LogFold {
           p.type === "local_shell_call"
             ? "local_shell"
             : (str(p.name) ?? "tool");
-        const canonical = canonicalOf(name, args);
-        addAction(
-          {
-            action_id: id,
-            type: "tool",
-            executor: "environment",
-            name,
-            arguments: args,
-            ...(at && { start_time: at }),
-            ...(canonical && { canonical }),
-          },
-          at,
-          n,
-        );
+        const action = actionOf(id, name, args, at);
+        const step = addAction(action, at, n);
+        if (p.type === "custom_tool_call" && name === "exec") {
+          const start = Date.parse(at ?? "");
+          const script = { action, step, ran: [], start };
+          scripts.push(script);
+          calls.set(id, { action, step, script });
+        }
         return;
       }
       case "web_search_call": {
         const action: Json = isObj(p.action) ? p.action : {};
-        const query = str(action.query);
         const id = str(p.id) ?? `${n}.search`;
-        addAction(
-          {
-            action_id: id,
-            type: "tool",
-            executor: "provider",
-            name: "web_search",
-            arguments: { ...action },
-            ...(at && { start_time: at }),
-            ...(p.status === "completed" && at && { end_time: at }),
-            ...(query && {
-              canonical: { type: "search", search: { query, source: "web" } },
-            }),
-          },
-          at,
-          n,
-        );
+        const search = actionOf(id, "web_search", { ...action }, at);
+        if (p.status === "completed" && at) search.end_time = at;
+        addAction(search, at, n);
         return;
       }
       case "function_call_output":
@@ -455,17 +674,27 @@ export function codexFold({ path, session }: CodexFoldOptions): LogFold {
         const call = calls.get(str(p.call_id) ?? "");
         if (!call) return;
         const { parts, exitCode } = outputOf(p.output, call.action.name);
-        call.action.output = parts;
-        if (at) call.action.end_time = at;
-        if (exitCode !== undefined && exitCode !== 0) {
-          call.action.errored = true;
-          call.action.error = { message: `exit code ${exitCode}` };
+        end(call.action, at, parts, exitCode);
+        const script =
+          call.script ??
+          (call.action.name === "wait"
+            ? cells.get(String(call.action.arguments?.cell_id))
+            : undefined);
+        // A wait for a script that has ended fails without saying anything of it.
+        if (script && (call.script || script.end === undefined)) {
+          const said = parts.map((part) => part.text ?? "").join("\n");
+          const cell = /^Script running with cell ID (\S+)/.exec(said)?.[1];
+          if (cell) cells.set(cell, script);
+          else script.end = Date.parse(at ?? "");
+          if (said.startsWith("Script failed")) {
+            const reason = /\nScript error:\n(.+)/.exec(said)?.[1];
+            script.action.errored = true;
+            script.action.error = { message: reason ?? "Script failed" };
+          }
+          keepScript(script);
+          changed.add(script.step);
         }
-        const x = call.step.extensions?.[NAMESPACE] as
-          | { lines: [number, number] }
-          | undefined;
-        if (x) x.lines[1] = n;
-        touch(call.step, at);
+        extend(call.step, at, n);
         return;
       }
     }
