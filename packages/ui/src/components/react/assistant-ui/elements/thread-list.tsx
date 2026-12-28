@@ -75,7 +75,7 @@ export function ThreadList({
                 "text-muted-foreground flex items-center gap-1.5 tabular-nums",
                 hasActions &&
                   onActiveIndexChange &&
-                  "group-focus-within:hidden group-hover:hidden [@media(hover:none)]:hidden",
+                  "group-focus-within:hidden group-hover:hidden",
               )}
             >
               {thread.unread && !active && (
@@ -87,7 +87,13 @@ export function ThreadList({
                   <span className="sr-only">unread</span>
                 </>
               )}
-              {thread.time}
+              {hasActions && onActiveIndexChange ? (
+                <span className="[@media(hover:none)]:hidden">
+                  {thread.time}
+                </span>
+              ) : (
+                thread.time
+              )}
             </span>
           </>
         );
