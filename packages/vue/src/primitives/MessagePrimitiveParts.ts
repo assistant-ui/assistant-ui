@@ -147,7 +147,7 @@ export const MessagePrimitiveParts = defineComponent({
             const slot = slots.text;
             return slot
               ? slot()
-              : h("p", { style: { whiteSpace: "pre-line" } }, part.text);
+              : h("p", { style: { whiteSpace: "pre-wrap" } }, part.text);
           }
           const slot = slots[part.type] ?? slots.default;
           if (slot) return slot();

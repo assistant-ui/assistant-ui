@@ -71,7 +71,7 @@ The `#tool-call` slot is a fallback for calls without a registered tool UI. The 
 1. For `tool-call`, look up a registered tool UI by `toolName`. A `renderText` descriptor renders its resolved string or number directly. A registered component receives one `tool` prop. If `renderText` resolves to another kind of value, the part renders nothing.
 2. For a `tool-call` without a registered component or `renderText`, use the MCP app renderer when the part has a `ui://` resource URI and an MCP app renderer is configured. It receives the same `tool` prop.
 3. For `data`, use the renderer registered under `part.name`, then the registered data fallback. The component receives one `data` prop.
-4. For `text`, use `#text` when present. Otherwise render a `<p>` with `white-space: pre-line`. A `#default` slot does not replace this text default.
+4. For `text`, use `#text` when present. Otherwise render a `<p>` with `white-space: pre-wrap` to preserve indentation while wrapping long lines. A `#default` slot does not replace this text default.
 5. For any remaining part, use the slot named after `part.type`, then `#default`. With neither slot, render nothing and warn once per missing type in development.
 
 Registered tool and data renderers take precedence over slots. A non-string, non-number `renderText` result ends rendering for that tool call, including the MCP and slot fallbacks.
