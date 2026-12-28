@@ -71,6 +71,7 @@ import {
 import {
   createContext,
   useContext,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -274,6 +275,25 @@ const ThreadRoot: FC<{ isEmpty: boolean; autoFocus: boolean }> = ({
   autoFocus,
 }) => {
   const { Welcome = ThreadWelcome } = useContext(ThreadComponentsContext);
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const footerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    const footer = footerRef.current;
+    if (!viewport || !footer) return;
+
+    const measure = () => {
+      viewport.style.setProperty(
+        "--thread-footer-height",
+        `${footer.offsetHeight}px`,
+      );
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(footer, { box: "border-box" });
+    measure();
+    return () => observer.disconnect();
+  }, []);
 
   return (
     <ThreadPrimitive.Root
@@ -287,9 +307,10 @@ const ThreadRoot: FC<{ isEmpty: boolean; autoFocus: boolean }> = ({
       }}
     >
       <ThreadPrimitive.Viewport
+        ref={viewportRef}
         turnAnchor="top"
         data-slot="aui_thread-viewport"
-        className="relative flex flex-1 flex-col overflow-x-auto overflow-y-scroll scroll-smooth"
+        className="relative flex flex-1 flex-col overflow-x-auto overflow-y-scroll scroll-smooth has-[.aui-edit-composer-input:focus]:scroll-pb-(--thread-footer-height)"
       >
         <div
           className={cn(
@@ -317,6 +338,7 @@ const ThreadRoot: FC<{ isEmpty: boolean; autoFocus: boolean }> = ({
           </div>
 
           <ThreadPrimitive.ViewportFooter
+            ref={footerRef}
             className={cn(
               "aui-thread-viewport-footer bg-background flex flex-col gap-4 overflow-visible pb-4 md:pb-6",
               !isEmpty &&
