@@ -12,7 +12,7 @@ In scope: the packages published from this repository, the shadcn registry compo
 
 A vulnerability is a way for untrusted input (model output, tool results, MCP servers, remote agents, or another user) to run code, bypass authorization, read or change another user's data, gain privileges it should not have, read or send credentials, cross an origin or sandbox boundary, or exhaust a hosted service. These are examples, not a complete list. Hardening with no exploit path can be a public issue.
 
-When you test a hosted service, sign up, send invitations and reset passwords only with email addresses you own. Never use made-up ones: mail to them bounces, and that holds up the mail of everyone else.
+When you test a hosted service, sign up, send invitations and reset passwords only with email addresses you own. Never use made-up ones.
 
 ## What to include
 
