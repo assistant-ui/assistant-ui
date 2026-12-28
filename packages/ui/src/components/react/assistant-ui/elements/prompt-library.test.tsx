@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -52,44 +51,26 @@ describe("PromptLibrary search", () => {
     expect(options[0]!.textContent).toBe("Rewrite");
   });
 
-  it("inserts the first match on Enter once the query filters out the selected prompt", () => {
-    const onInsert = vi.fn();
-    function Library() {
-      const [query, setQuery] = useState("");
-      const [selectedId, setSelectedId] = useState("summary");
-      return (
-        <PromptLibrary
-          prompts={prompts}
-          query={query}
-          selectedId={selectedId}
-          onQueryChange={setQuery}
-          onSelect={setSelectedId}
-          onInsert={onInsert}
-        />
-      );
-    }
-    render(<Library />);
-
-    const input = screen.getByRole("combobox");
-    fireEvent.change(input, { target: { value: "rewrite" } });
-    fireEvent.keyDown(input, { key: "Enter" });
-    expect(onInsert).toHaveBeenCalledExactlyOnceWith("rewrite");
-  });
-
-  it("keeps the selected prompt when typing cannot change the query", () => {
+  it("previews and inserts the first match when the query hides the selected prompt", () => {
     const onSelect = vi.fn();
+    const onInsert = vi.fn();
     render(
       <PromptLibrary
         prompts={prompts}
-        query=""
+        query="rewrite"
         selectedId="summary"
         onSelect={onSelect}
+        onInsert={onInsert}
       />,
     );
 
-    fireEvent.change(screen.getByRole("combobox"), {
-      target: { value: "rewrite" },
-    });
+    expect(screen.getByRole("option", { selected: true }).textContent).toBe(
+      "Rewrite",
+    );
+    expect(screen.getByText("Rewrite this")).toBeTruthy();
+
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
+    expect(onInsert).toHaveBeenCalledExactlyOnceWith("rewrite");
     expect(onSelect).not.toHaveBeenCalled();
   });
 });

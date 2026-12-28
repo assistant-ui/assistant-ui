@@ -120,76 +120,34 @@ describe("ThreadSearch", () => {
     expect(onSelect).not.toHaveBeenCalled();
   });
 
-  it("does not activate a result filtered away from the active id", () => {
+  it.each([
+    ["the only match", "pinned", "release", "release"],
+    ["a pinned match listed after another match", "migration", "pl", "pinned"],
+    ["the active thread while it still matches", "release", "pl", "release"],
+  ])("activates %s on Enter after a search", (_, active, query, expected) => {
     const onActiveChange = vi.fn();
     const onSelect = vi.fn();
     render(
       <ThreadSearch
-        threads={threads}
-        query="release"
-        activeId="pinned"
+        threads={[
+          { ...threads[1]!, preview: "Ready to deploy" },
+          threads[0]!,
+          threads[2]!,
+        ]}
+        query={query}
+        activeId={active}
         onActiveChange={onActiveChange}
         onSelect={onSelect}
       />,
     );
 
     const input = screen.getByRole("combobox", { name: "Search threads" });
-    expect(input.getAttribute("aria-activedescendant")).toBeNull();
-
-    expect(fireEvent.keyDown(input, { key: "Enter" })).toBe(true);
-    expect(onSelect).not.toHaveBeenCalled();
-
-    fireEvent.keyDown(input, { key: "ArrowDown" });
-    expect(onActiveChange).toHaveBeenCalledExactlyOnceWith("release");
-    expect(onSelect).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    ["the only match", "pinned", "release", "release"],
-    ["a pinned match listed after another match", "migration", "pl", "pinned"],
-    ["the active thread while it still matches", "release", "pl", "release"],
-  ])("activates %s on Enter after a search", (_, active, search, expected) => {
-    const onSelect = vi.fn();
-    function Search() {
-      const [query, setQuery] = useState("");
-      const [activeId, setActiveId] = useState(active);
-      return (
-        <ThreadSearch
-          threads={[
-            { ...threads[1]!, preview: "Ready to deploy" },
-            threads[0]!,
-            threads[2]!,
-          ]}
-          query={query}
-          activeId={activeId}
-          onQueryChange={setQuery}
-          onActiveChange={setActiveId}
-          onSelect={onSelect}
-        />
-      );
-    }
-    render(<Search />);
-
-    const input = screen.getByRole("combobox", { name: "Search threads" });
-    fireEvent.change(input, { target: { value: search } });
-    fireEvent.keyDown(input, { key: "Enter" });
-    expect(onSelect).toHaveBeenCalledExactlyOnceWith(expected);
-  });
-
-  it("keeps the active thread when typing cannot change the query", () => {
-    const onActiveChange = vi.fn();
-    render(
-      <ThreadSearch
-        threads={threads}
-        query=""
-        activeId="pinned"
-        onActiveChange={onActiveChange}
-      />,
+    expect(input.getAttribute("aria-activedescendant")).toBe(
+      screen.getByRole("option", { selected: true }).id,
     );
 
-    fireEvent.change(screen.getByRole("combobox"), {
-      target: { value: "release" },
-    });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith(expected);
     expect(onActiveChange).not.toHaveBeenCalled();
   });
 

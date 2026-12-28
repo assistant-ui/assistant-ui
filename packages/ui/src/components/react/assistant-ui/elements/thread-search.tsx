@@ -39,13 +39,6 @@ type ThreadSearchProps = Omit<
   onQueryChange?: (query: string) => void;
 } & ThreadSearchInteractionProps;
 
-const matching = (threads: readonly SearchableThread[], query: string) => {
-  const needle = query.trim().toLowerCase();
-  return threads.filter((thread) =>
-    `${thread.title} ${thread.preview}`.toLowerCase().includes(needle),
-  );
-};
-
 export function ThreadSearch({
   threads,
   query,
@@ -58,7 +51,10 @@ export function ThreadSearch({
 }: ThreadSearchProps) {
   const listId = useId();
   const optionId = (id: string) => `${listId}-${id}`;
-  const matches = matching(threads, query);
+  const needle = query.trim().toLowerCase();
+  const matches = threads.filter((thread) =>
+    `${thread.title} ${thread.preview}`.toLowerCase().includes(needle),
+  );
   const pinned = matches.filter((thread) => thread.pinned);
   const groups = [
     ...new Set(matches.filter((t) => !t.pinned).map((t) => t.group)),
@@ -70,11 +66,15 @@ export function ThreadSearch({
       matches.filter((thread) => !thread.pinned && thread.group === group),
     ),
   ];
+  // A search can hide the active row, so the first match stands in for it.
+  const active =
+    ordered.find((thread) => thread.id === activeId) ??
+    (needle ? ordered[0] : undefined);
 
   const move = (delta: number) => {
     if (ordered.length === 0 || !onActiveChange) return false;
-    const at = ordered.findIndex((thread) => thread.id === activeId);
-    // activeId can be filtered out by the query; start from the edge the key implies
+    const at = ordered.findIndex((thread) => thread.id === active?.id);
+    // with no highlighted row, start from the edge the key implies
     const from = at === -1 ? (delta > 0 ? -1 : 0) : at;
     const next = ordered[(from + delta + ordered.length) % ordered.length];
     if (!next) return false;
@@ -85,16 +85,6 @@ export function ThreadSearch({
     return true;
   };
 
-  // A row the new query filters out can no longer be run, so highlight the first match.
-  const changeQuery = (next: string) => {
-    if (!onQueryChange) return;
-    onQueryChange(next);
-    const nextMatches = matching(threads, next);
-    if (nextMatches.some((thread) => thread.id === activeId)) return;
-    const first = nextMatches.find((thread) => thread.pinned) ?? nextMatches[0];
-    if (first) onActiveChange?.(first.id);
-  };
-
   const onKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
     if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229)
       return;
@@ -103,7 +93,6 @@ export function ThreadSearch({
     } else if (event.key === "ArrowUp") {
       if (move(-1)) event.preventDefault();
     } else if (event.key === "Enter") {
-      const active = ordered.find((thread) => thread.id === activeId);
       if (active && onSelect) {
         event.preventDefault();
         onSelect(active.id);
@@ -114,7 +103,7 @@ export function ThreadSearch({
   const row = (thread: SearchableThread) => {
     const className = cn(
       "flex flex-col gap-0.5 rounded-xl px-2 py-1 text-start transition-colors",
-      thread.id === activeId
+      thread.id === active?.id
         ? "bg-foreground/[0.05]"
         : onSelect
           ? "hover:bg-foreground/[0.03]"
@@ -143,7 +132,7 @@ export function ThreadSearch({
         type="button"
         role="option"
         tabIndex={-1}
-        aria-selected={thread.id === activeId}
+        aria-selected={thread.id === active?.id}
         onMouseDown={(event) => event.preventDefault()}
         onClick={() => {
           onActiveChange?.(thread.id);
@@ -158,7 +147,7 @@ export function ThreadSearch({
         key={thread.id}
         id={optionId(thread.id)}
         role="option"
-        aria-selected={thread.id === activeId}
+        aria-selected={thread.id === active?.id}
         className={className}
       >
         {content}
@@ -186,7 +175,7 @@ export function ThreadSearch({
         <SearchIcon className="text-muted-foreground size-3.5 shrink-0" />
         <input
           value={query}
-          onChange={(event) => changeQuery(event.target.value)}
+          onChange={(event) => onQueryChange?.(event.target.value)}
           onKeyDown={onKeyDown}
           placeholder="Search threads"
           aria-label="Search threads"
@@ -194,11 +183,7 @@ export function ThreadSearch({
           aria-expanded={matches.length > 0}
           aria-controls={listId}
           aria-autocomplete="list"
-          aria-activedescendant={
-            ordered.some((thread) => thread.id === activeId)
-              ? optionId(activeId)
-              : undefined
-          }
+          aria-activedescendant={active ? optionId(active.id) : undefined}
           className="text-foreground/85 placeholder:text-muted-foreground min-w-0 flex-1 bg-transparent text-[13px] outline-none"
         />
       </div>

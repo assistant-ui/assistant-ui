@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -29,52 +28,32 @@ describe("CommandPalette", () => {
     expect(options[0]!.textContent).toBe("Switch model");
   });
 
-  it("runs the first match on Enter once the query filters out the active command", () => {
+  it("runs the first match on Enter when the query hides the active command", () => {
     const onActiveChange = vi.fn();
     const onRun = vi.fn();
-    function Palette() {
-      const [query, setQuery] = useState("");
-      const [activeId, setActiveId] = useState("new");
-      return (
-        <CommandPalette
-          commands={commands}
-          query={query}
-          activeId={activeId}
-          onQueryChange={setQuery}
-          onActiveChange={(id) => {
-            onActiveChange(id);
-            setActiveId(id);
-          }}
-          onRun={onRun}
-        />
-      );
-    }
-    render(<Palette />);
-
-    const input = screen.getByRole("combobox");
-    fireEvent.change(input, { target: { value: "e" } });
-    fireEvent.change(input, { target: { value: "missing" } });
-    expect(onActiveChange).not.toHaveBeenCalled();
-
-    fireEvent.change(input, { target: { value: "model" } });
-    fireEvent.keyDown(input, { key: "Enter" });
-    expect(onRun).toHaveBeenCalledExactlyOnceWith("model");
-  });
-
-  it("keeps the active command when typing cannot change the query", () => {
-    const onActiveChange = vi.fn();
     render(
       <CommandPalette
         commands={commands}
-        query=""
+        query="model"
         activeId="new"
         onActiveChange={onActiveChange}
+        onRun={onRun}
       />,
     );
 
-    fireEvent.change(screen.getByRole("combobox"), {
-      target: { value: "model" },
-    });
+    const input = screen.getByRole("combobox");
+    const model = screen.getByRole("option", { name: "Switch model" });
+    expect(model.getAttribute("aria-selected")).toBe("true");
+    expect(input.getAttribute("aria-activedescendant")).toBe(model.id);
+
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(onRun).toHaveBeenCalledExactlyOnceWith("model");
     expect(onActiveChange).not.toHaveBeenCalled();
+  });
+
+  it("highlights nothing without a query when no command is active", () => {
+    render(<CommandPalette commands={commands} query="" activeId="" />);
+
+    expect(screen.queryByRole("option", { selected: true })).toBeNull();
   });
 });

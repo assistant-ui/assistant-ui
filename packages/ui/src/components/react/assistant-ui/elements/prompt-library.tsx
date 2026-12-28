@@ -12,11 +12,6 @@ export interface SavedPrompt {
   variables: readonly string[];
 }
 
-const matching = (prompts: readonly SavedPrompt[], query: string) => {
-  const needle = query.trim().toLowerCase();
-  return prompts.filter((prompt) => prompt.name.toLowerCase().includes(needle));
-};
-
 export function PromptLibrary({
   prompts,
   query,
@@ -45,25 +40,22 @@ export function PromptLibrary({
 }) {
   const listId = useId();
   const optionId = (id: string) => `${listId}-${id}`;
-  const matches = matching(prompts, query);
-  const selected = matches.find((prompt) => prompt.id === selectedId);
+  const needle = query.trim().toLowerCase();
+  const matches = prompts.filter((prompt) =>
+    prompt.name.toLowerCase().includes(needle),
+  );
+  // A search can hide the selected row, so the first match stands in for it.
+  const selected =
+    matches.find((prompt) => prompt.id === selectedId) ??
+    (needle ? matches[0] : undefined);
 
   const move = (delta: number) => {
     if (matches.length === 0) return;
-    const at = matches.findIndex((prompt) => prompt.id === selectedId);
-    // selectedId can be filtered out by the query; start from the edge the key implies
+    const at = matches.findIndex((prompt) => prompt.id === selected?.id);
+    // with no selected row, start from the edge the key implies
     const from = at === -1 ? (delta > 0 ? -1 : 0) : at;
     const next = matches[(from + delta + matches.length) % matches.length];
     if (next && onSelect) onSelect(next.id);
-  };
-
-  // A row the new query filters out can no longer be run, so highlight the first match.
-  const changeQuery = (next: string) => {
-    if (!onQueryChange) return;
-    onQueryChange(next);
-    const nextMatches = matching(prompts, next);
-    if (nextMatches.some((prompt) => prompt.id === selectedId)) return;
-    if (nextMatches[0]) onSelect?.(nextMatches[0].id);
   };
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
@@ -101,7 +93,7 @@ export function PromptLibrary({
         <BookmarkIcon className="text-muted-foreground size-3.5 shrink-0" />
         <input
           value={query}
-          onChange={(event) => changeQuery(event.target.value)}
+          onChange={(event) => onQueryChange?.(event.target.value)}
           onKeyDown={onKeyDown}
           placeholder="Search prompts"
           aria-label="Search saved prompts"
@@ -123,7 +115,7 @@ export function PromptLibrary({
         {matches.map((prompt) => {
           const className = cn(
             "flex items-center gap-2 rounded-xl px-2 py-1.5 text-start transition-colors",
-            prompt.id === selectedId
+            prompt.id === selected?.id
               ? "bg-foreground/[0.05]"
               : onSelect || onInsert
                 ? "hover:bg-foreground/[0.03]"
@@ -149,7 +141,7 @@ export function PromptLibrary({
               type="button"
               role="option"
               tabIndex={onSelect ? -1 : 0}
-              aria-selected={prompt.id === selectedId}
+              aria-selected={prompt.id === selected?.id}
               onMouseDown={
                 onSelect ? (event) => event.preventDefault() : undefined
               }
@@ -169,7 +161,7 @@ export function PromptLibrary({
               key={prompt.id}
               id={optionId(prompt.id)}
               role="option"
-              aria-selected={prompt.id === selectedId}
+              aria-selected={prompt.id === selected?.id}
               className={className}
             >
               {content}
