@@ -3,16 +3,9 @@
     "packages/remote-components-conformance/scf-shim/server.mjs": ["openssl"]
   },
   "dependencies": {
-    "packages/metro/package.json": [
-      "@babel/generator",
-      "@babel/parser",
-      "@babel/traverse",
-      "@babel/types"
-    ],
     "packages/react-ink/package.json": ["assistant-cloud"],
     "packages/react-native/package.json": ["assistant-cloud"],
     "packages/react-pi/package.json": ["@standard-schema/spec"],
-    "packages/x-buildutils/package.json": ["babel-plugin-react-compiler"],
     "packages/x-react18/package.json": [
       "@types/react-dom-v18",
       "@types/react-v18",
@@ -377,7 +370,6 @@
     "packages/solid/src/primitives/threadListStructural.test.ts": ["react"],
     "packages/solid/src/testUtils.ts": ["react"],
     "packages/svelte/src/__tests__/clients.ts": ["react"],
-    "packages/vue/src/__tests__/fixtures.ts": ["react"],
-    "packages/x-buildutils/src/declared-imports.ts": ["pkg"]
+    "packages/vue/src/__tests__/fixtures.ts": ["react"]
   }
 }
