@@ -947,13 +947,17 @@ const AssistantMessage: FC = () => {
 };
 
 const AssistantActionBar: FC = () => {
-  const visible = useAuiState((s) => s.message.isLast || s.message.isHovering);
+  const visibility = useAuiState((s) =>
+    s.message.isLast ? "last" : s.message.isHovering ? "hovered" : "hidden",
+  );
   return (
     <ActionBarPrimitive.Root
       hideWhenRunning
       className={cn(
         "aui-assistant-action-bar-root text-muted-foreground col-start-3 row-start-2 -ms-1 flex gap-1 transition-opacity duration-200 motion-reduce:transition-none",
-        !visible &&
+        visibility === "last" &&
+          "animate-in fade-in motion-reduce:animate-none",
+        visibility === "hidden" &&
           "pointer-events-none opacity-0 focus-within:pointer-events-auto focus-within:opacity-100 has-[[data-state=open]]:pointer-events-auto has-[[data-state=open]]:opacity-100",
       )}
     >
