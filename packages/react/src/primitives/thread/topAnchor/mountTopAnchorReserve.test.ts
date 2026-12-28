@@ -1,6 +1,10 @@
 // @vitest-environment jsdom
 
+import { renderHook } from "@testing-library/react";
+import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ThreadViewportContext } from "../../../context/react/ThreadViewportContext";
+import { useScrollLock } from "../../reasoning/useScrollLock";
 import {
   mountTopAnchorReserve,
   type TopAnchorStore,
@@ -351,7 +355,9 @@ describe("mountTopAnchorReserve", () => {
     const target = document.createElement("div");
     const reserveHost = document.createElement("div");
     reserveHost.append(target);
-    document.body.append(reserveHost);
+    viewport.style.overflowY = "auto";
+    viewport.append(anchor, reserveHost);
+    document.body.append(viewport);
 
     let naturalScrollHeight = 560;
 
@@ -371,10 +377,15 @@ describe("mountTopAnchorReserve", () => {
     defineReadonlyNumber(anchor, "offsetTop", 220);
     defineReadonlyNumber(anchor, "offsetHeight", 64);
     anchor.dataset.messageId = "msg-1";
-    viewport.scrollTo = vi.fn();
+    viewport.scrollTo = vi.fn(({ top }) => {
+      viewport.scrollTop = Math.min(
+        Number(top),
+        viewport.scrollHeight - viewport.clientHeight,
+      );
+    });
 
-    const { store, setState } = makeStore({
-      turnAnchor: "top",
+    const store = makeThreadViewportStore({ turnAnchor: "top" });
+    store.setState({
       element: { viewport, anchor, target },
       targetConfig: numericClamp,
       topAnchorTurn: activeTopAnchorTurn,
@@ -398,7 +409,7 @@ describe("mountTopAnchorReserve", () => {
       behavior: "smooth",
     });
 
-    viewport.scrollTop = 220;
+    expect(viewport.scrollTop).toBe(220);
     viewport.dispatchEvent(new Event("scroll"));
 
     return {
@@ -406,14 +417,96 @@ describe("mountTopAnchorReserve", () => {
       anchor,
       target,
       store,
-      setState,
+      setState: store.setState,
       unmount,
       notifyLayout: () => ResizeObserverMock.callbacks.at(-1)!(),
       setNaturalScrollHeight: (height: number) => {
         naturalScrollHeight = height;
+        viewport.scrollTop = Math.min(
+          viewport.scrollTop,
+          viewport.scrollHeight - viewport.clientHeight,
+        );
       },
     };
   };
+
+  const mountDisclosure = () => {
+    const { target, store, unmount, ...turn } = mountPinnedViewport();
+    const lock = renderHook(() => useScrollLock({ current: target }, 200), {
+      wrapper: ({ children }) =>
+        createElement(
+          ThreadViewportContext.Provider,
+          { value: { useThreadViewport: store } },
+          children,
+        ),
+    });
+
+    return {
+      ...turn,
+      lock: lock.result.current,
+      unmount: () => {
+        lock.unmount();
+        unmount();
+      },
+    };
+  };
+
+  it("keeps the pin when a disclosure locks after layout but before the scroll event", () => {
+    const { viewport, lock, setNaturalScrollHeight, unmount } =
+      mountDisclosure();
+    setNaturalScrollHeight(450);
+    expect(viewport.scrollTop).toBe(110);
+    lock();
+    setNaturalScrollHeight(560);
+    viewport.dispatchEvent(new Event("scroll"));
+    vi.runAllTimers();
+    expect(viewport.scrollTop).toBe(220);
+    unmount();
+  });
+
+  it("lets a slow scroll leave a fractional pin", () => {
+    // `scrollHeight` and `clientHeight` are whole pixels, so a fractional pin
+    // can sit just past their difference.
+    const { viewport, setNaturalScrollHeight, unmount } = mountPinnedViewport();
+    setNaturalScrollHeight(559);
+    viewport.scrollTop = 219.8;
+    viewport.dispatchEvent(new Event("scroll"));
+    viewport.scrollTop = 218.5;
+    viewport.dispatchEvent(new Event("scroll"));
+    vi.runAllTimers();
+    expect(viewport.scrollTop).toBe(218.5);
+    unmount();
+  });
+
+  it("keeps the pin across two status removals even if the second scroll event arrives late", () => {
+    const { viewport, setNaturalScrollHeight, notifyLayout, unmount } =
+      mountPinnedViewport();
+    setNaturalScrollHeight(512);
+    expect(viewport.scrollTop).toBe(172);
+    viewport.dispatchEvent(new Event("scroll"));
+    notifyLayout();
+    vi.advanceTimersToNextFrame();
+    expect(viewport.scrollTop).toBe(220);
+
+    setNaturalScrollHeight(500);
+    expect(viewport.scrollTop).toBe(208);
+    notifyLayout();
+    vi.advanceTimersToNextFrame();
+    viewport.dispatchEvent(new Event("scroll"));
+    expect(viewport.scrollTop).toBe(220);
+    unmount();
+  });
+
+  it("respects a reader scroll between a clamp and the reserve update", () => {
+    const { viewport, setNaturalScrollHeight, unmount } = mountPinnedViewport();
+    setNaturalScrollHeight(512);
+    viewport.dispatchEvent(new Event("scroll"));
+    viewport.scrollTop = 100;
+    viewport.dispatchEvent(new Event("scroll"));
+    vi.runAllTimers();
+    expect(viewport.scrollTop).toBe(100);
+    unmount();
+  });
 
   it("restores the pre-clamp position when the old offset becomes unreachable", () => {
     const { viewport, setNaturalScrollHeight } = mountPinnedViewport();
@@ -492,8 +585,14 @@ describe("mountTopAnchorReserve", () => {
     setNaturalScrollHeight(560);
     notifyLayout();
     vi.runOnlyPendingTimers();
-
     expect(viewport.scrollTo).toHaveBeenCalledTimes(2);
+
+    // Staying there must not count as pinned when the content shrinks again.
+    setNaturalScrollHeight(400);
+    notifyLayout();
+    vi.runOnlyPendingTimers();
+    expect(viewport.scrollTo).toHaveBeenCalledTimes(2);
+    expect(viewport.scrollTop).toBe(60);
   });
 
   it("drops a pending restore across an anchor-gap thread transition", () => {
