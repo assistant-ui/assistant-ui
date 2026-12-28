@@ -813,11 +813,15 @@ const useLangGraphRuntimeImpl = (
     const heldResults = getHeldToolResults(previous);
     threadController.dispatch({ type: "run.newTurn" });
     runQueue.drop();
+    const toolResultBuffer = new Map(previous.toolResultBuffer);
     const answers = getPendingToolCalls(messages)
       .filter((t) => t.id)
       .flatMap((t): (LangChainMessage & { type: "tool" })[] => {
         const held = heldResults.get(t.id);
-        if (held) return [held];
+        if (held) {
+          toolResultBuffer.set(t.id, held);
+          return [held];
+        }
         return autoCancelPendingToolCalls !== false
           ? [createToolCallCancellationStub(t)]
           : [];
@@ -834,7 +838,11 @@ const useLangGraphRuntimeImpl = (
       { runConfig: msg.runConfig },
       undefined,
       undefined,
-      () => threadController.dispatch({ type: "run.preEventFailed", previous }),
+      () =>
+        threadController.dispatch({
+          type: "run.preEventFailed",
+          previous: { ...previous, toolResultBuffer },
+        }),
     ).catch((error: unknown) => {
       for (const { tool_call_id: toolCallId } of answers) {
         threadController.dispatch({

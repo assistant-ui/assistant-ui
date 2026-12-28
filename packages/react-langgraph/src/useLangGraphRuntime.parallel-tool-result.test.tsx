@@ -801,4 +801,43 @@ describe("useLangGraphRuntime parallel tool results", () => {
       ]);
     },
   );
+
+  it("sends a result queued behind another run with a new user turn, again if that turn fails", async () => {
+    let finish!: () => void;
+    const finished = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const sent: unknown[][] = [];
+    const stream = vi.fn(async function* (messages: unknown[]) {
+      sent.push(messages);
+      if (sent.length === 1) yield aiWith(["c1"]);
+      if (sent.length === 2) await finished;
+      if (sent.length === 3) throw new Error("offline");
+    });
+    const runtime = mount(stream, false, false);
+    const settled = () =>
+      waitFor(() => expect(runtime.thread.getState().isRunning).toBe(false));
+
+    act(() => runtime.thread.append("go"));
+    await waitForCall(runtime, "c1");
+    await settled();
+    act(() => runtime.thread.append("meanwhile"));
+    await waitFor(() => expect(sent).toHaveLength(2));
+    act(() => addResult(runtime, "c1"));
+    act(() => runtime.thread.append("never mind"));
+    await act(async () => finish());
+    await waitFor(() => expect(sent).toHaveLength(3));
+    await settled();
+    act(() => runtime.thread.append("hello?"));
+    await waitFor(() => expect(sent).toHaveLength(4));
+
+    for (const [index, content] of [
+      [2, "never mind"],
+      [3, "hello?"],
+    ] as const)
+      expect(sent[index]).toMatchObject([
+        { type: "tool", tool_call_id: "c1", status: "success" },
+        { type: "human", content },
+      ]);
+  });
 });
