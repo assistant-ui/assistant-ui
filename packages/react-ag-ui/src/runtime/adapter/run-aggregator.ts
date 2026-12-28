@@ -23,7 +23,7 @@ import {
   type RunMessageContext,
 } from "./run-message-buffer";
 import { buffers, ownerOf } from "./run-message-routing";
-import { buildMessageSnapshot } from "./run-message-snapshot";
+import { buildMessageSnapshot, renderedScopeOf } from "./run-message-snapshot";
 import {
   handleReasoningContent,
   handleReasoningEncryptedValue,
@@ -414,17 +414,19 @@ export class RunAggregator {
 
       case "CUSTOM": {
         const scope = scopeOf(event);
-        this.message.buffer.activeTextMessageIdByScope.delete(scope);
-        this.message.buffer.partOrder.push(
-          scope === ROOT_SCOPE
-            ? { kind: "data", name: event.name, value: event.value }
-            : {
-                kind: "data",
-                name: event.name,
-                value: event.value,
-                subagentRunId: scope,
-              },
-        );
+        const { buffer } = this.message;
+        const renderedScope = renderedScopeOf(buffer, scope);
+        // Unreachable subagents share the root transcript until their parent call arrives.
+        for (const textScope of buffer.activeTextMessageIdByScope.keys()) {
+          if (renderedScopeOf(buffer, textScope) === renderedScope)
+            buffer.activeTextMessageIdByScope.delete(textScope);
+        }
+        buffer.partOrder.push({
+          kind: "data",
+          name: event.name,
+          value: event.value,
+          ...(scope !== ROOT_SCOPE ? { subagentRunId: scope } : {}),
+        });
         this.emit();
         break;
       }

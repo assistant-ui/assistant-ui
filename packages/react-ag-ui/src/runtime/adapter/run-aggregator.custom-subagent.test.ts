@@ -96,6 +96,84 @@ describe("CUSTOM events emitted by a subagent", () => {
     ]);
   });
 
+  it("adds a nested subagent's data part to its own transcript", () => {
+    const { send, current } = setup();
+    send(
+      {
+        type: "TOOL_CALL_START",
+        toolCallId: "inner-task",
+        toolCallName: "task",
+        parentMessageId: "s1",
+        subagentRunId: "sub",
+      },
+      {
+        type: "SUBAGENT_STARTED",
+        subagentRunId: "inner",
+        name: "helper",
+        parentSubagentRunId: "sub",
+        parentToolCallId: "inner-task",
+      },
+      { type: "TEXT_MESSAGE_CONTENT", delta: "root" },
+      { type: "TEXT_MESSAGE_CONTENT", delta: "outer", subagentRunId: "sub" },
+      { type: "TEXT_MESSAGE_CONTENT", delta: "A", subagentRunId: "inner" },
+      { type: "CUSTOM", name: "note", value: 1, subagentRunId: "inner" },
+      { type: "TEXT_MESSAGE_CONTENT", delta: "B", subagentRunId: "inner" },
+      { type: "TEXT_MESSAGE_CONTENT", delta: " on", subagentRunId: "sub" },
+      { type: "TEXT_MESSAGE_CONTENT", delta: " on" },
+    );
+
+    const content = current.at(-1)?.content;
+    expect(content).toMatchObject([
+      { type: "text", text: "a1" },
+      { type: "tool-call", toolCallId: "task" },
+      { type: "text", text: "root on" },
+    ]);
+    const outer = taskOf(content)?.messages?.[0]?.content;
+    expect(outer).toMatchObject([
+      { type: "text", text: "working" },
+      {
+        type: "tool-call",
+        toolCallId: "inner-task",
+        messages: [
+          {
+            id: "inner",
+            content: [
+              { type: "text", text: "A" },
+              { type: "data", name: "note", data: 1 },
+              { type: "text", text: "B" },
+            ],
+          },
+        ],
+      },
+      { type: "text", text: "outer on" },
+    ]);
+  });
+
+  it.each([
+    { from: "an unknown subagent", dataScope: "ghost", textScope: undefined },
+    { from: "the root", dataScope: undefined, textScope: "ghost" },
+    { from: "another subagent", dataScope: "ghost", textScope: "stray" },
+  ])(
+    "keeps arrival order in the root message when $from sends data between text",
+    ({ dataScope, textScope }) => {
+      const { send, current } = setup();
+      const textFrom = textScope ? { subagentRunId: textScope } : {};
+      const dataFrom = dataScope ? { subagentRunId: dataScope } : {};
+      send(
+        { type: "TEXT_MESSAGE_START", messageId: "open", ...textFrom },
+        { type: "TEXT_MESSAGE_CONTENT", delta: "A", ...textFrom },
+        { type: "CUSTOM", name: "note", value: 1, ...dataFrom },
+        { type: "TEXT_MESSAGE_CONTENT", delta: "B", ...textFrom },
+      );
+
+      expect(current.at(-1)?.content?.slice(-3)).toEqual([
+        { type: "text", text: "A" },
+        { type: "data", name: "note", data: 1 },
+        { type: "text", text: "B" },
+      ]);
+    },
+  );
+
   it("keeps root custom events on the root message", () => {
     const { send, current } = setup();
     send({ type: "CUSTOM", name: "note", value: 1 });
