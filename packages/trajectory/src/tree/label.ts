@@ -40,7 +40,13 @@ const unprivate = (path: string) =>
 const relative = (path: string | undefined, cwd: string | undefined) => {
   if (path === undefined || !cwd) return path;
   const [p, c] = [unprivate(path), unprivate(cwd)];
-  return p === c ? "." : p.startsWith(`${c}/`) ? p.slice(c.length + 1) : path;
+  if (p === c) return ".";
+  if (!p.startsWith(c)) return path;
+  const rest = p.slice(c.length);
+  // A backslash is an ordinary filename character in a POSIX path.
+  if (c.startsWith("/")) return rest.startsWith("/") ? rest.slice(1) : path;
+  if (/[\\/]$/.test(c)) return rest;
+  return /^[\\/]/.test(rest) ? rest.slice(1) : path;
 };
 
 interface RowLabel {
