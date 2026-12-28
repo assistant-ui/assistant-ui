@@ -48,7 +48,7 @@
     "rehype-raw": "^7.0.0",
     "rehype-sanitize": "^6.0.0",
     "remark-rehype": "^11.1.2",
-    "remend": "^1.5.3",
+    "remend": "^1.5.2",
     "streamdown": "^2.8.1"
   },
   "peerDependencies": {

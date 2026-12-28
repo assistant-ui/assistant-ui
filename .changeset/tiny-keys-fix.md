@@ -6,7 +6,6 @@
 "@assistant-ui/react-markdown": patch
 "@assistant-ui/react-mcp": patch
 "@assistant-ui/react-o11y": patch
-"@assistant-ui/react-streamdown": patch
 "@assistant-ui/react": patch
 "@assistant-ui/trajectory": patch
 "@assistant-ui/x-buildutils": patch

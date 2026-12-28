@@ -44,7 +44,7 @@
     "react-syntax-highlighter": "^16.1.2",
     "react-textarea-autosize": "^8.5.9",
     "remark-rehype": "^11.1.2",
-    "remend": "^1.5.3",
+    "remend": "^1.5.2",
     "solid-js": "^2.0.6",
     "statewire": "^0.33.0",
     "streamdown": "^2.8.1",

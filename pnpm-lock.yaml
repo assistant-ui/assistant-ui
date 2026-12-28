@@ -363,8 +363,8 @@ importers:
         specifier: ^11.1.2
         version: 11.1.2
       remend:
-        specifier: ^1.5.3
-        version: 1.5.3
+        specifier: ^1.5.2
+        version: 1.5.2
       solid-js:
         specifier: ^2.0.6
         version: 2.0.6
@@ -6692,8 +6692,8 @@ importers:
         specifier: ^11.1.2
         version: 11.1.2
       remend:
-        specifier: ^1.5.3
-        version: 1.5.3
+        specifier: ^1.5.2
+        version: 1.5.2
       streamdown:
         specifier: ^2.8.1
         version: 2.8.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@11.0.0)
@@ -22070,8 +22070,8 @@ packages:
   remend@1.5.1:
     resolution: {integrity: sha512-Mvum2BFoAlLukpqIb5bCzzvjdNQk4w9OasdKEUuVkXTEPlWpiN3pRCbbSgOXWZIxbQFB16YL/s4D7PMnQ3oU5Q==}
 
-  remend@1.5.3:
-    resolution: {integrity: sha512-xoheGGccgQeXCZ9QxMOtew2R9SvYylVAbCQwSrWeNJrMpZ7FViSE/HPqZceDrVqXGs/NyBxTjLyyzCMpx/1oTw==}
+  remend@1.5.2:
+    resolution: {integrity: sha512-2WiKnYfBzVqBYDAKWjkJ1Fpb4RUpI7peLFGAj30RYDuBB9dlU0pQJCf9lVuijpVCWtDYTgg3c6cuwUqk53qRuw==}
 
   require-directory@2.1.1:
     resolution: {integrity: sha512-fGxEI7+wsG9xrvdjsrlmL22OMTTiHRwAMroiEeMgq8gzoLC/PQr7RsRDSTLUg/bZAZtF+TVIkHc6/4RIKrui+Q==}
@@ -42370,7 +42370,7 @@ snapshots:
 
   remend@1.5.1: {}
 
-  remend@1.5.3: {}
+  remend@1.5.2: {}
 
   require-directory@2.1.1: {}
 
