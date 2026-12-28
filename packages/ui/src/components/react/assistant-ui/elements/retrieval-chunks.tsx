@@ -54,7 +54,8 @@ export function RetrievalChunks({
           </ShimmerLabel>
         ) : (
           <span className="fade-in animate-in duration-300 motion-reduce:animate-none">
-            {chunks.length} passages above threshold
+            {chunks.length} {chunks.length === 1 ? "passage" : "passages"} above
+            threshold
           </span>
         )}
       </div>

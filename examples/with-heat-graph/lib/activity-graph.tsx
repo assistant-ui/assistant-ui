@@ -67,7 +67,10 @@ function CellTooltip() {
     <HeatGraph.Tooltip className="pointer-events-none rounded-md bg-gray-900 px-3 py-1.5 text-xs whitespace-nowrap text-white shadow-lg">
       {({ cell }) => (
         <>
-          <strong>{cell.count} contributions</strong> on{" "}
+          <strong>
+            {cell.count} {cell.count === 1 ? "contribution" : "contributions"}
+          </strong>{" "}
+          on{" "}
           {cell.date.toLocaleDateString("en-US", {
             month: "short",
             day: "numeric",

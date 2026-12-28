@@ -61,7 +61,7 @@ export function DocumentReference({
         <div className="flex min-w-0 flex-1 flex-col">
           <span className="truncate text-[13.5px] font-medium">{title}</span>
           <span className={cn(mono, "text-muted-foreground")}>
-            {pages} pages · {anchors.length} cited
+            {pages} {pages === 1 ? "page" : "pages"} · {anchors.length} cited
           </span>
         </div>
       </div>
