@@ -4,7 +4,9 @@ import type {
   PartProviderMetadata,
 } from "@assistant-ui/core";
 import {
+  normalizeMediaType,
   parseDataUrl,
+  resolveDeclaredMediaType,
   resolveFilePartSource,
   resolveImageMediaType,
 } from "@assistant-ui/core/internal";
@@ -97,8 +99,7 @@ function buildPartSource(
   const source = resolveFilePartSource({
     data: value,
     mimeType: declaredMimeType ?? "application/octet-stream",
-    sourceType:
-      /^data:/i.test(value) && !parseDataUrl(value) ? "url" : sourceType,
+    sourceType,
   });
   if (source.kind === "url") {
     return declaredMimeType !== undefined
@@ -114,10 +115,11 @@ function buildPartSource(
 
 export function toContentPart(
   part: unknown,
-  fallbackMimeType: string | undefined,
+  contentType: string | undefined,
 ): ContentPart | null {
   if (!isObject(part)) return null;
   const type = getString(part, "type");
+  const fallbackMimeType = normalizeMediaType(contentType);
 
   if (type === "text") {
     const text = getString(part, "text");
@@ -146,13 +148,13 @@ export function toContentPart(
   if (type === "file") {
     const data = getString(part, "data");
     if (data === undefined) return null;
-    const declaredMimeType = getString(part, "mimeType") || fallbackMimeType;
-    const filename = getString(part, "filename");
-    const source = buildPartSource(
-      data,
-      declaredMimeType,
-      getString(part, "sourceType"),
+    const sourceType = getString(part, "sourceType");
+    const declaredMimeType = resolveDeclaredMediaType(
+      { data, sourceType, mimeType: getString(part, "mimeType") },
+      fallbackMimeType,
     );
+    const filename = getString(part, "filename");
+    const source = buildPartSource(data, declaredMimeType, sourceType);
     const metadata = buildPartMetadata(part, filename);
     switch (mediaTypeForMime(source.mimeType)) {
       case "image":

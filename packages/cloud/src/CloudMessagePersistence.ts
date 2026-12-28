@@ -570,7 +570,7 @@ export class CloudMessagePersistence {
    * @param format - Optional format filter
    * @returns Array of cloud messages
    */
-  async load(threadId: string, format?: string) {
+  async load(threadId: string, format?: string, isCurrent?: () => boolean) {
     const idMapping = this.idMapping;
     const cloud = this.getCloud();
     const messages: CloudMessage[] = [];
@@ -581,12 +581,14 @@ export class CloudMessagePersistence {
     );
     let firstPage = true;
     for await (const page of pages) {
+      if (isCurrent && !isCurrent()) return [];
       if (firstPage && this.idMapping === idMapping)
         this.recordThreadRun(threadId, page.run ?? null, page.readAt);
       firstPage = false;
       messages.push(...page.messages);
     }
 
+    if (isCurrent && !isCurrent()) return [];
     if (this.idMapping === idMapping) {
       for (const m of messages) {
         const entry = idMapping.get(m.id);

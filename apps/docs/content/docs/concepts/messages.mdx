@@ -45,7 +45,7 @@ Each part has a `type`. The types fall into three kinds:
 
 A `tool-call` part holds the tool's name, the arguments the model chose and, once the tool has run, its result. Showing a tool call as an interactive component is what [tool UI](/docs/tools/tool-ui) is for, and [Tools](/docs/tools) covers defining the tools themselves.
 
-A `reasoning` part holds the model's thinking, kept apart from the `text` parts of the answer so the UI can show it differently: the registry's [Reasoning element](/elements/reasoning) draws it as a collapsible block that opens while the reasoning streams and closes when the answer starts. It only appears when your backend sends it. An AI SDK route forwards reasoning by default (the `sendReasoning` option of `toUIMessageStreamResponse`), but many providers return it only when asked, such as OpenAI's `reasoningSummary` provider option. [Chain of thought](/docs/guides/chain-of-thought) groups reasoning with the tool calls around it.
+A `reasoning` part holds the model's thinking, kept apart from the `text` parts of the answer so the UI can show it differently: the registry's [Reasoning element](/elements/reasoning) draws it as a collapsible block that opens while the reasoning streams and closes when the answer starts. It only appears when your backend sends it. An AI SDK route forwards reasoning by default (the `sendReasoning` option of `toUIMessageStream`), but many providers return it only when asked, such as OpenAI's `reasoningSummary` provider option. [Chain of thought](/docs/guides/chain-of-thought) groups reasoning with the tool calls around it.
 
 ## Rendering parts
 

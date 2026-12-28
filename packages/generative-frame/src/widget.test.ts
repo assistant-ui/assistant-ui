@@ -116,18 +116,37 @@ const setup = (options: Partial<CreateWidgetOptions> = {}) => {
   return { container, fake, widget };
 };
 
+const setupWithInitialState = () => {
+  const onWidgetState = vi.fn();
+  const { fake, widget } = setup({
+    initialState: { count: 1 },
+    onWidgetState,
+  });
+  const result = {
+    size: { width: 1, height: 1 },
+    blank: false,
+    errorCount: 0,
+  };
+  return { onWidgetState, fake, widget, result };
+};
+
+const bootWidget = async (options: Partial<CreateWidgetOptions> = {}) => {
+  const { container, fake, widget } = setup(options);
+  const result = {
+    size: { width: 1, height: 1 },
+    blank: false,
+    errorCount: 0,
+  };
+  await fake.connect(0, { onRequest: () => result });
+  await widget.ready;
+  widget.write("<script>run()</script>");
+  await widget.end();
+  return { container, fake, widget, result };
+};
+
 describe("createWidget", () => {
   it("sends initial state and the latest accepted state to each new session", async () => {
-    const onWidgetState = vi.fn();
-    const { fake, widget } = setup({
-      initialState: { count: 1 },
-      onWidgetState,
-    });
-    const result = {
-      size: { width: 1, height: 1 },
-      blank: false,
-      errorCount: 0,
-    };
+    const { onWidgetState, fake, widget, result } = setupWithInitialState();
     const first = await fake.connect(0, { onRequest: () => result });
     expect((fake.rendered[0]!.sent[0]!.data as InitMessage).state).toEqual({
       count: 1,
@@ -149,7 +168,7 @@ describe("createWidget", () => {
     });
     await vi.waitFor(() => expect(finishReplace).toBeDefined());
     second.notify(METHODS.widgetState, { state: { count: 99 } });
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await second.request(METHODS.initialize, {});
     expect(onWidgetState).toHaveBeenCalledTimes(1);
     finishReplace(result);
     await remounted;
@@ -184,16 +203,7 @@ describe("createWidget", () => {
 
   it("keeps state set while a replacement loads and seeds the next remount", async () => {
     const onWidgetState = vi.fn();
-    const { fake, widget } = setup({ onWidgetState });
-    const result = {
-      size: { width: 1, height: 1 },
-      blank: false,
-      errorCount: 0,
-    };
-    await fake.connect(0, { onRequest: () => result });
-    await widget.ready;
-    widget.write("<script>run()</script>");
-    await widget.end();
+    const { fake, widget, result } = await bootWidget({ onWidgetState });
 
     let finishReplace!: (value: unknown) => void;
     const replacement = widget.replace("<script>again()</script>");
@@ -221,16 +231,7 @@ describe("createWidget", () => {
   });
 
   it("keeps what the shown frame set when its replacement fails, and drops the replacement's state", async () => {
-    const onWidgetState = vi.fn();
-    const { fake, widget } = setup({
-      initialState: { count: 1 },
-      onWidgetState,
-    });
-    const result = {
-      size: { width: 1, height: 1 },
-      blank: false,
-      errorCount: 0,
-    };
+    const { onWidgetState, fake, widget, result } = setupWithInitialState();
     const first = await fake.connect(0, { onRequest: () => result });
     await widget.ready;
     widget.write("<script>run()</script>");
@@ -268,16 +269,7 @@ describe("createWidget", () => {
   });
 
   it("ignores the old session's state while its replacement is pending", async () => {
-    const onWidgetState = vi.fn();
-    const { fake, widget } = setup({
-      initialState: { count: 1 },
-      onWidgetState,
-    });
-    const result = {
-      size: { width: 1, height: 1 },
-      blank: false,
-      errorCount: 0,
-    };
+    const { onWidgetState, fake, widget, result } = setupWithInitialState();
     const first = await fake.connect(0, { onRequest: () => result });
     await widget.ready;
     widget.write("<script>run()</script>");
@@ -306,16 +298,7 @@ describe("createWidget", () => {
 
   it("ignores a notification from a superseded pending session", async () => {
     const onWidgetState = vi.fn();
-    const { fake, widget } = setup({ onWidgetState });
-    const result = {
-      size: { width: 1, height: 1 },
-      blank: false,
-      errorCount: 0,
-    };
-    await fake.connect(0, { onRequest: () => result });
-    await widget.ready;
-    widget.write("<script>run()</script>");
-    await widget.end();
+    const { fake, widget, result } = await bootWidget({ onWidgetState });
 
     let finishFirst!: (value: unknown) => void;
     const firstReplacement = widget.replace("<script>first()</script>");
@@ -351,16 +334,7 @@ describe("createWidget", () => {
 
   it("retires a superseded replacement as soon as a newer one starts", async () => {
     const onPrompt = vi.fn();
-    const { container, fake, widget } = setup({ onPrompt });
-    const result = {
-      size: { width: 1, height: 1 },
-      blank: false,
-      errorCount: 0,
-    };
-    await fake.connect(0, { onRequest: () => result });
-    await widget.ready;
-    widget.write("<script>run()</script>");
-    await widget.end();
+    const { container, fake, widget, result } = await bootWidget({ onPrompt });
 
     let replacing = false;
     const firstReplacement = widget.replace("<script>first()</script>");
@@ -395,16 +369,7 @@ describe("createWidget", () => {
 
   it("disposes a replacement that is still booting with the widget", async () => {
     const onPrompt = vi.fn();
-    const { container, fake, widget } = setup({ onPrompt });
-    const result = {
-      size: { width: 1, height: 1 },
-      blank: false,
-      errorCount: 0,
-    };
-    await fake.connect(0, { onRequest: () => result });
-    await widget.ready;
-    widget.write("<script>run()</script>");
-    await widget.end();
+    const { container, fake, widget } = await bootWidget({ onPrompt });
 
     const replacement = widget.replace("<script>next()</script>");
     const booting = await fake.connect(1, {
@@ -423,16 +388,7 @@ describe("createWidget", () => {
 
   it("remounts a scriptless replacement while an earlier remount is pending", async () => {
     const onPrompt = vi.fn();
-    const { container, fake, widget } = setup({ onPrompt });
-    const result = {
-      size: { width: 1, height: 1 },
-      blank: false,
-      errorCount: 0,
-    };
-    await fake.connect(0, { onRequest: () => result });
-    await widget.ready;
-    widget.write("<script>run()</script>");
-    await widget.end();
+    const { container, fake, widget, result } = await bootWidget({ onPrompt });
 
     let replacing = false;
     const first = widget.replace("<p>first</p>");
@@ -468,16 +424,7 @@ describe("createWidget", () => {
   });
 
   it("rejects a replacement disposed during its replace request as disposed", async () => {
-    const { fake, widget } = setup();
-    const result = {
-      size: { width: 1, height: 1 },
-      blank: false,
-      errorCount: 0,
-    };
-    await fake.connect(0, { onRequest: () => result });
-    await widget.ready;
-    widget.write("<script>run()</script>");
-    await widget.end();
+    const { fake, widget } = await bootWidget();
 
     let replacing = false;
     const replacement = widget.replace("<script>next()</script>");
@@ -839,6 +786,38 @@ describe("createWidget", () => {
     expect(onLog).toHaveBeenCalledOnce();
     expect(onError).toHaveBeenCalledWith(boundedError);
     expect(onError).toHaveBeenCalledOnce();
+  });
+
+  it("keeps a shortened frame message from splitting a surrogate pair", async () => {
+    const onError = vi.fn();
+    const onLog = vi.fn();
+    const { fake, widget } = setup({ onError, onLog });
+    const long = `${"a".repeat(999)}😀tail`;
+    const cut = `${"a".repeat(999)}…`;
+    const frame = await fake.connect(0, {
+      onRequest: (method) =>
+        method === METHODS.inspect
+          ? {
+              kind: "html",
+              ended: true,
+              size: { width: 320, height: 0 },
+              blank: false,
+              errors: [{ kind: "error", message: long }],
+              console: [{ level: "warn", message: long }],
+            }
+          : undefined,
+    });
+
+    const inspection = await widget.inspect();
+    expect(inspection.errors).toEqual([{ kind: "error", message: cut }]);
+    expect(inspection.console).toEqual([{ level: "warn", message: cut }]);
+
+    frame.notify(METHODS.error, { kind: "error", message: long });
+    frame.notify(METHODS.log, { level: "warn", message: long });
+    await vi.waitFor(() =>
+      expect(onLog).toHaveBeenCalledWith({ level: "warn", message: cut }),
+    );
+    expect(onError).toHaveBeenCalledWith({ kind: "error", message: cut });
   });
 
   it("morphs in place on replace, but remounts once scripts have run", async () => {

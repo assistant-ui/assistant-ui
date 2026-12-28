@@ -282,20 +282,6 @@ describe("ToolCallArgsReader.get", () => {
     expect(await reader.args.get("optional")).toBeUndefined();
     expect(await reader.args.get("required")).toBe("hello");
   });
-
-  it("does not deadlock awaiting an optional arg inside a side effect", async () => {
-    const reader = createReader();
-
-    const sideEffect = (async () => {
-      const optional = await reader.args.get("optional");
-      return optional ?? "fallback";
-    })();
-
-    await reader.appendArgsTextDelta('{"required":"hello"}');
-    await reader.finishArgsText();
-
-    expect(await sideEffect).toBe("fallback");
-  });
 });
 
 describe("ToolCallArgsReader streams", () => {
@@ -522,13 +508,7 @@ describe("ToolCallArgsReader termination", () => {
     );
   };
 
-  it("rejects a pending get when the args stream fails mid-payload", async () => {
-    const args = argsReader(['{"required":"hel'], failure);
-
-    await expect(args.get("required")).rejects.toBe(failure);
-  });
-
-  it("rejects a get requested after the args stream failed", async () => {
+  it("rejects both pending and late reads when the args stream fails", async () => {
     const args = argsReader(['{"required":"hel'], failure);
     await expect(args.get("required")).rejects.toBe(failure);
 

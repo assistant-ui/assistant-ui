@@ -74,7 +74,15 @@ export function collectFormatters(
     ordered.push(f);
   };
   push(propFormatter);
-  for (const trigger of triggers.values()) push(trigger.behavior?.formatter);
+  for (const trigger of triggers.values()) {
+    const formatter = trigger.behavior?.formatter;
+    if (
+      propFormatter === undefined &&
+      formatter === unstable_defaultDirectiveFormatter
+    )
+      continue;
+    push(formatter);
+  }
   if (propFormatter !== null) push(unstable_defaultDirectiveFormatter);
   return ordered;
 }
@@ -82,22 +90,19 @@ export function collectFormatters(
 export function composeParsers(
   formatters: readonly Unstable_DirectiveFormatter[],
 ): CompositeParser {
-  return (text: string) => {
-    let fallback: readonly ParsedSegment[] | null = null;
+  return (text) => {
+    let segments: ParsedSegment[] = [{ kind: "text", text }];
     for (const formatter of formatters) {
-      const segments = formatter
-        .parse(text)
-        .map((segment) =>
-          segment.kind === "mention" ? { ...segment, formatter } : segment,
+      segments = segments.flatMap<ParsedSegment>((segment) => {
+        if (segment.kind === "mention") return segment;
+        const parsed = formatter.parse(segment.text);
+        if (!parsed.some((part) => part.kind === "mention")) return segment;
+        return parsed.map((part) =>
+          part.kind === "mention" ? { ...part, formatter } : part,
         );
-      if (segments.some((s) => s.kind === "mention")) {
-        return segments;
-      }
-      if (!fallback) {
-        fallback = segments;
-      }
+      });
     }
-    return fallback ?? [{ kind: "text", text }];
+    return segments;
   };
 }
 

@@ -92,7 +92,7 @@ describe("useScrollLock", () => {
     expect(second.style.scrollbarWidth).toBe("");
   });
 
-  it("forgets the old cleanup after moving outside a scroll container", () => {
+  it("releases and forgets the old lock after moving outside a scroll container", () => {
     const scroller = document.createElement("div");
     const plainContainer = document.createElement("div");
     scroller.style.overflowY = "auto";
@@ -103,8 +103,11 @@ describe("useScrollLock", () => {
     const { lock, dispose } = createLock(animated);
 
     lock();
+    expect(scroller.style.scrollbarWidth).toBe("none");
+
     plainContainer.appendChild(animated);
     lock();
+    expect(scroller.style.scrollbarWidth).toBe("");
     scroller.style.scrollbarWidth = "thin";
 
     dispose();

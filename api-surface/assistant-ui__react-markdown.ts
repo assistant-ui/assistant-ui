@@ -240,9 +240,27 @@ declare global {
   }
 }
 
+declare function htmlBlockKind(text: string, from: number, lineEnd: number, complete: boolean): number;
+
+declare function includesChar(text: string, code: number, from: number, to: number): boolean;
+
 declare namespace entry_root_exports {
   export { CodeHeaderProps, MarkdownTextPrimitive, MarkdownTextPrimitiveProps, SyntaxHighlighterProps, escapeCurrencyDollars, memoizeMarkdownComponents, normalizeMathDelimiters, rewriteCustomMathTags, rewriteLatexBracketDelimiters, memoizeMarkdownComponents as unstable_memoizeMarkdownComponents, useIsMarkdownCodeBlock };
 }
+
+declare namespace entry_internal_exports {
+  export { htmlBlockKind, includesChar, isAtxHeading, isDigit, isRuleLine, isSpace, listMarkerEnd, onlyWhitespace };
+}
+
+declare function isAtxHeading(text: string, from: number, lineEnd: number): boolean;
+
+declare const isDigit: (c: number) => boolean;
+
+declare function isRuleLine(text: string, from: number, lineEnd: number, underline: boolean): boolean;
+
+declare const isSpace: (c: number) => c is 9 | 13 | 32;
+
+declare function listMarkerEnd(text: string, from: number, lineEnd: number): number;
 
 declare const memoizeMarkdownComponents: (components?: Components) => {
   [k: string]: import("react").MemoExoticComponent<(_param0: {
@@ -251,6 +269,8 @@ declare const memoizeMarkdownComponents: (components?: Components) => {
 };
 
 declare function normalizeMathDelimiters(text: string): string;
+
+declare function onlyWhitespace(text: string, from: number, to: number): boolean;
 
 declare const parseLanguageClass: (className: string | undefined) => string;
 
@@ -264,4 +284,4 @@ declare function rewriteLatexBracketDelimiters(text: string): string;
 
 declare const useIsMarkdownCodeBlock: () => boolean;
 
-export { entry_code_fence_exports as entry_code_fence, entry_preprocess_exports as entry_preprocess, entry_root_exports as entry_root };
+export { entry_code_fence_exports as entry_code_fence, entry_internal_exports as entry_internal, entry_preprocess_exports as entry_preprocess, entry_root_exports as entry_root };

@@ -153,6 +153,7 @@ export type CreateAdkApiRouteOptions = {
  * @example Next.js App Router
  * ```ts
  * import { createAdkApiRoute } from '@assistant-ui/react-google-adk/server';
+ * import { StreamingMode } from '@google/adk';
  * import { runner } from './agent';
  * import { requireUser } from './auth';
  *
@@ -163,6 +164,7 @@ export type CreateAdkApiRouteOptions = {
  *     if (!clientSessionId) throw new Error("Missing ADK session ID");
  *     return clientSessionId;
  *   },
+ *   resolveRunConfig: () => ({ streamingMode: StreamingMode.SSE }),
  * });
  * ```
  */

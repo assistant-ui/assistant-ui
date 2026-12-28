@@ -36,6 +36,22 @@ describe("PromptLibrary", () => {
   });
 });
 
+describe("PromptLibrary search", () => {
+  it("ignores the spaces around the query", () => {
+    render(
+      <PromptLibrary
+        prompts={prompts}
+        query="  rewrite  "
+        selectedId="rewrite"
+      />,
+    );
+
+    const options = screen.getAllByRole("option");
+    expect(options).toHaveLength(1);
+    expect(options[0]!.textContent).toBe("Rewrite");
+  });
+});
+
 describe("PromptLibrary variable count", () => {
   it("counts one variable in the singular and more in the plural", () => {
     render(

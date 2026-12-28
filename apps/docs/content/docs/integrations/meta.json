@@ -1,6 +1,6 @@
 {
   "title": "Integrations",
-  "description": "Guides for adding services and app infrastructure around a runtime, including gateways, observability, auth, persistence, and attachments.",
+  "description": "Guides for adding services and app infrastructure around a runtime, including gateways, observability, auth, persistence, memory, and attachments.",
   "icon": "Plug",
   "root": true,
   "pages": [
@@ -9,6 +9,7 @@
     "observability",
     "auth",
     "persistence",
+    "memory",
     "attachments"
   ]
 }

@@ -110,6 +110,8 @@ test("cloud harness kit follows canonical sources and minimal overrides while ke
     "templates/cloud-harness/app/api/chat/route.ts",
     "export const POST = () => 'harness';\n",
   );
+  const request = "export const readChatRequest = () => ({});\n";
+  write("templates/default/app/api/chat-request.ts", request);
   write("templates/mcp/app/globals.css", "stale\n");
   write("bin/pnpm", "#!/bin/sh\nexit 0\n");
   execFileSync("chmod", ["+x", path.join(fixture, "bin/pnpm")]);
@@ -165,6 +167,11 @@ test("cloud harness kit follows canonical sources and minimal overrides while ke
     ),
     "export const POST = () => 'harness';\n",
   );
+  for (const name of ["cloud", "cloud-clerk", "mcp"]) {
+    const file = `templates/${name}/app/api/chat-request.ts`;
+    assert.ok(check.stdout.includes(file), file);
+    assert.equal(readFileSync(path.join(fixture, file), "utf8"), request);
+  }
   assert.equal(run().status, 0);
 });
 

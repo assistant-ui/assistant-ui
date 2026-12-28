@@ -1,31 +1,64 @@
-import type { Channel } from "@langchain/react";
-import { isJSONValueEqual } from "@assistant-ui/core/internal";
-import type { RemoveUIMessage, UIMessage } from "./types";
+import { isJSONValueEqual, isRecord } from "@assistant-ui/core/internal";
 
 /** Channels the generative-UI fold reads, at the root and per subagent. */
-export const UI_CUSTOM_CHANNELS: readonly Channel[] = ["custom"];
+export const UI_CUSTOM_CHANNELS = ["custom"] as const;
+
+/**
+ * A generative UI component the graph accumulates in its state. Read from
+ * `stream.values[uiStateKey]` and rendered via `makeAssistantDataUI`.
+ *
+ * The parent assistant message is carried in `metadata.message_id` by the
+ * Python SDK and in `metadata.id` by the JS SDK; the runtime reads either.
+ */
+export type UIMessage<
+  TName extends string = string,
+  TProps extends Record<string, unknown> = Record<string, unknown>,
+> = {
+  type: "ui";
+  id: string;
+  name: TName;
+  props: TProps;
+  metadata?: {
+    merge?: boolean;
+    run_id?: string;
+    name?: string;
+    tags?: string[];
+    message_id?: string;
+    id?: string;
+    [key: string]: unknown;
+  };
+};
+
+/**
+ * Emitted on the live `custom` channel by the graph's `remove_ui_message`
+ * helper to drop a pushed `UIMessage` by id.
+ */
+export type RemoveUIMessage = {
+  type: "remove-ui";
+  id: string;
+};
 
 export type UIUpdate = UIMessage | RemoveUIMessage;
+
+const isUIEntry = (value: unknown): value is UIUpdate =>
+  isRecord(value) &&
+  typeof value.id === "string" &&
+  (value.type === "remove-ui" ||
+    (value.type === "ui" &&
+      typeof value.name === "string" &&
+      isRecord(value.props)));
+
+export const isUIMessage = (value: unknown): value is UIMessage =>
+  isUIEntry(value) && value.type === "ui";
 
 export const isUIUpdate = (
   value: unknown,
 ): value is UIUpdate | readonly UIUpdate[] => {
-  if (Array.isArray(value)) return value.length > 0 && value.every(isUIUpdate);
-  if (value == null || typeof value !== "object") return false;
-  const v = value as {
-    type?: unknown;
-    id?: unknown;
-    name?: unknown;
-    props?: unknown;
-  };
-  if (typeof v.id !== "string") return false;
-  if (v.type === "remove-ui") return true;
-  return (
-    v.type === "ui" &&
-    typeof v.name === "string" &&
-    typeof v.props === "object" &&
-    v.props !== null
-  );
+  if (!Array.isArray(value)) return isUIEntry(value);
+  for (const entry of value) {
+    if (!isUIEntry(entry)) return false;
+  }
+  return value.length > 0;
 };
 
 export const applyUIUpdate = (
@@ -132,8 +165,9 @@ export const reconcileUISnapshot = (
   }
   const previous = memo.entries;
   const previousById = new Map(previous.map((ui) => [ui.id, ui]));
-  let same = snapshot.length === previous.length;
-  const entries = (snapshot as UIMessage[]).map((ui, index) => {
+  const valid = snapshot.filter(isUIMessage);
+  let same = valid.length === previous.length;
+  const entries = valid.map((ui, index) => {
     const before = previousById.get(ui.id);
     const entry =
       before !== undefined && isJSONValueEqual(before, ui) ? before : ui;
@@ -158,7 +192,9 @@ export const mergeUIMessages = (
   const byId = new Map<string, UIMessage>();
   for (const ui of live) byId.set(ui.id, ui);
   if (Array.isArray(snapshot)) {
-    for (const ui of snapshot as UIMessage[]) byId.set(ui.id, ui);
+    for (const ui of snapshot) {
+      if (isUIMessage(ui)) byId.set(ui.id, ui);
+    }
   }
   return [...byId.values()];
 };

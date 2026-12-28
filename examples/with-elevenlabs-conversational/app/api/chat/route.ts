@@ -1,9 +1,11 @@
 import { openai } from "@ai-sdk/openai";
 import {
-  streamText,
-  type UIMessage,
   convertToModelMessages,
-  stepCountIs,
+  createUIMessageStreamResponse,
+  isStepCount,
+  streamText,
+  toUIMessageStream,
+  type UIMessage,
 } from "ai";
 
 // Refuses cross-origin browser requests so another origin cannot spend this app's model key. This is not authentication: add your own before you deploy the app publicly.
@@ -39,8 +41,10 @@ export async function POST(req: Request) {
     abortSignal: req.signal,
     model: openai("gpt-6-luna"),
     messages: await convertToModelMessages(messages),
-    stopWhen: stepCountIs(10),
+    stopWhen: isStepCount(10),
   });
 
-  return result.toUIMessageStreamResponse();
+  return createUIMessageStreamResponse({
+    stream: toUIMessageStream({ stream: result.stream }),
+  });
 }

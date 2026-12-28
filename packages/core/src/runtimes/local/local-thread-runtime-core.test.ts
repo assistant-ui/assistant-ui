@@ -307,7 +307,7 @@ describe("LocalThreadRuntimeCore events", () => {
     },
   );
 
-  it("disconnects an active voice session when its adapter is removed", async () => {
+  const createThreadWithVoice = () => {
     const disconnect = vi.fn();
     const chatModel: ChatModelAdapter = {
       async run() {
@@ -325,6 +325,11 @@ describe("LocalThreadRuntimeCore events", () => {
       },
     });
 
+    return { thread, chatModel, disconnect };
+  };
+
+  it("disconnects an active voice session when its adapter is removed", async () => {
+    const { thread, chatModel, disconnect } = createThreadWithVoice();
     thread.connectVoice();
     await flush();
     expect(thread.voice).toBeDefined();
@@ -373,23 +378,7 @@ describe("LocalThreadRuntimeCore events", () => {
   });
 
   it("keeps voice connected when the adapter object is recreated", async () => {
-    const disconnect = vi.fn();
-    const chatModel: ChatModelAdapter = {
-      async run() {
-        return { content: [] };
-      },
-    };
-    const thread = createThread(chatModel, {
-      voice: {
-        connect: (options) =>
-          createVoiceSession(options, async () => ({
-            disconnect,
-            mute: vi.fn(),
-            unmute: vi.fn(),
-          })),
-      },
-    });
-
+    const { thread, chatModel, disconnect } = createThreadWithVoice();
     thread.connectVoice();
     await flush();
     thread.__internal_setOptions({
@@ -1278,7 +1267,7 @@ describe("LocalThreadRuntimeCore history persistence", () => {
     });
   });
 
-  it("persists a tool result added after a completed message", async () => {
+  const createWeatherThread = () => {
     const update = vi.fn(async (_item: ExportedMessageRepositoryItem) => {});
     const thread = createThread(
       {
@@ -1296,6 +1285,11 @@ describe("LocalThreadRuntimeCore history persistence", () => {
         },
       },
     );
+    return { thread, update };
+  };
+
+  it("persists a tool result added after a completed message", async () => {
+    const { thread, update } = createWeatherThread();
 
     await thread.append(userMessage("what is the weather"));
     const assistantMessage = thread.messages.at(-1)!;
@@ -1361,23 +1355,7 @@ describe("LocalThreadRuntimeCore history persistence", () => {
   });
 
   it("persists a tool result added after later turns follow its message", async () => {
-    const update = vi.fn(async (_item: ExportedMessageRepositoryItem) => {});
-    const thread = createThread(
-      {
-        async run() {
-          return { content: [toolCallPart("lookup_weather")] };
-        },
-      },
-      {
-        history: {
-          async load() {
-            return { messages: [] };
-          },
-          async append() {},
-          update,
-        },
-      },
-    );
+    const { thread, update } = createWeatherThread();
 
     await thread.append(userMessage("what is the weather"));
     const [question, answer] = thread.messages;
@@ -1763,6 +1741,32 @@ describe("LocalThreadRuntimeCore - detach", () => {
 });
 
 describe("LocalThreadRuntimeCore optimistic append", () => {
+  const createDeferredInitThread = () => {
+    const initialization = Promise.withResolvers<void>();
+    const run = vi.fn(async () => ({ content: [] }));
+    const appendHistory = vi.fn(
+      async (_item: ExportedMessageRepositoryItem) => {},
+    );
+    const thread = createThread(
+      { run },
+      {
+        history: {
+          async load() {
+            return { messages: [] };
+          },
+          append: appendHistory,
+          async update() {},
+        },
+      },
+    );
+    thread.__internal_setGetInitializePromise(() => initialization.promise);
+    const runStart = vi.fn();
+    const runEnd = vi.fn();
+    thread.unstable_on("runStart", runStart);
+    thread.unstable_on("runEnd", runEnd);
+    return { thread, initialization, run, runStart, runEnd, appendHistory };
+  };
+
   it("reopens an edited draft when initialization rejects before starting a run", async () => {
     const initialization = Promise.withResolvers<void>();
     const run = vi.fn(async () => ({ content: [] }));
@@ -1865,31 +1869,8 @@ describe("LocalThreadRuntimeCore optimistic append", () => {
   });
 
   it("drops a pending append when reset lands during deferred initialization", async () => {
-    let resolveInitialization!: () => void;
-    const initialization = new Promise<void>((resolve) => {
-      resolveInitialization = resolve;
-    });
-    const run = vi.fn(async () => ({ content: [] }));
-    const appendHistory = vi.fn(
-      async (_item: ExportedMessageRepositoryItem) => {},
-    );
-    const thread = createThread(
-      { run },
-      {
-        history: {
-          async load() {
-            return { messages: [] };
-          },
-          append: appendHistory,
-          async update() {},
-        },
-      },
-    );
-    thread.__internal_setGetInitializePromise(() => initialization);
-    const runStart = vi.fn();
-    const runEnd = vi.fn();
-    thread.unstable_on("runStart", runStart);
-    thread.unstable_on("runEnd", runEnd);
+    const { thread, initialization, run, runStart, runEnd, appendHistory } =
+      createDeferredInitThread();
 
     const appendPromise = thread.append(userMessage("hello"));
     await Promise.resolve();
@@ -1898,7 +1879,7 @@ describe("LocalThreadRuntimeCore optimistic append", () => {
     thread.reset();
     expect(thread.messages).toEqual([]);
 
-    resolveInitialization();
+    initialization.resolve();
     await expect(appendPromise).resolves.toBeUndefined();
     await flush();
 
@@ -1911,31 +1892,8 @@ describe("LocalThreadRuntimeCore optimistic append", () => {
   });
 
   it("drops a pending append when import lands during deferred initialization", async () => {
-    let resolveInitialization!: () => void;
-    const initialization = new Promise<void>((resolve) => {
-      resolveInitialization = resolve;
-    });
-    const run = vi.fn(async () => ({ content: [] }));
-    const appendHistory = vi.fn(
-      async (_item: ExportedMessageRepositoryItem) => {},
-    );
-    const thread = createThread(
-      { run },
-      {
-        history: {
-          async load() {
-            return { messages: [] };
-          },
-          append: appendHistory,
-          async update() {},
-        },
-      },
-    );
-    thread.__internal_setGetInitializePromise(() => initialization);
-    const runStart = vi.fn();
-    const runEnd = vi.fn();
-    thread.unstable_on("runStart", runStart);
-    thread.unstable_on("runEnd", runEnd);
+    const { thread, initialization, run, runStart, runEnd, appendHistory } =
+      createDeferredInitThread();
 
     const appendPromise = thread.append(userMessage("hello"));
     await Promise.resolve();
@@ -1950,7 +1908,7 @@ describe("LocalThreadRuntimeCore optimistic append", () => {
       { id: "kept", content: [{ type: "text", text: "imported" }] },
     ]);
 
-    resolveInitialization();
+    initialization.resolve();
     await expect(appendPromise).resolves.toBeUndefined();
     await flush();
 
@@ -1968,31 +1926,8 @@ describe("LocalThreadRuntimeCore optimistic append", () => {
   });
 
   it("drops a pending append when an import re-parents the optimistic message object", async () => {
-    let resolveInitialization!: () => void;
-    const initialization = new Promise<void>((resolve) => {
-      resolveInitialization = resolve;
-    });
-    const run = vi.fn(async () => ({ content: [] }));
-    const appendHistory = vi.fn(
-      async (_item: ExportedMessageRepositoryItem) => {},
-    );
-    const thread = createThread(
-      { run },
-      {
-        history: {
-          async load() {
-            return { messages: [] };
-          },
-          append: appendHistory,
-          async update() {},
-        },
-      },
-    );
-    thread.__internal_setGetInitializePromise(() => initialization);
-    const runStart = vi.fn();
-    const runEnd = vi.fn();
-    thread.unstable_on("runStart", runStart);
-    thread.unstable_on("runEnd", runEnd);
+    const { thread, initialization, run, runStart, runEnd, appendHistory } =
+      createDeferredInitThread();
 
     const appendPromise = thread.append(userMessage("hello"));
     await Promise.resolve();
@@ -2014,7 +1949,7 @@ describe("LocalThreadRuntimeCore optimistic append", () => {
     ]);
     expect(thread.messages[1]).toBe(optimistic);
 
-    resolveInitialization();
+    initialization.resolve();
     await expect(appendPromise).resolves.toBeUndefined();
     await flush();
 
@@ -2030,31 +1965,8 @@ describe("LocalThreadRuntimeCore optimistic append", () => {
   });
 
   it("continues a pending append when import puts its message back unchanged", async () => {
-    let resolveInitialization!: () => void;
-    const initialization = new Promise<void>((resolve) => {
-      resolveInitialization = resolve;
-    });
-    const run = vi.fn(async () => ({ content: [] }));
-    const appendHistory = vi.fn(
-      async (_item: ExportedMessageRepositoryItem) => {},
-    );
-    const thread = createThread(
-      { run },
-      {
-        history: {
-          async load() {
-            return { messages: [] };
-          },
-          append: appendHistory,
-          async update() {},
-        },
-      },
-    );
-    thread.__internal_setGetInitializePromise(() => initialization);
-    const runStart = vi.fn();
-    const runEnd = vi.fn();
-    thread.unstable_on("runStart", runStart);
-    thread.unstable_on("runEnd", runEnd);
+    const { thread, initialization, run, runStart, appendHistory } =
+      createDeferredInitThread();
 
     const appendPromise = thread.append(userMessage("hello"));
     await Promise.resolve();
@@ -2064,7 +1976,7 @@ describe("LocalThreadRuntimeCore optimistic append", () => {
     thread.import(thread.export());
     expect(thread.messages).toEqual([optimistic]);
 
-    resolveInitialization();
+    initialization.resolve();
     await expect(appendPromise).resolves.toBeUndefined();
     await flush();
 
@@ -2522,16 +2434,6 @@ describe("LocalThreadRuntimeCore append during a history load", () => {
 });
 
 describe("LocalThreadRuntimeCore human-in-the-loop tools", () => {
-  it("pauses on requires-action while a listed tool call has no result", async () => {
-    const { thread, runs } = createApprovalThread(toolCallResult("send_email"));
-
-    await thread.append(userMessage("send an email"));
-    await flush();
-
-    expect(runs).toHaveLength(1);
-    expect(thread.messages.at(-1)?.status?.type).toBe("requires-action");
-  });
-
   it("pauses on requires-action while a listed tool call only has a preliminary result", async () => {
     const { thread, runs } = createApprovalThread({
       content: [
@@ -2697,7 +2599,10 @@ describe("LocalThreadRuntimeCore human-in-the-loop tools", () => {
     await thread.append(userMessage("send an email"));
     await flush();
 
+    expect(runs).toHaveLength(1);
     const assistantMessage = thread.messages.at(-1)!;
+    expect(assistantMessage.status?.type).toBe("requires-action");
+
     thread.addToolResult({
       messageId: assistantMessage.id,
       toolCallId: "call-send_email",
@@ -3015,18 +2920,6 @@ describe("LocalThreadRuntimeCore tool approvals", () => {
     });
   });
 
-  it("pauses the run while an approval is pending, even for unlisted tools", async () => {
-    const { thread, runs } = createApprovalThread(
-      toolCallResult("deploy", { id: "a1" }),
-    );
-
-    await thread.append(userMessage("deploy the app"));
-    await flush();
-
-    expect(runs).toHaveLength(1);
-    expect(thread.messages.at(-1)?.status?.type).toBe("requires-action");
-  });
-
   it("records an approval and resumes, exempting the gated tool from the human tool result requirement", async () => {
     const { thread, runs } = createApprovalThread(
       toolCallResult("send_email", { id: "a1" }),
@@ -3330,7 +3223,18 @@ describe("LocalThreadRuntimeCore tool approvals", () => {
     expect(thread.messages.at(-1)?.status?.type).toBe("complete");
   });
 
-  it("records a denial and synthesizes an error result", async () => {
+  it.each([
+    {
+      title: "keeps the supplied denial reason",
+      decision: { approved: false, reason: "not today" },
+      error: "not today",
+    },
+    {
+      title: "synthesizes a default denial reason",
+      decision: { approved: false },
+      error: "Tool approval denied",
+    },
+  ])("$title", async ({ decision, error }) => {
     const { thread, runs } = createApprovalThread(
       toolCallResult("deploy", { id: "a1" }),
     );
@@ -3338,41 +3242,19 @@ describe("LocalThreadRuntimeCore tool approvals", () => {
     await thread.append(userMessage("deploy the app"));
     await flush();
 
-    thread.respondToToolApproval({
-      approvalId: "a1",
-      approved: false,
-      reason: "not today",
-    });
+    expect(runs).toHaveLength(1);
+    expect(thread.messages.at(-1)?.status?.type).toBe("requires-action");
+
+    thread.respondToToolApproval({ approvalId: "a1", ...decision });
     await flush();
 
     expect(runs).toHaveLength(2);
     const toolCall = thread.messages
       .at(-1)!
       .content.find((part) => part.type === "tool-call");
-    expect(toolCall?.approval).toEqual({
-      id: "a1",
-      approved: false,
-      reason: "not today",
-    });
-    expect(toolCall?.result).toEqual({ error: "not today" });
+    expect(toolCall?.approval).toEqual({ id: "a1", ...decision });
+    expect(toolCall?.result).toEqual({ error });
     expect(toolCall?.isError).toBe(true);
-  });
-
-  it("synthesizes a default denial reason", async () => {
-    const { thread } = createApprovalThread(
-      toolCallResult("deploy", { id: "a1" }),
-    );
-
-    await thread.append(userMessage("deploy the app"));
-    await flush();
-
-    thread.respondToToolApproval({ approvalId: "a1", approved: false });
-    await flush();
-
-    const toolCall = thread.messages
-      .at(-1)!
-      .content.find((part) => part.type === "tool-call");
-    expect(toolCall?.result).toEqual({ error: "Tool approval denied" });
   });
 
   it("waits until every pending approval is decided before resuming", async () => {
@@ -6871,7 +6753,7 @@ describe("LocalThreadRuntimeCore tool approval persistence", () => {
     expect(updated.at(-1)?.message.status?.type).toBe("complete");
   });
 
-  it("still appends a restored paused message when the adapter cannot update", async () => {
+  const createPausedHistory = () => {
     const { history, appended } = createHistory({ update: false });
     const paused: ExportedMessageRepositoryItem = {
       parentId: null,
@@ -6890,20 +6772,19 @@ describe("LocalThreadRuntimeCore tool approval persistence", () => {
         },
       },
     };
+    const load = async () => ({ headId: "restored", messages: [paused] });
+    return { history: { ...history, load }, appended };
+  };
+
+  it("still appends a restored paused message when the adapter cannot update", async () => {
+    const { history, appended } = createPausedHistory();
     const thread = createThread(
       {
         async run() {
           return { content: [{ type: "text", text: "done" }] };
         },
       },
-      {
-        history: {
-          ...history,
-          async load() {
-            return { headId: "restored", messages: [paused] };
-          },
-        },
-      },
+      { history },
     );
 
     thread.__internal_load();
@@ -6918,24 +6799,7 @@ describe("LocalThreadRuntimeCore tool approval persistence", () => {
   });
 
   it("appends a resumed pause again when a later run started while its roundtrip is still open", async () => {
-    const { history, appended } = createHistory({ update: false });
-    const paused: ExportedMessageRepositoryItem = {
-      parentId: null,
-      message: {
-        id: "restored",
-        role: "assistant",
-        content: [toolCallPart("send_email", { id: "a1" })],
-        status: { type: "requires-action", reason: "tool-calls" },
-        createdAt: new Date(),
-        metadata: {
-          unstable_state: null,
-          unstable_annotations: [],
-          unstable_data: [],
-          steps: [],
-          custom: {},
-        },
-      },
-    };
+    const { history, appended } = createPausedHistory();
     let release!: () => void;
     const released = new Promise<void>((resolve) => {
       release = resolve;
@@ -6947,14 +6811,7 @@ describe("LocalThreadRuntimeCore tool approval persistence", () => {
           await released;
         },
       },
-      {
-        history: {
-          ...history,
-          async load() {
-            return { headId: "restored", messages: [paused] };
-          },
-        },
-      },
+      { history },
     );
 
     thread.__internal_load();
@@ -6981,24 +6838,7 @@ describe("LocalThreadRuntimeCore tool approval persistence", () => {
   });
 
   it("appends a resumed pause again before a turn that follows it while its run is open", async () => {
-    const { history, appended } = createHistory({ update: false });
-    const paused: ExportedMessageRepositoryItem = {
-      parentId: null,
-      message: {
-        id: "restored",
-        role: "assistant",
-        content: [toolCallPart("send_email", { id: "a1" })],
-        status: { type: "requires-action", reason: "tool-calls" },
-        createdAt: new Date(),
-        metadata: {
-          unstable_state: null,
-          unstable_annotations: [],
-          unstable_data: [],
-          steps: [],
-          custom: {},
-        },
-      },
-    };
+    const { history, appended } = createPausedHistory();
     let release!: () => void;
     const released = new Promise<void>((resolve) => {
       release = resolve;
@@ -7010,14 +6850,7 @@ describe("LocalThreadRuntimeCore tool approval persistence", () => {
           await released;
         },
       },
-      {
-        history: {
-          ...history,
-          async load() {
-            return { headId: "restored", messages: [paused] };
-          },
-        },
-      },
+      { history },
     );
 
     thread.__internal_load();
@@ -8307,28 +8140,47 @@ describe("LocalThreadRuntimeCore runs", () => {
     expect(thread.capabilities.feedback).toBe(false);
   });
 
-  it("loads history when the adapter arrives after the first load", async () => {
+  const storedMessage = (id: string): ExportedMessageRepository => ({
+    headId: id,
+    messages: [
+      {
+        parentId: null,
+        message: {
+          id,
+          role: "user",
+          content: [{ type: "text", text: id }],
+          attachments: [],
+          createdAt: new Date(0),
+          metadata: { custom: {} },
+        },
+      },
+    ],
+  });
+
+  const scopedHistory = (
+    scopeId: string,
+    overrides: Partial<ThreadHistoryAdapter> = {},
+  ): ThreadHistoryAdapter => ({
+    scopeId,
+    load: async () => ({ messages: [] }),
+    append: async () => {},
+    ...overrides,
+  });
+
+  const createThreadWithoutHistory = () => {
     const adapter: ChatModelAdapter = {
       run: async () => ({ content: [] }),
     };
     const thread = createPlainThread(adapter);
-    const load = vi.fn<ThreadHistoryAdapter["load"]>(async () => ({
-      headId: "restored",
-      messages: [
-        {
-          parentId: null,
-          message: {
-            id: "restored",
-            role: "user" as const,
-            content: [{ type: "text" as const, text: "hello" }],
-            attachments: [],
-            createdAt: new Date(0),
-            metadata: { custom: {} },
-          },
-        },
-      ],
-    }));
+    const load = vi.fn<ThreadHistoryAdapter["load"]>(async () =>
+      storedMessage("restored"),
+    );
 
+    return { adapter, thread, load };
+  };
+
+  it("loads history when the adapter arrives after the first load", async () => {
+    const { adapter, thread, load } = createThreadWithoutHistory();
     thread.__internal_load();
     expect(load).not.toHaveBeenCalled();
     expect(thread.messages).toHaveLength(0);
@@ -8357,56 +8209,22 @@ describe("LocalThreadRuntimeCore runs", () => {
     >((resolve) => {
       resolveFirstLoad = resolve;
     });
-    const firstHistory: ThreadHistoryAdapter = {
-      scopeId: "first",
+    const firstHistory: ThreadHistoryAdapter = scopedHistory("first", {
       load: () => firstLoad,
-      append: async () => {},
-    };
-    const secondLoad = vi.fn<ThreadHistoryAdapter["load"]>(async () => ({
-      headId: "second",
-      messages: [
-        {
-          parentId: null,
-          message: {
-            id: "second",
-            role: "user" as const,
-            content: [{ type: "text" as const, text: "second" }],
-            attachments: [],
-            createdAt: new Date(0),
-            metadata: { custom: {} },
-          },
-        },
-      ],
-    }));
+    });
+    const secondLoad = vi.fn<ThreadHistoryAdapter["load"]>(async () =>
+      storedMessage("second"),
+    );
     const thread = createThread(adapter, { history: firstHistory });
 
     const load = thread.__internal_load();
     thread.__internal_setOptions({
       adapters: {
         chatModel: adapter,
-        history: {
-          scopeId: "second",
-          load: secondLoad,
-          append: async () => {},
-        },
+        history: scopedHistory("second", { load: secondLoad }),
       },
     });
-    resolveFirstLoad({
-      headId: "first",
-      messages: [
-        {
-          parentId: null,
-          message: {
-            id: "first",
-            role: "user" as const,
-            content: [{ type: "text" as const, text: "first" }],
-            attachments: [],
-            createdAt: new Date(0),
-            metadata: { custom: {} },
-          },
-        },
-      ],
-    });
+    resolveFirstLoad(storedMessage("first"));
 
     await load;
 
@@ -8426,28 +8244,11 @@ describe("LocalThreadRuntimeCore runs", () => {
     >((resolve) => {
       resolveFirstLoad = resolve;
     });
-    const secondLoad = vi.fn<ThreadHistoryAdapter["load"]>(async () => ({
-      headId: "second",
-      messages: [
-        {
-          parentId: null,
-          message: {
-            id: "second",
-            role: "user" as const,
-            content: [{ type: "text" as const, text: "second" }],
-            attachments: [],
-            createdAt: new Date(0),
-            metadata: { custom: {} },
-          },
-        },
-      ],
-    }));
+    const secondLoad = vi.fn<ThreadHistoryAdapter["load"]>(async () =>
+      storedMessage("second"),
+    );
     const thread = createThread(adapter, {
-      history: {
-        scopeId: "first",
-        load: () => firstLoad,
-        append: async () => {},
-      },
+      history: scopedHistory("first", { load: () => firstLoad }),
     });
 
     const staleLoad = thread.__internal_load();
@@ -8455,11 +8256,7 @@ describe("LocalThreadRuntimeCore runs", () => {
     thread.__internal_setOptions({
       adapters: {
         chatModel: adapter,
-        history: {
-          scopeId: "second",
-          load: secondLoad,
-          append: async () => {},
-        },
+        history: scopedHistory("second", { load: secondLoad }),
       },
     });
     await flush();
@@ -8468,22 +8265,7 @@ describe("LocalThreadRuntimeCore runs", () => {
     expect(thread.isLoading).toBe(false);
     expect(thread.messages.map((message) => message.id)).toEqual(["second"]);
 
-    resolveFirstLoad({
-      headId: "first",
-      messages: [
-        {
-          parentId: null,
-          message: {
-            id: "first",
-            role: "user" as const,
-            content: [{ type: "text" as const, text: "first" }],
-            attachments: [],
-            createdAt: new Date(0),
-            metadata: { custom: {} },
-          },
-        },
-      ],
-    });
+    resolveFirstLoad(storedMessage("first"));
     await staleLoad;
 
     expect(thread.isLoading).toBe(false);
@@ -8503,31 +8285,12 @@ describe("LocalThreadRuntimeCore runs", () => {
       resolveLoad = resolve;
     });
     const load = vi.fn<ThreadHistoryAdapter["load"]>(() => pendingLoad);
-    const history: ThreadHistoryAdapter = {
-      scopeId: "account",
-      load,
-      append: async () => {},
-    };
+    const history: ThreadHistoryAdapter = scopedHistory("account", { load });
     const thread = createThread(adapter, { history });
 
     const loading = thread.__internal_load();
     thread.__internal_setOptions({ adapters: { chatModel: adapter } });
-    resolveLoad({
-      headId: "restored",
-      messages: [
-        {
-          parentId: null,
-          message: {
-            id: "restored",
-            role: "user" as const,
-            content: [{ type: "text" as const, text: "restored" }],
-            attachments: [],
-            createdAt: new Date(0),
-            metadata: { custom: {} },
-          },
-        },
-      ],
-    });
+    resolveLoad(storedMessage("restored"));
     await loading;
 
     thread.__internal_setOptions({
@@ -8546,28 +8309,11 @@ describe("LocalThreadRuntimeCore runs", () => {
     const firstLoad = vi.fn<ThreadHistoryAdapter["load"]>(async () => {
       throw new Error("session expired");
     });
-    const secondLoad = vi.fn<ThreadHistoryAdapter["load"]>(async () => ({
-      headId: "restored",
-      messages: [
-        {
-          parentId: null,
-          message: {
-            id: "restored",
-            role: "user" as const,
-            content: [{ type: "text" as const, text: "restored" }],
-            attachments: [],
-            createdAt: new Date(0),
-            metadata: { custom: {} },
-          },
-        },
-      ],
-    }));
+    const secondLoad = vi.fn<ThreadHistoryAdapter["load"]>(async () =>
+      storedMessage("restored"),
+    );
     const thread = createThread(adapter, {
-      history: {
-        scopeId: "account",
-        load: firstLoad,
-        append: async () => {},
-      },
+      history: scopedHistory("account", { load: firstLoad }),
     });
 
     const loading = thread.__internal_load();
@@ -8577,11 +8323,7 @@ describe("LocalThreadRuntimeCore runs", () => {
     thread.__internal_setOptions({
       adapters: {
         chatModel: adapter,
-        history: {
-          scopeId: "account",
-          load: secondLoad,
-          append: async () => {},
-        },
+        history: scopedHistory("account", { load: secondLoad }),
       },
     });
     await flush();
@@ -8600,22 +8342,9 @@ describe("LocalThreadRuntimeCore runs", () => {
       const firstLoad = new Promise<never>((_, reject) => {
         rejectFirstLoad = reject;
       });
-      const secondLoad = vi.fn<ThreadHistoryAdapter["load"]>(async () => ({
-        headId: "restored",
-        messages: [
-          {
-            parentId: null,
-            message: {
-              id: "restored",
-              role: "user" as const,
-              content: [{ type: "text" as const, text: "restored" }],
-              attachments: [],
-              createdAt: new Date(0),
-              metadata: { custom: {} },
-            },
-          },
-        ],
-      }));
+      const secondLoad = vi.fn<ThreadHistoryAdapter["load"]>(async () =>
+        storedMessage("restored"),
+      );
       const thread = createThread(adapter, {
         history: {
           ...(scopeId !== undefined && { scopeId }),
@@ -8658,22 +8387,14 @@ describe("LocalThreadRuntimeCore runs", () => {
       messages: [],
     }));
     const thread = createThread(adapter, {
-      history: {
-        scopeId: "first",
-        load: () => firstLoad,
-        append: async () => {},
-      },
+      history: scopedHistory("first", { load: () => firstLoad }),
     });
 
     const load = thread.__internal_load();
     thread.__internal_setOptions({
       adapters: {
         chatModel: adapter,
-        history: {
-          scopeId: "second",
-          load: secondLoad,
-          append: async () => {},
-        },
+        history: scopedHistory("second", { load: secondLoad }),
       },
     });
     rejectFirstLoad(new Error("old history unavailable"));
@@ -8696,26 +8417,9 @@ describe("LocalThreadRuntimeCore runs", () => {
       resolveSecondLoad = resolve;
     });
     const thread = createThread(adapter, {
-      history: {
-        scopeId: "first",
-        load: async () => ({
-          headId: "first",
-          messages: [
-            {
-              parentId: null,
-              message: {
-                id: "first",
-                role: "user" as const,
-                content: [{ type: "text" as const, text: "first" }],
-                attachments: [],
-                createdAt: new Date(0),
-                metadata: { custom: {} },
-              },
-            },
-          ],
-        }),
-        append: async () => {},
-      },
+      history: scopedHistory("first", {
+        load: async () => storedMessage("first"),
+      }),
     });
 
     await thread.__internal_load();
@@ -8724,33 +8428,14 @@ describe("LocalThreadRuntimeCore runs", () => {
     thread.__internal_setOptions({
       adapters: {
         chatModel: adapter,
-        history: {
-          scopeId: "second",
-          load: () => secondLoad,
-          append: async () => {},
-        },
+        history: scopedHistory("second", { load: () => secondLoad }),
       },
     });
 
     expect(thread.isLoading).toBe(true);
     expect(thread.messages).toEqual([]);
 
-    resolveSecondLoad({
-      headId: "second",
-      messages: [
-        {
-          parentId: null,
-          message: {
-            id: "second",
-            role: "user" as const,
-            content: [{ type: "text" as const, text: "second" }],
-            attachments: [],
-            createdAt: new Date(0),
-            metadata: { custom: {} },
-          },
-        },
-      ],
-    });
+    resolveSecondLoad(storedMessage("second"));
     await flush();
 
     expect(thread.isLoading).toBe(false);
@@ -8764,11 +8449,7 @@ describe("LocalThreadRuntimeCore runs", () => {
       run: async () => ({ content: [] }),
     };
     const thread = createThread(adapter, {
-      history: {
-        scopeId: "first",
-        load: async () => ({ messages: [] }),
-        append: firstAppend,
-      },
+      history: scopedHistory("first", { append: firstAppend }),
     });
     let releaseInitialization!: () => void;
     const initialization = new Promise<void>((resolve) => {
@@ -8787,11 +8468,7 @@ describe("LocalThreadRuntimeCore runs", () => {
     thread.__internal_setOptions({
       adapters: {
         chatModel: adapter,
-        history: {
-          scopeId: "second",
-          load: async () => ({ messages: [] }),
-          append: secondAppend,
-        },
+        history: scopedHistory("second", { append: secondAppend }),
       },
     });
     releaseInitialization();
@@ -8810,11 +8487,10 @@ describe("LocalThreadRuntimeCore runs", () => {
       run: async () => ({ content: [] }),
     };
     const thread = createThread(adapter, {
-      history: {
-        scopeId: "first",
+      history: scopedHistory("first", {
         load: () => new Promise(() => {}),
         append: firstAppend,
-      },
+      }),
     });
 
     thread.__internal_load();
@@ -8825,11 +8501,7 @@ describe("LocalThreadRuntimeCore runs", () => {
     thread.__internal_setOptions({
       adapters: {
         chatModel: adapter,
-        history: {
-          scopeId: "second",
-          load: async () => ({ messages: [] }),
-          append: secondAppend,
-        },
+        history: scopedHistory("second", { append: secondAppend }),
       },
     });
 
@@ -8863,11 +8535,7 @@ describe("LocalThreadRuntimeCore runs", () => {
       {
         adapters: {
           chatModel: { run },
-          history: {
-            scopeId: "first",
-            load: async () => ({ messages: [] }),
-            append: firstAppend,
-          },
+          history: scopedHistory("first", { append: firstAppend }),
         },
         unstable_enableMessageQueue: true,
       },
@@ -8888,11 +8556,7 @@ describe("LocalThreadRuntimeCore runs", () => {
     thread.__internal_setOptions({
       adapters: {
         chatModel: { run },
-        history: {
-          scopeId: "second",
-          load: async () => ({ messages: [] }),
-          append: secondAppend,
-        },
+        history: scopedHistory("second", { append: secondAppend }),
       },
       unstable_enableMessageQueue: true,
     });
@@ -8930,11 +8594,7 @@ describe("LocalThreadRuntimeCore runs", () => {
       { run: async () => ({ content: [] }) },
       {
         voice,
-        history: {
-          scopeId: "first",
-          load: async () => ({ messages: [] }),
-          append: async () => {},
-        },
+        history: scopedHistory("first"),
       },
     );
 
@@ -8946,11 +8606,7 @@ describe("LocalThreadRuntimeCore runs", () => {
       adapters: {
         chatModel: { run: async () => ({ content: [] }) },
         voice,
-        history: {
-          scopeId: "second",
-          load: async () => ({ messages: [] }),
-          append: appendSecond,
-        },
+        history: scopedHistory("second", { append: appendSecond }),
       },
     });
 
@@ -8971,11 +8627,7 @@ describe("LocalThreadRuntimeCore runs", () => {
     const thread = createThread(
       { run },
       {
-        history: {
-          scopeId: "first",
-          load: async () => ({ messages: [] }),
-          append: async () => {},
-        },
+        history: scopedHistory("first"),
       },
     );
     await thread.__internal_load();
@@ -8984,11 +8636,7 @@ describe("LocalThreadRuntimeCore runs", () => {
     thread.__internal_setOptions({
       adapters: {
         chatModel: { run },
-        history: {
-          scopeId: "second",
-          load: async () => ({ messages: [] }),
-          append: appendSecond,
-        },
+        history: scopedHistory("second", { append: appendSecond }),
       },
     });
     await flush();
@@ -9007,11 +8655,7 @@ describe("LocalThreadRuntimeCore runs", () => {
     const thread = createThread(
       { run },
       {
-        history: {
-          scopeId: "first",
-          load: async () => ({ messages: [] }),
-          append: async () => {},
-        },
+        history: scopedHistory("first"),
       },
     );
     await thread.__internal_load();
@@ -9020,11 +8664,7 @@ describe("LocalThreadRuntimeCore runs", () => {
     thread.__internal_setOptions({
       adapters: {
         chatModel: { run },
-        history: {
-          scopeId: "first",
-          load: async () => ({ messages: [] }),
-          append: async () => {},
-        },
+        history: scopedHistory("first"),
       },
     });
     await flush();
@@ -9062,22 +8702,7 @@ describe("LocalThreadRuntimeCore runs", () => {
         },
       },
     });
-    resolveLoad({
-      headId: "restored",
-      messages: [
-        {
-          parentId: null,
-          message: {
-            id: "restored",
-            role: "user" as const,
-            content: [{ type: "text" as const, text: "restored" }],
-            attachments: [],
-            createdAt: new Date(0),
-            metadata: { custom: {} },
-          },
-        },
-      ],
-    });
+    resolveLoad(storedMessage("restored"));
 
     await load;
 
@@ -9086,27 +8711,7 @@ describe("LocalThreadRuntimeCore runs", () => {
   });
 
   it("does not load late history over a thread that already has messages", async () => {
-    const adapter: ChatModelAdapter = {
-      run: async () => ({ content: [] }),
-    };
-    const thread = createPlainThread(adapter);
-    const load = vi.fn<ThreadHistoryAdapter["load"]>(async () => ({
-      headId: "restored",
-      messages: [
-        {
-          parentId: null,
-          message: {
-            id: "restored",
-            role: "user" as const,
-            content: [{ type: "text" as const, text: "hello" }],
-            attachments: [],
-            createdAt: new Date(0),
-            metadata: { custom: {} },
-          },
-        },
-      ],
-    }));
-
+    const { adapter, thread, load } = createThreadWithoutHistory();
     thread.__internal_load();
     await thread.append({ ...userMessage("typed"), startRun: false });
     expect(thread.messages).toHaveLength(1);

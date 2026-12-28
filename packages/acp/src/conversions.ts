@@ -14,7 +14,9 @@ import type {
 import {
   parseBase64,
   isRecord,
+  normalizeMediaType,
   parseDataUrl,
+  resolveDeclaredMediaType,
   resolveFilePartSource,
   resolveImageMediaType,
 } from "@assistant-ui/core/internal";
@@ -73,7 +75,7 @@ export function threadContentToAcpBlocks(
                 type: "resource_link",
                 uri: part.image,
                 name: part.filename || part.image,
-                ...(contentType?.startsWith("image/")
+                ...(normalizeMediaType(contentType)?.startsWith("image/")
                   ? { mimeType: resolveImageMediaType(part.image, contentType) }
                   : undefined),
               },
@@ -91,18 +93,21 @@ export function threadContentToAcpBlocks(
         break;
       }
       case "file": {
-        const source = resolveFilePartSource(part);
+        const declared = resolveDeclaredMediaType(part, contentType);
+        const source = resolveFilePartSource({
+          ...part,
+          mimeType: declared ?? "",
+        });
         if (source.kind === "url") {
           blocks.push({
             type: "resource_link",
             uri: source.url,
             name: part.filename || source.url,
-            ...(part.mimeType ? { mimeType: part.mimeType } : undefined),
+            ...(declared && { mimeType: declared }),
           });
           break;
         }
-        const mimeType =
-          source.mimeType || part.mimeType || "application/octet-stream";
+        const { mimeType } = source;
         if (mimeType.startsWith("image/")) {
           blocks.push({ type: "image", data: source.data, mimeType });
           break;

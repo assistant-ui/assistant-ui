@@ -205,9 +205,13 @@ describe("MessagePrimitive.Parts", () => {
             { ...appended, argsText: "updated" },
             { ...appended, toolCallId: "t0", argsText: "last" },
           ]);
-          expect(
-            Array.from(view.container.querySelectorAll("section")),
-          ).toEqual(wrappers);
+          const updatedWrappers = Array.from(
+            view.container.querySelectorAll("section"),
+          );
+          expect(updatedWrappers).toHaveLength(wrappers.length);
+          updatedWrappers.forEach((updated, index) => {
+            expect(updated).toBe(wrappers[index]);
+          });
           expect(view.values()).toEqual([
             "draft:streamed",
             "appended:updated",

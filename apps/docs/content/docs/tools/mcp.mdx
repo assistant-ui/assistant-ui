@@ -72,8 +72,14 @@ Wrap the toolkit in an `AISDKToolkit`, pass the browser's uploaded `tools` as `f
 ```ts title="app/api/chat/route.ts"
 import { AISDKToolkit, type FrontendTools } from "@assistant-ui/ai-sdk";
 import { openai } from "@ai-sdk/openai";
-import { streamText, convertToModelMessages, stepCountIs } from "ai";
-import type { UIMessage } from "ai";
+import {
+  convertToModelMessages,
+  createUIMessageStreamResponse,
+  isStepCount,
+  streamText,
+  toUIMessageStream,
+  type UIMessage,
+} from "ai";
 import { mcpToolkit } from "../../mcp-toolkit";
 
 export async function POST(req: Request) {
@@ -93,12 +99,19 @@ export async function POST(req: Request) {
       model: openai("gpt-6-luna"),
       messages: await convertToModelMessages(messages, { tools: aiSDKTools }),
       tools: aiSDKTools,
-      stopWhen: stepCountIs(10),
-      onFinish: () => aiToolkit.close(),
+      stopWhen: isStepCount(10),
+      experimental_toolApprovalSecret: process.env.TOOL_APPROVAL_SECRET,
+      onEnd: () => aiToolkit.close(),
       onAbort: () => aiToolkit.close(),
+      onError: ({ error }) => {
+        console.error(error);
+        return aiToolkit.close();
+      },
     });
 
-    return result.toUIMessageStreamResponse();
+    return createUIMessageStreamResponse({
+      stream: toUIMessageStream({ stream: result.stream }),
+    });
   } catch (error) {
     await aiToolkit.close().catch(() => {});
     throw error;
@@ -106,7 +119,7 @@ export async function POST(req: Request) {
 }
 ```
 
-`stopWhen` lets the model read an MCP result and answer. Without it the AI SDK stops after one step, so the tool runs and the assistant says nothing; see [Multi-step tool calls](/docs/tools/backend#multi-step-tool-calls). The toolkit is built inside the handler, so each request opens its own connections and `close()` ends them. [Connection lifecycle](#connection-lifecycle) covers the alternative of one toolkit at module scope.
+`stopWhen` lets the model read an MCP result and answer. Without it the AI SDK stops after one step, so the tool runs and the assistant says nothing; see [Multi-step tool calls](/docs/tools/backend#multi-step-tool-calls). The toolkit is built inside the handler, so each request opens its own connections and `close()` ends them. [Connection lifecycle](#connection-lifecycle) covers the alternative of one toolkit at module scope. Set `TOOL_APPROVAL_SECRET` to at least 32 random characters, so a client cannot have the server run an MCP call that the model never made; see [Sign approval requests](/docs/runtimes/ai-sdk/v7#sign-approval-requests).
 
 To expose your own tools next to the MCP ones, import your `"use generative"` toolkit and merge: `new AISDKToolkit({ toolkit: { ...toolkit, ...mcpToolkit } })`. See [Backend tools](/docs/tools/backend) for the rest of the route (request body, browser tools, multi-modal results).
 
@@ -123,7 +136,7 @@ With no setup, `ToolFallback` shows each call's name, arguments, and result. To 
 import { defineToolkit, externalTool } from "@assistant-ui/react";
 
 type Args = { repo: string; number: number };
-type Result = { title: string; url: string };
+type Result = { structuredContent?: { title: string; url: string } };
 
 export default defineToolkit({
   get_issue: {
@@ -133,12 +146,18 @@ export default defineToolkit({
         <div className="font-mono text-sm">
           {args.repo}#{args.number}
         </div>
-        {result && <a href={result.url}>{result.title}</a>}
+        {result?.structuredContent && (
+          <a href={result.structuredContent.url}>
+            {result.structuredContent.title}
+          </a>
+        )}
       </div>
     ),
   },
 });
 ```
+
+`result` is the MCP `CallToolResult` as the server sent it. Typed data is in `structuredContent` when the server provides it, otherwise read the text parts of `content`. A tool that failed sets `result.isError`; the `isError` prop stays `false`.
 
 `externalTool()` tells the compiler the server owns this tool, so the entry exists only in the browser build and no server-side name conflict arises. The route does not import this file for it. Mount the toolkit with `Tools` as described in [Registering a toolkit](/docs/tools/defining-tools#registering-a-toolkit-with-tools); renderer props, status states, and approvals are covered in [Tool UI](/docs/tools/tool-ui). React Native and Ink use the same keys with a render-only `{ type: "backend", render }` entry.
 
@@ -240,7 +259,7 @@ The call then arrives in the browser with `approval` and `respondToApproval`, wh
 
 `AISDKToolkit` opens one client per `defineMcpToolkit` entry, on the first `tools()` call for that entry.
 
-- **Per request** (the setup route): construct the `AISDKToolkit` in the handler and call `close()` in `onFinish`, `onAbort`, and the `catch`. `onFinish` runs after the stream completes, so connections stay open while the model keeps calling tools; a cancelled request runs `onAbort` instead. This fits serverless.
+- **Per request** (the setup route): construct the `AISDKToolkit` in the handler and call `close()` in `onEnd`, `onAbort`, `onError`, and the `catch`. `onEnd` runs after the stream completes, so connections stay open while the model keeps calling tools; a cancelled request runs `onAbort` instead, and a model call that fails in the first step runs only `onError`. Calling `close()` twice is safe. This fits serverless.
 - **Shared**: construct it once at module scope, as [Backend tools](/docs/tools/backend) does, and never call `close()` per request. Clients stay open and are reused, and each `tools()` call re-lists the tools. A client that fails to connect or times out is dropped, so the next call retries it. A client whose connection drops after it connected is not: every later `tools()` call throws `MCP toolkit entry "<name>" failed to list tools: …` until you call `close()`, after which the next call reconnects. This fits a long-lived Node server.
 ```ts
 const aiToolkit = new AISDKToolkit({ toolkit: mcpToolkit });
@@ -248,7 +267,7 @@ const aiToolkit = new AISDKToolkit({ toolkit: mcpToolkit });
 export async function POST(req: Request) {
   // ...
   const aiSDKTools = await aiToolkit.tools({ frontend: tools ?? {} });
-  // pass aiSDKTools to streamText; no onFinish, onAbort, or catch close
+  // pass aiSDKTools to streamText; no close() per request
 }
 ```
 
@@ -266,7 +285,13 @@ If the route builds its AI SDK tools by hand, use the MCP client directly. Insta
 import { createMCPClient } from "@ai-sdk/mcp";
 import { frontendTools } from "@assistant-ui/ai-sdk";
 import { openai } from "@ai-sdk/openai";
-import { streamText, convertToModelMessages, stepCountIs } from "ai";
+import {
+  convertToModelMessages,
+  createUIMessageStreamResponse,
+  isStepCount,
+  streamText,
+  toUIMessageStream,
+} from "ai";
 
 export async function POST(req: Request) {
   const { messages, tools } = await req.json();
@@ -287,18 +312,27 @@ export async function POST(req: Request) {
       model: openai("gpt-6-luna"),
       messages: await convertToModelMessages(messages, { tools: aiSDKTools }),
       tools: aiSDKTools,
-      stopWhen: stepCountIs(10),
-      onFinish: () => mcpClient.close(),
+      stopWhen: isStepCount(10),
+      experimental_toolApprovalSecret: process.env.TOOL_APPROVAL_SECRET,
+      onEnd: () => mcpClient.close(),
       onAbort: () => mcpClient.close(),
+      onError: ({ error }) => {
+        console.error(error);
+        return mcpClient.close();
+      },
     });
 
-    return result.toUIMessageStreamResponse();
+    return createUIMessageStreamResponse({
+      stream: toUIMessageStream({ stream: result.stream }),
+    });
   } catch (error) {
     await mcpClient.close().catch(() => {});
     throw error;
   }
 }
 ```
+
+This route needs the same `TOOL_APPROVAL_SECRET` as the one [above](#connect-in-the-route).
 
 For stdio here, install `@modelcontextprotocol/sdk` and pass `new StdioClientTransport({ command, args })` as the `transport`. The MCP client uses Node APIs, so keep it server-side.
 
@@ -321,7 +355,7 @@ If your server calls `sampling/createMessage`, assistant-cloud users can trace i
 | `MCP tool name collision: ...` or `MCP tool "x" from "y" conflicts with ...` | Two tools share a model-visible name. Add a `prefix`; see [Name collisions](#name-collisions). |
 | `MCP toolkit entry "github" requires AISDKToolkit.` | The route calls the deprecated `generativeTools()`. Use `new AISDKToolkit({ toolkit }).tools(...)`. |
 | `stdio MCP transport requires a runtime that can spawn a subprocess` | A `stdio` entry loaded in an edge, worker, or browser runtime. Use an `http` server, or run the route on Node. |
-| The assistant runs an MCP tool, then says nothing | The route has no `stopWhen`, so the AI SDK stops after the first step. Add `stopWhen: stepCountIs(10)`; see [Multi-step tool calls](/docs/tools/backend#multi-step-tool-calls). |
+| The assistant runs an MCP tool, then says nothing | The route has no `stopWhen`, so the AI SDK stops after the first step. Add `stopWhen: isStepCount(10)`; see [Multi-step tool calls](/docs/tools/backend#multi-step-tool-calls). |
 | The model never calls the tools | The route does not return `await aiToolkit.tools(...)` to `streamText`, the entry is `disabled`, or the tool is hidden by `tools`. |
 | Calls show but your renderer does not | The renderer key is not the model-visible name. With a `prefix`, key it `docs_search`, not `search`. |
-| Connections pile up | A per-request toolkit is missing `close()` in `onFinish`, `onAbort`, or the `catch`. |
+| Connections pile up | A per-request toolkit is missing `close()` in `onEnd`, `onAbort`, `onError`, or the `catch`. |

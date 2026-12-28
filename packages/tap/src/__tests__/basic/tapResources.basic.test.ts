@@ -1,3 +1,6 @@
+import { setImmediate } from "node:timers/promises";
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import { describe, it, expect, afterEach } from "vitest";
 import { useResources } from "../../hooks/useResources";
 import {
@@ -238,6 +241,35 @@ describe("useResources - Basic Functionality", () => {
       // Switch back to Counter (new instance)
       const result3 = renderTest(testFiber, { useCounter: true });
       expect(result3).toEqual([{ count: 42 }]);
+    });
+
+    it("releases a removed sibling's arguments after a keyed remount", async () => {
+      setFlagsFromString("--expose-gc");
+      const gc = runInNewContext("gc") as () => void;
+      const fiber = createTestResource(
+        (item: { text: string } | null, replace: boolean) =>
+          useResources([
+            ...(item ? [withKey("first", Display(item))] : []),
+            withKey(
+              "second",
+              replace
+                ? Display({ text: "kept" })
+                : StatefulCounter({ initial: 0 }),
+            ),
+          ]),
+      );
+      renderTest(fiber, null, false);
+      const first = new WeakRef({ text: "gone" });
+      renderTest(fiber, first.deref()!, true);
+      expect(renderTest(fiber, null, true)).toEqual([
+        { type: "display", text: "kept" },
+      ]);
+      for (let round = 0; round < 10; round++) {
+        await setImmediate();
+        gc();
+        if (!first.deref()) break;
+      }
+      expect(first.deref()).toBeUndefined();
     });
   });
 

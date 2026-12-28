@@ -130,12 +130,9 @@ export const createChunkNormalizer = (): {
       if (chunk.type === "start") {
         stepIndex++;
         stepOpenedByStart = true;
-        currentMessageId = chunk.messageId;
-        controller.enqueue({
-          ...chunk,
-          type: "start",
-          messageId: chunk.messageId ?? generateId(),
-        });
+        const messageId = chunk.messageId ?? generateId();
+        currentMessageId = messageId;
+        controller.enqueue({ ...chunk, type: "start", messageId });
         return;
       }
       if (chunk.type === "start-step") {

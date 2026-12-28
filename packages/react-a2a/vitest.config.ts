@@ -4,11 +4,12 @@ export default defineConfig({
   test: {
     coverage: {
       include: ["src/**/*.{ts,tsx}"],
+      exclude: ["src/__tests__/**"],
       thresholds: {
-        lines: 94,
-        functions: 92,
-        branches: 86,
-        statements: 91,
+        lines: 95,
+        functions: 93,
+        branches: 89,
+        statements: 93,
         autoUpdate: (threshold, previous) =>
           Math.max(previous, Math.floor(threshold) - 1),
       },

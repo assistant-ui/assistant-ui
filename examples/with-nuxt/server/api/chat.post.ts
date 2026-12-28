@@ -1,10 +1,12 @@
 import { openai } from "@ai-sdk/openai";
 import {
   convertToModelMessages,
+  createUIMessageStreamResponse,
+  isStepCount,
   jsonSchema,
-  stepCountIs,
   streamText,
   tool,
+  toUIMessageStream,
   type UIMessage,
 } from "ai";
 
@@ -50,13 +52,16 @@ export default defineEventHandler(async (event) => {
     abortSignal: abortController.signal,
     model: openai("gpt-6-luna"),
     messages: await convertToModelMessages(messages, { tools: aiSDKTools }),
-    system,
-    stopWhen: stepCountIs(3),
+    instructions: system,
+    stopWhen: isStepCount(3),
     tools: aiSDKTools,
   });
 
-  return result.toUIMessageStreamResponse({
-    onError: (error) =>
-      error instanceof Error ? error.message : String(error),
+  return createUIMessageStreamResponse({
+    stream: toUIMessageStream({
+      stream: result.stream,
+      onError: (error) =>
+        error instanceof Error ? error.message : String(error),
+    }),
   });
 });

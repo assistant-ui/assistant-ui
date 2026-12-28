@@ -1,5 +1,21 @@
 # @assistant-ui/react-streamdown
 
+## 0.3.28
+
+### Patch Changes
+
+- [#11655](https://github.com/assistant-ui/assistant-ui/pull/11655) [`5eb0e30`](https://github.com/assistant-ui/assistant-ui/commit/5eb0e309f556ce1034bb589ea9e419587a4ecd31) - support both the 0.15 and 0.16 lines of `@assistant-ui/react`, keeping the existing minimum version for each integration. ([@okisdev](https://github.com/okisdev))
+- Updated dependencies [[`5eb0e30`](https://github.com/assistant-ui/assistant-ui/commit/5eb0e309f556ce1034bb589ea9e419587a4ecd31)]:
+  - @assistant-ui/react-markdown@0.14.31
+
+## 0.3.27
+
+### Patch Changes
+
+- [#11633](https://github.com/assistant-ui/assistant-ui/pull/11633) [`921094b`](https://github.com/assistant-ui/assistant-ui/commit/921094b3e9f4c5f6af07db2f65230b0b2b22b7e2) - share the internal Markdown line scanner across the math preprocessor and streaming renderer. ([@okisdev](https://github.com/okisdev))
+- Updated dependencies [[`2292834`](https://github.com/assistant-ui/assistant-ui/commit/2292834df39db7e24debc707fbfecac61ba047e1), [`c7dff07`](https://github.com/assistant-ui/assistant-ui/commit/c7dff07ad4339494f01e71bd076d85c84387843c), [`921094b`](https://github.com/assistant-ui/assistant-ui/commit/921094b3e9f4c5f6af07db2f65230b0b2b22b7e2)]:
+  - @assistant-ui/react-markdown@0.14.30
+
 ## 0.3.26
 
 ### Patch Changes

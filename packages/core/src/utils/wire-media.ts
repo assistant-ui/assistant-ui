@@ -1,8 +1,13 @@
-import type { Unstable_AudioMessagePart } from "../types/message";
+import type {
+  FileMessagePart,
+  Unstable_AudioMessagePart,
+} from "../types/message";
 import {
   dataUrlMediaType,
   isParsableUrl,
+  normalizeMediaType,
   parseDataUrl,
+  parseDataUrlHeader,
   resolveFilePartSource,
 } from "./data-url";
 import { detectImageMediaType } from "./image-media-type";
@@ -20,8 +25,12 @@ export function resolveImageMediaType(
   image: string,
   contentType?: string | undefined,
 ): string {
-  if (contentType?.startsWith("image/") && !contentType.includes("*")) {
-    return contentType;
+  const declaredContentType = normalizeMediaType(contentType);
+  if (
+    declaredContentType?.startsWith("image/") &&
+    !declaredContentType.includes("*")
+  ) {
+    return declaredContentType;
   }
 
   const declared = dataUrlMediaType(image);
@@ -42,20 +51,41 @@ export function resolveImageMediaType(
   return "image/png";
 }
 
+/** An opaque file id can look like a data URL but carries no media declaration. */
+export function resolveDeclaredMediaType(
+  part: {
+    data: string;
+    mimeType?: string | undefined;
+    sourceType?: string | undefined;
+  },
+  contentType?: string | undefined,
+): string | undefined {
+  return (
+    normalizeMediaType(part.mimeType) ??
+    (part.sourceType === "id"
+      ? undefined
+      : parseDataUrlHeader(part.data)?.mediaType) ??
+    normalizeMediaType(contentType)
+  );
+}
+
 /**
- * The media type to declare for a `FileMessagePart`: its own `mimeType`, then
- * the data URL's media type without parameters (`application/octet-stream`
- * when a base64 payload omits one, `text/plain` otherwise). Non-data-URL
- * payloads without a declared type use `application/octet-stream`.
- *
- * `mimeType` is a plain string, and an adapter reading `file.type` on a file
- * the OS cannot type yields `""`, so the declared value is not always present.
+ * With a raw payload the supplied type is its declaration. With a file part
+ * the attachment type is a fallback after the part and its data URL.
  */
 export function resolveFileMediaType(
-  data: string,
-  mimeType?: string | undefined,
+  file: string | FileMessagePart,
+  mediaType?: string | undefined,
 ): string {
-  return mimeType || dataUrlMediaType(data) || "application/octet-stream";
+  const part =
+    typeof file === "string" ? { data: file, mimeType: mediaType } : file;
+  const declared = resolveDeclaredMediaType(part, mediaType);
+  if (declared) return declared;
+  return (
+    (typeof file === "string" || file.sourceType !== "id"
+      ? dataUrlMediaType(part.data)
+      : undefined) ?? "application/octet-stream"
+  );
 }
 
 /**
@@ -66,7 +96,9 @@ export function resolveFileMediaType(
  * URL's own media type wins over a separately declared one downstream, so a
  * base64 envelope that disagrees with `mediaType` or omits one is rebuilt
  * around the same bytes. A media-less percent-encoded data URL is stamped with
- * its resolved type without changing its payload. A base64 data URL whose
+ * its resolved type without changing its payload. A declaration padded with
+ * whitespace is rebuilt trimmed, because a URL consumer percent-encodes the
+ * padding into the type it reads. A base64 data URL whose
  * payload carries percent escapes is rebuilt around the decoded bytes, because
  * downstream consumers pass the payload to providers without decoding it.
  * Everything else passes through byte for byte, including an explicitly
@@ -74,23 +106,21 @@ export function resolveFileMediaType(
  * bytes it carries.
  */
 export function toMediaWireUrl(payload: string, mediaType: string): string {
-  const parsed = parseDataUrl(payload, "");
-  if (parsed) {
-    if (parsed.mimeType !== mediaType) {
+  const header = parseDataUrlHeader(payload);
+  if (header) {
+    const parsed = parseDataUrl(payload, "");
+    if (parsed && parsed.mimeType !== mediaType) {
       return `data:${mediaType};base64,${parsed.data}`;
     }
-    const comma = payload.indexOf(",");
-    return parsed.data === payload.slice(comma + 1)
-      ? payload
-      : `${payload.slice(0, comma + 1)}${parsed.data}`;
-  }
-
-  const percentEncodedDataUrl = /^data:([^,]*),(.*)$/i.exec(payload);
-  if (
-    percentEncodedDataUrl &&
-    percentEncodedDataUrl[1]!.split(";", 1)[0] === ""
-  ) {
-    return `data:${mediaType}${percentEncodedDataUrl[1]},${percentEncodedDataUrl[2]}`;
+    const declared = header.declaration;
+    const type = header.mediaType ? declared.trim() : mediaType;
+    const data = payload.slice(header.prefix.length);
+    if (declared !== type) {
+      return `data:${type}${header.parameters},${parsed?.data ?? data}`;
+    }
+    return parsed && parsed.data !== data
+      ? header.prefix + parsed.data
+      : payload;
   }
 
   if (isParsableUrl(payload)) return payload;

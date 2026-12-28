@@ -89,8 +89,10 @@ import {
 } from "@assistant-ui/ai-sdk";
 import {
   convertToModelMessages,
-  stepCountIs,
+  createUIMessageStreamResponse,
+  isStepCount,
   streamText,
+  toUIMessageStream,
   type UIMessage,
 } from "ai";
 
@@ -108,11 +110,13 @@ export async function POST(req: Request) {
       unstable_injectInteractableContext(messages),
       { tools },
     ),
-    stopWhen: stepCountIs(10),
+    stopWhen: isStepCount(10),
     tools,
   });
 
-  return result.toUIMessageStreamResponse();
+  return createUIMessageStreamResponse({
+    stream: toUIMessageStream({ stream: result.stream }),
+  });
 }
 ```
 

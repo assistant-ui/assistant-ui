@@ -25,6 +25,20 @@ const resolveChecklistStatus = (
   return "running";
 };
 
+// The cap counts UTF-16 code units, so it can land between the two halves of a
+// surrogate pair; cutting there would leave a lone surrogate rendered as U+FFFD.
+const sliceAtCodePoint = (value: string, cap: number): string => {
+  if (value.length <= cap) return value;
+  const last = value.charCodeAt(cap - 1);
+  const next = value.charCodeAt(cap);
+  return value.slice(
+    0,
+    last >= 0xd800 && last <= 0xdbff && next >= 0xdc00 && next <= 0xdfff
+      ? cap - 1
+      : cap,
+  );
+};
+
 const truncateDetail = (argsText: string, maxLen = 40): string | undefined => {
   if (!argsText || argsText === "{}") return undefined;
   try {
@@ -32,10 +46,12 @@ const truncateDetail = (argsText: string, maxLen = 40): string | undefined => {
     const keys = Object.keys(parsed);
     if (keys.length === 0) return undefined;
     const first = `${keys[0]}: ${JSON.stringify(parsed[keys[0]!])}`;
-    return first.length > maxLen ? `${first.slice(0, maxLen)}...` : first;
+    return first.length > maxLen
+      ? `${sliceAtCodePoint(first, maxLen)}...`
+      : first;
   } catch {
     return argsText.length > maxLen
-      ? `${argsText.slice(0, maxLen)}...`
+      ? `${sliceAtCodePoint(argsText, maxLen)}...`
       : argsText;
   }
 };

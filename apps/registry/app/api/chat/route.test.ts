@@ -1,5 +1,10 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { jsonSchema, type ModelMessage, type ToolSet } from "ai";
+import {
+  jsonSchema,
+  type ModelMessage,
+  type TextStreamPart,
+  type ToolSet,
+} from "ai";
 import { RESUMABLE_STREAM_ID_HEADER } from "assistant-stream/resumable";
 
 const mocks = vi.hoisted(() => ({
@@ -16,7 +21,7 @@ const mocks = vi.hoisted(() => ({
         abortSignal?: AbortSignal;
         messages: ModelMessage[];
         tools?: ToolSet;
-      }) => { toUIMessageStreamResponse: () => Response }
+      }) => { stream: ReadableStream<TextStreamPart<ToolSet>> }
     >(),
   getMcpTools: vi.fn<() => Promise<ToolSet>>(),
   getMcpClient:
@@ -61,7 +66,19 @@ const tools = {
 beforeEach(() => {
   mocks.convertToModelMessages.mockResolvedValue(modelMessages);
   mocks.streamText.mockImplementation(() => ({
-    toUIMessageStreamResponse: () => new Response("streamed answer"),
+    stream: new ReadableStream({
+      start: (controller) => {
+        controller.enqueue({ type: "start" });
+        controller.enqueue({ type: "text-start", id: "text-1" });
+        controller.enqueue({
+          type: "text-delta",
+          id: "text-1",
+          text: "streamed answer",
+        });
+        controller.enqueue({ type: "text-end", id: "text-1" });
+        controller.close();
+      },
+    }),
   }));
   mocks.getMcpTools.mockResolvedValue({});
   mocks.getMcpClient.mockResolvedValue({
@@ -157,7 +174,11 @@ describe.each(routes)("$name chat route", ({ path, hasTools, resumable }) => {
       controller.abort();
       expect(request.signal.aborted).toBe(true);
       if (!resumable) expect(options.abortSignal?.aborted).toBe(true);
-      expect(await response.text()).toBe("streamed answer");
+      const body = await response.text();
+      expect(body).toContain("streamed answer");
+      if (resumable) {
+        expect(body).toMatch(/"type":"start","messageId":"[^"]+"/);
+      }
     },
   );
 
@@ -236,7 +257,7 @@ describe.each(
   });
 });
 
-it("preserves MCP tools and lets frontend tools override matching names in both calls", async () => {
+it("keeps MCP tools ahead of uploaded tools with the same name in both calls", async () => {
   const serverTool = {
     description: "Server tool",
     inputSchema: jsonSchema({ type: "object", properties: {} }),
@@ -254,8 +275,7 @@ it("preserves MCP tools and lets frontend tools override matching names in both 
   const [stream] = mocks.streamText.mock.calls[0]!;
   expect(conversion?.tools).toBe(stream.tools);
   expect(stream.tools?.serverOnly).toBe(serverTool);
-  expect(stream.tools?.lookup).not.toBe(serverTool);
-  expect(stream.tools?.lookup?.toModelOutput).toBeTypeOf("function");
+  expect(stream.tools?.lookup).toBe(serverTool);
 });
 
 describe.each(mcpRoutes)("mcp template $name route", ({ path, body }) => {

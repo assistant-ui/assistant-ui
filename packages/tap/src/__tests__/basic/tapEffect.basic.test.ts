@@ -84,7 +84,6 @@ describe("useEffect - Basic Functionality", () => {
       manager.renderAndMount();
       manager.cleanup();
 
-      // Cleanup should run in reverse order (LIFO)
       expect(cleanupOrder).toEqual(["first", "second", "third"]);
     });
   });

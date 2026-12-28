@@ -1,17 +1,14 @@
-import { act, createElement, useLayoutEffect } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createElement, useLayoutEffect } from "react";
 import { renderToString } from "react-dom/server";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { testTaskElapsed } from "../../../../__tests__/task-elapsed";
 import {
   formatElapsed,
   taskLabel,
   taskMeta,
   taskStateOf,
   useTaskElapsed,
-  type TaskTiming,
 } from "./task";
-
-(globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
 describe("taskStateOf", () => {
   it.each([
@@ -32,20 +29,21 @@ describe("taskStateOf", () => {
 
 describe("taskLabel", () => {
   it.each([
-    ["description", "description"],
-    ["task", "task"],
-    ["title", "title"],
-    ["name", "name"],
-    ["prompt", "prompt"],
-    ["query", "query"],
-    ["instructions", "instructions"],
-  ])("prefers %s when it is the first populated key", (key, value) => {
+    ["description", "task"],
+    ["task", "title"],
+    ["title", "name"],
+    ["name", "prompt"],
+    ["prompt", "query"],
+    ["query", "instructions"],
+    ["instructions", undefined],
+  ] as const)("prefers %s when it is the first populated key", (key, next) => {
     expect(
-      taskLabel("task", {
-        [key]: value,
-        ...(key === "instructions" ? {} : { instructions: "later" }),
+      taskLabel("delegate", {
+        instructions: "last",
+        ...(next && { [next]: "later" }),
+        [key]: "first",
       }),
-    ).toBe(value);
+    ).toBe("first");
   });
 
   it("skips blank values before using the next label key", () => {
@@ -87,29 +85,7 @@ describe("formatElapsed", () => {
 });
 
 describe("useTaskElapsed", () => {
-  let container: HTMLDivElement;
-  let root: Root;
-
-  beforeEach(() => {
-    container = document.createElement("div");
-    document.body.appendChild(container);
-    root = createRoot(container);
-  });
-
-  afterEach(async () => {
-    await act(async () => {
-      root.unmount();
-    });
-    container.remove();
-  });
-
-  const Probe = ({
-    timing,
-    running,
-  }: {
-    timing?: TaskTiming;
-    running: boolean;
-  }) => createElement("output", null, String(useTaskElapsed(timing, running)));
+  testTaskElapsed(useTaskElapsed);
 
   it("does not read the clock during server render", () => {
     const Baseline = () => {
@@ -119,70 +95,17 @@ describe("useTaskElapsed", () => {
     const expected = renderToString(createElement(Baseline));
     const now = vi.spyOn(Date, "now");
     try {
-      expect(
-        renderToString(
-          createElement(Probe, {
-            running: true,
-            timing: { startedAt: 5_000 },
-          }),
-        ),
-      ).toBe(expected);
+      function Probe() {
+        return createElement(
+          "output",
+          null,
+          String(useTaskElapsed({ startedAt: 5_000 }, true)),
+        );
+      }
+      expect(renderToString(createElement(Probe))).toBe(expected);
       expect(now).not.toHaveBeenCalled();
     } finally {
       now.mockRestore();
-    }
-  });
-
-  it("returns undefined without timing and the completed duration for settled work", async () => {
-    await act(async () => {
-      root.render(createElement(Probe, { running: false }));
-    });
-    expect(container.textContent).toBe("undefined");
-
-    await act(async () => {
-      root.render(
-        createElement(Probe, {
-          running: false,
-          timing: { startedAt: 1_000, completedAt: 3_400 },
-        }),
-      );
-    });
-    expect(container.textContent).toBe("2400");
-  });
-
-  it("catches up on mount, ticks, and stops when work ends", async () => {
-    vi.useFakeTimers();
-    try {
-      vi.setSystemTime(10_000);
-      await act(async () => {
-        root.render(
-          createElement(Probe, { running: true, timing: { startedAt: 5_000 } }),
-        );
-      });
-      expect(container.textContent).toBe("5000");
-
-      await act(async () => {
-        vi.advanceTimersByTime(1_000);
-      });
-      expect(container.textContent).toBe("6000");
-
-      await act(async () => {
-        root.render(
-          createElement(Probe, {
-            running: false,
-            timing: { startedAt: 5_000 },
-          }),
-        );
-      });
-      expect(container.textContent).toBe("undefined");
-      expect(vi.getTimerCount()).toBe(0);
-
-      await act(async () => {
-        vi.advanceTimersByTime(2_000);
-      });
-      expect(container.textContent).toBe("undefined");
-    } finally {
-      vi.useRealTimers();
     }
   });
 });

@@ -26,5 +26,7 @@ it("lists every platform the nav lists", () => {
     ["React Native", "/native"],
     ["Ink", "/ink"],
     ["Vue", "/docs/vue"],
+    ["Solid", "/docs/solid"],
+    ["Svelte", "/docs/svelte"],
   ]);
 });

@@ -60,6 +60,24 @@ function runningAssistant(id: string): ThreadAssistantMessage {
   };
 }
 
+function createHangingAgent() {
+  const runAgent = vi.fn(
+    async (
+      _input: unknown,
+      _subscriber: Subscriber,
+      options: { signal: AbortSignal },
+    ) => {
+      await new Promise<void>((resolve) =>
+        options.signal.addEventListener("abort", () => resolve(), {
+          once: true,
+        }),
+      );
+    },
+  );
+  const agent = { runAgent, abortRun: vi.fn() } as unknown as HttpAgent;
+  return { agent, runAgent };
+}
+
 function renderRuntime(
   load: (id: string) => Promise<ThreadLoad>,
   create: () => Promise<void> = async () => {},
@@ -393,20 +411,7 @@ describe("useAgUiRuntime thread switching", () => {
   });
 
   it("discards sends queued behind the active run when switching threads", async () => {
-    const runAgent = vi.fn(
-      async (
-        _input: unknown,
-        _subscriber: Subscriber,
-        options: { signal: AbortSignal },
-      ) => {
-        await new Promise<void>((resolve) =>
-          options.signal.addEventListener("abort", () => resolve(), {
-            once: true,
-          }),
-        );
-      },
-    );
-    const agent = { runAgent, abortRun: vi.fn() } as unknown as HttpAgent;
+    const { agent, runAgent } = createHangingAgent();
     const { result } = renderRuntime(
       async () => ({ messages: [message("loaded")] }),
       undefined,
@@ -426,6 +431,9 @@ describe("useAgUiRuntime thread switching", () => {
       });
     });
     expect(runAgent).toHaveBeenCalledOnce();
+    expect(
+      result.current.thread.composer.getState().queue.map((i) => i.prompt),
+    ).toEqual(["queued"]);
 
     await act(async () => {
       await result.current.threads.switchToThread("thread-a");
@@ -434,6 +442,7 @@ describe("useAgUiRuntime thread switching", () => {
     expect(result.current.thread.getState().messages.map((m) => m.id)).toEqual([
       "loaded",
     ]);
+    expect(result.current.thread.composer.getState().queue).toEqual([]);
     expect(runAgent).toHaveBeenCalledOnce();
   });
 
@@ -491,20 +500,7 @@ describe("useAgUiRuntime thread switching", () => {
   });
 
   it("drops every send started by onCancel while switching", async () => {
-    const runAgent = vi.fn(
-      async (
-        _input: unknown,
-        _subscriber: Subscriber,
-        options: { signal: AbortSignal },
-      ) => {
-        await new Promise<void>((resolve) =>
-          options.signal.addEventListener("abort", () => resolve(), {
-            once: true,
-          }),
-        );
-      },
-    );
-    const agent = { runAgent, abortRun: vi.fn() } as unknown as HttpAgent;
+    const { agent, runAgent } = createHangingAgent();
     let result!: ReturnType<typeof renderRuntime>["result"];
     const onCancel = vi.fn(() => {
       void result.current.thread.append("from onCancel");
@@ -533,20 +529,7 @@ describe("useAgUiRuntime thread switching", () => {
   });
 
   it("drops a reload started by onCancel during the final reset", async () => {
-    const runAgent = vi.fn(
-      async (
-        _input: unknown,
-        _subscriber: Subscriber,
-        options: { signal: AbortSignal },
-      ) => {
-        await new Promise<void>((resolve) =>
-          options.signal.addEventListener("abort", () => resolve(), {
-            once: true,
-          }),
-        );
-      },
-    );
-    const agent = { runAgent, abortRun: vi.fn() } as unknown as HttpAgent;
+    const { agent, runAgent } = createHangingAgent();
     let result!: ReturnType<typeof renderRuntime>["result"];
     const onCancel = vi.fn(() => {
       void result.current.thread.startRun({ parentId: null });
@@ -575,20 +558,7 @@ describe("useAgUiRuntime thread switching", () => {
   });
 
   it("lets a switch started by onCancel supersede the cancelled switch", async () => {
-    const runAgent = vi.fn(
-      async (
-        _input: unknown,
-        _subscriber: Subscriber,
-        options: { signal: AbortSignal },
-      ) => {
-        await new Promise<void>((resolve) =>
-          options.signal.addEventListener("abort", () => resolve(), {
-            once: true,
-          }),
-        );
-      },
-    );
-    const agent = { runAgent, abortRun: vi.fn() } as unknown as HttpAgent;
+    const { agent, runAgent } = createHangingAgent();
     let result!: ReturnType<typeof renderRuntime>["result"];
     let switchB!: Promise<void>;
     ({ result } = renderRuntime(
@@ -714,20 +684,7 @@ describe("useAgUiRuntime thread switching", () => {
   });
 
   it("does not dispatch a queued send on the aborted run's idle edge", async () => {
-    const runAgent = vi.fn(
-      async (
-        _input: unknown,
-        _subscriber: Subscriber,
-        options: { signal: AbortSignal },
-      ) => {
-        await new Promise<void>((resolve) =>
-          options.signal.addEventListener("abort", () => resolve(), {
-            once: true,
-          }),
-        );
-      },
-    );
-    const agent = { runAgent, abortRun: vi.fn() } as unknown as HttpAgent;
+    const { agent, runAgent } = createHangingAgent();
     const { result } = renderRuntime(
       async () => ({ messages: [message("loaded")] }),
       undefined,
@@ -764,6 +721,9 @@ describe("useAgUiRuntime thread switching", () => {
       void result.current.thread.append("new thread prompt");
     });
     await waitFor(() => expect(runAgent).toHaveBeenCalledTimes(2));
+    expect(runAgent.mock.calls[1]?.[0]).toMatchObject({
+      messages: [{ content: "loaded" }, { content: "new thread prompt" }],
+    });
   });
 
   it("keeps the queue usable after onCancel queues a send mid-switch", async () => {

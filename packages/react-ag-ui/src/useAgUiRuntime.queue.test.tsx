@@ -50,6 +50,42 @@ const mount = (runtime: AssistantRuntime) =>
     </AssistantRuntimeProvider>,
   );
 
+const mountWithQueuedSend = async () => {
+  const { agent, runAgent, release } = gatedAgent();
+
+  const { result, rerender } = renderHook(
+    ({ isSendDisabled }) =>
+      useAgUiRuntime({
+        agent,
+        unstable_enableMessageQueue: true,
+        isSendDisabled,
+      }),
+    { initialProps: { isSendDisabled: false } },
+  );
+  mount(result.current);
+
+  await act(async () => {
+    await result.current.thread.append({
+      role: "user",
+      content: [{ type: "text", text: "first" }],
+    });
+  });
+  await waitFor(() => expect(runAgent).toHaveBeenCalledTimes(1));
+
+  await act(async () => {
+    await result.current.thread.append({
+      role: "user",
+      content: [{ type: "text", text: "second" }],
+      parentId: result.current.thread.getState().messages.at(-1)?.id ?? null,
+    });
+  });
+  await waitFor(() =>
+    expect(screen.getByTestId("queued").textContent).toBe("second"),
+  );
+
+  return { result, rerender, runAgent, release };
+};
+
 afterEach(() => {
   cleanup();
 });
@@ -97,37 +133,8 @@ describe("useAgUiRuntime unstable_enableMessageQueue", () => {
   });
 
   it("holds queued sends while sending is disabled", async () => {
-    const { agent, runAgent, release } = gatedAgent();
+    const { result, rerender, runAgent, release } = await mountWithQueuedSend();
 
-    const { result, rerender } = renderHook(
-      ({ isSendDisabled }) =>
-        useAgUiRuntime({
-          agent,
-          unstable_enableMessageQueue: true,
-          isSendDisabled,
-        }),
-      { initialProps: { isSendDisabled: false } },
-    );
-    mount(result.current);
-
-    await act(async () => {
-      await result.current.thread.append({
-        role: "user",
-        content: [{ type: "text", text: "first" }],
-      });
-    });
-    await waitFor(() => expect(runAgent).toHaveBeenCalledTimes(1));
-
-    await act(async () => {
-      await result.current.thread.append({
-        role: "user",
-        content: [{ type: "text", text: "second" }],
-        parentId: result.current.thread.getState().messages.at(-1)?.id ?? null,
-      });
-    });
-    await waitFor(() =>
-      expect(screen.getByTestId("queued").textContent).toBe("second"),
-    );
     rerender({ isSendDisabled: true });
 
     await act(async () => {
@@ -141,43 +148,20 @@ describe("useAgUiRuntime unstable_enableMessageQueue", () => {
 
     rerender({ isSendDisabled: false });
     await waitFor(() => expect(runAgent).toHaveBeenCalledTimes(2));
+    expect(runAgent.mock.calls[1]?.[0]).toEqual(
+      expect.objectContaining({
+        messages: expect.arrayContaining([
+          expect.objectContaining({ role: "user", content: "second" }),
+        ]),
+      }),
+    );
     await waitFor(() =>
       expect(screen.getByTestId("queued").textContent).toBe(""),
     );
   });
 
   it("preserves queued sends when the active run is cancelled", async () => {
-    const { agent, runAgent, release } = gatedAgent();
-
-    const { result, rerender } = renderHook(
-      ({ isSendDisabled }) =>
-        useAgUiRuntime({
-          agent,
-          unstable_enableMessageQueue: true,
-          isSendDisabled,
-        }),
-      { initialProps: { isSendDisabled: false } },
-    );
-    mount(result.current);
-
-    await act(async () => {
-      await result.current.thread.append({
-        role: "user",
-        content: [{ type: "text", text: "first" }],
-      });
-    });
-    await waitFor(() => expect(runAgent).toHaveBeenCalledTimes(1));
-
-    await act(async () => {
-      await result.current.thread.append({
-        role: "user",
-        content: [{ type: "text", text: "second" }],
-        parentId: result.current.thread.getState().messages.at(-1)?.id ?? null,
-      });
-    });
-    await waitFor(() =>
-      expect(screen.getByTestId("queued").textContent).toBe("second"),
-    );
+    const { result, rerender, runAgent, release } = await mountWithQueuedSend();
 
     act(() => {
       result.current.thread.cancelRun();

@@ -32,7 +32,7 @@ tools: {
 },
 ```
 
-The route returns `result.toUIMessageStreamResponse()`. To render the call, register a Vue component for `weather` as shown in [Tool UI](/docs/vue/tool-ui). The tool's server implementation does not need a browser toolkit entry.
+The route returns the stream with `createUIMessageStreamResponse()`. To render the call, register a Vue component for `weather` as shown in [Tool UI](/docs/vue/tool-ui). The tool's server implementation does not need a browser toolkit entry.
 
 ## Frontend tools
 
@@ -58,18 +58,21 @@ export const toolkit = defineToolkit({
 });
 ```
 
-Register the toolkit with `Tools({ toolkit })` from `@assistant-ui/core/react` under `tools` in `AuiConfig`:
+Register the toolkit with `Tools({ toolkit })` from `@assistant-ui/core/react` under `tools` in `AuiConfig`. Set `sendAutomaticallyWhen` on the runtime too: a browser tool finishes after the response ends, and its result reaches the model only if the client sends another request. Without it the chat stops after the tool runs.
 
 ```vue title="app/components/Assistant.client.vue"
 <script setup lang="ts">
 import { AuiConfig, AuiProvider } from "@assistant-ui/vue";
 import { AISDKChat } from "@assistant-ui/ai-sdk";
 import { Tools } from "@assistant-ui/core/react";
+import { lastAssistantMessageIsCompleteWithToolCalls } from "ai";
 import { toolkit } from "~/toolkit";
 import Thread from "~/components/assistant-ui/thread.vue";
 
 const config = AuiConfig({
-  threads: AISDKChat(),
+  threads: AISDKChat({
+    sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithToolCalls,
+  }),
   tools: Tools({ toolkit }),
 });
 </script>
@@ -90,10 +93,12 @@ import { openai } from "@ai-sdk/openai";
 import { frontendTools, type FrontendTools } from "@assistant-ui/ai-sdk";
 import {
   convertToModelMessages,
+  createUIMessageStreamResponse,
+  isStepCount,
   jsonSchema,
-  stepCountIs,
   streamText,
   tool,
+  toUIMessageStream,
   type UIMessage,
 } from "ai";
 
@@ -135,14 +140,17 @@ export default defineEventHandler(async (event) => {
     abortSignal: abortController.signal,
     model: openai("gpt-6-luna"),
     messages: await convertToModelMessages(messages, { tools: aiSDKTools }),
-    system,
-    stopWhen: stepCountIs(3),
+    instructions: system,
+    stopWhen: isStepCount(3),
     tools: aiSDKTools,
   });
 
-  return result.toUIMessageStreamResponse({
-    onError: (error) =>
-      error instanceof Error ? error.message : String(error),
+  return createUIMessageStreamResponse({
+    stream: toUIMessageStream({
+      stream: result.stream,
+      onError: (error) =>
+        error instanceof Error ? error.message : String(error),
+    }),
   });
 });
 ```
@@ -151,7 +159,7 @@ The shared runtime's `ToolInvocationTracker` handles frontend `execute` calls in
 
 ## Tools that wait for the user
 
-A toolkit entry with `type: "human"` has `parameters` and a renderer, but no `execute`. The call stays in `requires-action` until the rendered tool UI calls `tool.addResult(result)`. The renderer receives one `tool` prop in Vue. See [Tool UI](/docs/vue/tool-ui) for a component that collects the result.
+A toolkit entry with `type: "human"` has `parameters` and a renderer, but no `execute`. The call stays in `requires-action` until the rendered tool UI calls `tool.addResult(result)`, and the same `sendAutomaticallyWhen` sends the answer to the model. The renderer receives one `tool` prop in Vue. See [Tool UI](/docs/vue/tool-ui) for a component that collects the result.
 
 ## Toolkit entry fields
 

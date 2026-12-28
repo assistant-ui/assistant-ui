@@ -36,6 +36,8 @@ const mocks = vi.hoisted(() => ({
   controller: {
     load: vi.fn().mockResolvedValue(undefined),
     sendMessage: vi.fn().mockResolvedValue(undefined),
+    regenerate: vi.fn().mockResolvedValue(undefined),
+    sendStagedMessage: vi.fn().mockResolvedValue(false),
     replyToPermission: vi.fn().mockResolvedValue(undefined),
     replyToQuestion: vi.fn().mockResolvedValue(undefined),
     rejectQuestion: vi.fn().mockResolvedValue(undefined),
@@ -75,7 +77,8 @@ vi.mock("./OpenCodeThreadController", async (importOriginal) => {
     refresh = vi.fn().mockResolvedValue(undefined);
     sendMessage = mocks.controller.sendMessage;
     stageMessage = vi.fn().mockResolvedValue(undefined);
-    sendStagedMessage = vi.fn().mockResolvedValue(false);
+    sendStagedMessage = mocks.controller.sendStagedMessage;
+    regenerate = mocks.controller.regenerate;
     cancel = vi.fn().mockResolvedValue(undefined);
     revert = vi.fn().mockResolvedValue(undefined);
     unrevert = vi.fn().mockResolvedValue(undefined);
@@ -90,6 +93,7 @@ vi.mock("./OpenCodeThreadController", async (importOriginal) => {
 });
 
 import { createOpenCodeThreadState } from "./openCodeThreadState";
+import type { OpenCodeRuntimeOptions } from "./types";
 import { useOpenCodeRuntime } from "./useOpenCodeRuntime";
 
 type ApprovalAdapter = {
@@ -100,6 +104,7 @@ type ApprovalAdapter = {
 
 type RuntimeAdapter = ApprovalAdapter & {
   onNew?: (message: { role: "user"; content: [] }) => Promise<void> | void;
+  onReload?: (parentId: string | null) => Promise<void> | void;
   messageRepository?: { messages: unknown[] };
 };
 
@@ -109,6 +114,29 @@ const createStubClient = () =>
 const stubClient = createStubClient();
 
 let root: Root | undefined;
+
+const arrangeNewThread = () => {
+  mocks.threadListItem.externalId = undefined;
+  mocks.threadListItem.remoteId = undefined;
+  mocks.threadListItem.status = "new";
+  mocks.state = createOpenCodeThreadState("session-1");
+};
+
+const mountNewThread = async (
+  options: OpenCodeRuntimeOptions = { client: stubClient },
+) => {
+  arrangeNewThread();
+  const App = (props: OpenCodeRuntimeOptions) => {
+    useOpenCodeRuntime(props);
+    return null;
+  };
+  const render = (next = options) =>
+    act(async () => root!.render(createElement(App, next)));
+
+  root = createRoot(document.createElement("div"));
+  await render();
+  return { render };
+};
 
 afterEach(() => {
   act(() => root?.unmount());
@@ -129,6 +157,8 @@ afterEach(() => {
     .mockResolvedValue({ data: { id: "session-1" } });
   mocks.controller.load.mockReset().mockResolvedValue(undefined);
   mocks.controller.sendMessage.mockReset().mockResolvedValue(undefined);
+  mocks.controller.regenerate.mockReset().mockResolvedValue(undefined);
+  mocks.controller.sendStagedMessage.mockReset().mockResolvedValue(false);
   mocks.controller.replyToPermission.mockReset().mockResolvedValue(undefined);
   mocks.controller.replyToQuestion.mockReset().mockResolvedValue(undefined);
   mocks.controller.rejectQuestion.mockReset().mockResolvedValue(undefined);
@@ -224,18 +254,7 @@ describe("useOpenCodeRuntime", () => {
   });
 
   it("keeps a new thread enabled and prompts before ids land", async () => {
-    mocks.threadListItem.externalId = undefined;
-    mocks.threadListItem.remoteId = undefined;
-    mocks.threadListItem.status = "new";
-    mocks.state = createOpenCodeThreadState("session-1");
-
-    const App = () => {
-      useOpenCodeRuntime({ client: stubClient });
-      return null;
-    };
-
-    root = createRoot(document.createElement("div"));
-    await act(async () => root!.render(createElement(App)));
+    const { render } = await mountNewThread();
 
     const adapter = mocks.adapters.at(-1) as RuntimeAdapter & {
       isDisabled?: boolean;
@@ -256,30 +275,56 @@ describe("useOpenCodeRuntime", () => {
     mocks.threadListItem.externalId = "session-1";
     mocks.threadListItem.remoteId = "session-1";
     mocks.threadListItem.status = "regular";
-    await act(async () => root!.render(createElement(App)));
+    await render();
 
     expect(mocks.controller.sendMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it("regenerates a reply with the default model and agent", async () => {
+    mocks.state = createOpenCodeThreadState("session-1");
+    const defaultModel = { providerID: "openai", modelID: "gpt" };
+    const onError = vi.fn();
+    const App = () => {
+      useOpenCodeRuntime({
+        client: stubClient,
+        defaultModel,
+        defaultAgent: "build",
+        onError,
+      });
+      return null;
+    };
+    root = createRoot(document.createElement("div"));
+    await act(async () => root!.render(createElement(App)));
+    const adapter = mocks.adapters.at(-1) as RuntimeAdapter;
+
+    await adapter.onReload!("msg-user");
+    expect(mocks.controller.regenerate).toHaveBeenCalledExactlyOnceWith(
+      "msg-user",
+      { model: defaultModel, agent: "build" },
+    );
+
+    mocks.controller.sendStagedMessage.mockResolvedValueOnce(true);
+    await adapter.onReload!("local:staged");
+    expect(mocks.controller.sendStagedMessage).toHaveBeenLastCalledWith(
+      "local:staged",
+      { model: defaultModel, agent: "build" },
+    );
+    expect(mocks.controller.regenerate).toHaveBeenCalledOnce();
+
+    const error = new Error("session busy");
+    mocks.controller.regenerate.mockRejectedValueOnce(error);
+    await expect(adapter.onReload!("msg-user")).rejects.toBe(error);
+    expect(onError).toHaveBeenCalledExactlyOnceWith(error);
   });
 
   it("sends after core starts initialize and status leaves new", async () => {
     const sessionCreate = Promise.withResolvers<{ data: { id: string } }>();
     mocks.sessionCreate.mockReturnValue(sessionCreate.promise);
-    mocks.threadListItem.externalId = undefined;
-    mocks.threadListItem.remoteId = undefined;
-    mocks.threadListItem.status = "new";
-    mocks.state = createOpenCodeThreadState("session-1");
-
-    const App = () => {
-      useOpenCodeRuntime({ client: stubClient });
-      return null;
-    };
-
-    root = createRoot(document.createElement("div"));
-    await act(async () => root!.render(createElement(App)));
+    const { render } = await mountNewThread();
 
     const initialization = mocks.threadListItem.initialize();
     mocks.threadListItem.status = "regular";
-    await act(async () => root!.render(createElement(App)));
+    await render();
 
     const adapter = mocks.adapters.at(-1) as RuntimeAdapter & {
       isDisabled?: boolean;
@@ -300,20 +345,9 @@ describe("useOpenCodeRuntime", () => {
 
   it("settles queued sends when session initialization fails", async () => {
     const initializationError = new Error("session create failed");
-    mocks.threadListItem.externalId = undefined;
-    mocks.threadListItem.remoteId = undefined;
-    mocks.threadListItem.status = "new";
-    mocks.state = createOpenCodeThreadState("session-1");
     mocks.sessionCreate.mockRejectedValue(initializationError);
     const onError = vi.fn();
-
-    const App = () => {
-      useOpenCodeRuntime({ client: stubClient, onError });
-      return null;
-    };
-
-    root = createRoot(document.createElement("div"));
-    await act(async () => root!.render(createElement(App)));
+    await mountNewThread({ client: stubClient, onError });
 
     const adapter = mocks.adapters.at(-1) as RuntimeAdapter;
     const message: Parameters<NonNullable<RuntimeAdapter["onNew"]>>[0] = {
@@ -329,18 +363,7 @@ describe("useOpenCodeRuntime", () => {
   it("drops pending new-thread sends after runtime teardown", async () => {
     const sessionCreate = Promise.withResolvers<{ data: { id: string } }>();
     mocks.sessionCreate.mockReturnValue(sessionCreate.promise);
-    mocks.threadListItem.externalId = undefined;
-    mocks.threadListItem.remoteId = undefined;
-    mocks.threadListItem.status = "new";
-    mocks.state = createOpenCodeThreadState("session-1");
-
-    const App = () => {
-      useOpenCodeRuntime({ client: stubClient });
-      return null;
-    };
-
-    root = createRoot(document.createElement("div"));
-    await act(async () => root!.render(createElement(App)));
+    await mountNewThread();
 
     const adapter = mocks.adapters.at(-1) as RuntimeAdapter;
     const sendPromise = adapter.onNew!({ role: "user", content: [] });
@@ -357,29 +380,13 @@ describe("useOpenCodeRuntime", () => {
   it("clears pending optimistic messages after client replacement", async () => {
     const sessionCreate = Promise.withResolvers<{ data: { id: string } }>();
     mocks.sessionCreate.mockReturnValue(sessionCreate.promise);
-    mocks.threadListItem.externalId = undefined;
-    mocks.threadListItem.remoteId = undefined;
-    mocks.threadListItem.status = "new";
-    mocks.state = createOpenCodeThreadState("session-1");
-
-    const App = ({ client }: { client: typeof stubClient }) => {
-      useOpenCodeRuntime({ client });
-      return null;
-    };
-
-    root = createRoot(document.createElement("div"));
-    await act(async () =>
-      root!.render(createElement(App, { client: stubClient })),
-    );
+    const { render } = await mountNewThread();
 
     const adapter = mocks.adapters.at(-1) as RuntimeAdapter;
     const sendPromise = adapter.onNew!({ role: "user", content: [] });
     await vi.waitFor(() => expect(mocks.sessionCreate).toHaveBeenCalledOnce());
 
-    const replacementClient = createStubClient();
-    await act(async () =>
-      root!.render(createElement(App, { client: replacementClient })),
-    );
+    await render({ client: createStubClient() });
 
     await act(async () => {
       sessionCreate.resolve({ data: { id: "session-1" } });
@@ -394,10 +401,7 @@ describe("useOpenCodeRuntime", () => {
   it("keeps a pending new-thread send across StrictMode effect replay", async () => {
     const sessionCreate = Promise.withResolvers<{ data: { id: string } }>();
     mocks.sessionCreate.mockReturnValue(sessionCreate.promise);
-    mocks.threadListItem.externalId = undefined;
-    mocks.threadListItem.remoteId = undefined;
-    mocks.threadListItem.status = "new";
-    mocks.state = createOpenCodeThreadState("session-1");
+    arrangeNewThread();
     let sendPromise: Promise<void> | void;
 
     const Harness = () => {

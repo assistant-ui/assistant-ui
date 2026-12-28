@@ -1,4 +1,4 @@
-import { sanitizeTerminalText } from "../sanitizeTerminalText";
+import { sanitizeTerminalText } from "@assistant-ui/core/internal";
 
 export type OSCVariant = "osc9" | "osc99" | "osc777";
 

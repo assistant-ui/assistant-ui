@@ -66,6 +66,7 @@ The toolkit does not import the spec code. To render your own components, build 
 ```tsx
 import { createWidgetToolkit } from "generative-frame/assistant-ui";
 import { createSpecToolkit } from "generative-frame/spec/assistant-ui";
+import { catalog, components, handlers } from "./spec";
 
 const widgets = createWidgetToolkit({
   spec: createSpecToolkit(catalog, { components, handlers }),
@@ -84,10 +85,12 @@ Results of the tool calls before a `render_spec` call are in its state under `/t
 
 `createWidgetToolkit` and frame mode run only in a browser. With `@assistant-ui/react-native`, `createSpecToolkit` from `generative-frame/spec/assistant-ui` resolves to a React Native build, and its entries go straight into your toolkit:
 
-```tsx
+```tsx title="widgets.native.tsx"
+import { toSpecCatalog } from "@assistant-ui/generative-ui/spec";
 import { Tools, useAssistantInstructions } from "@assistant-ui/react-native";
 import { createSpecToolkit } from "generative-frame/spec/assistant-ui";
 
+const { catalog, components } = toSpecCatalog();
 const spec = createSpecToolkit(catalog, { components });
 const tools = Tools({
   toolkit: spec.entries({ execution: "frontend", display: "standalone" }),
@@ -110,8 +113,10 @@ With `@assistant-ui/vue`, `createSpecToolkit` from `generative-frame/spec/assist
 
 ```ts
 import { Tools } from "@assistant-ui/core/react";
+import { toSpecCatalog } from "@assistant-ui/generative-ui/vue";
 import { createSpecToolkit } from "generative-frame/spec/assistant-ui/vue";
 
+const { catalog, components } = toSpecCatalog();
 const spec = createSpecToolkit(catalog, { components });
 const tools = Tools({
   toolkit: spec.entries({ execution: "frontend", display: "standalone" }),
@@ -140,7 +145,7 @@ export async function POST(req: Request) {
   const result = streamText({
     model,
     messages: await convertToModelMessages(messages),
-    ...(system ? { system } : {}),
+    ...(system ? { instructions: system } : {}),
     tools: frontendTools(tools ?? {}),
   });
   // return the UI message stream response as your route already does
@@ -152,19 +157,20 @@ The instructions from `useWidgetInstructions` arrive in `system`.
 With `execution: "backend"`, the toolkit only renders, and the server runs the tools:
 
 ```ts
-import { jsonSchema, streamText } from "ai";
+import { jsonSchema, streamText, type ModelMessage } from "ai";
 import {
   buildWidgetInstructions,
   createWidgetTools,
   toAISDKTools,
 } from "generative-frame/tools";
 
+declare const messages: ModelMessage[];
 const widgetTools = createWidgetTools();
 const { preview_widget: _preview, ...serverTools } = widgetTools;
 
 const result = streamText({
   model,
-  system: await buildWidgetInstructions(widgetTools),
+  instructions: await buildWidgetInstructions(widgetTools),
   messages,
   tools: toAISDKTools(serverTools, { jsonSchema }),
 });
@@ -177,11 +183,13 @@ const result = streamText({
 In frontend execution, the `show_widget` and `edit_widget` results wait for the frame in the thread to finish rendering and carry a `render` field:
 
 ```ts
-// the frame ended and settled
-{ status: "rendered", ok, blank, height, errors, console, feedback }
+import type { WidgetRenderReport } from "generative-frame/assistant-ui";
 
-// the frame had not finished within the timeout
-{ status: "timeout", feedback }
+function readReport(report: WidgetRenderReport) {
+  if (report.status === "timeout") return report.feedback;
+  const { ok, blank, height, errors, console, feedback } = report;
+  return { ok, blank, height, errors, console, feedback };
+}
 ```
 
 `errors` are the widget's errors, `console` its console warnings and errors (most recent last), and `feedback` is model-readable text in the same format as [`buildRepairFeedback`](/generative-frame/docs/repair). The model sees a script error, a blocked resource, or a blank render in the tool result and can fix it with `edit_widget`. A call that fails before rendering (an empty `widget_code`, an edit that does not match) returns its error without `render`.

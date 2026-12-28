@@ -97,13 +97,38 @@ function partsOf(content: unknown): OutputContentPart[] {
   return out;
 }
 
-/** A tool's output: plain text, a JSON { output, metadata } (older Codex), or content items. */
-function outputOf(raw: unknown): {
+/** The tools that run a command or patch (shell_command in older Codex), whose text results start with Codex's own lines. */
+const COMMAND_TOOLS = new Set([
+  "exec_command",
+  "write_stdin",
+  "apply_patch",
+  "shell_command",
+]);
+/** Those lines once it finished, with its exit code: a process's, and a patch's or shell_command's. exec_command has both, as it also applies patches. */
+const COMMAND_RESULTS = [
+  /^(?:Chunk ID: .*\n)?Wall time: .* seconds\nProcess exited with code (-?\d+)\n(?:Original token count: \d+\n)?Output:\n/,
+  /^Exit code: (-?\d+)\nWall time: .* seconds\n(?:Total output lines: \d+\n)?Output:\n/,
+];
+
+/** A tool's output: plain text (a finished command's after Codex's own lines), a JSON { output, metadata } (older Codex), or content items. */
+function outputOf(
+  raw: unknown,
+  tool: string | undefined,
+): {
   parts: OutputContentPart[];
   exitCode?: number;
 } {
   let parsed: unknown = raw;
   if (typeof raw === "string") {
+    if (tool && COMMAND_TOOLS.has(tool))
+      for (const result of COMMAND_RESULTS) {
+        const ran = result.exec(raw);
+        if (ran)
+          return {
+            parts: [{ type: "text", text: raw.slice(ran[0].length) }],
+            exitCode: Number(ran[1]),
+          };
+      }
     try {
       parsed = JSON.parse(raw);
     } catch {
@@ -429,7 +454,7 @@ export function codexFold({ path, session }: CodexFoldOptions): LogFold {
         open = undefined;
         const call = calls.get(str(p.call_id) ?? "");
         if (!call) return;
-        const { parts, exitCode } = outputOf(p.output);
+        const { parts, exitCode } = outputOf(p.output, call.action.name);
         call.action.output = parts;
         if (at) call.action.end_time = at;
         if (exitCode !== undefined && exitCode !== 0) {

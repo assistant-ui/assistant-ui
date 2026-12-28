@@ -69,7 +69,7 @@ describe("SafeContentFrame", () => {
     document.body.replaceChildren();
   });
 
-  it("cleans up the shadow host and message channel on dispose", async () => {
+  const mountShadowFrame = async () => {
     const container = document.createElement("div");
     document.body.appendChild(container);
     const renderer = new SafeContentFrame("test", {
@@ -83,10 +83,16 @@ describe("SafeContentFrame", () => {
     });
 
     const iframe = shadowRoot!.querySelector("iframe")!;
-    setContentWindow(iframe);
+    const contentWindow = setContentWindow(iframe);
+    return { container, framePromise, iframe, contentWindow };
+  };
+
+  it("cleans up the shadow host and message channel on dispose", async () => {
+    const { container, framePromise, iframe } = await mountShadowFrame();
     iframe.dispatchEvent(new Event("load"));
     const frame = await framePromise;
 
+    expect(container.childElementCount).toBe(1);
     const removeMessageListener = vi.spyOn(window, "removeEventListener");
     frame.dispose();
     frame.dispose();
@@ -261,20 +267,7 @@ describe("SafeContentFrame", () => {
   });
 
   it("surfaces shim errors reported after the iframe loads", async () => {
-    const container = document.createElement("div");
-    document.body.appendChild(container);
-    const renderer = new SafeContentFrame("test", {
-      salt: "fixed",
-      useShadowDom: true,
-    });
-
-    const framePromise = renderer.renderHtml("<p>Hello</p>", container);
-    await vi.waitFor(() => {
-      expect(shadowRoot?.querySelector("iframe")).toBeTruthy();
-    });
-
-    const iframe = shadowRoot!.querySelector("iframe")!;
-    setContentWindow(iframe);
+    const { container, framePromise, iframe } = await mountShadowFrame();
     iframe.dispatchEvent(new Event("load"));
     const frame = await framePromise;
 
@@ -292,20 +285,7 @@ describe("SafeContentFrame", () => {
   });
 
   it("reports when the loaded shim does not acknowledge readiness", async () => {
-    const container = document.createElement("div");
-    document.body.appendChild(container);
-    const renderer = new SafeContentFrame("test", {
-      salt: "fixed",
-      useShadowDom: true,
-    });
-
-    const framePromise = renderer.renderHtml("<p>Hello</p>", container);
-    await vi.waitFor(() => {
-      expect(shadowRoot?.querySelector("iframe")).toBeTruthy();
-    });
-
-    const iframe = shadowRoot!.querySelector("iframe")!;
-    setContentWindow(iframe);
+    const { framePromise, iframe } = await mountShadowFrame();
     iframe.dispatchEvent(new Event("load"));
     const frame = await framePromise;
 
@@ -319,20 +299,7 @@ describe("SafeContentFrame", () => {
   });
 
   it("ignores readiness messages from untrusted sources", async () => {
-    const container = document.createElement("div");
-    document.body.appendChild(container);
-    const renderer = new SafeContentFrame("test", {
-      salt: "fixed",
-      useShadowDom: true,
-    });
-
-    const framePromise = renderer.renderHtml("<p>Hello</p>", container);
-    await vi.waitFor(() => {
-      expect(shadowRoot?.querySelector("iframe")).toBeTruthy();
-    });
-
-    const iframe = shadowRoot!.querySelector("iframe")!;
-    const contentWindow = setContentWindow(iframe);
+    const { framePromise, iframe, contentWindow } = await mountShadowFrame();
     const iframeOrigin = new URL(iframe.src).origin;
     emitWindowMessage(
       { type: "ready" },
@@ -359,20 +326,8 @@ describe("SafeContentFrame", () => {
   });
 
   it("reports a shim initialization failure with the shim's own message", async () => {
-    const container = document.createElement("div");
-    document.body.appendChild(container);
-    const renderer = new SafeContentFrame("test", {
-      salt: "fixed",
-      useShadowDom: true,
-    });
-
-    const framePromise = renderer.renderHtml("<p>Hello</p>", container);
-    await vi.waitFor(() => {
-      expect(shadowRoot?.querySelector("iframe")).toBeTruthy();
-    });
-
-    const iframe = shadowRoot!.querySelector("iframe")!;
-    const contentWindow = setContentWindow(iframe);
+    const { container, framePromise, iframe, contentWindow } =
+      await mountShadowFrame();
     const iframeOrigin = new URL(iframe.src).origin;
     iframe.dispatchEvent(new Event("load"));
     const frame = await framePromise;
@@ -430,20 +385,7 @@ describe("SafeContentFrame", () => {
   });
 
   it("waits for render completion after shim readiness", async () => {
-    const container = document.createElement("div");
-    document.body.appendChild(container);
-    const renderer = new SafeContentFrame("test", {
-      salt: "fixed",
-      useShadowDom: true,
-    });
-
-    const framePromise = renderer.renderHtml("<p>Hello</p>", container);
-    await vi.waitFor(() => {
-      expect(shadowRoot?.querySelector("iframe")).toBeTruthy();
-    });
-
-    const iframe = shadowRoot!.querySelector("iframe")!;
-    const contentWindow = setContentWindow(iframe);
+    const { framePromise, iframe, contentWindow } = await mountShadowFrame();
     const iframeOrigin = new URL(iframe.src).origin;
     emitWindowMessage({ type: "ready" }, iframeOrigin, contentWindow);
     iframe.dispatchEvent(new Event("load"));
@@ -452,6 +394,10 @@ describe("SafeContentFrame", () => {
     vi.useFakeTimers();
     try {
       const fullyLoaded = frame.fullyLoadedPromiseWithTimeout(100);
+      const onLoaded = vi.fn();
+      void fullyLoaded.then(onLoaded);
+      await vi.advanceTimersByTimeAsync(50);
+      expect(onLoaded).not.toHaveBeenCalled();
       MockMessageChannel.instances[0]!.port1.emit({ type: "msg" });
 
       await expect(fullyLoaded).resolves.toBeUndefined();
@@ -463,20 +409,7 @@ describe("SafeContentFrame", () => {
   });
 
   it("keeps render completion compatible without a readiness message", async () => {
-    const container = document.createElement("div");
-    document.body.appendChild(container);
-    const renderer = new SafeContentFrame("test", {
-      salt: "fixed",
-      useShadowDom: true,
-    });
-
-    const framePromise = renderer.renderHtml("<p>Hello</p>", container);
-    await vi.waitFor(() => {
-      expect(shadowRoot?.querySelector("iframe")).toBeTruthy();
-    });
-
-    const iframe = shadowRoot!.querySelector("iframe")!;
-    setContentWindow(iframe);
+    const { framePromise, iframe } = await mountShadowFrame();
     iframe.dispatchEvent(new Event("load"));
     const frame = await framePromise;
 
@@ -488,20 +421,7 @@ describe("SafeContentFrame", () => {
   });
 
   it("reports a render timeout after shim readiness", async () => {
-    const container = document.createElement("div");
-    document.body.appendChild(container);
-    const renderer = new SafeContentFrame("test", {
-      salt: "fixed",
-      useShadowDom: true,
-    });
-
-    const framePromise = renderer.renderHtml("<p>Hello</p>", container);
-    await vi.waitFor(() => {
-      expect(shadowRoot?.querySelector("iframe")).toBeTruthy();
-    });
-
-    const iframe = shadowRoot!.querySelector("iframe")!;
-    const contentWindow = setContentWindow(iframe);
+    const { framePromise, iframe, contentWindow } = await mountShadowFrame();
     const iframeOrigin = new URL(iframe.src).origin;
     emitWindowMessage({ type: "ready" }, iframeOrigin, contentWindow);
     iframe.dispatchEvent(new Event("load"));

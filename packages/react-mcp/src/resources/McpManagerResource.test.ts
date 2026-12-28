@@ -12,7 +12,7 @@ import { assertUniqueServerIds } from "../utils/serverId";
 import { McpManagerResource } from "./McpManagerResource";
 import { McpCustomStorage } from "./storage/McpCustomStorage";
 import { McpMemoryStorage } from "./storage/McpMemoryStorage";
-import type { MCPStorageElement } from "./storage/types";
+import type { MCPStorage, MCPStorageElement } from "./storage/types";
 
 const mocks = vi.hoisted(() => {
   const Client = vi.fn().mockImplementation(function Client(this: any) {
@@ -170,6 +170,41 @@ describe("McpManagerResource server ids", () => {
     } finally {
       root.unmount();
     }
+  });
+
+  it("resolves an added server once it can be looked up", async () => {
+    const root = mount([]);
+
+    try {
+      const id = await root.getValue().addCustomServer({
+        name: "Docs",
+        url: "https://example.com/docs/mcp",
+        auth: { type: "none" },
+      });
+
+      expect(root.getValue().server({ id }).getState()).toMatchObject({
+        id,
+        name: "Docs",
+      });
+    } finally {
+      root.unmount();
+    }
+  });
+
+  it("resolves an added server when the manager unmounts first", async () => {
+    const root = mount([]);
+    const added = root.getValue().addCustomServer({
+      name: "Docs",
+      url: "https://example.com/docs/mcp",
+      auth: { type: "none" },
+    });
+    const settled = vi.fn();
+    void added.then(settled);
+    await Promise.resolve();
+    expect(settled).not.toHaveBeenCalled();
+    root.unmount();
+
+    await expect(added).resolves.toEqual(expect.any(String));
   });
 
   it("passes custom server cache configuration to its client", async () => {
@@ -607,34 +642,29 @@ describe("McpManagerResource storage switching", () => {
     createdAt: 1,
   };
 
-  it("rehydrates custom servers without copying records from the previous scope", async () => {
-    let resolveStorageB:
-      | ((records: MCPCustomServerRecord[]) => void)
-      | undefined;
-    const storageBLoad = new Promise<MCPCustomServerRecord[]>((resolve) => {
-      resolveStorageB = resolve;
-    });
-    const saveStorageB = vi.fn(async (_records: MCPCustomServerRecord[]) => {});
-    const storageA = {
-      scopeId: "account:a",
-      loadCustomServers: vi.fn(async () => [docsServer]),
-      saveCustomServers: vi.fn(async () => {}),
-      loadAuthState: vi.fn(async () => null),
-      saveAuthState: vi.fn(async () => {}),
-      clearAuthState: vi.fn(async () => {}),
-    };
-    const storageB = {
-      scopeId: "account:b",
-      loadCustomServers: vi.fn(() => storageBLoad),
-      saveCustomServers: saveStorageB,
-      loadAuthState: vi.fn(async () => null),
-      saveAuthState: vi.fn(async () => {}),
-      clearAuthState: vi.fn(async () => {}),
-    };
-    let switchStorage = () => {};
+  const createScopedStorage = (
+    scopeId: string,
+    overrides: Partial<Omit<MCPStorage, "scopeId">> = {},
+  ): MCPStorage => ({
+    scopeId,
+    loadCustomServers: vi.fn(async () => []),
+    saveCustomServers: vi.fn(async () => {}),
+    loadAuthState: vi.fn(async () => null),
+    saveAuthState: vi.fn(async () => {}),
+    clearAuthState: vi.fn(async () => {}),
+    ...overrides,
+  });
+
+  const mountSwitchableManager = (
+    storageAOverrides: Partial<Omit<MCPStorage, "scopeId">> = {},
+    storageBOverrides: Partial<Omit<MCPStorage, "scopeId">> = {},
+  ) => {
+    const storageA = createScopedStorage("account:a", storageAOverrides);
+    const storageB = createScopedStorage("account:b", storageBOverrides);
+    let setStorage = (_storageKey: "a" | "b") => {};
     const DynamicManager = resource(function useDynamicManager() {
       const [storageKey, setStorageKey] = useState<"a" | "b">("a");
-      switchStorage = () => setStorageKey("b");
+      setStorage = setStorageKey;
       return useResource(
         McpManagerResource({
           storage: McpCustomStorage(storageKey === "a" ? storageA : storageB),
@@ -645,6 +675,26 @@ describe("McpManagerResource storage switching", () => {
     const root = createTapRoot(function Root() {
       return useResource(DynamicManager());
     });
+    return {
+      root,
+      storageA,
+      storageB,
+      setStorage: (storageKey: "a" | "b") => setStorage(storageKey),
+      switchStorage: () => setStorage("b"),
+    };
+  };
+
+  it("rehydrates custom servers without copying records from the previous scope", async () => {
+    let resolveStorageB:
+      | ((records: MCPCustomServerRecord[]) => void)
+      | undefined;
+    const storageBLoad = new Promise<MCPCustomServerRecord[]>((resolve) => {
+      resolveStorageB = resolve;
+    });
+    const { root, storageA, storageB, switchStorage } = mountSwitchableManager(
+      { loadCustomServers: vi.fn(async () => [docsServer]) },
+      { loadCustomServers: vi.fn(() => storageBLoad) },
+    );
 
     try {
       await waitFor(() =>
@@ -667,7 +717,7 @@ describe("McpManagerResource storage switching", () => {
         expect(root.getValue().getState().isHydrated).toBe(true);
         expect(root.getValue().getState().customServers).toHaveLength(0);
       });
-      expect(saveStorageB).not.toHaveBeenCalled();
+      expect(storageB.saveCustomServers).not.toHaveBeenCalled();
 
       await root.getValue().addCustomServer({
         name: "Linear",
@@ -675,8 +725,10 @@ describe("McpManagerResource storage switching", () => {
         auth: { type: "none" },
       });
 
-      await waitFor(() => expect(saveStorageB).toHaveBeenCalledOnce());
-      expect(saveStorageB).toHaveBeenCalledWith([
+      await waitFor(() =>
+        expect(storageB.saveCustomServers).toHaveBeenCalledOnce(),
+      );
+      expect(storageB.saveCustomServers).toHaveBeenCalledWith([
         expect.objectContaining({ name: "Linear" }),
       ]);
     } finally {
@@ -740,37 +792,10 @@ describe("McpManagerResource storage switching", () => {
       resolveStorageASave = resolve;
     });
     let blockStorageASave = false;
-    const storageA = {
-      scopeId: "account:a",
-      loadCustomServers: vi.fn(async () => []),
+    const { root, storageA, storageB, switchStorage } = mountSwitchableManager({
       saveCustomServers: vi.fn(async () => {
         if (blockStorageASave) await pendingStorageASave;
       }),
-      loadAuthState: vi.fn(async () => null),
-      saveAuthState: vi.fn(async () => {}),
-      clearAuthState: vi.fn(async () => {}),
-    };
-    const storageB = {
-      scopeId: "account:b",
-      loadCustomServers: vi.fn(async () => []),
-      saveCustomServers: vi.fn(async () => {}),
-      loadAuthState: vi.fn(async () => null),
-      saveAuthState: vi.fn(async () => {}),
-      clearAuthState: vi.fn(async () => {}),
-    };
-    let switchStorage = () => {};
-    const DynamicManager = resource(function useDynamicManager() {
-      const [storageKey, setStorageKey] = useState<"a" | "b">("a");
-      switchStorage = () => setStorageKey("b");
-      return useResource(
-        McpManagerResource({
-          storage: McpCustomStorage(storageKey === "a" ? storageA : storageB),
-          autoConnect: false,
-        }),
-      );
-    });
-    const root = createTapRoot(function Root() {
-      return useResource(DynamicManager());
     });
 
     try {
@@ -816,36 +841,8 @@ describe("McpManagerResource storage switching", () => {
   });
 
   it("queues a hydrated mutation before an immediate scope switch", async () => {
-    const storageA = {
-      scopeId: "account:a",
-      loadCustomServers: vi.fn(async () => []),
-      saveCustomServers: vi.fn(async () => {}),
-      loadAuthState: vi.fn(async () => null),
-      saveAuthState: vi.fn(async () => {}),
-      clearAuthState: vi.fn(async () => {}),
-    };
-    const storageB = {
-      scopeId: "account:b",
-      loadCustomServers: vi.fn(async () => []),
-      saveCustomServers: vi.fn(async () => {}),
-      loadAuthState: vi.fn(async () => null),
-      saveAuthState: vi.fn(async () => {}),
-      clearAuthState: vi.fn(async () => {}),
-    };
-    let switchStorage = () => {};
-    const DynamicManager = resource(function useDynamicManager() {
-      const [storageKey, setStorageKey] = useState<"a" | "b">("a");
-      switchStorage = () => setStorageKey("b");
-      return useResource(
-        McpManagerResource({
-          storage: McpCustomStorage(storageKey === "a" ? storageA : storageB),
-          autoConnect: false,
-        }),
-      );
-    });
-    const root = createTapRoot(function Root() {
-      return useResource(DynamicManager());
-    });
+    const { root, storageA, storageB, switchStorage } =
+      mountSwitchableManager();
 
     try {
       await waitFor(() =>
@@ -880,8 +877,7 @@ describe("McpManagerResource storage switching", () => {
     });
     let persistedStorageARecords: MCPCustomServerRecord[] = [];
     let blockStorageASave = false;
-    const storageA = {
-      scopeId: "account:a",
+    const { root, storageA, storageB, setStorage } = mountSwitchableManager({
       loadCustomServers: vi.fn(async () => [...persistedStorageARecords]),
       saveCustomServers: vi.fn(async (records: MCPCustomServerRecord[]) => {
         if (blockStorageASave) {
@@ -890,31 +886,6 @@ describe("McpManagerResource storage switching", () => {
         }
         persistedStorageARecords = records;
       }),
-      loadAuthState: vi.fn(async () => null),
-      saveAuthState: vi.fn(async () => {}),
-      clearAuthState: vi.fn(async () => {}),
-    };
-    const storageB = {
-      scopeId: "account:b",
-      loadCustomServers: vi.fn(async () => []),
-      saveCustomServers: vi.fn(async () => {}),
-      loadAuthState: vi.fn(async () => null),
-      saveAuthState: vi.fn(async () => {}),
-      clearAuthState: vi.fn(async () => {}),
-    };
-    let setStorage = (_storageKey: "a" | "b") => {};
-    const DynamicManager = resource(function useDynamicManager() {
-      const [storageKey, setStorageKey] = useState<"a" | "b">("a");
-      setStorage = setStorageKey;
-      return useResource(
-        McpManagerResource({
-          storage: McpCustomStorage(storageKey === "a" ? storageA : storageB),
-          autoConnect: false,
-        }),
-      );
-    });
-    const root = createTapRoot(function Root() {
-      return useResource(DynamicManager());
     });
 
     try {
@@ -937,7 +908,8 @@ describe("McpManagerResource storage switching", () => {
       await waitFor(() =>
         expect(storageB.loadCustomServers).toHaveBeenCalled(),
       );
-      const storageALoadCount = storageA.loadCustomServers.mock.calls.length;
+      const storageALoadCount = vi.mocked(storageA.loadCustomServers).mock.calls
+        .length;
 
       setStorage("a");
       await new Promise((resolve) => setTimeout(resolve, 0));
@@ -947,9 +919,9 @@ describe("McpManagerResource storage switching", () => {
 
       resolveStorageASave?.();
       await waitFor(() =>
-        expect(storageA.loadCustomServers.mock.calls.length).toBeGreaterThan(
-          storageALoadCount,
-        ),
+        expect(
+          vi.mocked(storageA.loadCustomServers).mock.calls.length,
+        ).toBeGreaterThan(storageALoadCount),
       );
       await waitFor(() =>
         expect(root.getValue().getState().customServers[0]?.name).toBe("Docs"),
@@ -1074,35 +1046,8 @@ describe("McpManagerResource storage switching", () => {
     const storageALoad = new Promise<(typeof docsServer)[]>((resolve) => {
       resolveStorageA = resolve;
     });
-    const storageA = {
-      scopeId: "account:a",
+    const { root, storageA, storageB, switchStorage } = mountSwitchableManager({
       loadCustomServers: vi.fn(() => storageALoad),
-      saveCustomServers: vi.fn(async () => {}),
-      loadAuthState: vi.fn(async () => null),
-      saveAuthState: vi.fn(async () => {}),
-      clearAuthState: vi.fn(async () => {}),
-    };
-    const storageB = {
-      scopeId: "account:b",
-      loadCustomServers: vi.fn(async () => []),
-      saveCustomServers: vi.fn(async () => {}),
-      loadAuthState: vi.fn(async () => null),
-      saveAuthState: vi.fn(async () => {}),
-      clearAuthState: vi.fn(async () => {}),
-    };
-    let switchStorage = () => {};
-    const DynamicManager = resource(function useDynamicManager() {
-      const [storageKey, setStorageKey] = useState<"a" | "b">("a");
-      switchStorage = () => setStorageKey("b");
-      return useResource(
-        McpManagerResource({
-          storage: McpCustomStorage(storageKey === "a" ? storageA : storageB),
-          autoConnect: false,
-        }),
-      );
-    });
-    const root = createTapRoot(function Root() {
-      return useResource(DynamicManager());
     });
 
     try {
@@ -1133,35 +1078,8 @@ describe("McpManagerResource storage switching", () => {
     const storageALoad = new Promise<MCPCustomServerRecord[]>((resolve) => {
       resolveStorageA = resolve;
     });
-    const storageA = {
-      scopeId: "account:a",
+    const { root, storageA, storageB, switchStorage } = mountSwitchableManager({
       loadCustomServers: vi.fn(() => storageALoad),
-      saveCustomServers: vi.fn(async () => {}),
-      loadAuthState: vi.fn(async () => null),
-      saveAuthState: vi.fn(async () => {}),
-      clearAuthState: vi.fn(async () => {}),
-    };
-    const storageB = {
-      scopeId: "account:b",
-      loadCustomServers: vi.fn(async () => []),
-      saveCustomServers: vi.fn(async () => {}),
-      loadAuthState: vi.fn(async () => null),
-      saveAuthState: vi.fn(async () => {}),
-      clearAuthState: vi.fn(async () => {}),
-    };
-    let switchStorage = () => {};
-    const DynamicManager = resource(function useDynamicManager() {
-      const [storageKey, setStorageKey] = useState<"a" | "b">("a");
-      switchStorage = () => setStorageKey("b");
-      return useResource(
-        McpManagerResource({
-          storage: McpCustomStorage(storageKey === "a" ? storageA : storageB),
-          autoConnect: false,
-        }),
-      );
-    });
-    const root = createTapRoot(function Root() {
-      return useResource(DynamicManager());
     });
 
     try {
@@ -1205,36 +1123,13 @@ describe("McpManagerResource storage switching", () => {
     const storageAClear = new Promise<void>((resolve) => {
       resolveStorageAClear = resolve;
     });
-    const storageA = {
-      scopeId: "account:a",
-      loadCustomServers: vi.fn(async () => [docsServer]),
-      saveCustomServers: vi.fn(async () => {}),
-      loadAuthState: vi.fn(async () => null),
-      saveAuthState: vi.fn(async () => {}),
-      clearAuthState: vi.fn(() => storageAClear),
-    };
-    const storageB = {
-      scopeId: "account:b",
-      loadCustomServers: vi.fn(async () => [workspaceBDocsServer]),
-      saveCustomServers: vi.fn(async () => {}),
-      loadAuthState: vi.fn(async () => null),
-      saveAuthState: vi.fn(async () => {}),
-      clearAuthState: vi.fn(async () => {}),
-    };
-    let switchStorage = () => {};
-    const DynamicManager = resource(function useDynamicManager() {
-      const [storageKey, setStorageKey] = useState<"a" | "b">("a");
-      switchStorage = () => setStorageKey("b");
-      return useResource(
-        McpManagerResource({
-          storage: McpCustomStorage(storageKey === "a" ? storageA : storageB),
-          autoConnect: false,
-        }),
-      );
-    });
-    const root = createTapRoot(function Root() {
-      return useResource(DynamicManager());
-    });
+    const { root, storageA, switchStorage } = mountSwitchableManager(
+      {
+        loadCustomServers: vi.fn(async () => [docsServer]),
+        clearAuthState: vi.fn(() => storageAClear),
+      },
+      { loadCustomServers: vi.fn(async () => [workspaceBDocsServer]) },
+    );
 
     try {
       await waitFor(() =>
@@ -1273,37 +1168,12 @@ describe("McpManagerResource storage switching", () => {
     const storageAClear = new Promise<void>((resolve) => {
       resolveStorageAClear = resolve;
     });
-    const storageA = {
-      scopeId: "account:a",
+    const { root, storageA, storageB, setStorage } = mountSwitchableManager({
       loadCustomServers: vi.fn(async () => [...persistedStorageARecords]),
       saveCustomServers: vi.fn(async (records: MCPCustomServerRecord[]) => {
         persistedStorageARecords = records;
       }),
-      loadAuthState: vi.fn(async () => null),
-      saveAuthState: vi.fn(async () => {}),
       clearAuthState: vi.fn(() => storageAClear),
-    };
-    const storageB = {
-      scopeId: "account:b",
-      loadCustomServers: vi.fn(async () => []),
-      saveCustomServers: vi.fn(async () => {}),
-      loadAuthState: vi.fn(async () => null),
-      saveAuthState: vi.fn(async () => {}),
-      clearAuthState: vi.fn(async () => {}),
-    };
-    let setStorage = (_storageKey: "a" | "b") => {};
-    const DynamicManager = resource(function useDynamicManager() {
-      const [storageKey, setStorageKey] = useState<"a" | "b">("a");
-      setStorage = setStorageKey;
-      return useResource(
-        McpManagerResource({
-          storage: McpCustomStorage(storageKey === "a" ? storageA : storageB),
-          autoConnect: false,
-        }),
-      );
-    });
-    const root = createTapRoot(function Root() {
-      return useResource(DynamicManager());
     });
 
     try {
@@ -1319,7 +1189,8 @@ describe("McpManagerResource storage switching", () => {
       await waitFor(() =>
         expect(storageB.loadCustomServers).toHaveBeenCalled(),
       );
-      const storageALoadCount = storageA.loadCustomServers.mock.calls.length;
+      const storageALoadCount = vi.mocked(storageA.loadCustomServers).mock.calls
+        .length;
 
       setStorage("a");
       await new Promise((resolve) => setTimeout(resolve, 0));
@@ -1330,13 +1201,14 @@ describe("McpManagerResource storage switching", () => {
       resolveStorageAClear?.();
       await removal;
       await waitFor(() =>
-        expect(storageA.loadCustomServers.mock.calls.length).toBeGreaterThan(
-          storageALoadCount,
-        ),
+        expect(
+          vi.mocked(storageA.loadCustomServers).mock.calls.length,
+        ).toBeGreaterThan(storageALoadCount),
       );
       await waitFor(() =>
-        expect(root.getValue().getState().customServers).toHaveLength(0),
+        expect(root.getValue().getState().isHydrated).toBe(true),
       );
+      expect(root.getValue().getState().customServers).toHaveLength(0);
       expect(persistedStorageARecords).toEqual([]);
     } finally {
       resolveStorageAClear?.();

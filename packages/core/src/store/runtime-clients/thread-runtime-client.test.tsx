@@ -8,6 +8,8 @@ import {
 } from "@assistant-ui/store";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ThreadListItemRuntimeState } from "../../runtime/api/bindings";
+import type { ThreadRuntimeCore } from "../../runtime/interfaces/thread-runtime-core";
+import { EMPTY_THREAD_CORE } from "../../runtimes/remote-thread-list/empty-thread-core";
 import { ThreadRuntimeImpl } from "../../runtime/api/thread-runtime";
 import type { ExternalStoreAdapter } from "../../runtimes/external-store/external-store-adapter";
 import { ExternalStoreThreadRuntimeCore } from "../../runtimes/external-store/external-store-thread-runtime-core";
@@ -39,7 +41,7 @@ const userMessage = {
 } as ThreadMessage;
 
 const renderThreadClient = (
-  core: ExternalStoreThreadRuntimeCore,
+  core: ThreadRuntimeCore,
   configureRuntime?: (runtime: ThreadRuntimeImpl) => void,
 ) => {
   const runtime = new ThreadRuntimeImpl(
@@ -113,6 +115,14 @@ describe("ThreadClient run state", () => {
     const { client } = renderThreadClient(core);
     return { core, client };
   };
+
+  it("does not show the empty state while the thread is mounting", () => {
+    const { client } = renderThreadClient(EMPTY_THREAD_CORE);
+    expect(client.thread.getState()).toMatchObject({
+      isLoading: true,
+      isEmpty: false,
+    });
+  });
 
   it("reads in-progress while this tab runs the reply, and nothing once it settles", () => {
     const store: ExternalStoreAdapter<ThreadMessage> = {
@@ -308,61 +318,43 @@ describe("ThreadClient", () => {
     ]);
   });
 
-  it("attempts every event cleanup when one unsubscribe throws", () => {
-    const core = new ExternalStoreThreadRuntimeCore(
-      { getModelContext: () => ({}) },
-      {
-        messages: [],
-        onNew: vi.fn(),
-        onCancel: vi.fn(),
-      },
-    );
-    const cleanupError = new Error("cleanup failed");
-    const cleanupOrder: number[] = [];
-    let subscriptionCount = 0;
-    const { unmount } = renderThreadClient(core, (runtime) => {
-      vi.spyOn(runtime, "unstable_on").mockImplementation((() => {
-        const index = subscriptionCount++;
-        return () => {
-          cleanupOrder.push(index);
-          if (index === 0) throw cleanupError;
-        };
-      }) as never);
-    });
+  it.each<{
+    name: string;
+    source: (runtime: ThreadRuntimeImpl) => {
+      unstable_on: (...args: never[]) => unknown;
+    };
+  }>([
+    { name: "thread", source: (runtime) => runtime },
+    { name: "composer", source: (runtime) => runtime.composer },
+  ])(
+    "attempts every $name event cleanup when one unsubscribe throws",
+    ({ source }) => {
+      const core = new ExternalStoreThreadRuntimeCore(
+        { getModelContext: () => ({}) },
+        {
+          messages: [],
+          onNew: vi.fn(),
+          onCancel: vi.fn(),
+        },
+      );
+      const cleanupError = new Error("cleanup failed");
+      const cleanupOrder: number[] = [];
+      let subscriptionCount = 0;
+      const { unmount } = renderThreadClient(core, (runtime) => {
+        vi.spyOn(source(runtime), "unstable_on").mockImplementation((() => {
+          const index = subscriptionCount++;
+          return () => {
+            cleanupOrder.push(index);
+            if (index === 0) throw cleanupError;
+          };
+        }) as never);
+      });
 
-    expect(() => unmount()).toThrow(cleanupError);
-    expect(subscriptionCount).toBeGreaterThan(1);
-    expect(cleanupOrder).toEqual(
-      Array.from({ length: subscriptionCount }, (_, index) => index),
-    );
-  });
-
-  it("attempts every composer event cleanup when one unsubscribe throws", () => {
-    const core = new ExternalStoreThreadRuntimeCore(
-      { getModelContext: () => ({}) },
-      {
-        messages: [],
-        onNew: vi.fn(),
-        onCancel: vi.fn(),
-      },
-    );
-    const cleanupError = new Error("cleanup failed");
-    const cleanupOrder: number[] = [];
-    let subscriptionCount = 0;
-    const { unmount } = renderThreadClient(core, (runtime) => {
-      vi.spyOn(runtime.composer, "unstable_on").mockImplementation((() => {
-        const index = subscriptionCount++;
-        return () => {
-          cleanupOrder.push(index);
-          if (index === 0) throw cleanupError;
-        };
-      }) as never);
-    });
-
-    expect(() => unmount()).toThrow(cleanupError);
-    expect(subscriptionCount).toBeGreaterThan(1);
-    expect(cleanupOrder).toEqual(
-      Array.from({ length: subscriptionCount }, (_, index) => index),
-    );
-  });
+      expect(() => unmount()).toThrow(cleanupError);
+      expect(subscriptionCount).toBeGreaterThan(1);
+      expect(cleanupOrder).toEqual(
+        Array.from({ length: subscriptionCount }, (_, index) => index),
+      );
+    },
+  );
 });

@@ -1,23 +1,10 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { nativeRegistry } from "../../../../registry/src/registry";
 import { NATIVE_ELEMENT_SLUGS, getNativeRegistryName } from "./native-elements";
 
-const registrySource = readFileSync(
-  join(process.cwd(), "../registry/src/registry.ts"),
-  "utf8",
-);
-const nativeStart = registrySource.indexOf("export const nativeRegistry");
-const nativeSection = registrySource.slice(
-  nativeStart,
-  registrySource.indexOf("\n];", nativeStart),
-);
-const nativeItems = new Set([
-  ...[...nativeSection.matchAll(/^\s+name: "([^"]+)"/gm)].map((m) => m[1]),
-  ...[...nativeSection.matchAll(/^\s+slug: "([^"]+)"/gm)].map(
-    (m) => `elements-${m[1]}`,
-  ),
-]);
+const nativeItems = new Set(nativeRegistry.map((item) => item.name));
 
 const guide = readFileSync(
   join(process.cwd(), "content/docs/react-native/elements.mdx"),

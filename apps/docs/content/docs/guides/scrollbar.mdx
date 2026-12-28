@@ -27,12 +27,12 @@ npx shadcn@latest add scroll-area
 
 ### Add Additional Styles
 
-The Radix UI Viewport component adds an intermediate `<div data-radix-scroll-area-content>` element.
-Add the following CSS to your `globals.css`:
+The Radix UI Viewport component wraps its children in a `<div>` with an inline `display: table`, so the thread does not fill the viewport.
+Add the following CSS to your `globals.css` to make that wrapper a full-height flex column:
 
 ```css title="@/app/globals.css"
-.thread-viewport > [data-radix-scroll-area-content] {
-  @apply flex flex-col items-center self-stretch bg-inherit;
+.thread-viewport > div {
+  @apply flex! min-h-full flex-col items-center self-stretch bg-inherit;
 }
 ```
 

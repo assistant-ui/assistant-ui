@@ -11,9 +11,6 @@ import { BranchPickerPrimitiveSample } from "./branch-picker-primitive";
 import { DevToolsModalSample, DevToolsSample } from "./devtools";
 import { ReasoningStreamingSample } from "./reasoning";
 import { SampleRuntimeProvider } from "./sample-runtime-provider";
-import { ThreadBranchSample } from "./thread/branching-response";
-import { ThreadRunningSample } from "./thread/running-response";
-import { ThreadWelcomeSuggestionsSample } from "./thread/welcome-with-suggestions";
 import { ToolUIRendererSample } from "./tool-ui/custom-renderer";
 
 function DocsRuntime({ children }: { children: ReactNode }) {
@@ -49,9 +46,6 @@ describe("samples with their own runtime", () => {
     ["BranchPickerPrimitiveSample", BranchPickerPrimitiveSample],
     ["ToolUIRendererSample", ToolUIRendererSample],
     ["ReasoningStreamingSample", ReasoningStreamingSample],
-    ["ThreadBranchSample", ThreadBranchSample],
-    ["ThreadRunningSample", ThreadRunningSample],
-    ["ThreadWelcomeSuggestionsSample", ThreadWelcomeSuggestionsSample],
     ["DevToolsSample", DevToolsSample],
     ["DevToolsModalSample", DevToolsModalSample],
   ])("%s prerenders inside the docs runtime", (_, Sample) => {

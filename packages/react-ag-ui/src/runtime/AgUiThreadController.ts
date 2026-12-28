@@ -2205,6 +2205,12 @@ export class AgUiThreadController {
           !hasStreamContent
         ) {
           if (update.status.type !== "complete") {
+            const item = this.session.tryGetMessage(snapshotAssistantId);
+            if (item)
+              this.markPendingAssistantHistory(
+                snapshotAssistantId,
+                item.parentId,
+              );
             this.updateAssistantMessage(snapshotAssistantId, {
               status: update.status,
               ...(update.metadata ? { metadata: update.metadata } : {}),
@@ -2285,6 +2291,35 @@ export class AgUiThreadController {
       const frameMessageId = ensureAssistant(hasStreamContent);
       const messageId = primaryMessageId ?? frameMessageId;
       let primaryUpdate = update;
+      if (
+        settlingRun &&
+        messageId === snapshotAssistantId &&
+        terminalStatus?.type === "requires-action" &&
+        terminalStatus.reason === "interrupt" &&
+        update.content?.every(
+          (part) => part.type === "data" || part.type === "reasoning",
+        )
+      ) {
+        const snapshot = this.session.tryGetMessage(messageId)?.message;
+        if (snapshot?.role === "assistant") {
+          primaryUpdate = {
+            ...update,
+            content: hasStreamContent
+              ? mergeSnapshotAssistantContent(
+                  update.content as ThreadAssistantMessage["content"],
+                  snapshot.content,
+                  {
+                    showThinking: this.showThinking,
+                    snapshotHasReasoning: snapshot.content.some(
+                      (part) => part.type === "reasoning",
+                    ),
+                    snapshotHasActivity: snapshot.content.some(isActivityPart),
+                  },
+                )
+              : snapshot.content,
+          };
+        }
+      }
       if (ownerParts) {
         const interrupt =
           terminalStatus?.type === "requires-action" &&
@@ -2455,7 +2490,12 @@ export class AgUiThreadController {
     // on it is open; held, it settles with the run.
     const applyRetainedUpdate = (
       update: ChatModelRunResult,
-      { messageId, streaming, openToolCallIds }: RetainedMessageState,
+      {
+        messageId,
+        streaming,
+        openToolCallIds,
+        removedToolCallIds,
+      }: RetainedMessageState,
     ) => {
       const item = this.session.tryGetMessage(messageId);
       if (item?.message.role !== "assistant") return;
@@ -2472,6 +2512,9 @@ export class AgUiThreadController {
           ),
         };
         run.retainedSnapshots.set(messageId, snapshot);
+      }
+      if (removedToolCallIds) {
+        for (const id of removedToolCallIds) snapshot.toolCallIds.delete(id);
       }
       const content =
         update.content !== undefined
@@ -2766,8 +2809,21 @@ export class AgUiThreadController {
       run.observeEvent(event);
       if (event.type === "RUN_FINISHED") {
         this.drainingRun ??= run;
-        if (event.outcome?.type === "interrupt")
+        if (event.outcome?.type === "interrupt") {
+          // A snapshot can evict the placeholder before the first text event.
+          const head = this.session.headId;
+          if (
+            !assistantCollided &&
+            assistantMessageId !== undefined &&
+            !this.session.hasMessage(assistantMessageId) &&
+            head !== null &&
+            run.importedRunAssistants.has(head)
+          ) {
+            snapshotAssistantId = head;
+            assistantMessageId = head;
+          }
           replayInterruptMessageId = assistantMessageId ?? replayTail;
+        }
       }
       if (
         event.type === "TOOL_CALL_RESULT" &&

@@ -1,3 +1,4 @@
+import { isRecord } from "../convert/readers";
 import type { Action } from "../ir";
 import { resolveFieldReferences } from "../fieldReferences";
 import {
@@ -6,9 +7,6 @@ import {
   splitTemporalMinutes,
 } from "../temporal";
 import type { FieldMapping } from "./types";
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 const optionValue = (value: unknown): string | undefined =>
   isRecord(value) && typeof value["value"] === "string"

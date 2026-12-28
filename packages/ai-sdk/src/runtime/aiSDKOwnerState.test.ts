@@ -1,6 +1,6 @@
 import type { UIMessage } from "@ai-sdk/react";
 import { expect, it } from "vitest";
-import { getSupersededApprovalProjection } from "./aiSDKOwnerState";
+import { getToolMessageProjection } from "./aiSDKOwnerState";
 
 it("keeps a streaming assistant message running when it joins a superseded request", () => {
   const messages: UIMessage[] = [
@@ -25,15 +25,15 @@ it("keeps a streaming assistant message running when it joins a superseded reque
   ];
 
   expect(
-    getSupersededApprovalProjection(messages, new Set(), undefined, true),
+    getToolMessageProjection(messages, new Set(), undefined, true),
   ).toEqual({
     approvalIds: new Set(["approval"]),
+    unknownOutcomeMessageIds: new Set(),
     statusMessageIds: new Set(),
   });
-  expect(
-    getSupersededApprovalProjection(messages, new Set(), "none", true),
-  ).toEqual({
+  expect(getToolMessageProjection(messages, new Set(), "none", true)).toEqual({
     approvalIds: new Set(["approval"]),
+    unknownOutcomeMessageIds: new Set(),
     statusMessageIds: new Set(["request"]),
   });
 });

@@ -1,13 +1,18 @@
-import { useEffect, useRef, type ComponentProps } from "react";
+import { useCallback, useEffect, useRef, type ComponentProps } from "react";
 
-import { Box, Text, useFocus, useInput } from "ink";
+import * as ink from "ink";
+import { Box, Text, useFocus, useInput, useStdin } from "ink";
 import stringWidth from "string-width";
+import { useLatestRef } from "@assistant-ui/core/react/internal";
+import { sanitizeTerminalText } from "@assistant-ui/core/internal";
 import {
   getGraphemeAt,
   textBufferReducer,
   useTextBuffer,
 } from "./useTextBuffer";
-import { sanitizeTerminalText } from "../../sanitizeTerminalText";
+
+// Ink 6, which has no `usePaste`, reports Backspace as `delete`.
+const reportsBackspaceAsDelete = !("usePaste" in ink);
 
 export type TextInputProps = ComponentProps<typeof Box> & {
   value: string;
@@ -35,6 +40,7 @@ const TextInputInternal = ({
   ...boxProps
 }: TextInputInternalProps) => {
   const { isFocused } = useFocus({ autoFocus });
+  const { isRawModeSupported } = useStdin();
   const { text, cursorOffset, preferredColumn, dispatchAction, setText } =
     useTextBuffer(value);
   const bufferStateRef = useRef({ text, cursorOffset, preferredColumn });
@@ -83,14 +89,9 @@ const TextInputInternal = ({
     }
   };
 
-  const submit = () => {
-    if (isDisabled) return;
-    onSubmit?.(bufferStateRef.current.text);
-  };
-
-  useInput(
+  const handleInput = useLatestRef<Parameters<typeof useInput>[0]>(
     (input, key) => {
-      if (isDisabled) return;
+      if (!isFocused || isDisabled) return;
 
       const extendedKey = key as typeof key & {
         home?: boolean;
@@ -157,7 +158,7 @@ const TextInputInternal = ({
         }
 
         if (submitOnEnter) {
-          submit();
+          onSubmit?.(bufferStateRef.current.text);
         }
         return;
       }
@@ -192,7 +193,7 @@ const TextInputInternal = ({
         return;
       }
 
-      if (key.backspace) {
+      if (key.backspace || (key.delete && reportsBackspaceAsDelete)) {
         commitAction({ type: "delete-backward" });
         return;
       }
@@ -208,7 +209,11 @@ const TextInputInternal = ({
         if (insertText) commitAction({ type: "insert", text: insertText });
       }
     },
-    { isActive: isFocused },
+  );
+
+  useInput(
+    useCallback((input, key) => handleInput.current(input, key), [handleInput]),
+    { isActive: !!isRawModeSupported },
   );
 
   const hasText = text.length > 0;

@@ -72,9 +72,13 @@ describe("asAsyncIterableStream", () => {
 describe.each(["native", "polyfilled"] as const)(
   "%s stream iterator",
   (kind) => {
-    const createStream = <T>(source: UnderlyingDefaultSource<T>) => {
+    const createStream = <T>(
+      source: UnderlyingDefaultSource<T>,
+    ): ReadableStream<T> => {
       const stream = new ReadableStream(source);
-      return kind === "polyfilled" ? forcePolyfilledIterator(stream) : stream;
+      return kind === "polyfilled"
+        ? forcePolyfilledIterator(stream)
+        : asAsyncIterableStream(stream);
     };
 
     it("cancels before the first read and forwards the return value", async () => {

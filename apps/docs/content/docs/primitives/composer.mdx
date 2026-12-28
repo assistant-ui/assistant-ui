@@ -218,20 +218,35 @@ Voice input requires a `DictationAdapter` configured in your runtime. See [Dicta
 
 ### Custom Submit Behavior
 
-Use `onSubmit` on `Root` to intercept submission:
+`ComposerPrimitive.Send` sends on click without submitting the form, so `onSubmit` on `Root` runs for the Enter key but not for that button. To check a message before either one sends it, use a native submit button and call `preventDefault()` to stop the send:
 
 ```tsx
-<ComposerPrimitive.Root
-  onSubmit={(e) => {
-    // Runs before the message is sent
-    // e.g., track analytics, transform input
-    // Call e.preventDefault() to cancel the send
-  }}
->
-  <ComposerPrimitive.Input />
-  <ComposerPrimitive.Send>Send</ComposerPrimitive.Send>
-</ComposerPrimitive.Root>
+import { ComposerPrimitive, useAuiState } from "@assistant-ui/react";
+
+function CheckedComposer({ canSubmit }: { canSubmit: () => boolean }) {
+  const canSend = useAuiState(
+    (s) =>
+      !s.thread.isDisabled &&
+      s.composer.canSend &&
+      (!s.thread.isRunning || s.thread.capabilities.queue || s.thread.voice !== undefined),
+  );
+
+  return (
+    <ComposerPrimitive.Root
+      onSubmit={(e) => {
+        if (!canSubmit()) e.preventDefault();
+      }}
+    >
+      <ComposerPrimitive.Input />
+      <button type="submit" disabled={!canSend}>
+        Send
+      </button>
+    </ComposerPrimitive.Root>
+  );
+}
 ```
+
+The `Cmd/Ctrl+Shift+Enter` steer hotkey also sends without submitting the form. It works while the input is enabled, on a runtime with a message queue, when `s.composer.canSend` is true and `submitMode` is not `"none"`.
 
 ### Gate Sending on External State
 
@@ -375,7 +390,7 @@ Text input with keyboard shortcuts. Renders a `<textarea>` element unless `asChi
 
 ### Send
 
-Submits the composer form. Renders a `<button>` element unless `asChild` is set.
+Sends the message, or saves the edit in an edit composer. It acts on click and does not submit the form, so [`onSubmit` on `Root`](#custom-submit-behavior) does not run. Renders a `<button>` element unless `asChild` is set.
 
 ```tsx
 <ComposerPrimitive.Send className="rounded-full bg-primary px-3 py-2 text-primary-foreground">

@@ -8,6 +8,23 @@ from assistant_stream.state_manager import StateManager
 
 
 @pytest.mark.anyio
+async def test_mapping_keys_match_their_wire_paths() -> None:
+    ops: list[dict[str, Any]] = []
+    manager = StateManager(lambda chunk: ops.extend(chunk.operations), {})
+    manager.state["data"] = {True: "yes", "True": 1, None: "empty", "None": 2}
+    manager.state["data"][True] = "yes!"
+    manager.state["data"][None] = "value"
+    manager.flush()
+
+    assert ops == [
+        {"type": "set", "path": ["data"], "value": {"true": "yes", "True": 1, "null": "empty", "None": 2}},
+        {"type": "append-text", "path": ["data", "true"], "value": "!"},
+        {"type": "set", "path": ["data", "null"], "value": "value"},
+    ]
+    assert manager.state_data["data"] == {"true": "yes!", "True": 1, "null": "value", "None": 2}
+
+
+@pytest.mark.anyio
 async def test_append_text_helper_emits_append_text_op() -> None:
     ops: list[dict[str, Any]] = []
     manager = StateManager(

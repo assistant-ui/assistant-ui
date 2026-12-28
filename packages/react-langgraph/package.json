@@ -1,6 +1,6 @@
 {
   "name": "@assistant-ui/react-langgraph",
-  "version": "0.14.46",
+  "version": "0.14.47",
   "description": "LangGraph adapter for assistant-ui",
   "keywords": [
     "langgraph",
@@ -38,10 +38,10 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@assistant-ui/core": "^0.3.44",
-    "@assistant-ui/react-langchain": "^0.1.2",
+    "@assistant-ui/core": "^0.3.45",
+    "@assistant-ui/react-langchain": "^0.1.3",
     "assistant-cloud": "*",
-    "assistant-stream": "^0.3.64"
+    "assistant-stream": "^0.3.65"
   },
   "peerDependencies": {
     "@assistant-ui/store": "workspace:^",

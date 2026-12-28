@@ -10,7 +10,7 @@ import {
 import { RemoteSource } from "@/components/pages/docs/samples/remote-components/remote-source";
 
 <Callout>
-  The packages are not on npm yet. In the assistant-ui monorepo, depend on them with `workspace:*`.
+  Remote Components is private to the [assistant-ui monorepo](https://github.com/assistant-ui/assistant-ui). Run the examples from a package in that workspace.
 </Callout>
 
 A remote component is an HTML document with one script in it, `rc-runtime.js`. Your app renders it with `<RemoteComponent>`. The page gets its width from your layout and its height from its content. It inherits your fonts and colors, reads your props and calls your functions.
@@ -19,9 +19,23 @@ Any HTML works. A page with no doctype, a fragment, a page a model just wrote, a
 
 ## Install
 
-<InstallCommand npm={["@assistant-ui/remote-components-host-react", "@assistant-ui/remote-components-serve"]} />
+Add the host to the app that renders the remote and the serving layer to the server that serves it. If one workspace package does both, use these dependencies in its `package.json`.
 
-The host package goes in the app that renders remotes. The serving layer goes on the server that serves them.
+```json title="package.json"
+{
+  "dependencies": {
+    "@assistant-ui/remote-components-host-react": "workspace:*",
+    "@assistant-ui/remote-components-serve": "workspace:*"
+  }
+}
+```
+
+Link the packages and build their exports from the repository root.
+
+```sh title="terminal"
+pnpm install
+pnpm turbo build --filter=@assistant-ui/remote-components-host-react --filter=@assistant-ui/remote-components-serve
+```
 
 ## Quickstart
 
@@ -78,13 +92,20 @@ Click Going. The page calls `onReply`, which runs in your app.
 
 ## With React
 
-The fastest path is the [CLI](/remote-components/docs/cli). It builds one component file into one HTML file, with no config:
+After you [link the CLI](/remote-components/docs/cli#install), run it from the package that contains the component. It bundles the component and its runtime into one HTML file.
 
 ```sh title="terminal"
-npx remote-components build rating.tsx
+pnpm exec remote-components build rating.tsx
 ```
 
-A React app is a page too. Add the runtime tag to its `index.html` and read props with `useProps()` from `@assistant-ui/remote-components-react`. In an existing Vite app, the [Vite plugin](/remote-components/docs/vite) turns each component file into its own page.
+For a React app that reads props with `useProps()`, add `"@assistant-ui/remote-components-react": "workspace:*"` to the app’s dependencies. Link and build the hooks from the repository root.
+
+```sh title="terminal"
+pnpm install
+pnpm turbo build --filter=@assistant-ui/remote-components-react
+```
+
+Add the runtime tag to `index.html` and import `useProps` in your component. In an existing Vite app, the [Vite plugin](/remote-components/docs/vite) turns each component file into its own page.
 
 ```tsx title="remotes/counter.tsx"
 import { useState } from "react";

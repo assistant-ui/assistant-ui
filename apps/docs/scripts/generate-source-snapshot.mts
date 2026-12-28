@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { promises as fs } from "node:fs";
 import path from "node:path";
+import { queryRepoFileTimes, repoFileTimesPath } from "../lib/repo-source.ts";
 import {
   SNAPSHOT_BYTE_BUDGET,
   formatBudgetError,
@@ -62,8 +63,60 @@ async function main() {
 
   if (process.argv.includes("--check")) return;
 
+  if (process.env.VERCEL === "1") {
+    const git = (...args: string[]) =>
+      execFileSync("git", args, {
+        cwd: REPO_ROOT,
+        encoding: "utf8",
+        timeout: 120_000,
+        stdio: ["ignore", "pipe", "pipe"],
+      }).trim();
+    if (git("rev-parse", "--is-shallow-repository") === "true") {
+      const {
+        VERCEL_GIT_PROVIDER: provider,
+        VERCEL_GIT_REPO_OWNER: owner,
+        VERCEL_GIT_REPO_SLUG: slug,
+      } = process.env;
+      const remote =
+        (provider === "github" || !provider) && owner && slug
+          ? `https://github.com/${owner}/${slug}.git`
+          : "origin";
+      try {
+        git(
+          "fetch",
+          "--quiet",
+          "--no-tags",
+          "--unshallow",
+          "--filter=blob:none",
+          remote,
+          git("rev-parse", "HEAD"),
+        );
+      } catch (cause) {
+        throw new Error("Could not restore source history for Library dates.", {
+          cause,
+        });
+      }
+    }
+  }
+
+  const index = repoFileTimesPath();
+  const temp = `${index}.${process.pid}.tmp`;
+  const times = await queryRepoFileTimes(REPO_ROOT);
+  if (
+    process.env.VERCEL === "1" &&
+    files.some((file) => file.startsWith("packages/ui/src/")) &&
+    !Object.keys(times).length
+  ) {
+    throw new Error("Cannot cache the Library snapshot without kit history.");
+  }
   await fs.rm(OUTPUT_PATH, { recursive: true, force: true });
   await writeSnapshot(snapshot);
+  try {
+    await fs.writeFile(temp, JSON.stringify(times));
+    await fs.rename(temp, index);
+  } finally {
+    await fs.rm(temp, { force: true });
+  }
 
   // The registry builds before the docs (turbo's ^build). Without it there is
   // nothing to copy, and the server output step names what is missing.

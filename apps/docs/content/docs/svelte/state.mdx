@@ -1,0 +1,121 @@
+---
+title: State and actions
+description: Read assistant state with useAuiState, call actions through useAui, and react to events with useAuiEvent.
+---
+
+`useAuiState` reads reactive state, `useAui` calls actions, and `useAuiEvent` listens for events. All three use the nearest `provideAui`. Call them during component initialization.
+
+## Read state
+
+Pass a selector to `useAuiState`. It returns an object whose `current` is the selected value. Reading `current` in markup, `$derived`, or `$effect` tracks it, and dependents update when the value changes by `Object.is`.
+
+```svelte title="src/lib/ThreadStatus.svelte"
+<script lang="ts">
+  import { useAuiState } from "@assistant-ui/svelte";
+
+  const isRunning = useAuiState((s) => s.thread.isRunning);
+  const draftLength = useAuiState((s) => s.composer.text.length);
+</script>
+
+<p>
+  {isRunning.current ? "Responding" : "Ready"}, {draftLength.current} draft characters
+</p>
+```
+
+Select a primitive value or a stable reference. A selector that returns a new object or array updates its dependents every time the store changes. Returning `s` itself throws.
+
+## Read one item
+
+Pass a handle from `threadMessages()`, `messageParts()`, or `threadList()` as `item` to read that entry's scopes:
+
+| Handle | Scope it adds |
+|---|---|
+| `threadMessages().item(index)` | `s.message`, and its edit composer as `s.composer` |
+| `messageParts({ item }).item(index)` | `s.part`, next to the message's scopes |
+| `threadList().item(index)` | `s.threadListItem` |
+
+```svelte title="src/lib/MessageRole.svelte"
+<script lang="ts">
+  import { useAuiState, type MessageItem } from "@assistant-ui/svelte";
+
+  let { item }: { item: MessageItem } = $props();
+
+  // The handle belongs to this position in the list and never changes.
+  // svelte-ignore state_referenced_locally
+  const role = useAuiState((s) => s.message.role, { item });
+</script>
+
+<span>{role.current}</span>
+```
+
+An unavailable scope throws when read as `s.message`. `s.optional.message?.role` is `undefined` instead.
+
+## Call actions
+
+`useAui()` returns a client that stays the same for the provider's lifetime. Call `getState()` for a single read in a handler, and use `useAuiState` for what you display:
+
+```svelte title="src/lib/ThreadActions.svelte"
+<script lang="ts">
+  import { useAui, useAuiState } from "@assistant-ui/svelte";
+
+  const aui = useAui();
+  const canCancel = useAuiState(
+    (s) => s.thread.isRunning && s.thread.capabilities.cancel,
+  );
+
+  const addToDraft = () => {
+    const { text } = aui.composer.getState();
+    aui.composer.setText(`${text}\nSummarize this conversation.`.trim());
+  };
+</script>
+
+<button type="button" onclick={() => aui.thread.append("Hello")}>
+  Say hello
+</button>
+<button type="button" onclick={addToDraft}>Add to draft</button>
+<button
+  type="button"
+  disabled={!canCancel.current}
+  onclick={() => aui.thread.cancelRun()}
+>
+  Stop
+</button>
+```
+
+An item handle has a client of its own. `item.aui.message.reload()` regenerates that handle's message.
+
+## React to events
+
+`useAuiEvent` subscribes for the component's lifetime. A string selector binds to that event's scope at the current provider. Use `{ scope: "*", event }` to receive the event from any scope below it:
+
+```svelte title="src/lib/ThreadEvents.svelte"
+<script lang="ts">
+  import { useAuiEvent } from "@assistant-ui/svelte";
+
+  useAuiEvent("threads.selectionChanged", ({ threadId }) => {
+    console.log("opened", threadId);
+  });
+</script>
+```
+
+## Provider config
+
+`provideAui(config)` reads a plain config once. Pass a function to keep it live: when a value it reads changes, the runtime's options update in place and its state stays.
+
+```svelte title="src/lib/LiveConfig.svelte"
+<script lang="ts">
+  import { AISDKChat, AssistantChatTransport } from "@assistant-ui/ai-sdk";
+  import { AuiConfig, provideAui } from "@assistant-ui/svelte";
+  import type { Snippet } from "svelte";
+
+  let { api, children }: { api: string; children: Snippet } = $props();
+
+  const transport = $derived(new AssistantChatTransport({ api }));
+
+  provideAui(() => AuiConfig({ threads: AISDKChat({ transport }) }));
+</script>
+
+{@render children()}
+```
+
+Under a parent provider, pass `{ extends: aui }` as the second argument to inherit the parent client, or `{ extends: null }` to isolate from it. `provideAui` throws in development when a nested call has no `extends`.

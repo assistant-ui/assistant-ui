@@ -10,15 +10,16 @@ import { inProcessWebSocket, settle } from "statewire/testing";
 import { describe, expect, it } from "vitest";
 import { followTrajectory } from "../stream.ts";
 import type { TrajectoryNode } from "../tree/nodes.ts";
+import { createTranscriptSource } from "../tree/transcript-source.ts";
 import { writeStatepatch } from "./statewire.ts";
-import { running, source, treeOf } from "./testUtils.ts";
+import { running, source } from "./testUtils.ts";
 
 describe("writeStatepatch", () => {
   it("serves the tree over statewire as the same appends, and the client's tree shares what didn't change", async () => {
     const fold = source();
     fold.add({ step_id: 1, source: "user", content: [{ text: "Fix it" }] });
     const step = fold.add(running());
-    const follower = followTrajectory({ source: fold, ...treeOf(fold) });
+    const follower = followTrajectory(createTranscriptSource(fold));
 
     let publish: (() => void) | undefined;
     const Host = resource(function useTreeHost() {

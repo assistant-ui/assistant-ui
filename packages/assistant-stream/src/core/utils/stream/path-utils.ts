@@ -1,13 +1,16 @@
 import type { AssistantStreamChunk } from "../../AssistantStreamChunk";
 import { Counter } from "../Counter";
 
+export type PartIndexReference = {
+  value: number | undefined;
+  promise: Promise<number>;
+};
+
 export class PathAppendEncoder extends TransformStream<
   AssistantStreamChunk,
   AssistantStreamChunk
 > {
-  constructor(
-    idx: number | { value: number | undefined; promise: Promise<number> },
-  ) {
+  constructor(idx: PartIndexReference) {
     super({
       transform(chunk, controller) {
         const append = (partIndex: number) =>
@@ -16,36 +19,8 @@ export class PathAppendEncoder extends TransformStream<
             path: [partIndex, ...chunk.path],
           });
 
-        if (typeof idx === "number") {
-          return append(idx);
-        } else if (idx.value !== undefined) {
-          return append(idx.value);
-        } else {
-          return idx.promise.then(append);
-        }
-      },
-    });
-  }
-}
-
-export class PathAppendDecoder extends TransformStream<
-  AssistantStreamChunk,
-  AssistantStreamChunk
-> {
-  constructor(idx: number) {
-    super({
-      transform(chunk, controller) {
-        const {
-          path: [idx2, ...path],
-        } = chunk;
-
-        if (idx !== idx2)
-          throw new Error(`Path mismatch: expected ${idx}, got ${idx2}`);
-
-        controller.enqueue({
-          ...chunk,
-          path,
-        });
+        if (idx.value !== undefined) return append(idx.value);
+        return idx.promise.then(append);
       },
     });
   }

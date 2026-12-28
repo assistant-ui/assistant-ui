@@ -208,6 +208,11 @@ export const setAtPointer = (
   }
 
   let slots = vivified;
+  const nextContainer = (
+    child: unknown,
+    nextSegment: string | undefined,
+  ): unknown =>
+    child ?? (isArrayIndex(nextSegment ?? "") || nextSegment === "-" ? [] : {});
   const update = (current: unknown, index: number): unknown => {
     const segment = segments[index]!;
     const isLast = index === segments.length - 1;
@@ -224,7 +229,12 @@ export const setAtPointer = (
           return INVALID_POINTER;
         }
       }
-      const next = isLast ? value : update(current[targetIndex], index + 1);
+      const next = isLast
+        ? value
+        : update(
+            nextContainer(current[targetIndex], segments[index + 1]),
+            index + 1,
+          );
       if (next === INVALID_POINTER) return INVALID_POINTER;
       const clone = writable(current, owned);
       clone[targetIndex] = next;
@@ -235,14 +245,7 @@ export const setAtPointer = (
     const child = Object.hasOwn(record, segment) ? record[segment] : undefined;
     const next = isLast
       ? value
-      : update(
-          child ??
-            (isArrayIndex(segments[index + 1] ?? "") ||
-            segments[index + 1] === "-"
-              ? []
-              : {}),
-          index + 1,
-        );
+      : update(nextContainer(child, segments[index + 1]), index + 1);
     if (next === INVALID_POINTER) return INVALID_POINTER;
     return setOwn(writable(record, owned), segment, next);
   };

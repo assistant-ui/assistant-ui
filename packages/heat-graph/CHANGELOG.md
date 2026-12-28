@@ -1,5 +1,17 @@
 # heat-graph
 
+## 0.0.30
+
+### Patch Changes
+
+- [#11598](https://github.com/assistant-ui/assistant-ui/pull/11598) [`8ec73dd`](https://github.com/assistant-ui/assistant-ui/commit/8ec73dd4332c4edf462a15093d88c5431977605a) - fix(heat-graph): a fractional, non-positive, or non-finite level count no longer produces fractional, negative, or NaN levels ([@jimmyallinai](https://github.com/jimmyallinai))
+
+- [#11585](https://github.com/assistant-ui/assistant-ui/pull/11585) [`2f8e1b0`](https://github.com/assistant-ui/assistant-ui/commit/2f8e1b0b89a85da8fb5ea93fc500f275df5ed679) - fix(heat-graph): nonexistent calendar dates no longer roll onto a real day ([@jimmyallinai](https://github.com/jimmyallinai))
+
+- [#11594](https://github.com/assistant-ui/assistant-ui/pull/11594) [`36db373`](https://github.com/assistant-ui/assistant-ui/commit/36db37338fb17fdc41337635708d0115bcded028) - fix(heat-graph): non-finite counts no longer produce NaN levels or flatten the scale ([@jimmyallinai](https://github.com/jimmyallinai))
+
+- [#11532](https://github.com/assistant-ui/assistant-ui/pull/11532) [`c7dff07`](https://github.com/assistant-ui/assistant-ui/commit/c7dff07ad4339494f01e71bd076d85c84387843c) - chore: update dependencies ([@Yonom](https://github.com/Yonom))
+
 ## 0.0.29
 
 ### Patch Changes

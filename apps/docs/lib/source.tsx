@@ -111,8 +111,6 @@ export const elementsDocs = loader({
   source: elementsMdx,
 });
 
-export type ElementsDocsPage = InferPageType<typeof elementsDocs>;
-
 function createUiLibLoader(id: UiLibId) {
   return loader({
     baseUrl: `/ui/${id}`,
@@ -129,8 +127,6 @@ export const design = loader({
   baseUrl: "/design",
   source: designPages,
 });
-
-export type DesignPage = InferPageType<typeof design>;
 
 export const blog = loader({
   baseUrl: "/blog",

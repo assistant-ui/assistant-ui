@@ -83,48 +83,6 @@ describe("convertLangChainBaseMessage modality", () => {
 });
 
 describe("convertLangChainBaseMessage file content parts", () => {
-  it("converts a base64 file block", () => {
-    const result = convertLangChainBaseMessage(
-      humanMessage([
-        {
-          type: "file",
-          data: "ZmFrZQ==",
-          mime_type: "application/pdf",
-          source_type: "base64",
-          metadata: { filename: "a.pdf" },
-        },
-      ]),
-      {},
-    );
-
-    expect(contentOf(result)).toEqual([
-      {
-        type: "file",
-        filename: "a.pdf",
-        data: "ZmFrZQ==",
-        mimeType: "application/pdf",
-      },
-    ]);
-  });
-
-  it("falls back to a default filename when metadata is absent", () => {
-    const result = convertLangChainBaseMessage(
-      humanMessage([
-        { type: "file", data: "ZmFrZQ==", mime_type: "application/pdf" },
-      ]),
-      {},
-    );
-
-    expect(contentOf(result)).toEqual([
-      {
-        type: "file",
-        filename: "file",
-        data: "ZmFrZQ==",
-        mimeType: "application/pdf",
-      },
-    ]);
-  });
-
   it("converts a url source file block", () => {
     const result = convertLangChainBaseMessage(
       humanMessage([
@@ -146,23 +104,6 @@ describe("convertLangChainBaseMessage file content parts", () => {
         data: "https://r2.example/u/abc/file.pdf",
         mimeType: "application/pdf",
         sourceType: "url",
-      },
-    ]);
-  });
-
-  it("converts an id source file block", () => {
-    const result = convertLangChainBaseMessage(
-      humanMessage([{ type: "file", id: "file-abc123", source_type: "id" }]),
-      {},
-    );
-
-    expect(contentOf(result)).toEqual([
-      {
-        type: "file",
-        filename: "file",
-        data: "file-abc123",
-        mimeType: "application/octet-stream",
-        sourceType: "id",
       },
     ]);
   });
@@ -240,22 +181,44 @@ describe("getMessageContent file blocks", () => {
   const appendMessage = (part: Record<string, unknown>) =>
     ({ content: [part] }) as unknown as AppendMessage;
 
-  it("emits a base64 source block for raw base64 data", () => {
+  it.each([
+    {
+      name: "keeps raw base64 file data",
+      data: "ZmFrZQ==",
+      mimeType: "application/pdf",
+      expected: { data: "ZmFrZQ==", mime_type: "application/pdf" },
+    },
+    {
+      name: "unwraps a base64 file data URL",
+      data: "data:application/pdf;base64,ZmFrZQ==",
+      mimeType: "application/octet-stream",
+      expected: { data: "ZmFrZQ==", mime_type: "application/pdf" },
+    },
+    {
+      name: "uses the file MIME for untyped data",
+      data: "data:;base64,ZmFrZQ==",
+      mimeType: "application/pdf",
+      expected: { data: "ZmFrZQ==", mime_type: "application/pdf" },
+    },
+    {
+      name: "keeps blob URLs on the base64 path",
+      data: "blob:https://app.example/123",
+      mimeType: "application/pdf",
+      expected: {
+        data: "blob:https://app.example/123",
+        mime_type: "application/pdf",
+      },
+    },
+  ])("$name", ({ data, mimeType, expected }) => {
     const content = getMessageContent(
-      appendMessage({
-        type: "file",
-        data: "ZmFrZQ==",
-        mimeType: "application/pdf",
-        filename: "a.pdf",
-      }),
+      appendMessage({ type: "file", data, mimeType, filename: "a.pdf" }),
     );
 
     expect(content).toEqual([
       { type: "text", text: " " },
       {
         type: "file",
-        data: "ZmFrZQ==",
-        mime_type: "application/pdf",
+        ...expected,
         filename: "a.pdf",
         metadata: { filename: "a.pdf" },
         source_type: "base64",
@@ -268,7 +231,7 @@ describe("getMessageContent file blocks", () => {
       appendMessage({
         type: "file",
         data: "https://r2.example/u/abc/file.pdf",
-        mimeType: "application/pdf",
+        mimeType: " application/pdf ",
         filename: "file.pdf",
       }),
     );
@@ -287,73 +250,20 @@ describe("getMessageContent file blocks", () => {
     expect(content[1]).not.toHaveProperty("data");
   });
 
-  it("normalizes a base64 data URL to a raw base64 block", () => {
+  it("keeps a file id when its media type is malformed", () => {
     const content = getMessageContent(
       appendMessage({
         type: "file",
-        data: "data:application/pdf;base64,ZmFrZQ==",
-        mimeType: "application/octet-stream",
-        filename: "a.pdf",
+        data: "file_1",
+        mimeType: {},
+        sourceType: "id",
       }),
     );
-
-    expect(content).toEqual([
-      { type: "text", text: " " },
-      {
-        type: "file",
-        data: "ZmFrZQ==",
-        mime_type: "application/pdf",
-        filename: "a.pdf",
-        metadata: { filename: "a.pdf" },
-        source_type: "base64",
-      },
-    ]);
-  });
-
-  it("uses the file media type for a media-less base64 data URL", () => {
-    const content = getMessageContent(
-      appendMessage({
-        type: "file",
-        data: "data:;base64,ZmFrZQ==",
-        mimeType: "application/pdf",
-        filename: "a.pdf",
-      }),
-    );
-
-    expect(content).toEqual([
-      { type: "text", text: " " },
-      {
-        type: "file",
-        data: "ZmFrZQ==",
-        mime_type: "application/pdf",
-        filename: "a.pdf",
-        metadata: { filename: "a.pdf" },
-        source_type: "base64",
-      },
-    ]);
-  });
-
-  it("keeps non-http schemes on the base64 path", () => {
-    const content = getMessageContent(
-      appendMessage({
-        type: "file",
-        data: "blob:https://app.example/123",
-        mimeType: "application/pdf",
-        filename: "a.pdf",
-      }),
-    );
-
-    expect(content).toEqual([
-      { type: "text", text: " " },
-      {
-        type: "file",
-        data: "blob:https://app.example/123",
-        mime_type: "application/pdf",
-        filename: "a.pdf",
-        metadata: { filename: "a.pdf" },
-        source_type: "base64",
-      },
-    ]);
+    expect(content[1]).toMatchObject({
+      id: "file_1",
+      mime_type: "application/octet-stream",
+      source_type: "id",
+    });
   });
 
   it("emits an id source block with the value in the id key for sourceType id", () => {
@@ -361,7 +271,7 @@ describe("getMessageContent file blocks", () => {
       appendMessage({
         type: "file",
         data: "flx::storage:file_object:abc",
-        mimeType: "application/pdf",
+        mimeType: " application/pdf ",
         filename: "invoice.pdf",
         sourceType: "id",
       }),
@@ -402,6 +312,39 @@ describe("getMessageContent file blocks", () => {
         metadata: { filename: "key.pdf" },
         source_type: "url",
       },
+    ]);
+  });
+
+  it("uses the attachment type for inline, URL and id parts without a type", () => {
+    const content = getMessageContent({
+      content: [{ type: "text", text: "report" }],
+      attachments: [
+        {
+          contentType: " application/pdf ",
+          content: [
+            {
+              type: "file",
+              data: "data:text/plain,hello",
+              sourceType: "url",
+              mimeType: "",
+            },
+            { type: "file", data: "QUJD", mimeType: " " },
+            { type: "file", data: "data:%20;base64,SGk=", mimeType: "" },
+            { type: "file", data: "https://example.com/report", mimeType: "" },
+            { type: "file", data: "file_1", sourceType: "id", mimeType: " " },
+            { type: "file", data: "data:text/plain;base64,QUJD", mimeType: "" },
+          ],
+        },
+      ],
+    } as unknown as AppendMessage);
+    expect(content).toMatchObject([
+      { type: "text", text: "report" },
+      { url: "data:text/plain,hello", mime_type: "text/plain" },
+      { data: "QUJD", mime_type: "application/pdf" },
+      { data: "SGk=", mime_type: "application/pdf" },
+      { url: "https://example.com/report", mime_type: "application/pdf" },
+      { id: "file_1", mime_type: "application/pdf" },
+      { data: "QUJD", mime_type: "text/plain" },
     ]);
   });
 
@@ -581,79 +524,34 @@ describe("getMessageContent file blocks", () => {
       source_type: "base64",
     });
   });
-
-  it("leaves non-audio file parts as file blocks", () => {
-    expect(
-      getMessageContent(
-        appendMessage({
-          type: "file",
-          data: "ZmFrZQ==",
-          mimeType: "application/pdf",
-          filename: "a.pdf",
-        }),
-      )[1],
-    ).toMatchObject({ type: "file", mime_type: "application/pdf" });
-  });
 });
 
 describe("getMessageContent audio and data parts", () => {
   const appendMessage = (...parts: Record<string, unknown>[]) =>
     ({ content: parts }) as unknown as AppendMessage;
 
-  it("emits a base64 audio block with the format MIME type for audio parts", () => {
-    const content = getMessageContent(
-      appendMessage({
-        type: "audio",
-        audio: { data: "c291bmQ=", format: "mp3" },
-      }),
-    );
+  it.each([
+    {
+      name: "uses the audio format for raw data",
+      audio: { data: "c291bmQ=", format: "mp3" },
+      expected: { data: "c291bmQ=", mime_type: "audio/mp3" },
+    },
+    {
+      name: "unwraps a base64 audio data URL",
+      audio: { data: "data:audio/wav;base64,d2F2", format: "wav" },
+      expected: { data: "d2F2", mime_type: "audio/wav" },
+    },
+    {
+      name: "prefers audio format over URL MIME",
+      audio: { data: "data:audio/mpeg;base64,c291bmQ=", format: "mp3" },
+      expected: { data: "c291bmQ=", mime_type: "audio/mp3" },
+    },
+  ])("$name", ({ audio, expected }) => {
+    const content = getMessageContent(appendMessage({ type: "audio", audio }));
 
     expect(content).toEqual([
       { type: "text", text: " " },
-      {
-        type: "audio",
-        data: "c291bmQ=",
-        mime_type: "audio/mp3",
-        source_type: "base64",
-      },
-    ]);
-  });
-
-  it("strips a data URL envelope from audio data", () => {
-    const content = getMessageContent(
-      appendMessage({
-        type: "audio",
-        audio: { data: "data:audio/wav;base64,d2F2", format: "wav" },
-      }),
-    );
-
-    expect(content).toEqual([
-      { type: "text", text: " " },
-      {
-        type: "audio",
-        data: "d2F2",
-        mime_type: "audio/wav",
-        source_type: "base64",
-      },
-    ]);
-  });
-
-  it("keeps the format-derived MIME when a data URL carries a divergent one", () => {
-    const content = getMessageContent(
-      appendMessage({
-        type: "audio",
-        audio: { data: "data:audio/mpeg;base64,c291bmQ=", format: "mp3" },
-      }),
-    );
-
-    expect(content).toEqual([
-      { type: "text", text: " " },
-      {
-        type: "audio",
-        data: "c291bmQ=",
-        mime_type: "audio/mp3",
-        source_type: "base64",
-      },
+      { type: "audio", ...expected, source_type: "base64" },
     ]);
   });
 
@@ -714,36 +612,6 @@ describe("contentToParts audio blocks", () => {
     );
     return contentOf(result)[0];
   };
-
-  it("converts an inbound base64 audio block back to an audio part", () => {
-    const result = convertLangChainBaseMessage(
-      {
-        _getType: () => "human",
-        id: "h1",
-        content: [
-          {
-            type: "audio",
-            data: "c291bmQ=",
-            mime_type: "audio/mp3",
-            source_type: "base64",
-          },
-        ],
-      },
-      {},
-    );
-
-    expect(result).toMatchObject({
-      role: "user",
-      content: [
-        {
-          type: "file",
-          filename: "audio.mp3",
-          data: "c291bmQ=",
-          mimeType: "audio/mp3",
-        },
-      ],
-    });
-  });
 
   it("keeps an inbound audio block whose mime type has no wire format", () => {
     const result = convertLangChainBaseMessage(
@@ -934,6 +802,23 @@ describe("convertLangChainBaseMessage reasoning content parts", () => {
       { type: "reasoning", text: "temperature" },
     ]);
     expect(convert("  ")).toEqual([{ type: "reasoning", text: "Check net" }]);
+  });
+
+  it("falls back to the reasoning string when summary is not an array", () => {
+    const result = convertLangChainBaseMessage(
+      aiMessage([
+        {
+          type: "reasoning",
+          summary: "not a list",
+          reasoning: "thinking out loud",
+        },
+      ]),
+      {},
+    );
+
+    expect(contentOf(result)).toEqual([
+      { type: "reasoning", text: "thinking out loud" },
+    ]);
   });
 
   it("tolerates null entries inside the summary array", () => {

@@ -4,6 +4,7 @@ import type {
   ThreadAssistantMessage,
   ToolCallMessagePartStatus,
 } from "../../types/message";
+import type { ThreadListItemRuntimeState } from "./bindings";
 import type { ThreadRuntimeImpl } from "./thread-runtime";
 import {
   MessageRuntimeImpl,
@@ -73,8 +74,12 @@ const threadBinding: ThreadRuntimeImpl["__internal_threadBinding"] = {
     ({}) as ReturnType<
       ThreadRuntimeImpl["__internal_threadBinding"]["getState"]
     >,
-  getStateState: () =>
-    ({ threadId: "thread-1" }) as ReturnType<ThreadRuntimeImpl["getState"]>,
+  getStateState: () => ({}) as ReturnType<ThreadRuntimeImpl["getState"]>,
+  threadListItem: {
+    path: { ref: "threadItems.main", threadSelector: { type: "main" } },
+    getState: () => ({ id: "thread-1" }) as ThreadListItemRuntimeState,
+    subscribe: () => () => {},
+  },
   subscribe: () => () => {},
   outerSubscribe: () => () => {},
 };
@@ -464,6 +469,66 @@ describe("MessageRuntimeImpl paths", () => {
     expect(runtime.getAttachmentByIndex(0).path.ref).toBe(
       "threads.main.messages[0].attachments[0]",
     );
+  });
+});
+
+describe("a subscribed message snapshot", () => {
+  it("answers repeated reads without looking the message up again", () => {
+    const core = new ExternalStoreRuntimeCore({
+      messages: [{ ...message, id: "answer", attachments: [] }],
+      onNew: async () => {},
+    });
+    const runtime = new AssistantRuntimeImpl(core).thread.getMessageById(
+      "answer",
+    );
+    const unsubscribe = runtime.subscribe(() => {});
+    const lookup = vi.spyOn(
+      core.threads.getMainThreadRuntimeCore(),
+      "getMessageById",
+    );
+
+    const snapshot = runtime.getState();
+    expect(runtime.getState()).toBe(snapshot);
+    expect(lookup).not.toHaveBeenCalled();
+    unsubscribe();
+  });
+
+  it("follows an update of its thread that an earlier listener acts on", () => {
+    const submit = vi.fn();
+    const answer = { ...message, id: "answer", attachments: [] };
+    const adapter = (messages: readonly ThreadAssistantMessage[]) => ({
+      messages,
+      onNew: async () => {},
+      adapters: { feedback: { submit } },
+    });
+    const core = new ExternalStoreRuntimeCore(adapter([answer]));
+    const thread = new AssistantRuntimeImpl(core).thread;
+    const runtime = thread.getMessageByIndex(0);
+    let part: unknown;
+    const stopThread = thread.subscribe(() => {
+      runtime.submitFeedback({ type: "positive" });
+      part = runtime.getMessagePartByToolCallId("call-2").getState();
+    });
+    const stopMessage = runtime.subscribe(() => {});
+
+    const inserted = createAssistantMessage(
+      [
+        {
+          type: "tool-call",
+          toolCallId: "call-2",
+          toolName: "search",
+          args: {},
+          argsText: "{}",
+        },
+      ],
+      { type: "complete", reason: "stop" },
+    );
+    core.setAdapter(adapter([{ ...inserted, id: "inserted" }, answer]));
+    stopMessage();
+    stopThread();
+
+    expect(submit.mock.calls[0]?.[0].message.id).toBe("inserted");
+    expect(part).toMatchObject({ toolCallId: "call-2", toolName: "search" });
   });
 });
 

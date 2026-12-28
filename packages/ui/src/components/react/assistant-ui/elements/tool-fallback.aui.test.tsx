@@ -877,7 +877,7 @@ describe("settled approval receipts", () => {
     },
   );
 
-  it("does not move focus from another control while a decision is pending", () => {
+  const submitApproval = () => {
     const respondToApproval = vi.fn(async () => {});
     const content = (approved?: boolean) => (
       <>
@@ -892,9 +892,16 @@ describe("settled approval receipts", () => {
     const control = button("Allow");
     control.focus();
     fireEvent.click(control);
+    expect(respondToApproval).toHaveBeenCalledWith({ approved: true });
+    return { control, view, content };
+  };
+
+  it("does not move focus from another control while a decision is pending", () => {
+    const { view, content } = submitApproval();
     const composer = screen.getByRole("textbox", { name: "Message" });
     composer.focus();
     view.rerender(content(true));
+    expect(receipt()).not.toBeNull();
     expect(document.activeElement).toBe(composer);
   });
 
@@ -912,25 +919,13 @@ describe("settled approval receipts", () => {
   });
 
   it("forgets the pending request after focus moves away and is cleared", () => {
-    const respondToApproval = vi.fn(async () => {});
-    const content = (approved?: boolean) => (
-      <>
-        <input aria-label="Message" />
-        <ToolFallbackApproval
-          approval={{ ...pendingApproval, approved }}
-          respondToApproval={respondToApproval}
-        />
-      </>
-    );
-    const view = render(content());
-    const control = button("Allow");
-    control.focus();
-    fireEvent.click(control);
+    const { control, view, content } = submitApproval();
     control.blur();
     const composer = screen.getByRole("textbox", { name: "Message" });
     composer.focus();
     composer.blur();
     view.rerender(content(true));
+    expect(receipt()).not.toBeNull();
     expect(document.activeElement).toBe(document.body);
   });
 
@@ -1218,35 +1213,22 @@ describe("ToolFallbackApproval", () => {
     expect(button("Allow").disabled).toBe(false);
   });
 
-  it("renders the request's prompt", () => {
-    render(
-      <ToolFallbackApproval
-        approval={{ ...pendingApproval, prompt: "Delete the release branch?" }}
-        respondToApproval={vi.fn(async () => {})}
-      />,
-    );
-
-    expect(screen.getByText("Delete the release branch?")).toBeTruthy();
-  });
-
-  it("preserves line breaks in the request's prompt", () => {
-    render(
-      <ToolFallbackApproval
-        approval={{
-          ...pendingApproval,
-          prompt:
-            "Session cwd not found\nThe directory /tmp/project does not exist",
-        }}
-        respondToApproval={vi.fn(async () => {})}
-      />,
-    );
-
-    expect(
-      screen
-        .getByText(/Session cwd not found/)
-        .classList.contains("whitespace-pre-line"),
-    ).toBe(true);
-  });
+  it.each([
+    "Delete the release branch?",
+    "Session cwd not found\nThe directory /tmp/project does not exist",
+  ])(
+    "displays the full approval prompt %j with line breaks intact",
+    (prompt) => {
+      render(
+        <ToolFallbackApproval
+          approval={{ ...pendingApproval, prompt }}
+          respondToApproval={vi.fn(async () => {})}
+        />,
+      );
+      const text = screen.getByText(prompt, { normalizer: (value) => value });
+      expect(text.classList.contains("whitespace-pre-line")).toBe(true);
+    },
+  );
 
   it("preserves line breaks in an option confirmation description", () => {
     render(

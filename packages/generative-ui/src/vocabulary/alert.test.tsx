@@ -140,7 +140,7 @@ describe("alertVocabulary", () => {
     expect(render({ $type: "Alert", [prop]: 0 })).toContain(expected);
   });
 
-  it("Carousel wraps each child Card in a slide, capped at 10", () => {
+  it("Carousel caps slides and positional labels at 10", () => {
     const children = Array.from({ length: 12 }, (_, i) => ({
       $type: "Card",
       title: `c${i}`,
@@ -155,6 +155,9 @@ describe("alertVocabulary", () => {
     );
     const slideCount = (html.match(/data-aui="carousel-slide"/g) ?? []).length;
     expect(slideCount).toBe(10);
+    expect(html).toContain('aria-label="1 of 10"');
+    expect(html).toContain('aria-label="10 of 10"');
+    expect(html).not.toContain("11 of 10");
   });
 
   it("Carousel renders a single non-array child Card in one slide", () => {
@@ -233,31 +236,14 @@ describe("alertVocabulary", () => {
     expect(html).toContain('aria-label="3 of 3"');
   });
 
-  it("Carousel slide labels reflect the 10-slide cap, not the raw child count", () => {
-    const children = Array.from({ length: 12 }, (_, i) => ({
-      $type: "Card",
-      title: `c${i}`,
-    }));
-    const html = renderToStaticMarkup(
-      <>
-        {renderGenerativeUI(
-          { $type: "Carousel", children },
-          defaultGenerativeUILibrary,
-        )}
-      </>,
-    );
-    expect(html).toContain('aria-label="1 of 10"');
-    expect(html).toContain('aria-label="10 of 10"');
-    expect(html).not.toContain("11 of 10");
-  });
-
-  it("Carousel server markup keeps the track inside an always-present frame", () => {
+  it("Carousel server markup keeps the track inside an always-present frame without controls", () => {
     const html = renderToStaticMarkup(
       <>{renderGenerativeUI(carousel, defaultGenerativeUILibrary)}</>,
     );
     expect(html).toMatch(
       /<div data-aui="carousel-frame"><div id="[^"]+" data-aui="carousel"/,
     );
+    expect(html).not.toContain('data-aui="carousel-controls"');
   });
 
   it("Carousel does not render controls when its slides fit", async () => {
@@ -440,12 +426,5 @@ describe("alertVocabulary", () => {
       '[data-aui="carousel-next"]',
     );
     expect(next!.disabled).toBe(true);
-  });
-
-  it("Carousel server markup does not contain controls", () => {
-    const html = renderToStaticMarkup(
-      <>{renderGenerativeUI(carousel, defaultGenerativeUILibrary)}</>,
-    );
-    expect(html).not.toContain('data-aui="carousel-controls"');
   });
 });

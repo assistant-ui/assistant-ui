@@ -1,12 +1,19 @@
-import { ScrollViewStyleReset } from "expo-router/html";
+import {
+  ScrollViewStyleReset,
+  useServerDocumentContext,
+} from "expo-router/html";
 import type { PropsWithChildren } from "react";
 
 const THEME_SCRIPT =
   '(function(){var theme=new URLSearchParams(location.search).get("theme");if(theme==="light"||theme==="dark"){document.documentElement.classList.add(theme);document.documentElement.style.colorScheme=theme;}})();';
 
 export default function Root({ children }: PropsWithChildren) {
+  // Expo passes the page's scripts and stylesheets as nodes to render here.
+  const { htmlAttributes, bodyAttributes, headNodes, bodyNodes } =
+    useServerDocumentContext();
+
   return (
-    <html lang="en">
+    <html lang="en" {...htmlAttributes}>
       <head>
         <meta charSet="utf-8" />
         <meta
@@ -15,8 +22,12 @@ export default function Root({ children }: PropsWithChildren) {
         />
         <ScrollViewStyleReset />
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+        {headNodes}
       </head>
-      <body>{children}</body>
+      <body {...bodyAttributes}>
+        {children}
+        {bodyNodes}
+      </body>
     </html>
   );
 }

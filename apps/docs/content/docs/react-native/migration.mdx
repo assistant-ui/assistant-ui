@@ -36,7 +36,7 @@ If you already have an assistant-ui web app, most of your code transfers directl
 
 ### Keep your runtime hook
 
-Your `useChatRuntime` setup stays the same except for the `api` URL. A native build has no page origin to resolve `/api/chat` against, so pass an absolute URL:
+Your `useChatRuntime` setup stays the same except for the `api` URL. A native app has no page origin, so pass an absolute URL. A relative `/api/chat` reaches only an Expo API route of the same project: Expo resolves it against the dev server during development, and in a released app only when the `expo-router` plugin sets `origin`. The `fetch` from `expo/fetch`, which [streaming on SDK 54 and 55](/docs/react-native/existing-app#stream-on-expo-sdk-54-and-55) needs, does not resolve it.
 
 ```tsx title="hooks/use-app-runtime.ts"
 import { useChatRuntime, AssistantChatTransport } from "@assistant-ui/ai-sdk";
@@ -108,9 +108,9 @@ function MyMessage() {
 function ChatScreen() {
   return (
     <ThreadPrimitive.Root style={{ flex: 1 }}>
-      <ThreadPrimitive.Messages>
+      <ThreadPrimitive.MessagesFlatList>
         {() => <MyMessage />}
-      </ThreadPrimitive.Messages>
+      </ThreadPrimitive.MessagesFlatList>
       <ComposerPrimitive.Root>
         <ComposerPrimitive.Input placeholder="Message..." />
         <ComposerPrimitive.Send>

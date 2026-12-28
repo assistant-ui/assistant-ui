@@ -12,8 +12,10 @@ The [MCP Apps guide](/docs/tools/mcp-apps) owns setup, the backend route, the [b
 Set them through the `sandbox` field on `McpAppRendererOptions`. They are `SafeContentFrame` options plus two container styles:
 
 ```tsx
+import { McpAppRenderer, McpAppsRemoteHost } from "@assistant-ui/react";
+
 McpAppRenderer({
-  // ...
+  host: McpAppsRemoteHost({ url: "/api/mcp-apps" }),
   sandbox: {
     sandbox: ["allow-popups"],
     enableBrowserCaching: true,

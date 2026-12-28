@@ -159,7 +159,7 @@ const numericValue = (value: DataTableValue) =>
   typeof value === "number" && !Number.isNaN(value) ? value : undefined;
 
 const relativeDate = (date: Date, locale: string, relativeTo: number) => {
-  const seconds = Math.round((date.getTime() - relativeTo) / 1000);
+  const seconds = (date.getTime() - relativeTo) / 1000;
   const units: readonly [Intl.RelativeTimeFormatUnit, number][] = [
     ["year", 31_536_000],
     ["month", 2_592_000],
@@ -169,13 +169,16 @@ const relativeDate = (date: Date, locale: string, relativeTo: number) => {
     ["minute", 60],
     ["second", 1],
   ];
-  const [unit, amount] = units.find(
-    ([, size]) => Math.abs(seconds) >= size,
-  ) ?? ["second", 1];
-  return new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(
-    Math.round(seconds / amount),
-    unit,
-  );
+  const magnitude = Math.abs(seconds);
+  const index = units.findIndex(([, size]) => magnitude >= size);
+  const [unit, amount] = units[index] ?? ["second", 1];
+  const count = Math.round(magnitude / amount);
+  const larger = units[index - 1];
+  const format = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
+  if (larger && count * amount >= larger[1]) {
+    return format.format(Math.sign(seconds), larger[0]);
+  }
+  return format.format(Math.sign(seconds) * count, unit);
 };
 
 const relativeRefreshDelay = (

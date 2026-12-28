@@ -7,7 +7,10 @@ import type {
   UIMessageStreamDataChunk,
 } from "./chunk-types";
 import { generateId } from "../../utils/generateId";
-import { parseFrameJson } from "../../../utils/json/parse-frame-json";
+import {
+  framePreview,
+  parseFrameJson,
+} from "../../../utils/json/parse-frame-json";
 import { assertJsonDepth } from "../../../utils/json/json-depth";
 import { createToolCallPartRegistry } from "../tool-call-part-registry";
 import { createChunkNormalizer } from "./chunk-normalizer";
@@ -434,7 +437,7 @@ export class UIMessageStreamDecoder extends PipeableTransformStream<
             typeof chunk.type !== "string"
           ) {
             console.warn(
-              `Dropped invalid UIMessageStream chunk: ${data.slice(0, 200)}`,
+              `Dropped invalid UIMessageStream chunk: ${framePreview(data)}`,
             );
             return;
           }

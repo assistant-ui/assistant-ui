@@ -232,7 +232,7 @@ import { unstable_useMentionAdapter } from "@assistant-ui/react";
 
 const mention = unstable_useMentionAdapter();
 // → { adapter, directive } — spread into <ComposerTriggerPopover {...mention} />
-// Default: single "Tools" category reading from toolkit registrations
+// Default: a flat list of the tools in the model context, such as your toolkit's
 ```
 
 **Custom items only (no tools):**

@@ -55,7 +55,6 @@ describe("fromSlackBlocks", () => {
         {},
         () => {},
       ];
-      expect(() => fromSlackBlocks(degenerate)).not.toThrow();
       const { nodes, warnings } = fromSlackBlocks(degenerate);
       expect(nodes).toEqual([]);
       expect(warnings).toHaveLength(degenerate.length);

@@ -385,7 +385,7 @@ describe("useSmooth", () => {
     expect(result.current.status.type).toBe("complete");
   });
 
-  it("keeps draining after the source settles when frames are flowing", () => {
+  const mockAnimationFrames = () => {
     const raf: FrameRequestCallback[] = [];
     vi.spyOn(globalThis, "requestAnimationFrame").mockImplementation((cb) => {
       raf.push(cb);
@@ -396,13 +396,18 @@ describe("useSmooth", () => {
     vi.spyOn(performance, "now").mockImplementation(() => now);
 
     const frame = () => {
-      if (raf.length === 0) return;
-      const cb = raf.shift()!;
+      const cb = raf.shift();
+      if (!cb) return;
       now += 16;
       act(() => {
         cb(now);
       });
     };
+    return { raf, frame };
+  };
+
+  it("keeps draining after the source settles when frames are flowing", () => {
+    const { frame } = mockAnimationFrames();
 
     const { result, rerender } = renderHook(
       (state) =>
@@ -437,23 +442,7 @@ describe("useSmooth", () => {
   });
 
   it("snaps when a settled part replaces the text instead of looping the animator", () => {
-    const raf: FrameRequestCallback[] = [];
-    vi.spyOn(globalThis, "requestAnimationFrame").mockImplementation((cb) => {
-      raf.push(cb);
-      return raf.length;
-    });
-    vi.spyOn(globalThis, "cancelAnimationFrame").mockImplementation(() => {});
-    let now = 1000;
-    vi.spyOn(performance, "now").mockImplementation(() => now);
-
-    const frame = () => {
-      if (raf.length === 0) return;
-      const cb = raf.shift()!;
-      now += 16;
-      act(() => {
-        cb(now);
-      });
-    };
+    const { raf, frame } = mockAnimationFrames();
 
     const { result, rerender } = renderHook(
       (state) =>
@@ -481,23 +470,7 @@ describe("useSmooth", () => {
   });
 
   it("reveals a surrogate pair together so no frame ends in half an emoji", () => {
-    const raf: FrameRequestCallback[] = [];
-    vi.spyOn(globalThis, "requestAnimationFrame").mockImplementation((cb) => {
-      raf.push(cb);
-      return raf.length;
-    });
-    vi.spyOn(globalThis, "cancelAnimationFrame").mockImplementation(() => {});
-    let now = 1000;
-    vi.spyOn(performance, "now").mockImplementation(() => now);
-
-    const frame = () => {
-      const cb = raf.shift();
-      if (!cb) return;
-      now += 16;
-      act(() => {
-        cb(now);
-      });
-    };
+    const { raf, frame } = mockAnimationFrames();
 
     const { result } = renderHook(() =>
       useSmooth(runningState("a😀b"), {
@@ -518,23 +491,7 @@ describe("useSmooth", () => {
   });
 
   it("holds a trailing high surrogate until its low surrogate arrives", () => {
-    const raf: FrameRequestCallback[] = [];
-    vi.spyOn(globalThis, "requestAnimationFrame").mockImplementation((cb) => {
-      raf.push(cb);
-      return raf.length;
-    });
-    vi.spyOn(globalThis, "cancelAnimationFrame").mockImplementation(() => {});
-    let now = 1000;
-    vi.spyOn(performance, "now").mockImplementation(() => now);
-
-    const frame = () => {
-      const cb = raf.shift();
-      if (!cb) return;
-      now += 16;
-      act(() => {
-        cb(now);
-      });
-    };
+    const { raf, frame } = mockAnimationFrames();
 
     const options: SmoothOptions = {
       maxCharsPerFrame: 1,
@@ -565,23 +522,7 @@ describe("useSmooth", () => {
   });
 
   it("releases a held trailing high surrogate once the source settles", () => {
-    const raf: FrameRequestCallback[] = [];
-    vi.spyOn(globalThis, "requestAnimationFrame").mockImplementation((cb) => {
-      raf.push(cb);
-      return raf.length;
-    });
-    vi.spyOn(globalThis, "cancelAnimationFrame").mockImplementation(() => {});
-    let now = 1000;
-    vi.spyOn(performance, "now").mockImplementation(() => now);
-
-    const frame = () => {
-      const cb = raf.shift();
-      if (!cb) return;
-      now += 16;
-      act(() => {
-        cb(now);
-      });
-    };
+    const { raf, frame } = mockAnimationFrames();
 
     const options: SmoothOptions = {
       maxCharsPerFrame: 1,
@@ -611,23 +552,7 @@ describe("useSmooth", () => {
   });
 
   it("flushes throttled text when holding a trailing high surrogate under minCommitMs", () => {
-    const raf: FrameRequestCallback[] = [];
-    vi.spyOn(globalThis, "requestAnimationFrame").mockImplementation((cb) => {
-      raf.push(cb);
-      return raf.length;
-    });
-    vi.spyOn(globalThis, "cancelAnimationFrame").mockImplementation(() => {});
-    let now = 1000;
-    vi.spyOn(performance, "now").mockImplementation(() => now);
-
-    const frame = () => {
-      const cb = raf.shift();
-      if (!cb) return;
-      now += 16;
-      act(() => {
-        cb(now);
-      });
-    };
+    const { raf, frame } = mockAnimationFrames();
 
     const { result } = renderHook(() =>
       useSmooth(runningState("ab\uD83D"), {

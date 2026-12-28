@@ -55,17 +55,22 @@ export function toModelMessages(
   messages: readonly ThreadMessage[],
   options: Parameters<typeof toLanguageModelMessages>[1],
 ): ModelMessage[] {
+  const validMessages = messages.filter(
+    (message) =>
+      message != null &&
+      (message.role !== "assistant" || Array.isArray(message.content)),
+  );
   const approvals = new Map<string, DecidedApproval>();
-  for (const message of messages) {
+  for (const message of validMessages) {
     if (message.role !== "assistant") continue;
     for (const part of message.content) {
       // The data stream decoder keeps the server's approval fields verbatim.
-      if (part.type === "tool-call" && part.approval?.approved !== undefined)
+      if (part?.type === "tool-call" && part.approval?.approved !== undefined)
         approvals.set(part.toolCallId, part.approval as DecidedApproval);
     }
   }
 
-  const converted = toLanguageModelMessages(messages, options);
+  const converted = toLanguageModelMessages(validMessages, options);
   if (approvals.size === 0) return converted;
 
   const result: ModelMessage[] = [];

@@ -11,6 +11,7 @@ function chatRequest(headers: Record<string, string>) {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 describe("chat route", () => {
@@ -33,5 +34,29 @@ describe("chat route", () => {
 
     expect(response.status).toBe(403);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("passes the system prompt from the request to the model", async () => {
+    const fetchMock = vi.fn<typeof fetch>(async () =>
+      Response.json({ error: { message: "test model" } }, { status: 400 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    vi.stubEnv("OPENAI_API_KEY", "test-key");
+
+    const response = await POST(
+      new Request("https://app.example/api/chat", {
+        method: "POST",
+        body: JSON.stringify({
+          system: "Answer in French.",
+          messages: [
+            { id: "1", role: "user", parts: [{ type: "text", text: "Hello" }] },
+          ],
+        }),
+      }),
+    );
+    await response.text();
+
+    const body = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
+    expect(body.input[0]).toMatchObject({ content: "Answer in French." });
   });
 });

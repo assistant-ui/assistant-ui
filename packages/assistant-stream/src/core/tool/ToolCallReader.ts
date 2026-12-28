@@ -18,7 +18,6 @@ import type {
   ReadonlyJSONObject,
   ReadonlyJSONValue,
 } from "../../utils";
-// TODO: remove dispose
 
 function getField<T>(obj: T, fieldPath: (string | number)[]): unknown {
   let current: unknown = obj;
@@ -111,204 +110,6 @@ class GetHandle<T, TValue> implements Handle {
   }
 }
 
-class StreamValuesHandle<T> implements Handle {
-  private controller: ReadableStreamDefaultController<unknown>;
-  private disposed = false;
-  private fieldPath: (string | number)[];
-
-  get isDisposed() {
-    return this.disposed;
-  }
-
-  constructor(
-    controller: ReadableStreamDefaultController<unknown>,
-    fieldPath: (string | number)[],
-  ) {
-    this.controller = controller;
-    this.fieldPath = fieldPath;
-  }
-
-  update(args: unknown): void {
-    if (this.disposed) return;
-
-    try {
-      const value = getField(args as T, this.fieldPath);
-
-      if (value !== undefined) {
-        this.controller.enqueue(value);
-      }
-
-      // Check if the field is complete, if so close the stream
-      if (
-        getPartialJsonObjectFieldState(
-          args as Record<string, unknown>,
-          this.fieldPath,
-        ) === "complete"
-      ) {
-        this.controller.close();
-        this.dispose();
-      }
-    } catch (e) {
-      this.controller.error(e);
-      this.dispose();
-    }
-  }
-
-  end(): void {
-    if (this.disposed) return;
-    this.controller.close();
-    this.dispose();
-  }
-
-  error(reason: unknown): void {
-    if (this.disposed) return;
-    this.controller.error(reason);
-    this.dispose();
-  }
-
-  dispose(): void {
-    this.disposed = true;
-  }
-}
-
-class StreamTextHandle<T> implements Handle {
-  private controller: ReadableStreamDefaultController<unknown>;
-  private disposed = false;
-  private fieldPath: (string | number)[];
-  private lastValue: string | undefined = undefined;
-
-  get isDisposed() {
-    return this.disposed;
-  }
-
-  constructor(
-    controller: ReadableStreamDefaultController<unknown>,
-    fieldPath: (string | number)[],
-  ) {
-    this.controller = controller;
-    this.fieldPath = fieldPath;
-  }
-
-  update(args: unknown): void {
-    if (this.disposed) return;
-
-    try {
-      const value = getField(args as T, this.fieldPath);
-
-      if (typeof value === "string" && value !== this.lastValue) {
-        const delta = value.substring(this.lastValue?.length || 0);
-        this.lastValue = value;
-        this.controller.enqueue(delta);
-      }
-
-      // Check if the field is complete, if so close the stream
-      if (
-        getPartialJsonObjectFieldState(
-          args as Record<string, unknown>,
-          this.fieldPath,
-        ) === "complete"
-      ) {
-        this.controller.close();
-        this.dispose();
-      }
-    } catch (e) {
-      this.controller.error(e);
-      this.dispose();
-    }
-  }
-
-  end(): void {
-    if (this.disposed) return;
-    this.controller.close();
-    this.dispose();
-  }
-
-  error(reason: unknown): void {
-    if (this.disposed) return;
-    this.controller.error(reason);
-    this.dispose();
-  }
-
-  dispose(): void {
-    this.disposed = true;
-  }
-}
-
-class ForEachHandle<T> implements Handle {
-  private controller: ReadableStreamDefaultController<unknown>;
-  private disposed = false;
-  private fieldPath: (string | number)[];
-  private nextIndex = 0;
-
-  get isDisposed() {
-    return this.disposed;
-  }
-
-  constructor(
-    controller: ReadableStreamDefaultController<unknown>,
-    fieldPath: (string | number)[],
-  ) {
-    this.controller = controller;
-    this.fieldPath = fieldPath;
-  }
-
-  update(args: unknown): void {
-    if (this.disposed) return;
-
-    try {
-      const array = getField(args as T, this.fieldPath);
-
-      if (!Array.isArray(array)) {
-        return;
-      }
-
-      // The parser's single partial path can only leave the trailing array element incomplete.
-      for (; this.nextIndex < array.length; this.nextIndex++) {
-        const elementPath = [...this.fieldPath, this.nextIndex];
-        if (
-          getPartialJsonObjectFieldState(
-            args as Record<string, unknown>,
-            elementPath,
-          ) !== "complete"
-        )
-          break;
-        this.controller.enqueue(array[this.nextIndex]);
-      }
-
-      // Check if the entire array is complete
-      if (
-        getPartialJsonObjectFieldState(
-          args as Record<string, unknown>,
-          this.fieldPath,
-        ) === "complete"
-      ) {
-        this.controller.close();
-        this.dispose();
-      }
-    } catch (e) {
-      this.controller.error(e);
-      this.dispose();
-    }
-  }
-
-  end(): void {
-    if (this.disposed) return;
-    this.controller.close();
-    this.dispose();
-  }
-
-  error(reason: unknown): void {
-    if (this.disposed) return;
-    this.controller.error(reason);
-    this.dispose();
-  }
-
-  dispose(): void {
-    this.disposed = true;
-  }
-}
-
-// Implementation of ToolCallReader that uses stream of partial JSON
 export class ToolCallArgsReaderImpl<
   T extends ReadonlyJSONObject,
 > implements ToolCallArgsReader<T> {
@@ -415,29 +216,65 @@ export class ToolCallArgsReaderImpl<
     });
   }
 
-  streamValues<PathT extends TypePath<T>>(
-    ...fieldPath: PathT
-  ): AsyncIterableStream<DeepPartial<TypeAtPath<T, PathT>>> {
-    // Use a type assertion to convert the complex TypePath to a simple array
-    const simplePath = fieldPath as unknown as (string | number)[];
-
-    let handle: StreamValuesHandle<T> | undefined;
-    const stream = new ReadableStream<DeepPartial<TypeAtPath<T, PathT>>>({
+  private streamField<Stream extends AsyncIterableStream<unknown>>(
+    path: (string | number)[],
+    emit: (
+      value: unknown,
+      controller: ReadableStreamDefaultController<unknown>,
+      args: Record<string, unknown>,
+    ) => boolean,
+  ) {
+    let handle: Handle;
+    const stream = new ReadableStream<unknown>({
       start: (controller) => {
-        handle = new StreamValuesHandle<T>(controller, simplePath);
+        let disposed = false;
+        handle = {
+          get isDisposed() {
+            return disposed;
+          },
+          update(args) {
+            if (disposed) return;
+            try {
+              const fields = args as Record<string, unknown>;
+              if (!emit(getField(fields, path), controller, fields)) return;
+              if (getPartialJsonObjectFieldState(fields, path) === "complete") {
+                this.end(args);
+              }
+            } catch (error) {
+              this.error(error);
+            }
+          },
+          end() {
+            if (disposed) return;
+            disposed = true;
+            controller.close();
+          },
+          error(reason) {
+            if (disposed) return;
+            disposed = true;
+            controller.error(reason);
+          },
+          dispose() {
+            disposed = true;
+          },
+        };
         this.activateHandle(handle);
       },
       cancel: () => {
-        // Dispose this stream's own handle (captured above) — scanning for the
-        // first match would dispose a concurrent streamValues()'s handle.
-        if (handle) {
-          handle.dispose();
-          this.handles.delete(handle);
-        }
+        handle.dispose();
+        this.handles.delete(handle);
       },
     });
+    return asAsyncIterableStream(stream) as Stream;
+  }
 
-    return asAsyncIterableStream(stream) as any;
+  streamValues<PathT extends TypePath<T>>(
+    ...fieldPath: PathT
+  ): AsyncIterableStream<DeepPartial<TypeAtPath<T, PathT>>> {
+    return this.streamField(fieldPath, (value, controller) => {
+      if (value !== undefined) controller.enqueue(value);
+      return true;
+    });
   }
 
   streamText<PathT extends TypePath<T>>(
@@ -445,26 +282,14 @@ export class ToolCallArgsReaderImpl<
   ): TypeAtPath<T, PathT> extends string & (infer U)
     ? AsyncIterableStream<U>
     : never {
-    // Use a type assertion to convert the complex TypePath to a simple array
-    const simplePath = fieldPath as unknown as (string | number)[];
-
-    let handle: StreamTextHandle<T> | undefined;
-    const stream = new ReadableStream<unknown>({
-      start: (controller) => {
-        handle = new StreamTextHandle<T>(controller, simplePath);
-        this.activateHandle(handle);
-      },
-      cancel: () => {
-        // Dispose this stream's own handle (captured above) — scanning for the
-        // first match would dispose a concurrent streamText()'s handle.
-        if (handle) {
-          handle.dispose();
-          this.handles.delete(handle);
-        }
-      },
+    let lastValue: string | undefined;
+    return this.streamField(fieldPath, (value, controller) => {
+      if (typeof value === "string" && value !== lastValue) {
+        controller.enqueue(value.substring(lastValue?.length ?? 0));
+        lastValue = value;
+      }
+      return true;
     });
-
-    return asAsyncIterableStream(stream) as any;
   }
 
   forEach<PathT extends TypePath<T>>(
@@ -472,26 +297,20 @@ export class ToolCallArgsReaderImpl<
   ): NonNullable<TypeAtPath<T, PathT>> extends Array<infer U>
     ? AsyncIterableStream<U>
     : never {
-    // Use a type assertion to convert the complex TypePath to a simple array
-    const simplePath = fieldPath as unknown as (string | number)[];
-
-    let handle: ForEachHandle<T> | undefined;
-    const stream = new ReadableStream<unknown>({
-      start: (controller) => {
-        handle = new ForEachHandle<T>(controller, simplePath);
-        this.activateHandle(handle);
-      },
-      cancel: () => {
-        // Dispose this stream's own handle (captured above) — scanning for the
-        // first match would dispose a concurrent forEach()'s handle.
-        if (handle) {
-          handle.dispose();
-          this.handles.delete(handle);
-        }
-      },
+    let nextIndex = 0;
+    return this.streamField(fieldPath, (array, controller, args) => {
+      if (!Array.isArray(array)) return false;
+      // The parser's single partial path can only leave the trailing array element incomplete.
+      for (; nextIndex < array.length; nextIndex++) {
+        if (
+          getPartialJsonObjectFieldState(args, [...fieldPath, nextIndex]) !==
+          "complete"
+        )
+          break;
+        controller.enqueue(array[nextIndex]);
+      }
+      return true;
     });
-
-    return asAsyncIterableStream(stream) as any;
   }
 }
 

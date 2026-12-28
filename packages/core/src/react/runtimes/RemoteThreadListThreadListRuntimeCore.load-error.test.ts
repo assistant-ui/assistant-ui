@@ -288,25 +288,32 @@ describe("RemoteThreadListThreadListRuntimeCore load errors", () => {
     expect(core.threadIds).toEqual(["thread-1"]);
   });
 
-  it("clears the error while a later load is in progress", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    const error = new Error("network error");
-    const retry = deferred<RemoteThreadListResponse>();
-    const list = vi
-      .fn<() => Promise<RemoteThreadListResponse>>()
-      .mockRejectedValueOnce(error)
-      .mockReturnValueOnce(retry.promise);
-    const core = createCore(makeAdapter({ list }));
+  it.each(["getLoadThreadsPromise", "reload"] as const)(
+    "retries a rejected initial list via %s",
+    async (request) => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      const error = new Error("network error");
+      const retry = deferred<RemoteThreadListResponse>();
+      const list = vi
+        .fn<() => Promise<RemoteThreadListResponse>>()
+        .mockRejectedValueOnce(error)
+        .mockReturnValueOnce(retry.promise);
+      const core = createCore(makeAdapter({ list }));
+      expect(core.isLoading).toBe(true);
 
-    await core.getLoadThreadsPromise();
-    expect(core.loadError).toBe(error);
+      await core.getLoadThreadsPromise();
+      expect(core.isLoading).toBe(false);
+      expect(core.loadError).toBe(error);
 
-    const retryPromise = core.reload();
+      const pending = core[request]();
+      expect(list).toHaveBeenCalledTimes(2);
+      expect(core.isLoading).toBe(true);
+      expect(core.loadError).toBeUndefined();
 
-    expect(core.isLoading).toBe(true);
-    expect(core.loadError).toBeUndefined();
-
-    retry.resolve({ threads: [] });
-    await retryPromise;
-  });
+      retry.resolve({ threads: [] });
+      await pending;
+      expect(core.isLoading).toBe(false);
+      expect(core.threadIds).toEqual([]);
+    },
+  );
 });

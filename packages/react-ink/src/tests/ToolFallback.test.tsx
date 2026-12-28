@@ -2,7 +2,10 @@ import type { ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render } from "ink-testing-library";
 import { ReadonlyThreadProvider } from "@assistant-ui/core/react";
-import { ToolFallback } from "../primitives/toolCall/ToolFallback";
+import {
+  ToolFallback,
+  type ToolFallbackProps,
+} from "../primitives/toolCall/ToolFallback";
 
 type InputHandler = (input: string, key: { return?: boolean }) => void;
 const inputHandlers = vi.hoisted(() => [] as InputHandler[]);
@@ -17,6 +20,15 @@ vi.mock("ink", async (importOriginal) => {
     },
   };
 });
+
+const awaitingAction: ToolFallbackProps = {
+  type: "tool-call",
+  toolCallId: "tool-call-1",
+  toolName: "search",
+  args: {},
+  argsText: "{}",
+  status: { type: "requires-action", reason: "interrupt" },
+};
 
 const renderFrame = async (node: ReactElement) => {
   const instance = render(node);
@@ -79,12 +91,7 @@ describe("ToolFallback", () => {
   it("offers Allow and Deny when respondToApproval is provided", async () => {
     const frame = await renderFrame(
       <ToolFallback
-        type="tool-call"
-        toolCallId="tool-call-1"
-        toolName="search"
-        args={{}}
-        argsText="{}"
-        status={{ type: "requires-action", reason: "interrupt" }}
+        {...awaitingAction}
         approval={{
           id: "approval-1",
           display: "decision",
@@ -104,12 +111,7 @@ describe("ToolFallback", () => {
     const respondToApproval = vi.fn().mockResolvedValue(undefined);
     render(
       <ToolFallback
-        type="tool-call"
-        toolCallId="tool-call-1"
-        toolName="search"
-        args={{}}
-        argsText="{}"
-        status={{ type: "requires-action", reason: "interrupt" }}
+        {...awaitingAction}
         approval={{ id: "approval-1", display: "decision" }}
         respondToApproval={respondToApproval}
       />,
@@ -124,12 +126,7 @@ describe("ToolFallback", () => {
     inputHandlers.length = 0;
     render(
       <ToolFallback
-        type="tool-call"
-        toolCallId="tool-call-1"
-        toolName="search"
-        args={{}}
-        argsText="{}"
-        status={{ type: "requires-action", reason: "interrupt" }}
+        {...awaitingAction}
         approval={{ id: "approval-1", display: "decision" }}
         respondToApproval={respondToApproval}
       />,
@@ -144,16 +141,10 @@ describe("ToolFallback", () => {
   it("does not fabricate Allow/Deny for a select approval request", async () => {
     const frame = await renderFrame(
       <ToolFallback
-        type="tool-call"
-        toolCallId="tool-call-1"
-        toolName="search"
-        args={{}}
-        argsText="{}"
-        status={{ type: "requires-action", reason: "interrupt" }}
+        {...awaitingAction}
         approval={{
           id: "approval-1",
           display: "select",
-          options: [{ id: "once", kind: "allow-once", label: "Once" }],
         }}
         respondToApproval={async () => {}}
       />,
@@ -167,12 +158,7 @@ describe("ToolFallback", () => {
   it("waits when a decision request supplies explicit options", async () => {
     const frame = await renderFrame(
       <ToolFallback
-        type="tool-call"
-        toolCallId="tool-call-1"
-        toolName="search"
-        args={{}}
-        argsText="{}"
-        status={{ type: "requires-action", reason: "interrupt" }}
+        {...awaitingAction}
         approval={{
           id: "approval-1",
           display: "decision",
@@ -190,12 +176,7 @@ describe("ToolFallback", () => {
   it("waits when the approval has already been resolved", async () => {
     const frame = await renderFrame(
       <ToolFallback
-        type="tool-call"
-        toolCallId="tool-call-1"
-        toolName="search"
-        args={{}}
-        argsText="{}"
-        status={{ type: "requires-action", reason: "interrupt" }}
+        {...awaitingAction}
         approval={{ id: "approval-1", approved: true }}
         respondToApproval={async () => {}}
       />,
@@ -211,12 +192,7 @@ describe("ToolFallback", () => {
     const frame = await renderFrame(
       <ReadonlyThreadProvider messages={[]}>
         <ToolFallback
-          type="tool-call"
-          toolCallId="tool-call-1"
-          toolName="search"
-          args={{}}
-          argsText="{}"
-          status={{ type: "requires-action", reason: "interrupt" }}
+          {...awaitingAction}
           approval={{
             id: "approval-1",
             display: "decision",
@@ -235,16 +211,7 @@ describe("ToolFallback", () => {
   });
 
   it("waits when a decision response is not available", async () => {
-    const frame = await renderFrame(
-      <ToolFallback
-        type="tool-call"
-        toolCallId="tool-call-1"
-        toolName="search"
-        args={{}}
-        argsText="{}"
-        status={{ type: "requires-action", reason: "interrupt" }}
-      />,
-    );
+    const frame = await renderFrame(<ToolFallback {...awaitingAction} />);
 
     expect(frame).toContain("Waiting for approval");
     expect(frame).not.toContain("Allow");
@@ -259,12 +226,7 @@ describe("ToolFallback", () => {
       .mockResolvedValueOnce(undefined);
     const instance = render(
       <ToolFallback
-        type="tool-call"
-        toolCallId="tool-call-1"
-        toolName="search"
-        args={{}}
-        argsText="{}"
-        status={{ type: "requires-action", reason: "interrupt" }}
+        {...awaitingAction}
         approval={{ id: "approval-1", display: "decision" }}
         respondToApproval={respondToApproval}
       />,
@@ -289,12 +251,7 @@ describe("ToolFallback", () => {
     const respondToApproval = vi.fn().mockReturnValue(pending);
     render(
       <ToolFallback
-        type="tool-call"
-        toolCallId="tool-call-1"
-        toolName="search"
-        args={{}}
-        argsText="{}"
-        status={{ type: "requires-action", reason: "interrupt" }}
+        {...awaitingAction}
         approval={{ id: "approval-1", display: "decision" }}
         respondToApproval={respondToApproval}
       />,

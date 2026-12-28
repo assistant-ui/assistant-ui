@@ -672,11 +672,6 @@ describe("ExternalStoreThreadRuntimeCore - branch change callback", () => {
     expect(event.visibleMessageIds).toEqual(["u", "a2"]);
   });
 
-  it("is a no-op when no callback is provided", () => {
-    const runtime = makeBranched();
-    expect(() => runtime.switchToBranch("a1")).not.toThrow();
-  });
-
   it("does not read canonical heads when no callback is provided", () => {
     const runtime = makeBranched();
     const repository = (

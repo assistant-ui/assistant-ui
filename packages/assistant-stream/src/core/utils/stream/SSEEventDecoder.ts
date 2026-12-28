@@ -1,4 +1,5 @@
 export type SSEEvent = {
+  /** The last `event` field, including `""` for an empty field. Omitted when absent. Use `event || "message"` for dispatch. */
   event?: string;
   data: string;
   id?: string;

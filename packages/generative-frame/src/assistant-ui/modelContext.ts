@@ -1,3 +1,5 @@
+import { sliceAtCodePoint } from "../truncate";
+
 /** What a rendered UI tells the model about the user's choices: words, data, or both. */
 export type SharedContext = { text?: string; data?: unknown };
 
@@ -95,16 +97,17 @@ export function boundContext(
   if (!bounded || escaped(bounded).length <= MAX_CONTEXT) return bounded;
   const data = bounded.data === undefined ? "" : stringify(bounded.data);
   const full = [bounded.text, data].filter(Boolean).join(" ");
-  const fits = (length: number) =>
-    escaped({ text: `${full.slice(0, length)}…` }).length <= MAX_CONTEXT;
+  const prefix = (length: number) => ({
+    text: `${sliceAtCodePoint(full, length)}…`,
+  });
   let low = 0;
   let high = full.length;
   while (low < high) {
     const middle = Math.ceil((low + high) / 2);
-    if (fits(middle)) low = middle;
+    if (escaped(prefix(middle)).length <= MAX_CONTEXT) low = middle;
     else high = middle - 1;
   }
-  return { text: `${full.slice(0, low)}…` };
+  return prefix(low);
 }
 
 /** The context saved with a call's newest snapshot of the given type, which every snapshot carries so it never ages out of the call's log. */

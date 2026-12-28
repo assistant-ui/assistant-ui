@@ -221,14 +221,32 @@ export const POST = async () => {
 };
 ```
 
-```tsx title="app/chat/page.tsx"
-const cloud = new AssistantCloud({
-  baseUrl: process.env.NEXT_PUBLIC_ASSISTANT_BASE_URL!,
-  authToken: async () => {
-    const response = await fetch("/api/assistant-ui-token", { method: "POST" });
-    return response.ok ? response.text() : null;
-  },
-});
+In the browser, key the client to the signed-in user and organization, as in the Clerk example above. `getToken()` comes first because it waits for Clerk to load and is `null` when signed out:
+
+```tsx title="use-cloud.ts"
+"use client";
+
+import { useMemo } from "react";
+import { useAuth } from "@clerk/nextjs";
+import { AssistantCloud } from "@assistant-ui/react";
+
+function useCloud() {
+  const { getToken, userId, orgId } = useAuth();
+  const scope = userId === null ? null : `${userId ?? ""}:${orgId ?? ""}`;
+  return useMemo(
+    () => new AssistantCloud({
+      baseUrl: process.env.NEXT_PUBLIC_ASSISTANT_BASE_URL!,
+      authToken: async () => {
+        if (scope === null || !(await getToken())) return null;
+        const response = await fetch("/api/assistant-ui-token", {
+          method: "POST",
+        });
+        return response.ok ? response.text() : null;
+      },
+    }),
+    [getToken, scope],
+  );
+}
 ```
 
 ## Provider token errors

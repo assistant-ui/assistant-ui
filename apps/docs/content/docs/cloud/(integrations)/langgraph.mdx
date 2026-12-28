@@ -46,7 +46,7 @@ const runtime = useLangGraphRuntime({
 });
 ```
 
-`useStreamRuntime` from `@assistant-ui/react-langchain` and `useAdkRuntime` from `@assistant-ui/react-google-adk` use the same Cloud thread-list arrangement. When `create` is omitted, the runtime initializes its own thread first and that initialization supplies the external id for the cloud thread. `onThreadIdChange` receives the settled cloud thread id on all three runtimes. All three accept `scopeId`: provide the stable account or workspace identity from the first render and change it with the owning scope.
+`useStreamRuntime` from `@assistant-ui/react-langchain` and `useAdkRuntime` from `@assistant-ui/react-google-adk` use the same Cloud thread-list arrangement. Pass `create` on all three. Without it the cloud thread has no `external_id`, so a thread opened later shows no messages. `onThreadIdChange` receives the settled cloud thread id on all three runtimes. All three accept `scopeId`: provide the stable account or workspace identity from the first render and change it with the owning scope.
 
 ### Choose one thread-list owner
 
@@ -101,7 +101,7 @@ When both ids exist, the adapter sends `positive` or `negative` feedback for tha
 
 | What you see | Why | What to do |
 |---|---|---|
-| A cloud thread has no backend conversation | `create` did not return the backend id, and the runtime had no initialized thread to use as a fallback. | Return `{ externalId }` from `create`, or initialize the runtime's own thread before the cloud thread is created. |
+| A cloud thread has no backend conversation | `create` is missing or did not return the backend id. | Return `{ externalId }` from `create`. |
 | The title stays at the app fallback | The title attempt failed and the hourly sweep has not retried it yet, or the list has not reloaded since the cloud wrote the title. | Open the thread in the dashboard and read the Title row of its Details rail, then reload the list. |
 | The dashboard shows a thread but no transcript | Nothing has run in it since the upgrade, or `telemetry: { messages: false }` is set, or the copy failed (the console warns once with `[useExternalStoreRuntime] Failed to copy history.`). | Continue the conversation once, or check the telemetry setting and the warning. |
 | One message is missing from the dashboard's transcript | The cloud refused its copy, for example because it is over the [message size limit](/docs/cloud/limits). The console names it with `[assistant-ui] The cloud refused the copy of message <id>`, and the messages after it are copied without it. | Keep payloads that large out of the message. A later change to the message copies it again. |

@@ -88,6 +88,7 @@ jobs:
     outputs:
       target_count: ${{ steps.targets.outputs.targetCount }}
       targets_json: ${{ steps.targets.outputs.targetsJson }}
+      plan_artifact_id: ${{ steps.plan.outputs.artifact-id }}
     env:
       RELEASE_SHA: ${{ needs.approve.outputs.release_sha }}
       DEFAULT_BRANCH: ${{ needs.approve.outputs.default_branch }}
@@ -165,6 +166,16 @@ jobs:
             );
             await resolvePublishTargets({ core });
 
+      - name: Upload single-package publish plan
+        if: env.PACKAGE != '' && steps.targets.outputs.targetCount != '0'
+        id: plan
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # ratchet:actions/upload-artifact@v7.0.2
+        with:
+          name: changeset-publish-plan-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/publish-plan.json
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Write release summary
         if: steps.targets.outputs.targetCount != '0'
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # ratchet:actions/github-script@v9.0.0
@@ -219,6 +230,8 @@ jobs:
       - name: Pack packages to publish
         id: pack
         uses: changesets/action/pack@8e7ff653316c02f4d48119ea3c54515d9625d65a # ratchet:changesets/action/pack@v2.2.0
+        with:
+          publish-plan-artifact-id: ${{ needs.summary.outputs.plan_artifact_id }}
 
   publish:
     name: Publish to npm

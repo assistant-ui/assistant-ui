@@ -104,7 +104,7 @@ describe("MessagePrimitiveParts", () => {
       "SPAN",
       "P",
     ]);
-    expect(el.querySelector("p")?.style.whiteSpace).toBe("pre-line");
+    expect(el.querySelector("p")?.style.whiteSpace).toBe("pre-wrap");
   });
 
   it("keeps text rendering when only a default component is provided", () => {
@@ -252,16 +252,23 @@ describe("MessagePrimitiveParts", () => {
     flushSync(() => setContent([tool("a"), tool("b"), tool("c")]));
     const [a, b, c] = el.querySelectorAll("span");
     flushSync(() => setContent([tool("c"), tool("b"), tool("a")]));
-    await vi.waitFor(() =>
-      expect([...el.querySelectorAll("span")]).toEqual([c, b, a]),
-    );
+    await vi.waitFor(() => {
+      const parts = el.querySelectorAll("span");
+      expect(parts).toHaveLength(3);
+      expect(parts[0]).toBe(c);
+      expect(parts[1]).toBe(b);
+      expect(parts[2]).toBe(a);
+    });
     expect(el.textContent).toBe("cba");
     expect(mounts).toBe(3);
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     flushSync(() => setContent([tool("c"), tool("a")]));
-    await vi.waitFor(() =>
-      expect([...el.querySelectorAll("span")]).toEqual([c, a]),
-    );
+    await vi.waitFor(() => {
+      const parts = el.querySelectorAll("span");
+      expect(parts).toHaveLength(2);
+      expect(parts[0]).toBe(c);
+      expect(parts[1]).toBe(a);
+    });
     await Promise.resolve();
     expect(el.textContent).toBe("ca");
     expect(unmounts).toBe(1);

@@ -138,7 +138,7 @@ Both renderers preserve code markup from rehype plugins, such as `rehype-highlig
 | `controls` | `boolean \| object` | `true` | Enable/disable UI controls for code blocks and tables |
 | `caret` | `"block" \| "circle"` | - | Streaming caret style |
 | `mermaid` | `MermaidOptions` | - | Mermaid diagram configuration |
-| `linkSafety` | `LinkSafetyConfig` | - | Link safety confirmation dialog |
+| `linkSafety` | `LinkSafetyConfig` | `{ enabled: true }` | Confirmation dialog before an external link opens |
 | `remend` | `RemendConfig` | - | Incomplete markdown auto-completion |
 | `allowedTags` | `Record<string, string[]>` | - | HTML tags whitelist |
 | `containerProps` | `object` | - | Props for the container div |
@@ -169,6 +169,18 @@ import { math } from "@streamdown/math";
 import "katex/dist/katex.min.css";
 
 <StreamdownTextPrimitive plugins={{ math }} />
+```
+
+The `math` plugin reads `$$` only and leaves inline `$...$` as text. Turn inline math on with `createMathPlugin`:
+
+```tsx
+import { StreamdownTextPrimitive } from "@assistant-ui/react-streamdown";
+import { createMathPlugin } from "@streamdown/math";
+import "katex/dist/katex.min.css";
+
+const inlineMath = createMathPlugin({ singleDollarTextMath: true });
+
+<StreamdownTextPrimitive plugins={{ math: inlineMath }} />
 ```
 
 ### Mermaid Diagrams
@@ -223,7 +235,7 @@ The caret is implemented as a Tailwind `::after` utility on the wrapper, so it o
 
 ### Link Safety
 
-Show confirmation before opening external links:
+Links ask for confirmation before they open. Return `true` from `onLinkCheck` to open a link without asking, or pass `linkSafety={{ enabled: false }}` to turn the dialog off:
 
 ```tsx
 <StreamdownTextPrimitive

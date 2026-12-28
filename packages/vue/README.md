@@ -49,7 +49,7 @@ const config = AuiConfig({ threads: AISDKChat() });
 </template>
 ```
 
-`AISDKChat()` posts to `/api/chat`, a route that returns `streamText(...).toUIMessageStreamResponse()`. Mount the provider client-only, as a `.client.vue` component in Nuxt: Vue's server renderer never disposes effect scopes, so a provider rendered on the server would keep one runtime per request.
+`AISDKChat()` posts to `/api/chat`, a route that returns a `streamText` result with `toUIMessageStream()` inside `createUIMessageStreamResponse()`. Mount the provider client-only, as a `.client.vue` component in Nuxt: Vue's server renderer never disposes effect scopes, so a provider rendered on the server would keep one runtime per request.
 
 Styled components (thread, messages, reasoning, tool calls, thread list) install from the assistant-ui registry; the [quickstart](https://www.assistant-ui.com/docs/vue/quickstart) walks through them.
 

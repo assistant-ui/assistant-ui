@@ -41,7 +41,12 @@ export function applyStatepatch<T>(tree: T, ops: readonly StatepatchOp[]): T {
     const key = path[depth]!;
     let child: unknown;
     if (Array.isArray(value)) {
-      if (typeof key !== "number" || key < 0 || key >= value.length)
+      if (
+        typeof key !== "number" ||
+        !Number.isInteger(key) ||
+        key < 0 ||
+        key >= value.length
+      )
         throw invalid(op);
       child = value[key];
     } else {
@@ -71,10 +76,10 @@ export function applyStatepatch<T>(tree: T, ops: readonly StatepatchOp[]): T {
     const last = path[path.length - 1]!;
     const parent = path.slice(0, -1);
 
-    if (op.op === "add") {
+    // An `add` whose last segment is a string sets an object key, as `replace` does.
+    if (op.op === "add" && typeof last !== "string") {
       root = update(root, parent, 0, op, (target) => {
-        if (typeof last !== "number" || !Number.isInteger(last) || last < 0)
-          throw invalid(op);
+        if (!Number.isInteger(last) || last < 0) throw invalid(op);
         if (typeof target === "string") {
           if (typeof op.value !== "string") throw invalid(op);
           const next = insertText(target, last, op.value);
@@ -92,11 +97,16 @@ export function applyStatepatch<T>(tree: T, ops: readonly StatepatchOp[]): T {
     root = update(root, parent, 0, op, (target) => {
       if (!isContainer(target)) throw invalid(op);
       if (Array.isArray(target)) {
-        if (typeof last !== "number" || last < 0 || last >= target.length)
+        if (
+          typeof last !== "number" ||
+          !Number.isInteger(last) ||
+          last < 0 ||
+          last >= target.length
+        )
           throw invalid(op);
         const copy = own(target);
-        if (op.op === "replace") copy[last] = op.value ?? null;
-        else copy.splice(last, 1);
+        if (op.op === "remove") copy.splice(last, 1);
+        else copy[last] = op.value ?? null;
         return copy;
       }
       if (typeof last !== "string") throw invalid(op);

@@ -6,7 +6,7 @@ platforms: ["react"]
 
 `assistant-stream/resumable` lets you continue a streaming LLM response across client reconnects. The server keeps writing to a store while the original request is in flight; if the browser reloads or loses its connection, a follow-up request replays the persisted bytes plus any new ones until the producer finalizes.
 
-It works with any encoder that already ships in `assistant-stream` (the AI SDK UI message stream, the data stream protocol, the assistant transport SSE format, or your own), because persistence happens at the byte level after encoding.
+It works with any encoded stream (the AI SDK UI message stream, the data stream protocol, the assistant transport SSE format, or your own), because persistence happens at the byte level after encoding.
 
 ## What it solves
 
@@ -34,7 +34,7 @@ sequenceDiagram
 
 The first request becomes the producer and writes every byte to the store as it streams. A reconnect is a consumer: it reads what the store already has, then follows the producer until it finalizes.
 
-If your responses are short or you do not care about reload survival, the standard `streamText().toUIMessageStreamResponse()` path is enough.
+If your responses are short or you do not care about reload survival, returning `createUIMessageStreamResponse()` with `toUIMessageStream()` is enough.
 
 ## Setup
 
@@ -59,7 +59,12 @@ export const resumableContext = createResumableStreamContext({ store });
 In your chat route, wrap the response body in `ctx.run(streamId, makeStream)`. The first caller for `streamId` becomes the producer (your `makeStream` callback runs); later callers and reconnects become consumers that replay the persisted bytes.
 
 ```ts title="/app/api/chat/route.ts"
-import { convertToModelMessages, streamText } from "ai";
+import {
+  convertToModelMessages,
+  createUIMessageStreamResponse,
+  streamText,
+  toUIMessageStream,
+} from "ai";
 import { RESUMABLE_STREAM_ID_HEADER } from "assistant-stream/resumable";
 import { resumableContext } from "@/lib/resumable-context";
 
@@ -71,8 +76,12 @@ export async function POST(req: Request) {
     model,
     messages: await convertToModelMessages(messages),
   });
-  const sourceBody = result.toUIMessageStreamResponse({
-    generateMessageId: () => crypto.randomUUID(),
+  const sourceBody = createUIMessageStreamResponse({
+    stream: toUIMessageStream({
+      stream: result.stream,
+      originalMessages: messages,
+      generateMessageId: () => crypto.randomUUID(),
+    }),
   }).body!;
 
   const stream = await resumableContext.run(streamId, () => sourceBody);
@@ -178,7 +187,7 @@ The default finish detector reads complete SSE events and clears the pending str
 
 ## Stop and resume in the composer
 
-With the resumable transport from [Setup](#setup), pressing **Stop generating** retains the stream ID. Automatic reconnect after a reload still uses `chat.resumeStream()`. Stop disconnects the local reader; manual Resume does not restart a cancelled server job. The backend must keep generation and replay available after the client disconnects. Leave manual Resume disabled if aborting the request also ends that server-side continuation. For a manual **Resume generating** control, pass `canResume: true` only when the server replays the full interrupted message with the same `start.messageId`. Set `generateMessageId: () => crypto.randomUUID()` on the initial `toUIMessageStreamResponse()` call, as in the server example. This writes the message ID into the persisted `start` chunk; replay those bytes from the beginning so every reconnect retains that ID. [AI SDK 7 starts a resume with fresh message state](https://github.com/vercel/ai/blob/ai%407.0.101/packages/ai/src/ui/chat.ts#L733-L740) and replaces the last message only when their IDs match. An omitted or different ID appends a second answer; a replay containing only the remaining text loses the earlier partial content. Leave manual Resume disabled unless the endpoint satisfies both requirements. When the server emits `finish`, storage is cleared.
+With the resumable transport from [Setup](#setup), pressing **Stop generating** retains the stream ID. Automatic reconnect after a reload still uses `chat.resumeStream()`. Stop disconnects the local reader; manual Resume does not restart a cancelled server job. The backend must keep generation and replay available after the client disconnects. Leave manual Resume disabled if aborting the request also ends that server-side continuation. For a manual **Resume generating** control, pass `canResume: true` only when the server replays the full interrupted message with the same `start.messageId`. Pass `generateMessageId: () => crypto.randomUUID()` and `originalMessages: messages` to `toUIMessageStream()`, as in the server example. This writes the message ID into the persisted `start` chunk, and a request that continues an assistant message, such as the one after a frontend tool, keeps the ID of that message instead of getting a new one; replay those bytes from the beginning so every reconnect retains that ID. [AI SDK 7 starts a resume with fresh message state](https://github.com/vercel/ai/blob/ai%407.0.101/packages/ai/src/ui/chat.ts#L733-L740) and replaces the last message only when their IDs match. An omitted or different ID appends a second answer; a replay containing only the remaining text loses the earlier partial content. Leave manual Resume disabled unless the endpoint satisfies both requirements. When the server emits `finish`, storage is cleared.
 
 Typing a new draft keeps Send available. With manual Resume enabled, starting a new send, edit, or regeneration request clears the previous checkpoint, so a failed request cannot replay an older answer into the new turn. Switching message branches also clears the checkpoint to prevent replaying an answer from another branch. Resumable storage alone does not expose manual Resume. Custom adapters can opt in with `canResume` and `onResume`; they own checkpoint expiry and error state. A cancelled run without a retained checkpoint cannot be resumed. Custom composer layouts can use `ComposerPrimitive.Resume` or import the headless `useComposerResume` hook from `@assistant-ui/core/react` to expose the same action.
 
@@ -292,7 +301,7 @@ For Postgres, Cloudflare Durable Objects, Upstash REST, or any other backend, im
 
 - **Auth.** The resume route in the snippets above will serve any caller that knows the stream id. Bind `streamId` to the requesting user at acquire time and verify the binding inside the resume handler. Treat the id as opaque, not as a credential; it leaks via response headers, `sessionStorage`, browser history, and access logs.
 - **`waitUntil` on serverless.** On Vercel and Cloudflare the request handler is killed once the response returns, which interrupts the producer task. Pass `after` from `next/server` (or your platform's `ctx.waitUntil`) when constructing the context so the task survives past the response: `createResumableStreamContext({ store, waitUntil: after })`.
-- **TTL.** Streams expire 24 hours after the last write by default. Configure with `defaultTtlMs` on the store, or override per deployment via `ttlMs` on the context. Match TTLs across the store, any owner-binding key, and any signed cookie that references a `streamId`.
+- **TTL.** Streams expire 24 hours after the last write by default. Configure with `defaultTtlMs` on the store, or override per deployment via `ttlMs` on the context. An owner-binding key or a signed cookie that references a `streamId` is written once, so its lifetime has to cover the run plus the stream's TTL.
 - **Stream id format.** The built-in stores validate `streamId` against `/^[A-Za-z0-9_.:-]{1,256}$/` to keep keys well-formed. UUIDv4 is fine.
 
 For the full treatment of authorization, multi-tenant key prefixes, observability hooks, resource limits, and incident response, see [Resumable Stream Deployment](/docs/guides/resumable-stream-deployment).
@@ -328,7 +337,7 @@ export function resumeStream(streamId: string) {
 }
 ```
 
-Both helpers default to the data-stream encoder; pass `encoder: () => new AssistantTransportEncoder()` (or any custom encoder) to override. They set the `x-resumable-stream-id` response header automatically, which is what `AssistantChatTransport`'s `resumable` adapter looks for.
+Both helpers default to the data-stream encoder; pass `encoder: () => new AssistantTransportEncoder()` (or any custom encoder) to override. They set the `x-resumable-stream-id` response header automatically. `AssistantChatTransport` cannot read these responses, because it accepts only the AI SDK UI message stream. Read them with the decoder that matches the encoder, such as `DataStreamDecoder`.
 
 ## Example app
 

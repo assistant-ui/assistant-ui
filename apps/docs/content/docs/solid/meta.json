@@ -1,0 +1,17 @@
+{
+  "title": "Getting Started",
+  "description": "Build streaming AI chat UIs with Solid",
+  "icon": "Rocket",
+  "root": true,
+  "platforms": ["solid"],
+  "pages": [
+    "index",
+    "quickstart",
+    "runtimes",
+    "ssr",
+    "---API Reference---",
+    "primitives",
+    "state",
+    "tool-ui"
+  ]
+}

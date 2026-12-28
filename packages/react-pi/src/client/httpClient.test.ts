@@ -1,5 +1,5 @@
 import { describe, expect, it, onTestFinished, vi } from "vitest";
-import { createPiHttpClient } from "./httpClient";
+import { createPiHttpClient, type PiHttpClientOptions } from "./httpClient";
 import type {
   PiAnyClientEvent,
   PiThreadMetadata,
@@ -55,7 +55,11 @@ const snapshot: PiThreadSnapshot = {
   messages: [],
 };
 
-const openSharedSse = () => {
+const openSharedSse = (
+  options: Pick<PiHttpClientOptions, "reconnectDelay"> = {
+    reconnectDelay: () => Promise.resolve(),
+  },
+) => {
   const controllers: ReadableStreamDefaultController<Uint8Array>[] = [];
   const fetchImpl = vi.fn(
     async () =>
@@ -73,7 +77,7 @@ const openSharedSse = () => {
   ) as unknown as typeof fetch;
   const client = createPiHttpClient({
     fetchImpl,
-    reconnectDelay: () => Promise.resolve(),
+    ...options,
     streamCloseDelayMs: 0,
   });
   const send = (index: number, event: PiAnyClientEvent) => {
@@ -101,6 +105,19 @@ const snapshotAt = (
       messages,
     },
   }) satisfies PiAnyClientEvent;
+
+const openStaleSharedSse = async () => {
+  const { client, fetchImpl, send, close } = openSharedSse();
+  const firstEvents: PiAnyClientEvent[] = [];
+  const unsubscribeFirst = client.subscribe("t1", (event) => {
+    firstEvents.push(event);
+  });
+  await waitFor(() => expect(fetchImpl).toHaveBeenCalledTimes(1));
+  send(0, snapshotAt(1));
+  send(0, { type: "agent_start", threadId: "t1", seq: 2 });
+  await waitFor(() => expect(firstEvents).toHaveLength(2));
+  return { client, fetchImpl, send, close, firstEvents, unsubscribeFirst };
+};
 
 describe("createPiHttpClient", () => {
   it("lists threads with workspace + archived query params", async () => {
@@ -317,27 +334,21 @@ describe("createPiHttpClient", () => {
     );
   });
 
-  it("identifies malformed thread metadata by index", async () => {
-    const { fn } = fakeFetch(() => json([{ id: "t1" }]));
+  it.each<[string, unknown]>([
+    ["missing status", { id: "t1" }],
+    ["non-boolean archived", { id: "t1", status: "idle", archived: "yes" }],
+  ])(
+    "rejects malformed thread metadata (%s) by index",
+    async (_case, thread) => {
+      const { fn } = fakeFetch(() => json([thread]));
 
-    await expect(
-      createPiHttpClient({ fetchImpl: fn }).listThreads(),
-    ).rejects.toThrow(
-      'Invalid Pi HTTP response while listing threads: thread at index 0 must have a non-empty string "id", a string "status", and correctly typed known fields.',
-    );
-  });
-
-  it("rejects malformed known thread metadata fields", async () => {
-    const { fn } = fakeFetch(() =>
-      json([{ id: "t1", status: "idle", archived: "yes" }]),
-    );
-
-    await expect(
-      createPiHttpClient({ fetchImpl: fn }).listThreads(),
-    ).rejects.toThrow(
-      'Invalid Pi HTTP response while listing threads: thread at index 0 must have a non-empty string "id", a string "status", and correctly typed known fields.',
-    );
-  });
+      await expect(
+        createPiHttpClient({ fetchImpl: fn }).listThreads(),
+      ).rejects.toThrow(
+        'Invalid Pi HTTP response while listing threads: thread at index 0 must have a non-empty string "id", a string "status", and correctly typed known fields.',
+      );
+    },
+  );
 
   it("accepts unknown enum values from newer Pi servers", async () => {
     const thread = {
@@ -361,23 +372,29 @@ describe("createPiHttpClient", () => {
     ).resolves.toEqual(snapshotWithUnknownValues);
   });
 
-  it("rejects malformed thread snapshots", async () => {
-    const { fn } = fakeFetch(() => json({ metadata: snapshot.metadata }));
-
-    await expect(
-      createPiHttpClient({ fetchImpl: fn }).getThread("t1"),
-    ).rejects.toThrow(
-      'Invalid Pi HTTP response while fetching a thread: expected a thread snapshot with valid "metadata", a "messages" array, and valid host UI requests when present.',
-    );
-  });
-
-  it("rejects malformed known transcript messages", async () => {
-    const { fn } = fakeFetch(() =>
-      json({
+  it.each<[string, unknown]>([
+    ["missing messages", { metadata: snapshot.metadata }],
+    [
+      "assistant without content",
+      { ...snapshot, messages: [{ role: "assistant" }] },
+    ],
+    [
+      "bash execution without command",
+      { ...snapshot, messages: [{ role: "bashExecution", output: "x" }] },
+    ],
+    [
+      "tool result without toolCallId",
+      { ...snapshot, messages: [{ role: "toolResult", content: [] }] },
+    ],
+    [
+      "select host UI request without options",
+      {
         ...snapshot,
-        messages: [{ role: "assistant" }],
-      }),
-    );
+        hostUiRequests: [{ id: "r1", kind: "select", title: "Choose" }],
+      },
+    ],
+  ])("rejects malformed thread snapshots (%s)", async (_case, payload) => {
+    const { fn } = fakeFetch(() => json(payload));
 
     await expect(
       createPiHttpClient({ fetchImpl: fn }).getThread("t1"),
@@ -420,21 +437,6 @@ describe("createPiHttpClient", () => {
     ).resolves.toEqual(response);
   });
 
-  it("rejects bash executions without a command", async () => {
-    const { fn } = fakeFetch(() =>
-      json({
-        ...snapshot,
-        messages: [{ role: "bashExecution", output: "x" }],
-      }),
-    );
-
-    await expect(
-      createPiHttpClient({ fetchImpl: fn }).getThread("t1"),
-    ).rejects.toThrow(
-      'Invalid Pi HTTP response while fetching a thread: expected a thread snapshot with valid "metadata", a "messages" array, and valid host UI requests when present.',
-    );
-  });
-
   it("accepts renderable bash executions without scalar metadata", async () => {
     const response = {
       ...snapshot,
@@ -445,36 +447,6 @@ describe("createPiHttpClient", () => {
     await expect(
       createPiHttpClient({ fetchImpl: fn }).getThread("t1"),
     ).resolves.toEqual(response);
-  });
-
-  it("rejects tool results without a tool call id", async () => {
-    const { fn } = fakeFetch(() =>
-      json({
-        ...snapshot,
-        messages: [{ role: "toolResult", content: [] }],
-      }),
-    );
-
-    await expect(
-      createPiHttpClient({ fetchImpl: fn }).getThread("t1"),
-    ).rejects.toThrow(
-      'Invalid Pi HTTP response while fetching a thread: expected a thread snapshot with valid "metadata", a "messages" array, and valid host UI requests when present.',
-    );
-  });
-
-  it("rejects malformed known host UI request shapes", async () => {
-    const { fn } = fakeFetch(() =>
-      json({
-        ...snapshot,
-        hostUiRequests: [{ id: "r1", kind: "select", title: "Choose" }],
-      }),
-    );
-
-    await expect(
-      createPiHttpClient({ fetchImpl: fn }).getThread("t1"),
-    ).rejects.toThrow(
-      'Invalid Pi HTTP response while fetching a thread: expected a thread snapshot with valid "metadata", a "messages" array, and valid host UI requests when present.',
-    );
   });
 
   it("rejects malformed queue and model responses", async () => {
@@ -901,15 +873,8 @@ describe("createPiHttpClient", () => {
   });
 
   it("shares one snapshot refresh and keeps out-of-band errors", async () => {
-    const { client, fetchImpl, send } = openSharedSse();
-    const firstEvents: PiAnyClientEvent[] = [];
-    const unsubscribeFirst = client.subscribe("t1", (event) => {
-      firstEvents.push(event);
-    });
-    await waitFor(() => expect(fetchImpl).toHaveBeenCalledTimes(1));
-    send(0, snapshotAt(1));
-    send(0, { type: "agent_start", threadId: "t1", seq: 2 });
-    await waitFor(() => expect(firstEvents).toHaveLength(2));
+    const { client, fetchImpl, send, firstEvents, unsubscribeFirst } =
+      await openStaleSharedSse();
 
     const lateEvents: PiAnyClientEvent[] = [];
     const unsubscribeLate = client.subscribe("t1", (event) => {
@@ -950,15 +915,8 @@ describe("createPiHttpClient", () => {
   });
 
   it("dedupes concurrent stale-snapshot refreshes", async () => {
-    const { client, fetchImpl, send } = openSharedSse();
-    const firstEvents: PiAnyClientEvent[] = [];
-    const unsubscribeFirst = client.subscribe("t1", (event) => {
-      firstEvents.push(event);
-    });
-    await waitFor(() => expect(fetchImpl).toHaveBeenCalledTimes(1));
-    send(0, snapshotAt(1));
-    send(0, { type: "agent_start", threadId: "t1", seq: 2 });
-    await waitFor(() => expect(firstEvents).toHaveLength(2));
+    const { client, fetchImpl, send, unsubscribeFirst } =
+      await openStaleSharedSse();
     const secondEvents: PiAnyClientEvent[] = [];
     const thirdEvents: PiAnyClientEvent[] = [];
     const unsubscribeSecond = client.subscribe("t1", (event) => {
@@ -981,15 +939,8 @@ describe("createPiHttpClient", () => {
   });
 
   it("starts a follow-up refresh when a listener joins after the helper snapshot", async () => {
-    const { client, fetchImpl, send } = openSharedSse();
-    const firstEvents: PiAnyClientEvent[] = [];
-    const unsubscribeFirst = client.subscribe("t1", (event) => {
-      firstEvents.push(event);
-    });
-    await waitFor(() => expect(fetchImpl).toHaveBeenCalledTimes(1));
-    send(0, snapshotAt(1));
-    send(0, { type: "agent_start", threadId: "t1", seq: 2 });
-    await waitFor(() => expect(firstEvents).toHaveLength(2));
+    const { client, fetchImpl, send, firstEvents, unsubscribeFirst } =
+      await openStaleSharedSse();
 
     const sixthEvents: PiAnyClientEvent[] = [];
     const unsubscribeSixth = client.subscribe("t1", (event) => {
@@ -1032,15 +983,8 @@ describe("createPiHttpClient", () => {
   });
 
   it("keeps the highest-sequence snapshot when the main stream overtakes a helper", async () => {
-    const { client, fetchImpl, send } = openSharedSse();
-    const firstEvents: PiAnyClientEvent[] = [];
-    const unsubscribeFirst = client.subscribe("t1", (event) => {
-      firstEvents.push(event);
-    });
-    await waitFor(() => expect(fetchImpl).toHaveBeenCalledTimes(1));
-    send(0, snapshotAt(1));
-    send(0, { type: "agent_start", threadId: "t1", seq: 2 });
-    await waitFor(() => expect(firstEvents).toHaveLength(2));
+    const { client, fetchImpl, send, firstEvents, unsubscribeFirst } =
+      await openStaleSharedSse();
 
     const eighthEvents: PiAnyClientEvent[] = [];
     const unsubscribeEighth = client.subscribe("t1", (event) => {
@@ -1071,15 +1015,8 @@ describe("createPiHttpClient", () => {
   });
 
   it("delivers a delayed older main snapshot only to listeners behind it", async () => {
-    const { client, fetchImpl, send } = openSharedSse();
-    const firstEvents: PiAnyClientEvent[] = [];
-    const unsubscribeFirst = client.subscribe("t1", (event) => {
-      firstEvents.push(event);
-    });
-    await waitFor(() => expect(fetchImpl).toHaveBeenCalledTimes(1));
-    send(0, snapshotAt(1));
-    send(0, { type: "agent_start", threadId: "t1", seq: 2 });
-    await waitFor(() => expect(firstEvents).toHaveLength(2));
+    const { client, fetchImpl, send, firstEvents, unsubscribeFirst } =
+      await openStaleSharedSse();
 
     const lateEvents: PiAnyClientEvent[] = [];
     const unsubscribeLate = client.subscribe("t1", (event) => {
@@ -1115,15 +1052,8 @@ describe("createPiHttpClient", () => {
   });
 
   it("rebases the cache when the main stream reconnects", async () => {
-    const { client, fetchImpl, send, close } = openSharedSse();
-    const firstEvents: PiAnyClientEvent[] = [];
-    const unsubscribeFirst = client.subscribe("t1", (event) => {
-      firstEvents.push(event);
-    });
-    await waitFor(() => expect(fetchImpl).toHaveBeenCalledTimes(1));
-    send(0, snapshotAt(1));
-    send(0, { type: "agent_start", threadId: "t1", seq: 2 });
-    await waitFor(() => expect(firstEvents).toHaveLength(2));
+    const { client, fetchImpl, send, close, firstEvents, unsubscribeFirst } =
+      await openStaleSharedSse();
 
     const lateEvents: PiAnyClientEvent[] = [];
     const unsubscribeLate = client.subscribe("t1", (event) => {
@@ -1156,15 +1086,8 @@ describe("createPiHttpClient", () => {
   });
 
   it("flushes pending listeners when a reconnect reports an error instead of a snapshot", async () => {
-    const { client, fetchImpl, send, close } = openSharedSse();
-    const firstEvents: PiAnyClientEvent[] = [];
-    const unsubscribeFirst = client.subscribe("t1", (event) => {
-      firstEvents.push(event);
-    });
-    await waitFor(() => expect(fetchImpl).toHaveBeenCalledTimes(1));
-    send(0, snapshotAt(1));
-    send(0, { type: "agent_start", threadId: "t1", seq: 2 });
-    await waitFor(() => expect(firstEvents).toHaveLength(2));
+    const { client, fetchImpl, send, close, firstEvents, unsubscribeFirst } =
+      await openStaleSharedSse();
 
     const lateEvents: PiAnyClientEvent[] = [];
     const unsubscribeLate = client.subscribe("t1", (event) => {
@@ -1191,33 +1114,7 @@ describe("createPiHttpClient", () => {
   });
 
   it("caps stale snapshot retries after a server sequence reset", async () => {
-    const streamControllers: ReadableStreamDefaultController<Uint8Array>[] = [];
-    const fetchImpl = vi.fn(
-      async () =>
-        new Response(
-          new ReadableStream<Uint8Array>({
-            start(controller) {
-              streamControllers.push(controller);
-            },
-          }),
-          {
-            status: 200,
-            headers: { "content-type": "text/event-stream" },
-          },
-        ),
-    ) as unknown as typeof fetch;
-    const client = createPiHttpClient({
-      fetchImpl,
-      streamCloseDelayMs: 0,
-    });
-    const send = (
-      controller: ReadableStreamDefaultController<Uint8Array>,
-      event: PiAnyClientEvent,
-    ) => {
-      controller.enqueue(
-        new TextEncoder().encode(`data: ${JSON.stringify(event)}\n\n`),
-      );
-    };
+    const { client, fetchImpl, send } = openSharedSse({});
     const snapshotAt = (seq: number) =>
       ({
         type: "snapshot",
@@ -1231,8 +1128,8 @@ describe("createPiHttpClient", () => {
       firstEvents.push(event);
     });
     await waitFor(() => expect(fetchImpl).toHaveBeenCalledTimes(1));
-    send(streamControllers[0]!, snapshotAt(50));
-    send(streamControllers[0]!, {
+    send(0, snapshotAt(50));
+    send(0, {
       type: "agent_start",
       threadId: "t1",
       seq: 51,
@@ -1246,10 +1143,10 @@ describe("createPiHttpClient", () => {
     await waitFor(() => expect(fetchImpl).toHaveBeenCalledTimes(2));
 
     const resetSnapshot = snapshotAt(1);
-    send(streamControllers[0]!, resetSnapshot);
-    send(streamControllers[1]!, resetSnapshot);
+    send(0, resetSnapshot);
+    send(1, resetSnapshot);
     await waitFor(() => expect(fetchImpl).toHaveBeenCalledTimes(3));
-    send(streamControllers[2]!, resetSnapshot);
+    send(2, resetSnapshot);
 
     await waitFor(() => expect(lateEvents).toEqual([resetSnapshot]));
     expect(fetchImpl).toHaveBeenCalledTimes(3);
@@ -1267,46 +1164,20 @@ describe("createPiHttpClient", () => {
   });
 
   it("falls back to live events when a snapshot refresh fails", async () => {
-    const streamControllers: ReadableStreamDefaultController<Uint8Array>[] = [];
-    const fetchImpl = vi.fn(
-      async () =>
-        new Response(
-          new ReadableStream<Uint8Array>({
-            start(controller) {
-              streamControllers.push(controller);
-            },
-          }),
-          {
-            status: 200,
-            headers: { "content-type": "text/event-stream" },
-          },
-        ),
-    ) as unknown as typeof fetch;
-    const client = createPiHttpClient({
-      fetchImpl,
-      streamCloseDelayMs: 0,
-    });
+    const { client, fetchImpl, send } = openSharedSse({});
 
     const firstEvents: PiAnyClientEvent[] = [];
     const unsubscribeFirst = client.subscribe("t1", (event) => {
       firstEvents.push(event);
     });
     await waitFor(() => expect(fetchImpl).toHaveBeenCalledTimes(1));
-    const send = (
-      controller: ReadableStreamDefaultController<Uint8Array>,
-      event: PiAnyClientEvent,
-    ) => {
-      controller.enqueue(
-        new TextEncoder().encode(`data: ${JSON.stringify(event)}\n\n`),
-      );
-    };
-    send(streamControllers[0]!, {
+    send(0, {
       type: "snapshot",
       threadId: "t1",
       seq: 1,
       snapshot,
     });
-    send(streamControllers[0]!, {
+    send(0, {
       type: "agent_start",
       threadId: "t1",
       seq: 2,
@@ -1330,8 +1201,8 @@ describe("createPiHttpClient", () => {
       seq: 0,
       error: "snapshot unavailable",
     } satisfies PiAnyClientEvent;
-    send(streamControllers[0]!, liveEvent);
-    send(streamControllers[1]!, snapshotError);
+    send(0, liveEvent);
+    send(1, snapshotError);
     await waitFor(() => expect(lateEvents).toEqual([snapshotError, liveEvent]));
 
     const nextLiveEvent = {
@@ -1339,7 +1210,7 @@ describe("createPiHttpClient", () => {
       threadId: "t1",
       seq: 4,
     } satisfies PiAnyClientEvent;
-    send(streamControllers[0]!, nextLiveEvent);
+    send(0, nextLiveEvent);
     await waitFor(() =>
       expect(lateEvents).toEqual([snapshotError, liveEvent, nextLiveEvent]),
     );
@@ -1362,7 +1233,7 @@ describe("createPiHttpClient", () => {
       threadId: "t1",
       seq: 5,
     } satisfies PiAnyClientEvent;
-    send(streamControllers[0]!, postTimeoutEvent);
+    send(0, postTimeoutEvent);
     await waitFor(() => expect(timeoutEvents).toEqual([postTimeoutEvent]));
 
     unsubscribeFirst();

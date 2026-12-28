@@ -10,7 +10,7 @@ This guide assumes you have the basic wiring from [Resumable Streams](/docs/guid
 
 The default resume endpoint serves any caller that knows the `streamId`. Treat the id as opaque, not as a credential. Bind every newly created `streamId` to the requesting user at acquire time and verify the binding on every resume.
 
-Store the binding next to the rest of your session state, or in Redis under a separate key. The example below uses a parallel `<keyPrefix>:owner:<streamId>` entry that mirrors the TTL of the underlying stream.
+Store the binding next to the rest of your session state, or in Redis under a separate key. The example below uses a parallel `<keyPrefix>:owner:<streamId>` entry that outlives the underlying stream: the key is written once, while every write restarts the TTL of the stream.
 
 ```ts title="/lib/resumable-context.ts"
 import { createResumableStreamContext } from "assistant-stream/resumable";
@@ -18,7 +18,9 @@ import { redis } from "@/lib/redis";
 import { store } from "@/lib/resumable-store";
 
 const OWNER_PREFIX = "aui:resumable:owner";
-const OWNER_TTL_SEC = 24 * 60 * 60;
+const STREAM_TTL_SEC = 24 * 60 * 60;
+const MAX_RUN_SEC = 60 * 60; // the longest a run can take
+const OWNER_TTL_SEC = STREAM_TTL_SEC + MAX_RUN_SEC;
 
 export const resumableContext = createResumableStreamContext({ store });
 
@@ -100,8 +102,8 @@ In long-lived Node servers (a custom Express app, a container) `waitUntil` can b
 Streams expire 24 hours after the last write. The default suits typical chat workloads where a user might reload after lunch, but every deployment should pick a number deliberately.
 
 - Shorten when chunks contain sensitive payloads (PII, drafts, internal documents). A 5 to 30 minute window usually covers reload survival without leaving recoverable bytes around.
-- Extend for long-running agent tasks that may legitimately stretch past a day. Set the TTL above the worst-case task duration so the producer can still finalize.
-- Match TTLs across layers. The store TTL, the owner-binding TTL, and any signed cookie that references `streamId` should expire together; otherwise one outlives the other and either leaks or 404s unexpectedly.
+- Extend when the producer can stay silent for longer than the TTL, for example during a slow tool call. Every write restarts the TTL, so it has to cover the longest gap between two writes, including the wait for the first one, not the whole task. A stream that expires in such a gap cannot be written or finalized.
+- Match TTLs across layers. The owner-binding key and any signed cookie that references `streamId` are written once and do not restart with the stream, so give them the stream's TTL plus the longest run. If they expire first, a resume of a live stream answers 404.
 
 Configure on the store for the global default and on the context for a per-deployment override:
 

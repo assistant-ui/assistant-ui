@@ -1,12 +1,6 @@
 import { headOf, linesOf } from "./layout.ts";
 import { heredocLanguage, partsOf, type Part } from "./parts.ts";
-import {
-  armOf,
-  roleOf,
-  rolesIn,
-  type PlacedCommand,
-  type Role,
-} from "./roles.ts";
+import { roleOf, rolesIn, type PlacedCommand, type Role } from "./roles.ts";
 
 export type { Part, Role };
 
@@ -93,7 +87,6 @@ export function fold(command: string): Folded {
     const head = headOf(command, unit);
     const opening = head.split("\n", 1)[0]!;
     const indent = opening.length - opening.trimStart().length;
-    // A case arm's line starts with its pattern (`completed*) break;;`), which runs nothing.
     const arm = cases.length > 0 && indent === cases.at(-1)! + 2;
     if (/^esac\b/.test(opening.trimStart()) && indent === cases.at(-1))
       cases.pop();
@@ -130,13 +123,9 @@ export function fold(command: string): Folded {
           role: roleOf(
             rows
               .slice(from, row + 1)
-              .map((piece, k) =>
-                (arm && from === 0 && k === 0 ? armOf(piece) : piece).replace(
-                  /(?<!\\)\\$/,
-                  "",
-                ),
-              )
+              .map((piece) => piece.replace(/(?<!\\)\\$/, ""))
               .join(" "),
+            arm && from === 0,
           ),
         });
       }

@@ -1,6 +1,6 @@
 /**
- * Post-export script that flattens deeply nested pnpm asset paths
- * in the Expo static export output. This fixes 404s on Vercel where
+ * Post-export script that turns the Expo web export into one static folder and
+ * flattens its deeply nested pnpm asset paths. This fixes 404s on Vercel where
  * the __node_modules paths are too long or get blocked.
  *
  * It copies asset files to /assets/<filename> and rewrites the JS
@@ -13,6 +13,28 @@ import path from "node:path";
 const DIST = path.resolve(import.meta.dirname, "../dist");
 const ASSETS_DIR = path.join(DIST, "assets");
 const NODE_MODULES_DIR = path.join(ASSETS_DIR, "__node_modules");
+const CLIENT_DIR = path.join(DIST, "client");
+const SERVER_DIR = path.join(DIST, "server");
+
+// With API routes enabled, Expo writes the assets to dist/client and the
+// prerendered pages to dist/server. A static host serves neither the split nor
+// the API routes, so only the assets and the pages move up to dist.
+if (fs.existsSync(CLIENT_DIR) && fs.existsSync(SERVER_DIR)) {
+  fs.rmSync(path.join(SERVER_DIR, "_expo"), { recursive: true, force: true });
+  for (const dir of [CLIENT_DIR, SERVER_DIR]) {
+    fs.cpSync(dir, DIST, { recursive: true });
+    fs.rmSync(dir, { recursive: true });
+  }
+}
+
+// A page without scripts still renders, but nothing on it responds.
+if (
+  !/<script[^>]* src=/.test(
+    fs.readFileSync(path.join(DIST, "index.html"), "utf8"),
+  )
+) {
+  throw new Error("The exported index.html loads no scripts.");
+}
 
 if (!fs.existsSync(NODE_MODULES_DIR)) {
   console.log("No __node_modules assets to flatten.");

@@ -167,20 +167,12 @@ describe("adkEventStream", () => {
     expect(onError).toHaveBeenCalledTimes(1);
   });
 
-  it("returns a Response with text/event-stream content-type", () => {
+  it("emits an initial :ok SSE comment with event-stream and no-cache headers", async () => {
     const response = adkEventStream(yieldEvents([]));
     expect(response.headers.get("Content-Type")).toBe("text/event-stream");
-  });
-
-  it("returns Cache-Control: no-cache header", () => {
-    const response = adkEventStream(yieldEvents([]));
     expect(response.headers.get("Cache-Control")).toBe("no-cache");
-  });
-
-  it("emits an initial :ok SSE comment", async () => {
-    const response = adkEventStream(yieldEvents([]));
     const text = await readSSE(response);
-    expect(text).toMatch(/^:ok\n\n/);
+    expect(text).toBe(":ok\n\n");
   });
 
   it("serializes events as SSE data lines", async () => {

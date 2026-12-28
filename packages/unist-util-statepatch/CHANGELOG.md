@@ -1,5 +1,13 @@
 # unist-util-statepatch
 
+## 0.1.1
+
+### Patch Changes
+
+- [#11573](https://github.com/assistant-ui/assistant-ui/pull/11573) [`18a7934`](https://github.com/assistant-ui/assistant-ui/commit/18a793489a12886f622a3fd47abc83891b3efa20) - fix: `applyStatepatch` rejects a fractional or `NaN` list index in a `replace` or `remove` path instead of truncating it, so a malformed operation can no longer remove the wrong item or write a `"0.5"` property onto the list. ([@jimmyallinai](https://github.com/jimmyallinai))
+
+- [#11553](https://github.com/assistant-ui/assistant-ui/pull/11553) [`fe05461`](https://github.com/assistant-ui/assistant-ui/commit/fe05461a2eabe7a5c664c2d23d40048407b22b92) - fix: diff and apply object keys named like `Object.prototype` members (`toString`, `constructor`, `__proto__`) as ordinary keys, so removing one is sent and adding `__proto__` no longer sets the prototype. ([@partik03](https://github.com/partik03))
+
 ## 0.1.0
 
 ### Minor Changes

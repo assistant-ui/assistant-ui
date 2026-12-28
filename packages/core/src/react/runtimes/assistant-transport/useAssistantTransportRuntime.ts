@@ -147,7 +147,9 @@ const useAssistantTransportThreadRuntime = <T>(
     onQueue: () => runManager.schedule(),
   });
 
-  const enqueueAppendMessage = (message: AppendMessage) => {
+  const enqueueAppendMessage = async (
+    message: AppendMessage,
+  ): Promise<void> => {
     const command = convertAppendMessageToCommand(message);
     if (!command) {
       console.warn(
@@ -457,12 +459,8 @@ const useAssistantTransportThreadRuntime = <T>(
       },
       state: agentStateRef.current as UserExternalState,
     }),
-    onNew: async (message: AppendMessage): Promise<void> =>
-      enqueueAppendMessage(message),
-    ...(options.capabilities?.edit && {
-      onEdit: async (message: AppendMessage): Promise<void> =>
-        enqueueAppendMessage(message),
-    }),
+    onNew: enqueueAppendMessage,
+    ...(options.capabilities?.edit && { onEdit: enqueueAppendMessage }),
     ...(commandQueue.state.queued.length > 0 && {
       onReload: async (parentId: string | null) => {
         parentIdRef.current = parentId;

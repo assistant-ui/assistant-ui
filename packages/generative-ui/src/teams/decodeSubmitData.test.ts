@@ -332,7 +332,6 @@ describe("decodeSubmitData", () => {
       { aui: { type: 123 } },
     ];
     for (const input of malformed) {
-      expect(() => decodeSubmitData(input)).not.toThrow();
       expect(decodeSubmitData(input)).toBeUndefined();
     }
   });
@@ -346,7 +345,6 @@ describe("decodeSubmitData", () => {
         },
       },
     );
-    expect(() => decodeSubmitData(hostile)).not.toThrow();
     expect(decodeSubmitData(hostile)).toBeUndefined();
   });
 

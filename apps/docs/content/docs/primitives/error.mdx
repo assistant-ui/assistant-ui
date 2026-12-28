@@ -6,7 +6,7 @@ platforms: ["react"]
 
 import { ErrorPrimitiveSample } from "@/components/pages/docs/samples/error-primitive";
 
-The Error primitive renders error states on messages using an accessible `role="alert"` container with automatic error text extraction. `Root` always renders its container; `Message` only renders when the message has an error. Wrap in `MessagePrimitive.Error` if you need the entire block to be conditional.
+The Error primitive announces message errors as alerts and active remote replies as status updates. `Root` always renders its container; `Message` only renders when the message has an error. Wrap in `MessagePrimitive.Error` if you need the entire block to be conditional.
 
 To let people try again, put `ActionBarPrimitive.Reload` next to the message: it asks for the failed reply again. [Error state](/elements/error-state) is a ready-made banner with that retry button.
 
@@ -61,17 +61,19 @@ Runtime setup: primitives require runtime context. Wrap your UI in `AssistantRun
 
 ### Auto-Rendering on Error
 
-`Message` checks the message status and only renders when `status.type === "incomplete"` and `status.reason === "error"`. `Root` always renders its `<div role="alert">` container. For fully conditional rendering, wrap in `<MessagePrimitive.Error>`.
+`Message` checks the message status and only renders when `status.type === "incomplete"` and `status.reason === "error"`. `Root` always renders its container. For fully conditional rendering, wrap in `<MessagePrimitive.Error>`.
 
 ### Automatic Error Text
 
-`ErrorPrimitive.Message` reads the error object from message state and converts it to a string. If you pass `children`, they override the automatic text:
+`ErrorPrimitive.Message` reads the error object from message state and converts it to a string. It displays the message text by default.
 
 ```tsx
-// Auto-reads error text from state
 <ErrorPrimitive.Message />
+```
 
-// Custom children override the default
+To supply your own text, pass children.
+
+```tsx
 <ErrorPrimitive.Message>
   Something went wrong. Please try again.
 </ErrorPrimitive.Message>
@@ -82,18 +84,53 @@ Runtime setup: primitives require runtime context. Wrap your UI in `AssistantRun
 `MessagePrimitive.Error` is a simpler alternative. It renders its children when the message has an error but does not provide `role="alert"` or auto-extract the error text. Use `ErrorPrimitive` when you want accessible error rendering with automatic text.
 
 ```tsx
-// ErrorPrimitive: accessible, auto-reads error text
-<ErrorPrimitive.Root role="alert">
+<ErrorPrimitive.Root>
   <ErrorPrimitive.Message />
 </ErrorPrimitive.Root>
+```
 
-// MessagePrimitive.Error: simpler, manual text
+For a conditional message with your own markup, use `MessagePrimitive.Error`.
+
+```tsx
 <MessagePrimitive.Error>
   <div>Something went wrong.</div>
 </MessagePrimitive.Error>
 ```
 
 ## Patterns
+
+### Read the state of one reply
+
+Use the `render` prop to pass the role and `data-run-state` to a custom card. Forward both props and the ref to the element. A new run can change the thread's status while this message still needs to announce its own error.
+
+```tsx
+import { forwardRef, type ComponentPropsWithoutRef } from "react";
+import { ErrorPrimitive, MessagePrimitive } from "@assistant-ui/react";
+
+type CardProps = ComponentPropsWithoutRef<"div"> & {
+  "data-run-state"?: "in-progress" | "stale";
+};
+
+const ReplyCard = forwardRef<HTMLDivElement, CardProps>((props, ref) => (
+  <div {...props} ref={ref}>
+    {props["data-run-state"] === "in-progress" ? (
+      "Waiting for the other session"
+    ) : (
+      <ErrorPrimitive.Message />
+    )}
+  </div>
+));
+
+function ReplyError() {
+  return (
+    <MessagePrimitive.Error>
+      <ErrorPrimitive.Root render={<ReplyCard />} />
+    </MessagePrimitive.Error>
+  );
+}
+```
+
+An active remote reply keeps `role="status"` and `data-run-state="in-progress"` even after text arrives. When the lease expires, the reply becomes an alert. It carries `data-run-state="stale"` only if it has no parts or contains only blank text or reasoning. Any other part, including a tool call or data part, leaves the alert without that attribute.
 
 ### Styled Error Alert
 

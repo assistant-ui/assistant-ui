@@ -1,6 +1,5 @@
 import type { UIMessage } from "ai";
 import type { MessageFormatAdapter } from "../FormattedCloudPersistence";
-import type { SamplingCallData } from "../instrumentMcpSampling";
 import {
   type AssistantCloudRunReportToolCall,
   createRunTelemetryToolCall,
@@ -44,7 +43,7 @@ export type AISDKMessageLike = {
 type Part = Record<string, unknown> & { type: string };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object";
+  return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
 function isPart(value: unknown): value is Part {
@@ -80,13 +79,14 @@ function attachSamplingCalls(
   metadata: Record<string, unknown> | undefined,
 ): void {
   const samplingCalls = isRecord(metadata?.samplingCalls)
-    ? (metadata.samplingCalls as Record<string, SamplingCallData[]>)
+    ? metadata.samplingCalls
     : undefined;
   if (!samplingCalls) return;
   for (const toolCall of toolCalls) {
     const calls = samplingCalls[toolCall.tool_call_id];
     if (Array.isArray(calls) && calls.length > 0) {
-      toolCall.sampling_calls = calls;
+      const samples = calls.filter(isRecord);
+      if (samples.length > 0) toolCall.sampling_calls = samples;
     }
   }
 }
@@ -103,43 +103,33 @@ function stepUsages(
   );
 }
 
-function sumUsage(usages: readonly RunTelemetryUsage[]): RunTelemetryUsage {
-  const total: RunTelemetryUsage = {};
-  for (const usage of usages) {
-    if (usage.inputTokens != null) {
-      total.inputTokens = (total.inputTokens ?? 0) + usage.inputTokens;
-    }
-    if (usage.outputTokens != null) {
-      total.outputTokens = (total.outputTokens ?? 0) + usage.outputTokens;
-    }
-    if (usage.reasoningTokens != null) {
-      total.reasoningTokens =
-        (total.reasoningTokens ?? 0) + usage.reasoningTokens;
-    }
-    if (usage.cachedInputTokens != null) {
-      total.cachedInputTokens =
-        (total.cachedInputTokens ?? 0) + usage.cachedInputTokens;
-    }
+const countKeys = [
+  "inputTokens",
+  "outputTokens",
+  "reasoningTokens",
+  "cachedInputTokens",
+] as const;
+
+function addUsage(total: RunTelemetryUsage, usage: RunTelemetryUsage) {
+  for (const key of countKeys) {
+    const count = usage[key];
+    if (count !== undefined) total[key] = (total[key] ?? 0) + count;
   }
-  return total;
 }
 
-/**
- * The usage a message reports: `metadata.usage` when the integration copied
- * the run total there, else the sum over `metadata.steps[].usage`.
- */
 function messageUsage(
   metadata: Record<string, unknown> | undefined,
-): RunTelemetryUsage | undefined {
+  steps: readonly (RunTelemetryUsageInit | undefined)[],
+): RunTelemetryUsage {
+  const summed: RunTelemetryUsage = {};
+  for (const step of steps) {
+    const counts = step && normalizeRunTelemetryUsage(step);
+    if (counts) addUsage(summed, counts);
+  }
   const total = isRecord(metadata?.usage)
     ? normalizeRunTelemetryUsage(metadata.usage as RunTelemetryUsageInit)
     : undefined;
-  if (total) return total;
-  const perStep = stepUsages(metadata).flatMap((usage) => {
-    const normalized = usage ? normalizeRunTelemetryUsage(usage) : undefined;
-    return normalized ? [normalized] : [];
-  });
-  return perStep.length > 0 ? sumUsage(perStep) : undefined;
+  return { ...summed, ...total };
 }
 
 /**
@@ -156,7 +146,7 @@ export function extractAISDKRunTelemetry(
   const textParts: string[] = [];
   const toolCalls: AssistantCloudRunReportToolCall[] = [];
   const steps: RunReportStepInit[] = [];
-  const usages: RunTelemetryUsage[] = [];
+  const total: RunTelemetryUsage = {};
   let assistant: AISDKMessageLike | undefined;
 
   for (const message of messages) {
@@ -192,8 +182,7 @@ export function extractAISDKRunTelemetry(
     }
 
     attachSamplingCalls(messageToolCalls, metadata);
-    const usage = messageUsage(metadata);
-    if (usage) usages.push(usage);
+    addUsage(total, messageUsage(metadata, usagePerStep));
   }
 
   if (!assistant) return null;
@@ -202,7 +191,7 @@ export function extractAISDKRunTelemetry(
     ? assistant.metadata
     : undefined;
 
-  const usage = usages.length > 0 ? sumUsage(usages) : undefined;
+  const usage = normalizeRunTelemetryUsage(total);
   const modelId = extractRunTelemetryModelId(metadata);
   const completed = textParts.length > 0 || toolCalls.length > 0;
   return {

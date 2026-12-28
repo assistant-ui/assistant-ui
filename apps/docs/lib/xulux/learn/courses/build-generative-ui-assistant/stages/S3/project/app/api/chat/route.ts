@@ -2,8 +2,10 @@ import { openai } from "@ai-sdk/openai";
 import { AISDKToolkit, type FrontendTools } from "@assistant-ui/ai-sdk";
 import {
   convertToModelMessages,
-  stepCountIs,
+  createUIMessageStreamResponse,
+  isStepCount,
   streamText,
+  toUIMessageStream,
   type UIMessage,
 } from "ai";
 import { isAllowedRequestContext } from "@/lib/xulux/learn/courses/build-generative-ui-assistant/stages/S1/project/app/api/request-context";
@@ -29,12 +31,14 @@ export async function POST(request: Request) {
   const result = streamText({
     abortSignal: request.signal,
     model: openai("gpt-6-luna"),
-    system:
+    instructions:
       "You are a concise, helpful assistant. Use the weather tools for weather questions.",
     messages: await convertToModelMessages(messages, { tools: aiSDKTools }),
     tools: aiSDKTools,
-    stopWhen: stepCountIs(5),
+    stopWhen: isStepCount(5),
   });
 
-  return result.toUIMessageStreamResponse();
+  return createUIMessageStreamResponse({
+    stream: toUIMessageStream({ stream: result.stream }),
+  });
 }

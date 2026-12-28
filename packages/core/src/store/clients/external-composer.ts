@@ -31,7 +31,7 @@ import type { AttachmentAdapter } from "../../adapters/attachment";
 import type { QueueItemState } from "../scopes/queue-item";
 import { useAttachmentLookup } from "../useAttachmentLookup";
 import type { ComposerSendOptions } from "../scopes/composer";
-import { fileMatchesAccept } from "../../adapters/attachment";
+import { attachmentAccept, fileMatchesAccept } from "../../adapters/attachment";
 import {
   AttachmentAddOperations,
   drainAttachmentAdd,
@@ -522,7 +522,7 @@ const useComposerClientResource = ({
       canCancel: canCancel || submission !== undefined,
       canSend:
         isEditing && !isEmpty && !isSendDisabled && submission === undefined,
-      attachmentAccept: attachmentAdapter?.accept ?? "*",
+      attachmentAccept: attachmentAccept(attachmentAdapter?.accept),
       isEmpty,
       type,
       dictation: undefined,

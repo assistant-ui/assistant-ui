@@ -110,4 +110,22 @@ describe("OpenCode question approvals", () => {
       toOpenCodeQuestionAnswers(noOptions, { "0": { text: "because" } }),
     ).toEqual([["because"]]);
   });
+
+  it("ignores malformed answer lists and non-string answer values without throwing", () => {
+    expect(
+      projectAnsweredOpenCodeQuestionApproval({
+        request,
+        answers: null as unknown as string[][],
+      }).answers,
+    ).toEqual({});
+
+    expect(
+      projectAnsweredOpenCodeQuestionApproval({
+        request,
+        answers: ["All", [null, 123, "notes"]] as unknown as string[][],
+      }).answers,
+    ).toEqual({
+      "1": { text: "notes" },
+    });
+  });
 });

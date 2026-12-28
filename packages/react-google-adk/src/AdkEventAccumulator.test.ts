@@ -286,6 +286,28 @@ describe("AdkEventAccumulator - reasoning/thought", () => {
 });
 
 describe("AdkEventAccumulator - function calls", () => {
+  it("ignores malformed parts and keeps the next text event", () => {
+    const accumulator = new AdkEventAccumulator();
+    const malformed = {
+      id: "bad",
+      author: "agent",
+      content: { parts: "invalid" },
+    };
+    expect(accumulator.processEvent(malformed as unknown as AdkEvent)).toEqual(
+      [],
+    );
+    const badCall = {
+      id: "bad-call",
+      content: { parts: [{ functionCall: { name: "search", args: "bad" } }] },
+    };
+    expect(accumulator.processEvent(badCall as unknown as AdkEvent)).toEqual(
+      [],
+    );
+    expect(accumulator.processEvent(makeTextEvent("ok"))).toMatchObject([
+      { type: "ai", content: [{ type: "text", text: "ok" }] },
+    ]);
+  });
+
   it("creates a tool_calls entry from a functionCall part", () => {
     const acc = new AdkEventAccumulator();
     const msgs = acc.processEvent(
@@ -2185,37 +2207,41 @@ describe("AdkEventAccumulator - user message handling", () => {
     expect(msgs[3]).toMatchObject({ type: "ai" });
   });
 
-  it("creates human message with image content", () => {
+  it.each([
+    [
+      "PNG inlineData to an image part",
+      { mimeType: "image/png", data: "abc123", displayName: "photo.png" },
+      {
+        type: "image",
+        mimeType: "image/png",
+        data: "abc123",
+        filename: "photo.png",
+      },
+    ],
+    [
+      "PDF inlineData to a file part",
+      {
+        mimeType: "application/pdf",
+        data: "JVBERi0xLjQK",
+        displayName: "report.pdf",
+      },
+      {
+        type: "file",
+        mimeType: "application/pdf",
+        data: "JVBERi0xLjQK",
+        filename: "report.pdf",
+      },
+    ],
+  ])("routes user %s", (_label, inlineData, expectedPart) => {
     const acc = new AdkEventAccumulator();
     const msgs = acc.processEvent(
       makeEvent({
         author: "user",
-        content: {
-          role: "user",
-          parts: [
-            {
-              inlineData: {
-                mimeType: "image/png",
-                data: "abc123",
-                displayName: "photo.png",
-              },
-            },
-          ],
-        },
+        content: { role: "user", parts: [{ inlineData }] },
       }),
     );
     expect(msgs).toHaveLength(1);
-    expect(msgs[0]).toMatchObject({
-      type: "human",
-      content: [
-        {
-          type: "image",
-          mimeType: "image/png",
-          data: "abc123",
-          filename: "photo.png",
-        },
-      ],
-    });
+    expect(msgs[0]).toMatchObject({ type: "human", content: [expectedPart] });
   });
 
   it("normalizes URL-safe base64 in inline images and files", () => {
@@ -2297,39 +2323,6 @@ describe("AdkEventAccumulator - user message handling", () => {
           type: "image_url",
           url: "gs://bucket/image.png",
           filename: "photo.png",
-        },
-      ],
-    });
-  });
-
-  it("routes non-image inlineData to a file part", () => {
-    const acc = new AdkEventAccumulator();
-    const msgs = acc.processEvent(
-      makeEvent({
-        author: "user",
-        content: {
-          role: "user",
-          parts: [
-            {
-              inlineData: {
-                mimeType: "application/pdf",
-                data: "JVBERi0xLjQK",
-                displayName: "report.pdf",
-              },
-            },
-          ],
-        },
-      }),
-    );
-    expect(msgs).toHaveLength(1);
-    expect(msgs[0]).toMatchObject({
-      type: "human",
-      content: [
-        {
-          type: "file",
-          mimeType: "application/pdf",
-          data: "JVBERi0xLjQK",
-          filename: "report.pdf",
         },
       ],
     });

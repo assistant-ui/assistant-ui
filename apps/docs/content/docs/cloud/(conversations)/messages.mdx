@@ -60,16 +60,19 @@ const adapter = useCloudThreadListAdapter({ cloud, staleAfter: 60_000 });
 
 When a backend that outlives the tab runs the agent, that backend holds the lease and stores the reply, and the tab opens none: set `unstable_serverRuns` on the thread list. A thread opened mid-run then loads without the stored partial reply and with `unstable_resume`, so the runtime follows the run from the backend's stream, and the thread list reports the thread as running while its lease is fresh. This needs Assistant Cloud v0.2.12 or newer, and v0.2.13 or newer for the list. [Durable threads](/docs/runtimes/ag-ui/durable-threads#with-assistant-cloud) shows the setup.
 
-`s.thread.runState` says where the reply to the thread's last message stands. It reads `"in-progress"` while this tab runs it, as `s.thread.isRunning` does, and also while another tab or session drives it; `isRunning` stays false then, since this tab cannot stop that run. What a thread shows depends on whether the run stored a reply yet:
+`s.thread.runState` describes the latest reply. While `s.thread.isRunning` is true, the local run takes precedence and `s.thread.runState` is always `"in-progress"`, even if the last stored reply is stale. A run in another tab can also be in progress, but this tab cannot stop it.
+
+The table applies when `s.thread.isRunning` is false.
 
 | Thread | Shows |
 |---|---|
 | Ends with the user's message, and a fresh lease answers it | `s.thread.runState` is `"in-progress"`: generating in another tab. Resume is disabled. |
 | Ends with the user's message, and no lease answers it, or the lease went stale | `s.thread.runState` is `"interrupted"`. `ThreadPrimitive.Resume` runs from that message, so its answer is the first reply and no branch is left. |
 | Ends with a stored reply whose lease is fresh | The reply has the error code `run_in_progress`, and `s.thread.runState` is `"in-progress"`. `ActionBarPrimitive.RefreshRun` re-reads it. |
-| Ends with a stored reply whose lease went stale | An ordinary error with the code `run_stale`, and `s.thread.runState` is undefined. Regenerate answers again on a new branch. |
+| Ends with an empty stored reply whose lease went stale | `s.thread.runState` is `"interrupted"`. The message has `runState` of `"stale"`. |
+| Ends with a nonempty stored reply whose lease went stale | The reply is an ordinary error with code `run_stale`. Both run states are undefined. Regenerate answers again on a new branch. |
 
-`s.message.runState` is deprecated: it reads the same per message, with `"stale"` for an empty reply where `s.thread.runState` reads `"interrupted"`, and it will be removed in the next minor release.
+Use `s.thread.runState` for the latest reply. For a specific message, the deprecated `s.message.runState` remains available in `@assistant-ui/react` 0.16. A new reply can be running while an earlier message still shows an error. A reply counts as empty if it has no parts or all its parts are blank text or reasoning. Any tool call, data part or other part makes it nonempty, even if the UI hides it. On the web, [custom error cards](/docs/primitives/error#read-the-state-of-one-reply) can use the state supplied by `ErrorPrimitive.Root`.
 
 The adapter re-reads a thread that another tab is answering around the moment it would cross `staleAfter`, and at least every 10 seconds, so it turns into the stored answer, or into the interrupted state, without a reload. A run that comes back late keeps writing its own reply as long as no newer run took the thread, or, with Assistant Cloud v0.2.14 or newer, as a branch once one did. The AI SDK runtime shows the same states, and its Refresh and polling re-read the thread through the runtime.
 

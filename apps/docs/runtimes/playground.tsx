@@ -2,6 +2,7 @@
 
 import { type ReactNode } from "react";
 import { AssistantRuntimeProvider } from "@assistant-ui/react";
+import { AttachmentErrorToast } from "./attachments";
 import { useDocsChatRuntime, useSpeechAdapters } from "./chat-runtime";
 
 export function PlaygroundRuntimeProvider({
@@ -14,6 +15,7 @@ export function PlaygroundRuntimeProvider({
 
   return (
     <AssistantRuntimeProvider runtime={runtime}>
+      <AttachmentErrorToast />
       {children}
     </AssistantRuntimeProvider>
   );

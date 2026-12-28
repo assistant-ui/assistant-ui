@@ -1,3 +1,5 @@
+import { isRecord } from "@assistant-ui/core/internal";
+import { normalizeToolFields } from "./messageHelpers";
 import type {
   LangChainMessage,
   LangChainMessageChunk,
@@ -12,6 +14,45 @@ import {
 
 type AiMessage = Extract<LangChainMessage, { type: "ai" }>;
 type AiContentBlock = Exclude<AiMessage["content"], string>[number];
+
+const normalizeBlock = (
+  part: AiContentBlock | string,
+): AiContentBlock | undefined => {
+  if (typeof part === "string") return { type: "text", text: part };
+  if (!isRecord(part) || !("type" in part)) return undefined;
+  if (
+    (part.type === "text" || part.type === "text_delta") &&
+    part.citations !== undefined &&
+    !Array.isArray(part.citations)
+  )
+    return { ...part, citations: [] };
+  if (
+    part.type === "reasoning" &&
+    part.summary !== undefined &&
+    !Array.isArray(part.summary)
+  )
+    return { ...part, summary: [] };
+  return part;
+};
+
+const streamedBlock = (part: AiContentBlock | string) => {
+  const block = normalizeBlock(part);
+  return block?.type === "tool_use" || block?.type === "input_json_delta"
+    ? undefined
+    : block;
+};
+
+export const hasStreamedContent = (chunk: LangChainMessageChunk): boolean => {
+  if (chunk.tool_call_chunks?.length) return true;
+  if (!Array.isArray(chunk.content)) return !!chunk.content;
+  return chunk.content.some((part) => {
+    const block = streamedBlock(part);
+    if (!block) return false;
+    if (block.type === "text" || block.type === "text_delta")
+      return !!block.text || !!block.citations?.length;
+    return true;
+  });
+};
 
 // Mirrors `_mergeLists` in @langchain/core: an indexed block names a slot in the
 // accumulated content, so a repeated chunk for that index updates the block
@@ -117,16 +158,14 @@ export const appendLangChainChunk = (
   prev: LangChainMessage | undefined,
   curr: LangChainMessage | LangChainMessageChunk,
 ): LangChainMessage => {
-  if (curr.type !== "AIMessageChunk") {
-    if (prev?.type === "ai" && curr.type === "ai") {
-      return mergeStreamedToolCallArgs(prev, curr);
-    }
-    return curr;
+  if (curr.type !== "ai" && curr.type !== "AIMessageChunk") return curr;
+  curr = normalizeToolFields(curr);
+  if (prev?.type === "ai") prev = normalizeToolFields(prev);
+  if (curr.type === "ai") {
+    return prev?.type === "ai" ? mergeStreamedToolCallArgs(prev, curr) : curr;
   }
 
-  const toolCallChunks = (curr.tool_call_chunks ?? []).filter(
-    (chunk) => typeof chunk === "object" && chunk !== null,
-  );
+  const toolCallChunks = (curr.tool_call_chunks ?? []).filter(isRecord);
 
   if (!prev || prev.type !== "ai") {
     const { id, tool_call_chunks: _chunks, ...message } = curr;
@@ -146,15 +185,11 @@ export const appendLangChainChunk = (
     }
   }
 
-  const newContent =
+  const newContent: AiContentBlock[] =
     typeof prev.content === "string"
       ? [{ type: "text" as const, text: prev.content }]
       : Array.isArray(prev.content)
-        ? prev.content.map((part) =>
-            typeof part === "string"
-              ? { type: "text" as const, text: part }
-              : part,
-          )
+        ? prev.content.flatMap((part) => normalizeBlock(part) ?? [])
         : [];
 
   if (typeof curr?.content === "string") {
@@ -167,11 +202,8 @@ export const appendLangChainChunk = (
     }
   } else if (Array.isArray(curr.content)) {
     for (const part of curr.content) {
-      const item =
-        typeof part === "string" ? { type: "text" as const, text: part } : part;
-      if (!("type" in item)) {
-        continue;
-      }
+      const item = streamedBlock(part);
+      if (!item) continue;
 
       const lastIndex = newContent.length - 1;
       if (item.type === "text" || item.type === "text_delta") {
@@ -251,7 +283,7 @@ export const appendLangChainChunk = (
             ...(summary.length > 0 && { summary }),
           };
         }
-      } else if (item.type !== "tool_use" && item.type !== "input_json_delta") {
+      } else {
         const index = findByIndex(newContent, item);
         const existing = newContent[index];
         if (existing) {

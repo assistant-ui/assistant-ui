@@ -1,31 +1,4 @@
-import { headerOf, stepToTree, treeContext } from "../tree/convert.ts";
-import type { StepNode, TrajectoryNode } from "../tree/nodes.ts";
-import type { Action, Step, TrajectoryDocument } from "../types.ts";
-
-/** The transcript tree over a fold's steps, as a server following one run makes it. */
-export const treeOf = (fold: { steps: readonly Step[] }) => {
-  const document = (): TrajectoryDocument => ({
-    meta: { schema_version: "trajectory-v1", document_type: "trajectories" },
-    trajectories: [
-      {
-        type: "trajectory",
-        trajectory_id: "t",
-        trajectory: {},
-        steps: [...fold.steps],
-      },
-    ],
-  });
-  return {
-    step: (step: Step, index: number): StepNode => {
-      const doc = document();
-      return stepToTree(step, index, doc.trajectories[0]!, treeContext(doc));
-    },
-    root: (children: StepNode[]): TrajectoryNode => ({
-      ...(headerOf(document().trajectories[0]!) as TrajectoryNode),
-      children,
-    }),
-  };
-};
+import type { Action, Step, TrajectoryWithSteps } from "../types.ts";
 
 /** A fold's surface, driven by hand: steps keep their objects while they change. */
 export const source = () => {
@@ -34,6 +7,12 @@ export const source = () => {
   let removed = false;
   return {
     steps,
+    trajectory: (): TrajectoryWithSteps => ({
+      type: "trajectory",
+      trajectory_id: "t",
+      trajectory: {},
+      steps: [...steps],
+    }),
     takeChanges() {
       const out = { changed, removed };
       changed = new Set();

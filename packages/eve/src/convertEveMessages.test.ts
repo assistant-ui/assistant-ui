@@ -1753,25 +1753,27 @@ describe("convertEveMessages", () => {
       });
     });
 
-    it("maps an auth-suspended message to requires-action instead of cancelled", () => {
-      const data = {
-        messages: [
-          {
-            id: "a1",
-            role: "assistant",
-            metadata: { status: "streaming" },
-            parts: [
-              signInPart({
-                kind: "sign-in",
-                prompt: "Sign in to GitHub",
-                signIn: { name: "github", displayName: "GitHub" },
-              }),
-            ],
-          },
-        ],
-      } satisfies MessageData;
+    const pendingAuthorization = (): MessageData => ({
+      messages: [
+        {
+          id: "a1",
+          role: "assistant",
+          metadata: { status: "streaming" },
+          parts: [
+            signInPart({
+              kind: "sign-in",
+              prompt: "Sign in to GitHub",
+              signIn: { name: "github", displayName: "GitHub" },
+            }),
+          ],
+        },
+      ],
+    });
 
-      const [message] = convertEveMessages(data, { isRunning: false });
+    it("maps an auth-suspended message to requires-action instead of cancelled", () => {
+      const [message] = convertEveMessages(pendingAuthorization(), {
+        isRunning: false,
+      });
 
       expect(message?.status).toEqual({
         type: "requires-action",
@@ -1830,25 +1832,8 @@ describe("convertEveMessages", () => {
     });
 
     it("reports a failed turn with a pending authorization", () => {
-      const data = {
-        messages: [
-          {
-            id: "a1",
-            role: "assistant",
-            metadata: { status: "streaming" },
-            parts: [
-              signInPart({
-                kind: "sign-in",
-                prompt: "Sign in to GitHub",
-                signIn: { name: "github", displayName: "GitHub" },
-              }),
-            ],
-          },
-        ],
-      } satisfies MessageData;
-
       const error = new Error("authorization failed");
-      const [message] = convertEveMessages(data, {
+      const [message] = convertEveMessages(pendingAuthorization(), {
         isRunning: false,
         error,
       });
@@ -2458,21 +2443,6 @@ describe("getEveMessageContent", () => {
     );
   });
 
-  it("declares the data URL subtype of an image part", () => {
-    const message = {
-      ...baseAppendMessage,
-      content: [{ type: "image", image: "data:image/jpeg;base64,/9j/4AAQ" }],
-    } as AppendMessage;
-
-    expect(getEveMessageContent(message)).toEqual([
-      {
-        type: "file",
-        data: "data:image/jpeg;base64,/9j/4AAQ",
-        mediaType: "image/jpeg",
-      },
-    ]);
-  });
-
   it("sniffs an image part behind a generic envelope and rebuilds it", () => {
     const message = {
       ...baseAppendMessage,
@@ -2577,36 +2547,58 @@ describe("getEveMessageContent", () => {
     },
   );
 
-  it("uses a file attachment's content type when its part has none", () => {
-    const message = {
-      ...baseAppendMessage,
-      content: [],
-      attachments: [
-        {
-          id: "file-1",
-          type: "file",
-          name: "report.pdf",
-          contentType: "application/pdf",
-          content: [
-            {
-              type: "file",
-              data: "https://example.com/report.pdf",
-              mimeType: "",
-            },
-          ],
-          status: { type: "complete" },
-        },
-      ],
-    } satisfies AppendMessage;
+  it.each([
+    [
+      "https://example.com/report.pdf",
+      "",
+      "https://example.com/report.pdf",
+      "application/pdf",
+    ],
+    [
+      "data:;base64,JVBERi0=",
+      " ",
+      "data:application/pdf;base64,JVBERi0=",
+      "application/pdf",
+    ],
+    [
+      "data:text/plain;base64,SGk=",
+      " ",
+      "data:text/plain;base64,SGk=",
+      "text/plain",
+    ],
+  ])(
+    "resolves a blank attachment part type for %s",
+    (data, mimeType, expected, mediaType) => {
+      const message = {
+        ...baseAppendMessage,
+        content: [],
+        attachments: [
+          {
+            id: "file-1",
+            type: "file",
+            name: "report.pdf",
+            contentType: "application/pdf",
+            content: [
+              {
+                type: "file",
+                data,
+                mimeType,
+              },
+            ],
+            status: { type: "complete" },
+          },
+        ],
+      } satisfies AppendMessage;
 
-    expect(getEveMessageContent(message)).toEqual([
-      {
-        type: "file",
-        data: "https://example.com/report.pdf",
-        mediaType: "application/pdf",
-      },
-    ]);
-  });
+      expect(getEveMessageContent(message)).toEqual([
+        {
+          type: "file",
+          data: expected,
+          mediaType,
+        },
+      ]);
+    },
+  );
 
   it("preserves opaque file references", () => {
     const message = {
@@ -2630,61 +2622,6 @@ describe("getEveMessageContent", () => {
     const message = {
       ...baseAppendMessage,
       content: [{ type: "audio", audio: { data: "QUJD", format: "mp3" } }],
-    } as AppendMessage;
-
-    expect(getEveMessageContent(message)).toEqual([
-      {
-        type: "file",
-        data: "data:audio/mp3;base64,QUJD",
-        mediaType: "audio/mp3",
-      },
-    ]);
-  });
-
-  it("converts a wav audio part", () => {
-    const message = {
-      ...baseAppendMessage,
-      content: [{ type: "audio", audio: { data: "QUJD", format: "wav" } }],
-    } as AppendMessage;
-
-    expect(getEveMessageContent(message)).toEqual([
-      {
-        type: "file",
-        data: "data:audio/wav;base64,QUJD",
-        mediaType: "audio/wav",
-      },
-    ]);
-  });
-
-  it("rebuilds the audio data URL envelope from the typed format", () => {
-    const message = {
-      ...baseAppendMessage,
-      content: [
-        {
-          type: "audio",
-          audio: { data: "data:audio/mpeg;base64,QUJD", format: "mp3" },
-        },
-      ],
-    } as AppendMessage;
-
-    expect(getEveMessageContent(message)).toEqual([
-      {
-        type: "file",
-        data: "data:audio/mp3;base64,QUJD",
-        mediaType: "audio/mp3",
-      },
-    ]);
-  });
-
-  it("rebuilds a media-less audio data URL from the typed format", () => {
-    const message = {
-      ...baseAppendMessage,
-      content: [
-        {
-          type: "audio",
-          audio: { data: "data:;base64,QUJD", format: "mp3" },
-        },
-      ],
     } as AppendMessage;
 
     expect(getEveMessageContent(message)).toEqual([

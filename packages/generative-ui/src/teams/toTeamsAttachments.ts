@@ -1,3 +1,4 @@
+import { normalizedList } from "../convert/normalizedList";
 import { boundSpec, clampReasonDetail } from "../convert/boundSpec";
 import { copyBounded } from "../convert/copyBounded";
 import { isElement } from "../convert/isElement";
@@ -23,14 +24,6 @@ import type {
   TeamsConversionWarning,
   ToAdaptiveCardOptions,
 } from "./types";
-
-const normalizedList = (
-  node: NormalizedUINode | undefined,
-): NormalizedUINode[] => {
-  if (node === undefined || node === null) return [];
-  if (!Array.isArray(node)) return [node];
-  return node.flatMap((child) => normalizedList(child));
-};
 
 /**
  * Recognizes a root that is a single `Carousel` element, returning its `Card`

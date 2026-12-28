@@ -1,9 +1,9 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import {
   createAssistantStream,
   createAssistantStreamController,
 } from "./assistant-stream";
-import { createToolCallStreamController } from "./tool-call";
+import type { TextStreamController } from "./text";
 import type { ToolCallStreamController } from "./tool-call";
 import { ToolResponse } from "../tool/ToolResponse";
 import { toolResultStream } from "../tool/toolResultStream";
@@ -32,47 +32,47 @@ describe("ToolCallStreamController argsText strict flag", () => {
     vi.restoreAllMocks();
   });
 
-  it("throws when appending args after close by default", () => {
-    const [stream, controller] = createToolCallStreamController();
-    void stream;
-    controller.argsText.close();
-    expect(() => controller.argsText.append("late")).toThrow(TypeError);
+  it("throws when appending args after close by default", async () => {
+    const [stream, controller] = createAssistantStreamController();
+    const toolCall = controller.addToolCallPart("lookup");
+    toolCall.argsText.close();
+    expect(() => toolCall.argsText.append("late")).toThrow(TypeError);
+    toolCall.close();
+    controller.close();
+    await collectChunks(stream);
   });
 
-  it("drops args appended after close with strict: false", () => {
+  it("drops args appended after close with strict: false", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    const [stream, controller] = createToolCallStreamController({
-      strict: false,
-    });
-    void stream;
-    controller.argsText.close();
-    expect(() => controller.argsText.append("late")).not.toThrow();
-    expect(error).toHaveBeenCalledOnce();
-  });
-
-  it("inherits strict: false from the assistant stream controller", () => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
     const [stream, controller] = createAssistantStreamController({
       strict: false,
     });
-    void stream;
     const toolCall = controller.addToolCallPart("lookup");
     toolCall.argsText.close();
     expect(() => toolCall.argsText.append("late")).not.toThrow();
+    toolCall.argsText.append("later");
+    toolCall.close();
+    controller.close();
+
+    const chunks = await collectChunks(stream);
+    expect(chunks.filter((c) => c.type === "text-delta")).toEqual([
+      { type: "text-delta", path: [0], textDelta: "{}" },
+    ]);
+    expect(error).toHaveBeenCalledOnce();
   });
 });
 
 describe("ToolCallStreamController", () => {
   it("does not require internal truncation on the public interface", () => {
-    // A consumer implementing the public controller must not have to provide
-    // the internal truncation method.
-    const controller: ToolCallStreamController = {
-      argsText: { append: () => {}, close: () => {} },
-      setResponse: () => {},
-      setApproval: () => {},
-      close: () => {},
-    };
-    expect(typeof controller.close).toBe("function");
+    expectTypeOf<TextStreamController>().toExtend<
+      ToolCallStreamController["argsText"]
+    >();
+    expectTypeOf<
+      Pick<
+        ToolCallStreamController,
+        "argsText" | "setResponse" | "setApproval" | "close"
+      >
+    >().toExtend<ToolCallStreamController>();
   });
 
   it("delivers a backend response before an args parse failure", async () => {
@@ -222,20 +222,28 @@ describe("ToolCallStreamController", () => {
   });
 
   it("setResponse settles the part without an explicit close", async () => {
-    const [stream, controller] = createToolCallStreamController();
-    controller.setResponse({ result: "done" });
+    const stream = createAssistantStream((controller) => {
+      controller.addToolCallPart("lookup").setResponse({ result: "done" });
+    });
 
     const chunks = await collectChunks(stream);
 
-    expect(chunks.map((c) => c.type)).toContain("result");
-    expect(chunks.at(-1)?.type).toBe("part-finish");
+    expect(chunks.map((c) => c.type)).toEqual([
+      "part-start",
+      "result",
+      "text-delta",
+      "tool-call-args-text-finish",
+      "part-finish",
+    ]);
   });
 
   it("emits repeated preliminary responses before settling", async () => {
-    const [stream, controller] = createToolCallStreamController();
-    controller.setResponse({ result: "first", isPreliminary: true });
-    controller.setResponse({ result: "second", isPreliminary: true });
-    controller.setResponse({ result: "final" });
+    const stream = createAssistantStream((controller) => {
+      const toolCall = controller.addToolCallPart("lookup");
+      toolCall.setResponse({ result: "first", isPreliminary: true });
+      toolCall.setResponse({ result: "second", isPreliminary: true });
+      toolCall.setResponse({ result: "final" });
+    });
 
     const chunks = await collectChunks(stream);
 
@@ -249,9 +257,11 @@ describe("ToolCallStreamController", () => {
   });
 
   it("ignores a response after the part is settled", async () => {
-    const [stream, controller] = createToolCallStreamController();
-    controller.setResponse({ result: "first" });
-    controller.setResponse({ result: "second" });
+    const stream = createAssistantStream((controller) => {
+      const toolCall = controller.addToolCallPart("lookup");
+      toolCall.setResponse({ result: "first" });
+      toolCall.setResponse({ result: "second" });
+    });
 
     const chunks = await collectChunks(stream);
 
@@ -261,10 +271,12 @@ describe("ToolCallStreamController", () => {
   });
 
   it("ignores setResponse after an explicit close", async () => {
-    const [stream, controller] = createToolCallStreamController();
-    controller.argsText.append('{"query":"x"}');
-    controller.close();
-    controller.setResponse({ result: "late" });
+    const stream = createAssistantStream((controller) => {
+      const toolCall = controller.addToolCallPart("lookup");
+      toolCall.argsText.append('{"query":"x"}');
+      toolCall.close();
+      toolCall.setResponse({ result: "late" });
+    });
 
     const chunks = await collectChunks(stream);
 
@@ -273,19 +285,21 @@ describe("ToolCallStreamController", () => {
   });
 
   it("emits an approval until the part closes", async () => {
-    const [stream, controller] = createToolCallStreamController();
-    controller.setApproval({ id: "a1" });
-    controller.setApproval({ id: "a1", approved: false });
-    controller.close();
-    controller.setApproval({ id: "a1", approved: true });
+    const stream = createAssistantStream((controller) => {
+      const toolCall = controller.addToolCallPart("lookup");
+      toolCall.setApproval({ id: "a1" });
+      toolCall.setApproval({ id: "a1", approved: false });
+      toolCall.close();
+      toolCall.setApproval({ id: "a1", approved: true });
+    });
 
     const chunks = await collectChunks(stream);
 
     expect(chunks.filter((c) => c.type === "tool-call-approval")).toEqual([
-      { type: "tool-call-approval", path: [], approval: { id: "a1" } },
+      { type: "tool-call-approval", path: [0], approval: { id: "a1" } },
       {
         type: "tool-call-approval",
-        path: [],
+        path: [0],
         approval: { id: "a1", approved: false },
       },
     ]);

@@ -695,11 +695,8 @@ describe("AISDKToolkit", () => {
     expect(mocks.createMCPClient).toHaveBeenCalledTimes(2);
   });
 
-  it("times out MCP client creation", async () => {
-    vi.useFakeTimers();
-    mocks.createMCPClient.mockReturnValue(never());
-
-    const toolkit = new AISDKToolkit({
+  const createTimeoutToolkit = () =>
+    new AISDKToolkit({
       toolkit: {
         docs: {
           type: "mcp",
@@ -711,6 +708,12 @@ describe("AISDKToolkit", () => {
         },
       },
     });
+
+  it("times out MCP client creation", async () => {
+    vi.useFakeTimers();
+    mocks.createMCPClient.mockReturnValue(never());
+
+    const toolkit = createTimeoutToolkit();
 
     try {
       const toolsPromise = toolkit.tools();
@@ -735,18 +738,7 @@ describe("AISDKToolkit", () => {
     vi.useFakeTimers();
     mocks.createMCPClient.mockReturnValue(never());
 
-    const toolkit = new AISDKToolkit({
-      toolkit: {
-        docs: {
-          type: "mcp",
-          server: {
-            type: "http",
-            url: "http://localhost:3001/mcp",
-            connectionTimeout: 10_000,
-          },
-        },
-      },
-    });
+    const toolkit = createTimeoutToolkit();
 
     try {
       const toolsPromise = toolkit.tools();
@@ -779,18 +771,7 @@ describe("AISDKToolkit", () => {
       }),
     );
 
-    const toolkit = new AISDKToolkit({
-      toolkit: {
-        docs: {
-          type: "mcp",
-          server: {
-            type: "http",
-            url: "http://localhost:3001/mcp",
-            connectionTimeout: 10_000,
-          },
-        },
-      },
-    });
+    const toolkit = createTimeoutToolkit();
 
     try {
       const toolsPromise = toolkit.tools();
@@ -815,18 +796,7 @@ describe("AISDKToolkit", () => {
       close,
     });
 
-    const toolkit = new AISDKToolkit({
-      toolkit: {
-        docs: {
-          type: "mcp",
-          server: {
-            type: "http",
-            url: "http://localhost:3001/mcp",
-            connectionTimeout: 10_000,
-          },
-        },
-      },
-    });
+    const toolkit = createTimeoutToolkit();
 
     try {
       const toolsPromise = toolkit.tools();

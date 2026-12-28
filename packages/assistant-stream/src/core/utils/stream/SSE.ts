@@ -1,4 +1,7 @@
-import { parseFrameJson } from "../../../utils/json/parse-frame-json";
+import {
+  framePreview,
+  parseFrameJson,
+} from "../../../utils/json/parse-frame-json";
 import { assertJsonDepth } from "../../../utils/json/json-depth";
 import { PipeableTransformStream } from "./PipeableTransformStream";
 import {
@@ -34,7 +37,7 @@ export class SSEDecoder<T> extends PipeableTransformStream<
           try {
             value = parseFrameJson(data);
           } catch {
-            console.warn(`Dropped invalid SSE message: ${data.slice(0, 200)}`);
+            console.warn(`Dropped invalid SSE message: ${framePreview(data)}`);
             return;
           }
           assertJsonDepth(value);

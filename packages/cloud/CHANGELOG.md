@@ -1,5 +1,15 @@
 # assistant-cloud
 
+## 0.3.4
+
+### Patch Changes
+
+- [#11604](https://github.com/assistant-ui/assistant-ui/pull/11604) [`70fab1f`](https://github.com/assistant-ui/assistant-ui/commit/70fab1f1fa367ba79b9db48cc9ca08a7b4fb0273) - fix(core): keep a single Cloud poll on the selected branch when an earlier read finishes after a switch. formatted history reloads can check that the branch is still current before importing it. ([@okisdev](https://github.com/okisdev))
+
+- [#11579](https://github.com/assistant-ui/assistant-ui/pull/11579) [`0d6283c`](https://github.com/assistant-ui/assistant-ui/commit/0d6283c3d3f4726d96b722f94ec40c65064ce287) - fix: keep clamped run telemetry text and failed-run messages from splitting a surrogate pair. ([@egg119](https://github.com/egg119))
+- Updated dependencies [[`cf47ac2`](https://github.com/assistant-ui/assistant-ui/commit/cf47ac2b34a249328a3d6155489d742babb1ef04), [`cff4991`](https://github.com/assistant-ui/assistant-ui/commit/cff499122e187a2b90d567fb423e284d1de544f5), [`4d52d9e`](https://github.com/assistant-ui/assistant-ui/commit/4d52d9e7011d46a13ec3e3f44776b35bb5f401ed)]:
+  - assistant-stream@0.3.65
+
 ## 0.3.3
 
 ### Patch Changes

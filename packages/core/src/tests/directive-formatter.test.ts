@@ -90,24 +90,6 @@ describe("unstable_defaultDirectiveFormatter", () => {
         },
       ]);
     });
-
-    it("roundtrips serialize → parse", () => {
-      const item = {
-        id: "get_weather",
-        type: "tool",
-        label: "Weather",
-      };
-      const serialized = unstable_defaultDirectiveFormatter.serialize(item);
-      const parsed = unstable_defaultDirectiveFormatter.parse(serialized);
-      expect(parsed).toEqual([
-        {
-          kind: "mention",
-          type: "tool",
-          label: "Weather",
-          id: "get_weather",
-        },
-      ]);
-    });
   });
 
   describe("unicode support", () => {

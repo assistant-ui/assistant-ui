@@ -55,7 +55,7 @@ export function RuntimeProvider({ runtime }: { runtime: AssistantRuntime }) {
 }
 ```
 
-Your route forwards the toolkit's tools to the model, as for any frontend tool. To run `render_spec` on the server instead, see [frontend and backend execution](/generative-frame/docs/assistant-ui#frontend-and-backend-execution).
+Your route forwards the toolkit's tools and the `system` text to the model, and your runtime needs `sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithToolCalls`, as for any frontend tool ([Register the toolkit](/docs/tools/defining-tools#register-the-toolkit)). To run `render_spec` on the server instead, see [frontend and backend execution](/generative-frame/docs/assistant-ui#frontend-and-backend-execution).
 
 On the web, [Set up spec mode](/docs/tools/generative-ui#set-up-spec-mode) registers the same `render_spec` through `createWidgetToolkit`, which also adds the widget tools and runs only in a browser. On React Native you register the `createSpecToolkit` entries yourself, as above; [On React Native](/generative-frame/docs/assistant-ui#on-react-native) covers the rest, including a server-defined `render_spec`.
 

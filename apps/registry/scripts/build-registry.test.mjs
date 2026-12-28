@@ -1064,33 +1064,26 @@ test("universal item validation rejects a bundled item a partial config cannot i
   assert.doesNotThrow(() => validateUniversalItems(items, new Set()));
 });
 
+const variantPair = (name, radix, base) => {
+  const path = `components/${name}.tsx`;
+  return [
+    [createBuilt(name, [[path, radix]], { radixVariantOutputPaths: [path] })],
+    [createBuilt(name, [[path, base]])],
+  ];
+};
+
 test("slot parity reports mismatched data-slot attributes", () => {
-  const radixBuilt = [
-    createBuilt(
-      "button",
-      [
-        [
-          "components/button.tsx",
-          '<button data-slot="button" data-slot="button-icon" />',
-        ],
-      ],
-      { radixVariantOutputPaths: ["components/button.tsx"] },
-    ),
-  ];
-  const baseBuilt = [
-    createBuilt("button", [
-      ["components/button.tsx", '<button data-slot="button" />'],
-    ]),
-  ];
+  const variants = variantPair(
+    "button",
+    '<button data-slot="button" data-slot="button-icon" />',
+    '<button data-slot="button" />',
+  );
 
   assert.throws(
-    () => validateVariantSlotParity(radixBuilt, baseBuilt),
+    () => validateVariantSlotParity(...variants),
     (error) => {
-      assert.equal(error instanceof Error, true);
+      assert.ok(error instanceof Error);
       assert.match(error.message, /^Invalid variant slot parity:/);
-      assert.ok(error.message.includes("button"));
-      assert.ok(error.message.includes("components/button.tsx"));
-      assert.ok(error.message.includes("button-icon"));
       assert.ok(
         error.message.includes(
           "- button: data-slot attributes differ for components/button.tsx (radix-only: button-icon)",
@@ -1102,75 +1095,46 @@ test("slot parity reports mismatched data-slot attributes", () => {
 });
 
 test("slot parity accepts identical slot sets and skips components without a radix variant", () => {
-  assert.doesNotThrow(() =>
-    validateVariantSlotParity(
-      [
-        createBuilt(
-          "button",
-          [["components/button.tsx", '<button data-slot="button" />']],
-          { radixVariantOutputPaths: ["components/button.tsx"] },
-        ),
-        createBuilt("plain", [["components/plain.tsx", "export const x = 1;"]]),
-      ],
-      [
-        createBuilt("button", [
-          ["components/button.tsx", '<div data-slot="button" />'],
-        ]),
-        createBuilt("plain", [["components/plain.tsx", "export const y = 2;"]]),
-      ],
-    ),
+  const [radix, base] = variantPair(
+    "button",
+    '<button data-slot="button" />',
+    '<div data-slot="button" />',
   );
+  radix.push(
+    createBuilt("plain", [
+      ["components/plain.tsx", 'export const x = <div data-slot="x" />;'],
+    ]),
+  );
+  base.push(
+    createBuilt("plain", [
+      ["components/plain.tsx", 'export const y = <div data-slot="y" />;'],
+    ]),
+  );
+
+  assert.doesNotThrow(() => validateVariantSlotParity(radix, base));
 });
 
 test("slot parity counts object-prop slots the same as jsx-attribute slots", () => {
-  assert.doesNotThrow(() =>
-    validateVariantSlotParity(
-      [
-        createBuilt(
-          "badge",
-          [["components/badge.tsx", '<span data-slot="badge" />']],
-          { radixVariantOutputPaths: ["components/badge.tsx"] },
-        ),
-      ],
-      [
-        createBuilt("badge", [
-          [
-            "components/badge.tsx",
-            'useRender({ props: { "data-slot": "badge" } });',
-          ],
-        ]),
-      ],
-    ),
+  const variants = variantPair(
+    "badge",
+    '<span data-slot="badge" />',
+    'useRender({ props: { "data-slot": "badge" } });',
   );
+  assert.doesNotThrow(() => validateVariantSlotParity(...variants));
 });
 
 test("export parity reports exports present only in the radix content", () => {
-  const radixBuilt = [
-    createBuilt(
-      "widget",
-      [
-        [
-          "components/widget.tsx",
-          "export function Widget() {}\nexport function Helper() {}",
-        ],
-      ],
-      { radixVariantOutputPaths: ["components/widget.tsx"] },
-    ),
-  ];
-  const baseBuilt = [
-    createBuilt("widget", [
-      ["components/widget.tsx", "export function Widget() {}"],
-    ]),
-  ];
+  const variants = variantPair(
+    "widget",
+    "export function Widget() {}\nexport function Helper() {}",
+    "export function Widget() {}",
+  );
 
   assert.throws(
-    () => validateVariantExportParity(radixBuilt, baseBuilt),
+    () => validateVariantExportParity(...variants),
     (error) => {
-      assert.equal(error instanceof Error, true);
+      assert.ok(error instanceof Error);
       assert.match(error.message, /^Invalid variant export parity:/);
-      assert.ok(error.message.includes("widget"));
-      assert.ok(error.message.includes("components/widget.tsx"));
-      assert.ok(error.message.includes("Helper"));
       assert.ok(
         error.message.includes(
           "- widget: exported symbols differ for components/widget.tsx (radix-only: Helper)",
@@ -1182,156 +1146,77 @@ test("export parity reports exports present only in the radix content", () => {
 });
 
 test("export parity treats export { A as B } as B and accepts identical sets", () => {
+  const different = variantPair(
+    "alias",
+    "const A = 1;\nexport { A as B };",
+    "export function Other() {}",
+  );
   assert.throws(
-    () =>
-      validateVariantExportParity(
-        [
-          createBuilt(
-            "alias",
-            [["components/alias.tsx", "const A = 1;\nexport { A as B };"]],
-            { radixVariantOutputPaths: ["components/alias.tsx"] },
-          ),
-        ],
-        [
-          createBuilt("alias", [
-            ["components/alias.tsx", "export function Other() {}"],
-          ]),
-        ],
-      ),
+    () => validateVariantExportParity(...different),
     (error) => {
-      assert.equal(error instanceof Error, true);
+      assert.ok(error instanceof Error);
       assert.ok(error.message.includes("radix-only: B"));
       assert.ok(error.message.includes("base-only: Other"));
       return true;
     },
   );
 
-  assert.doesNotThrow(() =>
-    validateVariantExportParity(
-      [
-        createBuilt(
-          "same",
-          [
-            [
-              "components/same.tsx",
-              "export function Same() {}\nconst A = 1;\nexport { A as B };",
-            ],
-          ],
-          { radixVariantOutputPaths: ["components/same.tsx"] },
-        ),
-      ],
-      [
-        createBuilt("same", [
-          [
-            "components/same.tsx",
-            "export function Same() {}\nexport function B() {}",
-          ],
-        ]),
-      ],
-    ),
+  const same = variantPair(
+    "same",
+    "export function Same() {}\nconst A = 1;\nexport { A as B };",
+    "export function Same() {}\nexport function B() {}",
   );
+  assert.doesNotThrow(() => validateVariantExportParity(...same));
 });
 
 test("export parity records default exports as default regardless of local name", () => {
+  const different = variantPair(
+    "widget",
+    "export default function Widget() {}",
+    "export function Widget() {}",
+  );
   assert.throws(
-    () =>
-      validateVariantExportParity(
-        [
-          createBuilt(
-            "widget",
-            [["components/widget.tsx", "export default function Widget() {}"]],
-            { radixVariantOutputPaths: ["components/widget.tsx"] },
-          ),
-        ],
-        [
-          createBuilt("widget", [
-            ["components/widget.tsx", "export function Widget() {}"],
-          ]),
-        ],
-      ),
+    () => validateVariantExportParity(...different),
     (error) => {
-      assert.equal(error instanceof Error, true);
+      assert.ok(error instanceof Error);
       assert.ok(error.message.includes("radix-only: default"));
       assert.ok(error.message.includes("base-only: Widget"));
       return true;
     },
   );
 
-  assert.doesNotThrow(() =>
-    validateVariantExportParity(
-      [
-        createBuilt(
-          "widget",
-          [
-            [
-              "components/widget.tsx",
-              "export default function RadixWidget() {}",
-            ],
-          ],
-          { radixVariantOutputPaths: ["components/widget.tsx"] },
-        ),
-      ],
-      [
-        createBuilt("widget", [
-          ["components/widget.tsx", "export default function BaseWidget() {}"],
-        ]),
-      ],
-    ),
+  const same = variantPair(
+    "widget",
+    "export default function RadixWidget() {}",
+    "export default function BaseWidget() {}",
   );
+  assert.doesNotThrow(() => validateVariantExportParity(...same));
 });
 
 test("export parity tracks star and namespace re-exports", () => {
+  const star = variantPair(
+    "widget",
+    'export function Widget() {}\nexport * from "./extra";',
+    "export function Widget() {}",
+  );
   assert.throws(
-    () =>
-      validateVariantExportParity(
-        [
-          createBuilt(
-            "widget",
-            [
-              [
-                "components/widget.tsx",
-                'export function Widget() {}\nexport * from "./extra";',
-              ],
-            ],
-            { radixVariantOutputPaths: ["components/widget.tsx"] },
-          ),
-        ],
-        [
-          createBuilt("widget", [
-            ["components/widget.tsx", "export function Widget() {}"],
-          ]),
-        ],
-      ),
+    () => validateVariantExportParity(...star),
     (error) => {
-      assert.equal(error instanceof Error, true);
+      assert.ok(error instanceof Error);
       assert.ok(error.message.includes("radix-only: *:./extra"));
       return true;
     },
   );
 
+  const namespace = variantPair(
+    "widget",
+    'export * as Helpers from "./extra";\nexport function Widget() {}',
+    "export function Widget() {}",
+  );
   assert.throws(
-    () =>
-      validateVariantExportParity(
-        [
-          createBuilt(
-            "widget",
-            [
-              [
-                "components/widget.tsx",
-                'export * as Helpers from "./extra";\nexport function Widget() {}',
-              ],
-            ],
-            { radixVariantOutputPaths: ["components/widget.tsx"] },
-          ),
-        ],
-        [
-          createBuilt("widget", [
-            ["components/widget.tsx", "export function Widget() {}"],
-          ]),
-        ],
-      ),
+    () => validateVariantExportParity(...namespace),
     (error) => {
-      assert.equal(error instanceof Error, true);
+      assert.ok(error instanceof Error);
       assert.ok(error.message.includes("radix-only: Helpers"));
       return true;
     },

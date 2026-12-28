@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 
+import type { AttachmentAdapter } from "@assistant-ui/react";
+import type { UIMessage } from "ai";
 import { renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import { isConsentRequired } from "@/lib/consent";
@@ -7,11 +9,14 @@ import type { SessionState } from "@/lib/session";
 import { useDocsChatRuntime, useDocsCloud } from "./chat-runtime";
 
 const useChatRuntime = vi.hoisted(() =>
-  vi.fn((_options: unknown) => ({ runtime: true })),
+  vi.fn((_options: unknown) => ({
+    thread: { getModelContext: () => ({ config: mocks.config }) },
+  })),
 );
 const refreshDemoUsage = vi.hoisted(() => vi.fn());
 const mocks = vi.hoisted(() => ({
   session: { status: "loading" } as SessionState,
+  config: {} as { modelName?: string },
 }));
 
 vi.mock("@assistant-ui/ai-sdk", async (importOriginal) => ({
@@ -98,6 +103,7 @@ afterEach(() => {
   useChatRuntime.mockClear();
   refreshDemoUsage.mockClear();
   mocks.session = { status: "loading" };
+  mocks.config = {};
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
 });
@@ -333,10 +339,36 @@ it("omits sendAutomaticallyWhen unless the surface opts in", async () => {
   expect("sendAutomaticallyWhen" in options()).toBe(false);
 });
 
-it("sets sendAutomaticallyWhen for a surface that opts in", async () => {
+it("continues after a browser tool but stops when the last step answered", () => {
   renderHook(() => useDocsChatRuntime({ sendAutomatically: true }));
-
-  expect(typeof options().sendAutomaticallyWhen).toBe("function");
+  const shouldContinue = options()
+    .sendAutomaticallyWhen as typeof import("ai").lastAssistantMessageIsCompleteWithToolCalls;
+  const toolStep: UIMessage["parts"] = [
+    { type: "step-start" },
+    {
+      type: "tool-search_images",
+      toolCallId: "c1",
+      state: "output-available",
+      input: { query: "x" },
+      output: [],
+    },
+  ];
+  const message: UIMessage = { id: "a1", role: "assistant", parts: toolStep };
+  expect(shouldContinue({ messages: [message] })).toBe(true);
+  expect(
+    shouldContinue({
+      messages: [
+        {
+          ...message,
+          parts: [
+            ...toolStep,
+            { type: "step-start" },
+            { type: "text", text: "Here is what I found." },
+          ],
+        },
+      ],
+    }),
+  ).toBe(false);
 });
 
 it("omits api and cloud when the surface supplies neither", async () => {
@@ -351,17 +383,45 @@ it("omits api and cloud when the surface supplies neither", async () => {
 
 it("passes through the api, cloud and adapters a surface supplies", async () => {
   const cloud = {} as never;
-  const adapters = { feedback: {} } as never;
+  const adapters = { feedback: {}, attachments: {} };
 
   renderHook(() =>
-    useDocsChatRuntime({ api: "/api/doc/chat", cloud, adapters }),
+    useDocsChatRuntime({
+      api: "/api/doc/chat",
+      cloud,
+      adapters: adapters as never,
+    }),
   );
 
   expect(
     (options().transport as { options: { api?: string } }).options.api,
   ).toBe("/api/doc/chat");
   expect(options().cloud).toBe(cloud);
-  expect(options().adapters).toBe(adapters);
+  expect(options().adapters).toEqual(adapters);
+});
+
+it("accepts only files the chat models read, and text files that fit a message", async () => {
+  renderHook(() => useDocsChatRuntime({ cloud: {} as never }));
+  const { attachments } = options().adapters as {
+    attachments: AttachmentAdapter;
+  };
+  expect(attachments.accept).toBe(
+    "image/png,image/jpeg,image/gif,image/webp,application/pdf," +
+      "text/plain,text/html,text/markdown,text/csv,text/xml,text/json,application/json,text/css," +
+      ".txt,.md,.csv,.json",
+  );
+  mocks.config = { modelName: "zai/glm-5.3-flash" };
+  expect(() =>
+    attachments.add({
+      file: new File([""], "a.pdf", { type: "application/pdf" }),
+    }),
+  ).toThrow("GLM-5.3-Flash can't read PDFs");
+
+  await expect(
+    attachments.add({
+      file: new File(["\\".repeat(6_000)], "a.csv", { type: "text/csv" }),
+    }) as Promise<unknown>,
+  ).rejects.toThrow("too long");
 });
 
 it("asks for the conversation budget only when the surface opts in", async () => {

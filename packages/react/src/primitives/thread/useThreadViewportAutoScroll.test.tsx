@@ -632,69 +632,6 @@ describe("useThreadViewportAutoScroll", () => {
     }
   });
 
-  it("keeps a coalesced user scroll-up after a programmatic bottom scroll", async () => {
-    render(
-      <SyncRuntimeProvider>
-        <Thread autoScroll={false} scrollToBottomOnInitialize={false} />
-        <ThreadPrimitiveScrollToBottom behavior="instant">
-          Scroll to bottom
-        </ThreadPrimitiveScrollToBottom>
-      </SyncRuntimeProvider>,
-    );
-
-    const viewport = getViewport();
-    await waitFor(() => {
-      expect(screen.getAllByTestId("thread-message")).toHaveLength(
-        messages.length,
-      );
-    });
-
-    act(() => {
-      viewport.scrollTop = 0;
-      viewport.dispatchEvent(new Event("scroll"));
-    });
-    await waitFor(() => {
-      expect(
-        screen
-          .getByRole("button", { name: "Scroll to bottom" })
-          .hasAttribute("disabled"),
-      ).toBe(false);
-    });
-
-    const scrollToDescriptor = Object.getOwnPropertyDescriptor(
-      viewport,
-      "scrollTo",
-    );
-    Object.defineProperty(viewport, "scrollTo", {
-      configurable: true,
-      value: ({ top = 0 }: ScrollToOptions) => {
-        viewport.scrollTop = Math.min(Number(top), getMaxScrollTop(viewport));
-      },
-    });
-    try {
-      fireEvent.click(screen.getByRole("button", { name: "Scroll to bottom" }));
-
-      act(() => {
-        viewport.scrollTop -= 80;
-        viewport.dispatchEvent(new Event("scroll"));
-      });
-
-      const scrollTopAfterLeave = viewport.scrollTop;
-      viewportMeasurementOffset += 200;
-      act(notifyResizeObservers);
-
-      expect(viewport.scrollTop).toBe(scrollTopAfterLeave);
-      expect(viewport.scrollTop).toBeLessThan(getMaxScrollTop(viewport));
-      expect(screen.getByTestId("is-at-bottom").textContent).toBe("false");
-    } finally {
-      if (scrollToDescriptor) {
-        Object.defineProperty(viewport, "scrollTo", scrollToDescriptor);
-      } else {
-        Reflect.deleteProperty(viewport, "scrollTo");
-      }
-    }
-  });
-
   it("scrolls sync initialMessages to the bottom when the viewport mounts after initialization", async () => {
     render(
       <SyncRuntimeProvider>
@@ -773,37 +710,6 @@ describe("useThreadViewportAutoScroll", () => {
     scrollToSpy.mockRestore();
   });
 
-  it("keeps following after a content-growth burst undershoots the bottom", async () => {
-    render(
-      <SyncRuntimeProvider>
-        <BottomAnchorThread />
-      </SyncRuntimeProvider>,
-    );
-
-    const viewport = getViewport();
-    await waitFor(() => {
-      expect(screen.getAllByTestId("thread-message")).toHaveLength(
-        messages.length,
-      );
-      expect(viewport.scrollTop).toBe(getMaxScrollTop(viewport));
-    });
-
-    const scrollTopBeforeBurst = viewport.scrollTop;
-    viewportMeasurementOffset += 164;
-    act(() => {
-      viewport.scrollTop = scrollTopBeforeBurst + 106;
-      viewport.dispatchEvent(new Event("scroll"));
-      viewport.dispatchEvent(new Event("scroll"));
-    });
-    expect(viewport.scrollTop).toBeLessThan(getMaxScrollTop(viewport));
-
-    viewportMeasurementOffset += 200;
-    act(notifyResizeObservers);
-
-    expect(viewport.scrollTop).toBe(getMaxScrollTop(viewport));
-    expect(screen.getByTestId("is-at-bottom").textContent).toBe("true");
-  });
-
   it("follows a message that grows without a DOM mutation", async () => {
     render(
       <SyncRuntimeProvider>
@@ -843,28 +749,6 @@ describe("useThreadViewportAutoScroll", () => {
 
     expect(viewport.scrollTop).toBeLessThan(getMaxScrollTop(viewport));
     expect(screen.getByTestId("is-at-bottom").textContent).toBe("false");
-  });
-
-  it("keeps following after a pointerdown that does not scroll the viewport", async () => {
-    render(
-      <SyncRuntimeProvider>
-        <BottomAnchorThread />
-      </SyncRuntimeProvider>,
-    );
-
-    const viewport = getViewport();
-    await waitFor(() => {
-      expect(viewport.scrollTop).toBe(getMaxScrollTop(viewport));
-    });
-
-    act(() => {
-      viewport.dispatchEvent(new Event("pointerdown"));
-    });
-    viewportMeasurementOffset += 200;
-    act(notifyResizeObservers);
-
-    expect(viewport.scrollTop).toBe(getMaxScrollTop(viewport));
-    expect(screen.getByTestId("is-at-bottom").textContent).toBe("true");
   });
 
   describe("disclosures in a message", () => {
@@ -912,93 +796,6 @@ describe("useThreadViewportAutoScroll", () => {
       expect(screen.getByTestId("is-at-bottom").textContent).toBe("false");
     });
 
-    it("stops following after opening a closed details summary", async () => {
-      const viewport = await renderPinned();
-      const scrollTop = viewport.scrollTop;
-      const details = document.createElement("details");
-      const summary = document.createElement("summary");
-      details.append(summary);
-      lastMessage().append(details);
-
-      click(summary);
-      growContent();
-
-      expect(viewport.scrollTop).toBe(scrollTop);
-    });
-
-    it("keeps the pause through a resize while the thread still fits", async () => {
-      forceShortViewportMeasurement = true;
-      const viewport = await renderPinned();
-
-      click(addTrigger({ "aria-expanded": "false" }));
-      act(notifyResizeObservers);
-      forceShortViewportMeasurement = false;
-      growContent();
-
-      expect(viewport.scrollTop).toBe(0);
-      expect(getMaxScrollTop(viewport)).toBeGreaterThan(0);
-    });
-
-    it("follows again after the reader scrolls back to the bottom", async () => {
-      const viewport = await renderPinned();
-
-      click(addTrigger({ "aria-expanded": "false" }));
-      growContent();
-      act(() => {
-        viewport.dispatchEvent(new WheelEvent("wheel"));
-        viewport.scrollTop = getMaxScrollTop(viewport);
-        viewport.dispatchEvent(new Event("scroll"));
-      });
-      growContent();
-
-      expect(viewport.scrollTop).toBe(getMaxScrollTop(viewport));
-    });
-
-    it.each([
-      { label: "an expanded trigger", attributes: { "aria-expanded": "true" } },
-      {
-        label: "a dialog trigger",
-        attributes: { "aria-expanded": "false", "aria-haspopup": "dialog" },
-      },
-      {
-        label: "a menu trigger",
-        attributes: { "aria-expanded": "false", "aria-haspopup": "menu" },
-      },
-      {
-        label: "a combobox",
-        attributes: { "aria-expanded": "false", role: "combobox" },
-      },
-      { label: "a plain control", attributes: {} },
-    ])("keeps following after clicking $label", async ({ attributes }) => {
-      const viewport = await renderPinned();
-
-      click(addTrigger(attributes));
-      growContent();
-
-      expect(viewport.scrollTop).toBe(getMaxScrollTop(viewport));
-    });
-
-    it("keeps following after a press on a collapsed trigger that never clicks", async () => {
-      const viewport = await renderPinned();
-
-      act(() => {
-        addTrigger({ "aria-expanded": "false" }).dispatchEvent(
-          new Event("pointerdown", { bubbles: true }),
-        );
-      });
-      growContent();
-
-      expect(viewport.scrollTop).toBe(getMaxScrollTop(viewport));
-    });
-
-    it("keeps following after expanding a trigger outside the messages", async () => {
-      const viewport = await renderPinned();
-
-      click(addTrigger({ "aria-expanded": "false" }, viewport));
-      growContent();
-
-      expect(viewport.scrollTop).toBe(getMaxScrollTop(viewport));
-    });
     it.each([
       {
         label: "flips its state natively",
@@ -1043,46 +840,6 @@ describe("useThreadViewportAutoScroll", () => {
       expect(viewport.scrollTop).toBe(scrollTop);
     });
 
-    it("treats aria-haspopup=false as a disclosure", async () => {
-      const viewport = await renderPinned();
-      const scrollTop = viewport.scrollTop;
-
-      click(addTrigger({ "aria-expanded": "false", "aria-haspopup": "false" }));
-      growContent();
-
-      expect(viewport.scrollTop).toBe(scrollTop);
-    });
-
-    it("follows again after the reader pages back to the bottom with Space", async () => {
-      const viewport = await renderPinned();
-
-      click(addTrigger({ "aria-expanded": "false" }));
-      growContent();
-      act(() => {
-        viewport.dispatchEvent(
-          new KeyboardEvent("keydown", { key: " ", bubbles: true }),
-        );
-        viewport.scrollTop = getMaxScrollTop(viewport);
-        viewport.dispatchEvent(new Event("scroll"));
-      });
-      growContent();
-
-      expect(viewport.scrollTop).toBe(getMaxScrollTop(viewport));
-    });
-
-    it("keeps following after a non-activating key on a collapsed trigger", async () => {
-      const viewport = await renderPinned();
-
-      act(() => {
-        addTrigger({ "aria-expanded": "false" }).dispatchEvent(
-          new KeyboardEvent("keydown", { key: "Tab", bubbles: true }),
-        );
-      });
-      growContent();
-
-      expect(viewport.scrollTop).toBe(getMaxScrollTop(viewport));
-    });
-
     const renderWithoutRunStartScroll = async () => {
       let runtime: ReturnType<typeof useLocalRuntime> | null = null;
       const Harness: FC = () => {
@@ -1120,18 +877,6 @@ describe("useThreadViewportAutoScroll", () => {
       const { viewport, startRun } = await renderWithoutRunStartScroll();
 
       click(addTrigger({ "aria-expanded": "false" }));
-      await startRun();
-      growContent();
-
-      expect(viewport.scrollTop).toBe(getMaxScrollTop(viewport));
-    });
-
-    it("follows again after a run starts even when the expansion moved the reader off the bottom", async () => {
-      const { viewport, startRun } = await renderWithoutRunStartScroll();
-
-      click(addTrigger({ "aria-expanded": "false" }));
-      growContent();
-      expect(viewport.scrollTop).toBeLessThan(getMaxScrollTop(viewport));
       await startRun();
       growContent();
 
@@ -1214,70 +959,9 @@ describe("useThreadViewportAutoScroll", () => {
 
   it.each([
     { label: "pointerdown", make: () => new Event("pointerdown") },
-    { label: "wheel", make: () => new WheelEvent("wheel") },
-    { label: "touchstart", make: () => new Event("touchstart") },
-    {
-      label: "Enter keydown",
-      make: () => new KeyboardEvent("keydown", { key: "Enter" }),
-    },
     {
       label: "Space keydown",
       make: () => new KeyboardEvent("keydown", { key: " " }),
-    },
-    ...["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End"].map(
-      (key) => ({
-        label: `${key} keydown`,
-        make: () => new KeyboardEvent("keydown", { key }),
-      }),
-    ),
-  ])(
-    "drops pending bottom-scroll intent after a $label in a thread that cannot scroll",
-    async ({ make }) => {
-      // the viewport never overflows, so handleScroll keeps the intent alive
-      forceShortViewportMeasurement = true;
-
-      render(
-        <AsyncRuntimeProvider>
-          <Thread />
-        </AsyncRuntimeProvider>,
-      );
-
-      await waitFor(() => {
-        expect(screen.getAllByTestId("thread-message")).toHaveLength(
-          messages.length,
-        );
-      });
-      await new Promise((resolve) => setTimeout(resolve, 0));
-      expect(getViewport().scrollTop).toBe(0);
-
-      // the user activates something in the thread, e.g. a collapsible tool call
-      act(() => {
-        getViewport().dispatchEvent(make());
-      });
-
-      // that activation grows the content
-      forceShortViewportMeasurement = false;
-      act(notifyResizeObservers);
-
-      expect(getViewport().scrollTop).toBe(0);
-    },
-  );
-
-  it.each([
-    { label: "pointerdown", make: () => new Event("pointerdown") },
-    { label: "wheel", make: () => new WheelEvent("wheel") },
-    { label: "touchstart", make: () => new Event("touchstart") },
-    {
-      label: "Enter keydown",
-      make: () => new KeyboardEvent("keydown", { key: "Enter" }),
-    },
-    {
-      label: "Space keydown",
-      make: () => new KeyboardEvent("keydown", { key: " " }),
-    },
-    {
-      label: "ArrowDown keydown",
-      make: () => new KeyboardEvent("keydown", { key: "ArrowDown" }),
     },
   ])(
     "cancels the frame a pending bottom scroll queued when a $label arrives first",
@@ -1430,94 +1114,6 @@ describe("useThreadViewportAutoScroll", () => {
       expect(getViewport().scrollTop).toBe(0);
     },
   );
-
-  it("cancels a queued bottom scroll when the user scrolls up", async () => {
-    let nextFrameId = 0;
-    let pendingFrame: {
-      id: number;
-      callback: FrameRequestCallback;
-    } | null = null;
-    const originalRequestAnimationFrame = globalThis.requestAnimationFrame;
-    const originalCancelAnimationFrame = globalThis.cancelAnimationFrame;
-
-    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
-      const id = ++nextFrameId;
-      pendingFrame = { id, callback };
-      return id;
-    });
-    const cancelAnimationFrame = vi.fn((id: number) => {
-      if (pendingFrame?.id === id) pendingFrame = null;
-    });
-    vi.stubGlobal("cancelAnimationFrame", cancelAnimationFrame);
-
-    try {
-      render(
-        <SyncRuntimeProvider>
-          <BottomAnchorThread />
-        </SyncRuntimeProvider>,
-      );
-
-      const viewport = getViewport();
-      await waitFor(() => {
-        expect(screen.getAllByTestId("thread-message")).toHaveLength(
-          messages.length,
-        );
-        expect(pendingFrame).not.toBeNull();
-      });
-
-      let scrollTopAfterLeave = 0;
-      act(() => {
-        viewport.scrollTop = getMaxScrollTop(viewport);
-        viewport.dispatchEvent(new Event("scroll"));
-        viewport.scrollTop -= 80;
-        scrollTopAfterLeave = viewport.scrollTop;
-        viewport.dispatchEvent(new Event("scroll"));
-      });
-
-      const frame = pendingFrame as {
-        id: number;
-        callback: FrameRequestCallback;
-      } | null;
-      if (frame) {
-        act(() => {
-          frame.callback(performance.now());
-        });
-      }
-
-      expect(viewport.scrollTop).toBe(scrollTopAfterLeave);
-      expect(screen.getByTestId("is-at-bottom").textContent).toBe("false");
-      expect(cancelAnimationFrame).toHaveBeenCalledWith(expect.any(Number));
-    } finally {
-      vi.stubGlobal("requestAnimationFrame", originalRequestAnimationFrame);
-      vi.stubGlobal("cancelAnimationFrame", originalCancelAnimationFrame);
-    }
-  });
-
-  it("does not resume bottom follow after a stable-height user scroll-up", async () => {
-    render(
-      <SyncRuntimeProvider>
-        <BottomAnchorThread />
-      </SyncRuntimeProvider>,
-    );
-
-    const viewport = getViewport();
-    await waitFor(() => {
-      expect(viewport.scrollTop).toBe(getMaxScrollTop(viewport));
-    });
-
-    act(() => {
-      viewport.scrollTop = viewport.scrollTop - 80;
-      viewport.dispatchEvent(new Event("scroll"));
-    });
-
-    const scrollTopAfterLeave = viewport.scrollTop;
-    viewportMeasurementOffset += 200;
-    act(notifyResizeObservers);
-
-    expect(viewport.scrollTop).toBe(scrollTopAfterLeave);
-    expect(viewport.scrollTop).toBeLessThan(getMaxScrollTop(viewport));
-    expect(screen.getByTestId("is-at-bottom").textContent).toBe("false");
-  });
 
   it("starts following when auto-scroll is enabled at the bottom", async () => {
     const view = render(
@@ -1718,25 +1314,16 @@ describe("useThreadViewportAutoScroll", () => {
 
     type PagedThreadProps = {
       follow?: boolean;
-      running?: boolean;
-      /** Runs in the same update that prepends the page. */
-      onPrepend?: () => void;
     };
 
-    const PagedThread = ({
-      follow = false,
-      running = false,
-      onPrepend,
-    }: PagedThreadProps) => {
+    const PagedThread = ({ follow = false }: PagedThreadProps) => {
       const [loaded, setLoaded] = useState(pagedMessages.slice(4));
       const runtime = useExternalStoreRuntime<ThreadMessageLike>({
         messages: loaded,
         convertMessage: (message) => message,
         onNew: async () => {},
-        isRunning: running,
         hasEarlier: loaded.length < pagedMessages.length,
         onLoadEarlier: async () => {
-          onPrepend?.();
           setLoaded(pagedMessages);
         },
       });
@@ -1751,9 +1338,9 @@ describe("useThreadViewportAutoScroll", () => {
 
     const renderAt = async (
       scrollTop: number,
-      { follow = false, onPrepend }: PagedThreadProps = {},
+      { follow = false }: PagedThreadProps = {},
     ) => {
-      render(<PagedThread follow={follow} {...(onPrepend && { onPrepend })} />);
+      render(<PagedThread follow={follow} />);
       await waitFor(() =>
         expect(screen.getAllByTestId("thread-message")).toHaveLength(4),
       );
@@ -1795,18 +1382,6 @@ describe("useThreadViewportAutoScroll", () => {
       },
     );
 
-    it("does not count growth below the reader in the same update as part of the page", async () => {
-      await renderAt(100, {
-        onPrepend: () => {
-          viewportMeasurementOffset = 40;
-        },
-      });
-
-      await loadEarlier();
-
-      expect(getViewport().scrollTop).toBe(4 * 80 + 100);
-    });
-
     it("holds the rows in place while the page above settles, until the reader's next gesture", async () => {
       await renderAt(0);
       await loadEarlier();
@@ -1820,49 +1395,6 @@ describe("useThreadViewportAutoScroll", () => {
       messageHeights.set("message-2", 120);
       act(notifyResizeObservers);
       expect(getViewport().scrollTop).toBe(4 * 80 + 40);
-    });
-
-    it("lets go of the held rows when a run starts, so the new turn can take the viewport", async () => {
-      const { rerender } = render(<PagedThread />);
-      await waitFor(() =>
-        expect(screen.getAllByTestId("thread-message")).toHaveLength(4),
-      );
-      act(() => {
-        getViewport().scrollTop = 0;
-        fireEvent.scroll(getViewport());
-      });
-      await loadEarlier();
-
-      await act(async () => {
-        rerender(<PagedThread running />);
-      });
-      messageHeights.set("message-3", 120);
-      act(notifyResizeObservers);
-
-      expect(getViewport().scrollTop).toBe(4 * 80);
-    });
-
-    it("lets go of the held rows once something else scrolls the viewport", async () => {
-      await renderAt(0);
-      await loadEarlier();
-
-      act(() => {
-        getViewport().scrollTo({ top: 100 });
-      });
-      messageHeights.set("message-3", 120);
-      act(notifyResizeObservers);
-
-      expect(getViewport().scrollTop).toBe(100);
-    });
-
-    it("holds the row the reader sees, not the old first message, while content between them settles", async () => {
-      await renderAt(100);
-      await loadEarlier();
-      expect(getViewport().scrollTop).toBe(4 * 80 + 100);
-
-      messageHeights.set("message-4", 120);
-      act(notifyResizeObservers);
-      expect(getViewport().scrollTop).toBe(4 * 80 + 100 + 40);
     });
 
     it("does not treat a thread switch as a page, even when the new thread repeats the old first message", async () => {

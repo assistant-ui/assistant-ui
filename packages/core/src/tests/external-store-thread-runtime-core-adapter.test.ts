@@ -28,6 +28,19 @@ const createContextProvider = (): ModelContextProvider => ({
   getModelContext: () => ({}),
 });
 
+const createWeatherContextProvider = (
+  execute: () => unknown,
+): ModelContextProvider => ({
+  getModelContext: () => ({
+    tools: {
+      weatherSearch: {
+        parameters: { type: "object", properties: {} },
+        execute,
+      },
+    },
+  }),
+});
+
 const createUserMessage = (id: string, text = "Hello"): ThreadMessage =>
   ({
     id,
@@ -56,6 +69,17 @@ const createAssistantMessage = (
     steps: [],
     custom: {},
   },
+});
+
+const createNextMessage = (parentId: string | null): AppendMessage => ({
+  role: "user",
+  content: [{ type: "text", text: "next" }],
+  attachments: [],
+  createdAt: new Date(),
+  parentId,
+  sourceId: null,
+  runConfig: {},
+  metadata: { custom: {} },
 });
 
 const createBaseAdapter = (
@@ -300,27 +324,32 @@ describe("ExternalStoreThreadRuntimeCore adapter contract", () => {
       );
     });
 
-    it("keeps a partially-streamed optimistic message on cancel", async () => {
-      const optimisticAssistant = {
-        ...createAssistantMessage("server-msg", "partial answer"),
-        status: { type: "running" as const },
-        metadata: {
-          unstable_state: null,
-          unstable_annotations: [],
-          unstable_data: [],
-          steps: [],
-          custom: {},
-          isOptimistic: true,
-        },
-      } as ThreadMessage;
+    const createRunningThread = (messages: ThreadMessage[]) => {
       const setMessages = vi.fn();
       const adapter = createBaseAdapter({
-        messages: [createUserMessage("u1"), optimisticAssistant],
+        messages,
         isRunning: true,
         onCancel: vi.fn(),
         setMessages,
       });
       const core = new ExternalStoreThreadRuntimeCore(contextProvider, adapter);
+      return { core, setMessages };
+    };
+
+    const partialAnswer = (): ThreadAssistantMessage => {
+      const message = createAssistantMessage("server-msg", "partial answer");
+      return {
+        ...message,
+        status: { type: "running" },
+        metadata: { ...message.metadata, isOptimistic: true },
+      };
+    };
+
+    it("keeps a partially-streamed optimistic message on cancel", async () => {
+      const { core, setMessages } = createRunningThread([
+        createUserMessage("u1"),
+        partialAnswer(),
+      ]);
 
       core.cancelRun();
 
@@ -330,26 +359,10 @@ describe("ExternalStoreThreadRuntimeCore adapter contract", () => {
     });
 
     it("does not revert a store update that lands before the resync flushes", async () => {
-      const optimisticAssistant = {
-        ...createAssistantMessage("server-msg", "partial answer"),
-        status: { type: "running" as const },
-        metadata: {
-          unstable_state: null,
-          unstable_annotations: [],
-          unstable_data: [],
-          steps: [],
-          custom: {},
-          isOptimistic: true,
-        },
-      } as ThreadMessage;
-      const setMessages = vi.fn();
-      const adapter = createBaseAdapter({
-        messages: [createUserMessage("u1"), optimisticAssistant],
-        isRunning: true,
-        onCancel: vi.fn(),
-        setMessages,
-      });
-      const core = new ExternalStoreThreadRuntimeCore(contextProvider, adapter);
+      const { core, setMessages } = createRunningThread([
+        createUserMessage("u1"),
+        partialAnswer(),
+      ]);
 
       core.cancelRun();
 
@@ -458,14 +471,9 @@ describe("ExternalStoreThreadRuntimeCore adapter contract", () => {
     });
 
     it("keeps a rolled-back user leaf the store answered in the gap and takes the draft back", async () => {
-      const setMessages = vi.fn();
-      const adapter = createBaseAdapter({
-        messages: [createUserMessage("u1", "cancel me")],
-        isRunning: true,
-        onCancel: vi.fn(),
-        setMessages,
-      });
-      const core = new ExternalStoreThreadRuntimeCore(contextProvider, adapter);
+      const { core, setMessages } = createRunningThread([
+        createUserMessage("u1", "cancel me"),
+      ]);
 
       core.cancelRun();
       expect(core.composer.text).toBe("cancel me");
@@ -489,14 +497,9 @@ describe("ExternalStoreThreadRuntimeCore adapter contract", () => {
     });
 
     it("leaves an edited draft alone when the store answered in the gap", async () => {
-      const setMessages = vi.fn();
-      const adapter = createBaseAdapter({
-        messages: [createUserMessage("u1", "cancel me")],
-        isRunning: true,
-        onCancel: vi.fn(),
-        setMessages,
-      });
-      const core = new ExternalStoreThreadRuntimeCore(contextProvider, adapter);
+      const { core, setMessages } = createRunningThread([
+        createUserMessage("u1", "cancel me"),
+      ]);
 
       core.cancelRun();
       core.composer.setText("edited");
@@ -520,14 +523,9 @@ describe("ExternalStoreThreadRuntimeCore adapter contract", () => {
     });
 
     it("drops a placeholder regenerated between cancel and flush", async () => {
-      const setMessages = vi.fn();
-      const adapter = createBaseAdapter({
-        messages: [createUserMessage("u1", "cancel me")],
-        isRunning: true,
-        onCancel: vi.fn(),
-        setMessages,
-      });
-      const core = new ExternalStoreThreadRuntimeCore(contextProvider, adapter);
+      const { core, setMessages } = createRunningThread([
+        createUserMessage("u1", "cancel me"),
+      ]);
 
       core.cancelRun();
 
@@ -602,16 +600,7 @@ describe("ExternalStoreThreadRuntimeCore adapter contract", () => {
       );
 
       core.cancelRun();
-      await core.append({
-        role: "user",
-        content: [{ type: "text", text: "next" }],
-        attachments: [],
-        createdAt: new Date(),
-        parentId: "a1",
-        sourceId: null,
-        runConfig: {},
-        metadata: { custom: {} },
-      });
+      await core.append(createNextMessage("a1"));
 
       await new Promise((resolve) => setTimeout(resolve, 0));
       expect(hostMessages.map((m) => m.id)).toEqual(["u1", "a1", "u2"]);
@@ -640,16 +629,7 @@ describe("ExternalStoreThreadRuntimeCore adapter contract", () => {
 
       await core.deleteMessage("u1");
       core.cancelRun();
-      await core.append({
-        role: "user",
-        content: [{ type: "text", text: "next" }],
-        attachments: [],
-        createdAt: new Date(),
-        parentId: "a2",
-        sourceId: null,
-        runConfig: {},
-        metadata: { custom: {} },
-      });
+      await core.append(createNextMessage("a2"));
 
       await new Promise((resolve) => setTimeout(resolve, 0));
       expect(hostMessages.map((m) => m.id)).toEqual(["a1", "u2", "a2", "u3"]);
@@ -801,16 +781,7 @@ describe("ExternalStoreThreadRuntimeCore adapter contract", () => {
           onAddToolResult: vi.fn(),
         });
       const core = new ExternalStoreThreadRuntimeCore(
-        {
-          getModelContext: () => ({
-            tools: {
-              weatherSearch: {
-                parameters: { type: "object", properties: {} },
-                execute,
-              },
-            },
-          }),
-        },
+        createWeatherContextProvider(execute),
         adapter(),
       );
       hostMessages = [
@@ -1114,16 +1085,7 @@ describe("ExternalStoreThreadRuntimeCore adapter contract", () => {
 
       core.cancelRun();
       expect(core.composer.text).toBe("unanswered");
-      await core.append({
-        role: "user",
-        content: [{ type: "text", text: "next" }],
-        attachments: [],
-        createdAt: new Date(),
-        parentId: "a1",
-        sourceId: null,
-        runConfig: {},
-        metadata: { custom: {} },
-      });
+      await core.append(createNextMessage("a1"));
 
       await new Promise((resolve) => setTimeout(resolve, 0));
       expect(hostMessages.map((m) => m.id)).toEqual(["u1", "a1", "u3"]);
@@ -1158,16 +1120,7 @@ describe("ExternalStoreThreadRuntimeCore adapter contract", () => {
       );
       queue.notifyBusy();
 
-      await core.append({
-        role: "user",
-        content: [{ type: "text", text: "next" }],
-        attachments: [],
-        createdAt: new Date(),
-        parentId: core.messages.at(-1)?.id ?? null,
-        sourceId: null,
-        runConfig: {},
-        metadata: { custom: {} },
-      });
+      await core.append(createNextMessage(core.messages.at(-1)?.id ?? null));
 
       await new Promise((resolve) => setTimeout(resolve, 0));
       expect(hostMessages.map((m) => m.id)).toEqual(["u1", "a1", "u3"]);
@@ -1201,16 +1154,7 @@ describe("ExternalStoreThreadRuntimeCore adapter contract", () => {
 
       core.cancelRun();
       expect(core.composer.text).toBe("unanswered");
-      await core.append({
-        role: "user",
-        content: [{ type: "text", text: "next" }],
-        attachments: [],
-        createdAt: new Date(),
-        parentId: "a1",
-        sourceId: null,
-        runConfig: {},
-        metadata: { custom: {} },
-      });
+      await core.append(createNextMessage("a1"));
       core.__internal_setAdapter(adapter(false));
 
       await new Promise((resolve) => setTimeout(resolve, 0));
@@ -1252,16 +1196,7 @@ describe("ExternalStoreThreadRuntimeCore adapter contract", () => {
       const stoppedId = core.messages[2]!.id;
 
       core.cancelRun();
-      await core.append({
-        role: "user",
-        content: [{ type: "text", text: "next" }],
-        attachments: [],
-        createdAt: new Date(),
-        parentId: core.messages.at(-1)?.id ?? null,
-        sourceId: null,
-        runConfig: {},
-        metadata: { custom: {} },
-      });
+      await core.append(createNextMessage(core.messages.at(-1)?.id ?? null));
       core.__internal_setAdapter(adapter());
       expect(core.messages[2]?.id).toBe(stoppedId);
       expect(core.composer.text).toBe("unanswered");
@@ -1643,16 +1578,7 @@ describe("ExternalStoreThreadRuntimeCore adapter contract", () => {
           }),
       );
       const core = new ExternalStoreThreadRuntimeCore(
-        {
-          getModelContext: () => ({
-            tools: {
-              weatherSearch: {
-                parameters: { type: "object", properties: {} },
-                execute,
-              },
-            },
-          }),
-        },
+        createWeatherContextProvider(execute),
         createBaseAdapter({
           unstable_enableToolInvocations: true,
           isRunning: false,
@@ -1780,16 +1706,7 @@ describe("ExternalStoreThreadRuntimeCore adapter contract", () => {
           ],
         });
       const core = new ExternalStoreThreadRuntimeCore(
-        {
-          getModelContext: () => ({
-            tools: {
-              weatherSearch: {
-                parameters: { type: "object", properties: {} },
-                execute,
-              },
-            },
-          }),
-        },
+        createWeatherContextProvider(execute),
         createBaseAdapter({
           unstable_enableToolInvocations: true,
           isRunning: false,
@@ -1821,16 +1738,7 @@ describe("ExternalStoreThreadRuntimeCore adapter contract", () => {
           messages,
         });
       const core = new ExternalStoreThreadRuntimeCore(
-        {
-          getModelContext: () => ({
-            tools: {
-              weatherSearch: {
-                parameters: { type: "object", properties: {} },
-                execute,
-              },
-            },
-          }),
-        },
+        createWeatherContextProvider(execute),
         adapter(true, [createUserMessage("u1")]),
       );
 
@@ -1873,32 +1781,13 @@ describe("ExternalStoreThreadRuntimeCore adapter contract", () => {
           messages,
         });
       const core = new ExternalStoreThreadRuntimeCore(
-        {
-          getModelContext: () => ({
-            tools: {
-              weatherSearch: {
-                parameters: { type: "object", properties: {} },
-                execute,
-              },
-            },
-          }),
-        },
+        createWeatherContextProvider(execute),
         adapter([createUserMessage("u1")]),
       );
       queue.notifyBusy();
 
       core.cancelRun();
-      await core.append({
-        role: "user",
-        content: [{ type: "text", text: "next" }],
-        attachments: [],
-        createdAt: new Date(),
-        parentId: "u1",
-        sourceId: null,
-        runConfig: {},
-        metadata: { custom: {} },
-        steer: true,
-      });
+      await core.append({ ...createNextMessage("u1"), steer: true });
       expect(run).toHaveBeenCalledOnce();
 
       core.__internal_setAdapter(
@@ -1939,30 +1828,12 @@ describe("ExternalStoreThreadRuntimeCore adapter contract", () => {
           });
         const prior = [createUserMessage("u1"), createAssistantMessage("a1")];
         const core = new ExternalStoreThreadRuntimeCore(
-          {
-            getModelContext: () => ({
-              tools: {
-                weatherSearch: {
-                  parameters: { type: "object", properties: {} },
-                  execute,
-                },
-              },
-            }),
-          },
+          createWeatherContextProvider(execute),
           adapter(prior),
         );
 
         if (start === "append") {
-          await core.append({
-            role: "user",
-            content: [{ type: "text", text: "next" }],
-            attachments: [],
-            createdAt: new Date(),
-            parentId: "a1",
-            sourceId: null,
-            runConfig: {},
-            metadata: { custom: {} },
-          });
+          await core.append(createNextMessage("a1"));
         } else {
           await core.startRun({
             parentId: "u1",
@@ -2021,16 +1892,7 @@ describe("ExternalStoreThreadRuntimeCore adapter contract", () => {
     it("stops running when the session resets during a tool execution", async () => {
       const execute = vi.fn(() => new Promise<never>(() => {}));
       const core = new ExternalStoreThreadRuntimeCore(
-        {
-          getModelContext: () => ({
-            tools: {
-              weatherSearch: {
-                parameters: { type: "object", properties: {} },
-                execute,
-              },
-            },
-          }),
-        },
+        createWeatherContextProvider(execute),
         createBaseAdapter({
           unstable_enableToolInvocations: true,
           isRunning: false,
@@ -2108,16 +1970,7 @@ describe("ExternalStoreThreadRuntimeCore adapter contract", () => {
         return Promise.reject(error);
       };
       const core = new ExternalStoreThreadRuntimeCore(
-        {
-          getModelContext: () => ({
-            tools: {
-              weatherSearch: {
-                parameters: { type: "object", properties: {} },
-                execute,
-              },
-            },
-          }),
-        },
+        createWeatherContextProvider(execute),
         createBaseAdapter({
           unstable_enableToolInvocations: true,
           onAddToolResult,
@@ -2331,16 +2184,6 @@ describe("ExternalStoreThreadRuntimeCore adapter contract", () => {
         },
       ],
     });
-    const userMessage = (parentId: string): AppendMessage => ({
-      role: "user",
-      content: [{ type: "text", text: "next" }],
-      attachments: [],
-      createdAt: new Date(),
-      parentId,
-      sourceId: null,
-      runConfig: {},
-      metadata: { custom: {} },
-    });
     const setup = (
       messages: readonly ThreadMessage[],
       isRunning = true,
@@ -2494,7 +2337,7 @@ describe("ExternalStoreThreadRuntimeCore adapter contract", () => {
         const oldCall = toolMessage("a1", "old-call");
         const { core, execute, streamCall, publish } = setup([u1]);
         core.cancelRun();
-        await core.append(userMessage("u1"));
+        await core.append(createNextMessage("u1"));
         if (arrival === "before") {
           publish([u1, oldCall, u2], false);
           publish([u1, oldCall, u2, toolMessage("a2", "new-call")], true);
@@ -2527,7 +2370,7 @@ describe("ExternalStoreThreadRuntimeCore adapter contract", () => {
       core.cancelRun();
       publish([u1], false);
       queue.notifyIdle();
-      await core.append(userMessage("u1"));
+      await core.append(createNextMessage("u1"));
       expect(run).toHaveBeenCalledOnce();
       publish(
         [u1, createUserMessage("u2"), toolMessage("a2", "new-call")],
@@ -2792,6 +2635,43 @@ describe("ExternalStoreThreadRuntimeCore adapter contract", () => {
         fresh.messages.map((m) => m.id),
       );
     });
+
+    it.each([
+      ["directly below itself", ["u1", "a1", "a1"], ["u1", "a1"]],
+      ["later in the thread", ["u1", "a1", "u2", "a1"], ["u1", "u2", "a1"]],
+      ["at the root", ["u1", "a1", "u1"], ["a1", "u1"]],
+    ])(
+      "keeps the last occurrence of an id repeated %s and warns once",
+      (_, ids, expected) => {
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        try {
+          const chain = (text: string) =>
+            repoAdapter(
+              ids.map((id, index) => ({
+                message: id.startsWith("u")
+                  ? createUserMessage(id, `${text} ${index}`)
+                  : createAssistantMessage(id, `${text} ${index}`),
+                parentId: ids[index - 1] ?? null,
+              })),
+              ids.at(-1)!,
+            );
+          const core = new ExternalStoreThreadRuntimeCore(
+            contextProvider,
+            chain("first"),
+          );
+          core.__internal_setAdapter(chain("second"));
+
+          expect(core.messages.map((m) => m.id)).toEqual(expected);
+          expect(core.messages.at(-1)!.content).toMatchObject([
+            { text: `second ${ids.length - 1}` },
+          ]);
+          expect(warn).toHaveBeenCalledOnce();
+          expect(warn.mock.calls[0]![0]).toContain(`"${ids.at(-1)}"`);
+        } finally {
+          warn.mockRestore();
+        }
+      },
+    );
 
     it("coalesces an isRunning flip on an unchanged repository reference", () => {
       const messageRepository = {

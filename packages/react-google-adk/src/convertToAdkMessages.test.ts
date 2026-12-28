@@ -508,7 +508,7 @@ describe("getMessageContent", () => {
       makeAppendMessage([
         {
           type: "file",
-          mimeType: "application/pdf",
+          mimeType: " application/pdf ",
           data: "gs://bucket/report.pdf",
           filename: "report.pdf",
           sourceType: "url",
@@ -531,6 +531,64 @@ describe("getMessageContent", () => {
           displayName: "report.pdf",
         },
       },
+    ]);
+  });
+
+  it("uses the attachment type for blank inline and URL file parts", () => {
+    const content = getMessageContent({
+      ...makeAppendMessage([]),
+      attachments: [
+        {
+          id: "a",
+          type: "file",
+          name: "report.pdf",
+          contentType: " application/pdf ",
+          status: { type: "complete" },
+          content: [
+            {
+              type: "file",
+              data: "data:text/plain,hello",
+              sourceType: "url",
+              mimeType: " ",
+            },
+            { type: "file", data: "data:;base64,QUJD", mimeType: " " },
+            {
+              type: "file",
+              data: "gs://bucket/report",
+              mimeType: "",
+              sourceType: "url",
+            },
+          ],
+        },
+      ],
+    });
+    expect(contentToParts(content)).toEqual([
+      {
+        fileData: { fileUri: "data:text/plain,hello", mimeType: "text/plain" },
+      },
+      { inlineData: { data: "QUJD", mimeType: "application/pdf" } },
+      {
+        fileData: {
+          fileUri: "gs://bucket/report",
+          mimeType: "application/pdf",
+        },
+      },
+    ]);
+  });
+
+  it("omits a blank media type on a file URL", () => {
+    const result = getMessageContent(
+      makeAppendMessage([
+        {
+          type: "file",
+          mimeType: " ",
+          data: "gs://bucket/report",
+          sourceType: "url",
+        },
+      ]),
+    );
+    expect(contentToParts(result)).toEqual([
+      { fileData: { fileUri: "gs://bucket/report" } },
     ]);
   });
 

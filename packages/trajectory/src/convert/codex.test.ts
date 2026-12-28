@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
+import { toTree } from "../tree/convert.ts";
 import { codex, codexFold } from "./codex.ts";
 
 const THREAD = "0199a1b2-c3d4-4e5f-8a9b-0c1d2e3f4a5b";
@@ -232,6 +233,93 @@ describe("codex", () => {
       [],
     );
   });
+
+  it.each([
+    {
+      form: "a finished exec_command",
+      name: "exec_command",
+      output:
+        "Chunk ID: 1a2b3c\nWall time: 0.0512 seconds\nProcess exited with code 2\nOriginal token count: 7\nOutput:\nExit code: 0\n",
+      text: "Exit code: 0\n",
+      status: "failed",
+    },
+    {
+      form: "an exec_command that succeeded silently",
+      name: "exec_command",
+      output:
+        "Wall time: 0.0512 seconds\nProcess exited with code 0\nOutput:\n",
+      text: "",
+      status: "done",
+    },
+    {
+      form: "a running exec_command",
+      name: "exec_command",
+      output:
+        "Wall time: 10.0021 seconds\nProcess running with session ID 41\nOutput:\nready",
+      text: "Wall time: 10.0021 seconds\nProcess running with session ID 41\nOutput:\nready",
+      status: "done",
+    },
+    {
+      form: "a patch that failed in exec_command",
+      name: "exec_command",
+      output: "Exit code: 1\nWall time: 0 seconds\nOutput:\nno such file",
+      text: "no such file",
+      status: "failed",
+    },
+    {
+      form: "a write_stdin its process finished in",
+      name: "write_stdin",
+      output:
+        "Wall time: 5.0001 seconds\nProcess exited with code 1\nOutput:\n1 failed",
+      text: "1 failed",
+      status: "failed",
+    },
+    {
+      form: "an apply_patch",
+      type: "custom_tool_call",
+      name: "apply_patch",
+      output: "Exit code: 1\nWall time: 0.1 seconds\nOutput:\nno such file",
+      text: "no such file",
+      status: "failed",
+    },
+    {
+      form: "a shell_command",
+      name: "shell_command",
+      output:
+        "Exit code: -1\nWall time: 0.1 seconds\nTotal output lines: 900\nOutput:\nfirst\nlast",
+      text: "first\nlast",
+      status: "failed",
+    },
+    {
+      form: "another tool that returns a command's result",
+      name: "read_log",
+      output: "Exit code: 2\nWall time: 0.1 seconds\nOutput:\nboom",
+      text: "Exit code: 2\nWall time: 0.1 seconds\nOutput:\nboom",
+      status: "done",
+    },
+  ])(
+    "reads the text result of $form",
+    ({ type = "function_call", name, output, text, status }) => {
+      const doc = codex.convert(
+        new Map([
+          [
+            PATH,
+            [
+              item(1, { type, name, call_id: "c", arguments: "{}" }),
+              item(2, { type: `${type}_output`, call_id: "c", output }),
+            ].join("\n"),
+          ],
+        ]),
+      );
+
+      expect(doc.trajectories[0]!.steps[0]!.actions![0]!.output).toEqual([
+        { type: "text", text },
+      ]);
+      expect(toTree(doc)).toMatchObject({
+        children: [{ children: [{ type: "call", status }] }],
+      });
+    },
+  );
 
   it("marks a turn that was stopped as cancelled, and reports what changed", () => {
     const fold = codexFold({ path: PATH, session: THREAD });

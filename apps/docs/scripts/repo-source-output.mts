@@ -14,6 +14,7 @@ import path from "node:path";
 export const RUNTIME_FILES = [
   "generated/.repo-source",
   "generated/registry",
+  "generated/repo-file-times.json",
   "generated/alto-examples.json",
   "assets",
   "content/design.md",

@@ -277,14 +277,6 @@ describe("groupPartByType", () => {
     expect(fn(mcpApp)).toEqual([]);
   });
 
-  it("tags the function with a GROUPBY_MEMO_KEY fingerprint", () => {
-    const fn = groupPartByType({ reasoning: ["group-r"] });
-    const memoKey = (fn as unknown as { [GROUPBY_MEMO_KEY]: string })[
-      GROUPBY_MEMO_KEY
-    ];
-    expect(memoKey).toMatch(/^groupPartByType:/);
-  });
-
   it("produces the same fingerprint regardless of map key order", () => {
     const a = groupPartByType({
       reasoning: ["group-r"],
@@ -300,6 +292,7 @@ describe("groupPartByType", () => {
     const keyB = (b as unknown as { [GROUPBY_MEMO_KEY]: string })[
       GROUPBY_MEMO_KEY
     ];
+    expect(keyA).toBeTruthy();
     expect(keyA).toBe(keyB);
   });
 

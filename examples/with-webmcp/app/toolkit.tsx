@@ -16,7 +16,8 @@ export default defineToolkit({
     },
     renderText: {
       running: "Adding task…",
-      complete: ({ result }) => `Added task "${result.title}"`,
+      complete: ({ result }) =>
+        result ? `Added task "${result.title}"` : "No task added",
     },
   },
   list_tasks: {
@@ -28,7 +29,10 @@ export default defineToolkit({
     },
     renderText: {
       running: "Reading tasks…",
-      complete: ({ result }) => `Found ${result.length} tasks`,
+      complete: ({ result }) =>
+        Array.isArray(result)
+          ? `Found ${result.length} tasks`
+          : "Could not read tasks",
     },
   },
   clear_completed_tasks: {

@@ -38,12 +38,19 @@ Needs an `AssistantRuntimeProvider` ancestor; `Thread` itself takes no runtime p
 ```tsx
 "use client";
 
+import type { ImageMessagePartProps } from "@assistant-ui/react";
 import {
   Thread,
   type ThreadComponents,
 } from "@/components/assistant-ui/elements/thread.aui";
 
 const THREAD_COMPONENTS: ThreadComponents = {
+  AssistantParts: {
+    Image: ({ image, filename }: ImageMessagePartProps) =>
+      image.startsWith("https://") ? (
+        <a href={image}>{filename ?? "Open image"}</a>
+      ) : null,
+  },
   ToolFallback: MyToolFallback,
   ToolGroup: MyToolGroup,
 };
@@ -52,6 +59,8 @@ export default function Chat() {
   return <Thread components={THREAD_COMPONENTS} />;
 }
 ```
+
+Use `AssistantParts` to replace individual assistant renderers while keeping the action bar, part groups and tool UIs. The example links to an HTTPS image without loading a preview. Image files use the `File` renderer, and Markdown images are part of `Text`. To control all three, supply `Image`, `File` and `Text`. User messages keep their own renderers.
 
 Define `components` once at module scope, or memoize it, so message subtrees do not re-render whenever the parent does. For per-tool UI, prefer registering a renderer by tool name over overriding `ToolFallback`: put `render` on the matching toolkit entry, per [Tool UI](/docs/tools/tool-ui).
 
@@ -168,6 +177,7 @@ See the [Suggestions guide](/docs/guides/suggestions) for the full configuration
 | Slot | Type | Description |
 |------|------|--------------|
 | `AssistantMessage` | `ComponentType` | Replaces the entire assistant message, action bar and branch picker included. |
+| `AssistantParts` | `{ Text?, Image?, File? }` | Overrides the corresponding `MessagePrimitive.Parts` renderers inside the default assistant message. Omitted parts keep their defaults. |
 | `Welcome` | `ComponentType` | Replaces the welcome screen shown for a new chat. |
 | `Indicator` | `ComponentType` | Replaces the pending indicator in a running assistant message. The built-in indicator remains when unset. |
 | `ToolFallback` | `ToolCallMessagePartComponent` | Renders a tool call with no registered UI. A tool UI registered by name takes precedence over this slot. |
@@ -181,7 +191,7 @@ See the [Suggestions guide](/docs/guides/suggestions) for the full configuration
 | Namespace | Used for |
 |-----------|----------|
 | `ThreadPrimitive` | Root, scrollable viewport, message list, footer, scroll-to-bottom, and welcome suggestions. |
-| `ComposerPrimitive` | Input, attachment dropzone, send, cancel, and dictation start/stop. |
+| `ComposerPrimitive` | Input, attachment dropzone, send, resume, cancel, and dictation start/stop. |
 | `MessagePrimitive` | Message root, rendering a message's parts, grouping consecutive parts by type, and the per-message error slot. |
 | `ActionBarPrimitive` / `ActionBarMorePrimitive` | Copy, reload, edit, export-as-markdown, and the overflow menu that holds export. |
 | `BranchPickerPrimitive` | The `n / m` stepper next to each message; see [Message branches](/elements/message-branches). |
@@ -193,6 +203,7 @@ See the [Suggestions guide](/docs/guides/suggestions) for the full configuration
 |----------|------|--------------|
 | `s.thread.capabilities.dictation` | `boolean` | Whether the composer's mic button can render at all. |
 | `s.composer.canCancel` | `boolean` | Shows Cancel when true, except during a voice session without a pending submission, when Send remains visible. |
+| `s.thread.canResume` | `boolean \| undefined` | Shows Resume in place of Send when true and the composer is empty. Typing brings Send back. |
 | `s.composer.isEmpty` | `boolean` | Gates the welcome suggestions: shown only for a new chat with nothing typed. |
 | `s.composer.dictation` | `DictationState \| undefined` | Non-null while dictation is active; swaps the mic button for a stop button. |
 | `s.message.role` | `"user" \| "assistant" \| "system"` | Picks the message component to render. |

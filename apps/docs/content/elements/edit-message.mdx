@@ -16,11 +16,12 @@ The sent bubble becomes a small composer in place: rewrite it, and a notice says
 
 ### Trigger editing from the bubble
 
-```tsx title="components/assistant-ui/elements/edit-message.tsx"
+```tsx title="components/assistant-ui/elements/user-turn.tsx"
 "use client";
 
 import { ActionBarPrimitive, MessagePrimitive, useAuiState } from "@assistant-ui/react";
 import { PencilLineIcon } from "lucide-react";
+import { EditComposer } from "./edit-composer";
 import { cn } from "@/lib/utils";
 import { field, ghostButton } from "@/components/assistant-ui/elements/surfaces";
 
@@ -51,10 +52,12 @@ export function UserTurn() {
 
 Inside a message that's editing, `ComposerPrimitive.*` scopes itself to that message's own composer rather than the thread's.
 
-```tsx
+```tsx title="components/assistant-ui/elements/edit-composer.tsx"
 import { ComposerPrimitive } from "@assistant-ui/react";
+import { cn } from "@/lib/utils";
+import { field } from "@/components/assistant-ui/elements/surfaces";
 
-function EditComposer() {
+export function EditComposer() {
   return (
     <ComposerPrimitive.Root className={cn(field, "flex w-full flex-col gap-3 rounded-2xl p-3.5")}>
       <ComposerPrimitive.Input rows={2} autoFocus className="resize-none bg-transparent px-3 py-2.5 text-[13.5px] outline-none" />
@@ -80,7 +83,7 @@ function EditComposer() {
 
 <StandaloneMode>
 
-Standalone, `EditMessage` is a controlled component: the bubble calls `onStartEdit`, and while `editing` is true it renders a textarea plus Cancel and Send.
+The standalone `EditMessage` is a controlled component. Pass `onStartEdit` to make the sent bubble clickable. While `editing` is true, the component shows a textarea and only the actions you provide handlers for.
 
 <Steps>
   <Step>
@@ -93,20 +96,25 @@ Standalone, `EditMessage` is a controlled component: the bubble calls `onStartEd
 import { useState } from "react";
 import { EditMessage } from "@/components/assistant-ui/elements/edit-message";
 
-export function Turn() {
+export function Turn({ resend }: { resend: (text: string) => Promise<void> }) {
   const [editing, setEditing] = useState(false);
-  const [value, setValue] = useState("What's the capital of France?");
+  const [message, setMessage] = useState("What's the capital of France?");
+  const [draft, setDraft] = useState(message);
 
   return (
     <EditMessage
-      value={value}
+      value={editing ? draft : message}
       discardedReplies={2}
       editing={editing}
-      onValueChange={setValue}
-      onStartEdit={() => setEditing(true)}
+      onValueChange={setDraft}
+      onStartEdit={() => {
+        setDraft(message);
+        setEditing(true);
+      }}
       onCancel={() => setEditing(false)}
       onSave={async () => {
-        await resend(value);
+        await resend(draft);
+        setMessage(draft);
         setEditing(false);
       }}
     />
@@ -128,23 +136,49 @@ The element only renders the number you pass; count the replies that follow this
 
 ## Anatomy
 
-```tsx
-<div data-slot="edit-message">
-  <button>{/* the sent bubble; click to start editing */}</button>
-</div>
-```
+The same slot holds the sent bubble and the edit form. Each action appears only when the caller supplies its handler.
 
-While editing, the same slot renders a different shape instead:
+```tsx title="components/edit-message-parts.tsx"
+import type { ComponentProps } from "react";
+import { EditMessage } from "@/components/assistant-ui/elements/edit-message";
 
-```tsx
-<div data-slot="edit-message">
-  <textarea />
-  <div>{/* "sending starts a new branch; N replies stay on the old one", only when discardedReplies > 0 */}</div>
-  <div>
-    <button>Cancel</button>
-    <button>Send</button>
-  </div>
-</div>
+export function EditMessageParts({
+  editing, value, discardedReplies, onStartEdit, onValueChange, onCancel, onSave,
+}: ComponentProps<typeof EditMessage>) {
+  if (!editing) {
+    return (
+      <div data-slot="edit-message">
+        {onStartEdit ? (
+          <button type="button" onClick={onStartEdit}>{value}</button>
+        ) : (
+          <span>{value}</span>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div data-slot="edit-message">
+      <textarea
+        aria-label="Edit your message"
+        value={value}
+        readOnly={!onValueChange}
+        onChange={(event) => onValueChange?.(event.target.value)}
+      />
+      {discardedReplies > 0 && <div>{/* Branch notice */}</div>}
+      {(onCancel || onSave) && (
+        <div>
+          {onCancel && <button type="button" onClick={onCancel}>Cancel</button>}
+          {onSave && (
+            <button type="button" onClick={onSave} disabled={value.trim() === ""}>
+              Send
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
 ```
 
 Standalone, `discardedReplies` is a plain number you supply: the replies that leave the displayed conversation when the edit sends. At runtime, editing does not delete anything: sending calls the message's edit composer's `send()`, which appends the rewrite as a new sibling of the original under the same parent, exactly like reloading an assistant message. The original message and everything under it stay in the thread's history, reachable again through the branch picker's `n / m` stepper, so nothing is discarded; those messages are only off the displayed branch. An external-store runtime's branch picker can switch to the old branch only when the store implements `setMessages`. To show the notice, compute the count that would drop out of view: the assistant replies after this message on the branch currently displayed.
@@ -226,10 +260,10 @@ Both lanes take `className` on the root. The bubble and the textarea read the `f
 | `value` | `string` | required | The text in the edit textarea. |
 | `discardedReplies` | `number` | required | Shown in the branch notice when greater than `0`. |
 | `editing` | `boolean` | required | Switches between the bubble and the composer. |
-| `onValueChange` | `(value: string) => void` | | Called as the textarea changes. |
-| `onSave` | `() => void` | | Called when Send is pressed. |
-| `onCancel` | `() => void` | | Called when Cancel is pressed. |
-| `onStartEdit` | `() => void` | | Called when the bubble is clicked. |
+| `onValueChange` | `(value: string) => void` | | Called as the textarea changes. Without it, the textarea is read-only. |
+| `onSave` | `() => void` | | Shows Send and receives the save action. Send stays disabled while `value` is empty or contains only whitespace. |
+| `onCancel` | `() => void` | | Shows Cancel and runs when pressed. |
+| `onStartEdit` | `() => void` | | Makes the bubble a button and runs when pressed. |
 | `className` | `string` | | Merged onto the root. |
 
 All other `div` props are forwarded to the root.

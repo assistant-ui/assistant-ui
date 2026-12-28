@@ -8,7 +8,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import test from "node:test";
 import { declarationState } from "./project.mjs";
 
@@ -28,10 +28,25 @@ function fixture() {
   return { cwd, touch };
 }
 
-test("a source git ignores, such as one a cache restore writes after dist, leaves dist fresh", () => {
+test("generated files and tests outside the build leave dist fresh", () => {
   const { cwd, touch } = fixture();
   try {
     touch("src/generated.ts", 3_000);
+    for (const file of [
+      "src/a.test.ts",
+      "src/nested/b.test.tsx",
+      "src/nested/__tests__/helper.ts",
+      "src/tests/setup.ts",
+      "src/nested/testUtils.tsx",
+      "src/session.bench.ts",
+      "src/.generated/entry.ts",
+      "src/.local.ts",
+    ]) {
+      mkdirSync(dirname(join(cwd, file)), { recursive: true });
+      writeFileSync(join(cwd, file), "export {};\n");
+      touch(file, 3_000);
+    }
+    assert.equal(spawnSync("git", ["add", "src/a.test.ts"], { cwd }).status, 0);
     assert.equal(declarationState(cwd), "fresh");
   } finally {
     rmSync(cwd, { recursive: true, force: true });
@@ -46,8 +61,8 @@ test("a tracked source or a new one git doesn't ignore makes dist stale once it 
     touch("src/index.ts", 3_000);
     assert.equal(declarationState(cwd), "stale");
     touch("src/index.ts", 1_000);
-    writeFileSync(join(cwd, "src/added.ts"), "export {};\n");
-    touch("src/added.ts", 3_000);
+    writeFileSync(join(cwd, "src/latestUtils.ts"), "export {};\n");
+    touch("src/latestUtils.ts", 3_000);
     assert.equal(declarationState(cwd), "stale");
   } finally {
     rmSync(cwd, { recursive: true, force: true });

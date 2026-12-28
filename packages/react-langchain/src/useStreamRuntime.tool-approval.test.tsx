@@ -223,6 +223,52 @@ it("reopens the approval when the response fails", async () => {
   });
 });
 
+it("keeps a newer partial review when the previous response rejects late", async () => {
+  const { stream, runtime, rerender } = renderWithInterrupts([review]);
+  let reject!: (error: Error) => void;
+  const pending = new Promise<void>((_, fail) => {
+    reject = fail;
+  });
+  stream.respond.mockReturnValueOnce(pending);
+  let first!: Promise<void>;
+  act(() => {
+    first = answer(runtime.current, "call-delete", { approved: true });
+  });
+
+  const next = { ...twoCallReview, id: "interrupt-2" };
+  mockUseStream.mockReturnValue({
+    ...stream,
+    messages: [twoCallTurn],
+    interrupt: next,
+    interrupts: [next],
+  });
+  rerender();
+  await act(() =>
+    answer(runtime.current, "call-delete", {
+      approved: false,
+      reason: "Keep it",
+    }),
+  );
+  expect(stream.respond).toHaveBeenCalledOnce();
+
+  const failure = new Error("previous response rejected");
+  await act(async () => {
+    reject(failure);
+    await expect(first).rejects.toBe(failure);
+  });
+  expect(toolCallPart(runtime.current, "call-delete")?.approval).toMatchObject({
+    approved: false,
+    reason: "Keep it",
+  });
+  await act(() => answer(runtime.current, "call-email", { approved: true }));
+  expect(stream.respond).toHaveBeenLastCalledWith(
+    {
+      decisions: [{ type: "reject", message: "Keep it" }, { type: "approve" }],
+    },
+    { interruptId: "interrupt-2" },
+  );
+});
+
 it("offers no approval while a second interrupt is also pending", async () => {
   const { runtime } = renderWithInterrupts([
     review,

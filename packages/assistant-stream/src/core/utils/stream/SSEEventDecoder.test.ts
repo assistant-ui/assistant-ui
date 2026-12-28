@@ -74,10 +74,16 @@ describe("SSEEventDecoder", () => {
     expect(decoder.push("data: x\r\r")).toEqual([{ data: "x" }]);
   });
 
-  it("handles CRLF split across pushes", () => {
+  it.each([
+    { label: "without an empty push", emptyPush: false },
+    { label: "across an empty push", emptyPush: true },
+  ])("handles CRLF split across pushes $label", ({ emptyPush }) => {
     const decoder = new SSEEventDecoder();
-    expect(decoder.push("data: x\r")).toEqual([]);
-    expect(decoder.push("\n\r\n")).toEqual([{ data: "x" }]);
+    expect(decoder.push("data: a\r")).toEqual([]);
+    if (emptyPush) {
+      expect(decoder.push("")).toEqual([]);
+    }
+    expect(decoder.push("\ndata: b\r\n\r\n")).toEqual([{ data: "a\nb" }]);
   });
 
   it("handles CR terminated lines split across pushes", () => {
@@ -175,11 +181,17 @@ describe("SSEEventDecoder", () => {
     ]);
   });
 
-  it("preserves a pending LF across empty pushes", () => {
+  it("preserves an empty event field and omits a missing one", () => {
     const decoder = new SSEEventDecoder();
-    expect(decoder.push("data: x\r")).toEqual([]);
-    expect(decoder.push("")).toEqual([]);
-    expect(decoder.push("\n\r\n")).toEqual([{ data: "x" }]);
+    expect(
+      decoder.push(
+        "event:\ndata: a\n\nevent: update\nevent: \ndata: b\n\ndata: c\n\n",
+      ),
+    ).toStrictEqual([
+      { event: "", data: "a" },
+      { event: "", data: "b" },
+      { data: "c" },
+    ]);
   });
 
   it("drops unterminated trailing data by default", () => {
@@ -188,15 +200,9 @@ describe("SSEEventDecoder", () => {
     expect(decoder.flush()).toBeNull();
   });
 
-  it("dispatches an unterminated final data line when configured", () => {
+  it("dispatches an unterminated final data line once on flush", () => {
     const decoder = new SSEEventDecoder({ trailing: "dispatch" });
     expect(decoder.push("data: x")).toEqual([]);
-    expect(decoder.flush()).toEqual({ data: "x" });
-  });
-
-  it("makes flush idempotent", () => {
-    const decoder = new SSEEventDecoder({ trailing: "dispatch" });
-    decoder.push("data: x");
     expect(decoder.flush()).toEqual({ data: "x" });
     expect(decoder.flush()).toBeNull();
   });

@@ -1,4 +1,10 @@
-import { convertToModelMessages, streamText, type UIMessage } from "ai";
+import {
+  convertToModelMessages,
+  createUIMessageStreamResponse,
+  streamText,
+  toUIMessageStream,
+  type UIMessage,
+} from "ai";
 import { articleText } from "@/lib/article";
 
 export const maxDuration = 30;
@@ -22,8 +28,10 @@ export async function POST(req: Request) {
     // A plain model string: the AI SDK's default provider resolves it
     // (the Vercel AI Gateway on Vercel).
     model: "openai/gpt-6-luna",
-    system: INSTRUCTIONS,
+    instructions: INSTRUCTIONS,
     messages: await convertToModelMessages(messages),
   });
-  return result.toUIMessageStreamResponse();
+  return createUIMessageStreamResponse({
+    stream: toUIMessageStream({ stream: result.stream }),
+  });
 }

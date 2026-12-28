@@ -1,5 +1,11 @@
 # cmdfold
 
+## 0.2.3
+
+### Patch Changes
+
+- [#11572](https://github.com/assistant-ui/assistant-ui/pull/11572) [`6898117`](https://github.com/assistant-ui/assistant-ui/commit/689811732663a774653c9a552235bfe775eff2f4) - fix(cmdfold): account for executable backtick substitutions in command roles while keeping quoted literals and heredoc delimiters unchanged. ([@jimmyallinai](https://github.com/jimmyallinai))
+
 ## 0.2.2
 
 ### Patch Changes

@@ -1040,7 +1040,7 @@ describe("useAssistantTransportRuntime", () => {
     ).toEqual({ message: "Kept" });
   });
 
-  it("keeps the retained runId over body overrides in the resume request", async () => {
+  const installResumeFetch = () => {
     const requests: RecordedRequest[] = [];
     vi.stubGlobal(
       "fetch",
@@ -1061,6 +1061,11 @@ describe("useAssistantTransportRuntime", () => {
         return new Response("", { status: 200 });
       },
     );
+    return requests;
+  };
+
+  it("keeps the retained runId over body overrides in the resume request", async () => {
+    const requests = installResumeFetch();
     const { aui } = mountRuntime({
       resumeApi: "https://example.com/resume",
       resumeStateApi: "https://example.com/resume-state",
@@ -1082,26 +1087,7 @@ describe("useAssistantTransportRuntime", () => {
   });
 
   it("re-attaches runId and strips substituted state when prepareSendCommandsRequest rebuilds the body", async () => {
-    const requests: RecordedRequest[] = [];
-    vi.stubGlobal(
-      "fetch",
-      async (url: RequestInfo | URL, init: RequestInit = {}) => {
-        requests.push({
-          url: String(url),
-          init,
-          body: JSON.parse(init.body as string),
-        });
-
-        if (String(url) === "https://example.com/resume-state") {
-          return Response.json({
-            runId: "run-1",
-            state: { message: "Hello" },
-          });
-        }
-
-        return new Response("", { status: 200 });
-      },
-    );
+    const requests = installResumeFetch();
     const { aui } = mountRuntime({
       resumeApi: "https://example.com/resume",
       resumeStateApi: "https://example.com/resume-state",

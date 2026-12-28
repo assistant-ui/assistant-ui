@@ -35,7 +35,11 @@ describe("CanvasSplitBody", () => {
       </CanvasSplitBody>,
     );
 
-    expect([...body(container).children]).toEqual(lines);
+    const settledLines = [...body(container).children];
+    expect(settledLines).toHaveLength(lines.length);
+    settledLines.forEach((line, index) => {
+      expect(line).toBe(lines[index]);
+    });
     expect(body(container).classList.contains(writingCaret)).toBe(false);
   });
 

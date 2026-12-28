@@ -15,9 +15,11 @@ import {
   type ToolModelContentPart,
 } from "@assistant-ui/react";
 import {
+  normalizeMediaType,
   parseDataUrl,
   resolveFileMediaType,
   resolveImageMediaType,
+  shallowArrayEqual,
 } from "@assistant-ui/core/internal";
 import {
   projectOpenCodePermissionApproval,
@@ -340,7 +342,7 @@ const sanitizeReasoningText = (text: string | undefined) =>
     .replaceAll("\\t", "\t")
     .trim();
 
-const convertFilePart = (part: Extract<Part, { type: "file" }>) => {
+export const convertFilePart = (part: Extract<Part, { type: "file" }>) => {
   const mimeType = part.mime ?? "application/octet-stream";
   if (mimeType.startsWith("image/")) {
     return {
@@ -383,7 +385,10 @@ const getToolModelContent = (
     { type: "text", text: state.output },
     ...attachments.flatMap((attachment) => {
       if (typeof attachment?.url !== "string") return [];
-      const parsed = parseDataUrl(attachment.url, attachment.mime);
+      const parsed = parseDataUrl(
+        attachment.url,
+        normalizeMediaType(attachment.mime),
+      );
       if (!parsed) return [];
       return [
         {
@@ -657,7 +662,7 @@ const splitUserParts = (
             part.image,
             (part as { contentType?: string }).contentType,
           )
-        : resolveFileMediaType(part.data, part.mimeType);
+        : resolveFileMediaType(part);
     attachments.push({
       id: attachments.length.toString(),
       type: mediaType.startsWith("image/") ? "image" : "file",
@@ -758,34 +763,42 @@ const getMessageStatus = (
   };
 };
 
-const mergeServerMessages = (
+const groupServerMessages = (
   messages: readonly OpenCodeServerMessage[],
-): OpenCodeServerMessage[] => {
-  const merged: OpenCodeServerMessage[] = [];
+): OpenCodeServerMessage[][] => {
+  const groups: OpenCodeServerMessage[][] = [];
 
   for (const message of messages) {
-    const previous = merged[merged.length - 1];
+    const group = groups.at(-1);
 
     if (
-      previous?.info?.role === "assistant" &&
+      group?.[0]?.info?.role === "assistant" &&
       message.info?.role === "assistant"
     ) {
-      merged[merged.length - 1] = {
-        id: message.id,
-        info: message.info,
-        parts: [...previous.parts, ...message.parts],
-        shadowParts:
-          previous.shadowParts || message.shadowParts
-            ? [...(previous.shadowParts ?? []), ...(message.shadowParts ?? [])]
-            : undefined,
-      };
+      group.push(message);
       continue;
     }
 
-    merged.push(message);
+    groups.push([message]);
   }
 
-  return merged;
+  return groups;
+};
+
+const mergeServerMessages = (
+  group: readonly OpenCodeServerMessage[],
+): OpenCodeServerMessage => {
+  const last = group.at(-1)!;
+  if (group.length === 1) return last;
+
+  return {
+    id: last.id,
+    info: last.info,
+    parts: group.flatMap((message) => message.parts),
+    shadowParts: group.some((message) => message.shadowParts)
+      ? group.flatMap((message) => message.shadowParts ?? [])
+      : undefined,
+  };
 };
 
 const projectServerMessage = (
@@ -841,6 +854,73 @@ const projectServerMessage = (
   return null;
 };
 
+type ProjectedGroup = {
+  group: readonly OpenCodeServerMessage[];
+  permissions: PermissionState;
+  questions: QuestionState;
+  childStates: ReadonlyMap<string, OpenCodeThreadState | undefined>;
+  timing: MessageTiming | undefined;
+  projected: OpenCodeProjectedThreadMessage | null;
+};
+
+// The first message stays put as a turn grows. Keying by the last would
+// retain every merged prefix for as long as the thread holds its messages.
+const projectedGroupCache = new WeakMap<
+  OpenCodeServerMessage,
+  ProjectedGroup
+>();
+
+const getChildStates = (
+  state: OpenCodeThreadState,
+  message: OpenCodeServerMessage,
+) => {
+  const childStates = new Map<string, OpenCodeThreadState | undefined>();
+  for (const part of message.parts) {
+    const sessionId = getOpenCodeTaskSessionId(part);
+    if (sessionId)
+      childStates.set(sessionId, state.childSessionsById[sessionId]);
+  }
+  return childStates;
+};
+
+const projectServerMessageGroup = (
+  state: OpenCodeThreadState,
+  group: readonly OpenCodeServerMessage[],
+  messageTiming: Record<string, MessageTiming>,
+  cache: typeof projectedGroupCache | undefined,
+): OpenCodeProjectedThreadMessage | null => {
+  const first = group[0]!;
+  const { permissions, questions } = state.interactions;
+  const timing = messageTiming[group.at(-1)!.id];
+
+  const cached = cache?.get(first);
+  if (
+    cached &&
+    shallowArrayEqual(cached.group, group) &&
+    cached.permissions === permissions &&
+    cached.questions === questions &&
+    cached.timing === timing &&
+    [...cached.childStates].every(
+      ([sessionId, childState]) =>
+        state.childSessionsById[sessionId] === childState,
+    )
+  ) {
+    return cached.projected;
+  }
+
+  const message = mergeServerMessages(group);
+  const projected = projectServerMessage(state, message, timing);
+  cache?.set(first, {
+    group,
+    permissions,
+    questions,
+    childStates: getChildStates(state, message),
+    timing,
+    projected,
+  });
+  return projected;
+};
+
 const projectPendingMessage = (
   pending: PendingUserMessage,
 ): OpenCodeProjectedThreadMessage => ({
@@ -868,35 +948,98 @@ export function projectOpenCodeThreadMessages(
   state: OpenCodeThreadState,
   messageTiming: Record<string, MessageTiming> = {},
 ): OpenCodeProjectedThreadMessage[] {
-  const mergedServerMessages = mergeServerMessages(
-    state.messageOrder.flatMap((messageId: string) => {
-      const message = state.messagesById[messageId];
-      return message ? [message] : [];
-    }),
-  );
+  return projectMessages(state, messageTiming);
+}
 
-  const serverMessages = mergedServerMessages
-    .map((message) =>
-      projectServerMessage(state, message, messageTiming[message.id]),
+function projectMessages(
+  state: OpenCodeThreadState,
+  messageTiming: Record<string, MessageTiming>,
+  cache?: typeof projectedGroupCache,
+): OpenCodeProjectedThreadMessage[] {
+  const pending = Object.values(
+    state.pendingUserMessages,
+  ) as PendingUserMessage[];
+  const revert = state.session?.revert;
+  let end = state.messageOrder.length;
+  if (revert) {
+    const index = state.messageOrder.indexOf(revert.messageID);
+    if (index >= 0) end = index;
+    else {
+      // Cleanup removes the original prompt before the rest of the reverted turns.
+      const next =
+        pending.find((item) => item.sourceId === revert.messageID) ??
+        pending.find(
+          (item) => item.sourceId === null && item.status === "pending",
+        );
+      if (next?.parentId === null) end = 0;
+      else if (next) {
+        const parent = state.messageOrder.indexOf(next.parentId);
+        if (parent >= 0) end = parent + 1;
+      }
+    }
+  }
+  const visible: OpenCodeServerMessage[] = [];
+  for (let i = 0; i < end; i++) {
+    const message = state.messagesById[state.messageOrder[i]!];
+    if (message) visible.push(message);
+  }
+  if (revert?.partID) {
+    const message = state.messagesById[revert.messageID];
+    if (message) {
+      const at = message.parts.findIndex((part) => part.id === revert.partID);
+      if (at < 0) visible.push(message);
+      else if (at > 0)
+        visible.push({ ...message, parts: message.parts.slice(0, at) });
+    }
+  }
+  const serverMessageGroups = groupServerMessages(visible);
+
+  const serverMessages = serverMessageGroups
+    .map((group) =>
+      projectServerMessageGroup(state, group, messageTiming, cache),
     )
     .filter(
       (message): message is OpenCodeProjectedThreadMessage => message !== null,
     );
 
-  const pendingMessages = (
-    Object.values(state.pendingUserMessages) as PendingUserMessage[]
-  )
+  const pendingMessages = pending
     .sort((left, right) => left.createdAt - right.createdAt)
     .map((pending) => projectPendingMessage(pending));
 
   return mergeProjectedMessages(serverMessages, pendingMessages);
 }
 
+const threadMessageCache = new WeakMap<
+  OpenCodeProjectedThreadMessage,
+  ThreadMessage
+>();
+
+const toThreadMessage = (
+  projected: OpenCodeProjectedThreadMessage,
+): ThreadMessage => {
+  const cached = threadMessageCache.get(projected);
+  if (cached) return cached;
+
+  const { message } = ExportedMessageRepository.fromArray([projected])
+    .messages[0]!;
+  threadMessageCache.set(projected, message);
+  return message;
+};
+
 export function projectOpenCodeThreadRepository(
   state: OpenCodeThreadState,
   messageTiming: Record<string, MessageTiming> = {},
-) {
-  return ExportedMessageRepository.fromArray(
-    projectOpenCodeThreadMessages(state, messageTiming),
-  );
+): ExportedMessageRepository {
+  const messages = projectMessages(
+    state,
+    messageTiming,
+    projectedGroupCache,
+  ).map(toThreadMessage);
+
+  return {
+    messages: messages.map((message, index) => ({
+      parentId: messages[index - 1]?.id ?? null,
+      message,
+    })),
+  };
 }

@@ -37,29 +37,39 @@ export const toolkit = defineToolkit({
 Read every part of the current message, keep the `dispatch_subagent` calls, and fold them into the props `SubagentList` expects. `summarize_findings` becomes the trailing summary card when it is present at all.
 
 ```tsx title="components/assistant-ui/elements/thread.aui.tsx"
-import { MessagePrimitive, useAuiState } from "@assistant-ui/react";
-import { SubagentList } from "@/components/assistant-ui/elements/subagent-list";
+import { MessagePrimitive, useAuiState, type PartState } from "@assistant-ui/react";
+import {
+  SubagentList,
+  type SubagentItem,
+} from "@/components/assistant-ui/elements/subagent-list";
+
+type ToolCallPart = Extract<PartState, { type: "tool-call" }>;
+
+const toAgent = ({ args }: ToolCallPart): SubagentItem => ({
+  name: String(args.name ?? ""),
+  model: String(args.model ?? ""),
+});
 
 function SubagentProgress() {
   const parts = useAuiState((s) => s.message.parts);
   const calls = parts.filter(
-    (p) => p.type === "tool-call" && p.toolName === "dispatch_subagent",
+    (p): p is ToolCallPart =>
+      p.type === "tool-call" && p.toolName === "dispatch_subagent",
   );
   const summaryCall = parts.find(
-    (p) => p.type === "tool-call" && p.toolName === "summarize_findings",
+    (p): p is ToolCallPart =>
+      p.type === "tool-call" && p.toolName === "summarize_findings",
   );
   if (calls.length === 0) return null;
 
   return (
     <SubagentList
-      agents={calls.map((c) => ({ name: c.args.name, model: c.args.model }))}
+      agents={calls.map(toAgent)}
       completedCount={calls.filter((c) => c.status.type === "complete").length}
       progress={calls.map((c) => (c.status.type === "complete" ? 100 : 0))}
       showSummary={summaryCall !== undefined}
       summaryAgent={
-        summaryCall
-          ? { name: summaryCall.args.name, model: summaryCall.args.model }
-          : { name: "", model: "" }
+        summaryCall ? toAgent(summaryCall) : { name: "", model: "" }
       }
     />
   );

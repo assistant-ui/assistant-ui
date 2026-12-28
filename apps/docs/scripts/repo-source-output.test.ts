@@ -34,6 +34,7 @@ function createApp() {
   write(root, "node_modules/shiki/package.json", '{"name":"shiki"}');
   write(root, "generated/.repo-source/packages/ui/src/a.ts", "export {};\n");
   write(root, "generated/registry/base/thread.json", "{}\n");
+  write(root, "generated/repo-file-times.json", "{}\n");
   write(root, "generated/alto-examples.json", "{}\n");
   write(root, "assets/logo.txt", "logo\n");
   write(root, "content/design.md", "# Design\n");
@@ -63,6 +64,10 @@ describe("shipRepoSource", () => {
     );
     expect(inode(path.join(functionRoot, "assets/logo.txt"))).not.toBe(
       inode(path.join(root, "assets/logo.txt")),
+    );
+    const fileTimes = "generated/repo-file-times.json";
+    expect(inode(path.join(functionRoot, fileTimes))).not.toBe(
+      inode(path.join(root, fileTimes)),
     );
     expect(() =>
       statSync(path.join(functionRoot, "generated/.repo-source/stale.ts")),

@@ -109,8 +109,7 @@ export class ModelContextRegistry implements ModelContextProvider {
         }
       },
       remove: () => {
-        this._tools.delete(id);
-        this.notifySubscribers();
+        if (this._tools.delete(id)) this.notifySubscribers();
       },
     };
   }
@@ -119,6 +118,7 @@ export class ModelContextRegistry implements ModelContextProvider {
     config: string | AssistantInstructionsConfig,
   ): ModelContextRegistryInstructionHandle {
     const id = Symbol();
+    let removed = false;
 
     const instruction =
       typeof config === "string" ? config : config.instruction;
@@ -131,21 +131,23 @@ export class ModelContextRegistry implements ModelContextProvider {
 
     return {
       update: (newConfig: string | AssistantInstructionsConfig) => {
+        if (removed) return;
+
         const newInstruction =
           typeof newConfig === "string" ? newConfig : newConfig.instruction;
         const newDisabled =
           typeof newConfig === "object" ? newConfig.disabled : false;
 
         if (newDisabled) {
-          this._instructions.delete(id);
+          if (!this._instructions.delete(id)) return;
         } else {
           this._instructions.set(id, newInstruction);
         }
         this.notifySubscribers();
       },
       remove: () => {
-        this._instructions.delete(id);
-        this.notifySubscribers();
+        removed = true;
+        if (this._instructions.delete(id)) this.notifySubscribers();
       },
     };
   }

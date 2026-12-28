@@ -103,23 +103,32 @@ A run under **No model reported** came from a browser report that did not carry 
 
 ```ts title="app/api/chat/route.ts (abridged)"
 import { openai } from "@ai-sdk/openai";
-import { convertToModelMessages, streamText, type UIMessage } from "ai";
+import {
+  convertToModelMessages,
+  createUIMessageStreamResponse,
+  streamText,
+  toUIMessageStream,
+  type UIMessage,
+} from "ai";
 
 export async function POST(request: Request) {
   const { messages }: { messages: UIMessage[] } = await request.json();
   const model = openai("gpt-6-luna");
   const result = streamText({ model, messages: await convertToModelMessages(messages) });
 
-  return result.toUIMessageStreamResponse({
-    messageMetadata: ({ part }) => {
-      if (part.type === "finish") {
-        return { usage: part.totalUsage, finishReason: part.finishReason };
-      }
-      if (part.type === "finish-step") {
-        return { modelId: part.response.modelId, provider: model.provider };
-      }
-      return undefined;
-    },
+  return createUIMessageStreamResponse({
+    stream: toUIMessageStream({
+      stream: result.stream,
+      messageMetadata: ({ part }) => {
+        if (part.type === "finish") {
+          return { usage: part.totalUsage, finishReason: part.finishReason };
+        }
+        if (part.type === "finish-step") {
+          return { modelId: part.response.modelId, provider: model.provider };
+        }
+        return undefined;
+      },
+    }),
   });
 }
 ```

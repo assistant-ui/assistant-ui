@@ -28,7 +28,7 @@ import {
   TerminalIcon,
   type LucideIcon,
 } from "lucide-react";
-import { useAuiState, type ToolCallMessagePart } from "@assistant-ui/react";
+import { useAuiState, type PartState } from "@assistant-ui/react";
 import {
   ToolTimeline,
   type TimelineStat,
@@ -41,9 +41,11 @@ const TOOL_META: Record<string, { verb: string; icon: LucideIcon }> = {
   edit_file: { verb: "Edited", icon: PenLineIcon },
 };
 
-function toStep(part: ToolCallMessagePart): TimelineStep {
+type ToolCallPart = Extract<PartState, { type: "tool-call" }>;
+
+function toStep(part: ToolCallPart): TimelineStep {
   const meta = TOOL_META[part.toolName];
-  const args = part.args as Record<string, unknown>;
+  const { args } = part;
   return {
     verb: meta?.verb ?? part.toolName,
     chip: String(args.path ?? args.command ?? part.toolCallId),
@@ -51,7 +53,7 @@ function toStep(part: ToolCallMessagePart): TimelineStep {
   };
 }
 
-function toStats(parts: readonly ToolCallMessagePart[]): TimelineStat[] {
+function toStats(parts: readonly ToolCallPart[]): TimelineStat[] {
   return parts
     .filter((part) => part.toolName === "edit_file" && part.result)
     .map((part) => {
@@ -66,7 +68,7 @@ export function SessionTimeline() {
   const toolCalls = useMemo(
     () =>
       parts.filter(
-        (part): part is ToolCallMessagePart => part.type === "tool-call",
+        (part): part is ToolCallPart => part.type === "tool-call",
       ),
     [parts],
   );

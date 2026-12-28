@@ -5,7 +5,7 @@ import { computeGrid } from "../utils/grid";
 import { dateToKey } from "../utils/date-utils";
 
 describe("computeGrid", () => {
-  it("generates cells for date range", () => {
+  it("generates cells for date range and fills missing dates with count 0", () => {
     const result = computeGrid({
       data: [{ date: "2025-01-15", count: 5 }],
       start: "2025-01-13", // Monday
@@ -15,15 +15,6 @@ describe("computeGrid", () => {
 
     expect(result.cells).toHaveLength(7);
     expect(result.totalWeeks).toBe(1);
-  });
-
-  it("fills missing dates with count 0", () => {
-    const result = computeGrid({
-      data: [{ date: "2025-01-15", count: 5 }],
-      start: "2025-01-13",
-      end: "2025-01-19",
-      weekStart: "monday",
-    });
 
     const zeroCells = result.cells.filter((c) => c.count === 0);
     expect(zeroCells).toHaveLength(6);
@@ -128,6 +119,53 @@ describe("computeGrid", () => {
     expect(cell!.count).toBe(10);
   });
 
+  it("keeps a valid count when a same-day count is NaN or -Infinity", () => {
+    for (const invalid of [
+      Number.NaN,
+      Number.NEGATIVE_INFINITY,
+      undefined as unknown as number,
+    ]) {
+      for (const data of [
+        [
+          { date: "2025-01-15", count: 5 },
+          { date: "2025-01-15", count: invalid },
+        ],
+        [
+          { date: "2025-01-15", count: invalid },
+          { date: "2025-01-15", count: 5 },
+        ],
+      ]) {
+        const result = computeGrid({
+          data,
+          start: "2025-01-13",
+          end: "2025-01-19",
+          weekStart: "monday",
+        });
+        const cell = result.cells.find((c) => c.date.getDate() === 15);
+        expect(cell!.count).toBe(5);
+        expect(cell!.level).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it("reports a day with only invalid counts as zero", () => {
+    const result = computeGrid({
+      data: [
+        { date: "2025-01-15", count: Number.NaN },
+        { date: "2025-01-16", count: Number.NEGATIVE_INFINITY },
+      ],
+      start: "2025-01-13",
+      end: "2025-01-19",
+      weekStart: "monday",
+    });
+
+    for (const day of [15, 16]) {
+      const cell = result.cells.find((c) => c.date.getDate() === day);
+      expect(cell!.count).toBe(0);
+      expect(cell!.level).toBe(0);
+    }
+  });
+
   it("defaults to 365 days ending today", () => {
     const result = computeGrid({ data: [] });
     const firstDate = result.cells[0]!.date;
@@ -180,6 +218,45 @@ describe("computeGrid", () => {
     expect(
       computeGrid({ data: [], start: "2025-01-12", end: "invalid" }).cells,
     ).toHaveLength(0);
+  });
+
+  it.each(["2025-02-30", "2025-13-01", "2025-00-10", "2025-01-00"])(
+    "returns no cells for the nonexistent calendar date %s",
+    (date) => {
+      expect(
+        computeGrid({ data: [], start: date, end: "2025-03-31" }).cells,
+      ).toHaveLength(0);
+      expect(
+        computeGrid({ data: [], start: "2025-01-01", end: date }).cells,
+      ).toHaveLength(0);
+    },
+  );
+
+  it("does not move a count from a nonexistent calendar date onto a real day", () => {
+    const result = computeGrid({
+      data: [{ date: "2025-02-30", count: 5 }],
+      start: "2025-03-01",
+      end: "2025-03-03",
+    });
+
+    const march2 = result.cells.find(
+      (cell) => dateToKey(cell.date) === "2025-03-02",
+    );
+    expect(march2).toBeDefined();
+    expect(march2!.count).toBe(0);
+    expect(result.cells.every((cell) => cell.count === 0)).toBe(true);
+  });
+
+  it("keeps a year below 100 in its own century", () => {
+    const result = computeGrid({
+      data: [{ date: "0025-01-15", count: 5 }],
+      start: "0025-01-13",
+      end: "0025-01-19",
+      weekStart: "monday",
+    });
+
+    const counted = result.cells.find((cell) => cell.count === 5);
+    expect(counted && dateToKey(counted.date)).toBe("0025-01-15");
   });
 });
 

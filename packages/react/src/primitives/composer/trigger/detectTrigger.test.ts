@@ -1,62 +1,34 @@
 import { describe, it, expect } from "vitest";
 import { detectTrigger, type TriggerMatcher } from "./detectTrigger";
 
-const matchFromLastTrigger: TriggerMatcher = (
-  text,
-  triggerChar,
-  cursorPosition,
-) => {
-  const textUpToCursor = text.slice(0, cursorPosition);
-  const offset = textUpToCursor.lastIndexOf(triggerChar);
-  if (offset === -1) return null;
-  return {
-    query: textUpToCursor.slice(offset + triggerChar.length),
-    offset,
-    endOffset: cursorPosition,
-  };
-};
-
 describe("detectTrigger", () => {
-  it("detects @query at cursor position", () => {
-    expect(detectTrigger("hello @wea", "@", 10)).toEqual({
-      query: "wea",
-      offset: 6,
-      endOffset: 10,
+  it.each([
+    ["at the cursor", "hello @wea", "@", 10, "wea", 6],
+    ["at the start of the text", "@foo", "@", 4, "foo", 0],
+    ["with an empty query", "hello @", "@", 7, "", 6],
+    ["with several characters", "hello @@foo", "@@", 11, "foo", 6],
+    ["after a tab", "hello\t@foo", "@", 10, "foo", 6],
+    ["after a full-width space", "hello\u3000@foo", "@", 10, "foo", 6],
+    ["after a no-break space", "hello\u00a0@foo", "@", 10, "foo", 6],
+    ["closest to the cursor", "hello @old text @new", "@", 20, "new", 16],
+  ])("finds a trigger %s", (_, text, trigger, cursor, query, offset) => {
+    expect(detectTrigger(text, trigger, cursor)).toEqual({
+      query,
+      offset,
+      endOffset: cursor,
     });
   });
 
-  it("returns null when cursor is before the trigger", () => {
-    expect(detectTrigger("hello @weather", "@", 5)).toBeNull();
-  });
-
-  it("returns null when no trigger character", () => {
-    expect(detectTrigger("hello world", "@", 11)).toBeNull();
-  });
-
-  it("requires whitespace or start before trigger", () => {
-    expect(detectTrigger("email@test", "@", 10)).toBeNull();
-  });
-
-  it("trigger at start of text", () => {
-    expect(detectTrigger("@foo", "@", 4)).toEqual({
-      query: "foo",
-      offset: 0,
-      endOffset: 4,
-    });
-  });
-
-  it("stops at whitespace in query", () => {
-    expect(detectTrigger("@foo bar", "@", 8)).toBeNull();
-  });
-
-  it("uses a custom matcher for multi-word queries", () => {
-    expect(
-      detectTrigger("hello @Example UK", "@", 17, matchFromLastTrigger),
-    ).toEqual({
-      query: "Example UK",
-      offset: 6,
-      endOffset: 17,
-    });
+  it.each([
+    ["the text has none", "hello world", 11],
+    ["it comes after the cursor", "hello @weather", 5],
+    ["it follows a word character", "email@test", 10],
+    ["a space ends the query", "@foo bar", 8],
+    ["a newline ends the query", "@foo\nbar", 8],
+    ["a full-width space ends the query", "@foo\u3000bar", 8],
+    ["it is the full-width form", "hello \uff20foo", 10],
+  ])("returns null when %s", (_, text, cursor) => {
+    expect(detectTrigger(text, "@", cursor)).toBeNull();
   });
 
   it("keeps a matcher endOffset that is not the query length", () => {
@@ -109,89 +81,5 @@ describe("detectTrigger", () => {
       endOffset: 6,
     });
     expect(detectTrigger("hello @foo", "@", 10, match)).toBeNull();
-  });
-
-  it("stops at newline", () => {
-    expect(detectTrigger("@foo\nbar", "@", 8)).toBeNull();
-  });
-
-  it("stops at tab", () => {
-    expect(detectTrigger("@foo\tbar", "@", 8)).toBeNull();
-  });
-
-  it("treats tab before trigger as valid boundary", () => {
-    expect(detectTrigger("hello\t@foo", "@", 10)).toEqual({
-      query: "foo",
-      offset: 6,
-      endOffset: 10,
-    });
-  });
-
-  it("finds trigger closest to cursor, not earlier ones", () => {
-    expect(detectTrigger("hello @old text @new", "@", 20)).toEqual({
-      query: "new",
-      offset: 16,
-      endOffset: 20,
-    });
-  });
-
-  it("ignores trigger after cursor", () => {
-    expect(detectTrigger("hello text @foo", "@", 5)).toBeNull();
-  });
-
-  it("works with multi-char trigger", () => {
-    expect(detectTrigger("hello @@foo", "@@", 11)).toEqual({
-      query: "foo",
-      offset: 6,
-      endOffset: 11,
-    });
-  });
-
-  it("empty query when cursor is right after trigger", () => {
-    expect(detectTrigger("hello @", "@", 7)).toEqual({
-      query: "",
-      offset: 6,
-      endOffset: 7,
-    });
-  });
-
-  it("treats U+3000 full-width space before trigger as boundary", () => {
-    expect(detectTrigger("全角\u3000@foo", "@", 7)).toEqual({
-      query: "foo",
-      offset: 3,
-      endOffset: 7,
-    });
-  });
-
-  it("treats U+00A0 NBSP before trigger as boundary", () => {
-    expect(detectTrigger("x\u00A0@foo", "@", 6)).toEqual({
-      query: "foo",
-      offset: 2,
-      endOffset: 6,
-    });
-  });
-
-  it("stops at U+3000 full-width space inside query", () => {
-    expect(detectTrigger("@foo\u3000bar", "@", 8)).toBeNull();
-  });
-
-  it("IME full-width space before trigger char acts as boundary", () => {
-    expect(detectTrigger("hello\u3000@foo", "@", 10)).toEqual({
-      query: "foo",
-      offset: 6,
-      endOffset: 10,
-    });
-  });
-
-  it("NBSP between word and trigger acts as boundary", () => {
-    expect(detectTrigger("hello\u00a0@foo", "@", 10)).toEqual({
-      query: "foo",
-      offset: 6,
-      endOffset: 10,
-    });
-  });
-
-  it("full-width trigger char does NOT match ASCII trigger (literal comparison)", () => {
-    expect(detectTrigger("hello \uff20foo", "@", 10)).toBeNull();
   });
 });

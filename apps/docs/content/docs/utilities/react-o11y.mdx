@@ -311,7 +311,52 @@ A `<div>` that positions the current span within the nearest `SpanPrimitive.Time
 </SpanPrimitive.Timeline>
 ```
 
-Running spans use the timeline range max when `now` is omitted, keeping SSR and hydration deterministic. For live ticking, update a timestamp from an effect or animation loop and pass it as `now`.
+Running spans use the timeline range max when `now` is omitted. For live ticking, update a timestamp from an effect or animation loop and pass it as `now`.
+
+While a span is running, `SpanResource` ends the default range at the current time, so the server and the browser compute different bars and hydration reports a mismatch. When you render running spans on the server, fix the range with a timestamp taken there:
+
+```tsx title="components/running-trace.tsx"
+"use client";
+
+import {
+  SpanPrimitive,
+  SpanResource,
+  type SpanData,
+} from "@assistant-ui/react-o11y";
+import { AuiConfig, AuiProvider } from "@assistant-ui/store";
+
+function SpanBar() {
+  return (
+    <div className="relative h-8">
+      <SpanPrimitive.TimelineBar className="top-1 h-6 rounded bg-blue-500" />
+    </div>
+  );
+}
+
+export function RunningTrace({
+  spans,
+  renderedAt,
+}: {
+  spans: SpanData[];
+  renderedAt: number;
+}) {
+  const config = AuiConfig({ span: SpanResource({ spans }) });
+  const min = spans.reduce(
+    (earliest, span) => Math.min(earliest, span.startedAt),
+    renderedAt,
+  );
+
+  return (
+    <AuiProvider extends={null} config={config}>
+      <SpanPrimitive.Timeline timeRange={{ min, max: renderedAt }}>
+        <SpanPrimitive.Children components={{ Span: SpanBar }} />
+      </SpanPrimitive.Timeline>
+    </AuiProvider>
+  );
+}
+```
+
+Pass `Date.now()` from the server component as `renderedAt`.
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |

@@ -40,6 +40,21 @@ const measure = (log: HTMLElement) => {
   });
 };
 
+const openPanel = () => {
+  const activity = (entries: readonly Checkout.LogEntry[]) => (
+    <StepActivity
+      entries={entries}
+      live
+      agentName="Codex"
+      stepTitle="Add the route"
+    />
+  );
+  const { rerender } = render(activity([lines[0]!]));
+  const log = screen.getByRole("log");
+  measure(log);
+  return { log, addLine: () => rerender(activity(lines)) };
+};
+
 describe("StepActivity", () => {
   it("opens while the step runs, reads its lines out live, and folds once the step is done", () => {
     const { rerender } = render(
@@ -156,74 +171,26 @@ describe("StepActivity", () => {
   });
 
   it("follows the newest line while open", () => {
-    const { rerender } = render(
-      <StepActivity
-        entries={[lines[0]!]}
-        live
-        agentName="Codex"
-        stepTitle="Add the route"
-      />,
-    );
-    const log = screen.getByRole("log");
-    measure(log);
-    rerender(
-      <StepActivity
-        entries={lines}
-        live
-        agentName="Codex"
-        stepTitle="Add the route"
-      />,
-    );
+    const { log, addLine } = openPanel();
+    addLine();
     expect(log.scrollTop).toBe(400);
   });
 
   it("keeps the place of a reader who scrolled up", () => {
-    const { rerender } = render(
-      <StepActivity
-        entries={[lines[0]!]}
-        live
-        agentName="Codex"
-        stepTitle="Add the route"
-      />,
-    );
-    const log = screen.getByRole("log");
-    measure(log);
+    const { log, addLine } = openPanel();
     log.scrollTop = 0;
     fireEvent.scroll(log);
-    rerender(
-      <StepActivity
-        entries={lines}
-        live
-        agentName="Codex"
-        stepTitle="Add the route"
-      />,
-    );
+    addLine();
     expect(log.scrollTop).toBe(0);
   });
 
   it("follows again once the reader is back at the bottom", () => {
-    const { rerender } = render(
-      <StepActivity
-        entries={[lines[0]!]}
-        live
-        agentName="Codex"
-        stepTitle="Add the route"
-      />,
-    );
-    const log = screen.getByRole("log");
-    measure(log);
+    const { log, addLine } = openPanel();
     log.scrollTop = 0;
     fireEvent.scroll(log);
     log.scrollTop = 235;
     fireEvent.scroll(log);
-    rerender(
-      <StepActivity
-        entries={lines}
-        live
-        agentName="Codex"
-        stepTitle="Add the route"
-      />,
-    );
+    addLine();
     expect(log.scrollTop).toBe(400);
   });
 

@@ -36,7 +36,12 @@
         ".output/**",
         "build/**"
       ],
-      "passThroughEnv": ["DOCS_BUILD_CPUS"]
+      "passThroughEnv": [
+        "DOCS_BUILD_CPUS",
+        "VERCEL_GIT_PROVIDER",
+        "VERCEL_GIT_REPO_OWNER",
+        "VERCEL_GIT_REPO_SLUG"
+      ]
     },
     "build:alto-examples": {
       "dependsOn": ["^build:dependency"],

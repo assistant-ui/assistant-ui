@@ -246,7 +246,7 @@ describe("RemoteThreadList backgroundThreads", () => {
     handle.destroy();
   });
 
-  it("keeps the running initialized body when its listed duplicate is selected", async () => {
+  const createPendingThreadList = () => {
     const list = deferred<{
       threads: [
         {
@@ -266,6 +266,11 @@ describe("RemoteThreadList backgroundThreads", () => {
       initialize: vi.fn(() => initialize.promise),
     });
     const tracker = createTracker();
+    return { list, initialize, adapter, tracker };
+  };
+
+  it("keeps the running initialized body when its listed duplicate is selected", async () => {
+    const { list, initialize, adapter, tracker } = createPendingThreadList();
     const handle = mountThreadList(adapter, tracker);
     const aui = handle.getClient();
     const loadPromise = aui.threads.getLoadThreadsPromise();
@@ -314,25 +319,7 @@ describe("RemoteThreadList backgroundThreads", () => {
   });
 
   it("keeps the mounted listed body when an unmounted initialization completes", async () => {
-    const list = deferred<{
-      threads: [
-        {
-          status: "regular";
-          remoteId: string;
-          externalId: string;
-          title: string;
-        },
-      ];
-    }>();
-    const initialize = deferred<{
-      remoteId: string;
-      externalId: undefined;
-    }>();
-    const adapter = makeAdapter({
-      list: vi.fn(() => list.promise),
-      initialize: vi.fn(() => initialize.promise),
-    });
-    const tracker = createTracker();
+    const { list, initialize, adapter, tracker } = createPendingThreadList();
     const handle = mountThreadList(adapter, tracker, false);
     const aui = handle.getClient();
     const loadPromise = aui.threads.getLoadThreadsPromise();

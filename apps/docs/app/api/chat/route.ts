@@ -1,4 +1,5 @@
 import {
+  chatStepOptions,
   prepareChatMessages,
   prepareDemoChatMessages,
   streamDocsChat,
@@ -36,6 +37,10 @@ import {
   classifyChatTopic,
   summarizeChatTurn,
 } from "@/lib/ai/telemetry";
+import {
+  chatFileTypes,
+  unsupportedChatFileMessage,
+} from "@/lib/chat-attachments";
 import { resolveChatModel } from "@/lib/ai/provider";
 import { getSession, withDocsSession } from "@/lib/accounts-auth";
 import { toPublicStreamError } from "@/lib/ai/model-provider-errors";
@@ -51,11 +56,7 @@ import {
   resolvePublicChatPolicy,
 } from "@/lib/ai/public-chat-policy";
 import docsToolkit from "@/lib/docs-toolkit";
-import {
-  createUIMessageStream,
-  createUIMessageStreamResponse,
-  stepCountIs,
-} from "ai";
+import { createUIMessageStream, createUIMessageStreamResponse } from "ai";
 
 export const maxDuration = 300;
 
@@ -181,6 +182,26 @@ async function chat(req: Request) {
 
     const signedIn = (await getSession().catch(() => null)) !== null;
     const modelConfig = resolveChatModel(config, { signedIn });
+    const modelId = modelIdOf(modelConfig?.model);
+    // Earlier messages count too: a model that skips a PDF answers without
+    // saying so.
+    const readable = chatFileTypes(modelId);
+    const unreadable = messages
+      .filter((message) => message.role === "user")
+      .flatMap((message) => message.parts)
+      .find(
+        (part) => part.type === "file" && !readable.includes(part.mediaType),
+      );
+    if (unreadable?.type === "file") {
+      await captureChatRefusal("unsupported_file", surface);
+      return withCors(
+        req,
+        new Response(
+          unsupportedChatFileMessage(unreadable.mediaType, modelId),
+          { status: 400 },
+        ),
+      );
+    }
     const origin = new URL(req.url).origin;
 
     const policy = signedIn
@@ -293,7 +314,8 @@ async function chat(req: Request) {
     // Each step is charged its prompt when it starts and the rest of its
     // usage when it ends, so a step an abort or an error cuts off still
     // counts. The first prompt is reserved here, before the model is called;
-    // a later step's prompt is at least the one before it.
+    // a later step's prompt is at least the one before it, except a last step
+    // sent without tools, which stays charged for them.
     const firstPrompt = estimatePromptTokens(
       system,
       prunedMessages,
@@ -326,7 +348,7 @@ async function chat(req: Request) {
       turnLogged = true;
       return captureChatTurn({
         surface,
-        model: modelIdOf(modelConfig?.model),
+        model: modelId,
         ...summarizeChatTurn({ steps, stepBudget, ended }),
         step_budget: stepBudget,
         continuation: stepsUsed > 0 ? 1 : 0,
@@ -364,9 +386,10 @@ async function chat(req: Request) {
               : modelConfig.reasoning
                 ? 16384
                 : 4096,
-            stopWhen: stepCountIs(stepBudget),
-            prepareStep: ({ stepNumber }) =>
-              stepNumber >= stepBudget - 1 ? { toolChoice: "none" } : undefined,
+            ...chatStepOptions(
+              stepBudget,
+              placeholder ? undefined : { system, modelId },
+            ),
             onStepStart: async ({ steps }) => {
               const previous = steps.at(-1);
               if (!previous) return;

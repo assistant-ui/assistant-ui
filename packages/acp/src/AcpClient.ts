@@ -1,3 +1,4 @@
+import { isConfigOption, validEntries } from "./sessionMetadata";
 import type {
   LoadSessionResponse,
   NewSessionResponse,
@@ -136,6 +137,25 @@ const isPermissionRequest = (params: unknown): params is AcpPermissionRequest =>
   Array.isArray(params.options) &&
   params.options.every(isPermissionOption);
 
+const sessionModesOf = (
+  modes: AcpSessionModeState | null | undefined,
+): AcpSessionModeState | undefined => {
+  if (!isRecord(modes) || typeof modes.currentModeId !== "string")
+    return undefined;
+  const availableModes = validEntries(
+    modes.availableModes,
+    (mode) =>
+      isRecord(mode) &&
+      typeof mode.id === "string" &&
+      typeof mode.name === "string" &&
+      (mode.description == null || typeof mode.description === "string"),
+  );
+  if (!availableModes) return undefined;
+  return availableModes === modes.availableModes
+    ? modes
+    : { ...modes, availableModes };
+};
+
 export class AcpClient {
   private readonly options: AcpClientOptions;
   private ws: AcpWebSocketLike | undefined;
@@ -237,7 +257,7 @@ export class AcpClient {
   }
 
   ensureSession(): Promise<string> {
-    if (this._sessionId) return Promise.resolve(this._sessionId);
+    if (this._sessionId !== undefined) return Promise.resolve(this._sessionId);
     if (!this.sessionPromise) {
       const opening = this.openSession(this.sessionGeneration).finally(() => {
         if (this.sessionPromise === opening) this.sessionPromise = undefined;
@@ -286,12 +306,15 @@ export class AcpClient {
       { sessionId, prompt: content },
       null,
     );
-    return result.stopReason ?? "end_turn";
+    return isRecord(result) && typeof result.stopReason === "string"
+      ? result.stopReason
+      : "end_turn";
   }
 
   async cancel(): Promise<void> {
     this.settlePermissions({ outcome: "cancelled" });
-    if (!this._sessionId || this._connectionState !== "connected") return;
+    if (this._sessionId === undefined || this._connectionState !== "connected")
+      return;
     if (this.cancelSent) return;
     this.sendNotification("session/cancel", { sessionId: this._sessionId });
     this.cancelSent = true;
@@ -410,6 +433,11 @@ export class AcpClient {
               },
             );
             if (!isCurrent()) return;
+            if (!isRecord(result)) {
+              throw new Error(
+                "The agent returned a malformed initialize result.",
+              );
+            }
             if (result.protocolVersion !== ACP_PROTOCOL_VERSION) {
               throw new Error(
                 `The agent speaks ACP protocol version ${String(result.protocolVersion)}; ` +
@@ -457,14 +485,20 @@ export class AcpClient {
             this.sessionParams(),
           )
         : await this.loadSession(lost);
+    if (!isRecord(session) || typeof session.sessionId !== "string") {
+      throw new Error("The agent returned a malformed session/new result.");
+    }
     if (generation !== this.sessionGeneration) {
       this.retiredSessionIds.add(session.sessionId);
       throw new Error("The ACP session was reset before it finished opening.");
     }
     this._sessionId = session.sessionId;
     this.lostSessionId = undefined;
-    this.sessionModes = session.modes ?? undefined;
-    this.sessionConfigOptions = session.configOptions ?? undefined;
+    this.sessionModes = sessionModesOf(session.modes);
+    this.sessionConfigOptions = validEntries(
+      session.configOptions,
+      isConfigOption,
+    );
     this.emitConnectionChange();
     return session.sessionId;
   }
@@ -508,6 +542,7 @@ export class AcpClient {
     } finally {
       this.restartLoadDeadline = undefined;
     }
+    if (!isRecord(loaded)) throw unusable("malformed session/load result");
     return { ...loaded, sessionId };
   }
 

@@ -12,6 +12,7 @@ import type {
 } from "@assistant-ui/core";
 import { EventType, HttpAgent, type AgentSubscriber } from "@ag-ui/client";
 import { AgUiThreadController } from "../src/runtime/AgUiThreadController";
+import type { AgUiSubscriber } from "../src/runtime/adapter/subscriber";
 import {
   agUiWireMessageId,
   toAgUiMessages,
@@ -226,65 +227,43 @@ describe("joinStrategy", () => {
     ]);
   });
 
-  it("keeps the run joined when a messages snapshot repeats its assistant records", async () => {
-    const { messages, atSnapshot } = await runSequence("concat-content", true);
-    for (const visible of [atSnapshot, messages]) {
-      const assistants = visible.filter(
-        (message) => message.role === "assistant",
+  it.each([
+    ["repeats its assistant records", false],
+    ["omits its streamed message id", true],
+  ] as const)(
+    "keeps the run joined when a messages snapshot %s",
+    async (_name, snapshotOmitsFirst) => {
+      const { messages, atSnapshot } = await runSequence(
+        "concat-content",
+        true,
+        snapshotOmitsFirst,
       );
-      expect(assistants).toHaveLength(1);
-      expect(
-        assistants[0]?.content.map((part) =>
-          part.type === "text"
-            ? `text:${part.text}`
-            : part.type === "tool-call"
-              ? `tool:${part.toolCallId}`
-              : part.type === "reasoning"
-                ? `reasoning:${part.text}`
-                : part.type,
-        ),
-      ).toEqual([
-        "text:A",
-        "tool:t1",
-        "tool:t2",
-        "reasoning:after tools",
-        "tool:t3",
-        "text:C",
-      ]);
-    }
-  });
-
-  it("keeps streamed content when a snapshot omits its message id", async () => {
-    const { messages, atSnapshot } = await runSequence(
-      "concat-content",
-      true,
-      true,
-    );
-    for (const visible of [atSnapshot, messages]) {
-      const assistants = visible.filter(
-        (message) => message.role === "assistant",
-      );
-      expect(assistants).toHaveLength(1);
-      expect(
-        assistants[0]?.content.map((part) =>
-          part.type === "text"
-            ? `text:${part.text}`
-            : part.type === "tool-call"
-              ? `tool:${part.toolCallId}`
-              : part.type === "reasoning"
-                ? `reasoning:${part.text}`
-                : part.type,
-        ),
-      ).toEqual([
-        "text:A",
-        "tool:t1",
-        "tool:t2",
-        "reasoning:after tools",
-        "tool:t3",
-        "text:C",
-      ]);
-    }
-  });
+      for (const visible of [atSnapshot, messages]) {
+        const assistants = visible.filter(
+          (message) => message.role === "assistant",
+        );
+        expect(assistants).toHaveLength(1);
+        expect(
+          assistants[0]?.content.map((part) =>
+            part.type === "text"
+              ? `text:${part.text}`
+              : part.type === "tool-call"
+                ? `tool:${part.toolCallId}`
+                : part.type === "reasoning"
+                  ? `reasoning:${part.text}`
+                  : part.type,
+          ),
+        ).toEqual([
+          "text:A",
+          "tool:t1",
+          "tool:t2",
+          "reasoning:after tools",
+          "tool:t3",
+          "text:C",
+        ]);
+      }
+    },
+  );
 
   it("joins snapshot-only assistants after the current user without folding earlier turns", async () => {
     const agent = {
@@ -464,6 +443,40 @@ const notifyToolCallEnded = (
     ...createAgentSubscriberParams(),
   });
 };
+
+const notifyWeatherToolCall = (subscriber: any): void => {
+  subscriber.onToolCallStartEvent?.({
+    event: {
+      type: "TOOL_CALL_START",
+      toolCallId: "call-1",
+      toolCallName: "get_weather",
+      parentMessageId: "assistant-1",
+    },
+  });
+  subscriber.onToolCallArgsEvent?.({
+    event: { type: "TOOL_CALL_ARGS", toolCallId: "call-1", delta: "{}" },
+  });
+  subscriber.onToolCallEndEvent?.({
+    event: { type: "TOOL_CALL_END", toolCallId: "call-1" },
+  });
+  subscriber.onToolCallResultEvent?.({
+    event: {
+      type: "TOOL_CALL_RESULT",
+      messageId: "tool-1",
+      toolCallId: "call-1",
+      content: "Beijing: 26C",
+      role: "tool",
+    },
+  });
+};
+
+const successfulRun = (runId: string) => ({
+  event: {
+    type: "RUN_FINISHED",
+    runId,
+    outcome: { type: "success" },
+  },
+});
 
 const notifyRunFinished = (
   subscriber: AgentSubscriber | undefined,
@@ -742,29 +755,7 @@ describe("AGUIThreadRuntimeCore", () => {
         subscriber.onTextMessageStartEvent?.({
           event: { type: "TEXT_MESSAGE_START", messageId: "assistant-1" },
         });
-        subscriber.onToolCallStartEvent?.({
-          event: {
-            type: "TOOL_CALL_START",
-            toolCallId: "call-1",
-            toolCallName: "get_weather",
-            parentMessageId: "assistant-1",
-          },
-        });
-        subscriber.onToolCallArgsEvent?.({
-          event: { type: "TOOL_CALL_ARGS", toolCallId: "call-1", delta: "{}" },
-        });
-        subscriber.onToolCallEndEvent?.({
-          event: { type: "TOOL_CALL_END", toolCallId: "call-1" },
-        });
-        subscriber.onToolCallResultEvent?.({
-          event: {
-            type: "TOOL_CALL_RESULT",
-            messageId: "tool-1",
-            toolCallId: "call-1",
-            content: "Beijing: 26C",
-            role: "tool",
-          },
-        });
+        notifyWeatherToolCall(subscriber);
         subscriber.onTextMessageEndEvent?.({
           event: { type: "TEXT_MESSAGE_END", messageId: "assistant-1" },
         });
@@ -854,29 +845,7 @@ describe("AGUIThreadRuntimeCore", () => {
         subscriber.onTextMessageStartEvent?.({
           event: { type: "TEXT_MESSAGE_START", messageId: "assistant-1" },
         });
-        subscriber.onToolCallStartEvent?.({
-          event: {
-            type: "TOOL_CALL_START",
-            toolCallId: "call-1",
-            toolCallName: "get_weather",
-            parentMessageId: "assistant-1",
-          },
-        });
-        subscriber.onToolCallArgsEvent?.({
-          event: { type: "TOOL_CALL_ARGS", toolCallId: "call-1", delta: "{}" },
-        });
-        subscriber.onToolCallEndEvent?.({
-          event: { type: "TOOL_CALL_END", toolCallId: "call-1" },
-        });
-        subscriber.onToolCallResultEvent?.({
-          event: {
-            type: "TOOL_CALL_RESULT",
-            messageId: "tool-1",
-            toolCallId: "call-1",
-            content: "Beijing: 26C",
-            role: "tool",
-          },
-        });
+        notifyWeatherToolCall(subscriber);
         subscriber.onTextMessageEndEvent?.({
           event: { type: "TEXT_MESSAGE_END", messageId: "assistant-1" },
         });
@@ -951,29 +920,7 @@ describe("AGUIThreadRuntimeCore", () => {
   it("splits follow-up text when the run opens with a tool call", async () => {
     const agent = {
       runAgent: vi.fn(async (_input, subscriber) => {
-        subscriber.onToolCallStartEvent?.({
-          event: {
-            type: "TOOL_CALL_START",
-            toolCallId: "call-1",
-            toolCallName: "get_weather",
-            parentMessageId: "assistant-1",
-          },
-        });
-        subscriber.onToolCallArgsEvent?.({
-          event: { type: "TOOL_CALL_ARGS", toolCallId: "call-1", delta: "{}" },
-        });
-        subscriber.onToolCallEndEvent?.({
-          event: { type: "TOOL_CALL_END", toolCallId: "call-1" },
-        });
-        subscriber.onToolCallResultEvent?.({
-          event: {
-            type: "TOOL_CALL_RESULT",
-            messageId: "tool-1",
-            toolCallId: "call-1",
-            content: "Beijing: 26C",
-            role: "tool",
-          },
-        });
+        notifyWeatherToolCall(subscriber);
         subscriber.onTextMessageStartEvent?.({
           event: { type: "TEXT_MESSAGE_START", messageId: "assistant-2" },
         });
@@ -1810,7 +1757,7 @@ describe("AGUIThreadRuntimeCore", () => {
     await vi.waitFor(() => expect(agent.runAgent).toHaveBeenCalledTimes(3));
   });
 
-  it("never adopts a deferred resume another run parked", async () => {
+  const parkDeferredResume = () => {
     const runInputs: any[] = [];
     const runs: Array<{ subscriber: AgentSubscriber; resolve: () => void }> =
       [];
@@ -1829,7 +1776,7 @@ describe("AGUIThreadRuntimeCore", () => {
     } as unknown as HttpAgent;
 
     const core = createCore(agent);
-    void core.append(createAppendMessage());
+    const firstRun = core.append(createAppendMessage());
     notifyToolCallStarted(runs[0]?.subscriber, "call-1", "lookup");
     notifyToolCallEnded(runs[0]?.subscriber, "call-1", "lookup");
     notifyRunFinished(runs[0]?.subscriber, runInputs[0].runId);
@@ -1842,6 +1789,12 @@ describe("AGUIThreadRuntimeCore", () => {
       result: "done",
       isError: false,
     });
+    expect(core.isRunning()).toBe(true);
+    return { agent, core, runs, firstRun };
+  };
+
+  it("never adopts a deferred resume another run parked", async () => {
+    const { agent, core } = parkDeferredResume();
 
     // The cancelled run never settles, so its parked resume outlives it.
     await core.cancel();
@@ -1851,37 +1804,7 @@ describe("AGUIThreadRuntimeCore", () => {
   });
 
   it("drops a deferred resume when external messages replace the thread", async () => {
-    const runInputs: any[] = [];
-    const runs: Array<{ subscriber: AgentSubscriber; resolve: () => void }> =
-      [];
-    const agent = {
-      runAgent: vi.fn((input: any, subscriber: AgentSubscriber) => {
-        runInputs.push(input);
-        if (runs.length === 1) {
-          notifyRunFinalized(subscriber);
-          return Promise.resolve();
-        }
-        return new Promise<void>((resolve) => {
-          runs.push({ subscriber, resolve });
-        });
-      }),
-      abortRun: vi.fn(),
-    } as unknown as HttpAgent;
-
-    const core = createCore(agent);
-    const firstRun = core.append(createAppendMessage());
-    notifyToolCallStarted(runs[0]?.subscriber, "call-1", "lookup");
-    notifyToolCallEnded(runs[0]?.subscriber, "call-1", "lookup");
-    notifyRunFinished(runs[0]?.subscriber, runInputs[0].runId);
-
-    const assistant = core.getMessages().at(-1) as ThreadAssistantMessage;
-    core.addToolResult({
-      messageId: assistant.id,
-      toolCallId: "call-1",
-      toolName: "lookup",
-      result: "done",
-      isError: false,
-    });
+    const { agent, core, runs, firstRun } = parkDeferredResume();
     core.applyExternalMessages([]);
 
     runs[0]?.resolve();
@@ -1891,37 +1814,7 @@ describe("AGUIThreadRuntimeCore", () => {
   });
 
   it("keeps a deferred resume when a snapshot preserves its target", async () => {
-    const runInputs: any[] = [];
-    const runs: Array<{ subscriber: AgentSubscriber; resolve: () => void }> =
-      [];
-    const agent = {
-      runAgent: vi.fn((input: any, subscriber: AgentSubscriber) => {
-        runInputs.push(input);
-        if (runs.length === 1) {
-          notifyRunFinalized(subscriber);
-          return Promise.resolve();
-        }
-        return new Promise<void>((resolve) => {
-          runs.push({ subscriber, resolve });
-        });
-      }),
-      abortRun: vi.fn(),
-    } as unknown as HttpAgent;
-
-    const core = createCore(agent);
-    const firstRun = core.append(createAppendMessage());
-    notifyToolCallStarted(runs[0]?.subscriber, "call-1", "lookup");
-    notifyToolCallEnded(runs[0]?.subscriber, "call-1", "lookup");
-    notifyRunFinished(runs[0]?.subscriber, runInputs[0].runId);
-
-    const assistant = core.getMessages().at(-1) as ThreadAssistantMessage;
-    core.addToolResult({
-      messageId: assistant.id,
-      toolCallId: "call-1",
-      toolName: "lookup",
-      result: "done",
-      isError: false,
-    });
+    const { agent, core, runs, firstRun } = parkDeferredResume();
     core.applyExternalMessages(core.getMessages());
 
     runs[0]?.resolve();
@@ -1930,40 +1823,11 @@ describe("AGUIThreadRuntimeCore", () => {
   });
 
   it("drops a deferred resume a snapshot left off-branch", async () => {
-    const runInputs: any[] = [];
-    const runs: Array<{ subscriber: AgentSubscriber; resolve: () => void }> =
-      [];
-    const agent = {
-      runAgent: vi.fn((input: any, subscriber: AgentSubscriber) => {
-        runInputs.push(input);
-        if (runs.length === 1) {
-          notifyRunFinalized(subscriber);
-          return Promise.resolve();
-        }
-        return new Promise<void>((resolve) => {
-          runs.push({ subscriber, resolve });
-        });
-      }),
-      abortRun: vi.fn(),
-    } as unknown as HttpAgent;
-
-    const core = createCore(agent);
-    const firstRun = core.append(createAppendMessage());
-    notifyToolCallStarted(runs[0]?.subscriber, "call-1", "lookup");
-    notifyToolCallEnded(runs[0]?.subscriber, "call-1", "lookup");
-    notifyRunFinished(runs[0]?.subscriber, runInputs[0].runId);
-
+    const { agent, core, runs, firstRun } = parkDeferredResume();
     const [userMessage, assistant] = core.getMessages() as [
       ThreadMessage,
       ThreadAssistantMessage,
     ];
-    core.addToolResult({
-      messageId: assistant.id,
-      toolCallId: "call-1",
-      toolName: "lookup",
-      result: "done",
-      isError: false,
-    });
     // The snapshot forks a sibling assistant, so the parked target stays in
     // the repository while leaving the head branch.
     core.applyExternalMessages([
@@ -3809,13 +3673,7 @@ describe("AGUIThreadRuntimeCore", () => {
             result: "ra",
             isError: false,
           });
-          subscriber.onRunFinishedEvent?.({
-            event: {
-              type: "RUN_FINISHED",
-              runId: input.runId,
-              outcome: { type: "success" },
-            },
-          });
+          subscriber.onRunFinishedEvent?.(successfulRun(input.runId));
           subscriber.onRunFinalized?.();
         } else {
           subscriber.onRunFinalized?.();
@@ -4101,7 +3959,7 @@ describe("AGUIThreadRuntimeCore", () => {
     expect(core.isRunning()).toBe(false);
   });
 
-  it("feeds history.resume() stream on unstable_resume instead of re-running", async () => {
+  const createResumeHistory = () => {
     const runAgent = vi.fn(async (_input, subscriber) => {
       subscriber.onRunFinalized?.();
     });
@@ -4115,8 +3973,11 @@ describe("AGUIThreadRuntimeCore", () => {
       attachments: [],
       metadata: { custom: {} },
     };
+    return { runAgent, agent, userMessage };
+  };
 
-    const resume = vi.fn(async function* (): AsyncGenerator<
+  const createRecoveredResume = () =>
+    vi.fn(async function* (): AsyncGenerator<
       ChatModelRunResult,
       void,
       unknown
@@ -4126,6 +3987,11 @@ describe("AGUIThreadRuntimeCore", () => {
         status: { type: "complete", reason: "unknown" },
       };
     });
+
+  it("feeds history.resume() stream on unstable_resume instead of re-running", async () => {
+    const { runAgent, agent, userMessage } = createResumeHistory();
+
+    const resume = createRecoveredResume();
 
     const historyAdapter: ThreadHistoryAdapter = {
       load: vi.fn().mockResolvedValue({
@@ -4211,30 +4077,9 @@ describe("AGUIThreadRuntimeCore", () => {
   });
 
   it("resumeInFlightRun feeds history.resume() stream instead of re-running", async () => {
-    const runAgent = vi.fn(async (_input, subscriber) => {
-      subscriber.onRunFinalized?.();
-    });
-    const agent = { runAgent } as unknown as HttpAgent;
+    const { runAgent, agent, userMessage } = createResumeHistory();
 
-    const userMessage: ThreadMessage = {
-      id: "msg-1",
-      role: "user",
-      createdAt: new Date(),
-      content: [{ type: "text", text: "Hello" }],
-      attachments: [],
-      metadata: { custom: {} },
-    };
-
-    const resume = vi.fn(async function* (): AsyncGenerator<
-      ChatModelRunResult,
-      void,
-      unknown
-    > {
-      yield {
-        content: [{ type: "text", text: "recovered" }],
-        status: { type: "complete", reason: "unknown" },
-      };
-    });
+    const resume = createRecoveredResume();
 
     const historyAdapter: ThreadHistoryAdapter = {
       load: vi.fn().mockResolvedValue(null),
@@ -4419,9 +4264,8 @@ describe("AGUIThreadRuntimeCore", () => {
     ]);
   });
 
-  it("preserves branchable history on __internal_load", async () => {
-    const agent = { runAgent: vi.fn() } as unknown as HttpAgent;
-    const repository = ExportedMessageRepository.fromBranchableArray(
+  const createBranchingRepository = () =>
+    ExportedMessageRepository.fromBranchableArray(
       [
         {
           message: {
@@ -4450,6 +4294,10 @@ describe("AGUIThreadRuntimeCore", () => {
       ],
       { headId: "msg-2b" },
     );
+
+  it("preserves branchable history on __internal_load", async () => {
+    const agent = { runAgent: vi.fn() } as unknown as HttpAgent;
+    const repository = createBranchingRepository();
 
     const historyAdapter: ThreadHistoryAdapter = {
       load: vi.fn().mockResolvedValue(repository),
@@ -4495,51 +4343,19 @@ describe("AGUIThreadRuntimeCore", () => {
     });
   });
 
-  it("preserves branchable history while resuming loaded history", async () => {
+  const createBranchingHistory = () => {
     const runAgent = vi.fn(async (_input, subscriber) => {
       subscriber.onRunFinalized?.();
     });
     const agent = { runAgent } as unknown as HttpAgent;
-    const repository = ExportedMessageRepository.fromBranchableArray(
-      [
-        {
-          message: {
-            id: "msg-1",
-            role: "user",
-            content: [{ type: "text", text: "Hello" }],
-          },
-          parentId: null,
-        },
-        {
-          message: {
-            id: "msg-2a",
-            role: "assistant",
-            content: [{ type: "text", text: "Option A" }],
-          },
-          parentId: "msg-1",
-        },
-        {
-          message: {
-            id: "msg-2b",
-            role: "assistant",
-            content: [{ type: "text", text: "Option B" }],
-          },
-          parentId: "msg-1",
-        },
-      ],
-      { headId: "msg-2b" },
-    );
+    const repository = createBranchingRepository();
+    return { runAgent, agent, repository };
+  };
 
-    const resume = vi.fn(async function* (): AsyncGenerator<
-      ChatModelRunResult,
-      void,
-      unknown
-    > {
-      yield {
-        content: [{ type: "text", text: "recovered" }],
-        status: { type: "complete", reason: "unknown" },
-      };
-    });
+  it("preserves branchable history while resuming loaded history", async () => {
+    const { runAgent, agent, repository } = createBranchingHistory();
+
+    const resume = createRecoveredResume();
     const historyAdapter: ThreadHistoryAdapter = {
       load: vi.fn().mockResolvedValue({
         ...repository,
@@ -4603,35 +4419,7 @@ describe("AGUIThreadRuntimeCore", () => {
       subscriber.onRunFinalized?.();
     });
     const agent = { runAgent } as unknown as HttpAgent;
-    const repository = ExportedMessageRepository.fromBranchableArray(
-      [
-        {
-          message: {
-            id: "msg-1",
-            role: "user",
-            content: [{ type: "text", text: "Hello" }],
-          },
-          parentId: null,
-        },
-        {
-          message: {
-            id: "msg-2a",
-            role: "assistant",
-            content: [{ type: "text", text: "Option A" }],
-          },
-          parentId: "msg-1",
-        },
-        {
-          message: {
-            id: "msg-2b",
-            role: "assistant",
-            content: [{ type: "text", text: "Option B" }],
-          },
-          parentId: "msg-1",
-        },
-      ],
-      { headId: "msg-2b" },
-    );
+    const repository = createBranchingRepository();
     const append = vi.fn().mockResolvedValue(undefined);
     const historyAdapter: ThreadHistoryAdapter = {
       load: vi.fn().mockResolvedValue(repository),
@@ -4670,8 +4458,8 @@ describe("AGUIThreadRuntimeCore", () => {
       ),
     ).toHaveLength(1);
     expect(
-      loadedRepository?.messages.some(({ message }) =>
-        message.id.startsWith("__optimistic__"),
+      loadedRepository?.messages.some(
+        ({ message }) => message.metadata.isOptimistic,
       ),
     ).toBe(false);
     expect(append).not.toHaveBeenCalled();
@@ -4740,39 +4528,7 @@ describe("AGUIThreadRuntimeCore", () => {
   });
 
   it("retains branchable history when a new turn is appended after load", async () => {
-    const runAgent = vi.fn(async (_input, subscriber) => {
-      subscriber.onRunFinalized?.();
-    });
-    const agent = { runAgent } as unknown as HttpAgent;
-    const repository = ExportedMessageRepository.fromBranchableArray(
-      [
-        {
-          message: {
-            id: "msg-1",
-            role: "user",
-            content: [{ type: "text", text: "Hello" }],
-          },
-          parentId: null,
-        },
-        {
-          message: {
-            id: "msg-2a",
-            role: "assistant",
-            content: [{ type: "text", text: "Option A" }],
-          },
-          parentId: "msg-1",
-        },
-        {
-          message: {
-            id: "msg-2b",
-            role: "assistant",
-            content: [{ type: "text", text: "Option B" }],
-          },
-          parentId: "msg-1",
-        },
-      ],
-      { headId: "msg-2b" },
-    );
+    const { agent, repository } = createBranchingHistory();
     const historyAdapter: ThreadHistoryAdapter = {
       load: vi.fn().mockResolvedValue(repository),
       append: vi.fn().mockResolvedValue(undefined),
@@ -4831,19 +4587,7 @@ describe("AGUIThreadRuntimeCore", () => {
   });
 
   it("triggers startRun when unstable_resume is true", async () => {
-    const runAgent = vi.fn(async (_input, subscriber) => {
-      subscriber.onRunFinalized?.();
-    });
-    const agent = { runAgent } as unknown as HttpAgent;
-
-    const userMessage: ThreadMessage = {
-      id: "msg-1",
-      role: "user",
-      createdAt: new Date(),
-      content: [{ type: "text", text: "Hello" }],
-      attachments: [],
-      metadata: { custom: {} },
-    };
+    const { runAgent, agent, userMessage } = createResumeHistory();
 
     const historyAdapter: ThreadHistoryAdapter = {
       load: vi.fn().mockResolvedValue({
@@ -4858,29 +4602,50 @@ describe("AGUIThreadRuntimeCore", () => {
     await core.__internal_load();
 
     expect(runAgent).toHaveBeenCalledTimes(1);
-    expect(core.getMessages().length).toBeGreaterThanOrEqual(1);
+    expect(runAgent.mock.calls[0]?.[0]).toMatchObject({
+      messages: [{ id: "msg-1", role: "user", content: "Hello" }],
+    });
+    expect(core.getMessages()[0]).toMatchObject({
+      id: "msg-1",
+      role: "user",
+      content: [{ type: "text", text: "Hello" }],
+    });
   });
 
-  it("calls onError when history.load() throws", async () => {
-    const agent = { runAgent: vi.fn() } as unknown as HttpAgent;
-    const onError = vi.fn<(error: Error) => void>();
+  it.each([
+    {
+      label: "an Error",
+      rejection: new Error("load failed"),
+      expectedMessage: "load failed",
+    },
+    {
+      label: "a non-Error string",
+      rejection: "string error",
+      expectedMessage: "string error",
+    },
+  ])(
+    "calls onError with an Error when history.load() rejects with $label",
+    async ({ rejection, expectedMessage }) => {
+      const agent = { runAgent: vi.fn() } as unknown as HttpAgent;
+      const onError = vi.fn<(error: Error) => void>();
 
-    const historyAdapter: ThreadHistoryAdapter = {
-      load: vi.fn().mockRejectedValue(new Error("load failed")),
-      append: vi.fn(),
-    };
+      const historyAdapter: ThreadHistoryAdapter = {
+        load: vi.fn().mockRejectedValue(rejection),
+        append: vi.fn(),
+      };
 
-    const core = createCore(agent, { onError, history: historyAdapter });
-    await core.__internal_load();
+      const core = createCore(agent, { onError, history: historyAdapter });
+      await core.__internal_load();
 
-    expect(onError).toHaveBeenCalledTimes(1);
-    expect(onError).toHaveBeenCalledWith(expect.any(Error));
-    const error = onError.mock.calls[0]?.[0];
-    expect(error).toBeDefined();
-    if (!error) throw new Error("expected an error");
-    expect(error.message).toBe("load failed");
-    expect(core.isLoading).toBe(false);
-  });
+      expect(onError).toHaveBeenCalledTimes(1);
+      expect(onError).toHaveBeenCalledWith(expect.any(Error));
+      const error = onError.mock.calls[0]?.[0];
+      expect(error).toBeDefined();
+      if (!error) throw new Error("expected an error");
+      expect(error.message).toBe(expectedMessage);
+      expect(core.isLoading).toBe(false);
+    },
+  );
 
   it("settles history loading when onError throws", async () => {
     const consoleError = vi
@@ -4927,26 +4692,6 @@ describe("AGUIThreadRuntimeCore", () => {
     expect(core.getMessages()).toHaveLength(0);
   });
 
-  it("converts non-Error throws to Error in onError callback", async () => {
-    const agent = { runAgent: vi.fn() } as unknown as HttpAgent;
-    const onError = vi.fn<(error: Error) => void>();
-
-    const historyAdapter: ThreadHistoryAdapter = {
-      load: vi.fn().mockRejectedValue("string error"),
-      append: vi.fn(),
-    };
-
-    const core = createCore(agent, { onError, history: historyAdapter });
-    await core.__internal_load();
-
-    expect(onError).toHaveBeenCalledTimes(1);
-    expect(onError).toHaveBeenCalledWith(expect.any(Error));
-    const error = onError.mock.calls[0]?.[0];
-    expect(error).toBeDefined();
-    if (!error) throw new Error("expected an error");
-    expect(error.message).toBe("string error");
-  });
-
   it("captures pending interrupts and resumes via submitInterruptResponses", async () => {
     const runInputs: any[] = [];
     let runCount = 0;
@@ -4979,13 +4724,7 @@ describe("AGUIThreadRuntimeCore", () => {
       subscriber.onTextMessageContentEvent?.({
         event: { type: "TEXT_MESSAGE_CONTENT", delta: "Done." },
       });
-      subscriber.onRunFinishedEvent?.({
-        event: {
-          type: "RUN_FINISHED",
-          runId: input.runId,
-          outcome: { type: "success" },
-        },
-      });
+      subscriber.onRunFinishedEvent?.(successfulRun(input.runId));
       subscriber.onRunFinalized?.();
     });
     const agent = { runAgent } as unknown as HttpAgent;
@@ -5057,13 +4796,7 @@ describe("AGUIThreadRuntimeCore", () => {
         subscriber.onTextMessageContentEvent?.({
           event: { type: "TEXT_MESSAGE_CONTENT", delta: "Done." },
         });
-        subscriber.onRunFinishedEvent?.({
-          event: {
-            type: "RUN_FINISHED",
-            runId: input.runId,
-            outcome: { type: "success" },
-          },
-        });
+        subscriber.onRunFinishedEvent?.(successfulRun(input.runId));
         subscriber.onRunFinalized?.();
       });
     };
@@ -5232,13 +4965,7 @@ describe("AGUIThreadRuntimeCore", () => {
       subscriber.onTextMessageContentEvent?.({
         event: { type: "TEXT_MESSAGE_CONTENT", delta: "Done." },
       });
-      subscriber.onRunFinishedEvent?.({
-        event: {
-          type: "RUN_FINISHED",
-          runId: input.runId,
-          outcome: { type: "success" },
-        },
-      });
+      subscriber.onRunFinishedEvent?.(successfulRun(input.runId));
       subscriber.onRunFinalized?.();
     });
 
@@ -5269,13 +4996,11 @@ describe("AGUIThreadRuntimeCore", () => {
     expect(assistant.metadata.custom.agui).toBeUndefined();
   });
 
-  it("steerAway cancels every open interrupt", async () => {
+  const createTwoInterruptThread = () => {
     const runInputs: any[] = [];
-    let runCount = 0;
-    const runAgent = vi.fn(async (input: any, subscriber: any) => {
+    const runAgent = vi.fn(async (input: any, subscriber: AgUiSubscriber) => {
       runInputs.push(JSON.parse(JSON.stringify(input)));
-      runCount++;
-      if (runCount === 1) {
+      if (runInputs.length === 1) {
         subscriber.onRunFinishedEvent?.({
           event: {
             type: "RUN_FINISHED",
@@ -5292,24 +5017,23 @@ describe("AGUIThreadRuntimeCore", () => {
         subscriber.onRunFinalized?.();
         return;
       }
-      subscriber.onRunFinishedEvent?.({
-        event: {
-          type: "RUN_FINISHED",
-          runId: input.runId,
-          outcome: { type: "success" },
-        },
-      });
+      subscriber.onRunFinishedEvent?.(successfulRun(input.runId));
       subscriber.onRunFinalized?.();
     });
 
     const core = createCore({ runAgent } as unknown as HttpAgent);
+    return { runInputs, core };
+  };
+
+  it("steerAway cancels every open interrupt", async () => {
+    const { runInputs, core } = createTwoInterruptThread();
     await core.append(createAppendMessage());
     const pending = core.getPendingInterrupts();
     expect(pending?.interrupts).toHaveLength(2);
 
     await core.steerAway(createAppendMessage({ parentId: pending!.messageId }));
 
-    expect(runCount).toBe(2);
+    expect(runInputs).toHaveLength(2);
     expect(runInputs[1].resume).toEqual([
       { interruptId: "int-1", status: "cancelled" },
       { interruptId: "int-2", status: "cancelled" },
@@ -5322,13 +5046,7 @@ describe("AGUIThreadRuntimeCore", () => {
     const runAgent = vi.fn(async (input: any, subscriber: any) => {
       runInputs.push(JSON.parse(JSON.stringify(input)));
       runCount++;
-      subscriber.onRunFinishedEvent?.({
-        event: {
-          type: "RUN_FINISHED",
-          runId: input.runId,
-          outcome: { type: "success" },
-        },
-      });
+      subscriber.onRunFinishedEvent?.(successfulRun(input.runId));
       subscriber.onRunFinalized?.();
     });
 
@@ -5365,13 +5083,7 @@ describe("AGUIThreadRuntimeCore", () => {
         subscriber.onRunFinalized?.();
         return;
       }
-      subscriber.onRunFinishedEvent?.({
-        event: {
-          type: "RUN_FINISHED",
-          runId: input.runId,
-          outcome: { type: "success" },
-        },
-      });
+      subscriber.onRunFinishedEvent?.(successfulRun(input.runId));
       subscriber.onRunFinalized?.();
     });
 
@@ -5389,39 +5101,7 @@ describe("AGUIThreadRuntimeCore", () => {
   });
 
   it("steerAway honors an explicit resume override and cancels the rest", async () => {
-    const runInputs: any[] = [];
-    let runCount = 0;
-    const runAgent = vi.fn(async (input: any, subscriber: any) => {
-      runInputs.push(JSON.parse(JSON.stringify(input)));
-      runCount++;
-      if (runCount === 1) {
-        subscriber.onRunFinishedEvent?.({
-          event: {
-            type: "RUN_FINISHED",
-            runId: input.runId,
-            outcome: {
-              type: "interrupt",
-              interrupts: [
-                { id: "int-1", reason: "tool_call" },
-                { id: "int-2", reason: "confirmation" },
-              ],
-            },
-          },
-        });
-        subscriber.onRunFinalized?.();
-        return;
-      }
-      subscriber.onRunFinishedEvent?.({
-        event: {
-          type: "RUN_FINISHED",
-          runId: input.runId,
-          outcome: { type: "success" },
-        },
-      });
-      subscriber.onRunFinalized?.();
-    });
-
-    const core = createCore({ runAgent } as unknown as HttpAgent);
+    const { runInputs, core } = createTwoInterruptThread();
     await core.append(createAppendMessage());
 
     await core.steerAway("never mind", [
@@ -5438,13 +5118,7 @@ describe("AGUIThreadRuntimeCore", () => {
     let runCount = 0;
     const runAgent = vi.fn(async (input: any, subscriber: any) => {
       runCount++;
-      subscriber.onRunFinishedEvent?.({
-        event: {
-          type: "RUN_FINISHED",
-          runId: input.runId,
-          outcome: { type: "success" },
-        },
-      });
+      subscriber.onRunFinishedEvent?.(successfulRun(input.runId));
       subscriber.onRunFinalized?.();
     });
 
@@ -5458,10 +5132,8 @@ describe("AGUIThreadRuntimeCore", () => {
     expect(runCount).toBe(1);
   });
 
-  it("steerAway rejects unknown or duplicate interrupt ids", async () => {
-    let runCount = 0;
-    const runAgent = vi.fn(async (input: any, subscriber: any) => {
-      runCount++;
+  const createInterruptedThread = () => {
+    const runAgent = vi.fn(async (input: any, subscriber: AgUiSubscriber) => {
       subscriber.onRunFinishedEvent?.({
         event: {
           type: "RUN_FINISHED",
@@ -5474,8 +5146,14 @@ describe("AGUIThreadRuntimeCore", () => {
       });
       subscriber.onRunFinalized?.();
     });
+    const agent = { runAgent } as unknown as HttpAgent;
 
-    const core = createCore({ runAgent } as unknown as HttpAgent);
+    const core = createCore(agent);
+    return { core, runAgent };
+  };
+
+  it("steerAway rejects unknown or duplicate interrupt ids", async () => {
+    const { core, runAgent } = createInterruptedThread();
     await core.append(createAppendMessage());
 
     await expect(
@@ -5487,27 +5165,11 @@ describe("AGUIThreadRuntimeCore", () => {
         { interruptId: "int-1", status: "resolved" },
       ]),
     ).rejects.toThrow("duplicate response");
-    expect(runCount).toBe(1);
+    expect(runAgent).toHaveBeenCalledTimes(1);
   });
 
   it("steerAway rejects entries without an interruptId or with an invalid status", async () => {
-    let runCount = 0;
-    const runAgent = vi.fn(async (input: any, subscriber: any) => {
-      runCount++;
-      subscriber.onRunFinishedEvent?.({
-        event: {
-          type: "RUN_FINISHED",
-          runId: input.runId,
-          outcome: {
-            type: "interrupt",
-            interrupts: [{ id: "int-1", reason: "tool_call" }],
-          },
-        },
-      });
-      subscriber.onRunFinalized?.();
-    });
-
-    const core = createCore({ runAgent } as unknown as HttpAgent);
+    const { core, runAgent } = createInterruptedThread();
     await core.append(createAppendMessage());
 
     await expect(
@@ -5516,7 +5178,7 @@ describe("AGUIThreadRuntimeCore", () => {
     await expect(
       core.steerAway("x", [{ interruptId: "int-1", status: "nope" } as any]),
     ).rejects.toThrow(/invalid status "nope" for interrupt int-1/);
-    expect(runCount).toBe(1);
+    expect(runAgent).toHaveBeenCalledTimes(1);
   });
 
   it("waits only for listed tool calls across a run, reload, and resume", async () => {
@@ -5542,13 +5204,7 @@ describe("AGUIThreadRuntimeCore", () => {
           },
         });
       } else {
-        subscriber.onRunFinishedEvent?.({
-          event: {
-            type: "RUN_FINISHED",
-            runId: input.runId,
-            outcome: { type: "success" },
-          },
-        });
+        subscriber.onRunFinishedEvent?.(successfulRun(input.runId));
       }
       subscriber.onRunFinalized?.();
     });
@@ -5558,9 +5214,9 @@ describe("AGUIThreadRuntimeCore", () => {
 
     expect(core.getPendingToolCalls()?.toolCallIds).toEqual(["A"]);
     const wire = toAgUiMessages(core.getMessages());
-    expect(
-      wire.find((message) => message.role === "assistant")?.metadata,
-    ).toBeUndefined();
+    const sent = wire.find((message) => message.role === "assistant");
+    expect(sent?.toolCalls?.map((call) => call.id)).toEqual(["A", "B"]);
+    expect(sent!.metadata).toBeUndefined();
     const reloaded = createCore(agent);
     reloaded.applyExternalMessages(core.getMessages());
     expect(reloaded.getPendingToolCalls()?.toolCallIds).toEqual(["A"]);
@@ -6084,13 +5740,7 @@ describe("AGUIThreadRuntimeCore", () => {
       subscriber.onTextMessageContentEvent?.({
         event: { type: "TEXT_MESSAGE_CONTENT", delta: "Done." },
       });
-      subscriber.onRunFinishedEvent?.({
-        event: {
-          type: "RUN_FINISHED",
-          runId: input.runId,
-          outcome: { type: "success" },
-        },
-      });
+      subscriber.onRunFinishedEvent?.(successfulRun(input.runId));
       subscriber.onRunFinalized?.();
     });
 
@@ -6126,95 +5776,80 @@ describe("AGUIThreadRuntimeCore", () => {
     ).toBe(true);
   });
 
-  it("resolves a subagent's frontend tool call through addToolResult and resumes the run", async () => {
-    const runInputs: any[] = [];
-    let runCount = 0;
-    const runAgent = vi.fn(async (input: any, subscriber: any) => {
-      runInputs.push(JSON.parse(JSON.stringify(input)));
-      runCount++;
-      if (runCount === 1) {
-        subscriber.onToolCallStartEvent?.({
-          event: {
-            type: "TOOL_CALL_START",
-            toolCallId: "t-spawn",
-            toolCallName: "task",
-          },
-        });
-        subscriber.onToolCallEndEvent?.({
-          event: { type: "TOOL_CALL_END", toolCallId: "t-spawn" },
-        });
-        subscriber.onToolCallResultEvent?.({
-          event: {
-            type: "TOOL_CALL_RESULT",
-            messageId: "m-spawn",
-            toolCallId: "t-spawn",
-            content: "spawned",
-            role: "tool",
-          },
-        });
-        subscriber.onSubagentStartedEvent?.({
-          event: {
-            type: "SUBAGENT_STARTED",
-            subagentRunId: "sub-1",
-            name: "investigate",
-            parentToolCallId: "t-spawn",
-          },
-        });
-        subscriber.onToolCallStartEvent?.({
-          event: {
-            type: "TOOL_CALL_START",
-            toolCallId: "nested-1",
-            toolCallName: "search",
-            subagentRunId: "sub-1",
-          },
-        });
-        subscriber.onToolCallArgsEvent?.({
-          event: {
-            type: "TOOL_CALL_ARGS",
-            toolCallId: "nested-1",
-            delta: '{"q":"x"}',
-            subagentRunId: "sub-1",
-          },
-        });
-        subscriber.onToolCallEndEvent?.({
-          event: {
-            type: "TOOL_CALL_END",
-            toolCallId: "nested-1",
-            subagentRunId: "sub-1",
-          },
-        });
-        subscriber.onRunFinishedEvent?.({
-          event: {
-            type: "RUN_FINISHED",
-            runId: input.runId,
-            outcome: { type: "success" },
-          },
-        });
-        subscriber.onRunFinalized?.();
-        return;
-      }
-      subscriber.onRunFinishedEvent?.({
+  const emitNestedSearch = (subscriber: AgUiSubscriber, args?: string) => {
+    subscriber.onToolCallStartEvent?.({
+      event: {
+        type: "TOOL_CALL_START",
+        toolCallId: "t-spawn",
+        toolCallName: "task",
+      },
+    });
+    subscriber.onToolCallEndEvent?.({
+      event: { type: "TOOL_CALL_END", toolCallId: "t-spawn" },
+    });
+    subscriber.onToolCallResultEvent?.({
+      event: {
+        type: "TOOL_CALL_RESULT",
+        messageId: "m-spawn",
+        toolCallId: "t-spawn",
+        content: "spawned",
+        role: "tool",
+      },
+    });
+    subscriber.onSubagentStartedEvent?.({
+      event: {
+        type: "SUBAGENT_STARTED",
+        subagentRunId: "sub-1",
+        name: "investigate",
+        parentToolCallId: "t-spawn",
+      },
+    });
+    subscriber.onToolCallStartEvent?.({
+      event: {
+        type: "TOOL_CALL_START",
+        toolCallId: "nested-1",
+        toolCallName: "search",
+        subagentRunId: "sub-1",
+      },
+    });
+    if (args !== undefined) {
+      subscriber.onToolCallArgsEvent?.({
         event: {
-          type: "RUN_FINISHED",
-          runId: input.runId,
-          outcome: { type: "success" },
+          type: "TOOL_CALL_ARGS",
+          toolCallId: "nested-1",
+          delta: args,
+          subagentRunId: "sub-1",
         },
       });
+    }
+    subscriber.onToolCallEndEvent?.({
+      event: {
+        type: "TOOL_CALL_END",
+        toolCallId: "nested-1",
+        subagentRunId: "sub-1",
+      },
+    });
+  };
+
+  it("resolves a subagent's frontend tool call through addToolResult and resumes the run", async () => {
+    const runInputs: any[] = [];
+    const runAgent = vi.fn(async (input: any, subscriber: AgUiSubscriber) => {
+      runInputs.push(JSON.parse(JSON.stringify(input)));
+      if (runInputs.length === 1) emitNestedSearch(subscriber, '{"q":"x"}');
+      subscriber.onRunFinishedEvent?.(successfulRun(input.runId));
       subscriber.onRunFinalized?.();
     });
 
     const core = createCore({ runAgent } as unknown as HttpAgent);
     await core.append(createAppendMessage());
-    await new Promise((r) => setTimeout(r, 0));
 
     const pending = core.getPendingToolCalls();
     expect(pending?.toolCallIds).toEqual(["nested-1"]);
 
-    expect(core.findMessageIdForToolCall("nested-1")).toBe(pending!.messageId);
+    const owner = core.getMessages().find((m) => m.role === "assistant")!;
+    expect(pending?.messageId).toBe(owner.id);
+    expect(core.findMessageIdForToolCall("nested-1")).toBe(owner.id);
 
-    // Core's ToolInvocationTracker path resolves a nested call to the nested
-    // subagent message's id ("sub-1"), not a session message id — the runtime
-    // must re-anchor it onto the owning top-level message.
     core.addToolResult({
       messageId: "sub-1",
       toolCallId: "nested-1",
@@ -6222,14 +5857,24 @@ describe("AGUIThreadRuntimeCore", () => {
       result: { found: true },
       isError: false,
     });
-    await new Promise((r) => setTimeout(r, 0));
-
-    expect(runCount).toBe(2);
+    await vi.waitFor(() => {
+      expect(runAgent).toHaveBeenCalledTimes(2);
+      expect(core.isRunning()).toBe(false);
+    });
     const run2Messages = runInputs[1]?.messages ?? [];
     const toolMsg = run2Messages.find(
       (m: any) => m.role === "tool" && m.toolCallId === "nested-1",
     );
-    expect(toolMsg?.content).toContain("found");
+    expect(JSON.parse(toolMsg.content)).toEqual({ found: true });
+    const assistantInput = run2Messages.find(
+      (m: any) => m.role === "assistant",
+    );
+    expect(assistantInput.toolCalls).toContainEqual(
+      expect.objectContaining({
+        id: "nested-1",
+        function: { name: "search", arguments: '{"q":"x"}' },
+      }),
+    );
 
     const assistant = core
       .getMessages()
@@ -6246,58 +5891,11 @@ describe("AGUIThreadRuntimeCore", () => {
 
   it("applies a cross-run TOOL_CALL_RESULT to a nested tool call from an earlier run", async () => {
     let runCount = 0;
-    const runAgent = vi.fn(async (input: any, subscriber: any) => {
+    const runAgent = vi.fn(async (input: any, subscriber: AgUiSubscriber) => {
       runCount++;
       if (runCount === 1) {
-        subscriber.onToolCallStartEvent?.({
-          event: {
-            type: "TOOL_CALL_START",
-            toolCallId: "t-spawn",
-            toolCallName: "task",
-          },
-        });
-        subscriber.onToolCallEndEvent?.({
-          event: { type: "TOOL_CALL_END", toolCallId: "t-spawn" },
-        });
-        subscriber.onToolCallResultEvent?.({
-          event: {
-            type: "TOOL_CALL_RESULT",
-            messageId: "m-spawn",
-            toolCallId: "t-spawn",
-            content: "spawned",
-            role: "tool",
-          },
-        });
-        subscriber.onSubagentStartedEvent?.({
-          event: {
-            type: "SUBAGENT_STARTED",
-            subagentRunId: "sub-1",
-            name: "investigate",
-            parentToolCallId: "t-spawn",
-          },
-        });
-        subscriber.onToolCallStartEvent?.({
-          event: {
-            type: "TOOL_CALL_START",
-            toolCallId: "nested-1",
-            toolCallName: "search",
-            subagentRunId: "sub-1",
-          },
-        });
-        subscriber.onToolCallEndEvent?.({
-          event: {
-            type: "TOOL_CALL_END",
-            toolCallId: "nested-1",
-            subagentRunId: "sub-1",
-          },
-        });
-        subscriber.onRunFinishedEvent?.({
-          event: {
-            type: "RUN_FINISHED",
-            runId: input.runId,
-            outcome: { type: "success" },
-          },
-        });
+        emitNestedSearch(subscriber);
+        subscriber.onRunFinishedEvent?.(successfulRun(input.runId));
         subscriber.onRunFinalized?.();
         return;
       }
@@ -6321,13 +5919,7 @@ describe("AGUIThreadRuntimeCore", () => {
       subscriber.onTextMessageEndEvent?.({
         event: { type: "TEXT_MESSAGE_END", messageId: "t2" },
       });
-      subscriber.onRunFinishedEvent?.({
-        event: {
-          type: "RUN_FINISHED",
-          runId: input.runId,
-          outcome: { type: "success" },
-        },
-      });
+      subscriber.onRunFinishedEvent?.(successfulRun(input.runId));
       subscriber.onRunFinalized?.();
     });
 
@@ -6335,7 +5927,6 @@ describe("AGUIThreadRuntimeCore", () => {
       autoCancelPendingToolCalls: false,
     });
     await core.append(createAppendMessage());
-    await new Promise((r) => setTimeout(r, 0));
 
     const firstAssistant = core
       .getMessages()
@@ -6345,7 +5936,6 @@ describe("AGUIThreadRuntimeCore", () => {
     await core.append(
       createAppendMessage({ parentId: core.getMessages().at(-1)!.id }),
     );
-    await new Promise((r) => setTimeout(r, 0));
 
     expect(runCount).toBe(2);
     const updated = core
@@ -6364,81 +5954,20 @@ describe("AGUIThreadRuntimeCore", () => {
   });
 
   it("cancels a subagent's pending tool call on steerAway", async () => {
-    let runCount = 0;
     const runInputs: any[] = [];
-    const runAgent = vi.fn(async (input: any, subscriber: any) => {
+    const runAgent = vi.fn(async (input: any, subscriber: AgUiSubscriber) => {
       runInputs.push(JSON.parse(JSON.stringify(input)));
-      runCount++;
-      if (runCount === 1) {
-        subscriber.onToolCallStartEvent?.({
-          event: {
-            type: "TOOL_CALL_START",
-            toolCallId: "t-spawn",
-            toolCallName: "task",
-          },
-        });
-        subscriber.onToolCallEndEvent?.({
-          event: { type: "TOOL_CALL_END", toolCallId: "t-spawn" },
-        });
-        subscriber.onToolCallResultEvent?.({
-          event: {
-            type: "TOOL_CALL_RESULT",
-            messageId: "m-spawn",
-            toolCallId: "t-spawn",
-            content: "spawned",
-            role: "tool",
-          },
-        });
-        subscriber.onSubagentStartedEvent?.({
-          event: {
-            type: "SUBAGENT_STARTED",
-            subagentRunId: "sub-1",
-            name: "investigate",
-            parentToolCallId: "t-spawn",
-          },
-        });
-        subscriber.onToolCallStartEvent?.({
-          event: {
-            type: "TOOL_CALL_START",
-            toolCallId: "nested-1",
-            toolCallName: "search",
-            subagentRunId: "sub-1",
-          },
-        });
-        subscriber.onToolCallEndEvent?.({
-          event: {
-            type: "TOOL_CALL_END",
-            toolCallId: "nested-1",
-            subagentRunId: "sub-1",
-          },
-        });
-        subscriber.onRunFinishedEvent?.({
-          event: {
-            type: "RUN_FINISHED",
-            runId: input.runId,
-            outcome: { type: "success" },
-          },
-        });
-        subscriber.onRunFinalized?.();
-        return;
-      }
-      subscriber.onRunFinishedEvent?.({
-        event: {
-          type: "RUN_FINISHED",
-          runId: input.runId,
-          outcome: { type: "success" },
-        },
-      });
+      if (runInputs.length === 1) emitNestedSearch(subscriber);
+      subscriber.onRunFinishedEvent?.(successfulRun(input.runId));
       subscriber.onRunFinalized?.();
     });
 
     const core = createCore({ runAgent } as unknown as HttpAgent);
     await core.append(createAppendMessage());
-    await new Promise((r) => setTimeout(r, 0));
     expect(core.getPendingToolCalls()?.toolCallIds).toEqual(["nested-1"]);
 
     await core.steerAway("changed my mind");
-    expect(runCount).toBe(2);
+    expect(runAgent).toHaveBeenCalledTimes(2);
 
     const assistant = core
       .getMessages()
@@ -6458,7 +5987,9 @@ describe("AGUIThreadRuntimeCore", () => {
     const toolMsg = run2Messages.find(
       (m: any) => m.role === "tool" && m.toolCallId === "nested-1",
     );
-    expect(toolMsg?.content).toContain("cancelled");
+    expect(JSON.parse(toolMsg.content)).toEqual({
+      error: "Tool call cancelled by user",
+    });
   });
 
   it("preserves a frontend-injected nested result across an aggregator re-emit", async () => {
@@ -6521,13 +6052,7 @@ describe("AGUIThreadRuntimeCore", () => {
       subscriber.onTextMessageEndEvent?.({
         event: { type: "TEXT_MESSAGE_END", messageId: "t1" },
       });
-      subscriber.onRunFinishedEvent?.({
-        event: {
-          type: "RUN_FINISHED",
-          runId: input.runId,
-          outcome: { type: "success" },
-        },
-      });
+      subscriber.onRunFinishedEvent?.(successfulRun(input.runId));
       subscriber.onRunFinalized?.();
     });
 
@@ -6608,13 +6133,7 @@ describe("AGUIThreadRuntimeCore", () => {
             subagentRunId: "sub-1",
           },
         });
-        subscriber.onRunFinishedEvent?.({
-          event: {
-            type: "RUN_FINISHED",
-            runId: input.runId,
-            outcome: { type: "success" },
-          },
-        });
+        subscriber.onRunFinishedEvent?.(successfulRun(input.runId));
         subscriber.onRunFinalized?.();
         return;
       }
@@ -6629,13 +6148,7 @@ describe("AGUIThreadRuntimeCore", () => {
           },
         },
       });
-      subscriber.onRunFinishedEvent?.({
-        event: {
-          type: "RUN_FINISHED",
-          runId: input.runId,
-          outcome: { type: "success" },
-        },
-      });
+      subscriber.onRunFinishedEvent?.(successfulRun(input.runId));
       subscriber.onRunFinalized?.();
     });
 
@@ -6745,13 +6258,7 @@ describe("AGUIThreadRuntimeCore", () => {
         subscriber.onRunFinalized?.();
         return;
       }
-      subscriber.onRunFinishedEvent?.({
-        event: {
-          type: "RUN_FINISHED",
-          runId: input.runId,
-          outcome: { type: "success" },
-        },
-      });
+      subscriber.onRunFinishedEvent?.(successfulRun(input.runId));
       subscriber.onRunFinalized?.();
     });
 
@@ -6825,13 +6332,7 @@ describe("AGUIThreadRuntimeCore", () => {
         notifyRunFinished(subscriber, "run");
         return;
       }
-      subscriber.onRunFinishedEvent?.({
-        event: {
-          type: "RUN_FINISHED",
-          runId: input.runId,
-          outcome: { type: "success" },
-        },
-      });
+      subscriber.onRunFinishedEvent?.(successfulRun(input.runId));
       subscriber.onRunFinalized?.();
     });
 
@@ -6888,13 +6389,7 @@ describe("AGUIThreadRuntimeCore", () => {
         notifyRunFinished(subscriber, "run");
         return;
       }
-      subscriber.onRunFinishedEvent?.({
-        event: {
-          type: "RUN_FINISHED",
-          runId: input.runId,
-          outcome: { type: "success" },
-        },
-      });
+      subscriber.onRunFinishedEvent?.(successfulRun(input.runId));
       subscriber.onRunFinalized?.();
     });
 
@@ -7021,13 +6516,7 @@ describe("AGUIThreadRuntimeCore", () => {
       subscriber.onTextMessageContentEvent?.({
         event: { type: "TEXT_MESSAGE_CONTENT", delta: "Done." },
       });
-      subscriber.onRunFinishedEvent?.({
-        event: {
-          type: "RUN_FINISHED",
-          runId: input.runId,
-          outcome: { type: "success" },
-        },
-      });
+      subscriber.onRunFinishedEvent?.(successfulRun(input.runId));
       subscriber.onRunFinalized?.();
     });
     return {
@@ -7281,13 +6770,7 @@ describe("AGUIThreadRuntimeCore", () => {
       subscriber.onTextMessageContentEvent?.({
         event: { type: "TEXT_MESSAGE_CONTENT", delta: "Done." },
       });
-      subscriber.onRunFinishedEvent?.({
-        event: {
-          type: "RUN_FINISHED",
-          runId: input.runId,
-          outcome: { type: "success" },
-        },
-      });
+      subscriber.onRunFinishedEvent?.(successfulRun(input.runId));
       subscriber.onRunFinalized?.();
     });
     const agent = { runAgent } as unknown as HttpAgent;
@@ -7337,13 +6820,7 @@ describe("AGUIThreadRuntimeCore", () => {
           role: "tool",
         },
       });
-      subscriber.onRunFinishedEvent?.({
-        event: {
-          type: "RUN_FINISHED",
-          runId: input.runId,
-          outcome: { type: "success" },
-        },
-      });
+      subscriber.onRunFinishedEvent?.(successfulRun(input.runId));
       subscriber.onRunFinalized?.();
     });
     const agent = { runAgent } as unknown as HttpAgent;
@@ -7398,13 +6875,7 @@ describe("AGUIThreadRuntimeCore", () => {
       subscriber.onTextMessageContentEvent?.({
         event: { type: "TEXT_MESSAGE_CONTENT", delta: "It is 42." },
       });
-      subscriber.onRunFinishedEvent?.({
-        event: {
-          type: "RUN_FINISHED",
-          runId: input.runId,
-          outcome: { type: "success" },
-        },
-      });
+      subscriber.onRunFinishedEvent?.(successfulRun(input.runId));
       subscriber.onRunFinalized?.();
     });
     const agent = { runAgent } as unknown as HttpAgent;
@@ -7485,13 +6956,7 @@ describe("AGUIThreadRuntimeCore", () => {
           role: "tool",
         },
       });
-      subscriber.onRunFinishedEvent?.({
-        event: {
-          type: "RUN_FINISHED",
-          runId: input.runId,
-          outcome: { type: "success" },
-        },
-      });
+      subscriber.onRunFinishedEvent?.(successfulRun(input.runId));
       subscriber.onRunFinalized?.();
     });
     const agent = { runAgent } as unknown as HttpAgent;
@@ -7589,31 +7054,44 @@ describe("AGUIThreadRuntimeCore", () => {
     ]);
   });
 
-  it("applies a later cross-run result when the snapshot only attached the app", async () => {
-    const runAgent = vi.fn(async (_input: any, subscriber: any) => {
-      subscriber.onMessagesSnapshotEvent?.({
-        event: {
-          type: "MESSAGES_SNAPSHOT",
-          messages: [
-            { id: "msg-1", role: "user", content: "What's the weather?" },
+  const snapshotWeatherCall = (core: AgUiThreadController) => {
+    const assistant = core.getMessages().find((m) => m.role === "assistant");
+    const call = assistant?.content.find((part) => part.type === "tool-call");
+    expect(call).toMatchObject({
+      toolCallId: "call-1",
+      toolName: "get_weather",
+      args: { city: "Paris" },
+    });
+    return call!;
+  };
+
+  const weatherSnapshot = () => ({
+    event: {
+      type: "MESSAGES_SNAPSHOT",
+      messages: [
+        { id: "msg-1", role: "user", content: "What's the weather?" },
+        {
+          id: "msg-2",
+          role: "assistant",
+          content: "",
+          toolCalls: [
             {
-              id: "msg-2",
-              role: "assistant",
-              content: "",
-              toolCalls: [
-                {
-                  id: "call-1",
-                  type: "function",
-                  function: {
-                    name: "get_weather",
-                    arguments: '{"city":"Paris"}',
-                  },
-                },
-              ],
+              id: "call-1",
+              type: "function",
+              function: {
+                name: "get_weather",
+                arguments: '{"city":"Paris"}',
+              },
             },
           ],
         },
-      });
+      ],
+    },
+  });
+
+  it("applies a later cross-run result when the snapshot only attached the app", async () => {
+    const runAgent = vi.fn(async (_input: any, subscriber: any) => {
+      subscriber.onMessagesSnapshotEvent?.(weatherSnapshot());
       subscriber.onActivitySnapshotEvent?.({
         event: {
           type: "ACTIVITY_SNAPSHOT",
@@ -7641,13 +7119,8 @@ describe("AGUIThreadRuntimeCore", () => {
     const core = createCore(agent);
     await core.append(createAppendMessage());
 
-    const assistant = core
-      .getMessages()
-      .find((m) => m.role === "assistant") as ThreadAssistantMessage;
-    const toolPart = assistant.content.find(
-      (p) => p.type === "tool-call",
-    ) as any;
-    expect(toolPart.mcp.app).toEqual({
+    const toolPart = snapshotWeatherCall(core);
+    expect(toolPart.mcp?.app).toEqual({
       resourceUri: "ui://srv/mcp-app.html",
       serverId: "srv",
     });
@@ -7656,29 +7129,7 @@ describe("AGUIThreadRuntimeCore", () => {
 
   it("attaches mcp app metadata from a cross-run TOOL_CALL_RESULT's _meta ui/resourceUri carrier", async () => {
     const runAgent = vi.fn(async (_input: any, subscriber: any) => {
-      subscriber.onMessagesSnapshotEvent?.({
-        event: {
-          type: "MESSAGES_SNAPSHOT",
-          messages: [
-            { id: "msg-1", role: "user", content: "What's the weather?" },
-            {
-              id: "msg-2",
-              role: "assistant",
-              content: "",
-              toolCalls: [
-                {
-                  id: "call-1",
-                  type: "function",
-                  function: {
-                    name: "get_weather",
-                    arguments: '{"city":"Paris"}',
-                  },
-                },
-              ],
-            },
-          ],
-        },
-      });
+      subscriber.onMessagesSnapshotEvent?.(weatherSnapshot());
       subscriber.onToolCallResultEvent?.({
         event: {
           type: "TOOL_CALL_RESULT",
@@ -7696,12 +7147,7 @@ describe("AGUIThreadRuntimeCore", () => {
     const core = createCore(agent);
     await core.append(createAppendMessage());
 
-    const assistant = core
-      .getMessages()
-      .find((m) => m.role === "assistant") as ThreadAssistantMessage;
-    const toolPart = assistant.content.find(
-      (p) => p.type === "tool-call",
-    ) as any;
+    const toolPart = snapshotWeatherCall(core);
     expect(toolPart.mcp).toEqual({
       app: { resourceUri: "ui://example/widget" },
     });
@@ -7714,29 +7160,7 @@ describe("AGUIThreadRuntimeCore", () => {
       isError: false,
     };
     const runAgent = vi.fn(async (_input: any, subscriber: any) => {
-      subscriber.onMessagesSnapshotEvent?.({
-        event: {
-          type: "MESSAGES_SNAPSHOT",
-          messages: [
-            { id: "msg-1", role: "user", content: "What's the weather?" },
-            {
-              id: "msg-2",
-              role: "assistant",
-              content: "",
-              toolCalls: [
-                {
-                  id: "call-1",
-                  type: "function",
-                  function: {
-                    name: "get_weather",
-                    arguments: '{"city":"Paris"}',
-                  },
-                },
-              ],
-            },
-          ],
-        },
-      });
+      subscriber.onMessagesSnapshotEvent?.(weatherSnapshot());
       subscriber.onActivitySnapshotEvent?.({
         event: {
           type: "ACTIVITY_SNAPSHOT",
@@ -7765,12 +7189,7 @@ describe("AGUIThreadRuntimeCore", () => {
     const core = createCore(agent);
     await core.append(createAppendMessage());
 
-    const assistant = core
-      .getMessages()
-      .find((m) => m.role === "assistant") as ThreadAssistantMessage;
-    const toolPart = assistant.content.find(
-      (p) => p.type === "tool-call",
-    ) as any;
+    const toolPart = snapshotWeatherCall(core);
     expect(toolPart.result).toEqual(callToolResult);
     expect(toolPart.modelContent).toEqual([
       { type: "text", text: '{"temperature":"22C"}' },
@@ -7837,29 +7256,7 @@ describe("AGUIThreadRuntimeCore", () => {
 
   it("clears a stale cross-run error when the snapshot result succeeds", async () => {
     const runAgent = vi.fn(async (_input: any, subscriber: any) => {
-      subscriber.onMessagesSnapshotEvent?.({
-        event: {
-          type: "MESSAGES_SNAPSHOT",
-          messages: [
-            { id: "msg-1", role: "user", content: "What's the weather?" },
-            {
-              id: "msg-2",
-              role: "assistant",
-              content: "",
-              toolCalls: [
-                {
-                  id: "call-1",
-                  type: "function",
-                  function: {
-                    name: "get_weather",
-                    arguments: '{"city":"Paris"}',
-                  },
-                },
-              ],
-            },
-          ],
-        },
-      });
+      subscriber.onMessagesSnapshotEvent?.(weatherSnapshot());
       subscriber.onToolCallResultEvent?.({
         event: {
           type: "TOOL_CALL_RESULT",
@@ -7892,12 +7289,7 @@ describe("AGUIThreadRuntimeCore", () => {
     const core = createCore(agent);
     await core.append(createAppendMessage());
 
-    const assistant = core
-      .getMessages()
-      .find((m) => m.role === "assistant") as ThreadAssistantMessage;
-    const toolPart = assistant.content.find(
-      (p) => p.type === "tool-call",
-    ) as any;
+    const toolPart = snapshotWeatherCall(core);
     expect(toolPart.isError).toBe(false);
     expect(toolPart.result).toEqual({
       content: [{ type: "text", text: "22C" }],
@@ -8651,86 +8043,43 @@ describe("AGUIThreadRuntimeCore", () => {
     expect(onCancel).not.toHaveBeenCalled();
   });
 
-  it("rejects resume responses with unknown interrupt ids", async () => {
-    const runAgent = vi.fn(async (input: any, subscriber: any) => {
-      subscriber.onRunFinishedEvent?.({
-        event: {
-          type: "RUN_FINISHED",
-          runId: input.runId,
-          outcome: {
-            type: "interrupt",
-            interrupts: [{ id: "int-1", reason: "tool_call" }],
-          },
-        },
-      });
-      subscriber.onRunFinalized?.();
-    });
-    const agent = { runAgent } as unknown as HttpAgent;
-
-    const core = createCore(agent);
+  it.each([
+    {
+      label: "unknown interrupt id alongside answered interrupt",
+      responses: [
+        { interruptId: "int-1", status: "resolved" as const },
+        { interruptId: "int-unknown", status: "resolved" as const },
+      ],
+      error: /unknown interrupt id int-unknown/,
+    },
+    {
+      label: "unknown interrupt id when open interrupts are unanswered",
+      responses: [{ interruptId: "int-unknown", status: "resolved" as const }],
+      error: /unknown interrupt id int-unknown/,
+    },
+    {
+      label: "same unknown interrupt id submitted twice",
+      responses: [
+        { interruptId: "int-unknown", status: "resolved" as const },
+        { interruptId: "int-unknown", status: "cancelled" as const },
+      ],
+      error: /unknown interrupt id int-unknown/,
+    },
+    {
+      label: "duplicate known interrupt id",
+      responses: [
+        { interruptId: "int-1", status: "resolved" as const },
+        { interruptId: "int-1", status: "cancelled" as const },
+      ],
+      error: /duplicate response/,
+    },
+  ])("rejects resume responses with $label", async ({ responses, error }) => {
+    const { core, runAgent } = createInterruptedThread();
     await core.append(createAppendMessage());
 
-    await expect(
-      core.submitInterruptResponses([
-        { interruptId: "int-1", status: "resolved" },
-        { interruptId: "int-unknown", status: "resolved" },
-      ]),
-    ).rejects.toThrow(/unknown interrupt id int-unknown/);
-    expect(runAgent).toHaveBeenCalledTimes(1);
-  });
-
-  it("reports an unknown interrupt id even when open interrupts are unanswered", async () => {
-    const runAgent = vi.fn(async (input: any, subscriber: any) => {
-      subscriber.onRunFinishedEvent?.({
-        event: {
-          type: "RUN_FINISHED",
-          runId: input.runId,
-          outcome: {
-            type: "interrupt",
-            interrupts: [{ id: "int-1", reason: "tool_call" }],
-          },
-        },
-      });
-      subscriber.onRunFinalized?.();
-    });
-    const agent = { runAgent } as unknown as HttpAgent;
-
-    const core = createCore(agent);
-    await core.append(createAppendMessage());
-
-    await expect(
-      core.submitInterruptResponses([
-        { interruptId: "int-unknown", status: "resolved" },
-      ]),
-    ).rejects.toThrow(/unknown interrupt id int-unknown/);
-    expect(runAgent).toHaveBeenCalledTimes(1);
-  });
-
-  it("reports an unknown interrupt id when the same unknown id is submitted twice", async () => {
-    const runAgent = vi.fn(async (input: any, subscriber: any) => {
-      subscriber.onRunFinishedEvent?.({
-        event: {
-          type: "RUN_FINISHED",
-          runId: input.runId,
-          outcome: {
-            type: "interrupt",
-            interrupts: [{ id: "int-1", reason: "tool_call" }],
-          },
-        },
-      });
-      subscriber.onRunFinalized?.();
-    });
-    const agent = { runAgent } as unknown as HttpAgent;
-
-    const core = createCore(agent);
-    await core.append(createAppendMessage());
-
-    await expect(
-      core.submitInterruptResponses([
-        { interruptId: "int-unknown", status: "resolved" },
-        { interruptId: "int-unknown", status: "cancelled" },
-      ]),
-    ).rejects.toThrow(/unknown interrupt id int-unknown/);
+    await expect(core.submitInterruptResponses(responses)).rejects.toThrow(
+      error,
+    );
     expect(runAgent).toHaveBeenCalledTimes(1);
   });
 
@@ -8762,51 +8111,8 @@ describe("AGUIThreadRuntimeCore", () => {
     ).rejects.toThrow(/malformed expiresAt/);
   });
 
-  it("rejects duplicate interruptId in resume responses", async () => {
-    const runAgent = vi.fn(async (input: any, subscriber: any) => {
-      subscriber.onRunFinishedEvent?.({
-        event: {
-          type: "RUN_FINISHED",
-          runId: input.runId,
-          outcome: {
-            type: "interrupt",
-            interrupts: [{ id: "int-1", reason: "tool_call" }],
-          },
-        },
-      });
-      subscriber.onRunFinalized?.();
-    });
-    const agent = { runAgent } as unknown as HttpAgent;
-
-    const core = createCore(agent);
-    await core.append(createAppendMessage());
-
-    await expect(
-      core.submitInterruptResponses([
-        { interruptId: "int-1", status: "resolved" },
-        { interruptId: "int-1", status: "cancelled" },
-      ]),
-    ).rejects.toThrow(/duplicate response/);
-    expect(runAgent).toHaveBeenCalledTimes(1);
-  });
-
   it("rejects resume entries without an interruptId or with an invalid status", async () => {
-    const runAgent = vi.fn(async (input: any, subscriber: any) => {
-      subscriber.onRunFinishedEvent?.({
-        event: {
-          type: "RUN_FINISHED",
-          runId: input.runId,
-          outcome: {
-            type: "interrupt",
-            interrupts: [{ id: "int-1", reason: "tool_call" }],
-          },
-        },
-      });
-      subscriber.onRunFinalized?.();
-    });
-    const agent = { runAgent } as unknown as HttpAgent;
-
-    const core = createCore(agent);
+    const { core, runAgent } = createInterruptedThread();
     await core.append(createAppendMessage());
 
     await expect(
@@ -8874,22 +8180,7 @@ describe("AGUIThreadRuntimeCore", () => {
   });
 
   it("blocks append/reload/resume while interrupts are pending", async () => {
-    const runAgent = vi.fn(async (input: any, subscriber: any) => {
-      subscriber.onRunFinishedEvent?.({
-        event: {
-          type: "RUN_FINISHED",
-          runId: input.runId,
-          outcome: {
-            type: "interrupt",
-            interrupts: [{ id: "int-1", reason: "tool_call" }],
-          },
-        },
-      });
-      subscriber.onRunFinalized?.();
-    });
-    const agent = { runAgent } as unknown as HttpAgent;
-
-    const core = createCore(agent);
+    const { core, runAgent } = createInterruptedThread();
     await core.append(createAppendMessage());
     expect(core.getPendingInterrupts()?.interrupts).toHaveLength(1);
 
@@ -8924,13 +8215,7 @@ describe("AGUIThreadRuntimeCore", () => {
           },
         });
       } else {
-        subscriber.onRunFinishedEvent?.({
-          event: {
-            type: "RUN_FINISHED",
-            runId: input.runId,
-            outcome: { type: "success" },
-          },
-        });
+        subscriber.onRunFinishedEvent?.(successfulRun(input.runId));
       }
       subscriber.onRunFinalized?.();
     });
@@ -8964,19 +8249,7 @@ describe("AGUIThreadRuntimeCore", () => {
     expect(stateAtRun).toEqual({ initial: false, snapshot: 42 });
   });
 
-  it("setState updates getState immediately", () => {
-    const agent = {
-      runAgent: vi.fn(async (_input, subscriber) => {
-        subscriber.onRunFinalized?.();
-      }),
-    } as unknown as HttpAgent;
-
-    const core = createCore(agent);
-    core.setState({ count: 7 });
-    expect(core.getState()).toEqual({ count: 7 });
-  });
-
-  it("setState rides the next run as input.state", async () => {
+  it("setState updates getState immediately and rides the next run as input.state", async () => {
     const runInputs: any[] = [];
     const agent = {
       runAgent: vi.fn(async (input, subscriber) => {
@@ -8987,6 +8260,7 @@ describe("AGUIThreadRuntimeCore", () => {
 
     const core = createCore(agent);
     core.setState({ count: 3, label: "optimistic" });
+    expect(core.getState()).toEqual({ count: 3, label: "optimistic" });
     await core.append(createAppendMessage());
 
     expect(runInputs[0].state).toEqual({ count: 3, label: "optimistic" });
@@ -9122,11 +8396,20 @@ describe("AGUIThreadRuntimeCore", () => {
       append,
     } as unknown as ThreadHistoryAdapter;
 
+    let runningId!: string;
     const agent = {
       runAgent: vi.fn(async (_input, subscriber) => {
         subscriber.onTextMessageContentEvent?.({
           event: { type: "TEXT_MESSAGE_CONTENT", delta: "ok" },
         });
+        const inFlight = core.getMessages().at(-1) as ThreadAssistantMessage;
+        runningId = inFlight.id;
+        expect(inFlight.metadata.isOptimistic).toBe(true);
+        expect(
+          append.mock.calls.some(
+            ([entry]) => entry.message.role === "assistant",
+          ),
+        ).toBe(false);
         subscriber.onRunFinalized?.();
       }),
     } as unknown as HttpAgent;
@@ -9134,6 +8417,7 @@ describe("AGUIThreadRuntimeCore", () => {
     const core = createCore(agent, { history });
     await core.append(createAppendMessage());
 
+    const [user, assistant] = core.getMessages();
     const assistantAppendEntry = append.mock.calls
       .map(([entry]) => entry)
       .find((entry) => entry.message.role === "assistant");
@@ -9144,17 +8428,22 @@ describe("AGUIThreadRuntimeCore", () => {
     ) {
       throw new Error("expected an assistant history entry");
     }
-    expect(assistantAppendEntry.message.id.startsWith("__optimistic__")).toBe(
-      false,
-    );
+    expect(assistantAppendEntry.parentId).toBe(user!.id);
+    expect(assistantAppendEntry.message.id).toBe(runningId);
+    expect(assistant!.id).toBe(runningId);
+    expect(assistantAppendEntry.message.metadata.isOptimistic).toBe(false);
   });
 
   it("stabilizes the assistant id at terminal state when no server messageId is provided", async () => {
+    let runningId!: string;
     const agent = {
       runAgent: vi.fn(async (_input, subscriber) => {
         subscriber.onTextMessageContentEvent?.({
           event: { type: "TEXT_MESSAGE_CONTENT", delta: "ok" },
         });
+        const inFlight = core.getMessages().at(-1) as ThreadAssistantMessage;
+        runningId = inFlight.id;
+        expect(inFlight.metadata.isOptimistic).toBe(true);
         notifyRunFinished(subscriber, "run");
       }),
     } as unknown as HttpAgent;
@@ -9163,8 +8452,10 @@ describe("AGUIThreadRuntimeCore", () => {
     await core.append(createAppendMessage());
 
     const assistant = core.getMessages().at(-1) as ThreadAssistantMessage;
-    expect(assistant.id.startsWith("__optimistic__")).toBe(false);
+    expect(assistant.id).toBe(runningId);
     expect(assistant.id.length).toBeGreaterThan(0);
+    expect(agUiWireMessageId(assistant)).toBe(runningId);
+    expect(assistant.metadata.isOptimistic).toBe(false);
     expect(assistant.status).toMatchObject({ type: "complete" });
   });
 
@@ -9230,6 +8521,7 @@ describe("AGUIThreadRuntimeCore", () => {
       append,
     } as unknown as ThreadHistoryAdapter;
 
+    let runningId: string | undefined;
     const agent = {
       runAgent: vi.fn(async (_input, subscriber) => {
         subscriber.onToolCallStartEvent?.({
@@ -9239,9 +8531,15 @@ describe("AGUIThreadRuntimeCore", () => {
             toolCallName: "lookup",
           },
         });
+        if (!runningId) {
+          const inFlight = core.getMessages().at(-1) as ThreadAssistantMessage;
+          runningId = inFlight.id;
+          expect(inFlight.metadata.isOptimistic).toBe(true);
+        }
         subscriber.onToolCallEndEvent?.({
           event: { type: "TOOL_CALL_END", toolCallId: "tc-leaky" },
         });
+        notifyRunFinished(subscriber, "run");
         subscriber.onRunFinalized?.();
       }),
     } as unknown as HttpAgent;
@@ -9249,10 +8547,19 @@ describe("AGUIThreadRuntimeCore", () => {
     const core = createCore(agent, { history });
     await core.append(createAppendMessage());
 
+    const user = core.getMessages()[0]!;
     const assistant = core
       .getMessages()
       .findLast((m) => m.role === "assistant") as ThreadAssistantMessage;
-    expect(assistant.id.startsWith("__optimistic__")).toBe(false);
+    expect(assistant.id).toBe(runningId);
+    expect(assistant.status).toEqual({
+      type: "requires-action",
+      reason: "tool-calls",
+    });
+    expect(assistant.metadata.isOptimistic).toBe(false);
+    expect(
+      append.mock.calls.some(([entry]) => entry.message.role === "assistant"),
+    ).toBe(false);
 
     core.addToolResult({
       messageId: assistant.id,
@@ -9272,8 +8579,15 @@ describe("AGUIThreadRuntimeCore", () => {
     ) {
       throw new Error("expected an assistant history entry");
     }
-    expect(assistantAppendEntry.message.id.startsWith("__optimistic__")).toBe(
-      false,
+    expect(assistantAppendEntry.parentId).toBe(user.id);
+    expect(assistantAppendEntry.message.id).toBe(runningId);
+    expect(assistantAppendEntry.message.metadata.isOptimistic).toBe(false);
+    expect(assistantAppendEntry.message.content).toContainEqual(
+      expect.objectContaining({
+        type: "tool-call",
+        toolCallId: "tc-leaky",
+        result: { ok: true },
+      }),
     );
   });
 
@@ -9353,22 +8667,28 @@ describe("AGUIThreadRuntimeCore", () => {
     const core = createCore(agent);
     await core.append(createAppendMessage());
 
-    expect(midRunAssistant?.id.startsWith("__optimistic__")).toBe(false);
+    expect(midRunAssistant?.id.length).toBeGreaterThan(0);
     expect(midRunAssistant?.metadata.isOptimistic).toBe(true);
 
     const assistant = core
       .getMessages()
       .find((m) => agUiWireMessageId(m) === serverId) as ThreadAssistantMessage;
     expect(assistant).toBeDefined();
+    expect(assistant.id).toBe(midRunAssistant?.id);
+    expect(agUiWireMessageId(assistant)).toBe(serverId);
     expect(assistant.metadata.isOptimistic).toBeUndefined();
   });
 
   it("clears the optimistic flag when the id stabilizes without a server id", async () => {
+    let runningId!: string;
     const agent = {
       runAgent: vi.fn(async (_input, subscriber) => {
         subscriber.onTextMessageContentEvent?.({
           event: { type: "TEXT_MESSAGE_CONTENT", delta: "ok" },
         });
+        const inFlight = core.getMessages().at(-1) as ThreadAssistantMessage;
+        runningId = inFlight.id;
+        expect(inFlight.metadata.isOptimistic).toBe(true);
         subscriber.onRunFinalized?.();
       }),
     } as unknown as HttpAgent;
@@ -9377,7 +8697,9 @@ describe("AGUIThreadRuntimeCore", () => {
     await core.append(createAppendMessage());
 
     const assistant = core.getMessages().at(-1) as ThreadAssistantMessage;
-    expect(assistant.id.startsWith("__optimistic__")).toBe(false);
+    expect(assistant.id).toBe(runningId);
+    expect(assistant.id.length).toBeGreaterThan(0);
+    expect(agUiWireMessageId(assistant)).toBe(runningId);
     expect(assistant.metadata.isOptimistic).toBe(false);
   });
 
@@ -9438,13 +8760,25 @@ describe("AGUIThreadRuntimeCore", () => {
       role: "user",
       content: [{ type: "text", text: "hi" }],
     });
-    expect(
-      messages.some((message) => message.id.startsWith("__optimistic__")),
-    ).toBe(false);
-    expect(core.getMessageRepository().messages).toContainEqual({
+    const repository = core.getMessageRepository();
+    expect(repository.headId).toBe(messages[0]!.id);
+    expect(repository.messages).toHaveLength(2);
+    expect(repository.messages).toContainEqual({
       parentId: null,
       message: historyMessage,
     });
+    expect(repository.messages).toContainEqual({
+      parentId: null,
+      message: messages[0],
+    });
+    expect(
+      repository.messages.some(({ message }) => message.metadata.isOptimistic),
+    ).toBe(false);
+    expect(
+      vi
+        .mocked(history.append)
+        .mock.calls.some(([entry]) => entry.message.role === "assistant"),
+    ).toBe(false);
   });
 
   it("skips duplicate ids in flat snapshots", () => {
@@ -9883,7 +9217,7 @@ describe("AGUIThreadRuntimeCore", () => {
     expect(runInputs[2].forwardedProps.a2uiAction).toBeUndefined();
   });
 
-  it("defers A2UI action runs until the active run settles", async () => {
+  const createHeldA2uiRun = () => {
     const runInputs: any[] = [];
     let releaseRun!: () => void;
     const activeRun = new Promise<void>((resolve) => {
@@ -9895,8 +9229,14 @@ describe("AGUIThreadRuntimeCore", () => {
         if (runInputs.length === 1) await activeRun;
         subscriber.onRunFinalized?.();
       }),
+      abortRun: vi.fn(),
     } as unknown as HttpAgent;
     const core = createCore(agent);
+    return { agent, core, runInputs, releaseRun };
+  };
+
+  it("defers A2UI action runs until the active run settles", async () => {
+    const { agent, core, runInputs, releaseRun } = createHeldA2uiRun();
 
     const initialRun = core.append(createAppendMessage());
     expect(agent.runAgent).toHaveBeenCalledTimes(1);
@@ -9919,23 +9259,20 @@ describe("AGUIThreadRuntimeCore", () => {
   });
 
   it("clears deferred A2UI actions when external messages replace the thread", async () => {
-    const runInputs: any[] = [];
-    let releaseRun!: () => void;
-    const activeRun = new Promise<void>((resolve) => {
-      releaseRun = resolve;
-    });
-    const agent = {
-      runAgent: vi.fn(async (input, subscriber) => {
-        runInputs.push(input);
-        if (runInputs.length === 1) await activeRun;
-        subscriber.onRunFinalized?.();
-      }),
-    } as unknown as HttpAgent;
-    const core = createCore(agent);
+    const { core, runInputs, releaseRun } = createHeldA2uiRun();
 
     const initialRun = core.append(createAppendMessage());
     core.sendA2uiAction({ type: "a2ui:action", name: "continue" });
-    core.applyExternalMessages([]);
+    core.applyExternalMessages([
+      {
+        id: "replacement",
+        role: "user",
+        createdAt: new Date(),
+        content: [{ type: "text", text: "replacement" }],
+        attachments: [],
+        metadata: { custom: {} },
+      },
+    ]);
 
     releaseRun();
     await initialRun;
@@ -10067,20 +9404,7 @@ describe("AGUIThreadRuntimeCore", () => {
   });
 
   it("does not start an actionless run when an append consumes a deferred A2UI action", async () => {
-    const runInputs: any[] = [];
-    let releaseRun!: () => void;
-    const activeRun = new Promise<void>((resolve) => {
-      releaseRun = resolve;
-    });
-    const agent = {
-      runAgent: vi.fn(async (input, subscriber) => {
-        runInputs.push(input);
-        if (runInputs.length === 1) await activeRun;
-        subscriber.onRunFinalized?.();
-      }),
-      abortRun: vi.fn(),
-    } as unknown as HttpAgent;
-    const core = createCore(agent);
+    const { agent, core, runInputs, releaseRun } = createHeldA2uiRun();
 
     const initialRun = core.append(createAppendMessage());
     core.sendA2uiAction({ type: "a2ui:action", name: "continue" });
@@ -10137,20 +9461,7 @@ describe("AGUIThreadRuntimeCore", () => {
   });
 
   it("clears pending A2UI actions before replaying a resume stream", async () => {
-    const runInputs: any[] = [];
-    let releaseRun!: () => void;
-    const activeRun = new Promise<void>((resolve) => {
-      releaseRun = resolve;
-    });
-    const agent = {
-      runAgent: vi.fn(async (input, subscriber) => {
-        runInputs.push(input);
-        if (runInputs.length === 1) await activeRun;
-        subscriber.onRunFinalized?.();
-      }),
-      abortRun: vi.fn(),
-    } as unknown as HttpAgent;
-    const core = createCore(agent);
+    const { core, runInputs, releaseRun } = createHeldA2uiRun();
 
     const initialRun = core.append(createAppendMessage());
     const userId = core.getMessages()[0]!.id;
@@ -10171,11 +9482,11 @@ describe("AGUIThreadRuntimeCore", () => {
         };
       },
     });
+    await core.append(createAppendMessage());
 
     releaseRun();
     await initialRun;
     await new Promise((resolve) => setTimeout(resolve, 0));
-    await core.append(createAppendMessage());
 
     expect(runInputs).toHaveLength(2);
     expect(runInputs[1].forwardedProps.a2uiAction).toBeUndefined();
@@ -10236,13 +9547,7 @@ describe("AGUIThreadRuntimeCore", () => {
             },
           });
         } else {
-          subscriber.onRunFinishedEvent?.({
-            event: {
-              type: "RUN_FINISHED",
-              runId: input.runId,
-              outcome: { type: "success" },
-            },
-          });
+          subscriber.onRunFinishedEvent?.(successfulRun(input.runId));
         }
         subscriber.onRunFinalized?.();
       }),
@@ -10262,6 +9567,7 @@ describe("AGUIThreadRuntimeCore", () => {
     ]);
 
     expect(runCount).toBe(2);
+    expect(core.getPendingInterrupts()).toBeNull();
     expect(runInputs[1].forwardedProps.a2uiAction).toBeUndefined();
   });
 
@@ -10956,52 +10262,222 @@ describe("AGUIThreadRuntimeCore", () => {
     ]);
   });
 
-  it("keeps opaque reasoning through a run that ends in an interrupt", async () => {
-    const runInputs: any[] = [];
-    const runAgent = vi.fn(async (input, subscriber) => {
-      runInputs.push(JSON.parse(JSON.stringify(input)));
-      if (runInputs.length === 1) {
-        subscriber.onMessagesSnapshotEvent?.({
-          event: {
-            type: "MESSAGES_SNAPSHOT",
-            messages: [
-              { id: "u-1", role: "user", content: "hi" },
-              {
-                id: "r-1",
-                role: "reasoning",
-                content: "",
-                encryptedValue: "opaque",
-              },
-              { id: "a-1", role: "assistant", content: "done" },
-            ],
-          },
-        });
-        subscriber.onRunFinishedEvent?.({
-          event: {
+  const snapshotInterrupt = {
+    id: "int-1",
+    reason: "input_required",
+    message: "approve?",
+  };
+  const answer = { id: "a-1", role: "assistant", content: "done" };
+  const snapshotAgent = (
+    turns: { messages?: object[]; interrupt?: boolean; events?: object[] }[],
+  ) => {
+    const requests: { messages: object[]; resume?: unknown }[] = [];
+    const agent = new HttpAgent({
+      url: "https://example.invalid",
+      fetch: async (_url, init) => {
+        const input = JSON.parse(init!.body as string);
+        const turn = turns[requests.length]!;
+        requests.push(input);
+        const ids = { threadId: input.threadId, runId: input.runId };
+        const events = [
+          { type: "RUN_STARTED", ...ids },
+          ...(turn.events ?? []),
+          ...(turn.messages
+            ? [
+                {
+                  type: "MESSAGES_SNAPSHOT",
+                  messages: [input.messages[0], ...turn.messages],
+                },
+              ]
+            : []),
+          {
             type: "RUN_FINISHED",
-            runId: input.runId,
-            outcome: {
-              type: "interrupt",
-              interrupts: [
-                { id: "int-1", reason: "tool_call", message: "approve?" },
-              ],
-            },
+            ...ids,
+            ...(turn.interrupt
+              ? {
+                  outcome: {
+                    type: "interrupt",
+                    interrupts: [snapshotInterrupt],
+                  },
+                }
+              : {}),
           },
-        });
-      }
-      subscriber.onRunFinalized?.();
+        ];
+        return new Response(
+          events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(""),
+          {
+            headers: { "Content-Type": "text/event-stream" },
+          },
+        );
+      },
     });
-    const core = createCore({ runAgent } as unknown as HttpAgent);
+    return { agent, requests };
+  };
 
-    await core.append(createAppendMessage());
-    const last = core.getMessages().at(-1)!;
-    await core.append(createAppendMessage({ parentId: last.id }));
+  it.each([
+    { showThinking: true, opaque: true },
+    { showThinking: false, opaque: true },
+    { showThinking: true, opaque: false },
+    { showThinking: false, opaque: false },
+  ])(
+    "resumes an interrupted snapshot without losing its answer (thinking $showThinking, opaque $opaque)",
+    async ({ showThinking, opaque }) => {
+      const reasoning = {
+        id: "r-1",
+        role: "reasoning",
+        content: "",
+        encryptedValue: "opaque",
+      };
+      const messages = opaque ? [reasoning, answer] : [answer];
+      const { agent, requests } = snapshotAgent([
+        { messages, interrupt: true },
+        {},
+      ]);
+      const append = vi.fn<ThreadHistoryAdapter["append"]>(async () => {});
+      const core = new AgUiThreadController({
+        agent,
+        logger: noopLogger,
+        showThinking,
+        history: { load: async () => ({ messages: [] }), append },
+      });
+      await core.append(createAppendMessage());
+      expect(core.getMessages().map((m) => m.role)).toEqual([
+        "user",
+        "assistant",
+      ]);
+      const assistant = core.getMessages().at(-1)!;
+      expect(assistant).toMatchObject({
+        id: "a-1",
+        content: [{ type: "text", text: "done" }],
+        status: { type: "requires-action", reason: "interrupt" },
+      });
+      expect(core.getPendingInterrupts()).toEqual({
+        messageId: "a-1",
+        interrupts: [snapshotInterrupt],
+      });
+      await vi.waitFor(() =>
+        expect(append.mock.calls.map(([entry]) => entry.message)).toMatchObject(
+          [
+            { role: "user" },
+            {
+              id: "a-1",
+              status: { type: "requires-action", reason: "interrupt" },
+              metadata: {
+                custom: { agui: { interrupts: [snapshotInterrupt] } },
+              },
+            },
+          ],
+        ),
+      );
+      await expect(
+        core.append(createAppendMessage({ parentId: assistant.id })),
+      ).rejects.toThrow(/interrupts are pending/);
+      const response = {
+        interruptId: "int-1",
+        status: "resolved" as const,
+        payload: { ok: true },
+      };
+      await core.submitInterruptResponses([response]);
+      expect(core.getPendingInterrupts()).toBeNull();
+      expect(requests).toHaveLength(2);
+      expect(requests[1]!.resume).toEqual([response]);
+      expect(requests[1]!.messages).toMatchObject([
+        { role: "user", content: "hi" },
+        ...messages,
+      ]);
+    },
+  );
 
-    expect(
-      runInputs[1].messages.filter((m: any) => m.role === "reasoning"),
-    ).toEqual([
-      { id: "r-1", role: "reasoning", content: "", encryptedValue: "opaque" },
+  it.each([false, true])(
+    "keeps the answer after streamed reasoning (snapshot includes reasoning: %s)",
+    async (included) => {
+      const reasoning = { id: "r-1", role: "reasoning", content: "plan" };
+      const { agent, requests } = snapshotAgent([
+        {
+          events: [
+            {
+              type: "REASONING_MESSAGE_START",
+              messageId: "r-1",
+              role: "reasoning",
+            },
+            {
+              type: "REASONING_MESSAGE_CONTENT",
+              messageId: "r-1",
+              delta: "plan",
+            },
+            { type: "REASONING_MESSAGE_END", messageId: "r-1" },
+          ],
+          messages: included ? [reasoning, answer] : [answer],
+          interrupt: true,
+        },
+        {},
+      ]);
+      const core = createCore(agent);
+      await core.append(createAppendMessage());
+      expect(core.getMessages().at(-1)).toMatchObject({
+        id: "a-1",
+        content: [
+          { type: "reasoning", text: "plan" },
+          { type: "text", text: "done" },
+        ],
+        status: { type: "requires-action", reason: "interrupt" },
+      });
+      await core.submitInterruptResponses([
+        { interruptId: "int-1", status: "resolved", payload: { ok: true } },
+      ]);
+      expect(requests[1]!.messages).toMatchObject([
+        { role: "user", content: "hi" },
+        reasoning,
+        answer,
+      ]);
+    },
+  );
+
+  it("keeps a superseded data-only placeholder out of the interrupted answer and history", async () => {
+    const { agent } = snapshotAgent([
+      {
+        events: [{ type: "CUSTOM", name: "sources", value: { id: "s1" } }],
+        messages: [answer],
+        interrupt: true,
+      },
     ]);
+    const append = vi.fn<ThreadHistoryAdapter["append"]>(async () => {});
+    const core = createCore(agent, {
+      history: { load: async () => ({ messages: [] }), append },
+    });
+    await core.append(createAppendMessage());
+    const expected = {
+      id: "a-1",
+      content: [{ type: "text", text: "done" }],
+      status: { type: "requires-action", reason: "interrupt" },
+    };
+    expect(core.getMessages()).toMatchObject([{ role: "user" }, expected]);
+    await vi.waitFor(() =>
+      expect(append.mock.calls.map(([entry]) => entry.message)).toMatchObject([
+        { role: "user" },
+        expected,
+      ]),
+    );
+  });
+
+  it("leaves an earlier turn alone when a snapshot restores its answer before an interrupt", async () => {
+    const { agent, requests } = snapshotAgent([
+      { messages: [answer] },
+      { messages: [answer], interrupt: true },
+    ]);
+    const core = createCore(agent);
+    await core.append(createAppendMessage());
+    expect(core.getMessages().at(-1)).toMatchObject({
+      id: "a-1",
+      status: { type: "complete" },
+    });
+    await core.append(createAppendMessage({ parentId: "a-1" }));
+    expect(requests).toHaveLength(2);
+    expect(core.getPendingInterrupts()).toBeNull();
+    expect(core.getMessages().find((m) => m.id === "a-1")).toMatchObject({
+      status: { type: "complete" },
+      content: [{ type: "text", text: "done" }],
+    });
   });
 
   it("carries a live reasoning signature into the next run input", async () => {

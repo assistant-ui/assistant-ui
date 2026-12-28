@@ -175,7 +175,7 @@ mention.adapter.search("ada"); // → [{ id: "ada", label: "Ada Lovelace", ... }
 
 <StandaloneMode>
 
-`useMentionMatches` looks for a trailing `@word` in the text and matches it against the start of each person's `name`:
+`useMentionMatches` looks for a trailing `@word` in the text and matches it against the start of each person's `name`. The `@` must start the text or follow whitespace, so typing an email address does not open the menu:
 
 ```tsx
 const matches = useMentionMatches("cc @ada", people); // → [{ name: "Ada", ... }]
@@ -245,7 +245,7 @@ Returns `{ adapter, directive, iconMap?, fallbackIcon? }`; spread `directive` on
 | `value` | `string` | The current draft text. |
 | `people` | `readonly ComposerPerson[] \| undefined` | The full person list. |
 
-Returns the people whose `name` starts with the trailing `@query`, or `[]` when the caret is not inside one.
+Returns the people whose `name` starts with the trailing `@query`, or `[]` when the caret is not inside one or the `@` follows a character other than whitespace, as in an email address.
 
 ### applyMention
 

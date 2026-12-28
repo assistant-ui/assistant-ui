@@ -5,6 +5,7 @@ import {
   getPartialJsonObjectMeta,
   parsePartialJsonObject,
 } from "assistant-stream/utils";
+import { getPendingToolCalls } from "./messageHelpers";
 import { appendLangChainChunk } from "./appendLangChainChunk";
 import { convertLangChainMessages } from "./convertLangChainMessages";
 import { normalizeLangGraphTupleMessage } from "./normalizeLangGraphTupleMessage";
@@ -1508,5 +1509,177 @@ describe("appendLangChainChunk updates-event partial_json", () => {
       toolMessage,
     );
     expect(final).toBe(toolMessage);
+  });
+});
+
+describe("appendLangChainChunk content", () => {
+  it.each(["incoming", "previous"])(
+    "ignores non-array citations and summaries in %s content",
+    (side) => {
+      const valid = [
+        {
+          type: "text",
+          index: 0,
+          text: "Answer",
+          citations: [{ cited_text: "A" }],
+        },
+        {
+          type: "reasoning",
+          index: 1,
+          summary: [{ type: "summary_text", text: "Step" }],
+        },
+      ];
+      const malformed = [
+        {},
+        { type: "text", index: 0, text: "!", citations: 42 },
+        { type: "reasoning", index: 1, summary: {} },
+      ];
+      const result = appendAi(
+        {
+          type: "ai",
+          id: "ai-1",
+          content: (side === "previous"
+            ? malformed
+            : valid) as AiMessage["content"],
+        },
+        {
+          type: "AIMessageChunk",
+          id: "ai-1",
+          content: (side === "incoming"
+            ? malformed
+            : valid) as AiMessage["content"],
+        },
+      );
+      expect(result.content).toMatchObject([
+        {
+          text: side === "incoming" ? "Answer!" : "!Answer",
+          citations: [{ cited_text: "A" }],
+        },
+        { summary: [{ text: "Step" }] },
+      ]);
+    },
+  );
+
+  it("skips malformed entries in incoming chunk content", () => {
+    const result = appendAi(undefined, {
+      id: "ai-1",
+      type: "AIMessageChunk",
+      content: [
+        null,
+        undefined,
+        42,
+        true,
+        [],
+        { type: "text", text: "hello" },
+      ] as unknown as AiMessage["content"],
+    });
+
+    expect(result.content).toEqual([{ type: "text", text: "hello" }]);
+  });
+
+  it("drops malformed entries from previous content before indexed lookup", () => {
+    const result = appendAi(
+      {
+        id: "ai-1",
+        type: "ai",
+        content: [null, undefined, 42, []] as unknown as AiMessage["content"],
+      },
+      {
+        id: "ai-1",
+        type: "AIMessageChunk",
+        content: [{ type: "text", index: 0, text: "hello" }],
+      },
+    );
+
+    expect(result.content).toEqual([{ type: "text", index: 0, text: "hello" }]);
+  });
+
+  it.each([{}, "nope", 42])(
+    "ignores a non-array tool_call_chunks value (%s) instead of throwing",
+    (toolCallChunks) => {
+      const result = appendAi(undefined, {
+        id: "ai-1",
+        type: "AIMessageChunk",
+        content: "hello",
+        tool_call_chunks: toolCallChunks,
+      } as unknown as LangChainMessageChunk);
+
+      expect(result.content).toBe("hello");
+      expect(result.tool_calls).toBeUndefined();
+    },
+  );
+
+  it("ignores array entries in tool_call_chunks", () => {
+    const result = appendAi(undefined, {
+      id: "ai-1",
+      type: "AIMessageChunk",
+      content: "hello",
+      tool_call_chunks: [[]],
+    } as unknown as LangChainMessageChunk);
+
+    expect(result.tool_calls).toBeUndefined();
+  });
+
+  it("ignores non-array tool_calls on the previous and incoming messages", () => {
+    const chunked = appendAi(
+      {
+        id: "ai-1",
+        type: "ai",
+        content: "hi",
+        tool_calls: {},
+      } as unknown as AiMessage,
+      {
+        id: "ai-1",
+        type: "AIMessageChunk",
+        content: " there",
+      },
+    );
+    expect(chunked.tool_calls).toEqual([]);
+
+    const malformed = {
+      id: "ai-1",
+      type: "ai",
+      content: "hi",
+      tool_calls: "nope",
+    } as unknown as AiMessage;
+    const previous: AiMessage = {
+      id: "ai-1",
+      type: "ai",
+      content: "hi",
+      tool_calls: [{ id: "a", name: "search", args: {} }],
+    };
+    for (const message of [
+      appendAi(previous, malformed),
+      appendAi(undefined, malformed),
+      appendAi(undefined, { ...malformed, type: "AIMessageChunk" }),
+    ]) {
+      expect(message.tool_calls).toBeUndefined();
+      expect(convert(message, {}).content).toEqual([
+        { type: "text", text: "hi" },
+      ]);
+      expect(getPendingToolCalls([message])).toEqual([]);
+    }
+    expect(convert(malformed, {}).content).toEqual([
+      { type: "text", text: "hi" },
+    ]);
+    expect(getPendingToolCalls([malformed])).toEqual([]);
+  });
+
+  it("keeps completed tool calls when their chunks are malformed", () => {
+    const call = { id: "a", name: "search", args: {} };
+    const incoming = {
+      type: "ai",
+      id: "ai-1",
+      content: "ok",
+      tool_calls: [call],
+      tool_call_chunks: {},
+    } as unknown as AiMessage;
+    const completed = appendAi(undefined, incoming);
+    expect(completed.tool_call_chunks).toBeUndefined();
+    expect(convert(completed, {}).content).toMatchObject([
+      { type: "text", text: "ok" },
+      { type: "tool-call", toolCallId: "a" },
+    ]);
+    expect(getPendingToolCalls([completed])).toEqual([call]);
   });
 });

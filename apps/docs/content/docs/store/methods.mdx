@@ -125,12 +125,14 @@ Sometimes you need to know when the scope itself changes, for example to registe
 Use `useAuiState` to subscribe to the scope identity:
 
 ```tsx
-const thread = useAuiState(() => aui.thread);
+const item = useAuiState(() => aui.threadListItem);
 
 useEffect(() => {
-  analytics.register(thread);
-  return () => analytics.unregister(thread);
-}, [thread]);
+  analytics.register(item);
+  return () => analytics.unregister(item);
+}, [item]);
 ```
 
-`aui.thread` is a stable accessor per scope binding. When a derived scope switches which thread it points to, `useAuiState` detects the new accessor and re-renders, triggering the effect cleanup and re-registration.
+`aui.threadListItem` is a stable accessor per scope binding. When the scope switches to another thread's item, `useAuiState` detects the new accessor and re-renders, triggering the effect cleanup and re-registration.
+
+`aui.thread` keeps the same accessor and forwards it to the selected thread, so an effect that depends on it does not run again when the user switches threads. Depend on `aui.threadListItem` for that.

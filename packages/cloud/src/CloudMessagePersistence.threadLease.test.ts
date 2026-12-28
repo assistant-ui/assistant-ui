@@ -24,6 +24,19 @@ const createCloud = () => {
   return { cloud, messages, runs };
 };
 
+/** A persistence whose first lease stays opening until `resolveOpen`. */
+const deferLeaseOpen = () => {
+  const { cloud, messages, runs } = createCloud();
+  let resolveOpen!: (value: typeof lease) => void;
+  runs.open.mockReturnValueOnce(
+    new Promise((resolve) => {
+      resolveOpen = resolve;
+    }),
+  );
+  const persistence = new CloudMessagePersistence(cloud);
+  return { messages, runs, persistence, resolveOpen };
+};
+
 const partial = {
   role: "assistant",
   content: [{ type: "text", text: "half" }],
@@ -37,6 +50,22 @@ describe("CloudMessagePersistence thread leases", () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
+  });
+
+  it("discards a formatted history page that lost its poll while in flight", async () => {
+    const { cloud, messages } = createCloud();
+    const persistence = new CloudMessagePersistence(cloud);
+    let current = true;
+    messages.list.mockImplementationOnce(async () => {
+      current = false;
+      return {
+        messages: [{ id: "old", format: "ai-sdk/v6", content: done }],
+        run: null,
+      };
+    });
+    await persistence.load("t1", "ai-sdk/v6", () => current);
+    expect(persistence.threadRunOf("t1")).toBeUndefined();
+    expect(persistence.isPersisted("old")).toBe(false);
   });
 
   it("opens the thread's lease without storing a row, then the first write stores the reply as the holder", async () => {
@@ -298,14 +327,7 @@ describe("CloudMessagePersistence thread leases", () => {
   });
 
   it("stores nothing when a reset lands while a running reply's lease opens", async () => {
-    const { cloud, messages, runs } = createCloud();
-    let resolveOpen!: (value: typeof lease) => void;
-    runs.open.mockReturnValueOnce(
-      new Promise((resolve) => {
-        resolveOpen = resolve;
-      }),
-    );
-    const persistence = new CloudMessagePersistence(cloud);
+    const { messages, persistence, resolveOpen } = deferLeaseOpen();
 
     const first = persistence.append(
       "t1",
@@ -382,14 +404,7 @@ describe("CloudMessagePersistence thread leases", () => {
   });
 
   it("ends the lease of a reply deleted while its lease opens", async () => {
-    const { cloud, runs } = createCloud();
-    let resolveOpen!: (value: typeof lease) => void;
-    runs.open.mockReturnValueOnce(
-      new Promise((resolve) => {
-        resolveOpen = resolve;
-      }),
-    );
-    const persistence = new CloudMessagePersistence(cloud);
+    const { runs, persistence, resolveOpen } = deferLeaseOpen();
 
     const begin = persistence.beginRun("t1", "a1", null);
     const deleting = persistence.delete("t1", ["a1"]);
@@ -404,16 +419,8 @@ describe("CloudMessagePersistence thread leases", () => {
   });
 
   it("leaves a newer run of the same id alone when a delete from before a reset ends late", async () => {
-    const { cloud, runs } = createCloud();
-    let resolveOpen!: (value: typeof lease) => void;
-    runs.open
-      .mockReturnValueOnce(
-        new Promise((resolve) => {
-          resolveOpen = resolve;
-        }),
-      )
-      .mockResolvedValueOnce({ ...lease, lease_id: "lease_2" });
-    const persistence = new CloudMessagePersistence(cloud);
+    const { runs, persistence, resolveOpen } = deferLeaseOpen();
+    runs.open.mockResolvedValueOnce({ ...lease, lease_id: "lease_2" });
 
     void persistence.beginRun("t1", "a1", null);
     const deleting = persistence.delete("t1", ["a1"]);
@@ -479,14 +486,7 @@ describe("CloudMessagePersistence thread leases", () => {
   });
 
   it("ends the lease of an unstored reply renamed while its delete is under way", async () => {
-    const { cloud, runs } = createCloud();
-    let resolveOpen!: (value: typeof lease) => void;
-    runs.open.mockReturnValueOnce(
-      new Promise((resolve) => {
-        resolveOpen = resolve;
-      }),
-    );
-    const persistence = new CloudMessagePersistence(cloud);
+    const { runs, persistence, resolveOpen } = deferLeaseOpen();
 
     const begin = persistence.beginRun("t1", "a1", null);
     const renaming = persistence.rename("a1", "b1");
@@ -503,16 +503,8 @@ describe("CloudMessagePersistence thread leases", () => {
   });
 
   it("leaves a newer run of the same id alone when a rename from before a reset resumes", async () => {
-    const { cloud, runs } = createCloud();
-    let resolveOpen!: (value: typeof lease) => void;
-    runs.open
-      .mockReturnValueOnce(
-        new Promise((resolve) => {
-          resolveOpen = resolve;
-        }),
-      )
-      .mockResolvedValueOnce({ ...lease, lease_id: "lease_2" });
-    const persistence = new CloudMessagePersistence(cloud);
+    const { runs, persistence, resolveOpen } = deferLeaseOpen();
+    runs.open.mockResolvedValueOnce({ ...lease, lease_id: "lease_2" });
 
     void persistence.beginRun("t1", "a1", null);
     const renaming = persistence.rename("a1", "b1");
@@ -572,10 +564,12 @@ describe("CloudMessagePersistence thread leases", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const persistence = new CloudMessagePersistence(cloud);
 
-    expect(await persistence.beginRun("t1", "a".repeat(256), null)).toBe(false);
+    const prefix = "a".repeat(39);
+    const id = prefix + "😀" + "b".repeat(215);
+    expect(await persistence.beginRun("t1", id, null)).toBe(false);
     expect(runs.open).not.toHaveBeenCalled();
     expect(warn).toHaveBeenCalledWith(
-      expect.stringContaining("cannot be an external id"),
+      expect.stringContaining(`"${prefix}…" cannot be an external id`),
     );
   });
 

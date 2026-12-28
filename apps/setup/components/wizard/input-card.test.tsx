@@ -23,11 +23,6 @@ vi.mock("@/lib/cloud-projects-client", async (importOriginal) => ({
   useCloudProjects: () => ({ status: "unavailable" }),
 }));
 
-vi.mock("next/navigation", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("next/navigation")>()),
-  usePathname: () => "/components/setup",
-}));
-
 afterEach(cleanup);
 
 describe("InputCard", () => {

@@ -99,7 +99,9 @@ function summarize(s: FileSummary, line: string): void {
   if (!line.trim()) return;
   let o: Json;
   try {
-    o = JSON.parse(line) as Json;
+    const v: unknown = JSON.parse(line);
+    if (!isObj(v)) return;
+    o = v;
   } catch {
     return;
   }

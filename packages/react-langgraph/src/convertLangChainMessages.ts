@@ -1,5 +1,6 @@
 "use client";
 
+import { normalizeToolFields } from "./messageHelpers";
 import type {
   CompleteAttachment,
   DataMessagePart,
@@ -112,7 +113,7 @@ export const createLangGraphMetadataKey =
           if (!bufferedReplyIds?.size || message.type !== "ai")
             return undefined;
           const buffered = [
-            ...(message.tool_calls?.map((call) =>
+            ...(normalizeToolFields(message).tool_calls?.map((call) =>
               Boolean(call?.id && bufferedReplyIds.has(call.id)),
             ) ?? []),
             ...getAiContent(message).flatMap((part, index) =>
@@ -147,7 +148,7 @@ export const createLangGraphMetadataKey =
             metadata as LangGraphMessageConverterMetadata,
           );
           if (!approvals?.size || message.type !== "ai") return undefined;
-          return message.tool_calls?.flatMap((call) => {
+          return normalizeToolFields(message).tool_calls?.flatMap((call) => {
             const approval = call?.id ? approvals.get(call.id) : undefined;
             return approval ? [approval] : [];
           });
@@ -462,8 +463,9 @@ export const convertLangChainMessages: useExternalMessageConverter.Callback<
     case "ai": {
       const toolCallChunksById = new Map<string, LangChainToolCallChunk>();
       const toolCallChunksByIndex = new Map<number, LangChainToolCallChunk>();
-      if (message.tool_calls?.length) {
-        for (const toolCallChunk of message.tool_call_chunks ?? []) {
+      const { tool_calls, tool_call_chunks } = normalizeToolFields(message);
+      if (tool_calls?.length) {
+        for (const toolCallChunk of tool_call_chunks ?? []) {
           if (typeof toolCallChunk !== "object" || toolCallChunk === null)
             continue;
           const { id, index } = toolCallChunk;
@@ -477,7 +479,7 @@ export const convertLangChainMessages: useExternalMessageConverter.Callback<
       }
 
       const toolCallParts =
-        message.tool_calls
+        tool_calls
           ?.map((chunk, idx): ToolCallMessagePart | null => {
             if (typeof chunk?.name !== "string") {
               warnOnceInDevelopment(

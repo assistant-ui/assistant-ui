@@ -110,9 +110,10 @@ the question is pending, a composer message that matches an option label, or
 any message when the question accepts free text, answers it as well. Any other
 message withdraws the question, and the tool returns `{ interrupted: true }`.
 
-Without a renderer for `ask_question`, the question is drawn by the default
-`ToolFallback` inside the collapsed tool group, which reads as a step in the
-agent's trace rather than as the agent talking to the user. The Eve template
+Without a renderer for `ask_question`, the default `ToolFallback` draws the
+question inside the tool group, which opens while the question waits for an
+answer. It then reads as a step in the agent's trace rather than as the agent
+talking to the user. The Eve template
 ships a renderer as `components/eve-ask-question.tsx` that presents the question
 on its own with the answer controls, and `eve add @assistant-ui/eve-chat`
 installs it. Add it to an existing app from the registry:
@@ -185,7 +186,7 @@ Eve's default gateway model ids route through the [Vercel AI Gateway](https://ve
 <PlatformTabs>
 <Tab value="React">
 
-<InstallCommand npm={["@assistant-ui/react", "@assistant-ui/eve", "eve"]} />
+<InstallCommand npm={["@assistant-ui/react", "@assistant-ui/eve", "@assistant-ui/next", "eve"]} />
 
 </Tab>
 <Tab value="React Native">

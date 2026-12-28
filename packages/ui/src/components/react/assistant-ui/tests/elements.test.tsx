@@ -1,4 +1,4 @@
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { TerminalIcon } from "lucide-react";
 import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -15,6 +15,7 @@ import {
 import { AgentPlan } from "../elements/agent-plan";
 import { AgentStatus, type AgentState } from "../elements/agent-status";
 import { Chart } from "../elements/chart";
+import { CheckpointHistory } from "../elements/checkpoint-history";
 import { CodeDiff } from "../elements/code-diff";
 import { CommandPalette } from "../elements/command-palette";
 import { ComposerInput } from "../elements/composer";
@@ -49,6 +50,7 @@ import { QuotaBanner } from "../elements/quota-banner";
 import { ReadAloud } from "../elements/read-aloud";
 import { ReasoningEffort } from "../elements/reasoning-effort";
 import { ReasoningPanel } from "../elements/reasoning-panel";
+import { ResearchReport } from "../elements/research-report";
 import { RetrievalChunks } from "../elements/retrieval-chunks";
 import { ReviewableDiff } from "../elements/reviewable-diff";
 import { ScoreBreakdown } from "../elements/score-breakdown";
@@ -938,6 +940,68 @@ it.each([
   }
 });
 
+describe("count labels", () => {
+  it.each([
+    [
+      1,
+      "1 file changed",
+      "1 tool",
+      "09:41 · 1 file",
+      "1 page · 0 cited",
+      "1 passage above threshold",
+      "0/0 sections · 1 source read",
+    ],
+    [
+      2,
+      "2 files changed",
+      "2 tools",
+      "09:41 · 2 files",
+      "2 pages · 0 cited",
+      "2 passages above threshold",
+      "0/0 sections · 2 sources read",
+    ],
+  ])("agree with a count of %i", (n, ...labels) => {
+    render(
+      <>
+        {CASES["file-tree"]!(n, n)}
+        <McpServerPanel
+          servers={[
+            {
+              id: "s",
+              name: "s",
+              transport: "stdio",
+              status: "connected",
+              tools: list(n, (i) => `t${i}`),
+            },
+          ]}
+        />
+        <CheckpointHistory
+          checkpoints={[{ id: "c", label: "c", at: "09:41", files: n }]}
+          currentId="c"
+        />
+        <DocumentReference
+          title="doc.pdf"
+          pages={n}
+          anchors={[]}
+          activePage={1}
+        />
+        {CASES["geo-map"]!(n, n)}
+        {CASES["retrieval-chunks"]!(n, n)}
+        <ResearchReport title="r" sections={[]} sourcesRead={n} />
+      </>,
+    );
+
+    for (const label of labels) {
+      expect(screen.getByText(label)).toBeDefined();
+    }
+    expect(
+      screen.getByRole("region", {
+        name: n === 1 ? "Map of 1 place" : "Map of 2 places",
+      }),
+    ).toBeDefined();
+  });
+});
+
 describe("shimmer labels", () => {
   const cases: Record<string, ReactElement> = {
     "tool-timeline": CASES["tool-timeline"]!(2, 3),
@@ -1600,13 +1664,31 @@ describe("state that is carried by more than colour", () => {
     expect(toggle.getAttribute("aria-disabled")).toBe("true");
   });
 
-  it("keeps the unread count on a static closed launcher", () => {
+  it("says how many messages are unread in the closed launcher toggle's name", () => {
+    const props = { greeting: "Hello", prompts: [], onToggle: () => {} };
+    const { container, rerender } = render(
+      <LauncherBubble {...props} open={false} unread={3} />,
+    );
+    const toggle = () => container.querySelector("button[aria-expanded]");
+
+    expect(toggle()?.getAttribute("aria-label")).toBe(
+      "Open the assistant, 3 unread",
+    );
+
+    rerender(<LauncherBubble {...props} open={false} unread={0} />);
+    expect(toggle()?.getAttribute("aria-label")).toBe("Open the assistant");
+
+    rerender(<LauncherBubble {...props} open unread={3} />);
+    expect(toggle()?.getAttribute("aria-label")).toBe("Close the assistant");
+  });
+
+  it("labels the unread count on a static closed launcher", () => {
     const { container } = render(
       <LauncherBubble open={false} unread={3} greeting="Hello" prompts={[]} />,
     );
 
     expect(container.querySelector("button")).toBeNull();
-    expect(container.textContent).toContain("3");
+    expect(container.textContent).toContain("3 unread");
   });
 
   it("keeps feedback's live region mounted before it has anything to say", () => {
@@ -1744,6 +1826,33 @@ describe("state that is carried by more than colour", () => {
     expect(onSend).not.toHaveBeenCalled();
 
     expect(dispatchPlainEnter(input).defaultPrevented).toBe(true);
+    expect(onSend).toHaveBeenCalledOnce();
+  });
+
+  it("does not send a whitespace-only message from MobileComposer", () => {
+    const onSend = vi.fn();
+    const props = {
+      keyboardOpen: true,
+      running: false,
+      actions: [],
+      onSend,
+    };
+    const { container, getByRole, rerender } = render(
+      <MobileComposer {...props} value={" \u3000"} />,
+    );
+    const input = getByRole("textbox", { name: "Message" });
+    const send = getByRole("button", { name: "Send" }) as HTMLButtonElement;
+
+    expect(send.disabled).toBe(true);
+    expect(container.querySelector(".lucide-mic")).not.toBeNull();
+    send.click();
+    dispatchPlainEnter(input);
+    expect(onSend).not.toHaveBeenCalled();
+
+    rerender(<MobileComposer {...props} value=" Draft " />);
+    expect(send.disabled).toBe(false);
+    expect(container.querySelector(".lucide-mic")).toBeNull();
+    dispatchPlainEnter(input);
     expect(onSend).toHaveBeenCalledOnce();
   });
 

@@ -112,6 +112,19 @@ describe("SandboxHost", () => {
     container.remove();
   });
 
+  const mountHost = async (onError: (error: Error) => void) => {
+    await act(async () => {
+      root.render(
+        <SandboxHost
+          content={{ html: "" }}
+          contentKey="k"
+          createBridge={() => ({ onMessage: vi.fn(), dispose: vi.fn() })}
+          onError={onError}
+        />,
+      );
+    });
+  };
+
   it("loads the shim from the configured unsafeShimDomain", async () => {
     renderHtmlMock.mockImplementation(() => new Promise(() => {}));
 
@@ -209,16 +222,7 @@ describe("SandboxHost", () => {
     renderHtmlMock.mockResolvedValue(rendered);
     const onError = vi.fn();
 
-    await act(async () => {
-      root.render(
-        <SandboxHost
-          content={{ html: "" }}
-          contentKey="k"
-          createBridge={() => ({ onMessage: vi.fn(), dispose: vi.fn() })}
-          onError={onError}
-        />,
-      );
-    });
+    await mountHost(onError);
     await flush();
 
     expect(onError).toHaveBeenCalledTimes(1);
@@ -240,16 +244,7 @@ describe("SandboxHost", () => {
     renderHtmlMock.mockResolvedValue(rendered);
     const onError = vi.fn();
 
-    await act(async () => {
-      root.render(
-        <SandboxHost
-          content={{ html: "" }}
-          contentKey="k"
-          createBridge={() => ({ onMessage: vi.fn(), dispose: vi.fn() })}
-          onError={onError}
-        />,
-      );
-    });
+    await mountHost(onError);
     await flush();
 
     expect(rendered.fullyLoadedPromiseWithTimeout).toHaveBeenCalled();
@@ -265,16 +260,7 @@ describe("SandboxHost", () => {
     renderHtmlMock.mockResolvedValue(rendered);
     const onError = vi.fn();
 
-    await act(async () => {
-      root.render(
-        <SandboxHost
-          content={{ html: "" }}
-          contentKey="k"
-          createBridge={() => ({ onMessage: vi.fn(), dispose: vi.fn() })}
-          onError={onError}
-        />,
-      );
-    });
+    await mountHost(onError);
     await flush();
 
     expect(onError).toHaveBeenCalledTimes(1);
@@ -292,16 +278,7 @@ describe("SandboxHost", () => {
     renderHtmlMock.mockResolvedValue(rendered);
     const onError = vi.fn();
 
-    await act(async () => {
-      root.render(
-        <SandboxHost
-          content={{ html: "" }}
-          contentKey="k"
-          createBridge={() => ({ onMessage: vi.fn(), dispose: vi.fn() })}
-          onError={onError}
-        />,
-      );
-    });
+    await mountHost(onError);
     await flush();
 
     await act(async () => {
@@ -427,16 +404,7 @@ describe("SandboxHost", () => {
     renderHtmlMock.mockRejectedValue(new Error("boom"));
     const onError = vi.fn();
 
-    await act(async () => {
-      root.render(
-        <SandboxHost
-          content={{ html: "" }}
-          contentKey="k"
-          createBridge={() => ({ onMessage: vi.fn(), dispose: vi.fn() })}
-          onError={onError}
-        />,
-      );
-    });
+    await mountHost(onError);
     await flush();
 
     expect(onError).toHaveBeenCalledTimes(1);
@@ -452,16 +420,7 @@ describe("SandboxHost", () => {
     );
     const onError = vi.fn();
 
-    await act(async () => {
-      root.render(
-        <SandboxHost
-          content={{ html: "" }}
-          contentKey="k"
-          createBridge={() => ({ onMessage: vi.fn(), dispose: vi.fn() })}
-          onError={onError}
-        />,
-      );
-    });
+    await mountHost(onError);
 
     await act(async () => {
       root.unmount();

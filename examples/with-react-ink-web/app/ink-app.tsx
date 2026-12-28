@@ -6,7 +6,6 @@ import { Box, Text } from "ink";
 import {
   AssistantRuntimeProvider,
   StatusBarPrimitive,
-  useAui,
 } from "@assistant-ui/react-ink";
 import { useChatRuntime, AssistantChatTransport } from "@assistant-ui/ai-sdk";
 import { lastAssistantMessageIsCompleteWithToolCalls } from "ai";
@@ -82,10 +81,9 @@ export const InkApp = () => {
     transport,
     sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithToolCalls,
   });
-  const aui = useAui();
 
   return (
-    <AssistantRuntimeProvider aui={aui} runtime={runtime}>
+    <AssistantRuntimeProvider runtime={runtime}>
       <Box flexDirection="column" padding={1}>
         <Box>
           <Text bold color="cyan">

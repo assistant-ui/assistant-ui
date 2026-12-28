@@ -9,8 +9,9 @@ import {
   pageColumnClassName,
   pageTitleClassName,
 } from "@/components/setup-frame";
-import { abandonCheckout, connectAgentSetup } from "@/lib/checkout/flow";
 import {
+  endCheckout,
+  joinAgentLink,
   parseAgentFragment,
   useCheckoutSession,
 } from "@/lib/checkout/session-store";
@@ -59,7 +60,7 @@ function UnreadableState() {
         The session sent something this page does not understand, most likely
         from a different version. End it and ask your agent to start again.
       </p>
-      <Button className="mt-8" onClick={() => abandonCheckout()}>
+      <Button className="mt-8" onClick={endCheckout}>
         End setup
       </Button>
     </section>
@@ -133,7 +134,7 @@ export function CheckoutView() {
         link={pending.link}
         onConnect={() => {
           analytics.setup.linkConfirmed();
-          connectAgentSetup(pending.link, pending.setup);
+          joinAgentLink(pending.link, pending.setup);
           settle();
         }}
         onCancel={() => {

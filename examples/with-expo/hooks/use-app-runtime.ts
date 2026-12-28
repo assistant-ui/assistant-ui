@@ -7,7 +7,7 @@ import {
   shouldUseAnonymousSessionFetch,
 } from "./anonymous-session-fetch";
 
-const CHAT_API = process.env.EXPO_PUBLIC_CHAT_ENDPOINT_URL ?? "/api/chat";
+const CHAT_API = process.env.EXPO_PUBLIC_CHAT_ENDPOINT_URL || "/api/chat";
 
 export function useAppRuntime() {
   const transport = useMemo(

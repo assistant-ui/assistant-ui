@@ -3,7 +3,7 @@ import type { AppendMessage } from "@assistant-ui/core";
 import { AcpThreadController } from "./AcpThreadController";
 import { AcpClient, type AcpWebSocketLike } from "./AcpClient";
 import { filterPromptBlocks } from "./conversions";
-import { toThreadMessage } from "./acpMessageProjection";
+import { projectAcpThreadRepository } from "./acpMessageProjection";
 import type {
   AcpConnectionState,
   AcpPermissionRequest,
@@ -196,6 +196,17 @@ const userAppend = (
   ...over,
 });
 
+const catImageAttachment = (): NonNullable<
+  AppendMessage["attachments"]
+>[number] => ({
+  id: "a1",
+  type: "image",
+  name: "cat.png",
+  contentType: "image/png",
+  status: { type: "complete" },
+  content: [{ type: "image", image: "data:image/png;base64,QUJD" }],
+});
+
 const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 const assistantOf = (c: AcpThreadController): AcpAssistantMessage => {
@@ -215,6 +226,39 @@ const permissionRequest = (toolCallId = "t1"): AcpPermissionRequest => ({
     { optionId: "reject", name: "Reject", kind: "reject_once" },
   ],
 });
+
+const startPendingPermission = async (
+  client: FakeClient,
+  options?: Parameters<typeof controller>[1],
+) => {
+  const c = controller(client, options);
+  await c.attach();
+  await c.load();
+
+  client.promptGate = () => {};
+  const done = c.append(userAppend("x"));
+  await flush();
+  const asked = client.ask(permissionRequest());
+  await flush();
+  return { c, done, asked };
+};
+
+const startUnreleasingTurns = async (
+  client: FakeClient,
+  queuedTexts: readonly string[] = ["2"],
+) => {
+  const c = controller(client);
+  await c.attach();
+  await c.load();
+
+  client.promptGate = () => {};
+  client.cancelReleases = false;
+  const first = c.append(userAppend("1"));
+  await flush();
+  const queued = queuedTexts.map((text) => c.append(userAppend(text)));
+  await flush();
+  return { c, first, queued };
+};
 
 const toolStatus = (c: AcpThreadController, toolCallId = "t1") => {
   const part = assistantOf(c).content.find(
@@ -370,7 +414,8 @@ describe("AcpThreadController", () => {
     await c.attach();
     await c.load();
 
-    const done = c.append(userAppend("hello"));
+    const createdAt = new Date(123);
+    const done = c.append(userAppend("hello", { createdAt }));
     await flush();
     expect(c.getState().run.type).toBe("running");
 
@@ -381,6 +426,9 @@ describe("AcpThreadController", () => {
     client.unblock();
     await done;
 
+    createdAt.setTime(456);
+    const [question] = projectAcpThreadRepository(c.getState()).messages;
+    expect(question!.message.createdAt).toEqual(new Date(123));
     const message = assistantOf(c);
     expect(message.status).toEqual({ type: "complete", reason: "stop" });
     expect(message.content).toEqual([{ type: "text", text: "Hi there" }]);
@@ -460,16 +508,7 @@ describe("AcpThreadController", () => {
   });
 
   it("sends the reject option when the user declines", async () => {
-    const c = controller(client);
-    await c.attach();
-    await c.load();
-
-    client.promptGate = () => {};
-    const done = c.append(userAppend("x"));
-    await flush();
-    const asked = client.ask(permissionRequest());
-    await flush();
-
+    const { c, done, asked } = await startPendingPermission(client);
     const approvalId = toolStatus(c)!.approval!.id;
     await c.respondToApproval({ approvalId, approved: false });
     await expect(asked).resolves.toEqual({
@@ -486,15 +525,7 @@ describe("AcpThreadController", () => {
   });
 
   it("answers a prompt as cancelled when its call changes before the decision", async () => {
-    const c = controller(client);
-    await c.attach();
-    await c.load();
-
-    client.promptGate = () => {};
-    const done = c.append(userAppend("x"));
-    await flush();
-    const asked = client.ask(permissionRequest());
-    await flush();
+    const { c, done, asked } = await startPendingPermission(client);
     const approvalId = toolStatus(c)!.approval!.id;
 
     client.emit({
@@ -553,15 +584,9 @@ describe("AcpThreadController", () => {
     const calls: string[] = [];
     client.log = calls;
     const onCancel = () => calls.push("onCancel");
-    const c = controller(client, { onCancel });
-    await c.attach();
-    await c.load();
-
-    client.promptGate = () => {};
-    const done = c.append(userAppend("x"));
-    await flush();
-    const asked = client.ask(permissionRequest());
-    await flush();
+    const { c, done, asked } = await startPendingPermission(client, {
+      onCancel,
+    });
 
     const cancelPromise = c.cancel();
     await expect(asked).resolves.toEqual({ outcome: "cancelled" });
@@ -648,15 +673,7 @@ describe("AcpThreadController", () => {
   });
 
   it("settles outstanding permissions on detach", async () => {
-    const c = controller(client);
-    await c.attach();
-    await c.load();
-
-    client.promptGate = () => {};
-    const done = c.append(userAppend("x"));
-    await flush();
-    const asked = client.ask(permissionRequest());
-    await flush();
+    const { c, done, asked } = await startPendingPermission(client);
 
     await c.detach();
     await expect(asked).resolves.toEqual({ outcome: "cancelled" });
@@ -789,22 +806,12 @@ describe("AcpThreadController", () => {
   });
 
   it("does not launch a turn that a detach superseded", async () => {
-    const c = controller(client);
-    await c.attach();
-    await c.load();
-
-    client.promptGate = () => {};
-    client.cancelReleases = false;
-    const first = c.append(userAppend("1"));
-    await flush();
-    const queued = c.append(userAppend("2"));
-    await flush();
+    const { c, first, queued } = await startUnreleasingTurns(client);
     expect(client.prompts).toHaveLength(1);
 
     await c.detach();
     client.unblock();
-    await first;
-    await queued;
+    await Promise.all([first, ...queued]);
 
     expect(client.prompts).toHaveLength(1);
     expect(c.getState().run).toEqual({ type: "idle" });
@@ -938,19 +945,7 @@ describe("AcpThreadController", () => {
     await c.load();
 
     await c.append(
-      userAppend("", {
-        content: [],
-        attachments: [
-          {
-            id: "a1",
-            type: "image",
-            name: "cat.png",
-            contentType: "image/png",
-            status: { type: "complete" },
-            content: [{ type: "image", image: "data:image/png;base64,QUJD" }],
-          },
-        ],
-      }),
+      userAppend("", { content: [], attachments: [catImageAttachment()] }),
     );
 
     expect(client.prompts).toEqual([]);
@@ -990,20 +985,7 @@ describe("AcpThreadController", () => {
     await c.attach();
     await c.load();
 
-    await c.append(
-      userAppend("look", {
-        attachments: [
-          {
-            id: "a1",
-            type: "image",
-            name: "cat.png",
-            contentType: "image/png",
-            status: { type: "complete" },
-            content: [{ type: "image", image: "data:image/png;base64,QUJD" }],
-          },
-        ],
-      }),
-    );
+    await c.append(userAppend("look", { attachments: [catImageAttachment()] }));
 
     expect(client.prompts).toEqual([
       [
@@ -1017,7 +999,9 @@ describe("AcpThreadController", () => {
     const user = state.messagesById[userId!]!;
     expect(user.role).toBe("user");
     expect(user.role === "user" ? user.attachments : []).toHaveLength(1);
-    expect(toThreadMessage(user).attachments).toHaveLength(1);
+    expect(
+      projectAcpThreadRepository(state).messages[0]!.message.attachments,
+    ).toHaveLength(1);
   });
 
   it("uses attachment image types for media-less data URLs and image links", async () => {
@@ -1069,20 +1053,7 @@ describe("AcpThreadController", () => {
     await c.attach();
     await c.load();
 
-    await c.append(
-      userAppend("look", {
-        attachments: [
-          {
-            id: "a1",
-            type: "image",
-            name: "cat.png",
-            contentType: "image/png",
-            status: { type: "complete" },
-            content: [{ type: "image", image: "data:image/png;base64,QUJD" }],
-          },
-        ],
-      }),
-    );
+    await c.append(userAppend("look", { attachments: [catImageAttachment()] }));
 
     expect(client.prompts).toEqual([[{ type: "text", text: "look" }]]);
     expect(errors).toHaveLength(1);
@@ -1101,20 +1072,7 @@ describe("AcpThreadController", () => {
     expect(client.connectCalls).toBe(0);
     client.pendingCapabilities = { promptCapabilities: { image: true } };
 
-    await c.append(
-      userAppend("look", {
-        attachments: [
-          {
-            id: "a1",
-            type: "image",
-            name: "cat.png",
-            contentType: "image/png",
-            status: { type: "complete" },
-            content: [{ type: "image", image: "data:image/png;base64,QUJD" }],
-          },
-        ],
-      }),
-    );
+    await c.append(userAppend("look", { attachments: [catImageAttachment()] }));
 
     expect(client.prompts).toEqual([
       [
@@ -1235,20 +1193,11 @@ describe("AcpThreadController", () => {
   });
 
   it("stops waiting for the old session's turn when a new thread starts", async () => {
-    const c = controller(client);
-    await c.attach();
-    await c.load();
-
-    client.promptGate = () => {};
-    client.cancelReleases = false;
-    void c.append(userAppend("1"));
-    await flush();
-    const waiting = c.append(userAppend("2"));
-    await flush();
+    const { c, queued } = await startUnreleasingTurns(client);
     expect(client.prompts).toHaveLength(1);
 
     await c.startNewThread();
-    await waiting;
+    await Promise.all(queued);
     client.promptGate = undefined;
     await c.append(userAppend("3"));
 
@@ -1257,22 +1206,13 @@ describe("AcpThreadController", () => {
   });
 
   it("withholds a waiting replacement turn the user stopped", async () => {
-    const c = controller(client);
-    await c.attach();
-    await c.load();
-
-    client.promptGate = () => {};
-    client.cancelReleases = false;
-    const first = c.append(userAppend("1"));
-    await flush();
-    const second = c.append(userAppend("2"));
-    await flush();
+    const { c, first, queued } = await startUnreleasingTurns(client);
     expect(c.getState().run.type).toBe("running");
 
     await c.cancel();
     client.promptGate = undefined;
     client.unblock();
-    await Promise.all([first, second]);
+    await Promise.all([first, ...queued]);
 
     expect(client.prompts).toHaveLength(1);
     expect(assistantOf(c).status).toEqual({
@@ -1411,38 +1351,22 @@ describe("AcpThreadController", () => {
   });
 
   it("withholds every start queued behind a turn the user stopped", async () => {
-    const c = controller(client);
-    await c.attach();
-    await c.load();
-
-    client.promptGate = () => {};
-    client.cancelReleases = false;
-    const first = c.append(userAppend("1"));
-    await flush();
-    const second = c.append(userAppend("2"));
-    const third = c.append(userAppend("3"));
-    await flush();
+    const { c, first, queued } = await startUnreleasingTurns(client, [
+      "2",
+      "3",
+    ]);
 
     await c.cancel();
     client.promptGate = undefined;
     client.unblock();
-    await Promise.all([first, second, third]);
+    await Promise.all([first, ...queued]);
     await flush();
 
     expect(client.prompts).toHaveLength(1);
   });
 
   it("cancels a permission request that a stopped turn sends while it settles", async () => {
-    const c = controller(client);
-    await c.attach();
-    await c.load();
-
-    client.promptGate = () => {};
-    client.cancelReleases = false;
-    const first = c.append(userAppend("1"));
-    await flush();
-    const second = c.append(userAppend("2"));
-    await flush();
+    const { c, first, queued } = await startUnreleasingTurns(client);
     expect(c.getState().settlingAssistantId).toBeDefined();
 
     await expect(client.ask(permissionRequest())).resolves.toEqual({
@@ -1452,7 +1376,7 @@ describe("AcpThreadController", () => {
 
     client.promptGate = undefined;
     client.unblock();
-    await Promise.all([first, second]);
+    await Promise.all([first, ...queued]);
   });
 
   it("sends a message superseded during the handshake before the one that superseded it", async () => {
@@ -1496,19 +1420,10 @@ describe("AcpThreadController", () => {
   });
 
   it("releases a start waiting on a turn that never settles once stopped", async () => {
-    const c = controller(client);
-    await c.attach();
-    await c.load();
-
-    client.promptGate = () => {};
-    client.cancelReleases = false;
-    void c.append(userAppend("1"));
-    await flush();
-    const waiting = c.append(userAppend("2"));
-    await flush();
+    const { c, queued } = await startUnreleasingTurns(client);
 
     await c.cancel();
-    await waiting;
+    await Promise.all(queued);
 
     expect(client.prompts).toHaveLength(1);
     expect(c.getState().run).toEqual({ type: "idle" });

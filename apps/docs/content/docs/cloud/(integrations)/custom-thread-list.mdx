@@ -146,9 +146,9 @@ const persistence = createFormattedPersistence(
 
 | Operation | Guarantee |
 |---|---|
-| `append` | Concurrent appends for the same local id share one request. A child awaits its parent's pending append so the child is written with the resolved remote parent id. |
+| `append` | Concurrent appends for the same local id run in order: the first creates the row, and each later one updates it. A child awaits its parent's pending append so the child is written with the resolved remote parent id. |
 | Id map | A successful append maps the local id to the remote message id. A failed append removes its mapping. Loaded rows receive identity mappings so they are not appended again. |
-| `load` | Fetches message pages of 200, follows the `after` cursor, and stops on a short or repeated page. Formatted persistence keeps only the requested format and returns messages in chronological order. |
+| `load` | Fetches message pages of 200, follows the server's cursor until it reports no more messages, and stops on a repeated page or a cursor that does not advance. Formatted persistence keeps only the requested format and returns messages in chronological order. |
 | `update` | Writes through the mapped remote id. An unmapped id is skipped with a console warning. |
 | `delete` | Awaits a pending append, then deletes the mapped remote ids in one request and removes their mappings. Unmapped ids and ids whose append failed send nothing, and a `404` counts as already deleted. A message whose stored children remain cannot be deleted yet, and the request fails. |
 | `reset` | Replaces the id map. In-flight work can settle, but cannot write into the new map. |

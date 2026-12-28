@@ -437,17 +437,14 @@ function MessageCounter() {
 
 ### Resolution Dynamics
 
-Scopes are resolved during render and bound into the client. State updates never change the client's identity; a structural change (for example, switching threads) produces a new client and re-renders consumers through React:
+Scopes are resolved during render and bound into the client. State updates never change the client's identity; a structural change (for example, switching threads) produces a new client and re-renders consumers through React.
 
-```tsx
-const aui = useAui();
+What an accessor from an earlier render does after a thread switch depends on the scope:
 
-// Bound to the thread current at this render
-const sayHello = () => aui.thread.append("Hello");
+- `aui.thread` follows the selected thread, so a callback created before the switch acts on the thread that is open when it runs.
+- `aui.threadListItem` stays on the thread it was read for.
 
-// After a thread switch, the component re-renders with a new client.
-// Accessors read from a previous render keep pointing at the old thread.
-```
+Read any other scope from the client of the current render. For an async callback that has to act on the thread where it started, see [Common errors](#common-errors).
 
 ### Performance Optimization
 
@@ -591,25 +588,60 @@ const role = useAuiState((s) => s.message.role);
 const content = useAuiState((s) => s.message.content);
 ```
 
-**Stale scope references**
+**Scopes from an outer `AuiProvider` are missing**
+
+`AssistantRuntimeProvider` starts its own client and, by default, inherits nothing from an `AuiProvider` above it. It ignores the outer provider without an error, so tools or suggestions configured there never show up:
 
 ```tsx
-// ❌ Storing scope references can lead to stale data
-const aui = useAui();
-const thread = aui.thread; // This reference might become stale
+import {
+  AssistantRuntimeProvider,
+  AuiConfig,
+  AuiProvider,
+  Tools,
+} from "@assistant-ui/react";
+import toolkit from "./toolkit";
 
-useEffect(() => {
-  // This might reference the wrong thread if user switched
-  thread.cancelRun();
-}, [thread]);
+const config = AuiConfig({ tools: Tools({ toolkit }) });
 
-// ✅ Resolve scopes fresh each time
-const aui = useAui();
+// ❌ The runtime provider ignores the outer client
+<AuiProvider config={config}>
+  <AssistantRuntimeProvider runtime={runtime}>
+    <Thread />
+  </AssistantRuntimeProvider>
+</AuiProvider>;
 
-useEffect(() => {
-  // Always gets the current thread
-  aui.thread.cancelRun();
-}, [aui]);
+// ✅ Pass the scopes to the runtime provider
+<AssistantRuntimeProvider runtime={runtime} config={config}>
+  <Thread />
+</AssistantRuntimeProvider>;
+```
+
+To inherit everything the outer client has, pass it on instead: `<AssistantRuntimeProvider aui={aui} runtime={runtime}>`, with `aui` from `useAui()` in a component below the outer provider. To add scopes to part of the tree, render `<AuiProvider extends={aui} config={config}>` below the runtime provider, with `aui` from `useAui()`.
+
+**An action lands in the wrong thread**
+
+The user can switch threads while an async callback waits, and `aui.thread` then acts on the newly selected thread. Remember the thread's `id` and compare it before you act:
+
+```tsx
+import { useAui } from "@assistant-ui/react";
+
+function SummarizeButton({
+  fetchSummary,
+}: {
+  fetchSummary: () => Promise<string>;
+}) {
+  const aui = useAui();
+
+  const summarize = async () => {
+    const { id } = aui.threadListItem.getState();
+    const summary = await fetchSummary();
+
+    if (aui.threads.getState().mainThreadId !== id) return;
+    aui.thread.append(summary);
+  };
+
+  return <button onClick={summarize}>Summarize</button>;
+}
 ```
 
 ## Quick Reference

@@ -2,12 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  CATALOG,
-  estimateAgentMinutes,
-  formatMinutes,
-  resolveProducts,
-} from "./index";
+import { CATALOG, formatMinutes, resolveProducts } from "./index";
 
 const catalogDirectory = dirname(fileURLToPath(import.meta.url));
 
@@ -50,14 +45,9 @@ describe("catalog registry", () => {
     ]);
   });
 
-  it("sums the bounds of every product and formats a range", () => {
-    const both = estimateAgentMinutes(
-      resolveProducts(["assistant-ui", "cloud"]),
-    );
-    expect(both).toEqual([8, 15]);
-    expect(formatMinutes(both)).toBe("8–15 min");
+  it("formats a range or a single duration", () => {
+    expect(formatMinutes([8, 15])).toBe("8–15 min");
     expect(formatMinutes([5, 5])).toBe("5 min");
-    expect(estimateAgentMinutes([])).toEqual([0, 0]);
   });
 
   it("keeps prompt modules out of client-reachable catalog sources", () => {

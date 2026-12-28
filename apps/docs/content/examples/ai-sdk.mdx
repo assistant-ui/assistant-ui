@@ -54,7 +54,12 @@ export default function Chat() {
 ```ts
 // app/api/chat/route.ts
 import { openai } from "@ai-sdk/openai";
-import { streamText, convertToModelMessages } from "ai";
+import {
+  convertToModelMessages,
+  createUIMessageStreamResponse,
+  streamText,
+  toUIMessageStream,
+} from "ai";
 import type { UIMessage } from "ai";
 
 export async function POST(req: Request) {
@@ -65,10 +70,12 @@ export async function POST(req: Request) {
     model: openai("gpt-6-luna"),
     messages: await convertToModelMessages(messages),
     // Optional: Add system prompt
-    system: "You are a helpful assistant.",
+    instructions: "You are a helpful assistant.",
   });
 
-  return result.toUIMessageStreamResponse();
+  return createUIMessageStreamResponse({
+    stream: toUIMessageStream({ stream: result.stream }),
+  });
 }
 ```
 
@@ -78,7 +85,8 @@ export async function POST(req: Request) {
 |---------------|---------|
 | `useChatRuntime` | Connects AI SDK to assistant-ui |
 | `streamText` | Server-side streaming response generation |
-| `toUIMessageStreamResponse` | Converts stream to Response object |
+| `toUIMessageStream` | Converts the result to a UI message stream |
+| `createUIMessageStreamResponse` | Wraps that stream in a Response |
 
 ### Adding Persistence
 

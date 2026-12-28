@@ -11,6 +11,36 @@ const item = (id: string): Unstable_TriggerItem => ({
   label: id,
 });
 
+const renderSuspendableAdapter = (
+  fetcher: (query: string) => Promise<readonly Unstable_TriggerItem[]>,
+) => {
+  const pending = new Promise<never>(() => {});
+  let committed!: ReturnType<typeof unstable_useLiveCompletionAdapter>;
+  const Harness = ({ suspended }: { suspended: boolean }) => {
+    const current = unstable_useLiveCompletionAdapter({
+      fetcher,
+      debounceMs: 0,
+    });
+    useLayoutEffect(() => {
+      committed = current;
+    }, [current]);
+    if (suspended) throw pending;
+    return <output data-testid="loading">{String(current.isLoading)}</output>;
+  };
+  const view = (suspended: boolean) => (
+    <Suspense fallback={null}>
+      <Harness suspended={suspended} />
+    </Suspense>
+  );
+  const rendered = render(view(false));
+  return {
+    search: (query: string) => committed.adapter.search!(query),
+    setSuspended: (suspended: boolean) =>
+      act(async () => rendered.rerender(view(suspended))),
+    loadingText: () => rendered.getByTestId("loading").textContent,
+  };
+};
+
 describe("unstable_useLiveCompletionAdapter", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
@@ -107,32 +137,14 @@ describe("unstable_useLiveCompletionAdapter", () => {
 
   it("replays a search queued while the adapter is hidden", async () => {
     const fetcher = vi.fn(async () => []);
-    const suspended = new Promise<never>(() => {});
-    let committed!: ReturnType<typeof unstable_useLiveCompletionAdapter>;
-    const Harness = ({ blocked }: { blocked: boolean }) => {
-      const current = unstable_useLiveCompletionAdapter({
-        fetcher,
-        debounceMs: 0,
-      });
-      useLayoutEffect(() => {
-        committed = current;
-      }, [current]);
-      if (blocked) throw suspended;
-      return null;
-    };
-    const view = (blocked: boolean) => (
-      <Suspense fallback={null}>
-        <Harness blocked={blocked} />
-      </Suspense>
-    );
-    const rendered = render(view(false));
+    const harness = renderSuspendableAdapter(fetcher);
 
-    await act(async () => rendered.rerender(view(true)));
-    committed.adapter.search!("alice");
+    await harness.setSuspended(true);
+    harness.search("alice");
     await Promise.resolve();
 
     expect(vi.getTimerCount()).toBe(0);
-    await act(async () => rendered.rerender(view(false)));
+    await harness.setSuspended(false);
     await act(async () => vi.advanceTimersByTimeAsync(0));
 
     expect(fetcher).toHaveBeenCalledOnce();
@@ -141,39 +153,21 @@ describe("unstable_useLiveCompletionAdapter", () => {
 
   it("drops a hidden search superseded by a cached query", async () => {
     const fetcher = vi.fn(async (query: string) => [item(query)]);
-    const suspended = new Promise<never>(() => {});
-    let committed!: ReturnType<typeof unstable_useLiveCompletionAdapter>;
-    const Harness = ({ blocked }: { blocked: boolean }) => {
-      const current = unstable_useLiveCompletionAdapter({
-        fetcher,
-        debounceMs: 0,
-      });
-      useLayoutEffect(() => {
-        committed = current;
-      }, [current]);
-      if (blocked) throw suspended;
-      return null;
-    };
-    const view = (blocked: boolean) => (
-      <Suspense fallback={null}>
-        <Harness blocked={blocked} />
-      </Suspense>
-    );
-    const rendered = render(view(false));
+    const harness = renderSuspendableAdapter(fetcher);
 
     await act(async () => {
-      committed.adapter.search!("alice");
+      harness.search("alice");
       await vi.advanceTimersByTimeAsync(0);
     });
-    expect(committed.adapter.search!("alice")).toEqual([item("alice")]);
+    expect(harness.search("alice")).toEqual([item("alice")]);
 
-    await act(async () => rendered.rerender(view(true)));
-    committed.adapter.search!("bob");
+    await harness.setSuspended(true);
+    harness.search("bob");
     await Promise.resolve();
-    committed.adapter.search!("alice");
+    harness.search("alice");
     await Promise.resolve();
 
-    await act(async () => rendered.rerender(view(false)));
+    await harness.setSuspended(false);
     await act(async () => vi.advanceTimersByTimeAsync(0));
 
     expect(fetcher).toHaveBeenCalledOnce();
@@ -182,37 +176,19 @@ describe("unstable_useLiveCompletionAdapter", () => {
 
   it("settles loading when a suspended adapter is shown again", async () => {
     const fetcher = vi.fn(() => new Promise<never>(() => {}));
-    const suspended = new Promise<never>(() => {});
-    let committed!: ReturnType<typeof unstable_useLiveCompletionAdapter>;
-    const Harness = ({ blocked }: { blocked: boolean }) => {
-      const current = unstable_useLiveCompletionAdapter({
-        fetcher,
-        debounceMs: 0,
-      });
-      useLayoutEffect(() => {
-        committed = current;
-      }, [current]);
-      if (blocked) throw suspended;
-      return <output data-testid="status">{String(current.isLoading)}</output>;
-    };
-    const view = (blocked: boolean) => (
-      <Suspense fallback={null}>
-        <Harness blocked={blocked} />
-      </Suspense>
-    );
-    const rendered = render(view(false));
+    const harness = renderSuspendableAdapter(fetcher);
 
     await act(async () => {
-      committed.adapter.search!("alice");
+      harness.search("alice");
       await vi.advanceTimersByTimeAsync(0);
     });
     expect(fetcher).toHaveBeenCalledOnce();
-    expect(rendered.getByTestId("status").textContent).toBe("true");
+    expect(harness.loadingText()).toBe("true");
 
-    await act(async () => rendered.rerender(view(true)));
-    await act(async () => rendered.rerender(view(false)));
+    await harness.setSuspended(true);
+    await harness.setSuspended(false);
 
-    expect(rendered.getByTestId("status").textContent).toBe("false");
+    expect(harness.loadingText()).toBe("false");
   });
 
   it("does not fetch when disabled and clears cached items", async () => {
@@ -638,42 +614,24 @@ describe("unstable_useLiveCompletionAdapter", () => {
       .mockRejectedValueOnce(new Error("temporarily unavailable"))
       .mockImplementationOnce(() => new Promise(() => {}))
       .mockResolvedValueOnce([item("alice")]);
-    const suspended = new Promise<never>(() => {});
-    let committed!: ReturnType<typeof unstable_useLiveCompletionAdapter>;
-    const Harness = ({ blocked }: { blocked: boolean }) => {
-      const current = unstable_useLiveCompletionAdapter({
-        fetcher,
-        debounceMs: 0,
-      });
-      useLayoutEffect(() => {
-        committed = current;
-      }, [current]);
-      if (blocked) throw suspended;
-      return null;
-    };
-    const view = (blocked: boolean) => (
-      <Suspense fallback={null}>
-        <Harness blocked={blocked} />
-      </Suspense>
-    );
-    const rendered = render(view(false));
+    const harness = renderSuspendableAdapter(fetcher);
 
     await act(async () => {
-      committed.adapter.search!("alice");
+      harness.search("alice");
       await vi.advanceTimersByTimeAsync(0);
     });
     expect(fetcher).toHaveBeenCalledOnce();
 
     await act(async () => {
-      committed.adapter.search!("alice");
+      harness.search("alice");
       await vi.advanceTimersByTimeAsync(0);
     });
     expect(fetcher).toHaveBeenCalledTimes(2);
 
-    await act(async () => rendered.rerender(view(true)));
-    await act(async () => rendered.rerender(view(false)));
+    await harness.setSuspended(true);
+    await harness.setSuspended(false);
     await act(async () => {
-      committed.adapter.search!("alice");
+      harness.search("alice");
       await vi.advanceTimersByTimeAsync(0);
     });
 

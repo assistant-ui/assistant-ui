@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { FeedbackAdapter } from "../../adapters/feedback";
 import type { SpeechSynthesisAdapter } from "../../adapters/speech";
+import type { ThreadHistoryAdapter } from "../../adapters/thread-history";
 import type { RealtimeVoiceAdapter } from "../../adapters/voice";
 import type { ModelContextProvider } from "../../model-context/types";
 import type { AppendMessage, ThreadMessage } from "../../types/message";
@@ -1459,6 +1460,25 @@ describe("BaseThreadRuntimeCore voice transcripts", () => {
     return { history, run, thread, voiceAdapter };
   };
 
+  const createLocalVoiceThreadRuntime = (
+    history: ThreadHistoryAdapter,
+    voiceAdapter: ReturnType<typeof createVoiceAdapter>,
+  ) =>
+    new LocalRuntimeCore(
+      {
+        adapters: {
+          chatModel: {
+            async run() {
+              return {};
+            },
+          },
+          history,
+          voice: voiceAdapter.adapter,
+        },
+      },
+      undefined,
+    ).threads.getMainThreadRuntimeCore();
+
   const typedMessage = (
     thread: { messages: readonly ThreadMessage[] },
     text = "Text message",
@@ -2045,17 +2065,18 @@ describe("BaseThreadRuntimeCore voice transcripts", () => {
     }
   });
 
-  it("keeps the replacement session's hooks when a subscriber reconnects during disconnect", () => {
-    class HookRuntime extends TestRuntime {
-      connected = 0;
-      disconnected = 0;
-      protected override _onVoiceConnected() {
-        this.connected += 1;
-      }
-      protected override _onVoiceDisconnected() {
-        this.disconnected += 1;
-      }
+  class HookRuntime extends TestRuntime {
+    connected = 0;
+    disconnected = 0;
+    protected override _onVoiceConnected() {
+      this.connected += 1;
     }
+    protected override _onVoiceDisconnected() {
+      this.disconnected += 1;
+    }
+  }
+
+  it("keeps the replacement session's hooks when a subscriber reconnects during disconnect", () => {
     const runtime = new HookRuntime(createVoiceAdapter());
     runtime.connectVoice();
     expect(runtime.connected).toBe(1);
@@ -2080,16 +2101,6 @@ describe("BaseThreadRuntimeCore voice transcripts", () => {
   });
 
   it("keeps voice hooks held while replacing a session", () => {
-    class HookRuntime extends TestRuntime {
-      connected = 0;
-      disconnected = 0;
-      protected override _onVoiceConnected() {
-        this.connected += 1;
-      }
-      protected override _onVoiceDisconnected() {
-        this.disconnected += 1;
-      }
-    }
     const runtime = new HookRuntime(createVoiceAdapter());
 
     runtime.connectVoice();
@@ -2104,12 +2115,6 @@ describe("BaseThreadRuntimeCore voice transcripts", () => {
   });
 
   it("ignores an ended status from a replaced session", () => {
-    class HookRuntime extends TestRuntime {
-      disconnected = 0;
-      protected override _onVoiceDisconnected() {
-        this.disconnected += 1;
-      }
-    }
     const statusCallbacks: Array<
       (status: RealtimeVoiceAdapter.Status) => void
     > = [];
@@ -2149,16 +2154,6 @@ describe("BaseThreadRuntimeCore voice transcripts", () => {
   });
 
   it("releases voice hooks when a replacement cannot connect", () => {
-    class HookRuntime extends TestRuntime {
-      connected = 0;
-      disconnected = 0;
-      protected override _onVoiceConnected() {
-        this.connected += 1;
-      }
-      protected override _onVoiceDisconnected() {
-        this.disconnected += 1;
-      }
-    }
     const voice = createVoiceAdapter();
     const error = new Error("connection failed");
     voice.adapter.connect = vi
@@ -2312,7 +2307,7 @@ describe("BaseThreadRuntimeCore voice transcripts", () => {
     expect(reloaded.messages[1]?.metadata.modality).toBe("voice");
   });
 
-  it("rejects starting a voice session while a send awaits initialization", async () => {
+  const createVoiceThread = () => {
     const voiceAdapter = createVoiceAdapter();
     const run = vi.fn(async () => ({}));
     const runtime = new LocalRuntimeCore(
@@ -2320,6 +2315,11 @@ describe("BaseThreadRuntimeCore voice transcripts", () => {
       undefined,
     );
     const thread = runtime.threads.getMainThreadRuntimeCore();
+    return { thread, run, voiceAdapter };
+  };
+
+  it("rejects starting a voice session while a send awaits initialization", async () => {
+    const { thread, run } = createVoiceThread();
     let release!: () => void;
     const barrier = new Promise<void>((resolve) => {
       release = resolve;
@@ -2364,21 +2364,7 @@ describe("BaseThreadRuntimeCore voice transcripts", () => {
       load: vi.fn(() => barrier.then(() => ({ messages: [] }))),
       append: vi.fn(async () => {}),
     };
-    const runtime = new LocalRuntimeCore(
-      {
-        adapters: {
-          chatModel: {
-            async run() {
-              return {};
-            },
-          },
-          history,
-          voice: voiceAdapter.adapter,
-        },
-      },
-      undefined,
-    );
-    const thread = runtime.threads.getMainThreadRuntimeCore();
+    const thread = createLocalVoiceThreadRuntime(history, voiceAdapter);
     const load = thread.__internal_load();
 
     expect(thread.isLoading).toBe(true);
@@ -2594,21 +2580,7 @@ describe("BaseThreadRuntimeCore voice transcripts", () => {
       load: vi.fn(() => loadBarrier.then(() => ({ messages: [] }))),
       append: vi.fn(async () => {}),
     };
-    const runtime = new LocalRuntimeCore(
-      {
-        adapters: {
-          chatModel: {
-            async run() {
-              return {};
-            },
-          },
-          history,
-          voice: voiceAdapter.adapter,
-        },
-      },
-      undefined,
-    );
-    const thread = runtime.threads.getMainThreadRuntimeCore();
+    const thread = createLocalVoiceThreadRuntime(history, voiceAdapter);
     const load = thread.__internal_load();
     thread.connectVoice();
 
@@ -2648,21 +2620,7 @@ describe("BaseThreadRuntimeCore voice transcripts", () => {
       load: vi.fn(async () => ({ messages: [] })),
       append: vi.fn(async () => {}),
     };
-    const runtime = new LocalRuntimeCore(
-      {
-        adapters: {
-          chatModel: {
-            async run() {
-              return {};
-            },
-          },
-          history,
-          voice: voiceAdapter.adapter,
-        },
-      },
-      undefined,
-    );
-    const thread = runtime.threads.getMainThreadRuntimeCore();
+    const thread = createLocalVoiceThreadRuntime(history, voiceAdapter);
     await thread.__internal_load();
     thread.connectVoice();
 
@@ -2692,21 +2650,7 @@ describe("BaseThreadRuntimeCore voice transcripts", () => {
       load: vi.fn(async () => ({ messages: [] })),
       append: vi.fn(async () => {}),
     };
-    const runtime = new LocalRuntimeCore(
-      {
-        adapters: {
-          chatModel: {
-            async run() {
-              return {};
-            },
-          },
-          history,
-          voice: voiceAdapter.adapter,
-        },
-      },
-      undefined,
-    );
-    const thread = runtime.threads.getMainThreadRuntimeCore();
+    const thread = createLocalVoiceThreadRuntime(history, voiceAdapter);
     await thread.__internal_load();
     thread.connectVoice();
     voiceAdapter.emitTranscript({ role: "assistant", text: "Unfinished" });
@@ -2739,21 +2683,7 @@ describe("BaseThreadRuntimeCore voice transcripts", () => {
         throw historyError;
       }),
     };
-    const runtime = new LocalRuntimeCore(
-      {
-        adapters: {
-          chatModel: {
-            async run() {
-              return {};
-            },
-          },
-          history,
-          voice: voiceAdapter.adapter,
-        },
-      },
-      undefined,
-    );
-    const thread = runtime.threads.getMainThreadRuntimeCore();
+    const thread = createLocalVoiceThreadRuntime(history, voiceAdapter);
     const load = thread.__internal_load();
     thread.connectVoice();
 
@@ -2780,21 +2710,7 @@ describe("BaseThreadRuntimeCore voice transcripts", () => {
     const consoleError = vi
       .spyOn(console, "error")
       .mockImplementation(() => {});
-    const runtime = new LocalRuntimeCore(
-      {
-        adapters: {
-          chatModel: {
-            async run() {
-              return {};
-            },
-          },
-          history,
-          voice: voiceAdapter.adapter,
-        },
-      },
-      undefined,
-    );
-    const thread = runtime.threads.getMainThreadRuntimeCore();
+    const thread = createLocalVoiceThreadRuntime(history, voiceAdapter);
     await thread.__internal_load();
     thread.connectVoice();
 
@@ -3004,13 +2920,7 @@ describe("BaseThreadRuntimeCore voice transcripts", () => {
   });
 
   it("blocks an edit while connected and accepts it once the session ends", async () => {
-    const voiceAdapter = createVoiceAdapter();
-    const run = vi.fn(async () => ({}));
-    const runtime = new LocalRuntimeCore(
-      { adapters: { chatModel: { run }, voice: voiceAdapter.adapter } },
-      undefined,
-    );
-    const thread = runtime.threads.getMainThreadRuntimeCore();
+    const { thread, run, voiceAdapter } = createVoiceThread();
     thread.connectVoice();
 
     try {
@@ -3049,13 +2959,7 @@ describe("BaseThreadRuntimeCore voice transcripts", () => {
   });
 
   it("blocks a reload while connected and allows it once the session ends", async () => {
-    const voiceAdapter = createVoiceAdapter();
-    const run = vi.fn(async () => ({}));
-    const runtime = new LocalRuntimeCore(
-      { adapters: { chatModel: { run }, voice: voiceAdapter.adapter } },
-      undefined,
-    );
-    const thread = runtime.threads.getMainThreadRuntimeCore();
+    const { thread, run, voiceAdapter } = createVoiceThread();
     thread.connectVoice();
 
     try {
@@ -3091,13 +2995,7 @@ describe("BaseThreadRuntimeCore voice transcripts", () => {
   });
 
   it("blocks an approval response while connected before deciding it", () => {
-    const voiceAdapter = createVoiceAdapter();
-    const run = vi.fn(async () => ({}));
-    const runtime = new LocalRuntimeCore(
-      { adapters: { chatModel: { run }, voice: voiceAdapter.adapter } },
-      undefined,
-    );
-    const thread = runtime.threads.getMainThreadRuntimeCore();
+    const { thread, run } = createVoiceThread();
     thread.connectVoice();
     thread.reset([
       {
@@ -3142,13 +3040,7 @@ describe("BaseThreadRuntimeCore voice transcripts", () => {
   });
 
   it("blocks a tool result continuation while connected", () => {
-    const voiceAdapter = createVoiceAdapter();
-    const run = vi.fn(async () => ({}));
-    const runtime = new LocalRuntimeCore(
-      { adapters: { chatModel: { run }, voice: voiceAdapter.adapter } },
-      undefined,
-    );
-    const thread = runtime.threads.getMainThreadRuntimeCore();
+    const { thread, run } = createVoiceThread();
     const messageId = "assistant";
     const toolCallId = "tool-call";
     thread.connectVoice();
@@ -3508,51 +3400,29 @@ describe("BaseThreadRuntimeCore voice reconnects from a notification", () => {
     expect(thread.messages).toEqual([]);
   });
 
-  it("drops a user transcript whose session an initialize subscriber replaced", () => {
-    const firstVoice = createVoiceAdapter();
-    const replacementVoice = createVoiceAdapter();
-    firstVoice.adapter.connect = vi
-      .fn()
-      .mockReturnValueOnce(firstVoice.session)
-      .mockReturnValueOnce(replacementVoice.session);
-    const runtime = new TestRuntime(firstVoice);
-    runtime.connectVoice();
-    runtime.unstable_on("initialize", () => runtime.connectVoice());
+  it.each(["user", "assistant"] as const)(
+    "drops the %s transcript whose session an initialize subscriber replaced",
+    (role) => {
+      const firstVoice = createVoiceAdapter();
+      const replacementVoice = createVoiceAdapter();
+      firstVoice.adapter.connect = vi
+        .fn()
+        .mockReturnValueOnce(firstVoice.session)
+        .mockReturnValueOnce(replacementVoice.session);
+      const runtime = new TestRuntime(firstVoice);
+      runtime.connectVoice();
+      runtime.unstable_on("initialize", () => runtime.connectVoice());
 
-    firstVoice.emitTranscript({ role: "user", text: "old", isFinal: true });
+      firstVoice.emitTranscript({ role, text: "old", isFinal: true });
 
-    expect(firstVoice.adapter.connect).toHaveBeenCalledTimes(2);
-    expect(firstVoice.session.disconnect).toHaveBeenCalledOnce();
-    expect(replacementVoice.session.disconnect).not.toHaveBeenCalled();
-    expect(runtime.voice).toBeDefined();
-    expect(runtime.messages).toEqual([]);
-    runtime.disconnectVoice();
-  });
-
-  it("drops an assistant transcript whose session an initialize subscriber replaced", () => {
-    const firstVoice = createVoiceAdapter();
-    const replacementVoice = createVoiceAdapter();
-    firstVoice.adapter.connect = vi
-      .fn()
-      .mockReturnValueOnce(firstVoice.session)
-      .mockReturnValueOnce(replacementVoice.session);
-    const runtime = new TestRuntime(firstVoice);
-    runtime.connectVoice();
-    runtime.unstable_on("initialize", () => runtime.connectVoice());
-
-    firstVoice.emitTranscript({
-      role: "assistant",
-      text: "old",
-      isFinal: true,
-    });
-
-    expect(firstVoice.adapter.connect).toHaveBeenCalledTimes(2);
-    expect(firstVoice.session.disconnect).toHaveBeenCalledOnce();
-    expect(replacementVoice.session.disconnect).not.toHaveBeenCalled();
-    expect(runtime.voice).toBeDefined();
-    expect(runtime.messages).toEqual([]);
-    runtime.disconnectVoice();
-  });
+      expect(firstVoice.adapter.connect).toHaveBeenCalledTimes(2);
+      expect(firstVoice.session.disconnect).toHaveBeenCalledOnce();
+      expect(replacementVoice.session.disconnect).not.toHaveBeenCalled();
+      expect(runtime.voice).toBeDefined();
+      expect(runtime.messages).toEqual([]);
+      runtime.disconnectVoice();
+    },
+  );
 
   it("keeps one live session when finishing a reply throws during connectVoice", async () => {
     const consoleError = vi

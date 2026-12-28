@@ -5,7 +5,6 @@ import {
   parseAsBoolean,
   parseAsStringLiteral,
   useQueryStates,
-  type inferParserType,
 } from "nuqs";
 import { useCallback, useMemo } from "react";
 import {
@@ -84,10 +83,6 @@ export const playgroundSearchParams = {
   ] as const).withDefault("desktop"), // Viewport preset
   vw: parseAsViewportWidth.withDefault("100%"), // Viewport width
 };
-
-export type PlaygroundSearchParams = inferParserType<
-  typeof playgroundSearchParams
->;
 
 export type ViewportPreset = "desktop" | "tablet" | "mobile";
 

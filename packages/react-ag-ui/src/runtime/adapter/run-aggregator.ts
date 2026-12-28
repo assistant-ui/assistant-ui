@@ -23,7 +23,7 @@ import {
   type RunMessageContext,
 } from "./run-message-buffer";
 import { buffers, ownerOf } from "./run-message-routing";
-import { buildMessageSnapshot } from "./run-message-snapshot";
+import { buildMessageSnapshot, renderedScopeOf } from "./run-message-snapshot";
 import {
   handleReasoningContent,
   handleReasoningEncryptedValue,
@@ -55,6 +55,7 @@ export type RetainedMessageState = {
   /** A root text frame or a sub-agent run is still open. */
   streaming: boolean;
   openToolCallIds: string[];
+  removedToolCallIds?: ReadonlySet<string>;
 };
 
 export type RunAggregatorOptions = {
@@ -118,7 +119,7 @@ export class RunAggregator {
       pendingSnapshotText: new Map(),
       showThinking: options.showThinking,
       logger: options.logger,
-      emit: () => this.emit(),
+      emit: (removed) => this.emit(removed),
     };
     this.joinStrategy = options.joinStrategy;
     this.onServerMessageId = options.onServerMessageId;
@@ -223,7 +224,10 @@ export class RunAggregator {
     return this.message.current;
   };
 
-  private retainedState(buffer: MessageBuffer): RetainedMessageState {
+  private retainedState(
+    buffer: MessageBuffer,
+    removedToolCallIds?: ReadonlySet<string>,
+  ): RetainedMessageState {
     const openToolCallIds = Array.from(buffer.toolCalls.values())
       .filter(
         (call) =>
@@ -234,6 +238,7 @@ export class RunAggregator {
     return {
       messageId: buffer.id!,
       openToolCallIds,
+      ...(removedToolCallIds?.size ? { removedToolCallIds } : {}),
       streaming:
         buffer.openTextFrames.size > 0 ||
         Array.from(buffer.subagentRuns.values()).some(
@@ -408,11 +413,19 @@ export class RunAggregator {
       }
 
       case "CUSTOM": {
-        this.message.buffer.activeTextMessageIdByScope.delete(ROOT_SCOPE);
-        this.message.buffer.partOrder.push({
+        const scope = scopeOf(event);
+        const { buffer } = this.message;
+        const renderedScope = renderedScopeOf(buffer, scope);
+        // Unreachable subagents share the root transcript until their parent call arrives.
+        for (const textScope of buffer.activeTextMessageIdByScope.keys()) {
+          if (renderedScopeOf(buffer, textScope) === renderedScope)
+            buffer.activeTextMessageIdByScope.delete(textScope);
+        }
+        buffer.partOrder.push({
           kind: "data",
           name: event.name,
           value: event.value,
+          ...(scope !== ROOT_SCOPE ? { subagentRunId: scope } : {}),
         });
         this.emit();
         break;
@@ -570,7 +583,7 @@ export class RunAggregator {
     restoreReasoning(this.message.buffer, carried);
   }
 
-  private emit(): void {
+  private emit(removedToolCallIds?: ReadonlySet<string>): void {
     // A run that ended incomplete can no longer be resumed, so a gate left over
     // from an earlier interrupt outcome is unanswerable and must not stay
     // projected. The interrupts themselves are kept on the message, since the
@@ -607,7 +620,7 @@ export class RunAggregator {
               }
             : {}),
         },
-        this.retainedState(this.message.buffer),
+        this.retainedState(this.message.buffer, removedToolCallIds),
       );
       return;
     }

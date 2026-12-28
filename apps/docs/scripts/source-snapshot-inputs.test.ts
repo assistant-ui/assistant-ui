@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import {
-  copyFileSync,
+  existsSync,
   globSync,
   mkdirSync,
   mkdtempSync,
@@ -24,11 +24,11 @@ it("invalidates the docs snapshot for tracked sources outside the docs dependenc
 }) => {
   const root = mkdtempSync(path.join(tmpdir(), "aui-snapshot-inputs-"));
   onTestFinished(() => rmSync(root, { recursive: true, force: true }));
-  const write = (file: string, text: string) => {
+  const write = (file: string, content: string | Uint8Array) => {
     mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
-    writeFileSync(path.join(root, file), text);
+    writeFileSync(path.join(root, file), content);
   };
-  const files = [
+  for (const file of [
     "package.json",
     "pnpm-lock.yaml",
     "pnpm-workspace.yaml",
@@ -38,14 +38,13 @@ it("invalidates the docs snapshot for tracked sources outside the docs dependenc
     ...globSync("{apps,examples,packages,templates}/*/{package,turbo}.json", {
       cwd: repo,
     }),
+    "apps/docs/lib/repo-source.ts",
     "apps/docs/scripts/generate-source-snapshot.mts",
     "apps/docs/scripts/source-snapshot-budget.mts",
     "examples/with-react-ink/src/app.tsx",
     "README.md",
-  ];
-  for (const file of files) {
-    mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
-    copyFileSync(path.join(repo, file), path.join(root, file));
+  ]) {
+    write(file, readFileSync(path.join(repo, file)));
   }
   write(
     "packages/core/src/input-contract.test.ts",
@@ -78,9 +77,12 @@ it("invalidates the docs snapshot for tracked sources outside the docs dependenc
         { cwd: root, encoding: "utf8", maxBuffer: 32 * 1024 * 1024 },
       ),
     ) as { tasks: PlannedTask[] };
-    return Object.fromEntries(
+    const hashes = Object.fromEntries(
       result.tasks.map((task) => [task.taskId, task.hash]),
     );
+    for (const task of [docsTask, coreTask])
+      expect(hashes[task], task).toBeTypeOf("string");
+    return hashes;
   };
   const snapshot = () =>
     execFileSync(process.execPath, ["scripts/generate-source-snapshot.mts"], {
@@ -90,11 +92,15 @@ it("invalidates the docs snapshot for tracked sources outside the docs dependenc
   const snapshotFile = (file: string) =>
     path.join(root, "apps/docs/generated/.repo-source", file);
   const before = plan();
-  expect(before[docsTask]).toBeTypeOf("string");
-  expect(before[coreTask]).toBeTypeOf("string");
+  const expectInvalidated = (file: string) => {
+    const after = plan();
+    expect(after[docsTask], file).not.toBe(before[docsTask]);
+    expect(after[coreTask], file).toBe(before[coreTask]);
+  };
 
+  const removed = "examples/with-react-ink/src/app.tsx";
   for (const file of [
-    "examples/with-react-ink/src/app.tsx",
+    removed,
     "packages/core/src/input-contract.test.ts",
     "README.md",
   ]) {
@@ -103,9 +109,7 @@ it("invalidates the docs snapshot for tracked sources outside the docs dependenc
     write(file, changed);
     snapshot();
     expect(readFileSync(snapshotFile(file), "utf8")).toBe(changed);
-    const after = plan();
-    expect(after[docsTask], file).not.toBe(before[docsTask]);
-    expect(after[coreTask], file).toBe(before[coreTask]);
+    expectInvalidated(file);
     write(file, original);
   }
 
@@ -114,22 +118,15 @@ it("invalidates the docs snapshot for tracked sources outside the docs dependenc
   git("add", added);
   snapshot();
   expect(readFileSync(snapshotFile(added), "utf8")).toContain("added = true");
-  expect(plan()[docsTask]).not.toBe(before[docsTask]);
+  expect(existsSync(snapshotFile(removed))).toBe(true);
+  expectInvalidated(added);
   git("rm", "--quiet", "--force", added);
 
-  git("rm", "--quiet", "examples/with-react-ink/src/app.tsx");
+  git("rm", "--quiet", removed);
   snapshot();
-  expect(() =>
-    readFileSync(snapshotFile("examples/with-react-ink/src/app.tsx")),
-  ).toThrow();
-  expect(plan()[docsTask]).not.toBe(before[docsTask]);
-  git(
-    "restore",
-    "--source=HEAD",
-    "--staged",
-    "--worktree",
-    "examples/with-react-ink/src/app.tsx",
-  );
+  expect(existsSync(snapshotFile(removed))).toBe(false);
+  expectInvalidated(removed);
+  git("restore", "--source=HEAD", "--staged", "--worktree", removed);
 
   for (const file of [
     "apps/docs/generated/.repo-source/output.ts",

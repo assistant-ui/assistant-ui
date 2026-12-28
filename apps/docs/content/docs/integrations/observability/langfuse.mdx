@@ -16,10 +16,10 @@ Pick Langfuse when you want to see the agent's full call tree inside a single tu
 
 ```mermaid
 flowchart LR
-    route["your route"] --> stream["AI SDK streamText<br/>(experimental_telemetry)"] --> otel["OpenTelemetry SDK"] --> proc["LangfuseSpanProcessor"] --> langfuse["Langfuse"]
+    route["your route"] --> stream["AI SDK streamText"] --> integration["Langfuse AI SDK<br/>integration"] --> otel["OpenTelemetry SDK"] --> proc["LangfuseSpanProcessor"] --> langfuse["Langfuse"]
 ```
 
-Langfuse subscribes to OpenTelemetry spans the AI SDK already emits when telemetry is enabled. It needs no proxy and no wrapper: the SDK emits spans and Langfuse renders them.
+The AI SDK reports each call to the telemetry integrations you register. The Langfuse integration turns those reports into OpenTelemetry spans, and a span processor sends them to Langfuse. It needs no proxy and no wrapper around `streamText`.
 
 ## Setup
 
@@ -43,48 +43,45 @@ The base URL is region-specific: `https://cloud.langfuse.com` (EU), `https://us.
 
 ### Install the OTel and Langfuse packages
 
-<InstallCommand npm={["@langfuse/tracing", "@langfuse/otel", "@opentelemetry/sdk-node"]} />
+<InstallCommand npm={["@langfuse/vercel-ai-sdk", "@langfuse/tracing", "@langfuse/otel", "@vercel/otel"]} />
 
-`@langfuse/tracing` provides the helpers that label traces with user, session, and trace name. `@langfuse/otel` provides the span processor. `@opentelemetry/sdk-node` is the OTel SDK.
+`@langfuse/vercel-ai-sdk` is the integration for AI SDK 7. `@langfuse/tracing` provides the helpers that label traces with user, session, and trace name. `@langfuse/otel` provides the span processor. `@vercel/otel` starts OpenTelemetry in Next.js. The Langfuse packages need Node.js 22 or newer, and the route below needs Next.js 15.1 or newer for `after`.
 
 </Step>
 <Step>
 
 ### Initialize OpenTelemetry once at startup
 
-Create an instrumentation file that boots the OTel SDK and registers the Langfuse span processor. In Next.js this goes in `instrumentation.ts` so it runs once per server process. Export the processor at module scope so other code can call `forceFlush()` on it.
+Create an instrumentation file that starts OpenTelemetry with the Langfuse span processor and registers the integration. In Next.js this goes in `instrumentation.ts` at the project root, or in `src/`, so it runs once per server process.
 
 ```ts title="instrumentation.ts"
-import { NodeSDK } from "@opentelemetry/sdk-node";
 import { LangfuseSpanProcessor } from "@langfuse/otel";
+import { LangfuseVercelAiSdkIntegration } from "@langfuse/vercel-ai-sdk";
+import { registerOTel } from "@vercel/otel";
+import { registerTelemetry } from "ai";
 
-export const langfuseSpanProcessor = new LangfuseSpanProcessor();
+declare global {
+  var flushTraces: (() => Promise<void>) | undefined;
+}
 
-export async function register() {
-  if (process.env.NEXT_RUNTIME !== "nodejs") return;
-
-  const sdk = new NodeSDK({
-    spanProcessors: [langfuseSpanProcessor],
-  });
-  sdk.start();
+export function register() {
+  const langfuse = new LangfuseSpanProcessor();
+  registerOTel({ serviceName: "my-app", spanProcessors: ["auto", langfuse] });
+  registerTelemetry(new LangfuseVercelAiSdkIntegration());
+  globalThis.flushTraces = () => langfuse.forceFlush();
 }
 ```
 
-`NEXT_RUNTIME !== "nodejs"` skips the edge runtime, where OTel doesn't run. On Next.js 14 or earlier, also set `experimental.instrumentationHook = true` in `next.config.mjs`:
+Once the integration is registered, every AI SDK call is traced and the calls need no option of their own. Register no other OpenTelemetry integration, such as `OpenTelemetry` from `@ai-sdk/otel`, or every span is recorded twice.
 
-```js title="next.config.mjs"
-const nextConfig = {
-  experimental: { instrumentationHook: true },
-};
-export default nextConfig;
-```
+`flushTraces` is on `globalThis` because Next.js bundles `instrumentation.ts` and your routes separately. A processor that a route imports from `@/instrumentation` is a second instance that never receives a span, so flushing it sends nothing.
 
 </Step>
 <Step>
 
 ### Wrap AI SDK calls with `propagateAttributes`
 
-Enable telemetry with `experimental_telemetry: { isEnabled: true }`, and wrap each call in `propagateAttributes` from `@langfuse/tracing` to set the trace name and group traces by user / session.
+Wrap each call in `propagateAttributes` from `@langfuse/tracing` to set the trace name and group traces by user / session.
 
 ```ts title="app/api/chat/route.ts"
 import { openai } from "@ai-sdk/openai";
@@ -96,33 +93,33 @@ import {
 } from "ai";
 import type { UIMessage } from "ai";
 import { propagateAttributes } from "@langfuse/tracing";
+import { after } from "next/server";
 
 export async function POST(req: Request) {
-  const { messages }: { messages: UIMessage[] } = await req.json();
+  const { id, messages }: { id: string; messages: UIMessage[] } =
+    await req.json();
 
   const userId = "<resolve from your session>";
-  const sessionId = "<resolve from your thread state>";
 
   const result = await propagateAttributes(
-    { traceName: "chat-completion", userId, sessionId },
+    { traceName: "chat-completion", userId, sessionId: id },
     async () =>
       streamText({
         abortSignal: req.signal,
         model: openai("gpt-6-luna"),
         messages: await convertToModelMessages(messages),
-        experimental_telemetry: { isEnabled: true },
       }),
   );
 
+  after(() => globalThis.flushTraces?.());
+
   return createUIMessageStreamResponse({
-
     stream: toUIMessageStream({ stream: result.stream }),
-
   });
 }
 ```
 
-`traceName` becomes the trace label in the Langfuse dashboard. `userId` and `sessionId` are the canonical Langfuse filter dimensions; pass real values from your auth and thread state, not literal strings.
+`traceName` becomes the trace label in the Langfuse dashboard. `userId` and `sessionId` are the canonical Langfuse filter dimensions. `useChatRuntime` sends the thread id as `id`; resolve `userId` from your auth, not a literal string.
 
 </Step>
 <Step>
@@ -143,9 +140,11 @@ If nothing appears, check the server logs for OTel errors and confirm `LANGFUSE_
 
 ## Notes
 
-- **Serverless flush.** On serverless platforms the function exits before OTel flushes its buffer, dropping traces. Import the processor exported in the previous step and call `await langfuseSpanProcessor.forceFlush()` before responding, or use the runtime's `waitUntil` API. Langfuse's docs cover the deployment-specific patterns.
+- **Serverless flush.** On serverless platforms the function can stop before OTel sends its buffer, dropping traces. `after()` in the route runs once the streamed response has finished, and keeps the function alive until `flushTraces` has sent them. A server that keeps running sends the buffer on its own.
+- **Other Node.js servers.** Start OpenTelemetry with `NodeSDK` from `@opentelemetry/sdk-node` in a file that loads before any AI SDK call: `new NodeSDK({ spanProcessors: [langfuse] }).start()`, then the same `registerTelemetry` call. Install `@opentelemetry/sdk-node@^0.223.0`; Langfuse supports versions below 0.300. There, a processor exported from that file can be imported and flushed directly.
+- **AI SDK 6 or older.** Leave out `@langfuse/vercel-ai-sdk` and `registerTelemetry`, and set `experimental_telemetry: { isEnabled: true }` on each call instead.
 - **Self-hosting.** Point `LANGFUSE_BASE_URL` at your self-hosted instance. The integration is otherwise identical.
-- **Sampling.** For high-traffic apps, configure OTel sampling on `NodeSDK` to keep cost predictable. Langfuse can also sample at the project level.
+- **Sampling.** For high-traffic apps, pass a `traceSampler` to `registerOTel` to keep cost predictable. Langfuse can also sample at the project level.
 
 ## Related
 
@@ -153,7 +152,7 @@ If nothing appears, check the server logs for OTel errors and confirm `LANGFUSE_
   <Card
     icon={<LangChainIcon width={20} height={20} className="text-[#7FC8FF]" />}
     title="LangSmith"
-    description="LangChain ecosystem alternative, uses wrapAISDK instead of OpenTelemetry."
+    description="LangChain ecosystem alternative, with its own AI SDK integration instead of OpenTelemetry."
     href="/docs/integrations/observability/langsmith"
   />
   <Card

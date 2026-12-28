@@ -206,9 +206,12 @@ describe("MessagePrimitiveAttachments", () => {
     const [a, b] = el.querySelectorAll("li");
     expect(el.textContent).toBe("alpha.txt:alpha.txtbeta.txt:beta.txt");
     setMessages([message([{ ...second, name: "updated.txt" }, first])]);
-    await vi.waitFor(() =>
-      expect([...el.querySelectorAll("li")]).toEqual([b, a]),
-    );
+    await vi.waitFor(() => {
+      const rows = el.querySelectorAll("li");
+      expect(rows).toHaveLength(2);
+      expect(rows[0]).toBe(b);
+      expect(rows[1]).toBe(a);
+    });
     expect(el.textContent).toBe("beta.txt:updated.txtalpha.txt:alpha.txt");
     expect(mounts).toHaveBeenCalledTimes(2);
   });
@@ -228,9 +231,12 @@ describe("MessagePrimitiveAttachments", () => {
     setMessages([message([first, second, third])]);
     const [a, , c] = el.querySelectorAll("li");
     setMessages([message([first, third])]);
-    await vi.waitFor(() =>
-      expect([...el.querySelectorAll("li")]).toEqual([a, c]),
-    );
+    await vi.waitFor(() => {
+      const rows = el.querySelectorAll("li");
+      expect(rows).toHaveLength(2);
+      expect(rows[0]).toBe(a);
+      expect(rows[1]).toBe(c);
+    });
     setMessages([
       message([first, { ...third, id: "d", name: "replacement.txt" }]),
     ]);

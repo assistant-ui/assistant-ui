@@ -63,14 +63,13 @@ describe("livePage", () => {
     ).toEqual({ id: "question", input: questions[0], total: 2 });
   });
 
-  it("moves through plan review, exploring and installing as the status changes", () => {
+  it("moves through plan review and installing as the status changes", () => {
     expect(
       page(
         { status: "planning", plans: [plan("proposed")] },
         { planPending: true },
       ),
     ).toEqual({ id: "plan" });
-    expect(page({ status: "planning" })).toEqual({ id: "working" });
     expect(page({ status: "installing", plans: [plan("approved")] })).toEqual({
       id: "install",
     });

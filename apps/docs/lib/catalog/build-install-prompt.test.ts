@@ -17,7 +17,7 @@ describe("buildInstallPrompt", () => {
     expect(prompt).not.toContain('className="h-dvh"');
   });
 
-  it("points an agent outside a setup at the guided setup for the same products", () => {
+  it("points an agent at the guided setup, numbers each product, and links markdown docs", () => {
     const prompt = buildInstallPrompt(
       resolveProducts(["assistant-ui", "cloud"]),
     );
@@ -30,6 +30,12 @@ describe("buildInstallPrompt", () => {
     expect(prompt).toContain(
       "If `setup` isn't a known command (a cached or pnpm release-age-gated version), run `npx -y --prefer-online assistant-ui@latest setup --products assistant-ui,cloud` instead.",
     );
+    expect(prompt).toContain("## 1. assistant-ui");
+    expect(prompt).toContain("## 2. Assistant Cloud");
+    expect(prompt).toContain(
+      "https://www.assistant-ui.com/docs/runtimes/pick-a-runtime.md",
+    );
+    expect(prompt).toContain("llms.txt");
   });
 
   it("states what the agent gate allows before any init, create or add command, for every product", () => {
@@ -50,7 +56,7 @@ describe("buildInstallPrompt", () => {
     }
   });
 
-  it("mounts the Expo thread at the selected entry point instead of a web root component", () => {
+  it("mounts web and Expo entry points and falls back to the index page without an answer", () => {
     const prompt = buildInstallPrompt(resolveProducts(["assistant-ui"]));
     expect(prompt).toContain(
       "On web, use <Assistant /> for the AI SDK and Mastra or <MyAssistant /> for LangGraph",
@@ -58,10 +64,6 @@ describe("buildInstallPrompt", () => {
     expect(prompt).toContain(
       "On Expo, mount <Thread /> inside its AssistantRuntimeProvider at the selected location",
     );
-  });
-
-  it("falls back to the index page when a setup has no entry-point answer", () => {
-    const prompt = buildInstallPrompt(resolveProducts(["assistant-ui"]));
     expect(prompt).toContain(
       "When there is no entryPoint answer (outside a setup session, or with a setup-agent that cannot ask one), keep an existing placement",
     );
@@ -79,18 +81,6 @@ describe("buildInstallPrompt", () => {
     expect(prompt).toContain(
       "Use that app when the context identifies it and its package.json depends on React",
     );
-  });
-
-  it("numbers each product and links its markdown docs", () => {
-    const prompt = buildInstallPrompt(
-      resolveProducts(["assistant-ui", "cloud"]),
-    );
-    expect(prompt).toContain("## 1. assistant-ui");
-    expect(prompt).toContain("## 2. Assistant Cloud");
-    expect(prompt).toContain(
-      "https://www.assistant-ui.com/docs/runtimes/pick-a-runtime.md",
-    );
-    expect(prompt).toContain("llms.txt");
   });
 
   it("reads as an install guide, without the shop's wording", () => {

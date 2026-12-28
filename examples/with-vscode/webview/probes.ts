@@ -1,4 +1,5 @@
-import type { AssistantClient } from "@assistant-ui/react";
+import type { AssistantClient, MessageStorageEntry } from "@assistant-ui/react";
+import type { UIMessage } from "ai";
 import { type ProbeId, type ProbeResult } from "../src/readiness/probes";
 import { vscodeFetch } from "@assistant-ui/vscode/webview";
 import {
@@ -782,7 +783,8 @@ export const WEBVIEW_TASKS: Partial<
       () => "a new empty thread",
     );
     const prompt = `text threads-persist ${Date.now().toString(36)}`;
-    await sendAndSettle(aui, prompt);
+    const reply = textOf(await sendAndSettle(aui, prompt));
+    if (!reply) throw new Error("The seeded thread has no reply text");
     const main = () => aui.threads().item("main").getState();
     await waitFor(
       () => main().remoteId !== undefined,
@@ -792,9 +794,19 @@ export const WEBVIEW_TASKS: Partial<
     const remoteId = main().remoteId ?? "";
     await waitFor(
       () =>
-        [...storedThreadValues].some(
-          ([key, value]) => key.includes(remoteId) && value.includes(prompt),
-        ),
+        [...storedThreadValues].some(([key, value]) => {
+          if (!key.includes(JSON.stringify(remoteId))) return false;
+          const { messages } = JSON.parse(value) as {
+            messages: MessageStorageEntry<Pick<UIMessage, "role" | "parts">>[];
+          };
+          const [user, assistant] = messages;
+          return (
+            user?.content.role === "user" &&
+            assistant?.content.role === "assistant" &&
+            textOf({ content: user.content.parts }) === prompt &&
+            textOf({ content: assistant.content.parts }) === reply
+          );
+        }),
       5_000,
       () => `the messages of ${remoteId} to reach the host's globalState`,
     );

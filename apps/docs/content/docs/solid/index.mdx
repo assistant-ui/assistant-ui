@@ -1,0 +1,45 @@
+---
+title: Introduction
+description: Build streaming AI chat interfaces with Solid and the AI SDK.
+---
+
+`@assistant-ui/solid` brings assistant-ui to Solid 2. It runs the same runtime as `@assistant-ui/react` and exposes it through a provider, state accessors, and unstyled primitives. The AI SDK runtime streams from any server that returns an AI SDK UI message stream.
+
+Start with the [quickstart](/docs/solid/quickstart).
+
+## What the package covers
+
+| Area | In the Solid package |
+|---|---|
+| Provider and readers | `AuiProvider`, `useAui`, `useAuiState`, `useAuiEvent`, and `useScrollLock`. See [State and actions](/docs/solid/state). |
+| Primitives | Thread, message, composer, action bar, branch picker, thread list, attachment, suggestion, error, and chain-of-thought parts. See [Primitives](/docs/solid/primitives). |
+| Runtimes | `AISDKChat` and `AISDKThreads` from `@assistant-ui/ai-sdk`, and your own store through `RuntimeAdapter`. See [Runtimes](/docs/solid/runtimes). |
+| Tools | Solid tool UIs, answers to tool calls that wait for the user, and data part renderers. See [Tool UI](/docs/solid/tool-ui). |
+
+## How it fits together
+
+`AuiProvider` creates an assistant client from an `AuiConfig`. The config's runtime, such as `AISDKChat()`, owns the messages, and the client exposes them as scopes that the primitives and accessors read. With the AI SDK runtime, the browser posts to a server route, and the route returns the streamed response. Keep model credentials and `streamText` on the server.
+
+## Not in the Solid package
+
+There are no styled components for Solid yet, so you bring the markup and the styles. Voice, dictation, and speech controls, mentions and slash commands, quoting, the assistant modal and selection toolbar, and DevTools are React only. The `assistant-ui` CLI does not scaffold Solid projects. A tool renderer written as a React component, for example in a toolkit shared with a React app, does not render in Solid; register a Solid component for it instead.
+
+## Every page
+
+{/* section-index:start. Generated from meta.json and each page's title and description by `pnpm generate:section-indexes`; edit those, not this list. */}
+
+<Cards>
+  <Card title="Quickstart" href="/docs/solid/quickstart">Build a streaming chat with Solid, assistant-ui, and the AI SDK.</Card>
+  <Card title="Runtimes" href="/docs/solid/runtimes">Choose how the Solid primitives get their messages: the AI SDK or your own store.</Card>
+  <Card title="Server rendering" href="/docs/solid/ssr">What AuiProvider renders on the server, and when it is safe to change state after hydration.</Card>
+</Cards>
+
+### API Reference
+
+<Cards>
+  <Card title="Primitives" href="/docs/solid/primitives">Unstyled Solid components that bind native elements to assistant state, and the conventions they share.</Card>
+  <Card title="State and actions" href="/docs/solid/state">Read assistant state with useAuiState, call actions through useAui, and react to events with useAuiEvent.</Card>
+  <Card title="Tool UI" href="/docs/solid/tool-ui">Render tool calls and data parts with Solid components, and answer tool calls that wait for the user.</Card>
+</Cards>
+
+{/* section-index:end */}

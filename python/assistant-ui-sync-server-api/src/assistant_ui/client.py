@@ -100,6 +100,43 @@ class ThreadClient:
         self._client = client
         self._thread_id = thread_id
     
+    def _chat_payload(
+        self,
+        messages: Optional[List[Message]],
+        commands: Optional[List[AssistantTransportCommand]],
+        system: Optional[str],
+        tools: Optional[Dict[str, Tool]],
+        unstable_assistantMessageId: Optional[str],
+        runConfig: Optional[Dict[str, Any]],
+        state: Optional[Any],
+        extra: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        payload: Dict[str, Any] = {"threadId": self._thread_id}
+        if messages is not None:
+            warnings.warn(
+                "The 'messages' parameter is deprecated and will be removed in a future version. "
+                "Use 'commands' parameter instead.",
+                DeprecationWarning,
+                stacklevel=3,
+            )
+            commands = (commands or []) + _convert_messages_to_commands(messages)
+            payload["messages"] = messages
+
+        if commands is not None:
+            payload["commands"] = commands
+        if system is not None:
+            payload["system"] = system
+        if tools is not None:
+            payload["tools"] = tools
+        if unstable_assistantMessageId is not None:
+            payload["unstable_assistantMessageId"] = unstable_assistantMessageId
+        if runConfig is not None:
+            payload["runConfig"] = runConfig
+        if state is not None:
+            payload["state"] = state
+        payload.update(extra)
+        return payload
+
     async def chat(
         self,
         messages: Optional[List[Message]] = None,
@@ -127,54 +164,10 @@ class ThreadClient:
         Returns:
             httpx.Response object containing the backend response
         """
-        # Build request payload
-        payload = {
-            "threadId": self._thread_id,
-        }
-
-        # Handle commands and messages
-        if messages is not None:
-            warnings.warn(
-                "The 'messages' parameter is deprecated and will be removed in a future version. "
-                "Use 'commands' parameter instead.",
-                DeprecationWarning,
-                stacklevel=2
-            )
-
-            # Convert messages to commands
-            converted_commands = _convert_messages_to_commands(messages)
-
-            # If both messages and commands provided, merge them
-            if commands is not None:
-                commands = commands + converted_commands
-            else:
-                commands = converted_commands
-
-            # Still send messages for backward compatibility
-            payload["messages"] = messages
-
-        if commands is not None:
-            payload["commands"] = commands
-
-        if system is not None:
-            payload["system"] = system
-
-        if tools is not None:
-            payload["tools"] = tools
-
-        if unstable_assistantMessageId is not None:
-            payload["unstable_assistantMessageId"] = unstable_assistantMessageId
-
-        if runConfig is not None:
-            payload["runConfig"] = runConfig
-
-        if state is not None:
-            payload["state"] = state
-
-        # Add any additional kwargs
-        payload.update(kwargs)
-
-        # Make the request
+        payload = self._chat_payload(
+            messages, commands, system, tools, unstable_assistantMessageId,
+            runConfig, state, kwargs,
+        )
         return await self._client._make_request("POST", "/api/chat", json=payload)
     
     def chat_sync(
@@ -204,54 +197,10 @@ class ThreadClient:
         Returns:
             httpx.Response object containing the backend response
         """
-        # Build request payload
-        payload = {
-            "threadId": self._thread_id,
-        }
-
-        # Handle commands and messages
-        if messages is not None:
-            warnings.warn(
-                "The 'messages' parameter is deprecated and will be removed in a future version. "
-                "Use 'commands' parameter instead.",
-                DeprecationWarning,
-                stacklevel=2
-            )
-
-            # Convert messages to commands
-            converted_commands = _convert_messages_to_commands(messages)
-
-            # If both messages and commands provided, merge them
-            if commands is not None:
-                commands = commands + converted_commands
-            else:
-                commands = converted_commands
-
-            # Still send messages for backward compatibility
-            payload["messages"] = messages
-
-        if commands is not None:
-            payload["commands"] = commands
-
-        if system is not None:
-            payload["system"] = system
-
-        if tools is not None:
-            payload["tools"] = tools
-
-        if unstable_assistantMessageId is not None:
-            payload["unstable_assistantMessageId"] = unstable_assistantMessageId
-
-        if runConfig is not None:
-            payload["runConfig"] = runConfig
-
-        if state is not None:
-            payload["state"] = state
-
-        # Add any additional kwargs
-        payload.update(kwargs)
-
-        # Make the request
+        payload = self._chat_payload(
+            messages, commands, system, tools, unstable_assistantMessageId,
+            runConfig, state, kwargs,
+        )
         return self._client._make_request_sync("POST", "/api/chat", json=payload)
     
     async def cancel(self) -> httpx.Response:

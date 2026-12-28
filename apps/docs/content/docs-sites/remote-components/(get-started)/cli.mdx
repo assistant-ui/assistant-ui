@@ -7,11 +7,18 @@ description: Build one React component into one HTML file. No config.
 
 ## Install
 
-<InstallCommand npm={["@assistant-ui/remote-components-cli"]} />
+In the [assistant-ui monorepo](https://github.com/assistant-ui/assistant-ui), add `"@assistant-ui/remote-components-cli": "workspace:*"` to the consuming package’s `devDependencies`. Link and build the private CLI from the repository root.
+
+```sh title="terminal"
+pnpm install
+pnpm turbo build --filter=@assistant-ui/remote-components-cli
+```
 
 It brings its own Vite, React plugin and React. If your project has React, your copy is used.
 
 ## Build
+
+Run the local CLI from the package containing `rating.tsx`.
 
 ```tsx title="rating.tsx"
 type Props = {
@@ -33,7 +40,7 @@ export default function Rating({ value = 0, onRate }: Props) {
 ```
 
 ```sh title="terminal"
-$ npx remote-components build rating.tsx
+$ pnpm exec remote-components build rating.tsx
 dist/rating.html  256.1 kB
 ```
 

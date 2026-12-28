@@ -93,8 +93,13 @@ describe("InMemoryThreadListAdapter", () => {
     });
   });
 
-  it("moves each newly archived thread to the front", async () => {
+  it("moves each archived or unarchived thread to the front", async () => {
     const adapter = new InMemoryThreadListAdapter();
+    const listed = async () =>
+      (await adapter.list()).threads.map(({ remoteId, status }) => [
+        remoteId,
+        status,
+      ]);
     await adapter.initialize("first");
     await adapter.initialize("second");
     await adapter.initialize("third");
@@ -102,33 +107,19 @@ describe("InMemoryThreadListAdapter", () => {
     await adapter.archive("first");
     await adapter.archive("third");
     await adapter.archive("second");
-
-    const { threads } = await adapter.list();
-    expect(threads.map((thread) => thread.remoteId)).toEqual([
-      "second",
-      "third",
-      "first",
+    expect(await listed()).toEqual([
+      ["second", "archived"],
+      ["third", "archived"],
+      ["first", "archived"],
     ]);
-  });
 
-  it("moves each newly unarchived thread to the front", async () => {
-    const adapter = new InMemoryThreadListAdapter();
-    await adapter.initialize("first");
-    await adapter.initialize("second");
-    await adapter.initialize("third");
-    await adapter.archive("first");
-    await adapter.archive("third");
-    await adapter.archive("second");
-
+    await adapter.unarchive("second");
     await adapter.unarchive("first");
     await adapter.unarchive("third");
-    await adapter.unarchive("second");
-
-    const { threads } = await adapter.list();
-    expect(threads.map((thread) => thread.remoteId)).toEqual([
-      "second",
-      "third",
-      "first",
+    expect(await listed()).toEqual([
+      ["third", "regular"],
+      ["first", "regular"],
+      ["second", "regular"],
     ]);
   });
 

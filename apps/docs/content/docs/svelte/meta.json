@@ -1,0 +1,16 @@
+{
+  "title": "Getting Started",
+  "description": "Build streaming AI chat UIs with Svelte and SvelteKit",
+  "icon": "Rocket",
+  "root": true,
+  "platforms": ["svelte"],
+  "pages": [
+    "index",
+    "quickstart",
+    "runtimes",
+    "---API Reference---",
+    "builders",
+    "state",
+    "tool-calls"
+  ]
+}

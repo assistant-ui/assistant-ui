@@ -23,6 +23,7 @@ import {
   readJsonBody,
   type NotesRequest,
 } from "./handler";
+import { formatMarker } from "./markers";
 import { peerTag } from "./peer";
 import { confine, locateGroup } from "./project";
 
@@ -438,6 +439,36 @@ describe("notes round trip", () => {
     ).toBe(400);
   });
 
+  it.each(['\\``x```<Variants id="g"></Variants>```', '\\<Variants id="g" />'])(
+    "writes notes only to the live MDX group after %s",
+    async (example) => {
+      const file = join(root, "src", "example.mdx");
+      const add = () =>
+        call(
+          request("POST", "/notes", {
+            body: { group: "g", note: "live", id: "n-12345678" },
+          }),
+        );
+      await writeFile(file, example);
+      expect((await add()).status).toBe(404);
+      expect(await readFile(file, "utf8")).toBe(example);
+
+      const source = example + '\n\n<Variants id="g"></Variants>';
+      await writeFile(file, source);
+      expect((await add()).status).toBe(201);
+      expect((await readFile(file, "utf8")).startsWith(example)).toBe(true);
+      expect(
+        (await call(request("GET", "/notes?groups=g"))).body,
+      ).toMatchObject({
+        notes: [{ id: "n-12345678", group: "g", note: "live" }],
+      });
+      expect(
+        (await call(request("DELETE", "/notes/n-12345678?group=g"))).status,
+      ).toBe(200);
+      expect(await readFile(file, "utf8")).toBe(source);
+    },
+  );
+
   it("reports missing, duplicated and invalid targets", async () => {
     expect(
       (
@@ -550,6 +581,40 @@ describe("body and concurrency", () => {
     ).toBe(400);
   });
 
+  it.each([false, true])(
+    "leaves an unowned marker alone on save and delete (duplicate=%s)",
+    async (duplicate) => {
+      const id = "n-0000abcd";
+      const orphan = formatMarker(id, "t", { note: "detached" });
+      const owned = duplicate ? formatMarker(id, "t", { note: "keep" }) : "";
+      const source = `export const Page = () => (
+        <main>
+          <Variants id="old"><Variant id="a" /></Variants>
+          <div>${orphan}</div>
+          <Variants id="demo-cta">${owned}</Variants>
+        </main>
+      );`;
+      const file = join(root, "src", "page.tsx");
+      await writeFile(file, source);
+      const listed = await call(request("GET", "/notes?groups=old,demo-cta"));
+      expect(listed.body).toMatchObject({
+        notes: duplicate ? [{ group: "demo-cta", note: "keep" }] : [],
+      });
+      const save = await call(
+        request("POST", "/notes", {
+          body: { id, group: "demo-cta", note: "retry" },
+        }),
+      );
+      expect(save.status).toBe(409);
+      expect(await readFile(file, "utf8")).toBe(source);
+      const deletion = await call(
+        request("DELETE", `/notes/${id}?group=demo-cta`),
+      );
+      expect(deletion.status).toBe(duplicate ? 409 : 404);
+      expect(await readFile(file, "utf8")).toBe(source);
+    },
+  );
+
   it("deletes a note only through the group that owns it", async () => {
     await writeFile(
       join(root, "src", "page.tsx"),
@@ -627,45 +692,25 @@ describe("adapters", () => {
     );
   });
 
-  it("refuses a LAN client at the Vite middleware even when allowedHosts is true", async () => {
+  const pingViteMiddleware = (
+    options: Parameters<typeof variants>[0] = {},
+    server: { allowedHosts?: string[] } = {},
+  ) => {
     let middleware:
       | ((req: unknown, res: unknown, next: () => void) => void)
       | undefined;
-    variants({ allowedHosts: true }).configureServer({
-      config: { root },
+    variants(options).configureServer({
+      config: { root, server },
       middlewares: { use: (_path, handler) => (middleware = handler as never) },
     });
-    const response = await new Promise<number>((resolve) => {
-      const res = {
-        statusCode: 0,
-        setHeader: () => {},
-        end: () => resolve(res.statusCode),
-      };
-      middleware!(
-        {
-          method: "GET",
-          url: "/ping",
-          socket: { remoteAddress: "192.168.1.42" },
-          headers: { host: "localhost:5173", "x-variants": "1" },
-          async *[Symbol.asyncIterator]() {},
-        },
-        res,
-        () => {},
-      );
-    });
-    expect(response).toBe(403);
-  });
-
-  it("refuses a Vite client whose socket has no remoteAddress", async () => {
-    let middleware:
-      | ((req: unknown, res: unknown, next: () => void) => void)
-      | undefined;
-    variants().configureServer({
-      config: { root },
-      middlewares: { use: (_path, handler) => (middleware = handler as never) },
-    });
-    const response = await new Promise<{ status: number; body: string }>(
-      (resolve) => {
+    return ({
+      socket = { remoteAddress: "127.0.0.1" },
+      headers = { host: "localhost:5173", "x-variants": "1" },
+    }: {
+      socket?: { remoteAddress?: string };
+      headers?: Record<string, string>;
+    }) =>
+      new Promise<{ status: number; body: string }>((resolve) => {
         const res = {
           statusCode: 0,
           setHeader: () => {},
@@ -675,16 +720,27 @@ describe("adapters", () => {
           {
             method: "GET",
             url: "/ping",
-            socket: {},
-            headers: { host: "localhost:5173", "x-variants": "1" },
+            socket,
+            headers,
             async *[Symbol.asyncIterator]() {},
           },
           res,
           () => {},
         );
-      },
-    );
-    expect(response).toEqual({
+      });
+  };
+
+  it("refuses a LAN client at the Vite middleware even when allowedHosts is true", async () => {
+    const ping = pingViteMiddleware({ allowedHosts: true });
+    const { status } = await ping({
+      socket: { remoteAddress: "192.168.1.42" },
+    });
+    expect(status).toBe(403);
+  });
+
+  it("refuses a Vite client whose socket has no remoteAddress", async () => {
+    const ping = pingViteMiddleware();
+    expect(await ping({ socket: {} })).toEqual({
       status: 403,
       body: JSON.stringify({
         error: "client address unknown; set allowRemoteClients to admit it",
@@ -693,90 +749,34 @@ describe("adapters", () => {
   });
 
   it("lets a LAN client reach Vite when allowRemoteClients is true", async () => {
-    let middleware:
-      | ((req: unknown, res: unknown, next: () => void) => void)
-      | undefined;
-    variants({ allowRemoteClients: true }).configureServer({
-      config: { root },
-      middlewares: { use: (_path, handler) => (middleware = handler as never) },
+    const ping = pingViteMiddleware({ allowRemoteClients: true });
+    const { status } = await ping({
+      socket: { remoteAddress: "192.168.1.42" },
     });
-    const response = await new Promise<number>((resolve) => {
-      const res = {
-        statusCode: 0,
-        setHeader: () => {},
-        end: () => resolve(res.statusCode),
-      };
-      middleware!(
-        {
-          method: "GET",
-          url: "/ping",
-          socket: { remoteAddress: "192.168.1.42" },
-          headers: { host: "localhost:5173", "x-variants": "1" },
-          async *[Symbol.asyncIterator]() {},
-        },
-        res,
-        () => {},
-      );
-    });
-    expect(response).toBe(200);
+    expect(status).toBe(200);
   });
 
   it("merges the plugin's allowedHosts with Vite's server.allowedHosts", async () => {
-    let middleware:
-      | ((req: unknown, res: unknown, next: () => void) => void)
-      | undefined;
-    variants({ allowedHosts: ["plugin.test"] }).configureServer({
-      config: { root, server: { allowedHosts: [".vite.test"] } },
-      middlewares: { use: (_path, handler) => (middleware = handler as never) },
-    });
-    const status = (host: string) =>
-      new Promise<number>((resolve) => {
-        const res = {
-          statusCode: 0,
-          setHeader: () => {},
-          end: () => resolve(res.statusCode),
-        };
-        middleware!(
-          {
-            method: "GET",
-            url: "/ping",
-            socket: { remoteAddress: "127.0.0.1" },
-            headers: { "x-variants": "1", host },
-            async *[Symbol.asyncIterator]() {},
-          },
-          res,
-          () => {},
-        );
-      });
+    const ping = pingViteMiddleware(
+      { allowedHosts: ["plugin.test"] },
+      { allowedHosts: [".vite.test"] },
+    );
+    const status = async (host: string) =>
+      (await ping({ headers: { "x-variants": "1", host } })).status;
     expect(await status("plugin.test:5173")).toBe(200);
     expect(await status("app.vite.test")).toBe(200);
     expect(await status("evil.example")).toBe(403);
-    const crashed = await new Promise<number>((resolve) => {
-      const res = {
-        statusCode: 0,
-        setHeader: () => {},
-        end: () => resolve(res.statusCode),
-      };
-      middleware!(
+    const crashed = await ping({
+      headers: new Proxy(
+        {},
         {
-          method: "GET",
-          url: "/ping",
-          socket: { remoteAddress: "127.0.0.1" },
-          headers: new Proxy(
-            {},
-            {
-              get: () => {
-                throw new Error("broken headers");
-              },
-            },
-          ),
-          async *[Symbol.asyncIterator]() {},
+          get: () => {
+            throw new Error("broken headers");
+          },
         },
-        res,
-        () => {},
-      );
+      ),
     });
-    expect(crashed).toBe(500);
+    expect(crashed.status).toBe(500);
   });
 
   it("lets Next.js route handlers allow another dev host", async () => {

@@ -325,6 +325,10 @@ export type OpenCodeThreadControllerLike = {
     parentId: string,
     options?: OpenCodeUserMessageOptions,
   ): Promise<boolean>;
+  regenerate(
+    messageId: string,
+    options?: OpenCodeUserMessageOptions,
+  ): Promise<void>;
   cancel(): Promise<void>;
   revert(messageId: string): Promise<void>;
   unrevert(): Promise<void>;

@@ -58,7 +58,10 @@ function closesSubshell(s: string, i: number): boolean {
 }
 
 /** The heredoc whose `<<` is at `i`, and where its operator and delimiter end; none when no delimiter follows. */
-function heredocAt(s: string, i: number): { heredoc?: Heredoc; end: number } {
+export function heredocAt(
+  s: string,
+  i: number,
+): { heredoc?: Heredoc; end: number } {
   const tabs = s[i + 2] === "-";
   const start = skipBlanks(s, i + (tabs ? 3 : 2));
   const m = at(HEREDOC_WORD, s, start);
@@ -389,13 +392,18 @@ function skipDouble(s: string, i: number): number {
 }
 
 /** Past the closing `quote` of backticks or `$' '`, in which a backslash escapes it. */
-function skipEscaped(s: string, i: number, quote: string): number {
+export function escapedEnd(s: string, i: number, quote: string): number {
   while (i < s.length) {
     if (s[i] === "\\") i += 2;
     else if (s[i] === quote) return i + 1;
     else i++;
   }
-  return s.length;
+  return -1;
+}
+
+function skipEscaped(s: string, i: number, quote: string): number {
+  const end = escapedEnd(s, i, quote);
+  return end < 0 ? s.length : end;
 }
 
 /** Whether the `$( )` whose inside starts at `i` holds `&&`, `||`, `|`, `;` or `&` of its own, outside quotes and nested groups. */

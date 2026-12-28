@@ -1,4 +1,7 @@
-import { parseFrameJson } from "../../../utils/json/parse-frame-json";
+import {
+  framePreview,
+  parseFrameJson,
+} from "../../../utils/json/parse-frame-json";
 import { assertJsonDepth } from "../../../utils/json/json-depth";
 import type { DataStreamChunk, DataStreamStreamChunkType } from "./chunk-types";
 
@@ -28,7 +31,7 @@ export class DataStreamChunkDecoder extends TransformStream<
           // replay-buffer separators emitted on resume/reconnect).
           if (chunk.trim().length === 0) return;
           console.warn(
-            `Dropped invalid data-stream chunk: ${chunk.slice(0, 200)}`,
+            `Dropped invalid data-stream chunk: ${framePreview(chunk)}`,
           );
           return;
         }
@@ -37,7 +40,7 @@ export class DataStreamChunkDecoder extends TransformStream<
           value = parseFrameJson(chunk.slice(index + 1));
         } catch {
           console.warn(
-            `Dropped invalid data-stream chunk: ${chunk.slice(0, 200)}`,
+            `Dropped invalid data-stream chunk: ${framePreview(chunk)}`,
           );
           return;
         }

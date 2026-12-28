@@ -19,6 +19,27 @@ describe("installDiagnostics", () => {
     }
   });
 
+  it("shortens a long console message without splitting a surrogate pair", () => {
+    const original = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const diagnostics = installDiagnostics(window);
+    try {
+      console.warn(`${"a".repeat(998)}😀tail`);
+      console.warn(`${"a".repeat(999)}😀tail`);
+      console.warn(`${"a".repeat(999)}\uD83Dtail`);
+      expect(diagnostics.console).toEqual([
+        { level: "warn", message: `${"a".repeat(998)}😀…` },
+        { level: "warn", message: `${"a".repeat(999)}…` },
+        {
+          level: "warn",
+          message: `${"a".repeat(999)}\uD83D…`,
+        },
+      ]);
+    } finally {
+      diagnostics.dispose();
+      original.mockRestore();
+    }
+  });
+
   it("records uncaught errors, failed resources, and CSP violations", () => {
     const onError = vi.fn();
     const diagnostics = installDiagnostics(window, { onError });

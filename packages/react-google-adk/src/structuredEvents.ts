@@ -1,24 +1,28 @@
+import { isRecord } from "@assistant-ui/core/internal";
 import type { AdkEvent, AdkStructuredEvent } from "./types";
-import { isFinalResponse } from "./AdkEventAccumulator";
+import { isFinalResponse, normalizeAdkEvent } from "./AdkEventAccumulator";
 
 /**
  * Converts a raw `AdkEvent` into an array of structured, typed events.
  * Useful for building custom event renderers.
  */
 export function toAdkStructuredEvents(event: AdkEvent): AdkStructuredEvent[] {
+  if (!isRecord(event)) return [];
+  const normalized = normalizeAdkEvent(event);
   const result: AdkStructuredEvent[] = [];
 
-  if (event.errorCode || event.errorMessage) {
+  if (normalized.errorCode || normalized.errorMessage) {
     const err: AdkStructuredEvent & { type: "error" } = { type: "error" };
-    if (event.errorCode != null) err.errorCode = event.errorCode;
-    if (event.errorMessage != null) err.errorMessage = event.errorMessage;
+    if (normalized.errorCode != null) err.errorCode = normalized.errorCode;
+    if (normalized.errorMessage != null)
+      err.errorMessage = normalized.errorMessage;
     result.push(err);
   }
 
-  const parts = event.content?.parts;
+  const parts = normalized.content?.parts;
   if (parts) {
     for (const part of parts) {
-      if (part.text != null) {
+      if (typeof part.text === "string") {
         if (part.thought) {
           result.push({ type: "thought", content: part.text });
         } else {
@@ -48,7 +52,7 @@ export function toAdkStructuredEvents(event: AdkEvent): AdkStructuredEvent[] {
           tr.result.id = part.functionResponse.id;
         result.push(tr);
       }
-      if (part.executableCode) {
+      if (typeof part.executableCode?.code === "string") {
         const ce: AdkStructuredEvent & { type: "call_code" } = {
           type: "call_code",
           code: { code: part.executableCode.code },
@@ -57,7 +61,7 @@ export function toAdkStructuredEvents(event: AdkEvent): AdkStructuredEvent[] {
           ce.code.language = part.executableCode.language;
         result.push(ce);
       }
-      if (part.codeExecutionResult) {
+      if (typeof part.codeExecutionResult?.output === "string") {
         const cr: AdkStructuredEvent & { type: "code_result" } = {
           type: "code_result",
           result: { output: part.codeExecutionResult.output },
@@ -69,14 +73,14 @@ export function toAdkStructuredEvents(event: AdkEvent): AdkStructuredEvent[] {
     }
   }
 
-  if (event.actions?.requestedToolConfirmations) {
+  if (isRecord(normalized.actions?.requestedToolConfirmations)) {
     result.push({
       type: "tool_confirmation",
-      confirmations: event.actions.requestedToolConfirmations,
+      confirmations: normalized.actions.requestedToolConfirmations,
     });
   }
 
-  if (isFinalResponse(event) && result.length === 0) {
+  if (isFinalResponse(normalized) && result.length === 0) {
     result.push({ type: "finished" });
   }
 

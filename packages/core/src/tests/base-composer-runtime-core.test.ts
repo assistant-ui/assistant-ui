@@ -394,6 +394,8 @@ describe("BaseComposerRuntimeCore", () => {
     };
     composer.setAttachmentAdapter(adapter);
     expect(composer.attachmentAccept).toBe("image/*");
+    composer.setAttachmentAdapter({ ...adapter, accept: "image/*, */*" });
+    expect(composer.attachmentAccept).toBe("*");
   });
 
   it("exposes why browser dictation ended after a blocked microphone", () => {

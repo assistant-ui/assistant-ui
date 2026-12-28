@@ -8,9 +8,10 @@ import {
   satisfiesRange,
 } from "../../src/commands/info";
 
-const existsSyncOverride = vi.hoisted(() =>
-  vi.fn<(candidate: PathLike) => boolean | undefined>(),
-);
+const existsSyncOverride = vi.hoisted(() => {
+  vi.stubGlobal("__AUI_PACKAGE_VERSION__", "1.2.3");
+  return vi.fn<(candidate: PathLike) => boolean | undefined>();
+});
 
 vi.mock("node:fs", async (importOriginal) => {
   const original = await importOriginal<typeof import("node:fs")>();
@@ -220,9 +221,6 @@ describe("info command", () => {
   it("includes declared assistant-ui integrations and their peer warnings", async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "aui-info-"));
     const consoleLog = vi.spyOn(console, "log").mockImplementation(() => {});
-    const cliPackageJson = JSON.parse(
-      fs.readFileSync(new URL("../../package.json", import.meta.url), "utf8"),
-    ) as { version: string };
 
     try {
       fs.writeFileSync(path.join(root, "pnpm-lock.yaml"), "");
@@ -255,7 +253,7 @@ describe("info command", () => {
       });
 
       const output = consoleLog.mock.calls.flat().join("\n");
-      expect(output).toContain(`assistant-ui CLI: ${cliPackageJson.version}`);
+      expect(output).toContain("assistant-ui CLI: 1.2.3");
       expect(output).toContain("@assistant-ui/react-mcp");
       expect(output).toContain("@assistant-ui/react-generative-ui");
       expect(output).toContain("assistant-stream");
@@ -312,6 +310,53 @@ describe("info command", () => {
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+
+  it.each([
+    { output: "9.8.7", code: 0, expected: "9.8.7" },
+    { output: "", code: 0, expected: "unknown" },
+    { output: "9.8.7", code: 1, expected: "unknown" },
+    { output: null, code: null, expected: "unknown" },
+  ])(
+    "reports npm $expected for output $output and exit code $code",
+    async ({ output, code, expected }) => {
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), "aui-info-pm-"));
+      const bin = path.join(root, "bin");
+      const consoleLog = vi.spyOn(console, "log").mockImplementation(() => {});
+
+      try {
+        fs.writeFileSync(path.join(root, "package.json"), "{}");
+        fs.writeFileSync(path.join(root, "package-lock.json"), "{}");
+        fs.mkdirSync(bin);
+        if (output !== null) {
+          if (process.platform === "win32") {
+            fs.writeFileSync(
+              path.join(bin, "npm.cmd"),
+              `@echo off\r\necho(${output}\r\nexit /b ${code}\r\n`,
+            );
+          } else {
+            fs.writeFileSync(
+              path.join(bin, "npm"),
+              `#!/bin/sh\necho "${output}"\nexit ${code}\n`,
+              { mode: 0o755 },
+            );
+          }
+        }
+        vi.stubEnv("PATH", bin);
+        vi.stubEnv("PATHEXT", ".CMD");
+
+        await info.parseAsync(["--cwd", root], { from: "user" });
+
+        const report = consoleLog.mock.calls.flat().join("\n").split("```")[1];
+        expect(report?.split("\n")).toContain(
+          `  Package Manager:  npm ${expected}`,
+        );
+      } finally {
+        vi.unstubAllEnvs();
+        consoleLog.mockRestore();
+        fs.rmSync(root, { recursive: true, force: true });
+      }
+    },
+  );
 
   it("lists a first-party peer once, under Packages", async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "aui-info-"));

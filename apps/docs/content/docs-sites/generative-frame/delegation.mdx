@@ -10,6 +10,7 @@ import { generateText, jsonSchema, tool } from "ai";
 import { previewWidget } from "generative-frame";
 import { buildWidgetGuidance } from "generative-frame/prompts";
 import { repairLoop } from "generative-frame/repair";
+import { showWidget, widgetModel } from "./host";
 
 export const generateWidget = tool({
   description:
@@ -26,7 +27,7 @@ export const generateWidget = tool({
         const prompt = feedback
           ? `${brief}\n\nYour last widget:\n${previousCode}\n\n${feedback.text}`
           : brief;
-        return (await generateText({ model: widgetModel, system, prompt })).text;
+        return (await generateText({ model: widgetModel, instructions: system, prompt })).text;
       },
       render: (candidate) => previewWidget(candidate),
       maxRounds: 3,

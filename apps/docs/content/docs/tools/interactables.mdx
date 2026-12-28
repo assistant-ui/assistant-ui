@@ -149,6 +149,9 @@ export default defineToolkit({
 Register the toolkit with `Tools` next to the interactables scope, as in [Defining Tools](/docs/tools/defining-tools#registering-a-toolkit-with-tools):
 
 ```tsx
+import { Tools } from "@assistant-ui/react";
+import toolkit from "@/app/toolkit";
+
 AuiConfig({
   unstable_interactables: unstable_Interactables(),
   tools: Tools({ toolkit }), // [!code ++]
@@ -176,7 +179,12 @@ The client uploads the update tool in the request body's `tools`. Convert it wit
 
 ```ts title="app/api/chat/route.ts"
 import { openai } from "@ai-sdk/openai";
-import { convertToModelMessages, streamText } from "ai";
+import {
+  convertToModelMessages,
+  createUIMessageStreamResponse,
+  streamText,
+  toUIMessageStream,
+} from "ai";
 import {
   frontendTools,
   unstable_injectInteractableContext as injectInteractableContext, // [!code ++]
@@ -195,7 +203,9 @@ export async function POST(req: Request) {
     tools: aiSDKTools,
   });
 
-  return result.toUIMessageStreamResponse();
+  return createUIMessageStreamResponse({
+    stream: toUIMessageStream({ stream: result.stream }),
+  });
 }
 ```
 
@@ -210,8 +220,10 @@ Each user message carries its snapshots at `metadata.custom.interactables`. Read
 import {
   unstable_getInteractableSnapshots,
   unstable_formatInteractableSnapshot,
+  type ThreadMessage,
 } from "@assistant-ui/react";
 
+declare const messages: readonly ThreadMessage[];
 for (const message of messages) {
   if (message.role !== "user") continue;
   const items = unstable_getInteractableSnapshots(message);
@@ -250,6 +262,8 @@ Every instance has an `id`. The model uses it to say which instance it edits, an
 - **App-scoped:** one instance per mounted `unstable_useInteractable`. Pass an explicit `id` whenever you need to reach the instance from elsewhere, or keep [persisted](#persistence) state attached across reloads. Without `id`, each mount gets an auto-generated one that depends on its position in the tree, so persisted state under an old id no longer reattaches after the layout changes.
 
 ```tsx
+const noteSchema = z.object({ title: z.string(), content: z.string(), color: z.string() });
+
 function NoteCard({ noteId }: { noteId: string }) {
   const [state] = unstable_useInteractable("note", {
     id: noteId,
@@ -341,6 +355,10 @@ On the AI SDK, pass it as the second argument: `unstable_injectInteractableConte
 The same merge runs token by token while the model writes an `update_{name}` call, so the interactable fills in live. Only the fields and array items the call touches change, and a nested object keeps its previous fields until the model closes it. Items the model is not editing keep their object identity for the whole stream, so a memoized row does not re-render:
 
 ```tsx
+import { memo } from "react";
+
+type Task = z.infer<typeof taskBoardSchema>["tasks"][number];
+
 const TaskRow = memo(function TaskRow({ task }: { task: Task }) {
   return <li>{task.title}</li>;
 });
@@ -349,8 +367,12 @@ const TaskRow = memo(function TaskRow({ task }: { task: Task }) {
 At the start of a create call the model may not have produced any items yet. Use the thread's `isRunning` to tell "still streaming" from "the model returned an empty result", and show a skeleton only for that gap:
 
 ```tsx
-const isRunning = useAuiState((s) => s.thread.isRunning);
-const isLoading = isRunning && (state.tasks?.length ?? 0) === 0;
+import { useAuiState } from "@assistant-ui/react";
+
+function useBoardLoading(state: Partial<z.infer<typeof taskBoardSchema>>) {
+  const isRunning = useAuiState((s) => s.thread.isRunning);
+  return isRunning && (state.tasks?.length ?? 0) === 0;
+}
 ```
 
 Inside a thread-scoped `render`, `streaming: true` carries the same live state. At the creating call, `state` is the partial draft and fields may be missing; at an update call, it is the live state filling in as the edit streams. Render a preview: `setState` does nothing during a create stream.
@@ -383,6 +405,9 @@ import {
   unstable_useInteractable,
   useAuiToolOverrides,
 } from "@assistant-ui/react";
+
+const emailSchema = z.object({ to: z.string(), subject: z.string(), body: z.string() });
+type Email = z.infer<typeof emailSchema>;
 
 function EmailComposer() {
   const [draft, { setState }] = unstable_useInteractable("email", {
@@ -423,8 +448,10 @@ Register the toolkit with `Tools({ toolkit })`. A stub is a compiled frontend to
 App-scoped state is in memory and lost on reload. Pass an adapter to `unstable_Interactables` to keep it. Thread-scoped instances never use the adapter; they persist through the thread's history, so they survive a reload only when that history is stored.
 
 ```tsx
+import type { Unstable_InteractablePersistenceAdapter } from "@assistant-ui/react";
+
 // Module-level (or memoized): a new adapter object is a new persistence scope.
-const persistenceAdapter = {
+const persistenceAdapter: Unstable_InteractablePersistenceAdapter = {
   load: () => {
     const saved = localStorage.getItem("interactables");
     return saved ? JSON.parse(saved) : undefined;
@@ -453,8 +480,10 @@ For an adapter that depends on auth, call `aui.unstable_interactables.setPersist
 With an adapter set, `unstable_useInteractable` and `unstable_useInteractableState` return sync metadata:
 
 ```tsx
+import { unstable_useInteractableState } from "@assistant-ui/react";
+
 const [state, { setState, isPending, error, flush }] =
-  unstable_useInteractableState<TState>(id);
+  unstable_useInteractableState<z.infer<typeof noteSchema>>("note-1");
 ```
 
 `isPending` is `true` while a save is queued or in flight, and `error` holds the last failed load or save. `flush()` saves immediately, skipping the 500 ms debounce, and retries a failed load or save. It flushes every instance, not only this one, so call it before navigation.
@@ -503,8 +532,13 @@ Two independent choices decide how history behaves. Render `version.state` read-
 | Read-only with rollback | `version.state`, read-only, plus `version.restore` |
 
 ```tsx
-// Read-only history with rollback: old messages are frozen but can restore
-render: ({ state, setState, version }) =>
+import type { Unstable_InteractableToolRenderProps } from "@assistant-ui/react";
+import { Notepad } from "./notepad";
+
+const notepadSchema = z.object({ title: z.string(), content: z.string() });
+type NotepadArgs = z.infer<typeof notepadSchema>;
+
+const render = ({ state, setState, version }: Unstable_InteractableToolRenderProps<NotepadArgs>) =>
   version && !version.isLatest ? (
     <Notepad value={version.state} readOnly onRestore={version.restore} />
   ) : (
@@ -515,6 +549,8 @@ render: ({ state, setState, version }) =>
 **Every version at once.** `unstable_useInteractableVersions(id, name)` returns them oldest first, each with the full `state`, an `origin` of `"create"`, `"update"` or `"user-edit"`, and `restore()`. It works for both scopes and fits a history dropdown. An app-scoped instance's history covers the current conversation, not its lifetime across threads.
 
 ```tsx
+import { unstable_useInteractableVersions } from "@assistant-ui/react";
+
 function VersionDropdown({ id, name }: { id: string; name: string }) {
   const versions = unstable_useInteractableVersions(id, name);
   if (versions.length < 2) return null;
@@ -538,6 +574,13 @@ Get `id` from the render props in a thread-scoped `render`, or from `unstable_us
 An artifact is one interactable shown twice: a thread tool the model calls to create it inline (a button or preview in the message), and a panel you mount that opens the same instance at full size. Both use the same `id`, so they are one thread-scoped instance. The creating call lives in the thread, so the artifact persists with the thread, needs no persistence adapter, and each message's trigger can open that message's version.
 
 ```tsx
+import { unstable_useInteractableVersions } from "@assistant-ui/react";
+import { ArtifactButton, Editor, openArtifact } from "./artifacts";
+
+const documentSchema = z.object({ title: z.string(), content: z.string() });
+type DocumentState = z.infer<typeof documentSchema>;
+const emptyDocument: DocumentState = { title: "", content: "" };
+
 const toolkit = defineToolkit({
   document: unstable_interactableTool({
     description: "A document the user can open and edit.",
@@ -558,7 +601,7 @@ function ArtifactPanel({ id }: { id: string }) {
     stateSchema: documentSchema,
     initialState: emptyDocument, // fallback only; existing state comes from the thread
   });
-  const versions = unstable_useInteractableVersions<Document>(id, "document");
+  const versions = unstable_useInteractableVersions<DocumentState>(id, "document");
 
   return <Editor value={state} onChange={setState} history={versions} />;
 }
@@ -583,6 +626,9 @@ You mount nothing per artifact. The model renders the inline part, and `openArti
 **On an app-scoped surface.** The interactable lives in your layout, so it has no inline presence in the thread. An `updateRender` gives each model edit an inline marker while the live component keeps updating in place:
 
 ```tsx
+import type { ToolCallMessagePartComponent } from "@assistant-ui/react";
+import { EditMarker } from "./edit-marker";
+
 const EditMarkerRender: ToolCallMessagePartComponent = ({ args }) => (
   <EditMarker changed={args} />
 );
@@ -601,6 +647,9 @@ function DocumentPanel() {
 **On a thread-scoped tool.** `unstable_interactableTool` has no `updateRender` option, so to render the create and the edits differently, define the creating tool by hand in a plain client module (not a `"use generative"` file, where an `execute` without `"use client"` would be a backend tool) and call `unstable_useInteractable` from its render. Pass the create call's `toolCallId` as `id`; that convention ties the create and edit renders to one instance and restores its state from thread history after a reload.
 
 ```tsx
+import type { ToolCallMessagePartComponent } from "@assistant-ui/react";
+import { EditSummary, NotepadDraft, NotepadEditor } from "./notepad";
+
 const EditSummaryRender: ToolCallMessagePartComponent = ({ args }) => (
   <EditSummary changed={args} />
 );
@@ -644,8 +693,13 @@ Signatures and types are generated in the [Interactables API reference](/docs/ap
 ### `unstable_useInteractable`
 
 ```tsx
+const config = {
+  description: "A sticky note",
+  stateSchema: noteSchema,
+  initialState: { title: "", content: "", color: "yellow" },
+};
 const [state, { id, setState, version, isPending, error, flush }] =
-  unstable_useInteractable(name, config);
+  unstable_useInteractable("note", config);
 ```
 
 Registers an instance and returns its live state. Call it once per instance. `name` determines the `update_{name}` tool. Inside an `update_{name}` tool-call part, the instance id is inferred from the call, so one component works at the creating call and at update calls.
@@ -674,8 +728,10 @@ Returned `methods`:
 ### `unstable_useInteractableState`
 
 ```tsx
+import { unstable_useInteractableState } from "@assistant-ui/react";
+
 const [state, { setState, isPending, error, flush }] =
-  unstable_useInteractableState<TState>(id);
+  unstable_useInteractableState<z.infer<typeof noteSchema>>(id);
 ```
 
 Reads and writes an instance registered elsewhere, by id. Use it in children and siblings of the owning component. It returns the same methods as `unstable_useInteractable` without `id` and `version`. `state` is `undefined` until the owner registers.
@@ -683,7 +739,14 @@ Reads and writes an instance registered elsewhere, by id. Use it in children and
 ### `unstable_interactableTool`
 
 ```tsx
-notepad: unstable_interactableTool({ description, stateSchema, render, name }),
+const toolkit = defineToolkit({
+  create_notepad: unstable_interactableTool({
+    description: "A notepad",
+    stateSchema: notepadSchema,
+    name: "notepad",
+    render,
+  }),
+});
 ```
 
 Returns a complete toolkit entry: a frontend tool with standalone display, whose arguments are the initial state. `name` sets the interactable's name apart from the creating tool's. `render` runs at the creating call and at every update call, with:
@@ -699,7 +762,9 @@ Returns a complete toolkit entry: a frontend tool with standalone display, whose
 ### `unstable_useInteractableVersions`
 
 ```tsx
-const versions = unstable_useInteractableVersions<TState>(id, name);
+import { unstable_useInteractableVersions } from "@assistant-ui/react";
+
+const versions = unstable_useInteractableVersions<z.infer<typeof noteSchema>>(id, "note");
 // [{ state, origin: "create" | "update" | "user-edit", toolCallId?, restore }, ...]
 ```
 
@@ -711,7 +776,7 @@ The scope resource that manages all interactables. Register it as `unstable_inte
 
 ```tsx
 AuiConfig({
-  unstable_interactables: unstable_Interactables({ persistence: myAdapter }),
+  unstable_interactables: unstable_Interactables({ persistence: persistenceAdapter }),
 });
 ```
 

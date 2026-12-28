@@ -10,10 +10,12 @@ import type {
 } from "../runtime/interfaces/thread-list-runtime-core";
 import type { ThreadRuntimeCore } from "../runtime/interfaces/thread-runtime-core";
 import { EMPTY_THREAD_CORE } from "../runtimes/remote-thread-list/empty-thread-core";
+import { ExternalStoreRuntimeCore } from "../runtimes/external-store/external-store-runtime-core";
 import { ExternalStoreThreadListRuntimeCore } from "../runtimes/external-store/external-store-thread-list-runtime-core";
 import type { ExternalStoreThreadRuntimeCore } from "../runtimes/external-store/external-store-thread-runtime-core";
 import { LocalThreadListRuntimeCore } from "../runtimes/local/local-thread-list-runtime-core";
 import type { LocalThreadRuntimeCore } from "../runtimes/local/local-thread-runtime-core";
+import type { ThreadMessage } from "../types/message";
 
 // Exposes the binding getById builds, so a test reads the thread core a handle resolves to.
 class BindingCapture {
@@ -131,6 +133,169 @@ describe("ThreadListRuntime.getById", () => {
     expect(handleOf(list, "alpha").getState()).toBe(main);
     expect(handleOf(list, "beta").getState()).toBe(EMPTY_THREAD_CORE);
     expect(() => list.getById("gamma")).toThrow('Thread "gamma" not found.');
+  });
+});
+
+describe("a tool call retained from a thread list runtime", () => {
+  const approvalMessage = (id: string): ThreadMessage => ({
+    id: "message",
+    role: "assistant",
+    content: [
+      {
+        type: "tool-call",
+        toolCallId: "call",
+        toolName: "deploy",
+        args: {},
+        argsText: "{}",
+        approval: { id: `approval-${id}` },
+      },
+    ],
+    status: { type: "requires-action", reason: "tool-calls" },
+    createdAt: new Date(0),
+    metadata: {
+      unstable_state: null,
+      unstable_annotations: [],
+      unstable_data: [],
+      steps: [],
+      custom: {},
+    },
+  });
+
+  const mountThreads = () => {
+    const { core, items, runtimes, notify } = makeCore();
+    const mount = (id: string) => {
+      const respond = vi.fn();
+      items.set(id, item(id));
+      runtimes.set(
+        id,
+        new ExternalStoreRuntimeCore({
+          messages: [approvalMessage(id)],
+          onNew: async () => {},
+          onRespondToToolApproval: respond,
+          onAddToolResult: respond,
+          onResumeToolCall: respond,
+          unstable_onRecordToolInteraction: respond,
+        }).threads.getMainThreadRuntimeCore(),
+      );
+      return respond;
+    };
+    const respondA = mount("a");
+    const respondB = mount("b");
+    Object.assign(core, {
+      mainThreadId: "a",
+      getMainThreadRuntimeCore: () => runtimes.get(core.mainThreadId),
+    });
+    const switchTo = (id: string) => {
+      Object.assign(core, { mainThreadId: id });
+      notify();
+    };
+    const list = new ThreadListRuntimeImpl(core);
+    return { list, items, runtimes, notify, switchTo, respondA, respondB };
+  };
+
+  it.each([{ subscribed: true }, { subscribed: false }])(
+    "answers on its own thread after the main thread switches (subscribed: $subscribed)",
+    async ({ subscribed }) => {
+      const { list, switchTo, respondA, respondB } = mountThreads();
+      const unsubscribe = subscribed ? list.main.subscribe(() => {}) : () => {};
+      const part = list.main.getMessageByIndex(0).getMessagePartByIndex(0);
+
+      switchTo("b");
+      expect(list.mainItem.getState()).toMatchObject({ id: "b", isMain: true });
+      await part.respondToToolApproval({ approved: true });
+
+      expect(respondA).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ approvalId: "approval-a", approved: true }),
+      );
+      expect(respondB).not.toHaveBeenCalled();
+      unsubscribe();
+    },
+  );
+
+  it.each(["thread", "list"] as const)(
+    "routes retained interactions to the original thread during the first %s notification",
+    async (source) => {
+      const { list, switchTo, respondA, respondB } = mountThreads();
+      const part = list.main.getMessageByIndex(0).getMessagePartByIndex(0);
+      let approval: Promise<void> | undefined;
+      const stop = (source === "list" ? list : list.main).subscribe(() => {
+        if (approval) return;
+        approval = part.respondToToolApproval({ approved: true });
+        part.addToolResult("done");
+        part.resumeToolCall("continue");
+      });
+      const stopThread = list.main.subscribe(() => {});
+
+      switchTo("b");
+      stopThread();
+      stop();
+      await approval;
+
+      expect(respondB).not.toHaveBeenCalled();
+      expect(respondA).toHaveBeenCalledWith(
+        expect.objectContaining({ approvalId: "approval-a", approved: true }),
+      );
+      expect(respondA).toHaveBeenCalledWith(
+        expect.objectContaining({ toolCallId: "call", result: "done" }),
+      );
+      expect(respondA).toHaveBeenCalledWith(
+        expect.objectContaining({ toolCallId: "call", payload: "continue" }),
+      );
+      expect(respondA).toHaveBeenCalledWith(
+        expect.objectContaining({
+          interaction: expect.objectContaining({ type: "human-response" }),
+        }),
+      );
+    },
+  );
+
+  it("answers through a handle whose thread left the list", async () => {
+    const { list, items, runtimes, notify, switchTo, respondA, respondB } =
+      mountThreads();
+    const handle = list.getById("a");
+    const part = handle.getMessageByIndex(0).getMessagePartByIndex(0);
+
+    switchTo("b");
+    runtimes.delete("a");
+    items.delete("a");
+    notify();
+    expect(handle.getState().messages).toHaveLength(1);
+    await part.respondToToolApproval({ approved: false });
+
+    expect(respondA).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ approvalId: "approval-a", approved: false }),
+    );
+    expect(respondB).not.toHaveBeenCalled();
+  });
+
+  it("uses a replacement runtime in the first list callback without announcing an item change", async () => {
+    const { list, runtimes, notify, respondA } = mountThreads();
+    const part = list.main.getMessageByIndex(0).getMessagePartByIndex(0);
+    const itemChanged = vi.fn();
+    let response: Promise<void> | undefined;
+    const stopList = list.subscribe(() => {
+      response = part.respondToToolApproval({ approved: true });
+    });
+    const stop = list.mainItem.subscribe(itemChanged);
+    const replacement = vi.fn();
+    runtimes.set(
+      "a",
+      new ExternalStoreRuntimeCore({
+        messages: [approvalMessage("replacement")],
+        onNew: async () => {},
+        onRespondToToolApproval: replacement,
+      }).threads.getMainThreadRuntimeCore(),
+    );
+    notify();
+    await response;
+    stop();
+    stopList();
+
+    expect(replacement).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ approvalId: "approval-replacement" }),
+    );
+    expect(respondA).not.toHaveBeenCalled();
+    expect(itemChanged).not.toHaveBeenCalled();
   });
 });
 

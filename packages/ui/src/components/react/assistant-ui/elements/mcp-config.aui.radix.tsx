@@ -55,7 +55,7 @@ const primitives = {
 
 export namespace McpConfigDialog {
   export type Props = {
-    /** Trigger element. Defaults to a ghost button with a plug icon. */
+    /** Trigger element. Defaults to an outline button with a plug icon. */
     children?: ReactNode;
   };
 }

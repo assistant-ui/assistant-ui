@@ -217,7 +217,16 @@ Static `renderers` are matched by `ui_message` name. If no match is found, the p
 LangSmith's [Generative UI](https://docs.langchain.com/langsmith/generative-ui-react) supports colocating UI code with your graph and loading it at runtime via `LoadExternalComponent`. The `fallback` option handles any `ui_message` name that has no static renderer:
 
 ```tsx
+import { useStream } from "@langchain/langgraph-sdk/react";
 import { LoadExternalComponent } from "@langchain/langgraph-sdk/react-ui";
+
+// Gives `LoadExternalComponent` its client and assistant ID. It is separate from
+// the assistant-ui thread, so loaded components that call `useStreamContext()`
+// don't see this conversation.
+const uiStream = useStream({
+  apiUrl: process.env.NEXT_PUBLIC_LANGGRAPH_API_URL,
+  assistantId: process.env.NEXT_PUBLIC_LANGGRAPH_ASSISTANT_ID!,
+});
 
 const runtime = useLangGraphRuntime({
   stream: async function* (messages, { initialize }) {
@@ -225,7 +234,10 @@ const runtime = useLangGraphRuntime({
   },
   uiComponents: {
     fallback: ({ name, data }) => (
-      <LoadExternalComponent name={name} props={data} />
+      <LoadExternalComponent
+        stream={uiStream}
+        message={{ type: "ui", id: name, name, props: data }}
+      />
     ),
     renderers: {
       chart: ({ data }) => <Chart {...data} />,
@@ -245,6 +257,8 @@ With this setup:
 
 The adapter mirrors the reducer in `@langchain/langgraph-sdk/react-ui`:
 
+- The `custom` channel accepts a single UI update or a nonempty array of updates. If any entry is malformed, the adapter leaves the UI unchanged and passes the entire payload to `onCustomEvent`. Empty arrays follow the same path. Without a handler, the adapter logs an unhandled event warning.
+- A `values` event that includes the UI array replaces the cards when it arrives. Later `custom` updates remain in effect when the stream ends, including removals.
 - UI messages are keyed by their own `id`. Pushing the same id again **replaces** the existing entry.
 - Passing `metadata: { merge: true }` shallow-merges `props` onto the previous entry.
 - Emitting `{ type: "remove-ui", id }` (via `delete_ui_message` or `ui.delete(id)`) removes the entry.

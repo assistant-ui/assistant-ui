@@ -214,9 +214,11 @@ describe("ComposerPrimitiveAttachments", () => {
     );
     const second = el.querySelectorAll(".stateful")[1];
     await client().composer.attachment({ index: 0 }).remove();
-    await vi.waitFor(() =>
-      expect([...el.querySelectorAll(".stateful")]).toEqual([second]),
-    );
+    await vi.waitFor(() => {
+      const rows = el.querySelectorAll(".stateful");
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toBe(second);
+    });
     expect(second?.textContent).toBe("second.txt:second.txt");
     await Promise.resolve();
     expect(error).not.toHaveBeenCalled();

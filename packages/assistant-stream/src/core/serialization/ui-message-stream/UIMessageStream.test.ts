@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { UIMessageStreamDecoder } from "./UIMessageStream";
+import {
+  UIMessageStreamDecoder,
+  type UIMessageStreamDecoderOptions,
+} from "./UIMessageStream";
 import type { AssistantStreamChunk } from "../../AssistantStreamChunk";
 import { NO_RESULT } from "../../tool/ToolResponse";
 import { AssistantMessageAccumulator } from "../../accumulators/assistant-message-accumulator";
@@ -37,6 +40,40 @@ function createUIMessageStream(events: string[]): ReadableStream<Uint8Array> {
     },
   });
 }
+
+const messageStart = { type: "start", messageId: "msg_123" };
+const messageFinish = {
+  type: "finish",
+  finishReason: "stop",
+  usage: { inputTokens: 10, outputTokens: 5 },
+};
+
+const decodeStream = (
+  frames: readonly object[],
+  options?: UIMessageStreamDecoderOptions,
+) =>
+  createUIMessageStream([
+    ...frames.map((frame) => JSON.stringify(frame)),
+    "[DONE]",
+  ]).pipeThrough(new UIMessageStreamDecoder(options));
+
+const decodeFrames = (
+  frames: readonly object[],
+  options?: UIMessageStreamDecoderOptions,
+) => collectChunks(decodeStream(frames, options));
+
+const decodeMessages = (frames: readonly object[]) =>
+  collectChunks(
+    decodeStream(frames).pipeThrough(new AssistantMessageAccumulator()),
+  );
+
+const textDeltas = (chunks: readonly AssistantStreamChunk[]) =>
+  chunks
+    .filter((chunk) => chunk.type === "text-delta")
+    .map((chunk) => chunk.textDelta);
+
+const resultPayloads = (chunks: readonly AssistantStreamChunk[]) =>
+  chunks.filter((c) => c.type === "result").map((c) => c.result);
 
 describe("UIMessageStreamDecoder", () => {
   it("limits tool argument depth across deltas before the object closes", async () => {
@@ -311,136 +348,72 @@ describe("UIMessageStreamDecoder", () => {
     ).rejects.toThrow("SSE event exceeds maxEventLength");
   });
 
-  it("should decode text deltas", async () => {
-    const events = [
-      JSON.stringify({ type: "start", messageId: "msg_123" }),
-      JSON.stringify({ type: "text-start", id: "text_1" }),
-      JSON.stringify({ type: "text-delta", id: "text_1", delta: "Hello" }),
-      JSON.stringify({ type: "text-delta", id: "text_1", delta: " world" }),
-      JSON.stringify({ type: "text-end" }),
-      JSON.stringify({
-        type: "finish",
-        finishReason: "stop",
-        usage: { inputTokens: 10, outputTokens: 5 },
-      }),
-      "[DONE]",
-    ];
-
-    const stream = createUIMessageStream(events);
-    const decodedStream = stream.pipeThrough(new UIMessageStreamDecoder());
-    const chunks = await collectChunks(decodedStream);
-
-    const textDeltas = chunks.filter(
-      (c): c is AssistantStreamChunk & { type: "text-delta" } =>
-        c.type === "text-delta",
-    );
-    expect(textDeltas).toHaveLength(2);
-    expect(textDeltas[0]?.textDelta).toBe("Hello");
-    expect(textDeltas[1]?.textDelta).toBe(" world");
+  it.each([
+    {
+      label: "current",
+      deltas: [
+        { type: "text-delta", id: "text_1", delta: "Hello" },
+        { type: "text-delta", id: "text_1", delta: " world" },
+      ],
+    },
+    {
+      label: "legacy",
+      deltas: [
+        { type: "text-delta", textDelta: "Hello" },
+        { type: "text-delta", textDelta: " world" },
+      ],
+    },
+  ])("decodes $label text deltas", async ({ deltas }) => {
+    const chunks = await decodeFrames([
+      messageStart,
+      { type: "text-start", id: "text_1" },
+      ...deltas,
+      { type: "text-end" },
+      messageFinish,
+    ]);
+    expect(textDeltas(chunks)).toEqual(["Hello", " world"]);
   });
 
-  it("should decode legacy textDelta text deltas", async () => {
-    const events = [
-      JSON.stringify({ type: "start", messageId: "msg_123" }),
-      JSON.stringify({ type: "text-start", id: "text_1" }),
-      JSON.stringify({ type: "text-delta", textDelta: "Hello" }),
-      JSON.stringify({ type: "text-delta", textDelta: " world" }),
-      JSON.stringify({ type: "text-end" }),
-      JSON.stringify({
-        type: "finish",
-        finishReason: "stop",
-        usage: { inputTokens: 10, outputTokens: 5 },
-      }),
-      "[DONE]",
-    ];
-
-    const stream = createUIMessageStream(events);
-    const decodedStream = stream.pipeThrough(new UIMessageStreamDecoder());
-    const chunks = await collectChunks(decodedStream);
-
-    // Find text-delta chunks
-    const textDeltas = chunks.filter(
-      (c): c is AssistantStreamChunk & { type: "text-delta" } =>
-        c.type === "text-delta",
-    );
-    expect(textDeltas).toHaveLength(2);
-    expect(textDeltas[0]?.textDelta).toBe("Hello");
-    expect(textDeltas[1]?.textDelta).toBe(" world");
+  it("decodes reasoning parts", async () => {
+    const chunks = await decodeFrames([
+      messageStart,
+      { type: "reasoning-start", id: "reasoning_1" },
+      { type: "reasoning-delta", delta: "Let me think..." },
+      { type: "reasoning-end" },
+      messageFinish,
+    ]);
+    expect(chunks.filter((c) => c.type === "part-start")).toMatchObject([
+      { part: { type: "reasoning" } },
+    ]);
+    expect(textDeltas(chunks)).toEqual(["Let me think..."]);
   });
 
-  it("should decode reasoning parts", async () => {
-    const events = [
-      JSON.stringify({ type: "start", messageId: "msg_123" }),
-      JSON.stringify({ type: "reasoning-start", id: "reasoning_1" }),
-      JSON.stringify({ type: "reasoning-delta", delta: "Let me think..." }),
-      JSON.stringify({ type: "reasoning-end" }),
-      JSON.stringify({
-        type: "finish",
-        finishReason: "stop",
-        usage: { inputTokens: 10, outputTokens: 5 },
-      }),
-      "[DONE]",
-    ];
-
-    const stream = createUIMessageStream(events);
-    const decodedStream = stream.pipeThrough(new UIMessageStreamDecoder());
-    const chunks = await collectChunks(decodedStream);
-
-    // Find part-start for reasoning
-    const partStarts = chunks.filter(
-      (c): c is AssistantStreamChunk & { type: "part-start" } =>
-        c.type === "part-start",
-    );
-    expect(partStarts.some((p) => p.part.type === "reasoning")).toBe(true);
-  });
-
-  it("should decode tool calls", async () => {
-    const events = [
-      JSON.stringify({ type: "start", messageId: "msg_123" }),
-      JSON.stringify({
+  it("decodes legacy tool calls", async () => {
+    const chunks = await decodeFrames([
+      messageStart,
+      {
         type: "tool-call-start",
         id: "tc_1",
         toolCallId: "call_abc",
         toolName: "weather",
-      }),
-      JSON.stringify({ type: "tool-call-delta", argsText: '{"city":' }),
-      JSON.stringify({ type: "tool-call-delta", argsText: '"NYC"}' }),
-      JSON.stringify({ type: "tool-call-end" }),
-      JSON.stringify({
-        type: "tool-result",
-        toolCallId: "call_abc",
-        result: { temp: 72 },
-      }),
-      JSON.stringify({
-        type: "finish",
-        finishReason: "stop",
-        usage: { inputTokens: 10, outputTokens: 5 },
-      }),
-      "[DONE]",
-    ];
-
-    const stream = createUIMessageStream(events);
-    const decodedStream = stream.pipeThrough(new UIMessageStreamDecoder());
-    const chunks = await collectChunks(decodedStream);
-
-    // Find tool-call part-start
-    const toolCallStart = chunks.find(
-      (c): c is AssistantStreamChunk & { type: "part-start" } =>
-        c.type === "part-start" && c.part.type === "tool-call",
-    );
-    expect(toolCallStart).toBeDefined();
-    if (toolCallStart?.part.type === "tool-call") {
-      expect(toolCallStart.part.toolName).toBe("weather");
-      expect(toolCallStart.part.toolCallId).toBe("call_abc");
-    }
-
-    // Find result
-    const result = chunks.find(
-      (c): c is AssistantStreamChunk & { type: "result" } =>
-        c.type === "result",
-    );
-    expect(result).toBeDefined();
-    expect(result?.result).toEqual({ temp: 72 });
+      },
+      { type: "tool-call-delta", argsText: '{"city":' },
+      { type: "tool-call-delta", argsText: '"NYC"}' },
+      { type: "tool-call-end" },
+      { type: "tool-result", toolCallId: "call_abc", result: { temp: 72 } },
+      messageFinish,
+    ]);
+    expect(chunks.filter((c) => c.type === "part-start")).toMatchObject([
+      {
+        part: {
+          type: "tool-call",
+          toolName: "weather",
+          toolCallId: "call_abc",
+        },
+      },
+    ]);
+    expect(textDeltas(chunks).join("")).toBe('{"city":"NYC"}');
+    expect(resultPayloads(chunks)).toEqual([{ temp: 72 }]);
   });
 
   it.each([
@@ -505,53 +478,43 @@ describe("UIMessageStreamDecoder", () => {
     expect(toolCallStart?.part).not.toHaveProperty("providerExecuted");
   });
 
-  it("should decode source-url parts", async () => {
-    const events = [
-      JSON.stringify({ type: "start", messageId: "msg_123" }),
-      JSON.stringify({
+  it("decodes source-url parts with and without titles", async () => {
+    const chunks = await decodeFrames([
+      messageStart,
+      {
         type: "source-url",
         sourceId: "src_1",
         url: "https://example.com",
         title: "Example",
-      }),
-      JSON.stringify({
-        type: "source-url",
-        sourceId: "src_2",
+      },
+      { type: "source-url", sourceId: "src_2", url: "https://example.org" },
+      messageFinish,
+    ]);
+    const parts = chunks
+      .filter((c) => c.type === "part-start")
+      .map((c) => c.part);
+    expect(parts).toMatchObject([
+      {
+        type: "source",
+        sourceType: "url",
+        id: "src_1",
+        url: "https://example.com",
+        title: "Example",
+      },
+      {
+        type: "source",
+        sourceType: "url",
+        id: "src_2",
         url: "https://example.org",
-      }),
-      JSON.stringify({
-        type: "finish",
-        finishReason: "stop",
-        usage: { inputTokens: 10, outputTokens: 5 },
-      }),
-      "[DONE]",
-    ];
-
-    const stream = createUIMessageStream(events);
-    const decodedStream = stream.pipeThrough(new UIMessageStreamDecoder());
-    const chunks = await collectChunks(decodedStream);
-
-    const sourceStarts = chunks.filter(
-      (c): c is AssistantStreamChunk & { type: "part-start" } =>
-        c.type === "part-start" && c.part.type === "source",
-    );
-    expect(sourceStarts).toHaveLength(2);
-    if (sourceStarts[0]?.part.type === "source") {
-      expect(sourceStarts[0].part.id).toBe("src_1");
-      expect(sourceStarts[0].part.url).toBe("https://example.com");
-      expect(sourceStarts[0].part.title).toBe("Example");
-    }
-    if (sourceStarts[1]?.part.type === "source") {
-      expect(sourceStarts[1].part.id).toBe("src_2");
-      expect(sourceStarts[1].part.url).toBe("https://example.org");
-      expect(sourceStarts[1].part.title).toBeUndefined();
-    }
+      },
+    ]);
+    expect(parts[1]).not.toHaveProperty("title");
   });
 
-  it("should decode legacy source parts", async () => {
-    const events = [
-      JSON.stringify({ type: "start", messageId: "msg_123" }),
-      JSON.stringify({
+  it("decodes legacy source parts", async () => {
+    const chunks = await decodeFrames([
+      messageStart,
+      {
         type: "source",
         source: {
           sourceType: "url",
@@ -559,29 +522,20 @@ describe("UIMessageStreamDecoder", () => {
           url: "https://example.com",
           title: "Example",
         },
-      }),
-      JSON.stringify({
-        type: "finish",
-        finishReason: "stop",
-        usage: { inputTokens: 10, outputTokens: 5 },
-      }),
-      "[DONE]",
-    ];
-
-    const stream = createUIMessageStream(events);
-    const decodedStream = stream.pipeThrough(new UIMessageStreamDecoder());
-    const chunks = await collectChunks(decodedStream);
-
-    const sourceStart = chunks.find(
-      (c): c is AssistantStreamChunk & { type: "part-start" } =>
-        c.type === "part-start" && c.part.type === "source",
-    );
-    expect(sourceStart).toBeDefined();
-    if (sourceStart?.part.type === "source") {
-      expect(sourceStart.part.id).toBe("src_1");
-      expect(sourceStart.part.url).toBe("https://example.com");
-      expect(sourceStart.part.title).toBe("Example");
-    }
+      },
+      messageFinish,
+    ]);
+    expect(chunks.filter((c) => c.type === "part-start")).toMatchObject([
+      {
+        part: {
+          type: "source",
+          sourceType: "url",
+          id: "src_1",
+          url: "https://example.com",
+          title: "Example",
+        },
+      },
+    ]);
   });
 
   it("should decode source-document parts", async () => {
@@ -615,243 +569,151 @@ describe("UIMessageStreamDecoder", () => {
     expect(messages.at(-1)!.parts[0]).not.toHaveProperty("url");
   });
 
-  it("should decode file parts", async () => {
-    const events = [
-      JSON.stringify({ type: "start", messageId: "msg_123" }),
-      JSON.stringify({
+  it.each([
+    {
+      label: "current",
+      frame: {
         type: "file",
         url: "https://example.com/image.png",
         mediaType: "image/png",
-      }),
-      JSON.stringify({
-        type: "finish",
-        finishReason: "stop",
-        usage: { inputTokens: 10, outputTokens: 5 },
-      }),
-      "[DONE]",
-    ];
-
-    const stream = createUIMessageStream(events);
-    const decodedStream = stream.pipeThrough(new UIMessageStreamDecoder());
-    const chunks = await collectChunks(decodedStream);
-
-    const fileStart = chunks.find(
-      (c): c is AssistantStreamChunk & { type: "part-start" } =>
-        c.type === "part-start" && c.part.type === "file",
-    );
-    expect(fileStart).toBeDefined();
-    if (fileStart?.part.type === "file") {
-      expect(fileStart.part.mimeType).toBe("image/png");
-      expect(fileStart.part.data).toBe("https://example.com/image.png");
-    }
-  });
-
-  it("should decode legacy file parts", async () => {
-    const events = [
-      JSON.stringify({ type: "start", messageId: "msg_123" }),
-      JSON.stringify({
+      },
+      data: "https://example.com/image.png",
+    },
+    {
+      label: "legacy",
+      frame: {
         type: "file",
-        file: {
-          mimeType: "image/png",
-          data: "base64data...",
-        },
-      }),
-      JSON.stringify({
-        type: "finish",
-        finishReason: "stop",
-        usage: { inputTokens: 10, outputTokens: 5 },
-      }),
-      "[DONE]",
-    ];
-
-    const stream = createUIMessageStream(events);
-    const decodedStream = stream.pipeThrough(new UIMessageStreamDecoder());
-    const chunks = await collectChunks(decodedStream);
-
-    const fileStart = chunks.find(
-      (c): c is AssistantStreamChunk & { type: "part-start" } =>
-        c.type === "part-start" && c.part.type === "file",
-    );
-    expect(fileStart).toBeDefined();
-    if (fileStart?.part.type === "file") {
-      expect(fileStart.part.mimeType).toBe("image/png");
-      expect(fileStart.part.data).toBe("base64data...");
-    }
+        file: { mimeType: "image/png", data: "base64data..." },
+      },
+      data: "base64data...",
+    },
+  ])("decodes $label file parts", async ({ frame, data }) => {
+    const chunks = await decodeFrames([messageStart, frame, messageFinish]);
+    expect(chunks.filter((c) => c.type === "part-start")).toMatchObject([
+      { part: { type: "file", mimeType: "image/png", data } },
+    ]);
   });
 
-  it("should handle data-* chunks", async () => {
+  it("reports and emits persistent data", async () => {
     const onData = vi.fn();
-    const events = [
-      JSON.stringify({ type: "start", messageId: "msg_123" }),
-      JSON.stringify({
-        type: "data-weather",
-        data: { temp: 72, city: "NYC" },
-      }),
-      JSON.stringify({
-        type: "finish",
-        finishReason: "stop",
-        usage: { inputTokens: 10, outputTokens: 5 },
-      }),
-      "[DONE]",
-    ];
-
-    const stream = createUIMessageStream(events);
-    const decodedStream = stream.pipeThrough(
-      new UIMessageStreamDecoder({ onData }),
+    const chunks = await decodeFrames(
+      [
+        messageStart,
+        { type: "data-weather", data: { temp: 72, city: "NYC" } },
+        messageFinish,
+      ],
+      { onData },
     );
-    await collectChunks(decodedStream);
-
-    expect(onData).toHaveBeenCalledWith({
+    expect(onData).toHaveBeenCalledExactlyOnceWith({
       type: "data-weather",
       name: "weather",
       data: { temp: 72, city: "NYC" },
       transient: undefined,
     });
+    expect(chunks.filter((c) => c.type === "data")).toEqual([
+      {
+        type: "data",
+        path: [],
+        data: [{ name: "weather", data: { temp: 72, city: "NYC" } }],
+      },
+    ]);
   });
 
-  it("should pass the wire id of a data-* chunk to onData", async () => {
+  it("passes wire ids to onData and preserves data updates in order", async () => {
     const onData = vi.fn();
-    const events = [
-      JSON.stringify({ type: "start", messageId: "msg_123" }),
-      JSON.stringify({
-        type: "data-weather",
-        id: "weather-1",
-        data: { status: "loading" },
-      }),
-      JSON.stringify({
-        type: "data-weather",
-        id: "weather-1",
-        data: { status: "success" },
-      }),
-      JSON.stringify({
-        type: "data-weather",
-        id: "weather-2",
-        data: { status: "loading" },
-      }),
-      JSON.stringify({ type: "data-weather", data: { status: "loading" } }),
-      JSON.stringify({
-        type: "finish",
-        finishReason: "stop",
-        usage: { inputTokens: 10, outputTokens: 5 },
-      }),
-      "[DONE]",
-    ];
-
-    const stream = createUIMessageStream(events);
-    await collectChunks(
-      stream.pipeThrough(new UIMessageStreamDecoder({ onData })),
+    const chunks = await decodeFrames(
+      [
+        messageStart,
+        { type: "data-weather", id: "weather-1", data: { status: "loading" } },
+        { type: "data-weather", id: "weather-1", data: { status: "success" } },
+        { type: "data-weather", id: "weather-2", data: { status: "loading" } },
+        { type: "data-weather", data: { status: "loading" } },
+        messageFinish,
+      ],
+      { onData },
     );
-
     expect(onData.mock.calls.map(([data]) => data.id)).toEqual([
       "weather-1",
       "weather-1",
       "weather-2",
       undefined,
     ]);
+    expect(chunks.filter((c) => c.type === "data").map((c) => c.data)).toEqual([
+      [{ name: "weather", data: { status: "loading" } }],
+      [{ name: "weather", data: { status: "success" } }],
+      [{ name: "weather", data: { status: "loading" } }],
+      [{ name: "weather", data: { status: "loading" } }],
+    ]);
   });
 
-  it("should not forward a non-string data-* wire id to onData", async () => {
+  it("omits a non-string wire id without dropping the data", async () => {
     const onData = vi.fn();
-    const events = [
-      JSON.stringify({ type: "start", messageId: "msg_123" }),
-      JSON.stringify({
-        type: "data-weather",
-        id: 42,
-        data: { status: "loading" },
-      }),
-      JSON.stringify({
-        type: "finish",
-        finishReason: "stop",
-        usage: { inputTokens: 10, outputTokens: 5 },
-      }),
-      "[DONE]",
-    ];
-
-    const stream = createUIMessageStream(events);
-    await collectChunks(
-      stream.pipeThrough(new UIMessageStreamDecoder({ onData })),
+    const chunks = await decodeFrames(
+      [
+        messageStart,
+        { type: "data-weather", id: 42, data: { status: "loading" } },
+        messageFinish,
+      ],
+      { onData },
     );
     expect(onData).toHaveBeenCalledExactlyOnceWith({
       type: "data-weather",
       name: "weather",
       data: { status: "loading" },
     });
+    expect(chunks.filter((c) => c.type === "data")).toEqual([
+      {
+        type: "data",
+        path: [],
+        data: [{ name: "weather", data: { status: "loading" } }],
+      },
+    ]);
   });
 
-  it("should handle transient data-* chunks", async () => {
+  it("reports transient data without emitting it", async () => {
     const onData = vi.fn();
-    const events = [
-      JSON.stringify({ type: "start", messageId: "msg_123" }),
-      JSON.stringify({
-        type: "data-progress",
-        transient: true,
-        data: { percent: 50 },
-      }),
-      JSON.stringify({
-        type: "finish",
-        finishReason: "stop",
-        usage: { inputTokens: 10, outputTokens: 5 },
-      }),
-      "[DONE]",
-    ];
-
-    const stream = createUIMessageStream(events);
-    const decodedStream = stream.pipeThrough(
-      new UIMessageStreamDecoder({ onData }),
+    const chunks = await decodeFrames(
+      [
+        messageStart,
+        { type: "data-progress", transient: true, data: { percent: 50 } },
+        messageFinish,
+      ],
+      { onData },
     );
-    const chunks = await collectChunks(decodedStream);
-
-    // Transient data should call onData
-    expect(onData).toHaveBeenCalledWith({
+    expect(onData).toHaveBeenCalledExactlyOnceWith({
       type: "data-progress",
       name: "progress",
       data: { percent: 50 },
       transient: true,
     });
-
-    // Transient data should NOT emit a data chunk
-    const dataChunks = chunks.filter((c) => c.type === "data");
-    expect(dataChunks).toHaveLength(0);
+    expect(chunks.filter((c) => c.type === "data")).toEqual([]);
   });
 
-  it("should handle step lifecycle", async () => {
-    const events = [
-      JSON.stringify({ type: "start", messageId: "msg_123" }),
-      JSON.stringify({ type: "start-step", messageId: "step_1" }),
-      JSON.stringify({ type: "text-start", id: "text_1" }),
-      JSON.stringify({ type: "text-delta", id: "text_1", delta: "Hello" }),
-      JSON.stringify({ type: "text-end" }),
-      JSON.stringify({
+  it("opens a distinct step for a different message id", async () => {
+    const chunks = await decodeFrames([
+      messageStart,
+      { type: "start-step", messageId: "step_1" },
+      { type: "text-start", id: "text_1" },
+      { type: "text-delta", id: "text_1", delta: "Hello" },
+      { type: "text-end" },
+      {
         type: "finish-step",
         finishReason: "stop",
         usage: { inputTokens: 10, outputTokens: 5 },
         isContinued: false,
-      }),
-      JSON.stringify({
-        type: "finish",
+      },
+      messageFinish,
+    ]);
+    expect(
+      chunks.filter((c) => c.type === "step-start").map((c) => c.messageId),
+    ).toEqual(["msg_123", "step_1"]);
+    expect(chunks.filter((c) => c.type === "step-finish")).toMatchObject([
+      {
         finishReason: "stop",
         usage: { inputTokens: 10, outputTokens: 5 },
-      }),
-      "[DONE]",
-    ];
-
-    const stream = createUIMessageStream(events);
-    const decodedStream = stream.pipeThrough(new UIMessageStreamDecoder());
-    const chunks = await collectChunks(decodedStream);
-
-    // Find step-start chunks
-    const stepStarts = chunks.filter((c) => c.type === "step-start");
-    expect(stepStarts.length).toBeGreaterThanOrEqual(1);
-
-    // Find step-finish
-    const stepFinish = chunks.find(
-      (c): c is AssistantStreamChunk & { type: "step-finish" } =>
-        c.type === "step-finish",
-    );
-    expect(stepFinish).toBeDefined();
-    expect(stepFinish?.finishReason).toBe("stop");
-    expect(stepFinish?.usage).toEqual({ inputTokens: 10, outputTokens: 5 });
-    expect(stepFinish?.isContinued).toBe(false);
+        isContinued: false,
+      },
+    ]);
   });
 
   it("records the step `start` opens once and each later step on its own", async () => {
@@ -1043,7 +905,7 @@ describe("UIMessageStreamDecoder", () => {
     expect(chunks.some((c) => c.type === "message-finish")).toBe(true);
   });
 
-  it("drops frames that are not objects with a string type", async () => {
+  it("warns for each malformed JSON or invalid frame and continues decoding", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const invalidFrames = [
       "null",
@@ -1052,6 +914,8 @@ describe("UIMessageStreamDecoder", () => {
       "[1,2]",
       '{"foo":1}',
       '{"type":5}',
+      '{"type":"te',
+      "not json",
     ];
     const events = [
       ...invalidFrames,
@@ -1067,7 +931,9 @@ describe("UIMessageStreamDecoder", () => {
     expect(warn.mock.calls.map((c) => c[0])).toEqual(
       invalidFrames.map((f) => `Dropped invalid UIMessageStream chunk: ${f}`),
     );
-    expect(chunks.some((c) => c.type === "text-delta")).toBe(true);
+    expect(chunks.filter((chunk) => chunk.type === "text-delta")).toMatchObject(
+      [{ textDelta: "ok" }],
+    );
     warn.mockRestore();
   });
 
@@ -1099,52 +965,17 @@ describe("UIMessageStreamDecoder", () => {
     warn.mockRestore();
   });
 
-  it("drops frames that are not valid JSON", async () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const invalidFrames = ['{"type":"te', "not json"];
-    const events = [
-      ...invalidFrames,
-      JSON.stringify({ type: "start", messageId: "msg_123" }),
-      JSON.stringify({ type: "text-delta", id: "t", delta: "ok" }),
-      "[DONE]",
-    ];
-
-    const chunks = await collectChunks(
-      createUIMessageStream(events).pipeThrough(new UIMessageStreamDecoder()),
-    );
-
-    expect(warn.mock.calls.map((c) => c[0])).toEqual(
-      invalidFrames.map((f) => `Dropped invalid UIMessageStream chunk: ${f}`),
-    );
-    expect(chunks.some((c) => c.type === "text-delta")).toBe(true);
-    warn.mockRestore();
-  });
-
   it("ignores a tool-call-delta arriving after tool-result", async () => {
-    const events = [
-      JSON.stringify({ type: "start", messageId: "msg_123" }),
-      JSON.stringify({
-        type: "tool-call-start",
-        toolCallId: "call_abc",
-        toolName: "weather",
-      }),
-      JSON.stringify({ type: "tool-call-delta", argsText: '{"city":"NYC"}' }),
-      JSON.stringify({
-        type: "tool-result",
-        toolCallId: "call_abc",
-        result: { temp: 72 },
-      }),
-      JSON.stringify({ type: "tool-call-delta", argsText: '{"late":true}' }),
-      "[DONE]",
-    ];
+    const chunks = await decodeFrames([
+      messageStart,
+      { type: "tool-call-start", toolCallId: "call_abc", toolName: "weather" },
+      { type: "tool-call-delta", argsText: '{"city":"NYC"}' },
+      { type: "tool-result", toolCallId: "call_abc", result: { temp: 72 } },
+      { type: "tool-call-delta", argsText: '{"late":true}' },
+    ]);
 
-    const chunks = await collectChunks(
-      createUIMessageStream(events).pipeThrough(new UIMessageStreamDecoder()),
-    );
-
-    const argDeltas = chunks.filter((c) => c.type === "text-delta");
-    expect(argDeltas).toHaveLength(1);
-    expect(chunks.some((c) => c.type === "result")).toBe(true);
+    expect(textDeltas(chunks)).toEqual(['{"city":"NYC"}']);
+    expect(resultPayloads(chunks)).toEqual([{ temp: 72 }]);
   });
 
   it("settles the tool part at result time instead of decoder flush", async () => {
@@ -1255,56 +1086,55 @@ describe("UIMessageStreamDecoder", () => {
   });
 
   describe("AI SDK v6 tool chunk names", () => {
+    const inputStart = {
+      type: "tool-input-start",
+      toolCallId: "call_abc",
+      toolName: "weather",
+    };
+    const inputDelta = (inputTextDelta: string) => ({
+      type: "tool-input-delta",
+      toolCallId: "call_abc",
+      inputTextDelta,
+    });
+    const input = {
+      type: "tool-input-available",
+      toolCallId: "call_abc",
+      toolName: "weather",
+      input: { city: "Berlin" },
+    };
+    const output = (temp: number) => ({
+      type: "tool-output-available",
+      toolCallId: "call_abc",
+      output: { temp },
+    });
+    const preliminaryOutput = (temp: number) => ({
+      ...output(temp),
+      preliminary: true,
+    });
+
     it("decodes a streamed tool call (tool-input-start/delta/available, tool-output-available)", async () => {
-      const events = [
-        JSON.stringify({ type: "start", messageId: "msg_123" }),
-        JSON.stringify({
-          type: "tool-input-start",
-          toolCallId: "call_abc",
-          toolName: "weather",
-        }),
-        JSON.stringify({
-          type: "tool-input-delta",
-          toolCallId: "call_abc",
-          inputTextDelta: '{"city":',
-        }),
-        JSON.stringify({
-          type: "tool-input-delta",
-          toolCallId: "call_abc",
-          inputTextDelta: '"Berlin"}',
-        }),
-        JSON.stringify({
-          type: "tool-input-available",
-          toolCallId: "call_abc",
-          toolName: "weather",
-          input: { city: "Berlin" },
-        }),
-        JSON.stringify({
-          type: "tool-output-available",
-          toolCallId: "call_abc",
-          output: { temp: 20 },
-        }),
-        JSON.stringify({
+      const chunks = await decodeFrames([
+        messageStart,
+        inputStart,
+        inputDelta('{"city":'),
+        inputDelta('"Berlin"}'),
+        input,
+        output(20),
+        {
           type: "finish",
           finishReason: "tool-calls",
           usage: { inputTokens: 10, outputTokens: 5 },
-        }),
-        "[DONE]",
-      ];
-
-      const chunks = await collectChunks(
-        createUIMessageStream(events).pipeThrough(new UIMessageStreamDecoder()),
-      );
+        },
+      ]);
 
       const toolCallStart = chunks.find(
         (c): c is AssistantStreamChunk & { type: "part-start" } =>
           c.type === "part-start" && c.part.type === "tool-call",
       );
-      expect(toolCallStart).toBeDefined();
-      if (toolCallStart?.part.type === "tool-call") {
-        expect(toolCallStart.part.toolName).toBe("weather");
-        expect(toolCallStart.part.toolCallId).toBe("call_abc");
-      }
+      expect(toolCallStart?.part).toMatchObject({
+        toolCallId: "call_abc",
+        toolName: "weather",
+      });
 
       const argsText = chunks
         .filter(
@@ -1324,31 +1154,16 @@ describe("UIMessageStreamDecoder", () => {
     });
 
     it("decodes a non-streamed tool-input-available without a prior tool-input-start", async () => {
-      const events = [
-        JSON.stringify({ type: "start", messageId: "msg_123" }),
-        JSON.stringify({
-          type: "tool-input-available",
-          toolCallId: "call_abc",
-          toolName: "weather",
-          input: { city: "Berlin" },
-        }),
-        JSON.stringify({
-          type: "tool-output-available",
-          toolCallId: "call_abc",
-          output: { temp: 20 },
-        }),
-        "[DONE]",
-      ];
-
-      const chunks = await collectChunks(
-        createUIMessageStream(events).pipeThrough(new UIMessageStreamDecoder()),
-      );
+      const chunks = await decodeFrames([messageStart, input, output(20)]);
 
       const toolCallStart = chunks.find(
         (c): c is AssistantStreamChunk & { type: "part-start" } =>
           c.type === "part-start" && c.part.type === "tool-call",
       );
-      expect(toolCallStart).toBeDefined();
+      expect(toolCallStart?.part).toMatchObject({
+        toolCallId: "call_abc",
+        toolName: "weather",
+      });
 
       const argsText = chunks
         .filter(
@@ -1390,35 +1205,13 @@ describe("UIMessageStreamDecoder", () => {
     });
 
     it("prefers tool-input-available.input over earlier deltas", async () => {
-      const events = [
-        JSON.stringify({ type: "start", messageId: "msg_123" }),
-        JSON.stringify({
-          type: "tool-input-start",
-          toolCallId: "call_abc",
-          toolName: "weather",
-        }),
-        JSON.stringify({
-          type: "tool-input-delta",
-          toolCallId: "call_abc",
-          inputTextDelta: '{"cit',
-        }),
-        JSON.stringify({
-          type: "tool-input-available",
-          toolCallId: "call_abc",
-          toolName: "weather",
-          input: { city: "Berlin" },
-        }),
-        JSON.stringify({
-          type: "tool-output-available",
-          toolCallId: "call_abc",
-          output: { temp: 20 },
-        }),
-        "[DONE]",
-      ];
-
-      const chunks = await collectChunks(
-        createUIMessageStream(events).pipeThrough(new UIMessageStreamDecoder()),
-      );
+      const chunks = await decodeFrames([
+        messageStart,
+        inputStart,
+        inputDelta('{"cit'),
+        input,
+        output(20),
+      ]);
 
       const argsText = chunks
         .filter(
@@ -1431,35 +1224,17 @@ describe("UIMessageStreamDecoder", () => {
     });
 
     it("maps tool-output-error to an error response", async () => {
-      const events = [
-        JSON.stringify({ type: "start", messageId: "msg_123" }),
-        JSON.stringify({
-          type: "tool-input-start",
-          toolCallId: "call_abc",
-          toolName: "weather",
-        }),
-        JSON.stringify({
-          type: "tool-input-delta",
-          toolCallId: "call_abc",
-          inputTextDelta: '{"city":"Berlin"}',
-        }),
-        JSON.stringify({
-          type: "tool-input-available",
-          toolCallId: "call_abc",
-          toolName: "weather",
-          input: { city: "Berlin" },
-        }),
-        JSON.stringify({
+      const chunks = await decodeFrames([
+        messageStart,
+        inputStart,
+        inputDelta('{"city":"Berlin"}'),
+        input,
+        {
           type: "tool-output-error",
           toolCallId: "call_abc",
           errorText: "city not found",
-        }),
-        "[DONE]",
-      ];
-
-      const chunks = await collectChunks(
-        createUIMessageStream(events).pipeThrough(new UIMessageStreamDecoder()),
-      );
+        },
+      ]);
 
       const result = chunks.find(
         (c): c is AssistantStreamChunk & { type: "result" } =>
@@ -1544,37 +1319,13 @@ describe("UIMessageStreamDecoder", () => {
     });
 
     it("surfaces preliminary tool outputs before the final one", async () => {
-      const events = [
-        JSON.stringify({ type: "start", messageId: "msg_123" }),
-        JSON.stringify({
-          type: "tool-input-available",
-          toolCallId: "call_abc",
-          toolName: "weather",
-          input: { city: "Berlin" },
-        }),
-        JSON.stringify({
-          type: "tool-output-available",
-          toolCallId: "call_abc",
-          output: { temp: 0 },
-          preliminary: true,
-        }),
-        JSON.stringify({
-          type: "tool-output-available",
-          toolCallId: "call_abc",
-          output: { temp: 10 },
-          preliminary: true,
-        }),
-        JSON.stringify({
-          type: "tool-output-available",
-          toolCallId: "call_abc",
-          output: { temp: 20 },
-        }),
-        "[DONE]",
-      ];
-
-      const chunks = await collectChunks(
-        createUIMessageStream(events).pipeThrough(new UIMessageStreamDecoder()),
-      );
+      const chunks = await decodeFrames([
+        messageStart,
+        input,
+        preliminaryOutput(0),
+        preliminaryOutput(10),
+        output(20),
+      ]);
 
       const results = chunks.filter(
         (c): c is AssistantStreamChunk & { type: "result" } =>
@@ -1594,45 +1345,20 @@ describe("UIMessageStreamDecoder", () => {
     });
 
     it("holds preliminary outputs until the tool input is available", async () => {
-      const events = [
-        JSON.stringify({ type: "start", messageId: "msg_123" }),
-        JSON.stringify({
-          type: "tool-input-start",
-          toolCallId: "call_abc",
-          toolName: "weather",
-        }),
-        JSON.stringify({
-          type: "tool-output-available",
-          toolCallId: "call_abc",
-          output: { temp: 0 },
-          preliminary: true,
-        }),
-        JSON.stringify({
-          type: "tool-output-available",
-          toolCallId: "call_abc",
-          output: { temp: 10 },
-          preliminary: true,
-        }),
-        JSON.stringify({
-          type: "tool-input-available",
-          toolCallId: "call_abc",
-          toolName: "weather",
-          input: { city: "Berlin" },
-        }),
-        JSON.stringify({
-          type: "tool-output-available",
-          toolCallId: "call_abc",
-          output: { temp: 20 },
-        }),
-        "[DONE]",
-      ];
+      const chunks = await decodeFrames([
+        messageStart,
+        inputStart,
+        preliminaryOutput(0),
+        preliminaryOutput(10),
+        input,
+        output(20),
+      ]);
 
-      const chunks = await collectChunks(
-        createUIMessageStream(events).pipeThrough(new UIMessageStreamDecoder()),
-      );
-
-      const types = chunks.map((c) => c.type);
-      expect(types.indexOf("text-delta")).toBeLessThan(types.indexOf("result"));
+      expect(
+        chunks
+          .map((c) => c.type)
+          .filter((type) => type === "text-delta" || type === "result"),
+      ).toEqual(["text-delta", "result", "result", "result"]);
       const results = chunks.filter(
         (c): c is AssistantStreamChunk & { type: "result" } =>
           c.type === "result",
@@ -1649,17 +1375,6 @@ describe("UIMessageStreamDecoder", () => {
       ]);
     });
 
-    const input = {
-      type: "tool-input-available",
-      toolCallId: "call_abc",
-      toolName: "weather",
-      input: { city: "Berlin" },
-    };
-    const inputStart = {
-      type: "tool-input-start",
-      toolCallId: "call_abc",
-      toolName: "weather",
-    };
     const inputError = {
       ...input,
       type: "tool-input-error",
@@ -1764,87 +1479,98 @@ describe("UIMessageStreamDecoder", () => {
       },
     );
 
-    it("decodes parallel tool input streams independently", async () => {
-      const events = [
-        JSON.stringify({ type: "start", messageId: "msg_123" }),
-        JSON.stringify({
-          type: "tool-input-start",
-          toolCallId: "call_a",
-          toolName: "weather",
-        }),
-        JSON.stringify({
-          type: "tool-input-start",
-          toolCallId: "call_b",
-          toolName: "time",
-        }),
-        JSON.stringify({
-          type: "tool-input-delta",
-          toolCallId: "call_a",
-          inputTextDelta: '{"city":',
-        }),
-        JSON.stringify({
-          type: "tool-input-delta",
-          toolCallId: "call_b",
-          inputTextDelta: '{"zone":"CET"}',
-        }),
-        JSON.stringify({
-          type: "tool-input-delta",
-          toolCallId: "call_a",
-          inputTextDelta: '"Berlin"}',
-        }),
-        JSON.stringify({
-          type: "tool-input-available",
-          toolCallId: "call_a",
-          toolName: "weather",
-          input: { city: "Berlin" },
-        }),
-        JSON.stringify({
-          type: "tool-input-available",
-          toolCallId: "call_b",
-          toolName: "time",
-          input: { zone: "CET" },
-        }),
-        JSON.stringify({
-          type: "tool-output-available",
-          toolCallId: "call_a",
-          output: { temp: 20 },
-        }),
-        JSON.stringify({
-          type: "tool-output-available",
-          toolCallId: "call_b",
-          output: { time: "12:00" },
-        }),
-        "[DONE]",
-      ];
+    it.each([
+      {
+        label: "completed input",
+        completions: [
+          {
+            type: "tool-input-available",
+            toolCallId: "call_a",
+            toolName: "weather",
+            input: { city: "Berlin" },
+          },
+          {
+            type: "tool-input-available",
+            toolCallId: "call_b",
+            toolName: "time",
+            input: { zone: "CET" },
+          },
+        ],
+      },
+      { label: "buffered deltas at [DONE]", completions: [] },
+    ])(
+      "keeps parallel calls independent with $label",
+      async ({ completions }) => {
+        const chunks = await decodeFrames([
+          messageStart,
+          {
+            type: "tool-input-start",
+            toolCallId: "call_a",
+            toolName: "weather",
+          },
+          { type: "tool-input-start", toolCallId: "call_b", toolName: "time" },
+          {
+            type: "tool-input-delta",
+            toolCallId: "call_a",
+            inputTextDelta: '{"city":',
+          },
+          {
+            type: "tool-input-delta",
+            toolCallId: "call_b",
+            inputTextDelta: '{"zone":"CET"}',
+          },
+          {
+            type: "tool-input-delta",
+            toolCallId: "call_a",
+            inputTextDelta: '"Berlin"}',
+          },
+          ...completions,
+          {
+            type: "tool-output-available",
+            toolCallId: "call_a",
+            output: { temp: 20 },
+          },
+          {
+            type: "tool-output-available",
+            toolCallId: "call_b",
+            output: { time: "12:00" },
+          },
+        ]);
 
-      const chunks = await collectChunks(
-        createUIMessageStream(events).pipeThrough(new UIMessageStreamDecoder()),
-      );
-
-      const toolCallStarts = chunks.filter(
-        (c): c is AssistantStreamChunk & { type: "part-start" } =>
-          c.type === "part-start" && c.part.type === "tool-call",
-      );
-      expect(toolCallStarts).toHaveLength(2);
-
-      const argsByPath = new Map<string, string>();
-      for (const c of chunks) {
-        if (c.type !== "text-delta") continue;
-        const key = JSON.stringify(c.path);
-        argsByPath.set(key, (argsByPath.get(key) ?? "") + c.textDelta);
-      }
-      expect(new Set(argsByPath.values())).toEqual(
-        new Set(['{"city":"Berlin"}', '{"zone":"CET"}']),
-      );
-
-      const results = chunks.filter(
-        (c): c is AssistantStreamChunk & { type: "result" } =>
-          c.type === "result",
-      );
-      expect(results.map((r) => r.result)).toEqual(
-        expect.arrayContaining([{ temp: 20 }, { time: "12:00" }]),
-      );
-    });
+        expect(chunks.filter((c) => c.type === "part-start")).toMatchObject([
+          {
+            part: {
+              type: "tool-call",
+              toolCallId: "call_a",
+              toolName: "weather",
+            },
+          },
+          {
+            part: { type: "tool-call", toolCallId: "call_b", toolName: "time" },
+          },
+        ]);
+        expect(
+          chunks
+            .filter((c) => c.type === "result")
+            .map(({ path, result }) => ({ path, result })),
+        ).toEqual([
+          { path: [0], result: { temp: 20 } },
+          { path: [1], result: { time: "12:00" } },
+        ]);
+        const argsByPath = new Map<string, string>();
+        for (const c of chunks) {
+          if (c.type !== "text-delta") continue;
+          const key = JSON.stringify(c.path);
+          argsByPath.set(key, (argsByPath.get(key) ?? "") + c.textDelta);
+        }
+        expect(argsByPath).toEqual(
+          new Map([
+            ["[0]", '{"city":"Berlin"}'],
+            ["[1]", '{"zone":"CET"}'],
+          ]),
+        );
+      },
+    );
 
     it("drops a tool-input-delta arriving after the input settled instead of erroring", async () => {
       const events = [
@@ -1988,67 +1714,30 @@ describe("UIMessageStreamDecoder", () => {
     });
 
     it("interleaves a streamed tool call with text like a real run", async () => {
-      const events = [
-        JSON.stringify({ type: "start", messageId: "msg_123" }),
-        JSON.stringify({ type: "start-step" }),
-        JSON.stringify({
-          type: "tool-input-start",
-          toolCallId: "call_abc",
-          toolName: "weather",
-        }),
-        JSON.stringify({
-          type: "tool-input-delta",
-          toolCallId: "call_abc",
-          inputTextDelta: '{"city":"Berlin"}',
-        }),
-        JSON.stringify({
-          type: "tool-input-available",
-          toolCallId: "call_abc",
-          toolName: "weather",
-          input: { city: "Berlin" },
-        }),
-        JSON.stringify({
-          type: "tool-output-available",
-          toolCallId: "call_abc",
-          output: { temp: 20 },
-        }),
-        JSON.stringify({ type: "start-step" }),
-        JSON.stringify({ type: "text-start", id: "text_1" }),
-        JSON.stringify({
-          type: "text-delta",
-          id: "text_1",
-          delta: "It is 20 degrees.",
-        }),
-        JSON.stringify({ type: "text-end" }),
-        JSON.stringify({
-          type: "finish",
-          finishReason: "stop",
-          usage: { inputTokens: 10, outputTokens: 5 },
-        }),
-        "[DONE]",
-      ];
-
-      const chunks = await collectChunks(
-        createUIMessageStream(events).pipeThrough(new UIMessageStreamDecoder()),
-      );
-
-      const toolCallStart = chunks.find(
-        (c): c is AssistantStreamChunk & { type: "part-start" } =>
-          c.type === "part-start" && c.part.type === "tool-call",
-      );
-      expect(toolCallStart).toBeDefined();
-
-      const result = chunks.find(
-        (c): c is AssistantStreamChunk & { type: "result" } =>
-          c.type === "result",
-      );
-      expect(result?.result).toEqual({ temp: 20 });
-
-      const textStart = chunks.find(
-        (c): c is AssistantStreamChunk & { type: "part-start" } =>
-          c.type === "part-start" && c.part.type === "text",
-      );
-      expect(textStart).toBeDefined();
+      const chunks = await decodeFrames([
+        messageStart,
+        { type: "start-step" },
+        inputStart,
+        inputDelta('{"city":"Berlin"}'),
+        input,
+        output(20),
+        { type: "start-step" },
+        { type: "text-start", id: "text_1" },
+        { type: "text-delta", id: "text_1", delta: "It is 20 degrees." },
+        { type: "text-end" },
+        messageFinish,
+      ]);
+      expect(chunks.filter((c) => c.type === "part-start")).toMatchObject([
+        { part: { type: "tool-call", toolCallId: "call_abc" } },
+        { part: { type: "text" } },
+      ]);
+      expect(
+        chunks.filter((c) => c.type === "text-delta" || c.type === "result"),
+      ).toEqual([
+        { type: "text-delta", path: [0], textDelta: '{"city":"Berlin"}' },
+        { type: "result", path: [0], result: { temp: 20 }, isError: false },
+        { type: "text-delta", path: [1], textDelta: "It is 20 degrees." },
+      ]);
     });
   });
 });
@@ -2208,22 +1897,20 @@ describe("UIMessageStreamDecoder unfinished step", () => {
         ),
     );
 
+    expect(chunks.filter((c) => c.type === "part-start")).toMatchObject([
+      {
+        part: { type: "tool-call", toolCallId: "call_1", toolName: "transfer" },
+      },
+    ]);
+    expect(textDeltas(chunks).join("")).toBe(
+      '{"to":"someone","amount":"4200.00"}',
+    );
     expect(execute).not.toHaveBeenCalled();
     expect(chunks.some((chunk) => chunk.type === "result")).toBe(false);
   });
 });
 
 describe("UIMessageStreamDecoder tool approvals", () => {
-  const decodeMessages = (frames: readonly object[]) =>
-    collectChunks(
-      createUIMessageStream([
-        ...frames.map((frame) => JSON.stringify(frame)),
-        "[DONE]",
-      ])
-        .pipeThrough(new UIMessageStreamDecoder())
-        .pipeThrough(new AssistantMessageAccumulator()),
-    );
-
   const toolCallOf = (messages: readonly AssistantMessage[]) =>
     messages.at(-1)!.parts.find((part) => part.type === "tool-call");
 
@@ -2644,25 +2331,23 @@ describe("UIMessageStreamDecoder tool approvals", () => {
 describe("UIMessageStreamDecoder reset-step", () => {
   const usage = { inputTokens: 10, outputTokens: 5 };
 
-  const decodeEvents = async (events: unknown[]) =>
-    collectChunks(
-      createUIMessageStream([
-        ...events.map((event) => JSON.stringify(event)),
-        "[DONE]",
-      ]).pipeThrough(new UIMessageStreamDecoder()),
-    );
+  const decodeLastMessage = async (events: readonly object[]) =>
+    (await decodeMessages(events)).at(-1)!;
 
-  const decodeLastMessage = async (events: unknown[]) => {
-    const messages = await collectChunks(
-      createUIMessageStream([
-        ...events.map((event) => JSON.stringify(event)),
-        "[DONE]",
-      ])
-        .pipeThrough(new UIMessageStreamDecoder())
-        .pipeThrough(new AssistantMessageAccumulator()),
-    );
-    return messages.at(-1)!;
-  };
+  const weatherInput = [
+    { type: "start", messageId: "msg_1" },
+    { type: "tool-input-start", toolCallId: "w1", toolName: "weather" },
+    {
+      type: "tool-input-delta",
+      toolCallId: "w1",
+      inputTextDelta: '{"city":"NYC"}',
+    },
+    {
+      type: "tool-input-available",
+      toolCallId: "w1",
+      input: { city: "NYC" },
+    },
+  ];
 
   const toolCallPartStarts = (chunks: AssistantStreamChunk[]) =>
     chunks.filter(
@@ -2671,7 +2356,7 @@ describe("UIMessageStreamDecoder reset-step", () => {
     );
 
   it("truncates the current step's open text part and emits a step-reset chunk", async () => {
-    const chunks = await decodeEvents([
+    const chunks = await decodeFrames([
       { type: "start", messageId: "msg_123" },
       { type: "text-start", id: "t1" },
       { type: "text-delta", id: "t1", delta: "FAILED" },
@@ -2694,7 +2379,7 @@ describe("UIMessageStreamDecoder reset-step", () => {
   });
 
   it("discards only the current step's calls and accepts a same-id retry", async () => {
-    const chunks = await decodeEvents([
+    const chunks = await decodeFrames([
       { type: "start", messageId: "msg_123" },
       {
         type: "tool-call-start",
@@ -2736,31 +2421,12 @@ describe("UIMessageStreamDecoder reset-step", () => {
 
     expect(chunks.some((c) => c.type === "step-reset")).toBe(true);
 
-    const payloads = chunks
-      .filter(
-        (c): c is AssistantStreamChunk & { type: "result" } =>
-          c.type === "result",
-      )
-      .map((c) => c.result);
-    expect(payloads).toContainEqual({ temp: 72 });
-    expect(payloads).toContainEqual({ ok: true });
-    expect(payloads).not.toContainEqual({ stale: true });
+    expect(resultPayloads(chunks)).toEqual([{ temp: 72 }, { ok: true }]);
   });
 
   it("drops a late output for a discarded call instead of reopening it", async () => {
-    const chunks = await decodeEvents([
-      { type: "start", messageId: "msg_1" },
-      { type: "tool-input-start", toolCallId: "w1", toolName: "weather" },
-      {
-        type: "tool-input-delta",
-        toolCallId: "w1",
-        inputTextDelta: '{"city":"NYC"}',
-      },
-      {
-        type: "tool-input-available",
-        toolCallId: "w1",
-        input: { city: "NYC" },
-      },
+    const chunks = await decodeFrames([
+      ...weatherInput,
       { type: "tool-output-available", toolCallId: "w1", output: { temp: 72 } },
       {
         type: "finish-step",
@@ -2780,29 +2446,12 @@ describe("UIMessageStreamDecoder reset-step", () => {
     ]);
 
     expect(toolCallPartStarts(chunks)).toHaveLength(1);
-    const payloads = chunks
-      .filter(
-        (c): c is AssistantStreamChunk & { type: "result" } =>
-          c.type === "result",
-      )
-      .map((c) => c.result);
-    expect(payloads).toEqual([{ temp: 72 }]);
+    expect(resultPayloads(chunks)).toEqual([{ temp: 72 }]);
   });
 
   it("accepts a same-id retry's fresh input after a reset", async () => {
-    const chunks = await decodeEvents([
-      { type: "start", messageId: "msg_1" },
-      { type: "tool-input-start", toolCallId: "w1", toolName: "weather" },
-      {
-        type: "tool-input-delta",
-        toolCallId: "w1",
-        inputTextDelta: '{"city":"NYC"}',
-      },
-      {
-        type: "tool-input-available",
-        toolCallId: "w1",
-        input: { city: "NYC" },
-      },
+    const chunks = await decodeFrames([
+      ...weatherInput,
       {
         type: "tool-output-available",
         toolCallId: "w1",
@@ -2822,19 +2471,14 @@ describe("UIMessageStreamDecoder reset-step", () => {
 
     const toolStarts = toolCallPartStarts(chunks);
     expect(toolStarts).toHaveLength(2);
-
-    const payloads = chunks
-      .filter(
-        (c): c is AssistantStreamChunk & { type: "result" } =>
-          c.type === "result",
-      )
-      .map((c) => c.result);
-    expect(payloads).not.toContain("late");
-    expect(payloads.at(-1)).toEqual({ ok: true });
+    expect(textDeltas(chunks.filter((c) => c.path[0] === 1)).join("")).toBe(
+      '{"retry":true}',
+    );
+    expect(resultPayloads(chunks)).toEqual([{ stale: true }, { ok: true }]);
   });
 
   it("tolerates repeated and empty resets", async () => {
-    const chunks = await decodeEvents([
+    const chunks = await decodeFrames([
       { type: "start", messageId: "msg_1" },
       { type: "text-start", id: "t1" },
       { type: "text-delta", id: "t1", delta: "A" },
@@ -2855,19 +2499,8 @@ describe("UIMessageStreamDecoder reset-step", () => {
   });
 
   it("reopens a discarded id on a late input-completing frame, matching the SDK's create-on-miss handling", async () => {
-    const chunks = await decodeEvents([
-      { type: "start", messageId: "msg_1" },
-      { type: "tool-input-start", toolCallId: "w1", toolName: "weather" },
-      {
-        type: "tool-input-delta",
-        toolCallId: "w1",
-        inputTextDelta: '{"city":"NYC"}',
-      },
-      {
-        type: "tool-input-available",
-        toolCallId: "w1",
-        input: { city: "NYC" },
-      },
+    const chunks = await decodeFrames([
+      ...weatherInput,
       { type: "reset-step" },
       {
         type: "tool-input-delta",
@@ -2884,30 +2517,15 @@ describe("UIMessageStreamDecoder reset-step", () => {
     ]);
 
     expect(toolCallPartStarts(chunks)).toHaveLength(2);
-
-    const payloads = chunks
-      .filter(
-        (c): c is AssistantStreamChunk & { type: "result" } =>
-          c.type === "result",
-      )
-      .map((c) => c.result);
-    expect(payloads).toEqual([{ ok: true }]);
+    expect(textDeltas(chunks.filter((c) => c.path[0] === 1)).join("")).toBe(
+      '{"retry":true}',
+    );
+    expect(resultPayloads(chunks)).toEqual([{ ok: true }]);
   });
 
   it("reopens a discarded id on a late tool-input-error frame", async () => {
-    const chunks = await decodeEvents([
-      { type: "start", messageId: "msg_1" },
-      { type: "tool-input-start", toolCallId: "w1", toolName: "weather" },
-      {
-        type: "tool-input-delta",
-        toolCallId: "w1",
-        inputTextDelta: '{"city":"NYC"}',
-      },
-      {
-        type: "tool-input-available",
-        toolCallId: "w1",
-        input: { city: "NYC" },
-      },
+    const chunks = await decodeFrames([
+      ...weatherInput,
       { type: "reset-step" },
       {
         type: "tool-input-error",
@@ -2920,18 +2538,14 @@ describe("UIMessageStreamDecoder reset-step", () => {
     ]);
 
     expect(toolCallPartStarts(chunks)).toHaveLength(2);
-
-    const payloads = chunks
-      .filter(
-        (c): c is AssistantStreamChunk & { type: "result" } =>
-          c.type === "result",
-      )
-      .map((c) => c.result);
-    expect(payloads).toEqual(["boom"]);
+    expect(textDeltas(chunks.filter((c) => c.path[0] === 1)).join("")).toBe(
+      '{"retry":true}',
+    );
+    expect(resultPayloads(chunks)).toEqual(["boom"]);
   });
 
   it("drops late approval and denial events for a discarded call without resurrecting it", async () => {
-    const chunks = await decodeEvents([
+    const chunks = await decodeFrames([
       { type: "start", messageId: "msg_1" },
       {
         type: "tool-call-start",
@@ -2957,13 +2571,7 @@ describe("UIMessageStreamDecoder reset-step", () => {
       0,
     );
 
-    const payloads = chunks
-      .filter(
-        (c): c is AssistantStreamChunk & { type: "result" } =>
-          c.type === "result",
-      )
-      .map((c) => c.result);
-    expect(payloads).toEqual([]);
+    expect(resultPayloads(chunks)).toEqual([]);
     expect(chunks.some((c) => c.type === "message-finish")).toBe(true);
   });
 
@@ -3111,7 +2719,7 @@ describe("UIMessageStreamDecoder reset-step", () => {
   });
 
   it("a discarded tool call emits no part-finish", async () => {
-    const chunks = await decodeEvents([
+    const chunks = await decodeFrames([
       { type: "start", messageId: "msg_1" },
       {
         type: "tool-call-start",
@@ -3129,13 +2737,11 @@ describe("UIMessageStreamDecoder reset-step", () => {
     expect(
       chunks.filter((c) => c.type === "tool-call-args-text-finish"),
     ).toHaveLength(1);
-    expect(
-      chunks.filter((c) => c.type === "text-delta" && c.textDelta === "{}"),
-    ).toEqual([]);
+    expect(textDeltas(chunks)).toEqual(['{"x":1}']);
   });
 
   it("reset during streamed tool arguments emits no synthetic events", async () => {
-    const chunks = await decodeEvents([
+    const chunks = await decodeFrames([
       { type: "start", messageId: "msg_1" },
       {
         type: "tool-call-start",
@@ -3152,13 +2758,11 @@ describe("UIMessageStreamDecoder reset-step", () => {
       chunks.filter((c) => c.type === "tool-call-args-text-finish"),
     ).toEqual([]);
     expect(chunks.filter((c) => c.type === "part-finish")).toEqual([]);
-    expect(
-      chunks.filter((c) => c.type === "text-delta" && c.textDelta === "{}"),
-    ).toEqual([]);
+    expect(textDeltas(chunks)).toEqual(['{"x":']);
   });
 
   it("keeps an earlier step's call when a later step resets and its result arrives late", async () => {
-    const chunks = await decodeEvents([
+    const chunks = await decodeFrames([
       { type: "start", messageId: "msg_1" },
       { type: "start-step" },
       { type: "tool-input-start", toolCallId: "c1", toolName: "weather" },
@@ -3181,17 +2785,11 @@ describe("UIMessageStreamDecoder reset-step", () => {
 
     expect(toolCallPartStarts(chunks)).toHaveLength(1);
 
-    const payloads = chunks
-      .filter(
-        (c): c is AssistantStreamChunk & { type: "result" } =>
-          c.type === "result",
-      )
-      .map((c) => c.result);
-    expect(payloads).toEqual([{ temp: 72 }]);
+    expect(resultPayloads(chunks)).toEqual([{ temp: 72 }]);
   });
 
   it("settles an earlier step's call when a preliminary output arrives in a step that resets", async () => {
-    const message = await decodeLastMessage([
+    const messages = await decodeMessages([
       { type: "start", messageId: "msg_1" },
       { type: "start-step" },
       { type: "tool-input-start", toolCallId: "c1", toolName: "weather" },
@@ -3218,42 +2816,46 @@ describe("UIMessageStreamDecoder reset-step", () => {
       { type: "finish", finishReason: "stop", usage },
     ]);
 
-    const toolCall = message.parts.find((part) => part.type === "tool-call");
-    expect(toolCall).toMatchObject({ result: { temp: 72 } });
-    expect(toolCall).not.toMatchObject({ isPreliminary: true });
+    expect(messages.map((message) => message.parts[0])).toContainEqual(
+      expect.objectContaining({
+        type: "tool-call",
+        toolCallId: "c1",
+        result: { partial: true },
+        isPreliminary: true,
+      }),
+    );
+    const toolCall = messages
+      .at(-1)!
+      .parts.find((part) => part.type === "tool-call");
+    expect(toolCall).toMatchObject({ toolCallId: "c1", result: { temp: 72 } });
+    expect(toolCall).not.toHaveProperty("isPreliminary");
   });
 
-  it("drops late deltas for a discarded text id and keeps the fallback for unknown ids", async () => {
-    const message = await decodeLastMessage([
-      { type: "start", messageId: "msg_1" },
-      { type: "text-start", id: "t1" },
-      { type: "text-delta", id: "t1", delta: "FAILED" },
-      { type: "reset-step" },
-      { type: "text-delta", id: "t1", delta: "LATE" },
-      { type: "text-delta", id: "unknown", delta: "FALLBACK" },
-      { type: "finish", finishReason: "stop", usage },
-    ]);
-
-    expect(message.parts).toEqual([
-      expect.objectContaining({ type: "text", text: "FALLBACK" }),
-    ]);
-  });
-
-  it("drops late deltas for a discarded reasoning id and keeps the fallback for unknown ids", async () => {
-    const message = await decodeLastMessage([
-      { type: "start", messageId: "msg_1" },
-      { type: "reasoning-start", id: "r1" },
-      { type: "reasoning-delta", id: "r1", delta: "THINK-BAD" },
-      { type: "reset-step" },
-      { type: "reasoning-delta", id: "r1", delta: "THINK-LATE" },
-      { type: "reasoning-delta", id: "unknown", delta: "THINK-FALLBACK" },
-      { type: "finish", finishReason: "stop", usage },
-    ]);
-
-    expect(message.parts).toEqual([
-      expect.objectContaining({ type: "reasoning", text: "THINK-FALLBACK" }),
-    ]);
-  });
+  it.each([
+    { kind: "text", id: "t1", closed: false, initial: "FAILED" },
+    { kind: "text", id: "t1", closed: true, initial: "BAD" },
+    { kind: "reasoning", id: "r1", closed: false, initial: "THINK-BAD" },
+    { kind: "reasoning", id: "r1", closed: true, initial: "THINK-BAD" },
+  ])(
+    "drops late $kind deltas after reset but keeps unknown ids (closed: $closed)",
+    async ({ kind, id, closed, initial }) => {
+      const late = kind === "text" ? "LATE" : "THINK-LATE";
+      const fallback = kind === "text" ? "FALLBACK" : "THINK-FALLBACK";
+      const message = await decodeLastMessage([
+        { type: "start", messageId: "msg_1" },
+        { type: `${kind}-start`, id },
+        { type: `${kind}-delta`, id, delta: initial },
+        ...(closed ? [{ type: `${kind}-end`, id }] : []),
+        { type: "reset-step" },
+        { type: `${kind}-delta`, id, delta: late },
+        { type: `${kind}-delta`, id: "unknown", delta: fallback },
+        { type: "finish", finishReason: "stop", usage },
+      ]);
+      expect(message.parts).toEqual([
+        expect.objectContaining({ type: kind, text: fallback }),
+      ]);
+    },
+  );
 
   it("drops a pending tool input from an earlier step instead of flushing it as a call", async () => {
     const message = await decodeLastMessage([
@@ -3279,64 +2881,50 @@ describe("UIMessageStreamDecoder reset-step", () => {
     expect(message.parts).toEqual([]);
   });
 
-  it("drops a late delta for a text id the reset closed and keeps the fallback for unknown ids", async () => {
-    const message = await decodeLastMessage([
-      { type: "start", messageId: "msg_1" },
-      { type: "text-start", id: "t1" },
-      { type: "text-delta", id: "t1", delta: "BAD" },
-      { type: "text-end", id: "t1" },
-      { type: "reset-step" },
-      { type: "text-delta", id: "t1", delta: "LATE" },
-      { type: "text-delta", id: "unknown", delta: "FALLBACK" },
-      { type: "finish", finishReason: "stop", usage },
-    ]);
+  it.each([
+    {
+      name: "explicit",
+      start: { messageId: "msg_1" },
+      step: { messageId: "msg_1" },
+    },
+    { name: "inherited", start: { messageId: "msg_1" }, step: {} },
+    { name: "generated", start: {}, step: {} },
+  ])(
+    "opens a same-id retry after a reset ($name message id)",
+    async ({ start, step }) => {
+      const message = await decodeLastMessage([
+        { type: "start", ...start },
+        { type: "tool-input-start", toolCallId: "c1", toolName: "weather" },
+        {
+          type: "tool-input-available",
+          toolCallId: "c1",
+          input: { city: "NYC" },
+        },
+        { type: "start-step", ...step },
+        { type: "reset-step" },
+        { type: "tool-input-start", toolCallId: "c1", toolName: "weather" },
+        {
+          type: "tool-input-available",
+          toolCallId: "c1",
+          input: { retry: true },
+        },
+        {
+          type: "tool-output-available",
+          toolCallId: "c1",
+          output: { ok: true },
+        },
+        { type: "finish", finishReason: "stop", usage },
+      ]);
 
-    expect(message.parts).toEqual([
-      expect.objectContaining({ type: "text", text: "FALLBACK" }),
-    ]);
-  });
-
-  it("drops a late delta for a reasoning id the reset closed and keeps the fallback for unknown ids", async () => {
-    const message = await decodeLastMessage([
-      { type: "start", messageId: "msg_1" },
-      { type: "reasoning-start", id: "r1" },
-      { type: "reasoning-delta", id: "r1", delta: "THINK-BAD" },
-      { type: "reasoning-end", id: "r1" },
-      { type: "reset-step" },
-      { type: "reasoning-delta", id: "r1", delta: "THINK-LATE" },
-      { type: "reasoning-delta", id: "unknown", delta: "THINK-FALLBACK" },
-      { type: "finish", finishReason: "stop", usage },
-    ]);
-
-    expect(message.parts).toEqual([
-      expect.objectContaining({ type: "reasoning", text: "THINK-FALLBACK" }),
-    ]);
-  });
-
-  it("opens a same-id retry after a reset rolled the call back", async () => {
-    // The `start-step` repeats the message id of `start`, so it opens the same
-    // step: the reset below rolls back the call that step opened.
-    const message = await decodeLastMessage([
-      { type: "start", messageId: "msg_1" },
-      { type: "tool-input-start", toolCallId: "c1", toolName: "weather" },
-      {
-        type: "tool-input-available",
-        toolCallId: "c1",
-        input: { city: "NYC" },
-      },
-      { type: "start-step", messageId: "msg_1" },
-      { type: "reset-step" },
-      { type: "tool-input-start", toolCallId: "c1", toolName: "weather" },
-      {
-        type: "tool-input-available",
-        toolCallId: "c1",
-        input: { retry: true },
-      },
-      { type: "tool-output-available", toolCallId: "c1", output: { ok: true } },
-      { type: "finish", finishReason: "stop", usage },
-    ]);
-
-    const toolCall = message.parts.find((part) => part.type === "tool-call");
-    expect(toolCall).toMatchObject({ result: { ok: true } });
-  });
+      expect(message.parts).toMatchObject([
+        {
+          type: "tool-call",
+          toolCallId: "c1",
+          toolName: "weather",
+          args: { retry: true },
+          result: { ok: true },
+        },
+      ]);
+    },
+  );
 });

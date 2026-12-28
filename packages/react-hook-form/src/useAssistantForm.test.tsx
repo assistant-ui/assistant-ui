@@ -1039,6 +1039,173 @@ describe("useAssistantForm", () => {
     });
   });
 
+  describe("controlled fields", () => {
+    const ControlledFields = ({
+      owner,
+      named = true,
+    }: {
+      owner?: string;
+      named?: boolean;
+    }) => {
+      const form = useAssistantForm({
+        defaultValues: { email: "ada@example.com", name: "Ada" },
+      });
+      return (
+        <>
+          {(["email", "name"] as const).map((name) => (
+            <Controller
+              key={name}
+              control={form.control}
+              name={name}
+              render={({ field: { name: fieldName, ...field } }) => (
+                <input
+                  {...field}
+                  {...(named ? { name: fieldName } : {})}
+                  {...(owner ? { form: owner } : {})}
+                />
+              )}
+            />
+          ))}
+        </>
+      );
+    };
+
+    const renderOtherForm = () => {
+      const submitted = vi.fn((event: FormEvent<HTMLFormElement>) =>
+        event.preventDefault(),
+      );
+      render(
+        <form onSubmit={submitted}>
+          <input name="email" />
+          <input name="name" />
+          <button name="name">Save</button>
+        </form>,
+      );
+      return submitted;
+    };
+
+    it("submits a form whose fields are all controlled", async () => {
+      await expectRegisteredFieldsToSubmit(() => <ControlledFields />);
+    });
+
+    it("submits the explicit owner of controlled fields", async () => {
+      const submitted = vi.fn((event: FormEvent<HTMLFormElement>) =>
+        event.preventDefault(),
+      );
+      render(
+        <>
+          <ControlledFields owner="owner" />
+          <form id="owner" onSubmit={submitted} />
+        </>,
+      );
+
+      await expect(executeSubmitForm()).resolves.toEqual({ success: true });
+      expect(submitted).toHaveBeenCalledOnce();
+    });
+
+    it.each([
+      ["with", true],
+      ["without", false],
+    ])(
+      "submits its own form when another form uses the same names, %s names on its inputs",
+      async (_label, named) => {
+        const otherSubmitted = renderOtherForm();
+
+        await expectRegisteredFieldsToSubmit(() => (
+          <ControlledFields named={named} />
+        ));
+        expect(otherSubmitted).not.toHaveBeenCalled();
+      },
+    );
+
+    it("submits nothing for controlled fields outside a form", async () => {
+      const otherSubmitted = renderOtherForm();
+      render(<ControlledFields />);
+
+      await expect(executeSubmitForm()).resolves.toEqual({
+        success: false,
+        message: "Unable retrieve the form element. This is a coding error.",
+      });
+      expect(otherSubmitted).not.toHaveBeenCalled();
+    });
+
+    it("submits nothing for an unmounted field", async () => {
+      const otherSubmitted = renderOtherForm();
+      const Step = ({ visible }: { visible: boolean }) => {
+        const form = useAssistantForm({ defaultValues: { email: "" } });
+        return visible ? (
+          <Controller
+            control={form.control}
+            name="email"
+            render={({ field }) => <input {...field} />}
+          />
+        ) : null;
+      };
+      const { rerender } = render(<Step visible />);
+      rerender(<Step visible={false} />);
+
+      await expect(executeSubmitForm()).resolves.toMatchObject({
+        success: false,
+      });
+      expect(otherSubmitted).not.toHaveBeenCalled();
+    });
+
+    it("goes on to the next field when a proxy cannot reach a form control", async () => {
+      const Fields = () => {
+        const form = useAssistantForm({
+          defaultValues: { country: "NZ", email: "ada@example.com" },
+        });
+        return (
+          <>
+            <Controller
+              control={form.control}
+              name="country"
+              render={({ field: { ref } }) => (
+                <div
+                  ref={() =>
+                    ref({
+                      focus: () => {},
+                      setCustomValidity: () => {
+                        throw new TypeError("not a function");
+                      },
+                    })
+                  }
+                />
+              )}
+            />
+            <Controller
+              control={form.control}
+              name="email"
+              render={({ field }) => <input {...field} />}
+            />
+          </>
+        );
+      };
+
+      await expectRegisteredFieldsToSubmit(Fields);
+    });
+
+    it("leaves the custom validity of every element as it was", async () => {
+      const { container } = render(
+        <form onSubmit={(event) => event.preventDefault()} noValidate>
+          <ControlledFields />
+          <input aria-label="other" />
+        </form>,
+      );
+      const inputs = [...container.querySelectorAll("input")];
+      inputs[0]!.setCustomValidity("Taken");
+      inputs[2]!.setCustomValidity("Required");
+
+      await expect(executeSubmitForm()).resolves.toEqual({ success: true });
+
+      expect(inputs.map((input) => input.validationMessage)).toEqual([
+        "Taken",
+        "",
+        "Required",
+      ]);
+    });
+  });
+
   it("validates external controls before submitting their owner", async () => {
     const submitted = vi.fn((event: FormEvent<HTMLFormElement>) =>
       event.preventDefault(),

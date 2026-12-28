@@ -70,10 +70,27 @@ export function reconcileHostRepository(
   repository: MessageRepository,
   incoming: ExportedMessageRepository["messages"],
   messages: readonly ThreadMessage[],
+  onDuplicate: (id: string) => void,
 ) {
-  const incomingIds = new Set(incoming.map(({ message }) => message.id));
+  const incomingIds = new Set<string>();
   for (let i = 0; i < incoming.length; i++) {
-    repository.addOrUpdateMessage(incoming[i]!.parentId, messages[i]!);
+    const message = messages[i]!;
+    let { parentId } = incoming[i]!;
+    if (incomingIds.has(message.id)) {
+      onDuplicate(message.id);
+      // A repeat below its earlier occurrence would be its own ancestor, so
+      // the earlier one gives way and its children move up to its parent.
+      if (
+        parentId !== null &&
+        repository.getMessages(parentId).some(({ id }) => id === message.id)
+      ) {
+        const earlier = repository.getMessage(message.id);
+        repository.deleteMessage(message.id);
+        if (parentId === message.id) parentId = earlier.parentId;
+      }
+    }
+    incomingIds.add(message.id);
+    repository.addOrUpdateMessage(parentId, message);
   }
   for (const { message } of repository.export().messages) {
     if (!incomingIds.has(message.id)) {

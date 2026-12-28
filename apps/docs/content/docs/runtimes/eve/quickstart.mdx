@@ -101,7 +101,7 @@ The Eve CLI writes registry files without editing CSS, so add the styles the rea
 
 ### Install dependencies
 
-<InstallCommand npm={["@assistant-ui/react", "@assistant-ui/eve", "eve"]} />
+<InstallCommand npm={["@assistant-ui/react", "@assistant-ui/eve", "@assistant-ui/next", "eve"]} />
 
 </Step>
 <Step>
@@ -163,7 +163,7 @@ export default function Home() {
 
 ### Render questions
 
-Eve's opt-in `ask_question` tool (added with `eve add tool/ask_question`) needs a renderer, or the question lands inside the collapsed tool group. Install it from the registry:
+Eve's opt-in `ask_question` tool (added with `eve add tool/ask_question`) draws its question as a tool call inside the tool group by default. A renderer from the registry shows it on its own instead:
 
 ```sh
 npx shadcn@latest add https://r.assistant-ui.com/eve-ask-question.json

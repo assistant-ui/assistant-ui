@@ -31,45 +31,17 @@ function expectNoChange(input: string) {
 }
 
 describe("event-names-to-camelcase codemod", () => {
-  it("should migrate thread.run-start to thread.runStart", () => {
+  it.each([
+    ["thread.run-start", "thread.runStart"],
+    ["thread.run-end", "thread.runEnd"],
+    ["thread.model-context-update", "thread.modelContextUpdate"],
+    ["composer.attachment-add", "composer.attachmentAdd"],
+    ["thread-list-item.switched-to", "threadListItem.switchedTo"],
+    ["thread-list-item.switched-away", "threadListItem.switchedAway"],
+  ])("should migrate %s to %s", (oldName, newName) => {
     expectTransform(
-      `useAuiEvent("thread.run-start", () => console.log("started"));`,
-      `useAuiEvent("thread.runStart", () => console.log("started"));`,
-    );
-  });
-
-  it("should migrate thread.run-end to thread.runEnd", () => {
-    expectTransform(
-      `useAuiEvent("thread.run-end", () => console.log("ended"));`,
-      `useAuiEvent("thread.runEnd", () => console.log("ended"));`,
-    );
-  });
-
-  it("should migrate thread.model-context-update to thread.modelContextUpdate", () => {
-    expectTransform(
-      `useAuiEvent("thread.model-context-update", () => console.log("updated"));`,
-      `useAuiEvent("thread.modelContextUpdate", () => console.log("updated"));`,
-    );
-  });
-
-  it("should migrate composer.attachment-add to composer.attachmentAdd", () => {
-    expectTransform(
-      `useAuiEvent("composer.attachment-add", () => console.log("added"));`,
-      `useAuiEvent("composer.attachmentAdd", () => console.log("added"));`,
-    );
-  });
-
-  it("should migrate thread-list-item.switched-to to threadListItem.switchedTo", () => {
-    expectTransform(
-      `useAuiEvent("thread-list-item.switched-to", () => console.log("switched"));`,
-      `useAuiEvent("threadListItem.switchedTo", () => console.log("switched"));`,
-    );
-  });
-
-  it("should migrate thread-list-item.switched-away to threadListItem.switchedAway", () => {
-    expectTransform(
-      `useAuiEvent("thread-list-item.switched-away", () => console.log("switched away"));`,
-      `useAuiEvent("threadListItem.switchedAway", () => console.log("switched away"));`,
+      `useAuiEvent("${oldName}", () => {});`,
+      `useAuiEvent("${newName}", () => {});`,
     );
   });
 
@@ -97,13 +69,6 @@ function MyComponent() {
   useAuiEvent("composer.attachmentAdd", () => console.log("added"));
 }
 `,
-    );
-  });
-
-  it("should handle event names in object format", () => {
-    expectTransform(
-      `useAuiEvent({ event: "thread.run-start", scope: "*" }, () => console.log("started"));`,
-      `useAuiEvent({ event: "thread.runStart", scope: "*" }, () => console.log("started"));`,
     );
   });
 

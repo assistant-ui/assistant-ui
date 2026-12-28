@@ -161,6 +161,21 @@ describe("Markdown", () => {
       );
     });
 
+    test("updates a settled block when its inherited override changes", () => {
+      const first: MarkdownComponents = Object.create({
+        heading: () => <h1>First</h1>,
+      });
+      const next: MarkdownComponents = Object.create({
+        heading: () => <h1>Next</h1>,
+      });
+      const { container, rerender } = render(
+        <Markdown text="# Title" final components={first} />,
+      );
+      expect(container.textContent).toBe("First");
+      rerender(<Markdown text="# Title" final components={next} />);
+      expect(container.textContent).toBe("Next");
+    });
+
     test("renders every block again with a component that changed", () => {
       const first = counting();
       const second = counting();

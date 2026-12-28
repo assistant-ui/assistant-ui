@@ -1,47 +1,26 @@
 "use client";
 
-import {
-  type ComponentType,
-  type FC,
-  type ReactNode,
-  memo,
-  useState,
-} from "react";
+import { type FC, type ReactNode, memo } from "react";
 import { Image, Linking, Platform, StyleSheet, Text, View } from "react-native";
 import type {
   BlockNode,
   InlineNode,
   ListItemNode,
-  MarkdownNode,
   TableAlign,
   TableRowNode,
 } from "../ast";
 import { plainText } from "../plain-text";
-import { createMarkdownSession } from "../session";
-
-type RenderedNode = Exclude<
-  MarkdownNode,
-  { type: "root" | "tableRow" | "tableCell" }
->;
-
-export type MarkdownComponentProps<
-  Type extends RenderedNode["type"] = RenderedNode["type"],
-> = {
-  node: Extract<RenderedNode, { type: Type }>;
-  children?: ReactNode;
-};
-
-export type MarkdownComponents = {
-  [Type in RenderedNode["type"]]?:
-    | ComponentType<MarkdownComponentProps<Type>>
-    | undefined;
-};
-
-export type MarkdownProps = {
-  text: string;
-  final?: boolean | undefined;
-  components?: MarkdownComponents | undefined;
-};
+import {
+  override,
+  useMarkdown,
+  type MarkdownProps,
+  type MarkdownComponents,
+} from "../react/render";
+export type {
+  MarkdownComponents,
+  MarkdownComponentProps,
+  MarkdownProps,
+} from "../react/render";
 
 const styles = StyleSheet.create({
   blocks: { gap: 12 },
@@ -76,18 +55,6 @@ const styles = StyleSheet.create({
   center: { textAlign: "center" },
   right: { textAlign: "right" },
 });
-
-const override = (
-  components: MarkdownComponents,
-  node: RenderedNode,
-  children: ReactNode,
-  fallback: () => ReactNode,
-): ReactNode => {
-  const Component = components[node.type] as
-    | ComponentType<MarkdownComponentProps>
-    | undefined;
-  return Component ? <Component node={node}>{children}</Component> : fallback();
-};
 
 const renderInlines = (
   nodes: InlineNode[],
@@ -270,34 +237,9 @@ const Block: FC<{ node: BlockNode; components: MarkdownComponents }> = memo(
 );
 Block.displayName = "MarkdownBlock";
 
-const isSameComponents = (a: MarkdownComponents, b: MarkdownComponents) => {
-  const keys = Object.keys(a) as (keyof MarkdownComponents)[];
+export const Markdown: FC<MarkdownProps> = (props) => {
+  const { root, components } = useMarkdown(props);
   return (
-    keys.length === Object.keys(b).length &&
-    keys.every((key) => Object.hasOwn(b, key) && a[key] === b[key])
-  );
-};
-
-const noComponents: MarkdownComponents = {};
-
-export const Markdown: FC<MarkdownProps> = ({
-  text,
-  final,
-  components = noComponents,
-}) => {
-  const [session] = useState(createMarkdownSession);
-  const [stableComponents, setStableComponents] = useState(components);
-  if (
-    stableComponents !== components &&
-    !isSameComponents(stableComponents, components)
-  ) {
-    setStableComponents(components);
-  }
-
-  const root = session.update(text, { final: final === true });
-  return (
-    <View style={styles.blocks}>
-      {renderBlocks(root.children, stableComponents)}
-    </View>
+    <View style={styles.blocks}>{renderBlocks(root.children, components)}</View>
   );
 };

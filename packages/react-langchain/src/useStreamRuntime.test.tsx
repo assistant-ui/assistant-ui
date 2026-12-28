@@ -78,6 +78,7 @@ beforeEach(() => {
 });
 
 type MockStream = {
+  threadId: string | null;
   messages: LangChainBaseMessage[];
   isLoading: boolean;
   isThreadLoading: boolean;
@@ -108,6 +109,7 @@ const message = (
 const createMockStream = (
   messages: LangChainBaseMessage[] = [],
 ): MockStream => ({
+  threadId: null,
   messages,
   isLoading: false,
   isThreadLoading: false,
@@ -834,7 +836,18 @@ describe("useStreamRuntime staged messages", () => {
     expect(stream.submit).not.toHaveBeenCalled();
   });
 
-  it("keeps a staged edit truncated when stream messages update before promotion", async () => {
+  it.each([
+    {
+      name: "keeps a staged edit across refresh",
+      drafts: [],
+      beforeEdit: ["first", "first answer", "second"],
+    },
+    {
+      name: "keeps an edited draft truncated",
+      drafts: ["draft"],
+      beforeEdit: ["first", "first answer", "second", "draft"],
+    },
+  ])("$name", async ({ drafts, beforeEdit }) => {
     const stream = createMockStream([
       message("u1", "human", "first"),
       message("a1", "ai", "first answer"),
@@ -843,53 +856,16 @@ describe("useStreamRuntime staged messages", () => {
     const { auiResult, rerender } = renderAui(stream);
 
     await act(async () => {
-      auiResult.current.thread.append({
-        role: "user",
-        parentId: "u1",
-        content: [{ type: "text", text: "edited" }],
-        startRun: false,
-      });
-    });
-
-    await waitFor(() => {
-      expect(getText(auiResult.current)).toEqual(["first", "edited"]);
-    });
-
-    stream.messages = [
-      message("u1", "human", "first"),
-      message("a1", "ai", "first answer from refresh"),
-      message("u2", "human", "second from refresh"),
-    ];
-    rerender();
-
-    await waitFor(() => {
-      expect(getText(auiResult.current)).toEqual(["first", "edited"]);
-    });
-    expect(stream.submit).not.toHaveBeenCalled();
-  });
-
-  it("does not resurrect a staged draft that an edit already truncated", async () => {
-    const stream = createMockStream([
-      message("u1", "human", "first"),
-      message("a1", "ai", "first answer"),
-      message("u2", "human", "second"),
-    ]);
-    const { auiResult, rerender } = renderAui(stream);
-
-    await act(async () => {
-      auiResult.current.thread.append({
-        role: "user",
-        content: [{ type: "text", text: "draft" }],
-        startRun: false,
-      });
+      for (const text of drafts) {
+        auiResult.current.thread.append({
+          role: "user",
+          content: [{ type: "text", text }],
+          startRun: false,
+        });
+      }
     });
     await waitFor(() => {
-      expect(getText(auiResult.current)).toEqual([
-        "first",
-        "first answer",
-        "second",
-        "draft",
-      ]);
+      expect(getText(auiResult.current)).toEqual(beforeEdit);
     });
 
     await act(async () => {
@@ -910,10 +886,9 @@ describe("useStreamRuntime staged messages", () => {
       message("u2", "human", "second from refresh"),
     ];
     rerender();
+    await act(async () => {});
 
-    await waitFor(() => {
-      expect(getText(auiResult.current)).toEqual(["first", "edited"]);
-    });
+    expect(getText(auiResult.current)).toEqual(["first", "edited"]);
     expect(stream.submit).not.toHaveBeenCalled();
   });
 
@@ -1317,6 +1292,62 @@ describe("useStreamRuntime fork ownership", () => {
         { forkFrom: "cp-ai1" },
       );
     });
+    view.unmount();
+    runtime.unmount();
+  });
+
+  it("reloads and edits on the thread the stream created itself", async () => {
+    const question = message("u1", "human", "question");
+    const stream = createMockStream([question, message("a1", "ai", "answer")]);
+    stream.threadId = "stream-thread";
+    const getHistory = vi.fn(async () => [
+      {
+        values: { messages: [question] },
+        checkpoint: { checkpoint_id: "cp-before-a1" },
+      },
+      {
+        values: { messages: [] },
+        checkpoint: { checkpoint_id: "cp-start" },
+      },
+    ]);
+    stream.client = { threads: { getHistory } };
+    const runtime = renderRuntime(stream);
+    const view = render(
+      <AssistantRuntimeProvider runtime={runtime.result.current}>
+        {null}
+      </AssistantRuntimeProvider>,
+    );
+
+    await act(async () => {
+      runtime.result.current.thread.getMessageById("a1").reload();
+      await Promise.resolve();
+    });
+    await waitFor(() =>
+      expect(stream.submit).toHaveBeenLastCalledWith(null, {
+        forkFrom: "cp-before-a1",
+      }),
+    );
+    expect(getHistory).toHaveBeenLastCalledWith(
+      "stream-thread",
+      expect.anything(),
+    );
+
+    await act(async () => {
+      runtime.result.current.thread.append({
+        role: "user",
+        parentId: null,
+        sourceId: "u1",
+        content: [{ type: "text", text: "edited" }],
+      });
+      await Promise.resolve();
+    });
+    await waitFor(() =>
+      expect(stream.submit).toHaveBeenLastCalledWith(
+        { messages: [{ type: "human", content: "edited" }] },
+        { forkFrom: "cp-start" },
+      ),
+    );
+    expect(stream.submit).toHaveBeenCalledTimes(2);
     view.unmount();
     runtime.unmount();
   });

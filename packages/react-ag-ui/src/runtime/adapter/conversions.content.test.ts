@@ -63,6 +63,41 @@ describe("toAgUiMessages data URLs", () => {
     },
   );
 
+  it("classifies a file by its attachment type when its own type is blank", () => {
+    expect(
+      contentOf(
+        userMessage([], [
+          {
+            name: "clip.wav",
+            contentType: " audio/wav ",
+            content: [
+              { type: "file", data: "aGk=", mimeType: " " },
+              {
+                type: "file",
+                data: "data:text/plain,hello",
+                sourceType: "url",
+                mimeType: " ",
+              },
+            ],
+          },
+        ] as Message["attachments"]),
+      ),
+    ).toEqual([
+      {
+        type: "audio",
+        source: { type: "data", value: "aGk=", mimeType: "audio/wav" },
+      },
+      {
+        type: "document",
+        source: {
+          type: "url",
+          value: "data:text/plain,hello",
+          mimeType: "text/plain",
+        },
+      },
+    ]);
+  });
+
   it("sniffs a media-less image data URL", () => {
     expect(
       contentOf(
@@ -570,7 +605,13 @@ describe("toAgUiMessages tool model content", () => {
         toolName: "download",
         args: {},
         argsText: "{}",
-        result: { private: "not model-visible" },
+        result: {
+          content: [
+            { type: "text", text: "host only" },
+            { type: "image", data: "aGk=", mimeType: "image/png" },
+          ],
+          structuredContent: { private: "not model-visible" },
+        },
         modelContent,
       },
     ],
@@ -640,9 +681,140 @@ describe("toAgUiMessages tool model content", () => {
   ])(
     "keeps text-only model content as $content",
     ({ modelContent, content }) => {
-      expect(toAgUiMessages([withModelContent(modelContent)])[1]?.content).toBe(
-        content,
+      expect(toAgUiMessages([withModelContent(modelContent)])[1]).toMatchObject(
+        {
+          role: "tool",
+          toolCallId: "call-1",
+          content,
+        },
       );
     },
   );
+});
+
+describe("fromAgUiMessages A2UI activities", () => {
+  const a = { id: "a", role: "assistant", content: "first" };
+  const b = { id: "b", role: "assistant", content: "second" };
+  const panel = (surfaceId: string, text: string, id?: string) => ({
+    role: "activity",
+    activityType: "a2ui-surface",
+    id,
+    content: {
+      a2ui_operations: [
+        { version: "v0.9", createSurface: { surfaceId } },
+        {
+          version: "v0.9",
+          updateComponents: {
+            surfaceId,
+            components: [{ id: "root", component: "Text", text }],
+          },
+        },
+      ],
+    },
+  });
+  const calls = (records: unknown[]) =>
+    fromAgUiMessages(records).map(({ content }) =>
+      Array.isArray(content)
+        ? content.filter((p) => p.type === "tool-call")
+        : [],
+    );
+  it("updates exactly one surface on its original owner and clears it there", () => {
+    const records = [a, panel("p", "v1", "act"), b, panel("p", "v2", "act")];
+    expect(calls(records)).toMatchObject([
+      [{ toolCallId: "a2ui:p", argsText: expect.stringContaining('"v2"') }],
+      [],
+    ]);
+    expect(
+      calls([
+        ...records,
+        {
+          role: "activity",
+          activityType: "a2ui-surface",
+          id: "act",
+          content: { a2ui_operations: [] },
+        },
+      ]),
+    ).toEqual([[], []]);
+  });
+  it("keeps the latest update to a shared surface and restores the previous one on removal", () => {
+    const latest = panel("p", "latest", "left");
+    const records = [
+      a,
+      panel("p", "first", "left"),
+      panel("p", "second", "right"),
+      latest,
+    ];
+    expect(calls(records)).toMatchObject([
+      [{ toolCallId: "a2ui:p", argsText: expect.stringContaining('"latest"') }],
+    ]);
+    expect(
+      calls([...records, { ...latest, content: { a2ui_operations: [] } }]),
+    ).toMatchObject([
+      [{ toolCallId: "a2ui:p", argsText: expect.stringContaining('"second"') }],
+    ]);
+  });
+  it.each(["activity", "tool"])(
+    "keeps a panel in place before a following %s",
+    (next) => {
+      const progress = {
+        role: "activity",
+        activityType: "progress",
+        content: { percent: 55 },
+      };
+      const result = {
+        role: "tool",
+        id: "r",
+        toolCallId: "a2ui:p",
+        content: "42",
+      };
+      expect(
+        fromAgUiMessages([
+          a,
+          panel("p", "text", "act"),
+          ...(next === "activity" ? [progress, result] : [result, progress]),
+        ]),
+      ).toMatchObject([
+        {
+          id: "a",
+          content: [
+            { type: "text", text: "first" },
+            { type: "tool-call", toolCallId: "a2ui:p", result: 42 },
+            { type: "data", name: "agui-activity/progress" },
+          ],
+        },
+      ]);
+    },
+  );
+  it("keeps anonymous panels local when a named panel updates an earlier message", () => {
+    const records = [
+      a,
+      panel("x", "one"),
+      panel("y", "old", "named"),
+      b,
+      panel("z", "two"),
+      panel("y", "new", "named"),
+    ];
+    expect(calls(records)).toMatchObject([
+      [
+        { toolCallId: "a2ui:x" },
+        { toolCallId: "a2ui:y", argsText: expect.stringContaining('"new"') },
+      ],
+      [{ toolCallId: "a2ui:z" }],
+    ]);
+  });
+  it("distinguishes an explicit ID from the anonymous panel", () => {
+    expect(
+      calls([a, panel("x", "one"), b, panel("y", "two", "a2ui:anonymous")]),
+    ).toMatchObject([[{ toolCallId: "a2ui:x" }], [{ toolCallId: "a2ui:y" }]]);
+  });
+  it("scopes reused activity IDs to their run even without a spawning call", () => {
+    expect(
+      calls([
+        a,
+        panel("x", "one", "act"),
+        b,
+        { ...panel("y", "two", "act"), subagentRunId: "worker" },
+      ]),
+    ).toMatchObject([[{ toolCallId: "a2ui:x" }], [{ toolCallId: "a2ui:y" }]]);
+  });
 });

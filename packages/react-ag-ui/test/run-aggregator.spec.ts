@@ -123,7 +123,7 @@ describe("RunAggregator", () => {
       ...(onTextMessageStart ? { onTextMessageStart } : {}),
     });
 
-  it("streams text content", () => {
+  const streamText = () => {
     const aggregator = createAggregator(false);
 
     aggregator.handle({ type: "RUN_STARTED", runId: "r1" } as AgUiEvent);
@@ -137,7 +137,11 @@ describe("RunAggregator", () => {
     } as AgUiEvent);
     aggregator.handle({ type: "RUN_FINISHED", runId: "r1" } as AgUiEvent);
 
-    const last = results.at(-1);
+    return results.at(-1);
+  };
+
+  it("streams text content", () => {
+    const last = streamText();
     expect(last?.status?.type).toBe("complete");
     const textPart = last?.content?.find((part) => part.type === "text");
     expect(textPart).toBeTruthy();
@@ -241,14 +245,19 @@ describe("RunAggregator", () => {
     ]);
   });
 
-  it("keeps the signature of an empty signed reasoning block as opaque metadata", () => {
-    const aggregator = createAggregator(true);
+  const startReasoning = (showThinking: boolean) => {
+    const aggregator = createAggregator(showThinking);
 
     aggregator.handle({ type: "RUN_STARTED", runId: "r1" } as AgUiEvent);
     aggregator.handle({
       type: "REASONING_MESSAGE_START",
       messageId: "m1",
     } as AgUiEvent);
+    return aggregator;
+  };
+
+  const finishOpaqueReasoning = () => {
+    const aggregator = startReasoning(true);
     aggregator.handle({
       type: "REASONING_ENCRYPTED_VALUE",
       subtype: "message",
@@ -259,6 +268,11 @@ describe("RunAggregator", () => {
       type: "REASONING_MESSAGE_END",
       messageId: "m1",
     } as AgUiEvent);
+    return aggregator;
+  };
+
+  it("keeps the signature of an empty signed reasoning block as opaque metadata", () => {
+    const aggregator = finishOpaqueReasoning();
     aggregator.handle({
       type: "TEXT_MESSAGE_CONTENT",
       delta: "answer",
@@ -275,13 +289,7 @@ describe("RunAggregator", () => {
   });
 
   it("keeps signatures when thinking is hidden", () => {
-    const aggregator = createAggregator(false);
-
-    aggregator.handle({ type: "RUN_STARTED", runId: "r1" } as AgUiEvent);
-    aggregator.handle({
-      type: "REASONING_MESSAGE_START",
-      messageId: "m1",
-    } as AgUiEvent);
+    const aggregator = startReasoning(false);
     aggregator.handle({
       type: "REASONING_MESSAGE_CONTENT",
       messageId: "m1",
@@ -354,23 +362,7 @@ describe("RunAggregator", () => {
   });
 
   it("withdraws an opaque entry when the block reopens with content", () => {
-    const aggregator = createAggregator(true);
-
-    aggregator.handle({ type: "RUN_STARTED", runId: "r1" } as AgUiEvent);
-    aggregator.handle({
-      type: "REASONING_MESSAGE_START",
-      messageId: "m1",
-    } as AgUiEvent);
-    aggregator.handle({
-      type: "REASONING_ENCRYPTED_VALUE",
-      subtype: "message",
-      entityId: "m1",
-      encryptedValue: "sig-1",
-    } as AgUiEvent);
-    aggregator.handle({
-      type: "REASONING_MESSAGE_END",
-      messageId: "m1",
-    } as AgUiEvent);
+    const aggregator = finishOpaqueReasoning();
     aggregator.handle({
       type: "REASONING_MESSAGE_CONTENT",
       messageId: "m1",
@@ -488,13 +480,7 @@ describe("RunAggregator", () => {
   });
 
   it("ignores hidden signatures with blank values", () => {
-    const aggregator = createAggregator(false);
-
-    aggregator.handle({ type: "RUN_STARTED", runId: "r1" } as AgUiEvent);
-    aggregator.handle({
-      type: "REASONING_MESSAGE_START",
-      messageId: "m1",
-    } as AgUiEvent);
+    const aggregator = startReasoning(false);
     aggregator.handle({
       type: "REASONING_ENCRYPTED_VALUE",
       subtype: "message",
@@ -596,13 +582,7 @@ describe("RunAggregator", () => {
   });
 
   it("anchors a late hidden signature to the block open, not arrival time", () => {
-    const aggregator = createAggregator(false);
-
-    aggregator.handle({ type: "RUN_STARTED", runId: "r1" } as AgUiEvent);
-    aggregator.handle({
-      type: "REASONING_MESSAGE_START",
-      messageId: "m1",
-    } as AgUiEvent);
+    const aggregator = startReasoning(false);
     aggregator.handle({
       type: "REASONING_MESSAGE_END",
       messageId: "m1",
@@ -657,13 +637,7 @@ describe("RunAggregator", () => {
   });
 
   it("clears captured signatures when a new run starts", () => {
-    const aggregator = createAggregator(false);
-
-    aggregator.handle({ type: "RUN_STARTED", runId: "r1" } as AgUiEvent);
-    aggregator.handle({
-      type: "REASONING_MESSAGE_START",
-      messageId: "m1",
-    } as AgUiEvent);
+    const aggregator = startReasoning(false);
     aggregator.handle({
       type: "REASONING_ENCRYPTED_VALUE",
       subtype: "message",
@@ -841,15 +815,20 @@ describe("RunAggregator", () => {
     expect(parts.every((part) => part.type !== "reasoning")).toBe(true);
   });
 
-  it("tracks tool call lifecycle", () => {
+  const startToolCall = (toolCallName: string) => {
     const aggregator = createAggregator(false);
 
     aggregator.handle({ type: "RUN_STARTED", runId: "r1" } as AgUiEvent);
     aggregator.handle({
       type: "TOOL_CALL_START",
       toolCallId: "tool1",
-      toolCallName: "search",
+      toolCallName,
     } as AgUiEvent);
+    return aggregator;
+  };
+
+  it("tracks tool call lifecycle", () => {
+    const aggregator = startToolCall("search");
     aggregator.handle({
       type: "TOOL_CALL_ARGS",
       toolCallId: "tool1",
@@ -870,14 +849,7 @@ describe("RunAggregator", () => {
   });
 
   it("stamps mcp app metadata onto the last resolved tool call", () => {
-    const aggregator = createAggregator(false);
-
-    aggregator.handle({ type: "RUN_STARTED", runId: "r1" } as AgUiEvent);
-    aggregator.handle({
-      type: "TOOL_CALL_START",
-      toolCallId: "tool1",
-      toolCallName: "show_map",
-    } as AgUiEvent);
+    const aggregator = startToolCall("show_map");
     aggregator.handle({
       type: "TOOL_CALL_ARGS",
       toolCallId: "tool1",
@@ -981,14 +953,7 @@ describe("RunAggregator", () => {
   });
 
   it("normalizes an mcp app serverHash into serverId", () => {
-    const aggregator = createAggregator(false);
-
-    aggregator.handle({ type: "RUN_STARTED", runId: "r1" } as AgUiEvent);
-    aggregator.handle({
-      type: "TOOL_CALL_START",
-      toolCallId: "tool1",
-      toolCallName: "show_map",
-    } as AgUiEvent);
+    const aggregator = startToolCall("show_map");
     aggregator.handle({
       type: "TOOL_CALL_RESULT",
       toolCallId: "tool1",
@@ -1013,14 +978,7 @@ describe("RunAggregator", () => {
   });
 
   it("omits mcp app serverId when the snapshot has no server identity", () => {
-    const aggregator = createAggregator(false);
-
-    aggregator.handle({ type: "RUN_STARTED", runId: "r1" } as AgUiEvent);
-    aggregator.handle({
-      type: "TOOL_CALL_START",
-      toolCallId: "tool1",
-      toolCallName: "show_map",
-    } as AgUiEvent);
+    const aggregator = startToolCall("show_map");
     aggregator.handle({
       type: "TOOL_CALL_RESULT",
       toolCallId: "tool1",
@@ -1133,14 +1091,7 @@ describe("RunAggregator", () => {
   });
 
   it("uses a snapshot toolCallId instead of the last resolved tool call", () => {
-    const aggregator = createAggregator(false);
-
-    aggregator.handle({ type: "RUN_STARTED", runId: "r1" } as AgUiEvent);
-    aggregator.handle({
-      type: "TOOL_CALL_START",
-      toolCallId: "tool1",
-      toolCallName: "show_map",
-    } as AgUiEvent);
+    const aggregator = startToolCall("show_map");
     aggregator.handle({
       type: "TOOL_CALL_START",
       toolCallId: "tool2",
@@ -1179,14 +1130,7 @@ describe("RunAggregator", () => {
   });
 
   it("ignores snapshots with an unknown toolCallId", () => {
-    const aggregator = createAggregator(false);
-
-    aggregator.handle({ type: "RUN_STARTED", runId: "r1" } as AgUiEvent);
-    aggregator.handle({
-      type: "TOOL_CALL_START",
-      toolCallId: "tool1",
-      toolCallName: "show_map",
-    } as AgUiEvent);
+    const aggregator = startToolCall("show_map");
     aggregator.handle({
       type: "TOOL_CALL_RESULT",
       toolCallId: "tool1",
@@ -1209,14 +1153,7 @@ describe("RunAggregator", () => {
   });
 
   it("maps an mcp app snapshot error result onto the tool call", () => {
-    const aggregator = createAggregator(false);
-
-    aggregator.handle({ type: "RUN_STARTED", runId: "r1" } as AgUiEvent);
-    aggregator.handle({
-      type: "TOOL_CALL_START",
-      toolCallId: "tool1",
-      toolCallName: "show_map",
-    } as AgUiEvent);
+    const aggregator = startToolCall("show_map");
     aggregator.handle({
       type: "TOOL_CALL_RESULT",
       toolCallId: "tool1",
@@ -1242,14 +1179,7 @@ describe("RunAggregator", () => {
   });
 
   it("maps each snapshot to its own tool when multiple ui tools resolve", () => {
-    const aggregator = createAggregator(false);
-
-    aggregator.handle({ type: "RUN_STARTED", runId: "r1" } as AgUiEvent);
-    aggregator.handle({
-      type: "TOOL_CALL_START",
-      toolCallId: "tool1",
-      toolCallName: "show_map",
-    } as AgUiEvent);
+    const aggregator = startToolCall("show_map");
     aggregator.handle({
       type: "TOOL_CALL_START",
       toolCallId: "tool2",
@@ -1291,14 +1221,7 @@ describe("RunAggregator", () => {
   });
 
   it("ignores mcp-apps snapshots with no resolved tool call", () => {
-    const aggregator = createAggregator(false);
-
-    aggregator.handle({ type: "RUN_STARTED", runId: "r1" } as AgUiEvent);
-    aggregator.handle({
-      type: "TOOL_CALL_START",
-      toolCallId: "tool1",
-      toolCallName: "show_map",
-    } as AgUiEvent);
+    const aggregator = startToolCall("show_map");
     aggregator.handle({
       type: "ACTIVITY_SNAPSHOT",
       activityType: "mcp-apps",
@@ -1311,14 +1234,7 @@ describe("RunAggregator", () => {
   });
 
   it("ignores activity snapshots with a different activityType", () => {
-    const aggregator = createAggregator(false);
-
-    aggregator.handle({ type: "RUN_STARTED", runId: "r1" } as AgUiEvent);
-    aggregator.handle({
-      type: "TOOL_CALL_START",
-      toolCallId: "tool1",
-      toolCallName: "show_map",
-    } as AgUiEvent);
+    const aggregator = startToolCall("show_map");
     aggregator.handle({
       type: "TOOL_CALL_RESULT",
       toolCallId: "tool1",
@@ -1337,14 +1253,7 @@ describe("RunAggregator", () => {
   });
 
   it("ignores mcp-apps snapshots whose resourceUri is not a ui:// uri", () => {
-    const aggregator = createAggregator(false);
-
-    aggregator.handle({ type: "RUN_STARTED", runId: "r1" } as AgUiEvent);
-    aggregator.handle({
-      type: "TOOL_CALL_START",
-      toolCallId: "tool1",
-      toolCallName: "show_map",
-    } as AgUiEvent);
+    const aggregator = startToolCall("show_map");
     aggregator.handle({
       type: "TOOL_CALL_RESULT",
       toolCallId: "tool1",
@@ -1363,14 +1272,7 @@ describe("RunAggregator", () => {
   });
 
   it("stamps mcp app metadata from the tool result's _meta ui/resourceUri carrier", () => {
-    const aggregator = createAggregator(false);
-
-    aggregator.handle({ type: "RUN_STARTED", runId: "r1" } as AgUiEvent);
-    aggregator.handle({
-      type: "TOOL_CALL_START",
-      toolCallId: "tool1",
-      toolCallName: "show_map",
-    } as AgUiEvent);
+    const aggregator = startToolCall("show_map");
     aggregator.handle({
       type: "TOOL_CALL_RESULT",
       toolCallId: "tool1",
@@ -1391,14 +1293,7 @@ describe("RunAggregator", () => {
   });
 
   it("stamps mcp app metadata from the nested tool result _meta ui.resourceUri carrier", () => {
-    const aggregator = createAggregator(false);
-
-    aggregator.handle({ type: "RUN_STARTED", runId: "r1" } as AgUiEvent);
-    aggregator.handle({
-      type: "TOOL_CALL_START",
-      toolCallId: "tool1",
-      toolCallName: "show_map",
-    } as AgUiEvent);
+    const aggregator = startToolCall("show_map");
     aggregator.handle({
       type: "TOOL_CALL_RESULT",
       toolCallId: "tool1",
@@ -1419,14 +1314,7 @@ describe("RunAggregator", () => {
   });
 
   it("ignores a tool result _meta carrier whose resourceUri is not a ui:// uri", () => {
-    const aggregator = createAggregator(false);
-
-    aggregator.handle({ type: "RUN_STARTED", runId: "r1" } as AgUiEvent);
-    aggregator.handle({
-      type: "TOOL_CALL_START",
-      toolCallId: "tool1",
-      toolCallName: "show_map",
-    } as AgUiEvent);
+    const aggregator = startToolCall("show_map");
     aggregator.handle({
       type: "TOOL_CALL_RESULT",
       toolCallId: "tool1",
@@ -1445,14 +1333,7 @@ describe("RunAggregator", () => {
   });
 
   it("lets an mcp-apps snapshot override the tool result's _meta ui/resourceUri carrier", () => {
-    const aggregator = createAggregator(false);
-
-    aggregator.handle({ type: "RUN_STARTED", runId: "r1" } as AgUiEvent);
-    aggregator.handle({
-      type: "TOOL_CALL_START",
-      toolCallId: "tool1",
-      toolCallName: "show_map",
-    } as AgUiEvent);
+    const aggregator = startToolCall("show_map");
     aggregator.handle({
       type: "TOOL_CALL_RESULT",
       toolCallId: "tool1",
@@ -1481,14 +1362,7 @@ describe("RunAggregator", () => {
   });
 
   it("sets requires-action status when tool calls lack results at RUN_FINISHED", () => {
-    const aggregator = createAggregator(false);
-
-    aggregator.handle({ type: "RUN_STARTED", runId: "r1" } as AgUiEvent);
-    aggregator.handle({
-      type: "TOOL_CALL_START",
-      toolCallId: "tool1",
-      toolCallName: "search",
-    } as AgUiEvent);
+    const aggregator = startToolCall("search");
     aggregator.handle({
       type: "TOOL_CALL_ARGS",
       toolCallId: "tool1",
@@ -1612,14 +1486,7 @@ describe("RunAggregator", () => {
   });
 
   it("sets complete status when all tool calls have results at RUN_FINISHED", () => {
-    const aggregator = createAggregator(false);
-
-    aggregator.handle({ type: "RUN_STARTED", runId: "r1" } as AgUiEvent);
-    aggregator.handle({
-      type: "TOOL_CALL_START",
-      toolCallId: "tool1",
-      toolCallName: "search",
-    } as AgUiEvent);
+    const aggregator = startToolCall("search");
     aggregator.handle({
       type: "TOOL_CALL_RESULT",
       toolCallId: "tool1",
@@ -1632,14 +1499,7 @@ describe("RunAggregator", () => {
   });
 
   it("respects event ordering between tool calls and text", () => {
-    const aggregator = createAggregator(false);
-
-    aggregator.handle({ type: "RUN_STARTED", runId: "r1" } as AgUiEvent);
-    aggregator.handle({
-      type: "TOOL_CALL_START",
-      toolCallId: "tool1",
-      toolCallName: "search",
-    } as AgUiEvent);
+    const aggregator = startToolCall("search");
     aggregator.handle({
       type: "TOOL_CALL_RESULT",
       toolCallId: "tool1",
@@ -1655,7 +1515,7 @@ describe("RunAggregator", () => {
     expect(types).toEqual(["tool-call", "text"]);
   });
 
-  it("anchors a tool call under its parent message when its START arrives after later text", () => {
+  const startAssistantText = () => {
     const aggregator = createAggregator(false);
 
     aggregator.handle({ type: "RUN_STARTED", runId: "r1" } as AgUiEvent);
@@ -1664,6 +1524,11 @@ describe("RunAggregator", () => {
       messageId: "mA",
       role: "assistant",
     } as AgUiEvent);
+    return aggregator;
+  };
+
+  it("anchors a tool call under its parent message when its START arrives after later text", () => {
+    const aggregator = startAssistantText();
     aggregator.handle({
       type: "TEXT_MESSAGE_CONTENT",
       messageId: "mA",
@@ -1709,14 +1574,7 @@ describe("RunAggregator", () => {
   });
 
   it("omits content-free text messages while retaining parent-linked tool calls", () => {
-    const aggregator = createAggregator(false);
-
-    aggregator.handle({ type: "RUN_STARTED", runId: "r1" } as AgUiEvent);
-    aggregator.handle({
-      type: "TEXT_MESSAGE_START",
-      messageId: "mA",
-      role: "assistant",
-    } as AgUiEvent);
+    const aggregator = startAssistantText();
     aggregator.handle({
       type: "TEXT_MESSAGE_END",
       messageId: "mA",
@@ -1762,14 +1620,7 @@ describe("RunAggregator", () => {
   });
 
   it("omits a message whose content is only whitespace", () => {
-    const aggregator = createAggregator(false);
-
-    aggregator.handle({ type: "RUN_STARTED", runId: "r1" } as AgUiEvent);
-    aggregator.handle({
-      type: "TEXT_MESSAGE_START",
-      messageId: "mA",
-      role: "assistant",
-    } as AgUiEvent);
+    const aggregator = startAssistantText();
     aggregator.handle({
       type: "TEXT_MESSAGE_CONTENT",
       messageId: "mA",
@@ -1785,14 +1636,7 @@ describe("RunAggregator", () => {
   });
 
   it("keeps leading whitespace once the message has content", () => {
-    const aggregator = createAggregator(false);
-
-    aggregator.handle({ type: "RUN_STARTED", runId: "r1" } as AgUiEvent);
-    aggregator.handle({
-      type: "TEXT_MESSAGE_START",
-      messageId: "mA",
-      role: "assistant",
-    } as AgUiEvent);
+    const aggregator = startAssistantText();
     aggregator.handle({
       type: "TEXT_MESSAGE_CONTENT",
       messageId: "mA",
@@ -1815,13 +1659,7 @@ describe("RunAggregator", () => {
   });
 
   it("trails an opaque signature when a content-free announcement is the last part", () => {
-    const aggregator = createAggregator(false);
-
-    aggregator.handle({ type: "RUN_STARTED", runId: "r1" } as AgUiEvent);
-    aggregator.handle({
-      type: "REASONING_MESSAGE_START",
-      messageId: "m1",
-    } as AgUiEvent);
+    const aggregator = startReasoning(false);
     aggregator.handle({
       type: "REASONING_ENCRYPTED_VALUE",
       subtype: "message",
@@ -1851,14 +1689,7 @@ describe("RunAggregator", () => {
   });
 
   it("leaves an already in-order tool call under its parent untouched", () => {
-    const aggregator = createAggregator(false);
-
-    aggregator.handle({ type: "RUN_STARTED", runId: "r1" } as AgUiEvent);
-    aggregator.handle({
-      type: "TEXT_MESSAGE_START",
-      messageId: "mA",
-      role: "assistant",
-    } as AgUiEvent);
+    const aggregator = startAssistantText();
     aggregator.handle({
       type: "TEXT_MESSAGE_CONTENT",
       messageId: "mA",
@@ -1899,14 +1730,7 @@ describe("RunAggregator", () => {
   });
 
   it("keeps sibling tool calls of the same parent grouped and in arrival order", () => {
-    const aggregator = createAggregator(false);
-
-    aggregator.handle({ type: "RUN_STARTED", runId: "r1" } as AgUiEvent);
-    aggregator.handle({
-      type: "TEXT_MESSAGE_START",
-      messageId: "mA",
-      role: "assistant",
-    } as AgUiEvent);
+    const aggregator = startAssistantText();
     aggregator.handle({
       type: "TEXT_MESSAGE_CONTENT",
       messageId: "mA",
@@ -1961,14 +1785,7 @@ describe("RunAggregator", () => {
   });
 
   it("appends a tool call with no parentMessageId in arrival order", () => {
-    const aggregator = createAggregator(false);
-
-    aggregator.handle({ type: "RUN_STARTED", runId: "r1" } as AgUiEvent);
-    aggregator.handle({
-      type: "TEXT_MESSAGE_START",
-      messageId: "mA",
-      role: "assistant",
-    } as AgUiEvent);
+    const aggregator = startAssistantText();
     aggregator.handle({
       type: "TEXT_MESSAGE_CONTENT",
       messageId: "mA",
@@ -2044,14 +1861,7 @@ describe("RunAggregator", () => {
   });
 
   it("parses tool call args into an object once JSON becomes valid", () => {
-    const aggregator = createAggregator(false);
-
-    aggregator.handle({ type: "RUN_STARTED", runId: "r1" } as AgUiEvent);
-    aggregator.handle({
-      type: "TOOL_CALL_START",
-      toolCallId: "tool1",
-      toolCallName: "search",
-    } as AgUiEvent);
+    const aggregator = startToolCall("search");
     aggregator.handle({
       type: "TOOL_CALL_ARGS",
       toolCallId: "tool1",
@@ -2233,14 +2043,7 @@ describe("RunAggregator", () => {
   });
 
   it("keeps unresolved tool calls pending with a success outcome", () => {
-    const aggregator = createAggregator(false);
-
-    aggregator.handle({ type: "RUN_STARTED", runId: "r1" } as AgUiEvent);
-    aggregator.handle({
-      type: "TOOL_CALL_START",
-      toolCallId: "tool1",
-      toolCallName: "search",
-    } as AgUiEvent);
+    const aggregator = startToolCall("search");
     aggregator.handle({
       type: "TOOL_CALL_ARGS",
       toolCallId: "tool1",
@@ -2421,7 +2224,7 @@ describe("RunAggregator", () => {
     expect(toolPart.isError).toBe(false);
   });
 
-  it("reports the first TEXT_MESSAGE_START.messageId exactly once per run", () => {
+  const startServerMessage = () => {
     const onServerMessageId = vi.fn();
     const aggregator = createAggregator(false, onServerMessageId);
 
@@ -2430,6 +2233,11 @@ describe("RunAggregator", () => {
       type: "TEXT_MESSAGE_START",
       messageId: "srv-1",
     } as AgUiEvent);
+    return { onServerMessageId, aggregator };
+  };
+
+  it("reports the first TEXT_MESSAGE_START.messageId exactly once per run", () => {
+    const { onServerMessageId, aggregator } = startServerMessage();
     aggregator.handle({
       type: "TEXT_MESSAGE_CONTENT",
       messageId: "srv-1",
@@ -2446,14 +2254,7 @@ describe("RunAggregator", () => {
   });
 
   it("ignores subsequent server messageIds within the same run", () => {
-    const onServerMessageId = vi.fn();
-    const aggregator = createAggregator(false, onServerMessageId);
-
-    aggregator.handle({ type: "RUN_STARTED", runId: "r1" } as AgUiEvent);
-    aggregator.handle({
-      type: "TEXT_MESSAGE_START",
-      messageId: "srv-1",
-    } as AgUiEvent);
+    const { onServerMessageId, aggregator } = startServerMessage();
     aggregator.handle({
       type: "TEXT_MESSAGE_END",
       messageId: "srv-1",
@@ -2550,14 +2351,7 @@ describe("RunAggregator", () => {
   });
 
   it("re-arms server messageId reporting across runs", () => {
-    const onServerMessageId = vi.fn();
-    const aggregator = createAggregator(false, onServerMessageId);
-
-    aggregator.handle({ type: "RUN_STARTED", runId: "r1" } as AgUiEvent);
-    aggregator.handle({
-      type: "TEXT_MESSAGE_START",
-      messageId: "srv-1",
-    } as AgUiEvent);
+    const { onServerMessageId, aggregator } = startServerMessage();
     aggregator.handle({ type: "RUN_FINISHED", runId: "r1" } as AgUiEvent);
     aggregator.handle({ type: "RUN_STARTED", runId: "r2" } as AgUiEvent);
     aggregator.handle({
@@ -2641,20 +2435,7 @@ describe("RunAggregator", () => {
   });
 
   it("emits timing metadata in message metadata", () => {
-    const aggregator = createAggregator(false);
-
-    aggregator.handle({ type: "RUN_STARTED", runId: "r1" } as AgUiEvent);
-    aggregator.handle({
-      type: "TEXT_MESSAGE_CONTENT",
-      delta: "Hello",
-    } as AgUiEvent);
-    aggregator.handle({
-      type: "TEXT_MESSAGE_CONTENT",
-      delta: " world",
-    } as AgUiEvent);
-    aggregator.handle({ type: "RUN_FINISHED", runId: "r1" } as AgUiEvent);
-
-    const last = results.at(-1);
+    const last = streamText();
     expect(last?.metadata?.timing).toBeDefined();
     expect(last?.metadata?.timing?.totalChunks).toBeGreaterThan(0);
     expect(last?.metadata?.timing?.toolCallCount).toBe(0);
@@ -2918,7 +2699,7 @@ describe("RunAggregator", () => {
     },
   ];
 
-  it("maps an a2ui surface snapshot to a present tool call", () => {
+  const startSurface = () => {
     const aggregator = createAggregator(false);
 
     aggregator.handle({ type: "RUN_STARTED", runId: "r1" } as AgUiEvent);
@@ -2930,6 +2711,17 @@ describe("RunAggregator", () => {
         a2ui_operations: a2uiSurfaceOperations("surface-1", "Welcome"),
       },
     } as AgUiEvent);
+    expect(getLastResult(results).content).toContainEqual(
+      expect.objectContaining({
+        type: "tool-call",
+        toolCallId: "a2ui:surface-1",
+      }),
+    );
+    return aggregator;
+  };
+
+  it("maps an a2ui surface snapshot to a present tool call", () => {
+    startSurface();
 
     const toolPart = results
       .at(-1)
@@ -3228,17 +3020,7 @@ describe("RunAggregator", () => {
   });
 
   it("removes an a2ui tool call when a replacement surface has no root component", () => {
-    const aggregator = createAggregator(false);
-
-    aggregator.handle({ type: "RUN_STARTED", runId: "r1" } as AgUiEvent);
-    aggregator.handle({
-      type: "ACTIVITY_SNAPSHOT",
-      activityType: "a2ui-surface",
-      messageId: "message-1",
-      content: {
-        a2ui_operations: a2uiSurfaceOperations("surface-1", "Welcome"),
-      },
-    } as AgUiEvent);
+    const aggregator = startSurface();
     aggregator.handle({
       type: "ACTIVITY_SNAPSHOT",
       activityType: "a2ui-surface",
@@ -3286,17 +3068,7 @@ describe("RunAggregator", () => {
   });
 
   it("removes an a2ui tool call when its surface is deleted", () => {
-    const aggregator = createAggregator(false);
-
-    aggregator.handle({ type: "RUN_STARTED", runId: "r1" } as AgUiEvent);
-    aggregator.handle({
-      type: "ACTIVITY_SNAPSHOT",
-      activityType: "a2ui-surface",
-      messageId: "message-1",
-      content: {
-        a2ui_operations: a2uiSurfaceOperations("surface-1", "Welcome"),
-      },
-    } as AgUiEvent);
+    const aggregator = startSurface();
     aggregator.handle({
       type: "ACTIVITY_SNAPSHOT",
       activityType: "a2ui-surface",
@@ -3321,34 +3093,14 @@ describe("RunAggregator", () => {
   });
 
   it("completes an a2ui-only run", () => {
-    const aggregator = createAggregator(false);
-
-    aggregator.handle({ type: "RUN_STARTED", runId: "r1" } as AgUiEvent);
-    aggregator.handle({
-      type: "ACTIVITY_SNAPSHOT",
-      activityType: "a2ui-surface",
-      messageId: "message-1",
-      content: {
-        a2ui_operations: a2uiSurfaceOperations("surface-1", "Welcome"),
-      },
-    } as AgUiEvent);
+    const aggregator = startSurface();
     aggregator.handle({ type: "RUN_FINISHED", runId: "r1" } as AgUiEvent);
 
     expect(results.at(-1)?.status?.type).toBe("complete");
   });
 
   it("clears a2ui surfaces on RUN_STARTED", () => {
-    const aggregator = createAggregator(false);
-
-    aggregator.handle({ type: "RUN_STARTED", runId: "r1" } as AgUiEvent);
-    aggregator.handle({
-      type: "ACTIVITY_SNAPSHOT",
-      activityType: "a2ui-surface",
-      messageId: "message-1",
-      content: {
-        a2ui_operations: a2uiSurfaceOperations("surface-1", "Welcome"),
-      },
-    } as AgUiEvent);
+    const aggregator = startSurface();
     aggregator.handle({ type: "RUN_STARTED", runId: "r2" } as AgUiEvent);
 
     expect(
@@ -3451,7 +3203,7 @@ describe("RunAggregator", () => {
     expect(results.at(-1)?.content).toEqual([]);
   });
 
-  it("anchors a subagent tool call under its own scoped parent message", () => {
+  const startWorker = () => {
     const aggregator = createAggregator(true);
 
     aggregator.handle({ type: "RUN_STARTED", runId: "r1" } as AgUiEvent);
@@ -3466,6 +3218,11 @@ describe("RunAggregator", () => {
       name: "worker",
       parentToolCallId: "t-spawn",
     } as AgUiEvent);
+    return aggregator;
+  };
+
+  it("anchors a subagent tool call under its own scoped parent message", () => {
+    const aggregator = startWorker();
     aggregator.handle({
       type: "TEXT_MESSAGE_CONTENT",
       messageId: "m-sub",
@@ -3502,20 +3259,7 @@ describe("RunAggregator", () => {
   });
 
   it("keeps a messageId reused by the root run and a subagent in separate buffers", () => {
-    const aggregator = createAggregator(true);
-
-    aggregator.handle({ type: "RUN_STARTED", runId: "r1" } as AgUiEvent);
-    aggregator.handle({
-      type: "TOOL_CALL_START",
-      toolCallId: "t-spawn",
-      toolCallName: "task",
-    } as AgUiEvent);
-    aggregator.handle({
-      type: "SUBAGENT_STARTED",
-      subagentRunId: "sub-1",
-      name: "worker",
-      parentToolCallId: "t-spawn",
-    } as AgUiEvent);
+    const aggregator = startWorker();
     // The schema does not make messageId unique across subagent runs.
     aggregator.handle({
       type: "TEXT_MESSAGE_CONTENT",
@@ -3542,20 +3286,7 @@ describe("RunAggregator", () => {
   });
 
   it("closes a subagent still streaming when the run itself is cancelled", () => {
-    const aggregator = createAggregator(true);
-
-    aggregator.handle({ type: "RUN_STARTED", runId: "r1" } as AgUiEvent);
-    aggregator.handle({
-      type: "TOOL_CALL_START",
-      toolCallId: "t-spawn",
-      toolCallName: "task",
-    } as AgUiEvent);
-    aggregator.handle({
-      type: "SUBAGENT_STARTED",
-      subagentRunId: "sub-1",
-      name: "worker",
-      parentToolCallId: "t-spawn",
-    } as AgUiEvent);
+    const aggregator = startWorker();
     aggregator.handle({
       type: "TEXT_MESSAGE_CONTENT",
       delta: "half a thought",
@@ -3574,20 +3305,7 @@ describe("RunAggregator", () => {
   });
 
   it("attributes TEXT_MESSAGE_CONTENT to its subagent", () => {
-    const aggregator = createAggregator(true);
-
-    aggregator.handle({ type: "RUN_STARTED", runId: "r1" } as AgUiEvent);
-    aggregator.handle({
-      type: "TOOL_CALL_START",
-      toolCallId: "t-spawn",
-      toolCallName: "task",
-    } as AgUiEvent);
-    aggregator.handle({
-      type: "SUBAGENT_STARTED",
-      subagentRunId: "sub-1",
-      name: "worker",
-      parentToolCallId: "t-spawn",
-    } as AgUiEvent);
+    const aggregator = startWorker();
     aggregator.handle({
       type: "TEXT_MESSAGE_CONTENT",
       messageId: "m-sub",
@@ -3657,20 +3375,7 @@ describe("RunAggregator", () => {
   });
 
   it("surfaces SUBAGENT_FINISHED.result and a suspended outcome's interruptIds on the nested message", () => {
-    const aggregator = createAggregator(true);
-
-    aggregator.handle({ type: "RUN_STARTED", runId: "r1" } as AgUiEvent);
-    aggregator.handle({
-      type: "TOOL_CALL_START",
-      toolCallId: "t-spawn",
-      toolCallName: "task",
-    } as AgUiEvent);
-    aggregator.handle({
-      type: "SUBAGENT_STARTED",
-      subagentRunId: "sub-1",
-      name: "worker",
-      parentToolCallId: "t-spawn",
-    } as AgUiEvent);
+    const aggregator = startWorker();
     aggregator.handle({
       type: "SUBAGENT_FINISHED",
       subagentRunId: "sub-1",
@@ -3886,12 +3591,7 @@ describe("RunAggregator", () => {
   });
 
   it("nests a subagent's activity under the spawning tool call's messages, not flattened into the parent run", () => {
-    const results: ChatModelRunResult[] = [];
-    const aggregator = new RunAggregator({
-      showThinking: true,
-      logger: makeLogger(),
-      emit: (r) => results.push(r),
-    });
+    const aggregator = createAggregator(true);
 
     aggregator.handle({ type: "RUN_STARTED", runId: "r1" } as AgUiEvent);
     aggregator.handle({
@@ -4085,12 +3785,7 @@ describe("RunAggregator", () => {
   });
 
   it("recurses for a subagent-of-subagent (parentSubagentRunId chain)", () => {
-    const results: ChatModelRunResult[] = [];
-    const aggregator = new RunAggregator({
-      showThinking: true,
-      logger: makeLogger(),
-      emit: (r) => results.push(r),
-    });
+    const aggregator = createAggregator(true);
 
     aggregator.handle({ type: "RUN_STARTED", runId: "r1" } as AgUiEvent);
     aggregator.handle({
@@ -4215,12 +3910,7 @@ describe("RunAggregator", () => {
   });
 
   it("nests two subagents that both claim the same parentToolCallId, in SUBAGENT_STARTED order", () => {
-    const results: ChatModelRunResult[] = [];
-    const aggregator = new RunAggregator({
-      showThinking: true,
-      logger: makeLogger(),
-      emit: (r) => results.push(r),
-    });
+    const aggregator = createAggregator(true);
 
     aggregator.handle({ type: "RUN_STARTED", runId: "r1" } as AgUiEvent);
     aggregator.handle({
@@ -4279,12 +3969,7 @@ describe("RunAggregator", () => {
   });
 
   it("flattens a subagent with no nesting site into the root scope rather than dropping its output", () => {
-    const results: ChatModelRunResult[] = [];
-    const aggregator = new RunAggregator({
-      showThinking: true,
-      logger: makeLogger(),
-      emit: (r) => results.push(r),
-    });
+    const aggregator = createAggregator(true);
 
     aggregator.handle({ type: "RUN_STARTED", runId: "r1" } as AgUiEvent);
     aggregator.handle({
@@ -4309,12 +3994,7 @@ describe("RunAggregator", () => {
   });
 
   it("flattens a subagent that declares no parentToolCallId, which the schema allows", () => {
-    const results: ChatModelRunResult[] = [];
-    const aggregator = new RunAggregator({
-      showThinking: true,
-      logger: makeLogger(),
-      emit: (r) => results.push(r),
-    });
+    const aggregator = createAggregator(true);
 
     aggregator.handle({ type: "RUN_STARTED", runId: "r1" } as AgUiEvent);
     aggregator.handle({
@@ -4336,12 +4016,7 @@ describe("RunAggregator", () => {
   });
 
   it("flattens a pair of subagents that name each other's tool calls as their parent", () => {
-    const results: ChatModelRunResult[] = [];
-    const aggregator = new RunAggregator({
-      showThinking: true,
-      logger: makeLogger(),
-      emit: (r) => results.push(r),
-    });
+    const aggregator = createAggregator(true);
 
     aggregator.handle({ type: "RUN_STARTED", runId: "r1" } as AgUiEvent);
     // sub-x is spawned by a call inside sub-y, and sub-y by a call inside
@@ -4393,12 +4068,7 @@ describe("RunAggregator", () => {
   });
 
   it("nests a multi-level parentToolCallId chain without re-entering an established run", () => {
-    const results: ChatModelRunResult[] = [];
-    const aggregator = new RunAggregator({
-      showThinking: true,
-      logger: makeLogger(),
-      emit: (r) => results.push(r),
-    });
+    const aggregator = createAggregator(true);
 
     aggregator.handle({ type: "RUN_STARTED", runId: "r1" } as AgUiEvent);
     aggregator.handle({

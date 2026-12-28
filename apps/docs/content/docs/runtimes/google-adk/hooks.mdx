@@ -267,7 +267,7 @@ function AuthUI() {
 
 ## Input requests
 
-When an ADK Python 2.0+ Workflow's `RequestInput` node pauses execution to ask the user a question, ADK emits an `adk_request_input` function call marked as long-running. Respond with `useAdkSubmitInput` inside a tool UI; the helper wraps the answer as `{ result }` to match ADK's `unwrap_response` contract, so the Workflow node resumes with the unwrapped value:
+When a Workflow's `RequestInput` node (ADK Python or ADK JS, 2.0 or later) pauses execution to ask the user a question, ADK emits an `adk_request_input` function call marked as long-running. Respond with `useAdkSubmitInput` inside a tool UI; the helper wraps the answer as `{ result }` to match ADK's `unwrap_response` contract, so the Workflow node resumes with the unwrapped value:
 
 <PlatformTabs>
 <Tab value="React">
@@ -519,7 +519,7 @@ function App() {
 </PlatformTabs>
 
 <Callout type="info">
-`adk_request_input` is emitted only by ADK Python 2.0+ Workflow `RequestInput` nodes; ADK JS has no equivalent. Always respond via a tool UI with `useAdkSubmitInput`. HITL interrupts are automatically exempt from `autoCancelPendingToolCalls`, so typing a normal message in the composer will not overwrite the pending interrupt.
+`adk_request_input` is emitted only by Workflow `RequestInput` nodes, in ADK Python and ADK JS 2.0 or later. Always respond via a tool UI with `useAdkSubmitInput`. HITL interrupts are automatically exempt from `autoCancelPendingToolCalls`, so typing a normal message in the composer will not overwrite the pending interrupt.
 </Callout>
 
 `useAdkSubmitInput` is sugar over the generic `addResult`. If you prefer, call `addResult({ result: value })` from inside the render function directly. The `{ result }` wrapper is required either way: the adapter JSON-stringifies the value before sending, and ADK's `unwrap_response` unwraps it on the backend before the Workflow node resumes.
@@ -763,7 +763,7 @@ for (const e of structured) {
 | Tool calls and results | Supported |
 | Tool confirmations (`useAdkConfirmTool`) | Supported |
 | Auth credential flow (`useAdkSubmitAuth`) | Supported |
-| Workflow input requests (`useAdkSubmitInput`, ADK Python 2.0+) | Supported |
+| Workflow input requests (`useAdkSubmitInput`, ADK 2.0+) | Supported |
 | Multi-agent (author and branch tracking) | Supported |
 | Agent transfer events | Supported |
 | Escalation detection | Supported |

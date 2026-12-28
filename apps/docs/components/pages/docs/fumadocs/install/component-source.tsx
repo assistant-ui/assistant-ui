@@ -4,6 +4,7 @@ import path from "node:path";
 import { Highlight } from "@/components/shared/highlight";
 import { CodeBlock } from "@/components/ui/code-block";
 import { CodeCollapsible } from "@/components/pages/docs/fumadocs/code-collapsible";
+import { repoRoot } from "@/lib/repo-source";
 
 type RegistryFile = {
   content: string;
@@ -44,14 +45,9 @@ export type RegistryFlavor = "radix" | "base";
 
 const isProduction = process.env.NODE_ENV === "production";
 
-// The built server runs from Farm's output, which carries the repository's
-// tracked files and the built registry items under generated/
-// (scripts/generate-source-snapshot.mts and scripts/repo-source-output.mts).
-const repoRoot = () =>
-  path.join(
-    process.cwd(),
-    ...(isProduction ? ["generated", ".repo-source"] : ["..", ".."]),
-  );
+// The built server runs from Farm's output, which carries the built registry
+// items under generated/ (scripts/generate-source-snapshot.mts and
+// scripts/repo-source-output.mts).
 const registryItems = () =>
   path.join(
     process.cwd(),

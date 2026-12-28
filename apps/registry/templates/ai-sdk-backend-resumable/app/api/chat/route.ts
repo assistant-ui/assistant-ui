@@ -1,11 +1,13 @@
 import { openai } from "@ai-sdk/openai";
 import { frontendTools } from "@assistant-ui/ai-sdk";
 import {
-  streamText,
   convertToModelMessages,
-  type UIMessage,
+  createUIMessageStreamResponse,
   type JSONSchema7,
+  streamText,
+  toUIMessageStream,
   UI_MESSAGE_STREAM_HEADERS,
+  type UIMessage,
 } from "ai";
 import { RESUMABLE_STREAM_ID_HEADER } from "assistant-stream/resumable";
 import { resumableContext } from "@/lib/resumable-context";
@@ -54,10 +56,16 @@ export async function POST(req: Request) {
     model: openai("gpt-6-luna"),
     messages: await convertToModelMessages(messages, { tools: aiSDKTools }),
     tools: aiSDKTools,
-    ...(system === undefined ? {} : { system }),
+    ...(system === undefined ? {} : { instructions: system }),
   });
 
-  const body = result.toUIMessageStreamResponse().body;
+  const body = createUIMessageStreamResponse({
+    stream: toUIMessageStream({
+      stream: result.stream,
+      originalMessages: messages,
+      generateMessageId: () => crypto.randomUUID(),
+    }),
+  }).body;
   if (!body) {
     throw new Error("UI message stream response has no body");
   }

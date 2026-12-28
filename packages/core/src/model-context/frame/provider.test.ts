@@ -20,6 +20,39 @@ const createTool = <TResult>(
     execute,
   }) satisfies Tool<Record<string, unknown>, TResult>;
 
+const createPendingTool = () => {
+  let signal: AbortSignal | undefined;
+  const tool = createTool(async (_args, { abortSignal }) => {
+    signal = abortSignal;
+    await new Promise<never>((_resolve, reject) => {
+      abortSignal.addEventListener("abort", () => reject(abortSignal.reason), {
+        once: true,
+      });
+    });
+  });
+  return {
+    provider: {
+      getModelContext: () => ({ tools: { sensitiveTool: tool } }),
+    },
+    get signal() {
+      return signal;
+    },
+  };
+};
+
+const registerSensitiveTool = (targetOrigin?: string) => {
+  const execute = vi.fn(async () => "result");
+  AssistantFrameProvider.addModelContextProvider(
+    {
+      getModelContext: () => ({
+        tools: { sensitiveTool: createTool(execute) },
+      }),
+    },
+    targetOrigin,
+  );
+  return execute;
+};
+
 describe("AssistantFrameProvider", () => {
   let messageHandler: ((event: MessageEvent) => void) | undefined;
   let parentWindow: Window;
@@ -87,6 +120,11 @@ describe("AssistantFrameProvider", () => {
       .filter(([, target]) => target === origin)
       .map(([data]) => data);
 
+  const sentToolResults = () =>
+    vi
+      .mocked(parentWindow.postMessage)
+      .mock.calls.filter(([data]) => data.message.type === "tool-result");
+
   const expectAcceptedOrigins = (accepted: string, rejected: string) => {
     vi.mocked(parentWindow.postMessage).mockClear();
     dispatchContextRequest(rejected);
@@ -125,15 +163,7 @@ describe("AssistantFrameProvider", () => {
     { type: "tool-call", id: "tool-call-1", toolName: "sensitiveTool" },
     { type: "tool-cancel", id: null },
   ])("ignores malformed frame messages", async (message) => {
-    const execute = vi.fn(async () => "result");
-    AssistantFrameProvider.addModelContextProvider(
-      {
-        getModelContext: () => ({
-          tools: { sensitiveTool: createTool(execute) },
-        }),
-      },
-      "https://parent.example",
-    );
+    const execute = registerSensitiveTool("https://parent.example");
 
     expect(() =>
       messageHandler?.(
@@ -162,17 +192,7 @@ describe("AssistantFrameProvider", () => {
   });
 
   it("only accepts tool calls from the parent window", async () => {
-    const execute = vi.fn(async () => "result");
-    AssistantFrameProvider.addModelContextProvider(
-      {
-        getModelContext: () => ({
-          tools: {
-            sensitiveTool: createTool(execute),
-          },
-        }),
-      },
-      "https://parent.example",
-    );
+    const execute = registerSensitiveTool("https://parent.example");
 
     const otherWindow = {
       postMessage: vi.fn(),
@@ -188,12 +208,7 @@ describe("AssistantFrameProvider", () => {
   });
 
   it("defaults to the current origin", async () => {
-    const execute = vi.fn(async () => "result");
-    AssistantFrameProvider.addModelContextProvider({
-      getModelContext: () => ({
-        tools: { sensitiveTool: createTool(execute) },
-      }),
-    });
+    const execute = registerSensitiveTool();
 
     expect(parentWindow.postMessage).toHaveBeenLastCalledWith(
       expect.anything(),
@@ -294,12 +309,7 @@ describe("AssistantFrameProvider", () => {
   );
 
   it("runs tool calls addressed to its own document", async () => {
-    const execute = vi.fn(async () => "result");
-    AssistantFrameProvider.addModelContextProvider({
-      getModelContext: () => ({
-        tools: { sensitiveTool: createTool(execute) },
-      }),
-    });
+    const execute = registerSensitiveTool();
     const documentId = vi.mocked(parentWindow.postMessage).mock.lastCall![0]
       .message.documentId as string;
 
@@ -438,38 +448,17 @@ describe("AssistantFrameProvider", () => {
   });
 
   it("aborts in-flight tool calls when the parent cancels them", async () => {
-    let toolSignal: AbortSignal | undefined;
-    const execute = vi.fn(
-      async (_args: unknown, context: { abortSignal: AbortSignal }) => {
-        toolSignal = context.abortSignal;
-        await new Promise<never>((_resolve, reject) => {
-          context.abortSignal.addEventListener(
-            "abort",
-            () => reject(context.abortSignal.reason),
-            { once: true },
-          );
-        });
-      },
-    );
-    AssistantFrameProvider.addModelContextProvider({
-      getModelContext: () => ({
-        tools: { sensitiveTool: createTool(execute) },
-      }),
-    });
+    const pending = createPendingTool();
+    AssistantFrameProvider.addModelContextProvider(pending.provider);
 
     dispatchToolCall(window.location.origin);
-    await vi.waitFor(() => expect(toolSignal).toBeDefined());
+    await vi.waitFor(() => expect(pending.signal).toBeDefined());
 
     dispatchToolCancel(window.location.origin);
 
-    expect(toolSignal?.aborted).toBe(true);
+    expect(pending.signal?.aborted).toBe(true);
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(parentWindow.postMessage).not.toHaveBeenCalledWith(
-      expect.objectContaining({
-        message: expect.objectContaining({ type: "tool-result" }),
-      }),
-      expect.anything(),
-    );
+    expect(sentToolResults()).toEqual([]);
   });
 
   it("does not run a tool cancelled while its arguments are validated", async () => {
@@ -621,31 +610,15 @@ describe("AssistantFrameProvider", () => {
   });
 
   it("aborts in-flight tool calls when the provider is disposed", async () => {
-    let toolSignal: AbortSignal | undefined;
-    const execute = vi.fn(
-      async (_args: unknown, context: { abortSignal: AbortSignal }) => {
-        toolSignal = context.abortSignal;
-        await new Promise<never>((_resolve, reject) => {
-          context.abortSignal.addEventListener(
-            "abort",
-            () => reject(context.abortSignal.reason),
-            { once: true },
-          );
-        });
-      },
-    );
-    AssistantFrameProvider.addModelContextProvider({
-      getModelContext: () => ({
-        tools: { sensitiveTool: createTool(execute) },
-      }),
-    });
+    const pending = createPendingTool();
+    AssistantFrameProvider.addModelContextProvider(pending.provider);
 
     dispatchToolCall(window.location.origin);
-    await vi.waitFor(() => expect(toolSignal).toBeDefined());
+    await vi.waitFor(() => expect(pending.signal).toBeDefined());
 
     AssistantFrameProvider.dispose();
 
-    expect(toolSignal?.aborted).toBe(true);
+    expect(pending.signal?.aborted).toBe(true);
     expect(parentWindow.postMessage).toHaveBeenCalledWith(
       {
         channel: FRAME_MESSAGE_CHANNEL,
@@ -669,42 +642,21 @@ describe("AssistantFrameProvider", () => {
       window.location.origin,
     );
     await new Promise((resolve) => setTimeout(resolve, 0));
-    const toolResults = vi
-      .mocked(parentWindow.postMessage)
-      .mock.calls.filter(
-        ([data]) =>
-          (data as { message?: { type?: string } }).message?.type ===
-          "tool-result",
-      );
-    expect(toolResults).toHaveLength(1);
+    expect(sentToolResults()).toHaveLength(1);
   });
 
   it("aborts in-flight tool calls when their provider is removed", async () => {
-    let toolSignal: AbortSignal | undefined;
-    const execute = vi.fn(
-      async (_args: unknown, context: { abortSignal: AbortSignal }) => {
-        toolSignal = context.abortSignal;
-        await new Promise<never>((_resolve, reject) => {
-          context.abortSignal.addEventListener(
-            "abort",
-            () => reject(context.abortSignal.reason),
-            { once: true },
-          );
-        });
-      },
+    const pending = createPendingTool();
+    const removeProvider = AssistantFrameProvider.addModelContextProvider(
+      pending.provider,
     );
-    const removeProvider = AssistantFrameProvider.addModelContextProvider({
-      getModelContext: () => ({
-        tools: { sensitiveTool: createTool(execute) },
-      }),
-    });
 
     dispatchToolCall(window.location.origin);
-    await vi.waitFor(() => expect(toolSignal).toBeDefined());
+    await vi.waitFor(() => expect(pending.signal).toBeDefined());
 
     removeProvider();
 
-    expect(toolSignal?.aborted).toBe(true);
+    expect(pending.signal?.aborted).toBe(true);
     expect(parentWindow.postMessage).toHaveBeenCalledWith(
       {
         channel: FRAME_MESSAGE_CHANNEL,
@@ -718,48 +670,26 @@ describe("AssistantFrameProvider", () => {
       { targetOrigin: window.location.origin },
     );
     await new Promise((resolve) => setTimeout(resolve, 0));
-    const toolResults = vi
-      .mocked(parentWindow.postMessage)
-      .mock.calls.filter(
-        ([data]) =>
-          (data as { message?: { type?: string } }).message?.type ===
-          "tool-result",
-      );
-    expect(toolResults).toHaveLength(1);
+    expect(sentToolResults()).toHaveLength(1);
   });
 
   it("keeps tool calls active while the same provider remains registered", async () => {
-    let toolSignal: AbortSignal | undefined;
-    const execute = vi.fn(
-      async (_args: unknown, context: { abortSignal: AbortSignal }) => {
-        toolSignal = context.abortSignal;
-        await new Promise<never>((_resolve, reject) => {
-          context.abortSignal.addEventListener(
-            "abort",
-            () => reject(context.abortSignal.reason),
-            { once: true },
-          );
-        });
-      },
+    const pending = createPendingTool();
+    const removeFirst = AssistantFrameProvider.addModelContextProvider(
+      pending.provider,
     );
-    const provider = {
-      getModelContext: () => ({
-        tools: { sensitiveTool: createTool(execute) },
-      }),
-    };
-    const removeFirst =
-      AssistantFrameProvider.addModelContextProvider(provider);
-    const removeSecond =
-      AssistantFrameProvider.addModelContextProvider(provider);
+    const removeSecond = AssistantFrameProvider.addModelContextProvider(
+      pending.provider,
+    );
 
     dispatchToolCall(window.location.origin);
-    await vi.waitFor(() => expect(toolSignal).toBeDefined());
+    await vi.waitFor(() => expect(pending.signal).toBeDefined());
 
     removeFirst();
-    expect(toolSignal?.aborted).toBe(false);
+    expect(pending.signal?.aborted).toBe(false);
 
     removeSecond();
-    expect(toolSignal?.aborted).toBe(true);
+    expect(pending.signal?.aborted).toBe(true);
   });
 
   it("cancels only calls owned by the removed provider", async () => {
@@ -863,17 +793,7 @@ describe("AssistantFrameProvider", () => {
       "*",
     );
 
-    const execute = vi.fn(async () => "result");
-    AssistantFrameProvider.addModelContextProvider(
-      {
-        getModelContext: () => ({
-          tools: {
-            sensitiveTool: createTool(execute),
-          },
-        }),
-      },
-      "https://parent.example",
-    );
+    const execute = registerSensitiveTool("https://parent.example");
 
     expect(parentWindow.postMessage).toHaveBeenLastCalledWith(
       expect.anything(),
@@ -890,17 +810,7 @@ describe("AssistantFrameProvider", () => {
   });
 
   it("does not downgrade a strict origin policy for a wildcard provider", async () => {
-    const execute = vi.fn(async () => "result");
-    AssistantFrameProvider.addModelContextProvider(
-      {
-        getModelContext: () => ({
-          tools: {
-            sensitiveTool: createTool(execute),
-          },
-        }),
-      },
-      "https://parent.example",
-    );
+    const execute = registerSensitiveTool("https://parent.example");
     AssistantFrameProvider.addModelContextProvider(
       { getModelContext: () => ({}) },
       "*",
@@ -959,25 +869,11 @@ describe("AssistantFrameProvider", () => {
   });
 
   it("cancels reentrant tool calls when registration rolls back", async () => {
-    let toolSignal: AbortSignal | undefined;
-    const execute = vi.fn(
-      async (_args: unknown, context: { abortSignal: AbortSignal }) => {
-        toolSignal = context.abortSignal;
-        await new Promise<never>((_resolve, reject) => {
-          context.abortSignal.addEventListener(
-            "abort",
-            () => reject(context.abortSignal.reason),
-            { once: true },
-          );
-        });
-      },
-    );
+    const pending = createPendingTool();
 
     expect(() =>
       AssistantFrameProvider.addModelContextProvider({
-        getModelContext: () => ({
-          tools: { sensitiveTool: createTool(execute) },
-        }),
+        ...pending.provider,
         subscribe: () => {
           dispatchToolCall(window.location.origin);
           throw new Error("subscribe failed");
@@ -985,7 +881,7 @@ describe("AssistantFrameProvider", () => {
       }),
     ).toThrow("subscribe failed");
 
-    expect(toolSignal?.aborted).toBe(true);
+    expect(pending.signal?.aborted).toBe(true);
     expect(parentWindow.postMessage).toHaveBeenCalledWith(
       {
         channel: FRAME_MESSAGE_CHANNEL,
@@ -999,6 +895,7 @@ describe("AssistantFrameProvider", () => {
       { targetOrigin: window.location.origin },
     );
     await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(sentToolResults()).toHaveLength(1);
   });
 
   it("keeps an existing registration when the same provider fails to register again", async () => {
@@ -1398,17 +1295,7 @@ describe("AssistantFrameProvider", () => {
       { getModelContext: () => ({}) },
       "https://parent.example",
     );
-    const execute = vi.fn(async () => "result");
-    AssistantFrameProvider.addModelContextProvider(
-      {
-        getModelContext: () => ({
-          tools: {
-            sensitiveTool: createTool(execute),
-          },
-        }),
-      },
-      "https://parent.example",
-    );
+    const execute = registerSensitiveTool("https://parent.example");
 
     unsubscribeFirst();
 

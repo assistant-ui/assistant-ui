@@ -197,9 +197,7 @@ describe("LangGraphMessageAccumulator remove messages", () => {
       { id: "ai-2", type: "ai", content: "kept" },
     ]);
 
-    acc.addMessages([
-      { id: "ai-1", type: "remove" } as unknown as LangChainMessage,
-    ]);
+    acc.addMessages([{ id: "ai-1", type: "remove", content: [] }]);
 
     expect(acc.getMessages().map((m) => m.id)).toEqual(["user-1", "ai-2"]);
   });
@@ -208,9 +206,7 @@ describe("LangGraphMessageAccumulator remove messages", () => {
     const acc = new LangGraphMessageAccumulator<LangChainMessage>();
     acc.addMessages([{ id: "ai-1", type: "ai", content: "kept" }]);
 
-    acc.addMessages([
-      { id: "missing", type: "remove" } as unknown as LangChainMessage,
-    ]);
+    acc.addMessages([{ id: "missing", type: "remove", content: [] }]);
 
     expect(acc.getMessages().map((m) => m.id)).toEqual(["ai-1"]);
   });
@@ -222,9 +218,7 @@ describe("LangGraphMessageAccumulator remove messages", () => {
       { langgraph_node: "agent" },
     );
 
-    acc.addMessages([
-      { id: "ai-1", type: "remove" } as unknown as LangChainMessage,
-    ]);
+    acc.addMessages([{ id: "ai-1", type: "remove", content: [] }]);
 
     expect(acc.getMessages().map((m) => m.id)).toEqual([]);
     expect(acc.getMetadataMap().get("ai-1")).toBeUndefined();
@@ -238,7 +232,7 @@ describe("LangGraphMessageAccumulator remove messages", () => {
     ]);
 
     acc.addMessageWithMetadata(
-      { id: "ai-1", type: "remove" } as unknown as LangChainMessage,
+      { id: "ai-1", type: "remove", content: [] },
       { langgraph_node: "agent" },
     );
 
@@ -254,9 +248,7 @@ describe("LangGraphMessageAccumulator remove messages", () => {
     );
     acc.addMessages([{ id: "ai-2", type: "ai", content: "old too" }]);
 
-    acc.addMessages([
-      { id: "__remove_all__", type: "remove" } as unknown as LangChainMessage,
-    ]);
+    acc.addMessages([{ id: "__remove_all__", type: "remove", content: [] }]);
 
     expect(acc.getMessages()).toEqual([]);
     expect(acc.getMetadataMap().size).toBe(0);
@@ -419,6 +411,21 @@ describe("LangGraphMessageAccumulator values-path appendMessage", () => {
     });
   });
 
+  it.each(["ai-1", "__remove_all__"])(
+    "does not carry removed streamed state into a reused id after %s",
+    (removedId) => {
+      const acc = createAccumulator();
+      acc.addMessages([streamedChunk() as unknown as LangChainMessage]);
+      const replacement = fullAiMessage();
+
+      expect(
+        acc.replaceMessages([
+          { id: removedId, type: "remove", content: [] },
+          replacement,
+        ]),
+      ).toEqual([replacement]);
+    },
+  );
   it("carries streamed partial_json through reconcileMessages", () => {
     const acc = createAccumulator();
     acc.addMessages([streamedChunk() as unknown as LangChainMessage]);
@@ -490,5 +497,52 @@ describe("LangGraphMessageAccumulator values-path appendMessage", () => {
     expect(
       reconcileAccumulator.reconcileMessages([aiMessage, humanMessage]),
     ).toEqual([aiMessage, humanMessage]);
+  });
+
+  it("honors type:remove and REMOVE_ALL_MESSAGES in reconcileMessages", () => {
+    const acc = new LangGraphMessageAccumulator<LangChainMessage>();
+    acc.addMessageWithMetadata(
+      { id: "ai-1", type: "ai", content: "first" },
+      { langgraph_node: "agent" },
+    );
+    acc.addMessageWithMetadata(
+      { id: "ai-2", type: "ai", content: "second" },
+      { langgraph_node: "agent" },
+    );
+
+    const afterSingle = acc.reconcileMessages([
+      { id: "ai-1", type: "remove", content: [] },
+    ]);
+    expect(afterSingle.map((m) => m.id)).toEqual(["ai-2"]);
+    expect(acc.getMetadataMap().get("ai-1")).toBeUndefined();
+    expect(acc.getMetadataMap().get("ai-2")).toEqual({
+      langgraph_node: "agent",
+    });
+
+    const afterAll = acc.reconcileMessages([
+      { id: "__remove_all__", type: "remove", content: [] },
+      { id: "sum-1", type: "ai", content: "summary" },
+    ]);
+    expect(afterAll.map((m) => m.id)).toEqual(["sum-1"]);
+    expect(acc.getMetadataMap().size).toBe(0);
+  });
+
+  it("honors type:remove and REMOVE_ALL_MESSAGES in replaceMessages", () => {
+    const acc = new LangGraphMessageAccumulator<LangChainMessage>();
+    acc.addMessages([{ id: "old", type: "ai", content: "old" }]);
+
+    const afterSingle = acc.replaceMessages([
+      { id: "m1", type: "human", content: "hi" },
+      { id: "m2", type: "ai", content: "drop me" },
+      { id: "m2", type: "remove", content: [] },
+    ]);
+    expect(afterSingle.map((m) => m.id)).toEqual(["m1"]);
+
+    const afterAll = acc.replaceMessages([
+      { id: "m1", type: "human", content: "hi" },
+      { id: "__remove_all__", type: "remove", content: [] },
+      { id: "sum-1", type: "ai", content: "summary" },
+    ]);
+    expect(afterAll.map((m) => m.id)).toEqual(["sum-1"]);
   });
 });

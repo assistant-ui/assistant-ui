@@ -7,6 +7,7 @@ import {
   CloudRunReporter,
 } from "assistant-cloud";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { MessageFormatAdapter } from "../../../adapters/thread-history";
 import type { ThreadAssistantMessage } from "../../../types/message";
 import {
   useAssistantCloudThreadHistoryAdapter,
@@ -131,6 +132,19 @@ const deferred = <T,>() => {
 function assertDefined<T>(value: T): asserts value is NonNullable<T> {
   if (value == null) throw new Error("Expected adapter method to be defined");
 }
+
+const createTestFormatAdapter = (): MessageFormatAdapter<
+  { id: string },
+  Record<string, unknown>
+> => ({
+  format: "test",
+  encode: ({ message }) => message,
+  decode: ({ parent_id, content }) => ({
+    parentId: parent_id,
+    message: content as { id: string },
+  }),
+  getId: (message) => message.id,
+});
 
 type TelemetryMessage = { id: string; [key: string]: unknown };
 
@@ -676,18 +690,7 @@ describe("useAssistantCloudThreadHistoryAdapter", () => {
       useAssistantCloudThreadHistoryAdapter(cloudRef),
     );
     assertDefined(result.current.withFormat);
-    const formatted = result.current.withFormat<
-      { id: string },
-      Record<string, unknown>
-    >({
-      format: "test",
-      encode: ({ message }) => message,
-      decode: ({ parent_id, content }) => ({
-        parentId: parent_id,
-        message: content as { id: string },
-      }),
-      getId: (message) => message.id,
-    });
+    const formatted = result.current.withFormat(createTestFormatAdapter());
 
     await formatted.load();
     await formatted.load();
@@ -920,18 +923,7 @@ describe("useAssistantCloudThreadHistoryAdapter", () => {
       useScopedAssistantCloudThreadHistoryAdapter(cloudRef, scopeRef),
     );
     assertDefined(result.current.withFormat);
-    const formatted = result.current.withFormat<
-      { id: string },
-      Record<string, unknown>
-    >({
-      format: "test",
-      encode: ({ message }) => message,
-      decode: ({ parent_id, content }) => ({
-        parentId: parent_id,
-        message: content as { id: string },
-      }),
-      getId: (message) => message.id,
-    });
+    const formatted = result.current.withFormat(createTestFormatAdapter());
 
     const append = formatted.append({
       parentId: null,
@@ -1044,18 +1036,7 @@ describe("useAssistantCloudThreadHistoryAdapter", () => {
       useAssistantCloudThreadHistoryAdapter({ current: cloud }),
     );
     assertDefined(result.current.withFormat);
-    const formatted = result.current.withFormat<
-      { id: string },
-      Record<string, unknown>
-    >({
-      format: "test",
-      encode: ({ message }) => message,
-      decode: ({ parent_id, content }) => ({
-        parentId: parent_id,
-        message: content as { id: string },
-      }),
-      getId: (message) => message.id,
-    });
+    const formatted = result.current.withFormat(createTestFormatAdapter());
 
     const loaded = await formatted.load();
     expect(loaded.headId).toBe("local-msg_user");
@@ -1080,18 +1061,7 @@ describe("useAssistantCloudThreadHistoryAdapter", () => {
       useAssistantCloudThreadHistoryAdapter(cloudRef),
     );
     assertDefined(result.current.withFormat);
-    const formatted = result.current.withFormat<
-      { id: string },
-      Record<string, unknown>
-    >({
-      format: "test",
-      encode: ({ message }) => message,
-      decode: ({ parent_id, content }) => ({
-        parentId: parent_id,
-        message: content as { id: string },
-      }),
-      getId: (message) => message.id,
-    });
+    const formatted = result.current.withFormat(createTestFormatAdapter());
 
     await formatted.load();
     expect(cloud.threads.messages.list).toHaveBeenCalledWith("thread-1", {
@@ -1514,7 +1484,7 @@ describe("useAssistantCloudThreadHistoryAdapter", () => {
     expect(report).not.toHaveProperty("message_id");
   });
 
-  it("reports frontend and MCP sources for ai-sdk/v6 tool calls", async () => {
+  const renderTelemetryAdapter = () => {
     mocks.aui = mocks.makeClient("thread-1");
     const cloud = makeCloud();
     const cloudRef = { current: cloud };
@@ -1531,6 +1501,11 @@ describe("useAssistantCloudThreadHistoryAdapter", () => {
       }),
       getId: (message: TelemetryMessage) => message.id,
     });
+    return { cloud, formatted };
+  };
+
+  it("reports frontend and MCP sources for ai-sdk/v6 tool calls", async () => {
+    const { cloud, formatted } = renderTelemetryAdapter();
 
     assertDefined(formatted.reportTelemetry);
     formatted.reportTelemetry([
@@ -1619,21 +1594,7 @@ describe("useAssistantCloudThreadHistoryAdapter", () => {
   });
 
   it("reports a single ai-sdk/v6 step with its tool calls", async () => {
-    mocks.aui = mocks.makeClient("thread-1");
-    const cloud = makeCloud();
-    const { result } = renderHook(() =>
-      useAssistantCloudThreadHistoryAdapter({ current: cloud }),
-    );
-    assertDefined(result.current.withFormat);
-    const formatted = result.current.withFormat({
-      format: "ai-sdk/v6",
-      encode: ({ message }) => message,
-      decode: ({ parent_id, content }) => ({
-        parentId: parent_id,
-        message: content as TelemetryMessage,
-      }),
-      getId: (message: TelemetryMessage) => message.id,
-    });
+    const { cloud, formatted } = renderTelemetryAdapter();
 
     assertDefined(formatted.reportTelemetry);
     formatted.reportTelemetry([
@@ -1675,21 +1636,7 @@ describe("useAssistantCloudThreadHistoryAdapter", () => {
   });
 
   it("reads the status of an ai-sdk/v6 run from its finish reason", async () => {
-    mocks.aui = mocks.makeClient("thread-1");
-    const cloud = makeCloud();
-    const { result } = renderHook(() =>
-      useAssistantCloudThreadHistoryAdapter({ current: cloud }),
-    );
-    assertDefined(result.current.withFormat);
-    const formatted = result.current.withFormat({
-      format: "ai-sdk/v6",
-      encode: ({ message }) => message,
-      decode: ({ parent_id, content }) => ({
-        parentId: parent_id,
-        message: content as TelemetryMessage,
-      }),
-      getId: (message: TelemetryMessage) => message.id,
-    });
+    const { cloud, formatted } = renderTelemetryAdapter();
 
     assertDefined(formatted.reportTelemetry);
     formatted.reportTelemetry([
@@ -1711,21 +1658,7 @@ describe("useAssistantCloudThreadHistoryAdapter", () => {
   });
 
   it("reads the error and timing of an ai-sdk/v6 run from the thread message", async () => {
-    mocks.aui = mocks.makeClient("thread-1");
-    const cloud = makeCloud();
-    const { result } = renderHook(() =>
-      useAssistantCloudThreadHistoryAdapter({ current: cloud }),
-    );
-    assertDefined(result.current.withFormat);
-    const formatted = result.current.withFormat({
-      format: "ai-sdk/v6",
-      encode: ({ message }) => message,
-      decode: ({ parent_id, content }) => ({
-        parentId: parent_id,
-        message: content as TelemetryMessage,
-      }),
-      getId: (message: TelemetryMessage) => message.id,
-    });
+    const { cloud, formatted } = renderTelemetryAdapter();
     const base = makeAssistantMessage("assistant-1");
     const message: ThreadAssistantMessage = {
       ...base,
@@ -1772,21 +1705,7 @@ describe("useAssistantCloudThreadHistoryAdapter", () => {
   });
 
   it("reports a run that failed before any assistant message was stored", async () => {
-    mocks.aui = mocks.makeClient("thread-1");
-    const cloud = makeCloud();
-    const { result } = renderHook(() =>
-      useAssistantCloudThreadHistoryAdapter({ current: cloud }),
-    );
-    assertDefined(result.current.withFormat);
-    const formatted = result.current.withFormat({
-      format: "ai-sdk/v6",
-      encode: ({ message }) => message,
-      decode: ({ parent_id, content }) => ({
-        parentId: parent_id,
-        message: content as TelemetryMessage,
-      }),
-      getId: (message: TelemetryMessage) => message.id,
-    });
+    const { cloud, formatted } = renderTelemetryAdapter();
     const message: ThreadAssistantMessage = {
       ...makeAssistantMessage("assistant-1"),
       content: [],
@@ -1976,22 +1895,7 @@ describe("useAssistantCloudThreadHistoryAdapter", () => {
   });
 
   it("reports the model ID carried by ai-sdk/v6 step metadata", async () => {
-    mocks.aui = mocks.makeClient("thread-1");
-    const cloud = makeCloud();
-    const cloudRef = { current: cloud };
-    const { result } = renderHook(() =>
-      useAssistantCloudThreadHistoryAdapter(cloudRef),
-    );
-    assertDefined(result.current.withFormat);
-    const formatted = result.current.withFormat({
-      format: "ai-sdk/v6",
-      encode: ({ message }) => message,
-      decode: ({ parent_id, content }) => ({
-        parentId: parent_id,
-        message: content as TelemetryMessage,
-      }),
-      getId: (message: TelemetryMessage) => message.id,
-    });
+    const { cloud, formatted } = renderTelemetryAdapter();
 
     assertDefined(formatted.reportTelemetry);
     formatted.reportTelemetry([
@@ -2065,18 +1969,7 @@ describe("useAssistantCloudThreadHistoryAdapter", () => {
       useAssistantCloudThreadHistoryAdapter(cloudRef),
     );
     assertDefined(result.current.withFormat);
-    const formatted = result.current.withFormat<
-      { id: string },
-      Record<string, unknown>
-    >({
-      format: "test",
-      encode: ({ message }) => message,
-      decode: ({ parent_id, content }) => ({
-        parentId: parent_id,
-        message: content as { id: string },
-      }),
-      getId: (message) => message.id,
-    });
+    const formatted = result.current.withFormat(createTestFormatAdapter());
 
     formatted.pin!();
     await formatted.load();

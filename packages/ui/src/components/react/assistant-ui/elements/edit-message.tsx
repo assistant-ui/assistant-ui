@@ -35,22 +35,24 @@ export function EditMessage({
   onStartEdit?: () => void;
 }) {
   if (!editing) {
+    const Bubble = onStartEdit ? "button" : "span";
     return (
       <div
         data-slot="edit-message"
         className={cn("flex w-full max-w-sm justify-end", className)}
         {...props}
       >
-        <button
-          type="button"
+        <Bubble
+          type={onStartEdit ? "button" : undefined}
           onClick={onStartEdit}
           className={cn(
             field,
-            "hover:bg-foreground/[0.07] max-w-[85%] rounded-2xl px-3.5 py-2.5 text-start text-[13.5px] transition-colors",
+            "max-w-[85%] rounded-2xl px-3.5 py-2.5 text-start text-[13.5px]",
+            onStartEdit && "hover:bg-foreground/[0.07] transition-colors",
           )}
         >
           {value}
-        </button>
+        </Bubble>
       </div>
     );
   }
@@ -68,6 +70,7 @@ export function EditMessage({
     >
       <textarea
         value={value}
+        readOnly={!onValueChange}
         onChange={(event) => onValueChange?.(event.target.value)}
         rows={2}
         aria-label="Edit your message"
@@ -88,25 +91,32 @@ export function EditMessage({
         </div>
       )}
 
-      <div className="flex items-center justify-end gap-2">
-        <button
-          type="button"
-          onClick={onCancel}
-          className="text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground/90 h-8 rounded-full px-3.5 text-xs font-medium transition-[background-color,color,scale] duration-150 active:scale-[0.96]"
-        >
-          Cancel
-        </button>
-        <button
-          type="button"
-          onClick={onSave}
-          className={cn(
-            inkButton,
-            "flex h-8 items-center rounded-full px-3.5 text-xs font-medium",
+      {(onCancel || onSave) && (
+        <div className="flex items-center justify-end gap-2">
+          {onCancel && (
+            <button
+              type="button"
+              onClick={onCancel}
+              className="text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground/90 h-8 rounded-full px-3.5 text-xs font-medium transition-[background-color,color,scale] duration-150 active:scale-[0.96]"
+            >
+              Cancel
+            </button>
           )}
-        >
-          Send
-        </button>
-      </div>
+          {onSave && (
+            <button
+              type="button"
+              onClick={onSave}
+              disabled={value.trim() === ""}
+              className={cn(
+                inkButton,
+                "flex h-8 items-center rounded-full px-3.5 text-xs font-medium disabled:pointer-events-none disabled:opacity-25",
+              )}
+            >
+              Send
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }

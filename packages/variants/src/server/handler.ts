@@ -353,35 +353,15 @@ export const handleNotesRequest = async (
       return await serialized(async () => {
         const located = await locateGroup(root, group);
         if (!located.ok) return fail(located.status, located.error);
-        // A client-chosen id makes a retried save a no-op.
-        const existing = listNotes(located.source, located.mdx).find(
-          (item) => item.id === id,
-        );
-        if (existing && existing.group !== group)
-          return fail(
-            409,
-            `note id ${existing.id} already belongs to another group`,
-          );
-        if (existing)
-          return {
-            status: 201,
-            body: {
-              id: existing.id,
-              file: relative(root, located.file),
-              line: existing.line,
-            },
-          };
         const result = insertNote(
-          located.source,
-          { group, variant: variant as string | undefined },
+          located.scan,
+          variant,
           hint ? { note: note.trim(), hint } : { note: note.trim() },
-          id === undefined
-            ? undefined
-            : { id: id as string, ts: new Date().toISOString() },
-          located.mdx,
+          id === undefined ? undefined : { id, ts: new Date().toISOString() },
         );
         if (!result.ok) return fail(result.status, result.error);
-        await writeSource(root, located.file, result.source);
+        if (result.source !== located.scan.source)
+          await writeSource(root, located.file, result.source);
         return {
           status: 201,
           body: {
@@ -401,14 +381,9 @@ export const handleNotesRequest = async (
       return await serialized(async () => {
         const located = await locateGroup(root, group);
         if (!located.ok) return fail(located.status, located.error);
-        const owned = listNotes(located.source, located.mdx).some(
-          (note) => note.id === id && note.group === group,
-        );
-        const next = owned
-          ? deleteNote(located.source, id, located.mdx)
-          : undefined;
-        if (next === undefined) return fail(404, "note not found");
-        await writeSource(root, located.file, next);
+        const result = deleteNote(located.scan, id);
+        if (!result.ok) return fail(result.status, result.error);
+        await writeSource(root, located.file, result.source);
         return { status: 200, body: { ok: true } };
       });
     }

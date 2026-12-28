@@ -86,6 +86,35 @@ const createGetState = (
   };
 };
 
+// Own scope keeps per-render state out of the closure context the event subscription cleanup retains.
+const useComposerGetState = (
+  runtime: ComposerRuntime,
+  runtimeState: ComposerRuntimeState,
+  attachments: ComposerState["attachments"],
+  queue: ComposerState["queue"],
+) => {
+  const state = useMemo(
+    () => toComposerState(runtimeState, attachments, queue),
+    [runtimeState, attachments, queue],
+  );
+  return useMemo(
+    () => createGetState(runtime, runtimeState, state),
+    [runtime, runtimeState, state],
+  );
+};
+
+const createQueueItemAccessor =
+  (
+    queueItems: ReturnType<typeof useClientLookup<ClientOutput<"queueItem">>>,
+  ): ClientOutput<"composer">["queueItem"] =>
+  (selector) => {
+    if ("id" in selector) {
+      return queueItems.get({ key: selector.id });
+    } else {
+      return queueItems.get(selector);
+    }
+  };
+
 const useComposerClient = ({
   threadIdRef,
   messageIdRef,
@@ -178,13 +207,11 @@ const useComposerClient = ({
     ),
   );
 
-  const state = useMemo(
-    () => toComposerState(runtimeState, attachments.state, queue),
-    [runtimeState, attachments.state, queue],
-  );
-  const getState = useMemo(
-    () => createGetState(runtime, runtimeState, state),
-    [runtime, runtimeState, state],
+  const getState = useComposerGetState(
+    runtime,
+    runtimeState,
+    attachments.state,
+    queue,
   );
 
   return {
@@ -216,13 +243,7 @@ const useComposerClient = ({
     stopDictation: runtime.stopDictation,
     setQuote: runtime.setQuote,
     attachment: attachments.get,
-    queueItem: (selector) => {
-      if ("id" in selector) {
-        return queueItems.get({ key: selector.id });
-      } else {
-        return queueItems.get(selector);
-      }
-    },
+    queueItem: createQueueItemAccessor(queueItems),
     __internal_getRuntime: () => runtime,
   };
 };

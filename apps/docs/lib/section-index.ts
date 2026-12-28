@@ -12,6 +12,8 @@ const DOCS_CONTENT = fileURLToPath(new URL("../content/docs", import.meta.url));
  */
 export const GENERATED_SECTION_INDEXES = [
   "vue",
+  "solid",
+  "svelte",
   "react-native",
   "ink",
   "cloud",

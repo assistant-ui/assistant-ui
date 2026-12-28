@@ -18,8 +18,16 @@ them through the `present` tool. The model emits a `{ _type, ...props }` tree
 renders it against the library.
 
 ```tsx
+"use client";
+
 import { JSONGenerativeUI } from "@assistant-ui/generative-ui/react";
-import { Thread, Tools } from "@assistant-ui/react";
+import {
+  AssistantRuntimeProvider,
+  AuiConfig,
+  Tools,
+} from "@assistant-ui/react";
+import { useChatRuntime } from "@assistant-ui/ai-sdk";
+import { lastAssistantMessageIsCompleteWithToolCalls } from "ai";
 import { z } from "zod";
 
 const generativeUI = new JSONGenerativeUI({
@@ -47,14 +55,22 @@ const toolkit = {
 };
 
 function App() {
+  const runtime = useChatRuntime({
+    sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithToolCalls,
+  });
+  const config = AuiConfig({ tools: Tools({ toolkit }) });
+
   return (
-    <Thread>
-      <Tools toolkit={toolkit} />
-      {/* MessageList, Composer, ... */}
-    </Thread>
+    <AssistantRuntimeProvider runtime={runtime} config={config}>
+      {/* your thread UI */}
+    </AssistantRuntimeProvider>
   );
 }
 ```
+
+This example uses the AI SDK runtime, so also install `@assistant-ui/ai-sdk` and `ai`.
+
+The client does not upload the `present` schema, so the model only sees the tool if your route [serves the schema](https://www.assistant-ui.com/docs/tools/generative-ui#serve-the-schema). Without a backend of your own, author the toolkit with `"use generative"` (below) and compile it with [`backendless`](https://www.assistant-ui.com/docs/tools/defining-tools#running-without-your-own-backend).
 
 A node's `children` prop is rendered recursively, so components can be nested:
 

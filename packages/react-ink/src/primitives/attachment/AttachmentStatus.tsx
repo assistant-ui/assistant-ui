@@ -2,7 +2,7 @@ import type { ComponentProps, FC } from "react";
 import { Text } from "ink";
 import Spinner from "ink-spinner";
 import { useAuiState } from "@assistant-ui/store";
-import { sanitizeTerminalText } from "../../sanitizeTerminalText";
+import { sanitizeTerminalText } from "@assistant-ui/core/internal";
 
 export type AttachmentStatusProps = Omit<
   ComponentProps<typeof Text>,

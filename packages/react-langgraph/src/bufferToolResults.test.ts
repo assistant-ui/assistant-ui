@@ -11,13 +11,6 @@ const msg = (id: string): ToolMessage => ({
 });
 
 describe("bufferToolResult", () => {
-  it("releases a single tool call immediately", () => {
-    const buffer = new Map<string, ToolMessage>();
-    const batch = bufferToolResult(buffer, [{ id: "a" }], msg("a"));
-    expect(batch).toEqual([msg("a")]);
-    expect(buffer.size).toBe(0);
-  });
-
   it("buffers parallel tool calls until every one has a result", () => {
     const buffer = new Map<string, ToolMessage>();
     const pending = [{ id: "a" }, { id: "b" }];
@@ -62,13 +55,14 @@ describe("bufferToolResult", () => {
     expect(buffer.size).toBe(0);
   });
 
-  it("supports two pending turns sharing a buffer without cross-talk", () => {
+  it("releases a single tool call immediately and supports a subsequent turn", () => {
     const buffer = new Map<string, ToolMessage>();
 
     // Turn 1: single call resolves and is released.
     expect(bufferToolResult(buffer, [{ id: "a" }], msg("a"))).toEqual([
       msg("a"),
     ]);
+    expect(buffer.size).toBe(0);
 
     // Turn 2: a fresh parallel pair buffers and releases independently.
     const pending2 = [{ id: "b" }, { id: "c" }];

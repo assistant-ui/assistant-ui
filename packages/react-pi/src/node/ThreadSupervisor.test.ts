@@ -142,6 +142,15 @@ const createLiveSession = (prompt: AgentSession["prompt"]): LiveSession => {
   return session as unknown as LiveSession;
 };
 
+const createPendingSessionSupervisor = <T>(session: T) => {
+  const opening = Promise.withResolvers<{ session: T }>();
+  sdk.createAgentSession.mockReturnValue(opening.promise);
+  return {
+    supervisor: new PiThreadSupervisor({ workspacePath: "/ws" }),
+    openSession: () => opening.resolve({ session }),
+  };
+};
+
 const subscribeToErrors = async (
   supervisor: PiThreadSupervisor,
 ): Promise<string[]> => {
@@ -199,7 +208,7 @@ describe("PiThreadSupervisor", () => {
     });
   });
 
-  it("dedupes concurrent cold opens into a single AgentSession", async () => {
+  const mockColdSession = () => {
     const session = {
       sessionId: "t1",
       sessionFile: SESSION.path,
@@ -209,6 +218,11 @@ describe("PiThreadSupervisor", () => {
       setThinkingLevel: vi.fn(),
     };
     sdk.createAgentSession.mockResolvedValue({ session });
+    return session;
+  };
+
+  it("dedupes concurrent cold opens into a single AgentSession", async () => {
+    const session = mockColdSession();
     const supervisor = new PiThreadSupervisor({ workspacePath: "/ws" });
 
     // The typical racing pair: a subscribe and an operation arrive together
@@ -281,15 +295,7 @@ describe("PiThreadSupervisor", () => {
   });
 
   it("opens a cold thread with configured options and its own model runtime", async () => {
-    const session = {
-      sessionId: "t1",
-      sessionFile: SESSION.path,
-      state: { pendingToolCalls: new Set<string>() },
-      subscribe: vi.fn(() => () => {}),
-      bindExtensions: vi.fn(async () => {}),
-      setThinkingLevel: vi.fn(),
-    };
-    sdk.createAgentSession.mockResolvedValue({ session });
+    mockColdSession();
     const configureSession = vi.fn(() => ({ tools: [] }));
     const supervisor = new PiThreadSupervisor({
       workspacePath: "/ws",
@@ -339,15 +345,7 @@ describe("PiThreadSupervisor", () => {
   });
 
   it("keeps supervisor-owned fields out of configured session options", async () => {
-    const session = {
-      sessionId: "t1",
-      sessionFile: SESSION.path,
-      state: { pendingToolCalls: new Set<string>() },
-      subscribe: vi.fn(() => () => {}),
-      bindExtensions: vi.fn(async () => {}),
-      setThinkingLevel: vi.fn(),
-    };
-    sdk.createAgentSession.mockResolvedValue({ session });
+    mockColdSession();
     const supervisor = new PiThreadSupervisor({
       workspacePath: "/ws",
       configureSession: () =>
@@ -400,14 +398,7 @@ describe("PiThreadSupervisor", () => {
   it("cancels a send while its cold session is opening", async () => {
     const prompt = vi.fn(async () => {});
     const session = createLiveSession(prompt);
-    let resolveSession!: (value: { session: AgentSession }) => void;
-    sdk.createAgentSession.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          resolveSession = resolve;
-        }),
-    );
-    const supervisor = new PiThreadSupervisor({ workspacePath: "/ws" });
+    const { supervisor, openSession } = createPendingSessionSupervisor(session);
     const httpClient = createPiHttpClient({
       baseUrl: "http://localhost/api/pi",
       fetchImpl: async (request, init) => {
@@ -454,7 +445,7 @@ describe("PiThreadSupervisor", () => {
       );
 
       await controller.cancel();
-      resolveSession({ session });
+      openSession();
 
       await expect(sending).resolves.toBeUndefined();
       await vi.waitFor(() =>
@@ -553,14 +544,7 @@ describe("PiThreadSupervisor", () => {
       setThinkingLevel: vi.fn(),
       dispose: vi.fn(),
     };
-    let resolveSession!: (value: { session: typeof session }) => void;
-    sdk.createAgentSession.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          resolveSession = resolve;
-        }),
-    );
-    const supervisor = new PiThreadSupervisor({ workspacePath: "/ws" });
+    const { supervisor, openSession } = createPendingSessionSupervisor(session);
 
     const opening = supervisor.setThinkingLevel("t1", "high");
     const openingResult = expect(opening).rejects.toThrow(
@@ -579,7 +563,7 @@ describe("PiThreadSupervisor", () => {
     await vi.waitFor(() =>
       expect(sdk.unlink).toHaveBeenCalledWith(SESSION.path),
     );
-    resolveSession({ session });
+    openSession();
 
     await openingResult;
     await expect(supervisor.setThinkingLevel("t1", "low")).rejects.toThrow(
@@ -604,14 +588,7 @@ describe("PiThreadSupervisor", () => {
       setThinkingLevel: vi.fn(),
       dispose: vi.fn(),
     };
-    let resolveSession!: (value: { session: typeof session }) => void;
-    sdk.createAgentSession.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          resolveSession = resolve;
-        }),
-    );
-    const supervisor = new PiThreadSupervisor({ workspacePath: "/ws" });
+    const { supervisor, openSession } = createPendingSessionSupervisor(session);
 
     const opening = supervisor.setThinkingLevel("t1", "high");
     const openingResult = expect(opening).rejects.toThrow(
@@ -630,7 +607,7 @@ describe("PiThreadSupervisor", () => {
     sdk.createAgentSession.mockResolvedValue({ session: reopenedSession });
 
     const reopened = supervisor.setThinkingLevel("t1", "low");
-    resolveSession({ session });
+    openSession();
 
     await Promise.all([openingResult, reopened]);
     expect(session.dispose).toHaveBeenCalledOnce();
@@ -643,14 +620,7 @@ describe("PiThreadSupervisor", () => {
   it("settles a cancelled send whose session is still opening", async () => {
     const prompt = vi.fn(async () => {});
     const session = createLiveSession(prompt);
-    let resolveSession!: (value: { session: AgentSession }) => void;
-    sdk.createAgentSession.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          resolveSession = resolve;
-        }),
-    );
-    const supervisor = new PiThreadSupervisor({ workspacePath: "/ws" });
+    const { supervisor, openSession } = createPendingSessionSupervisor(session);
 
     const sending = supervisor.sendMessage("t1", { content: "hello" });
     await vi.waitFor(() => expect(sdk.createAgentSession).toHaveBeenCalled());
@@ -659,7 +629,7 @@ describe("PiThreadSupervisor", () => {
     // yet, so cancelRun must mark the in-flight send instead of no-opping.
     await supervisor.cancelRun("t1");
 
-    resolveSession({ session });
+    openSession();
     await expect(sending).resolves.toBeUndefined();
 
     expect(prompt).not.toHaveBeenCalled();
@@ -668,14 +638,7 @@ describe("PiThreadSupervisor", () => {
   it("cancels every send sharing an in-flight cold open", async () => {
     const prompt = vi.fn(async () => {});
     const session = createLiveSession(prompt);
-    let resolveSession!: (value: { session: AgentSession }) => void;
-    sdk.createAgentSession.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          resolveSession = resolve;
-        }),
-    );
-    const supervisor = new PiThreadSupervisor({ workspacePath: "/ws" });
+    const { supervisor, openSession } = createPendingSessionSupervisor(session);
 
     // Two sends for the same thread share the single cold open; cancelRun must
     // reach both, not just the newest.
@@ -685,7 +648,7 @@ describe("PiThreadSupervisor", () => {
 
     await supervisor.cancelRun("t1");
 
-    resolveSession({ session });
+    openSession();
     await expect(first).resolves.toBeUndefined();
     await expect(second).resolves.toBeUndefined();
 
@@ -723,6 +686,40 @@ describe("PiThreadSupervisor", () => {
     expect(session.dispose).toHaveBeenCalledOnce();
     expect(session.subscribe).not.toHaveBeenCalled();
     expect(session.setThinkingLevel).not.toHaveBeenCalled();
+  });
+
+  it("only emits a resolution for a dialog the supervisor announced", async () => {
+    const session = createLiveSession(async () => {});
+    sdk.create.mockReturnValue({});
+    sdk.createAgentSession.mockResolvedValue({ session });
+    const supervisor = new PiThreadSupervisor({ workspacePath: "/ws" });
+    await supervisor.createThread();
+    const ui = vi.mocked(session.bindExtensions).mock.calls[0]![0].uiContext!;
+    const events: string[] = [];
+    const unsubscribe = supervisor.subscribe(
+      "t1",
+      (event) => {
+        events.push(event.type);
+        if (event.type === "extension_ui_request") {
+          void supervisor.respondToHostUiRequest("t1", {
+            requestId: event.request.id,
+            confirmed: true,
+          });
+        }
+      },
+      { includeSnapshot: false },
+    );
+    try {
+      await Promise.resolve();
+      await expect(
+        ui.confirm("Cancelled", "Run?", { signal: AbortSignal.abort() }),
+      ).resolves.toBe(false);
+      await expect(ui.confirm("Next", "Run?")).resolves.toBe(true);
+      expect(events).toEqual(["extension_ui_request", "extension_ui_resolved"]);
+    } finally {
+      unsubscribe();
+      await supervisor.dispose();
+    }
   });
 
   it("disposes a session when subscribing fails", async () => {

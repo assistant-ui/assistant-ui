@@ -1,0 +1,49 @@
+---
+title: Server rendering
+description: What AuiProvider renders on the server, and when it is safe to change state after hydration.
+---
+
+`AuiProvider` can render on the server. It renders the client's initial state, does not subscribe or run effects, and destroys the client when Solid disposes the render root, so a request leaves nothing behind.
+
+In the browser, descendants read the same initial state during their first render, so hydration matches the server's HTML. The provider then mounts the client, before the `onSettled` callbacks of its descendants run. Run actions that change state from `onSettled` or from event handlers, not while a component renders:
+
+```tsx title="src/Draft.tsx"
+import { useAui } from "@assistant-ui/solid";
+import { onSettled } from "solid-js";
+
+export const Draft = (props: { text: string }) => {
+  const aui = useAui();
+
+  onSettled(() => {
+    aui.composer.setText(props.text);
+  });
+
+  return null;
+};
+```
+
+## What belongs on the server
+
+Keep provider credentials, `streamText`, and the streaming response in a server route. The browser receives only the UI message stream. The [quickstart](/docs/solid/quickstart) shows such a route.
+
+## Without React installed
+
+An app that [aliases `react` to the standalone shim](/docs/solid/runtimes#your-own-store) also has to let Vite bundle the assistant-ui packages for the server. Vite otherwise loads them through Node.js, which ignores the alias, and the page fails with `Cannot find package 'react'`:
+
+```ts title="vite.config.ts"
+import solid from "@solidjs/vite-plugin";
+import { defineConfig } from "vite";
+
+export default defineConfig({
+  plugins: [solid({ start: true, ssr: true })],
+  resolve: {
+    noExternal: [/^@assistant-ui\//],
+    alias: {
+      "react/compiler-runtime": "@assistant-ui/tap/standalone-shim/compiler-runtime",
+      react: "@assistant-ui/tap/standalone-shim",
+    },
+  },
+});
+```
+
+The [`with-solid` example](https://github.com/assistant-ui/assistant-ui/tree/main/examples/with-solid) is a server-rendered app with this setup.

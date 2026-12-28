@@ -3,17 +3,13 @@ import type {
   BlockNode,
   InlineNode,
   ListItemNode,
-  MarkdownNode,
   TableAlign,
   TableRowNode,
 } from "../ast";
 import { plainText } from "../plain-text";
 import { createMarkdownSession } from "../session";
 
-type RenderedNode = Exclude<
-  MarkdownNode,
-  { type: "root" | "tableRow" | "tableCell" }
->;
+import { isSameComponents, type RenderedNode } from "../components";
 
 export type MarkdownComponentProps<
   Type extends RenderedNode["type"] = RenderedNode["type"],
@@ -269,14 +265,6 @@ const Block = defineComponent(
     },
   { name: "MarkdownBlock", props: ["node", "components"] },
 );
-
-const isSameComponents = (a: MarkdownComponents, b: MarkdownComponents) => {
-  const keys = Object.keys(a) as (keyof MarkdownComponents)[];
-  return (
-    keys.length === Object.keys(b).length &&
-    keys.every((key) => Object.hasOwn(b, key) && a[key] === b[key])
-  );
-};
 
 const noComponents: MarkdownComponents = {};
 

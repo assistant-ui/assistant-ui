@@ -64,7 +64,7 @@ const useMcpManagerResource = (
   );
   const storageScopeKey =
     storage.scopeId === undefined ? "unscoped" : `scoped:${storage.scopeId}`;
-  const { customServers, isHydrated, updateCustomServers, removeCustomServer } =
+  const { customServers, isHydrated, addCustomServer, removeCustomServer } =
     useResource(
       withKey(
         storageScopeKey,
@@ -299,7 +299,7 @@ const useMcpManagerResource = (
         ...(requireApproval !== undefined ? { requireApproval } : {}),
         createdAt: Date.now(),
       };
-      updateCustomServers((prev) => [...prev, record]);
+      await addCustomServer(record);
       return record.id;
     },
     removeServer: async (id) => {

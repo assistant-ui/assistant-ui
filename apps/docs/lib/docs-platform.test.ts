@@ -11,12 +11,14 @@ describe("docs platform", () => {
     expect(isPlatform("rn")).toBe(true);
     expect(isPlatform("ink")).toBe(true);
     expect(isPlatform("vue")).toBe(true);
-    expect(isPlatform("svelte")).toBe(false);
+    expect(isPlatform("solid")).toBe(true);
+    expect(isPlatform("svelte")).toBe(true);
+    expect(isPlatform("angular")).toBe(false);
   });
 
   it("falls back to React for missing or invalid platform parameters", () => {
     expect(resolveDocsPlatform(null)).toBe("react");
-    expect(resolveDocsPlatform("svelte")).toBe("react");
+    expect(resolveDocsPlatform("angular")).toBe("react");
   });
 
   it("adds the selected platform without dropping other parameters", () => {

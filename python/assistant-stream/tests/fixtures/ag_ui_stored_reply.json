@@ -786,6 +786,13 @@
           "subagentRunId": "sub-1"
         },
         {
+          "type": "CUSTOM",
+          "timestamp": 1796900104750,
+          "name": "note",
+          "value": 1,
+          "subagentRunId": "sub-1"
+        },
+        {
           "type": "TOOL_CALL_START",
           "timestamp": 1796900104800,
           "toolCallId": "stc1",
@@ -924,6 +931,11 @@
                     },
                     "result": "hit",
                     "parentId": "sm1"
+                  },
+                  {
+                    "type": "data",
+                    "name": "note",
+                    "data": 1
                   }
                 ],
                 "metadata": {

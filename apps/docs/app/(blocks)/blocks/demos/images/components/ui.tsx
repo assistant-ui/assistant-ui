@@ -79,8 +79,6 @@ export const focusRing =
 export const rSurface = "rounded-(--radius)";
 export const rItem = "rounded-[calc(var(--radius)-4px)]";
 
-export const listRow = `hover:bg-accent flex h-8 items-center gap-2 px-2 transition-colors motion-reduce:transition-none ${rItem} ${focusRing}`;
-
 export const iconButton = `text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground/90 dark:hover:bg-foreground/[0.09] flex size-7 shrink-0 items-center justify-center rounded-full transition-[background-color,color,scale] duration-150 active:scale-[0.96] disabled:pointer-events-none disabled:opacity-40 motion-reduce:transition-none [&_svg]:size-3.5 ${focusRing}`;
 
 /* A control that is only its words, 28px tall. */

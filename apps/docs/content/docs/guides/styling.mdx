@@ -83,7 +83,7 @@ export function Chat() {
 }
 ```
 
-`Thread` takes `Welcome`, `AssistantMessage`, `Indicator`, `ToolFallback`, `ToolGroup`, `ReasoningGroup`, `TaskGroup` and `ComposerExtra` ([ThreadComponents](/elements/thread#threadcomponents)). Inside a message you build yourself, `MessagePrimitive.Parts` takes a `components` prop the same way, such as `Text` or `Image` ([Message](/docs/primitives/message)).
+To change only how assistant text, images or files render, set `components.AssistantParts` on `Thread`. See [ThreadComponents](/elements/thread#threadcomponents) for all available slots. Inside a message you build yourself, `MessagePrimitive.Parts` takes a `components` prop the same way, such as `Text` or `Image` ([Message](/docs/primitives/message)).
 
 ## Style by state with data attributes
 
@@ -131,7 +131,7 @@ export function AssistantMessage() {
 | `data-active` | `ThreadListItemPrimitive.Root`, `ThreadListPrimitive.New` | The thread that's open |
 | `data-dragging` | `ComposerPrimitive.AttachmentDropzone` | A file is dragged over it |
 | `data-compact` | `ComposerPrimitive.Root` with `compact` | The input fits on one line |
-| `data-run-state` = `stale`, `in-progress` | `ErrorPrimitive.Root` | Another tab or session drove the run |
+| `data-run-state` = `stale`, `in-progress` | `ErrorPrimitive.Root` | The reply is running remotely or the lease expired on an empty reply. [Style a single reply](/docs/primitives/error#read-the-state-of-one-reply). |
 
 Action buttons such as `ComposerPrimitive.Send` also get the `disabled` attribute when they can't act. Each [primitive's page](/docs/primitives) and its API reference describe its attributes.
 

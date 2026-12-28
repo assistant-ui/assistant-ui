@@ -11,7 +11,7 @@ import {
 import {
   convertToModelMessages,
   createUIMessageStreamResponse,
-  stepCountIs,
+  isStepCount,
   streamText,
   toUIMessageStream,
   type UIMessage,
@@ -126,7 +126,7 @@ export async function POST(req: Request) {
   const result = streamText({
     abortSignal: req.signal,
     model: languageModel(provider.id, apiKey, model.id),
-    system: system ? `${SYSTEM}\n\n${system}` : SYSTEM,
+    instructions: system ? `${SYSTEM}\n\n${system}` : SYSTEM,
     messages: await convertToModelMessages(
       unstable_injectInteractableContext(
         injectQuoteContext(notePassageBlock(messages)),
@@ -134,7 +134,7 @@ export async function POST(req: Request) {
       { tools: aiSDKTools },
     ),
     tools: aiSDKTools,
-    stopWhen: stepCountIs(8),
+    stopWhen: isStepCount(8),
   });
 
   return createUIMessageStreamResponse({

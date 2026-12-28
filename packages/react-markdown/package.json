@@ -1,6 +1,6 @@
 {
   "name": "@assistant-ui/react-markdown",
-  "version": "0.14.29",
+  "version": "0.14.31",
   "description": "Markdown rendering for assistant-ui",
   "keywords": [
     "markdown",
@@ -30,12 +30,19 @@
     "./preprocess": {
       "types": "./dist/preprocess.d.ts",
       "default": "./dist/preprocess.js"
+    },
+    "./internal": {
+      "types": "./dist/internal.d.ts",
+      "default": "./dist/internal.js"
     }
   },
   "typesVersions": {
     "*": {
       "code-fence": [
         "./dist/code-fence.d.ts"
+      ],
+      "internal": [
+        "./dist/internal.d.ts"
       ],
       "preprocess": [
         "./dist/preprocess.d.ts"
@@ -69,7 +76,7 @@
     "react-markdown": "^10.1.0"
   },
   "peerDependencies": {
-    "@assistant-ui/react": "^0.15.0",
+    "@assistant-ui/react": "^0.15.0 || ^0.16.0",
     "@types/react": "*",
     "react": "^18 || ^19"
   },

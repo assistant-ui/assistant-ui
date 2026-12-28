@@ -31,4 +31,14 @@ describe("truncate", () => {
     expect(truncate("react", 3.2, 3)).toBe("");
     expect(truncate("react", 3.2, 0)).toBe("");
   });
+
+  it("cuts before a surrogate pair the width ends inside", () => {
+    const cut = truncate("😀😀😀", 3.2, 8);
+    expect(cut).toBe("😀…");
+    expect(textWidth(cut, 3.2)).toBeLessThanOrEqual(8);
+  });
+
+  it("draws nothing when only half of the first character fits", () => {
+    expect(truncate("😀😀😀", 3.2, 4)).toBe("");
+  });
 });

@@ -143,11 +143,15 @@ export function ComposerAddDocument() {
     const asset = result.assets[0];
     if (!asset) return;
 
-    await aui.composer.addAttachment({
-      name: asset.name,
-      type: asset.mimeType ?? "application/pdf",
-      uri: asset.uri,
-    } as NativeFile);
+    try {
+      await aui.composer.addAttachment({
+        name: asset.name,
+        type: asset.mimeType ?? "application/pdf",
+        uri: asset.uri,
+      } as NativeFile);
+    } catch {
+      // composer.attachmentAddError reports the reason.
+    }
   };
 
   return (

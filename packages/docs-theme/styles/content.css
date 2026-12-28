@@ -159,6 +159,7 @@
   font-family: var(--fd-font-mono);
   font-size: 0.8125rem !important;
   font-weight: 500 !important;
+  overflow-wrap: anywhere;
 }
 
 /* The components layer lets utilities on a not-prose component's code win. */

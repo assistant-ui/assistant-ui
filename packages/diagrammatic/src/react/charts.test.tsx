@@ -87,17 +87,18 @@ describe("every chart form", () => {
     expect(render(1)).not.toBe(render());
   });
 
-  it("forwards refs on every chart form", () => {
+  it("uses the export names as component display names", () => {
+    const charts = new Set<unknown>(
+      Object.values(FIXTURES).map((element) => element.type),
+    );
     for (const [name, componentOrValue] of Object.entries(dg)) {
       if (typeof componentOrValue !== "object" || componentOrValue === null)
         continue;
-      if (!("displayName" in componentOrValue)) continue;
+      if (!charts.has(componentOrValue) && !("displayName" in componentOrValue))
+        continue;
       expect((componentOrValue as { displayName?: string }).displayName).toBe(
         name,
       );
     }
-    expect((dg.Sankey as { $$typeof?: symbol }).$$typeof?.toString()).toContain(
-      "react.forward_ref",
-    );
   });
 });

@@ -99,7 +99,7 @@ function ossSubProject(slug: SubProjectSlug): OssProjectInput {
     repo: OSS_MONOREPO,
     path: project.path,
     site: `/${slug}`,
-    npm: project.oss.npm,
+    ...(project.oss.npm && { npm: project.oss.npm }),
     license: "MIT",
   };
 }

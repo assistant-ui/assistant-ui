@@ -1,9 +1,9 @@
 ---
 title: "Image generation"
-description: "A dot grid holds the frame while the image resolves out of a blur."
+description: "A dot grid that holds the frame while an image is being generated."
 ---
 
-Image generation holds the frame for an image that has not arrived yet: a pulsing dot grid over a blurred gradient while generating, settling into a sharp gradient once done. With a runtime it tracks a tool call's status; standalone you drive `prompt` and `generating` yourself.
+Image generation holds the frame for an image that has not arrived yet: a pulsing dot grid over a blurred gradient while generating, settling into a sharp gradient once done. It never shows the image itself, so swap in an image renderer when the result arrives. With a runtime it tracks a tool call's status; standalone you drive `prompt` and `generating` yourself.
 
 ## Getting started
 
@@ -25,15 +25,22 @@ import { ImageGeneration } from "@/components/assistant-ui/elements/image-genera
 export default defineToolkit({
   generate_image: {
     execute: externalTool(),
-    render: ({ args, status }) => (
-      <ImageGeneration
-        prompt={args.prompt ?? ""}
-        generating={status.type === "running"}
-      />
-    ),
+    render: ({ args, status, result, isError }) =>
+      isError || status.type === "incomplete" ? (
+        <p role="alert">The image could not be generated.</p>
+      ) : result?.imageUrl ? (
+        <img src={result.imageUrl} alt={args.prompt ?? ""} />
+      ) : (
+        <ImageGeneration
+          prompt={args.prompt ?? ""}
+          generating={status.type === "running"}
+        />
+      ),
   },
 });
 ```
+
+`imageUrl` stands for the field your tool returns.
 
 `execute: externalTool()` marks a tool a backend route or image provider runs, not the browser: the compiler drops it from the client bundle and keeps only `render`.
 
@@ -213,6 +220,8 @@ Both lanes take `className` on the root. The "1024 × 1024" label and the prompt
 |------|------|-------------|
 | `args` | `{ prompt?: string }` | Model-supplied arguments. Partial while streaming. |
 | `status.type` | `"running" \| "complete" \| "incomplete" \| "requires-action"` | Lifecycle of the call. `"running"` is the only state that should show the generating dots. |
+| `result` | your tool's result | Set once the call returns. Holds the image to render in place of this element, or the error of a failed call. |
+| `isError` | `boolean \| undefined` | Whether `result` is an error. |
 
 See [Tool UI](/docs/tools/tool-ui) for the full tool-call part shape.
 

@@ -34,33 +34,35 @@ describe("ApprovalCard", () => {
   });
 
   it("uses custom action labels", () => {
-    const onAllowOnce = vi.fn();
-    const onAlwaysAllow = vi.fn();
-    const onDeny = vi.fn();
+    const decisions: string[] = [];
     render(
       <ApprovalCard
         {...cardProps}
         allowOnceLabel="Publish now"
         alwaysAllowLabel="Always publish"
         denyLabel="Keep as draft"
-        onAllowOnce={onAllowOnce}
-        onAlwaysAllow={onAlwaysAllow}
-        onDeny={onDeny}
+        onAllowOnce={() => decisions.push("once")}
+        onAlwaysAllow={() => decisions.push("always")}
+        onDeny={() => decisions.push("deny")}
       />,
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Publish now" }));
+    expect(decisions).toEqual(["once"]);
     fireEvent.click(screen.getByRole("button", { name: "Always publish" }));
+    expect(decisions).toEqual(["once", "always"]);
     fireEvent.click(screen.getByRole("button", { name: "Keep as draft" }));
-
-    expect(onAllowOnce).toHaveBeenCalledOnce();
-    expect(onAlwaysAllow).toHaveBeenCalledOnce();
-    expect(onDeny).toHaveBeenCalledOnce();
+    expect(decisions).toEqual(["once", "always", "deny"]);
   });
 
   it("omits the command field when no command is supplied", () => {
-    const { container } = render(<ApprovalCard {...cardProps} />);
+    const { container, rerender } = render(
+      <ApprovalCard {...cardProps} command="npm publish" />,
+    );
+    expect(screen.getByText("npm publish")).toBeTruthy();
 
+    rerender(<ApprovalCard {...cardProps} />);
+    expect(screen.queryByText("npm publish")).toBeNull();
     expect(container.querySelector(".font-mono")).toBeNull();
   });
 
@@ -95,9 +97,14 @@ describe("ApprovalCard", () => {
     const onDeny = vi.fn();
     render(<ApprovalCard {...cardProps} onDeny={onDeny} />);
 
+    const deny = screen.getByRole("button", { name: "Deny" });
     fireEvent.keyDown(screen.getByRole("group"), { key: "Escape" });
+    deny.focus();
+    fireEvent.keyDown(deny, { key: "Escape" });
 
     expect(onDeny).not.toHaveBeenCalled();
+    fireEvent.click(deny);
+    expect(onDeny).toHaveBeenCalledOnce();
   });
 
   it("announces receipt text and allows it to be overridden", () => {
