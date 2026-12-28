@@ -463,7 +463,7 @@ class AgUiMessageFolder:
                 part = {"type": "data", "name": name}
                 if "value" in event:
                     part["data"] = event["value"]
-                self._order.append(("data", part, _ROOT))
+                self._order.append(("data", part, scope))
         elif kind in ("REASONING_START", "REASONING_END") or kind.startswith(
             "REASONING_MESSAGE_"
         ):

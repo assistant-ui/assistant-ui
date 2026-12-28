@@ -323,7 +323,7 @@ export type AgUiEvent =
       subagentRunId?: string;
     }
   | { type: "RAW"; event: any; source?: string }
-  | { type: "CUSTOM"; name: string; value: any }
+  | { type: "CUSTOM"; name: string; value: any; subagentRunId?: string }
   | { type: "STATE_SNAPSHOT"; snapshot: any }
   | { type: "STATE_DELTA"; delta: any[] }
   | { type: "MESSAGES_SNAPSHOT"; messages: any[] }

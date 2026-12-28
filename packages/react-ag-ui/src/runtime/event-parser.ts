@@ -416,7 +416,10 @@ export const parseAgUiEvent = (
     case "CUSTOM": {
       const name = getString("name");
       if (!name) return reject("missing name");
-      return { type: "CUSTOM", name, value: payload.value };
+      return withOptional(
+        { type: "CUSTOM" as const, name, value: payload.value },
+        { subagentRunId: getString("subagentRunId") },
+      );
     }
     case "SUBAGENT_STARTED": {
       const subagentRunId = getString("subagentRunId");

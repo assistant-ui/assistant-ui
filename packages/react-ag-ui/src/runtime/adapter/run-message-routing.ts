@@ -90,6 +90,10 @@ export function ownerOf(
     case "SUBAGENT_FINISHED":
     case "SUBAGENT_ERROR":
       return ownerForSubagent(messages, event.subagentRunId);
+    case "CUSTOM":
+      return event.subagentRunId === undefined
+        ? messages.current
+        : ownerForSubagent(messages, event.subagentRunId);
     case "ACTIVITY_SNAPSHOT":
       if (event.activityType === MCP_APPS_ACTIVITY_TYPE) {
         const owner = ownerForToolCall(messages, event.content.toolCallId);
