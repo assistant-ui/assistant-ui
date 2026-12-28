@@ -68,10 +68,10 @@ export type CloudRunLease = {
   heartbeat_interval_ms: number;
 };
 
-type AssistantCloudThreadMessageListQuery = {
-  format?: string;
-  limit?: number;
-  after?: string;
+export type AssistantCloudThreadMessageListQuery = {
+  format?: string | undefined;
+  limit?: number | undefined;
+  after?: string | undefined;
 };
 
 const MESSAGE_PAGE_SIZE = 200;

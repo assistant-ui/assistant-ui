@@ -39,7 +39,6 @@ describe("AssistantCloudAPI", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0]!;
 
-    // false and undefined values are excluded from query params; others are serialized
     expect(url.toString()).toBe(
       "https://backend.assistant-api.com/v1/threads?detailed=true&page=2",
     );

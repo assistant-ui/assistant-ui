@@ -1,13 +1,11 @@
 import type { AssistantCloudAPI } from "./AssistantCloudAPI";
 import { AssistantCloudProjectThreadMessages } from "./AssistantCloudProjectThreadMessages";
-import { decodeCloudThread, type CloudThread } from "./AssistantCloudThreads";
+import {
+  decodeCloudThread,
+  type CloudThread,
+  type AssistantCloudThreadsListQuery,
+} from "./AssistantCloudThreads";
 import { readCloudArray, readCloudRecord } from "./cloudResponse";
-
-type AssistantCloudProjectThreadsListQuery = {
-  is_archived?: boolean;
-  limit?: number;
-  after?: string;
-};
 
 type AssistantCloudProjectThreadsListResponse = {
   threads: CloudThread[];
@@ -24,7 +22,7 @@ export class AssistantCloudProjectThreads {
   }
 
   public async list(
-    query?: AssistantCloudProjectThreadsListQuery,
+    query?: AssistantCloudThreadsListQuery,
   ): Promise<AssistantCloudProjectThreadsListResponse> {
     const response = readCloudRecord(
       await this.cloud.makeRequest("/projects/threads", {

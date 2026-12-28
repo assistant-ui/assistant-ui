@@ -3,14 +3,9 @@ import {
   decodeCloudMessage,
   decodeCloudMessagePaging,
   type CloudMessage,
+  type AssistantCloudThreadMessageListQuery,
 } from "./AssistantCloudThreadMessages";
 import { readCloudArray, readCloudRecord } from "./cloudResponse";
-
-type AssistantCloudProjectThreadMessageListQuery = {
-  format?: string;
-  limit?: number;
-  after?: string;
-};
 
 type AssistantCloudProjectThreadMessageListResponse = {
   messages: CloudMessage[];
@@ -33,7 +28,7 @@ export class AssistantCloudProjectThreadMessages {
 
   public async list(
     threadId: string,
-    query?: AssistantCloudProjectThreadMessageListQuery,
+    query?: AssistantCloudThreadMessageListQuery,
   ): Promise<AssistantCloudProjectThreadMessageListResponse> {
     const response = readCloudRecord(
       await this.cloud.makeRequest(
