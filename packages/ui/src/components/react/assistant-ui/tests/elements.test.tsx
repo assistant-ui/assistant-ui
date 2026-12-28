@@ -14,7 +14,12 @@ import {
 
 import { AgentPlan } from "../elements/agent-plan";
 import { AgentStatus, type AgentState } from "../elements/agent-status";
+import { ApprovalCard } from "../elements/approval-card";
 import { Chart } from "../elements/chart";
+import {
+  ChatPanelAssistantMessage,
+  ChatPanelUserMessage,
+} from "../elements/chat-panel";
 import { CheckpointHistory } from "../elements/checkpoint-history";
 import { CodeDiff } from "../elements/code-diff";
 import { CommandPalette } from "../elements/command-palette";
@@ -24,6 +29,7 @@ import { ContextBreakdown } from "../elements/context-breakdown";
 import { CostMeter } from "../elements/cost-meter";
 import { DataTable } from "../elements/data-table";
 import { DocumentReference } from "../elements/document-reference";
+import { EditMessage } from "../elements/edit-message";
 import { FeedbackDialog } from "../elements/feedback-dialog";
 import { File } from "../elements/file";
 import { FileTree } from "../elements/file-tree";
@@ -55,6 +61,7 @@ import { RetrievalChunks } from "../elements/retrieval-chunks";
 import { ReviewableDiff } from "../elements/reviewable-diff";
 import { ScoreBreakdown } from "../elements/score-breakdown";
 import { SettingsPanel } from "../elements/settings-panel";
+import { SharedConversation } from "../elements/shared-conversation";
 import { SpecSheet } from "../elements/spec-sheet";
 import { StreamingText } from "../elements/streaming-text";
 import { SubagentList } from "../elements/subagent-list";
@@ -1894,5 +1901,89 @@ describe("state that is carried by more than colour", () => {
 
     expect(dispatchPlainEnter(input).defaultPrevented).toBe(true);
     expect(onInsert).toHaveBeenCalledOnce();
+  });
+});
+
+describe("text with no space to break at", () => {
+  const url = `https://example.com/${"path".repeat(40)}`;
+
+  it.each<[string, () => ReactElement]>([
+    [
+      "ApprovalCard",
+      () => (
+        <ApprovalCard
+          state="request"
+          title="Run command"
+          subtitle="Shell"
+          command={url}
+        />
+      ),
+    ],
+    [
+      "EditMessage",
+      () => <EditMessage value={url} discardedReplies={0} editing={false} />,
+    ],
+    [
+      "ReadAloud",
+      () => (
+        <ReadAloud
+          words={[url]}
+          spokenIndex={0}
+          playing={false}
+          rate={1}
+          elapsed="0:00"
+          duration="0:01"
+        />
+      ),
+    ],
+    [
+      "WebSearch",
+      () => (
+        <WebSearch
+          query={url}
+          results={[]}
+          visibleResults={0}
+          searching={false}
+          cycle={0}
+        />
+      ),
+    ],
+    [
+      "MessagePair",
+      () => (
+        <MessagePair
+          userMessage={url}
+          words={[]}
+          visibleWords={0}
+          streaming={false}
+        />
+      ),
+    ],
+    [
+      "SharedConversation",
+      () => (
+        <SharedConversation
+          title="Thread"
+          sharedBy="Mara"
+          sharedAt="today"
+          turns={[{ id: "1", role: "user", text: url }]}
+        />
+      ),
+    ],
+    [
+      "ChatPanelUserMessage",
+      () => <ChatPanelUserMessage>{url}</ChatPanelUserMessage>,
+    ],
+    [
+      "ChatPanelAssistantMessage",
+      () => <ChatPanelAssistantMessage>{url}</ChatPanelAssistantMessage>,
+    ],
+  ])("wraps inside %s", (_name, element) => {
+    render(element());
+    expect(
+      screen
+        .getByText(url, { exact: false })
+        .closest(".break-words, .wrap-anywhere"),
+    ).not.toBeNull();
   });
 });

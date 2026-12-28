@@ -42,7 +42,7 @@ export function MessagePair({
     >
       <p
         className={cn(
-          "max-w-[85%] self-end text-sm",
+          "max-w-[85%] self-end text-sm break-words",
           variant === "bubble"
             ? cn(paper, "rounded-2xl px-3.5 py-2")
             : "text-foreground/90 text-end",
@@ -55,7 +55,7 @@ export function MessagePair({
         tabIndex={-1}
         className="group/message focus-visible:ring-foreground/20 flex flex-col items-start rounded-lg outline-none focus-visible:ring-1"
       >
-        <p className="min-h-[4.25rem] text-sm leading-relaxed">
+        <p className="min-h-[4.25rem] max-w-full text-sm leading-relaxed break-words">
           {shown.map((word, index) => {
             const fresh = streaming && shown.length - 1 - index < 2;
 

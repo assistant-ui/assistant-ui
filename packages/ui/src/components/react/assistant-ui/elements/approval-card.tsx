@@ -107,7 +107,10 @@ export function ApprovalCard({
       </div>
 
       {description ? (
-        <p id={descriptionId} className="text-foreground/60 text-[13px]">
+        <p
+          id={descriptionId}
+          className="text-foreground/60 text-[13px] break-words"
+        >
           {description}
         </p>
       ) : null}
@@ -116,7 +119,7 @@ export function ApprovalCard({
         <div
           className={cn(
             field,
-            "text-foreground/70 rounded-xl px-3.5 py-2.5 font-mono text-xs",
+            "text-foreground/70 rounded-xl px-3.5 py-2.5 font-mono text-xs break-words",
           )}
         >
           {command}

@@ -51,7 +51,7 @@ export function ReadAloud({
 
       {...props}
     >
-      <p className="text-[13.5px] leading-relaxed">
+      <p className="text-[13.5px] leading-relaxed break-words">
         {words.map((word, i) => (
           <span
             key={`${i}-${word}`}
