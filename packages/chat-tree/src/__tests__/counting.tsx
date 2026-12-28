@@ -1,38 +1,11 @@
-import { createElement, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import type {
   TreeComponentProps,
   TreeComponents,
 } from "react-unist-statepatch";
+import { hastComponents } from "react-unist-statepatch/hast";
 import { CodeTokens } from "../react/renderer.tsx";
 
-const TAGS = [
-  "p",
-  "h1",
-  "h2",
-  "h3",
-  "h4",
-  "h5",
-  "h6",
-  "hr",
-  "br",
-  "blockquote",
-  "ol",
-  "ul",
-  "li",
-  "table",
-  "thead",
-  "tbody",
-  "tr",
-  "th",
-  "td",
-  "pre",
-  "em",
-  "strong",
-  "del",
-  "a",
-  "img",
-  "input",
-];
 const NODES = [
   "conversation",
   "message",
@@ -42,7 +15,7 @@ const NODES = [
   "tool-result",
 ];
 
-/** Components that draw what the defaults draw, and count each time one runs. */
+/** Components that draw what the defaults draw, with a `div` around each chat node, and count each time one runs. */
 export function countingComponents(): {
   components: TreeComponents;
   renders: { count: number };
@@ -53,16 +26,14 @@ export function countingComponents(): {
       renders.count++;
       return (node as unknown as { value: string }).value;
     },
-    code: ({ node, ...props }) => {
-      renders.count++;
-      return <CodeTokens node={node as never} {...props} />;
-    },
   };
-  for (const tag of TAGS)
-    components[tag] = ({ node: _, children, ...props }: TreeComponentProps) => {
-      renders.count++;
-      return createElement(tag, props, children as ReactNode);
-    };
+  const defaults: TreeComponents = { ...hastComponents, code: CodeTokens };
+  for (const [name, Default] of Object.entries(defaults))
+    if (Default)
+      components[name] = (props: TreeComponentProps) => {
+        renders.count++;
+        return <Default {...props} />;
+      };
   for (const type of NODES)
     components[type] = ({ children }: TreeComponentProps) => {
       renders.count++;

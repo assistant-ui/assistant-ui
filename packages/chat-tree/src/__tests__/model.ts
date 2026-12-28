@@ -56,6 +56,10 @@ const usage = {
 
 /** `text` in pieces of about `size` characters, as a model streams tokens. */
 export const pieces = (text: string, size = 4): string[] => {
+  if (!Number.isInteger(size) || size < 1)
+    throw new RangeError(
+      `pieces: size must be a positive integer, not ${size}`,
+    );
   const out: string[] = [];
   for (let i = 0; i < text.length; i += size) out.push(text.slice(i, i + size));
   return out;

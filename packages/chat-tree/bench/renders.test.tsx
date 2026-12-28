@@ -17,7 +17,8 @@ import { act, render } from "@testing-library/react";
 import { memo, type ReactNode } from "react";
 import { applyStatepatch } from "unist-util-statepatch";
 import type { Node, Parent } from "unist";
-import { it } from "vitest";
+import { hastNameOf, hastPropsOf } from "react-unist-statepatch/hast";
+import { expect, it } from "vitest";
 import { countingComponents } from "../src/__tests__/counting.tsx";
 import { LONG_ANSWER } from "../src/__tests__/model.ts";
 import { askWeather } from "../src/__tests__/run.ts";
@@ -33,18 +34,73 @@ const ANSWER = Array.from({ length: 4 }, () => LONG_ANSWER).join("\n");
 
 const memoTree = (components: TreeComponents) => {
   const MemoNode = memo(function DrawNode({ node }: { node: Node }): ReactNode {
-    const name =
-      node.type === "element"
-        ? (node as unknown as { tagName: string }).tagName
-        : node.type;
-    const Component = components[name]!;
-    const children = (node as Partial<Parent>).children?.map((child, i) => (
-      <MemoNode key={i} node={child} />
-    ));
-    return <Component node={node}>{children}</Component>;
+    const Component = components[hastNameOf(node)];
+    const nodes = (node as Partial<Parent>).children;
+    const children = nodes?.length
+      ? nodes.map((child, i) => <MemoNode key={i} node={child} />)
+      : undefined;
+    if (!Component) return children;
+    return (
+      <Component {...hastPropsOf(node)} node={node}>
+        {children}
+      </Component>
+    );
   });
   return MemoNode;
 };
+
+type Frame = Awaited<ReturnType<typeof askWeather>>["frames"][number];
+
+/** Each way to draw the frames: mounts, and returns the page and what applies a frame to it. */
+const WAYS: [
+  string,
+  (components: TreeComponents) => {
+    page: HTMLElement;
+    step: (ops: Frame) => void;
+  },
+][] = [
+  [
+    "everything",
+    (components) => {
+      let tree: ConversationNode | undefined;
+      const view = render(<div />);
+      return {
+        page: view.container,
+        step: (ops) => {
+          tree = applyStatepatch(tree as ConversationNode, ops);
+          view.rerender(
+            <ChatTreeRenderer tree={tree} components={components} />,
+          );
+        },
+      };
+    },
+  ],
+  [
+    "memo by identity",
+    (components) => {
+      let tree: ConversationNode | undefined;
+      const MemoNode = memoTree(components);
+      const view = render(<div />);
+      return {
+        page: view.container,
+        step: (ops) => {
+          tree = applyStatepatch(tree as ConversationNode, ops);
+          view.rerender(<MemoNode node={tree} />);
+        },
+      };
+    },
+  ],
+  [
+    "TreeRenderer (subscriptions)",
+    (components) => {
+      const store = new TreeStore<ConversationNode>();
+      const view = render(
+        <ChatTreeRenderer tree={store} components={components} />,
+      );
+      return { page: view.container, step: (ops) => store.apply(ops) };
+    },
+  ],
+];
 
 const stats = (xs: number[]) => {
   const sorted = xs.slice().sort((a, b) => a - b);
@@ -53,6 +109,32 @@ const stats = (xs: number[]) => {
   const mean = xs.reduce((a, b) => a + b, 0) / xs.length;
   return { mean, p50: at(0.5), p95: at(0.95), max: sorted.at(-1)! };
 };
+
+it("draws the same page each way, footnotes, tasks and images included", async () => {
+  const { frames } = await askWeather({
+    answer: `Claim[^1] and [a link](https://a.example).
+
+- [x] done
+- [ ] open
+
+![A map](https://a.example/map.png)
+
+---
+
+[^1]: A note.
+`,
+  });
+  const pages = WAYS.map(([, mount]) => {
+    const { page, step } = mount(countingComponents().components);
+    for (const ops of frames) act(() => step(ops));
+    return page;
+  });
+  const [first] = pages;
+  expect(first!.querySelector("section[data-footnotes] li")).not.toBeNull();
+  expect(first!.querySelectorAll("input[type=checkbox]")).toHaveLength(2);
+  expect(first!.querySelector("img")?.alt).toBe("A map");
+  for (const page of pages) expect(page.innerHTML).toBe(first!.innerHTML);
+});
 
 it("renders per frame", async () => {
   const started = performance.now();
@@ -77,14 +159,9 @@ it("renders per frame", async () => {
 
   const rows: [string, ReturnType<typeof stats>, ReturnType<typeof stats>][] =
     [];
-  const measure = (
-    name: string,
-    mount: (
-      components: TreeComponents,
-    ) => (ops: (typeof frames)[number]) => void,
-  ) => {
+  for (const [name, mount] of WAYS) {
     const { components, renders } = countingComponents();
-    const step = mount(components);
+    const { step } = mount(components);
     const counts: number[] = [];
     const times: number[] = [];
     for (const ops of frames) {
@@ -95,30 +172,7 @@ it("renders per frame", async () => {
       counts.push(renders.count - before);
     }
     rows.push([name, stats(counts), stats(times)]);
-  };
-
-  measure("everything", (components) => {
-    let tree: ConversationNode | undefined;
-    const view = render(<div />);
-    return (ops) => {
-      tree = applyStatepatch(tree as ConversationNode, ops);
-      view.rerender(<ChatTreeRenderer tree={tree} components={components} />);
-    };
-  });
-  measure("memo by identity", (components) => {
-    let tree: ConversationNode | undefined;
-    const MemoNode = memoTree(components);
-    const view = render(<div />);
-    return (ops) => {
-      tree = applyStatepatch(tree as ConversationNode, ops);
-      view.rerender(<MemoNode node={tree} />);
-    };
-  });
-  measure("TreeRenderer (subscriptions)", (components) => {
-    const store = new TreeStore<ConversationNode>();
-    render(<ChatTreeRenderer tree={store} components={components} />);
-    return (ops) => store.apply(ops);
-  });
+  }
 
   const f = (n: number) => (n >= 10 ? n.toFixed(0) : n.toFixed(2));
   console.log(
