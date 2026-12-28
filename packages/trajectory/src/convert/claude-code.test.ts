@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
+import { toTree } from "../tree/convert.ts";
 import { claudeCodeFold } from "./claude-code-fold.ts";
 import { claudeCode, claudeCodeFiles, subagentOf } from "./claude-code.ts";
 import { emptySummary, foldText, usageOf, modelsOf } from "./shared.ts";
@@ -707,6 +708,43 @@ describe("claudeCodeFold", () => {
       gl2: { type: "file_list", file_list: { directory: "/repo" } },
       wf2: undefined,
     });
+  });
+
+  it("reads a PowerShell call, Claude Code's shell on Windows, as the shell command it is", () => {
+    const input = {
+      command: "npm test; Get-Content out.log",
+      timeout: 2000,
+      run_in_background: true,
+    };
+    const lines = [
+      user(0, "u1", null, "Test it"),
+      assistant(1, "a1", "u1", "m1", [
+        { type: "tool_use", id: "ps", name: "PowerShell", input },
+      ]),
+      user(2, "r1", "a1", [
+        { ...result("ps", "Exit code 1\n1 failed"), is_error: true },
+      ]),
+    ];
+    const doc = claudeCode.convert(new Map([[MAIN, lines.join("\n")]]));
+
+    expect(doc.trajectories[0]!.steps[1]!.actions![0]).toMatchObject({
+      task_detached: true,
+      canonical: {
+        type: "shell_command",
+        shell_command: {
+          command: input.command,
+          cwd: "/repo",
+          timeout_sec: 2,
+        },
+      },
+    });
+    const [call] = toTree(doc)!.children[1]!.children;
+    expect(call).toMatchObject({
+      kind: "shell",
+      status: "failed",
+      shell: { command: input.command },
+    });
+    expect(call).not.toHaveProperty("fallback");
   });
 
   it("drops a rewound branch's steps live and says so", () => {
