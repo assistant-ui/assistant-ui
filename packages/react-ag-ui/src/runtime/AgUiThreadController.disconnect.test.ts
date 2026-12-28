@@ -25,20 +25,61 @@ const userMessage: AppendMessage = {
   startRun: true,
 };
 
-function createController(events: object[]) {
+const toSse = (events: object[]) =>
+  events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join("");
+
+function createControllerWithBody(getBody: (init: RequestInit) => BodyInit) {
   const agent = new HttpAgent({
     url: "https://example.invalid",
-    fetch: async () =>
-      new Response(
-        events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(""),
-        { headers: { "Content-Type": "text/event-stream" } },
-      ),
+    fetch: async (_url: unknown, init: RequestInit) =>
+      new Response(getBody(init), {
+        headers: { "Content-Type": "text/event-stream" },
+      }),
   });
   return new AgUiThreadController({
     agent,
     logger: makeLogger(),
     showThinking: false,
   });
+}
+
+const createController = (events: object[]) =>
+  createControllerWithBody(() => toSse(events));
+
+// The trailing state marker proves the opening events were applied while the
+// response is still open.
+function createHeldOpenController(
+  getOpeningEvents: (requestMessages: object[]) => object[],
+) {
+  const marker = { marker: "opening-events-applied" };
+  let endStream!: (lastEvents: object[]) => void;
+  const streamEnd = new Promise<object[]>((resolve) => {
+    endStream = resolve;
+  });
+  const core = createControllerWithBody((init) => {
+    const openingEvents = getOpeningEvents(
+      JSON.parse(init.body as string).messages ?? [],
+    );
+    return new ReadableStream<Uint8Array>({
+      async start(controller) {
+        const send = (events: object[]) =>
+          controller.enqueue(new TextEncoder().encode(toSse(events)));
+        send([...openingEvents, { type: "STATE_SNAPSHOT", snapshot: marker }]);
+        const lastEvents = await streamEnd;
+        if (lastEvents.length > 0) send(lastEvents);
+        controller.close();
+      },
+    });
+  });
+  const openingEventsApplied = new Promise<void>((resolve) => {
+    const unsubscribe = core.subscribe(() => {
+      if (JSON.stringify(core.getState()) === JSON.stringify(marker)) {
+        unsubscribe();
+        resolve();
+      }
+    });
+  });
+  return { core, openingEventsApplied, endStream };
 }
 
 const start = { type: "RUN_STARTED", threadId: "thread", runId: "run" };
@@ -732,10 +773,6 @@ describe("AgUiThreadController HTTP stream closure", () => {
   );
 
   it("keeps an unresolved-call snapshot running until the stream ends", async () => {
-    let releaseStream!: () => void;
-    const streamCanClose = new Promise<void>((resolve) => {
-      releaseStream = resolve;
-    });
     const events = [
       start,
       ...text,
@@ -782,47 +819,13 @@ describe("AgUiThreadController HTTP stream closure", () => {
           },
         ],
       },
-      { type: "STATE_SNAPSHOT", snapshot: { marker: "snapshot-imported" } },
     ];
-    const agent = new HttpAgent({
-      url: "https://example.invalid",
-      fetch: async () =>
-        new Response(
-          new ReadableStream<Uint8Array>({
-            async start(controller) {
-              controller.enqueue(
-                new TextEncoder().encode(
-                  events
-                    .map((event) => `data: ${JSON.stringify(event)}\n\n`)
-                    .join(""),
-                ),
-              );
-              await streamCanClose;
-              controller.close();
-            },
-          }),
-          { headers: { "Content-Type": "text/event-stream" } },
-        ),
-    });
-    const core = new AgUiThreadController({
-      agent,
-      logger: makeLogger(),
-      showThinking: false,
-    });
-    const snapshotImported = new Promise<void>((resolve) => {
-      const unsubscribe = core.subscribe(() => {
-        if (
-          JSON.stringify(core.getState()) ===
-          JSON.stringify({ marker: "snapshot-imported" })
-        ) {
-          unsubscribe();
-          resolve();
-        }
-      });
-    });
+    const { core, openingEventsApplied, endStream } = createHeldOpenController(
+      () => events,
+    );
 
     const run = core.append(userMessage);
-    await snapshotImported;
+    await openingEventsApplied;
     const answerDuringRun = core
       .getMessages()
       .find((message) => agUiWireMessageId(message) === "answer");
@@ -839,7 +842,7 @@ describe("AgUiThreadController HTTP stream closure", () => {
       subagentStatus: subagentDuringRun?.status,
     };
 
-    releaseStream();
+    endStream([]);
     await run;
 
     expect(statusDuringRun).toMatchObject({
@@ -882,10 +885,6 @@ describe("AgUiThreadController HTTP stream closure", () => {
   ])(
     "tracks an answer introduced only by a snapshot through $ending",
     async ({ runFinished, expectedStatus }) => {
-      let releaseStream!: () => void;
-      const streamCanClose = new Promise<void>((resolve) => {
-        releaseStream = resolve;
-      });
       const snapshotAnswer = {
         id: "snapshot-answer",
         role: "assistant",
@@ -898,69 +897,17 @@ describe("AgUiThreadController HTTP stream closure", () => {
           },
         ],
       };
-      const agent = new HttpAgent({
-        url: "https://example.invalid",
-        fetch: async (_url: unknown, init: RequestInit) => {
-          const messages = JSON.parse(init.body as string).messages ?? [];
-          const events = [
-            start,
-            {
-              type: "MESSAGES_SNAPSHOT",
-              messages: [...messages, snapshotAnswer],
-            },
-            {
-              type: "STATE_SNAPSHOT",
-              snapshot: { marker: "snapshot-imported" },
-            },
-          ];
-          return new Response(
-            new ReadableStream<Uint8Array>({
-              async start(controller) {
-                controller.enqueue(
-                  new TextEncoder().encode(
-                    events
-                      .map((event) => `data: ${JSON.stringify(event)}\n\n`)
-                      .join(""),
-                  ),
-                );
-                await streamCanClose;
-                if (runFinished) {
-                  controller.enqueue(
-                    new TextEncoder().encode(
-                      `data: ${JSON.stringify({
-                        type: "RUN_FINISHED",
-                        threadId: "thread",
-                        runId: "run",
-                      })}\n\n`,
-                    ),
-                  );
-                }
-                controller.close();
-              },
-            }),
-            { headers: { "Content-Type": "text/event-stream" } },
-          );
-        },
-      });
-      const core = new AgUiThreadController({
-        agent,
-        logger: makeLogger(),
-        showThinking: false,
-      });
-      const snapshotImported = new Promise<void>((resolve) => {
-        const unsubscribe = core.subscribe(() => {
-          if (
-            JSON.stringify(core.getState()) ===
-            JSON.stringify({ marker: "snapshot-imported" })
-          ) {
-            unsubscribe();
-            resolve();
-          }
-        });
-      });
+      const { core, openingEventsApplied, endStream } =
+        createHeldOpenController((messages) => [
+          start,
+          {
+            type: "MESSAGES_SNAPSHOT",
+            messages: [...messages, snapshotAnswer],
+          },
+        ]);
 
       const run = core.append(userMessage);
-      await snapshotImported;
+      await openingEventsApplied;
       const answerDuringRun = core
         .getMessages()
         .find(({ id }) => id === "snapshot-answer");
@@ -969,7 +916,11 @@ describe("AgUiThreadController HTTP stream closure", () => {
         answerStatus: answerDuringRun?.status,
       };
 
-      releaseStream();
+      endStream(
+        runFinished
+          ? [{ type: "RUN_FINISHED", threadId: "thread", runId: "run" }]
+          : [],
+      );
       await run;
 
       expect(
@@ -1006,10 +957,6 @@ describe("AgUiThreadController HTTP stream closure", () => {
   )(
     "keeps a moved-to assistant $shape running when a later snapshot adds a tool call through $ending",
     async ({ runFinished, expectedStatus, otherContent }) => {
-      let releaseStream!: () => void;
-      const streamCanClose = new Promise<void>((resolve) => {
-        releaseStream = resolve;
-      });
       const answer = { id: "answer", role: "assistant", content: "a1" };
       const other = (withCall: boolean) => ({
         id: "other",
@@ -1025,84 +972,32 @@ describe("AgUiThreadController HTTP stream closure", () => {
           ],
         }),
       });
-      const agent = new HttpAgent({
-        url: "https://example.invalid",
-        fetch: async (_url: unknown, init: RequestInit) => {
-          const messages = JSON.parse(init.body as string).messages ?? [];
-          const events = [
-            start,
-            {
-              type: "TEXT_MESSAGE_START",
-              messageId: "answer",
-              role: "assistant",
-            },
-            {
-              type: "TEXT_MESSAGE_CONTENT",
-              messageId: "answer",
-              delta: "a1",
-            },
-            { type: "TEXT_MESSAGE_END", messageId: "answer" },
-            {
-              type: "MESSAGES_SNAPSHOT",
-              messages: [...messages, answer, other(false)],
-            },
-            {
-              type: "MESSAGES_SNAPSHOT",
-              messages: [...messages, answer, other(true)],
-            },
-            {
-              type: "STATE_SNAPSHOT",
-              snapshot: { marker: "snapshots-imported" },
-            },
-          ];
-          return new Response(
-            new ReadableStream<Uint8Array>({
-              async start(controller) {
-                controller.enqueue(
-                  new TextEncoder().encode(
-                    events
-                      .map((event) => `data: ${JSON.stringify(event)}\n\n`)
-                      .join(""),
-                  ),
-                );
-                await streamCanClose;
-                if (runFinished) {
-                  controller.enqueue(
-                    new TextEncoder().encode(
-                      `data: ${JSON.stringify({
-                        type: "RUN_FINISHED",
-                        threadId: "thread",
-                        runId: "run",
-                      })}\n\n`,
-                    ),
-                  );
-                }
-                controller.close();
-              },
-            }),
-            { headers: { "Content-Type": "text/event-stream" } },
-          );
-        },
-      });
-      const core = new AgUiThreadController({
-        agent,
-        logger: makeLogger(),
-        showThinking: false,
-      });
-      const snapshotsImported = new Promise<void>((resolve) => {
-        const unsubscribe = core.subscribe(() => {
-          if (
-            JSON.stringify(core.getState()) ===
-            JSON.stringify({ marker: "snapshots-imported" })
-          ) {
-            unsubscribe();
-            resolve();
-          }
-        });
-      });
+      const { core, openingEventsApplied, endStream } =
+        createHeldOpenController((messages) => [
+          start,
+          {
+            type: "TEXT_MESSAGE_START",
+            messageId: "answer",
+            role: "assistant",
+          },
+          {
+            type: "TEXT_MESSAGE_CONTENT",
+            messageId: "answer",
+            delta: "a1",
+          },
+          { type: "TEXT_MESSAGE_END", messageId: "answer" },
+          {
+            type: "MESSAGES_SNAPSHOT",
+            messages: [...messages, answer, other(false)],
+          },
+          {
+            type: "MESSAGES_SNAPSHOT",
+            messages: [...messages, answer, other(true)],
+          },
+        ]);
 
       const run = core.append(userMessage);
-      await snapshotsImported;
+      await openingEventsApplied;
       const otherDuringRun = core
         .getMessages()
         .find(({ id }) => id === "other");
@@ -1111,7 +1006,11 @@ describe("AgUiThreadController HTTP stream closure", () => {
         status: otherDuringRun?.status,
       };
 
-      releaseStream();
+      endStream(
+        runFinished
+          ? [{ type: "RUN_FINISHED", threadId: "thread", runId: "run" }]
+          : [],
+      );
       await run;
 
       expect(statusDuringRun).toMatchObject({
