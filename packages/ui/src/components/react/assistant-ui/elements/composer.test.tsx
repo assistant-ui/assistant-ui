@@ -193,6 +193,17 @@ describe("ComposerCommandItem", () => {
 });
 
 describe("ComposerVoice", () => {
+  it.each([
+    [59, "0:59"],
+    [60, "1:00"],
+    [60.1, "1:00"],
+    [605, "10:05"],
+  ])("shows %d seconds as %s", (seconds, label) => {
+    render(<ComposerVoice recording seconds={seconds} />);
+
+    expect(screen.getByText(label)).toBeDefined();
+  });
+
   it("keeps the recording dot slot while transcribing", () => {
     const view = render(<ComposerVoice recording seconds={3} />);
     const row = view.container.querySelector('[data-slot="composer-voice"]')!;

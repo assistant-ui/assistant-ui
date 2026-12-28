@@ -157,7 +157,7 @@ export function VoiceInput() {
 <div data-slot="composer-voice" data-recording={/* true while capturing */}>
   {/* a pulsing dot, only while recording */}
   <div>{/* 14 bars, animated only while recording */}</div>
-  {/* a mono "0:SS" timer while recording, or a "Transcribing" shimmer once stopped */}
+  {/* a mono "M:SS" timer while recording, or a "Transcribing" shimmer once stopped */}
 </div>
 ```
 
@@ -239,7 +239,7 @@ Both lanes render the same shape; the pulsing dot, the bars, the timer, and the 
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
 | `recording` | `boolean` | required | Selects the animated-bars-and-timer state versus the flat-bars-and-shimmer state. |
-| `seconds` | `number` | required | Shown as `0:SS` while `recording` is `true`. |
+| `seconds` | `number` | required | Elapsed recording time, shown as `M:SS` while `recording` is `true`. |
 | `className` | `string` | | Merged onto the root. |
 
 ### ComposerVoiceButton
