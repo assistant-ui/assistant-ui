@@ -1152,7 +1152,6 @@
     "TS2304 return <ToolGroupRoot>{children}</ToolGroupRoot>;",
     "TS2304 return part.toolUI ?? <GenericToolUI {...part} />;",
     "TS2304 return part.toolUI ?? <GenericToolUI {...part} />;",
-    "TS2339 return part.toolUI ?? null;",
     "TS2552 return <ReasoningRoot>{children}</ReasoningRoot>;",
     "TS2552 return <ReasoningRoot>{children}</ReasoningRoot>;",
     "TS2657 <MessagePrimitive.If user>...</MessagePrimitive.If>"
