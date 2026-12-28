@@ -35,7 +35,7 @@ import {
   RefreshCwIcon,
   SquareIcon,
 } from "lucide-react";
-import type { FC } from "react";
+import { useEffect, useRef, type FC } from "react";
 
 // Startup exposes a loading placeholder thread; treat it as a new chat so
 // the composer mounts centered. Loads after startup keep the docked layout.
@@ -75,6 +75,25 @@ const ThreadHistorySkeleton: FC = () => (
 
 export const Thread: FC = () => {
   const isEmpty = useAuiState(isNewChatView);
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const footerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    const footer = footerRef.current;
+    if (!viewport || !footer) return;
+
+    const measure = () => {
+      viewport.style.setProperty(
+        "--thread-footer-height",
+        `${footer.offsetHeight}px`,
+      );
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(footer, { box: "border-box" });
+    measure();
+    return () => observer.disconnect();
+  }, []);
 
   return (
     <ThreadPrimitive.Root
@@ -88,11 +107,10 @@ export const Thread: FC = () => {
       }}
     >
       <ThreadPrimitive.Viewport
+        ref={viewportRef}
         turnAnchor="top"
         data-slot="aui_thread-viewport"
-        // The padding matches the footer's height with an empty composer. Applied
-        // while the footer has focus, it would scroll the thread as the user types.
-        className="relative flex flex-1 flex-col overflow-x-auto overflow-y-scroll scroll-smooth has-[.aui-edit-composer-input:focus]:scroll-pb-28 md:has-[.aui-edit-composer-input:focus]:scroll-pb-30"
+        className="relative flex flex-1 flex-col overflow-x-auto overflow-y-scroll scroll-smooth has-[.aui-edit-composer-input:focus]:scroll-pb-(--thread-footer-height)"
       >
         <div
           className={cn(
@@ -117,6 +135,7 @@ export const Thread: FC = () => {
           </div>
 
           <ThreadPrimitive.ViewportFooter
+            ref={footerRef}
             className={cn(
               "aui-thread-viewport-footer bg-background flex flex-col gap-4 overflow-visible pb-4 md:pb-6",
               !isEmpty &&
