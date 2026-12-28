@@ -39,7 +39,7 @@ export const TooltipIconButton = forwardRef<
             <span className="aui-sr-only sr-only">{tooltip}</span>
           </Button>
         </TooltipTrigger>
-        <TooltipContent side={side} className="wrap-anywhere">
+        <TooltipContent side={side} className="max-w-xs wrap-anywhere">
           {tooltip}
         </TooltipContent>
       </Tooltip>

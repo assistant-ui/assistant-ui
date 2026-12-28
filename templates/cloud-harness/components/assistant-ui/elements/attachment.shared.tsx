@@ -184,7 +184,7 @@ const AttachmentUI: FC<AttachmentProps> = ({ primitives }) => {
               </TooltipIconButton>,
             )}
         </AttachmentPrimitive.Root>
-        <TooltipContent side="top" className="flex-wrap wrap-anywhere">
+        <TooltipContent side="top" className="max-w-xs flex-wrap wrap-anywhere">
           <AttachmentPrimitive.Name />
           {errorMessage && (
             <p className="aui-attachment-error-message">{errorMessage}</p>
