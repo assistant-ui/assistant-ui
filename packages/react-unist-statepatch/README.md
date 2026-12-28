@@ -46,7 +46,7 @@ Children are keyed by position. A child inserted before others gives its place t
 
 ### `TreeStore`
 
-`new TreeStore(tree?, { key? })` holds a tree. `apply(ops)` applies a frame, `set(tree)` replaces the tree, `get()` and `nodeAt(indexes)` read it, and `subscribe(indexes, listener, deep?)` follows one node. A `mount` onto a tree it already holds is applied as the difference; `key` tells a list's nodes apart in that diff.
+`new TreeStore(tree?, { key? })` holds a tree. `apply(ops)` applies a frame, `set(tree)` replaces the tree, `get()` and `nodeAt(indexes)` read it, and `subscribe(indexes, listener, deep?)` follows one node. Reads return frozen snapshots of the JSON tree. Applying a frame leaves its input untouched and shares unchanged nodes with the previous snapshot. A `mount` onto a tree it already holds is applied as the difference; `key` tells a list's nodes apart in that diff.
 
 ### `useTreeNode(store, path?)`
 

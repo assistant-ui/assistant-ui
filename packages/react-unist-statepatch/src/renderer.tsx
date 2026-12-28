@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import type { Literal, Node, Parent } from "unist";
+import { nodeAt } from "unist-util-statepatch";
 import { indexesOf, TreeStore } from "./store.ts";
 
 /**
@@ -53,7 +54,7 @@ export interface TreeRendererProps {
 }
 
 interface Context {
-  store: TreeStore;
+  store: Pick<TreeStore, "nodeAt" | "subscribe">;
   components: TreeComponents;
   deep: ReadonlySet<string>;
   nameOf: (node: Node) => string;
@@ -65,6 +66,12 @@ const TreeContext = createContext<Context | null>(null);
 const NO_DEEP: readonly string[] = [];
 const NO_COMPONENTS: TreeComponents = {};
 const typeOf = (node: Node) => node.type;
+const NOTHING_TO_STOP = () => {};
+
+const plain = (tree: Node): Context["store"] => ({
+  nodeAt: (indexes) => nodeAt(tree, indexes),
+  subscribe: () => NOTHING_TO_STOP,
+});
 
 /**
  * Draws a unist tree with your components, one per node, picked by the
@@ -82,9 +89,8 @@ export function TreeRenderer({
   propsOf,
   path = "",
 }: TreeRendererProps) {
-  // A plain tree carries no frames to say what changed: a new one redraws whole.
   const store = useMemo(
-    () => (tree instanceof TreeStore ? tree : new TreeStore(tree)),
+    () => (tree instanceof TreeStore ? tree : plain(tree)),
     [tree],
   );
   const deepSet = useMemo(() => new Set(deep), [deep]);

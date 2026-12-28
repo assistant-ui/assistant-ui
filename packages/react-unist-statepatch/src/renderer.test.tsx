@@ -54,6 +54,17 @@ describe("TreeRenderer", () => {
     );
   });
 
+  it("leaves a plain tree its owner's to change, and draws the next one whole", () => {
+    const tree = list(["a"]);
+    const { components } = counting();
+    const view = render(<TreeRenderer tree={tree} components={components} />);
+    tree.children.push(...list(["b"]).children);
+    view.rerender(<TreeRenderer tree={{ ...tree }} components={components} />);
+    expect(view.container.innerHTML).toBe(
+      "<ul><li><b>a</b></li><li><b>b</b></li></ul>",
+    );
+  });
+
   it("redraws only the node an operation changed", () => {
     const store = new TreeStore(list(["a"], ["b"]));
     const { components, renders } = counting();

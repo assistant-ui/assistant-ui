@@ -25,6 +25,21 @@ const slot = (): Slot => ({
   children: new Map(),
 });
 
+// Only snapshots owned by the store are known to be immutable all the way down.
+const snapshots = new WeakSet<object>();
+
+function snapshot<T>(value: T): T {
+  if (typeof value !== "object" || value === null || snapshots.has(value))
+    return value;
+  const copy = Array.isArray(value)
+    ? value.map(snapshot)
+    : Object.fromEntries(
+        Object.entries(value).map(([key, child]) => [key, snapshot(child)]),
+      );
+  snapshots.add(copy);
+  return Object.freeze(copy) as T;
+}
+
 /** A node's path as its child indexes from the root, joined by dots; the root is "". */
 export const indexesOf = (path: string): number[] =>
   path === "" ? [] : path.split(".").map(Number);
@@ -42,6 +57,9 @@ export interface TreeStoreOptions {
  * its text node, a new paragraph tells its parent, and a component that
  * draws a whole subtree (a highlighted code block) subscribes deep.
  *
+ * Reads return frozen snapshots. Frames share unchanged nodes and leave
+ * caller-owned input trees untouched.
+ *
  * Experimental: any release can change it.
  */
 export class TreeStore<T extends Node = Node> {
@@ -50,7 +68,7 @@ export class TreeStore<T extends Node = Node> {
   private readonly diffOptions: DiffOptions;
 
   constructor(tree?: T, { key }: TreeStoreOptions = {}) {
-    this.tree = tree;
+    this.tree = snapshot(tree);
     this.diffOptions = key ? { key } : {};
   }
 
@@ -68,15 +86,26 @@ export class TreeStore<T extends Node = Node> {
     deep = false,
   ): () => void {
     let at = this.root;
+    const above: Slot[] = [];
     for (const index of indexes) {
       let next = at.children.get(index);
       if (!next) at.children.set(index, (next = slot()));
+      above.push(at);
       at = next;
     }
     const set = deep ? at.deep : at.own;
     set.add(listener);
     return () => {
       set.delete(listener);
+      let child = at;
+      for (let depth = above.length - 1; depth >= 0; depth--) {
+        const parent = above[depth]!;
+        const index = indexes[depth]!;
+        // A slot dropped before this call may have another in its place.
+        if (!isEmpty(child) || parent.children.get(index) !== child) return;
+        parent.children.delete(index);
+        child = parent;
+      }
     };
   }
 
@@ -95,7 +124,7 @@ export class TreeStore<T extends Node = Node> {
       return this.apply(ops2);
     }
     if (ops.length === 0) return;
-    this.tree = applyStatepatch(this.tree as T, ops);
+    this.tree = snapshot(applyStatepatch(this.tree as T, ops));
     const called = new Set<Listener>();
     for (const op of ops) this.collect(op, called);
     for (const listener of called) listener();
@@ -147,6 +176,9 @@ export class TreeStore<T extends Node = Node> {
     return at;
   }
 }
+
+const isEmpty = (at: Slot): boolean =>
+  at.own.size === 0 && at.deep.size === 0 && at.children.size === 0;
 
 function everything(at: Slot, out: Set<Listener>): void {
   for (const listener of at.own) out.add(listener);
