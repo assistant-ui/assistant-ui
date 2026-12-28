@@ -51,6 +51,26 @@ describe("CommandPalette", () => {
     expect(onActiveChange).not.toHaveBeenCalled();
   });
 
+  it("reports only the query when typing hides the active command", () => {
+    const onQueryChange = vi.fn();
+    const onActiveChange = vi.fn();
+    render(
+      <CommandPalette
+        commands={commands}
+        query=""
+        activeId="new"
+        onQueryChange={onQueryChange}
+        onActiveChange={onActiveChange}
+      />,
+    );
+
+    fireEvent.change(screen.getByRole("combobox"), {
+      target: { value: "model" },
+    });
+    expect(onQueryChange).toHaveBeenCalledExactlyOnceWith("model");
+    expect(onActiveChange).not.toHaveBeenCalled();
+  });
+
   it("highlights nothing without a query when no command is active", () => {
     render(<CommandPalette commands={commands} query="" activeId="" />);
 

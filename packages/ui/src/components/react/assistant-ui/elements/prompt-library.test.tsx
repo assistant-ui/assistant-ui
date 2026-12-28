@@ -51,6 +51,26 @@ describe("PromptLibrary search", () => {
     expect(options[0]!.textContent).toBe("Rewrite");
   });
 
+  it("reports only the query when typing hides the selected prompt", () => {
+    const onQueryChange = vi.fn();
+    const onSelect = vi.fn();
+    render(
+      <PromptLibrary
+        prompts={prompts}
+        query=""
+        selectedId="summary"
+        onQueryChange={onQueryChange}
+        onSelect={onSelect}
+      />,
+    );
+
+    fireEvent.change(screen.getByRole("combobox"), {
+      target: { value: "rewrite" },
+    });
+    expect(onQueryChange).toHaveBeenCalledExactlyOnceWith("rewrite");
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
   it("previews and inserts the first match when the query hides the selected prompt", () => {
     const onSelect = vi.fn();
     const onInsert = vi.fn();

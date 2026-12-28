@@ -151,6 +151,26 @@ describe("ThreadSearch", () => {
     expect(onActiveChange).not.toHaveBeenCalled();
   });
 
+  it("reports only the query when typing hides the active thread", () => {
+    const onQueryChange = vi.fn();
+    const onActiveChange = vi.fn();
+    render(
+      <ThreadSearch
+        threads={threads}
+        query=""
+        activeId="pinned"
+        onQueryChange={onQueryChange}
+        onActiveChange={onActiveChange}
+      />,
+    );
+
+    fireEvent.change(screen.getByRole("combobox"), {
+      target: { value: "release" },
+    });
+    expect(onQueryChange).toHaveBeenCalledExactlyOnceWith("release");
+    expect(onActiveChange).not.toHaveBeenCalled();
+  });
+
   it("ignores the spaces around the query", () => {
     render(
       <ThreadSearch threads={threads} query="  release  " activeId="release" />,
