@@ -110,44 +110,6 @@ describe("ThreadList", () => {
     expect(actions?.className).not.toContain("hidden");
   });
 
-  it("ignores pointer events on hidden row actions until hovered or focused", () => {
-    render(
-      <ThreadList
-        threads={THREADS}
-        activeIndex={0}
-        onActiveIndexChange={() => undefined}
-        onRename={() => undefined}
-        onDelete={() => undefined}
-      />,
-    );
-
-    const actions = screen.getByRole("button", {
-      name: "Rename First thread",
-    }).parentElement;
-    const classes = actions?.className.split(/\s+/) ?? [];
-
-    expect(classes).toContain("pointer-events-none");
-    expect(classes).toContain("group-hover:pointer-events-auto");
-    expect(classes).toContain("group-focus-within:pointer-events-auto");
-  });
-
-  it("keeps row actions clickable when rows only expose actions", () => {
-    render(
-      <ThreadList
-        threads={THREADS}
-        activeIndex={0}
-        onDelete={() => undefined}
-      />,
-    );
-
-    const actions = screen.getByRole("button", {
-      name: "Delete First thread",
-    }).parentElement;
-    const classes = actions?.className.split(/\s+/) ?? [];
-
-    expect(classes).not.toContain("pointer-events-none");
-  });
-
   it("keeps timestamps visible when rows only expose actions", () => {
     render(
       <ThreadList

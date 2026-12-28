@@ -60,8 +60,8 @@ export function ThreadList({
           hasActions &&
             (onActiveIndexChange
               ? hasTwoActions
-                ? "group-focus-within:pe-14 group-hover:pe-14"
-                : "group-focus-within:pe-9 group-hover:pe-9"
+                ? "group-focus-within:pe-14 group-hover:pe-14 [@media(hover:none)]:pe-14"
+                : "group-focus-within:pe-9 group-hover:pe-9 [@media(hover:none)]:pe-9"
               : hasTwoActions
                 ? "pe-14"
                 : "pe-9"),
@@ -75,7 +75,7 @@ export function ThreadList({
                 "text-muted-foreground flex items-center gap-1.5 tabular-nums",
                 hasActions &&
                   onActiveIndexChange &&
-                  "group-focus-within:hidden group-hover:hidden",
+                  "group-focus-within:hidden group-hover:hidden [@media(hover:none)]:hidden",
               )}
             >
               {thread.unread && !active && (
@@ -116,7 +116,7 @@ export function ThreadList({
                 className={cn(
                   "absolute end-2 flex items-center gap-0.5",
                   onActiveIndexChange &&
-                    "pointer-events-none opacity-0 group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100",
+                    "[@media(hover:hover)]:pointer-events-none [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-focus-within:pointer-events-auto [@media(hover:hover)]:group-focus-within:opacity-100 [@media(hover:hover)]:group-hover:pointer-events-auto [@media(hover:hover)]:group-hover:opacity-100",
                 )}
               >
                 {onRename && (
