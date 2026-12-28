@@ -93,7 +93,7 @@ node -e '
   } catch {}
 ' examples/with-expo "$expo_matrix_backup"
 
-# The version-scoped overrides in pnpm-workspace.yaml (`undici@>=5.0.0 <5.29.0`) are
+# The version-scoped overrides in pnpm-workspace.yaml (`undici@>=7.0.0 <7.30.2`) are
 # security floors for one major. taze would raise their targets across majors and force
 # every consumer of the old major onto the new one. taze 21.4 matches --exclude against
 # the bare package name, so no filter can name those keys; the file is put back instead.
