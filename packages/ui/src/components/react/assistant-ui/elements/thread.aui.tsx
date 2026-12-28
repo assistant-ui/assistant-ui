@@ -947,11 +947,15 @@ const AssistantMessage: FC = () => {
 };
 
 const AssistantActionBar: FC = () => {
+  const visible = useAuiState((s) => s.message.isLast || s.message.isHovering);
   return (
     <ActionBarPrimitive.Root
       hideWhenRunning
-      autohide="not-last"
-      className="aui-assistant-action-bar-root text-muted-foreground animate-in fade-in col-start-3 row-start-2 -ms-1 flex gap-1 duration-200 motion-reduce:animate-none"
+      className={cn(
+        "aui-assistant-action-bar-root text-muted-foreground col-start-3 row-start-2 -ms-1 flex gap-1 transition-opacity duration-200 motion-reduce:transition-none",
+        !visible &&
+          "pointer-events-none opacity-0 focus-within:pointer-events-auto focus-within:opacity-100 has-[[data-state=open]]:pointer-events-auto has-[[data-state=open]]:opacity-100",
+      )}
     >
       <ActionBarPrimitive.Copy asChild>
         <TooltipIconButton tooltip="Copy">
@@ -1072,11 +1076,15 @@ const UserMessage: FC = () => {
 };
 
 const UserActionBar: FC = () => {
+  const visible = useAuiState((s) => s.message.isLast || s.message.isHovering);
   return (
     <ActionBarPrimitive.Root
       hideWhenRunning
-      autohide="not-last"
-      className="aui-user-action-bar-root flex flex-col items-end"
+      className={cn(
+        "aui-user-action-bar-root flex flex-col items-end transition-opacity duration-200 motion-reduce:transition-none",
+        !visible &&
+          "pointer-events-none opacity-0 focus-within:pointer-events-auto focus-within:opacity-100",
+      )}
     >
       <ActionBarPrimitive.Edit asChild>
         <TooltipIconButton tooltip="Edit" className="aui-user-action-edit">
