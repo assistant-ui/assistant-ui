@@ -60,6 +60,19 @@ describe("serializeSearch", () => {
     expect(parseSearch(search).selections.get("my group")).toBe("a&b");
   });
 
+  it.each([
+    ["hero", "a,b"],
+    ["a,b", "c"],
+    ["my:group", "b"],
+    [" hero", "b "],
+  ])("round-trips the selection %s=%s", (group, value) => {
+    const search = serializeSearch("", {
+      ...flags,
+      selections: new Map([[group, value]]),
+    });
+    expect(parseSearch(search).selections.get(group)).toBe(value);
+  });
+
   it("returns an empty string when nothing remains", () => {
     expect(
       serializeSearch("?variant=a:b", { ...flags, selections: new Map() }),
