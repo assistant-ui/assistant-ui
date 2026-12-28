@@ -3,6 +3,12 @@
     "packages/remote-components-conformance/scf-shim/server.mjs": ["openssl"]
   },
   "dependencies": {
+    "packages/metro/package.json": [
+      "@babel/generator",
+      "@babel/parser",
+      "@babel/traverse",
+      "@babel/types"
+    ],
     "packages/react-ink/package.json": ["assistant-cloud"],
     "packages/react-native/package.json": ["assistant-cloud"],
     "packages/react-pi/package.json": ["@standard-schema/spec"],
