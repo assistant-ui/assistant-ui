@@ -520,6 +520,7 @@ export const tokenize = (source: string, mdx = false): Token[] => {
     }
     while (cursor < length && source[cursor] !== closer) {
       const char = source[cursor];
+      if (opener === "(" && char === "(") break;
       if (isBreak(cursor)) {
         const next = continuation(cursor);
         if (next === -1) break;
@@ -528,7 +529,9 @@ export const tokenize = (source: string, mdx = false): Token[] => {
         cursor++;
         if (
           char === "\\" &&
-          (source[cursor] === closer || source[cursor] === "\\")
+          (source[cursor] === closer ||
+            source[cursor] === "\\" ||
+            (opener === "(" && source[cursor] === "("))
         )
           cursor++;
       }
