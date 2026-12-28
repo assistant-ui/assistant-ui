@@ -436,3 +436,171 @@ it("keeps a subagent's transcript on screen as the subagent completes and its ru
     shown.slice(firstShown).map(() => ["found it"]),
   );
 });
+
+describe("parallel frontend tool calls", () => {
+  const human = { id: "h1", type: "human", content: "weather and time?" };
+  const callsMessage = {
+    id: "a1",
+    type: "ai",
+    content: "",
+    tool_calls: [
+      { id: "c1", name: "weather", args: {} },
+      { id: "c2", name: "time", args: {} },
+    ],
+  };
+  const toolMessage = (id: string, content: unknown, status = "success") =>
+    expect.objectContaining({
+      type: "tool",
+      tool_call_id: id,
+      content: JSON.stringify(content),
+      status,
+    });
+
+  const startCalls = async (options?: {
+    autoCancelPendingToolCalls: boolean;
+  }) => {
+    const server = fakeAgentServer(AGENT_SERVER);
+    let runtime!: AssistantRuntime;
+    const App = () => {
+      runtime = useStreamRuntime({
+        assistantId: "agent",
+        client: server.client as never,
+        create: async () => ({ externalId: "t1" }),
+        ...options,
+      });
+      return (
+        <AssistantRuntimeProvider runtime={runtime}>
+          {null}
+        </AssistantRuntimeProvider>
+      );
+    };
+    render(<App />);
+    await act(async () => runtime.thread.append("weather and time?"));
+    await waitFor(() => expect(server.runs).toHaveLength(1));
+    const part = (id: string) => {
+      const messages = runtime.thread.getState().messages;
+      const index = messages.findIndex((message) =>
+        message.content.some(
+          (item) => item.type === "tool-call" && item.toolCallId === id,
+        ),
+      );
+      return runtime.thread
+        .getMessageByIndex(index)
+        .getMessagePartByToolCallId(id);
+    };
+    const settle = async () => {
+      await waitFor(() =>
+        expect(runtime.thread.getState().isRunning).toBe(false),
+      );
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+    };
+    return { runs: server.runs, runtime, part, settle };
+  };
+
+  it("resumes the graph once, with every result of the turn in call order", async () => {
+    const { runs, part, settle } = await startCalls();
+    act(() => runs[0]!.finish({ messages: [human, callsMessage] }));
+    await settle();
+
+    await act(async () => part("c2").addToolResult("noon"));
+    await settle();
+    expect(runs).toHaveLength(1);
+    expect(part("c2").getState()).toMatchObject({
+      responseDeliveryStatus: "queued",
+    });
+
+    await act(async () => part("c1").addToolResult("sunny"));
+    await waitFor(() => expect(runs).toHaveLength(2));
+    expect(runs[1]!.input).toEqual([
+      toolMessage("c1", "sunny"),
+      toolMessage("c2", "noon"),
+    ]);
+    const answered = [human, callsMessage, ...runs[1]!.input];
+    act(() => runs[1]!.finish({ messages: answered }));
+    await settle();
+    expect(runs).toHaveLength(2);
+    expect(part("c2").getState()).not.toHaveProperty("responseDeliveryStatus");
+  });
+
+  it("holds a result while the run can still add calls to the turn", async () => {
+    const { runs, part, settle } = await startCalls();
+    const [first] = callsMessage.tool_calls;
+    act(() =>
+      runs[0]!.send("values", {
+        messages: [human, { ...callsMessage, tool_calls: [first] }],
+      }),
+    );
+    await waitFor(() => expect(part("c1").getState().type).toBe("tool-call"));
+    await act(async () => part("c1").addToolResult("sunny"));
+    act(() => runs[0]!.finish({ messages: [human, callsMessage] }));
+    await settle();
+    expect(runs).toHaveLength(1);
+
+    await act(async () => part("c2").addToolResult("noon"));
+    await waitFor(() => expect(runs).toHaveLength(2));
+    expect(runs[1]!.input).toEqual([
+      toolMessage("c1", "sunny"),
+      toolMessage("c2", "noon"),
+    ]);
+  });
+
+  it("sends a result added before the run ended once it ends", async () => {
+    const { runs, part } = await startCalls();
+    const [first] = callsMessage.tool_calls;
+    const messages = [human, { ...callsMessage, tool_calls: [first] }];
+    act(() => runs[0]!.send("values", { messages }));
+    await waitFor(() => expect(part("c1").getState().type).toBe("tool-call"));
+    await act(async () => part("c1").addToolResult("sunny"));
+    expect(runs).toHaveLength(1);
+
+    act(() => runs[0]!.finish({ messages }));
+    await waitFor(() => expect(runs).toHaveLength(2));
+    expect(runs[1]!.input).toEqual([toolMessage("c1", "sunny")]);
+  });
+
+  it.each([true, false])(
+    "sends a held result with a new user message (autoCancelPendingToolCalls: %s)",
+    async (autoCancelPendingToolCalls) => {
+      const { runs, runtime, part, settle } = await startCalls({
+        autoCancelPendingToolCalls,
+      });
+      act(() => runs[0]!.finish({ messages: [human, callsMessage] }));
+      await settle();
+
+      await act(async () => part("c1").addToolResult("sunny"));
+      await act(async () => runtime.thread.append("never mind"));
+      await waitFor(() => expect(runs).toHaveLength(2));
+      expect(runs[1]!.input).toEqual([
+        toolMessage("c1", "sunny"),
+        ...(autoCancelPendingToolCalls
+          ? [toolMessage("c2", { cancelled: true }, "error")]
+          : []),
+        expect.objectContaining({ type: "human", content: "never mind" }),
+      ]);
+    },
+  );
+
+  it("drops a held result once the graph has answered its call", async () => {
+    const { runs, part, settle } = await startCalls();
+    act(() => runs[0]!.send("values", { messages: [human, callsMessage] }));
+    await waitFor(() => expect(part("c1").getState().type).toBe("tool-call"));
+    await act(async () => part("c1").addToolResult("sunny"));
+
+    const answer = (id: string) => ({
+      id: `result-${id}`,
+      type: "tool",
+      tool_call_id: id,
+      content: "from the graph",
+    });
+    act(() =>
+      runs[0]!.finish({
+        messages: [human, callsMessage, answer("c1"), answer("c2")],
+      }),
+    );
+    await settle();
+    expect(runs).toHaveLength(1);
+    expect(part("c1").getState()).not.toHaveProperty("responseDeliveryStatus");
+  });
+});

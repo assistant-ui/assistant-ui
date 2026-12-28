@@ -51,6 +51,7 @@ import {
   convertLangChainBaseMessage,
   getMessageContent,
   getMessageType,
+  type BufferedReplyMetadata,
   type LangChainMessageConverterMetadata,
 } from "./convertMessages";
 import {
@@ -71,7 +72,10 @@ import { resolveForkCheckpoint } from "./resolveForkCheckpoint";
 import { useLangChainStreamingTiming } from "./streamingTiming";
 import { LANGCHAIN_SDK } from "./sdkIdentity";
 import { LangChainThreadController } from "./LangChainThreadController";
-import type { LangChainThreadAction } from "./langChainThreadState";
+import type {
+  HeldToolResult,
+  LangChainThreadAction,
+} from "./langChainThreadState";
 import {
   decideHitlToolApproval,
   getHitlToolApprovalGates,
@@ -110,6 +114,20 @@ export const getPendingToolCalls = (
     },
     (toolCall) => toolCall.id,
   );
+
+/** The pending calls of each turn, a turn ending at the next human message. */
+const getPendingToolCallsByTurn = (
+  messages: readonly LangChainBaseMessage[],
+): LangChainToolCall[][] => {
+  const pending = new Set(getPendingToolCalls(messages));
+  const turns: LangChainToolCall[][] = [[]];
+  for (const message of messages) {
+    if (getMessageType(message) === "human") turns.push([]);
+    for (const toolCall of message.tool_calls ?? [])
+      if (toolCall?.id && pending.has(toolCall)) turns.at(-1)!.push(toolCall);
+  }
+  return turns.filter((toolCalls) => toolCalls.length > 0);
+};
 
 const getToolApprovalBatch = (
   interrupts: readonly { id?: string; value?: unknown }[] | undefined,
@@ -211,6 +229,13 @@ const useStreamThreadRuntime = (
     () => threadController.getState().forkPending,
   );
 
+  const getHeldToolResults = () => threadController.getState().heldToolResults;
+  const heldToolResults = useSyncExternalStore(
+    threadController.subscribe,
+    getHeldToolResults,
+    getHeldToolResults,
+  );
+
   const [toolStatuses, setToolStatuses] = useState<
     Record<string, ToolExecutionStatus>
   >({});
@@ -298,13 +323,16 @@ const useStreamThreadRuntime = (
   }, [toolApprovalBatch, stream.interrupts, visibleStagedMessages]);
 
   const [getConverterMetadataKey] = useState(createLangChainMetadataKey);
-  const converterMetadata = useMemo<LangChainMessageConverterMetadata>(
+  const converterMetadata = useMemo<
+    LangChainMessageConverterMetadata & BufferedReplyMetadata
+  >(
     () => ({
       uiMessagesByParent: threadUiMessagesByParent,
       messageTiming,
       streamingMessage: stream.isLoading ? visibleMessages.at(-1) : undefined,
       toolApprovals,
       toolApprovalMessage,
+      bufferedReplyIds: heldToolResults,
     }),
     [
       threadUiMessagesByParent,
@@ -313,6 +341,7 @@ const useStreamThreadRuntime = (
       visibleMessages,
       toolApprovals,
       toolApprovalMessage,
+      heldToolResults,
     ],
   );
 
@@ -330,6 +359,54 @@ const useStreamThreadRuntime = (
   );
 
   const streamRef = useLatestRef(stream);
+
+  const dropHeldToolResults = useCallback(
+    () =>
+      threadController.dispatch({
+        type: "dropToolResults",
+        toolCallIds: threadController.getState().heldToolResults.keys(),
+      }),
+    [threadController],
+  );
+
+  // A model rejects a history in which a call of the turn has no result, so
+  // the graph resumes once every pending call of the turn has one.
+  const releaseToolResults = useCallback(async () => {
+    const { heldToolResults, forkPending } = threadController.getState();
+    const current = streamRef.current;
+    if (heldToolResults.size === 0 || current.isLoading || forkPending) return;
+    const turns = getPendingToolCallsByTurn(
+      current.messages as readonly LangChainBaseMessage[],
+    );
+    const pendingIds = new Set(turns.flat().map(({ id }) => id));
+    threadController.dispatch({
+      type: "dropToolResults",
+      toolCallIds: [...heldToolResults.keys()].filter(
+        (id) => !pendingIds.has(id),
+      ),
+    });
+    const turn = turns.find((toolCalls) =>
+      toolCalls.every(({ id }) => heldToolResults.has(id)),
+    );
+    if (!turn) return;
+    const batch = turn.map(({ id }) => heldToolResults.get(id)!);
+    threadController.dispatch({
+      type: "dropToolResults",
+      toolCallIds: turn.map(({ id }) => id),
+    });
+    const config = batch.find((result) => result.config)?.config;
+    await current.submit(
+      { [messagesKey]: batch.map(({ message }) => message) },
+      config && { config },
+    );
+  }, [threadController, streamRef, messagesKey]);
+
+  useEffect(() => {
+    if (stream.isLoading) return;
+    void releaseToolResults().catch((error: unknown) => {
+      console.error("useStreamRuntime: tool result resume failed", error);
+    });
+  }, [stream.isLoading, stream.messages, releaseToolResults]);
 
   const activeRunConfigRef = useRef<
     NormalizedRunConfigOptions["config"] | undefined
@@ -360,9 +437,10 @@ const useStreamThreadRuntime = (
     ) {
       activeRunConfigRef.current = undefined;
       runConfigByMessageIdRef.current.clear();
+      dropHeldToolResults();
     }
     activeThreadIdRef.current = externalId;
-  }, [externalId]);
+  }, [externalId, dropHeldToolResults]);
 
   useEffect(() => {
     const messages = stream.messages as readonly LangChainBaseMessage[];
@@ -624,15 +702,22 @@ const useStreamThreadRuntime = (
       const stagedMessageId = stagedMessage.id;
       setActiveRunConfig(msg.runConfig);
       const content = getMessageContent(msg);
-      const cancellations =
-        autoCancelPendingToolCalls !== false
-          ? getPendingToolCalls(
-              streamRef.current.messages as readonly LangChainBaseMessage[],
-            )
-              // LangChain rejects a tool message without a tool_call_id.
-              .filter((toolCall) => toolCall.id)
-              .map(createToolCallCancellationStub)
-          : [];
+      const { heldToolResults } = threadController.getState();
+      const pendingToolCalls = getPendingToolCalls(
+        streamRef.current.messages as readonly LangChainBaseMessage[],
+      )
+        // LangChain rejects a tool message without a tool_call_id.
+        .filter((toolCall) => toolCall.id);
+      const toolMessages = pendingToolCalls.flatMap(
+        (toolCall): HeldToolResult["message"][] => {
+          const held = heldToolResults.get(toolCall.id);
+          if (held) return [held.message];
+          return autoCancelPendingToolCalls !== false
+            ? [createToolCallCancellationStub(toolCall)]
+            : [];
+        },
+      );
+      dropHeldToolResults();
       // A null threadId is not a no-op for the SDK: it rebinds the controller
       // away from its self-created thread and forces a fresh one, so the
       // submit waits for initialization to produce an identity; core no
@@ -644,7 +729,7 @@ const useStreamThreadRuntime = (
           streamRef.current.submit(
             {
               [messagesKey]: [
-                ...cancellations,
+                ...toolMessages,
                 ...transcripts.map(toMessageInput),
                 {
                   id: stagedMessageId,
@@ -661,6 +746,10 @@ const useStreamThreadRuntime = (
         );
       } catch (error) {
         removeStagedMessage(stagedMessageId);
+        threadController.dispatch({
+          type: "holdToolResults",
+          results: [...heldToolResults.values()],
+        });
         throw error;
       }
     },
@@ -674,19 +763,19 @@ const useStreamThreadRuntime = (
       artifact,
     }) => {
       if (
-        !(streamRef.current.messages as LangChainBaseMessage[]).some(
-          (message) =>
-            message.tool_calls?.some((call) => call?.id === toolCallId),
-        )
+        !getPendingToolCalls(
+          streamRef.current.messages as readonly LangChainBaseMessage[],
+        ).some((toolCall) => toolCall.id === toolCallId)
       )
         return;
       const runConfig = runConfigByMessageIdRef.current.has(messageId)
         ? runConfigByMessageIdRef.current.get(messageId)
         : activeRunConfigRef.current;
-      await stream.submit(
-        {
-          [messagesKey]: [
-            {
+      threadController.dispatch({
+        type: "holdToolResults",
+        results: [
+          {
+            message: {
               type: "tool",
               name: toolName,
               tool_call_id: toolCallId,
@@ -694,10 +783,11 @@ const useStreamThreadRuntime = (
               ...(artifact !== undefined && { artifact }),
               status: isError ? "error" : "success",
             },
-          ],
-        },
-        runConfig === undefined ? undefined : { config: runConfig },
-      );
+            config: runConfig,
+          },
+        ],
+      });
+      await releaseToolResults();
     },
     onRespondToToolApproval: async (options) => {
       const current = streamRef.current;
@@ -769,6 +859,7 @@ const useStreamThreadRuntime = (
           return;
         if (!checkpoint) return;
         dropTranscripts(fork.truncated);
+        dropHeldToolResults();
         setActiveRunConfig(config.runConfig);
         const input = [...checkpoint.carried, ...fork.transcripts];
         await submitCarryingTranscripts(fork.transcripts, () =>
@@ -831,6 +922,7 @@ const useStreamThreadRuntime = (
           return;
         if (!checkpoint) return;
         dropTranscripts(fork.truncated);
+        dropHeldToolResults();
         const content = getMessageContent(message);
         setActiveRunConfig(message.runConfig);
         await submitCarryingTranscripts(fork.transcripts, () =>

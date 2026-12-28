@@ -12,12 +12,26 @@ export type StagedEntry = {
   transcriptStatus?: "unsent" | "sent";
 };
 
+/** A frontend tool result waiting for the other calls of its turn. */
+export type HeldToolResult = {
+  message: {
+    type: "tool";
+    name: string;
+    tool_call_id: string;
+    content: string;
+    artifact?: unknown;
+    status: "error" | "success";
+  };
+  config: Record<string, unknown> | undefined;
+};
+
 export type LangChainThreadState = {
   forkGeneration: number;
   forkPending: boolean;
   stagedEntries: ReadonlyMap<string, StagedEntry>;
   stagedBaseMessages: LangChainBaseMessage[] | null;
   visibleStagedMessages: LangChainBaseMessage[] | null;
+  heldToolResults: ReadonlyMap<string, HeldToolResult>;
 };
 
 export type LangChainThreadAction =
@@ -53,7 +67,9 @@ export type LangChainThreadAction =
       type: "promote";
       messages: readonly LangChainBaseMessage[];
       visibleMessages: readonly LangChainBaseMessage[];
-    };
+    }
+  | { type: "holdToolResults"; results: readonly HeldToolResult[] }
+  | { type: "dropToolResults"; toolCallIds: Iterable<string> };
 
 export const createLangChainThreadState = (): LangChainThreadState => ({
   forkGeneration: 0,
@@ -61,6 +77,7 @@ export const createLangChainThreadState = (): LangChainThreadState => ({
   stagedEntries: new Map(),
   stagedBaseMessages: null,
   visibleStagedMessages: null,
+  heldToolResults: new Map(),
 });
 
 const humanContentText = (content: LangChainBaseMessage["content"]) => {
@@ -234,6 +251,20 @@ export const reduceLangChainThreadState = (
               )
             : null,
       };
+    }
+    case "holdToolResults": {
+      if (action.results.length === 0) return state;
+      const heldToolResults = new Map(state.heldToolResults);
+      for (const result of action.results)
+        heldToolResults.set(result.message.tool_call_id, result);
+      return { ...state, heldToolResults };
+    }
+    case "dropToolResults": {
+      const heldToolResults = new Map(state.heldToolResults);
+      for (const id of action.toolCallIds) heldToolResults.delete(id);
+      return heldToolResults.size === state.heldToolResults.size
+        ? state
+        : { ...state, heldToolResults };
     }
   }
 };
