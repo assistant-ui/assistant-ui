@@ -19,7 +19,7 @@
     "@flue/react": "^2.3.1",
     "@flue/runtime": "^2.3.1",
     "@flue/sdk": "^2.3.1",
-    "@hono/node-server": "^2.1.13",
+    "@hono/node-server": "^2.2.0",
     "hono": "^4.13.23",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -36,6 +36,6 @@
     "tailwindcss": "^4.3.5",
     "tw-animate-css": "^1.5.0",
     "typescript": "^7.1.2",
-    "vite": "^8.4.4"
+    "vite": "^8.4.6"
   }
 }

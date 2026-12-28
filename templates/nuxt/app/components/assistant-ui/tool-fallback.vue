@@ -644,8 +644,7 @@ const sendAnswers = () => {
                 <span
                   v-if="item.header"
                   class="text-muted-foreground me-1.5 text-xs font-medium uppercase"
-                  >{{ item.header }}</span
-                >{{ item.prompt }}
+                  >{{ item.header }}</span>{{ item.prompt }}
               </p>
               <div
                 v-if="item.options?.length"

@@ -55,7 +55,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "markdown-it": "^15.1.1"
+    "markdown-it": "^15.2.2"
   },
   "peerDependencies": {
     "@types/react": "*",

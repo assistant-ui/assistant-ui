@@ -44,11 +44,11 @@
   },
   "devDependencies": {
     "@assistant-ui/x-buildutils": "workspace:*",
-    "@sveltejs/vite-plugin-svelte": "^7.3.3",
+    "@sveltejs/vite-plugin-svelte": "^7.4.0",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "jsdom": "^31.0.1",
-    "svelte": "^5.62.0",
+    "svelte": "^5.63.0",
     "vitest": "^5.1.2"
   },
   "publishConfig": {

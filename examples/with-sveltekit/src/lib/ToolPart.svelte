@@ -21,10 +21,7 @@
     (s) => (s.part.type === "tool-call" ? s.part.result : undefined),
     target,
   );
-  const running = useAuiState(
-    (s) => s.part.status.type === "running",
-    target,
-  );
+  const running = useAuiState((s) => s.part.status.type === "running", target);
 </script>
 
 {#if name.current !== null}
@@ -35,9 +32,9 @@
     {#if running.current}
       <span class="animate-pulse">…</span>
     {:else if result.current !== undefined}
-      <pre class="text-muted-foreground mt-1 whitespace-pre-wrap">{JSON.stringify(
-          result.current,
-        )}</pre>
+      <pre class="text-muted-foreground mt-1 whitespace-pre-wrap">{
+        JSON.stringify(result.current)
+      }</pre>
     {/if}
   </div>
 {/if}

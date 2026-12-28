@@ -48,7 +48,7 @@
     "rehype-raw": "^7.0.0",
     "rehype-sanitize": "^6.0.0",
     "remark-rehype": "^11.1.2",
-    "remend": "^1.5.2",
+    "remend": "^1.5.3",
     "streamdown": "^2.8.1"
   },
   "peerDependencies": {
@@ -81,8 +81,8 @@
     "@assistant-ui/react": "workspace:*",
     "@assistant-ui/x-buildutils": "workspace:*",
     "@assistant-ui/x-react18": "workspace:*",
-    "@streamdown/cjk": "^1.0.7",
-    "@streamdown/code": "^2.0.1",
+    "@streamdown/cjk": "^1.0.8",
+    "@streamdown/code": "^2.0.2",
     "@streamdown/code-v1": "npm:@streamdown/code@^1.1.1",
     "@streamdown/math": "^1.1.0",
     "@streamdown/mermaid": "^1.0.6",
