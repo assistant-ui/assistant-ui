@@ -125,3 +125,58 @@ def test_flushes_from_two_threads_emit_in_write_order() -> None:
     first.join(timeout=5)
 
     assert emitted == ["old", "new"]
+
+
+@pytest.mark.anyio
+async def test_extend_does_not_write_into_a_replacement_dict():
+    async def callback(controller: RunController) -> None:
+        state = controller.state
+
+        def items():
+            state["items"] = {"1": "keep"}
+            yield "new"
+
+        with pytest.raises(TypeError):
+            state["items"].extend(items())
+        assert state._get_value() == {"items": {"1": "keep"}}
+
+    async for _ in create_run(callback, state={"items": ["old"]}):
+        pass
+
+
+@pytest.mark.anyio
+async def test_setdefault_does_not_write_into_a_replacement_list(monkeypatch):
+    errors: list[Exception] = []
+
+    def set_default(state: Any) -> None:
+        try:
+            state["items"].setdefault("0", "fallback")
+        except TypeError as error:
+            errors.append(error)
+
+    proxy = state_module.StateProxy
+    original = proxy._resolve_key
+    paused, other_done = threading.Event(), threading.Event()
+
+    def resolve(self: Any, value: Any, key: Any, **kwargs: Any) -> Any:
+        if key == "0" and not paused.is_set():
+            paused.set()
+            other_done.wait(timeout=0.3)
+        return original(self, value, key, **kwargs)
+
+    async def callback(controller: RunController) -> None:
+        state = controller.state
+        monkeypatch.setattr(proxy, "_resolve_key", resolve)
+
+        def replace() -> None:
+            assert paused.wait(timeout=5)
+            state["items"] = ["keep"]
+            other_done.set()
+
+        await asyncio.gather(
+            asyncio.to_thread(set_default, state), asyncio.to_thread(replace)
+        )
+        assert state._get_value() == {"items": ["keep"]}
+
+    async for _ in create_run(callback, state={"items": {"0": "old"}}):
+        pass

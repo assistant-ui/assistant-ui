@@ -414,7 +414,13 @@ class StateProxy:
             items = list(iterator)
             if items:
                 with self._manager.lock:
-                    current_len = len(self._get_value())
+                    # Consuming the iterable can run other writers, so check again.
+                    current_value = self._get_value()
+                    if not isinstance(current_value, list):
+                        raise TypeError(
+                            f"can only extend a list, not '{type(current_value).__name__}'"
+                        )
+                    current_len = len(current_value)
                     self._manager.add_operations(
                         [
                             {
@@ -603,15 +609,15 @@ class StateProxy:
 
     def setdefault(self, key, default=None):
         """Set default value if key doesn't exist."""
-        value = self._get_value()
-        if not isinstance(value, dict):
-            raise TypeError(
-                f"'setdefault' not supported for type {type(value).__name__}"
-            )
-
-        key = self._resolve_key(value, key, require_existing=False)
         with self._manager.lock:
-            if key not in self._get_value():
+            value = self._get_value()
+            if not isinstance(value, dict):
+                raise TypeError(
+                    f"'setdefault' not supported for type {type(value).__name__}"
+                )
+
+            key = self._resolve_key(value, key, require_existing=False)
+            if key not in value:
                 self[key] = default
             return self[key]
 
