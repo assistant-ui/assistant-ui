@@ -75,12 +75,15 @@ export interface ToolCallNode extends Parent {
   children: [] | [ToolResultNode];
 }
 
-/** Experimental: any release can change it. */
-export interface ToolResultNode extends Node {
-  type: "tool-result";
-  value?: unknown;
-  error?: string;
-}
+/**
+ * What a tool call gave: its `value`, or the `error` that failed it.
+ *
+ * Experimental: any release can change it.
+ */
+export type ToolResultNode = Node & { type: "tool-result" } & (
+    | { value: unknown; error?: never }
+    | { error: string; value?: never }
+  );
 
 /** Experimental: any release can change it. */
 export type ChatTreeNode =

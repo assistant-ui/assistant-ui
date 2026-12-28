@@ -191,6 +191,42 @@ describe("Conversation", () => {
     });
   });
 
+  it("fails the calls a failed run left unfinished, and keeps the others", async () => {
+    const conversation = new Conversation("c", { onError: () => {} });
+    const frames = await readFrames(
+      conversation.run("Hi", async (builder) => {
+        builder.setToolArgs("done", "search", {});
+        builder.setToolResult("done", { value: 1 });
+        builder.setToolArgs("refused", "search", {});
+        builder.setToolResult("refused", { error: "denied" });
+        builder.setToolArgs("half", "search", {});
+        builder.setToolResult("half", { value: "some", preliminary: true });
+        builder.setToolArgs("running", "search", {});
+        builder.startToolCall("streaming", "search");
+        builder.appendToolArgs("streaming", '{"q":"par');
+        throw new Error("boom");
+      }),
+    );
+    const tree = replay(frames);
+    expect(tree).toEqual(conversation.tree);
+    const interrupted = {
+      status: "failed",
+      children: [
+        {
+          type: "tool-result",
+          error: "The run failed before this tool finished.",
+        },
+      ],
+    };
+    expect(tree.children[1]!.children).toMatchObject([
+      { id: "done", status: "done", children: [{ value: 1 }] },
+      { id: "refused", status: "failed", children: [{ error: "denied" }] },
+      { id: "half", ...interrupted },
+      { id: "running", ...interrupted },
+      { id: "streaming", args: { q: "par" }, ...interrupted },
+    ]);
+  });
+
   it("sends later frames after one failed, even when onError throws", async () => {
     const onError = vi.fn(() => {
       throw new Error("reporter");

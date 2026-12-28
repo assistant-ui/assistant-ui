@@ -146,11 +146,15 @@ interface ToolCallNode extends Parent {
 
 type ToolCallStatus = "done" | "failed" | "running" | "streaming";
 
-interface ToolResultNode extends Node {
+type ToolResultNode = Node & {
   type: "tool-result";
-  value?: unknown;
-  error?: string;
-}
+} & ({
+  value: unknown;
+  error?: never;
+} | {
+  error: string;
+  value?: never;
+});
 
 interface TreeChat {
   tree: TreeStore<ConversationNode>;

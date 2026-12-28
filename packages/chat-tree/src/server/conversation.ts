@@ -20,6 +20,9 @@ export interface ConversationOptions {
 /** What a conversation's `error` says: the thrown message can hold what a user should not read. */
 const RUN_FAILED = "Something went wrong.";
 
+/** The result of a call that was unfinished when its run failed. */
+const TOOL_INTERRUPTED = "The run failed before this tool finished.";
+
 /** Frames a follower may leave unread before it is dropped; it can come back to a mount of the tree. */
 const MAX_UNREAD_FRAMES = 1000;
 
@@ -134,6 +137,7 @@ export class Conversation {
         this.builder.setStatus("idle");
       } catch (error) {
         this.builder.endTexts();
+        this.failUnfinishedCalls();
         this.builder.setStatus("error", RUN_FAILED);
         this.onError(error);
       } finally {
@@ -144,6 +148,15 @@ export class Conversation {
       }
     })();
     return response;
+  }
+
+  private failUnfinishedCalls(): void {
+    for (const node of this.tree.children.at(-1)?.children ?? [])
+      if (
+        node.type === "tool-call" &&
+        (node.status === "streaming" || node.status === "running")
+      )
+        this.builder.setToolResult(node.id, { error: TOOL_INTERRUPTED });
   }
 
   /** A follower's stream: a mount of the tree as sent so far, then every frame until the run going ends. */

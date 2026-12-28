@@ -238,6 +238,15 @@ it("gives every conversation id footnote ids of its own", async () => {
     await builder.parse();
     return JSON.stringify(builder.tree.children[0]!.children);
   };
-  const ids = ["c", "c-0", "c:0", "\ud83d"];
+  const ids = [
+    "c",
+    "c-0",
+    "c:0",
+    "\ud83d",
+    "\ude00",
+    "\ud83d\ude00",
+    "\ufffd",
+    "%uD83D",
+  ];
   expect(new Set(await Promise.all(ids.map(idsOf))).size).toBe(ids.length);
 });

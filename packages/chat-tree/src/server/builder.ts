@@ -26,7 +26,18 @@ interface Text {
 
 /** `value` as the client will read it; what JSON cannot hold throws here, in the run, not while its frame is made. */
 const asJson = (value: unknown): unknown =>
-  value === undefined ? undefined : JSON.parse(JSON.stringify(value) ?? "null");
+  JSON.parse(JSON.stringify(value) ?? "null");
+
+/** `id` as part of an HTML id, different for every `id`: a lone surrogate, which `encodeURIComponent` throws on, becomes `%u` and its code. */
+const encodeId = (id: string): string =>
+  id
+    .split(/(\p{Surrogate})/u)
+    .map((part, i) =>
+      i % 2 === 1
+        ? `%u${part.charCodeAt(0).toString(16)}`
+        : encodeURIComponent(part),
+    )
+    .join("");
 
 let generated = 0;
 const nextId = (prefix: string) =>
@@ -155,9 +166,7 @@ export class ConversationBuilder {
           message,
           index,
           markdown: "",
-          parse: this.parser(
-            `${encodeURIComponent(this.tree.id.replace(/\p{Surrogate}/gu, "\ufffd"))}:${message}-${index}`,
-          ),
+          parse: this.parser(`${encodeId(this.tree.id)}:${message}-${index}`),
           ended: false,
         }),
       );

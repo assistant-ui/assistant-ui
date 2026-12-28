@@ -40,30 +40,37 @@ export function decodeFrames(
       throw new Error("chat-tree: a frame is not a list of operations");
     controller.enqueue(ops as StatepatchOp[]);
   };
-  const readLines = (
+  const readLine = (
+    line: string,
     controller: TransformStreamDefaultController<StatepatchOp[]>,
-    final: boolean,
   ) => {
-    let at: number;
-    while ((at = buffer.indexOf("\n")) !== -1) {
-      const line = buffer.slice(0, at).replace(/\r$/, "");
-      buffer = buffer.slice(at + 1);
-      if (line === "") flushEvent(controller);
-      else if (line.startsWith("data:"))
-        data.push(line.slice(line.startsWith("data: ") ? 6 : 5));
-    }
-    if (final) flushEvent(controller);
+    if (line === "") flushEvent(controller);
+    else if (line.startsWith("data:"))
+      data.push(line.slice(line.startsWith("data: ") ? 6 : 5));
+  };
+  /** The text so far ends in a CR, which ended its line: an LF that comes next belongs to it. */
+  let afterCr = false;
+  const read = (
+    text: string,
+    controller: TransformStreamDefaultController<StatepatchOp[]>,
+  ) => {
+    if (text === "") return;
+    const lines = (
+      buffer + (afterCr && text.startsWith("\n") ? text.slice(1) : text)
+    ).split(/\r\n|\r|\n/);
+    afterCr = text.endsWith("\r");
+    buffer = lines.pop()!;
+    for (const line of lines) readLine(line, controller);
   };
   return body.pipeThrough(
     new TransformStream<Uint8Array, StatepatchOp[]>({
       transform(chunk, controller) {
-        buffer += decoder.decode(chunk, { stream: true });
-        readLines(controller, false);
+        read(decoder.decode(chunk, { stream: true }), controller);
       },
       flush(controller) {
-        buffer += decoder.decode();
-        if (buffer !== "") buffer += "\n";
-        readLines(controller, true);
+        read(decoder.decode(), controller);
+        if (buffer !== "") readLine(buffer, controller);
+        flushEvent(controller);
       },
     }),
   );
