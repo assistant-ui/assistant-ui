@@ -23,6 +23,16 @@ const recorder = () => {
   return { calls, record, snapshots: () => calls.map((call) => call.snapshot) };
 };
 
+const startPendingSave = () => {
+  vi.useFakeTimers();
+  const { calls, snapshots, record } = recorder();
+  const saver = createSnapshotSaver<number>(0, record);
+  const schedule = (value: number) => saver.schedule(() => value);
+  schedule(1);
+  vi.advanceTimersByTime(500);
+  return { calls, snapshots, schedule };
+};
+
 const settle = async () => {
   for (let tick = 0; tick < 10; tick++) await Promise.resolve();
 };
@@ -52,15 +62,8 @@ describe("createSnapshotSaver", () => {
   });
 
   it("keeps one record in flight and saves a change made meanwhile once it settles", async () => {
-    vi.useFakeTimers();
-    const { calls, snapshots, record } = recorder();
-    let value = 0;
-    const saver = createSnapshotSaver(value, record);
-    value = 1;
-    saver.schedule(() => value);
-    vi.advanceTimersByTime(500);
-    value = 2;
-    saver.schedule(() => value);
+    const { calls, snapshots, schedule } = startPendingSave();
+    schedule(2);
     vi.advanceTimersByTime(500);
     expect(snapshots()).toEqual([1]);
     calls[0]!.resolve();
@@ -69,15 +72,8 @@ describe("createSnapshotSaver", () => {
   });
 
   it("waits for a change still settling before it saves after a record lands", async () => {
-    vi.useFakeTimers();
-    const { calls, snapshots, record } = recorder();
-    let value = 0;
-    const saver = createSnapshotSaver(value, record);
-    value = 1;
-    saver.schedule(() => value);
-    vi.advanceTimersByTime(500);
-    value = 2;
-    saver.schedule(() => value);
+    const { calls, snapshots, schedule } = startPendingSave();
+    schedule(2);
     calls[0]!.resolve();
     await settle();
     expect(snapshots()).toEqual([1]);
@@ -102,92 +98,67 @@ describe("createSnapshotSaver", () => {
   });
 
   it("marks a snapshot that cannot be recorded, once the marker is accepted", async () => {
-    vi.useFakeTimers();
-    const { calls, snapshots, record } = recorder();
-    let value = 0;
-    const saver = createSnapshotSaver(value, record);
-    value = 1;
-    saver.schedule(() => value);
-    vi.advanceTimersByTime(500);
+    const { calls, snapshots, schedule } = startPendingSave();
     calls[0]!.reject();
     await settle();
     expect(snapshots()).toEqual([1, null]);
     calls[1]!.resolve();
     await settle();
-    saver.schedule(() => value);
+    schedule(1);
     vi.advanceTimersByTime(500);
     await settle();
     expect(snapshots()).toEqual([1, null]);
   });
 
   it("marks a change that fails after a marker that was still in flight", async () => {
-    vi.useFakeTimers();
-    const { calls, snapshots, record } = recorder();
-    let value = 0;
-    const saver = createSnapshotSaver(value, record);
-    value = 1;
-    saver.schedule(() => value);
-    vi.advanceTimersByTime(500);
+    const { calls, snapshots, schedule } = startPendingSave();
     calls[0]!.resolve();
     await settle();
-    value = 2;
-    saver.schedule(() => value);
+    schedule(2);
     vi.advanceTimersByTime(500);
     calls[1]!.reject();
     await settle();
-    value = 3;
-    saver.schedule(() => value);
+    schedule(3);
     vi.advanceTimersByTime(500);
+    expect(snapshots()).toEqual([1, 2, null]);
     calls[2]!.reject();
     await settle();
+    expect(snapshots()).toEqual([1, 2, null, 3]);
     calls[3]!.reject();
     await settle();
     expect(snapshots()).toEqual([1, 2, null, 3, null]);
   });
 
   it("marks a change that fails after a slow snapshot sent past an accepted marker", async () => {
-    vi.useFakeTimers();
-    const { calls, snapshots, record } = recorder();
-    let value = 0;
-    const saver = createSnapshotSaver(value, record);
-    value = 1;
-    saver.schedule(() => value);
-    vi.advanceTimersByTime(500);
+    const { calls, snapshots, schedule } = startPendingSave();
     calls[0]!.reject();
     await settle();
     calls[1]!.resolve();
     await settle();
-    value = 2;
-    saver.schedule(() => value);
+    schedule(2);
     vi.advanceTimersByTime(500);
-    value = 3;
-    saver.schedule(() => value);
+    schedule(3);
     vi.advanceTimersByTime(500);
+    expect(snapshots()).toEqual([1, null, 2]);
     calls[2]!.resolve();
     await settle();
+    expect(snapshots()).toEqual([1, null, 2, 3]);
     calls[3]!.reject();
     await settle();
     expect(snapshots()).toEqual([1, null, 2, 3, null]);
   });
 
   it("sends a rejected marker again only after a newer snapshot is tried", async () => {
-    vi.useFakeTimers();
-    const { calls, snapshots, record } = recorder();
-    let value = 0;
-    const saver = createSnapshotSaver(value, record);
-    value = 1;
-    saver.schedule(() => value);
-    vi.advanceTimersByTime(500);
+    const { calls, snapshots, schedule } = startPendingSave();
     calls[0]!.reject();
     await settle();
     calls[1]!.reject();
     await settle();
-    saver.schedule(() => value);
+    schedule(1);
     vi.advanceTimersByTime(500);
     await settle();
     expect(snapshots()).toEqual([1, null]);
-    value = 2;
-    saver.schedule(() => value);
+    schedule(2);
     vi.advanceTimersByTime(500);
     calls[2]!.reject();
     await settle();
@@ -195,24 +166,16 @@ describe("createSnapshotSaver", () => {
   });
 
   it("tries a snapshot that failed before again after another one was accepted", async () => {
-    vi.useFakeTimers();
-    const { calls, snapshots, record } = recorder();
-    let value = 0;
-    const saver = createSnapshotSaver(value, record);
-    value = 1;
-    saver.schedule(() => value);
-    vi.advanceTimersByTime(500);
+    const { calls, snapshots, schedule } = startPendingSave();
     calls[0]!.reject();
     await settle();
     calls[1]!.resolve();
     await settle();
-    value = 2;
-    saver.schedule(() => value);
+    schedule(2);
     vi.advanceTimersByTime(500);
     calls[2]!.resolve();
     await settle();
-    value = 1;
-    saver.schedule(() => value);
+    schedule(1);
     vi.advanceTimersByTime(500);
     expect(snapshots()).toEqual([1, null, 2, 1]);
   });

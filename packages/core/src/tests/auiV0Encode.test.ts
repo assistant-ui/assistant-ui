@@ -1,6 +1,40 @@
-import { describe, expect, it, vi } from "vitest";
+import { assert, describe, expect, it, vi } from "vitest";
 import { auiV0DecodeSafely, auiV0Encode } from "../react/runtimes/cloud/auiV0";
 import type { CompleteAttachment } from "../types/attachment";
+
+const assistantMetadata = () => ({
+  unstable_state: null,
+  unstable_annotations: [],
+  unstable_data: [],
+  steps: [],
+  custom: {},
+});
+
+const storedRow = (id: string, content: ReturnType<typeof auiV0Encode>) => ({
+  id,
+  parent_id: null,
+  format: "aui/v0" as const,
+  content: content as unknown as CloudRow["content"],
+  created_at: new Date("2026-03-15T00:00:00.000Z"),
+});
+
+type CloudRow = Parameters<typeof auiV0DecodeSafely>[0];
+
+const decode = (row: CloudRow) => {
+  const decoded = auiV0DecodeSafely(row);
+  assert.isNotNull(decoded);
+  return decoded;
+};
+
+const decodeStored = (content: ReturnType<typeof auiV0Encode>) =>
+  decode({
+    ...storedRow("cloud", content),
+    height: 0,
+    updated_at: new Date("2026-03-15T00:00:00.000Z"),
+  });
+
+const decodePartial = (id: string, content: ReturnType<typeof auiV0Encode>) =>
+  decode(storedRow(id, content) as CloudRow);
 
 describe("auiV0Encode", () => {
   it("warns about non-JSON data on both paths without serializing it for the warning", () => {
@@ -103,16 +137,8 @@ describe("auiV0Encode", () => {
     expect(encoded.attachments?.[0]?.content).toEqual(parts);
     expect(encoded.attachments?.[0]?.content[5]).not.toHaveProperty("id");
 
-    const decoded = auiV0DecodeSafely({
-      id: "cloud",
-      parent_id: null,
-      height: 0,
-      format: "aui/v0",
-      content: encoded as never,
-      created_at: new Date("2026-03-15T00:00:00.000Z"),
-      updated_at: new Date("2026-03-15T00:00:00.000Z"),
-    });
-    if (decoded?.message.role !== "user") throw new Error("expected user");
+    const decoded = decodeStored(encoded);
+    if (decoded.message.role !== "user") throw new Error("expected user");
     expect(decoded.message.attachments[0]?.content).toEqual(parts);
   });
 
@@ -139,27 +165,13 @@ describe("auiV0Encode", () => {
       createdAt: new Date("2026-03-15T00:00:00.000Z"),
       role: "assistant",
       status: { type: "complete", reason: "stop" },
-      metadata: {
-        unstable_state: null,
-        unstable_annotations: [],
-        unstable_data: [],
-        steps: [],
-        custom: {},
-      },
+      metadata: assistantMetadata(),
       content: parts,
     });
 
     expect(encoded.content).toEqual(parts);
-    const decoded = auiV0DecodeSafely({
-      id: "cloud",
-      parent_id: null,
-      height: 0,
-      format: "aui/v0",
-      content: encoded as never,
-      created_at: new Date("2026-03-15T00:00:00.000Z"),
-      updated_at: new Date("2026-03-15T00:00:00.000Z"),
-    });
-    expect(decoded?.message.content).toEqual(parts);
+    const decoded = decodeStored(encoded);
+    expect(decoded.message.content).toEqual(parts);
   });
 
   it("preserves document source parts in the core cloud encoder", () => {
@@ -168,13 +180,7 @@ describe("auiV0Encode", () => {
       createdAt: new Date("2026-03-15T00:00:00.000Z"),
       role: "assistant",
       status: { type: "complete", reason: "stop" },
-      metadata: {
-        unstable_state: null,
-        unstable_annotations: [],
-        unstable_data: [],
-        steps: [],
-        custom: {},
-      },
+      metadata: assistantMetadata(),
       content: [
         {
           type: "source",
@@ -233,13 +239,7 @@ describe("auiV0Encode", () => {
       createdAt: new Date("2026-03-15T00:00:00.000Z"),
       role: "assistant",
       status: { type: "complete", reason: "stop" },
-      metadata: {
-        unstable_state: null,
-        unstable_annotations: [],
-        unstable_data: [],
-        steps: [],
-        custom: {},
-      },
+      metadata: assistantMetadata(),
       content: [
         {
           type: "tool-call",
@@ -253,15 +253,9 @@ describe("auiV0Encode", () => {
       ],
     });
 
-    const decoded = auiV0DecodeSafely({
-      id: "cloud",
-      parent_id: null,
-      format: "aui/v0",
-      content: encoded,
-      created_at: new Date("2026-03-15T00:00:00.000Z"),
-    } as unknown as Parameters<typeof auiV0DecodeSafely>[0]);
+    const decoded = decodePartial("cloud", encoded);
 
-    const toolCall = decoded?.message.content.find(
+    const toolCall = decoded.message.content.find(
       (p) => p.type === "tool-call",
     );
     expect(toolCall).toMatchObject({ approval });
@@ -357,13 +351,7 @@ describe("auiV0Encode", () => {
       createdAt: new Date("2026-03-15T00:00:00.000Z"),
       role: "assistant",
       status: { type: "complete", reason: "stop" },
-      metadata: {
-        unstable_state: null,
-        unstable_annotations: [],
-        unstable_data: [],
-        steps: [],
-        custom: {},
-      },
+      metadata: assistantMetadata(),
       content: [
         { type: "reasoning", text: "thinking", status: { type: "complete" } },
         { type: "text", text: "answer", status: { type: "running" } },
@@ -389,13 +377,7 @@ describe("auiV0Encode", () => {
           providerMetadata: { "assistant-ui": { duration: 3200 } },
         },
       ],
-      metadata: {
-        unstable_state: null,
-        unstable_annotations: [],
-        unstable_data: [],
-        steps: [],
-        custom: {},
-      },
+      metadata: assistantMetadata(),
     });
     expect(encoded.content).toEqual([
       {
@@ -412,13 +394,7 @@ describe("auiV0Encode", () => {
       createdAt: new Date("2026-03-15T00:00:00.000Z"),
       role: "assistant",
       status: { type: "complete", reason: "stop" },
-      metadata: {
-        unstable_state: null,
-        unstable_annotations: [],
-        unstable_data: [],
-        steps: [],
-        custom: {},
-      },
+      metadata: assistantMetadata(),
       content: [
         { type: "reasoning", text: "thinking", unstable_summary: "Planning" },
         { type: "reasoning", text: "more thinking", unstable_summary: "" },
@@ -522,13 +498,7 @@ describe("auiV0Encode", () => {
       createdAt: new Date("2026-03-15T00:00:00.000Z"),
       role: "assistant",
       status: { type: "complete", reason: "stop" },
-      metadata: {
-        unstable_state: null,
-        unstable_annotations: [],
-        unstable_data: [],
-        steps: [],
-        custom: {},
-      },
+      metadata: assistantMetadata(),
       content: [{ type: "text", text: "answer" }],
     });
 
@@ -550,25 +520,13 @@ describe("auiV0DecodeSafely", () => {
       createdAt: new Date("2026-03-15T00:00:00.000Z"),
       role: "assistant",
       status: { type: "complete", reason: "stop" },
-      metadata: {
-        unstable_state: null,
-        unstable_annotations: [],
-        unstable_data: [],
-        steps: [],
-        custom: {},
-      },
+      metadata: assistantMetadata(),
       content: parts,
     });
 
-    const decoded = auiV0DecodeSafely({
-      id: "cloud",
-      parent_id: null,
-      format: "aui/v0",
-      content: encoded,
-      created_at: new Date("2026-03-15T00:00:00.000Z"),
-    } as unknown as Parameters<typeof auiV0DecodeSafely>[0]);
+    const decoded = decodePartial("cloud", encoded);
 
-    expect(decoded?.message.content).toStrictEqual(parts);
+    expect(decoded.message.content).toStrictEqual(parts);
     expect(encoded.content).toStrictEqual(parts);
   });
 
@@ -578,13 +536,7 @@ describe("auiV0DecodeSafely", () => {
       createdAt: new Date("2026-03-15T00:00:00.000Z"),
       role: "assistant",
       status: { type: "complete", reason: "stop" },
-      metadata: {
-        unstable_state: null,
-        unstable_annotations: [],
-        unstable_data: [],
-        steps: [],
-        custom: {},
-      },
+      metadata: assistantMetadata(),
       content: [
         {
           type: "reasoning",
@@ -595,15 +547,9 @@ describe("auiV0DecodeSafely", () => {
       ],
     });
 
-    const decoded = auiV0DecodeSafely({
-      id: "cloud",
-      parent_id: null,
-      format: "aui/v0",
-      content: encoded,
-      created_at: new Date("2026-03-15T00:00:00.000Z"),
-    } as unknown as Parameters<typeof auiV0DecodeSafely>[0]);
+    const decoded = decodePartial("cloud", encoded);
 
-    expect(decoded?.message.content).toEqual([
+    expect(decoded.message.content).toEqual([
       {
         type: "reasoning",
         text: "thinking",
@@ -619,13 +565,7 @@ describe("auiV0DecodeSafely", () => {
       createdAt: new Date("2026-03-15T00:00:00.000Z"),
       role: "assistant",
       status: { type: "complete", reason: "stop" },
-      metadata: {
-        unstable_state: null,
-        unstable_annotations: [],
-        unstable_data: [],
-        steps: [],
-        custom: {},
-      },
+      metadata: assistantMetadata(),
       content: [
         {
           type: "reasoning",
@@ -635,15 +575,9 @@ describe("auiV0DecodeSafely", () => {
       ],
     });
 
-    const decoded = auiV0DecodeSafely({
-      id: "cloud",
-      parent_id: null,
-      format: "aui/v0",
-      content: encoded,
-      created_at: new Date("2026-03-15T00:00:00.000Z"),
-    } as unknown as Parameters<typeof auiV0DecodeSafely>[0]);
+    const decoded = decodePartial("cloud", encoded);
 
-    expect(decoded?.message.content).toEqual([
+    expect(decoded.message.content).toEqual([
       {
         type: "reasoning",
         text: "",
@@ -658,13 +592,7 @@ describe("auiV0DecodeSafely", () => {
       createdAt: new Date("2026-03-15T00:00:00.000Z"),
       role: "assistant",
       status: { type: "requires-action", reason: "tool-calls" },
-      metadata: {
-        unstable_state: null,
-        unstable_annotations: [],
-        unstable_data: [],
-        steps: [],
-        custom: {},
-      },
+      metadata: assistantMetadata(),
       content: [
         {
           type: "tool-call",
@@ -679,17 +607,9 @@ describe("auiV0DecodeSafely", () => {
 
     expect(content.content[0]).toHaveProperty("approval", { id: "a1" });
 
-    const decoded = auiV0DecodeSafely({
-      id: "cloud",
-      parent_id: null,
-      height: 0,
-      created_at: new Date("2026-03-15T00:00:00.000Z"),
-      updated_at: new Date("2026-03-15T00:00:00.000Z"),
-      format: "aui/v0",
-      content: content as never,
-    });
+    const decoded = decodeStored(content);
 
-    if (decoded?.message.role !== "assistant")
+    if (decoded.message.role !== "assistant")
       throw new Error("expected assistant");
     const toolCall = decoded.message.content.find(
       (p) => p.type === "tool-call",
@@ -728,18 +648,10 @@ describe("auiV0DecodeSafely", () => {
 
     expect(content.attachments).toEqual(attachments);
 
-    const decoded = auiV0DecodeSafely({
-      id: "cloud",
-      parent_id: null,
-      height: 0,
-      created_at: new Date("2026-03-15T00:00:00.000Z"),
-      updated_at: new Date("2026-03-15T00:00:00.000Z"),
-      format: "aui/v0",
-      content: content as never,
-    });
+    const decoded = decodeStored(content);
 
-    expect(decoded?.message.role).toBe("user");
-    if (decoded?.message.role !== "user") throw new Error("expected user");
+    expect(decoded.message.role).toBe("user");
+    if (decoded.message.role !== "user") throw new Error("expected user");
     expect(decoded.message.attachments).toEqual(attachments);
   });
 
@@ -750,13 +662,7 @@ describe("auiV0DecodeSafely", () => {
     createdAt: new Date("2026-03-15T00:00:00.000Z"),
     role: "assistant",
     status: { type: "complete", reason: "stop" },
-    metadata: {
-      unstable_state: null,
-      unstable_annotations: [],
-      unstable_data: [],
-      steps: [],
-      custom: {},
-    },
+    metadata: assistantMetadata(),
     content: [
       {
         type: "tool-call",
@@ -792,16 +698,10 @@ describe("auiV0DecodeSafely", () => {
     const toolCall = encoded.content.find((p) => p.type === "tool-call");
     expect(toolCall).toHaveProperty("result", result);
 
-    const decoded = auiV0DecodeSafely({
-      id: "m1",
-      parent_id: null,
-      format: "aui/v0",
-      content: encoded,
-      created_at: new Date("2026-03-15T00:00:00.000Z"),
-    } as unknown as Parameters<typeof auiV0DecodeSafely>[0]);
+    const decoded = decodePartial("m1", encoded);
 
     expect(
-      decoded?.message.content.find((p) => p.type === "tool-call"),
+      decoded.message.content.find((p) => p.type === "tool-call"),
     ).toHaveProperty("result", result);
   });
 
@@ -834,15 +734,9 @@ describe("auiV0DecodeSafely", () => {
       providerMetadata,
     });
 
-    const decoded = auiV0DecodeSafely({
-      id: "m1",
-      parent_id: null,
-      format: "aui/v0",
-      content: encoded,
-      created_at: new Date("2026-03-15T00:00:00.000Z"),
-    } as unknown as Parameters<typeof auiV0DecodeSafely>[0]);
+    const decoded = decodePartial("m1", encoded);
 
-    const toolCall = decoded?.message.content.find(
+    const toolCall = decoded.message.content.find(
       (p) => p.type === "tool-call",
     );
     expect(toolCall).toMatchObject({
@@ -919,16 +813,10 @@ describe("auiV0DecodeSafely", () => {
       unstable_interactions,
     );
 
-    const decoded = auiV0DecodeSafely({
-      id: "m1",
-      parent_id: null,
-      format: "aui/v0",
-      content: encoded,
-      created_at: new Date("2026-03-15T00:00:00.000Z"),
-    } as unknown as Parameters<typeof auiV0DecodeSafely>[0]);
+    const decoded = decodePartial("m1", encoded);
 
     expect(
-      decoded?.message.content.find((p) => p.type === "tool-call"),
+      decoded.message.content.find((p) => p.type === "tool-call"),
     ).toHaveProperty("unstable_interactions", unstable_interactions);
   });
 
@@ -971,15 +859,9 @@ describe("auiV0DecodeSafely", () => {
       modelContent,
     );
 
-    const decoded = auiV0DecodeSafely({
-      id: "m1",
-      parent_id: null,
-      format: "aui/v0",
-      content: encoded,
-      created_at: new Date("2026-03-15T00:00:00.000Z"),
-    } as unknown as Parameters<typeof auiV0DecodeSafely>[0]);
+    const decoded = decodePartial("m1", encoded);
 
-    const toolCall = decoded?.message.content.find(
+    const toolCall = decoded.message.content.find(
       (p) => p.type === "tool-call",
     );
     expect(toolCall).toHaveProperty("result", { blob: "x".repeat(16) });
@@ -1004,15 +886,9 @@ describe("auiV0DecodeSafely", () => {
       isPreliminary: true,
     });
 
-    const decoded = auiV0DecodeSafely({
-      id: "m1",
-      parent_id: null,
-      format: "aui/v0",
-      content: encoded,
-      created_at: new Date("2026-03-15T00:00:00.000Z"),
-    } as unknown as Parameters<typeof auiV0DecodeSafely>[0]);
+    const decoded = decodePartial("m1", encoded);
 
-    const decodedToolCall = decoded?.message.content.find(
+    const decodedToolCall = decoded.message.content.find(
       (p) => p.type === "tool-call",
     );
     expect(decodedToolCall).toMatchObject({
@@ -1032,29 +908,15 @@ describe("auiV0DecodeSafely", () => {
       createdAt: new Date("2026-03-15T00:00:00.000Z"),
       role: "assistant",
       status: { type: "complete", reason: "stop" },
-      metadata: {
-        unstable_state: null,
-        unstable_annotations: [],
-        unstable_data: [],
-        steps: [],
-        custom: {},
-      },
+      metadata: assistantMetadata(),
       content: structuredClone(parts),
     });
 
     expect(content.content).toEqual(parts);
 
-    const decoded = auiV0DecodeSafely({
-      id: "cloud",
-      parent_id: null,
-      height: 0,
-      created_at: new Date("2026-03-15T00:00:00.000Z"),
-      updated_at: new Date("2026-03-15T00:00:00.000Z"),
-      format: "aui/v0",
-      content: content as never,
-    });
+    const decoded = decodeStored(content);
 
-    if (decoded?.message.role !== "assistant")
+    if (decoded.message.role !== "assistant")
       throw new Error("expected assistant");
     expect(decoded.message.content).toEqual(parts);
   });
@@ -1065,13 +927,7 @@ describe("auiV0DecodeSafely", () => {
       createdAt: new Date("2026-03-15T00:00:00.000Z"),
       role: "assistant",
       status: { type: "complete", reason: "stop" },
-      metadata: {
-        unstable_state: null,
-        unstable_annotations: [],
-        unstable_data: [],
-        steps: [],
-        custom: {},
-      },
+      metadata: assistantMetadata(),
       content: [
         { type: "text", text: "answer", parentId: "text-parent" },
         {
@@ -1206,17 +1062,9 @@ describe("auiV0DecodeSafely", () => {
       },
     ]);
 
-    const decoded = auiV0DecodeSafely({
-      id: "cloud",
-      parent_id: null,
-      height: 0,
-      format: "aui/v0",
-      content: content as never,
-      created_at: new Date("2026-03-15T00:00:00.000Z"),
-      updated_at: new Date("2026-03-15T00:00:00.000Z"),
-    });
+    const decoded = decodeStored(content);
 
-    if (decoded?.message.role !== "assistant")
+    if (decoded.message.role !== "assistant")
       throw new Error("expected assistant");
     expect(decoded.message.content).toEqual([
       { type: "text", text: "answer", parentId: "text-parent" },
@@ -1304,17 +1152,9 @@ describe("auiV0DecodeSafely", () => {
       },
     ]);
 
-    const decoded = auiV0DecodeSafely({
-      id: "cloud",
-      parent_id: null,
-      height: 0,
-      format: "aui/v0",
-      content: content as never,
-      created_at: new Date("2026-03-15T00:00:00.000Z"),
-      updated_at: new Date("2026-03-15T00:00:00.000Z"),
-    });
+    const decoded = decodeStored(content);
 
-    if (decoded?.message.role !== "user") throw new Error("expected user");
+    if (decoded.message.role !== "user") throw new Error("expected user");
     expect(decoded.message.content).toEqual([
       {
         type: "image",
@@ -1356,17 +1196,9 @@ describe("auiV0DecodeSafely", () => {
     expect(encoded.content[1]).toHaveProperty("filename", "");
     expect(encoded.attachments?.[0]?.content).toEqual([part]);
 
-    const decoded = auiV0DecodeSafely({
-      id: "cloud",
-      parent_id: null,
-      height: 0,
-      format: "aui/v0",
-      content: encoded as never,
-      created_at: new Date("2026-03-15T00:00:00.000Z"),
-      updated_at: new Date("2026-03-15T00:00:00.000Z"),
-    });
-    expect(decoded?.message.content[0]).toEqual(part);
-    expect(decoded?.message.content[1]).toHaveProperty("filename", "");
+    const decoded = decodeStored(encoded);
+    expect(decoded.message.content[0]).toEqual(part);
+    expect(decoded.message.content[1]).toHaveProperty("filename", "");
   });
 
   it("round-trips text provider metadata", () => {
@@ -1375,13 +1207,7 @@ describe("auiV0DecodeSafely", () => {
       createdAt: new Date("2026-03-15T00:00:00.000Z"),
       role: "assistant",
       status: { type: "complete", reason: "stop" },
-      metadata: {
-        unstable_state: null,
-        unstable_annotations: [],
-        unstable_data: [],
-        steps: [],
-        custom: {},
-      },
+      metadata: assistantMetadata(),
       content: [
         {
           type: "text",
@@ -1399,17 +1225,9 @@ describe("auiV0DecodeSafely", () => {
       },
     ]);
 
-    const decoded = auiV0DecodeSafely({
-      id: "cloud",
-      parent_id: null,
-      height: 0,
-      format: "aui/v0",
-      content: content as never,
-      created_at: new Date("2026-03-15T00:00:00.000Z"),
-      updated_at: new Date("2026-03-15T00:00:00.000Z"),
-    });
+    const decoded = decodeStored(content);
 
-    if (decoded?.message.role !== "assistant")
+    if (decoded.message.role !== "assistant")
       throw new Error("expected assistant");
     expect(decoded.message.content).toEqual([
       {
@@ -1458,17 +1276,9 @@ describe("auiV0DecodeSafely", () => {
       },
     ]);
 
-    const decoded = auiV0DecodeSafely({
-      id: "cloud",
-      parent_id: null,
-      height: 0,
-      format: "aui/v0",
-      content: content as never,
-      created_at: new Date("2026-03-15T00:00:00.000Z"),
-      updated_at: new Date("2026-03-15T00:00:00.000Z"),
-    });
+    const decoded = decodeStored(content);
 
-    if (decoded?.message.role !== "user") throw new Error("expected user");
+    if (decoded.message.role !== "user") throw new Error("expected user");
     expect(decoded.message.content).toEqual(content.content);
     expect(decoded.message.attachments[0]?.content).toEqual(
       content.attachments?.[0]?.content,

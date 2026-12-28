@@ -32,6 +32,39 @@ import {
   nextTask,
 } from "./__tests__/controlled-transport";
 
+const waitForSignal = async (signal: Promise<void>, failure: () => unknown) => {
+  const deadline = Promise.withResolvers<never>();
+  const timer = setTimeout(() => deadline.reject(failure()), 1000);
+  try {
+    await Promise.race([signal, deadline.promise]);
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
+const waitForThread = async (
+  handle: ReturnType<typeof createAssistantClient>,
+  check: () => void,
+) => {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  let lastError: unknown;
+  const observe = () => {
+    try {
+      check();
+      resolve();
+    } catch (error) {
+      lastError = error;
+    }
+  };
+  const unsubscribe = handle.subscribe(observe);
+  try {
+    observe();
+    await waitForSignal(promise, () => lastError);
+  } finally {
+    unsubscribe();
+  }
+};
+
 const createHost = (
   env: Pick<ChatThreadEnvironment, "stopOnClientDestroy" | "chat">,
   onRuntime?: (runtime: ReturnType<typeof useChatThread>) => void,
@@ -67,7 +100,7 @@ const streamThenDestroy = async (
   try {
     flushTapSync(() => aui.composer.setText("stop me"));
     flushTapSync(() => aui.composer.send());
-    await vi.waitFor(() => {
+    await waitForThread(handle, () => {
       expect(aui.thread.getState().isRunning).toBe(true);
     });
   } finally {
@@ -134,6 +167,8 @@ describe("useChatThread", () => {
         getResumableAdapter: () => { storage: typeof storage };
       };
       let sent = false;
+      const failed = Promise.withResolvers<void>();
+      onError.mockImplementation(() => failed.resolve());
       const callbacks = {
         onError,
         onFinish: () => {
@@ -163,7 +198,11 @@ describe("useChatThread", () => {
       );
       handle.subscribe(() => {});
       try {
-        await vi.waitFor(() => expect(onError).toHaveBeenCalledWith(error));
+        await waitForSignal(
+          failed.promise,
+          () => new Error("Missing follow-up failure"),
+        );
+        expect(onError).toHaveBeenCalledWith(error);
         await nextTask();
         expect(onResumeError).not.toHaveBeenCalled();
         expect(storage.getStreamId("main")).toBe("stream-1");
@@ -184,10 +223,19 @@ describe("useChatThread", () => {
       storage.setStreamId("failed-stream", "main");
       const error = new Error("resume offline");
       const onError = vi.fn();
+      const resumeFailed = Promise.withResolvers<void>();
       const onResumeError = vi.fn(() => {
         if (replaceCheckpoint) storage.setStreamId("replacement", "main");
       });
-      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const warn = vi
+        .spyOn(console, "warn")
+        .mockImplementation((message, cause) => {
+          if (
+            message === "[assistant-ui] resumable: resume failed" &&
+            cause === error
+          )
+            resumeFailed.resolve();
+        });
       let finishReplacement: (() => void) | undefined;
       const fetch = vi
         .fn<typeof globalThis.fetch>()
@@ -214,10 +262,12 @@ describe("useChatThread", () => {
       );
       handle.subscribe(() => {});
       try {
-        await vi.waitFor(() => {
-          expect(onError).toHaveBeenCalledWith(error);
-          expect(onResumeError).toHaveBeenCalledOnce();
-        });
+        await waitForSignal(
+          resumeFailed.promise,
+          () => new Error("Missing resume warning"),
+        );
+        expect(onError).toHaveBeenCalledWith(error);
+        expect(onResumeError).toHaveBeenCalledOnce();
         expect(onResumeError).toHaveBeenCalledWith(error);
         expect(warn).toHaveBeenCalledWith(
           "[assistant-ui] resumable: resume failed",
@@ -296,7 +346,7 @@ describe("useChatThread", () => {
       handle.subscribe(() => {});
       const aui = handle.getClient();
       try {
-        await vi.waitFor(() =>
+        await waitForThread(handle, () =>
           expect(aui.thread.getState().messages.at(-1)?.id).toBe("other"),
         );
         flushTapSync(() => aui.thread.message({ id: "other" }).reload());
@@ -308,11 +358,11 @@ describe("useChatThread", () => {
           stream.enqueue(
             new TextEncoder().encode(`data: ${JSON.stringify(chunk)}\n\n`),
           );
-        await vi.waitFor(() =>
+        await waitForThread(handle, () =>
           expect(aui.thread.getState().messages.at(-1)?.id).toBe("answer"),
         );
         flushTapSync(() => aui.thread.cancelRun());
-        await vi.waitFor(() => {
+        await waitForThread(handle, () => {
           expect(aui.thread.getState().isRunning).toBe(false);
           expect(aui.thread.getState().canResume).toBe(canResume);
         });
@@ -328,7 +378,7 @@ describe("useChatThread", () => {
             .message({ id: "answer" })
             .switchToBranch({ branchId: "other" }),
         );
-        await vi.waitFor(() => {
+        await waitForThread(handle, () => {
           expect(aui.thread.getState().canResume).toBe(false);
           expect(aui.thread.getState().messages.at(-1)?.id).toBe("other");
         });
@@ -370,6 +420,9 @@ describe("useChatThread", () => {
       storage.clear();
       const onResumeError = vi.fn();
       const onError = vi.fn();
+      const disconnected = Promise.withResolvers<void>();
+      onError.mockImplementation(() => disconnected.resolve());
+      const reconnectStarted = Promise.withResolvers<void>();
       const streamError = new Error("initial stream disconnected");
       let initial!: ReadableStreamDefaultController<Uint8Array>;
       const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValueOnce(
@@ -393,6 +446,7 @@ describe("useChatThread", () => {
         fetch.mockImplementationOnce(
           (_input, init) =>
             new Promise<Response>((_resolve, reject) => {
+              reconnectStarted.resolve();
               init?.signal?.addEventListener(
                 "abort",
                 () => reject(new DOMException("Stopped", "AbortError")),
@@ -426,7 +480,7 @@ describe("useChatThread", () => {
             'data: {"type":"start","messageId":"answer"}\n\n',
           ),
         );
-        await vi.waitFor(() => {
+        await waitForThread(handle, () => {
           expect(aui.thread.getState().isRunning).toBe(true);
           expect(aui.thread.getState().messages.at(-1)?.id).toBe("answer");
         });
@@ -434,18 +488,24 @@ describe("useChatThread", () => {
           flushTapSync(() => aui.thread.cancelRun());
         } else {
           initial.error(streamError);
-          await vi.waitFor(() =>
-            expect(onError).toHaveBeenCalledWith(streamError),
+          await waitForSignal(
+            disconnected.promise,
+            () => new Error("Missing initial stream failure"),
           );
+          expect(onError).toHaveBeenCalledWith(streamError);
         }
-        await vi.waitFor(() =>
+        await waitForThread(handle, () =>
           expect(aui.thread.getState().canResume).toBe(true),
         );
         const pending = Promise.resolve(
           aui.thread.resumeRun({ parentId: "answer" }),
         );
         if (result === "aborted") {
-          await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+          await waitForSignal(
+            reconnectStarted.promise,
+            () => new Error("Missing reconnect request"),
+          );
+          expect(fetch).toHaveBeenCalledTimes(2);
           flushTapSync(() => aui.thread.cancelRun());
         }
         const isResumeError = result === 404 || result === "network";
@@ -461,7 +521,7 @@ describe("useChatThread", () => {
           expect(onError).toHaveBeenLastCalledWith(resumeError);
         }
         const keepsCheckpoint = result === "aborted" || result === "network";
-        await vi.waitFor(() =>
+        await waitForThread(handle, () =>
           expect(aui.thread.getState().canResume).toBe(keepsCheckpoint),
         );
         expect(storage.getStreamId("main")).toBe(
@@ -508,7 +568,7 @@ describe("useChatThread", () => {
 
     try {
       expect(storage.getStreamId("main")).toBeNull();
-      await vi.waitFor(() =>
+      await waitForThread(handle, () =>
         expect(handle.getClient().thread.getState().canResume).toBe(false),
       );
       expect(fetch).not.toHaveBeenCalled();
@@ -561,14 +621,14 @@ describe("useChatThread", () => {
           new TextEncoder().encode(`data: ${JSON.stringify(chunk)}\n\n`),
         );
       }
-      await vi.waitFor(() =>
+      await waitForThread(handle, () =>
         expect(aui.thread.getState().messages.at(-1)?.parts[0]).toMatchObject({
           type: "text",
           text: "Partial",
         }),
       );
       flushTapSync(() => aui.thread.cancelRun());
-      await vi.waitFor(() =>
+      await waitForThread(handle, () =>
         expect(aui.thread.getState().isRunning).toBe(false),
       );
       expect(storage.getStreamId("main")).toBe("stream-1");
@@ -602,17 +662,16 @@ describe("useChatThread", () => {
       });
       storage.clear();
       let initial!: ReadableStreamDefaultController<Uint8Array>;
-      let rejectRequest!: (error: Error) => void;
+      const requestStarted = Promise.withResolvers<void>();
+      const request = Promise.withResolvers<Response>();
       const error = new Error("offline before response headers");
       const onError = vi.fn();
       const fetch = vi
         .fn<typeof globalThis.fetch>()
-        .mockImplementation(
-          () =>
-            new Promise<Response>((_resolve, reject) => {
-              rejectRequest = reject;
-            }),
-        )
+        .mockImplementation(() => {
+          requestStarted.resolve();
+          return request.promise;
+        })
         .mockResolvedValueOnce(
           new Response(
             new ReadableStream({
@@ -653,11 +712,11 @@ describe("useChatThread", () => {
           initial.enqueue(
             new TextEncoder().encode(`data: ${JSON.stringify(chunk)}\n\n`),
           );
-        await vi.waitFor(() =>
+        await waitForThread(handle, () =>
           expect(aui.thread.getState().messages.at(-1)?.id).toBe("answer"),
         );
         flushTapSync(() => aui.thread.cancelRun());
-        await vi.waitFor(() => {
+        await waitForThread(handle, () => {
           expect(aui.thread.getState().isRunning).toBe(false);
           expect(aui.thread.getState().canResume).toBe(canResume);
         });
@@ -674,12 +733,16 @@ describe("useChatThread", () => {
         } else {
           flushTapSync(() => aui.thread.message({ id: "answer" }).reload());
         }
-        await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+        await waitForSignal(
+          requestStarted.promise,
+          () => new Error("Missing replacement request"),
+        );
+        expect(fetch).toHaveBeenCalledTimes(2);
         expect(storage.getStreamId("main")).toBe(
           canResume ? null : "old-stream",
         );
-        rejectRequest(error);
-        await vi.waitFor(() => {
+        request.reject(error);
+        await waitForThread(handle, () => {
           expect(onError).toHaveBeenCalledWith(error);
           expect(aui.thread.getState().isRunning).toBe(false);
           expect(aui.thread.getState().canResume).toBe(false);
@@ -691,7 +754,7 @@ describe("useChatThread", () => {
           expect(fetch).toHaveBeenCalledTimes(2);
         }
       } finally {
-        rejectRequest?.(error);
+        if (fetch.mock.calls.length > 1) request.reject(error);
         handle.destroy();
         storage.clear();
       }
@@ -736,7 +799,7 @@ describe("useChatThread", () => {
       const aui = handle.getClient();
       flushTapSync(() => aui.composer.setText("new transport"));
       flushTapSync(() => aui.composer.send());
-      await vi.waitFor(() => {
+      await waitForThread(handle, () => {
         expect(sendMessages).toHaveBeenCalledOnce();
         expect(aui.thread.getState().isRunning).toBe(false);
       });
@@ -752,6 +815,7 @@ describe("useChatThread", () => {
     const storage = createResumableSessionStorage({ key: "composer-resume" });
     storage.clear();
     let initial!: ReadableStreamDefaultController<Uint8Array>;
+    const resumedRequest = Promise.withResolvers<void>();
     let resumed!: ReadableStreamDefaultController<Uint8Array>;
     const headers = {
       "content-type": "text/event-stream",
@@ -766,12 +830,13 @@ describe("useChatThread", () => {
           { headers },
         ),
       )
-      .mockResolvedValueOnce(
-        new Response(
+      .mockImplementationOnce(async () => {
+        resumedRequest.resolve();
+        return new Response(
           new ReadableStream({ start: (controller) => (resumed = controller) }),
           { headers },
-        ),
-      );
+        );
+      });
     const transport = new AssistantChatTransport({
       fetch,
       resumable: { storage, resumeApi: (id) => `/api/resume/${id}` },
@@ -803,7 +868,7 @@ describe("useChatThread", () => {
         { type: "text-start", id: "text" },
         { type: "text-delta", id: "text", delta: "Partial" },
       );
-      await vi.waitFor(() => {
+      await waitForThread(handle, () => {
         expect(aui.thread.getState().messages.at(-1)?.parts[0]).toMatchObject({
           type: "text",
           text: "Partial",
@@ -812,14 +877,18 @@ describe("useChatThread", () => {
         expect(aui.thread.getState().canResume).toBe(false);
       });
       flushTapSync(() => aui.thread.cancelRun());
-      await vi.waitFor(() =>
+      await waitForThread(handle, () =>
         expect(aui.thread.getState().canResume).toBe(true),
       );
       expect(storage.getStreamId("main")).toBe("stream-1");
       expect(fetch).toHaveBeenCalledOnce();
 
       const pending = aui.thread.resumeRun({ parentId: "answer" });
-      await vi.waitFor(() => {
+      await waitForSignal(
+        resumedRequest.promise,
+        () => new Error("Missing resume request"),
+      );
+      await waitForThread(handle, () => {
         expect(fetch).toHaveBeenCalledTimes(2);
         expect(aui.thread.getState().isRunning).toBe(true);
       });
@@ -841,7 +910,7 @@ describe("useChatThread", () => {
         { status: "fulfilled", value: undefined },
       ]);
       expect(fetch).toHaveBeenCalledTimes(2);
-      await vi.waitFor(() => {
+      await waitForThread(handle, () => {
         const state = aui.thread.getState();
         expect(state.isRunning).toBe(false);
         expect(state.canResume).toBe(false);

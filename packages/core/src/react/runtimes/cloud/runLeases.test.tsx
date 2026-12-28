@@ -798,6 +798,7 @@ describe("cloud run leases", () => {
   });
 
   it("shows a stored reply another tab is still writing as in progress on the reply", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
     const { cloud } = makeCloud(
       [
         replyRow([{ type: "text", text: "so far" }], {

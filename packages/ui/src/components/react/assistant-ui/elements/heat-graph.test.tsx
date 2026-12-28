@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HeatGraph } from "./heat-graph";
 
@@ -15,6 +15,22 @@ const DATA = Array.from({ length: 40 }, (_, index) => ({
 }));
 
 describe("HeatGraph", () => {
+  it.each([
+    [1, "1 contribution"],
+    [2, "2 contributions"],
+  ])("agrees the tooltip with a count of %i", (count, label) => {
+    const { container } = render(<HeatGraph data={[{ date: today, count }]} />);
+    const cells = Array.from(container.querySelectorAll(".aspect-square"));
+
+    // Today's cell is in the last week, so start from the newest one.
+    for (const cell of cells.reverse()) {
+      fireEvent.mouseEnter(cell);
+      if (screen.queryByText(label)) break;
+    }
+
+    expect(screen.getByText(label)).toBeDefined();
+  });
+
   it("tints cells and legend swatches with theme tokens instead of fixed colors", () => {
     const { container } = render(<HeatGraph data={DATA} />);
 

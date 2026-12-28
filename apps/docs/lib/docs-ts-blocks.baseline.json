@@ -1663,7 +1663,6 @@
     "TS2304 chart: ({ data }) => <Chart {...data} />,",
     "TS2304 const state = await getThreadState(externalId);",
     "TS2304 table: ({ data }) => <DataTable columns={data.columns} rows={data.rows} />,",
-    "TS2322 <LoadExternalComponent name={name} props={data} />",
     "TS2552 <Chart series={data.series} />",
     "TS2552 <Chart series={data.series} />",
     "TS2552 <Chart series={data.series} />",

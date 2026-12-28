@@ -54,10 +54,12 @@ const tokens = (classes: string) =>
     return { variants: parts.slice(0, -1), utility: parts.at(-1) ?? "" };
   });
 
+const animationPrefix = "animate-";
+
 const animations = (classes: string) =>
   tokens(classes).filter(
     ({ variants, utility }) =>
-      utility.startsWith("animate-") &&
+      utility.startsWith(animationPrefix) &&
       utility !== "animate-none" &&
       !variants.includes("motion-safe"),
   );
@@ -148,13 +150,14 @@ const isUnguarded = (root: ts.Node) => {
 // Each className attribute, cn() or cva() call is checked as a whole; a string
 // outside all of them is checked on its own.
 const unguardedCount = (code: string) => {
+  if (!code.includes(animationPrefix) && !code.includes("\\")) return 0;
   let count = 0;
   const visit = (node: ts.Node) => {
     if (isClassExpression(node) || isStringPart(node)) {
       if (isUnguarded(node)) count++;
       return;
     }
-    node.getChildren().forEach(visit);
+    ts.forEachChild(node, visit);
   };
   visit(
     ts.createSourceFile(
@@ -183,6 +186,12 @@ it("stops element animations under prefers-reduced-motion", () => {
   );
 
   expect(counts).toEqual(allowlist);
+});
+
+it("counts an animation written with an escape in a class string", () => {
+  expect(
+    unguardedCount(String.raw`<span className={"\x61nimate-pulse"} />`),
+  ).toBe(1);
 });
 
 it("ignores a guard in a sibling branch", () => {

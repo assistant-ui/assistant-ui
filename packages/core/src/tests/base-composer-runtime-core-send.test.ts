@@ -123,23 +123,27 @@ describe("BaseComposerRuntimeCore.send with an external store", () => {
       );
       upload.resolve();
       await sending;
-      await vi.waitFor(() => expect(remove).toHaveBeenCalledTimes(2));
-      await vi.waitFor(() => expect(onNew).toHaveBeenCalledOnce());
+      expect(remove).toHaveBeenCalledTimes(2);
+      expect(onNew).toHaveBeenCalledOnce();
+      expect(composer.text).toBe("");
       const settleRetry = async () => {
-        if (retrySucceeds) retry.resolve();
-        else retry.reject(new Error("retry failed"));
-        if (retrySucceeds)
-          await new Promise((resolve) => setTimeout(resolve, 0));
-        else
-          await vi.waitFor(() =>
-            expect(
-              composer.attachments.some((attachment) => attachment.id === "b"),
-            ).toBe(true),
-          );
+        if (retrySucceeds) {
+          retry.resolve();
+          await retry.promise;
+        } else {
+          const updated = composer.waitForUpdate();
+          retry.reject(new Error("retry failed"));
+          await updated;
+          expect(
+            composer.attachments.some((attachment) => attachment.id === "b"),
+          ).toBe(true);
+        }
       };
       const rejectHost = async () => {
+        const restored = composer.waitForUpdate();
         host.reject(new MessageNotSentError());
-        await vi.waitFor(() => expect(composer.text).toBe("hello"));
+        await restored;
+        expect(composer.text).toBe("hello");
       };
       if (retryFirst) {
         await settleRetry();
@@ -148,11 +152,9 @@ describe("BaseComposerRuntimeCore.send with an external store", () => {
         await rejectHost();
         await settleRetry();
       }
-      await vi.waitFor(() =>
-        expect(
-          composer.attachments.map((attachment) => attachment.id).sort(),
-        ).toEqual(retrySucceeds ? ["a"] : ["a", "b"]),
-      );
+      expect(
+        composer.attachments.map((attachment) => attachment.id).sort(),
+      ).toEqual(retrySucceeds ? ["a"] : ["a", "b"]);
       if (!retrySucceeds)
         expect(
           composer.attachments.find((attachment) => attachment.id === "b")

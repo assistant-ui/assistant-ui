@@ -74,7 +74,29 @@ afterEach(() => {
 
 afterAll(() => translation.restore());
 
+function play(container: HTMLElement, read: (root: HTMLElement) => string) {
+  const frames: string[] = [];
+  for (let t = 0; t < RUN_MS; t += TICK_MS) {
+    act(() => {
+      vi.advanceTimersByTime(TICK_MS);
+    });
+    frames.push(read(container));
+    if (vi.getTimerCount() === 0) break;
+  }
+  return frames;
+}
+
 describe.each(SCENES)("%s scene under page translation", (_, Scene) => {
+  let expected: string[];
+
+  beforeEach(() => {
+    const reference = render(<Harness Scene={Scene} hidden={false} />);
+    expected = play(reference.container, (root) =>
+      root.textContent.toUpperCase(),
+    );
+    reference.unmount();
+  });
+
   it("keeps running and shows translated text after leaving and coming back", () => {
     const errors: unknown[] = [];
     translation.staleWrites.length = 0;
@@ -83,51 +105,28 @@ describe.each(SCENES)("%s scene under page translation", (_, Scene) => {
       event.preventDefault();
     };
     window.addEventListener("error", onError);
+    const readTranslated = (root: HTMLElement) => {
+      translate(root);
+      return root.textContent;
+    };
 
-    const firstRun: (string | null)[] = [];
-    const secondRun: (string | null)[] = [];
     try {
-      // One copy is translated as it runs; the other is the untranslated reference.
-      const translated = render(<Harness Scene={Scene} hidden={false} />);
-      const reference = render(<Harness Scene={Scene} hidden={false} />);
-      const readShown = () => translated.container.textContent;
-      const readExpected = () => reference.container.textContent?.toUpperCase();
+      expect(new Set(expected).size, "the scene progresses").toBeGreaterThan(1);
+      const view = render(<Harness Scene={Scene} hidden={false} />);
+      expect(play(view.container, readTranslated), "on arrival").toEqual(
+        expected,
+      );
 
-      const play = (frames: (string | null)[]) => {
-        for (let t = 0; t < RUN_MS; t += TICK_MS) {
-          act(() => {
-            vi.advanceTimersByTime(TICK_MS);
-          });
-          translate(translated.container);
-          const shown = readShown();
-          expect(shown).toBe(readExpected());
-          frames.push(shown);
-          if (vi.getTimerCount() === 0) break;
-        }
-      };
-
-      play(firstRun);
-      // Leaving the page hides it; coming back shows the kept page and restarts the scene.
-      for (const hidden of [true, false]) {
-        act(() => {
-          translated.rerender(<Harness Scene={Scene} hidden={hidden} />);
-          reference.rerender(<Harness Scene={Scene} hidden={hidden} />);
-        });
-      }
-      play(secondRun);
+      view.rerender(<Harness Scene={Scene} hidden />);
+      view.rerender(<Harness Scene={Scene} hidden={false} />);
+      expect(play(view.container, readTranslated), "after coming back").toEqual(
+        expected,
+      );
     } finally {
       window.removeEventListener("error", onError);
     }
 
     expect(errors).toEqual([]);
     expect(translation.staleWrites).toEqual([]);
-    // Both copies stopping together would still match, so each run must move by itself.
-    expect(new Set(firstRun).size, "texts on arrival").toBeGreaterThan(1);
-    expect(new Set(secondRun).size, "texts after coming back").toBeGreaterThan(
-      1,
-    );
-    expect(secondRun.at(-1), "final text after coming back").toBe(
-      firstRun.at(-1),
-    );
   });
 });
