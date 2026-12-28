@@ -125,3 +125,19 @@ it("continues once the user answers a call that Stop left open", async () => {
     expect.objectContaining({ tool_call_id: "c2", status: "success" }),
   ]);
 });
+
+it("continues with both results when the user answers before the cancellation arrives", async () => {
+  const { runtime, sent } = await startLookup({ c1: "lookup", c2: "ask_user" });
+  await act(async () => {
+    runtime.thread.cancelRun();
+    runtime.thread
+      .getMessageByIndex(1)
+      .getMessagePartByToolCallId("c2")
+      .addToolResult("yes");
+  });
+  await waitFor(() => expect(sent).toHaveLength(2));
+  expect(sent[1]).toEqual([
+    expect.objectContaining({ tool_call_id: "c1" }),
+    expect.objectContaining({ tool_call_id: "c2" }),
+  ]);
+});

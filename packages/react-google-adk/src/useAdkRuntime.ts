@@ -1,5 +1,6 @@
 import {
   useCallback,
+  useEffect,
   useInsertionEffect,
   useMemo,
   useRef,
@@ -270,7 +271,12 @@ const useAdkRuntimeImpl = (options: UseAdkRuntimeOptions) => {
   const [toolStatuses, setToolStatuses] = useState<
     Record<string, ToolExecutionStatus>
   >({});
+  // The calls Stop interrupted, until each reports its cancellation, the user
+  // answers another call or a run starts.
   const stoppedToolCallIdsRef = useRef(new Set<string>());
+  useEffect(() => {
+    if (isRunning) stoppedToolCallIdsRef.current.clear();
+  }, [isRunning]);
   const hasExecutingTools = Object.values(toolStatuses).some(
     (s) => s?.type === "executing",
   );
@@ -436,12 +442,14 @@ const useAdkRuntimeImpl = (options: UseAdkRuntimeOptions) => {
   const receiveToolResult = async (
     message: Extract<AdkMessage, { type: "tool" }>,
   ) => {
+    // Stop reports a running tool as cancelled; sending that would start the
+    // run the user just ended. Any other result asks the agent to go on.
+    const hold = stoppedToolCallIdsRef.current.delete(message.tool_call_id);
+    if (!hold) stoppedToolCallIdsRef.current.clear();
     const batch = controller.dispatch({
       type: "results.received",
       message,
-      // Stop reports a running tool as cancelled; sending that would start the
-      // run the user just ended.
-      hold: stoppedToolCallIdsRef.current.delete(message.tool_call_id),
+      hold,
     }).readyBatch;
     if (batch) await handleSendMessage(batch, {});
   };

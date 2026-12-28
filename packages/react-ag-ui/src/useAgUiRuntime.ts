@@ -117,7 +117,12 @@ export function useAgUiRuntime(
   >({});
 
   const toolStatusesRef = useLatestRef(toolStatuses);
+  // The calls Stop interrupted, until each reports its cancellation, the user
+  // answers another call or a run starts.
   const stoppedToolCallIdsRef = useRef(new Set<string>());
+  useEffect(() => {
+    if (snapshot.isRunning) stoppedToolCallIdsRef.current.clear();
+  }, [snapshot.isRunning]);
   const hasExecutingTools = Object.values(toolStatuses).some(
     (s) => s?.type === "executing",
   );
@@ -356,12 +361,16 @@ export function useAgUiRuntime(
           queueController?.notifyCancelled();
           core.cancel();
         },
-        // Stop reports a running tool as cancelled; sending that would start
-        // the run the user just ended.
-        onAddToolResult: (options) =>
-          core.addToolResult(options, {
-            resume: !stoppedToolCallIdsRef.current.delete(options.toolCallId),
-          }),
+        onAddToolResult: (options) => {
+          // Stop reports a running tool as cancelled; sending that would start
+          // the run the user just ended. Any other result asks the agent to go
+          // on.
+          const wasStopped = stoppedToolCallIdsRef.current.delete(
+            options.toolCallId,
+          );
+          if (!wasStopped) stoppedToolCallIdsRef.current.clear();
+          core.addToolResult(options, { resume: !wasStopped });
+        },
         unstable_onRecordToolInteraction: (options) =>
           core.recordToolInteraction(options),
         onRespondToToolApproval: (options) =>
