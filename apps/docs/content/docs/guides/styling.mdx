@@ -83,7 +83,7 @@ export function Chat() {
 }
 ```
 
-`Thread` takes `Welcome`, `AssistantMessage`, `Indicator`, `ToolFallback`, `ToolGroup`, `ReasoningGroup`, `TaskGroup` and `ComposerExtra` ([ThreadComponents](/elements/thread#threadcomponents)). Inside a message you build yourself, `MessagePrimitive.Parts` takes a `components` prop the same way, such as `Text` or `Image` ([Message](/docs/primitives/message)).
+To change only how assistant text, images or files render, set `components.AssistantParts` on `Thread`. See [ThreadComponents](/elements/thread#threadcomponents) for all available slots. Inside a message you build yourself, `MessagePrimitive.Parts` takes a `components` prop the same way, such as `Text` or `Image` ([Message](/docs/primitives/message)).
 
 ## Style by state with data attributes
 
