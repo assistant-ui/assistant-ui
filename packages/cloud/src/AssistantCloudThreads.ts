@@ -15,10 +15,10 @@ import {
   readCloudTimestamp,
 } from "./cloudResponse";
 
-type AssistantCloudThreadsListQuery = {
-  is_archived?: boolean;
-  limit?: number;
-  after?: string;
+export type AssistantCloudThreadsListQuery = {
+  is_archived?: boolean | undefined;
+  limit?: number | undefined;
+  after?: string | undefined;
 };
 
 export type CloudThread = {

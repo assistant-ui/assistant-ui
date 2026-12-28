@@ -516,12 +516,6 @@ type AssistantCloudMessageCreateResponse = {
   run?: CloudRunLease | undefined;
 };
 
-type AssistantCloudProjectThreadMessageListQuery = {
-  format?: string;
-  limit?: number;
-  after?: string;
-};
-
 type AssistantCloudProjectThreadMessageListResponse = {
   messages: CloudMessage[];
   has_more?: boolean;
@@ -531,21 +525,15 @@ type AssistantCloudProjectThreadMessageListResponse = {
 declare class AssistantCloudProjectThreadMessages {
   #private;
   constructor(cloud: AssistantCloudAPI);
-  list(threadId: string, query?: AssistantCloudProjectThreadMessageListQuery): Promise<AssistantCloudProjectThreadMessageListResponse>;
+  list(threadId: string, query?: AssistantCloudThreadMessageListQuery): Promise<AssistantCloudProjectThreadMessageListResponse>;
 }
 
 declare class AssistantCloudProjectThreads {
   #private;
   readonly messages: AssistantCloudProjectThreadMessages;
   constructor(cloud: AssistantCloudAPI);
-  list(query?: AssistantCloudProjectThreadsListQuery): Promise<AssistantCloudProjectThreadsListResponse>;
+  list(query?: AssistantCloudThreadsListQuery): Promise<AssistantCloudProjectThreadsListResponse>;
 }
-
-type AssistantCloudProjectThreadsListQuery = {
-  is_archived?: boolean;
-  limit?: number;
-  after?: string;
-};
 
 type AssistantCloudProjectThreadsListResponse = {
   threads: CloudThread[];
@@ -705,9 +693,9 @@ type AssistantCloudThreadMessageFeedbackResponse = {
 };
 
 type AssistantCloudThreadMessageListQuery = {
-  format?: string;
-  limit?: number;
-  after?: string;
+  format?: string | undefined;
+  limit?: number | undefined;
+  after?: string | undefined;
 };
 
 type AssistantCloudThreadMessageListResponse = {
@@ -784,9 +772,9 @@ type AssistantCloudThreadsCreateResponse = {
 };
 
 type AssistantCloudThreadsListQuery = {
-  is_archived?: boolean;
-  limit?: number;
-  after?: string;
+  is_archived?: boolean | undefined;
+  limit?: number | undefined;
+  after?: string | undefined;
 };
 
 type AssistantCloudThreadsListResponse = {
@@ -1575,7 +1563,7 @@ type LanguageModelV1CallSettings = {
 type MakeRequestOptions = {
   method?: "POST" | "PUT" | "DELETE" | undefined;
   headers?: Record<string, string> | undefined;
-  query?: Record<string, string | number | boolean> | undefined;
+  query?: Record<string, string | number | boolean | undefined> | undefined;
   body?: object | undefined;
   keepalive?: boolean | undefined;
 };

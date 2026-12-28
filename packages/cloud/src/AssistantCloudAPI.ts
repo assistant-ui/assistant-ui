@@ -106,7 +106,7 @@ export class CloudAPIError extends Error {
 type MakeRequestOptions = {
   method?: "POST" | "PUT" | "DELETE" | undefined;
   headers?: Record<string, string> | undefined;
-  query?: Record<string, string | number | boolean> | undefined;
+  query?: Record<string, string | number | boolean | undefined> | undefined;
   body?: object | undefined;
   keepalive?: boolean | undefined;
 };
@@ -204,7 +204,7 @@ export class AssistantCloudAPI {
     const queryParams = new URLSearchParams();
     if (options.query) {
       for (const [key, value] of Object.entries(options.query)) {
-        if (value === false) continue;
+        if (value === undefined || value === false) continue;
         if (value === true) {
           queryParams.set(key, "true");
         } else {
