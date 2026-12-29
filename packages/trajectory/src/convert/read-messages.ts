@@ -153,8 +153,8 @@ function claudeCodeLine(text: string): LogLine | undefined {
 /** The logs readMessages reads, by agent name. */
 export const logFormats: Record<
   "claude-code" | "codex",
-  /** The log's path in the agent's store, and its session. */
-  (options: { path: string; session: string }) => LogFormat
+  /** The log's path in the agent's store, and its session. `start`: where a Codex rollout's own lines begin (`codexStart`). */
+  (options: { path: string; session: string; start?: number }) => LogFormat
 > = {
   "claude-code": (options) => ({
     agent: "claude-code",
@@ -164,7 +164,7 @@ export const logFormats: Record<
   }),
   codex: (options) => ({
     agent: "codex",
-    pick: pickRollout,
+    pick: (lines, page) => pickRollout(lines, page, options.start),
     fold: () => codexFold(options),
     marksEnd: false,
   }),

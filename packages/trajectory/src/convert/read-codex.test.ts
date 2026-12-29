@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { codexFold } from "./codex.ts";
+import { codexStart } from "./read-codex.ts";
 import type { Message } from "./message.ts";
 import {
   logFormats,
@@ -629,6 +630,110 @@ describe("readMessages on a Codex rollout", () => {
         role: "system",
         children: [{ type: "compaction", summary: "So far" }],
       },
+    ]);
+  });
+});
+
+describe("readMessages on a sub-agent's rollout", () => {
+  // Codex copies the parent's history into it, and says at which line the sub-agent's own begins.
+  const copied = [
+    line("session_meta", {
+      id: "t2",
+      forked_from_id: "t1",
+      subagent_history_start_ordinal: 6,
+    }),
+    line("session_meta", { id: "t1", cwd: "/repo" }),
+    event("task_started"),
+    says("u1", "user", "The parent's question"),
+    says("a1", "assistant", "The parent's answer"),
+    event("turn_aborted"),
+  ];
+  const own = [
+    event("task_started"),
+    model("gpt-6"),
+    says("a2", "assistant", "On it"),
+    item("function_call", {
+      id: "fc2",
+      call_id: "c2",
+      name: "exec_command",
+      arguments: '{"cmd":"ls"}',
+    }),
+    item("function_call_output", { call_id: "c2", output: "a.ts" }),
+    usage,
+    says("a3", "assistant", "More"),
+    usage,
+    event("task_complete"),
+  ];
+  const entries = entriesOf([...copied, ...own]);
+  const start = codexStart(entries);
+  const from = logFormats.codex({ ...options, start });
+  const pages = (count: number) => {
+    const messages: Message[] = [];
+    let page = readMessages(from, entries.toReversed(), { count });
+    for (;;) {
+      messages.unshift(...page.messages);
+      const { above } = page;
+      if (!above) return ids(messages);
+      const lines = entries.filter(({ end }) => end <= above.at).toReversed();
+      page = readMessages(from, lines, { count, tip: above.line });
+    }
+  };
+
+  it("begins where the rollout says its own lines do", () => {
+    expect(start).toBe(entries[6]!.at);
+    for (const count of [1, 2, 9]) expect(pages(count)).toEqual(["a2", "a3"]);
+    const output = readOutput(from, entries.toReversed(), {
+      message: "a2",
+      call: "c2",
+    });
+    expect(output!.text).toContain("a.ts");
+    expect(
+      readOutput(from, entries.toReversed(), { message: "a1", call: "c2" }),
+    ).toBeUndefined();
+  });
+
+  it("reads no further than that line to find it, and cuts nothing without it", () => {
+    let asked = 0;
+    const counted = (function* () {
+      for (const entry of entries) {
+        asked++;
+        yield entry;
+      }
+    })();
+    expect(codexStart(counted)).toBe(start);
+    expect(asked).toBe(7);
+    expect(codexStart(entriesOf(LOG))).toBe(0);
+    expect(codexStart([])).toBe(0);
+    expect(codexStart([{ text: "{", at: 0, end: 2 }])).toBe(0);
+    // a sub-agent's rollout that goes on after a revert: its history is in another rollout, not copied
+    const reverted = entriesOf([
+      line("session_meta", {
+        ...copied[0]!.payload,
+        subagent_history_start_ordinal: 2,
+        history_base: { thread_id: "r1", end_byte_offset: 420 },
+      }),
+      event("task_started"),
+      says("a5", "assistant", "One"),
+      says("u6", "user", "Two"),
+      says("a7", "assistant", "Three"),
+    ]);
+    const none = codexStart(reverted);
+    expect(none).toBe(0);
+    const page = readMessages(
+      logFormats.codex({ ...options, start: none }),
+      reverted.toReversed(),
+      { count: 9 },
+    );
+    expect(ids(page.messages)).toEqual(["a5", "u6", "a7"]);
+    expect(page.above).toMatchObject({ at: 420, log: "r1" });
+    const { subagent_history_start_ordinal: _, ...meta } = copied[0]!.payload;
+    const unsaid = [line("session_meta", meta), ...copied.slice(1), ...own];
+    expect(codexStart(entriesOf(unsaid))).toBe(0);
+    expect(ids(read([...copied, ...own]).messages)).toEqual([
+      "u1",
+      "a1",
+      "a2",
+      "a3",
     ]);
   });
 });

@@ -168,7 +168,37 @@ function lacksModel(reads: readonly Read[]): boolean {
   return isLacking;
 }
 
-export const pickRollout: LogFormat["pick"] = (lines, { count, tip }) => {
+/**
+ * Where a rollout's own lines begin, in bytes, from its first lines in the file's order. Codex starts a sub-agent's
+ * rollout with a copy of its parent's history, and the first line says at which line that ends; 0 where it says none.
+ * It reads no further than that line: find it once for a file, and give it to `logFormats.codex` as `start`.
+ */
+export function codexStart(linesFromTheStart: Iterable<LogEntry>): number {
+  let own: number | undefined;
+  let n = 0;
+  for (const { text, at } of linesFromTheStart) {
+    if (own === undefined) {
+      let first: unknown;
+      try {
+        first = JSON.parse(text);
+      } catch {}
+      const meta = isObj(first) && isObj(first.payload) ? first.payload : {};
+      own = num(meta.subagent_history_start_ordinal);
+      // A rollout that goes on after a revert has its history in another one, and no copy.
+      const isCopy = str(meta.forked_from_id) && !isObj(meta.history_base);
+      if (!isCopy || !own || own < 0) return 0;
+    }
+    if (n++ === own) return at;
+  }
+  return 0;
+}
+
+/** `start`: the lines before it aren't the conversation's (`codexStart`). */
+export const pickRollout = (
+  lines: Iterable<LogEntry>,
+  { count, tip }: { count: number; tip?: string },
+  start = 0,
+): ReturnType<LogFormat["pick"]> => {
   const picked: Read[] = [];
   /** The topmost message so far: its place in `picked`, and how many there are. */
   let top = -1;
@@ -182,6 +212,7 @@ export const pickRollout: LogFormat["pick"] = (lines, { count, tip }) => {
   let last = tip ? undefined : Infinity;
   const taken = new Set<string>();
   for (const entry of lines) {
+    if (entry.at < start) break;
     if (above) far += entry.text.length;
     if (far > NEAR) break;
     const line = lineOf(entry.text);
