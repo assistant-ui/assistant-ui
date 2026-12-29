@@ -360,7 +360,12 @@ export function readOutput(
   const { lines: page } = format.pick(lines, { count: 1, tip: message });
   const fold = format.fold();
   foldLines(fold, (n) => page[n - 1]!.text)(page.map(({ text }) => text));
+  // The lines below the message are read too, and the message above it: their calls aren't this message's.
   const action = fold.steps
+    .filter(({ extensions }) => {
+      const [first] = extensions![NAMESPACE]!["lines"] as number[];
+      return page[first! - 1]!.id === message;
+    })
     .flatMap(({ actions = [] }) => actions)
     .find(({ action_id }) => action_id === call);
   const { text, bytes } = action ? outputOf(action) : {};
