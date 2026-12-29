@@ -461,7 +461,7 @@ describe("applyA2uiOperations", () => {
 
     expect(result.warnings).toEqual([]);
     const resultModel = result.state.get("main")?.dataModel as typeof dataModel;
-    expect(resultModel.profile).toEqual({ role: "admin" });
+    expect(resultModel.profile).toStrictEqual({ role: "admin" });
     expect(resultModel.tags).toHaveLength(2);
     expect(resultModel.tags[0]).toBe("first");
     expect(Object.prototype.hasOwnProperty.call(resultModel.tags, 1)).toBe(
@@ -485,12 +485,14 @@ describe("applyA2uiOperations", () => {
       { version: "v0.9", updateDataModel: { surfaceId: "main", path: "/" } },
     ]);
     expect(v09Root.warnings).toEqual([]);
+    expect(v09Root.state.has("main")).toBe(true);
     expect(v09Root.state.get("main")?.dataModel).toBeUndefined();
 
     const v091DefaultPath = applyA2uiOperations(state, [
       { version: "v0.9.1", updateDataModel: { surfaceId: "main" } },
     ]);
     expect(v091DefaultPath.warnings).toEqual([]);
+    expect(v091DefaultPath.state.has("main")).toBe(true);
     expect(v091DefaultPath.state.get("main")?.dataModel).toBeUndefined();
 
     const v10Missing = applyA2uiOperations(state, [
