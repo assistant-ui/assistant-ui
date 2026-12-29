@@ -16,9 +16,18 @@ const ALIGNS = new Set<unknown>(["left", "center", "right"]);
 const text = (value: string): SafeNode[] =>
   value ? [{ type: "text", value }] : [];
 
+/** What stands for a checkbox, or for a picture. */
+function wordsOf({ tagName, properties }: Element): string | undefined {
+  if (tagName === "input") return properties["checked"] ? "☑" : "☐";
+  if (tagName !== "img") return undefined;
+  const { alt, src } = properties;
+  return String(alt ?? "") || (safeUrl(String(src ?? "")) ?? "");
+}
+
 function textIn(node: RootContent): string {
   if ("value" in node) return node.type === "comment" ? "" : node.value;
-  return "children" in node ? node.children.map(textIn).join("") : "";
+  if (node.type !== "element") return "";
+  return wordsOf(node) ?? node.children.map(textIn).join("");
 }
 
 function propertiesOf({ tagName, properties }: Element): object {
@@ -45,11 +54,11 @@ function nodesOf(
   if (node.type !== "element") return [];
   if (depth >= MAX_DEPTH) return text(textIn(node));
   const { tagName, properties } = node;
-  if (tagName === "input") return text(properties["checked"] ? "☑" : "☐");
+  const label = text(wordsOf(node) ?? "");
+  if (tagName === "input") return label;
   if (tagName === "img") {
     // Loading a picture would tell its author who reads this.
     const href = safeUrl(String(properties["src"] ?? ""));
-    const label = text(String(properties["alt"] ?? "") || (href ?? ""));
     return href === undefined || isInLink
       ? label
       : [
