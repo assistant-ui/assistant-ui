@@ -496,6 +496,8 @@ function CommandPiece({
   );
   const texts = value.split("\n");
   const { kinds, block } = piece;
+  // A block sits in from the command by its own columns and the two of its padding.
+  const edge = block ? -columns(block.at) - 2 : 0;
   const drawn = (
     <CommandCode>
       {lines.map((tokens, i) => {
@@ -508,6 +510,7 @@ function CommandPiece({
               line={line}
               kind={kinds[i] ?? " "}
               text={texts[i] ?? ""}
+              edge={edge}
             />
           );
         }
@@ -575,7 +578,7 @@ function CommandPiece({
                 aria-hidden="true"
                 className={GUIDE}
                 style={{
-                  left: `${columns(column)}ch`,
+                  left: `${columns(column, edge)}ch`,
                   top: wraps ? "1lh" : 0,
                   bottom: 0,
                 }}

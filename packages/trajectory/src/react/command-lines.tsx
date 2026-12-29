@@ -126,10 +126,10 @@ const DIFF_GUIDE = {
 
 const MAX_COLUMN = 200;
 
-/** A column or a width in columns, never one that draws a line over the rest of the page. */
-export const columns = (value: number) =>
+/** A column or a width in columns, never one that draws a line over the rest of the page: from `least` on. */
+export const columns = (value: number, least = 0) =>
   Number.isFinite(value)
-    ? Math.min(Math.max(Math.trunc(value), 0), MAX_COLUMN)
+    ? Math.min(Math.max(Math.trunc(value), least), MAX_COLUMN)
     : 0;
 
 /**
@@ -165,11 +165,14 @@ export function DiffLineRow({
   line,
   kind,
   text,
+  edge = 0,
 }: {
   tokens: Token[];
   line: Line;
   kind: string;
   text: string;
+  /** The command's left edge, counted from the block the line is in: where its outermost guide can be. */
+  edge?: number;
 }) {
   const [, , guides] = line;
   return (
@@ -193,7 +196,7 @@ export function DiffLineRow({
           key={g}
           aria-hidden="true"
           className={GUIDE}
-          style={{ left: `${columns(column)}ch`, top: 0, bottom: 0 }}
+          style={{ left: `${columns(column, edge)}ch`, top: 0, bottom: 0 }}
         />
       ))}
       <span
