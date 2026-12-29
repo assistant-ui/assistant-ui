@@ -10,7 +10,7 @@ authors = [
   { name="Simon Farshid", email="simon@assistant-ui.com" },
 ]
 readme = "README.md"
-requires-python = ">=3.10,<4.0"
+requires-python = ">=3.11,<4.0"
 classifiers = [
     "Programming Language :: Python :: 3",
     "License :: OSI Approved :: MIT License",
@@ -24,7 +24,7 @@ dependencies = [
 [project.optional-dependencies]
 langgraph = ["langchain-core>=0.3.0"]
 redis = ["redis>=5"]
-pydantic-ai = ["pydantic-ai-slim[ag-ui]>=2.61.0; python_version >= '3.11'"]
+pydantic-ai = ["pydantic-ai-slim[ag-ui]>=2.61.0"]
 postgres = ["psycopg[binary,pool]>=3.2"]
 dev = [
     "pytest<8",

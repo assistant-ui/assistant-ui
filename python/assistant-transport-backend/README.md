@@ -14,7 +14,7 @@ A simple Python server that demonstrates the assistant-transport protocol using 
 
 ## Prerequisites
 
-- Python 3.10 or higher
+- Python 3.11 or higher
 - uv
 
 ## Quick Start
