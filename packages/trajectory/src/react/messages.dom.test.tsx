@@ -110,6 +110,21 @@ describe("TrajectoryMessage", () => {
     expect(row.dataset["status"]).toBe("done");
   });
 
+  it("copies code in an answer without what a terminal would obey", async () => {
+    const { container } = render(
+      view([
+        await message("a", [{ type: "text", text: "Run `ls\u001b[2J\t-a`" }]),
+      ]),
+    );
+    const code = container.querySelector("code")!;
+    window.getSelection()!.selectAllChildren(code);
+    let copied = "";
+    fireEvent.copy(code, {
+      clipboardData: { setData: (_: string, text: string) => (copied = text) },
+    });
+    expect(copied).toBe("ls[2J\t-a");
+  });
+
   it("says how large a cut output was", async () => {
     render(
       view([

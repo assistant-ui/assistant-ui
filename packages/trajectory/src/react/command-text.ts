@@ -49,6 +49,13 @@ const HOME =
   /(?<![\w.~/-])\/(?:Users|home)\/[^/\s'"$`;|&<>()]+(?=\/|$|[\s;|&)])/g;
 const PATH_END = /[\s'"`;|&<>()]/;
 
+let last = { line: "", unquoted: "" };
+/** A line with its quoted text blanked, kept for the next call: a line is asked about once for each of its tokens. */
+function unquotedOf(line: string): string {
+  if (last.line !== line) last = { line, unquoted: blankQuotes(line) };
+  return last.unquoted;
+}
+
 /**
  * The paths in a line's text to draw short: a scratchpad's long prefix as
  * `…`, and a home directory as `~` where bash would read it so (outside
@@ -59,7 +66,6 @@ export function shortPathsIn(
   line: string = text,
   column = 0,
 ): ShortPath[] {
-  let unquoted: string | undefined;
   const out: ShortPath[] = [];
   const add = (match: RegExpExecArray, shown: string) => {
     let end = match.index + match[0].length;
@@ -75,8 +81,7 @@ export function shortPathsIn(
   for (const match of text.matchAll(SCRATCHPAD)) add(match, "…");
   for (const match of text.matchAll(HOME)) {
     const at = column + match.index;
-    unquoted ??= blankQuotes(line);
-    if (unquoted[at] !== line[at]) continue;
+    if (unquotedOf(line)[at] !== line[at]) continue;
     if (out.some((p) => match.index >= p.at && match.index < p.end)) continue;
     add(match, "~");
   }
