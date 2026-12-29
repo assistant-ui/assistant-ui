@@ -161,7 +161,7 @@ const text = await readFile(join(homedir(), ".claude/projects", path), "utf8");
 const document = claudeCode.convert(new Map([[path, text]]));
 ```
 
-Pass a subagent's log (`<project>/<session id>/subagents/agent-<id>.jsonl`) in the same map and it shows under the call that started it. `converters` holds the converters by agent name (Claude Code and Antigravity). The same entry point exports `codex`, `fromTracehub`, and `fromOpenCode`.
+Pass a subagent's log (`<project>/<session id>/subagents/agent-<id>.jsonl`) in the same map and it shows under the call that started it. `converters` holds the converters by agent name (Claude Code and Antigravity). The same entry point exports `codex`, `t3code`, `fromTracehub`, and `fromOpenCode`.
 
 ### Import an OpenCode session
 
@@ -347,7 +347,7 @@ All other `<div>` attributes are forwarded to the root element.
 | Entry point | Exports |
 |---|---|
 | `@assistant-ui/trajectory` | `parseTrajectory(text)` (a trajectories JSONL document, `trajectory-v1` or ATIF v2), `readAtif`, and the format's types (`TrajectoryDocument`, `Step`, `Action`…). `trajectory-ui-core` re-exports this entry. |
-| `@assistant-ui/trajectory/convert` | `claudeCode`, `antigravity`, `codex`, `fromOpenCode`, and `fromTracehub` converters, `converters` by agent name, the line-at-a-time folds (`claudeCodeFold`, `codexFold`, `antigravityFold`), `foldLines` (reads a growing log into a fold), `documentMeta`, and `BAKEOFF_NAMESPACE`. |
+| `@assistant-ui/trajectory/convert` | `claudeCode`, `antigravity`, `codex`, `t3code`, `fromOpenCode`, and `fromTracehub` converters, `converters` by agent name, the line-at-a-time folds (`claudeCodeFold`, `codexFold`, `antigravityFold`, `t3codeFold`), `foldLines` (reads a growing log into a fold), `documentMeta`, and `BAKEOFF_NAMESPACE`. |
 | `@assistant-ui/trajectory/tree` | `toTree(document)`, `highlight(tree)`, `toHast(tree)` (plain hast for a static page), `createTranscriptSource(fold)` (the transcript tree for `followTrajectory`), per-step conversion for a cache (`treeContext`, `stepToTree`, `headerOf`, `foldKeyOf`, `TREE_VERSION`), and the command helpers the tree is made with (`piecesOf`, `attachBefore`, `writtenText`, `statementsOf`, `statementState`). |
 | `@assistant-ui/trajectory/stream` | `followTrajectory` (statepatch operations as a fold grows). |
 | `@assistant-ui/trajectory/stream/statewire` | `writeStatepatch` (into a statewire host's state). |

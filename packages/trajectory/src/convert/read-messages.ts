@@ -139,6 +139,8 @@ type Read = LogEntry & { line: LogLine; order?: number };
 
 /** How far, in characters, it looks past a full page, and how much off the branch it keeps: lines of a message stand close. */
 const NEAR = 16 << 20;
+/** So many lines off the branch are kept however large they are. */
+const SIDE = 100;
 
 /** Claude Code's lines hang under each other: a branch is its tip and the tip's parents. */
 const pickBranch: LogFormat["pick"] = (lines, { count, tip }) => {
@@ -198,6 +200,9 @@ const pickBranch: LogFormat["pick"] = (lines, { count, tip }) => {
   let far = 0;
   /** Whether the results in the first line of the page below were taken. */
   let isCarried = false;
+  /** The calls passed, by how many lines were aside then. */
+  const passed = new Map<string, number>();
+  let asides = 0;
   for (const entry of lines) {
     const isFull = isDone || want === null;
     if (isFull || cut) far += entry.text.length;
@@ -220,8 +225,16 @@ const pickBranch: LogFormat["pick"] = (lines, { count, tip }) => {
     else if (!isFull || line.started) {
       aside.push({ ...entry, line });
       asideSize += entry.text.length;
-      while (asideSize > NEAR && aside.length > 100)
-        asideSize -= aside.shift()!.text.length;
+      // A result stays until its call is as far behind: the call's answer can still turn out to be the page's.
+      asides++;
+      for (const call of line.calls ?? []) passed.set(call, asides);
+      while (asideSize > NEAR && aside.length > SIDE) {
+        const oldest = aside.findIndex(({ line: { answers = [] } }) =>
+          answers.every((call) => (passed.get(call) ?? asides) < asides - SIDE),
+        );
+        if (oldest < 0) break;
+        asideSize -= aside.splice(oldest, 1)[0]!.text.length;
+      }
     }
     if ((isDone || want === null) && isStartKnown()) break;
   }

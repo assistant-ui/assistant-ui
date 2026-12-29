@@ -222,6 +222,25 @@ describe("readMessages", () => {
     expect(above).toEqual({ at: entries[4]!.end, line: "u2" });
   });
 
+  it("keeps a parallel result behind more lines and text than it holds back", () => {
+    const large = "x".repeat(1 << 18);
+    const turned = Array.from({ length: 150 }, (_, i) =>
+      user(`w${i}`, i ? `w${i - 1}` : "a4", large),
+    );
+    const { messages } = read([
+      ...LOG.slice(0, 7),
+      // another branch, long and large
+      ...turned,
+      result("r2", "a4", "c2"),
+      result("r1", "a3", "c1"),
+      answer("a5", "r1", "m2", said("Both done")),
+    ]);
+    expect(messages[1]!.children.slice(2)).toMatchObject([
+      { id: "c1", preview: "out c1" },
+      { id: "c2", preview: "out c2" },
+    ]);
+  });
+
   it("keeps a result beside a person's words whose call was written later", () => {
     const mixed = user("u4", "a3", [
       { type: "tool_result", tool_use_id: "c3", content: "out c3" },

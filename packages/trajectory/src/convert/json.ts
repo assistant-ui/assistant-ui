@@ -21,10 +21,10 @@ export function shorten(
 }
 
 /** The value's JSON; where the engine can't write it whole, down to 100 levels. */
-export function toJson(value: unknown): string {
+export function toJson(value: unknown, indent?: number): string {
   try {
-    return JSON.stringify(value);
+    return JSON.stringify(value, null, indent);
   } catch {
-    return JSON.stringify(shorten(value));
+    return JSON.stringify(shorten(value), null, indent);
   }
 }

@@ -68,7 +68,7 @@ const head = (text: string, max: number) =>
     ? text
     : text.slice(0, /[\uD800-\uDBFF]/.test(text[max - 1]!) ? max - 1 : max);
 
-function callOf(action: Action, isLast: boolean): MessageCall {
+function callOf(action: Action, isRunning: boolean): MessageCall {
   const args = action.arguments ?? {};
   const json = toJson(args);
   const input = shorten(args, (text) =>
@@ -89,7 +89,7 @@ function callOf(action: Action, isLast: boolean): MessageCall {
       ? "failed"
       : action.output || action.end_time
         ? "done"
-        : isLast
+        : isRunning
           ? "running"
           : "unknown",
     input,
@@ -100,6 +100,7 @@ function callOf(action: Action, isLast: boolean): MessageCall {
       // Claude Code keeps a large output in a file of its own and only its start in the log.
       ...(!output.startsWith("<persisted-output>") &&
         !output.includes(NESTED) &&
+        !action.truncated_fields?.["output"] &&
         !action.output!.some(({ source }) => source) && {
           bytes: bytesOf(output),
         }),
@@ -110,12 +111,16 @@ function callOf(action: Action, isLast: boolean): MessageCall {
   };
 }
 
-function partOf(part: ContentPart, step: Step, isLast: boolean): MessagePart[] {
+function partOf(
+  part: ContentPart,
+  step: Step,
+  isRunning: (call: string) => boolean,
+): MessagePart[] {
   const { type, source } = part;
   if (type === "action")
     return (step.actions ?? [])
       .filter(({ action_id }) => action_id === part.action_id)
-      .map((action) => callOf(action, isLast));
+      .map((action) => callOf(action, isRunning(action.action_id)));
   if (source) return [{ type: "media", mediaType: source.media_type }];
   const text = part.text ?? part.reasoning?.text;
   return text && text !== step.error?.message
@@ -123,14 +128,27 @@ function partOf(part: ContentPart, step: Step, isLast: boolean): MessagePart[] {
     : [];
 }
 
-/** A step as a message; `isLast`: nothing a person or the model wrote follows it. */
+/**
+ * A step as a message; `isLast`: nothing a person or the model wrote follows it. `running`: the calls the harness's
+ * record says are running; without it, the last message's without a result are.
+ */
 export function messageFrom(
   step: Step,
-  { id, harness, isLast }: { id: string; harness: string; isLast: boolean },
+  {
+    id,
+    harness,
+    isLast,
+    running,
+  }: {
+    id: string;
+    harness: string;
+    isLast: boolean;
+    running?: ReadonlySet<string>;
+  },
 ): Message {
   const { metrics, compaction, error, stop_reason: stop } = step;
   const children = (step.content ?? []).flatMap((part) =>
-    partOf(part, step, isLast),
+    partOf(part, step, (call) => running?.has(call) ?? isLast),
   );
   const summary = compaction?.summary;
   if (compaction)
@@ -142,13 +160,14 @@ export function messageFrom(
     type: "message",
     id,
     role: ROLES[step.source] ?? "system",
-    status: error
-      ? "failed"
-      : isOver
-        ? "done"
-        : stop || !isLast
-          ? "interrupted"
-          : "streaming",
+    status:
+      error || stop === "errored"
+        ? "failed"
+        : isOver
+          ? "done"
+          : stop || !isLast
+            ? "interrupted"
+            : "streaming",
     harness,
     ...(step.model?.name && { model: step.model.name }),
     ...(step.start_time && { at: step.start_time }),
