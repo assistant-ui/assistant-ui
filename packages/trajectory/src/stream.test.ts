@@ -1,6 +1,7 @@
 import { applyStatepatch } from "unist-util-statepatch";
 import { describe, expect, it, vi } from "vitest";
 import { claudeCodeFold } from "./convert/claude-code-fold.ts";
+import { codexFold } from "./convert/codex.ts";
 import { documentMeta, foldLines, foldText } from "./convert/shared.ts";
 import { followTrajectory } from "./stream.ts";
 import { running, source } from "./stream/testUtils.ts";
@@ -320,4 +321,67 @@ describe("createTranscriptSource over a Claude Code log", () => {
     expect(run.steps()).toHaveLength(5);
     expect(run.call(1).notices).toHaveLength(1);
   });
+});
+
+it("follows a Codex script line by line, keeping the id of every call it has shown", () => {
+  const OPTIONS = { path: "sessions/r.jsonl", session: "s" };
+  let clock = 0;
+  const line = (type: string, payload: object) =>
+    JSON.stringify({ timestamp: new Date(++clock * 1000), type, payload });
+  const exec = (call_id: string) =>
+    line("response_item", { type: "custom_tool_call", call_id, name: "exec" });
+  const output = (call_id: string, text: string) =>
+    line("response_item", {
+      type: "custom_tool_call_output",
+      call_id,
+      output: `Script completed\nWall time 1 seconds\nOutput:\n${text}`,
+    });
+  /** A command that started at a second of the log and ends on this line. */
+  const ran = (id: string, started: number) =>
+    line("event_msg", {
+      type: "item_completed",
+      item: {
+        type: "CommandExecution",
+        id,
+        command: ["bash", "-lc", id],
+        aggregated_output: id,
+        exit_code: 0,
+      },
+      started_at_ms: started * 1000,
+    });
+  const log = [
+    line("session_meta", { cwd: "/repo" }),
+    exec("a"),
+    ran("exec-1", 2),
+    ran("exec-2", 2),
+    output("a", "both fine"),
+    exec("b"),
+    output("b", ""),
+    ran("exec-3", 6),
+    ran("exec-4", 5),
+    line("event_msg", { type: "task_complete" }),
+  ];
+
+  const fold = codexFold(OPTIONS);
+  const follower = followTrajectory(createTranscriptSource(fold));
+  const read = foldLines(fold, (n) => log[n - 1]!);
+  let client: TrajectoryNode | undefined;
+  let shown: string[] = [];
+  log.forEach((text, i) => {
+    read([text]);
+    client = applyStatepatch(client, follower.update());
+    const whole = foldText(codexFold(OPTIONS), log.slice(0, i + 1).join("\n"));
+    expect(client).toEqual(
+      toTree({
+        meta: documentMeta("test"),
+        trajectories: [whole.trajectory()],
+      }),
+    );
+    const ids = client!.children.flatMap((step) =>
+      step.children.flatMap((node) => (node.type === "call" ? [node.id] : [])),
+    );
+    expect(ids).toEqual(expect.arrayContaining(shown));
+    shown = ids;
+  });
+  expect(shown).toEqual(["a", "exec-2", "exec-4", "a.script", "b"]);
 });
