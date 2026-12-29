@@ -277,7 +277,7 @@ const pickBranch: LogFormat["pick"] = (lines, { count, tip }) => {
   if (cut) on.length = cut.length;
 
   const tipped = new Set(
-    on.flatMap(({ line }) => (line.message === tip ? [line.id] : [])),
+    on.flatMap(({ line }) => (tip && line.message === tip ? [line.id] : [])),
   );
   // A tip that names a message: the line of results and words under it was passed before its id was known. It is still
   // aside, since a result stays until its call is far behind.

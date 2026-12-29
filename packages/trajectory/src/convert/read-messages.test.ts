@@ -814,6 +814,25 @@ describe("readOutput on a Claude Code log", () => {
     });
   });
 
+  it("takes no result from a line off the branch when no tip is given", () => {
+    const rewound = [
+      user("u1", null, "Begin"),
+      answer("a1", "u1", "m1", call("c1"), "tool_use"),
+      result("r1", "a1", "c1"),
+      // rewound: it hangs under a line of the branch, and repeats a result with other words
+      user("x1", "r1", [
+        { type: "tool_result", tool_use_id: "c1", content: "another c1" },
+        said("This gets rewound"),
+      ]),
+      user("u2", "r1", "Another way"),
+      answer("a2", "u2", "m2", said("Fine")),
+    ];
+    const calls = read(rewound)
+      .messages.flatMap(({ children }) => children)
+      .filter((part) => part.type === "call");
+    expect(calls).toMatchObject([{ id: "c1", preview: "out c1" }]);
+  });
+
   it("says no size where the log holds only the output's start", () => {
     expect(whole("c9")).toEqual({ text: kept });
   });
