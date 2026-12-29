@@ -30,7 +30,7 @@ export function TaskNoticeRow({
   const showCall = () => {
     // A shell call's row is its button; any other call's row holds one.
     const rowOf = (callId: string) => {
-      const target = scroller?.querySelector<HTMLElement>(
+      const target = (scroller ?? document).querySelector<HTMLElement>(
         `[data-action-id="${CSS.escape(callId)}"]`,
       );
       return target?.matches("button")

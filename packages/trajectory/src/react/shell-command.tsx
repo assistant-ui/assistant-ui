@@ -20,15 +20,17 @@ import {
 } from "../tree/nodes.ts";
 import { anchorAt, CallResponse } from "./call-response.tsx";
 import {
+  columns,
   CommandCode,
   copyExact,
   DiffLineRow,
   GUIDE,
+  hangOf,
   tidy,
 } from "./command-lines.tsx";
 import { glued, plain } from "./command-text.ts";
 import { cn, linesOf, TokenSpan, type Token } from "./content.tsx";
-import { ICON, ROW, ROW_BASE, STATE_COLOR } from "./rows.tsx";
+import { ICON, ROW, ROW_BASE, RUNNING, STATE_COLOR } from "./rows.tsx";
 import { sedSpansIn, type SedSpan, type Substitution } from "./sed.ts";
 
 type Box = { left: number; top: number; width: number; height: number };
@@ -80,8 +82,8 @@ function useStatementBoxes(
                 height: r.height,
               });
             }
-            const span = Number(bodyEl.dataset["bodyLines"] ?? 1);
-            g += span - 1;
+            const span = Number(bodyEl.dataset["bodyLines"]) || 1;
+            g += Math.max(span, 1) - 1;
             continue;
           }
           const line = box.querySelector(`[data-command-line="${g}"]`);
@@ -225,7 +227,7 @@ export const ShellCommand = memo(function ShellCommand({
         data-status={state}
         aria-haspopup="dialog"
         aria-expanded={opened !== undefined}
-        aria-label={`${shell.description ?? first.split("\n", 1)[0] ?? ""}: show the response`}
+        aria-label={`${shell.description ?? first.split("\n", 1)[0] ?? ""}${state === "running" ? ", running" : ""}: show the response`}
         title={
           hovered?.state === "skipped"
             ? SKIPPED
@@ -256,7 +258,9 @@ export const ShellCommand = memo(function ShellCommand({
               ? "Failed"
               : state === "done"
                 ? "Done"
-                : undefined
+                : state === "running"
+                  ? "Running"
+                  : undefined
           }
           onMouseEnter={() => setMarkHover(true)}
           onMouseLeave={() => setMarkHover(false)}
@@ -271,6 +275,7 @@ export const ShellCommand = memo(function ShellCommand({
               !focused &&
               hover === undefined &&
               "opacity-[0.48]",
+            state === "running" && RUNNING,
           )}
         >
           <TerminalIcon className={ICON} strokeWidth={1.5} />
@@ -491,6 +496,8 @@ function CommandPiece({
   );
   const texts = value.split("\n");
   const { kinds, block } = piece;
+  // A block sits in from the command by its own columns and the two of its padding.
+  const edge = block ? -columns(block.at) - 2 : 0;
   const drawn = (
     <CommandCode>
       {lines.map((tokens, i) => {
@@ -503,10 +510,11 @@ function CommandPiece({
               line={line}
               kind={kinds[i] ?? " "}
               text={texts[i] ?? ""}
+              edge={edge}
             />
           );
         }
-        const [start, hang, guides] = line;
+        const [, hang, guides] = line;
         const index = piece.from + i;
         const readIdx = readLines.get(index);
         const text = texts[i] ?? "";
@@ -520,8 +528,7 @@ function CommandPiece({
               display: "block",
               position: "relative",
               minHeight: "1lh",
-              paddingInlineStart: `${start}ch`,
-              textIndent: `-${hang}ch`,
+              ...hangOf(line, text),
               ...(struck
                 ? { opacity: 0.45 }
                 : readIdx !== undefined
@@ -571,7 +578,7 @@ function CommandPiece({
                 aria-hidden="true"
                 className={GUIDE}
                 style={{
-                  left: `${column}ch`,
+                  left: `${columns(column, edge)}ch`,
                   top: wraps ? "1lh" : 0,
                   bottom: 0,
                 }}
@@ -592,7 +599,7 @@ function CommandPiece({
       // One level under its command, a guide on its left. In the code's own font and size, so its `ch` is the code's.
       className="relative block font-mono text-[12.5px]"
       style={{
-        marginInlineStart: `${block.at}ch`,
+        marginInlineStart: `${columns(block.at)}ch`,
         paddingInlineStart: "2ch",
       }}
     >

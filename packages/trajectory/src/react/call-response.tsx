@@ -5,6 +5,7 @@ import {
   textOf,
   tokenRuns,
   type CallNode,
+  type CallStatus,
   type Code,
   type Input,
   type ResultNode,
@@ -32,8 +33,6 @@ export const anchorAt = (
     rect?.() ?? trigger.current?.getBoundingClientRect() ?? new DOMRect(),
 });
 
-const resultOf = (call: CallNode) => call.children[0];
-
 export function CallResponse({
   call,
   statement,
@@ -50,9 +49,9 @@ export function CallResponse({
   trigger: RefObject<HTMLElement | null>;
 }) {
   const { scroller } = useTranscript();
-  const result = resultOf(call);
+  const result: ResultNode | undefined = call.children[0];
   const terminal =
-    result.kind === "terminal" && statement !== undefined
+    result?.kind === "terminal" && statement !== undefined
       ? result.terminals[statement + 1]
       : undefined;
   const title = (
@@ -70,11 +69,20 @@ export function CallResponse({
       label={`Response: ${title}`}
     >
       {open ? (
-        <ResponseBody
-          call={call}
-          result={result}
-          {...(statement !== undefined && { statement })}
-        />
+        <>
+          {result ? (
+            <ResponseBody
+              call={call}
+              result={result}
+              {...(statement !== undefined && { statement })}
+            />
+          ) : null}
+          <LeftOut
+            input={call.inputBytes}
+            output={result?.bytes}
+            shown={result !== undefined}
+          />
+        </>
       ) : null}
     </ResponsePopover>
   );
@@ -89,6 +97,40 @@ const sizeOf = (n: number) =>
       : n < 1024 * 1024
         ? `${Math.round(n / 102.4) / 10} KB`
         : `${Math.round(n / (1024 * 102.4)) / 10} MB`;
+
+/** What of a call isn't here, said under what is. */
+function LeftOut({
+  input,
+  output,
+  shown,
+}: {
+  input: number | undefined;
+  output: number | undefined;
+  shown: boolean;
+}) {
+  const facts = [
+    input !== undefined && `Its input is cut: ${sizeOf(input)} in all.`,
+    output !== undefined && `Its output is cut: ${sizeOf(output)} in all.`,
+    !shown && "Its response isn't here.",
+  ].filter((fact) => fact !== false);
+  if (!facts.length) return null;
+  return (
+    <p
+      data-slot="trajectory-transcript-left-out"
+      className="text-muted-foreground px-4 pb-4 text-xs first:pt-4"
+    >
+      {facts.join(" ")}
+    </p>
+  );
+}
+
+/** What stands where a call has no output: `unknown`, the log doesn't say whether there was any. */
+const NOTHING: Record<CallStatus, string> = {
+  running: "Still running.",
+  done: "No output.",
+  failed: "No output.",
+  unknown: "No output recorded.",
+};
 
 const STDERR = "text-red-700/90 dark:text-red-400/90";
 
@@ -125,10 +167,13 @@ function TerminalResponse({
   terminal,
   code,
   command,
+  nothing,
 }: {
   terminal: Terminal;
   code: Code;
   command: string;
+  /** What to say where it has no output; nothing, where that is said elsewhere. */
+  nothing: string | undefined;
 }) {
   const { exit, truncated, discarded, redirects, pipedTo } = terminal;
   const value = textOf(code);
@@ -192,7 +237,7 @@ function TerminalResponse({
             : ""}
         </p>
       ))}
-      {!out && !err && !gone && !redirects?.length ? (
+      {!out && !err && !gone && !redirects?.length && nothing ? (
         <p className="text-muted-foreground text-xs">
           {pipedTo ? (
             <>
@@ -201,7 +246,7 @@ function TerminalResponse({
           ) : truncated ? (
             "Its output wasn't kept."
           ) : (
-            "No output"
+            nothing
           )}
         </p>
       ) : null}
@@ -242,17 +287,20 @@ function ResponseBody({
   result: ResultNode;
   statement?: number;
 }) {
+  // Of an output that is cut here, LeftOut says so.
+  const nothing = result.bytes === undefined ? NOTHING[call.status] : undefined;
   switch (result.kind) {
     case "terminal": {
       const shell = call.shell!;
       const picked =
         statement === undefined ? undefined : result.terminals[statement + 1];
-      const terminal = picked ?? result.terminals[0]!;
+      const terminal = picked ?? result.terminals[0] ?? {};
       const code = commandOf(terminal, shell);
       return (
         <TerminalResponse
           terminal={terminal}
           code={code}
+          nothing={nothing}
           command={picked ? (picked.text ?? textOf(code)) : shell.command}
         />
       );
@@ -286,9 +334,9 @@ function ResponseBody({
               >
                 {output}
               </pre>
-            ) : (
-              <p className="text-muted-foreground text-xs">No output.</p>
-            )}
+            ) : nothing ? (
+              <p className="text-muted-foreground text-xs">{nothing}</p>
+            ) : null}
             {result.error ? (
               <p className={cn("mt-2 font-mono text-xs", STATE_COLOR.failed)}>
                 {result.error}

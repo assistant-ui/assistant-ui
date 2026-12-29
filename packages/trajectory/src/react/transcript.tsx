@@ -57,7 +57,15 @@ import { ShortPaths } from "./command-lines.tsx";
 import { cn, Prose } from "./content.tsx";
 import { InlineDiff } from "./file-diff.tsx";
 import { TaskChip, Todos, Totals } from "./progress.tsx";
-import { Block, Folded, ICON, ROW, STATE_COLOR, Thought } from "./rows.tsx";
+import {
+  Block,
+  Folded,
+  ICON,
+  ROW,
+  RUNNING,
+  STATE_COLOR,
+  Thought,
+} from "./rows.tsx";
 import { ShellCommand } from "./shell-command.tsx";
 import { TaskNoticeRow } from "./tasks.tsx";
 import {
@@ -587,7 +595,10 @@ const ToolCall = memo(function ToolCall({
   const trigger = opened === "returned" ? returned : row;
   const anchor = useMemo(() => anchorAt(trigger), [trigger]);
   useCallFallback(call);
-  const Icon = KIND_ICON[call.kind];
+  // A newer host can name a kind this page has no icon for.
+  const Icon = Object.hasOwn(KIND_ICON, call.kind)
+    ? KIND_ICON[call.kind]
+    : KIND_ICON.other;
   const { label, error } = call;
   const failed = call.status === "failed";
   const task = call.task ? taskState({ ...call, task: call.task }) : undefined;
@@ -621,11 +632,17 @@ const ToolCall = memo(function ToolCall({
           className={cn(
             "flex h-[1lh] items-center",
             failed ? STATE_COLOR.failed : "text-muted-foreground",
+            call.status === "running" && RUNNING,
           )}
         >
           <Icon className={ICON} strokeWidth={1.5} />
         </span>
         <span className="min-w-0 break-words">
+          {call.status === "running" && !task ? (
+            <>
+              <span className="sr-only">Running:</span>{" "}
+            </>
+          ) : null}
           <span className="font-medium">{label.verb}</span>
           {label.subject ? (
             <>

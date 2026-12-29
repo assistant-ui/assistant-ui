@@ -11,7 +11,12 @@ import type { Action, Step, TrajectoryDocument } from "../types.ts";
 import { toTree } from "../tree/convert.ts";
 import { highlight } from "../tree/highlight.ts";
 import { codeOf } from "../tree/markdown.ts";
-import type { CallNode, StepNode, SubagentNode } from "../tree/nodes.ts";
+import type {
+  CallNode,
+  StepNode,
+  SubagentNode,
+  TrajectoryNode,
+} from "../tree/nodes.ts";
 import { TrajectoryTranscript } from "./document.tsx";
 import { TrajectoryTreeTranscript } from "./transcript.tsx";
 
@@ -470,5 +475,127 @@ describe("TrajectoryTreeTranscript in a page", () => {
     );
     expect(await screen.findByText("Read")).not.toBeNull();
     expect(await screen.findByText("src/index.ts")).not.toBeNull();
+  });
+});
+
+describe("a tree from another program, or a newer one", () => {
+  const treeWith = async (change: (call: CallNode) => object) => {
+    const tree = (await highlight(
+      toTree(
+        doc([
+          { action_id: "a", name: "Bash", arguments: { command: "ls -a" } },
+        ]),
+      ),
+    ))!;
+    const step = tree.children[0] as StepNode;
+    const call = step.children[0] as CallNode;
+    return {
+      ...tree,
+      children: [{ ...step, children: [{ ...call, ...change(call) }] }],
+    } as TrajectoryNode;
+  };
+
+  it("draws a kind of call it doesn't know, and one without a response", async () => {
+    render(
+      <TrajectoryTreeTranscript
+        tree={await treeWith(() => ({
+          kind: "newer",
+          shell: undefined,
+          children: [],
+        }))}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button"));
+    expect(await screen.findByText("Its response isn't here.")).toBeTruthy();
+  });
+
+  it("keeps a line within its row, whatever columns it names", async () => {
+    const { container } = render(
+      <TrajectoryTreeTranscript
+        tree={await treeWith(({ shell }) => ({
+          shell: {
+            ...shell,
+            pieces: [
+              { ...shell!.pieces[0]!, lines: [[-900, 9_000, [[1e9], [-5]]]] },
+            ],
+          },
+        }))}
+      />,
+    );
+    const line = container.querySelector<HTMLElement>("[data-command-line]")!;
+    expect(line.style.paddingInlineStart).toBe("0ch");
+    expect(line.style.textIndent).toMatch(/^-?0ch$/);
+    const guides = [...line.querySelectorAll<HTMLElement>(".w-px")];
+    expect(guides.map((guide) => guide.style.left)).toEqual(["200ch", "0ch"]);
+  });
+
+  it("says that a call still runs, and how large a cut output was", async () => {
+    const { rerender } = render(
+      <TrajectoryTreeTranscript
+        tree={await treeWith(() => ({ status: "running" }))}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button"));
+    expect(await screen.findByText("Still running.")).toBeTruthy();
+    rerender(
+      <TrajectoryTreeTranscript
+        tree={await treeWith(({ children: [result] }) => ({
+          status: "done",
+          children: [{ ...result, bytes: 48_200 }],
+        }))}
+      />,
+    );
+    expect(
+      await screen.findByText("Its output is cut: 47.1 KB in all."),
+    ).toBeTruthy();
+    expect(screen.queryByText("No output.")).toBeNull();
+  });
+
+  it("names a running command as one, and still says where a statement's output went", async () => {
+    render(
+      <TrajectoryTreeTranscript
+        tree={await treeWith(({ children: [result] }) => ({
+          status: "running",
+          children: [{ ...result, terminals: [{ pipedTo: "head" }] }],
+        }))}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /running/ }));
+    expect(await screen.findByText("Piped to", { exact: false })).toBeTruthy();
+  });
+
+  it("names a running call of any other tool as one", async () => {
+    render(
+      <TrajectoryTreeTranscript
+        tree={await treeWith(() => ({ status: "running", shell: undefined }))}
+      />,
+    );
+    expect(screen.getByRole("button", { name: /^Running: / })).toBeTruthy();
+  });
+
+  it("copies an edit's lines unchanged", async () => {
+    await draw([
+      {
+        action_id: "e",
+        name: "Edit",
+        arguments: {
+          file_path: "a.ts",
+          old_string: "a",
+          new_string: "b\u202e",
+        },
+      },
+    ]);
+    const diff = document.querySelector(
+      '[data-slot="trajectory-transcript-diff"]',
+    )!;
+    expect(copy(diff, (s) => s.selectAllChildren(diff))).toBe("b\u202e");
+  });
+
+  it("copies a command without what a terminal would obey", async () => {
+    await draw([
+      { action_id: "a", name: "Bash", arguments: { command: "ls \u001b[2J" } },
+    ]);
+    const code = document.querySelector("[data-command-line]")!;
+    expect(copy(code, (s) => s.selectAllChildren(code))).toBe("ls [2J");
   });
 });
