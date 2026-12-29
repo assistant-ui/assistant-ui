@@ -109,6 +109,13 @@ export class ToolExecutionStream extends PipeableTransformStream<
     // never runs, whether or not the backend's result arrives in this stream.
     const providerExecutedIds = new Set<symbol>();
     const executionIdsByPath = new Map<string, symbol>();
+    // Calls whose part ended without a response. A backend can end a call before
+    // its result is ready, and send the result later. Only the resolver is kept:
+    // it holds a reader in memory only while a `streamCall` awaits the response.
+    const unansweredCalls = new Map<
+      string,
+      (response: ToolResponse<ReadonlyJSONValue>) => void
+    >();
     const pendingExecutions = new Map<symbol, () => void>();
     const heldPartFinishes = new Map<
       symbol,
@@ -121,6 +128,7 @@ export class ToolExecutionStream extends PipeableTransformStream<
     // provider starts afterwards is a retry and runs as usual.
     const failedExecutionIds = new Set<symbol>();
     let nextPartIndex = 0;
+    let stepStartIndex = 0;
     const currentStepExecutions = new Map<symbol, string>();
 
     const forgetExecution = (executionId: symbol, path: string) => {
@@ -143,7 +151,12 @@ export class ToolExecutionStream extends PipeableTransformStream<
         ? toolCallPromises.get(executionId)
         : undefined;
       const cleanup = () => {
-        if (executionId) forgetExecution(executionId, pathKey(chunk.path));
+        if (!executionId) return;
+        const path = pathKey(chunk.path);
+        const reader = toolCallControllers.get(executionId);
+        if (reader && !reader.hasResponse)
+          unansweredCalls.set(path, reader.resolve);
+        forgetExecution(executionId, path);
       };
       if (toolCallPromise) {
         toolCallPromise.then(() => {
@@ -207,6 +220,7 @@ export class ToolExecutionStream extends PipeableTransformStream<
           if (chunk.type === "step-start") {
             openStepCount += 1;
             currentStepExecutions.clear();
+            stepStartIndex = nextPartIndex;
           }
           // An error of severity warning or info leaves the message running. A
           // message finishing as `other` is a server abort. A step finishing as
@@ -291,23 +305,24 @@ export class ToolExecutionStream extends PipeableTransformStream<
             case "result": {
               if (chunk.meta.type !== "tool-call") break;
 
-              const executionId = executionIdsByPath.get(pathKey(chunk.path));
-              const controller = executionId
-                ? toolCallControllers.get(executionId)
-                : undefined;
-              if (!controller)
-                throw new Error("No controller found for tool call");
-              toolCallIdsWithBackendResult.add(executionId!);
+              if (executionId) toolCallIdsWithBackendResult.add(executionId);
               if (chunk.isPreliminary) break;
-              controller.setResponse(
-                new ToolResponse({
-                  result: chunk.result,
-                  artifact: chunk.artifact,
-                  isError: chunk.isError,
-                  modelContent: chunk.modelContent,
-                  messages: chunk.messages,
-                }),
-              );
+              const response = new ToolResponse({
+                result: chunk.result,
+                artifact: chunk.artifact,
+                isError: chunk.isError,
+                modelContent: chunk.modelContent,
+                messages: chunk.messages,
+              });
+              if (executionId) {
+                toolCallControllers.get(executionId)?.setResponse(response);
+              } else {
+                // The part ended. If the call already had a response, only the
+                // message takes this one, which was forwarded above.
+                const path = pathKey(chunk.path);
+                unansweredCalls.get(path)?.(response);
+                unansweredCalls.delete(path);
+              }
               break;
             }
             case "tool-call-args-text-finish": {
@@ -467,6 +482,8 @@ export class ToolExecutionStream extends PipeableTransformStream<
                 heldPartFinishes.delete(executionId);
                 forgetExecution(executionId, path);
               }
+              while (stepStartIndex < nextPartIndex)
+                unansweredCalls.delete(String(stepStartIndex++));
               break;
             }
 
