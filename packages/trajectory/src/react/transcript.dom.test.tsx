@@ -664,7 +664,7 @@ describe("a tree from another program, or a newer one", () => {
     );
     const line = container.querySelector<HTMLElement>("[data-command-line]")!;
     expect(line.style.paddingInlineStart).toBe("min(0ch, 50%)");
-    expect(line.style.textIndent).toBe("calc(0ch - min(0ch, 50%))");
+    expect(line.style.textIndent).toBe("min(0ch - min(0ch, 100%), 0px)");
     const guides = [...line.querySelectorAll<HTMLElement>(".w-px")];
     expect(guides.map((guide) => guide.style.left)).toEqual([
       "min(200ch, 100%)",

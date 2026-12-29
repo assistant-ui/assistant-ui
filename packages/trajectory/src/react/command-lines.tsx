@@ -144,22 +144,30 @@ export const across = (count: number, share = "50%") =>
 /**
  * Where a line starts and how far its wrapped rows hang. Its first row can
  * start left of its box by no more than the spaces `text` begins with, so
- * nothing one can see is drawn there; it stays where it is when a narrow row
- * hangs the others less far, and never starts right of them.
+ * nothing one can see is drawn there. Where a narrow row hangs the others
+ * less far, it stays where it is, and never starts right of them.
  */
 export function hangOf([start, hang]: Line, text: string): CSSProperties {
   const from = columns(start);
-  const first = Math.min(from - columns(hang), 0);
+  const first = Math.max(from - columns(hang), -widthOf(text));
   return {
     paddingInlineStart: across(from),
-    textIndent: `calc(${Math.max(first, -widthOf(text))}ch - ${across(from)})`,
+    // A percentage here is of what the padding leaves, which is the padding itself where that is half the row.
+    textIndent: `min(calc(${first}ch - ${across(from, "100%")}), 0px)`,
   };
 }
 
-/** Where a guide at `column` stands: left of the line by no more than `edge`, and never past the row's end. */
+/**
+ * Where a guide at `column` stands: never past the row's end, and left of
+ * the line by no more than `edge`, which a body's line has at the command's
+ * left edge. That edge is the line's width and the body's four columns away
+ * where a narrow row moves the body in less far.
+ */
 export const guideAt = (column: number, edge = 0) => {
   const at = columns(column, edge);
-  return at < 0 ? `${at}ch` : across(at, "100%");
+  return at < 0
+    ? `calc(-1 * ${across(-at, "100% + 4ch")})`
+    : across(at, "100%");
 };
 
 /** The columns a tab steps to, as a `<pre>` draws it (CSS `tab-size`'s default). */

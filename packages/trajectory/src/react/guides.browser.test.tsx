@@ -140,7 +140,20 @@ const measure = (page: Page) =>
       const { top, bottom } = row.getBoundingClientRect();
       const text = row.textContent!.replaceAll("\u2060", "");
       const indent = text.length - text.trimStart().length;
-      return { top, bottom, indent, text: text.trim() };
+      // Where its first visible character is drawn.
+      const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+      let at: number | undefined;
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const data = node.textContent!;
+        const from = data.length - data.trimStart().length;
+        if (from === data.length) continue;
+        const range = document.createRange();
+        range.setStart(node, from);
+        range.setEnd(node, from + 1);
+        at = (range.getBoundingClientRect().left - left) / ch;
+        break;
+      }
+      return { top, bottom, indent, at, text: text.trim() };
     });
     return { guides, rows };
   });
@@ -246,5 +259,70 @@ describe.skipIf(!browser)("a command's indent guides, in a browser", () => {
       expect(word.left, word.text).toBeGreaterThan(-1);
       expect(word.right, word.text).toBeLessThan(1);
     }
+  });
+
+  const drawn = async (
+    width: number,
+    command: string,
+    change?: (call: CallNode) => void,
+  ) => {
+    const page = await browser!.newPage({ viewport: { width, height: 900 } });
+    await page.setContent(`<!doctype html><body>${htmlOf(command, change)}`);
+    await page.addStyleTag({ content: await styleOf(page) });
+    const measured = await measure(page);
+    await page.close();
+    return measured;
+  };
+  const columnOf = (
+    rows: { text: string; at: number | undefined }[],
+    text: string,
+  ) => Math.round(rows.find((row) => row.text === text)!.at! * 100) / 100;
+
+  it("starts a line that fits where its columns say, right of its hang too", async () => {
+    const closing = await drawn(
+      900,
+      "if true; then\n  cat > a <<'EOF'\nbody line\nEOF\nfi",
+    );
+    expect(columnOf(closing.rows, "EOF")).toBe(2);
+    expect(columnOf(closing.rows, "fi")).toBe(0);
+    const overwrite = await drawn(900, COMMANDS["a new file"]);
+    const [first, deeper] = ["{", '"ok": true'].map(
+      (text) => overwrite.rows.findLast((row) => row.text === text)!.at!,
+    );
+    expect(Math.round((deeper! - first!) * 100) / 100).toBe(2);
+    expect(first).toBeGreaterThan(2);
+  });
+
+  it("starts a line no further right than its rows hang, where a narrow row hangs them less far", async () => {
+    const { rows } = await drawn(
+      320,
+      "echo one two three four five six seven eight nine ten eleven twelve",
+      (call) => {
+        call.shell!.pieces[0]!.lines = [[200, 0, []]];
+      },
+    );
+    const at = rows[0]!.at!;
+    expect(at).toBeGreaterThan(10);
+    expect(at).toBeLessThan(25);
+  });
+
+  it("keeps a body's guides inside a row narrower than the body sits in", async () => {
+    const { guides } = await drawn(
+      320,
+      COMMANDS["a body without a diff"],
+      (call) => {
+        for (const piece of call.shell!.pieces) {
+          if (!piece.block) continue;
+          piece.block.at = 60;
+          piece.lines = piece.lines.map(([start, hang]) => [
+            start,
+            hang,
+            [[-62]],
+          ]);
+        }
+      },
+    );
+    expect(guides.length).toBeGreaterThan(1);
+    for (const { column } of guides) expect(column).toBeGreaterThan(-NEAR);
   });
 });
