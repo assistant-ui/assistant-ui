@@ -1324,6 +1324,23 @@ describe("convertLangChainMessages reasoning_content", () => {
     ]);
   });
 
+  it("shows the string when the structured reasoning beside it is empty", () => {
+    expect(
+      convertLangChainMessages({
+        type: "ai",
+        id: "ai-empty-structured",
+        content: "19",
+        additional_kwargs: {
+          reasoning: { type: "reasoning", summary: [] },
+          reasoning_content: "Add 12 and 7.",
+        } as object,
+      }).content,
+    ).toEqual([
+      { type: "reasoning", text: "Add 12 and 7." },
+      { type: "text", text: "19" },
+    ]);
+  });
+
   it.each([null, "", 42])("ignores a %j value", (value) => {
     expect(withReasoning("19", value)).toEqual([{ type: "text", text: "19" }]);
   });

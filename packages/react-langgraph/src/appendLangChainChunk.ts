@@ -42,8 +42,17 @@ const streamedBlock = (part: AiContentBlock | string) => {
     : block;
 };
 
+const getReasoningContent = (message: object): string => {
+  const { additional_kwargs } = message as {
+    additional_kwargs?: { reasoning_content?: unknown } | null;
+  };
+  const reasoning = additional_kwargs?.reasoning_content;
+  return typeof reasoning === "string" ? reasoning : "";
+};
+
 export const hasStreamedContent = (chunk: LangChainMessageChunk): boolean => {
   if (chunk.tool_call_chunks?.length) return true;
+  if (getReasoningContent(chunk)) return true;
   if (!Array.isArray(chunk.content)) return !!chunk.content;
   return chunk.content.some((part) => {
     const block = streamedBlock(part);
@@ -147,14 +156,6 @@ const mergeStreamedToolCallArgs = (
   });
 
   return changed ? { ...curr, tool_calls: mergedToolCalls } : curr;
-};
-
-const getReasoningContent = (message: object): string => {
-  const { additional_kwargs } = message as {
-    additional_kwargs?: { reasoning_content?: unknown } | null;
-  };
-  const reasoning = additional_kwargs?.reasoning_content;
-  return typeof reasoning === "string" ? reasoning : "";
 };
 
 /**

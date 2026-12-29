@@ -311,14 +311,15 @@ const getAiContent = (message: Extract<LangChainMessage, { type: "ai" }>) => {
     typeof message.content === "string"
       ? [{ type: "text" as const, text: message.content }]
       : contentBlocks(message.content);
-  const reasoning = content.some(
-    (part) =>
-      (part.type === "reasoning" || part.type === "thinking") &&
-      convertLangChainContentBlock(part) != null,
-  )
+  const isVisibleReasoning = (part: LangChainMessageContentBlock) =>
+    (part.type === "reasoning" || part.type === "thinking") &&
+    convertLangChainContentBlock(part) != null;
+  const structured = message.additional_kwargs?.reasoning;
+  const reasoning = content.some(isVisibleReasoning)
     ? undefined
-    : (message.additional_kwargs?.reasoning ??
-      getReasoningContentBlock(message.additional_kwargs));
+    : structured && isVisibleReasoning(structured)
+      ? structured
+      : (getReasoningContentBlock(message.additional_kwargs) ?? structured);
   return [
     reasoning,
     ...content,
