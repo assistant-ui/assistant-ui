@@ -21,6 +21,7 @@ import {
   type ComponentPropsWithoutRef,
   type ComponentType,
   createElement,
+  isValidElement,
 } from "react";
 import ReactMarkdown, { type Options } from "react-markdown";
 import type {
@@ -283,10 +284,54 @@ const autoDirBlock =
   }: ComponentPropsWithoutRef<Tag> & { node?: unknown }) =>
     createElement(tag, { dir, ...props });
 
+// `dir="auto"` resolves from the first strong character but skips descendants
+// that carry their own `dir`, so a loose list item or quote whose paragraph
+// has `dir="auto"` would itself fall back to the inherited direction (marker
+// and quote border on the wrong side). Those two containers instead resolve
+// their direction from their text directly.
+const RTL_STRONG =
+  /[\u0590-\u05FF\u0600-\u06FF\u0700-\u074F\u0750-\u077F\u0780-\u07BF\u07C0-\u07FF\u08A0-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/;
+const LETTER = /\p{L}/u;
+
+const firstStrongDir = (children: unknown): "ltr" | "rtl" | undefined => {
+  if (typeof children === "string") {
+    for (const char of children) {
+      if (RTL_STRONG.test(char)) return "rtl";
+      if (LETTER.test(char)) return "ltr";
+    }
+    return undefined;
+  }
+  if (Array.isArray(children)) {
+    for (const child of children) {
+      const dir = firstStrongDir(child);
+      if (dir) return dir;
+    }
+    return undefined;
+  }
+  if (isValidElement<{ children?: unknown }>(children)) {
+    return firstStrongDir(children.props.children);
+  }
+  return undefined;
+};
+
+const textDirBlock =
+  <Tag extends "li" | "blockquote">(tag: Tag) =>
+  ({
+    node: _node,
+    dir,
+    children,
+    ...props
+  }: ComponentPropsWithoutRef<Tag> & { node?: unknown }) =>
+    createElement(
+      tag,
+      { dir: dir ?? firstStrongDir(children) ?? "auto", ...props },
+      children,
+    );
+
 const AUTO_DIR_BLOCKS = {
   p: autoDirBlock("p"),
-  li: autoDirBlock("li"),
-  blockquote: autoDirBlock("blockquote"),
+  li: textDirBlock("li"),
+  blockquote: textDirBlock("blockquote"),
   h1: autoDirBlock("h1"),
   h2: autoDirBlock("h2"),
   h3: autoDirBlock("h3"),

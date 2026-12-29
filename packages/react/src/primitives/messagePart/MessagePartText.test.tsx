@@ -72,11 +72,13 @@ describe("MessagePartPrimitive.Text", () => {
       <TextMessagePartProvider text="Hello">
         <MessagePartPrimitiveText smooth={false} />
         <MessagePartPrimitiveText smooth={false} dir="ltr" />
+        <MessagePartPrimitiveText smooth={false} dir={undefined} />
       </TextMessagePartProvider>,
     );
 
-    const [automatic, explicit] = screen.getAllByText("Hello");
+    const [automatic, explicit, forwarded] = screen.getAllByText("Hello");
     expect(automatic?.getAttribute("dir")).toBe("auto");
     expect(explicit?.getAttribute("dir")).toBe("ltr");
+    expect(forwarded?.getAttribute("dir")).toBe("auto");
   });
 });

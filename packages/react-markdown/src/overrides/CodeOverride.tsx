@@ -127,7 +127,10 @@ const CodeOverrideImpl: FC<CodeOverrideProps> = ({
   ...props
 }) => {
   const isCodeBlock = useIsMarkdownCodeBlock();
-  if (!isCodeBlock) return <components.Code {...props} />;
+  // Inline code keeps its own base direction inside RTL prose, so `foo()`
+  // does not render as `()foo`; fenced blocks are left to the block path.
+  if (!isCodeBlock)
+    return <components.Code {...props} dir={props.dir ?? "auto"} />;
   return (
     <CodeBlockOverride
       node={node}

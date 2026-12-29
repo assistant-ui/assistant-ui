@@ -55,18 +55,25 @@ export const MessagePartPrimitiveText = forwardRef<
   MessagePartPrimitiveText.Props
 >(
   (
-    { smooth = true, component: Component = Primitive.span, render, ...rest },
+    {
+      smooth = true,
+      component: Component = Primitive.span,
+      render,
+      dir = "auto",
+      ...rest
+    },
     forwardedRef,
   ) => {
     const { text, status } = useSmooth(useMessagePartText(), smooth);
 
     const mergedProps = {
       "data-status": status.type,
+      ...rest,
       // Rendered text takes its base direction from its first strong
       // character, so RTL replies are not laid out on an inherited LTR base;
-      // an explicit caller `dir` in `rest` still wins.
-      dir: "auto",
-      ...rest,
+      // an explicit caller `dir` still wins, and `dir={undefined}` (a
+      // forwarded optional prop) keeps the automatic default.
+      dir,
       ref: forwardedRef,
     };
 

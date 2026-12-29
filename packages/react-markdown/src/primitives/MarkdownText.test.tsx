@@ -129,7 +129,7 @@ describe("MarkdownTextPrimitive preprocess wiring", () => {
 
       expect(html).toContain('<p dir="auto">Steps:</p>');
       expect(html).toContain(`<${list}>`);
-      expect(html).toContain('<li dir="auto">$$\nx\ny\n$$</li>');
+      expect(html).toContain('<li dir="ltr">$$\nx\ny\n$$</li>');
     },
   );
 
@@ -144,7 +144,7 @@ describe("MarkdownTextPrimitive preprocess wiring", () => {
       <MarkdownTextPrimitive preprocess={normalizeMathDelimiters} />,
     );
 
-    expect(html).toContain('<blockquote dir="auto">');
+    expect(html).toContain('<blockquote dir="ltr">');
     expect(html).toContain("<ul>");
     expect(html).not.toContain("<hr/>");
   });
@@ -228,8 +228,37 @@ describe("MarkdownTextPrimitive direction defaults", () => {
 
     expect(html).toContain('<h1 dir="auto">Title</h1>');
     expect(html).toContain('<p dir="auto">Paragraph</p>');
-    expect(html).toContain('<li dir="auto">item</li>');
-    expect(html).toContain('<blockquote dir="auto">');
+    expect(html).toContain('<li dir="ltr">item</li>');
+    expect(html).toContain('<blockquote dir="ltr">');
+  });
+
+  it("resolves list item and quote direction from their text", () => {
+    // Loose items and quotes wrap their text in a paragraph that carries its
+    // own dir; dir="auto" on the container would skip that paragraph and
+    // fall back to the inherited direction, stranding the marker/border.
+    mocks.messagePartText = {
+      type: "text",
+      text: "- \u05e9\u05dc\u05d5\u05dd\n\n- \u05e2\u05d5\u05dc\u05dd\n\n> \u0645\u0631\u062d\u0628\u0627",
+      status: { type: "complete" },
+    };
+
+    const html = renderToStaticMarkup(<MarkdownTextPrimitive />);
+
+    expect(html).toContain('<li dir="rtl">');
+    expect(html).toContain('<blockquote dir="rtl">');
+  });
+
+  it("gives inline code its own direction but not fenced code", () => {
+    mocks.messagePartText = {
+      type: "text",
+      text: "\u0645\u0631\u062d\u0628\u0627 `foo()`\n\n```\nfoo()\n```",
+      status: { type: "complete" },
+    };
+
+    const html = renderToStaticMarkup(<MarkdownTextPrimitive />);
+
+    expect(html).toContain('<code dir="auto">foo()</code>');
+    expect(html).not.toContain("<pre dir=");
   });
 
   it("lets a caller component replace the direction default", () => {
