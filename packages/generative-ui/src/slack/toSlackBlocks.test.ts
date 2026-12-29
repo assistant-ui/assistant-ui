@@ -2345,13 +2345,37 @@ describe("toSlackBlocks", () => {
       ["success", "Done", "✅"],
       ["warning", "Careful", "⚠️"],
       ["danger", "Stop", "🛑"],
-    ])("renders the %s tone emoji", (tone, title, emoji) => {
-      const { blocks } = toSlackBlocks({ $type: "Alert", title, tone });
-      expect(blocks[0]).toEqual({
-        type: "context",
-        elements: [{ type: "mrkdwn", text: `${emoji} *${title}*` }],
-      });
-    });
+    ])(
+      "renders the %s tone emoji without an empty section when description is omitted",
+      (tone, title, emoji) => {
+        const { blocks } = toSlackBlocks({ $type: "Alert", title, tone });
+        expect(blocks).toEqual([
+          {
+            type: "context",
+            elements: [{ type: "mrkdwn", text: `${emoji} *${title}*` }],
+          },
+        ]);
+      },
+    );
+
+    it.each(["message", "modal"] as const)(
+      "drops an alert with neither title nor description on the %s surface",
+      (surface) => {
+        const { blocks, warnings } = toSlackBlocks(
+          { $type: "Alert", tone: "warning" },
+          { surface },
+        );
+        expect(blocks).toEqual([]);
+        expect(warnings).toEqual([
+          {
+            code: "dropped",
+            component: "Alert",
+            detail:
+              "Alert was dropped because it has neither title nor description.",
+          },
+        ]);
+      },
+    );
 
     it("renders just the emoji when no title is given", () => {
       const { blocks } = toSlackBlocks({
@@ -3897,6 +3921,58 @@ describe("toSlackBlocks", () => {
         component: "ListView",
         detail: "1 non-item child was dropped.",
       });
+    });
+
+    it("drops a standalone item whose alert has only empty fields", () => {
+      const { blocks, warnings } = toSlackBlocks(
+        {
+          $type: "ListViewItem",
+          children: { $type: "Alert", title: "", description: "" },
+        },
+        { surface: "modal" },
+      );
+      expect(blocks).toEqual([]);
+      expect(warnings).toMatchObject([
+        { code: "dropped", component: "ListViewItem" },
+      ]);
+    });
+
+    it("keeps actions but skips empty rows when inserting dividers", () => {
+      const empty = { $type: "ListViewItem", children: { $type: "Alert" } };
+      const { blocks, warnings } = toSlackBlocks({
+        $type: "ListView",
+        children: [
+          empty,
+          {
+            $type: "ListViewItem",
+            children: { $type: "Alert", title: "Done" },
+          },
+          empty,
+          { ...empty, $action: { type: "open_row" } },
+          empty,
+        ],
+      });
+
+      expect(blocks).toEqual([
+        { type: "section", text: { type: "mrkdwn", text: "Done" } },
+        { type: "divider" },
+        {
+          type: "actions",
+          elements: [
+            {
+              type: "button",
+              text: { type: "plain_text", text: "Open" },
+              action_id: "open_row",
+            },
+          ],
+        },
+      ]);
+      expect(warnings.map(({ code }) => code)).toEqual([
+        "dropped",
+        "dropped",
+        "fallback",
+        "dropped",
+      ]);
     });
 
     it("renders items as sections separated by dividers, with a button only where an item has an action", () => {

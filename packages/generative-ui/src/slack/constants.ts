@@ -139,17 +139,15 @@ export function buildAlertFallback(
   title: string,
   description: string,
   tone: "info" | "success" | "warning" | "danger",
-): readonly [SlackContextBlock, SlackSectionBlock] {
+): readonly (SlackContextBlock | SlackSectionBlock)[] {
   const emoji = ALERT_FALLBACK_EMOJI[tone];
-  return [
-    {
-      type: "context",
-      elements: [
-        { type: "mrkdwn", text: title ? `${emoji} *${title}*` : emoji },
-      ],
-    },
-    { type: "section", text: { type: "mrkdwn", text: description } },
-  ];
+  const header: SlackContextBlock = {
+    type: "context",
+    elements: [{ type: "mrkdwn", text: title ? `${emoji} *${title}*` : emoji }],
+  };
+  return description
+    ? [header, { type: "section", text: { type: "mrkdwn", text: description } }]
+    : [header];
 }
 
 /** Builds a 2026 Slack modal-only alert block, mapping `tone` to its `level`. */
