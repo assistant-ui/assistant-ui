@@ -454,12 +454,12 @@ importers:
       '@ai-sdk/react':
         specifier: ^4.0.205
         version: 4.0.205(react@19.3.1)(zod@4.6.7)
-      '@alto-os/host':
-        specifier: ^0.0.5
-        version: 0.0.5(react@19.3.1)
       '@alto-os/sdk':
         specifier: ^0.0.3
         version: 0.0.3(statewire@0.33.1(@modelcontextprotocol/server@2.6.0)(@types/react@19.3.4)(react@19.3.1)(ws@8.23.4))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
+      '@alto-os/shell':
+        specifier: ^0.0.11
+        version: 0.0.11(react@19.3.1)
       '@assistant-ui/ai-sdk':
         specifier: workspace:*
         version: link:../../packages/ai-sdk
@@ -8756,14 +8756,6 @@ packages:
     resolution: {integrity: sha512-U4+70Pc5ZS9osnCBCE5Jha/ciHM+Yp+CNMNC/7HvYbNRk1Ldd+f7qO65W5qfhu/TCv+/ozljlXXe9Nj8419DMA==}
     engines: {node: '>=10'}
 
-  '@alto-os/host@0.0.5':
-    resolution: {integrity: sha512-jxo3iR7j0AugdvUxkj3anlIg67hWuRZ2qdKEoCchqHgs5scndWy3eNS2VjNci6ZNKs34wyAImJDLVbCXHF4fwg==}
-    peerDependencies:
-      react: ^19.0.0
-    peerDependenciesMeta:
-      react:
-        optional: true
-
   '@alto-os/sdk@0.0.3':
     resolution: {integrity: sha512-fMmpz5eynG5vEIODYngjCpnQGHLfUwazr99GLf6KNYrkQPMzIx9mz46uC+1NME5kfl7Cge9lQ3+nOTqFIkUZRA==}
     hasBin: true
@@ -8774,6 +8766,14 @@ packages:
       statewire:
         optional: true
       vite:
+        optional: true
+
+  '@alto-os/shell@0.0.11':
+    resolution: {integrity: sha512-eDiN1YvEZLAe0KrPNtdmREu+SH2zUniqjLxcUbpzqCTyh6OT0lDL/wDOwaPD5N4wt8eEinx9i6CjMtz+uky8lg==}
+    peerDependencies:
+      react: ^19.0.0
+    peerDependenciesMeta:
+      react:
         optional: true
 
   '@ampproject/remapping@2.3.0':
@@ -24389,16 +24389,16 @@ snapshots:
 
   '@alloc/quick-lru@5.3.0': {}
 
-  '@alto-os/host@0.0.5(react@19.3.1)':
-    optionalDependencies:
-      react: 19.3.1
-
   '@alto-os/sdk@0.0.3(statewire@0.33.1(@modelcontextprotocol/server@2.6.0)(@types/react@19.3.4)(react@19.3.1)(ws@8.23.4))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))':
     dependencies:
       esbuild-wasm: 0.28.2
     optionalDependencies:
       statewire: 0.33.1(@modelcontextprotocol/server@2.6.0)(@types/react@19.3.4)(react@19.3.1)(ws@8.23.4)
       vite: 8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1)
+
+  '@alto-os/shell@0.0.11(react@19.3.1)':
+    optionalDependencies:
+      react: 19.3.1
 
   '@ampproject/remapping@2.3.0':
     dependencies:
