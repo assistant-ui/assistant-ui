@@ -62,6 +62,10 @@ export const MessagePartPrimitiveText = forwardRef<
 
     const mergedProps = {
       "data-status": status.type,
+      // Rendered text takes its base direction from its first strong
+      // character, so RTL replies are not laid out on an inherited LTR base;
+      // an explicit caller `dir` in `rest` still wins.
+      dir: "auto",
       ...rest,
       ref: forwardedRef,
     };

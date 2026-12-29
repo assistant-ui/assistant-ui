@@ -20,6 +20,7 @@ import {
   useRef,
   type ComponentPropsWithoutRef,
   type ComponentType,
+  createElement,
 } from "react";
 import ReactMarkdown, { type Options } from "react-markdown";
 import type {
@@ -256,6 +257,44 @@ export type MarkdownTextPrimitiveProps = Omit<
   preprocess?: (text: string) => string;
 };
 
+// Prose blocks take their base direction from their first strong character,
+// so an RTL paragraph, list item, quote or heading is not laid out on an
+// inherited LTR base. Spread before the caller's components, so a caller
+// component for the same tag replaces the default entirely.
+const autoDirBlock =
+  <
+    Tag extends
+      | "p"
+      | "li"
+      | "blockquote"
+      | "h1"
+      | "h2"
+      | "h3"
+      | "h4"
+      | "h5"
+      | "h6",
+  >(
+    tag: Tag,
+  ) =>
+  ({
+    node: _node,
+    dir = "auto",
+    ...props
+  }: ComponentPropsWithoutRef<Tag> & { node?: unknown }) =>
+    createElement(tag, { dir, ...props });
+
+const AUTO_DIR_BLOCKS = {
+  p: autoDirBlock("p"),
+  li: autoDirBlock("li"),
+  blockquote: autoDirBlock("blockquote"),
+  h1: autoDirBlock("h1"),
+  h2: autoDirBlock("h2"),
+  h3: autoDirBlock("h3"),
+  h4: autoDirBlock("h4"),
+  h5: autoDirBlock("h5"),
+  h6: autoDirBlock("h6"),
+};
+
 const MarkdownTextInner: FC<MarkdownTextPrimitiveProps> = ({
   components: userComponents,
   componentsByLanguage,
@@ -312,6 +351,7 @@ const MarkdownTextInner: FC<MarkdownTextPrimitiveProps> = ({
       const { pre, code, SyntaxHighlighter, CodeHeader, ...componentsRest } =
         userComponents ?? {};
       return {
+        ...AUTO_DIR_BLOCKS,
         ...componentsRest,
         pre: MarkdownPreOverride,
         code: MarkdownCodeOverride,

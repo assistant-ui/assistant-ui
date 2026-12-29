@@ -127,9 +127,9 @@ describe("MarkdownTextPrimitive preprocess wiring", () => {
         <MarkdownTextPrimitive preprocess={normalizeMathDelimiters} />,
       );
 
-      expect(html).toContain("<p>Steps:</p>");
+      expect(html).toContain('<p dir="auto">Steps:</p>');
       expect(html).toContain(`<${list}>`);
-      expect(html).toContain("<li>$$\nx\ny\n$$</li>");
+      expect(html).toContain('<li dir="auto">$$\nx\ny\n$$</li>');
     },
   );
 
@@ -144,7 +144,7 @@ describe("MarkdownTextPrimitive preprocess wiring", () => {
       <MarkdownTextPrimitive preprocess={normalizeMathDelimiters} />,
     );
 
-    expect(html).toContain("<blockquote>");
+    expect(html).toContain('<blockquote dir="auto">');
     expect(html).toContain("<ul>");
     expect(html).not.toContain("<hr/>");
   });
@@ -160,7 +160,7 @@ describe("MarkdownTextPrimitive nesting limit", () => {
     return renderToStaticMarkup(<MarkdownTextPrimitive {...props} />);
   };
   const countOf = (html: string, tag: string) =>
-    html.split(`<${tag}>`).length - 1;
+    html.match(new RegExp(`<${tag}(\\s|>)`, "g"))?.length ?? 0;
 
   it.each([
     ["blockquotes", `${">".repeat(4_000)} a`, "blockquote", "&gt; a"],
@@ -186,7 +186,7 @@ describe("MarkdownTextPrimitive nesting limit", () => {
     const html = render(`${">".repeat(50)} **a**`);
 
     expect(countOf(html, "blockquote")).toBe(50);
-    expect(html).toContain("<p><strong>a</strong></p>");
+    expect(html).toContain('<p dir="auto"><strong>a</strong></p>');
   });
 
   it("limits the tree before the parser transforms of other plugins run", () => {
@@ -213,5 +213,43 @@ describe("MarkdownTextPrimitive nesting limit", () => {
 
     expect(height).toBeGreaterThan(50);
     expect(height).toBeLessThan(110);
+  });
+});
+
+describe("MarkdownTextPrimitive direction defaults", () => {
+  it("gives prose blocks an automatic direction", () => {
+    mocks.messagePartText = {
+      type: "text",
+      text: "# Title\n\nParagraph\n\n- item\n\n> quote",
+      status: { type: "complete" },
+    };
+
+    const html = renderToStaticMarkup(<MarkdownTextPrimitive />);
+
+    expect(html).toContain('<h1 dir="auto">Title</h1>');
+    expect(html).toContain('<p dir="auto">Paragraph</p>');
+    expect(html).toContain('<li dir="auto">item</li>');
+    expect(html).toContain('<blockquote dir="auto">');
+  });
+
+  it("lets a caller component replace the direction default", () => {
+    mocks.messagePartText = {
+      type: "text",
+      text: "Paragraph",
+      status: { type: "complete" },
+    };
+    const UserP = ({
+      node: _,
+      ...props
+    }: ComponentProps<"p"> & { node?: Element | undefined }) => (
+      <p className="user-p" {...props} />
+    );
+
+    const html = renderToStaticMarkup(
+      <MarkdownTextPrimitive components={{ p: UserP }} />,
+    );
+
+    expect(html).toContain('<p class="user-p">Paragraph</p>');
+    expect(html).not.toContain('dir="auto"');
   });
 });
