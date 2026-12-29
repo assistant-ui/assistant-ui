@@ -149,7 +149,7 @@ const writtenOf = (text: string): Prose => ({
         },
       ]
     : [],
-  data: { lines: countLines(text), chars: text.length },
+  data: { lines: countLines(text), chars: text.length, written: true },
 });
 
 function blocksOf(text: string): Root {
