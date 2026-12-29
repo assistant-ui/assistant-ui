@@ -102,6 +102,163 @@ describe("ExportedMessageRepository", () => {
     expect(convert()).toBe(versions.at(-1));
   });
 
+  it("converts a source again after its metadata collections change in place", () => {
+    const source: ThreadMessageLike = {
+      id: "a1",
+      role: "assistant",
+      content: [{ type: "text", text: "answer" }],
+      metadata: {
+        steps: [
+          { messageId: "a1", usage: { inputTokens: 1, outputTokens: 2 } },
+        ],
+        unstable_annotations: [{ label: "first" }],
+        unstable_data: [{ value: 1 }],
+        unstable_state: { count: 1 },
+        timing: { streamStartTime: 0, totalChunks: 1, toolCallCount: 0 },
+        submittedFeedback: { type: "positive" },
+        custom: { nested: { rating: 1 } },
+      },
+    };
+    const convert = () =>
+      ExportedMessageRepository.fromBranchableArray([
+        { message: source, parentId: null },
+        { message: { id: "u2", role: "user", content: "" }, parentId: "a1" },
+      ]).messages[0]!.message;
+
+    const versions = [convert()];
+    const metadata = source.metadata!;
+    (metadata.steps![0]!.usage as { outputTokens: number }).outputTokens = 3;
+    versions.push(convert());
+    (metadata.steps as { messageId: string }[]).push({ messageId: "a2" });
+    versions.push(convert());
+    (metadata.unstable_annotations as { label: string }[])[0]!.label = "next";
+    versions.push(convert());
+    (metadata.unstable_data as unknown[]).push({ value: 2 });
+    versions.push(convert());
+    (metadata.unstable_state as { count: number }).count = 2;
+    versions.push(convert());
+    (metadata.timing as { totalChunks: number }).totalChunks = 2;
+    versions.push(convert());
+    (metadata.submittedFeedback as { comment?: string }).comment = "good";
+    versions.push(convert());
+    metadata.custom!.nested = { rating: 2 };
+    versions.push(convert());
+
+    expect(new Set(versions).size).toBe(versions.length);
+    expect(convert()).toBe(versions.at(-1));
+  });
+
+  it("converts a source again when a typed array element changes without a length change", () => {
+    const values: { rating: number }[] = [{ rating: 1 }];
+    const source: ThreadMessageLike = {
+      id: "a1",
+      role: "assistant",
+      content: [{ type: "text", text: "answer" }],
+      metadata: { unstable_data: values },
+    };
+    const convert = () =>
+      ExportedMessageRepository.fromBranchableArray([
+        { message: source, parentId: null },
+        { message: { id: "u2", role: "user", content: "" }, parentId: "a1" },
+      ]).messages[0]!.message;
+
+    const first = convert();
+    values[0]!.rating = 2;
+    const second = convert();
+
+    expect(second).not.toBe(first);
+    expect(convert()).toBe(second);
+  });
+
+  it("compares custom metadata only at its top level", () => {
+    const nested: { rating: number; self?: unknown } = { rating: 1 };
+    nested.self = nested;
+    const bytes = new Uint8Array([1, 2, 3]);
+    const date = new Date(1000);
+    const source: ThreadMessageLike = {
+      id: "a1",
+      role: "assistant",
+      content: [{ type: "text", text: "answer" }],
+      metadata: { custom: { nested, bytes, date } },
+    };
+    const convert = () =>
+      ExportedMessageRepository.fromBranchableArray([
+        { message: source, parentId: null },
+        { message: { id: "u2", role: "user", content: "" }, parentId: "a1" },
+      ]).messages[0]!.message;
+
+    const first = convert();
+    nested.rating = 2;
+    bytes[0] = 9;
+    date.setTime(2000);
+    expect(convert()).toBe(first);
+
+    source.metadata!.custom!.nested = { rating: 2 };
+    const second = convert();
+    expect(second).not.toBe(first);
+    expect(convert()).toBe(second);
+  });
+
+  it("compares a converging metadata graph without re-walking shared nodes", () => {
+    type Node = { value: number } | { left: Node; right: Node };
+    const leaf: { value: number } = { value: 1 };
+    let state: Node = leaf;
+    for (let depth = 0; depth < 24; depth++) {
+      state = { left: state, right: state };
+    }
+    const shared = { rating: 1 };
+    const other = { rating: 2 };
+    const data = [shared, other, shared];
+    const source: ThreadMessageLike = {
+      id: "a1",
+      role: "assistant",
+      content: [{ type: "text", text: "answer" }],
+      metadata: { unstable_state: state, unstable_data: data },
+    };
+    const convert = () =>
+      ExportedMessageRepository.fromBranchableArray([
+        { message: source, parentId: null },
+        { message: { id: "u2", role: "user", content: "" }, parentId: "a1" },
+      ]).messages[0]!.message;
+
+    const first = convert();
+    expect(convert()).toBe(first);
+
+    leaf.value = 2;
+    const second = convert();
+    expect(second).not.toBe(first);
+    expect(convert()).toBe(second);
+
+    data[2] = other;
+    const third = convert();
+    expect(third).not.toBe(second);
+    expect(convert()).toBe(third);
+  });
+
+  it("converts a source again when an entry moves from annotations to content", () => {
+    const annotation = { type: "text", text: "answer" } as const;
+    const content: { type: "text"; text: string }[] = [];
+    const source: ThreadMessageLike = {
+      id: "a1",
+      role: "assistant",
+      content,
+      metadata: { unstable_annotations: [annotation] },
+    };
+    const convert = () =>
+      ExportedMessageRepository.fromBranchableArray([
+        { message: source, parentId: null },
+        { message: { id: "u2", role: "user", content: "" }, parentId: "a1" },
+      ]).messages[0]!.message;
+
+    const first = convert();
+    (source.metadata!.unstable_annotations as unknown[]).length = 0;
+    content.push(annotation);
+    const second = convert();
+
+    expect(second).not.toBe(first);
+    expect(second.content).toEqual([{ type: "text", text: "answer" }]);
+  });
+
   it.each([
     ["the last message", { result: 1 }, false],
     ["an earlier message waiting for its tool", {}, true],

@@ -37,23 +37,81 @@ const nestedObjects = ({
   status,
   metadata,
   attachments,
-}: ThreadMessageLike): readonly object[] => [
-  status ?? {},
-  metadata ?? {},
-  metadata?.custom ?? {},
-  ...(attachments ?? []).flatMap((attachment) => [
-    attachment,
-    ...(attachment.content ?? []),
-  ]),
-  ...(typeof content === "string"
-    ? []
-    : content.map((part) =>
-        // Args fill in at any depth, so they are compared by value.
-        part.type === "tool-call"
-          ? { ...part, args: JSON.stringify(part.args) }
-          : part,
-      )),
-];
+}: ThreadMessageLike): readonly object[] => {
+  const objects: object[] = [
+    status ?? {},
+    metadata ?? {},
+    // `custom` holds arbitrary host data, so only its top-level values are compared.
+    metadata?.custom ?? {},
+    metadata?.timing ?? {},
+    metadata?.submittedFeedback ?? {},
+  ];
+  // A shared node is expanded once and later edges record which node they
+  // point at, so converging graphs cost one walk per distinct node.
+  const visited = new Map<object, number>();
+  const pushValue = (value: unknown): void => {
+    if (Array.isArray(value)) {
+      const seen = visited.get(value);
+      if (seen !== undefined) {
+        objects.push({ sharedNode: seen });
+        return;
+      }
+      visited.set(value, visited.size);
+      objects.push({ length: value.length });
+      for (const item of value) pushValue(item);
+    } else if (typeof value === "object" && value !== null) {
+      const prototype = Object.getPrototypeOf(value);
+      if (prototype !== Object.prototype && prototype !== null) {
+        objects.push({ value });
+        return;
+      }
+      const seen = visited.get(value);
+      if (seen !== undefined) {
+        objects.push({ sharedNode: seen });
+        return;
+      }
+      visited.set(value, visited.size);
+      objects.push(value);
+      for (const item of Object.values(value)) pushValue(item);
+    } else {
+      objects.push({ value });
+    }
+  };
+  const pushCollection = (name: string, values: readonly unknown[]) => {
+    objects.push({ collection: name, length: values.length });
+    for (const value of values) pushValue(value);
+  };
+  pushValue(metadata?.unstable_state);
+  pushCollection("annotations", metadata?.unstable_annotations ?? []);
+  pushCollection("data", metadata?.unstable_data ?? []);
+  objects.push({
+    collection: "steps",
+    length: metadata?.steps?.length ?? 0,
+  });
+  for (const step of metadata?.steps ?? []) {
+    objects.push(step, step.usage ?? {});
+  }
+  objects.push(
+    { collection: "attachments", length: attachments?.length ?? 0 },
+    ...(attachments ?? []).flatMap((attachment) => [
+      attachment,
+      ...(attachment.content ?? []),
+    ]),
+    {
+      collection: "content",
+      length: typeof content === "string" ? 0 : content.length,
+    },
+    ...(typeof content === "string"
+      ? []
+      : content.map((part) =>
+          // Args fill in at any depth, so they are compared by value.
+          part.type === "tool-call"
+            ? { ...part, args: JSON.stringify(part.args) }
+            : part,
+        )),
+  );
+  return objects;
+};
 
 // Hosts may edit a message in place, so identity alone does not prove it unchanged.
 const isUnchanged = (
