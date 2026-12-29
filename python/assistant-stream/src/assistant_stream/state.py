@@ -7,7 +7,8 @@ server side of the wire is implemented (ops-only, no ack).
 
 import json
 import threading
-from collections.abc import ItemsView, ValuesView
+from collections.abc import ItemsView, KeysView, ValuesView
+from types import MappingProxyType
 from typing import Any, Callable, List, Optional, Protocol, Sequence, Union
 
 from assistant_stream.assistant_stream_chunk import ObjectStreamOperation
@@ -593,7 +594,7 @@ class StateProxy:
         value = self._get_value()
         if not isinstance(value, dict):
             raise TypeError(f"'keys' not supported for type {type(value).__name__}")
-        return value.keys()
+        return _StateKeysView(self)
 
     def values(self):
         """Dictionary values view."""
@@ -661,6 +662,26 @@ class StateProxy:
         raise NotImplementedError(
             "Would require sending the entire dictionary over the network"
         )
+
+
+class _StateKeysView(KeysView):
+    _mapping: StateProxy
+
+    def __iter__(self):
+        return iter(self._mapping)
+
+    def __reversed__(self):
+        return reversed(self._mapping)
+
+    def __contains__(self, key: object) -> bool:
+        return key in self._mapping._get_value()
+
+    def __repr__(self) -> str:
+        return repr(self._mapping._get_value().keys())
+
+    @property
+    def mapping(self):
+        return MappingProxyType(self._mapping.copy())
 
 
 class _StateValuesView(ValuesView):
