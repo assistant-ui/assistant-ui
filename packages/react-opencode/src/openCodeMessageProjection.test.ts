@@ -1641,6 +1641,214 @@ describe("user message projection", () => {
     ]);
   });
 
+  it.each([
+    [
+      "text and file parts",
+      [
+        {
+          id: "part-text",
+          sessionID: "ses_1",
+          messageID: "user-1",
+          type: "text",
+          text: "summarize this",
+        },
+        {
+          id: "part-synthetic",
+          sessionID: "ses_1",
+          messageID: "user-1",
+          type: "text",
+          text: "Called the Read tool",
+          synthetic: true,
+        },
+        {
+          id: "part-file",
+          sessionID: "ses_1",
+          messageID: "user-1",
+          type: "file",
+          mime: "text/plain",
+          filename: "notes.txt",
+          url: "data:text/plain;base64,aGk=",
+        },
+      ],
+      [{ type: "text", id: "part-text", text: "summarize this" }],
+      1,
+    ],
+    [
+      "a file attachment only",
+      [
+        {
+          id: "part-synthetic",
+          sessionID: "ses_1",
+          messageID: "user-1",
+          type: "text",
+          text: "Called the Read tool",
+          synthetic: true,
+        },
+        {
+          id: "part-file",
+          sessionID: "ses_1",
+          messageID: "user-1",
+          type: "file",
+          mime: "text/plain",
+          filename: "notes.txt",
+          url: "data:text/plain;base64,aGk=",
+        },
+      ],
+      [],
+      1,
+    ],
+    [
+      "only synthetic text parts",
+      [
+        {
+          id: "part-synthetic",
+          sessionID: "ses_1",
+          messageID: "user-1",
+          type: "text",
+          text: "Continue if you have next steps.",
+          synthetic: true,
+        },
+      ],
+      [
+        {
+          type: "text",
+          id: "part-synthetic",
+          text: "Continue if you have next steps.",
+        },
+      ],
+      0,
+    ],
+    [
+      "an empty text part followed by synthetic text",
+      [
+        {
+          id: "part-empty",
+          sessionID: "ses_1",
+          messageID: "user-1",
+          type: "text",
+          text: "",
+        },
+        {
+          id: "part-synthetic",
+          sessionID: "ses_1",
+          messageID: "user-1",
+          type: "text",
+          text: "Read tool failed: file not found",
+          synthetic: true,
+        },
+      ],
+      [
+        { type: "text", id: "part-empty", text: "" },
+        {
+          type: "text",
+          id: "part-synthetic",
+          text: "Read tool failed: file not found",
+        },
+      ],
+      0,
+    ],
+    [
+      "a user review comment with opencodeComment metadata",
+      [
+        {
+          id: "part-comment",
+          sessionID: "ses_1",
+          messageID: "user-1",
+          type: "text",
+          text: "check this",
+          synthetic: true,
+          metadata: {
+            opencodeComment: {
+              path: "src/bar.ts",
+              comment: "check this",
+            },
+          },
+        },
+        {
+          id: "part-synthetic",
+          sessionID: "ses_1",
+          messageID: "user-1",
+          type: "text",
+          text: "Called the Read tool",
+          synthetic: true,
+        },
+        {
+          id: "part-file",
+          sessionID: "ses_1",
+          messageID: "user-1",
+          type: "file",
+          mime: "text/plain",
+          filename: "bar.ts",
+          url: "file:///src/bar.ts",
+        },
+      ],
+      [{ type: "text", id: "part-comment", text: "check this" }],
+      1,
+    ],
+  ])(
+    "omits server-synthesized text when a user message has visible content (%s)",
+    (_label, parts, expectedContent, expectedAttachmentCount) => {
+      const state: OpenCodeThreadState = serverUserMessage(parts);
+
+      const [message] = projectOpenCodeThreadMessages(state);
+      const repo = projectOpenCodeThreadRepository(state);
+
+      expect(message?.content).toEqual(expectedContent);
+      expect(message?.attachments).toHaveLength(expectedAttachmentCount);
+      expect(repo.messages).toHaveLength(1);
+      expect(repo.messages[0]?.message.content).toEqual(expectedContent);
+    },
+  );
+
+  it("handles non-string user text parts without throwing while preserving neighboring content", () => {
+    const state: OpenCodeThreadState = serverUserMessage([
+      {
+        id: "part-text",
+        sessionID: "ses_1",
+        messageID: "user-1",
+        type: "text",
+        text: "summarize this",
+      },
+      {
+        id: "part-malformed",
+        sessionID: "ses_1",
+        messageID: "user-1",
+        type: "text",
+        text: 42,
+      },
+      {
+        id: "part-synthetic",
+        sessionID: "ses_1",
+        messageID: "user-1",
+        type: "text",
+        text: "Called the Read tool",
+        synthetic: true,
+      },
+      {
+        id: "part-file",
+        sessionID: "ses_1",
+        messageID: "user-1",
+        type: "file",
+        mime: "text/plain",
+        filename: "notes.txt",
+        url: "data:text/plain;base64,aGk=",
+      },
+    ]);
+
+    const [message] = projectOpenCodeThreadMessages(state);
+    const repo = projectOpenCodeThreadRepository(state);
+
+    expect(message?.content).toEqual([
+      { type: "text", id: "part-text", text: "summarize this" },
+      { type: "text", id: "part-malformed", text: 42 },
+    ]);
+    expect(message?.attachments).toHaveLength(1);
+    expect(repo.messages[0]?.message.content).toEqual([
+      { type: "text", id: "part-text", text: "summarize this" },
+    ]);
+    expect(repo.messages[0]?.message.attachments).toHaveLength(1);
+  });
+
   it("projects a non-image user file part as a complete file attachment", () => {
     const state: OpenCodeThreadState = serverUserMessage([
       {
