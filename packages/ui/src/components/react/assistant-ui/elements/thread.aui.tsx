@@ -1102,7 +1102,7 @@ const UserTextPart: TextMessagePartComponent = ({ text }) => {
         ref={textRef}
         tabIndex={-1}
         className={cn(
-          "whitespace-pre-wrap outline-none",
+          "whitespace-pre-wrap",
           !expanded && "max-h-[5lh] overflow-hidden",
           !expanded &&
             overflowing &&
