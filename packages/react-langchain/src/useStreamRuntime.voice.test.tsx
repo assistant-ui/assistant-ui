@@ -187,6 +187,7 @@ describe("useStreamRuntime voice transcripts", () => {
     });
 
     const cancellation = {
+      id: expect.any(String),
       type: "tool",
       name: "lookup",
       tool_call_id: "call-1",

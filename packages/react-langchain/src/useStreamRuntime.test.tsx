@@ -549,6 +549,7 @@ describe("useStreamRuntime run configuration", () => {
       {
         messages: [
           {
+            id: expect.any(String),
             type: "tool",
             name: "lookup",
             tool_call_id: "tool-1",
@@ -557,7 +558,7 @@ describe("useStreamRuntime run configuration", () => {
           },
         ],
       },
-      config,
+      { ...config, onError: expect.any(Function) },
     );
   });
 
@@ -667,6 +668,7 @@ describe("useStreamRuntime run configuration", () => {
       {
         messages: [
           {
+            id: expect.any(String),
             type: "tool",
             name: "lookup",
             tool_call_id: "tool-1",
@@ -675,7 +677,10 @@ describe("useStreamRuntime run configuration", () => {
           },
         ],
       },
-      { config: { configurable: { model_name: "model-a" } } },
+      {
+        config: { configurable: { model_name: "model-a" } },
+        onError: expect.any(Function),
+      },
     );
   });
 
@@ -762,7 +767,10 @@ describe("useStreamRuntime run configuration", () => {
           expect.objectContaining({ tool_call_id: "tool-1" }),
         ]),
       }),
-      { config: { configurable: { model_name: "gpt-5.4-nano" } } },
+      {
+        config: { configurable: { model_name: "gpt-5.4-nano" } },
+        onError: expect.any(Function),
+      },
     );
     view.unmount();
   });
@@ -1732,6 +1740,7 @@ describe("useStreamRuntime pending tool call cancellation", () => {
     expect(stream.submit.mock.calls[0]![0]).toEqual({
       messages: [
         {
+          id: expect.any(String),
           type: "tool",
           name: "search",
           tool_call_id: "call-1",
@@ -2069,4 +2078,240 @@ describe("useStreamRuntime subagent transcripts", () => {
       },
     ]);
   });
+});
+
+const callsMessage = {
+  ...message("a1", "ai", ""),
+  tool_calls: [{ id: "tool-1", name: "lookup", args: {} }],
+};
+
+const addLookupResult = (aui: ReturnType<typeof useAui>) =>
+  aui.thread
+    .message({ index: 1 })
+    .part({ toolCallId: "tool-1" })
+    .addToolResult({ answer: 42 });
+
+it("keeps a tool result whose resume failed for the next message", async () => {
+  const stream = createMockStream([
+    message("u1", "human", "look"),
+    callsMessage,
+  ]);
+  stream.submit.mockRejectedValueOnce(new Error("offline"));
+  const { auiResult, rerender } = renderAui(stream);
+
+  await act(async () => addLookupResult(auiResult.current));
+  stream.messages = [...stream.messages];
+  rerender();
+  await act(async () => {});
+  expect(stream.submit).toHaveBeenCalledOnce();
+
+  await act(async () => auiResult.current.thread.append("next"));
+  await waitFor(() => expect(stream.submit).toHaveBeenCalledTimes(2));
+  expect(stream.submit.mock.calls[1]![0]).toEqual({
+    messages: [
+      expect.objectContaining({
+        tool_call_id: "tool-1",
+        content: JSON.stringify({ answer: 42 }),
+      }),
+      expect.objectContaining({ type: "human", content: "next" }),
+    ],
+  });
+});
+
+it("keeps a held tool result when the message that carries it is not sent", async () => {
+  const stream = createMockStream([
+    message("u1", "human", "look"),
+    {
+      ...callsMessage,
+      tool_calls: [
+        ...callsMessage.tool_calls,
+        { id: "tool-2", name: "lookup", args: {} },
+      ],
+    },
+  ]);
+  stream.submit.mockRejectedValueOnce(new Error("offline"));
+  const { auiResult } = renderAui(stream);
+  await act(async () => addLookupResult(auiResult.current));
+  expect(stream.submit).not.toHaveBeenCalled();
+
+  const held = expect.objectContaining({
+    tool_call_id: "tool-1",
+    content: JSON.stringify({ answer: 42 }),
+  });
+  for (const attempt of [0, 1]) {
+    await act(async () => auiResult.current.thread.append("next"));
+    await waitFor(() =>
+      expect(stream.submit).toHaveBeenCalledTimes(attempt + 1),
+    );
+    expect(stream.submit.mock.calls[attempt]![0].messages[0]).toEqual(held);
+  }
+});
+
+it("does not restore a tool result whose resume failed after an edit", async () => {
+  const stream = createMockStream([
+    message("u1", "human", "look"),
+    callsMessage,
+  ]);
+  const resume = deferred<void>();
+  stream.submit.mockReturnValueOnce(resume.promise);
+  const { auiResult } = renderAui(stream);
+
+  await act(async () => addLookupResult(auiResult.current));
+  expect(stream.submit).toHaveBeenCalledOnce();
+  await act(async () =>
+    auiResult.current.thread.append({
+      role: "user",
+      parentId: null,
+      content: [{ type: "text", text: "edited" }],
+      startRun: false,
+    }),
+  );
+  await act(async () => resume.reject(new Error("offline")));
+
+  await act(async () => auiResult.current.thread.append("next"));
+  await waitFor(() => expect(stream.submit).toHaveBeenCalledTimes(2));
+  expect(JSON.stringify(stream.submit.mock.calls[1]![0])).not.toContain("42");
+});
+
+describe("a held tool result and a checkpoint fork", () => {
+  const question = message("u1", "human", "look");
+  const createForkableStream = () => {
+    const stream = createMockStream([question, callsMessage]);
+    stream.threadId = "stream-thread";
+    stream.client = {
+      threads: {
+        getHistory: vi.fn(async () => [
+          {
+            values: { messages: [question] },
+            checkpoint: { checkpoint_id: "cp-u1" },
+          },
+          {
+            values: { messages: [] },
+            checkpoint: { checkpoint_id: "cp-start" },
+          },
+        ]),
+      },
+    };
+    return stream;
+  };
+  // The SDK resolves the submit of a run that could not start.
+  const refuse = async (
+    _values: unknown,
+    options?: { onError?: (error: unknown) => void },
+  ) => options?.onError?.(new Error("503"));
+  const fork = (aui: ReturnType<typeof useAui>, action: string) =>
+    action === "reload"
+      ? aui.thread.message({ index: 1 }).reload()
+      : aui.thread.append({
+          role: "user",
+          parentId: null,
+          sourceId: "u1",
+          content: [{ type: "text", text: "edited" }],
+        });
+  const answer = JSON.stringify({ answer: 42 });
+  const cancellation = JSON.stringify({ cancelled: true });
+
+  it.each([
+    ["reload", "refused", answer],
+    ["edit", "refused", answer],
+    ["reload", "accepted", cancellation],
+    ["edit", "accepted", cancellation],
+  ])(
+    "after a %s that is %s, answers the call with %s",
+    async (action, outcome, content) => {
+      const stream = createForkableStream();
+      stream.submit.mockImplementationOnce(refuse);
+      if (outcome === "refused") stream.submit.mockImplementationOnce(refuse);
+      const { auiResult } = renderAui(stream);
+      await act(async () => addLookupResult(auiResult.current));
+      expect(stream.submit).toHaveBeenCalledOnce();
+
+      await act(async () => fork(auiResult.current, action));
+      await waitFor(() => expect(stream.submit).toHaveBeenCalledTimes(2));
+      expect(stream.submit.mock.calls[1]![1]).toMatchObject({
+        forkFrom: action === "reload" ? "cp-u1" : "cp-start",
+      });
+
+      await act(async () => auiResult.current.thread.append("next"));
+      await waitFor(() => expect(stream.submit).toHaveBeenCalledTimes(3));
+      expect(stream.submit.mock.calls[2]![0]).toEqual({
+        messages: [
+          expect.objectContaining({ tool_call_id: "tool-1", content }),
+          expect.objectContaining({ type: "human", content: "next" }),
+        ],
+      });
+    },
+  );
+
+  it("keeps the result of a resume that a refused reload ends before it starts", async () => {
+    const stream = createForkableStream();
+    const resume = deferred<void>();
+    stream.submit
+      .mockReturnValueOnce(resume.promise)
+      .mockImplementationOnce(refuse);
+    stream.stop.mockImplementation(async () => resume.resolve());
+    const { auiResult } = renderAui(stream);
+    await act(async () => addLookupResult(auiResult.current));
+    expect(stream.submit).toHaveBeenCalledOnce();
+
+    await act(async () => fork(auiResult.current, "reload"));
+    await waitFor(() => expect(stream.submit).toHaveBeenCalledTimes(2));
+
+    await act(async () => auiResult.current.thread.append("next"));
+    await waitFor(() => expect(stream.submit).toHaveBeenCalledTimes(3));
+    expect(stream.submit.mock.calls[2]![0].messages[0]).toMatchObject({
+      tool_call_id: "tool-1",
+      content: answer,
+    });
+  });
+});
+
+it("answers a call once when its tool finishes while a new message waits for the thread", async () => {
+  const stream = createMockStream([
+    message("u1", "human", "look"),
+    callsMessage,
+  ]);
+  mockUseStream.mockReturnValue(stream);
+  const initialization = deferred<{ remoteId: string; externalId: string }>();
+  const threadListAdapter = makeThreadListAdapter();
+  threadListAdapter.list = vi.fn(async () => ({ threads: [] }));
+  threadListAdapter.initialize = vi.fn(() => initialization.promise);
+
+  let aui!: ReturnType<typeof useAui>;
+  const Capture = () => {
+    aui = useAui();
+    return null;
+  };
+  const TestRuntime = () => (
+    <AssistantRuntimeProvider
+      runtime={useStreamRuntime({
+        apiUrl: "/api",
+        unstable_threadListAdapter: threadListAdapter,
+      } as never)}
+    >
+      <Capture />
+    </AssistantRuntimeProvider>
+  );
+  const view = render(<TestRuntime />);
+  await waitFor(() => expect(getText(aui)).toHaveLength(2));
+
+  await act(async () => aui.thread.append("next"));
+  await act(async () => addLookupResult(aui));
+  expect(stream.submit).not.toHaveBeenCalled();
+
+  await act(async () =>
+    initialization.resolve({ remoteId: "thread-b", externalId: "thread-b" }),
+  );
+  await waitFor(() => expect(stream.submit).toHaveBeenCalled());
+  expect(stream.submit).toHaveBeenCalledOnce();
+  expect(stream.submit.mock.calls[0]![0]).toEqual({
+    messages: [
+      expect.objectContaining({
+        tool_call_id: "tool-1",
+        content: JSON.stringify({ answer: 42 }),
+      }),
+      expect.objectContaining({ type: "human", content: "next" }),
+    ],
+  });
+  view.unmount();
 });
