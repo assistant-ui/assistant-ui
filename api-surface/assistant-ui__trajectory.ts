@@ -817,9 +817,9 @@ type SafeElement = SafeElementOf<PlainTag, NoProperties> | SafeElementOf<"ol", {
   href: string;
 }> | SafeCode;
 
-interface SafeElementOf<Tag extends string, Properties extends object> extends Element {
+interface SafeElementOf<Tag extends string, Properties extends Element["properties"]> extends Element {
   tagName: Tag;
-  properties: Properties & Element["properties"];
+  properties: Properties;
   children: SafeNode[];
 }
 

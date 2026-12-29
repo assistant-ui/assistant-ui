@@ -69,6 +69,14 @@ describe("<safe-hast>", () => {
     expect(node.innerHTML).toBe("alert(1)<p>&lt;b&gt;words&lt;/b&gt;</p>");
   });
 
+  it("draws a token class it can't read as plain", () => {
+    const code = {
+      ...element("code", {}, text("let a")),
+      data: { tokens: [0, 3, "length", 1, 1, 999] },
+    };
+    expect(draw(root(element("pre", {}, code))).textContent).toBe("let a");
+  });
+
   it("links to an address as it was checked, and shows it", () => {
     const node = draw(
       root(
@@ -113,6 +121,32 @@ describe("<safe-hast>", () => {
     document.body.append(node);
     expect(node.innerHTML).toBe("<p>Hi</p>");
   });
+});
+
+it("refuses in TypeScript what isn't in SafeHast", () => {
+  const children: SafeNode[] = [];
+  const nodes: SafeNode[] = [
+    { type: "element", tagName: "ol", properties: { start: 3 }, children },
+    {
+      type: "element",
+      tagName: "a",
+      // @ts-expect-error A link has no style.
+      properties: { href: "", style: "" },
+      children,
+    },
+    // @ts-expect-error A list has no id.
+    { type: "element", tagName: "ol", properties: { id: "x" }, children },
+    {
+      type: "element",
+      tagName: "p",
+      // @ts-expect-error A paragraph has no class.
+      properties: { className: [""] },
+      children,
+    },
+    // @ts-expect-error There are no pictures.
+    { type: "element", tagName: "img", properties: {}, children },
+  ];
+  expect(nodes).toHaveLength(5);
 });
 
 describe("safeUrl", () => {

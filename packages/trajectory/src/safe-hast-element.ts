@@ -126,6 +126,7 @@ function create(document: Document, view: View): Drawn {
   } else if (view.tag === "pre") {
     // Focusable, so the keyboard can scroll it.
     node.tabIndex = 0;
+    node.style.overflowX = "auto";
     node.style.color = tokenColor(0);
   } else if (view.tag === "table") {
     outer = document.createElement("div");
@@ -151,6 +152,7 @@ function update(drawn: Drawn, view: View): boolean {
     if (isElement(was) || was.tag !== view.tag) return false;
     if (view.tag === "#token" && (was as typeof view).cls !== view.cls)
       return false;
+    if (view.value === was.value) return true;
     const text = drawn.inner as Text;
     // Appending keeps a selection inside the text, which setting it would drop.
     if (view.value.startsWith(was.value))
