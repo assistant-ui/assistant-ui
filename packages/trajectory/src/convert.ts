@@ -46,3 +46,10 @@ export {
   codexSessionDocument,
   type CodexFoldOptions,
 } from "./convert/codex.ts";
+export {
+  logFormats,
+  readMessages,
+  type LogEntry,
+  type MessagePage,
+} from "./convert/read-messages.ts";
+export type { Message, MessageCall, MessagePart } from "./convert/message.ts";

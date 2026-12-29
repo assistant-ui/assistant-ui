@@ -433,6 +433,12 @@ type Line = [
   ][]
 ];
 
+interface LogEntry {
+  text: string;
+  at: number;
+  end: number;
+}
+
 interface LogFold {
   line(text: string, n: number): void;
   readonly replay: {
@@ -450,9 +456,79 @@ interface LogFold {
   readonly cost: number | undefined;
 }
 
+interface LogFormat {
+  agent: string;
+  lineOf(text: string): LogLine | undefined;
+  fold(): LogFold;
+}
+
+interface LogLine {
+  kind: "answer" | "beside" | "own" | "results";
+  id?: string;
+  parent?: string | null;
+  leaf?: true;
+  message?: string;
+  calls?: readonly string[];
+  answers?: readonly string[];
+  request?: string | undefined;
+  started?: string | undefined;
+}
+
 interface MediaSource extends BlobReference {
   duration_sec?: number;
 }
+
+interface Message {
+  type: "message";
+  id: string;
+  role: "assistant" | "system" | "user";
+  status: "done" | "failed" | "interrupted" | "streaming";
+  harness: string;
+  model?: string;
+  at?: string;
+  tokens?: {
+    input?: number;
+    output?: number;
+  };
+  children: MessagePart[];
+}
+
+interface MessageCall {
+  type: "call";
+  id: string;
+  name: string;
+  status: "done" | "failed" | "running" | "unknown";
+  input: Record<string, unknown>;
+  inputBytes?: number;
+  preview?: string;
+  bytes?: number;
+  subagent?: {
+    name?: string;
+    thread?: string;
+  };
+}
+
+interface MessagePage {
+  messages: Message[];
+  above: {
+    at: number;
+    line: string;
+  } | undefined;
+}
+
+type MessagePart = {
+  type: "reasoning" | "text";
+  text: string;
+} | MessageCall | {
+  type: "media";
+  mediaType: string;
+} | {
+  type: "compaction";
+  summary?: string;
+} | {
+  type: "error";
+  message: string;
+};
 
 type Meta = string | {
   path: string;
@@ -1086,7 +1162,7 @@ declare const codexSessionDocument: (trajectories: TrajectoryWithSteps[], sessio
 declare function convert(files: ReadonlyMap<string, string>): TrajectoryDocument;
 
 declare namespace entry_convert_exports {
-  export { AgentFiles, AntigravityFoldOptions, BAKEOFF_NAMESPACE, BakeoffCommand, ClaudeCodeFold, ClaudeCodeFoldOptions, CodexFoldOptions, Converter, FileRole, FileSummary, LogFold, NAMESPACE, TracehubMessage, TracehubSession, TracehubTurn, Usage, agentFiles, antigravity, antigravityFold, antigravitySessionDocument, claudeCode, claudeCodeFold, sessionDocument as claudeCodeSessionDocument, subagentOf as claudeCodeSubagentOf, codex, codexFold, codexSessionDocument, converters, documentMeta, emptySummary, finish, foldLines, foldText, fromOpenCode, fromTracehub, interrupted, isoTime, link, modelsOf, oneLogDocument, sessionOf, stretchTimes, traceFiles, usageOf };
+  export { AgentFiles, AntigravityFoldOptions, BAKEOFF_NAMESPACE, BakeoffCommand, ClaudeCodeFold, ClaudeCodeFoldOptions, CodexFoldOptions, Converter, FileRole, FileSummary, LogEntry, LogFold, Message, MessageCall, MessagePage, MessagePart, NAMESPACE, TracehubMessage, TracehubSession, TracehubTurn, Usage, agentFiles, antigravity, antigravityFold, antigravitySessionDocument, claudeCode, claudeCodeFold, sessionDocument as claudeCodeSessionDocument, subagentOf as claudeCodeSubagentOf, codex, codexFold, codexSessionDocument, converters, documentMeta, emptySummary, finish, foldLines, foldText, fromOpenCode, fromTracehub, interrupted, isoTime, link, logFormats, modelsOf, oneLogDocument, readMessages, sessionOf, stretchTimes, traceFiles, usageOf };
 }
 
 declare const converters: Record<string, Converter>;
@@ -1131,6 +1207,11 @@ declare function isoTime(at: string | undefined): string | undefined;
 
 declare function link(doc: TrajectoryDocument): TrajectoryDocument;
 
+declare const logFormats: Record<"claude-code", (options: {
+  path: string;
+  session: string;
+}) => LogFormat>;
+
 declare function modelsOf(s: FileSummary): Record<string, number>;
 
 declare function oneLogDocument(converter: string, trajectories: TrajectoryWithSteps[], session: string | undefined, title?: string): TrajectoryDocument;
@@ -1146,6 +1227,11 @@ declare namespace entry_react_exports {
 }
 
 declare function readAtif(text: string): TrajectoryDocument;
+
+declare function readMessages(format: LogFormat, lines: Iterable<LogEntry>, _param4: {
+  count: number;
+  tip?: string;
+}): MessagePage;
 
 declare function roleOf(path: string): FileRole | undefined;
 
