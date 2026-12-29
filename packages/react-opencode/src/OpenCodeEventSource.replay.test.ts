@@ -111,6 +111,8 @@ it("greets a listener that joins a live stream, but not one that joins after it 
 
   source.subscribe(first);
   await vi.advanceTimersByTimeAsync(0);
+  // The same callback may leave and rejoin before its greeting is delivered.
+  source.subscribe(live)();
   source.subscribe(live);
   await vi.advanceTimersByTimeAsync(0);
   expect(first).toHaveBeenCalledOnce();

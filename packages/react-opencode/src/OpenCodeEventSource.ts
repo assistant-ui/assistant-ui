@@ -98,17 +98,19 @@ export class OpenCodeEventSource {
     }
     this.listeners.add(listener);
     this.connect();
+    let subscribed = true;
     const greeting = this.greeting;
     if (greeting) {
       // A listener that joins a live stream missed the server's greeting.
       queueMicrotask(() => {
-        if (this.greeting === greeting && this.listeners.has(listener)) {
+        if (subscribed && this.greeting === greeting) {
           this.emit(greeting, [listener]);
         }
       });
     }
 
     return () => {
+      subscribed = false;
       this.listeners.delete(listener);
       // A replay unsubscribes and resubscribes within one synchronous commit,
       // where no stream event can arrive, so only that keeps the stream open.
