@@ -46,7 +46,7 @@ import {
   type ChannelMemo,
 } from "./claude-code-channels.ts";
 import { canonicalOf, isObj, str, type Json } from "./claude-code-fold.ts";
-import { toJson } from "./json.ts";
+import { jsonPart, toJson } from "./json.ts";
 import {
   NAMESPACE,
   finish,
@@ -191,7 +191,7 @@ function partsOf(value: unknown): OutputContentPart[] {
   if (Array.isArray(value))
     return value.every((b) => isObj(b) && typeof b.type === "string")
       ? value.flatMap(blockOf)
-      : text(toJson(value, 2));
+      : [jsonPart(value, 2)];
   if (!isObj(value)) return text(String(value));
   if (value.content !== undefined) {
     const content = partsOf(value.content);

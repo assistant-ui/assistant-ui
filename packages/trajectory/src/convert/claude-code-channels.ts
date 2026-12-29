@@ -7,6 +7,9 @@
 //     in the transcript's message extension (MESSAGE_NAMESPACE `via`: `Simon · LIFE-12`, `Simon · session`), so it reads as
 //     a message that came through the channel, not one typed to the agent. A session message doesn't name its sender;
 //     it's the board's owner, by the name the board's own messages gave them earlier in the log (`memo`);
+//   - words a person sent the agent through harness-launcher, which checked their signature, are a user step under the id
+//     the person's page gave them (`message_id`), when the line itself is a channel's: the same tag in text somebody
+//     typed or pasted proves nothing;
 //   - anything else is a system step whose first line says what came (`board · step.outcome: …`,
 //     `github · pr.merged: …`) and whose later lines are the rest of the body.
 //
@@ -22,6 +25,8 @@ export interface ChannelStep {
   channel: { source: string; attributes: Record<string, string>; body: string };
   /** A person's message: who and where, and what carried it (the channel's name: `board`). */
   via?: { label: string; channel: string };
+  /** Words whose signature harness-launcher checked, and the id they were sent under. */
+  signed?: { id?: string };
 }
 
 /** What a log's channel blocks taught about the ones after them: the board owner's name. */
@@ -110,12 +115,50 @@ function withoutAgain(said: string): string {
   return again < 0 ? said : said.slice(again + "again. ".length);
 }
 
-/** The steps a user line's text makes when it's made of channel blocks only; undefined for any other text. */
+const MESSAGE_ID = /^[\w-]{8,64}$/;
+const REMINDER = ["<system-reminder>", "</system-reminder>"] as const;
+const LAUNCHER = `${OPEN}plugin:harness-launcher:channel"`;
+
+/**
+ * A person's words, when they are all of a line that a channel brought, but for Claude Code's reminders before them. The
+ * mark of the line vouches for its first tag alone, which Claude Code writes: another channel's text could go on with a
+ * tag like it. harness-launcher escapes the words, so a `<` among them isn't its.
+ */
+function signedStep(text: string): ChannelStep | undefined {
+  let line = text.trim();
+  while (line.startsWith(REMINDER[0])) {
+    const end = line.indexOf(REMINDER[1]);
+    if (end < 0) return undefined;
+    line = line.slice(end + REMINDER[1].length).trimStart();
+  }
+  const tag = line.indexOf(">");
+  if (!line.startsWith(LAUNCHER) || !line.endsWith(CLOSE)) return undefined;
+  const body = line.slice(tag + 1, -CLOSE.length);
+  const attributes = attributesOf(line.slice(LAUNCHER.length, tag));
+  const { server, trust, signer, message_id: id } = attributes;
+  if (body.includes("<") || server !== "person" || trust !== "signed")
+    return undefined;
+  return {
+    source: "user",
+    text: unescape(body.trim()),
+    via: { label: signer ?? "Owner", channel: "harness-launcher" },
+    signed: { ...(id && MESSAGE_ID.test(id) && { id }) },
+    channel: { source: "plugin:harness-launcher:channel", attributes, body },
+  };
+}
+
+/**
+ * The steps a user line's text makes when it's made of channel blocks only; undefined for any other text. `isChannel`:
+ * Claude Code itself says that a channel brought the line.
+ */
 export function channelSteps(
   text: string,
   memo: ChannelMemo = {},
+  isChannel = false,
 ): ChannelStep[] | undefined {
   if (!text.includes("<channel ")) return undefined;
+  const signed = isChannel ? signedStep(text) : undefined;
+  if (signed) return [signed];
   const steps: ChannelStep[] = [];
   const { blocks, rest } = blocksOf(text);
   for (const { source, attrs, raw } of blocks) {

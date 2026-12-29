@@ -192,18 +192,27 @@ function spliceTokens(
 
 /** A shell variable's expansion: `$k`, `${k}`, `${k:-x}`, `$1`, `$@`. */
 const SHELL_VARIABLE = /\$(?:[A-Za-z_]\w*|\{[^}]+\}|[0-9@#?*!$-])/g;
+const UNBRACED_VARIABLE = /\$(?:[A-Za-z_]\w*|[0-9@#?*!$-])/g;
 const VARIABLE = TOKEN_CLASSES.findIndex(([name]) => name === "variable");
 
 function withVariables(token: Token): Token[] {
   if (!token.content.includes("$")) return [token];
   const out: Token[] = [];
   let from = 0;
-  for (const match of token.content.matchAll(SHELL_VARIABLE)) {
-    if (match.index > from)
-      out.push({ ...token, content: token.content.slice(from, match.index) });
-    out.push({ content: match[0], cls: VARIABLE });
-    from = match.index + match[0].length;
-  }
+  // After the last `}` no `${` closes: looking for its end from each one would read the rest again and again.
+  const braced = token.content.lastIndexOf("}") + 1;
+  const parts = [
+    [0, token.content.slice(0, braced), SHELL_VARIABLE],
+    [braced, token.content.slice(braced), UNBRACED_VARIABLE],
+  ] as const;
+  for (const [at, text, variable] of parts)
+    for (const match of text.matchAll(variable)) {
+      const start = at + match.index;
+      if (start > from)
+        out.push({ ...token, content: token.content.slice(from, start) });
+      out.push({ content: match[0], cls: VARIABLE });
+      from = start + match[0].length;
+    }
   if (from < token.content.length)
     out.push({ ...token, content: token.content.slice(from) });
   return out;

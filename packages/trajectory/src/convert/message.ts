@@ -1,6 +1,8 @@
 // A step as the message a chat shows: plain JSON, small enough to send. A tool's output is a preview and its size.
 import type { Action, ContentPart, Step } from "../types.ts";
-import { NESTED, shorten, toJson } from "./json.ts";
+import { MESSAGE_NAMESPACE, type ChannelStep } from "./claude-code-channels.ts";
+import { shorten, writeJson } from "./json.ts";
+import { NAMESPACE } from "./shared.ts";
 
 /** One answer from the model, one thing a person wrote, or one thing the harness put in. */
 export interface Message {
@@ -14,17 +16,24 @@ export interface Message {
   /** Whose record it is from, by the converter's agent name. */
   harness: string;
   model?: string;
+  /**
+   * Who a message that isn't the model's came from, as the log says it; `signed` only repeats that harness-launcher checked
+   * the words' signature before it passed them on.
+   */
+  from?: { name?: string; channel?: string; event?: string; signed?: true };
   /** When it started, ISO 8601. */
   at?: string;
   /** What the harness recorded for this one answer; input counts the cached ones too. */
   tokens?: { input?: number; output?: number };
   /** In the order they were written. */
   children: MessagePart[];
+  /** Set by who sends messages on, never by readMessages: this many parts, the last ones, were left out as too large. */
+  more?: number;
 }
 
 export type MessagePart =
-  /** Markdown, as the agent wrote it. */
-  | { type: "text" | "reasoning"; text: string }
+  /** Markdown, as the agent wrote it. `bytes`: how large it was, set by who cuts it to send it on, never by readMessages. */
+  | { type: "text" | "reasoning"; text: string; bytes?: number }
   | MessageCall
   /** A picture or file: that it is there, never its bytes. */
   | { type: "media"; mediaType: string }
@@ -70,14 +79,19 @@ const head = (text: string, max: number) =>
 
 function callOf(action: Action, isRunning: boolean): MessageCall {
   const args = action.arguments ?? {};
-  const json = toJson(args);
+  const { json, isWhole: isKnown } = writeJson(args);
   const input = shorten(args, (text) =>
     head(text, INPUT_STRING),
   ) as typeof args;
+  let isWhole = !action.truncated_fields?.["output"];
   const output = action.output
-    ?.map(({ text, source, data }) =>
-      source ? `[${source.media_type}]` : (text ?? toJson(data)),
-    )
+    ?.map(({ text, source, data, truncated_fields }) => {
+      const part = writeJson(data);
+      // A picture's bytes aren't here, and a part can be cut already.
+      if (source || truncated_fields || (text === undefined && !part.isWhole))
+        isWhole = false;
+      return source ? `[${source.media_type}]` : (text ?? part.json);
+    })
     .join("\n");
   const { agent_name: name, trajectory_id: thread } =
     action.canonical?.subagent ?? {};
@@ -93,15 +107,13 @@ function callOf(action: Action, isRunning: boolean): MessageCall {
           ? "running"
           : "unknown",
     input,
-    ...(JSON.stringify(input) !== json &&
-      !json.includes(NESTED) && { inputBytes: bytesOf(json) }),
+    ...(isKnown &&
+      JSON.stringify(input) !== json && { inputBytes: bytesOf(json) }),
     ...(output !== undefined && {
       preview: head(output, PREVIEW),
       // Claude Code keeps a large output in a file of its own and only its start in the log.
-      ...(!output.startsWith("<persisted-output>") &&
-        !output.includes(NESTED) &&
-        !action.truncated_fields?.["output"] &&
-        !action.output!.some(({ source }) => source) && {
+      ...(isWhole &&
+        !output.startsWith("<persisted-output>") && {
           bytes: bytesOf(output),
         }),
     }),
@@ -126,6 +138,24 @@ function partOf(
   return text && text !== step.error?.message
     ? [{ type: type === "reasoning" ? "reasoning" : "text", text }]
     : [];
+}
+
+/** Where a channel's event, or a person's words it brought, came from, by what its own line says. */
+function fromOf({ source, extensions }: Step): Message["from"] {
+  const channel = extensions?.[NAMESPACE]?.["channel"] as
+    | ChannelStep["channel"]
+    | undefined;
+  if (!channel) return undefined;
+  const isSigned = extensions?.[MESSAGE_NAMESPACE]?.["signed"] === true;
+  const { server, event, type, from, signer } = channel.attributes;
+  const name = isSigned ? signer : source === "user" ? from : undefined;
+  const what = event ?? type;
+  return {
+    ...(name && { name }),
+    channel: server ?? channel.source,
+    ...(what && { event: what }),
+    ...(isSigned && { signed: true }),
+  };
 }
 
 /**
@@ -155,6 +185,7 @@ export function messageFrom(
     children.push({ type: "compaction", ...(summary && { summary }) });
   if (error) children.push({ type: "error", message: error.message ?? "" });
   const { input_tokens: input, output_tokens: output } = metrics ?? {};
+  const from = fromOf(step);
   const isOver = step.source !== "agent" || (stop && stop !== "cancelled");
   return {
     type: "message",
@@ -170,6 +201,7 @@ export function messageFrom(
             : "streaming",
     harness,
     ...(step.model?.name && { model: step.model.name }),
+    ...(from && { from }),
     ...(step.start_time && { at: step.start_time }),
     ...(metrics && {
       tokens: {
