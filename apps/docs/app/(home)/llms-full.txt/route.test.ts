@@ -1,7 +1,6 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { getFarmDataCache } from "@farm.js/core/cache";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LLMS_FULL_FILE } from "@/lib/llms-full-file";
 import { expectMarkdownHeaders } from "@/test/markdown-response";
@@ -43,7 +42,6 @@ let root: string;
 beforeEach(() => {
   root = mkdtempSync(path.join(tmpdir(), "docs-llms-full-"));
   vi.spyOn(process, "cwd").mockReturnValue(root);
-  getFarmDataCache().configure();
   load.peak = 0;
 });
 

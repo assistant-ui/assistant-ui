@@ -1,10 +1,11 @@
 // Finds what a docs page shows a human but loses on its way to the agent
 // markdown (`.md`, llms-full.txt, the MCP `read_page` tool): placeholders for
-// omitted elements, raw JSX tags, and headings left with nothing under them.
+// omitted elements, raw JSX tags, code whose file could not be read, and
+// headings left with nothing under them.
 
 export type AgentMarkdownProblem = {
   url: string;
-  kind: "placeholder" | "raw-jsx" | "empty-section";
+  kind: "placeholder" | "raw-jsx" | "unread-code" | "empty-section";
   detail: string;
 };
 
@@ -42,6 +43,10 @@ const PLACEHOLDER = /\[interactive preview[^\]]*omitted\]/g;
 // `<Thread>`, `</Tabs>`, `\<MenuPrimitive.Root`: a capitalized tag is a React
 // component that reached the text unrendered.
 const RAW_JSX = /\\?<\/?([A-Z][A-Za-z0-9]*(?:\.[A-Z][A-Za-z0-9]*)*)(?=[\s/>])/g;
+// `PreviewCode`'s text for a file it could not read, and the property list a
+// code block turns into when its highlighter fails.
+const UNREAD_CODE =
+  /\/\/ Error reading file: .+|^ *- lang\n\n.+\n\n(?: *- meta\n\n.+\n\n)? *- code$/gm;
 const HEADING = /^(#{2,6}) (.*)$/;
 
 export function findAgentMarkdownProblems(
@@ -56,6 +61,13 @@ export function findAgentMarkdownProblems(
     for (const match of line.matchAll(RAW_JSX))
       problems.push({ url, kind: "raw-jsx", detail: `<${match[1]}>` });
   }
+
+  for (const [match] of markdown.matchAll(UNREAD_CODE))
+    problems.push({
+      url,
+      kind: "unread-code",
+      detail: match.trim().replace(/\s+/g, " "),
+    });
 
   // A heading whose section ends before any content: the component that
   // filled it on the page rendered to nothing.
