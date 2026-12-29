@@ -1,5 +1,31 @@
 # @assistant-ui/variants
 
+## 0.0.8
+
+### Patch Changes
+
+- [#11741](https://github.com/assistant-ui/assistant-ui/pull/11741) [`097a462`](https://github.com/assistant-ui/assistant-ui/commit/097a4626b6fd74545f9eeb6d9e87e24a9441d2db) - keep MDX notes on live variants after links and preserve inline JSX when inserting notes ([@jimmyallinai](https://github.com/jimmyallinai))
+
+- [#11720](https://github.com/assistant-ui/assistant-ui/pull/11720) [`33af6a8`](https://github.com/assistant-ui/assistant-ui/commit/33af6a8b459650db18c721b9f2036b8733f9d764) - recognize groups after escaped backticks in MDX and keep notes out of inline code examples. ([@jimmyallinai](https://github.com/jimmyallinai))
+
+- [#11722](https://github.com/assistant-ui/assistant-ui/pull/11722) [`750e4ec`](https://github.com/assistant-ui/assistant-ui/commit/750e4eccc0708b3ed9c10c14ad6f799c101db103) - keep MDX notes out of escaped tag and expression examples. ([@jimmyallinai](https://github.com/jimmyallinai))
+
+- [#11749](https://github.com/assistant-ui/assistant-ui/pull/11749) [`04b9b16`](https://github.com/assistant-ui/assistant-ui/commit/04b9b16d83c56b94ebd8b2d92f3f838c0a9fbf3a) - keep live MDX groups visible when an import/export block contains tag-like text in a string or comment. ([@jimmyallinai](https://github.com/jimmyallinai))
+
+- [#11707](https://github.com/assistant-ui/assistant-ui/pull/11707) [`7706e0c`](https://github.com/assistant-ui/assistant-ui/commit/7706e0c465d6c845ac8bce7935fdddf3c0c7e957) - keep sample tags inside MDX code fences out of variant scans and note edits. ([@jimmyallinai](https://github.com/jimmyallinai))
+
+- [#11746](https://github.com/assistant-ui/assistant-ui/pull/11746) [`01d75b2`](https://github.com/assistant-ui/assistant-ui/commit/01d75b244c8259e9084a7b32ad3a181508af7ae3) - keep live MDX groups visible after a link whose title contains a backtick, a brace, or tag-like text. ([@jimmyallinai](https://github.com/jimmyallinai))
+
+- [#11764](https://github.com/assistant-ui/assistant-ui/pull/11764) [`e37f756`](https://github.com/assistant-ui/assistant-ui/commit/e37f7568201c76ab246232b864c097d82dd456cc) - keep MDX notes on the rendered group when literal backticks or code examples in quotes and lists precede it. ([@okisdev](https://github.com/okisdev))
+
+- [#11712](https://github.com/assistant-ui/assistant-ui/pull/11712) [`ad60aae`](https://github.com/assistant-ui/assistant-ui/commit/ad60aae7ab0a1715490ab74eed301b18c0c07d5b) - attribute notes to their enclosing variant or group and prevent conflicting note IDs from overwriting or deleting another marker. ([@jimmyallinai](https://github.com/jimmyallinai))
+
+- [#11791](https://github.com/assistant-ui/assistant-ui/pull/11791) [`dff28d7`](https://github.com/assistant-ui/assistant-ui/commit/dff28d789eb5dde8e5873c73af59a5c8a27c2bc5) - reuse the source scan that locates a group when adding or deleting a note. ([@okisdev](https://github.com/okisdev))
+
+- [#11928](https://github.com/assistant-ui/assistant-ui/pull/11928) [`6a00388`](https://github.com/assistant-ui/assistant-ui/commit/6a00388e4aff799cc6437932bec2ca18c3b96caa) - fix(variants): keep CRLF line endings when inserting a note into a CRLF file and when deleting one from it ([@jimmyallinai](https://github.com/jimmyallinai))
+
+- [#11747](https://github.com/assistant-ui/assistant-ui/pull/11747) [`f922170`](https://github.com/assistant-ui/assistant-ui/commit/f92217053bc86f7c2809a4ed2131b653000139c8) - keep live MDX groups visible after a link reference definition whose title contains a backtick or tag-like text. ([@jimmyallinai](https://github.com/jimmyallinai))
+
 ## 0.0.7
 
 ### Patch Changes

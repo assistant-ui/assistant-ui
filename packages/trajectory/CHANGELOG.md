@@ -1,5 +1,37 @@
 # @assistant-ui/trajectory
 
+## 0.1.5
+
+### Patch Changes
+
+- [#11950](https://github.com/assistant-ui/assistant-ui/pull/11950) [`721c5bc`](https://github.com/assistant-ui/assistant-ui/commit/721c5bcf8795ce6c9e216bedae99eddea79ede07) - fix(trajectory): show the commands, patches and MCP calls Codex runs from an `exec` script instead of an unknown tool. ([@PohTeyToe](https://github.com/PohTeyToe))
+
+- [#11860](https://github.com/assistant-ui/assistant-ui/pull/11860) [`c4e0355`](https://github.com/assistant-ui/assistant-ui/commit/c4e035567f1cc2f7fd6deca5f5256af6648147d3) - fix(trajectory): read the exit code from Codex's text command results so failed commands no longer show as successful. ([@ReservedSnow673](https://github.com/ReservedSnow673))
+
+- [#12000](https://github.com/assistant-ui/assistant-ui/pull/12000) [`bd93bee`](https://github.com/assistant-ui/assistant-ui/commit/bd93bee979fd94507889cdd91c1724fe601fc07f) - feat: say who a message came from, and keep the id a person's words were sent under ([@Yonom](https://github.com/Yonom))
+
+- [#11940](https://github.com/assistant-ui/assistant-ui/pull/11940) [`df6a74b`](https://github.com/assistant-ui/assistant-ui/commit/df6a74b8f950b5445699a7c62da8ca9dd408acd0) - perf(trajectory): a step arriving in a growing run no longer redraws every earlier call, about 10 times faster at 2,000 steps ([@PohTeyToe](https://github.com/PohTeyToe))
+
+- [#11971](https://github.com/assistant-ui/assistant-ui/pull/11971) [`7126e1a`](https://github.com/assistant-ui/assistant-ui/commit/7126e1ab5d43b3ddf47d323f5ea32839be15bd71) - fix: keep expanded tool calls and thoughts open when earlier steps load in a transcript ([@okisdev](https://github.com/okisdev))
+
+- [#11645](https://github.com/assistant-ui/assistant-ui/pull/11645) [`586aaa3`](https://github.com/assistant-ui/assistant-ui/commit/586aaa3a902e07c2b33f2af80f9f17bcb97c7b73) - fix(trajectory): use the recorded execution start for OpenCode 2 tools so their durations exclude the wait before execution. ([@jlapenna](https://github.com/jlapenna))
+
+- [#11998](https://github.com/assistant-ui/assistant-ui/pull/11998) [`a10bcfd`](https://github.com/assistant-ui/assistant-ui/commit/a10bcfd2678a0c702cd305712243470ce1e7e816) - fix: a page of messages never cuts one in two, and logs with values nested thousands of levels deep can be read ([@Yonom](https://github.com/Yonom))
+
+- [#11955](https://github.com/assistant-ui/assistant-ui/pull/11955) [`cf2a7c4`](https://github.com/assistant-ui/assistant-ui/commit/cf2a7c4dcf11e516dac188459fb99879cd843279) - fix(trajectory): show PowerShell calls from Claude Code on Windows as shell commands instead of an unknown tool. `TREE_VERSION` is now 5 so cached transcripts pick up the change. ([@PohTeyToe](https://github.com/PohTeyToe))
+
+- [#11997](https://github.com/assistant-ui/assistant-ui/pull/11997) [`540e2c0`](https://github.com/assistant-ui/assistant-ui/commit/540e2c0bd79526f2beaf1ca010048dca939d677d) - feat: read the last messages of a Claude Code log without reading the whole file ([@Yonom](https://github.com/Yonom))
+
+- [#12001](https://github.com/assistant-ui/assistant-ui/pull/12001) [`3c5d183`](https://github.com/assistant-ui/assistant-ui/commit/3c5d1831920d6e80366545f1d0b7ea46ce6dd0b3) - fix(trajectory): reads no further than a page of T3 Code messages needs, and keeps the note of a stop that was followed by a steering message ([@Yonom](https://github.com/Yonom))
+
+- [#11999](https://github.com/assistant-ui/assistant-ui/pull/11999) [`d91b0e5`](https://github.com/assistant-ui/assistant-ui/commit/d91b0e5a745a575823774613fc084f0b5f22e9e6) - fix(trajectory): keeps a stopped turn's note on a page of T3 Code messages, and looks for its request no further than needed ([@Yonom](https://github.com/Yonom))
+
+- [#11996](https://github.com/assistant-ui/assistant-ui/pull/11996) [`a94c100`](https://github.com/assistant-ui/assistant-ui/commit/a94c10037778f75832e09f46f9264807caa2bd13) - feat(trajectory): reads T3 Code threads, whichever provider runs them, whole or as pages of messages ([@Yonom](https://github.com/Yonom))
+
+- [#11889](https://github.com/assistant-ui/assistant-ui/pull/11889) [`76a7d17`](https://github.com/assistant-ui/assistant-ui/commit/76a7d17818d1815772a8f1d2d16a94d5afe5fc39) - fix(trajectory): shorten Windows file paths under the working directory in transcripts and highlight a Windows Dockerfile. `TREE_VERSION` is now 4 so cached transcripts pick up the change. ([@ReservedSnow673](https://github.com/ReservedSnow673))
+- Updated dependencies [[`cee2d86`](https://github.com/assistant-ui/assistant-ui/commit/cee2d8656e77cb5a6c0bfe5a417fa8d177c9dcc2)]:
+  - unist-util-statepatch@0.1.2
+
 ## 0.1.4
 
 ### Patch Changes

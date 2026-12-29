@@ -1,5 +1,11 @@
 # @assistant-ui/react-lexical
 
+## 0.2.28
+
+### Patch Changes
+
+- [#11642](https://github.com/assistant-ui/assistant-ui/pull/11642) [`fb198e6`](https://github.com/assistant-ui/assistant-ui/commit/fb198e62a9a5a7a000012bf6b584cfa2aad13b2a) - parse registered trigger syntax before the default formatter while keeping other directives on the same line. ([@nawazish2](https://github.com/nawazish2))
+
 ## 0.2.27
 
 ### Patch Changes
