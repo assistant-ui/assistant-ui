@@ -240,9 +240,7 @@ interface ClaudeCodeFoldOptions {
   persisted?: (name: string) => string | undefined;
 }
 
-interface Code extends Element {
-  tagName: "code";
-}
+type Code = SafeCode;
 
 interface CodexFoldOptions {
   path: string;
@@ -706,7 +704,7 @@ interface Piece$1 {
   muted?: number[];
 }
 
-interface Plain extends Root {
+interface Plain extends SafeHast {
   data?: Data$1;
 }
 
@@ -717,7 +715,7 @@ interface Principal {
   extensions?: Extensions;
 }
 
-interface Prose extends Root {
+interface Prose extends SafeHast {
   data: Data$1 & {
     lines: number;
     chars: number;
@@ -982,7 +980,7 @@ declare const TOKEN_CLASSES: readonly (readonly [
 
 declare const TRAJECTORY_SCHEMA_VERSION = "trajectory-v1";
 
-declare const TREE_VERSION = 5;
+declare const TREE_VERSION = 6;
 
 interface Task {
   background: boolean;

@@ -67,6 +67,10 @@ function classOf(token: ThemedTokenWithVariants): number {
 let core: Promise<HighlighterCore> | undefined;
 const failed = new Set<string>();
 
+/** Longer code, and longer lines in it, stay plain. */
+const MAX_CODE = 50_000;
+const LIMITS = { tokenizeMaxLineLength: 2_000 };
+
 const highlighter = () =>
   (core ??= createHighlighterCore({
     engine: createJavaScriptRegexEngine(),
@@ -103,12 +107,12 @@ function tokensOf(
   lang: string,
   spaces = true,
 ): Token[][] {
-  if (!h.getLoadedLanguages().includes(lang)) {
+  if (code.length > MAX_CODE || !h.getLoadedLanguages().includes(lang)) {
     return code.split("\n").map((line) => [{ content: line, cls: 0 }]);
   }
   try {
     return h
-      .codeToTokensWithThemes(code, { lang, themes: THEMES })
+      .codeToTokensWithThemes(code, { lang, themes: THEMES, ...LIMITS })
       .map((row) => {
         const tokens = row.map((t) => ({
           content: t.content,

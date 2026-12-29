@@ -1,0 +1,124 @@
+// @vitest-environment node
+import { describe, expect, it } from "vitest";
+import { SAFE_TAGS } from "../safe-hast.ts";
+import { proseOf } from "./markdown.ts";
+import { textOf } from "./nodes.ts";
+import { shellOf } from "./shell.ts";
+
+const depthOf = (value: unknown): number =>
+  typeof value === "object" && value !== null
+    ? 1 + Math.max(0, ...Object.values(value).map(depthOf))
+    : 0;
+
+interface Loose {
+  type?: string;
+  tagName?: string;
+  properties?: Record<string, unknown>;
+}
+function* objectsIn(value: unknown): Generator<Loose> {
+  if (typeof value !== "object" || value === null) return;
+  yield value;
+  for (const one of Object.values(value)) yield* objectsIn(one);
+}
+const elementsIn = (tree: unknown) =>
+  [...objectsIn(tree)].filter(({ type }) => type === "element");
+const hrefsIn = (tree: unknown) =>
+  elementsIn(tree).flatMap(({ tagName, properties }) =>
+    tagName === "a" ? [properties!["href"]] : [],
+  );
+
+describe("a stranger's words as safe hast", () => {
+  it("keeps raw HTML as text", () => {
+    const html = '<img src=x onerror=alert(1)> <b onclick="x()">hi</b>';
+    for (const text of [
+      `Look ${html}`,
+      `<script>alert(1)</script>\n\n<style>a{}</style>`,
+      `- <iframe src="https://x.dev"></iframe>`,
+    ]) {
+      const tree = proseOf(text);
+      for (const { tagName } of elementsIn(tree))
+        expect(SAFE_TAGS).toContain(tagName);
+      expect(textOf(tree)).toContain(
+        text.replace(/^(?:Look|-) /, "").split("\n")[0],
+      );
+    }
+  });
+
+  it("makes a picture a link, or its words where the address isn't safe", () => {
+    const tree = proseOf(
+      "![Cat](https://x.dev/c.png) ![](https://x.dev/d.png) ![Bad](data:image/png;base64,AA) [![In](https://x.dev/i.png)](https://y.dev)",
+    );
+    expect(hrefsIn(tree)).toEqual([
+      "https://x.dev/c.png",
+      "https://x.dev/d.png",
+      "https://y.dev/",
+    ]);
+    expect(textOf(tree)).toBe("Cat https://x.dev/d.png Bad In");
+  });
+
+  it("keeps only http, https and mailto links", () => {
+    const urls = [
+      "https://a.dev/x",
+      "http://b.dev/",
+      "mailto:a@b.dev",
+      "javascript:alert(1)",
+      "JaVaScRiPt:alert(1)",
+      "&#106;avascript:alert(1)",
+      "java&#10;script:alert(1)",
+      "data:text/html,x",
+      "vbscript:x",
+      "file:///etc/passwd",
+      "blob:https://a.dev/x",
+      "//c.dev",
+      "/d",
+      "#e",
+    ];
+    const tree = proseOf(urls.map((url) => `[l](<${url}>)`).join(" "));
+    expect(hrefsIn(tree)).toEqual(urls.slice(0, 3));
+    expect(textOf(tree)).toBe(urls.map(() => "l").join(" "));
+  });
+
+  it("gives elements no property but those the page draws", () => {
+    const tree = proseOf(
+      '3. a\n4. b\n\n- [x] c\n- [ ] d\n\n| e | f |\n| :-: | - |\n| g | h[^1] |\n\n[i](https://i.dev "title")\n\n[^1]: note',
+    );
+    const properties = elementsIn(tree).flatMap(({ tagName, properties }) =>
+      Object.keys(properties!).map((key) => `${tagName}.${key}`),
+    );
+    expect(new Set(properties)).toEqual(
+      new Set(["ol.start", "th.align", "td.align", "a.href"]),
+    );
+    for (const { tagName } of elementsIn(tree))
+      expect(SAFE_TAGS).toContain(tagName);
+    expect(textOf(tree)).toMatch(/☑ ?c[^]*☐ ?d/);
+  });
+
+  it.each([
+    ["*a **b ", "x"],
+    ["[", "](https://x.dev)"],
+  ])("nests %j only so deep", (open, close) => {
+    const tree = proseOf(open.repeat(500) + close);
+    expect(depthOf(tree)).toBeLessThan(200);
+  });
+
+  it.each(["> ", ">", "1. ", "- > 2) "])(
+    "shows %j many times in a line as written, at once",
+    (marker) => {
+      const text = marker.repeat(20_000 / marker.length);
+      const tree = proseOf(text);
+      expect(textOf(tree)).toBe(text);
+    },
+  );
+});
+
+describe("a command too long or deep to fold", () => {
+  it.each([";".repeat(100_000), "echo a\n".repeat(20_000)])(
+    "is one piece as written",
+    (command) => {
+      const { shell, terminals } = shellOf(command, { stdout: "ok", exit: 0 });
+      expect(shell.command).toBe(command);
+      expect(shell.pieces.map(({ code }) => textOf(code))).toEqual([command]);
+      expect(terminals).toMatchObject([{ exit: 0 }]);
+    },
+  );
+});

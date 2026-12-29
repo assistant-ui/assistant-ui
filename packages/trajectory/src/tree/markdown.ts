@@ -4,6 +4,7 @@ import { gfmFromMarkdown } from "mdast-util-gfm";
 import { toHast } from "mdast-util-to-hast";
 import { gfm } from "micromark-extension-gfm";
 import type { Code, Plain, Prose } from "./nodes.ts";
+import { toSafeHast } from "./to-safe-hast.ts";
 
 interface MdastNode {
   type: string;
@@ -15,14 +16,37 @@ interface MdastNode {
 export const countLines = (text: string) =>
   text === "" ? 0 : text.replace(/\n$/, "").split("\n").length;
 
-/** Only absolute http(s) and mailto links: a run's text is someone else's words. */
-const safeUrl = (url: string) =>
-  /^(?:https?:|mailto:)/i.test(url.trim()) ? url : "";
+/** Longer text is drawn as written: reading it as Markdown could take seconds. */
+const MAX_MARKDOWN = 30_000;
+/** So many quotes and lists in each other on one line take the parser minutes. */
+const MAX_NESTED = 20;
+const isDeep = (text: string) =>
+  text.split("\n").some((line) => {
+    let i = 0;
+    for (let nested = 0; nested <= MAX_NESTED; nested++) {
+      MARKER.lastIndex = i;
+      if (!MARKER.test(line)) return false;
+      i = MARKER.lastIndex;
+    }
+    return true;
+  });
+const MARKER = /[ \t]{0,8}(?:>|(?:[-*+]|\d{1,9}[.)])(?=[ \t]))/y;
+/** The nodes whose children are words in a line, not blocks. */
+const INLINE = new Set([
+  "paragraph",
+  "heading",
+  "emphasis",
+  "strong",
+  "delete",
+  "link",
+  "linkReference",
+  "tableCell",
+]);
 
 const MICROMARK = [gfm({ singleTilde: false })];
 const MDAST = [gfmFromMarkdown()];
 
-/** mdast as a transcript draws it: no positions, references resolved, raw HTML out, unsafe URLs emptied, code trimmed. */
+/** mdast as a transcript draws it: no positions, references resolved, raw HTML as the text it is, code trimmed. */
 function tidyMdast(root: MdastNode): MdastNode {
   const definitions = new Map<string, { url: string; title?: string }>();
   const collect = (node: MdastNode) => {
@@ -37,8 +61,14 @@ function tidyMdast(root: MdastNode): MdastNode {
     node.children?.forEach(collect);
   };
   collect(root);
-  const walk = (node: MdastNode): MdastNode | undefined => {
-    if (node.type === "html" || node.type === "definition") return undefined;
+  const walk = (node: MdastNode, parent?: MdastNode): MdastNode | undefined => {
+    if (node.type === "definition") return undefined;
+    if (node.type === "html") {
+      const words = { type: "text", value: node.value ?? "" };
+      return parent && INLINE.has(parent.type)
+        ? words
+        : { type: "paragraph", children: [words] };
+    }
     const { position: _position, ...rest } = node as MdastNode & {
       position?: unknown;
     };
@@ -57,9 +87,6 @@ function tidyMdast(root: MdastNode): MdastNode {
             }
           : { type: "image", url: def?.url ?? "", alt: node["alt"] ?? "" };
     }
-    if (out.type === "link" || out.type === "image") {
-      out = { ...out, url: safeUrl(String(out["url"] ?? "")) };
-    }
     if (out.type === "code") {
       const lang = /^([\w+#.-]+)/.exec(String(node["lang"] ?? ""))?.[1];
       out = {
@@ -70,7 +97,7 @@ function tidyMdast(root: MdastNode): MdastNode {
     }
     if (out.children) {
       out.children = out.children
-        .map(walk)
+        .map((child) => walk(child, node))
         .filter((child): child is MdastNode => child !== undefined);
     }
     return out;
@@ -109,22 +136,46 @@ function tidyHast<T extends Root | Element>(node: T): T {
   return node;
 }
 
-/** Markdown as hast. */
-export function proseOf(text: string): Prose {
+/** Text as written, as prose: its lines one paragraph. */
+const writtenOf = (text: string): Prose => ({
+  type: "root",
+  children: text
+    ? [
+        {
+          type: "element",
+          tagName: "p",
+          properties: {},
+          children: [{ type: "text", value: text }],
+        },
+      ]
+    : [],
+  data: { lines: countLines(text), chars: text.length },
+});
+
+function blocksOf(text: string): Root {
   const mdast = tidyMdast(
     fromMarkdown(text, {
       extensions: MICROMARK,
       mdastExtensions: MDAST,
     }) as unknown as MdastNode,
   );
-  const hast = tidyHast(
+  return tidyHast(
     toHast(mdast as unknown as Parameters<typeof toHast>[0]) as Root,
   );
-  return {
-    type: "root",
-    children: hast.children,
-    data: { lines: countLines(text), chars: text.length },
-  };
+}
+
+/** Markdown as hast; what is too long, or nested too deep to read, as written. */
+export function proseOf(text: string): Prose {
+  if (text.length > MAX_MARKDOWN || isDeep(text)) return writtenOf(text);
+  try {
+    return {
+      ...toSafeHast(blocksOf(text)),
+      data: { lines: countLines(text), chars: text.length },
+    };
+  } catch (error) {
+    if (error instanceof RangeError) return writtenOf(text);
+    throw error;
+  }
 }
 
 /** Text as written, as hast. */

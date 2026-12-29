@@ -1,5 +1,6 @@
 import type { Element, Root } from "hast";
 import type { Data, Node, Parent } from "unist";
+import type { SafeCode, SafeHast } from "../safe-hast.ts";
 
 /**
  * The trajectory tree: a run as a transcript draws it, a small unist tree of
@@ -15,7 +16,7 @@ import type { Data, Node, Parent } from "unist";
  */
 
 /** Bumped whenever toTree's output changes: a cache of converted steps keys on it. */
-export const TREE_VERSION = 5;
+export const TREE_VERSION = 6;
 
 /**
  * The classes code is colored by, at their index in `data.tokens` (0 is
@@ -65,17 +66,15 @@ declare module "hast" {
 }
 
 /** A code element: `<code class="language-xx">`, its colors in `data.tokens`. */
-export interface Code extends Element {
-  tagName: "code";
-}
+export type Code = SafeCode;
 
 /** Prose: markdown as hast, with its text's line count and length, which decide where it folds. */
-export interface Prose extends Root {
+export interface Prose extends SafeHast {
   data: Data & { lines: number; chars: number };
 }
 
 /** Text as written (a system message, a reminder): hast holding one text node. */
-export interface Plain extends Root {
+export interface Plain extends SafeHast {
   data?: Data;
 }
 
