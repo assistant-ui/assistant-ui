@@ -77,6 +77,14 @@ describe("<safe-hast>", () => {
     expect(draw(root(element("pre", {}, code))).textContent).toBe("let a");
   });
 
+  it.each([[[-2, 1, 2]], [[0, 9, 2]], [[2, 1, 2, -2, 2, 3]], [["x", 1, 2]]])(
+    "keeps the whole text of code with tokens %j",
+    (tokens) => {
+      const code = { ...element("code", {}, text("hello")), data: { tokens } };
+      expect(draw(root(code)).innerHTML).toBe("<code>hello</code>");
+    },
+  );
+
   it("draws what it can of a tree that lacks what hast requires, and again as it grows", () => {
     const broken = (value: unknown) =>
       root(
