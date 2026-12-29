@@ -800,7 +800,7 @@ export function roleOf(command: string, caseArm = false): Role {
   try {
     commands = commandsOf(first, 0, caseArm);
   } catch (error) {
-    // Nested past what's worth reading: a plain line, neither read nor edit.
+    // Past what's worth reading: a plain line, neither read nor edit.
     if (error instanceof TooDeep) return "neutral";
     throw error;
   }
@@ -849,6 +849,7 @@ function codeRole(language: string, code: string): Role {
 
 /** How deep groups and substitutions are read; deeper, a line is left as plain text rather than overflow the stack. */
 const MAX_DEPTH = 64;
+/** A line past what is worth reading. */
 class TooDeep extends Error {}
 /** How far a case arm's pattern is looked for: each of a line's `;;` looks for one. */
 const MAX_PATTERN = 1_000;
@@ -905,8 +906,9 @@ function testEnd(line: string, i: number): number {
 const CONTROL = /^(?:&&|\|\||\|&|;;|[|;&])/;
 const REDIRECT = /^(?:&>>?|>>|>\||>&|>|<<<|<<-?|<&|<>|<)/;
 
-/** Past the `)` that closes a group whose inside starts at `i` (quotes and nested groups passed over); -1 when it isn't on the line, or `stop` comes before it. */
-function closeOf(line: string, i: number, stop?: string): number {
+/** Past the `)` that closes a group whose inside starts at `i` (quotes and nested groups passed over); -1 when it isn't on the line. `pattern`: 0 when a `;` or `&` comes first, which a case pattern can't hold outside a `${ }`. */
+function closeOf(line: string, i: number, pattern = false): number {
+  let braces = 0;
   let depth = 1;
   let quote = "";
   for (; i < line.length; i++) {
@@ -928,7 +930,10 @@ function closeOf(line: string, i: number, stop?: string): number {
     } else if (c === "'" || c === '"') quote = c;
     else if (c === "(") depth++;
     else if (c === ")" && --depth === 0) return i + 1;
-    else if (c === stop && depth === 1) return -1;
+    else if (line.startsWith("${", i)) braces++;
+    else if (c === "}") braces--;
+    else if (pattern && depth === 1 && braces <= 0 && (c === ";" || c === "&"))
+      return 0;
   }
   return -1;
 }
@@ -992,8 +997,11 @@ function commandsOf(line: string, depth = 0, caseArm = false): string[][] {
     let start = i;
     while (start < line.length && /\s/.test(line[start]!)) start++;
     if (line[start] === "(") start++;
-    const end = closeOf(line.slice(0, start + MAX_PATTERN), start, ";");
-    if (end < 0) return i;
+    const limit = start + MAX_PATTERN;
+    const end = closeOf(line.slice(0, limit), start, true);
+    // Its `|` would read as pipes, and its words as commands.
+    if (end < 0 && line.length > limit) throw new TooDeep();
+    if (end <= 0) return i;
     inner.push(...substitutionsIn(line.slice(start, end - 1), depth));
     return end;
   };

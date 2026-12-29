@@ -387,6 +387,24 @@ describe("fold", () => {
     },
   );
 
+  it("keeps a command nested deeper than 40 levels as written", () => {
+    const nested = (count: number) =>
+      `${"{ ".repeat(count)}case x in rm) echo ok;; esac${"; }".repeat(count)}`;
+    expect(foldCommand(nested(30)).text).toContain("\n");
+    expect(foldCommand(nested(41)).text).toBe(nested(41));
+    const roles = [30, 38, 39, 40, 41].map((n) => foldCommand(nested(n)).role);
+    expect(new Set(roles)).toEqual(new Set(["read", "neutral"]));
+  });
+
+  it.each([
+    ["case x in ${p:-;rm x;}) echo ok;; esac", "read"],
+    ["case x in a) echo ok;; ${p:-&rm x}) echo ok;; esac", "read"],
+    ["case x in a) echo ok;; esac; rm x", "edit"],
+    [`case x in ${"a".repeat(1_000)}|rm) echo ok;; esac`, "neutral"],
+  ])("tells a case's patterns from its commands: %s", (command, role) => {
+    expect(foldCommand(command).role).toBe(role);
+  });
+
   it("reads a case by its arms, and gives a block's opener and structure lines the role of all it runs", () => {
     // The wait loop: every command reads, the case's arms only break and echo, so it all reads, `done` too.
     const loop = foldCommand(
