@@ -68,6 +68,7 @@ import { getServerMessageId } from "./LangGraphMessageAccumulator";
 import { appendLangChainChunk } from "./appendLangChainChunk";
 import { useLangGraphStreamingTiming } from "./useLangGraphStreamingTiming";
 import { LangGraphThreadController } from "./LangGraphThreadController";
+import { getHeldToolResults } from "./langGraphThreadState";
 import {
   createSerialRunQueue,
   SerialRunQueueDropError,
@@ -600,6 +601,8 @@ const useLangGraphRuntimeImpl = (
       }
       return task.catch((error: unknown) => {
         threadController.dispatch({ type: "run.finished", runId });
+        // The queue drops everything behind a run that rejects.
+        threadController.dispatch({ type: "resume.clear" });
         restoreTranscripts();
         throw error;
       });
@@ -715,7 +718,9 @@ const useLangGraphRuntimeImpl = (
       .find((config) => config !== undefined);
     threadController.dispatch({ type: "resume.enqueue", groupKey, batch });
     try {
-      await handleSendMessage(batch, { runConfig });
+      await handleSendMessage(batch, { runConfig }, undefined, undefined, () =>
+        threadController.dispatch({ type: "resume.preEventFailed" }),
+      );
     } catch (error) {
       if (!(error instanceof SerialRunQueueDropError)) throw error;
     } finally {
@@ -805,41 +810,55 @@ const useLangGraphRuntimeImpl = (
   };
 
   const runUserMessage = async (msg: AppendMessage) => {
-    // A new turn abandons any half-collected parallel tool batch and any
-    // queued resume; the cancellations below answer the dangling tool calls.
+    // A new turn takes over any half-collected parallel tool batch and any
+    // queued resume: a result they hold answers its call, and a cancellation
+    // answers a call that has none.
     const previous = threadController.getState();
+    const heldResults = getHeldToolResults(previous);
     threadController.dispatch({ type: "run.newTurn" });
     runQueue.drop();
-    const cancellations =
-      autoCancelPendingToolCalls !== false
-        ? getPendingToolCalls(messages)
-            .filter((t) => t.id)
-            .map(
-              (t) =>
-                createToolCallCancellationStub(t) satisfies LangChainMessage & {
-                  type: "tool";
-                },
-            )
-        : [];
+    const toolResultBuffer = new Map(previous.toolResultBuffer);
+    const answers = getPendingToolCalls(messages)
+      .filter((t) => t.id)
+      .flatMap((t): (LangChainMessage & { type: "tool" })[] => {
+        const held = heldResults.get(t.id);
+        if (held) {
+          toolResultBuffer.set(t.id, held);
+          return [held];
+        }
+        return autoCancelPendingToolCalls !== false
+          ? [createToolCallCancellationStub(t)]
+          : [];
+      });
     threadController.dispatch({
       type: "cancellations.add",
-      messages: cancellations,
+      messages: answers,
     });
 
     const humanMessage = toLangGraphUserMessage(msg);
     stageAttachments(humanMessage.id, msg.attachments);
+    const outgoing = [...answers, ...getUnsentTranscripts(), humanMessage];
+    threadController.dispatch({
+      type: "turn.enqueue",
+      messages: outgoing,
+      results: toolResultBuffer,
+    });
     return handleSendMessage(
-      [...cancellations, ...getUnsentTranscripts(), humanMessage],
+      outgoing,
       { runConfig: msg.runConfig },
       undefined,
       undefined,
-      () => threadController.dispatch({ type: "run.preEventFailed", previous }),
+      () =>
+        threadController.dispatch({
+          type: "run.preEventFailed",
+          previous: { ...previous, toolResultBuffer },
+        }),
     ).catch((error: unknown) => {
-      for (const { tool_call_id: toolCallId } of cancellations) {
+      for (const { tool_call_id: toolCallId } of answers) {
         threadController.dispatch({
           type: "cancellations.remove",
           toolCallId,
-          token: cancellations,
+          token: answers,
         });
       }
       throw error;
@@ -1154,6 +1173,15 @@ const useLangGraphRuntimeImpl = (
         threadController.getState().autoCancelledToolCallTokens.has(toolCallId)
       )
         return;
+      const message: Extract<LangChainMessage, { type: "tool" }> = {
+        id: generateId(),
+        type: "tool",
+        name: toolName,
+        tool_call_id: toolCallId,
+        content: JSON.stringify(result),
+        artifact,
+        status: isError ? "error" : "success",
+      };
       const producingRunId = threadController
         .getState()
         .runIdByToolCallId.get(toolCallId);
@@ -1163,14 +1191,7 @@ const useLangGraphRuntimeImpl = (
       ) {
         threadController.dispatch({
           type: "results.buffer",
-          message: {
-            type: "tool",
-            name: toolName,
-            tool_call_id: toolCallId,
-            content: JSON.stringify(result),
-            artifact,
-            status: isError ? "error" : "success",
-          },
+          message,
         });
         return;
       }
@@ -1203,14 +1224,7 @@ const useLangGraphRuntimeImpl = (
       const batch = threadController.dispatch({
         type: "results.received",
         pendingCalls: pendingCalls.filter((t) => !queuedIds.has(t.id)),
-        message: {
-          type: "tool",
-          name: toolName,
-          tool_call_id: toolCallId,
-          content: JSON.stringify(result),
-          artifact,
-          status: isError ? "error" : "success",
-        },
+        message,
       }).readyBatch;
       if (!batch) return;
       await releaseToolResultBatch(groupKey, batch);

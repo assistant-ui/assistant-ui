@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { compile, match } from "next/dist/compiled/path-to-regexp";
+import { compile, match } from "path-to-regexp";
 import {
   MOVED_DOCS_PATHS,
   MOVED_DOCS_REDIRECTS,

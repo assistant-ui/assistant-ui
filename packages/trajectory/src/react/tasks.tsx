@@ -15,10 +15,12 @@ import { useTranscript } from "./transcript-context.ts";
 
 export function TaskNoticeRow({
   notice,
+  calls,
 }: {
   notice: ProseNode & { data: NoticePart };
+  calls: ReadonlySet<string>;
 }) {
-  const { scroller, calls } = useTranscript();
+  const { scroller } = useTranscript();
   const { data } = notice;
   const id = data.toolUseId;
   // Its call, or the outermost call that holds it, is on the page.

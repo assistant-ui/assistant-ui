@@ -115,6 +115,7 @@ export type AISDKMessageConverterMetadata =
     cancelledStatusMessageIds?: ReadonlySet<string>;
     /** Statuses the history assigned on load, for messages whose run is interrupted or still written by another session. */
     runStatuses?: ReadonlyMap<string, MessageStatus>;
+    getFailedReplyStatus?: (message: UIMessage) => MessageStatus | undefined;
     /** Messages holding a call a failed run left open, and the assistant messages joined after them. */
     unknownOutcomeMessageIds?: ReadonlySet<string>;
     /** Id of the currently-streaming message, flagged optimistic (#4037). */
@@ -965,6 +966,9 @@ export const convertAISDKMessage: useExternalMessageConverter.Callback<
       const isOptimistic =
         message.role === "assistant" &&
         message.id === metadata.optimisticMessageId;
+      const status =
+        metadata.runStatuses?.get(message.id) ??
+        metadata.getFailedReplyStatus?.(message);
       return {
         role: message.role,
         id: message.id,
@@ -979,10 +983,7 @@ export const convertAISDKMessage: useExternalMessageConverter.Callback<
               },
             }
           : undefined),
-        ...(message.role === "assistant" &&
-        metadata.runStatuses?.has(message.id)
-          ? { status: metadata.runStatuses.get(message.id)! }
-          : undefined),
+        ...(message.role === "assistant" && status ? { status } : undefined),
         // After the stored run status: the call it left open is settled, so
         // the message no longer opens its error box, after a reload as well.
         ...(message.role === "assistant" &&
@@ -1068,6 +1069,10 @@ export const createAISDKMetadataKey =
       {
         select: (message, metadata) =>
           readMetadata(metadata).runStatuses?.get(message.id),
+      },
+      {
+        select: (message, metadata) =>
+          readMetadata(metadata).getFailedReplyStatus?.(message),
       },
       {
         select: (message, metadata) =>

@@ -47,7 +47,7 @@ export function EditMessage({
           onClick={onStartEdit}
           className={cn(
             field,
-            "max-w-[85%] rounded-2xl px-3.5 py-2.5 text-start text-[13.5px]",
+            "max-w-[85%] rounded-2xl px-3.5 py-2.5 text-start text-[13.5px] break-words",
             onStartEdit && "hover:bg-foreground/[0.07] transition-colors",
           )}
         >

@@ -2,6 +2,7 @@
 
 import {
   Fragment,
+  memo,
   useCallback,
   useEffect,
   useInsertionEffect,
@@ -138,10 +139,12 @@ function useEdgeFades(node: HTMLDivElement | null) {
 
 function Turns({
   run,
+  index,
   header,
   nested = false,
 }: {
   run: Run;
+  index: TreeIndex;
   header?: ReactNode;
   nested?: boolean;
 }) {
@@ -158,7 +161,13 @@ function Turns({
 
   return turns.map((turn, i) => {
     if (turn.who === "system") {
-      return <SystemRow key={`system-${keys[i]}`} step={turn.step} />;
+      return (
+        <SystemRow
+          key={`system-${keys[i]}`}
+          step={turn.step}
+          calls={index.calls}
+        />
+      );
     }
     if (turn.who === "user") {
       if (nested) return null;
@@ -198,7 +207,7 @@ function Turns({
         {i === firstAgent ? header : null}
         {turn.parts.map((part, j) =>
           Array.isArray(part) ? (
-            <Calls key={j} calls={part} />
+            <Calls key={j} calls={part} index={index} />
           ) : part.data.part === "thought" ? (
             <Block
               key={j}
@@ -222,7 +231,13 @@ function Turns({
   });
 }
 
-function SystemRow({ step }: { step: StepNode }) {
+function SystemRow({
+  step,
+  calls,
+}: {
+  step: StepNode;
+  calls: TreeIndex["calls"];
+}) {
   return step.children.map((child, i) =>
     child.type !== "root" ? null : child.data.part === "system" ? (
       <SystemText
@@ -237,6 +252,7 @@ function SystemRow({ step }: { step: StepNode }) {
       <TaskNoticeRow
         key={i}
         notice={child as ProseNode & { data: NoticePart }}
+        calls={calls}
       />
     ) : null,
   );
@@ -358,14 +374,18 @@ const ClaudeMark = () => (
   </svg>
 );
 
-function Calls({ calls }: { calls: CallNode[] }) {
+function Calls({ calls, index }: { calls: CallNode[]; index: TreeIndex }) {
   return (
     <div className="flex flex-col gap-0.5">
       {calls.map((call) =>
         call.shell ? (
           <ShellCommand key={call.id} call={call} shell={call.shell} />
         ) : (
-          <ToolCall key={call.id} call={call} />
+          <ToolCall key={call.id} call={call}>
+            {index.subagents.get(call.id)?.map((run) => (
+              <Turns key={run.id} run={run} index={index} nested />
+            ))}
+          </ToolCall>
         ),
       )}
     </div>
@@ -418,8 +438,14 @@ function MetaView({ meta }: { meta: Meta[] }) {
   );
 }
 
-/** Every call a tree holds, and the subagents each call started. */
-function indexOf(tree: TrajectoryNode) {
+interface TreeIndex {
+  /** The calls the tree holds: a notification points back at one only when it is here (a page may hold some steps). */
+  calls: ReadonlySet<string>;
+  /** The subagents each call started, by the call's id. */
+  subagents: ReadonlyMap<string, SubagentNode[]>;
+}
+
+function indexOf(tree: TrajectoryNode): TreeIndex {
   const calls = new Set<string>();
   const subagents = new Map<string, SubagentNode[]>();
   const walk = (run: Run) => {
@@ -462,11 +488,7 @@ export function TrajectoryTreeTranscript({
   ...props
 }: TrajectoryTreeTranscriptProps) {
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
-  const { calls, subagents } = useMemo(
-    () =>
-      tree ? indexOf(tree) : { calls: new Set<string>(), subagents: new Map() },
-    [tree],
-  );
+  const index = useMemo(() => tree && indexOf(tree), [tree]);
   const heard = useRef(onFallback);
   useInsertionEffect(() => {
     heard.current = onFallback;
@@ -479,8 +501,8 @@ export function TrajectoryTreeTranscript({
     heard.current(f);
   }, []);
   const context = useMemo<TranscriptContextValue>(
-    () => ({ subagents, calls, scroller, fallback }),
-    [subagents, calls, scroller, fallback],
+    () => ({ scroller, fallback }),
+    [scroller, fallback],
   );
   const model = tree?.model;
   useEdgeFades(scroller);
@@ -497,9 +519,10 @@ export function TrajectoryTreeTranscript({
         {...props}
       >
         <ol className="text-foreground mx-auto flex w-full max-w-[600px] flex-col gap-4 px-4 py-14 text-sm leading-[1.55]">
-          {tree ? (
+          {tree && index ? (
             <Turns
               run={tree}
+              index={index}
               header={
                 model ? (
                   <ModelHeader
@@ -534,8 +557,17 @@ function useCallFallback(call: CallNode) {
   }, [call, f, fallback]);
 }
 
-function ToolCall({ call }: { call: CallNode }) {
-  const { subagents } = useTranscript();
+/**
+ * A tool call's row, `children` the steps of the subagents it started. Memoized, as ShellCommand is: a growing run
+ * makes a new tree on every step, sharing each node that didn't change.
+ */
+const ToolCall = memo(function ToolCall({
+  call,
+  children,
+}: {
+  call: CallNode;
+  children?: ReactNode;
+}) {
   const [expanded, setExpanded] = useState(false);
   const [opened, setOpened] = useState<"row" | "returned">();
   const row = useRef<HTMLButtonElement>(null);
@@ -547,8 +579,7 @@ function ToolCall({ call }: { call: CallNode }) {
   const { label, error } = call;
   const failed = call.status === "failed";
   const task = call.task ? taskState({ ...call, task: call.task }) : undefined;
-  const children = subagents.get(call.id) ?? [];
-  const nests = children.length > 0;
+  const nests = children !== undefined;
 
   return (
     <div
@@ -636,9 +667,7 @@ function ToolCall({ call }: { call: CallNode }) {
       {call.diff ? <InlineDiff hunks={call.diff.hunks} /> : null}
       {nests && expanded ? (
         <ol className="border-border ms-[6px] mt-1 mb-1.5 flex flex-col gap-3 border-s ps-[19px]">
-          {children.map((child) => (
-            <Turns key={child.id} run={child} nested />
-          ))}
+          {children}
           <li>
             <button
               ref={returned}
@@ -664,7 +693,7 @@ function ToolCall({ call }: { call: CallNode }) {
       />
     </div>
   );
-}
+});
 
 /** Whether a label's facts draw anything: an Edit of no lines added or deleted has none. */
 const hasMeta = (meta: Meta[]) =>

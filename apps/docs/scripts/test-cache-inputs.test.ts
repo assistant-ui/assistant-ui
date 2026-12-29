@@ -102,12 +102,16 @@ it("invalidates docs test caches for external contract sources without building 
     write(file, "export const value = 1;\n");
   }
 
-  const manifest = "packages/react-ink/package.json";
-  const original = readFileSync(join(root, manifest), "utf8");
-  const pkg = JSON.parse(original);
-  write(manifest, JSON.stringify({ ...pkg, private: !pkg.private }));
-  expectInvalidated(manifest);
-  write(manifest, original);
+  for (const manifest of [
+    "packages/react-ink/package.json",
+    "templates/default/package.json",
+  ]) {
+    const original = readFileSync(join(root, manifest), "utf8");
+    const pkg = JSON.parse(original);
+    write(manifest, JSON.stringify({ ...pkg, private: !pkg.private }));
+    expectInvalidated(manifest);
+    write(manifest, original);
+  }
 
   const ignore = readFileSync(join(root, ".gitignore"), "utf8");
   write(".gitignore", `${ignore}\nfixture-only-ignore\n`);

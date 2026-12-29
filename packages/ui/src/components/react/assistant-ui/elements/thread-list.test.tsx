@@ -68,6 +68,13 @@ describe("ThreadList", () => {
     expect(
       screen.getByRole("button", { name: /first thread.*2m/i }).className,
     ).toContain("group-hover:pe-14");
+    expect(
+      screen.getByRole("button", { name: /first thread.*2m/i }).className,
+    ).toContain("[@media(hover:none)]:pe-14");
+    expect(
+      screen.getByRole("button", { name: "Delete Second thread" }).parentElement
+        ?.className,
+    ).toContain("[@media(hover:hover)]:pointer-events-none");
     expect(onRename).toHaveBeenCalledWith(0);
     expect(onDelete).toHaveBeenCalledWith(1);
     expect(onActiveIndexChange).not.toHaveBeenCalled();

@@ -9,7 +9,7 @@ Update every package's dependencies across the monorepo (packages, apps, example
 
 ## JS / TS (pnpm workspaces)
 
-Preview what would change without writing anything:
+Preview what would change without writing anything (it also lists overrides from `pnpm-workspace.yaml`, which the update leaves alone):
 
 ```bash
 pnpm deps:check
@@ -23,7 +23,7 @@ pnpm deps:update
 
 Both are defined in the root `package.json`; `deps:update` runs `scripts/update-deps.sh`, which performs, in order:
 
-1. `npx taze major -f -w -r --exclude '/@[<>=]/'`: bump every dependency (incl. major) recursively. taze skips the packages `pnpm-workspace.yaml` lists under `update.ignoreDeps`, which hold the Babel 7 packages and every release a blanket bump would break; the comments there say why, and an entry leaves the list when its blocker clears. The exclude keeps the version-scoped security overrides (`undici@>=5.0.0 <5.29.0`) on their own major, and the script then returns to its committed range any major-named alias (`react-v18`, `typescript-7`) that taze moved off its major and any non-`workspace:` range on another workspace package, which the release moves.
+1. `npx taze major -f -w -r --request-timeout 30000`: bump every dependency (incl. major) recursively. taze skips the packages `pnpm-workspace.yaml` lists under `update.ignoreDeps`, which hold the Babel 7 packages and every release a blanket bump would break; the comments there say why, and an entry leaves the list when its blocker clears. The script puts `pnpm-workspace.yaml` back after taze, which keeps the version-scoped security overrides (`undici@>=7.0.0 <7.30.2`) on their own major, and then returns to its committed range any major-named alias (`react-v18`, `typescript-7`) that taze moved off its major and any non-`workspace:` range on another workspace package, which the release moves.
 2. Wipe the `node_modules` of every tracked package and `pnpm-lock.yaml`. The wipe is driven from `git ls-files`, so a git worktree checked out under the repository keeps its own installed tree.
 3. `pnpm install --no-frozen-lockfile` — **required** before the repin: `expo install --fix` resolves the installed versions off the file system and compares those against the SDK matrix, so it has to see a tree resolved from the manifest taze just wrote. It has to be this fresh resolve, because an install that still had the old lockfile to reuse would resolve back to the versions taze replaced and the repin would inspect a tree that will never ship.
 4. `npx expo install --fix` inside `examples/with-expo` — **required**: taze does not know about Expo's SDK compatibility matrix and will bump `expo-*` / `react-native-*` / `react` / `react-dom` to versions that crash at runtime. `expo install --fix` re-pins them to the versions sanctioned by the current `expo` SDK. Do not skip this step, and do not commit Expo-related bumps without it. When either step fails on anything but a trust downgrade (see Notes), the script restores the entries in the SDK's native-module matrix from `examples/with-expo/package.json`, because taze's Expo bumps are unsanctioned without the repin, finishes the remaining steps, and exits non-zero.
