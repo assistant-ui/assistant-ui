@@ -470,6 +470,8 @@ interface LogLine {
   message?: string;
   calls?: readonly string[];
   answers?: readonly string[];
+  request?: string | undefined;
+  started?: string | undefined;
 }
 
 interface MediaSource extends BlobReference {

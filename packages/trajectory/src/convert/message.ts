@@ -43,7 +43,7 @@ export interface MessageCall {
   inputBytes?: number;
   /** The first 2,000 characters of the output, once there is some. */
   preview?: string;
-  /** The whole output's size in UTF-8, when the harness's record holds the whole of it. */
+  /** The whole output's size in UTF-8, when it is text and the harness's record holds the whole of it. */
   bytes?: number;
   /** For a call that started a sub-agent. `thread`: its own conversation, once the record names it. */
   subagent?: { name?: string; thread?: string };
@@ -64,19 +64,12 @@ const head = (text: string, max: number) =>
     ? text
     : text.slice(0, /[\uD800-\uDBFF]/.test(text[max - 1]!) ? max - 1 : max);
 
-const cut = (value: unknown): unknown =>
-  typeof value === "string"
-    ? head(value, INPUT_STRING)
-    : Array.isArray(value)
-      ? value.map(cut)
-      : typeof value === "object" && value !== null
-        ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, cut(v)]))
-        : value;
-
 function callOf(action: Action, isLast: boolean): MessageCall {
   const args = action.arguments ?? {};
   const json = JSON.stringify(args);
-  const input = cut(args) as typeof args;
+  const input: MessageCall["input"] = JSON.parse(json, (_, value: unknown) =>
+    typeof value === "string" ? head(value, INPUT_STRING) : value,
+  );
   const output = action.output
     ?.map(({ text, source, data }) =>
       source ? `[${source.media_type}]` : (text ?? JSON.stringify(data)),
@@ -100,9 +93,10 @@ function callOf(action: Action, isLast: boolean): MessageCall {
     ...(output !== undefined && {
       preview: head(output, PREVIEW),
       // Claude Code keeps a large output in a file of its own and only its start in the log.
-      ...(!output.startsWith("<persisted-output>") && {
-        bytes: bytesOf(output),
-      }),
+      ...(!output.startsWith("<persisted-output>") &&
+        !action.output!.some(({ source }) => source) && {
+          bytes: bytesOf(output),
+        }),
     }),
     ...(action.canonical?.subagent && {
       subagent: { ...(name && { name }), ...(thread && { thread }) },

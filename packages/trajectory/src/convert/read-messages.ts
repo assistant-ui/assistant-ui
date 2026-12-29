@@ -21,7 +21,7 @@ export interface LogEntry {
 }
 
 /** What one line is to a reader that comes from the log's end. */
-export interface LogLine {
+interface LogLine {
   /** A piece of the answer `message`, a message of its own, outputs of the calls it `answers`, or none of a message. */
   kind: "answer" | "own" | "results" | "beside";
   /** Its own id, which the lines under it name as their parent. */
@@ -33,10 +33,13 @@ export interface LogLine {
   message?: string;
   calls?: readonly string[];
   answers?: readonly string[];
+  /** The model call it came from, and the one whose start it tells. */
+  request?: string | undefined;
+  started?: string | undefined;
 }
 
 /** How an agent's log is read. */
-export interface LogFormat {
+interface LogFormat {
   agent: string;
   lineOf(text: string): LogLine | undefined;
   fold(): LogFold;
@@ -49,12 +52,8 @@ export interface MessagePage {
 }
 
 /** The system lines the fold makes steps of when they say something. */
-const NOTES = new Set([
-  "local_command",
-  "informational",
-  "away_summary",
-  "model_refusal_fallback",
-]);
+const NOTES =
+  /^(?:local_command|informational|away_summary|model_refusal_fallback)$/;
 
 function claudeCodeLine(text: string): LogLine | undefined {
   let raw: unknown;
@@ -62,20 +61,22 @@ function claudeCodeLine(text: string): LogLine | undefined {
     raw = JSON.parse(text);
   } catch {}
   if (!isObj(raw)) return undefined;
-  if (raw.type === "api-request") return { kind: "beside" };
-  const id = str(raw.uuid);
-  if (!id) return undefined;
+  if (raw.type === "api-request")
+    return { kind: "beside", started: str(raw.id) };
+  const uuid = str(raw.uuid);
+  const id = uuid ? { id: uuid } : undefined;
   const parent = str(raw.parentUuid) ?? str(raw.logicalParentUuid) ?? null;
-  const beside: LogLine = { kind: "beside", id, parent };
+  const beside: LogLine | undefined = id && { kind: "beside", ...id, parent };
   if (!isStepLine(raw)) return beside;
   const o = asUser(raw);
   const content: unknown = isObj(o.message) ? o.message.content : undefined;
   if (o.type === "assistant")
     return {
       kind: "answer",
-      id,
+      ...id,
       parent,
-      message: messageOf(o) ?? id,
+      message: messageOf(o) ?? uuid ?? "",
+      request: str(o.requestRef),
       calls: (Array.isArray(content) ? content : []).flatMap((c) =>
         isObj(c) && c.type === "tool_use" && str(c.id) ? [c.id as string] : [],
       ),
@@ -83,18 +84,20 @@ function claudeCodeLine(text: string): LogLine | undefined {
   if (o.type === "system") {
     // A compaction's summary is the line under its boundary: one message.
     if (o.subtype === "compact_boundary")
-      return { kind: "answer", id, parent, message: id };
-    return o.subtype === "api_error" || (str(o.content) && NOTES.has(o.subtype))
-      ? { kind: "own", id, parent, leaf: true }
+      return id && { kind: "answer", ...id, parent, message: id.id };
+    return o.subtype === "api_error" ||
+      (str(o.content) && NOTES.test(o.subtype))
+      ? { kind: "own", ...id, parent, leaf: true }
       : beside;
   }
   const answers = answersOf(o);
-  if (answers) return { kind: "results", id, parent, answers };
+  if (answers) return { kind: "results", ...id, parent, answers };
+  if (!id) return undefined;
   if (o.isCompactSummary === true)
-    return { kind: "answer", id, parent, message: parent ?? id };
+    return { kind: "answer", ...id, parent, message: parent ?? id.id };
   return (typeof content === "string" || Array.isArray(content)) &&
     content.length
-    ? { kind: "own", id, parent }
+    ? { kind: "own", ...id, parent }
     : beside;
 }
 
@@ -113,8 +116,10 @@ export const logFormats: Record<
 
 type Read = LogEntry & { line: LogLine };
 
-/** How far, in characters, the lines off the branch are kept: a message's lines stand close together. */
+/** How much, in characters, of the lines off the branch is kept: a message's lines stand close together. */
 const ASIDE = 16 << 20;
+/** How far, in characters, it looks above a page for when its first answer started. */
+const REQUEST = 1 << 20;
 
 /**
  * The last messages of a branch, in the order of the conversation: `count`, or a few more where one line holds several (a
@@ -136,50 +141,52 @@ export function readMessages(
   let messages = 0;
   let above: MessagePage["above"];
 
-  /** Whether the line is the page's; not when a message above a full page starts. */
-  const take = (read: Read) => {
+  /** Takes a line of the branch, and its parent when that was passed already: written after the line that names it. */
+  const follow = (read: Read) => {
     const { line } = read;
-    const isPiece = line.kind === "answer";
+    const isMessage = line.kind === "own" || line.kind === "answer";
     if (
-      line.kind === "own" ||
-      (isPiece && line.message !== on[top]?.line.message)
+      isMessage &&
+      !(line.message && line.message === on[top]?.line.message)
     ) {
       if (messages === count) {
-        const first = on[top]!;
-        above = { at: first.at, line: first.line.parent! };
-        return false;
+        // A parent written late stands below the page's first line.
+        const at = Math.max(on[top]!.at, read.end);
+        above = { at, line: on[top]!.line.parent! };
+        return;
       }
       messages++;
     }
     on.push(read);
-    if (isPiece || line.kind === "own") top = on.length - 1;
+    if (isMessage) top = on.length - 1;
     want = line.parent;
-    return true;
+    const late = want ? aside.findIndex(({ line: l }) => l.id === want) : -1;
+    if (late >= 0) follow(aside.splice(late, 1)[0]!);
   };
 
-  /** Takes a line of the branch, and its parent when that was passed already: written after the line that names it. */
-  const follow = (read: Read): boolean => {
-    if (!take(read)) return false;
-    const late = want ? aside.findIndex(({ line }) => line.id === want) : -1;
-    return late < 0 || follow(aside.splice(late, 1)[0]!);
+  /** Whether the line that says when the page's first answer started was passed. */
+  const isStartKnown = () => {
+    const first = on.findLast(({ line }) => line.request)?.line.request;
+    return !first || aside.some(({ line }) => line.started === first);
   };
-
+  let far = 0;
   for (const entry of lines) {
     const line = format.lineOf(entry.text);
     if (!line) continue;
-    const isOn =
-      want !== undefined
-        ? line.id === want
-        : tip !== undefined
-          ? line.id === tip || line.message === tip
-          : line.kind !== "beside";
-    if (!isOn) {
+    const isFull = above !== undefined || want === null;
+    if (isFull) far += entry.text.length;
+    const isTip = tip
+      ? line.id === tip || line.message === tip
+      : line.kind !== "beside" && line.id;
+    if (!isFull && (want ? line.id === want : isTip))
+      follow({ ...entry, line });
+    else if (!isFull || line.started) {
       aside.push({ ...entry, line });
       asideSize += entry.text.length;
-      while (asideSize > ASIDE) asideSize -= aside.shift()!.text.length;
-      continue;
+      while (asideSize > ASIDE && aside.length > 100)
+        asideSize -= aside.shift()!.text.length;
     }
-    if (!follow({ ...entry, line }) || want === null) break;
+    if ((above || want === null) && (isStartKnown() || far > REQUEST)) break;
   }
   if (top < 0) return { messages: [], above: undefined };
   // What stands above the topmost message is the page above's.
@@ -187,7 +194,7 @@ export function readMessages(
 
   const answers = new Set(on.flatMap(({ line }) => line.message ?? []));
   const ids = new Set(on.map(({ line }) => line.id));
-  aside = aside.filter(({ at, line }) => at >= on[top]!.at || !line.id);
+  aside = aside.filter(({ at, line }) => at >= on[top]!.at || line.started);
   on.push(...aside.filter(({ line }) => answers.has(line.message!)));
   const calls = new Set(on.flatMap(({ line }) => line.calls ?? []));
   const besides = aside.filter(({ line }) =>
@@ -195,7 +202,7 @@ export function readMessages(
       ? line.answers!.every((call) => calls.has(call))
       : line.leaf
         ? ids.has(line.parent!)
-        : !line.id,
+        : line.started,
   );
   const page = [...on, ...besides].sort((a, b) => a.at - b.at);
 
@@ -207,11 +214,12 @@ export function readMessages(
   const last = fold.steps.findLastIndex(({ source }) => source !== "system");
   return {
     messages: fold.steps.map((step, i) => {
-      const { line } = page[starts[i]! - 1]!;
+      const { line, at } = page[starts[i]! - 1]!;
       // A line that holds several messages gives its id to the last.
       let more = 0;
       while (starts[i + more + 1] === starts[i]) more++;
-      const id = (line.message ?? line.id)! + (more ? `#${more}` : "");
+      const name = line.message ?? line.id ?? `@${at}`;
+      const id = more ? `${name}#${more}` : name;
       const isLast = tip === undefined && i >= last;
       return messageFrom(step, { id, harness: format.agent, isLast });
     }),

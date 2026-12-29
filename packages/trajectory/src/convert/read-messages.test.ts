@@ -108,6 +108,26 @@ const LOG = [
   },
   answer("a9", "r3", "m6", said("The end")),
 ];
+/** What logs do now and then: a parent written after its child, lines without an id, a call's own start far above. */
+const ODD: Json[] = [
+  { type: "api-request", id: "q1", timestamp: "2026-12-18T09:59:00.000Z" },
+  user("u1", null, "Begin"),
+  { ...answer("a1", "u1", "m1", said("Sure")), requestRef: "q1" },
+  user("u3", "u2", "Its parent comes later"),
+  user("u2", "a1", "Go on"),
+  answer("a2", "u3", "m2", call("c1"), "tool_use"),
+  { ...answer("", null, "m2", call("c2"), "tool_use"), uuid: undefined },
+  { ...result("", "", "c1"), uuid: undefined },
+  { ...result("", "", "gone"), uuid: undefined },
+  {
+    type: "system",
+    subtype: "informational",
+    content: "A note",
+    parentUuid: "a2",
+    timestamp: AT,
+  },
+  answer("a3", "a2", "m3", said("Done")),
+];
 const BRANCH = ["u1", "m1", "m2", "u3", "m4", "s1", "m5", "s2", "m6"];
 
 describe("readMessages", () => {
@@ -122,8 +142,15 @@ describe("readMessages", () => {
     expect(messages).toHaveLength(steps.length);
   });
 
-  it.each([1, 2, 3])("gives the same messages %i at a time", (count) => {
-    const entries = entriesOf(LOG);
+  it.each([
+    [1, LOG],
+    [2, LOG],
+    [3, LOG],
+    [1, ODD],
+    [2, ODD],
+    [9, ODD],
+  ])("gives %i at a time what the whole log gives", (count, log) => {
+    const entries = entriesOf(log);
     const messages: Message[] = [];
     let page = readMessages(format, entries.toReversed(), { count });
     messages.unshift(...page.messages);
@@ -133,7 +160,56 @@ describe("readMessages", () => {
       page = readMessages(format, lines, { count, tip: line });
       messages.unshift(...page.messages);
     }
-    expect(messages).toEqual(read(LOG).messages);
+    const { steps } = foldText(
+      claudeCodeFold(options),
+      entries.map(({ text }) => text).join("\n"),
+    );
+    const seen = messages
+      .map(({ id, at, children }) => [
+        at,
+        children.map((part) =>
+          part.type === "call" ? [part.id, part.preview] : id && part.type,
+        ),
+      ])
+      .sort();
+    expect(seen).toEqual(
+      steps
+        .map((step) => [
+          step.start_time,
+          step.compaction
+            ? ["compaction"]
+            : step.content!.map((part) => {
+                const action = step.actions?.find(
+                  ({ action_id }) => action_id === part.action_id,
+                );
+                return action
+                  ? [action.action_id, action.output?.[0]?.text]
+                  : part.type;
+              }),
+        ])
+        .sort(),
+    );
+  });
+
+  it("goes on above a page whose first line names a parent written later", () => {
+    const entries = entriesOf(ODD);
+    const { above } = readMessages(format, entries.toReversed(), { count: 3 });
+    expect(above).toEqual({ at: entries[4]!.end, line: "u2" });
+  });
+
+  it("keeps a parallel result however large it is", () => {
+    const large = "x".repeat((16 << 20) + 1);
+    const { messages } = read(
+      LOG.map((line) =>
+        "uuid" in line && line.uuid === "r2"
+          ? result("r2", "a4", "c2", large)
+          : line,
+      ),
+    );
+    expect(messages[1]!.children.at(-1)).toMatchObject({
+      id: "c2",
+      bytes: large.length,
+    });
   });
 
   it("shows a call whole in the message that made it", () => {
@@ -247,6 +323,10 @@ describe("readMessages", () => {
       result("r1", "a1", "c1", large),
       answer("a2", "r1", "m2", call("c2"), "tool_use"),
       result("r2", "a2", "c2", "<persisted-output>\nOutput too large"),
+      answer("a3", "r2", "m3", call("c3"), "tool_use"),
+      result("r3", "a3", "c3", [
+        { type: "image", source: { type: "base64", data: "AAAA" } },
+      ]),
     ]);
     expect(messages[1]!.children[0]).toMatchObject({
       input: { command: "é".repeat(16_000) },
@@ -255,6 +335,8 @@ describe("readMessages", () => {
       bytes: 40_000,
     });
     expect(messages[2]!.children[0]).not.toHaveProperty("bytes");
+    expect(messages[3]!.children[0]).toMatchObject({ preview: "[image/png]" });
+    expect(messages[3]!.children[0]).not.toHaveProperty("bytes");
   });
 
   it("names a sub-agent and never sends a picture's bytes", () => {
