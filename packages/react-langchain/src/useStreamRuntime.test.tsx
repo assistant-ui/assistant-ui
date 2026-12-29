@@ -549,6 +549,7 @@ describe("useStreamRuntime run configuration", () => {
       {
         messages: [
           {
+            id: expect.any(String),
             type: "tool",
             name: "lookup",
             tool_call_id: "tool-1",
@@ -557,7 +558,7 @@ describe("useStreamRuntime run configuration", () => {
           },
         ],
       },
-      config,
+      { ...config, onError: expect.any(Function) },
     );
   });
 
@@ -667,6 +668,7 @@ describe("useStreamRuntime run configuration", () => {
       {
         messages: [
           {
+            id: expect.any(String),
             type: "tool",
             name: "lookup",
             tool_call_id: "tool-1",
@@ -675,7 +677,10 @@ describe("useStreamRuntime run configuration", () => {
           },
         ],
       },
-      { config: { configurable: { model_name: "model-a" } } },
+      {
+        config: { configurable: { model_name: "model-a" } },
+        onError: expect.any(Function),
+      },
     );
   });
 
@@ -762,7 +767,10 @@ describe("useStreamRuntime run configuration", () => {
           expect.objectContaining({ tool_call_id: "tool-1" }),
         ]),
       }),
-      { config: { configurable: { model_name: "gpt-5.4-nano" } } },
+      {
+        config: { configurable: { model_name: "gpt-5.4-nano" } },
+        onError: expect.any(Function),
+      },
     );
     view.unmount();
   });
@@ -1732,6 +1740,7 @@ describe("useStreamRuntime pending tool call cancellation", () => {
     expect(stream.submit.mock.calls[0]![0]).toEqual({
       messages: [
         {
+          id: expect.any(String),
           type: "tool",
           name: "search",
           tool_call_id: "call-1",

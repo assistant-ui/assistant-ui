@@ -12,11 +12,13 @@ export type StagedEntry = {
   transcriptStatus?: "unsent" | "sent";
 };
 
-/** A frontend tool result waiting for the other calls of its turn. */
+/** A frontend tool result the graph does not have yet. */
 export type HeldToolResult = {
   message: {
+    /** Tells the server, and the copy the SDK shows at once, what was sent. */
+    id: string;
     type: "tool";
-    name: string;
+    name?: string | undefined;
     tool_call_id: string;
     content: string;
     artifact?: unknown;
@@ -25,8 +27,12 @@ export type HeldToolResult = {
   config: Record<string, unknown> | undefined;
   /** How many calls had this id by then; a provider may reuse one. */
   occurrence: number;
-  /** Stop came first, so it waits for the user, not for a run to end. */
-  stopped: boolean;
+  /**
+   * `held` waits for the other calls of its turn. `sending` left with a submit
+   * whose run has not started yet. `stopped` waits for the user, as Stop or a
+   * failed submit came first.
+   */
+  status: "held" | "sending" | "stopped";
 };
 
 export type LangChainThreadState = {
@@ -271,7 +277,7 @@ export const reduceLangChainThreadState = (
         heldToolResults: new Map(
           [...state.heldToolResults].map(([id, result]) => [
             id,
-            { ...result, stopped: true },
+            { ...result, status: "stopped" as const },
           ]),
         ),
       };

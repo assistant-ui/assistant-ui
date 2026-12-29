@@ -7,6 +7,7 @@ import {
   AssistantRuntimeProvider,
   useAssistantTool,
 } from "@assistant-ui/core/react";
+import { useLangChainSubmit } from "./hooks";
 import { useStreamRuntime } from "./useStreamRuntime";
 
 afterEach(() => cleanup());
@@ -67,6 +68,8 @@ const fakeAgentServer = (flags: ServerFlags) => {
     (!flags.stream_namespaces ||
       matchesStreamNamespaces(streamNamespaces, part));
   const state = new Map<string, Record<string, unknown>>([["t1", {}]]);
+  // Runs before the server accepts a run, and refuses the run by throwing.
+  const connection = { accept: async () => {} };
   const runs: (FakeRun & {
     log: StreamPart[];
     done: boolean;
@@ -177,6 +180,7 @@ const fakeAgentServer = (flags: ServerFlags) => {
           | ((created: { run_id: string; thread_id: string }) => void)
           | undefined;
         return (async function* () {
+          await connection.accept();
           onRunCreated?.({ run_id: run.runId, thread_id: threadId });
           yield* follow(
             run,
@@ -204,7 +208,7 @@ const fakeAgentServer = (flags: ServerFlags) => {
 
   const save = (values: Record<string, unknown>) => state.set("t1", values);
 
-  return { client, runs, save };
+  return { client, runs, save, connection };
 };
 
 const card = (id: string, messageId: string) => ({
@@ -472,6 +476,7 @@ describe("parallel frontend tool calls", () => {
     ...options
   }: {
     autoCancelPendingToolCalls?: boolean;
+    optimistic?: boolean;
     /** Runs the `weather` tool in the browser. */
     execute?: () => Promise<unknown>;
   } = {}) => {
@@ -486,6 +491,11 @@ describe("parallel frontend tool calls", () => {
       });
       return null;
     };
+    let submit!: ReturnType<typeof useLangChainSubmit>;
+    const Submit = () => {
+      submit = useLangChainSubmit();
+      return null;
+    };
     const App = () => {
       runtime = useStreamRuntime({
         assistantId: "agent",
@@ -495,6 +505,7 @@ describe("parallel frontend tool calls", () => {
       });
       return (
         <AssistantRuntimeProvider runtime={runtime}>
+          <Submit />
           {execute && <WeatherTool execute={execute} />}
         </AssistantRuntimeProvider>
       );
@@ -529,7 +540,8 @@ describe("parallel frontend tool calls", () => {
       );
       await waitFor(() => expect(part("c1").getState().type).toBe("tool-call"));
     };
-    return { runs: server.runs, runtime, part, settle, streamCalls };
+    const { runs, connection } = server;
+    return { runs, connection, runtime, submit, part, settle, streamCalls };
   };
 
   it("resumes the graph once, with every result of the turn in call order", async () => {
@@ -689,6 +701,127 @@ describe("parallel frontend tool calls", () => {
       expect.objectContaining({ tool_call_id: "c1", status: "error" }),
       toolMessage("c2", "noon"),
     ]);
+  });
+
+  const refuse = async () => {
+    throw new Error("503");
+  };
+
+  describe.each([true, false])("with optimistic: %s", (optimistic) => {
+    it("sends the results of a resume that could not start with the next message", async () => {
+      const { runs, connection, runtime, part, settle } = await startCalls({
+        optimistic,
+      });
+      act(() => runs[0]!.finish({ messages: [human, callsMessage] }));
+      await settle();
+      connection.accept = refuse;
+      await act(async () => part("c1").addToolResult("sunny"));
+      await act(async () => part("c2").addToolResult("noon"));
+      await settle();
+      expect(runs).toHaveLength(2);
+      for (const id of ["c1", "c2"])
+        expect(part(id).getState()).toMatchObject({
+          responseDeliveryStatus: "queued",
+        });
+
+      connection.accept = async () => {};
+      await act(async () => runtime.thread.append("retry"));
+      await waitFor(() => expect(runs).toHaveLength(3));
+      expect(runs[2]!.input).toEqual([
+        toolMessage("c1", "sunny"),
+        toolMessage("c2", "noon"),
+        expect.objectContaining({ type: "human", content: "retry" }),
+      ]);
+      expect(runs[2]!.input.slice(0, 2)).toEqual(runs[1]!.input);
+    });
+
+    it("sends the results of a message that could not start with the next one", async () => {
+      const { runs, connection, runtime, part, settle } = await startCalls({
+        optimistic,
+      });
+      act(() => runs[0]!.finish({ messages: [human, callsMessage] }));
+      await settle();
+      await act(async () => part("c1").addToolResult("sunny"));
+      connection.accept = refuse;
+      await act(async () => runtime.thread.append("never mind"));
+      await settle();
+      expect(runs).toHaveLength(2);
+
+      connection.accept = async () => {};
+      await act(async () => runtime.thread.append("retry"));
+      await waitFor(() => expect(runs).toHaveLength(3));
+      expect(runs[2]!.input).toEqual([
+        toolMessage("c1", "sunny"),
+        toolMessage("c2", { cancelled: true }, "error"),
+        expect.objectContaining({ type: "human", content: "retry" }),
+      ]);
+      expect(runs[2]!.input.slice(0, 2)).toEqual(runs[1]!.input.slice(0, 2));
+    });
+
+    it("sends the results of a resume that could not start after a run of the app", async () => {
+      const { runs, connection, submit, part, settle } = await startCalls({
+        optimistic,
+      });
+      act(() => runs[0]!.finish({ messages: [human, callsMessage] }));
+      await settle();
+      connection.accept = refuse;
+      await act(async () => part("c1").addToolResult("sunny"));
+      await act(async () => part("c2").addToolResult("noon"));
+      await settle();
+
+      connection.accept = async () => {};
+      act(() => void submit({ topic: "weather" }));
+      await waitFor(() => expect(runs).toHaveLength(3));
+      act(() => runs[2]!.finish({ messages: [human, callsMessage] }));
+      await waitFor(() => expect(runs).toHaveLength(4));
+      expect(runs[3]!.input).toEqual(runs[1]!.input);
+    });
+
+    it("keeps the results of a resume that Stop ends before it starts", async () => {
+      const { runs, connection, runtime, part, settle } = await startCalls({
+        optimistic,
+      });
+      act(() => runs[0]!.finish({ messages: [human, callsMessage] }));
+      await settle();
+      connection.accept = () => new Promise(() => {});
+      await act(async () => part("c1").addToolResult("sunny"));
+      await act(async () => part("c2").addToolResult("noon"));
+      await waitFor(() => expect(runs).toHaveLength(2));
+      await act(async () => runtime.thread.cancelRun());
+      await settle();
+      expect(runs).toHaveLength(2);
+
+      connection.accept = async () => {};
+      await act(async () => runtime.thread.append("go on"));
+      await waitFor(() => expect(runs).toHaveLength(3));
+      expect(runs[2]!.input).toEqual([
+        toolMessage("c1", "sunny"),
+        toolMessage("c2", "noon"),
+        expect.objectContaining({ type: "human", content: "go on" }),
+      ]);
+    });
+
+    it("does not send the results of a resume again once it started", async () => {
+      const { runs, runtime, part, settle } = await startCalls({ optimistic });
+      act(() => runs[0]!.finish({ messages: [human, callsMessage] }));
+      await settle();
+      await act(async () => part("c1").addToolResult("sunny"));
+      await act(async () => part("c2").addToolResult("noon"));
+      await waitFor(() => expect(runs).toHaveLength(2));
+      act(() => {
+        runs[1]!.send("values", {
+          messages: [human, callsMessage, ...runs[1]!.input],
+        });
+        runs[1]!.fail();
+      });
+      await settle();
+
+      await act(async () => runtime.thread.append("retry"));
+      await waitFor(() => expect(runs).toHaveLength(3));
+      expect(runs[2]!.input).toEqual([
+        expect.objectContaining({ type: "human", content: "retry" }),
+      ]);
+    });
   });
 
   it("does not answer a later call with the late result of an earlier one", async () => {
