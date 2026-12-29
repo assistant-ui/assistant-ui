@@ -203,6 +203,7 @@ export function createAdkApiRoute(
       userId,
       sessionId,
       ...input,
+      abortSignal: req.signal,
       ...(parsed.customMetadata !== undefined && {
         customMetadata: parsed.customMetadata,
       }),

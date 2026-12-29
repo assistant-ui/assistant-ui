@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compile, match } from "next/dist/compiled/path-to-regexp";
+import { compile, match } from "path-to-regexp";
 import { docsMarkdownRedirect, docsOverviewPage } from "./docs-fallback";
 import { MOVED_DOCS_REDIRECTS } from "./moved-docs";
 

@@ -952,6 +952,16 @@ describe("shell", () => {
     expect(textOf(overwrite!.code)).toBe("old\nnew");
   });
 
+  it.each(["Bash", "PowerShell"])(
+    "knows %s by its name when a document has no canonical action",
+    (name) => {
+      const command = "npm test";
+      const [call] = toTree(doc([agent([act(name, { command })])]))!
+        .children[0]!.children as CallNode[];
+      expect(call).toMatchObject({ kind: "shell", shell: { command } });
+    },
+  );
+
   it("dims reads, draws a heredoc's body in its file's language and an inline script in its own", async () => {
     const call = one(
       act("Bash", {

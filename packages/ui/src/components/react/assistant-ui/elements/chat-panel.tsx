@@ -44,7 +44,7 @@ export function ChatPanelUserMessage({
       data-slot="chat-panel-user-message"
       className={cn(
         field,
-        "fade-in slide-in-from-bottom-1 animate-in self-end rounded-2xl px-3 py-1.5 text-xs duration-300 motion-reduce:animate-none",
+        "fade-in slide-in-from-bottom-1 animate-in max-w-full self-end rounded-2xl px-3 py-1.5 text-xs break-words duration-300 motion-reduce:animate-none",
         className,
       )}
       {...props}
@@ -60,7 +60,7 @@ export function ChatPanelAssistantMessage({
     <p
       data-slot="chat-panel-assistant-message"
       className={cn(
-        "text-foreground/70 max-w-[85%] self-start text-xs leading-relaxed",
+        "text-foreground/70 max-w-[85%] self-start text-xs leading-relaxed break-words",
         className,
       )}
       {...props}

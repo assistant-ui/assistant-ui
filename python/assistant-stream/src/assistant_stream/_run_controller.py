@@ -11,6 +11,7 @@ from assistant_stream.assistant_stream_chunk import (
     ReasoningPartStartChunk,
     ToolCallApproval,
     ToolCallApprovalChunk,
+    ToolCallArgsTextFinishChunk,
     ToolModelContentPart,
     ToolResultChunk,
     DataChunk,
@@ -27,7 +28,6 @@ from assistant_stream.assistant_stream_chunk import (
     MessageFinishChunk,
 )
 from assistant_stream.modules.tool_call import (
-    create_tool_call,
     ToolCallController,
     generate_openai_style_tool_call_id,
 )
@@ -54,9 +54,9 @@ class RunController:
         self._loop = asyncio.get_running_loop()
         self._dispose_callbacks = []
         self._stream_tasks = []
-        self._stream_tasks_to_drain = []
         self._tool_calls: dict[str, ToolCallController] = {}
         self._step_tool_calls: list[ToolCallController] = []
+        self._pending_finishes: dict[ToolCallController, ToolCallArgsTextFinishChunk] = {}
         self._state_manager = StateManager(self._put_chunk_nowait, state_data)
         self._parent_id = parent_id
         self._cancelled_event = asyncio.Event()
@@ -74,9 +74,9 @@ class RunController:
         controller._loop = self._loop
         controller._dispose_callbacks = self._dispose_callbacks
         controller._stream_tasks = self._stream_tasks
-        controller._stream_tasks_to_drain = self._stream_tasks_to_drain
         controller._tool_calls = self._tool_calls
         controller._step_tool_calls = self._step_tool_calls
+        controller._pending_finishes = self._pending_finishes
         controller._state_manager = self._state_manager
         controller._parent_id = parent_id
         controller._cancelled_event = self._cancelled_event
@@ -143,20 +143,41 @@ class RunController:
         if tool_call_id is None:
             tool_call_id = generate_openai_style_tool_call_id()
 
-        stream, controller = await create_tool_call(
-            tool_name, tool_call_id, self._parent_id, provider_executed=provider_executed
+        controller = ToolCallController(
+            asyncio.Queue(), tool_name, tool_call_id, self._parent_id, provider_executed=provider_executed
         )
-        # The begin goes straight to the run queue so the call opens in the step it
-        # was added to, ahead of any step chunk sent before its reader task runs.
         self._flush_and_put_chunk(controller.queue.get_nowait())
         controller.queue.task_done()
+        controller._run = self
         self._dispose_callbacks.append(controller.close)
         self._tool_calls[tool_call_id] = controller
         self._step_tool_calls.append(controller)
 
-        task = self._add_stream_task(stream)
-        self._stream_tasks_to_drain.append(task)
         return controller
+
+    def _emit_tool_chunk(self, tool: ToolCallController, chunk: AssistantStreamChunk) -> None:
+        self._state_manager.flush()
+        finish = None
+        if isinstance(chunk, ToolCallArgsTextFinishChunk):
+            self._pending_finishes[tool] = chunk
+        elif isinstance(chunk, ToolResultChunk) and not chunk.is_preliminary:
+            # Older clients release the call at part-finish. A ready result can
+            # settle the call before its queued close reaches the consumer.
+            finish = self._pending_finishes.pop(tool, None)
+        self._loop.call_soon_threadsafe(self._forward_tool_chunk, tool, chunk, finish)
+
+    def _forward_tool_chunk(
+        self, tool: ToolCallController, chunk: AssistantStreamChunk,
+        finish: ToolCallArgsTextFinishChunk | None,
+    ) -> None:
+        if isinstance(chunk, ToolCallArgsTextFinishChunk):
+            if self._pending_finishes.pop(tool, None) is None:
+                return
+        if tool._discarded:
+            return
+        self._queue.put_nowait(chunk)
+        if finish is not None:
+            self._queue.put_nowait(finish)
 
     def set_tool_call_approval(self, tool_call_id: str, approval: ToolCallApproval) -> None:
         tool = self._tool_calls.get(tool_call_id)
@@ -187,7 +208,11 @@ class RunController:
             messages=messages,
             model_content=model_content,
         )
-        self._flush_and_put_chunk(chunk)
+        tool = self._tool_calls.get(tool_call_id)
+        if tool is None:
+            self._flush_and_put_chunk(chunk)
+        else:
+            self._emit_tool_chunk(tool, chunk)
 
     def add_stream(self, stream: AsyncGenerator[AssistantStreamChunk, None]) -> None:
         """Append a substream to the main stream."""

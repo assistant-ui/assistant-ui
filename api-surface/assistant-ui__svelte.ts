@@ -831,6 +831,7 @@ declare const composerInput: (options?: {
   item?: ScopeTarget | undefined;
 }) => {
   props: {
+    dir: "auto";
     readonly value: string;
     readonly disabled: boolean;
     oninput: (event: Event) => void;

@@ -875,9 +875,9 @@ importers:
       linkinator:
         specifier: ^8.1.0
         version: 8.1.0
-      next:
-        specifier: ^16.5.3
-        version: 16.5.3(@babel/core@8.1.9)(@opentelemetry/api@1.10.0)(@playwright/test@1.66.1)(@types/node@26.6.12)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      path-to-regexp:
+        specifier: ^6.3.0
+        version: 6.3.0
       react-grab:
         specifier: ^0.2.0
         version: 0.2.0(react@19.3.1)

@@ -303,6 +303,10 @@ export const useAISDKRuntime = <UI_MESSAGE extends UIMessage = UIMessage>(
   const approvalOwner = adapter.unstable_hostApprovalOwner;
   const chatRuntimeState = getChatRuntimeState(approvalOwner);
   const ownedApprovals = chatRuntimeState?.approvals;
+  const [localFailedReplies] = useState(
+    () => new WeakMap<UIMessage, MessageStatus>(),
+  );
+  const failedReplies = chatRuntimeState?.failedReplies ?? localFailedReplies;
   const localCancelledToolCallIdsRef = useRef(new Set<string>());
   const cancelledToolCallIds =
     chatRuntimeState?.cancelledToolCallIds ??
@@ -542,6 +546,9 @@ export const useAISDKRuntime = <UI_MESSAGE extends UIMessage = UIMessage>(
     retractCancellation,
   ]);
 
+  // A failed resume can report a new error on the same SDK message.
+  // Let the live run or error take precedence over the saved failure.
+  const liveMessage = isRunning || chatHelpers.error ? lastMessage : undefined;
   const { unknownOutcomeMessageIds } = toolMessageProjection;
   const [getConverterMetadataKey] = useState(createAISDKMetadataKey);
   const messages = useExternalMessageConverter({
@@ -569,6 +576,8 @@ export const useAISDKRuntime = <UI_MESSAGE extends UIMessage = UIMessage>(
         }),
         ...(cancelledMessageIds.size > 0 && { cancelledMessageIds }),
         ...(toolApprovalResponses.size > 0 && { toolApprovalResponses }),
+        getFailedReplyStatus: (message) =>
+          message === liveMessage ? undefined : failedReplies.get(message),
         ...(runStatuses.size > 0 && { runStatuses }),
         ...(unknownOutcomeMessageIds.size > 0 && {
           unknownOutcomeMessageIds,
@@ -587,6 +596,8 @@ export const useAISDKRuntime = <UI_MESSAGE extends UIMessage = UIMessage>(
         toolArtifacts,
         toolInteractions,
         runStatuses,
+        failedReplies,
+        liveMessage,
         unknownOutcomeMessageIds,
       ],
     ),
@@ -671,10 +682,28 @@ export const useAISDKRuntime = <UI_MESSAGE extends UIMessage = UIMessage>(
   >(undefined);
   useEffect(() => {
     const error = chatHelpers.error;
+    if (providerIsRunning && lastMessage) failedReplies.delete(lastMessage);
     if (failedRun.current?.chatId !== chatId || providerIsRunning)
       failedRun.current = undefined;
     if (providerIsRunning || !error || failedRun.current?.error === error)
       return;
+    // The SDK keeps the message on append and replaces it on regeneration.
+    // An open tool anywhere in the joined reply still needs its action status.
+    const content = messages.at(-1)?.content;
+    if (
+      lastMessage?.role === "assistant" &&
+      error.name !== "AbortError" &&
+      content?.some((part) => part.type === "text" && part.text) &&
+      !content.some(
+        (part) => part.type === "tool-call" && part.result === undefined,
+      )
+    ) {
+      failedReplies.set(lastMessage, {
+        type: "incomplete",
+        reason: "error",
+        error: toChatError(error),
+      });
+    }
     const messageIds = new Set<string>();
     for (let i = chatMessages.length - 1; i >= 0; i--) {
       const message = chatMessages[i]!;
@@ -685,7 +714,15 @@ export const useAISDKRuntime = <UI_MESSAGE extends UIMessage = UIMessage>(
       messageIds.add(message.id);
     }
     failedRun.current = { chatId, error, messageIds };
-  }, [chatId, chatMessages, chatHelpers.error, providerIsRunning]);
+  }, [
+    chatId,
+    chatMessages,
+    chatHelpers.error,
+    providerIsRunning,
+    failedReplies,
+    lastMessage,
+    messages,
+  ]);
 
   const completePendingToolCalls = async () => {
     if (!cancelPendingToolCallsOnSend) return;

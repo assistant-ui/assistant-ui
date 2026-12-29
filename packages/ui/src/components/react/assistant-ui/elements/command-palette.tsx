@@ -50,11 +50,16 @@ export function CommandPalette({
   const ordered = groups.flatMap((group) =>
     matches.filter((command) => command.group === group),
   );
+  // A search can hide the active row, so the first match stands in for it.
+  const active =
+    ordered.find((command) => command.id === activeId) ??
+    (needle ? ordered[0] : undefined);
+  const highlightedId = active?.id;
 
   const move = (delta: number) => {
     if (ordered.length === 0) return;
-    const at = ordered.findIndex((command) => command.id === activeId);
-    // activeId can be filtered out by the query; start from the edge the key implies
+    const at = ordered.findIndex((command) => command.id === highlightedId);
+    // with no highlighted row, start from the edge the key implies
     const from = at === -1 ? (delta > 0 ? -1 : 0) : at;
     const next = ordered[(from + delta + ordered.length) % ordered.length];
     if (next && onActiveChange) onActiveChange(next.id);
@@ -63,10 +68,11 @@ export function CommandPalette({
   // aria-activedescendant moves the highlight without moving focus, and only
   // focus scrolls; the list is short enough to walk the active row out of view.
   useEffect(() => {
+    if (highlightedId === undefined) return;
     document
-      .getElementById(optionId(listId, activeId))
+      .getElementById(optionId(listId, highlightedId))
       ?.scrollIntoView({ block: "nearest" });
-  }, [activeId, listId]);
+  }, [highlightedId, listId]);
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
     if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229)
@@ -79,7 +85,6 @@ export function CommandPalette({
       move(-1);
     } else if (event.key === "Enter") {
       event.preventDefault();
-      const active = ordered.find((command) => command.id === activeId);
       if (active && onRun) onRun(active.id);
     }
   };
@@ -108,9 +113,9 @@ export function CommandPalette({
           aria-controls={listId}
           aria-autocomplete="list"
           aria-activedescendant={
-            ordered.some((command) => command.id === activeId)
-              ? optionId(listId, activeId)
-              : undefined
+            highlightedId === undefined
+              ? undefined
+              : optionId(listId, highlightedId)
           }
           className="text-foreground/85 placeholder:text-muted-foreground min-w-0 flex-1 bg-transparent text-[13.5px] outline-none"
         />
@@ -149,7 +154,7 @@ export function CommandPalette({
               .map((command) => {
                 const className = cn(
                   "flex items-center gap-2 rounded-xl px-2 py-1.5 text-start transition-colors",
-                  command.id === activeId
+                  command.id === highlightedId
                     ? "bg-foreground/[0.06]"
                     : onRun
                       ? "hover:bg-foreground/[0.03]"
@@ -184,7 +189,7 @@ export function CommandPalette({
                     type="button"
                     role="option"
                     tabIndex={-1}
-                    aria-selected={command.id === activeId}
+                    aria-selected={command.id === highlightedId}
                     onMouseDown={(event) => event.preventDefault()}
                     onClick={() => onRun(command.id)}
                     className={className}
@@ -196,7 +201,7 @@ export function CommandPalette({
                     key={command.id}
                     id={optionId(listId, command.id)}
                     role="option"
-                    aria-selected={command.id === activeId}
+                    aria-selected={command.id === highlightedId}
                     className={className}
                   >
                     {content}

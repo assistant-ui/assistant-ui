@@ -599,9 +599,10 @@ describe("useAISDKRuntime", () => {
 
     const sendFollowUp = async (
       chat: any,
-      before?: (result: {
-        current: ReturnType<typeof useAISDKRuntime>;
-      }) => void,
+      before?: (
+        result: { current: ReturnType<typeof useAISDKRuntime> },
+        rerender: () => void,
+      ) => void,
       options?: Parameters<typeof useAISDKRuntime>[1],
     ) => {
       const { result, rerender } = renderHook(() =>
@@ -612,7 +613,7 @@ describe("useAISDKRuntime", () => {
           result.current.thread.getState().messages.length,
         ).toBeGreaterThanOrEqual(2);
       });
-      before?.(result);
+      before?.(result, rerender);
       act(() => {
         result.current.thread.append({
           role: "user",
@@ -701,12 +702,20 @@ describe("useAISDKRuntime", () => {
 
     it("still tells the model the outcome is unknown when the host cleared the error first", async () => {
       const chat = failedRun("input-available");
-      await sendFollowUp(chat, () => {
+      chat.messages[1].parts.unshift({ type: "text", text: "Sending" });
+      await sendFollowUp(chat, (result, rerender) => {
         chat.error = null;
         chat.status = "ready";
+        rerender();
+        expect(
+          result.current.thread.getState().messages[1]?.status,
+        ).toMatchObject({
+          type: "requires-action",
+          reason: "tool-calls",
+        });
       });
 
-      expect(chat.messages[1].parts[0].errorText).toBe(UNKNOWN);
+      expect(chat.messages[1].parts[1].errorText).toBe(UNKNOWN);
     });
 
     it("still cancels a call to a tool registered in the browser", async () => {
@@ -2550,25 +2559,64 @@ describe("useAISDKRuntime", () => {
     });
   });
 
-  it("keeps the error name and code on the failed message status", () => {
+  it("keeps the error code and message on a partial reply after a follow-up", () => {
     const chat = createChatHelpers([
       { id: "u1", role: "user", parts: [{ type: "text", text: "hi" }] },
-      { id: "a1", role: "assistant", parts: [{ type: "text", text: "" }] },
+      {
+        id: "a1",
+        role: "assistant",
+        parts: [{ type: "text", text: "The total is" }],
+      },
     ]);
+    chat.status = "error";
     chat.error = Object.assign(new Error("rate limited"), {
       name: "AI_APICallError",
       code: "rate_limited",
     });
 
-    const { result } = renderHook(() => useAISDKRuntime(chat));
-
-    expect(
-      result.current.thread.getState().messages.at(-1)?.status,
-    ).toMatchObject({
+    const { result, rerender } = renderHook(() => useAISDKRuntime(chat));
+    const messages = () => result.current.thread.getState().messages;
+    const failure = {
       type: "incomplete",
       reason: "error",
       error: { code: "rate_limited", message: "rate limited" },
-    });
+    };
+    expect(messages()[1]?.status).toMatchObject(failure);
+
+    // clearError() resets the chat before a resume, without replacing the reply.
+    chat.status = "ready";
+    chat.error = null;
+    rerender();
+    expect(messages()[1]?.status).toMatchObject(failure);
+
+    chat.status = "error";
+    chat.error = new Error("resume failed");
+    rerender();
+    const latest = {
+      ...failure,
+      error: { code: "unknown", message: "resume failed" },
+    };
+    expect(messages()[1]?.status).toMatchObject(latest);
+
+    chat.status = "ready";
+    chat.error = null;
+    chat.setMessages([
+      ...chat.messages,
+      { id: "u2", role: "user", parts: [{ type: "text", text: "hello" }] },
+      { id: "a2", role: "assistant", parts: [{ type: "text", text: "done" }] },
+    ]);
+    rerender();
+
+    expect(messages()[1]).toMatchObject({ id: "a1", status: latest });
+    expect(messages()[3]?.status?.type).toBe("complete");
+
+    // A regenerated answer can reuse the failed answer's server id.
+    chat.setMessages([
+      chat.messages[0],
+      { id: "a1", role: "assistant", parts: [{ type: "text", text: "42" }] },
+    ]);
+    rerender();
+    expect(messages()[1]?.status?.type).toBe("complete");
   });
 
   it("uses the error name as the code when the error carries none", () => {

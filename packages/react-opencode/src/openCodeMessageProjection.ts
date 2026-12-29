@@ -689,6 +689,12 @@ const projectUserFileAttachment = (
   };
 };
 
+export const isUserSyntheticComment = (part: Extract<Part, { type: "text" }>) =>
+  isRecord(part.metadata) &&
+  isRecord(part.metadata.opencodeComment) &&
+  typeof part.metadata.opencodeComment.path === "string" &&
+  typeof part.metadata.opencodeComment.comment === "string";
+
 const projectUserMessage = (
   message: OpenCodeServerMessage,
 ): { content: ProjectedContentPart[]; attachments: ProjectedAttachment[] } => {
@@ -697,15 +703,28 @@ const projectUserMessage = (
   }
 
   const content: ProjectedContentPart[] = [];
+  const allContent: ProjectedContentPart[] = [];
   const attachments: ProjectedAttachment[] = [];
+  let hasVisibleText = false;
   for (const part of message.parts) {
     if (part.type === "text") {
-      content.push({ type: "text", id: part.id, text: part.text ?? "" });
+      const text = part.text ?? "";
+      const projected = { type: "text" as const, id: part.id, text };
+      allContent.push(projected);
+      if (!part.synthetic || isUserSyntheticComment(part)) {
+        content.push(projected);
+        if (typeof text === "string" && text.trim().length > 0) {
+          hasVisibleText = true;
+        }
+      }
     } else if (part.type === "file") {
       attachments.push(projectUserFileAttachment(part));
     }
   }
-  return { content, attachments };
+  return {
+    content: hasVisibleText || attachments.length > 0 ? content : allContent,
+    attachments,
+  };
 };
 
 const getMessageStatus = (

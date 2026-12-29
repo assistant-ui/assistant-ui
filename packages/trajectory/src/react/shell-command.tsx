@@ -2,6 +2,7 @@
 
 import {
   Fragment,
+  memo,
   useEffect,
   useMemo,
   useRef,
@@ -145,7 +146,7 @@ const STATEMENT = {
   failedHover: "bg-red-600/[0.14] dark:bg-red-400/20",
 };
 
-export function ShellCommand({
+export const ShellCommand = memo(function ShellCommand({
   call,
   shell,
 }: {
@@ -328,7 +329,7 @@ export function ShellCommand({
       />
     </>
   );
-}
+});
 
 /**
  * Each line's spans of a sed editing files in place, by line in the folded

@@ -1,8 +1,7 @@
-import type { Metadata } from "next";
 import { RuntimeProvider } from "../components/runtime-provider";
 import "./globals.css";
 
-export const metadata: Metadata = {
+export const metadata = {
   title: "Generative UI Assistant",
   description: "Built with assistant-ui.",
 };
