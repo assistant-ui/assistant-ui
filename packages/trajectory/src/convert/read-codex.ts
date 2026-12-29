@@ -41,15 +41,16 @@ const NEAR = 16 << 20;
 const CELL = /Script running with cell ID ([^\s"\\]+)/;
 
 const TAGS = ["environment_context", "user_instructions", "turn_aborted"];
-const INSTRUCTIONS = ["# AGENTS.md instructions", "</INSTRUCTIONS>"] as const;
 
 /** Text that is, whole, where Codex is, its instructions, or that it was stopped. */
 function isContext(text: string): boolean {
   const said = text.trim();
-  const [start, end] = INSTRUCTIONS;
-  if (said.startsWith(start))
-    return said.endsWith(end) && !said.slice(0, -end.length).includes(end);
-  return said !== "" && !TAGS.reduce(withoutTag, said).trim();
+  // Codex heads a folder's instructions with a line that names it.
+  const block = said.startsWith("# AGENTS.md instructions")
+    ? said.slice(said.indexOf("\n") + 1)
+    : said;
+  const tags = block === said ? TAGS : ["INSTRUCTIONS"];
+  return block !== "" && !tags.reduce(withoutTag, block).trim();
 }
 
 const isForModel = ({ role, content }: Json) => {

@@ -384,6 +384,7 @@ describe("readMessages on a Codex rollout", () => {
         },
       });
     const MARK = "harness-launcher:0b5c";
+    const NEW_TURN = event("turn_started");
     const sent = (texts: string[], client_id?: string) => [
       ...LOG,
       event("task_started"),
@@ -468,6 +469,7 @@ describe("readMessages on a Codex rollout", () => {
       const turns = [
         [says("u3", "user", typed), mark(undefined, typed), mark(MARK, event)],
         [says("u3", "user", typed), mark(MARK, event)],
+        [says("u3", "user", typed), NEW_TURN, mark(MARK, typed)],
         [says("u3", "user", typed), mark(undefined, typed), mark(MARK, typed)],
         [says("u3", "user", typed), says("a3", "assistant", "No")].concat(
           mark(MARK, typed),
@@ -494,6 +496,17 @@ describe("readMessages on a Codex rollout", () => {
         expect(seen(sent([told], client))).toEqual([
           ["u3", "system", undefined, expect.stringContaining("Pay")],
         ]);
+    });
+
+    it("loses no text in a whole-document conversion either", () => {
+      const text = `${step} and more`;
+      const { steps } = foldText(
+        codexFold(options),
+        JSON.stringify(says("u1", "user", text)),
+      );
+      expect(steps).toMatchObject([
+        { source: "user", content: [{ type: "text", text }] },
+      ]);
     });
 
     it("loses no text beside a block", () => {
@@ -547,8 +560,19 @@ describe("readMessages on a Codex rollout", () => {
         "<environment_context> is what?",
         `${context} Compare these. ${context}`,
         `${agents} And this? </INSTRUCTIONS>`,
+        "# AGENTS.md instructions\nWhat closes them? </INSTRUCTIONS>",
+        "# AGENTS.md instructions",
       ].map(shown),
-    ).toEqual([true, true, true]);
+    ).toEqual([true, true, true, true, true]);
+    const mixed = [
+      ...told,
+      ...LOG,
+      ...told,
+      says("u3", "user", `${context} Compare. ${context}`),
+      ...told,
+    ];
+    expect(read(mixed).messages).toHaveLength(6);
+    expect(inPages(mixed, 1)).toEqual(read(mixed).messages);
   });
 
   it("reads an output line that has no output", () => {
