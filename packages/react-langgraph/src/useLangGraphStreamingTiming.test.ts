@@ -217,6 +217,40 @@ describe("useLangGraphStreamingTiming", () => {
     );
   });
 
+  it.each([
+    {
+      name: "the structured reasoning that hides a different string",
+      reasoning: { type: "reasoning", reasoning: "Structured reasoning." },
+      expected: "Structured reasoning.",
+    },
+    {
+      name: "the string when the structured reasoning is empty",
+      reasoning: { type: "reasoning", summary: [] },
+      expected: "Add 12 and 7, which makes nineteen.",
+    },
+  ])("counts $name", ({ reasoning, expected }) => {
+    const messages = [
+      {
+        id: "msg-1",
+        type: "ai",
+        content: "19",
+        additional_kwargs: {
+          reasoning,
+          reasoning_content: "Add 12 and 7, which makes nineteen.",
+        },
+      } as never,
+    ];
+    const { result, rerender } = renderHook(
+      ({ running }) => useLangGraphStreamingTiming(messages, running),
+      { initialProps: { running: true } },
+    );
+    act(() => rerender({ running: false }));
+
+    expect(result.current["msg-1"]?.tokenCount).toBe(
+      Math.ceil((expected.length + "19".length) / 4),
+    );
+  });
+
   it("tracks multiple content updates as chunks", () => {
     const messages: LangChainMessage[] = [
       { id: "msg-1", type: "ai", content: "a" } as never,

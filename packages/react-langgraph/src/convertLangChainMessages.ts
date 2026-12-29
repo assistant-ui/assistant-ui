@@ -306,7 +306,9 @@ const getReasoningContentBlock = (additionalKwargs: object | undefined) => {
     : undefined;
 };
 
-const getAiContent = (message: Extract<LangChainMessage, { type: "ai" }>) => {
+export const getAiContent = (
+  message: Extract<LangChainMessage, { type: "ai" }>,
+) => {
   const content =
     typeof message.content === "string"
       ? [{ type: "text" as const, text: message.content }]
