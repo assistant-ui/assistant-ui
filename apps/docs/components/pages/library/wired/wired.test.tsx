@@ -138,4 +138,15 @@ describe("WiredMemoryChips", () => {
     say("I like tea");
     expect(remembered()).toContain("I like tea");
   });
+
+  it("updates a fact it already knew when it is said again", () => {
+    render(<WiredMemoryChips />);
+    say("Prefers TypeScript");
+
+    expect(remembered()).toEqual([
+      "Prefers TypeScript",
+      "Works in a pnpm monorepo",
+    ]);
+    expect(screen.getByText("remembered 1")).toBeTruthy();
+  });
 });

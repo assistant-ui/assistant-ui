@@ -10,8 +10,16 @@ import { WiredThread, useTicks, useWiredStatus } from "./wired-thread";
 const STEP_MS = 700;
 
 const KNOWN: readonly MemoryChip[] = [
-  { id: "ts", text: "Prefers TypeScript", change: "existing" },
-  { id: "pnpm", text: "Works in a pnpm monorepo", change: "existing" },
+  {
+    id: "Prefers TypeScript",
+    text: "Prefers TypeScript",
+    change: "existing",
+  },
+  {
+    id: "Works in a pnpm monorepo",
+    text: "Works in a pnpm monorepo",
+    change: "existing",
+  },
 ];
 
 /** A message that teaches the assistant something worth keeping. */
