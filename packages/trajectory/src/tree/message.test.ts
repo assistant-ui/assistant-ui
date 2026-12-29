@@ -408,6 +408,36 @@ describe("a message larger than it may be", () => {
     }
   });
 
+  it("keeps a command whole beside inputs the tree never draws", async () => {
+    const unused = "u".repeat(15_000);
+    const tasks = Array.from({ length: 8 }, (_, i) =>
+      call({
+        id: `t${i}`,
+        name: "Task",
+        input: { description: "Dig", prompt: "go", a: unused, b: unused },
+      }),
+    );
+    const command = `echo ${"x".repeat(6_000)}`;
+    const ran = call({ id: "c1", input: { command }, preview: "ok" });
+    const one = message([...tasks, ran]);
+    expect(JSON.stringify(one).length).toBeGreaterThan(2 * maxBytes);
+    const tree = await treeOf(one);
+    expect((tree.children.at(-1) as CallNode).shell!.command).toBe(command);
+  });
+
+  it("colors a finished block that fitting made the last one", async () => {
+    const block = "```ts\nconst a = 1;\n```";
+    const texts = [block, ...Array.from({ length: 2_000 }, () => block)];
+    const one = message(
+      texts.map((text) => ({ type: "text" as const, text })),
+      { status: "streaming" },
+    );
+    const tree = await treeOf(one);
+    expect(tree.more).toBeGreaterThan(0);
+    for (const child of tree.children)
+      expect(JSON.stringify(child)).toContain('"tokens"');
+  });
+
   it("leaves out the last of too many parts, and says how many", async () => {
     const children = Array.from({ length: 1_000 }, (_, i) =>
       call({ id: `c${i}`, input: { command: "ls" }, preview: "a.ts" }),
