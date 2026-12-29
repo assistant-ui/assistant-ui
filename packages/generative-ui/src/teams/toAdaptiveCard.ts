@@ -547,6 +547,16 @@ export function convertElement(
     case "Fact":
       return [convertFacts([element])];
     case "Image": {
+      const url = asString(props["src"]);
+      if (!url.trim()) {
+        warn(
+          context,
+          "dropped",
+          "Image",
+          "Image was dropped because it has no URL.",
+        );
+        return [];
+      }
       const size = props["size"];
       let mappedSize: "small" | "medium" | "large" | undefined;
       if (size === "sm") mappedSize = "small";
@@ -558,7 +568,7 @@ export function convertElement(
       return [
         {
           type: "Image",
-          url: asString(props["src"]),
+          url,
           altText: asString(props["alt"]),
           ...(mappedSize !== undefined ? { size: mappedSize } : {}),
         },

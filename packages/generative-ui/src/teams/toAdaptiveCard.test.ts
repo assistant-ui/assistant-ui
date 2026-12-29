@@ -857,6 +857,39 @@ describe("toAdaptiveCard", () => {
       });
     });
 
+    it("drops an image without a src URL and keeps data URIs", () => {
+      const { card, warnings } = toAdaptiveCard([
+        { $type: "Image", alt: "Missing" },
+        { $type: "Image", src: "", size: 48 },
+        { $type: "Image", src: "   " },
+        { $type: "Image", src: "data:image/png;base64,abc", alt: "Inline" },
+      ]);
+      expect(card.body).toEqual([
+        {
+          type: "Image",
+          url: "data:image/png;base64,abc",
+          altText: "Inline",
+        },
+      ]);
+      expect(warnings).toEqual([
+        {
+          code: "dropped",
+          component: "Image",
+          detail: "Image was dropped because it has no URL.",
+        },
+        {
+          code: "dropped",
+          component: "Image",
+          detail: "Image was dropped because it has no URL.",
+        },
+        {
+          code: "dropped",
+          component: "Image",
+          detail: "Image was dropped because it has no URL.",
+        },
+      ]);
+    });
+
     it("keeps the image when round is dropped silently", () => {
       const { card, warnings } = toAdaptiveCard({
         $type: "Image",
