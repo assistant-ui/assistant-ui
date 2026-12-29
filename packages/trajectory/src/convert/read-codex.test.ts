@@ -641,7 +641,12 @@ describe("readMessages on a sub-agent's rollout", () => {
       turn_attribution: { turn_id, parent_turn_id },
     });
   const copied = [
-    line("session_meta", { id: "t2", forked_from_id: "t1", cwd: "/repo" }),
+    line("session_meta", {
+      id: "t2",
+      forked_from_id: "t1",
+      subagent_history_start_ordinal: 8,
+      cwd: "/repo",
+    }),
     line("session_meta", { id: "t1", cwd: "/repo" }),
     started("p1"),
     says("u1", "user", "The parent's question"),
@@ -711,6 +716,35 @@ describe("readMessages on a sub-agent's rollout", () => {
       readOutput(format, entriesOf(called).toReversed(), {
         message: "rs1",
         call: "c1",
+      })!.text,
+    ).toContain("a.ts");
+    // a sub-agent's own turn that was stopped right at the call that starts another one
+    const spawning = [
+      ...copied,
+      ...own.slice(0, 4),
+      item("function_call", {
+        id: "fc2",
+        call_id: "c2",
+        name: "exec_command",
+        arguments: '{"cmd":"ls"}',
+      }),
+      item("function_call_output", { call_id: "c2", output: "a.ts" }),
+      item("function_call", {
+        id: "fc3",
+        call_id: "c3",
+        name: "spawn_agent",
+        arguments: "{}",
+      }),
+      event("turn_aborted", { turn_id: "o1" }),
+      started("o2", "o1"),
+      ...own.slice(7),
+    ];
+    expect(ids(read(spawning).messages)).toEqual(["a2", "fc3", "a3"]);
+    expect(ids(inPages(spawning, 1))).toEqual(["a2", "fc3", "a3"]);
+    expect(
+      readOutput(format, entriesOf(spawning).toReversed(), {
+        message: "a2",
+        call: "c2",
       })!.text,
     ).toContain("a.ts");
     // or it was stopped right at such a call, in a rollout that is no fork
