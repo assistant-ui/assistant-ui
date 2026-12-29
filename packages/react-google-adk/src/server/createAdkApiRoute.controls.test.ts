@@ -31,6 +31,7 @@ describe("createAdkApiRoute request controls", () => {
       userId: "user-1",
       sessionId: "session-1",
       newMessage: { role: "user", parts: [{ text: "Hello" }] },
+      abortSignal: expect.any(AbortSignal),
     });
   });
 
@@ -220,6 +221,7 @@ describe("checkpoint replacements", () => {
             { text: replacement === "reload" ? "before" : "edit" },
           ],
         },
+        abortSignal: expect.any(AbortSignal),
         customMetadata: {
           assistant_ui_message_id:
             replacement === "reload" ? "original" : "edited",
