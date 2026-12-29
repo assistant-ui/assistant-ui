@@ -7,7 +7,7 @@ import {
   type SafeTag,
 } from "./safe-hast.ts";
 import { tokenColor } from "./token-color.ts";
-import { textOf, tokenRuns } from "./tree/nodes.ts";
+import { tokenRuns } from "./tree/nodes.ts";
 
 export type { SafeCode, SafeElement, SafeHast, SafeNode } from "./safe-hast.ts";
 
@@ -29,32 +29,42 @@ const isElement = (
   view: View,
 ): view is Extract<View, { element: SafeElement }> => "element" in view;
 
+const listOf = (nodes: unknown) =>
+  (Array.isArray(nodes) ? nodes : []) as (Root["children"][number] | null)[];
+
+/** Any node's text, of a tree that may lack what hast requires. */
+const wordsOf = (node: Root["children"][number] | null): string =>
+  node?.type === "text"
+    ? String(node.value ?? "")
+    : node?.type === "element"
+      ? listOf(node.children).map(wordsOf).join("")
+      : "";
+
 /** `nodes` as views: an element SafeHast doesn't have as its text, any other kind of node as nothing. */
-function viewsOf(nodes: Root["children"]): View[] {
+function viewsOf(nodes: unknown): View[] {
   const views: View[] = [];
-  for (const node of nodes) {
-    if (node.type === "text") views.push({ tag: "#text", value: node.value });
-    else if (node.type === "element")
-      views.push(
-        SAFE_TAGS.has(node.tagName)
-          ? {
-              tag: node.tagName as SafeTag,
-              element: node as SafeElement,
-            }
-          : { tag: "#text", value: textOf(node) },
-      );
+  for (const node of listOf(nodes)) {
+    if (node?.type === "element" && SAFE_TAGS.has(node.tagName))
+      views.push({
+        tag: node.tagName as SafeTag,
+        element: node as SafeElement,
+      });
+    else if (node?.type === "text" || node?.type === "element")
+      views.push({ tag: "#text", value: wordsOf(node) });
   }
   return views;
 }
 
 function codeViews(code: HastElement): View[] {
-  const value = textOf(code);
+  const value = wordsOf(code);
   const views: View[] = [];
   let at = 0;
   const plain = (to: number) => {
     if (to > at) views.push({ tag: "#text", value: value.slice(at, to) });
   };
-  for (const [start, end, cls] of tokenRuns(code.data?.tokens)) {
+  for (const [start, end, cls] of tokenRuns(
+    Array.isArray(code.data?.tokens) ? code.data.tokens : undefined,
+  )) {
     if (cls === 0) continue;
     plain(start);
     views.push({ tag: "#token", value: value.slice(start, end), cls });
@@ -82,14 +92,14 @@ const ALIGNS = new Set(["left", "center", "right"]);
 function setProperties(node: HTMLElement, element: SafeElement) {
   switch (element.tagName) {
     case "a": {
-      const { href } = element.properties;
+      const href = element.properties?.href;
       const url = typeof href === "string" ? safeUrl(href) : undefined;
       setAttribute(node, "href", url);
       setAttribute(node, "title", url);
       break;
     }
     case "ol": {
-      const { start } = element.properties;
+      const start = element.properties?.start;
       setAttribute(
         node,
         "start",
@@ -99,7 +109,7 @@ function setProperties(node: HTMLElement, element: SafeElement) {
     }
     case "th":
     case "td": {
-      const { align } = element.properties;
+      const align = element.properties?.align;
       node.style.textAlign = align && ALIGNS.has(align) ? align : "";
       break;
     }

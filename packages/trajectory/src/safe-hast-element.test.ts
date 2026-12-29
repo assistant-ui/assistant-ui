@@ -77,6 +77,21 @@ describe("<safe-hast>", () => {
     expect(draw(root(element("pre", {}, code))).textContent).toBe("let a");
   });
 
+  it("draws what it can of a tree that lacks what hast requires, and again as it grows", () => {
+    const broken = (value: unknown) =>
+      root(
+        null,
+        { type: "text", value },
+        { type: "element", tagName: "a" },
+        { type: "element", tagName: "td", children: "x" },
+        { type: "element", tagName: "script" },
+        element("p", {}, text("Still here")),
+      );
+    const node = draw(broken(1));
+    node.tree = broken(12);
+    expect(node.textContent).toBe("12Still here");
+  });
+
   it("links to an address as it was checked, and shows it", () => {
     const node = draw(
       root(
