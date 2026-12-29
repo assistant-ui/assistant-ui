@@ -137,18 +137,30 @@ export const columns = (value: number, least = 0) =>
     ? Math.min(Math.max(Math.trunc(value), least), MAX_COLUMN)
     : 0;
 
+/** `count` columns across, and no more than `share` of the row's width: a narrow row keeps room for its text. */
+export const across = (count: number, share = "50%") =>
+  `min(${count}ch, ${share})`;
+
 /**
  * Where a line starts and how far its wrapped rows hang. Its first row can
  * start left of its box by no more than the spaces `text` begins with, so
- * nothing one can see is drawn there.
+ * nothing one can see is drawn there; it stays where it is when a narrow row
+ * hangs the others less far, and never starts right of them.
  */
 export function hangOf([start, hang]: Line, text: string): CSSProperties {
   const from = columns(start);
+  const first = Math.min(from - columns(hang), 0);
   return {
-    paddingInlineStart: `${from}ch`,
-    textIndent: `-${Math.min(columns(hang), from + widthOf(text))}ch`,
+    paddingInlineStart: across(from),
+    textIndent: `calc(${Math.max(first, -widthOf(text))}ch - ${across(from)})`,
   };
 }
+
+/** Where a guide at `column` stands: left of the line by no more than `edge`, and never past the row's end. */
+export const guideAt = (column: number, edge = 0) => {
+  const at = columns(column, edge);
+  return at < 0 ? `${at}ch` : across(at, "100%");
+};
 
 /** The columns a tab steps to, as a `<pre>` draws it (CSS `tab-size`'s default). */
 export const TAB_SIZE = 8;
@@ -201,7 +213,7 @@ export function DiffLineRow({
           key={g}
           aria-hidden="true"
           className={GUIDE}
-          style={{ left: `${columns(column, edge)}ch`, top: 0, bottom: 0 }}
+          style={{ left: guideAt(column, edge), top: 0, bottom: 0 }}
         />
       ))}
       <span

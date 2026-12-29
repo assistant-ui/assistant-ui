@@ -7,6 +7,7 @@ import { compile } from "tailwindcss";
 import { afterAll, describe, expect, it } from "vitest";
 import type { TrajectoryDocument } from "../types.ts";
 import { toTree } from "../tree/convert.ts";
+import type { CallNode } from "../tree/nodes.ts";
 import { TrajectoryTreeTranscript } from "./transcript.tsx";
 
 const COMMANDS = {
@@ -61,7 +62,7 @@ const recorded = (command: string) => ({
   },
 });
 
-const htmlOf = (command: string) => {
+const htmlOf = (command: string, change?: (call: CallNode) => void) => {
   const document: TrajectoryDocument = {
     meta: { schema_version: "trajectory-v1", document_type: "trajectories" },
     trajectories: [
@@ -88,9 +89,11 @@ const htmlOf = (command: string) => {
       },
     ],
   };
-  return renderToStaticMarkup(
-    <TrajectoryTreeTranscript tree={toTree(document)} />,
-  );
+  const tree = toTree(document)!;
+  const step = tree.children.find((node) => node.type === "step");
+  const call = step?.children.find((node) => node.type === "call");
+  if (call) change?.(call);
+  return renderToStaticMarkup(<TrajectoryTreeTranscript tree={tree} />);
 };
 
 /** Tailwind's styles for the classes of what `page` shows. */
@@ -194,4 +197,54 @@ describe.skipIf(!browser)("a command's indent guides, in a browser", () => {
         expect(Math.abs(row.top - rows[i]!.bottom)).toBeLessThan(NEAR);
     },
   );
+
+  const DEEP = `cat > a.py <<'EOF'\nif a:\n${" ".repeat(60)}return a_name_that_is_long + another_one\nEOF`;
+
+  it.each([
+    { name: "a body indented past the row's width", command: DEEP },
+    {
+      name: "a line whose columns are far past it",
+      command: "echo one two three four five six seven eight nine ten eleven",
+      change: (call: CallNode) => {
+        call.shell!.pieces[0]!.lines = [[9000, 0, [[9000, 1]]]];
+      },
+    },
+  ])("keep the text in a row 320 wide: $name", async ({ command, change }) => {
+    const page = await browser!.newPage({
+      viewport: { width: 320, height: 900 },
+    });
+    await page.setContent(`<!doctype html><body>${htmlOf(command, change)}`);
+    await page.addStyleTag({ content: await styleOf(page) });
+    const words = await page.evaluate(() => {
+      const command = document.querySelector(
+        '[data-slot="trajectory-transcript-command"]',
+      )!;
+      const row = command.getBoundingClientRect();
+      const walker = document.createTreeWalker(command, NodeFilter.SHOW_TEXT);
+      const out: { text: string; left: number; right: number }[] = [];
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const text = node.textContent!.replaceAll("\u2060", "").trim();
+        if (!text) continue;
+        const range = document.createRange();
+        // Its spaces may hang past the row's end, where nothing shows them.
+        const data = node.textContent!;
+        range.setStart(node, data.length - data.trimStart().length);
+        range.setEnd(node, data.trimEnd().length);
+        for (const box of range.getClientRects())
+          if (box.width > 0)
+            out.push({
+              text,
+              left: box.left - row.left,
+              right: box.right - row.right,
+            });
+      }
+      return out;
+    });
+    await page.close();
+    expect(words.length).toBeGreaterThan(1);
+    for (const word of words) {
+      expect(word.left, word.text).toBeGreaterThan(-1);
+      expect(word.right, word.text).toBeLessThan(1);
+    }
+  });
 });

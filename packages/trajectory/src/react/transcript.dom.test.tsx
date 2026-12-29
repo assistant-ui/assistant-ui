@@ -596,6 +596,37 @@ describe("a tree from another program, or a newer one", () => {
     );
   });
 
+  it("measures the statement after a heredoc without a body", async () => {
+    const ranges = Range.prototype as { getClientRects?: unknown };
+    ranges.getClientRects = () => [new DOMRect(0, 0, 10, 10)];
+    try {
+      const command = "cat > a <<'EOF'\nEOF\nls";
+      const { container } = await draw([
+        {
+          action_id: "a",
+          name: "Bash",
+          arguments: { command },
+          extensions: {
+            "com.assistant-ui.bakeoff": {
+              commands: [
+                { text: "cat > a <<'EOF'\nEOF", exit_code: 0 },
+                { text: "ls", exit_code: 1 },
+              ],
+            },
+          },
+        },
+      ]);
+      await waitFor(() =>
+        expect(
+          container.querySelector('[data-statement="failed"]'),
+        ).not.toBeNull(),
+      );
+      expect(container.querySelector('[data-statement="done"]')).not.toBeNull();
+    } finally {
+      delete ranges.getClientRects;
+    }
+  });
+
   it("keeps a line within its row, whatever columns it names", async () => {
     const { container } = render(
       <TrajectoryTreeTranscript
@@ -610,10 +641,13 @@ describe("a tree from another program, or a newer one", () => {
       />,
     );
     const line = container.querySelector<HTMLElement>("[data-command-line]")!;
-    expect(line.style.paddingInlineStart).toBe("0ch");
-    expect(line.style.textIndent).toMatch(/^-?0ch$/);
+    expect(line.style.paddingInlineStart).toBe("min(0ch, 50%)");
+    expect(line.style.textIndent).toBe("calc(0ch - min(0ch, 50%))");
     const guides = [...line.querySelectorAll<HTMLElement>(".w-px")];
-    expect(guides.map((guide) => guide.style.left)).toEqual(["200ch", "0ch"]);
+    expect(guides.map((guide) => guide.style.left)).toEqual([
+      "min(200ch, 100%)",
+      "min(0ch, 100%)",
+    ]);
   });
 
   it("says that a call still runs, and how large a cut output was", async () => {
