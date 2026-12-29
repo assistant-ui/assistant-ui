@@ -1033,7 +1033,7 @@ describe("highlight", () => {
 });
 
 describe("markdown", () => {
-  it("resolves references, drops raw HTML and empties unsafe links", () => {
+  it("resolves references, and keeps raw HTML, pictures and unsafe links as their text", () => {
     const tree = toTree(
       doc([
         agent([], {
@@ -1043,10 +1043,30 @@ describe("markdown", () => {
       ]),
     );
     expect(toHtml(partsOf(tree)[0]!)).toBe(
-      '<p><a href="https://x.dev" title="T">a</a> <img src="" alt="i"> [b][none] x</p><pre><code class="language-text">plain</code></pre>',
+      '<p><a href="https://x.dev/">a</a> i [b][none] &#x3C;b>x&#x3C;/b></p><pre><code class="language-text">plain</code></pre>',
     );
   });
 });
+
+it.each(["constructor", "__proto__", "toString"])(
+  "reads the name %j as any other a tool or a file can have",
+  async (name) => {
+    const one = act(name, { command: "ls" });
+    const file = act("Read", { file_path: `a.${name}` }, { output: out("x") });
+    const tree = await highlight(
+      toTree(
+        doc([
+          agent([one, file], {
+            type: "text",
+            text: `\`\`\`${name}\nx\n\`\`\``,
+          }),
+        ]),
+      ),
+    );
+    expect(callsOf(tree).map(({ kind }) => kind)).toEqual(["other", "read"]);
+    expect(JSON.stringify(tree)).not.toContain("language-function");
+  },
+);
 
 describe("toHast", () => {
   it("draws every part, call and result as plain HTML", async () => {

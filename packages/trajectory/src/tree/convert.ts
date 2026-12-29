@@ -113,7 +113,7 @@ export function stepToTree(
           segment.toolUseId === undefined
             ? undefined
             : context.calls.get(segment.toolUseId);
-        const { result, at: _at, ...notice } = noticeOf(segment);
+        const { result, at: _at, ...notice } = noticeOf(segment, context.read);
         const content = result ?? {
           type: "root" as const,
           children: [],
@@ -192,7 +192,9 @@ function modelOf(entry: TrajectoryWithSteps): Model | undefined {
         name: modelName(model.name),
         claude: model.name.startsWith("claude-"),
         ...(model.reasoning_effort !== undefined && {
-          effort: EFFORTS[model.reasoning_effort] ?? model.reasoning_effort,
+          effort: Object.hasOwn(EFFORTS, model.reasoning_effort)
+            ? EFFORTS[model.reasoning_effort]!
+            : model.reasoning_effort,
         }),
       }
     : undefined;

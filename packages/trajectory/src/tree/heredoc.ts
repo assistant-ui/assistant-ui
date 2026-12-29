@@ -264,7 +264,8 @@ export const languageOf = (path: string | undefined, cwd?: string) => {
       : "/";
   const name = path?.split(separator).pop()?.toLowerCase() ?? "";
   if (name === "dockerfile") return "docker";
-  return LANGUAGES[name.split(".").pop() ?? ""] ?? "text";
+  const extension = name.split(".").pop() ?? "";
+  return Object.hasOwn(LANGUAGES, extension) ? LANGUAGES[extension]! : "text";
 };
 
 interface Opened {

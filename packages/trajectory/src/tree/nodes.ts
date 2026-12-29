@@ -1,5 +1,7 @@
 import type { Element, Root } from "hast";
 import type { Data, Node, Parent } from "unist";
+import type { Message, MessagePart } from "../convert/message.ts";
+import type { SafeCode, SafeHast } from "../safe-hast.ts";
 
 /**
  * The trajectory tree: a run as a transcript draws it, a small unist tree of
@@ -15,7 +17,7 @@ import type { Data, Node, Parent } from "unist";
  */
 
 /** Bumped whenever toTree's output changes: a cache of converted steps keys on it. */
-export const TREE_VERSION = 5;
+export const TREE_VERSION = 6;
 
 /**
  * The classes code is colored by, at their index in `data.tokens` (0 is
@@ -65,17 +67,18 @@ declare module "hast" {
 }
 
 /** A code element: `<code class="language-xx">`, its colors in `data.tokens`. */
-export interface Code extends Element {
-  tagName: "code";
-}
+export type Code = SafeCode;
 
-/** Prose: markdown as hast, with its text's line count and length, which decide where it folds. */
-export interface Prose extends Root {
-  data: Data & { lines: number; chars: number };
+/**
+ * Prose: markdown as hast, with its text's line count and length, which decide where it folds. `written`: it wasn't read
+ * as markdown, so its line breaks are real ones.
+ */
+export interface Prose extends SafeHast {
+  data: Data & { lines: number; chars: number; written?: true };
 }
 
 /** Text as written (a system message, a reminder): hast holding one text node. */
-export interface Plain extends Root {
+export interface Plain extends SafeHast {
   data?: Data;
 }
 
@@ -132,13 +135,14 @@ export interface StepNode extends Parent {
   children: (Part | CallNode)[];
 }
 
-/** Something a step says, as hast; `data.part` says what it is. */
-export type Part =
+/** Something a step says, as hast; `data.part` says what it is. `bytes`: how large its whole text was, where some of it is left out here. */
+export type Part = { data: { bytes?: number } } & (
   | (Prose & { data: { part: "prompt" | "text" | "thought" } })
   | (Prose & { data: { part: "message"; via: Via } })
   | (Plain & { data: { part: "system"; tag?: string } })
   | (Plain & { data: { part: "reminder" } })
-  | (Prose & { data: NoticePart });
+  | (Prose & { data: NoticePart })
+);
 
 export interface Via {
   /** Who sent it and where: `Simon · LIFE-12`. */
@@ -146,6 +150,17 @@ export interface Via {
   /** What carried it: `board`, or anything else for a tray. */
   channel?: string;
 }
+
+/** A message with its parts as nodes. A `notice` part names the call it is about: `toolUseId` is that call's `id`. */
+export interface MessageTree extends Omit<Message, "children"> {
+  children: MessageNode[];
+}
+
+export type MessageNode =
+  | Part
+  | CallNode
+  | Extract<MessagePart, { type: "media" | "error" }>
+  | { type: "compaction"; summary?: Prose; bytes?: number };
 
 /** A subagent's notification of where it stands, the prose its result. */
 export interface Notice {
@@ -198,7 +213,8 @@ export type ToolKind =
   | "skill"
   | "other";
 
-export type CallStatus = "done" | "failed" | "unknown";
+/** running: only a message on its own says it (message.ts); a whole document can't tell it from unknown. */
+export type CallStatus = "running" | "done" | "failed" | "unknown";
 
 /** A tool call: its row, and what came back (its result). */
 export interface CallNode extends Parent {
@@ -222,6 +238,10 @@ export interface CallNode extends Parent {
   /** A message it sent another agent. */
   message?: Prose;
   task?: Task;
+  /** How large its whole input was, where some of it is left out here. */
+  inputBytes?: number;
+  /** For a call that started a subagent. `thread`: its own conversation. */
+  subagent?: { name?: string; thread?: string };
   /** Folded on from later steps: a subagent's notifications, in the order they came. */
   notices?: Notice[];
   /** Folded on from the step after it: a skill's instructions. */
@@ -329,7 +349,11 @@ export interface Task {
 }
 
 /** What came back from a call, as its popover shows it. */
-export type ResultNode = Node & { type: "result" } & (
+export type ResultNode = Node & {
+  type: "result";
+  /** How large the whole output was, where some of it is left out here. */
+  bytes?: number;
+} & (
     | { kind: "terminal"; terminals: Terminal[] }
     | {
         kind: "message";

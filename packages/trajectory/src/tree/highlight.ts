@@ -67,6 +67,10 @@ function classOf(token: ThemedTokenWithVariants): number {
 let core: Promise<HighlighterCore> | undefined;
 const failed = new Set<string>();
 
+/** Longer code, and longer lines in it, stay plain. */
+const MAX_CODE = 50_000;
+const LIMITS = { tokenizeMaxLineLength: 2_000 };
+
 const highlighter = () =>
   (core ??= createHighlighterCore({
     engine: createJavaScriptRegexEngine(),
@@ -108,7 +112,7 @@ function tokensOf(
   }
   try {
     return h
-      .codeToTokensWithThemes(code, { lang, themes: THEMES })
+      .codeToTokensWithThemes(code, { lang, themes: THEMES, ...LIMITS })
       .map((row) => {
         const tokens = row.map((t) => ({
           content: t.content,
@@ -352,10 +356,15 @@ function targetsOf(tree: unknown): Target[] {
 /**
  * Adds `data.tokens` to every code element in `tree` (a trajectory, a step,
  * or any part of one), loading the languages it needs. Changes `tree`, and
- * returns it.
+ * returns it. `except`: a code element that stays plain, such as one that is
+ * still being written.
  */
-export async function highlight<T>(tree: T): Promise<T> {
-  const targets = targetsOf(tree);
+export async function highlight<T>(tree: T, except?: Code): Promise<T> {
+  const targets = targetsOf(tree).filter(({ code }) => {
+    const isLong = textOf(code).length > MAX_CODE;
+    if (isLong) delete code.data?.tokens;
+    return code !== except && !isLong;
+  });
   if (!targets.length) return tree;
   const h = await highlighter();
   const langs = new Set<string>();

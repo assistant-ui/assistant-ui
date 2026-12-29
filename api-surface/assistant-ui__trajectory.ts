@@ -137,6 +137,11 @@ interface CallNode extends Parent {
   }[];
   message?: Prose;
   task?: Task;
+  inputBytes?: number;
+  subagent?: {
+    name?: string;
+    thread?: string;
+  };
   notices?: Notice[];
   instructions?: Prose;
   progress?: Prose;
@@ -145,7 +150,7 @@ interface CallNode extends Parent {
   ];
 }
 
-type CallStatus = "done" | "failed" | "unknown";
+type CallStatus = "done" | "failed" | "running" | "unknown";
 
 interface CanonicalAction {
   type?: string;
@@ -240,9 +245,7 @@ interface ClaudeCodeFoldOptions {
   persisted?: (name: string) => string | undefined;
 }
 
-interface Code extends Element {
-  tagName: "code";
-}
+type Code = SafeCode;
 
 interface CodexFoldOptions {
   path: string;
@@ -512,11 +515,20 @@ interface MessageCall {
   inputBytes?: number;
   preview?: string;
   bytes?: number;
+  error?: string;
   subagent?: {
     name?: string;
     thread?: string;
   };
 }
+
+type MessageNode = Part$1 | CallNode | Extract<MessagePart, {
+  type: "error" | "media";
+}> | {
+  type: "compaction";
+  summary?: Prose;
+  bytes?: number;
+};
 
 interface MessagePage {
   messages: Message[];
@@ -537,10 +549,16 @@ type MessagePart = {
 } | {
   type: "compaction";
   summary?: string;
+  bytes?: number;
 } | {
   type: "error";
   message: string;
+  bytes?: number;
 };
+
+interface MessageTree extends Omit<Message, "children"> {
+  children: MessageNode[];
+}
 
 type Meta = string | {
   path: string;
@@ -653,7 +671,11 @@ type Part = {
   language: string;
 };
 
-type Part$1 = (Prose & {
+type Part$1 = {
+  data: {
+    bytes?: number;
+  };
+} & ((Prose & {
   data: {
     part: "prompt" | "text" | "thought";
   };
@@ -673,7 +695,7 @@ type Part$1 = (Prose & {
   };
 }) | (Prose & {
   data: NoticePart;
-});
+}));
 
 interface Piece {
   text: string;
@@ -709,7 +731,7 @@ interface Piece$1 {
   muted?: number[];
 }
 
-interface Plain extends Root {
+interface Plain extends SafeHast {
   data?: Data$1;
 }
 
@@ -720,10 +742,11 @@ interface Principal {
   extensions?: Extensions;
 }
 
-interface Prose extends Root {
+interface Prose extends SafeHast {
   data: Data$1 & {
     lines: number;
     chars: number;
+    written?: true;
   };
 }
 
@@ -762,6 +785,7 @@ interface Redirect {
 
 type ResultNode = Node & {
   type: "result";
+  bytes?: number;
 } & ({
   kind: "terminal";
   terminals: Terminal[];
@@ -985,7 +1009,7 @@ declare const TOKEN_CLASSES: readonly (readonly [
 
 declare const TRAJECTORY_SCHEMA_VERSION = "trajectory-v1";
 
-declare const TREE_VERSION = 5;
+declare const TREE_VERSION = 6;
 
 interface Task {
   background: boolean;
@@ -1187,6 +1211,7 @@ type TranscriptProps = Omit<ComponentProps<"div">, "children"> & {
 });
 
 interface TreeContext {
+  read?: (text: string) => Prose;
   lineage: TrajectoryLineage;
   agents: Map<string, string>;
   calls: Map<string, string[]>;
@@ -1289,7 +1314,7 @@ declare module "hast" {
 
 declare function headerOf(entry: TrajectoryWithSteps, call?: string): TrajectoryNode | SubagentNode;
 
-declare function highlight<T>(tree: T): Promise<T>;
+declare function highlight<T>(tree: T, except?: Code): Promise<T>;
 
 declare namespace entry_root_exports {
   export { Action, AgentMetadata, ApprovalInfo, BlobReference, CanonicalAction, CanonicalFileRead, CanonicalFileWrite, CanonicalSearch, CanonicalShellCommand, CanonicalSubagent, CanonicalWebFetch, Citation, CompactionInfo, ContentPart, DocumentMeta, EnvironmentDefinition, ErrorInfo, ExtensionRecord, Extensions, FinalMetrics, GranularTokenUsage, MediaSource, ModelMetadata, OutputContentPart, OutputContentPartType, Principal, ReasoningContent, Session, SessionRecord, Step, StepMetrics, StopReason, TRAJECTORY_SCHEMA_VERSION, Timestamp, ToolDefinition, Trajectory, TrajectoryDocument, TrajectoryLineageReason, TrajectoryStatus, TrajectoryWithSteps, TruncationInfo, parseTrajectory, readAtif };
@@ -1410,7 +1435,7 @@ declare namespace entry_react_tree_exports {
 }
 
 declare namespace entry_tree_exports {
-  export { CallNode, CallStatus, Code, Piece as CommandPiece, Statement as CommandStatement, DIFF_COLLAPSE_AT, DIFF_PREVIEW_LINES, Diff, Hunk, Input, Label, Line, Meta, Model, Notice, NoticePart, Part$1 as Part, Piece$1 as Piece, Plain, Prose, RecordedCommand, RecordedStatement, Redirect, ResultNode, Role, Shell, Statement$1 as Statement, StepNode, SubagentNode, TOKEN_CLASSES, TREE_VERSION, Task, TaskState, Terminal, ToTreeOptions, ToolKind, Totals, TrajectoryNode, TreeContext, Via, attachBefore, callOf, createTranscriptSource, foldKeyOf, headerOf, highlight, piecesOf, statementState, statementsOf, stepToTree, taskState, textOf, toHast, toTree, tokenRuns, totalsLine, totalsOf, treeContext, writtenText };
+  export { CallNode, CallStatus, Code, Piece as CommandPiece, Statement as CommandStatement, DIFF_COLLAPSE_AT, DIFF_PREVIEW_LINES, Diff, Hunk, Input, Label, Line, MessageNode, MessageTree, Meta, Model, Notice, NoticePart, Part$1 as Part, Piece$1 as Piece, Plain, Prose, RecordedCommand, RecordedStatement, Redirect, ResultNode, Role, Shell, Statement$1 as Statement, StepNode, SubagentNode, TOKEN_CLASSES, TREE_VERSION, Task, TaskState, Terminal, ToTreeOptions, ToolKind, Totals, TrajectoryNode, TreeContext, Via, attachBefore, callOf, createTranscriptSource, foldKeyOf, headerOf, highlight, piecesOf, statementState, statementsOf, stepToTree, taskState, textOf, toHast, toTree, tokenRuns, totalsLine, totalsOf, treeContext, writtenText };
 }
 
 declare function usageOf(s: FileSummary): Usage;

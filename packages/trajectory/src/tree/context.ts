@@ -20,7 +20,7 @@ import {
   type TrajectoryLineage,
 } from "./document.ts";
 import { proseOf } from "./markdown.ts";
-import { taskState, type CallNode, type Notice } from "./nodes.ts";
+import { taskState, type CallNode, type Notice, type Prose } from "./nodes.ts";
 import {
   isBackground,
   noticeOf,
@@ -48,6 +48,8 @@ const SKILL_BASE = /^Base directory for this skill: [^\n]*\n*/;
  * or highlighting.
  */
 export interface TreeContext {
+  /** How a notification's result is read; as Markdown unless given. */
+  read?: (text: string) => Prose;
   lineage: TrajectoryLineage;
   agents: Map<string, string>;
   /** Each call of the shown run and its subagents, with the calls (outermost first) that hold it. */
@@ -150,7 +152,12 @@ export function foldKeyOf(
       ? (context.skills.get(action.action_id)?.instructions ?? null)
       : null,
     kind === "task"
-      ? (progressOf(action, entry, context, notices?.map(noticeOf)) ?? null)
+      ? (progressOf(
+          action,
+          entry,
+          context,
+          notices?.map((notice) => noticeOf(notice)),
+        ) ?? null)
       : null,
   ]);
 }
@@ -163,7 +170,7 @@ export function foldOnto(
   context: TreeContext,
 ) {
   const notices = context.notices.get(action.action_id);
-  if (notices?.length) call.notices = notices.map(noticeOf);
+  if (notices?.length) call.notices = notices.map((notice) => noticeOf(notice));
   const instructions = context.skills.get(action.action_id)?.instructions;
   if (instructions !== undefined && call.kind === "skill")
     call.instructions = proseOf(instructions);
