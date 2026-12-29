@@ -287,7 +287,7 @@ const commandOf = (command: string) =>
 const MAX_COMMAND = 20_000;
 
 /** A command as written, one piece, for one that is too long or nested too deep to fold. */
-function writtenShell(command: string, description?: string): Shell {
+export function writtenShell(command: string, description?: string): Shell {
   return {
     command,
     ...(description !== undefined && { description }),

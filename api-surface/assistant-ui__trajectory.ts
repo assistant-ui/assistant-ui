@@ -557,6 +557,12 @@ interface MessageTree extends Omit<Message, "children"> {
   children: MessageNode[];
 }
 
+interface MessageTreeOptions {
+  maxBytes: number;
+  cwd?: string;
+  plain?: boolean;
+}
+
 type Meta = string | {
   path: string;
 } | {
@@ -1328,6 +1334,8 @@ declare const logFormats: Record<"claude-code", (options: {
   session: string;
 }) => LogFormat>;
 
+declare function messageTree(message: Message, options: MessageTreeOptions): Promise<MessageTree>;
+
 declare function modelsOf(s: FileSummary): Record<string, number>;
 
 declare function oneLogDocument(converter: string, trajectories: TrajectoryWithSteps[], session: string | undefined, title?: string): TrajectoryDocument;
@@ -1335,6 +1343,8 @@ declare function oneLogDocument(converter: string, trajectories: TrajectoryWithS
 declare const parseTrajectory: (text: string) => TrajectoryDocument;
 
 declare function piecesOf(command: string, parts?: readonly Part[]): Piece[];
+
+declare function plainMessageTree(message: Message, _param4: Pick<MessageTreeOptions, "maxBytes">): MessageTree;
 
 declare function preloadTrajectoryTranscript(): Promise<void>;
 
@@ -1349,10 +1359,10 @@ declare function readMessages(format: LogFormat, lines: Iterable<LogEntry>, opti
   tip?: string;
 }): MessagePage;
 
-declare function readT3CodeMessages(_param4: T3CodeFoldOptions & {
+declare function readT3CodeMessages(_param5: T3CodeFoldOptions & {
   records: Iterable<string>;
   rows: Iterable<string>;
-}, _param5: {
+}, _param6: {
   count: number;
   tip?: string;
 }): MessagePage;
@@ -1432,7 +1442,7 @@ declare namespace entry_react_tree_exports {
 }
 
 declare namespace entry_tree_exports {
-  export { CallNode, CallStatus, Code, Piece as CommandPiece, Statement as CommandStatement, DIFF_COLLAPSE_AT, DIFF_PREVIEW_LINES, Diff, Hunk, Input, Label, Line, MessageNode, MessageTree, Meta, Model, Notice, NoticePart, Part$1 as Part, Piece$1 as Piece, Plain, Prose, RecordedCommand, RecordedStatement, Redirect, ResultNode, Role, Shell, Statement$1 as Statement, StepNode, SubagentNode, TOKEN_CLASSES, TREE_VERSION, Task, TaskState, Terminal, ToTreeOptions, ToolKind, Totals, TrajectoryNode, TreeContext, Via, attachBefore, callOf, createTranscriptSource, foldKeyOf, headerOf, highlight, piecesOf, statementState, statementsOf, stepToTree, taskState, textOf, toHast, toTree, tokenRuns, totalsLine, totalsOf, treeContext, writtenText };
+  export { CallNode, CallStatus, Code, Piece as CommandPiece, Statement as CommandStatement, DIFF_COLLAPSE_AT, DIFF_PREVIEW_LINES, Diff, Hunk, Input, Label, Line, MessageNode, MessageTree, MessageTreeOptions, Meta, Model, Notice, NoticePart, Part$1 as Part, Piece$1 as Piece, Plain, Prose, RecordedCommand, RecordedStatement, Redirect, ResultNode, Role, Shell, Statement$1 as Statement, StepNode, SubagentNode, TOKEN_CLASSES, TREE_VERSION, Task, TaskState, Terminal, ToTreeOptions, ToolKind, Totals, TrajectoryNode, TreeContext, Via, attachBefore, callOf, createTranscriptSource, foldKeyOf, headerOf, highlight, messageTree, piecesOf, plainMessageTree, statementState, statementsOf, stepToTree, taskState, textOf, toHast, toTree, tokenRuns, totalsLine, totalsOf, treeContext, writtenText };
 }
 
 declare function usageOf(s: FileSummary): Usage;

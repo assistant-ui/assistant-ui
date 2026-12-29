@@ -137,7 +137,7 @@ function tidyHast<T extends Root | Element>(node: T): T {
 }
 
 /** Text as written, as prose: its lines one paragraph. */
-const writtenOf = (text: string): Prose => ({
+export const writtenOf = (text: string): Prose => ({
   type: "root",
   children: text
     ? [
