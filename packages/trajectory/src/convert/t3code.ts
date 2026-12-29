@@ -114,6 +114,8 @@ function effortOf(options: unknown): string | undefined {
 
 /** T3 Code cuts the middle out of a very long input or output. */
 const REMOVED = /\n\[\d+ characters removed\]\n/;
+/** How many rows above a stop its request is looked for: between the two is only what the agent still did. */
+const LOOK_BACK = 1_024;
 const PREPARATION = /:native-item:workspace-preparation(?:%3A|:)/;
 const DIFF = /^(?:diff --git |--- |\+\+\+ |@@ |Index: |\*\*\* Begin Patch)/m;
 
@@ -549,7 +551,7 @@ interface T3CodeThread extends LogFold {
   ordinalOf(id: string): number;
   /** Whether an item is one T3 Code put between a turn's own. */
   isNote(id: string): boolean;
-  /** A stop's note is left out for want of its request, which can still come: the turn's own rows aren't all given. */
+  /** A stop's note is left out for want of its request, which can still come (isOpen). */
   readonly isUnsure: boolean;
 }
 
@@ -754,14 +756,20 @@ export function t3codeThread({
   const turnOf = (item: Json) =>
     str(item.runId) ?? str(rootOf(item)?.id) ?? str(item.providerTurnId);
 
-  const topOf = (all: Row[]) =>
-    all.reduce<Row | undefined>(
-      (top, row) =>
-        top && (num(top.item.ordinal) ?? 0) <= (num(row.item.ordinal) ?? 0)
-          ? top
-          : row,
-      undefined,
+  /**
+   * Whether the request of a stop can still come: neither the message its run began with nor LOOK_BACK rows above it are
+   * here yet.
+   */
+  const isOpen = (stop: Json, all: Row[]) => {
+    const began = tables.runs.get(stop.runId)?.userMessageId;
+    const above = all.filter(
+      ({ item }) => (num(item.ordinal) ?? 0) < (num(stop.ordinal) ?? 0),
     );
+    return (
+      above.length < LOOK_BACK &&
+      !above.some(({ item }) => began && item.messageId === began)
+    );
+  };
 
   /**
    * The thread's rows as T3 Code shows them: rewound turns, waiting messages and replaced attempts left out. So is its own
@@ -779,8 +787,8 @@ export function t3codeThread({
         .map(({ item }) => item.runId),
     );
     const attempts = [...tables.attempts.values()];
-    /** The runs whose stop is left out below. */
-    const left = new Set<unknown>();
+    /** The stops left out below. */
+    const left: Json[] = [];
     const visible = all.filter(({ item }) => {
       const run = tables.runs.get(item.runId);
       if (run?.status === "rolled_back") return false;
@@ -802,10 +810,10 @@ export function t3codeThread({
             a.runId === item.runId &&
             a.rootNodeId === item.nodeId,
         );
-      if (isReplaced) left.add(item.runId);
+      if (isReplaced) left.push(item);
       return !isReplaced;
     });
-    unsure = left.size > 0 && left.has(topOf(all)?.item.runId);
+    unsure = left.some((stop) => isOpen(stop, all));
     const id = (r: Row) => String(r.item.id);
     visible.sort(
       (a, b) =>
