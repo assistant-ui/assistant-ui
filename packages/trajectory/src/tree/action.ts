@@ -187,8 +187,8 @@ export function kindOf(action: Action): ToolKind {
   if (canonical?.subagent) return "task";
   if (canonical?.mcp || name.startsWith("mcp__")) return "mcp";
   if (canonical?.skill_activate) return "skill";
-  const named = TOOL_NAMES[name.toLowerCase()];
-  if (named) return named;
+  const known = name.toLowerCase();
+  if (Object.hasOwn(TOOL_NAMES, known)) return TOOL_NAMES[known]!;
   if (canonical?.file_write) {
     return canonical.file_write.operation === "create" ? "write" : "edit";
   }

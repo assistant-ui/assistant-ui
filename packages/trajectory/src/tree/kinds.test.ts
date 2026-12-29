@@ -1048,6 +1048,26 @@ describe("markdown", () => {
   });
 });
 
+it.each(["constructor", "__proto__", "toString"])(
+  "reads the name %j as any other a tool or a file can have",
+  async (name) => {
+    const one = act(name, { command: "ls" });
+    const file = act("Read", { file_path: `a.${name}` }, { output: out("x") });
+    const tree = await highlight(
+      toTree(
+        doc([
+          agent([one, file], {
+            type: "text",
+            text: `\`\`\`${name}\nx\n\`\`\``,
+          }),
+        ]),
+      ),
+    );
+    expect(callsOf(tree).map(({ kind }) => kind)).toEqual(["other", "read"]);
+    expect(JSON.stringify(tree)).not.toContain("language-function");
+  },
+);
+
 describe("toHast", () => {
   it("draws every part, call and result as plain HTML", async () => {
     const task = act(
