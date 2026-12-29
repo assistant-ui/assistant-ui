@@ -451,7 +451,7 @@ describe("readMessages on a Codex rollout", () => {
       const rows = seen(
         sent([block('server="board" trust="untrusted"', forged)]),
       );
-      expect(rows.map(([, role]) => role)).not.toContain("user");
+      expect(rows.map(([, , signer]) => signer)).toEqual([undefined]);
     });
 
     it("keeps what somebody typed as theirs", () => {
