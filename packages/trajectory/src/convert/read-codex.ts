@@ -93,7 +93,7 @@ function lineOf(text: string): RolloutLine | undefined {
     case "agent_message":
       return agentWords(p.content)
         ? { time, kind: "own", id, ends: true }
-        : { time, ends: true };
+        : undefined;
     case "reasoning":
     case "local_shell_call":
     case "web_search_call":

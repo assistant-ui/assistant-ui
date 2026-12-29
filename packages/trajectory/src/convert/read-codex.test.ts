@@ -756,7 +756,9 @@ describe("what another agent wrote to this one", () => {
     says("a1", "assistant", "On it"),
     wrote("amsg_2", "And b.ts", [sealed]),
     says("a2", "assistant", "Both done"),
+    // one without words is no message, and the answer goes on through it
     item("agent_message", { id: "amsg_3", author: "/root", content: [sealed] }),
+    says("a3", "assistant", "Anything else?"),
     usage,
     event("task_complete"),
   ];
@@ -771,6 +773,10 @@ describe("what another agent wrote to this one", () => {
     });
     expect(messages[0]!.from).not.toHaveProperty("signed");
     expect(messages[2]!.children).toEqual([{ type: "text", text: "And b.ts" }]);
+    expect(messages[3]!.children).toEqual([
+      { type: "text", text: "Both done" },
+      { type: "text", text: "Anything else?" },
+    ]);
     for (const count of [1, 2, 3])
       expect(inPages(lines, count)).toEqual(messages);
   });
