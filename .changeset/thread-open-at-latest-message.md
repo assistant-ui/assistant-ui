@@ -2,4 +2,4 @@
 "@assistant-ui/store": patch
 ---
 
-fix: saved conversations open at their latest message instead of stopping short once long messages take their real height.
+fix: switching conversations while a sent message is still scrolling opens the next one at its latest message.
