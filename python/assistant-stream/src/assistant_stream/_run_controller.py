@@ -11,6 +11,7 @@ from assistant_stream.assistant_stream_chunk import (
     ReasoningPartStartChunk,
     ToolCallApproval,
     ToolCallApprovalChunk,
+    ToolCallArgsTextFinishChunk,
     ToolModelContentPart,
     ToolResultChunk,
     DataChunk,
@@ -55,6 +56,7 @@ class RunController:
         self._stream_tasks = []
         self._tool_calls: dict[str, ToolCallController] = {}
         self._step_tool_calls: list[ToolCallController] = []
+        self._pending_finishes: dict[ToolCallController, ToolCallArgsTextFinishChunk] = {}
         self._state_manager = StateManager(self._put_chunk_nowait, state_data)
         self._parent_id = parent_id
         self._cancelled_event = asyncio.Event()
@@ -74,6 +76,7 @@ class RunController:
         controller._stream_tasks = self._stream_tasks
         controller._tool_calls = self._tool_calls
         controller._step_tool_calls = self._step_tool_calls
+        controller._pending_finishes = self._pending_finishes
         controller._state_manager = self._state_manager
         controller._parent_id = parent_id
         controller._cancelled_event = self._cancelled_event
@@ -152,6 +155,19 @@ class RunController:
 
         return controller
 
+    def _emit_tool_chunk(self, tool: ToolCallController, chunk: AssistantStreamChunk) -> None:
+        self._state_manager.flush()
+        if isinstance(chunk, ToolCallArgsTextFinishChunk):
+            self._pending_finishes[tool] = chunk
+        self._loop.call_soon_threadsafe(self._forward_tool_chunk, tool, chunk)
+
+    def _forward_tool_chunk(self, tool: ToolCallController, chunk: AssistantStreamChunk) -> None:
+        if isinstance(chunk, ToolCallArgsTextFinishChunk):
+            if self._pending_finishes.pop(tool, None) is None:
+                return
+        if not tool._discarded:
+            self._queue.put_nowait(chunk)
+
     def set_tool_call_approval(self, tool_call_id: str, approval: ToolCallApproval) -> None:
         tool = self._tool_calls.get(tool_call_id)
         if tool is not None:
@@ -181,7 +197,13 @@ class RunController:
             messages=messages,
             model_content=model_content,
         )
+        # Older clients release the call at part-finish. A result already available
+        # before the queued close runs can still settle the call first.
+        tool = self._tool_calls.get(tool_call_id)
+        finish = self._pending_finishes.pop(tool, None) if tool and not is_preliminary else None
         self._flush_and_put_chunk(chunk)
+        if finish is not None:
+            self._put_chunk_nowait(finish)
 
     def add_stream(self, stream: AsyncGenerator[AssistantStreamChunk, None]) -> None:
         """Append a substream to the main stream."""

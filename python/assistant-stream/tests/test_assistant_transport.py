@@ -642,6 +642,8 @@ async def test_assistant_transport_encoder_interleaved_text_keeps_tool_args_inta
         "isError": False,
         "path": tool_path,
     } in collected
+    result = next(i for i, frame in enumerate(collected) if frame["type"] == "result")
+    assert result < collected.index({"type": "part-finish", "path": tool_path})
     text_deltas = [
         c["textDelta"]
         for c in collected

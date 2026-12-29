@@ -711,8 +711,8 @@ async def test_immediate_tool_result_does_not_overtake_the_arguments(off_loop: b
     assert [chunk.type for chunk in chunks] == [
         "tool-call-begin",
         "tool-call-delta",
-        "tool-call-args-text-finish",
         "tool-result",
+        "tool-call-args-text-finish",
     ]
     assert chunks[1].args_text_delta == '{"city":"Oslo"}'
 

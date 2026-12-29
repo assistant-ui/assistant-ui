@@ -54,13 +54,7 @@ class ToolCallController:
         elif chunk is None:
             self._run = None
         else:
-            # A separate reader task lets a result written to the run overtake its arguments.
-            run._state_manager.flush()
-            self.loop.call_soon_threadsafe(self._forward, run._queue, chunk)
-
-    def _forward(self, queue, chunk: AssistantStreamChunk) -> None:
-        if not self._discarded:
-            queue.put_nowait(chunk)
+            run._emit_tool_chunk(self, chunk)
 
     def append_args_text(self, args_text_delta: str) -> None:
         """Append an args text delta to the stream."""
