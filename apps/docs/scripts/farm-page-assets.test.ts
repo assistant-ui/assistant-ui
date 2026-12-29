@@ -1,7 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
-import NextImage from "next/image";
 import {
   firstLoadAssets,
   matchPageRoute,
@@ -25,15 +22,10 @@ describe("Farm production assets", () => {
     ]);
   });
 
-  it("rejects images that still require Next's optimizer", () => {
-    const image = renderToStaticMarkup(
-      createElement(NextImage, {
-        src: "/example.png",
-        alt: "Example",
-        width: 100,
-        height: 100,
-      }),
-    );
+  it.each([
+    '<img src="/_next/image?url=%2Fexample.png&amp;w=256&amp;q=75" alt="Example">',
+    '<img src="/example.png" srcset="/example.png 1x, /_next/image?url=%2Fexample.png&amp;w=512&amp;q=75 2x" alt="Example">',
+  ])("rejects images that still require Next's optimizer: %s", (image) => {
     expect(() =>
       firstLoadAssets(image + '<script src="/boot.js"></script>', {
         boot: { file: "boot.js" },

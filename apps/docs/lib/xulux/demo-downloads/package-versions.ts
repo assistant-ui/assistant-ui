@@ -97,11 +97,15 @@ async function dependencyVersion(
     }
   }
 
-  const docsPkg = await readPackageJson("apps/docs/package.json");
+  const pkg = await readPackageJson(
+    name === "next"
+      ? "templates/default/package.json"
+      : "apps/docs/package.json",
+  );
   const version =
-    docsPkg.dependencies?.[name] ??
-    docsPkg.devDependencies?.[name] ??
-    docsPkg.peerDependencies?.[name];
+    pkg.dependencies?.[name] ??
+    pkg.devDependencies?.[name] ??
+    pkg.peerDependencies?.[name];
 
   if (isInstallableVersion(version)) {
     return version;
@@ -118,7 +122,7 @@ function isInstallableVersion(version: unknown): version is string {
   );
 }
 
-// Every dependency falls back to the docs manifest, so a request would
+// Dependencies share manifests, so a request would
 // otherwise read and parse the same file once per name.
 export function createPackageJsonReader(
   reader: RepoSourceReader,
