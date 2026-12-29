@@ -113,3 +113,56 @@ it.each([
     unmount();
   },
 );
+
+it("renders a completed tool call with isError as Failed tool with an error icon and result", async () => {
+  const { el, unmount } = mountToolFallback(
+    { status: { type: "complete", reason: "stop" } },
+    { result: "Error: connect ECONNREFUSED", isError: true },
+  );
+
+  let trigger!: HTMLButtonElement;
+  await vi.waitFor(async () => {
+    await nextTick();
+    trigger = el.querySelector<HTMLButtonElement>(
+      '[data-slot="aui_tool-fallback-trigger"]',
+    )!;
+    expect(trigger?.textContent).toContain("Failed tool: computer_call");
+  });
+
+  const iconClass = trigger.querySelector("svg")?.getAttribute("class") ?? "";
+  expect(iconClass).toContain("lucide-circle-x");
+  expect(iconClass).not.toContain("lucide-check");
+
+  trigger.click();
+  await vi.waitFor(async () => {
+    await nextTick();
+    expect(
+      el.querySelector('[data-slot="aui_tool-fallback-result"]')?.textContent,
+    ).toContain("Error: connect ECONNREFUSED");
+  });
+  expect(el.querySelector('[data-slot="aui_tool-fallback-error"]')).toBeNull();
+
+  unmount();
+});
+
+it("keeps a completed tool call without isError as Used tool with a check icon", async () => {
+  const { el, unmount } = mountToolFallback(
+    { status: { type: "complete", reason: "stop" } },
+    { result: { ok: true } },
+  );
+
+  let trigger!: HTMLButtonElement;
+  await vi.waitFor(async () => {
+    await nextTick();
+    trigger = el.querySelector<HTMLButtonElement>(
+      '[data-slot="aui_tool-fallback-trigger"]',
+    )!;
+    expect(trigger?.textContent).toContain("Used tool: computer_call");
+  });
+
+  const iconClass = trigger.querySelector("svg")?.getAttribute("class") ?? "";
+  expect(iconClass).toContain("lucide-check");
+  expect(iconClass).not.toContain("lucide-circle-x");
+
+  unmount();
+});
