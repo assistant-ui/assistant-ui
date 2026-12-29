@@ -1,5 +1,25 @@
 # assistant-cloud
 
+## 0.3.5
+
+### Patch Changes
+
+- [#11723](https://github.com/assistant-ui/assistant-ui/pull/11723) [`b050149`](https://github.com/assistant-ui/assistant-ui/commit/b0501499882d4032325837e85860872451d3f55b) - treat blank model IDs as missing in run and sampling telemetry. ([@jimmyallinai](https://github.com/jimmyallinai))
+
+- [#11711](https://github.com/assistant-ui/assistant-ui/pull/11711) [`8e8aedc`](https://github.com/assistant-ui/assistant-ui/commit/8e8aedc2aa40462ed8af2b0b721b70d07315df52) - skip empty model IDs when falling back to custom or step metadata and omit empty model IDs from run reports. ([@jimmyallinai](https://github.com/jimmyallinai))
+
+- [#11910](https://github.com/assistant-ui/assistant-ui/pull/11910) [`2aa4262`](https://github.com/assistant-ui/assistant-ui/commit/2aa4262994edf0cffe0d8653419361ceafb90494) - fix(cloud): omit `undefined` query parameter values in `AssistantCloudAPI.makeRawRequest` ([@nawazish2](https://github.com/nawazish2))
+
+- [#11599](https://github.com/assistant-ui/assistant-ui/pull/11599) [`3ca87b4`](https://github.com/assistant-ui/assistant-ui/commit/3ca87b4bacc90d45f69a1a1550aced7999d0ae9e) - omit invalid token counts from runs, steps and stored sampling calls. use valid legacy or step counts when the reported totals are incomplete. clamp negative tool and step timestamps, sampling durations and total step counts to zero and omit nonfinite values. ([@jimmyallinai](https://github.com/jimmyallinai))
+
+- [#11719](https://github.com/assistant-ui/assistant-ui/pull/11719) [`027cf59`](https://github.com/assistant-ui/assistant-ui/commit/027cf59049f6efb857f1b8bd4852e4b3289a85f3) - use the first nonempty model hint in MCP sampling telemetry when the response has no model ID. ([@jimmyallinai](https://github.com/jimmyallinai))
+
+- [#11602](https://github.com/assistant-ui/assistant-ui/pull/11602) [`1f0e77c`](https://github.com/assistant-ui/assistant-ui/commit/1f0e77cee28dec0a8427fa05724a76b249c05e44) - fix: omit non-finite, negative or over-maximum sampling usage counts and fall back to legacy count names instead of recording values the runs endpoint rejects. ([@jimmyallinai](https://github.com/jimmyallinai))
+
+- [#11795](https://github.com/assistant-ui/assistant-ui/pull/11795) [`70cf765`](https://github.com/assistant-ui/assistant-ui/commit/70cf7655e22dc9c4ac96a091a058c1cb02cf93ad) - keep emoji intact at the length limit in message conversion errors and run lease warnings. ([@okisdev](https://github.com/okisdev))
+- Updated dependencies [[`d121e49`](https://github.com/assistant-ui/assistant-ui/commit/d121e49ad2bbd976701b459e5dd3a8139e6bc7be), [`09a14d6`](https://github.com/assistant-ui/assistant-ui/commit/09a14d63714ec0e1a993c066c28a18bafa62783c), [`ad65368`](https://github.com/assistant-ui/assistant-ui/commit/ad6536816f73950c3094eb2092d8f4bb0cb4c25e), [`69618b5`](https://github.com/assistant-ui/assistant-ui/commit/69618b5d1bec655df351fded8a7e063a212d596c)]:
+  - assistant-stream@0.3.66
+
 ## 0.3.4
 
 ### Patch Changes
