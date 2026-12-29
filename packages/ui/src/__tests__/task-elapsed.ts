@@ -1,13 +1,45 @@
 import type { ToolCallTiming } from "@assistant-ui/core";
+import { createElement } from "react";
+import { renderToString } from "react-dom/server";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
-export function testTaskElapsed(
-  useTaskElapsed: (
-    timing: ToolCallTiming | undefined,
-    running: boolean,
-  ) => number | undefined,
-) {
+type ElapsedHook = (
+  timing: ToolCallTiming | undefined,
+  running: boolean,
+) => number | undefined;
+
+export function testTaskElapsedServerRender(useTaskElapsed: ElapsedHook) {
+  it("renders without reading the clock", () => {
+    const now = vi.spyOn(Date, "now");
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    function Probe() {
+      return createElement(
+        "output",
+        null,
+        String(useTaskElapsed({ startedAt: 5_000 }, true)),
+      );
+    }
+
+    try {
+      expect(renderToString(createElement(Probe))).toBe(
+        "<output>undefined</output>",
+      );
+      expect(now).not.toHaveBeenCalled();
+      if (typeof window === "undefined") {
+        expect(errors.mock.calls.flat().join(" ")).not.toMatch(
+          /useLayoutEffect does nothing on the server/,
+        );
+      }
+    } finally {
+      now.mockRestore();
+      errors.mockRestore();
+    }
+  });
+}
+
+export function testTaskElapsed(useTaskElapsed: ElapsedHook) {
+  testTaskElapsedServerRender(useTaskElapsed);
   afterEach(cleanup);
 
   it("returns undefined without timing and the completed duration for settled work", () => {

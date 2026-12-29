@@ -1,6 +1,4 @@
-import { createElement, useLayoutEffect } from "react";
-import { renderToString } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { testTaskElapsed } from "../../../../__tests__/task-elapsed";
 import {
   formatElapsed,
@@ -86,26 +84,4 @@ describe("formatElapsed", () => {
 
 describe("useTaskElapsed", () => {
   testTaskElapsed(useTaskElapsed);
-
-  it("does not read the clock during server render", () => {
-    const Baseline = () => {
-      useLayoutEffect(() => {});
-      return createElement("output", null, "undefined");
-    };
-    const expected = renderToString(createElement(Baseline));
-    const now = vi.spyOn(Date, "now");
-    try {
-      function Probe() {
-        return createElement(
-          "output",
-          null,
-          String(useTaskElapsed({ startedAt: 5_000 }, true)),
-        );
-      }
-      expect(renderToString(createElement(Probe))).toBe(expected);
-      expect(now).not.toHaveBeenCalled();
-    } finally {
-      now.mockRestore();
-    }
-  });
 });
