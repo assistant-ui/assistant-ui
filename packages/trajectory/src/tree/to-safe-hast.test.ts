@@ -136,6 +136,8 @@ describe("what is drawn as written", () => {
     expect(isWritten("x".repeat(30_001))).toBe(true);
     expect(isWritten(`${"> ".repeat(20)}x`)).toBe(false);
     expect(isWritten(`${"> ".repeat(21)}x`)).toBe(true);
+    for (const end of ["\n", "\r", "\r\n"])
+      expect(isWritten(`x${end}${"> ".repeat(21)}x`)).toBe(true);
   });
 
   it("is a command of more than 20,000 characters", () => {
@@ -146,6 +148,16 @@ describe("what is drawn as written", () => {
       return textOf(piece!.code) === command;
     };
     expect([isWhole(20_000), isWhole(20_001)]).toEqual([false, true]);
+  });
+
+  it("is a recorded command that is longer than the one it is for", () => {
+    const text = `ls\n${"a && b\n".repeat(3_000)}`;
+    const recorded = [
+      { text, exit_code: 0, start_time: "2026-12-18T10:00:00Z" },
+    ];
+    const { terminals } = shellOf("ls", { recorded, stdout: "x" });
+    const shown = terminals.map(({ command }) => command && textOf(command));
+    expect(shown).toContain(text);
   });
 
   it("is code of more than 50,000 characters", async () => {

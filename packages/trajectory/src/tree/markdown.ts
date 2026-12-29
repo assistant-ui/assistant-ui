@@ -21,7 +21,7 @@ const MAX_MARKDOWN = 30_000;
 /** So many quotes and lists in each other on one line take the parser minutes. */
 const MAX_NESTED = 20;
 const isDeep = (text: string) =>
-  text.split("\n").some((line) => {
+  text.split(/\r\n?|\n/).some((line) => {
     let i = 0;
     for (let nested = 0; nested <= MAX_NESTED; nested++) {
       MARKER.lastIndex = i;
