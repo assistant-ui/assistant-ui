@@ -229,10 +229,11 @@ function saidOf(
   return { ...root, data: { ...data, part } } as Part;
 }
 
+/** The nodes of each of a message's parts. */
 function nodesOf(
   { role, children }: Message,
   { cwd, plain }: MessageTreeOptions,
-): MessageNode[] {
+): MessageNode[][] {
   const actions = new Map(
     children.flatMap((one) =>
       one.type === "call" ? [[one, actionOf(one)] as const] : [],
@@ -253,7 +254,7 @@ function nodesOf(
   });
   const read = plain ? writtenOf : proseOf;
   context.read = read;
-  return children.flatMap((one): MessageNode[] => {
+  return children.map((one): MessageNode[] => {
     switch (one.type) {
       case "text":
       case "reasoning": {
@@ -335,26 +336,44 @@ function fitted(tree: MessageTree, maxBytes: number): MessageTree {
   return { ...message, more: total - kept, children: children.slice(0, kept) };
 }
 
+/** A tree, and the code block its message was still writing when it had all its parts. */
+type Fit = [tree: MessageTree, open: Code | undefined];
+
 /** The message's trees that fit without their colors, the least cut one first; the last one without its last parts if need be. */
 function* treesOf(
   message: Message,
   options: MessageTreeOptions,
-): Generator<MessageTree> {
+): Generator<Fit> {
   const { maxBytes } = options;
-  let made: { json: string; tree: MessageTree } | undefined;
+  /** The last tree made: its message, each part as it was cut, and the room that part's nodes take. */
+  let made:
+    | { json: string; parts: string[]; sizes: number[]; tree: MessageTree }
+    | undefined;
   for (const step of STEPS) {
     const short = cut(message, step);
     const json = JSON.stringify(short);
+    const parts = short.children.map((one) => JSON.stringify(one));
     const isLast = step === STEPS.at(-1);
-    // Making a tree takes far longer than this; one half as large as its message is rare, and then only cut more.
-    if (!isLast && bytesOf(json) > 2 * maxBytes) continue;
-    // A step that cut nothing more gives the tree that was too large already.
+    // Making a tree takes long. The parts a step leaves as they were take the room they took: where that alone is too
+    // much, its tree can't fit either.
+    const { parts: before, sizes } = made ?? { parts: [], sizes: [] };
+    const same = sizes.filter((_, i) => parts[i] === before[i]);
+    if (!isLast && same.reduce((sum, size) => sum + size, 0) > maxBytes)
+      continue;
     const isNew = json !== made?.json;
-    if (isNew)
-      made = { json, tree: { ...short, children: nodesOf(short, options) } };
+    if (isNew) {
+      const nodes = nodesOf(short, options);
+      made = {
+        json,
+        parts,
+        sizes: nodes.map((of) => sizeOf(of) - 2),
+        tree: { ...short, children: nodes.flat() },
+      };
+    }
     const { tree } = made!;
-    if (isLast) yield fitted(tree, maxBytes);
-    else if (isNew && sizeOf(tree) <= maxBytes) yield tree;
+    const open = lastCode(tree);
+    if (isLast) yield [fitted(tree, maxBytes), open];
+    else if (isNew && sizeOf(tree) <= maxBytes) yield [tree, open];
   }
 }
 
@@ -378,8 +397,8 @@ export function plainMessageTree(
   message: Message,
   { maxBytes }: Pick<MessageTreeOptions, "maxBytes">,
 ): MessageTree {
-  const [tree] = treesOf(message, { maxBytes, plain: true });
-  return tree!;
+  const [first] = treesOf(message, { maxBytes, plain: true });
+  return first![0];
 }
 
 /**
@@ -393,8 +412,8 @@ export async function messageTree(
   if (options.plain) return plainMessageTree(message, options);
   try {
     let last: MessageTree | undefined;
-    for (const tree of treesOf(message, options)) {
-      await highlight(tree.children, lastCode(tree));
+    for (const [tree, open] of treesOf(message, options)) {
+      await highlight(tree.children, open);
       if (sizeOf(tree) <= options.maxBytes) return tree;
       last = tree;
     }

@@ -594,6 +594,28 @@ describe("a tree from another program, or a newer one", () => {
     await waitFor(() =>
       expect(terminals()).toEqual(["all", "ls said", "pwd said"]),
     );
+    cleanup();
+    const silent = { stdout: codeOf(""), stderr: codeOf("\n") };
+    render(
+      <TrajectoryTreeTranscript
+        tree={await treeWith(({ children: [result] }) => ({
+          children: [
+            {
+              ...result,
+              terminals: [
+                { stdout: codeOf("all"), stderr: codeOf("") },
+                said("ls", silent),
+                said("pwd", silent),
+              ],
+            },
+          ],
+        }))}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button"));
+    await waitFor(() =>
+      expect(terminals()).toEqual(["all", undefined, undefined]),
+    );
   });
 
   it("measures the statement after a heredoc without a body", async () => {

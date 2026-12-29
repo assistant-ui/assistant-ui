@@ -136,6 +136,10 @@ const NOTHING: Record<CallStatus, string> = {
 
 const STDERR = "text-red-700/90 dark:text-red-400/90";
 
+/** What a stream shows: its text without the line break that ends it, or nothing when that leaves none. */
+const printed = (code: Code | undefined) =>
+  (code && textOf(code).replace(/\n$/, "")) || undefined;
+
 /** The command a terminal shows: its own, else its call's pieces' text and tokens; of a call without a command, its row's words. */
 function commandOf(terminal: Terminal, call: CallNode): Code {
   if (terminal.command) return terminal.command;
@@ -185,10 +189,10 @@ function TerminalResponse({
   const lines = useMemo(() => linesOf(value, code.data?.tokens), [value, code]);
   const texts = value.split("\n");
   const cut = truncated ? "\n…" : "";
-  const shown = (text: string | undefined) =>
-    text?.replace(/\n$/, "") ? `${text.replace(/\n$/, "")}${cut}` : undefined;
-  const out = shown(terminal.stdout && textOf(terminal.stdout));
-  const err = shown(terminal.stderr && textOf(terminal.stderr));
+  const shown = (code: Code | undefined) =>
+    printed(code) === undefined ? undefined : `${printed(code)}${cut}`;
+  const out = shown(terminal.stdout);
+  const err = shown(terminal.stderr);
   const kept = (text: string | undefined) =>
     text?.replace(/\n$/, "")
       ? `${text.replace(/\n$/, "")}${discarded?.truncated ? "\n…" : ""}`
@@ -318,10 +322,10 @@ function ResponseBody({
       if (call.shell?.statements || !recorded.length)
         return one(picked ?? whole);
       const said = (terminal: Terminal) =>
-        Boolean(terminal.stdout || terminal.stderr);
+        Boolean(printed(terminal.stdout) || printed(terminal.stderr));
       return (
         <div className="divide-border flex flex-col divide-y">
-          {(whole.stderr || whole.exit || !recorded.some(said)
+          {(printed(whole.stderr) || whole.exit || !recorded.some(said)
             ? [whole, ...recorded]
             : recorded
           ).map(one)}
