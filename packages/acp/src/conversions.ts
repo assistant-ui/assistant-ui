@@ -83,7 +83,9 @@ export function threadContentToAcpBlocks(
         break;
       }
       case "audio": {
-        const data = part.audio?.data;
+        const raw = part.audio?.data;
+        if (typeof raw !== "string" || !raw) break;
+        const data = parseDataUrl(raw)?.data ?? raw;
         if (!data) break;
         blocks.push({
           type: "audio",
