@@ -188,19 +188,38 @@ export const pickRollout: LogFormat["pick"] = (lines, { count, tip }) => {
   const parents = new Set<string>();
   /** How many lines were picked before one that may be the last of a parent's copied history. */
   let copy: number | undefined;
-  for (const entry of lines) {
+  const rest = lines[Symbol.iterator]();
+  /** Lines read ahead, to be read as any other. */
+  let ahead: LogEntry[] = [];
+  /** Whether the rollout's first line, within reach above, says that it was forked from another thread. */
+  const isForked = () => {
+    let size = 0;
+    for (let one = rest.next(); !one.done; one = rest.next()) {
+      ahead.push(one.value);
+      size += one.value.text.length;
+      if (size > NEAR) return false;
+    }
+    const first = parsed(ahead.at(-1)?.text ?? "");
+    const meta = first?.type === "session_meta" ? first.payload : undefined;
+    return isObj(meta) && str(meta.forked_from_id) !== undefined;
+  };
+  for (;;) {
+    const entry = ahead.shift() ?? rest.next().value;
+    if (!entry) break;
     if (above) far += entry.text.length;
     if (far > NEAR) break;
     const raw = parsed(entry.text);
     if (!raw) continue;
     // A sub-agent's rollout starts with a copy of its parent's history, which ends where the parent's turn was cut off
     // at the call that started the sub-agent: the conversation begins under that copy. A turn can also name an
-    // earlier one of its own thread, which ends in another way.
+    // earlier one of its own thread, so the rollout's first line has to say that it is a fork.
     const p: Json = isObj(raw.payload) ? raw.payload : {};
     if (copy !== undefined) {
       const isSpawn = p.type === "function_call" && p.name === "spawn_agent";
-      if (isSpawn) picked.length = copy;
-      if (isSpawn) break;
+      if (isSpawn && !ahead.length && isForked()) {
+        picked.length = copy;
+        break;
+      }
       copy = undefined;
     }
     const by = p.turn_attribution;

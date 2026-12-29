@@ -713,6 +713,14 @@ describe("readMessages on a sub-agent's rollout", () => {
         call: "c1",
       })!.text,
     ).toContain("a.ts");
+    // or it was stopped right at such a call, in a rollout that is no fork
+    const unforked = [
+      line("session_meta", { id: "t2", cwd: "/repo" }),
+      ...copied.slice(2),
+      ...own,
+    ];
+    expect(ids(read(unforked).messages)).toEqual(all);
+    expect(ids(inPages(unforked, 1))).toEqual(all);
     const stopped = copied.toSpliced(6, 0, says("a0", "assistant", "Stop"));
     for (const lines of [ended, stopped]) {
       expect(ids(read([...lines, ...own]).messages)).toEqual(all);
