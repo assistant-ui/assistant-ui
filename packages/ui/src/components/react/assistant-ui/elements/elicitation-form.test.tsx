@@ -29,6 +29,23 @@ describe("ElicitationForm", () => {
     expect(document.activeElement).toBe(screen.getByText("Sent to GitHub"));
   });
 
+  it.each([
+    ["request", true],
+    ["accepted", false],
+    ["declined", false],
+  ] as const)("in the %s state, shows needs input: %s", (state, shown) => {
+    render(
+      <ElicitationForm
+        server="GitHub"
+        message="Choose a repository"
+        fields={[]}
+        state={state}
+      />,
+    );
+
+    expect(screen.queryByText("needs input") !== null).toBe(shown);
+  });
+
   it("disables Send until required text is filled in an editable request", () => {
     const onAccept = vi.fn();
 
