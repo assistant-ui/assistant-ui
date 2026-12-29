@@ -573,6 +573,16 @@ describe("Thread", () => {
     ).toBeNull();
   });
 
+  it("distinguishes the edit field from the message input", async () => {
+    render(<UserMessageTestThread />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+
+    const editor = screen.getByRole("textbox", { name: "Edit message" });
+    expect((editor as HTMLTextAreaElement).value).toBe("Hello again");
+    expect(screen.getByRole("textbox", { name: "Message input" })).toBeTruthy();
+  });
+
   it("hides the empty user attachment wrapper", async () => {
     render(<UserMessageTestThread />);
 
