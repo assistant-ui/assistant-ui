@@ -19,6 +19,51 @@ describe("createLangChainStreamingTimingAccessors", () => {
   });
 });
 
+describe("Bedrock Converse reasoning_content blocks", () => {
+  it.each([
+    {
+      name: "nested text",
+      block: { reasoning_content: { text: "Add 12 and 7." } },
+      part: { type: "reasoning", text: "Add 12 and 7." },
+      length: 13,
+    },
+    {
+      name: "a signature alone",
+      block: { reasoning_content: { signature: "sig" } },
+      part: null,
+      length: 0,
+    },
+    {
+      name: "Python redacted content",
+      block: { reasoning_content: { redacted_content: "b3BhcXVl" } },
+      part: null,
+      length: 0,
+    },
+    {
+      name: "JavaScript redacted content",
+      block: { redactedContent: "b3BhcXVl" },
+      part: null,
+      length: 0,
+    },
+    {
+      name: "an unknown shape",
+      block: { reasoningText: { text: "Add 12 and 7." } },
+      part: undefined,
+      length: 0,
+    },
+  ])("converts and counts $name", ({ block, part, length }) => {
+    const content = { type: "reasoning_content", ...block };
+    const { getTextLength } = createLangChainStreamingTimingAccessors<{
+      id: string;
+      content: unknown;
+    }>(() => "ai");
+    expect(convertLangChainContentBlock(content as never)).toEqual(part);
+    expect(getTextLength([{ id: "a1", content: [content] }], "a1")).toBe(
+      length,
+    );
+  });
+});
+
 describe("convertLangChainContentBlock standard content blocks", () => {
   it.each([
     [

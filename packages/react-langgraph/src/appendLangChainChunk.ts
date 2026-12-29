@@ -94,6 +94,7 @@ const mergeNestedReasoning = (
   existing: AiContentBlock,
   item: AiContentBlock,
 ): AiContentBlock | undefined => {
+  if ((item as { type: string }).type !== "reasoning_content") return undefined;
   const previous = (existing as { reasoning_content?: unknown })
     .reasoning_content;
   const delta = (item as { reasoning_content?: unknown }).reasoning_content;
@@ -106,7 +107,9 @@ const mergeNestedReasoning = (
         ? current + value
         : (value ?? current);
   }
-  return Object.assign({ ...existing }, { reasoning_content: merged });
+  return Object.assign(mergeDefined(existing, item), {
+    reasoning_content: merged,
+  });
 };
 
 const chunkToToolCall = (chunk: LangChainToolCallChunk): LangChainToolCall => {

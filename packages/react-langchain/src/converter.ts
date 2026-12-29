@@ -245,17 +245,23 @@ export const convertLangChainContentBlock = (
 };
 
 /**
- * `ChatBedrockConverse` nests its reasoning text one level down, and its
- * signature and redacted deltas carry no text at all.
+ * Python `ChatBedrockConverse` nests its reasoning text one level down, and its
+ * signature and redacted deltas carry no text at all. The JavaScript class uses
+ * the same block type for redacted reasoning only. Any other shape stays
+ * undefined, so the caller reports it as unrepresentable.
  */
 const getBedrockReasoningText = (part: object): string | undefined => {
-  const { type, reasoning_content } = part as {
+  const { type, reasoning_content, redactedContent } = part as {
     type?: unknown;
     reasoning_content?: { text?: unknown } | null;
+    redactedContent?: unknown;
   };
   if (type !== "reasoning_content") return undefined;
-  const text = reasoning_content?.text;
-  return typeof text === "string" ? text : "";
+  if (typeof reasoning_content !== "object" || reasoning_content === null)
+    return typeof redactedContent === "string" ? "" : undefined;
+  return typeof reasoning_content.text === "string"
+    ? reasoning_content.text
+    : "";
 };
 
 const hasVisibleText = (text: unknown): boolean =>

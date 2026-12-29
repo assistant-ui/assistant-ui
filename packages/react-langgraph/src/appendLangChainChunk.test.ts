@@ -399,7 +399,11 @@ it("shows Bedrock Converse reasoning streamed as nested text deltas", () => {
   const message = [
     { type: "reasoning_content", reasoning_content: { text: "Add 12 " } },
     { type: "reasoning_content", reasoning_content: { text: "and 7." } },
-    { type: "reasoning_content", reasoning_content: { signature: "sig" } },
+    {
+      type: "reasoning_content",
+      id: "block-1",
+      reasoning_content: { signature: "sig" },
+    },
   ]
     .map((block) => chunk({ ...block, index: 0 }))
     .concat(chunk({ type: "text", text: "19", index: 1 }))
@@ -408,6 +412,7 @@ it("shows Bedrock Converse reasoning streamed as nested text deltas", () => {
   expect(message?.content).toEqual([
     {
       type: "reasoning_content",
+      id: "block-1",
       reasoning_content: { text: "Add 12 and 7.", signature: "sig" },
       index: 0,
     },
