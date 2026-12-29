@@ -63,6 +63,16 @@ export interface MessagePage {
 const NOTES =
   /^(?:local_command|informational|away_summary|model_refusal_fallback)$/;
 
+/** What Claude Code tells the model beside a message, and nobody else. */
+const ONLY_REMINDERS =
+  /^(?:\s*<system-reminder>(?:(?!<\/system-reminder>)[\s\S])*<\/system-reminder>)+\s*$/;
+const isReminder = ({ role, children }: Message) =>
+  role === "system" &&
+  children.length > 0 &&
+  children.every(
+    (part) => part.type === "text" && ONLY_REMINDERS.test(part.text),
+  );
+
 const resultsIn = ({ message }: Json): Json[] =>
   isObj(message) && Array.isArray(message.content)
     ? message.content.filter((c) => isObj(c) && c.type === "tool_result")
@@ -115,8 +125,12 @@ function claudeCodeLine(text: string): LogLine | undefined {
   if (!id) return undefined;
   if (o.isCompactSummary === true)
     return { kind: "own", ...id, parent, compacts: "summary" };
-  return (typeof content === "string" || Array.isArray(content)) &&
-    content.length
+  const texts = typeof content === "string" ? [{ text: content }] : content;
+  const isQuiet =
+    o.isMeta === true &&
+    Array.isArray(texts) &&
+    texts.every((c) => isObj(c) && ONLY_REMINDERS.test(String(c.text)));
+  return Array.isArray(texts) && texts.length && content !== "" && !isQuiet
     ? { kind: "own", ...id, parent, ...(answers.length && { answers }) }
     : beside;
 }
@@ -283,20 +297,18 @@ export function readMessages(
   );
   const last = fold.steps.findLastIndex(({ source }) => source !== "system");
   const taken = new Set(page.map(({ id }) => id));
-  return {
-    messages: fold.steps.map((step, i) => {
-      const name = page[starts[i]! - 1]!.id;
-      // A line that holds several messages gives its id to the last.
-      let more = 0;
-      while (starts[i + more + 1] === starts[i]) more++;
-      // Words a person sent keep the id they were sent under, once.
-      const sent = step.event_ids?.[0];
-      const isFree = sent !== undefined && !taken.has(sent);
-      const id = isFree ? sent : more ? `${name}#${more}` : name;
-      taken.add(id);
-      const isLast = options.tip === undefined && i >= last;
-      return messageFrom(step, { id, harness: format.agent, isLast });
-    }),
-    above,
-  };
+  const messages = fold.steps.map((step, i) => {
+    const name = page[starts[i]! - 1]!.id;
+    // A line that holds several messages gives its id to the last.
+    let more = 0;
+    while (starts[i + more + 1] === starts[i]) more++;
+    // Words a person sent keep the id they were sent under, once.
+    const sent = step.event_ids?.[0];
+    const isFree = sent !== undefined && !taken.has(sent);
+    const id = isFree ? sent : more ? `${name}#${more}` : name;
+    taken.add(id);
+    const isLast = options.tip === undefined && i >= last;
+    return messageFrom(step, { id, harness: format.agent, isLast });
+  });
+  return { messages: messages.filter((one) => !isReminder(one)), above };
 }

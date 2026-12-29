@@ -555,6 +555,22 @@ describe("readMessages", () => {
         expect(read([channel("u1", null, content)]).messages).toEqual([sent]);
     });
 
+    it("leaves out a line that is nothing but reminders, and counts without it", () => {
+      const note = "<system-reminder>\nTools: a, b\n</system-reminder>";
+      const lines = [
+        user("u1", null, "Begin"),
+        answer("a1", "u1", "m1", said("Yes")),
+        channel("u2", "a1", `${note}\n${note}`),
+        channel("u3", "u2", WORDS),
+      ];
+      expect(ids(read(lines).messages)).toEqual(["u1", "m1", ID]);
+      expect(ids(read(lines, 2).messages)).toEqual(["m1", ID]);
+      // somebody's own words stay, and so does a note with more in it
+      expect(read([user("u1", null, note)]).messages).toHaveLength(1);
+      const more = channel("u1", null, `${note} Continue`);
+      expect(read([more]).messages).toHaveLength(1);
+    });
+
     it("is the same when it came during a turn", () => {
       const { messages } = read([
         user("u1", null, "Begin"),
