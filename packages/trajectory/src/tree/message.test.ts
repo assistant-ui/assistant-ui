@@ -142,6 +142,7 @@ describe("messageTree", () => {
       const { terminals } = ran.children[0] as { terminals: object[] };
       expect(terminals).toHaveLength(1);
       expect(Object.keys(terminals[0]!)).toEqual(["stdout"]);
+      expect(ran.error).toBeUndefined();
     }
     const failed = call({ name: "Read", status: "failed", preview: "Gone" });
     for (const tree of await both(message([failed])))
@@ -385,6 +386,16 @@ describe("a message larger than it may be", () => {
     const long = { name: "n".repeat(20_000) };
     for (const tree of await both(says("hi", { from: long })))
       expect(tree.from).toEqual(long);
+  });
+
+  it("keeps the parts after a call whose names are too long", async () => {
+    const name = "n".repeat(200_000);
+    const long = call({ id: name, name, subagent: { name, thread: name } });
+    const one = message([long, { type: "text", text: "after" }]);
+    for (const tree of await both(one)) {
+      expect(tree.more).toBeUndefined();
+      expect(wordsOf(tree.children[1])).toBe("after");
+    }
   });
 
   it("leaves out the last of too many parts, and says how many", async () => {

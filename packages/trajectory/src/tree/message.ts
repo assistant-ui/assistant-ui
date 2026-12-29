@@ -97,6 +97,10 @@ const only = <T extends object, K extends keyof T>(from: T, ...names: K[]) =>
     ),
   ) as Pick<T, K>;
 
+/** Names and ids at 200 characters each: longer ones are nobody's, and nothing would fit beside them. */
+const named = <T extends MessageCall["input"]>(names: T) =>
+  cutInput(names, 200, 1_000).input as T;
+
 type Step = (typeof STEPS)[number];
 
 /** A text's first part, and how large it all was. */
@@ -132,14 +136,15 @@ function cutPart(one: MessagePart, step: Step): MessagePart[] {
       );
       return [
         {
-          ...only(one, "type", "id", "name", "status", "inputBytes", "bytes"),
+          ...only(one, "type", "status", "inputBytes", "bytes"),
+          ...named(only(one, "id", "name")),
           input,
           ...(isCut && {
             inputBytes: one.inputBytes ?? bytesOf(toJson(one.input)),
           }),
           ...cutInput(said, step.output, 3 * step.output).input,
           ...(one.subagent && {
-            subagent: only(one.subagent, "name", "thread"),
+            subagent: named(only(one.subagent, "name", "thread")),
           }),
         },
       ];
@@ -180,7 +185,8 @@ function writtenCall(action: Action): Omit<CallNode, "status"> {
       : undefined;
   const output = action.output?.map(({ text }) => text).join("\n");
   const error = action.error?.message;
-  const why = error ?? (action.errored ? output : undefined);
+  const why =
+    error ?? (action.errored && kind !== "shell" ? output : undefined);
   const said = {
     ...(output && { stdout: codeOf(output) }),
     ...(error && { stderr: codeOf(error) }),
@@ -349,8 +355,7 @@ const cut = (message: Message, step: Step): Message => {
   const who = from && only(from, "name", "channel", "event", "signed");
   return {
     ...only(message, "type", "role", "status", "more"),
-    // Longer ones are nobody's, and nothing would fit beside them.
-    ...(cutInput(names, 200, 1_000).input as typeof names),
+    ...named(names),
     ...(who && {
       from: cutInput(who, step.text, 4 * step.text).input as typeof who,
     }),
@@ -359,7 +364,7 @@ const cut = (message: Message, step: Step): Message => {
   };
 };
 
-/** A message as written, at once: for when `messageTree` takes too long. It never throws, and is never too large. */
+/** A message as written, at once: for when `messageTree` takes too long. It never throws, and is never larger than `maxBytes`. */
 export function plainMessageTree(
   message: Message,
   { maxBytes }: Pick<MessageTreeOptions, "maxBytes">,

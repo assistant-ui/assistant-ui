@@ -89,6 +89,35 @@ const result = <K extends ResultNode["kind"]>(call: CallNode, kind: K) => {
   return r as Extract<ResultNode, { kind: K }>;
 };
 
+describe("a call the document holds only a part of", () => {
+  it("says how large its input and its output were", () => {
+    const output = [{ type: "text", text: "a.ts" }];
+    for (const name of ["Read", "Bash"]) {
+      const cut = one(
+        act(
+          name,
+          { command: "ls" },
+          {
+            output,
+            truncated_fields: {
+              arguments: { original_bytes: 90_000 },
+              output: { original_bytes: 48_200 },
+            },
+          },
+        ),
+      );
+      expect(cut.inputBytes).toBe(90_000);
+      expect(cut.children[0].bytes).toBe(48_200);
+      const noSize = { truncated_fields: { output: {} } };
+      for (const more of [{}, noSize]) {
+        const whole = one(act(name, { command: "ls" }, { output, ...more }));
+        expect(whole.inputBytes).toBeUndefined();
+        expect(whole.children[0].bytes).toBeUndefined();
+      }
+    }
+  });
+});
+
 describe("labels", () => {
   it.each([
     [
