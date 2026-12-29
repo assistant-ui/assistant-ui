@@ -333,6 +333,60 @@ describe("a message larger than it may be", () => {
     }
   });
 
+  it("keeps the formatting and colors of the parts that fit", async () => {
+    const text = "Run **this**:\n\n```ts\nconst a = 1;\n```";
+    const children = Array.from({ length: 2_000 }, () => ({
+      type: "text" as const,
+      text,
+    }));
+    const tree = await treeOf(message(children));
+    expect(sizeOf(tree)).toBeLessThanOrEqual(maxBytes);
+    expect(tree.children.length).toBeGreaterThan(50);
+    expect(tree.children.length + tree.more!).toBe(2_000);
+    for (const child of tree.children) {
+      expect((child as Part).data).not.toHaveProperty("written");
+      expect(JSON.stringify(child)).toContain('"tokens"');
+    }
+  });
+
+  it("shortens outputs all the way before it shortens an input", async () => {
+    const command = "x".repeat(10_000);
+    const calls = (preview: string) =>
+      message(
+        Array.from({ length: 5 }, (_, i) =>
+          call({ id: `c${i}`, input: { command }, preview }),
+        ),
+      );
+    const shortest = await messageTree(calls("y".repeat(100)), {
+      maxBytes: 1e6,
+    });
+    const large = calls("y".repeat(2_000));
+    for (const tree of await both(large, sizeOf(shortest) + 100)) {
+      expect(tree.children).toHaveLength(5);
+      for (const child of tree.children)
+        expect((child as CallNode).shell!.command).toBe(command);
+    }
+  });
+
+  it("holds 10,000 bytes whatever a message's own names are", async () => {
+    const name = "\0".repeat(5_000);
+    const from = { name, channel: name, event: name, signed: true as const };
+    const one = says("hi", {
+      id: name,
+      harness: name,
+      model: name,
+      at: name,
+      from,
+    });
+    for (const tree of await both(one, 10_000)) {
+      expect(sizeOf(tree)).toBeLessThanOrEqual(10_000);
+      expect(wordsOf(tree.children[0])).toBe("hi");
+    }
+    const long = { name: "n".repeat(20_000) };
+    for (const tree of await both(says("hi", { from: long })))
+      expect(tree.from).toEqual(long);
+  });
+
   it("leaves out the last of too many parts, and says how many", async () => {
     const children = Array.from({ length: 1_000 }, (_, i) =>
       call({ id: `c${i}`, input: { command: "ls" }, preview: "a.ts" }),

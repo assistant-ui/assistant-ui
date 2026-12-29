@@ -65,6 +65,7 @@ export interface LogFormat {
 }
 
 export interface MessagePage {
+  /** One whose id a page read before has too is the same message, delivered again: show it once. */
   messages: Message[];
   /** For the page above: the lines that end at or before `at`, with `line` as its tip; `log`: of another log, by its id. */
   above: { at: number; line: string; log?: string } | undefined;

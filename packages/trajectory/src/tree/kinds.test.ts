@@ -1,9 +1,10 @@
 import { toHtml } from "hast-util-to-html";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Action, Step, TrajectoryDocument } from "../types.ts";
 import { totalsLine } from "../format.ts";
 import { foldKeyOf, stepToTree, toTree, treeContext } from "./convert.ts";
 import { highlight } from "./highlight.ts";
+import { writtenOf } from "./markdown.ts";
 import {
   taskState,
   textOf,
@@ -1046,6 +1047,29 @@ describe("markdown", () => {
       '<p><a href="https://x.dev/">a</a> i [b][none] &#x3C;b>x&#x3C;/b></p><pre><code class="language-text">plain</code></pre>',
     );
   });
+});
+
+it("reads a notice folded onto its call, and its key, as the context says", () => {
+  const task = act("Task", { description: "Dig", prompt: "go" });
+  const note = (words: string): Step => ({
+    source: "system",
+    content: [
+      {
+        type: "text",
+        text: `<task-notification><tool-use-id>${task.action_id}</tool-use-id><status>completed</status><result>${words}</result></task-notification>`,
+      },
+    ],
+  });
+  const document = doc([agent([task]), note("**Done**")]);
+  const entry = document.trajectories[0]!;
+  const read = vi.fn(writtenOf);
+  const context = { ...treeContext(document), read };
+  const step = stepToTree(entry.steps[0]!, 0, entry, context);
+  const [call] = step.children as [CallNode];
+  expect(textOf(call.notices![0]!.result!)).toBe("**Done**");
+  read.mockClear();
+  foldKeyOf(task, entry, context);
+  expect(read).toHaveBeenCalledWith("**Done**");
 });
 
 it.each(["constructor", "__proto__", "toString"])(

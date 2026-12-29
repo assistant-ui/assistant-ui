@@ -156,7 +156,7 @@ export function foldKeyOf(
           action,
           entry,
           context,
-          notices?.map((notice) => noticeOf(notice)),
+          notices?.map((notice) => noticeOf(notice, context.read)),
         ) ?? null)
       : null,
   ]);
@@ -170,7 +170,8 @@ export function foldOnto(
   context: TreeContext,
 ) {
   const notices = context.notices.get(action.action_id);
-  if (notices?.length) call.notices = notices.map((notice) => noticeOf(notice));
+  if (notices?.length)
+    call.notices = notices.map((notice) => noticeOf(notice, context.read));
   const instructions = context.skills.get(action.action_id)?.instructions;
   if (instructions !== undefined && call.kind === "skill")
     call.instructions = proseOf(instructions);

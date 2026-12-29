@@ -4,10 +4,9 @@
 // the page above read down to it. A thread that was reverted goes on in a rollout of its own, whose first line says where
 // in the old one its history ends.
 import { isObj, str, type Json } from "./claude-code-fold.ts";
-import { directCallOf, num } from "./codex.ts";
+import { directCallOf, isForModel, num } from "./codex.ts";
 import { toJson } from "./json.ts";
 import type { LogEntry, LogFormat, MessagePage } from "./read-messages.ts";
-import { withoutTag } from "../tree/scan.ts";
 
 interface RolloutLine {
   /** A piece of the model's answer, or a message of its own; else it is read with the messages around it. */
@@ -39,29 +38,6 @@ interface RolloutLine {
 /** How far, in characters, a page reads past itself: down for its commands' ends, up for the model of an older Codex. */
 const NEAR = 16 << 20;
 const CELL = /Script running with cell ID ([^\s"\\]+)/;
-
-const TAGS = ["environment_context", "user_instructions", "turn_aborted"];
-
-/** Text that is, whole, where Codex is, its instructions, or that it was stopped. */
-function isContext(text: string): boolean {
-  const said = text.trim();
-  // Codex heads a folder's instructions with a line that names it.
-  const block = said.startsWith("# AGENTS.md instructions")
-    ? said.slice(said.indexOf("\n") + 1)
-    : said;
-  const tags = block === said ? TAGS : ["INSTRUCTIONS"];
-  return block !== "" && !tags.reduce(withoutTag, block).trim();
-}
-
-const isForModel = ({ role, content }: Json) => {
-  const parts = typeof content === "string" ? [{ text: content }] : content;
-  return (
-    role === "developer" ||
-    (Array.isArray(parts) &&
-      parts.length > 0 &&
-      parts.every((part) => isObj(part) && isContext(str(part.text) ?? "")))
-  );
-};
 
 function lineOf(text: string): RolloutLine | undefined {
   let o: unknown;
