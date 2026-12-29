@@ -2,4 +2,4 @@
 "cmdfold": patch
 ---
 
-fix(cmdfold): fold a long line of semicolons in linear time, and deeply nested substitutions without a stack overflow
+fix(cmdfold): fold long lines of semicolons, deep groups and deep substitutions without stalling or overflowing the stack

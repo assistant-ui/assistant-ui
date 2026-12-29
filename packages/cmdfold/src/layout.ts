@@ -82,7 +82,11 @@ export function linesOf(command: string): Line[] {
    * whose `(` opened its depth, which already indents them.
    */
   const chains: { depth: number; indents: boolean }[] = [];
-  const level = () => depth + chains.filter((chain) => chain.indents).length;
+  const level = () =>
+    Math.min(
+      depth + chains.filter((chain) => chain.indents).length,
+      MAX_INDENT,
+    );
   /** The depth a `(` on the current line opened. */
   let opened = -1;
   const newLine = (): Line => ({
@@ -377,6 +381,9 @@ function closing(s: string, from: number, quote: string): number {
   const end = s.indexOf(quote, from);
   return end < 0 ? s.length : end + 1;
 }
+
+/** Deeper lines are indented no further: each line of a thousand open groups would be thousands of blanks. */
+const MAX_INDENT = 40;
 
 /** How deep substitutions and quotes in each other are read; what is deeper runs to the end, rather than overflow the stack. */
 const MAX_DEPTH = 200;

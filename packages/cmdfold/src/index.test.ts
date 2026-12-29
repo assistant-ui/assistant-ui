@@ -364,17 +364,20 @@ describe("fold", () => {
     expect(performance.now() - start).toBeLessThan(1000);
   });
 
-  it("takes linear time over a line of semicolons", () => {
-    const timeOf = (count: number) => {
-      const command = `ls ${";".repeat(count)}x`;
-      const start = performance.now();
-      fold(command);
-      return performance.now() - start;
-    };
-    const best = (count: number) =>
-      Math.min(...Array.from({ length: 3 }, () => timeOf(count)));
-    expect(best(100_000)).toBeLessThan(10 * Math.max(best(25_000), 1));
-  });
+  it.each([";", "{ ", "( ", "if a; then "])(
+    "takes linear time over many %j",
+    (part) => {
+      const timeOf = (size: number) => {
+        const command = `ls; ${part.repeat(size / part.length)}x`;
+        const start = performance.now();
+        fold(command);
+        return performance.now() - start;
+      };
+      const best = (size: number) =>
+        Math.min(...Array.from({ length: 3 }, () => timeOf(size)));
+      expect(best(20_000)).toBeLessThan(10 * Math.max(best(5_000), 1));
+    },
+  );
 
   it.each(["${", "$(", '"$(', "$((", "`$("])(
     "folds %j opened 20,000 times without overflowing the stack",
