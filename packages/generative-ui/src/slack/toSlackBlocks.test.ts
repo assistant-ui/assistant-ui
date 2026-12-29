@@ -1895,7 +1895,9 @@ describe("toSlackBlocks", () => {
   });
 
   describe("Slider", () => {
-    it("renders a number input block with its numeric bounds", () => {
+    // Slack's number_input spec requires boolean is_decimal_allowed and string bounds/initial_value:
+    // https://docs.slack.dev/reference/block-kit/block-elements/number-input-element
+    it("renders a number input block with string bounds and is_decimal_allowed", () => {
       const { blocks } = toSlackBlocks({
         $type: "Slider",
         label: "Quantity",
@@ -1913,22 +1915,51 @@ describe("toSlackBlocks", () => {
           element: {
             type: "number_input",
             action_id: "set_quantity",
-            min_value: 1,
-            max_value: 12,
-            initial_value: 3,
             is_decimal_allowed: true,
+            min_value: "1",
+            max_value: "12",
+            initial_value: "3",
           },
         },
       ]);
     });
 
     it.each([
-      ["minimum", { min: 0.5, max: 2, step: 1 }, { min_value: 0.5 }],
-      ["maximum", { min: 0, max: 2.5 }, { max_value: 2.5 }],
+      [
+        "integer bounds",
+        { min: -10, max: 10, step: 1, defaultValue: 0 },
+        { min_value: "-10", max_value: "10", initial_value: "0" },
+      ],
+      ["no bounds", {}, {}],
+    ])("sets is_decimal_allowed to false for %s", (_name, values, expected) => {
+      const { blocks } = toSlackBlocks({
+        $type: "Slider",
+        label: "Count",
+        $action: { type: "set_count" },
+        ...values,
+      });
+
+      expect(blocks).toEqual([
+        {
+          type: "input",
+          label: { type: "plain_text", text: "Count" },
+          element: {
+            type: "number_input",
+            action_id: "set_count",
+            is_decimal_allowed: false,
+            ...expected,
+          },
+        },
+      ]);
+    });
+
+    it.each([
+      ["minimum", { min: 0.5, max: 2, step: 1 }, { min_value: "0.5" }],
+      ["maximum", { min: 0, max: 2.5 }, { max_value: "2.5" }],
       [
         "default value",
         { min: 0, max: 2, step: 1, defaultValue: 0.5 },
-        { initial_value: 0.5 },
+        { initial_value: "0.5" },
       ],
     ])("allows decimals when the %s is fractional", (_name, values, field) => {
       const { blocks } = toSlackBlocks({
@@ -1954,7 +1985,12 @@ describe("toSlackBlocks", () => {
 
       expect(blocks[0]).toMatchObject({
         type: "input",
-        element: { type: "number_input", min_value: 1, max_value: 12 },
+        element: {
+          type: "number_input",
+          is_decimal_allowed: false,
+          min_value: "1",
+          max_value: "12",
+        },
       });
     });
   });
