@@ -483,6 +483,14 @@ describe("readMessages on a Codex rollout", () => {
         ]);
     });
 
+    it("loses no text beside a block", () => {
+      const text = `${step.replace("Done", "A</channel> and B")}\n\n${notice}`;
+      expect(seen(sent([text]))).toEqual([["u3", "user", undefined, text]]);
+      expect(seen(sent([text], MARK))).toEqual([
+        ["u3", "system", undefined, text],
+      ]);
+    });
+
     it("shows words that came twice once", () => {
       const words = signed("msg-00000001", "Go");
       const rows = seen(sent([words, words], MARK));
@@ -508,8 +516,26 @@ describe("readMessages on a Codex rollout", () => {
     expect(ids(read(lines).messages)).toEqual(ids(read(LOG).messages));
     for (const count of [1, 2, 3])
       expect(inPages(lines, count)).toEqual(read(lines).messages);
-    const asked = "<environment_context> is what?";
-    expect(read([...LOG, says("u3", "user", asked)]).messages).toHaveLength(6);
+    const context = "<environment_context>a</environment_context>";
+    const agents = "# AGENTS.md instructions\n<INSTRUCTIONS>a</INSTRUCTIONS>";
+    const shown = (content: unknown) =>
+      read([...LOG, item("message", { id: "u3", role: "user", content })])
+        .messages.length === 6;
+    expect(
+      [
+        context,
+        `${context}\n${context}`,
+        agents,
+        "<turn_aborted>a</turn_aborted>",
+      ].map(shown),
+    ).toEqual([false, false, false, false]);
+    expect(
+      [
+        "<environment_context> is what?",
+        `${context} Compare these. ${context}`,
+        `${agents} And this? </INSTRUCTIONS>`,
+      ].map(shown),
+    ).toEqual([true, true, true]);
   });
 
   it("reads an output line that has no output", () => {

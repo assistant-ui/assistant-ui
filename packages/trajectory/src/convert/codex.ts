@@ -599,6 +599,7 @@ export function codexFold({ path, session }: CodexFoldOptions): LogFold {
         open = undefined;
       } else if (p.type === "task_started" || p.type === "turn_started") {
         turn = steps.length;
+        heard = undefined;
       } else if (p.type === "item_completed") {
         if (isObj(p.item) && p.item.type === "UserMessage") markOwn(p.item);
         else addRan(p, at, n);

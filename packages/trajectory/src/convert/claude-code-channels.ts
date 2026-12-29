@@ -226,16 +226,20 @@ export function launcherSteps(
     isOpen = (isOpen || isBlock) && !piece.endsWith(CLOSE);
   }
   if (isOpen) return undefined;
-  return parts.flatMap((part) => {
-    if (!part.startsWith(OPEN))
-      return {
-        source: "system",
-        text: part,
-        channel: { source: TOLD, attributes: { event: "notice" }, body: part },
-      };
-    const signed = isMarked ? signedStep(part, TOLD) : undefined;
-    return signed ? [signed] : (channelSteps(part) ?? []).map(asEvent);
-  });
+  const steps: ChannelStep[] = [];
+  for (const body of parts) {
+    if (!body.startsWith(OPEN)) {
+      const channel = { source: TOLD, attributes: { event: "notice" }, body };
+      steps.push({ source: "system", text: body, channel });
+      continue;
+    }
+    const signed = isMarked ? signedStep(body, TOLD) : undefined;
+    const events = signed ? [signed] : channelSteps(body)?.map(asEvent);
+    // Text beside a block is nobody's part: it all stays as it is, rather than lose that.
+    if (!events) return undefined;
+    steps.push(...events);
+  }
+  return steps;
 }
 
 function stepOf(
