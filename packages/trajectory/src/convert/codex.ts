@@ -320,7 +320,7 @@ function end(
   }
 }
 
-const timeOf = (ms: unknown) =>
+export const timeOf = (ms: unknown) =>
   typeof ms === "number" ? (new Date(ms).toJSON() ?? undefined) : undefined;
 
 /** A call of one of Codex's tools. */

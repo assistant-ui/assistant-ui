@@ -1,10 +1,31 @@
 // The answer Codex is writing, from its app-server's notifications, before its rollout has it. The message has the id
 // readMessages gives it once the rollout does: that of the answer's first item.
+import { timeOf } from "./codex.ts";
 import type { Message } from "./message.ts";
 
 const isObj = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 const str = (v: unknown) => (typeof v === "string" ? v : undefined);
+
+/**
+ * The items after which the model is asked again, so that what it says next is another answer: the rollout has an
+ * output, or a message of its own, for each (`ends` in read-codex.ts). A hosted web search and anything unknown stay
+ * inside the answer, as they do there.
+ */
+const ENDS = new Set([
+  "userMessage",
+  "functionCallOutput",
+  "commandExecution",
+  "fileChange",
+  "mcpToolCall",
+  "dynamicToolCall",
+  "collabAgentToolCall",
+  "imageView",
+  "contextCompaction",
+]);
+
+/** More parts than a reasoning's summary has; an index beyond it is nobody's. */
+const MAX_PARTS = 1_000;
 
 interface Piece {
   type: "text" | "reasoning";
@@ -55,24 +76,29 @@ export function codexStream(): {
         isOpen = false;
       } else if (method === "thread/tokenUsage/updated") isOpen = false;
       else if (method === "item/started" && piece) {
-        if (!isOpen)
-          at =
-            typeof p.startedAtMs === "number"
-              ? new Date(p.startedAtMs).toISOString()
-              : undefined;
+        if (!isOpen) at = timeOf(item.startedAtMs) ?? timeOf(p.startedAtMs);
         put(piece);
-      } else if (method === "item/started") isOpen = false;
-      else if (method === "item/completed" && piece) {
+      } else if (method === "item/started") {
+        if (ENDS.has(str(item.type) ?? "")) isOpen = false;
+      } else if (method === "item/completed" && piece) {
         const i = pieces.findIndex(({ id }) => id === piece.id);
         if (i >= 0) pieces[i] = piece;
       } else if (growing && delta !== undefined) {
-        const i =
+        const part =
           method === "item/agentMessage/delta"
             ? 0
             : method === "item/reasoning/summaryTextDelta"
-              ? Number(p.summaryIndex)
-              : -1;
-        if (i >= 0) growing.texts[i] = (growing.texts[i] ?? "") + delta;
+              ? p.summaryIndex
+              : undefined;
+        if (
+          typeof part === "number" &&
+          Number.isInteger(part) &&
+          part >= 0 &&
+          part < MAX_PARTS
+        ) {
+          while (growing.texts.length <= part) growing.texts.push("");
+          growing.texts[part] += delta;
+        }
       }
       if (!pieces.length) return undefined;
       return {
