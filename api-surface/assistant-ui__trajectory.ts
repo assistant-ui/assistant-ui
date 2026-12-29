@@ -1,8 +1,8 @@
-import { Element, Root } from "hast";
+import { Data, Element, Root, Text } from "hast";
 
 import { ComponentProps } from "react";
 
-import { Data, Node, Parent } from "unist";
+import { Data as Data$1, Node, Parent } from "unist";
 
 interface Action {
   action_id: string;
@@ -100,6 +100,11 @@ interface BakeoffCommand {
   start_time: string;
   end_time?: string;
 }
+
+declare const Base: {
+  new (): HTMLElement;
+  prototype: HTMLElement;
+};
 
 interface BlobReference {
   digest?: string;
@@ -570,6 +575,8 @@ type MountOp = {
 
 declare const NAMESPACE = "com.assistant-ui.tracelake";
 
+type NoProperties = Record<string, never>;
+
 interface Notice {
   at?: number;
   status?: string;
@@ -581,7 +588,7 @@ interface Notice {
   result?: Prose;
 }
 
-interface NoticePart extends Data {
+interface NoticePart extends Data$1 {
   part: "notice";
   lines: number;
   chars: number;
@@ -609,6 +616,31 @@ interface OutputContentPart {
 }
 
 type OutputContentPartType = Open<"audio" | "data" | "document" | "image" | "reasoning" | "text" | "video">;
+
+declare const PLAIN_TAGS: readonly [
+  "p",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "hr",
+  "br",
+  "blockquote",
+  "ul",
+  "li",
+  "table",
+  "thead",
+  "tbody",
+  "tr",
+  "pre",
+  "em",
+  "strong",
+  "del",
+  "sup",
+  "sub"
+];
 
 type Part = {
   kind: "plumbing";
@@ -678,8 +710,10 @@ interface Piece$1 {
 }
 
 interface Plain extends Root {
-  data?: Data;
+  data?: Data$1;
 }
+
+type PlainTag = (typeof PLAIN_TAGS)[number];
 
 interface Principal {
   identifier?: string;
@@ -687,7 +721,7 @@ interface Principal {
 }
 
 interface Prose extends Root {
-  data: Data & {
+  data: Data$1 & {
     lines: number;
     chars: number;
   };
@@ -767,6 +801,43 @@ type ResultNode = Node & {
 });
 
 type Role = "edit" | "neutral" | "read";
+
+interface SafeCode extends SafeElementOf<"code", {
+  className?: [
+    `language-${string}`
+  ];
+}> {
+  data?: Data & {
+    tokens?: number[];
+  };
+}
+
+type SafeElement = SafeElementOf<PlainTag, NoProperties> | SafeElementOf<"ol", {
+  start?: number;
+}> | SafeElementOf<"td" | "th", {
+  align?: "center" | "left" | "right";
+}> | SafeElementOf<"a", {
+  href: string;
+}> | SafeCode;
+
+interface SafeElementOf<Tag extends string, Properties extends Element["properties"]> extends Element {
+  tagName: Tag;
+  properties: Properties;
+  children: SafeNode[];
+}
+
+interface SafeHast extends Root {
+  children: SafeNode[];
+}
+
+declare class SafeHastElement extends Base {
+  #private;
+  get tree(): SafeHast | undefined;
+  set tree(tree: SafeHast | undefined);
+  connectedCallback(): void;
+}
+
+type SafeNode = Text | SafeElement;
 
 interface Session {
   title?: string;
@@ -1184,6 +1255,8 @@ declare const converters: Record<string, Converter>;
 
 declare function createTranscriptSource(fold: Pick<LogFold, "steps" | "takeChanges" | "trajectory">): FollowOptions<StepNode, TrajectoryNode>;
 
+declare function defineSafeHast(): void;
+
 declare function documentMeta(converter: string): DocumentMeta;
 
 declare const emptySummary: () => FileSummary;
@@ -1201,6 +1274,12 @@ declare function followTrajectory<N, R>(_param3: FollowOptions<N, R>): Trajector
 declare function fromOpenCode(session: unknown): TrajectoryDocument;
 
 declare function fromTracehub(session: TracehubSession): TrajectoryDocument;
+
+declare global {
+  interface HTMLElementTagNameMap {
+    "safe-hast": SafeHastElement;
+  }
+}
 
 declare module "hast" {
   interface ElementData {
@@ -1259,6 +1338,10 @@ declare function readT3CodeMessages(_param4: T3CodeFoldOptions & {
 declare function roleOf(path: string): FileRole | undefined;
 
 declare function roleOf$1(path: string): FileRole | undefined;
+
+declare namespace entry_safe_hast_element_exports {
+  export { SafeCode, SafeElement, SafeHast, SafeHastElement, SafeNode, defineSafeHast };
+}
 
 declare function sessionDocument(trajectories: TrajectoryWithSteps[], session: string | undefined, title: string | undefined, cost: number | undefined): TrajectoryDocument;
 
@@ -1336,4 +1419,4 @@ declare function writeStatepatch(parent: object, key: string | number, ops: read
 
 declare const writtenText: (piece: Piece) => string;
 
-export { entry_convert_exports as entry_convert, entry_react_exports as entry_react, entry_react_tree_exports as entry_react_tree, entry_root_exports as entry_root, entry_stream_exports as entry_stream, entry_stream_statewire_exports as entry_stream_statewire, entry_tree_exports as entry_tree };
+export { entry_convert_exports as entry_convert, entry_react_exports as entry_react, entry_react_tree_exports as entry_react_tree, entry_root_exports as entry_root, entry_safe_hast_element_exports as entry_safe_hast_element, entry_stream_exports as entry_stream, entry_stream_statewire_exports as entry_stream_statewire, entry_tree_exports as entry_tree };
