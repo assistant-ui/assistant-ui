@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { act, render, waitFor } from "@testing-library/react";
-import { expect, it, vi } from "vitest";
+import { expect, it, onTestFinished, vi } from "vitest";
 import {
   AssistantRuntimeProvider,
   useAssistantTool,
@@ -31,13 +31,31 @@ const startLookup = async (
     autoCancelPendingToolCalls?: boolean;
     /** What the agent calls in the third run. */
     thirdRun?: Record<string, string>;
+    /** The run that throws, before its first event unless `afterEvent`. */
+    failure?: { run: number; afterEvent?: boolean };
   } = {},
 ) => {
-  const { honorsAbort = false, thirdRun, ...runtimeOptions } = options;
+  const { honorsAbort = false, thirdRun, failure, ...runtimeOptions } = options;
+  if (failure) {
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+    onTestFinished(() => consoleError.mockRestore());
+  }
   const runCalls = [runs].flat();
   const sent: AdkMessage[][] = [];
   const stream = vi.fn(async function* (messages: AdkMessage[]) {
     sent.push(messages);
+    if (sent.length === failure?.run) {
+      if (failure.afterEvent)
+        yield {
+          id: "partial",
+          invocationId: `run-${sent.length}`,
+          author: "agent",
+          content: { role: "model", parts: [{ text: "partial" }] },
+        };
+      throw new Error("request failed");
+    }
     const calls = sent.length === 3 ? thirdRun : runCalls[sent.length - 1];
     if (calls) yield callsEvent(calls, sent.length);
   });
@@ -242,4 +260,115 @@ it("sends the answer to a later call that reuses the id of a stopped one", async
   await answer(runtime.thread.getState().messages.length - 1, "sunny");
   await waitFor(() => expect(sent).toHaveLength(4));
   expect(JSON.stringify(sent[3])).toContain("sunny");
+});
+
+it("keeps the held results when the next message fails before its first event", async () => {
+  const { runtime, sent, stop } = await startLookup(
+    { c1: "lookup", c2: "ask_user" },
+    { failure: { run: 2 } },
+  );
+  const call = (id: string) =>
+    runtime.thread.getMessageByIndex(1).getMessagePartByToolCallId(id);
+  await act(async () => call("c2").addToolResult("noon"));
+  await stop();
+
+  await act(async () => runtime.thread.append("next"));
+  await waitFor(() => expect(sent).toHaveLength(2));
+  await waitFor(() =>
+    expect(call("c1").getState()).toMatchObject({
+      isError: true,
+      responseDeliveryStatus: "queued",
+    }),
+  );
+  expect(call("c2").getState()).toMatchObject({
+    result: "noon",
+    responseDeliveryStatus: "queued",
+  });
+  expect(sent).toHaveLength(2);
+
+  await act(async () => runtime.thread.append("again"));
+  await waitFor(() => expect(sent).toHaveLength(3));
+  expect(sent[2]).toEqual([
+    expect.objectContaining({ tool_call_id: "c1", status: "error" }),
+    expect.objectContaining({ tool_call_id: "c2", content: '"noon"' }),
+    expect.objectContaining({ type: "human", content: "again" }),
+  ]);
+});
+
+it("does not send a result kept from a failed message when a later run ends", async () => {
+  const { runtime, sent, stop } = await startLookup(
+    [{ c0: "ask_user" }, { c1: "lookup" }],
+    { autoCancelPendingToolCalls: false, failure: { run: 3 } },
+  );
+  await stop();
+  await act(async () => runtime.thread.append("next"));
+  await waitFor(() => expect(sent).toHaveLength(3));
+  await waitFor(() => expect(runtime.thread.getState().isRunning).toBe(false));
+
+  await act(async () =>
+    runtime.thread
+      .getMessageByIndex(1)
+      .getMessagePartByToolCallId("c0")
+      .addToolResult("yes"),
+  );
+  await waitFor(() => expect(runtime.thread.getState().isRunning).toBe(false));
+  expect(sent).toHaveLength(4);
+  expect(sent[3]).toEqual([expect.objectContaining({ tool_call_id: "c0" })]);
+
+  await act(async () => runtime.thread.append("again"));
+  await waitFor(() => expect(sent).toHaveLength(5));
+  expect(sent[4]).toEqual([
+    expect.objectContaining({ tool_call_id: "c1", status: "error" }),
+    expect.objectContaining({ type: "human", content: "again" }),
+  ]);
+});
+
+it("keeps the stopped tool's result when the user's answer fails to send", async () => {
+  const { runtime, sent, stop } = await startLookup(
+    { c1: "lookup", c2: "ask_user" },
+    { failure: { run: 2 } },
+  );
+  const call = (id: string) =>
+    runtime.thread.getMessageByIndex(1).getMessagePartByToolCallId(id);
+  await stop();
+  await act(async () => call("c2").addToolResult("yes"));
+  await waitFor(() => expect(sent).toHaveLength(2));
+  await waitFor(() =>
+    expect(call("c1").getState()).toMatchObject({
+      responseDeliveryStatus: "queued",
+    }),
+  );
+  expect(call("c2").getState()).not.toHaveProperty("result", "yes");
+
+  await act(async () => call("c2").addToolResult("yes"));
+  await waitFor(() => expect(sent).toHaveLength(3));
+  expect(sent[2]).toEqual([
+    expect.objectContaining({ tool_call_id: "c1", status: "error" }),
+    expect.objectContaining({ tool_call_id: "c2", status: "success" }),
+  ]);
+});
+
+it("does not send held results again when messages sent together fail after the first event", async () => {
+  const { runtime, sent, stop } = await startLookup(
+    { c1: "lookup" },
+    { failure: { run: 2, afterEvent: true } },
+  );
+  await stop();
+  await act(async () => {
+    runtime.thread.append("first");
+    runtime.thread.append("second");
+  });
+  await waitFor(() => expect(sent).toHaveLength(2));
+  expect(sent[1]).toEqual([
+    expect.objectContaining({ tool_call_id: "c1", status: "error" }),
+    expect.objectContaining({ type: "human", content: "first" }),
+    expect.objectContaining({ type: "human", content: "second" }),
+  ]);
+  await waitFor(() => expect(runtime.thread.getState().isRunning).toBe(false));
+
+  await act(async () => runtime.thread.append("again"));
+  await waitFor(() => expect(sent).toHaveLength(3));
+  expect(sent[2]).toEqual([
+    expect.objectContaining({ type: "human", content: "again" }),
+  ]);
 });

@@ -93,6 +93,18 @@ const getToolCallIds = (messages: readonly AdkMessage[]) =>
     ),
   );
 
+type ToolMessage = Extract<AdkMessage, { type: "tool" }>;
+
+type SendOptions = {
+  rollbackState?: AdkThreadState | undefined;
+  onFirstEvent?: (() => void) | undefined;
+  chain?: object | undefined;
+  /** Buffered results in this send that return to the buffer if it never starts. */
+  held?:
+    | { results: ToolMessage[]; stoppedIds: ReadonlySet<string> }
+    | undefined;
+};
+
 export type UseAdkRuntimeOptions = ExternalStoreSharedOptions & {
   stream: AdkStreamCallback;
   /**
@@ -336,22 +348,34 @@ const useAdkRuntimeImpl = (options: UseAdkRuntimeOptions) => {
       controller.dispatch({ type: "run.finished", runId });
       if (lease.isCurrent()) setIsRunning(false);
       if (wasActive && lease.isCurrent()) {
-        const batch = controller.dispatch({
-          type: "results.flush",
-          runId,
-          failed,
-        }).readyBatch;
-        if (batch) await handleSendMessage(batch, {});
+        await sendReadyBatch(
+          controller.dispatch({ type: "results.flush", runId, failed }),
+        );
       }
     }
+  };
+
+  const restoreResults = (
+    messages: AdkMessage[],
+    stoppedIds: ReadonlySet<string> | undefined,
+  ) => {
+    const toolCallIds = getToolCallIds(controller.getState().messages);
+    const unsent = messages.filter(
+      (message): message is ToolMessage =>
+        message.type === "tool" && toolCallIds.has(message.tool_call_id),
+    );
+    if (unsent.length > 0)
+      controller.dispatch({
+        type: "results.restore",
+        messages: unsent,
+        stoppedIds,
+      });
   };
 
   const handleSendMessage = (
     msgs: AdkMessage[],
     config: AdkSendMessageConfig,
-    rollbackState?: ReturnType<typeof controller.getState>,
-    onFirstEvent?: () => void,
-    chain?: object,
+    { rollbackState, onFirstEvent, chain, held }: SendOptions = {},
   ): Promise<void> => {
     const toolResultBatches = new Map<string, AdkMessage[]>();
     const otherMessages: AdkMessage[] = [];
@@ -374,33 +398,25 @@ const useAdkRuntimeImpl = (options: UseAdkRuntimeOptions) => {
       const chain = {};
       const started = batches.map(() => false);
       const sends = batches.map((batch, index) =>
-        handleSendMessage(
-          batch,
-          config,
+        handleSendMessage(batch, config, {
           rollbackState,
-          () => {
+          onFirstEvent: () => {
             started[index] = true;
           },
           chain,
-        ),
+        }),
       );
       return (async () => {
         const results = await Promise.allSettled(sends);
         if (results.some((result) => result.status === "rejected")) {
-          const toolCallIds = getToolCallIds(controller.getState().messages);
-          const unsent = batches
-            .flatMap((batch, index) =>
+          restoreResults(
+            batches.flatMap((batch, index) =>
               results[index]?.status === "rejected" && !started[index]
                 ? batch
                 : [],
-            )
-            .filter(
-              (message): message is Extract<AdkMessage, { type: "tool" }> =>
-                message.type === "tool" &&
-                toolCallIds.has(message.tool_call_id),
-            );
-          if (unsent.length > 0)
-            controller.dispatch({ type: "results.restore", messages: unsent });
+            ),
+            held?.stoppedIds,
+          );
           if (
             otherMessages.some((message) => message.type === "human") &&
             results.at(-1)?.status === "rejected" &&
@@ -434,28 +450,56 @@ const useAdkRuntimeImpl = (options: UseAdkRuntimeOptions) => {
           }
         : config;
 
-    return sendMessageWithExecutor(
+    let started = false;
+    const send = sendMessageWithExecutor(
       msgs,
       continuationConfig,
       (run) => runExclusive(() => run()),
       rollbackState,
-      { onFirstEvent, chain },
+      {
+        onFirstEvent: () => {
+          started = true;
+          onFirstEvent?.();
+        },
+        chain,
+      },
+    );
+    if (!held) return send;
+    return send.catch((error: unknown) => {
+      if (!started) restoreResults(held.results, held.stoppedIds);
+      throw error;
+    });
+  };
+
+  // A failed send reopens the calls it answered. The tools Stop ended do not
+  // run again, so only their results return to the buffer.
+  const sendReadyBatch = async ({
+    readyBatch,
+    stoppedResultIds,
+  }: AdkThreadState) => {
+    if (!readyBatch) return;
+    await handleSendMessage(
+      readyBatch,
+      {},
+      {
+        held: {
+          results: readyBatch.filter((message) =>
+            stoppedResultIds.has(message.tool_call_id),
+          ),
+          stoppedIds: stoppedResultIds,
+        },
+      },
     );
   };
 
-  const receiveToolResult = async (
-    message: Extract<AdkMessage, { type: "tool" }>,
-  ) => {
+  const receiveToolResult = async (message: ToolMessage) => {
     // Stop reports a running tool as cancelled; sending that would start the
     // run the user just ended. Any other result asks the agent to go on.
     const hold = stoppedToolCallIdsRef.current.delete(message.tool_call_id);
     if (!hold) stoppedToolCallIdsRef.current.clear();
-    const batch = controller.dispatch({
-      type: "results.received",
-      message,
-      hold,
-    }).readyBatch;
-    if (batch) await handleSendMessage(batch, {});
+    await sendReadyBatch(
+      controller.dispatch({ type: "results.received", message, hold }),
+    );
   };
 
   const stopRun = (keepStoppedResults = false) => {
@@ -667,6 +711,7 @@ const useAdkRuntimeImpl = (options: UseAdkRuntimeOptions) => {
                 longRunningToolIdsRef.current,
             )
           : [];
+      const { stoppedResultIds } = controller.getState();
       const bufferedResults =
         controller.dispatch({ type: "run.newTurn" }).readyBatch ?? [];
       const answeredIds = new Set(
@@ -688,6 +733,7 @@ const useAdkRuntimeImpl = (options: UseAdkRuntimeOptions) => {
           },
         ],
         { runConfig: msg.runConfig },
+        { held: { results: bufferedResults, stoppedIds: stoppedResultIds } },
       );
     },
     onEdit: getCheckpointId
@@ -776,7 +822,7 @@ const useAdkRuntimeImpl = (options: UseAdkRuntimeOptions) => {
                 {
                   runConfig: config.runConfig ?? stagedRun.runConfig,
                 },
-                beforeReload,
+                { rollbackState: beforeReload },
               );
             }
 

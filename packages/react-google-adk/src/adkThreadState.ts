@@ -127,7 +127,11 @@ export type AdkThreadAction =
   | { type: "run.cancelled"; keepStoppedResults?: boolean }
   | { type: "run.newTurn" }
   | { type: "results.received"; message: ToolMessage; hold?: boolean }
-  | { type: "results.restore"; messages: ToolMessage[] }
+  | {
+      type: "results.restore";
+      messages: ToolMessage[];
+      stoppedIds?: ReadonlySet<string> | undefined;
+    }
   | { type: "results.flush"; runId: string; failed: boolean }
   | { type: "results.clear" }
   | {
@@ -636,6 +640,12 @@ export const reduceAdkThreadState = (
           ...state.toolResultBuffer,
           ...action.messages.map(
             (message) => [message.tool_call_id, message] as const,
+          ),
+        ]),
+        stoppedResultIds: new Set([
+          ...state.stoppedResultIds,
+          ...action.messages.flatMap(({ tool_call_id }) =>
+            action.stoppedIds?.has(tool_call_id) ? [tool_call_id] : [],
           ),
         ]),
       };

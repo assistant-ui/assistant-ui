@@ -3,4 +3,4 @@
 "@assistant-ui/react-ag-ui": patch
 ---
 
-fix: Stop ends the turn while a frontend tool runs, instead of starting a new run with the cancellation as its result
+fix: keep stopped frontend tools from restarting the agent and preserve held ADK results when a request fails before its first event
