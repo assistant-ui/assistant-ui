@@ -9,6 +9,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ClipboardEvent,
   type CSSProperties,
   type ReactNode,
 } from "react";
@@ -19,6 +20,7 @@ import {
   type SafeHastElement,
   type SafeNode,
 } from "../safe-hast-element.ts";
+import { forClipboard } from "./command-text.ts";
 import { tokenColor } from "../token-color.ts";
 import { textOf, tokenRuns, type Code } from "../tree/nodes.ts";
 
@@ -190,6 +192,15 @@ function writtenOut(node: SafeHast | SafeNode): string {
   return LINES.has(tagName) || /^h\d$/.test(tagName) ? `${text}\n` : text;
 }
 
+/** Copies what is selected without what a terminal would obey; the browser's own copy when there is none of it. */
+function copyClean(event: ClipboardEvent<HTMLElement>) {
+  const text = window.getSelection()?.toString() ?? "";
+  const clean = forClipboard(text);
+  if (clean === text) return;
+  event.clipboardData.setData("text/plain", clean);
+  event.preventDefault();
+}
+
 /**
  * Prose: hast from markdown, drawn by `<safe-hast>`. A server renders its text
  * alone, which the element replaces as it is given the tree: React holds that
@@ -212,6 +223,7 @@ export const Prose = memo(function Prose({
     {
       ref,
       class: cn(MARKDOWN, root.data?.written && "whitespace-pre-wrap"),
+      onCopy: copyClean,
     },
     text,
   );

@@ -10,7 +10,13 @@ import {
   type Code,
   type Hunk,
 } from "../tree/nodes.ts";
-import { CommandCode, copyExact, DiffLineRow } from "./command-lines.tsx";
+import {
+  CommandCode,
+  copyExact,
+  DiffLineRow,
+  TAB_SIZE,
+  widthOf,
+} from "./command-lines.tsx";
 import { glued } from "./command-text.ts";
 import {
   CodeBlock,
@@ -131,20 +137,6 @@ function sliceHunk(hunk: Hunk, count: number): Hunk {
   };
 }
 
-/** The columns a tab steps to, as a `<pre>` draws it (CSS `tab-size`'s default). */
-const TAB_SIZE = 8;
-
-/** How many columns a line's leading spaces and tabs take. */
-function widthOf(line: string): number {
-  let width = 0;
-  for (const c of line) {
-    if (c === " ") width++;
-    else if (c === "\t") width += TAB_SIZE - (width % TAB_SIZE);
-    else break;
-  }
-  return width;
-}
-
 /** Past this many characters a line (a minified bundle, say) leaves its view scrolling sideways, where wrapped it would fill screens. */
 const WRAP_LIMIT = 1_000;
 
@@ -227,12 +219,12 @@ export function WrappedCode({
   const rows = drawnRows(texts);
   if (texts.some((line) => line.length > WRAP_LIMIT))
     return (
-      <div onCopy={(event) => copyExact(event, value)}>
+      <div onCopy={(event) => copyExact(event, value, true)}>
         <CodeView code={code} rows={rows} />
       </div>
     );
   return (
-    <div onCopy={(event) => copyExact(event, value)}>
+    <div onCopy={(event) => copyExact(event, value, true)}>
       <CodeBlock className={WRAPPED_CODE} tabStop={false}>
         {lines.slice(...rows).map((tokens, k) => {
           const i = rows[0] + k;
