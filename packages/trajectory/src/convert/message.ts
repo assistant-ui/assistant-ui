@@ -32,14 +32,14 @@ export interface Message {
 }
 
 export type MessagePart =
-  /** Markdown, as the agent wrote it. `bytes`: how large it was, set by who cuts it to send it on, never by readMessages. */
+  /** Markdown, as the agent wrote it. `bytes`, here and below: how large it was, set by who cuts it to send it on, never by readMessages. */
   | { type: "text" | "reasoning"; text: string; bytes?: number }
   | MessageCall
   /** A picture or file: that it is there, never its bytes. */
   | { type: "media"; mediaType: string }
   /** The model's memory was replaced here by a summary; the messages above stay readable. */
-  | { type: "compaction"; summary?: string }
-  | { type: "error"; message: string };
+  | { type: "compaction"; summary?: string; bytes?: number }
+  | { type: "error"; message: string; bytes?: number };
 
 /** A tool call, whole: what went in and what came out. */
 export interface MessageCall {

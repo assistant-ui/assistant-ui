@@ -525,6 +525,7 @@ type MessageNode = Part$1 | CallNode | Extract<MessagePart, {
 }> | {
   type: "compaction";
   summary?: Prose;
+  bytes?: number;
 };
 
 interface MessagePage {
@@ -545,9 +546,11 @@ type MessagePart = {
 } | {
   type: "compaction";
   summary?: string;
+  bytes?: number;
 } | {
   type: "error";
   message: string;
+  bytes?: number;
 };
 
 interface MessageTree extends Omit<Message, "children"> {
@@ -1211,6 +1214,7 @@ type TranscriptProps = Omit<ComponentProps<"div">, "children"> & {
 });
 
 interface TreeContext {
+  read?: (text: string) => Prose;
   lineage: TrajectoryLineage;
   agents: Map<string, string>;
   calls: Map<string, string[]>;

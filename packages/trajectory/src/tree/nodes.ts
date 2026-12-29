@@ -160,7 +160,7 @@ export type MessageNode =
   | Part
   | CallNode
   | Extract<MessagePart, { type: "media" | "error" }>
-  | { type: "compaction"; summary?: Prose };
+  | { type: "compaction"; summary?: Prose; bytes?: number };
 
 /** A subagent's notification of where it stands, the prose its result. */
 export interface Notice {
