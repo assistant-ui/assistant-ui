@@ -426,16 +426,22 @@ describe("a message larger than it may be", () => {
   });
 
   it("colors a finished block that fitting made the last one", async () => {
-    const block = "```ts\nconst a = 1;\n```";
-    const texts = [block, ...Array.from({ length: 2_000 }, () => block)];
-    const one = message(
-      texts.map((text) => ({ type: "text" as const, text })),
-      { status: "streaming" },
-    );
-    const tree = await treeOf(one);
-    expect(tree.more).toBeGreaterThan(0);
-    for (const child of tree.children)
-      expect(JSON.stringify(child)).toContain('"tokens"');
+    const text = (text: string) => ({ type: "text" as const, text });
+    const block = text("```ts\nconst a = 1;\n```");
+    const blocks = Array.from({ length: 60 }, () => block);
+    let kept = 0;
+    // However many words stand before them: the first blocks fit, the others are left out.
+    for (let words = 0; words < 30; words++) {
+      const before = Array.from({ length: words }, () => text("w".repeat(200)));
+      const one = message([...before, ...blocks], { status: "streaming" });
+      const tree = await messageTree(one, { maxBytes: 10_000 });
+      expect(tree.more).toBeGreaterThan(0);
+      for (const child of tree.children.slice(words)) {
+        kept++;
+        expect(JSON.stringify(child)).toContain('"tokens"');
+      }
+    }
+    expect(kept).toBeGreaterThan(30);
   });
 
   it("leaves out the last of too many parts, and says how many", async () => {
