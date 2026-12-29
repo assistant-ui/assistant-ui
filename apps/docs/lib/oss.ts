@@ -183,7 +183,6 @@ const OSS_PROJECT_INPUTS: OssProjectInput[] = [
     category: "apps",
     tier: "minor",
     repo: "assistant-ui/open-prism",
-    site: "https://openprism.vercel.app",
     license: "MIT",
   },
   ...BOTTOM_SUB_PROJECTS,
