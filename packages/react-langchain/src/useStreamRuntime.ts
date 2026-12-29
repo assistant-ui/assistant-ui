@@ -453,12 +453,17 @@ const useStreamThreadRuntime = (
     return streamRef.current.stop();
   };
 
+  // The call occurrence each started run answered, by id. The run can fail
+  // before the stream shows its answers, and the calls then only look open.
+  const deliveredOccurrencesRef = useRef(new Map<string, number>());
+
   // Results stay held until the server has the run that carries them. `submit`
   // resolves for a run that could not start and reports it to `onError`.
   const submitToolResults = useCallback(
     async (
       results: readonly HeldToolResult[],
       submit: (onError: () => void) => Promise<void>,
+      leavesTurn = false,
     ) => {
       const getHeld = ({ message }: HeldToolResult) => {
         const held = threadController
@@ -471,20 +476,31 @@ const useStreamThreadRuntime = (
           type: "dropToolResults",
           toolCallIds: accepted.map(({ message }) => message.tool_call_id),
         });
-      const getSending = () =>
-        results.filter((result) => getHeld(result)?.status === "sending");
+      const sending = results.map((result): HeldToolResult => ({
+        ...result,
+        status: "sending",
+      }));
+      // Stop or a newer submit replaces the entries and settles them itself.
+      const getUnsettled = () =>
+        results.filter((result, index) => getHeld(result) === sending[index]);
       const onError = () => {
-        const unsent = getSending();
+        const unsent = getUnsettled();
         if (unsent.length === 0) return;
         autoResumeBlockedRef.current = true;
         threadController.dispatch({ type: "holdToolResults", results: unsent });
       };
-      threadController.dispatch({
-        type: "holdToolResults",
-        results: results.map((result) => ({ ...result, status: "sending" })),
-      });
-      const onAccepted = () =>
-        drop(results.filter((result) => getHeld(result)));
+      threadController.dispatch({ type: "holdToolResults", results: sending });
+      const onAccepted = () => {
+        const accepted = results.filter((result) => getHeld(result));
+        if (leavesTurn) deliveredOccurrencesRef.current.clear();
+        else
+          for (const { message, occurrence } of accepted)
+            deliveredOccurrencesRef.current.set(
+              message.tool_call_id,
+              occurrence,
+            );
+        drop(accepted);
+      };
       onResultsAcceptedRef.current = onAccepted;
       try {
         await submit(onError);
@@ -496,10 +512,23 @@ const useStreamThreadRuntime = (
           onResultsAcceptedRef.current = undefined;
       }
       // A transport may start a run without naming it.
-      drop(getSending());
+      drop(getUnsettled());
     },
     [threadController],
   );
+
+  // A reload or an edit leaves the calls of the held results behind once its
+  // run starts. Until then the calls stay open, and so do their results.
+  const submitReplacingToolResults = (
+    submit: (callbacks: { onError: () => void } | undefined) => Promise<void>,
+  ) => {
+    const results = [...threadController.getState().heldToolResults.values()];
+    return submitToolResults(
+      results,
+      (onError) => submit(results.length > 0 ? { onError } : undefined),
+      true,
+    );
+  };
 
   // The message whose submit answers the pending calls, until its run starts.
   const sendingMessageIdRef = useRef<string | undefined>(undefined);
@@ -597,6 +626,7 @@ const useStreamThreadRuntime = (
     ) {
       activeRunConfigRef.current = undefined;
       runConfigByMessageIdRef.current.clear();
+      deliveredOccurrencesRef.current.clear();
       dropHeldToolResults();
     }
     activeThreadIdRef.current = externalId;
@@ -792,6 +822,8 @@ const useStreamThreadRuntime = (
   };
 
   const supersedeFork = () => {
+    // The submit that this ends must not settle the results it carries.
+    threadController.dispatch({ type: "stopToolResults" });
     threadController.dispatch({ type: "supersedeFork" });
     return threadController.getState().forkGeneration;
   };
@@ -887,7 +919,9 @@ const useStreamThreadRuntime = (
         const batch = pendingToolCalls.flatMap((toolCall): HeldToolResult[] => {
           const held = heldCalls.get(toolCall);
           if (held) return [held];
-          return autoCancelPendingToolCalls !== false
+          const occurrence = countToolCalls(messages, toolCall.id);
+          return autoCancelPendingToolCalls !== false &&
+            deliveredOccurrencesRef.current.get(toolCall.id) !== occurrence
             ? [
                 {
                   message: {
@@ -895,7 +929,7 @@ const useStreamThreadRuntime = (
                     ...createToolCallCancellationStub(toolCall),
                   },
                   config: undefined,
-                  occurrence: countToolCalls(messages, toolCall.id),
+                  occurrence,
                   status: "stopped",
                 },
               ]
@@ -955,6 +989,25 @@ const useStreamThreadRuntime = (
         ),
       );
       if (!pendingToolCalls.some(({ id }) => id === toolCallId)) return;
+      // A provider may reuse an id, and a component may still answer an earlier
+      // call that had it. That answer must not go to the pending call.
+      const madeCall = (message: LangChainBaseMessage) =>
+        message.tool_calls?.some((toolCall) => toolCall?.id === toolCallId) ===
+        true;
+      const answered = threadMessagesRef.current.find(
+        ({ id }) => id === messageId,
+      );
+      const callers = answered
+        ? getExternalStoreMessages<LangChainBaseMessage>(answered).filter(
+            madeCall,
+          )
+        : [];
+      const pendingCallerId = messages.findLast(madeCall)?.id;
+      if (
+        callers.length > 0 &&
+        !callers.some(({ id }) => id === pendingCallerId)
+      )
+        return;
       const runConfig = runConfigByMessageIdRef.current.has(messageId)
         ? runConfigByMessageIdRef.current.get(messageId)
         : activeRunConfigRef.current;
@@ -1022,15 +1075,17 @@ const useStreamThreadRuntime = (
             messages: stagedRun.messages,
             visibleMessages: visibleMessagesRef.current,
           });
-          dropHeldToolResults();
           const runConfig = config.runConfig ?? stagedRun.runConfig;
           setActiveRunConfig(runConfig);
+          const submitOptions = runConfigToSubmitOptions(runConfig);
           await submitCarryingTranscripts(stagedRun.messages, () =>
-            stream.submit(
-              {
-                [messagesKey]: stagedRun.messages.map(toMessageInput),
-              },
-              runConfigToSubmitOptions(runConfig),
+            submitReplacingToolResults((callbacks) =>
+              stream.submit(
+                {
+                  [messagesKey]: stagedRun.messages.map(toMessageInput),
+                },
+                callbacks ? { ...submitOptions, ...callbacks } : submitOptions,
+              ),
             ),
           );
           return;
@@ -1053,18 +1108,20 @@ const useStreamThreadRuntime = (
           return;
         if (!checkpoint) return;
         dropTranscripts(fork.truncated);
-        dropHeldToolResults();
         setActiveRunConfig(config.runConfig);
         const input = [...checkpoint.carried, ...fork.transcripts];
         await submitCarryingTranscripts(fork.transcripts, () =>
-          s.submit(
-            input.length > 0
-              ? { [messagesKey]: input.map(toMessageInput) }
-              : null,
-            {
-              forkFrom: checkpoint.checkpointId,
-              ...runConfigToSubmitOptions(config.runConfig),
-            },
+          submitReplacingToolResults((callbacks) =>
+            s.submit(
+              input.length > 0
+                ? { [messagesKey]: input.map(toMessageInput) }
+                : null,
+              {
+                forkFrom: checkpoint.checkpointId,
+                ...runConfigToSubmitOptions(config.runConfig),
+                ...callbacks,
+              },
+            ),
           ),
         );
       } finally {
@@ -1117,22 +1174,24 @@ const useStreamThreadRuntime = (
           return;
         if (!checkpoint) return;
         dropTranscripts(fork.truncated);
-        dropHeldToolResults();
         const content = getMessageContent(message);
         setActiveRunConfig(message.runConfig);
         await submitCarryingTranscripts(fork.transcripts, () =>
-          s.submit(
-            {
-              [messagesKey]: [
-                ...checkpoint.carried.map(toMessageInput),
-                ...fork.transcripts.map(toMessageInput),
-                { type: "human", content },
-              ],
-            },
-            {
-              forkFrom: checkpoint.checkpointId,
-              ...runConfigToSubmitOptions(message.runConfig),
-            },
+          submitReplacingToolResults((callbacks) =>
+            s.submit(
+              {
+                [messagesKey]: [
+                  ...checkpoint.carried.map(toMessageInput),
+                  ...fork.transcripts.map(toMessageInput),
+                  { type: "human", content },
+                ],
+              },
+              {
+                forkFrom: checkpoint.checkpointId,
+                ...runConfigToSubmitOptions(message.runConfig),
+                ...callbacks,
+              },
+            ),
           ),
         );
       } finally {

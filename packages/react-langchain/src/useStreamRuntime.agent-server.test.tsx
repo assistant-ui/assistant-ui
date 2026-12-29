@@ -801,27 +801,36 @@ describe("parallel frontend tool calls", () => {
       ]);
     });
 
-    it("does not send the results of a resume again once it started", async () => {
-      const { runs, runtime, part, settle } = await startCalls({ optimistic });
-      act(() => runs[0]!.finish({ messages: [human, callsMessage] }));
-      await settle();
-      await act(async () => part("c1").addToolResult("sunny"));
-      await act(async () => part("c2").addToolResult("noon"));
-      await waitFor(() => expect(runs).toHaveLength(2));
-      act(() => {
-        runs[1]!.send("values", {
-          messages: [human, callsMessage, ...runs[1]!.input],
+    it.each([
+      ["after", true],
+      ["before", false],
+    ])(
+      "does not answer the calls of a resume again when it fails %s its first values",
+      async (_, showsAnswers) => {
+        const { runs, runtime, part, settle } = await startCalls({
+          optimistic,
         });
-        runs[1]!.fail();
-      });
-      await settle();
+        act(() => runs[0]!.finish({ messages: [human, callsMessage] }));
+        await settle();
+        await act(async () => part("c1").addToolResult("sunny"));
+        await act(async () => part("c2").addToolResult("noon"));
+        await waitFor(() => expect(runs).toHaveLength(2));
+        act(() => {
+          if (showsAnswers)
+            runs[1]!.send("values", {
+              messages: [human, callsMessage, ...runs[1]!.input],
+            });
+          runs[1]!.fail();
+        });
+        await settle();
 
-      await act(async () => runtime.thread.append("retry"));
-      await waitFor(() => expect(runs).toHaveLength(3));
-      expect(runs[2]!.input).toEqual([
-        expect.objectContaining({ type: "human", content: "retry" }),
-      ]);
-    });
+        await act(async () => runtime.thread.append("retry"));
+        await waitFor(() => expect(runs).toHaveLength(3));
+        expect(runs[2]!.input).toEqual([
+          expect.objectContaining({ type: "human", content: "retry" }),
+        ]);
+      },
+    );
   });
 
   it("does not answer a later call with the late result of an earlier one", async () => {
@@ -832,10 +841,11 @@ describe("parallel frontend tool calls", () => {
           finishTool = resolve;
         }),
     );
-    const { runs, runtime, settle } = await startCalls({ execute });
+    const { runs, runtime, part, settle } = await startCalls({ execute });
     const call = { ...callsMessage, tool_calls: [callsMessage.tool_calls[0]!] };
     act(() => runs[0]!.finish({ messages: [human, call] }));
     await waitFor(() => expect(execute).toHaveBeenCalledOnce());
+    const earlierCall = part("c1");
     await act(async () => runtime.thread.append("go on"));
     await waitFor(() => expect(runs).toHaveLength(2));
     act(() =>
@@ -851,6 +861,7 @@ describe("parallel frontend tool calls", () => {
     );
     await settle();
     await act(async () => finishTool("late"));
+    await act(async () => earlierCall.addToolResult("late"));
     await settle();
     expect(runs).toHaveLength(2);
 
