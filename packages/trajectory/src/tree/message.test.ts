@@ -1,0 +1,287 @@
+// @vitest-environment node
+import { describe, expect, it } from "vitest";
+import type { Message, MessageCall } from "../convert/message.ts";
+import { SAFE_TAGS } from "../safe-hast.ts";
+import { messageTree, plainMessageTree } from "./message.ts";
+import {
+  textOf,
+  type CallNode,
+  type MessageNode,
+  type MessageTree,
+  type Part,
+} from "./nodes.ts";
+
+const maxBytes = 100_000;
+const message = (
+  children: Message["children"],
+  more: Partial<Message> = {},
+): Message => ({
+  type: "message",
+  id: "m1",
+  role: "assistant",
+  status: "done",
+  harness: "claude-code",
+  children,
+  ...more,
+});
+const says = (text: string, more?: Partial<Message>) =>
+  message([{ type: "text", text }], more);
+const call = (more: Partial<MessageCall>): MessageCall => ({
+  type: "call",
+  id: "c1",
+  name: "Bash",
+  status: "done",
+  input: {},
+  ...more,
+});
+const bash = (command: string, more: Partial<MessageCall> = {}) =>
+  message([call({ input: { command }, preview: "ok", bytes: 2, ...more })]);
+
+const treeOf = (one: Message) => messageTree(one, { maxBytes });
+const both = async (one: Message, max = maxBytes) => [
+  await messageTree(one, { maxBytes: max }),
+  plainMessageTree(one, { maxBytes: max }),
+];
+const sizeOf = (tree: MessageTree) =>
+  new TextEncoder().encode(JSON.stringify(tree)).length;
+const depthOf = (value: unknown): number =>
+  typeof value === "object" && value !== null
+    ? 1 + Math.max(0, ...Object.values(value).map(depthOf))
+    : 0;
+
+type Loose = { type?: string; tagName?: string; [key: string]: unknown };
+/** Every object in a value. */
+function* objectsIn(value: unknown): Generator<Loose> {
+  if (typeof value !== "object" || value === null) return;
+  yield value as Loose;
+  for (const one of Object.values(value)) yield* objectsIn(one);
+}
+const elementsIn = (tree: MessageTree) =>
+  [...objectsIn(tree)].filter(({ type }) => type === "element");
+const hrefsIn = (tree: MessageTree) =>
+  elementsIn(tree).flatMap(({ tagName, properties }) =>
+    tagName === "a" ? [(properties as { href: string }).href] : [],
+  );
+const wordsOf = (node: MessageNode | undefined) => textOf(node as Part);
+
+describe("messageTree", () => {
+  it("draws words, thoughts and a call as the transcript's own nodes", async () => {
+    const one = message([
+      { type: "reasoning", text: "Hm" },
+      { type: "text", text: "Run **this**:\n\n```ts\nconst a = 1;\n```" },
+      ...bash("cd /repo && npm test").children,
+    ]);
+    const tree = await messageTree(one, { maxBytes, cwd: "/repo" });
+    expect(tree).toMatchObject({ id: "m1", role: "assistant", status: "done" });
+    const [thought, text, ran] = tree.children as [Part, Part, CallNode];
+    expect(thought.data.part).toBe("thought");
+    expect(text.data.part).toBe("text");
+    expect(
+      elementsIn({ ...tree, children: [text] }).find(
+        ({ tagName }) => tagName === "code",
+      ),
+    ).toMatchObject({
+      properties: { className: ["language-ts"] },
+      data: { tokens: expect.any(Array) },
+    });
+    expect(ran).toMatchObject({ type: "call", kind: "shell", status: "done" });
+    expect(ran.shell!.pieces.map(({ code }) => textOf(code)).join()).toContain(
+      "npm test",
+    );
+  });
+
+  it("shows a person's words as typed", async () => {
+    const tree = await treeOf(says("# not *a* heading", { role: "user" }));
+    expect(tree.children).toEqual([
+      {
+        type: "root",
+        children: [{ type: "text", value: "# not *a* heading" }],
+        data: expect.objectContaining({ part: "prompt" }),
+      },
+    ]);
+  });
+
+  it("names the call a notification is about", async () => {
+    const text =
+      "<task-notification><tool-use-id>c9</tool-use-id><status>completed</status><result>Found</result></task-notification>";
+    const tree = await treeOf(says(text, { role: "system" }));
+    expect(tree.children[0]).toMatchObject({
+      data: { part: "notice", toolUseId: "c9" },
+    });
+  });
+
+  it("keeps a call's own state, sizes and conversation", async () => {
+    const more = {
+      status: "running",
+      inputBytes: 9_000,
+      bytes: 50_000,
+      subagent: { name: "Ada", thread: "t2" },
+    } as const;
+    const tree = await treeOf(bash("ls", more));
+    const { bytes, ...onCall } = more;
+    expect(tree.children[0]).toMatchObject({
+      ...onCall,
+      children: [{ type: "result", bytes }],
+    });
+  });
+
+  it("says why a call failed", async () => {
+    const tree = await treeOf(
+      bash("ls", { status: "failed", error: "Not allowed" }),
+    );
+    expect(tree.children[0]).toMatchObject({
+      status: "failed",
+      error: "Not allowed",
+    });
+  });
+
+  it("leaves the code block a message is still writing plain", async () => {
+    const text = "```ts\nconst a = 1;\n```\n\nThen\n\n```ts\nconst b = 2;";
+    const colored = async (status: Message["status"]) =>
+      elementsIn(await treeOf(says(text, { status })))
+        .filter(({ tagName }) => tagName === "code")
+        .map(
+          ({ data }) => (data as Loose | undefined)?.["tokens"] !== undefined,
+        );
+    expect(await colored("streaming")).toEqual([true, false]);
+    expect(await colored("done")).toEqual([true, true]);
+  });
+
+  it("draws a compaction, an error and a file", async () => {
+    const tree = await treeOf(
+      message([
+        { type: "compaction", summary: "So *far*" },
+        { type: "error", message: "Overloaded" },
+        { type: "media", mediaType: "image/png" },
+      ]),
+    );
+    expect(tree.children).toMatchObject([
+      { type: "compaction", summary: { type: "root" } },
+      { type: "error", message: "Overloaded" },
+      { type: "media", mediaType: "image/png" },
+    ]);
+  });
+});
+
+describe("a stranger's words in a message", () => {
+  it("are safe hast wherever they stand", async () => {
+    const words =
+      "<img src=x> ![c](https://x.dev/c.png) [l](javascript:x) [m](https://m.dev)";
+    const tree = await treeOf(
+      message([
+        { type: "text", text: words },
+        { type: "reasoning", text: words },
+        { type: "compaction", summary: words },
+        call({ name: "Task", input: { prompt: words }, preview: words }),
+      ]),
+    );
+    for (const { tagName } of elementsIn(tree))
+      expect(SAFE_TAGS).toContain(tagName);
+    expect(new Set(hrefsIn(tree))).toEqual(
+      new Set(["https://x.dev/c.png", "https://m.dev/"]),
+    );
+    expect(wordsOf(tree.children[0])).toContain("<img src=x>");
+  });
+
+  it("shows a tool's input nested thousands deep", async () => {
+    let input: Record<string, unknown> = {};
+    for (let i = 0; i < 20_000; i++) input = { a: input };
+    for (const name of ["Bash", "mcp__x__y", "Read"])
+      for (const tree of await both(message([call({ name, input })]))) {
+        expect(tree.children).toHaveLength(1);
+        expect(depthOf(tree)).toBeLessThan(200);
+      }
+  });
+});
+
+describe("a message larger than it may be", () => {
+  const long = "word ".repeat(200_000);
+  const lines = "const a = 1;\n".repeat(50_000);
+  it.each<[string, Message]>([
+    ["a long text", says(long)],
+    ["a long code block", says(`\`\`\`ts\n${lines}`)],
+    ["a long prompt", says(long, { role: "user" })],
+    ["a long command", bash(`echo '${long}'`)],
+    ["a long script", bash(lines)],
+    ["semicolons", bash(";".repeat(100_000))],
+    ["substitutions", bash("$(".repeat(50_000))],
+    [
+      "an edit",
+      message([
+        call({
+          name: "Edit",
+          input: { file_path: "a.ts", old_string: lines, new_string: long },
+        }),
+      ]),
+    ],
+    [
+      "a large list",
+      message([
+        call({ name: "mcp__x__y", input: { all: Array(200_000).fill(1) } }),
+      ]),
+    ],
+    ["quotes and newlines", says('"\n\\'.repeat(100_000))],
+    ["text of several bytes a character", says("漢字🙂".repeat(50_000))],
+    ["a long name", says("hi", { from: { name: long, channel: "x" } })],
+  ])("fits %s, and keeps some of it", async (_, one) => {
+    for (const tree of await both(one)) {
+      expect(sizeOf(tree)).toBeLessThanOrEqual(maxBytes);
+      expect(tree.children).toHaveLength(1);
+      expect(tree.more).toBeUndefined();
+    }
+  });
+
+  it("says how large what it cut was", async () => {
+    for (const tree of await both(says(long)))
+      expect((tree.children[0] as Part).data.bytes).toBe(long.length);
+    for (const tree of await both(bash(long)))
+      expect((tree.children[0] as CallNode).inputBytes).toBe(
+        JSON.stringify({ command: long }).length,
+      );
+  });
+
+  it("leaves out the last of too many parts, and says how many", async () => {
+    const children = Array.from({ length: 5_000 }, (_, i) =>
+      call({ id: `c${i}`, input: { command: "ls" }, preview: "a.ts" }),
+    );
+    for (const tree of await both(message(children, { more: 3 }))) {
+      expect(sizeOf(tree)).toBeLessThanOrEqual(maxBytes);
+      expect(tree.children.length).toBeGreaterThan(20);
+      expect(tree.children[0]).toMatchObject({ id: "c0" });
+      expect(tree.children.length + tree.more!).toBe(5_003);
+    }
+  });
+
+  it("sends at most an output's preview", async () => {
+    const preview = "x".repeat(5_000);
+    for (const tree of await both(bash("ls", { preview, bytes: 5_000 }))) {
+      expect(JSON.stringify(tree)).not.toContain("x".repeat(2_001));
+      expect(tree.children[0]).toMatchObject({
+        children: [{ bytes: 5_000 }],
+      });
+    }
+  });
+});
+
+describe("plainMessageTree", () => {
+  it("gives the same kinds of nodes, as written", () => {
+    const one = message([
+      { type: "text", text: "**a** <b>" },
+      ...bash("cd x && ls", { bytes: 90 }).children,
+      call({ id: "c2", name: "Read", input: { file_path: "a.ts" } }),
+    ]);
+    const { children } = plainMessageTree(one, { maxBytes });
+    expect(wordsOf(children[0])).toBe("**a** <b>");
+    expect(children[1]).toMatchObject({
+      type: "call",
+      kind: "shell",
+      shell: { command: "cd x && ls" },
+      children: [{ type: "result", kind: "terminal", bytes: 90 }],
+    });
+    expect(children[2]).toMatchObject({
+      kind: "read",
+      children: [{ type: "result", kind: "output" }],
+    });
+    expect(JSON.stringify(children)).not.toContain("tokens");
+  });
+});

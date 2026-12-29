@@ -14,6 +14,7 @@ import { cn, Prose } from "./content.tsx";
 export const STATE_COLOR: Record<CallStatus, string> = {
   done: "text-emerald-600 dark:text-emerald-400",
   failed: "text-red-600 dark:text-red-400",
+  running: "text-muted-foreground",
   unknown: "text-muted-foreground",
 };
 
