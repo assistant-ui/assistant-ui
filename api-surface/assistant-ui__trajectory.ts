@@ -242,7 +242,7 @@ interface ClaudeCodeFoldOptions {
     meta?: Json$1;
     parent: string;
   };
-  persisted?: (name: string) => string | undefined;
+  persisted?: (name: string, call: string) => string | undefined;
 }
 
 type Code = SafeCode;
@@ -476,7 +476,7 @@ interface LogFormat {
     })[];
     above: MessagePage["above"];
   };
-  fold(): LogFold;
+  fold(saved?: (path: string, call: string) => string | undefined): LogFold;
   marksEnd?: boolean;
 }
 
@@ -1386,6 +1386,7 @@ declare function readMessages(format: LogFormat, lines: Iterable<LogEntry>, opti
 declare function readOutput(format: LogFormat, lines: Iterable<LogEntry>, _param7: {
   message: string;
   call: string;
+  saved?: (path: string) => string | undefined;
 }): {
   text: string;
   bytes?: number;

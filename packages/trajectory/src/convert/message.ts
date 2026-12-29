@@ -91,8 +91,10 @@ export function outputOf(action: Action): { text?: string; bytes?: number } {
       return source ? `[${source.media_type}]` : (text ?? part.json);
     })
     .join("\n");
-  // Claude Code keeps a large output in a file of its own and only its start in the log.
-  const isAll = isWhole && !text?.startsWith("<persisted-output>");
+  // Claude Code keeps a large output in a file of its own and only its start in the log, unless the reader had the file.
+  const isRead =
+    action.extensions?.[NAMESPACE]?.["persisted_output"] !== undefined;
+  const isAll = isWhole && (isRead || !text?.startsWith("<persisted-output>"));
   return {
     ...(text !== undefined && { text }),
     ...(text !== undefined && isAll && { bytes: bytesOf(text) }),
