@@ -192,7 +192,9 @@ function modelOf(entry: TrajectoryWithSteps): Model | undefined {
         name: modelName(model.name),
         claude: model.name.startsWith("claude-"),
         ...(model.reasoning_effort !== undefined && {
-          effort: EFFORTS[model.reasoning_effort] ?? model.reasoning_effort,
+          effort: Object.hasOwn(EFFORTS, model.reasoning_effort)
+            ? EFFORTS[model.reasoning_effort]!
+            : model.reasoning_effort,
         }),
       }
     : undefined;
