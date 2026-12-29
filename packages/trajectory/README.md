@@ -90,6 +90,8 @@ A page that draws commands its own way reads them with the same helpers the tree
 
 A server converts step by step and caches: `treeContext(document)` once, then `stepToTree(step, index, trajectory, context)` for each step, passed to `toTree` as its `step` option. A step's node changes when its step does, or when what later steps fold onto its calls does (`foldKeyOf`). `TREE_VERSION` changes whenever the output does.
 
+`messageTree(message, { maxBytes })` gives one message of `readMessages` as the same nodes, for a program that sends messages to a page: the prose and code in it are safe hast (below), commands are folded, code has its colors, and a call has its own state and sizes. Its JSON is never larger than `maxBytes`: what doesn't fit is cut, outputs first, and says how large it was. A message that is still written can be converted again each time it grows; its last code block has no colors until it is done. A call and its result are one node; a `notice` part in a later message names the call it is about (`toolUseId` is that call's `id`). Where words can be a stranger's, run it in a worker with a time limit, and send `plainMessageTree(message, { maxBytes })`, the same nodes as written, when that is over.
+
 `toHast(tree)` turns a whole tree into plain hast for a static page (`hast-util-to-html` makes it HTML), each call a `<details>` fold.
 
 ## `<safe-hast>`

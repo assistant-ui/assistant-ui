@@ -293,7 +293,7 @@ const commandOf = (command: string) =>
   );
 
 /** A command as written, one piece, for one that is too long or nested too deep to fold. */
-function writtenShell(command: string, description?: string): Shell {
+export function writtenShell(command: string, description?: string): Shell {
   return {
     command,
     ...(description !== undefined && { description }),
