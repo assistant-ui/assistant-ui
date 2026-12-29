@@ -664,6 +664,26 @@ describe("readMessages", () => {
         role: "system",
         from: { channel: "board", event: "step" },
       });
+      const board = (attributes: string, words: string) =>
+        `<channel source="plugin:board:board" ${attributes}>${words}</channel>`;
+      const lines = [
+        channel(
+          "u1",
+          null,
+          board(
+            'type="message" from="Ada" task="X-1"',
+            "Your owner Ada on X-1: Hi",
+          ),
+        ),
+        // it doesn't name its sender, whom only the line before does
+        channel("u2", "u1", board('type="session.message"', "And this")),
+      ];
+      const { messages } = read(lines);
+      expect(messages.map(({ role, from }) => [role, from?.name])).toEqual([
+        ["user", "Ada"],
+        ["user", undefined],
+      ]);
+      expect(read(lines, 1).messages).toEqual(messages.slice(1));
     });
   });
 

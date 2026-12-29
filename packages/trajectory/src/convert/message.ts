@@ -140,23 +140,21 @@ function partOf(
     : [];
 }
 
-/** Where a channel's event, or a person's words it brought, came from. */
-function fromOf({ extensions }: Step): Message["from"] {
+/** Where a channel's event, or a person's words it brought, came from, by what its own line says. */
+function fromOf({ source, extensions }: Step): Message["from"] {
   const channel = extensions?.[NAMESPACE]?.["channel"] as
     | ChannelStep["channel"]
     | undefined;
   if (!channel) return undefined;
-  const { via, signed } = (extensions?.[MESSAGE_NAMESPACE] ?? {}) as {
-    via?: ChannelStep["via"];
-    signed?: true;
-  };
-  const { server, event, type } = channel.attributes;
-  const name = event ?? type;
+  const isSigned = extensions?.[MESSAGE_NAMESPACE]?.["signed"] === true;
+  const { server, event, type, from, signer } = channel.attributes;
+  const name = isSigned ? signer : source === "user" ? from : undefined;
+  const what = event ?? type;
   return {
-    ...(via && { name: via.label }),
+    ...(name && { name }),
     channel: server ?? channel.source,
-    ...(name && { event: name }),
-    ...(signed && { signed }),
+    ...(what && { event: what }),
+    ...(isSigned && { signed: true }),
   };
 }
 
