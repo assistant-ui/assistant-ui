@@ -122,7 +122,7 @@ node.tree = tree;
 document.body.append(node);
 ```
 
-`SafeHast` is a closed part of [hast](https://github.com/syntax-tree/hast) for words a stranger may have written: paragraphs, headings, lists, tables, quotes, code, emphasis, and links to `http`, `https` and `mailto` addresses, with no raw HTML, picture, style, id or handler. `<safe-hast>` draws one, without a framework. It makes every node by name from that set, never from markup, draws an element it doesn't know as its text, and colors code by its `data.tokens`. Give it a new tree as the text grows: it changes only what differs, so a selection stays. It has no shadow root, so the page's own styles apply.
+`SafeHast` is a closed part of [hast](https://github.com/syntax-tree/hast) for words a stranger may have written: paragraphs, headings, lists, tables, quotes, code, emphasis, and links to `http`, `https` and `mailto` addresses, with no raw HTML, picture, style, id or handler. `<safe-hast>` draws one, without a framework. It makes every node by name from that set, never from markup, draws an element it doesn't know as its text, and colors code by its `data.tokens`. Give it a new tree as the text grows: it changes only what differs, so a selection stays. A tree whose `data.written` is true wasn't read as Markdown: the element keeps its line breaks and spaces (`white-space: pre-wrap`). It has no shadow root, so the page's own styles apply.
 
 The transcript below draws its prose with it. A server renders that prose as its text alone, which the element replaces in the browser.
 
@@ -161,7 +161,7 @@ function Conversation({ messages }: { messages: MessageTree[] }) {
 }
 ```
 
-For a chat that has its own list, scrolling and bubbles: `messageTree` makes each message where the log is, and `TrajectoryMessage` draws its content, the agent's words at full strength. `TrajectoryMessages` goes around the list and draws nothing itself: it ties a subagent's call to the notifications in later messages. A message that is the same object isn't drawn again, a growing one keeps what it has drawn, and one that can't be drawn says so in its own place. That a message is still written, was stopped or lacks parts (`status`, `more`) is yours to show.
+For a chat that has its own list, scrolling and bubbles: `messageTree` makes each message where the log is, and `TrajectoryMessage` draws its content, the agent's words at full strength. `TrajectoryMessages` goes around the list and draws nothing itself: it ties a subagent's call to the notifications in later messages. A subagent launched in the background says "in the background" until a notification of it is among the messages, since nothing else says whether it still runs; `TrajectoryTreeTranscript` and `taskState` (`state: "background"`) say the same. A message that is the same object isn't drawn again, a growing one keeps what it has drawn, and one that can't be drawn says so in its own place. That a message is still written, was stopped or lacks parts (`status`, `more`) is yours to show.
 
 ## Streaming a run as it grows
 

@@ -191,7 +191,7 @@ export const ShellCommand = memo(function ShellCommand({
   const row = useRef<HTMLButtonElement>(null);
   const onClick = (event: MouseEvent) => {
     const i = !statements || event.detail === 0 ? -1 : (under(event) ?? -2);
-    if (i === -2 || (i >= 0 && statements![i]!.state === "skipped")) {
+    if (i === -2 || (i >= 0 && statements?.[i]?.state === "skipped")) {
       return setOpened(undefined);
     }
     setOpened(opened === i ? undefined : i);
@@ -294,12 +294,15 @@ export const ShellCommand = memo(function ShellCommand({
         >
           {boxes.map((rects, i) =>
             rects.map((rect, j) => {
-              const failed = statements![i]!.state === "failed";
+              // The boxes are those of the statements measured last: a command that grew may have fewer, or none.
+              const statement = statements?.[i];
+              if (!statement) return null;
+              const failed = statement.state === "failed";
               return (
                 <span
                   key={`${i}-${j}`}
                   aria-hidden
-                  data-statement={statements![i]!.state}
+                  data-statement={statement.state}
                   style={rect}
                   className={cn(
                     "pointer-events-none absolute rounded-[3px]",

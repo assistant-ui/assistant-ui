@@ -749,6 +749,8 @@ describe("tasks", () => {
       taskState({ ...base, notices: [{ summary: "It is still running" }] })
         .state,
     ).toBe("running");
+    expect(taskState(base)).toEqual({ state: "background", since: 1000 });
+    expect(taskState({ ...base, status: "running" }).state).toBe("running");
     expect(
       taskState({
         ...base,

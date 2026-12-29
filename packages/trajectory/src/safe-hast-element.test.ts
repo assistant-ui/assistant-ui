@@ -133,6 +133,21 @@ describe("<safe-hast>", () => {
     expect(node.innerHTML).toBe("<p>Other</p>");
   });
 
+  it("keeps a written tree's line breaks, and the page's own white-space for every other", () => {
+    const written = { ...prose("One"), data: { written: true } } as SafeHast;
+    const node = draw(prose("One"));
+    expect(node.getAttribute("style")).toBeNull();
+    node.style.whiteSpace = "nowrap";
+    node.tree = prose("Two");
+    expect(node.style.whiteSpace).toBe("nowrap");
+    node.tree = written;
+    expect(node.style.whiteSpace).toBe("pre-wrap");
+    node.tree = { ...written };
+    expect(node.style.whiteSpace).toBe("pre-wrap");
+    node.tree = prose("Three");
+    expect(node.style.whiteSpace).toBe("nowrap");
+  });
+
   it("takes a tree set before it was in the page's registry, over a server's text", () => {
     const node = document.createElement("safe-hast");
     node.textContent = "from the server";

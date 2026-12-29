@@ -3,10 +3,10 @@ import { blankQuotes } from "../tree/quotes.ts";
 const HINTS = /[\u200B\u2060]/g;
 export const plain = (text: string) => text.replace(HINTS, "");
 
-/** Control characters but a tab and a line break, and the marks that turn text's direction around: a terminal obeys or hides them. */
+/** Control characters but a tab and a line break, and the marks that set or turn text's direction: a terminal obeys or hides them. */
 const CONTROLS =
   // oxlint-disable-next-line no-control-regex
-  /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069]/g;
+  /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g;
 /** Text as it goes on the clipboard, which may be pasted into a terminal. */
 export const forClipboard = (text: string) => text.replace(CONTROLS, "");
 

@@ -205,6 +205,8 @@ const Base =
 export class SafeHastElement extends Base {
   #tree: SafeHast | undefined;
   #drawn: Drawn[] | undefined;
+  /** The inline `white-space` the page had set, while a written tree's stands in its place. */
+  #wrapBefore: string | undefined;
 
   get tree(): SafeHast | undefined {
     return this.#tree;
@@ -217,6 +219,15 @@ export class SafeHastElement extends Base {
       // What a server sent in its place.
       this.replaceChildren();
       this.#drawn = [];
+    }
+    // Text that wasn't read as Markdown keeps its line breaks and spaces.
+    const { written } = (tree as { data?: { written?: unknown } })?.data ?? {};
+    if (written === true && this.#wrapBefore === undefined) {
+      this.#wrapBefore = this.style.whiteSpace;
+      this.style.whiteSpace = "pre-wrap";
+    } else if (written !== true && this.#wrapBefore !== undefined) {
+      this.style.whiteSpace = this.#wrapBefore;
+      this.#wrapBefore = undefined;
     }
     reconcile(this, this.#drawn, tree ? viewsOf(tree.children) : []);
   }

@@ -212,7 +212,11 @@ export const Prose = memo(function Prose({
   root: SafeHast & { data?: { written?: true } };
 }) {
   const ref = useRef<SafeHastElement>(null);
-  const [text] = useState(() => writtenOut(root).trim());
+  const written = root.data?.written;
+  // As written, only the line break that ends its paragraph goes.
+  const [text] = useState(() =>
+    written ? writtenOut(root).replace(/\n$/, "") : writtenOut(root).trim(),
+  );
   useBrowserLayoutEffect(() => {
     defineSafeHast();
     ref.current!.tree = root;
@@ -222,9 +226,10 @@ export const Prose = memo(function Prose({
     "safe-hast",
     {
       ref,
-      class: cn(MARKDOWN, root.data?.written && "whitespace-pre-wrap"),
+      class: cn(MARKDOWN, written && "whitespace-pre-wrap"),
       onCopy: copyClean,
     },
-    text,
+    // Its blocks each on a line of their own, until the element draws them.
+    createElement("span", { style: { whiteSpace: "pre-wrap" } }, text),
   );
 });

@@ -9,7 +9,6 @@ import {
   type Code,
   type Input,
   type ResultNode,
-  type Shell,
   type Terminal,
 } from "../tree/nodes.ts";
 import { CommandCode, copyExact } from "./command-lines.tsx";
@@ -49,16 +48,15 @@ export function CallResponse({
   trigger: RefObject<HTMLElement | null>;
 }) {
   const { scroller } = useTranscript();
-  const result: ResultNode | undefined = call.children[0];
+  const result: ResultNode | undefined = call.children?.[0];
   const terminal =
     result?.kind === "terminal" && statement !== undefined
       ? result.terminals[statement + 1]
       : undefined;
-  const title = (
-    terminal?.text ??
-    call.shell?.command ??
-    [call.label.verb, call.label.subject].filter(Boolean).join(" ")
-  ).split("\n", 1)[0];
+  const title = (terminal?.text ?? call.shell?.command ?? titleOf(call)).split(
+    "\n",
+    1,
+  )[0];
   return (
     <ResponsePopover
       open={open}
@@ -87,6 +85,10 @@ export function CallResponse({
     </ResponsePopover>
   );
 }
+
+/** A call in its row's words. */
+const titleOf = ({ label }: CallNode) =>
+  [label.verb, label.subject].filter(Boolean).join(" ");
 
 /** Bytes as people read them: "5 bytes", "1.2 KB", "3.4 MB". */
 export const sizeOf = (n: number) =>
@@ -134,14 +136,21 @@ const NOTHING: Record<CallStatus, string> = {
 
 const STDERR = "text-red-700/90 dark:text-red-400/90";
 
-/** The command a terminal shows: its own, else its call's pieces' text and tokens. */
-function commandOf(terminal: Terminal, shell: Shell): Code {
+/** What a stream shows: its text without the line break that ends it, or nothing when that leaves none. */
+const printed = (code: Code | undefined) =>
+  (code && textOf(code).replace(/\n$/, "")) || undefined;
+
+/** The command a terminal shows: its own, else its call's pieces' text and tokens; of a call without a command, its row's words. */
+function commandOf(terminal: Terminal, call: CallNode): Code {
   if (terminal.command) return terminal.command;
   const tokens: number[] = [];
   let at = 0;
   let end = 0;
-  const texts = shell.pieces.map((piece) => textOf(piece.code));
-  shell.pieces.forEach((piece, i) => {
+  const pieces = call.shell?.pieces ?? [];
+  const texts = call.shell
+    ? pieces.map((piece) => textOf(piece.code))
+    : [terminal.text ?? titleOf(call)];
+  pieces.forEach((piece, i) => {
     for (const [start, stop, cls] of tokenRuns(piece.code.data?.tokens)) {
       tokens.push(at + start - end, stop - start, cls);
       end = at + stop;
@@ -180,10 +189,10 @@ function TerminalResponse({
   const lines = useMemo(() => linesOf(value, code.data?.tokens), [value, code]);
   const texts = value.split("\n");
   const cut = truncated ? "\n…" : "";
-  const shown = (text: string | undefined) =>
-    text?.replace(/\n$/, "") ? `${text.replace(/\n$/, "")}${cut}` : undefined;
-  const out = shown(terminal.stdout && textOf(terminal.stdout));
-  const err = shown(terminal.stderr && textOf(terminal.stderr));
+  const shown = (code: Code | undefined) =>
+    printed(code) === undefined ? undefined : `${printed(code)}${cut}`;
+  const out = shown(terminal.stdout);
+  const err = shown(terminal.stderr);
   const kept = (text: string | undefined) =>
     text?.replace(/\n$/, "")
       ? `${text.replace(/\n$/, "")}${discarded?.truncated ? "\n…" : ""}`
@@ -291,18 +300,36 @@ function ResponseBody({
   const nothing = result.bytes === undefined ? NOTHING[call.status] : undefined;
   switch (result.kind) {
     case "terminal": {
-      const shell = call.shell!;
-      const picked =
-        statement === undefined ? undefined : result.terminals[statement + 1];
-      const terminal = picked ?? result.terminals[0] ?? {};
-      const code = commandOf(terminal, shell);
+      const [whole = {}, ...recorded] = result.terminals;
+      const picked = statement === undefined ? undefined : recorded[statement];
+      const one = (terminal: Terminal, key?: number) => {
+        const code = commandOf(terminal, call);
+        return (
+          <TerminalResponse
+            key={key}
+            terminal={terminal}
+            code={code}
+            nothing={nothing}
+            command={
+              terminal === whole
+                ? (call.shell?.command ?? textOf(code))
+                : (terminal.text ?? textOf(code))
+            }
+          />
+        );
+      };
+      // A command drawn as written has no statements to open: what each recorded one printed follows the whole run's.
+      if (call.shell?.statements || !recorded.length)
+        return one(picked ?? whole);
+      const said = (terminal: Terminal) =>
+        Boolean(printed(terminal.stdout) || printed(terminal.stderr));
       return (
-        <TerminalResponse
-          terminal={terminal}
-          code={code}
-          nothing={nothing}
-          command={picked ? (picked.text ?? textOf(code)) : shell.command}
-        />
+        <div className="divide-border flex flex-col divide-y">
+          {(printed(whole.stderr) || whole.exit || !recorded.some(said)
+            ? [whole, ...recorded]
+            : recorded
+          ).map(one)}
+        </div>
       );
     }
     case "message":
