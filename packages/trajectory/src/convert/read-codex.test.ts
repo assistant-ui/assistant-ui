@@ -691,6 +691,28 @@ describe("readMessages on a sub-agent's rollout", () => {
         ? event("task_complete", { turn_id: "p1" })
         : one,
     );
+    // a sub-agent's own second turn names its first
+    const chained = [...copied, ...own].map((one) =>
+      one.payload["turn_id"] === "o2" && one.payload["turn_attribution"]
+        ? started("o2", "o1")
+        : one,
+    );
+    expect(ids(read(chained).messages)).toEqual(["a2", "a3"]);
+    expect(ids(inPages(chained, 1))).toEqual(["a2", "a3"]);
+    // and a call of the named turn still gives its output
+    const called = [
+      line("session_meta", { id: "t1", cwd: "/repo" }),
+      ...LOG.slice(1, -1),
+      event("task_complete", { turn_id: "o1" }),
+      started("o2", "o1"),
+      says("a9", "assistant", "Next"),
+    ];
+    expect(
+      readOutput(format, entriesOf(called).toReversed(), {
+        message: "rs1",
+        call: "c1",
+      })!.text,
+    ).toContain("a.ts");
     const stopped = copied.toSpliced(6, 0, says("a0", "assistant", "Stop"));
     for (const lines of [ended, stopped]) {
       expect(ids(read([...lines, ...own]).messages)).toEqual(all);
