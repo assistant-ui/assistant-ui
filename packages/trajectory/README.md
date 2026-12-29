@@ -32,9 +32,11 @@ import { claudeCode, converters } from "@assistant-ui/trajectory/convert";
 const document = claudeCode.convert(files);
 ```
 
-`files` maps each of a session's files, by its path in the agent's store, to its text. `converters` holds the converters by agent name (Claude Code and Antigravity). The same entry point exports `codex`, `fromTracehub` (a TraceHub upload), and `fromOpenCode` (one parsed session export).
+`files` maps each of a session's files, by its path in the agent's store, to its text. `converters` holds the converters by agent name (Claude Code and Antigravity). The same entry point exports `codex`, `t3code`, `fromTracehub` (a TraceHub upload), and `fromOpenCode` (one parsed session export).
 
-Each log converter is a fold that reads a line at a time (`claudeCodeFold`, `codexFold`, `antigravityFold`), so a reader following a log as it grows gets the document `convert` gives for the same lines. Converters write schema version `trajectory-v1`.
+Each log converter is a fold that reads a line at a time (`claudeCodeFold`, `codexFold`, `antigravityFold`, `t3codeFold`), so a reader following a log as it grows gets the document `convert` gives for the same lines. Converters write schema version `trajectory-v1`.
+
+T3 Code keeps its threads in one SQLite database (`~/.t3/userdata/statev2.sqlite`), whichever provider runs them, so `t3codeFold({ path, thread })` takes a JSON record per line instead of a log's lines: a turn item (`payload_json` of `orchestration_v2_projection_turn_items`; one whose id came before replaces it), and the thread's other records as events, `{ event: { type: "run.updated", payload } }`. The items alone give the steps; the runs, provider turns, nodes and runtime requests add how a turn ended, its model and tokens, and the answers to questions and permission prompts. It also reads T3 Code's own thread stream (snapshots, events and text deltas). `t3codeSessionDocument` joins a thread with its subagents' threads.
 
 For OpenCode, save the JSON from `opencode session export <session-id>` (1.x uses `opencode export <session-id>`) to `session.json` and pass the parsed object to `fromOpenCode`.
 
@@ -58,6 +60,19 @@ const { messages, above } = readMessages(format, linesFromTheEnd, { count: 50 })
 `readMessages` reads a log from its end up, for a reader that never holds the whole file. `linesFromTheEnd` gives the log's complete lines, the last one first, each as `{ text, at, end }` (where it starts and ends in the file); it isn't asked for more than the page needs. One answer from the model is one message, with its tool calls whole inside it: what went in, a preview of the output and its size. A message's `id` is the agent's own, so reading a grown log again gives the same messages under the same ids. When a session was rewound, the messages are those of the branch it is on now.
 
 `above` is where the page above starts, and undefined at the conversation's beginning: pass the lines that end at or before `above.at`, and `above.line` as `tip`. Two rare things to know: Claude Code can write a session's last lines again under a compaction's summary, and a message written twice can then be on two pages, under one id; keep the upper one. And where a line names a parent the log doesn't hold, the conversation begins at that line.
+
+T3 Code keeps no log but a database, so its threads have a reader of their own, which gives the same messages and pages:
+
+```ts
+import { readT3CodeMessages } from "@assistant-ui/trajectory/convert";
+
+const { messages, above } = readT3CodeMessages(
+  { path, thread, records, rows: itemsFromTheEnd },
+  { count: 50 },
+);
+```
+
+`itemsFromTheEnd` gives the `payload_json` of the thread's turn items, ordered by `ordinal` and then `turn_item_id`, the last one first. `records` are its runs, run attempts, provider turns, nodes and runtime requests, as `t3codeFold` takes them. For the page above, pass the items from `above` on (`above.at` is its ordinal, `above.line` its id; that item too), and `above.line` as `tip`. T3 Code doesn't record where one answer of the model ends, so that is worked out from the order and times of the items, and a message's `id` is that of its first item. Read the database rather than T3 Code's thread stream where you can: the stream leaves out finished calls' outputs and diffs.
 
 ## The transcript tree
 
