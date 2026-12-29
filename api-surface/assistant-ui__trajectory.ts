@@ -458,20 +458,15 @@ interface LogFold {
 
 interface LogFormat {
   agent: string;
-  lineOf(text: string): LogLine | undefined;
+  pick(lines: Iterable<LogEntry>, options: {
+    count: number;
+    tip?: string;
+  }): {
+    lines: PickedLine[];
+    above: MessagePage["above"];
+  };
   fold(): LogFold;
-}
-
-interface LogLine {
-  kind: "answer" | "beside" | "own" | "results";
-  id?: string;
-  parent?: string | null;
-  leaf?: true;
-  message?: string;
-  calls?: readonly string[];
-  answers?: readonly string[];
-  request?: string | undefined;
-  started?: string | undefined;
+  marksEnd: boolean;
 }
 
 interface MediaSource extends BlobReference {
@@ -513,6 +508,7 @@ interface MessagePage {
   above: {
     at: number;
     line: string;
+    log?: string;
   } | undefined;
 }
 
@@ -635,6 +631,10 @@ type Part$1 = (Prose & {
 }) | (Prose & {
   data: NoticePart;
 });
+
+interface PickedLine extends LogEntry {
+  id: string;
+}
 
 interface Piece {
   text: string;
@@ -1207,7 +1207,7 @@ declare function isoTime(at: string | undefined): string | undefined;
 
 declare function link(doc: TrajectoryDocument): TrajectoryDocument;
 
-declare const logFormats: Record<"claude-code", (options: {
+declare const logFormats: Record<"claude-code" | "codex", (options: {
   path: string;
   session: string;
 }) => LogFormat>;
@@ -1228,7 +1228,7 @@ declare namespace entry_react_exports {
 
 declare function readAtif(text: string): TrajectoryDocument;
 
-declare function readMessages(format: LogFormat, lines: Iterable<LogEntry>, _param4: {
+declare function readMessages(format: LogFormat, lines: Iterable<LogEntry>, options: {
   count: number;
   tip?: string;
 }): MessagePage;

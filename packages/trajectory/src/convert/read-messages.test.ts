@@ -126,7 +126,13 @@ const ODD: Json[] = [
     parentUuid: "a2",
     timestamp: AT,
   },
-  answer("a3", "a2", "m3", said("Done")),
+  answer("a3", "a2", "m3", call("c3"), "tool_use"),
+  // a result with a person's words in the same line
+  user("u4", "a3", [
+    { type: "tool_result", tool_use_id: "c3", content: "out c3" },
+    said("And this"),
+  ]),
+  answer("a4", "u4", "m4", said("Done")),
 ];
 const BRANCH = ["u1", "m1", "m2", "u3", "m4", "s1", "m5", "s2", "m6"];
 
@@ -160,8 +166,10 @@ describe("readMessages", () => {
       page = readMessages(format, lines, { count, tip: line });
       messages.unshift(...page.messages);
     }
-    // where a message stands can differ only by a parent written late
-    expect(ids(messages).sort()).toEqual(ids(read(log).messages).sort());
+    if (log === LOG) expect(messages).toEqual(read(log).messages);
+    // where a parent was written late, a whole read has the file's order and pages the branch's
+    const byId = (a: Message, b: Message) => (a.id < b.id ? -1 : 1);
+    expect(messages.toSorted(byId)).toEqual(read(log).messages.toSorted(byId));
     const { steps } = foldText(
       claudeCodeFold(options),
       entries.map(({ text }) => text).join("\n"),
@@ -195,7 +203,7 @@ describe("readMessages", () => {
 
   it("goes on above a page whose first line names a parent written later", () => {
     const entries = entriesOf(ODD);
-    const { above } = readMessages(format, entries.toReversed(), { count: 3 });
+    const { above } = readMessages(format, entries.toReversed(), { count: 5 });
     expect(above).toEqual({ at: entries[4]!.end, line: "u2" });
   });
 
@@ -352,6 +360,28 @@ describe("readMessages", () => {
     expect(messages[2]!.children[0]).not.toHaveProperty("bytes");
     expect(messages[3]!.children[0]).toMatchObject({ preview: "[image/png]" });
     expect(messages[3]!.children[0]).not.toHaveProperty("bytes");
+  });
+
+  it.each([101, 3_000, 20_000])("reads values nested %i deep", (depth) => {
+    // written as text: an engine's own JSON.stringify can fail on it
+    const deep = `${'{"a":'.repeat(depth)}1${"}".repeat(depth)}`;
+    const lines = entriesOf([
+      user("u1", null, "Begin"),
+      answer("a1", "u1", "m1", call("c1", { a: "DEEP", b: "kept" })),
+      result("r1", "a1", "c1", ["DEEP"]),
+    ]).map((entry) => ({ ...entry, text: entry.text.replace('"DEEP"', deep) }));
+    const { messages } = readMessages(format, lines.reverse(), { count: 9 });
+    const [part] = messages[1]!.children;
+    if (part!.type !== "call") throw new Error("not a call");
+    expect(part!.input["b"]).toBe("kept");
+    expect(part!.preview).toMatch(/^\{"a":\{"a":/);
+    let value: unknown = part!.input;
+    let levels = 0;
+    while (typeof value === "object") {
+      value = (value as Json)["a"];
+      levels++;
+    }
+    expect([levels, value]).toEqual([100, "[nested too deep]"]);
   });
 
   it("names a sub-agent and never sends a picture's bytes", () => {

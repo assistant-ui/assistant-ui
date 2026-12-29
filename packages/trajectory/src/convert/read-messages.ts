@@ -1,6 +1,6 @@
-// The last messages of a log, read from its end up, for a reader that never holds the whole file. A branch is its tip and
-// the tip's parents, with the lines beside it that belong to its messages (parallel calls' results). Those lines go
-// through the agent's own fold, so a message is the step `convert` makes of them.
+// The last messages of a log, read from its end up, for a reader that never holds the whole file. How an agent's lines
+// hang together says which ones a page needs (pickBranch, and Codex's in read-codex.ts); those go through the agent's own
+// fold, so a message is the step `convert` makes of them.
 import {
   answersOf,
   asUser,
@@ -9,8 +9,12 @@ import {
   isStepLine,
   messageOf,
   str,
+  type Json,
 } from "./claude-code-fold.ts";
+import { codexFold } from "./codex.ts";
+import { toJson } from "./json.ts";
 import { messageFrom, type Message } from "./message.ts";
+import { pickRollout } from "./read-codex.ts";
 import { NAMESPACE, foldLines, type LogFold } from "./shared.ts";
 
 /** One complete line of a log, and where it starts and ends in it. */
@@ -18,6 +22,11 @@ export interface LogEntry {
   text: string;
   at: number;
   end: number;
+}
+
+/** A line of a page, with the id of the message that starts at it. */
+export interface PickedLine extends LogEntry {
+  id: string;
 }
 
 /** What one line is to a reader that comes from the log's end. */
@@ -41,19 +50,40 @@ interface LogLine {
 /** How an agent's log is read. */
 interface LogFormat {
   agent: string;
-  lineOf(text: string): LogLine | undefined;
+  /** The lines of the last `count` messages, and what is read with them, in any order. */
+  pick(
+    lines: Iterable<LogEntry>,
+    options: { count: number; tip?: string },
+  ): { lines: PickedLine[]; above: MessagePage["above"] };
   fold(): LogFold;
+  /** Every answer that finished has a stop reason. */
+  marksEnd: boolean;
 }
 
 export interface MessagePage {
   messages: Message[];
-  /** For the page above: the lines that end at or before `at`, with `line` as its tip. None: the conversation begins here. */
-  above: { at: number; line: string } | undefined;
+  /**
+   * For the page above: the lines that end at or before `at`, with `line` as its tip. None: the conversation begins here.
+   * `log`: they are in another of the agent's logs, the one with this id.
+   */
+  above: { at: number; line: string; log?: string } | undefined;
 }
 
 /** The system lines the fold makes steps of when they say something. */
 const NOTES =
   /^(?:local_command|informational|away_summary|model_refusal_fallback)$/;
+
+const resultsIn = ({ message }: Json): Json[] =>
+  isObj(message) && Array.isArray(message.content)
+    ? message.content.filter((c) => isObj(c) && c.type === "tool_result")
+    : [];
+
+/** A user line of results and words, with its results alone. */
+const withoutWords = (entry: LogEntry): LogEntry => {
+  const raw = JSON.parse(entry.text) as Json;
+  const message = { ...raw.message, content: resultsIn(raw) };
+  return { ...entry, text: toJson({ ...raw, message }) };
+};
 
 function claudeCodeLine(text: string): LogLine | undefined {
   let raw: unknown;
@@ -90,27 +120,35 @@ function claudeCodeLine(text: string): LogLine | undefined {
       ? { kind: "own", ...id, parent, leaf: true }
       : beside;
   }
-  const answers = answersOf(o);
-  if (answers) return { kind: "results", ...id, parent, answers };
+  const only = answersOf(o);
+  if (only) return { kind: "results", ...id, parent, answers: only };
+  const answers = resultsIn(raw).map((c) => c.tool_use_id as string);
   if (!id) return undefined;
   if (o.isCompactSummary === true)
     return { kind: "answer", ...id, parent, message: parent ?? id.id };
   return (typeof content === "string" || Array.isArray(content)) &&
     content.length
-    ? { kind: "own", ...id, parent }
+    ? { kind: "own", ...id, parent, ...(answers.length && { answers }) }
     : beside;
 }
 
 /** The logs readMessages reads, by agent name. */
 export const logFormats: Record<
-  "claude-code",
+  "claude-code" | "codex",
   /** The log's path in the agent's store, and its session. */
   (options: { path: string; session: string }) => LogFormat
 > = {
   "claude-code": (options) => ({
     agent: "claude-code",
-    lineOf: claudeCodeLine,
+    pick: pickBranch,
     fold: () => claudeCodeFold(options),
+    marksEnd: true,
+  }),
+  codex: (options) => ({
+    agent: "codex",
+    pick: pickRollout,
+    fold: () => codexFold(options),
+    marksEnd: false,
   }),
 };
 
@@ -121,16 +159,8 @@ const ASIDE = 16 << 20;
 /** How far, in characters, it looks above a page for when its first answer started. */
 const REQUEST = 1 << 20;
 
-/**
- * The last messages of a branch, in the order of the conversation: `count`, or a few more where one line holds several (a
- * channel's events). `tip` is the line or message the branch ends at; none: the log's last.
- */
-export function readMessages(
-  format: LogFormat,
-  lines: Iterable<LogEntry>,
-  { count, tip }: { count: number; tip?: string },
-): MessagePage {
-  if (!(count >= 1)) throw new Error("readMessages: count must be at least 1");
+/** Claude Code's lines hang under each other: a branch is its tip and the tip's parents. */
+const pickBranch: LogFormat["pick"] = (lines, { count, tip }) => {
   // The branch's lines, from its end up; and those passed that aren't on it, or not yet known to be.
   const on: Read[] = [];
   const aside: Read[] = [];
@@ -150,8 +180,10 @@ export function readMessages(
     ) {
       if (messages === count) {
         // A parent written late stands below the page's first line.
-        const at = Math.max(on[top]!.at, read.end);
-        above = { at, line: on[top]!.line.parent! };
+        // Results of the page above can stand in that line too, beside its words.
+        const { at: start, end, line: first } = on[top]!;
+        const at = Math.max(first.answers ? end : start, read.end);
+        above = { at, line: first.parent! };
         return;
       }
       messages++;
@@ -174,12 +206,18 @@ export function readMessages(
   for (const entry of lines) {
     const isFull = above !== undefined || want === null;
     if (isFull) far += entry.text.length;
-    const line = format.lineOf(entry.text);
+    const line = claudeCodeLine(entry.text);
     if (!line) continue;
     const isTip =
       line.id &&
       (tip ? line.id === tip || line.message === tip : line.kind !== "beside");
-    if (!isFull && (want ? line.id === want : isTip))
+    const isBelow = tip && line.parent === tip && line.answers;
+    if (isBelow && line.kind === "own" && !aside.length && !on.length)
+      aside.push({
+        ...withoutWords(entry),
+        line: { ...line, kind: "results" },
+      });
+    else if (!isFull && (want ? line.id === want : isTip))
       follow({ ...entry, line });
     else if (!isFull || line.started) {
       aside.push({ ...entry, line });
@@ -189,7 +227,7 @@ export function readMessages(
     }
     if ((above || want === null) && (isStartKnown() || far > REQUEST)) break;
   }
-  if (top < 0) return { messages: [], above: undefined };
+  if (top < 0) return { lines: [], above: undefined };
   // What stands above the topmost message is the page above's.
   if (above) on.length = top + 1;
 
@@ -204,8 +242,28 @@ export function readMessages(
         ? ids.has(line.parent!)
         : line.started,
   );
-  const page = [...on, ...besides].sort((a, b) => a.at - b.at);
+  return {
+    lines: [...on, ...besides].map(({ line, ...entry }) => ({
+      ...entry,
+      id: line.message ?? line.id ?? `@${entry.at}`,
+    })),
+    above,
+  };
+};
 
+/**
+ * The last messages of a branch, in the order of the conversation: `count`, or a few more where one line holds several (a
+ * channel's events). `tip` is the line or message the branch ends at; none: the log's last.
+ */
+export function readMessages(
+  format: LogFormat,
+  lines: Iterable<LogEntry>,
+  options: { count: number; tip?: string },
+): MessagePage {
+  if (!(options.count >= 1))
+    throw new Error("readMessages: count must be at least 1");
+  const { lines: page, above } = format.pick(lines, options);
+  page.sort((a, b) => a.at - b.at);
   const fold = format.fold();
   foldLines(fold, (n) => page[n - 1]!.text)(page.map(({ text }) => text));
   const starts = fold.steps.map(
@@ -214,14 +272,13 @@ export function readMessages(
   const last = fold.steps.findLastIndex(({ source }) => source !== "system");
   return {
     messages: fold.steps.map((step, i) => {
-      const { line, at } = page[starts[i]! - 1]!;
+      const name = page[starts[i]! - 1]!.id;
       // A line that holds several messages gives its id to the last.
       let more = 0;
       while (starts[i + more + 1] === starts[i]) more++;
-      const name = line.message ?? line.id ?? `@${at}`;
       const id = more ? `${name}#${more}` : name;
-      const isLast = tip === undefined && i >= last;
-      return messageFrom(step, { id, harness: format.agent, isLast });
+      const isLast = options.tip === undefined && i >= last;
+      return messageFrom(step, { id, isLast, format });
     }),
     above,
   };

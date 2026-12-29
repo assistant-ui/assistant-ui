@@ -1,5 +1,6 @@
 // A step as the message a chat shows: plain JSON, small enough to send. A tool's output is a preview and its size.
 import type { Action, ContentPart, Step } from "../types.ts";
+import { shorten, toJson } from "./json.ts";
 
 /** One answer from the model, one thing a person wrote, or one thing the harness put in. */
 export interface Message {
@@ -38,7 +39,10 @@ export interface MessageCall {
   name: string;
   /** unknown: the conversation went on without a result. */
   status: "running" | "done" | "failed" | "unknown";
-  /** Whole, but a string in it longer than 16,000 characters is cut; `inputBytes` then says how big it all was. */
+  /**
+   * Whole, but a string in it longer than 16,000 characters is cut, and what is nested deeper than 100 levels is the text
+   * "[nested too deep]"; `inputBytes` then says how big it all was, where that can be told.
+   */
   input: Record<string, unknown>;
   inputBytes?: number;
   /** The first 2,000 characters of the output, once there is some. */
@@ -66,13 +70,13 @@ const head = (text: string, max: number) =>
 
 function callOf(action: Action, isLast: boolean): MessageCall {
   const args = action.arguments ?? {};
-  const json = JSON.stringify(args);
-  const input: MessageCall["input"] = JSON.parse(json, (_, value: unknown) =>
-    typeof value === "string" ? head(value, INPUT_STRING) : value,
-  );
+  const json = toJson(args);
+  const input = shorten(args, (text) =>
+    head(text, INPUT_STRING),
+  ) as typeof args;
   const output = action.output
     ?.map(({ text, source, data }) =>
-      source ? `[${source.media_type}]` : (text ?? JSON.stringify(data)),
+      source ? `[${source.media_type}]` : (text ?? toJson(data)),
     )
     .join("\n");
   const { agent_name: name, trajectory_id: thread } =
@@ -117,21 +121,35 @@ function partOf(part: ContentPart, step: Step, isLast: boolean): MessagePart[] {
     : [];
 }
 
+/** Whose step it is; `marksEnd`: every answer of the agent's that finished has a stop reason. */
+export interface MessageSource {
+  agent: string;
+  marksEnd: boolean;
+}
+
 /** A step as a message; `isLast`: nothing a person or the model wrote follows it. */
 export function messageFrom(
   step: Step,
-  { id, harness, isLast }: { id: string; harness: string; isLast: boolean },
+  {
+    id,
+    isLast,
+    format: { agent: harness, marksEnd },
+  }: { id: string; isLast: boolean; format: MessageSource },
 ): Message {
   const { metrics, compaction, error, stop_reason: stop } = step;
+  // A call of an answer whose turn is over got no result, and won't.
+  const isOpen = isLast && (!stop || stop === "tools");
   const children = (step.content ?? []).flatMap((part) =>
-    partOf(part, step, isLast),
+    partOf(part, step, isOpen),
   );
   const summary = compaction?.summary;
   if (compaction)
     children.push({ type: "compaction", ...(summary && { summary }) });
   if (error) children.push({ type: "error", message: error.message ?? "" });
   const { input_tokens: input, output_tokens: output } = metrics ?? {};
-  const isOver = step.source !== "agent" || (stop && stop !== "cancelled");
+  const isOver =
+    step.source !== "agent" ||
+    (stop ? stop !== "cancelled" : !marksEnd && (metrics || !isLast));
   return {
     type: "message",
     id,

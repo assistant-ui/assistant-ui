@@ -36,6 +36,7 @@ import type {
   Step,
   TrajectoryWithSteps,
 } from "../types.ts";
+import { toJson } from "./json.ts";
 import {
   NAMESPACE,
   finish,
@@ -154,7 +155,7 @@ function outputOf(
       parts: [
         {
           type: "text",
-          text: typeof output === "string" ? output : JSON.stringify(output),
+          text: typeof output === "string" ? output : toJson(output),
         },
       ],
       ...(code !== undefined && { exitCode: code }),
@@ -165,7 +166,7 @@ function outputOf(
     parts: [
       {
         type: "text",
-        text: typeof raw === "string" ? raw : JSON.stringify(raw),
+        text: typeof raw === "string" ? raw : toJson(raw),
       },
     ],
   };
