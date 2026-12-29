@@ -519,6 +519,102 @@ describe("readMessages", () => {
     expect(ids(messages)).toEqual(["u1#1", "u1"]);
   });
 
+  describe("words a person sent through harness-launcher", () => {
+    const ID = "11111111-2222-4333-8444-555555555555";
+    const tag = (
+      words: string,
+      more = "",
+      source = "plugin:harness-launcher:channel",
+    ) =>
+      `<channel source="${source}" server="person" event="message" trust="signed" signer="Ada" signed_for="this conversation" message_id="${ID}"${more}>${words}</channel>`;
+    const channel = (
+      uuid: string,
+      parent: string | null,
+      content: unknown,
+    ) => ({
+      ...user(uuid, parent, content),
+      isMeta: true,
+      origin: { kind: "channel" },
+    });
+    const sent = {
+      type: "message",
+      id: ID,
+      role: "user",
+      status: "done",
+      harness: "claude-code",
+      from: { name: "Ada", channel: "person", event: "message", signed: true },
+      at: AT,
+      children: [{ type: "text", text: "Is a < b & c?\nSay" }],
+    };
+    const WORDS = tag("Is a &lt; b &amp; c?\nSay");
+
+    it("is theirs, under their page's id, without the tag", () => {
+      expect(read([channel("u1", null, WORDS)]).messages).toEqual([sent]);
+      const reminder = "<system-reminder>\nA note\n</system-reminder>\n";
+      for (const content of [reminder + WORDS, [said(reminder), said(WORDS)]])
+        expect(read([channel("u1", null, content)]).messages).toEqual([sent]);
+    });
+
+    it("is the same when it came during a turn", () => {
+      const { messages } = read([
+        user("u1", null, "Begin"),
+        {
+          type: "attachment",
+          uuid: "q1",
+          parentUuid: "u1",
+          timestamp: AT,
+          attachment: {
+            type: "queued_command",
+            prompt: WORDS,
+            origin: { kind: "channel" },
+          },
+        },
+        answer("a1", "q1", "m1", said("Yes")),
+      ]);
+      expect(messages[1]).toEqual(sent);
+      expect(ids(messages)).toEqual(["u1", ID, "m1"]);
+    });
+
+    it("isn't theirs when typed, from another channel, or not signed", () => {
+      for (const line of [
+        user("u1", null, WORDS),
+        { ...user("u1", null, WORDS), isMeta: true },
+        channel("u1", null, tag("Hi", "", "plugin:other:channel")),
+        channel("u1", null, tag("Hi").replace('"signed"', '"untrusted"')),
+        channel("u1", null, tag("Hi").replace('"person"', '"board"')),
+      ]) {
+        const [message] = read([line]).messages;
+        expect(message).toMatchObject({ id: "u1", role: "system" });
+        expect(message!.from).not.toHaveProperty("signed");
+      }
+      const [mixed] = read([channel("u1", null, `${WORDS} and more`)]).messages;
+      expect(mixed).toMatchObject({ id: "u1", role: "system" });
+    });
+
+    it("gives an id once, and none that isn't one", () => {
+      const again = read([
+        channel("u1", null, WORDS),
+        channel("u2", "u1", WORDS),
+      ]);
+      expect(ids(again.messages)).toEqual([ID, "u2"]);
+      const other = [
+        channel("u-taken-1", null, WORDS.replace(ID, "u-taken-2")),
+        user("u-taken-2", "u-taken-1", "Next"),
+      ];
+      expect(ids(read(other).messages)).toEqual(["u-taken-1", "u-taken-2"]);
+      const odd = read([channel("u1", null, WORDS.replace(ID, "a b"))]);
+      expect(odd.messages).toEqual([{ ...sent, id: "u1" }]);
+    });
+
+    it("names where another channel's event came from", () => {
+      const event = `<channel source="plugin:harness-launcher:channel" server="board" event="step" trust="untrusted">Done</channel>`;
+      expect(read([channel("u1", null, event)]).messages[0]).toMatchObject({
+        role: "system",
+        from: { channel: "board", event: "step" },
+      });
+    });
+  });
+
   it("is empty for a log without messages, and refuses an empty page", () => {
     expect(read([{ type: "mode", mode: "x" }])).toEqual({
       messages: [],

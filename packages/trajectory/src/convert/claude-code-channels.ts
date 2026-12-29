@@ -7,6 +7,9 @@
 //     in the transcript's message extension (MESSAGE_NAMESPACE `via`: `Simon · LIFE-12`, `Simon · session`), so it reads as
 //     a message that came through the channel, not one typed to the agent. A session message doesn't name its sender;
 //     it's the board's owner, by the name the board's own messages gave them earlier in the log (`memo`);
+//   - words a person sent the agent through harness-launcher, which checked their signature, are a user step under the id
+//     the person's page gave them (`message_id`), when the line itself is a channel's: the same tag in text somebody
+//     typed or pasted proves nothing;
 //   - anything else is a system step whose first line says what came (`board · step.outcome: …`,
 //     `github · pr.merged: …`) and whose later lines are the rest of the body.
 //
@@ -22,6 +25,8 @@ export interface ChannelStep {
   channel: { source: string; attributes: Record<string, string>; body: string };
   /** A person's message: who and where, and what carried it (the channel's name: `board`). */
   via?: { label: string; channel: string };
+  /** Words whose signature harness-launcher checked, and the id they were sent under. */
+  signed?: { id?: string };
 }
 
 /** What a log's channel blocks taught about the ones after them: the board owner's name. */
@@ -110,10 +115,39 @@ function withoutAgain(said: string): string {
   return again < 0 ? said : said.slice(again + "again. ".length);
 }
 
-/** The steps a user line's text makes when it's made of channel blocks only; undefined for any other text. */
+/** What Claude Code can put before a channel's block. */
+const REMINDER = /<system-reminder>[\s\S]*?<\/system-reminder>/g;
+const MESSAGE_ID = /^[\w-]{8,64}$/;
+
+/** A person's words as harness-launcher passes them on. */
+function signedStep(
+  source: string,
+  a: Record<string, string>,
+  body: string,
+): Omit<ChannelStep, "channel"> | undefined {
+  if (
+    source !== "plugin:harness-launcher:channel" ||
+    a.server !== "person" ||
+    a.trust !== "signed"
+  )
+    return undefined;
+  const id = a.message_id;
+  return {
+    source: "user",
+    text: unescape(body),
+    via: { label: a.signer ?? "Owner", channel: "harness-launcher" },
+    signed: { ...(id && MESSAGE_ID.test(id) && { id }) },
+  };
+}
+
+/**
+ * The steps a user line's text makes when it's made of channel blocks only; undefined for any other text. `isChannel`:
+ * Claude Code itself says that a channel brought the line.
+ */
 export function channelSteps(
   text: string,
   memo: ChannelMemo = {},
+  isChannel = false,
 ): ChannelStep[] | undefined {
   if (!text.includes("<channel ")) return undefined;
   const steps: ChannelStep[] = [];
@@ -121,18 +155,24 @@ export function channelSteps(
   for (const { source, attrs, raw } of blocks) {
     const attributes = attributesOf(attrs);
     const body = raw.trim();
-    const step = stepOf(
-      source
-        .replace(/^plugin:/, "")
-        .split(":")
-        .at(-1) ?? source,
-      attributes,
-      body,
-      memo,
-    );
+    const signed = isChannel ? signedStep(source, attributes, body) : undefined;
+    const step =
+      signed ??
+      stepOf(
+        source
+          .replace(/^plugin:/, "")
+          .split(":")
+          .at(-1) ?? source,
+        attributes,
+        body,
+        memo,
+      );
     steps.push({ ...step, channel: { source, attributes, body } });
   }
-  return steps.length && !rest.trim() ? steps : undefined;
+  const around = steps.some(({ signed }) => signed)
+    ? rest.replace(REMINDER, "")
+    : rest;
+  return steps.length && !around.trim() ? steps : undefined;
 }
 
 function stepOf(

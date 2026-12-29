@@ -481,12 +481,19 @@ interface Message {
   status: "done" | "failed" | "interrupted" | "streaming";
   harness: string;
   model?: string;
+  from?: {
+    name?: string;
+    channel?: string;
+    event?: string;
+    signed?: true;
+  };
   at?: string;
   tokens?: {
     input?: number;
     output?: number;
   };
   children: MessagePart[];
+  more?: number;
 }
 
 interface MessageCall {
@@ -515,6 +522,7 @@ interface MessagePage {
 type MessagePart = {
   type: "reasoning" | "text";
   text: string;
+  bytes?: number;
 } | MessageCall | {
   type: "media";
   mediaType: string;

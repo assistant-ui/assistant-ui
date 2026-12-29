@@ -1,6 +1,8 @@
 // A step as the message a chat shows: plain JSON, small enough to send. A tool's output is a preview and its size.
 import type { Action, ContentPart, Step } from "../types.ts";
+import { MESSAGE_NAMESPACE, type ChannelStep } from "./claude-code-channels.ts";
 import { NESTED, shorten, toJson } from "./json.ts";
+import { NAMESPACE } from "./shared.ts";
 
 /** One answer from the model, one thing a person wrote, or one thing the harness put in. */
 export interface Message {
@@ -14,17 +16,24 @@ export interface Message {
   /** Whose record it is from, by the converter's agent name. */
   harness: string;
   model?: string;
+  /**
+   * Who a message that isn't the model's came from, as the log says it; `signed` only repeats that harness-launcher checked
+   * the words' signature before it passed them on.
+   */
+  from?: { name?: string; channel?: string; event?: string; signed?: true };
   /** When it started, ISO 8601. */
   at?: string;
   /** What the harness recorded for this one answer; input counts the cached ones too. */
   tokens?: { input?: number; output?: number };
   /** In the order they were written. */
   children: MessagePart[];
+  /** Set by who sends messages on, never by readMessages: this many parts, the last ones, were left out as too large. */
+  more?: number;
 }
 
 export type MessagePart =
-  /** Markdown, as the agent wrote it. */
-  | { type: "text" | "reasoning"; text: string }
+  /** Markdown, as the agent wrote it. `bytes`: how large it was, set by who cuts it to send it on, never by readMessages. */
+  | { type: "text" | "reasoning"; text: string; bytes?: number }
   | MessageCall
   /** A picture or file: that it is there, never its bytes. */
   | { type: "media"; mediaType: string }
@@ -128,6 +137,26 @@ function partOf(
     : [];
 }
 
+/** Where a channel's event, or a person's words it brought, came from. */
+function fromOf({ extensions }: Step): Message["from"] {
+  const channel = extensions?.[NAMESPACE]?.["channel"] as
+    | ChannelStep["channel"]
+    | undefined;
+  if (!channel) return undefined;
+  const { via, signed } = (extensions?.[MESSAGE_NAMESPACE] ?? {}) as {
+    via?: ChannelStep["via"];
+    signed?: true;
+  };
+  const { server, event, type } = channel.attributes;
+  const name = event ?? type;
+  return {
+    ...(via && { name: via.label }),
+    channel: server ?? channel.source,
+    ...(name && { event: name }),
+    ...(signed && { signed }),
+  };
+}
+
 /**
  * A step as a message; `isLast`: nothing a person or the model wrote follows it. `running`: the calls the harness's
  * record says are running; without it, the last message's without a result are.
@@ -155,6 +184,7 @@ export function messageFrom(
     children.push({ type: "compaction", ...(summary && { summary }) });
   if (error) children.push({ type: "error", message: error.message ?? "" });
   const { input_tokens: input, output_tokens: output } = metrics ?? {};
+  const from = fromOf(step);
   const isOver = step.source !== "agent" || (stop && stop !== "cancelled");
   return {
     type: "message",
@@ -170,6 +200,7 @@ export function messageFrom(
             : "streaming",
     harness,
     ...(step.model?.name && { model: step.model.name }),
+    ...(from && { from }),
     ...(step.start_time && { at: step.start_time }),
     ...(metrics && {
       tokens: {

@@ -1031,18 +1031,26 @@ export function claudeCodeFold(options: ClaudeCodeFoldOptions): ClaudeCodeFold {
         return;
       }
       // A channel's notifications (claude-code-channels.ts): a person's message as theirs, any other as a system row.
-      const channels = channelSteps(text, channelMemo);
+      const origin = o.queued?.origin ?? o.origin;
+      const isChannel = isObj(origin) && origin.kind === "channel";
+      const channels = channelSteps(text, channelMemo, isChannel);
       if (channels) {
         for (const c of channels)
           push(
             {
               step_id: 0,
+              ...(c.signed?.id && { event_ids: [c.signed.id] }),
               source: c.source,
               ...(at && { start_time: at, end_time: at }),
               content: [{ type: "text", text: c.text }],
               extensions: {
                 [NAMESPACE]: { channel: c.channel },
-                ...(c.via && { [MESSAGE_NAMESPACE]: { via: c.via } }),
+                ...(c.via && {
+                  [MESSAGE_NAMESPACE]: {
+                    via: c.via,
+                    ...(c.signed && { signed: true }),
+                  },
+                }),
               },
             },
             n,

@@ -282,13 +282,18 @@ export function readMessages(
     ({ extensions }) => (extensions![NAMESPACE]!["lines"] as number[])[0]!,
   );
   const last = fold.steps.findLastIndex(({ source }) => source !== "system");
+  const taken = new Set(page.map(({ id }) => id));
   return {
     messages: fold.steps.map((step, i) => {
       const name = page[starts[i]! - 1]!.id;
       // A line that holds several messages gives its id to the last.
       let more = 0;
       while (starts[i + more + 1] === starts[i]) more++;
-      const id = more ? `${name}#${more}` : name;
+      // Words a person sent keep the id they were sent under, once.
+      const sent = step.event_ids?.[0];
+      const isFree = sent !== undefined && !taken.has(sent);
+      const id = isFree ? sent : more ? `${name}#${more}` : name;
+      taken.add(id);
       const isLast = options.tip === undefined && i >= last;
       return messageFrom(step, { id, harness: format.agent, isLast });
     }),
