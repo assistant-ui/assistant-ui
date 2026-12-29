@@ -606,7 +606,7 @@ function CommandPiece({
       <span
         aria-hidden="true"
         className={GUIDE}
-        style={{ left: 0, top: 0, bottom: 0 }}
+        style={{ insetInlineStart: 0, top: 0, bottom: 0 }}
       />
       {drawn}
     </span>

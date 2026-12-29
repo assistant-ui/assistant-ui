@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import { chromium, type Browser, type Page } from "playwright";
 import { renderToStaticMarkup } from "react-dom/server";
 import { compile } from "tailwindcss";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 import type { TrajectoryDocument } from "../types.ts";
 import { toTree } from "../tree/convert.ts";
 import { TrajectoryTreeTranscript } from "./transcript.tsx";
@@ -34,6 +34,8 @@ EOF`,
     "cd app && python3 -c '\nimport json\nif json:\n    print(1)\n' | head -5",
 };
 
+const NAMES = Object.keys(COMMANDS) as (keyof typeof COMMANDS)[];
+
 /** The command's heredocs as a run recorded them: a new file's lines all added, another's changed. */
 const recorded = (command: string) => ({
   "com.assistant-ui.bakeoff": {
@@ -59,7 +61,7 @@ const recorded = (command: string) => ({
   },
 });
 
-const pageOf = async (command: string) => {
+const htmlOf = (command: string) => {
   const document: TrajectoryDocument = {
     meta: { schema_version: "trajectory-v1", document_type: "trajectories" },
     trajectories: [
@@ -86,18 +88,25 @@ const pageOf = async (command: string) => {
       },
     ],
   };
-  const html = renderToStaticMarkup(
+  return renderToStaticMarkup(
     <TrajectoryTreeTranscript tree={toTree(document)} />,
   );
+};
+
+/** Tailwind's styles for the classes of what `page` shows. */
+const styleOf = async (page: Page) => {
   const css = await readFile(
     createRequire(import.meta.url).resolve("tailwindcss/index.css"),
     "utf8",
   );
   const { build } = await compile(css);
-  const classes = [...html.matchAll(/class="([^"]*)"/g)].flatMap(([, names]) =>
-    names!.replaceAll("&amp;", "&").replaceAll("&gt;", ">").split(" "),
+  return build(
+    await page.evaluate(() =>
+      [...document.querySelectorAll("[class]")].flatMap((element) => [
+        ...element.classList,
+      ]),
+    ),
   );
-  return `<!doctype html><style>${build(classes)}</style><body>${html}`;
 };
 
 /** Where a command's guides and rows are drawn, across in columns of its code from its left edge. */
@@ -126,8 +135,9 @@ const measure = (page: Page) =>
       ...command.querySelectorAll("[data-command-line], [data-diff-line]"),
     ].map((row) => {
       const { top, bottom } = row.getBoundingClientRect();
-      const text = row.textContent!.replaceAll("\u2060", "").trim();
-      return { top, bottom, text };
+      const text = row.textContent!.replaceAll("\u2060", "");
+      const indent = text.length - text.trimStart().length;
+      return { top, bottom, indent, text: text.trim() };
     });
     return { guides, rows };
   });
@@ -137,49 +147,51 @@ const launch = () =>
   chromium.launch().catch(() => chromium.launch({ channel: "chrome" }));
 const browser: Browser | undefined = await launch().catch(() => undefined);
 
-/** Of a pixel, or of a column: less than any zoom shows. */
+/** Of a pixel, or of a column: less than any screen shows. */
 const NEAR = 0.02;
 
 describe.skipIf(!browser)("a command's indent guides, in a browser", () => {
-  const pages = new Map<string, string>();
-  beforeAll(async () => {
-    for (const [name, command] of Object.entries(COMMANDS))
-      pages.set(name, await pageOf(command));
-  });
   afterAll(() => browser?.close());
 
   it.each(
-    Object.keys(COMMANDS).flatMap((name) =>
-      [0.9, 1, 1.1, 1.25, 1.5, 2].flatMap((zoom) =>
-        [320, 900].map((width) => ({ name, zoom, width })),
+    NAMES.flatMap((name) =>
+      [0.9, 1, 1.1, 1.25, 1.5, 2].flatMap((ratio) =>
+        [320, 900].map((width) => ({ name, ratio, width })),
       ),
     ),
-  )("run straight: $name, zoom $zoom, $width wide", async (at) => {
-    const page = await browser!.newPage({
-      viewport: { width: at.width, height: 900 },
-      deviceScaleFactor: at.zoom,
-    });
-    await page.setContent(pages.get(at.name)!);
-    const { guides, rows } = await measure(page);
-    await page.close();
-
-    for (const { column } of guides)
-      expect(Math.abs(column - Math.round(column))).toBeLessThan(NEAR);
-
-    const opens = rows.findIndex(({ text }) => /<<'EOF'|-c '/.test(text));
-    const closes = rows.findIndex(({ text }) => /^(?:EOF|')/.test(text));
-    expect(closes - opens).toBeGreaterThan(2);
-    // The outermost guide of the command that has a body, or of the body itself, is beside each row of the body.
-    for (const [i, row] of rows.slice(opens + 1, closes).entries()) {
-      const outer = guides.some(
-        ({ column, top, bottom }) =>
-          Math.abs(column) < NEAR &&
-          top < row.top + NEAR &&
-          bottom > row.bottom - NEAR,
+  )(
+    "run straight: $name, $ratio device pixels a pixel, $width wide",
+    async (at) => {
+      const page = await browser!.newPage({
+        viewport: { width: at.width, height: 900 },
+        deviceScaleFactor: at.ratio,
+      });
+      await page.setContent(
+        `<!doctype html><body>${htmlOf(COMMANDS[at.name])}`,
       );
-      expect(outer, `beside row ${i} of the body`).toBe(true);
-    }
-    for (const [i, row] of rows.slice(1).entries())
-      expect(Math.abs(row.top - rows[i]!.bottom)).toBeLessThan(NEAR);
-  });
+      await page.addStyleTag({ content: await styleOf(page) });
+      const { guides, rows } = await measure(page);
+      await page.close();
+
+      for (const { column } of guides)
+        expect(Math.abs(column - Math.round(column))).toBeLessThan(NEAR);
+
+      const opens = rows.findIndex(({ text }) => /<<'EOF'|-c '/.test(text));
+      const closes = rows.findIndex(({ text }) => /^(?:EOF|')/.test(text));
+      expect(closes - opens).toBeGreaterThan(2);
+      // Beside each row of the body: the command's outermost guide, and the body's own, under the line that opens it.
+      for (const column of new Set([0, rows[opens]!.indent]))
+        for (const [i, row] of rows.slice(opens + 1, closes).entries()) {
+          const isBeside = guides.some(
+            (guide) =>
+              Math.abs(guide.column - column) < NEAR &&
+              guide.top < row.top + NEAR &&
+              guide.bottom > row.bottom - NEAR,
+          );
+          expect(isBeside, `column ${column}, row ${i} of the body`).toBe(true);
+        }
+      for (const [i, row] of rows.slice(1).entries())
+        expect(Math.abs(row.top - rows[i]!.bottom)).toBeLessThan(NEAR);
+    },
+  );
 });
