@@ -55,7 +55,9 @@ describe("TrajectoryTreeTranscript", () => {
       ),
     );
     const html = renderToStaticMarkup(<TrajectoryTreeTranscript tree={tree} />);
-    expect(html).toMatch(/<safe-hast class="[^"]*">Fix it\nNow<\/safe-hast>/);
+    expect(html).toMatch(
+      /<safe-hast class="[^"]*"><span style="white-space:pre-wrap">Fix it\nNow<\/span><\/safe-hast>/,
+    );
     expect(html).toContain('data-slot="trajectory-transcript-command"');
     expect(html).toMatch(
       /<span style="color:var\(--aui-tok-type[^"]*">l\u2060s<\/span>/,

@@ -646,7 +646,11 @@ describe("a tree from another program, or a newer one", () => {
 
   it("copies a command without what a terminal would obey", async () => {
     await draw([
-      { action_id: "a", name: "Bash", arguments: { command: "ls \u001b[2J" } },
+      {
+        action_id: "a",
+        name: "Bash",
+        arguments: { command: "ls \u001b[2J\u200e" },
+      },
     ]);
     const code = document.querySelector("[data-command-line]")!;
     expect(copy(code, (s) => s.selectAllChildren(code))).toBe("ls [2J");

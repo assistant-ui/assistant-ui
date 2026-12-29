@@ -81,7 +81,7 @@ describe("TrajectoryMessage", () => {
         role: "assistant",
         status: "done",
         harness: "claude-code",
-        children: [{ type: "text", text: "One\ntwo" }],
+        children: [{ type: "text", text: "  One\ntwo" }],
       },
       { maxBytes: 100_000 },
     );
@@ -90,7 +90,10 @@ describe("TrajectoryMessage", () => {
     );
     const [written, read] = container.querySelectorAll("safe-hast");
     expect(written!.className).toContain("whitespace-pre-wrap");
+    expect(written!.style.whiteSpace).toBe("pre-wrap");
+    expect(written!.textContent).toBe("  One\ntwo");
     expect(read!.className).not.toContain("whitespace-pre-wrap");
+    expect(read!.style.whiteSpace).toBe("");
   });
 
   it("keeps what is drawn as a message grows", async () => {
@@ -131,6 +134,21 @@ describe("TrajectoryMessage", () => {
     expect(copied).toBe("ls[2J\t-a");
   });
 
+  it("copies an answer without the marks that set its direction", async () => {
+    const { container } = render(
+      view([
+        await message("a", [{ type: "text", text: "a\u200fb\u061c\u200ec" }]),
+      ]),
+    );
+    const prose = container.querySelector("safe-hast")!;
+    window.getSelection()!.selectAllChildren(prose);
+    let copied = "";
+    fireEvent.copy(prose, {
+      clipboardData: { setData: (_: string, text: string) => (copied = text) },
+    });
+    expect(copied).toBe("abc");
+  });
+
   it("keeps a response open as its call ends", async () => {
     const running = call("c", "Bash", { command: "ls" }, { status: "running" });
     const { rerender } = render(view([await message("a", [running])]));
@@ -157,6 +175,32 @@ describe("TrajectoryMessage", () => {
     expect(await screen.findByText("No output recorded.")).toBeTruthy();
   });
 
+  it("says that a call that ended had no output", async () => {
+    render(view([await message("a", [call("c", "Read", { file_path: "a" })])]));
+    fireEvent.click(screen.getByRole("button"));
+    expect(await screen.findByText("No output.")).toBeTruthy();
+  });
+
+  it("says that a subagent whose call has no result stopped", async () => {
+    render(
+      view([
+        await message("a", [
+          call(
+            "c",
+            "Agent",
+            { description: "Read", prompt: "x" },
+            { status: "unknown" },
+          ),
+        ]),
+      ]),
+    );
+    const chip = document.querySelector<HTMLElement>(
+      '[data-slot="trajectory-transcript-task-state"]',
+    )!;
+    expect(chip.dataset["state"]).toBe("failed");
+    expect(chip.textContent).toBe("stopped");
+  });
+
   it("says that a system message was cut", async () => {
     const { container } = render(
       view([
@@ -166,6 +210,30 @@ describe("TrajectoryMessage", () => {
       ]),
     );
     expect(container.textContent).toContain("This is the beginning of 8.8 KB.");
+  });
+
+  it("says how large a cut part was beside it, an error too", async () => {
+    const { container } = render(
+      view([
+        await message(
+          "s",
+          [
+            { type: "text", text: "Began", bytes: 9_000 },
+            { type: "text", text: "<system-reminder>Whole</system-reminder>" },
+          ],
+          { role: "system" },
+        ),
+        await message("a", [{ type: "error", message: "Lost", bytes: 2_048 }]),
+      ]),
+    );
+    expect(container.textContent).toMatch(
+      /Began.*beginning of 8\.8 KB\..*Lost.*beginning of 2 KB\./s,
+    );
+    const [cut, reminder] = container.querySelectorAll(
+      '[data-slot="trajectory-transcript-left-out"], [aria-label="System reminder"]',
+    );
+    expect(cut!.getAttribute("data-slot")).not.toBeNull();
+    expect(reminder!.getAttribute("aria-label")).toBe("System reminder");
   });
 
   it("says how large a cut output was", async () => {

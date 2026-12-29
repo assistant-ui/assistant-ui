@@ -218,6 +218,9 @@ export class SafeHastElement extends Base {
       this.replaceChildren();
       this.#drawn = [];
     }
+    // Text that wasn't read as Markdown keeps its line breaks and spaces.
+    const { written } = (tree as { data?: { written?: unknown } })?.data ?? {};
+    this.style.whiteSpace = written === true ? "pre-wrap" : "";
     reconcile(this, this.#drawn, tree ? viewsOf(tree.children) : []);
   }
 

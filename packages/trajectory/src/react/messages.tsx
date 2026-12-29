@@ -2,6 +2,7 @@
 
 import {
   Component,
+  Fragment,
   createContext,
   memo,
   useCallback,
@@ -216,27 +217,28 @@ function TaskCall({ call }: { call: CallNode }) {
 function SystemParts({ parts }: { parts: Part[] }) {
   const { calls } = useContext(LinksContext);
   const known = useMemo(
-    () => ({
-      children: parts.map((node) => {
+    () =>
+      parts.map((node) => {
         if (!isNotice(node)) return node;
         const id = node.data.toolUseId;
         return id !== undefined && calls.has(id)
           ? { ...node, data: { ...node.data, linked: [] } }
           : node;
       }),
-    }),
     [parts, calls],
   );
   return (
     <ol className="flex min-w-0 flex-col gap-1.5">
-      <SystemRow step={known} calls={calls} />
-      {parts.map(({ data }, i) =>
-        data.bytes === undefined ? null : (
-          <li key={i}>
-            <Cut bytes={data.bytes} />
-          </li>
-        ),
-      )}
+      {known.map((node, i) => (
+        <Fragment key={i}>
+          <SystemRow step={{ children: [node] }} calls={calls} />
+          {node.data.bytes === undefined ? null : (
+            <li>
+              <Cut bytes={node.data.bytes} />
+            </li>
+          )}
+        </Fragment>
+      ))}
     </ol>
   );
 }
@@ -325,6 +327,7 @@ function Other({ node }: { node: Exclude<MessageNode, CallNode> }) {
           >
             {node.message || "Something went wrong"}
           </p>
+          <Cut bytes={node.bytes} />
         </Block>
       );
     case "media":
@@ -344,6 +347,7 @@ function Other({ node }: { node: Exclude<MessageNode, CallNode> }) {
         >
           <p>The agent went on from a summary of what is above.</p>
           {node.summary ? <Folded node={node.summary} lines={3} /> : null}
+          <Cut bytes={node.bytes} />
         </Block>
       );
     default:
