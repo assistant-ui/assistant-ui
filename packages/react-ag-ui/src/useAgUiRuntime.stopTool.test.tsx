@@ -20,15 +20,21 @@ const flush = () =>
 /** The agent's run has ended and `lookup` runs in the browser. */
 const startLookup = async (
   names: Record<string, string>,
-  options: { honorsAbort?: boolean; autoCancelPendingToolCalls?: boolean } = {},
+  options: {
+    honorsAbort?: boolean;
+    autoCancelPendingToolCalls?: boolean;
+    /** What the agent calls in the third run. */
+    thirdRun?: Record<string, string>;
+  } = {},
 ) => {
-  const { honorsAbort = false, ...runtimeOptions } = options;
+  const { honorsAbort = false, thirdRun, ...runtimeOptions } = options;
   const sent: { role: string; toolCallId?: string; error?: string }[][] = [];
   const runAgent = vi.fn(
     async (input: { messages: (typeof sent)[number] }, on: Subscriber) => {
       sent.push(input.messages);
-      if (sent.length === 1) {
-        for (const [toolCallId, toolCallName] of Object.entries(names)) {
+      const calls = { 1: names, 3: thirdRun }[sent.length];
+      if (calls) {
+        for (const [toolCallId, toolCallName] of Object.entries(calls)) {
           on.onToolCallStartEvent?.({
             event: { type: "TOOL_CALL_START", toolCallId, toolCallName },
           });
@@ -149,4 +155,31 @@ it("continues with both results when the user answers before the cancellation ar
     expect.objectContaining({ toolCallId: "c1" }),
     expect.objectContaining({ toolCallId: "c2" }),
   ]);
+});
+
+it("sends the answer to a later call that reuses the id of a stopped one", async () => {
+  const { runtime, sent, stop } = await startLookup(
+    { c1: "lookup" },
+    { thirdRun: { c1: "ask_user" } },
+  );
+  const answer = async (index: number, value: string) => {
+    await act(async () =>
+      runtime.thread
+        .getMessageByIndex(index)
+        .getMessagePartByToolCallId("c1")
+        .addToolResult(value),
+    );
+    await flush();
+  };
+  // The call has its answer, so the tool that still runs reports nothing.
+  await answer(1, "rain");
+  await waitFor(() => expect(sent).toHaveLength(2));
+  await stop();
+
+  await act(async () => runtime.thread.append("go on"));
+  await waitFor(() => expect(sent).toHaveLength(3));
+  await flush();
+  await answer(runtime.thread.getState().messages.length - 1, "sunny");
+  await waitFor(() => expect(sent).toHaveLength(4));
+  expect(JSON.stringify(sent[3])).toContain("sunny");
 });

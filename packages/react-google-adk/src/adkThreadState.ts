@@ -68,7 +68,7 @@ export type AdkThreadState = {
   messageMetadata: Map<string, AdkMessageMetadata>;
   stagedEntries: ReadonlyMap<string, AdkStagedEntry>;
   toolResultBuffer: ReadonlyMap<string, ToolMessage>;
-  /** Buffered results that Stop produced; the end of a run never sends them. */
+  /** Buffered results from before or by Stop; the end of a run never sends them. */
   stoppedResultIds: ReadonlySet<string>;
   runConfigByToolCallId: ReadonlyMap<string, unknown>;
   runIdByToolCallId: ReadonlyMap<string, string>;
@@ -570,9 +570,13 @@ export const reduceAdkThreadState = (
       };
     }
     case "run.cancelled": {
-      const stoppedResultIds = action.keepStoppedResults
-        ? state.stoppedResultIds
-        : new Set<string>();
+      // With no run to cancel, Stop ends only the tools still running. The
+      // answers already here are complete and wait for the user like theirs.
+      const stoppedResultIds = !action.keepStoppedResults
+        ? new Set<string>()
+        : state.activeRunIds.size > 0
+          ? state.stoppedResultIds
+          : new Set(state.toolResultBuffer.keys());
       return {
         ...state,
         toolResultBuffer: new Map(
