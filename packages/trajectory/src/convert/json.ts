@@ -1,8 +1,10 @@
 // JSON of what a log holds, which can be nested as deep as whoever wrote it liked: an engine's own JSON.stringify gives
 // up at some depth, and one such value would keep a whole log from being read.
 
+import type { OutputContentPart } from "../types.ts";
+
 /** Stands where a value was nested too deep. */
-export const NESTED = "[nested too deep]";
+const NESTED = "[nested too deep]";
 const DEPTH = 100;
 
 /** The value down to 100 levels, each string in it as `text` gives it. */
@@ -21,10 +23,27 @@ export function shorten(
 }
 
 /** The value's JSON; where the engine can't write it whole, down to 100 levels. */
-export function toJson(value: unknown, indent?: number): string {
+export function writeJson(
+  value: unknown,
+  indent?: number,
+): { json: string; isWhole: boolean } {
   try {
-    return JSON.stringify(value, null, indent);
+    return { json: JSON.stringify(value, null, indent), isWhole: true };
   } catch {
-    return JSON.stringify(shorten(value), null, indent);
+    const json = JSON.stringify(shorten(value), null, indent);
+    return { json, isWhole: false };
   }
+}
+
+export const toJson = (value: unknown, indent?: number) =>
+  writeJson(value, indent).json;
+
+/** The value's JSON as an output's text, marked where it isn't whole. */
+export function jsonPart(value: unknown): OutputContentPart {
+  const { json, isWhole } = writeJson(value);
+  return {
+    type: "text",
+    text: json,
+    ...(!isWhole && { truncated_fields: { text: {} } }),
+  };
 }

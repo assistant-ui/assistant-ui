@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { claudeCodeFold } from "./claude-code-fold.ts";
 import type { Message } from "./message.ts";
 import { logFormats, readMessages, type LogEntry } from "./read-messages.ts";
@@ -454,6 +454,42 @@ describe("readMessages", () => {
     if (part!.inputBytes !== undefined)
       expect(part!.inputBytes).toBe(deep.length + '{"a":,"b":"kept"}'.length);
     if (part!.bytes !== undefined) expect(part!.bytes).toBe(deep.length);
+  });
+
+  it("leaves a size out only where a value was cut, whatever its words", () => {
+    const words = "[nested too deep]";
+    const lines = [
+      user("u1", null, "Begin"),
+      answer("a1", "u1", "m1", call("c1", { a: words, b: "x".repeat(20_000) })),
+      result("r1", "a1", "c1", words),
+      answer("a2", "r1", "m2", call("c2", { a: { b: "x".repeat(20_000) } })),
+      result("r2", "a2", "c2", [{ type: "json", value: 1 }]),
+    ];
+    const entries = entriesOf(lines).reverse();
+    const callsOf = () =>
+      readMessages(format, entries, { count: 9 }).messages.flatMap(
+        ({ children }) => children.filter((part) => part.type === "call"),
+      );
+    const [first, second] = callsOf();
+    expect(first).toMatchObject({ bytes: words.length });
+    expect(first!.inputBytes).toBeGreaterThan(20_000);
+    expect(second!.inputBytes).toBeGreaterThan(20_000);
+    const real = JSON.stringify;
+    let depth = 0;
+    vi.spyOn(JSON, "stringify").mockImplementation(((value: unknown) => {
+      // an engine that can't write these two values
+      const isRaw =
+        typeof value === "object" &&
+        value !== null &&
+        ("type" in value || "a" in value) &&
+        depth++ % 2 === 0;
+      if (isRaw) throw new RangeError("Maximum call stack size exceeded");
+      return real(value);
+    }) as typeof JSON.stringify);
+    const cut = callsOf()[1];
+    vi.restoreAllMocks();
+    expect(cut).not.toHaveProperty("inputBytes");
+    expect(cut).not.toHaveProperty("bytes");
   });
 
   it("names a sub-agent and never sends a picture's bytes", () => {

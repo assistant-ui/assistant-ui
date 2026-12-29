@@ -1,7 +1,7 @@
 // A step as the message a chat shows: plain JSON, small enough to send. A tool's output is a preview and its size.
 import type { Action, ContentPart, Step } from "../types.ts";
 import { MESSAGE_NAMESPACE, type ChannelStep } from "./claude-code-channels.ts";
-import { NESTED, shorten, toJson } from "./json.ts";
+import { shorten, writeJson } from "./json.ts";
 import { NAMESPACE } from "./shared.ts";
 
 /** One answer from the model, one thing a person wrote, or one thing the harness put in. */
@@ -79,14 +79,19 @@ const head = (text: string, max: number) =>
 
 function callOf(action: Action, isRunning: boolean): MessageCall {
   const args = action.arguments ?? {};
-  const json = toJson(args);
+  const { json, isWhole: isKnown } = writeJson(args);
   const input = shorten(args, (text) =>
     head(text, INPUT_STRING),
   ) as typeof args;
+  let isWhole = !action.truncated_fields?.["output"];
   const output = action.output
-    ?.map(({ text, source, data }) =>
-      source ? `[${source.media_type}]` : (text ?? toJson(data)),
-    )
+    ?.map(({ text, source, data, truncated_fields }) => {
+      const part = writeJson(data);
+      // A picture's bytes aren't here, and a part can be cut already.
+      if (source || truncated_fields || (text === undefined && !part.isWhole))
+        isWhole = false;
+      return source ? `[${source.media_type}]` : (text ?? part.json);
+    })
     .join("\n");
   const { agent_name: name, trajectory_id: thread } =
     action.canonical?.subagent ?? {};
@@ -102,15 +107,13 @@ function callOf(action: Action, isRunning: boolean): MessageCall {
           ? "running"
           : "unknown",
     input,
-    ...(JSON.stringify(input) !== json &&
-      !json.includes(NESTED) && { inputBytes: bytesOf(json) }),
+    ...(isKnown &&
+      JSON.stringify(input) !== json && { inputBytes: bytesOf(json) }),
     ...(output !== undefined && {
       preview: head(output, PREVIEW),
       // Claude Code keeps a large output in a file of its own and only its start in the log.
-      ...(!output.startsWith("<persisted-output>") &&
-        !output.includes(NESTED) &&
-        !action.truncated_fields?.["output"] &&
-        !action.output!.some(({ source }) => source) && {
+      ...(isWhole &&
+        !output.startsWith("<persisted-output>") && {
           bytes: bytesOf(output),
         }),
     }),
