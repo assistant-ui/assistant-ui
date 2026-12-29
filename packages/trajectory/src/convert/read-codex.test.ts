@@ -738,6 +738,59 @@ describe("readMessages on a sub-agent's rollout", () => {
   });
 });
 
+describe("what another agent wrote to this one", () => {
+  const wrote = (id: string, text: string, more: Json[] = []) =>
+    item("agent_message", {
+      id,
+      author: "/root",
+      recipient: "/root/worker",
+      content: [{ type: "input_text", text }, ...more],
+    });
+  const sealed = { type: "encrypted_content", encrypted_content: "x" };
+  const lines = [
+    line("session_meta", { id: "t1", cwd: "/repo" }),
+    event("task_started"),
+    model("gpt-6"),
+    line("inter_agent_communication_metadata", { trigger_turn: true }),
+    wrote("amsg_1", "Look at a.ts"),
+    says("a1", "assistant", "On it"),
+    wrote("amsg_2", "And b.ts", [sealed]),
+    says("a2", "assistant", "Both done"),
+    item("agent_message", { id: "amsg_3", author: "/root", content: [sealed] }),
+    usage,
+    event("task_complete"),
+  ];
+
+  it("is a message of its own, from the agent that the record names", () => {
+    const { messages } = read(lines);
+    expect(ids(messages)).toEqual(["amsg_1", "a1", "amsg_2", "a2"]);
+    expect(messages[0]).toMatchObject({
+      role: "user",
+      from: { name: "/root", channel: "codex" },
+      children: [{ type: "text", text: "Look at a.ts" }],
+    });
+    expect(messages[0]!.from).not.toHaveProperty("signed");
+    expect(messages[2]!.children).toEqual([{ type: "text", text: "And b.ts" }]);
+    for (const count of [1, 2, 3])
+      expect(inPages(lines, count)).toEqual(messages);
+  });
+
+  it("is a step of the whole document too", () => {
+    const fold = foldText(
+      codexFold(options),
+      lines.map((one) => JSON.stringify(one)).join("\n"),
+    );
+    expect(
+      fold.steps.map(({ source, content }) => [source, content?.[0]?.text]),
+    ).toEqual([
+      ["user", "Look at a.ts"],
+      ["agent", "On it"],
+      ["user", "And b.ts"],
+      ["agent", "Both done"],
+    ]);
+  });
+});
+
 describe("readOutput on a Codex rollout", () => {
   it("gives a call's whole output", () => {
     const long = "line of output\n".repeat(3_000);
