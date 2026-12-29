@@ -1446,8 +1446,16 @@ export class AgUiThreadController {
     if (updated) this.publishUpdate();
   }
 
-  addToolResult(options: AddToolResultOptions): void {
-    if (this.deferUntilHistoryImported(() => this.addToolResult(options)))
+  // `resume: false` records the result without starting a run.
+  addToolResult(
+    options: AddToolResultOptions,
+    { resume = true }: { resume?: boolean } = {},
+  ): void {
+    if (
+      this.deferUntilHistoryImported(() =>
+        this.addToolResult(options, { resume }),
+      )
+    )
       return;
     // Core's ToolInvocationTracker resolves a nested call to the nested
     // subagent message's id, which is not a session message; re-anchor on the
@@ -1510,7 +1518,8 @@ export class AgUiThreadController {
 
     if (!updated) return;
     this.publishUpdate();
-    this.maybeResumeAfterToolResults(sessionMessageId);
+    if (resume) this.maybeResumeAfterToolResults(sessionMessageId);
+    else this.maybeCompleteAfterToolResults(sessionMessageId);
   }
 
   async recordToolInteraction(options: {

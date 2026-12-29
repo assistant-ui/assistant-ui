@@ -8,6 +8,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { createThreadSwitchGuard } from "@assistant-ui/core/internal";
+import { useLatestRef } from "@assistant-ui/core/react/internal";
 import {
   useExternalStoreRuntime,
   useExternalStoreSharedOptions,
@@ -115,6 +116,13 @@ export function useAgUiRuntime(
     Record<string, ToolExecutionStatus>
   >({});
 
+  const toolStatusesRef = useLatestRef(toolStatuses);
+  // The calls Stop interrupted, until each reports its cancellation, the user
+  // answers another call or a run starts.
+  const stoppedToolCallIdsRef = useRef(new Set<string>());
+  useEffect(() => {
+    if (snapshot.isRunning) stoppedToolCallIdsRef.current.clear();
+  }, [snapshot.isRunning]);
   const hasExecutingTools = Object.values(toolStatuses).some(
     (s) => s?.type === "executing",
   );
@@ -348,10 +356,21 @@ export function useAgUiRuntime(
         },
         onDelete: (messageId: string) => core.deleteMessage(messageId),
         onCancel: async () => {
+          for (const toolCallId of Object.keys(toolStatusesRef.current))
+            stoppedToolCallIdsRef.current.add(toolCallId);
           queueController?.notifyCancelled();
           core.cancel();
         },
-        onAddToolResult: (options) => core.addToolResult(options),
+        onAddToolResult: (options) => {
+          // Stop reports a running tool as cancelled; sending that would start
+          // the run the user just ended. Any other result asks the agent to go
+          // on.
+          const wasStopped = stoppedToolCallIdsRef.current.delete(
+            options.toolCallId,
+          );
+          if (!wasStopped) stoppedToolCallIdsRef.current.clear();
+          core.addToolResult(options, { resume: !wasStopped });
+        },
         unstable_onRecordToolInteraction: (options) =>
           core.recordToolInteraction(options),
         onRespondToToolApproval: (options) =>
@@ -381,6 +400,7 @@ export function useAgUiRuntime(
       switchGuard,
       shared,
       snapshot,
+      toolStatusesRef,
     ],
   );
 
