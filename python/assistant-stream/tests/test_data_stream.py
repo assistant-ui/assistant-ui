@@ -26,6 +26,7 @@ from assistant_stream.assistant_stream_chunk import (
     UpdateStateChunk,
 )
 from assistant_stream.modules.tool_call import create_tool_call
+from assistant_stream.serialization.assistant_transport import AssistantTransportEncoder
 from assistant_stream.serialization.data_stream import (
     DataStreamEncoder,
     DataStreamResponse,
@@ -707,14 +708,35 @@ async def test_immediate_tool_result_does_not_overtake_the_arguments(off_loop: b
             answer()
 
     chunks = [chunk async for chunk in create_run(run_callback)]
-
     assert [chunk.type for chunk in chunks] == [
         "tool-call-begin",
         "tool-call-delta",
         "tool-result",
         "tool-call-args-text-finish",
     ]
-    assert chunks[1].args_text_delta == '{"city":"Oslo"}'
+
+    async def replay():
+        for chunk in chunks:
+            yield chunk
+
+    lines = [line async for line in DataStreamEncoder().encode_stream(replay())]
+    assert [(line[0], json.loads(line[2:])) for line in lines] == [
+        ("b", {"toolCallId": "c", "toolName": "weather", "providerExecuted": True}),
+        ("c", {"toolCallId": "c", "argsTextDelta": '{"city":"Oslo"}'}),
+        ("a", {"toolCallId": "c", "result": "sunny"}),
+    ]
+    frames = [
+        json.loads(line[6:])
+        async for line in AssistantTransportEncoder().encode_stream(replay())
+        if line != "data: [DONE]\n\n"
+    ]
+    assert frames[0]["part"]["providerExecuted"] is True
+    assert frames[1:] == [
+        {"type": "text-delta", "textDelta": '{"city":"Oslo"}', "path": [0]},
+        {"type": "result", "result": "sunny", "isError": False, "path": [0]},
+        {"type": "tool-call-args-text-finish", "path": [0]},
+        {"type": "part-finish", "path": [0]},
+    ]
 
 
 @pytest.mark.anyio

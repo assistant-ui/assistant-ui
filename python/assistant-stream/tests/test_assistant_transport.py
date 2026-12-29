@@ -899,15 +899,21 @@ async def test_step_reset_releases_tool_calls_from_the_discarded_step():
 
 @pytest.mark.anyio
 @pytest.mark.parametrize("retry_id", ["c1", "c2"])
-@pytest.mark.parametrize("forwarded_before_reset", [False, True])
+@pytest.mark.parametrize(
+    "forwarded_before_reset,external", [(False, False), (True, False), (False, True)]
+)
 async def test_step_reset_drops_everything_from_the_discarded_tool_call(
-    retry_id, forwarded_before_reset
+    retry_id, forwarded_before_reset, external
 ):
     async def run(controller: RunController):
         controller.add_step_start("attempt")
         stale = await controller.add_tool_call("weather", "c1")
         stale.append_args_text('{"city": "old"}')
-        stale.set_response("stale")
+        if external:
+            stale.close()
+            controller.add_tool_result("c1", "stale")
+        else:
+            stale.set_response("stale")
         if forwarded_before_reset:
             await asyncio.sleep(0)
             while not stale.queue.empty():

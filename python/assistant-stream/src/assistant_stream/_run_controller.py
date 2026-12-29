@@ -157,16 +157,27 @@ class RunController:
 
     def _emit_tool_chunk(self, tool: ToolCallController, chunk: AssistantStreamChunk) -> None:
         self._state_manager.flush()
+        finish = None
         if isinstance(chunk, ToolCallArgsTextFinishChunk):
             self._pending_finishes[tool] = chunk
-        self._loop.call_soon_threadsafe(self._forward_tool_chunk, tool, chunk)
+        elif isinstance(chunk, ToolResultChunk) and not chunk.is_preliminary:
+            # Older clients release the call at part-finish. A ready result can
+            # settle the call before its queued close reaches the consumer.
+            finish = self._pending_finishes.pop(tool, None)
+        self._loop.call_soon_threadsafe(self._forward_tool_chunk, tool, chunk, finish)
 
-    def _forward_tool_chunk(self, tool: ToolCallController, chunk: AssistantStreamChunk) -> None:
+    def _forward_tool_chunk(
+        self, tool: ToolCallController, chunk: AssistantStreamChunk,
+        finish: ToolCallArgsTextFinishChunk | None,
+    ) -> None:
         if isinstance(chunk, ToolCallArgsTextFinishChunk):
             if self._pending_finishes.pop(tool, None) is None:
                 return
-        if not tool._discarded:
-            self._queue.put_nowait(chunk)
+        if tool._discarded:
+            return
+        self._queue.put_nowait(chunk)
+        if finish is not None:
+            self._queue.put_nowait(finish)
 
     def set_tool_call_approval(self, tool_call_id: str, approval: ToolCallApproval) -> None:
         tool = self._tool_calls.get(tool_call_id)
@@ -197,13 +208,11 @@ class RunController:
             messages=messages,
             model_content=model_content,
         )
-        # Older clients release the call at part-finish. A result already available
-        # before the queued close runs can still settle the call first.
         tool = self._tool_calls.get(tool_call_id)
-        finish = self._pending_finishes.pop(tool, None) if tool and not is_preliminary else None
-        self._flush_and_put_chunk(chunk)
-        if finish is not None:
-            self._put_chunk_nowait(finish)
+        if tool is None:
+            self._flush_and_put_chunk(chunk)
+        else:
+            self._emit_tool_chunk(tool, chunk)
 
     def add_stream(self, stream: AsyncGenerator[AssistantStreamChunk, None]) -> None:
         """Append a substream to the main stream."""

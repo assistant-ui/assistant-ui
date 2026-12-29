@@ -1,4 +1,5 @@
 import asyncio
+from threading import Lock
 from typing import TYPE_CHECKING, Any, AsyncGenerator
 from assistant_stream.identifiers import generate_prefixed_id
 from assistant_stream.queue_stream import enqueue_threadsafe, queue_stream
@@ -35,6 +36,7 @@ class ToolCallController:
         self.tool_call_id = tool_call_id
         self.queue = queue
         self.loop = asyncio.get_running_loop()
+        self._close_lock = Lock()
         self._closed = False
         self._discarded = False
         self._run: RunController | None = None
@@ -125,18 +127,18 @@ class ToolCallController:
     def discard(self) -> None:
         """Drop every chunk not yet forwarded and end the stream; later calls do nothing."""
         self._discarded = True
-        if self._closed:
-            return
-        self._closed = True
-        self._emit(None)
+        self.close()
 
     def close(self) -> None:
         """Close the stream."""
-        if self._closed:
-            return
-        self._closed = True
-        self._emit(ToolCallArgsTextFinishChunk(tool_call_id=self.tool_call_id))
-        self._emit(None)
+        # Disposal must not send the run sentinel while a worker is scheduling the finish.
+        with self._close_lock:
+            if self._closed:
+                return
+            self._closed = True
+            if not self._discarded:
+                self._emit(ToolCallArgsTextFinishChunk(tool_call_id=self.tool_call_id))
+            self._emit(None)
 
 
 async def create_tool_call(
