@@ -32,14 +32,14 @@ export interface Message {
 }
 
 export type MessagePart =
-  /** Markdown, as the agent wrote it. `bytes`: how large it was, set by who cuts it to send it on, never by readMessages. */
+  /** Markdown, as the agent wrote it. `bytes`, here and below: how large it was, set by who cuts it to send it on, never by readMessages. */
   | { type: "text" | "reasoning"; text: string; bytes?: number }
   | MessageCall
   /** A picture or file: that it is there, never its bytes. */
   | { type: "media"; mediaType: string }
   /** The model's memory was replaced here by a summary; the messages above stay readable. */
-  | { type: "compaction"; summary?: string }
-  | { type: "error"; message: string };
+  | { type: "compaction"; summary?: string; bytes?: number }
+  | { type: "error"; message: string; bytes?: number };
 
 /** A tool call, whole: what went in and what came out. */
 export interface MessageCall {
@@ -71,10 +71,10 @@ const ROLES: Record<string, Message["role"]> = {
 const PREVIEW = 2_000;
 const INPUT_STRING = 16_000;
 
-const bytesOf = (text: string) => new TextEncoder().encode(text).length;
+export const bytesOf = (text: string) => new TextEncoder().encode(text).length;
 
 /** The first `max` UTF-16 code units, never half a surrogate pair. */
-const head = (text: string, max: number) =>
+export const head = (text: string, max: number) =>
   text.length <= max
     ? text
     : text.slice(0, /[\uD800-\uDBFF]/.test(text[max - 1]!) ? max - 1 : max);

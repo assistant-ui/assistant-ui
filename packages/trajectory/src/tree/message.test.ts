@@ -50,7 +50,6 @@ const depthOf = (value: unknown): number =>
     : 0;
 
 type Loose = { type?: string; tagName?: string; [key: string]: unknown };
-/** Every object in a value. */
 function* objectsIn(value: unknown): Generator<Loose> {
   if (typeof value !== "object" || value === null) return;
   yield value as Loose;
@@ -104,10 +103,10 @@ describe("messageTree", () => {
   it("names the call a notification is about", async () => {
     const text =
       "<task-notification><tool-use-id>c9</tool-use-id><status>completed</status><result>Found</result></task-notification>";
-    const tree = await treeOf(says(text, { role: "system" }));
-    expect(tree.children[0]).toMatchObject({
-      data: { part: "notice", toolUseId: "c9" },
-    });
+    for (const tree of await both(says(text, { role: "system" })))
+      expect(tree.children[0]).toMatchObject({
+        data: { part: "notice", toolUseId: "c9", status: "completed" },
+      });
   });
 
   it("keeps a call's own state, sizes and conversation", async () => {
@@ -133,6 +132,20 @@ describe("messageTree", () => {
       status: "failed",
       error: "Not allowed",
     });
+  });
+
+  it("shows a failed command's output once", async () => {
+    const one = bash("ls x", { status: "failed", preview: "no such file" });
+    for (const tree of await both(one)) {
+      const [ran] = tree.children as [CallNode];
+      expect(ran.status).toBe("failed");
+      const { terminals } = ran.children[0] as { terminals: object[] };
+      expect(terminals).toHaveLength(1);
+      expect(Object.keys(terminals[0]!)).toEqual(["stdout"]);
+    }
+    const failed = call({ name: "Read", status: "failed", preview: "Gone" });
+    for (const tree of await both(message([failed])))
+      expect(tree.children[0]).toMatchObject({ error: "Gone" });
   });
 
   it("leaves the code block a message is still writing plain", async () => {
@@ -194,6 +207,52 @@ describe("a stranger's words in a message", () => {
   });
 });
 
+describe("what goes out", () => {
+  it("is only what is named", async () => {
+    const more = { secret: "TOPSECRET" };
+    const parts = [
+      { type: "text", text: "a" },
+      { type: "reasoning", text: "b" },
+      { type: "media", mediaType: "image/png" },
+      { type: "compaction", summary: "c" },
+      { type: "error", message: "d" },
+      call({ subagent: { name: "Ada", ...more } as object }),
+      call({ name: "constructor" }),
+      { type: "new" },
+    ].map((part) => ({ ...part, ...more })) as Message["children"];
+    const one = message(parts, {
+      ...more,
+      from: { name: "Bo", ...more },
+      tokens: { input: 1, ...more },
+    } as object);
+    for (const tree of await both(one)) {
+      expect(JSON.stringify(tree)).not.toContain("TOPSECRET");
+      expect(tree.children).toHaveLength(7);
+      expect(tree).toMatchObject({
+        from: { name: "Bo" },
+        tokens: { input: 1 },
+      });
+    }
+  });
+
+  it("is at most 2,000 characters of each string an unknown tool was given", async () => {
+    const text = "x".repeat(5_000);
+    for (const name of ["Deploy", "mcp__x__y"])
+      for (const tree of await both(
+        message([call({ name, input: { a: text, b: [text] } })]),
+      )) {
+        const json = JSON.stringify(tree);
+        const strings = json.match(/x{100,}/g)!;
+        expect(Math.max(...strings.map(({ length }) => length))).toBe(2_000);
+        expect(tree.children[0]).toMatchObject({
+          inputBytes: JSON.stringify({ a: text, b: [text] }).length,
+        });
+      }
+    const [tree] = await both(bash(text));
+    expect((tree!.children[0] as CallNode).shell!.command).toBe(text);
+  });
+});
+
 describe("a message larger than it may be", () => {
   const long = "word ".repeat(200_000);
   const lines = "const a = 1;\n".repeat(50_000);
@@ -238,6 +297,40 @@ describe("a message larger than it may be", () => {
       expect((tree.children[0] as CallNode).inputBytes).toBe(
         JSON.stringify({ command: long }).length,
       );
+  });
+
+  it("cuts outputs before inputs, and those before texts", async () => {
+    const text = "x".repeat(51_000);
+    const one = message([
+      { type: "text", text },
+      call({ input: { command: "ls" }, preview: "y".repeat(2_000) }),
+    ]);
+    for (const tree of await both(one, 53_000)) {
+      expect(wordsOf(tree.children[0])).toBe(text);
+      expect(JSON.stringify(tree)).toContain("y".repeat(500));
+      expect(tree.more).toBeUndefined();
+    }
+    for (const tree of await both(says(text), 1_000))
+      expect(wordsOf(tree.children[0])).toBe("x".repeat(200));
+  });
+
+  it("keeps an error and a sender whole where they fit, and says how large an error was", async () => {
+    const error = "e".repeat(5_000);
+    const from = { name: "n".repeat(300), channel: "c" };
+    const one = message([{ type: "error", message: error }], { from });
+    for (const tree of await both(one)) {
+      expect(tree.children).toEqual([{ type: "error", message: error }]);
+      expect(tree.from).toEqual(from);
+    }
+    for (const tree of await both(one, 4_000))
+      expect(tree.children[0]).toMatchObject({ type: "error", bytes: 5_000 });
+  });
+
+  it("isn't too large for its id alone", async () => {
+    for (const tree of await both(says("hi", { id: "i".repeat(200_000) }))) {
+      expect(sizeOf(tree)).toBeLessThan(2_000);
+      expect(wordsOf(tree.children[0])).toBe("hi");
+    }
   });
 
   it("leaves out the last of too many parts, and says how many", async () => {

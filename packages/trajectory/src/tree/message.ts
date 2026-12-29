@@ -1,7 +1,13 @@
 // One message (convert/message.ts), a growing one too, as a page draws it without a parser: the transcript tree's own
 // nodes, prose and code as safe hast, commands folded, code colored. For a program that sends messages on, so the result
 // is never larger than it may be, and `plainMessageTree` is there for when reading a message takes too long.
-import type { Message, MessageCall, MessagePart } from "../convert/message.ts";
+import {
+  bytesOf,
+  head,
+  type Message,
+  type MessageCall,
+  type MessagePart,
+} from "../convert/message.ts";
 import { toJson } from "../convert/json.ts";
 import { TRAJECTORY_SCHEMA_VERSION } from "../parse.ts";
 import type { SafeElement } from "../safe-hast.ts";
@@ -22,7 +28,7 @@ import type {
 import { writtenShell } from "./shell.ts";
 
 export interface MessageTreeOptions {
-  /** The most its JSON may take, in UTF-8. What doesn't fit is cut: outputs first, then inputs and texts, then the last parts (`more`). */
+  /** The most its JSON may take, in UTF-8; some thousands at least, for what every message has. What doesn't fit is cut: outputs first, then inputs and texts, then the last parts (`more`). */
   maxBytes: number;
   /** The agent's folder: paths in it are drawn short. */
   cwd?: string;
@@ -30,28 +36,27 @@ export interface MessageTreeOptions {
   plain?: boolean;
 }
 
-const bytesOf = (text: string) => new TextEncoder().encode(text).length;
 const sizeOf = (value: unknown) => bytesOf(JSON.stringify(value));
 
-/** How long an output, a string of an input and a text may be, each step tried when the one before was too large. */
+/** How long an output, a string of an input and a text may be: each step is tried when the one before was too large. */
 const STEPS = [
   { output: 2_000, input: 16_000, text: Infinity },
-  { output: 500, input: 4_000, text: 50_000 },
-  { output: 200, input: 1_000, text: 15_000 },
+  { output: 500, input: 16_000, text: Infinity },
+  { output: 200, input: 4_000, text: Infinity },
+  { output: 200, input: 1_000, text: 50_000 },
+  { output: 100, input: 500, text: 15_000 },
   { output: 100, input: 100, text: 2_000 },
+  { output: 100, input: 100, text: 200 },
 ] as const;
 
-const head = (text: string, max: number) =>
-  text.length <= max
-    ? text
-    : text.slice(0, /[\uD800-\uDBFF]/.test(text[max - 1]!) ? max - 1 : max);
+/** How long a string of a tool the tree doesn't know may be; the longer ones are for commands, files and changes. */
+const UNKNOWN = 2_000;
 
 /** Deeper than any tool's input; JSON.stringify itself overflows the stack at some thousands. */
 const MAX_DEPTH = 100;
 
-/** An input whose strings are at most `max` long, and all it holds about twice that. */
-function cutInput(input: MessageCall["input"], max: number) {
-  let left = 2 * max;
+/** An input whose strings are at most `max` long, and all it holds about `left`. */
+function cutInput(input: MessageCall["input"], max: number, left: number) {
   let isCut = false;
   const cutIn = (value: unknown, depth: number): unknown => {
     if (typeof value === "string") {
@@ -82,32 +87,64 @@ function cutInput(input: MessageCall["input"], max: number) {
   return { input: cutIn(input, 0) as MessageCall["input"], isCut };
 }
 
-function cutPart(one: MessagePart, step: (typeof STEPS)[number]): MessagePart {
-  if (one.type === "text" || one.type === "reasoning") {
-    const text = head(one.text, step.text);
-    return text === one.text
-      ? one
-      : { ...one, text, bytes: one.bytes ?? bytesOf(one.text) };
+/** The named fields alone: one that somebody adds to a message later isn't sent on before it is named here. */
+const only = <T extends object, K extends keyof T>(from: T, ...names: K[]) =>
+  Object.fromEntries(
+    names.flatMap((name) =>
+      from[name] === undefined ? [] : [[name, from[name]]],
+    ),
+  ) as Pick<T, K>;
+
+type Step = (typeof STEPS)[number];
+
+/** A text's first part, and how large it all was. */
+const cutText = (text: string, { text: max }: Step, bytes?: number) => ({
+  text: head(text, max),
+  ...(bytes !== undefined && { bytes }),
+  ...(text.length > max && { bytes: bytes ?? bytesOf(text) }),
+});
+
+function cutPart(one: MessagePart, step: Step): MessagePart[] {
+  switch (one.type) {
+    case "text":
+    case "reasoning":
+      return [{ type: one.type, ...cutText(one.text, step, one.bytes) }];
+    case "compaction": {
+      const { text, ...size } = cutText(one.summary ?? "", step, one.bytes);
+      return [{ type: "compaction", ...(text && { summary: text }), ...size }];
+    }
+    case "error": {
+      const { text, ...size } = cutText(one.message, step, one.bytes);
+      return [{ type: "error", message: text, ...size }];
+    }
+    case "media":
+      return [{ type: "media", mediaType: head(one.mediaType, 200) }];
+    case "call": {
+      const said = only(one, "preview", "error");
+      const kind = kindOf(actionOf(one));
+      const isUnknown = kind === "other" || kind === "mcp";
+      const { input, isCut } = cutInput(
+        one.input,
+        isUnknown ? Math.min(step.input, UNKNOWN) : step.input,
+        2 * step.input,
+      );
+      return [
+        {
+          ...only(one, "type", "id", "name", "status", "inputBytes", "bytes"),
+          input,
+          ...(isCut && {
+            inputBytes: one.inputBytes ?? bytesOf(toJson(one.input)),
+          }),
+          ...cutInput(said, step.output, 3 * step.output).input,
+          ...(one.subagent && {
+            subagent: only(one.subagent, "name", "thread"),
+          }),
+        },
+      ];
+    }
+    default:
+      return [];
   }
-  if (one.type === "compaction")
-    return one.summary === undefined
-      ? one
-      : { ...one, summary: head(one.summary, step.text) };
-  if (one.type === "error")
-    return { ...one, message: head(one.message, step.output) };
-  if (one.type !== "call") return one;
-  const { input, isCut } = cutInput(one.input, step.input);
-  return {
-    ...one,
-    input,
-    ...(isCut && {
-      inputBytes: one.inputBytes ?? bytesOf(toJson(one.input)),
-    }),
-    ...(one.preview !== undefined && {
-      preview: head(one.preview, step.output),
-    }),
-    ...(one.error !== undefined && { error: head(one.error, step.output) }),
-  };
 }
 
 const actionOf = (call: MessageCall): Action => ({
@@ -119,7 +156,7 @@ const actionOf = (call: MessageCall): Action => ({
   }),
   ...(call.status === "failed" && {
     errored: true,
-    error: { message: call.error ?? call.preview ?? "" },
+    ...(call.error !== undefined && { error: { message: call.error } }),
   }),
   ...(call.subagent && {
     canonical: {
@@ -141,13 +178,17 @@ function writtenCall(action: Action): Omit<CallNode, "status"> {
       : undefined;
   const output = action.output?.map(({ text }) => text).join("\n");
   const error = action.error?.message;
-  const said = output ? { stdout: codeOf(output) } : {};
+  const why = error ?? (action.errored ? output : undefined);
+  const said = {
+    ...(output && { stdout: codeOf(output) }),
+    ...(error && { stderr: codeOf(error) }),
+  };
   return {
     type: "call",
     id: action.action_id,
     tool: action.name ?? "",
     kind,
-    ...(error && { error: error.split("\n", 1)[0]! }),
+    ...(why && { error: why.split("\n", 1)[0]! }),
     label: { verb: action.name ?? "Tool" },
     ...(command !== undefined && { shell: writtenShell(command) }),
     children: [
@@ -175,7 +216,7 @@ function saidOf(
   const node =
     role === "assistant"
       ? { ...read(text), part: type === "text" ? "text" : "thought" }
-      : { ...plainOf(text), part: role === "user" ? "prompt" : "system" };
+      : { ...plainOf(text), part: "prompt" };
   const { part, data, ...root } = node;
   return { ...root, data: { ...data, part } } as Part;
 }
@@ -203,20 +244,24 @@ function nodesOf(
     trajectories: [entry],
   });
   const read = plain ? writtenOf : proseOf;
+  context.read = read;
   return children.flatMap((one): MessageNode[] => {
     switch (one.type) {
       case "text":
       case "reasoning": {
         // Reminders and notices in it are parts of their own.
-        const isSystem = role === "system" && !plain;
-        const parts = isSystem
-          ? (stepToTree(
-              { source: "system", content: [{ type: "text", text: one.text }] },
-              0,
-              entry,
-              context,
-            ).children as Part[])
-          : [saidOf(one, role, read)];
+        const parts =
+          role === "system"
+            ? (stepToTree(
+                {
+                  source: "system",
+                  content: [{ type: "text", text: one.text }],
+                },
+                0,
+                entry,
+                context,
+              ).children as Part[])
+            : [saidOf(one, role, read)];
         const last = parts.at(-1);
         if (one.bytes !== undefined && last) last.data.bytes = one.bytes;
         return parts;
@@ -243,6 +288,7 @@ function nodesOf(
         return [
           {
             type: "compaction",
+            ...only(one, "bytes"),
             ...(one.summary !== undefined && { summary: read(one.summary) }),
           },
         ];
@@ -284,13 +330,21 @@ function fitted(
   };
 }
 
-const cut = (message: Message, step: (typeof STEPS)[number]): Message => ({
-  ...message,
-  ...(message.from && {
-    from: cutInput({ ...message.from }, 200).input as typeof message.from,
-  }),
-  children: message.children.map((one) => cutPart(one, step)),
-});
+const cut = (message: Message, step: Step): Message => {
+  const { from, tokens, children } = message;
+  const names = only(message, "id", "harness", "model");
+  const who = from && only(from, "name", "channel", "event", "signed");
+  return {
+    ...only(message, "type", "role", "status", "at", "more"),
+    // Longer ones are nobody's, and nothing would fit beside them.
+    ...(cutInput(names, 500, 2_000).input as typeof names),
+    ...(who && {
+      from: cutInput(who, step.input, 4 * step.input).input as typeof who,
+    }),
+    ...(tokens && { tokens: only(tokens, "input", "output") }),
+    children: children.flatMap((one) => cutPart(one, step)),
+  };
+};
 
 /** A message as written, at once: for when `messageTree` takes too long. It never throws, and is never too large. */
 export function plainMessageTree(
