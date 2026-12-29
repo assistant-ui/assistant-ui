@@ -224,6 +224,7 @@ describe("composer builders", () => {
     const button = host.querySelector("button")!;
     expect(button.disabled).toBe(true);
     expect(textarea.value).toBe("");
+    expect(textarea.dir).toBe("auto");
 
     flushTapSync(() => aui.composer.setText("typed"));
     await vi.waitFor(() => expect(textarea.value).toBe("typed"));
