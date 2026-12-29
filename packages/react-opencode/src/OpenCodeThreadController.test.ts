@@ -6171,6 +6171,48 @@ describe("OpenCodeThreadController", () => {
       expect(controller.getState().runState.type).toBe("streaming");
     });
 
+    it.each([
+      ["alone", []],
+      [
+        "beside the file it is about",
+        [{ type: "file", mime: "text/plain", url: "file:///src/bar.ts" }],
+      ],
+    ])("sends a review comment again %s", async (_label, files) => {
+      const comment = {
+        type: "text",
+        text: "The user made the following comment regarding line 3 of src/bar.ts: check this",
+        synthetic: true,
+        metadata: {
+          opencodeComment: { path: "src/bar.ts", comment: "check this" },
+        },
+      };
+      const generated = {
+        type: "text",
+        text: "Called the Read tool",
+        synthetic: true,
+      };
+      const { controller, session } = await createLoadedController({
+        messages: vi.fn().mockResolvedValue({
+          data: [
+            {
+              info: userInfo("msg_1", 1),
+              parts: [comment, generated, ...files].map((fields, index) =>
+                part(`prt_${index}`, "msg_1", fields),
+              ),
+            },
+          ],
+        }),
+      });
+
+      await controller.regenerate("msg_1");
+
+      expect(session.promptAsync.mock.calls[0]![0].parts).toEqual([
+        comment,
+        ...files,
+      ]);
+      expect(texts(controller)).toEqual([comment.text]);
+    });
+
     it("answers with the model and agent the app selects", async () => {
       const { controller, session } = await createLoadedController();
       const model = { providerID: "anthropic", modelID: "claude" };

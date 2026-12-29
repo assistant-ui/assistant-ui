@@ -41,7 +41,10 @@ import {
   toMediaWireUrl,
 } from "@assistant-ui/core/internal";
 import { OPEN_CODE_REQUEST_OPTIONS } from "./openCodeRequestOptions";
-import { convertFilePart } from "./openCodeMessageProjection";
+import {
+  convertFilePart,
+  isUserSyntheticComment,
+} from "./openCodeMessageProjection";
 import { serializeOpenCodeParts } from "./serializeUserParts";
 import { OpenCodeChildSessions } from "./OpenCodeChildSessions";
 import { OpenCodeInteractionRecovery } from "./OpenCodeInteractionRecovery";
@@ -122,8 +125,9 @@ const getPromptParts = (message: AppendMessage) => {
 
 const isPromptPart = (part: Part) =>
   // The server derives synthetic text from the prompt's files and adds it again
-  // when they are sent.
-  (part.type === "text" && !part.synthetic) ||
+  // when they are sent. Review comments are synthetic too, but the user wrote
+  // them.
+  (part.type === "text" && (!part.synthetic || isUserSyntheticComment(part))) ||
   part.type === "file" ||
   part.type === "agent" ||
   part.type === "subtask";
