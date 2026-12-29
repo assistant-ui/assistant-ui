@@ -458,20 +458,16 @@ interface LogFold {
 
 interface LogFormat {
   agent: string;
-  lineOf(text: string): LogLine | undefined;
+  pick(lines: Iterable<LogEntry>, options: {
+    count: number;
+    tip?: string;
+  }): {
+    lines: (LogEntry & {
+      id: string;
+    })[];
+    above: MessagePage["above"];
+  };
   fold(): LogFold;
-}
-
-interface LogLine {
-  kind: "answer" | "beside" | "own" | "results";
-  id?: string;
-  parent?: string | null;
-  leaf?: true;
-  message?: string;
-  calls?: readonly string[];
-  answers?: readonly string[];
-  request?: string | undefined;
-  started?: string | undefined;
 }
 
 interface MediaSource extends BlobReference {
@@ -1236,15 +1232,15 @@ declare namespace entry_react_exports {
 
 declare function readAtif(text: string): TrajectoryDocument;
 
-declare function readMessages(format: LogFormat, lines: Iterable<LogEntry>, _param4: {
+declare function readMessages(format: LogFormat, lines: Iterable<LogEntry>, options: {
   count: number;
   tip?: string;
 }): MessagePage;
 
-declare function readT3CodeMessages(_param5: T3CodeFoldOptions & {
+declare function readT3CodeMessages(_param4: T3CodeFoldOptions & {
   records: Iterable<string>;
   rows: Iterable<string>;
-}, _param6: {
+}, _param5: {
   count: number;
   tip?: string;
 }): MessagePage;

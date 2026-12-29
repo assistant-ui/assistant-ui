@@ -18,6 +18,7 @@
 // The document doesn't depend on when it was made: a trajectory still running reads as running (convert marks an
 // old one "interrupted" for the pages that read it whole). Every step keeps its own model; the trajectory's model is
 // the one most output came from.
+import { toJson } from "./json.ts";
 import { lineCounts } from "./line-counts.ts";
 import type {
   Action,
@@ -63,13 +64,9 @@ function textOf(content: unknown): string {
   if (typeof content === "string") return content;
   if (Array.isArray(content))
     return content
-      .map((c) =>
-        isObj(c) && typeof c.text === "string" ? c.text : JSON.stringify(c),
-      )
+      .map((c) => (isObj(c) && typeof c.text === "string" ? c.text : toJson(c)))
       .join("\n");
-  return content === undefined || content === null
-    ? ""
-    : JSON.stringify(content);
+  return content === undefined || content === null ? "" : toJson(content);
 }
 
 /** A message's content (a string, or blocks) as output parts: text, images and documents; anything else as data. */

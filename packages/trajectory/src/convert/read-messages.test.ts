@@ -126,7 +126,31 @@ const ODD: Json[] = [
     parentUuid: "a2",
     timestamp: AT,
   },
-  answer("a3", "a2", "m3", said("Done")),
+  answer("a3", "a2", "m3", call("c3"), "tool_use"),
+  // a result with a person's words in the same line
+  user("u4", "a3", [
+    { type: "tool_result", tool_use_id: "c3", content: "out c3" },
+    said("And this"),
+  ]),
+  answer("a4", "u4", "m4", call("c4"), "tool_use"),
+  // another message between two pieces of an answer
+  user("u5", "a4", [
+    { type: "tool_result", tool_use_id: "c4", content: "out c4" },
+    said("Wait"),
+  ]),
+  answer("a5", "u5", "m4", call("c5"), "tool_use"),
+  result("r5", "a5", "c5"),
+  // a line between a compaction's boundary and its summary
+  {
+    type: "system",
+    subtype: "compact_boundary",
+    uuid: "s1",
+    logicalParentUuid: "r5",
+    timestamp: AT,
+  },
+  { type: "attachment", uuid: "x1", parentUuid: "s1", attachment: {} },
+  { ...user("u6", "x1", "The story so far"), isCompactSummary: true },
+  answer("a6", "u6", "m5", said("Done")),
 ];
 const BRANCH = ["u1", "m1", "m2", "u3", "m4", "s1", "m5", "s2", "m6"];
 
@@ -160,8 +184,7 @@ describe("readMessages", () => {
       page = readMessages(format, lines, { count, tip: line });
       messages.unshift(...page.messages);
     }
-    // where a message stands can differ only by a parent written late
-    expect(ids(messages).sort()).toEqual(ids(read(log).messages).sort());
+    expect(messages).toEqual(read(log).messages);
     const { steps } = foldText(
       claudeCodeFold(options),
       entries.map(({ text }) => text).join("\n"),
@@ -195,8 +218,45 @@ describe("readMessages", () => {
 
   it("goes on above a page whose first line names a parent written later", () => {
     const entries = entriesOf(ODD);
-    const { above } = readMessages(format, entries.toReversed(), { count: 3 });
+    const { above } = readMessages(format, entries.toReversed(), { count: 8 });
     expect(above).toEqual({ at: entries[4]!.end, line: "u2" });
+  });
+
+  it("keeps a parallel result behind more lines and text than it holds back", () => {
+    const large = "x".repeat(1 << 18);
+    const turned = Array.from({ length: 150 }, (_, i) =>
+      user(`w${i}`, i ? `w${i - 1}` : "a4", large),
+    );
+    const { messages } = read([
+      ...LOG.slice(0, 7),
+      // another branch, long and large
+      ...turned,
+      result("r2", "a4", "c2"),
+      result("r1", "a3", "c1"),
+      answer("a5", "r1", "m2", said("Both done")),
+    ]);
+    expect(messages[1]!.children.slice(2)).toMatchObject([
+      { id: "c1", preview: "out c1" },
+      { id: "c2", preview: "out c2" },
+    ]);
+  });
+
+  it("keeps a result beside a person's words whose call was written later", () => {
+    const mixed = user("u4", "a3", [
+      { type: "tool_result", tool_use_id: "c3", content: "out c3" },
+      said("And this"),
+    ]);
+    const entries = entriesOf([
+      user("u1", null, "Begin"),
+      mixed,
+      answer("a3", "u1", "m3", call("c3"), "tool_use"),
+      answer("a4", "u4", "m4", said("Done")),
+    ]);
+    const second = readMessages(format, entries.toReversed(), { count: 2 });
+    const { at, line } = second.above!;
+    const lines = entries.filter(({ end }) => end <= at).reverse();
+    const { messages } = readMessages(format, lines, { count: 1, tip: line });
+    expect(messages[0]!.children).toMatchObject([{ preview: "out c3" }]);
   });
 
   it("keeps a parallel result however large it is", () => {
@@ -241,6 +301,22 @@ describe("readMessages", () => {
     });
   });
 
+  it("stops looking for an answer's start after a while, whatever the lines", () => {
+    let asked = 0;
+    function* lines() {
+      const [u1, a1] = entriesOf([
+        user("u1", null, "Begin"),
+        { ...answer("a1", "u1", "m1", said("Sure")), requestRef: "gone" },
+      ]);
+      yield* [a1!, u1!];
+      const text = JSON.stringify({ type: "unknown", x: "x".repeat(1 << 20) });
+      for (; asked < 100; asked++) yield { text, at: 0, end: 0 };
+    }
+    const { messages } = readMessages(format, lines(), { count: 1 });
+    expect(ids(messages)).toEqual(["m1"]);
+    expect(asked).toBeLessThan(20);
+  });
+
   it("asks for no more lines than the page needs", () => {
     let asked = 0;
     function* lines() {
@@ -267,7 +343,7 @@ describe("readMessages", () => {
 
   it("reads the branch a tip is on", () => {
     const { messages } = read(ODD, 100, "m2");
-    expect(ids(messages).slice(0, 5)).toEqual(["u1", "m1", "u3", "u2", "m2"]);
+    expect(ids(messages).slice(0, 5)).toEqual(["u1", "m1", "u2", "u3", "m2"]);
     expect(messages[4]!.children).toHaveLength(2);
     expect(ids(read(LOG, 100, "m3").messages)).toEqual([
       ...["u1", "m1", "m2"],
@@ -352,6 +428,32 @@ describe("readMessages", () => {
     expect(messages[2]!.children[0]).not.toHaveProperty("bytes");
     expect(messages[3]!.children[0]).toMatchObject({ preview: "[image/png]" });
     expect(messages[3]!.children[0]).not.toHaveProperty("bytes");
+  });
+
+  it.each([101, 3_000, 20_000])("reads values nested %i deep", (depth) => {
+    // written as text: an engine's own JSON.stringify can fail on it
+    const deep = `${'{"a":'.repeat(depth)}1${"}".repeat(depth)}`;
+    const lines = entriesOf([
+      user("u1", null, "Begin"),
+      answer("a1", "u1", "m1", call("c1", { a: "DEEP", b: "kept" })),
+      result("r1", "a1", "c1", ["DEEP"]),
+    ]).map((entry) => ({ ...entry, text: entry.text.replace('"DEEP"', deep) }));
+    const { messages } = readMessages(format, lines.reverse(), { count: 9 });
+    const [part] = messages[1]!.children;
+    if (part!.type !== "call") throw new Error("not a call");
+    expect(part!.input["b"]).toBe("kept");
+    expect(part!.preview).toMatch(/^\{"a":\{"a":/);
+    let value: unknown = part!.input;
+    let levels = 0;
+    while (typeof value === "object") {
+      value = (value as Json)["a"];
+      levels++;
+    }
+    expect([levels, value]).toEqual([100, "[nested too deep]"]);
+    // a size is that of the whole value, or not there
+    if (part!.inputBytes !== undefined)
+      expect(part!.inputBytes).toBe(deep.length + '{"a":,"b":"kept"}'.length);
+    if (part!.bytes !== undefined) expect(part!.bytes).toBe(deep.length);
   });
 
   it("names a sub-agent and never sends a picture's bytes", () => {

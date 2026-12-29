@@ -46,6 +46,7 @@ import {
   type ChannelMemo,
 } from "./claude-code-channels.ts";
 import { canonicalOf, isObj, str, type Json } from "./claude-code-fold.ts";
+import { toJson } from "./json.ts";
 import {
   NAMESPACE,
   finish,
@@ -186,7 +187,7 @@ function partsOf(value: unknown): OutputContentPart[] {
   if (Array.isArray(value))
     return value.every((b) => isObj(b) && typeof b.type === "string")
       ? value.flatMap(blockOf)
-      : text(JSON.stringify(value, null, 2));
+      : text(toJson(value, 2));
   if (!isObj(value)) return text(String(value));
   if (value.content !== undefined) {
     const content = partsOf(value.content);
@@ -350,7 +351,7 @@ function fileSearch(item: Json): Call {
 const answerOf = (value: unknown): string => {
   if (isObj(value) && "answers" in value) return answerOf(value.answers);
   if (Array.isArray(value)) return value.map(answerOf).join(", ");
-  return typeof value === "string" ? value : JSON.stringify(value);
+  return typeof value === "string" ? value : toJson(value);
 };
 
 /** A question's or permission prompt's call, with what was answered. */
