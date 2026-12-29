@@ -123,6 +123,7 @@ export const stateOf = (action: Action): CallStatus =>
 
 const TOOL_NAMES: Record<string, ToolKind> = {
   bash: "shell",
+  powershell: "shell",
   shell: "shell",
   run_shell_command: "shell",
   exec_command: "shell",
