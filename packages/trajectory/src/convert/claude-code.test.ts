@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { toTree } from "../tree/convert.ts";
+import { textOf } from "../tree/nodes.ts";
 import { claudeCodeFold } from "./claude-code-fold.ts";
 import { claudeCode, claudeCodeFiles, subagentOf } from "./claude-code.ts";
 import { emptySummary, foldText, usageOf, modelsOf } from "./shared.ts";
@@ -712,7 +713,7 @@ describe("claudeCodeFold", () => {
 
   it("reads a PowerShell call, Claude Code's shell on Windows, as the shell command it is", () => {
     const input = {
-      command: "npm test; Get-Content out.log",
+      command: "npm test\nGet-Content out.log",
       timeout: 2000,
       run_in_background: true,
     };
@@ -744,8 +745,33 @@ describe("claudeCodeFold", () => {
       status: "failed",
       shell: { command: input.command },
     });
-    expect(call).not.toHaveProperty("fallback");
+    if (call?.type !== "call") throw new Error("no call");
+    expect(call.shell!.pieces.map((p) => textOf(p.code)).join("\n")).toBe(
+      input.command,
+    );
+    const [output] = call.children;
+    if (output?.type !== "result" || output.kind !== "terminal")
+      throw new Error("no terminal");
+    expect(output.terminals.map((t) => t.stdout && textOf(t.stdout))).toEqual([
+      "Exit code 1\n1 failed",
+    ]);
   });
+
+  it.each(["Bash", "PowerShell"])(
+    "keeps a background %s call detached when its command is missing",
+    (name) => {
+      const input = { run_in_background: true };
+      const lines = [
+        user(0, "u1", null, "Test it"),
+        assistant(1, "a1", "u1", "m1", [
+          { type: "tool_use", id: "sh", name, input },
+        ]),
+      ];
+      const doc = claudeCode.convert(new Map([[MAIN, lines.join("\n")]]));
+      const [action] = doc.trajectories[0]!.steps[1]!.actions!;
+      expect(action!.task_detached).toBe(true);
+    },
+  );
 
   it("drops a rewound branch's steps live and says so", () => {
     const fold = live(10);

@@ -892,7 +892,10 @@ export function claudeCodeFold(options: ClaudeCodeFoldOptions): ClaudeCodeFold {
             ...(at && { start_time: at }),
             ...(canonical && { canonical }),
           };
-          if (canonical?.shell_command && input.run_in_background === true)
+          if (
+            (name === "Bash" || name === "PowerShell") &&
+            input.run_in_background === true
+          )
             action.task_detached = true;
           // A message to a subagent names it as it was started, which a reader showing only recent steps can't look up.
           const to =
