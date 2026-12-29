@@ -961,7 +961,9 @@ export function claudeCodeFold(options: ClaudeCodeFoldOptions): ClaudeCodeFold {
             (isObj(o.toolUseResult)
               ? str(o.toolUseResult.persistedOutputPath)
               : undefined) ?? /saved to: (.+)/.exec(preview)?.[1]?.trim();
-          const name = saved?.split("/").pop();
+          const last = saved?.split(/[/\\]/).pop();
+          // A file of the session's own folder, by its name alone.
+          const name = last && /^[\w-][\w.-]*$/.test(last) ? last : undefined;
           const full = name
             ? options.persisted?.(`${dir}/tool-results/${name}`)
             : undefined;

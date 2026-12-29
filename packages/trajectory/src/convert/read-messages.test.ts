@@ -833,6 +833,47 @@ describe("readOutput on a Claude Code log", () => {
     expect(calls).toMatchObject([{ id: "c1", preview: "out c1" }]);
   });
 
+  it("gives the file an output is kept in, and asks for that one alone", () => {
+    const stub = (path: string) =>
+      `<persisted-output>\nOutput too large (1MB). Full output saved to: ${path}\n\nPreview (first 2KB):\nline\n</persisted-output>`;
+    const dir = `p/${SESSION}/tool-results`;
+    const withFiles: Json[] = [
+      user("u1", null, "Begin"),
+      answer("a1", "u1", "m1", call("c1"), "tool_use"),
+      answer("a2", "a1", "m1", call("c2"), "tool_use"),
+      answer("a3", "a2", "m1", call("c3"), "tool_use"),
+      answer("a4", "a3", "m1", call("c4"), "tool_use"),
+      result("r1", "a1", "c1", stub("/home/x/tool-results/b1.txt")),
+      result("r2", "a2", "c2", stub("ignored"), {}),
+      result("r3", "a3", "c3", stub("C:\\x\\tool-results\\..\\..\\secret")),
+      result("r4", "a4", "c4", stub("/home/x/tool-results/..")),
+    ];
+    withFiles[6] = {
+      ...withFiles[6]!,
+      toolUseResult: { persistedOutputPath: "/home/x/tool-results/b2.txt" },
+    };
+    const asked: string[] = [];
+    const saved = (path: string) => {
+      asked.push(path);
+      return path.endsWith("b1.txt") ? long : undefined;
+    };
+    const from = (call: string) =>
+      readOutput(format, entriesOf(withFiles).toReversed(), {
+        message: "m1",
+        call,
+        saved,
+      });
+    expect(from("c1")).toEqual({ text: long, bytes: long.length });
+    expect(asked).toEqual([`${dir}/b1.txt`]);
+    // a file that isn't there: the start the log has, and no size
+    expect(from("c2")).toEqual({ text: stub("ignored") });
+    expect(asked).toEqual([`${dir}/b1.txt`, `${dir}/b2.txt`]);
+    // only a plain name in the session's own folder is asked for, whatever path the log names
+    expect(from("c3")!.bytes).toBeUndefined();
+    expect(from("c4")!.bytes).toBeUndefined();
+    expect(asked.slice(2)).toEqual([`${dir}/secret`]);
+  });
+
   it("says no size where the log holds only the output's start", () => {
     expect(whole("c9")).toEqual({ text: kept });
   });

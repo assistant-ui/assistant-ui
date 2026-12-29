@@ -59,7 +59,8 @@ export interface LogFormat {
     lines: (LogEntry & { id: string; isBelow?: true })[];
     above: MessagePage["above"];
   };
-  fold(): LogFold;
+  /** `saved`: a tool's output that the agent keeps in a file of its own, by that file's path in the agent's store. */
+  fold(saved?: (path: string) => string | undefined): LogFold;
   /** Whether every answer that finished has a stop reason; it is taken to when this is left out. */
   marksEnd?: boolean;
 }
@@ -158,7 +159,8 @@ export const logFormats: Record<
   "claude-code": (options) => ({
     agent: "claude-code",
     pick: pickBranch,
-    fold: () => claudeCodeFold(options),
+    fold: (saved) =>
+      claudeCodeFold({ ...options, ...(saved && { persisted: saved }) }),
   }),
   codex: (options) => ({
     agent: "codex",
@@ -365,18 +367,37 @@ export function readMessages(
 
 /**
  * A call's whole output, as the log holds it: what its `preview` is the start of. `message` is the id of the message the
- * call is in, and `lines` are as for `readMessages`, from the log's end or from any place below that message. `bytes` is
- * left out where the log holds only a part (Claude Code keeps a large output in a file of its own); undefined: the lines
- * don't hold the message or the call, or the call has no output yet.
+ * call is in, and `lines` are as for `readMessages`, from the log's end or from any place below that message. Claude Code
+ * keeps a large output in a file of its own and only its start in the log: `saved` is asked for that file's text, by its
+ * path in the agent's store (the log's path without `.jsonl`, then `tool-results/<name>`, a plain file name), and only
+ * for lines that name this call. `bytes` is left out where neither holds the whole; undefined: the lines don't hold the
+ * message or the call, or the call has no output yet.
  */
 export function readOutput(
   format: LogFormat,
   lines: Iterable<LogEntry>,
-  { message, call }: { message: string; call: string },
+  {
+    message,
+    call,
+    saved,
+  }: {
+    message: string;
+    call: string;
+    saved?: (path: string) => string | undefined;
+  },
 ): { text: string; bytes?: number } | undefined {
   const { lines: page } = format.pick(lines, { count: 1, tip: message });
-  const fold = format.fold();
-  foldLines(fold, (n) => page[n - 1]!.text)(page.map(({ text }) => text));
+  // The file is read only for the lines that name the call: a page has other calls' large outputs too.
+  const name = JSON.stringify(call).slice(1, -1);
+  let isNamed = false;
+  const fold = format.fold(
+    saved && ((path) => (isNamed ? saved(path) : undefined)),
+  );
+  const feed = foldLines(fold, (n) => page[n - 1]!.text);
+  for (const { text } of page) {
+    isNamed = text.includes(name);
+    feed([text]);
+  }
   // The lines below the message are read too, and the message above it: their calls aren't this message's.
   const action = fold.steps
     .filter(({ extensions }) => {
