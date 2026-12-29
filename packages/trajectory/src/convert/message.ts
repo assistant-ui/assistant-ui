@@ -1,0 +1,163 @@
+// A step as the message a chat shows: plain JSON, small enough to send. A tool's output is a preview and its size.
+import type { Action, ContentPart, Step } from "../types.ts";
+
+/** One answer from the model, one thing a person wrote, or one thing the harness put in. */
+export interface Message {
+  type: "message";
+  /** Stable within the harness's record: the same one when it is read again, or from another place in it. */
+  id: string;
+  /** system: written by the harness (a notification, a channel's event, a compaction, an API error). */
+  role: "user" | "assistant" | "system";
+  /** streaming: the model isn't done with it, as far as the harness's record shows; some never show it. */
+  status: "streaming" | "done" | "interrupted" | "failed";
+  /** Whose record it is from, by the converter's agent name. */
+  harness: string;
+  model?: string;
+  /** When it started, ISO 8601. */
+  at?: string;
+  /** What the harness recorded for this one answer; input counts the cached ones too. */
+  tokens?: { input?: number; output?: number };
+  /** In the order they were written. */
+  children: MessagePart[];
+}
+
+export type MessagePart =
+  /** Markdown, as the agent wrote it. */
+  | { type: "text" | "reasoning"; text: string }
+  | MessageCall
+  /** A picture or file: that it is there, never its bytes. */
+  | { type: "media"; mediaType: string }
+  /** The model's memory was replaced here by a summary; the messages above stay readable. */
+  | { type: "compaction"; summary?: string }
+  | { type: "error"; message: string };
+
+/** A tool call, whole: what went in and what came out. */
+export interface MessageCall {
+  type: "call";
+  id: string;
+  name: string;
+  /** unknown: the conversation went on without a result. */
+  status: "running" | "done" | "failed" | "unknown";
+  /** Whole, but a string in it longer than 16,000 characters is cut; `inputBytes` then says how big it all was. */
+  input: Record<string, unknown>;
+  inputBytes?: number;
+  /** The first 2,000 characters of the output, once there is some. */
+  preview?: string;
+  /** The whole output's size in UTF-8, when the harness's record holds the whole of it. */
+  bytes?: number;
+  /** For a call that started a sub-agent. `thread`: its own conversation, once the record names it. */
+  subagent?: { name?: string; thread?: string };
+}
+
+const ROLES: Record<string, Message["role"]> = {
+  agent: "assistant",
+  user: "user",
+};
+const PREVIEW = 2_000;
+const INPUT_STRING = 16_000;
+
+const bytesOf = (text: string) => new TextEncoder().encode(text).length;
+
+/** The first `max` UTF-16 code units, never half a surrogate pair. */
+const head = (text: string, max: number) =>
+  text.length <= max
+    ? text
+    : text.slice(0, /[\uD800-\uDBFF]/.test(text[max - 1]!) ? max - 1 : max);
+
+const cut = (value: unknown): unknown =>
+  typeof value === "string"
+    ? head(value, INPUT_STRING)
+    : Array.isArray(value)
+      ? value.map(cut)
+      : typeof value === "object" && value !== null
+        ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, cut(v)]))
+        : value;
+
+function callOf(action: Action, isLast: boolean): MessageCall {
+  const args = action.arguments ?? {};
+  const json = JSON.stringify(args);
+  const input = cut(args) as typeof args;
+  const output = action.output
+    ?.map(({ text, source, data }) =>
+      source ? `[${source.media_type}]` : (text ?? JSON.stringify(data)),
+    )
+    .join("\n");
+  const { agent_name: name, trajectory_id: thread } =
+    action.canonical?.subagent ?? {};
+  return {
+    type: "call",
+    id: action.action_id,
+    name: action.name ?? "tool",
+    status: action.errored
+      ? "failed"
+      : action.output || action.end_time
+        ? "done"
+        : isLast
+          ? "running"
+          : "unknown",
+    input,
+    ...(JSON.stringify(input) !== json && { inputBytes: bytesOf(json) }),
+    ...(output !== undefined && {
+      preview: head(output, PREVIEW),
+      // Claude Code keeps a large output in a file of its own and only its start in the log.
+      ...(!output.startsWith("<persisted-output>") && {
+        bytes: bytesOf(output),
+      }),
+    }),
+    ...(action.canonical?.subagent && {
+      subagent: { ...(name && { name }), ...(thread && { thread }) },
+    }),
+  };
+}
+
+function partOf(part: ContentPart, step: Step, isLast: boolean): MessagePart[] {
+  const { type, source } = part;
+  if (type === "action")
+    return (step.actions ?? [])
+      .filter(({ action_id }) => action_id === part.action_id)
+      .map((action) => callOf(action, isLast));
+  if (source) return [{ type: "media", mediaType: source.media_type }];
+  const text = part.text ?? part.reasoning?.text;
+  return text && text !== step.error?.message
+    ? [{ type: type === "reasoning" ? "reasoning" : "text", text }]
+    : [];
+}
+
+/** A step as a message; `isLast`: nothing a person or the model wrote follows it. */
+export function messageFrom(
+  step: Step,
+  { id, harness, isLast }: { id: string; harness: string; isLast: boolean },
+): Message {
+  const { metrics, compaction, error, stop_reason: stop } = step;
+  const children = (step.content ?? []).flatMap((part) =>
+    partOf(part, step, isLast),
+  );
+  const summary = compaction?.summary;
+  if (compaction)
+    children.push({ type: "compaction", ...(summary && { summary }) });
+  if (error) children.push({ type: "error", message: error.message ?? "" });
+  const { input_tokens: input, output_tokens: output } = metrics ?? {};
+  const isOver = step.source !== "agent" || (stop && stop !== "cancelled");
+  return {
+    type: "message",
+    id,
+    role: ROLES[step.source] ?? "system",
+    status: error
+      ? "failed"
+      : isOver
+        ? "done"
+        : stop || !isLast
+          ? "interrupted"
+          : "streaming",
+    harness,
+    ...(step.model?.name && { model: step.model.name }),
+    ...(step.start_time && { at: step.start_time }),
+    ...(metrics && {
+      tokens: {
+        ...(input !== undefined && { input }),
+        ...(output !== undefined && { output }),
+      },
+    }),
+    children,
+  };
+}

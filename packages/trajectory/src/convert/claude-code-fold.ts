@@ -358,10 +358,10 @@ const queuedPrompt = (o: Json): string | unknown[] | undefined => {
     ? prompt
     : undefined;
 };
-const isStepLine = (o: Json) =>
+export const isStepLine = (o: Json) =>
   STEP_TYPES.has(o.type) || queuedPrompt(o) !== undefined;
 /** A queued prompt's line as the user line it stands for. */
-function asUser(o: Json): Json {
+export function asUser(o: Json): Json {
   const prompt = queuedPrompt(o);
   if (prompt === undefined) return o;
   const origin =
@@ -1319,13 +1319,13 @@ export function claudeCodeFold(options: ClaudeCodeFoldOptions): ClaudeCodeFold {
   return fold;
 }
 
-function messageOf(o: Json): string | undefined {
+export function messageOf(o: Json): string | undefined {
   return o.type === "assistant" && isObj(o.message)
     ? str(o.message.id)
     : undefined;
 }
 
-function answersOf(o: Json): string[] | undefined {
+export function answersOf(o: Json): string[] | undefined {
   if (
     o.type !== "user" ||
     !isObj(o.message) ||

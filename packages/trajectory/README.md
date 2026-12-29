@@ -46,6 +46,19 @@ const text = await readFile("session.json", "utf8");
 const document = fromOpenCode(JSON.parse(text));
 ```
 
+## The last messages of a long log
+
+```ts
+import { logFormats, readMessages } from "@assistant-ui/trajectory/convert";
+
+const format = logFormats["claude-code"]({ path, session });
+const { messages, above } = readMessages(format, linesFromTheEnd, { count: 50 });
+```
+
+`readMessages` reads a log from its end up, for a reader that never holds the whole file. `linesFromTheEnd` gives the log's complete lines, the last one first, each as `{ text, at, end }` (where it starts and ends in the file); it isn't asked for more than the page needs. One answer from the model is one message, with its tool calls whole inside it: what went in, a preview of the output and its size. A message's `id` is the agent's own, so reading a grown log again gives the same messages under the same ids. When a session was rewound, the messages are those of the branch it is on now.
+
+`above` is where the page above starts, and undefined at the conversation's beginning: pass the lines that end at or before `above.at`, and `above.line` as `tip`.
+
 ## The transcript tree
 
 ```ts
