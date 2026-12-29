@@ -1,3 +1,5 @@
+import { classifyTemporal } from "../temporal";
+
 const MAX_TEMPLATE_LENGTH = 10_000;
 const MAX_TEMPLATE_PARTS = 1_000;
 const MAX_FORMATTED_LENGTH = 100_000;
@@ -251,7 +253,16 @@ const toDate = (value: unknown): Date | undefined => {
   if (typeof value === "number") return new Date(value);
   if (typeof value !== "string" || !isShort(value)) return undefined;
   const dateOnly = DATE_ONLY.exec(value);
-  if (!dateOnly) return new Date(value);
+  if (!dateOnly) {
+    // Check the written day before Date can roll it into the next month.
+    if (
+      /^\d{4}-\d{2}-\d{2}[Tt ]/.test(value) &&
+      classifyTemporal(value.slice(0, 10)).kind !== "date"
+    ) {
+      return undefined;
+    }
+    return new Date(value);
+  }
   const [year, month, day] = dateOnly.slice(1).map(Number) as [
     number,
     number,
