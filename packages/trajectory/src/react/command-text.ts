@@ -3,6 +3,13 @@ import { blankQuotes } from "../tree/quotes.ts";
 const HINTS = /[\u200B\u2060]/g;
 export const plain = (text: string) => text.replace(HINTS, "");
 
+/** Control characters but a tab and a line break, and the marks that turn text's direction around: a terminal obeys or hides them. */
+const CONTROLS =
+  // oxlint-disable-next-line no-control-regex
+  /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069]/g;
+/** Text as it goes on the clipboard, which may be pasted into a terminal. */
+export const forClipboard = (text: string) => text.replace(CONTROLS, "");
+
 /**
  * The text with a word joiner between each two characters that aren't
  * spaces (`before` is the one ahead of it), so a line wraps at its spaces
@@ -52,7 +59,7 @@ export function shortPathsIn(
   line: string = text,
   column = 0,
 ): ShortPath[] {
-  const unquoted = blankQuotes(line);
+  let unquoted: string | undefined;
   const out: ShortPath[] = [];
   const add = (match: RegExpExecArray, shown: string) => {
     let end = match.index + match[0].length;
@@ -68,6 +75,7 @@ export function shortPathsIn(
   for (const match of text.matchAll(SCRATCHPAD)) add(match, "…");
   for (const match of text.matchAll(HOME)) {
     const at = column + match.index;
+    unquoted ??= blankQuotes(line);
     if (unquoted[at] !== line[at]) continue;
     if (out.some((p) => match.index >= p.at && match.index < p.end)) continue;
     add(match, "~");

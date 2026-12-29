@@ -57,7 +57,15 @@ import { ShortPaths } from "./command-lines.tsx";
 import { cn, Prose } from "./content.tsx";
 import { InlineDiff } from "./file-diff.tsx";
 import { TaskChip, Todos, Totals } from "./progress.tsx";
-import { Block, Folded, ICON, ROW, STATE_COLOR, Thought } from "./rows.tsx";
+import {
+  Block,
+  Folded,
+  ICON,
+  ROW,
+  RUNNING,
+  STATE_COLOR,
+  Thought,
+} from "./rows.tsx";
 import { ShellCommand } from "./shell-command.tsx";
 import { TaskNoticeRow } from "./tasks.tsx";
 import {
@@ -243,12 +251,12 @@ function Turns({
   });
 }
 
-function SystemRow({
+export function SystemRow({
   step,
   calls,
 }: {
-  step: StepNode;
-  calls: TreeIndex["calls"];
+  step: Pick<StepNode, "children" | "stepId">;
+  calls: ReadonlySet<string>;
 }) {
   return step.children.map((child, i) =>
     child.type !== "root" ? null : child.data.part === "system" ? (
@@ -573,7 +581,7 @@ function useCallFallback(call: CallNode) {
  * A tool call's row, `children` the steps of the subagents it started. Memoized, as ShellCommand is: a growing run
  * makes a new tree on every step, sharing each node that didn't change.
  */
-const ToolCall = memo(function ToolCall({
+export const ToolCall = memo(function ToolCall({
   call,
   children,
 }: {
@@ -587,7 +595,10 @@ const ToolCall = memo(function ToolCall({
   const trigger = opened === "returned" ? returned : row;
   const anchor = useMemo(() => anchorAt(trigger), [trigger]);
   useCallFallback(call);
-  const Icon = KIND_ICON[call.kind];
+  // A newer host can name a kind this page has no icon for.
+  const Icon = Object.hasOwn(KIND_ICON, call.kind)
+    ? KIND_ICON[call.kind]
+    : KIND_ICON.other;
   const { label, error } = call;
   const failed = call.status === "failed";
   const task = call.task ? taskState({ ...call, task: call.task }) : undefined;
@@ -621,6 +632,7 @@ const ToolCall = memo(function ToolCall({
           className={cn(
             "flex h-[1lh] items-center",
             failed ? STATE_COLOR.failed : "text-muted-foreground",
+            call.status === "running" && RUNNING,
           )}
         >
           <Icon className={ICON} strokeWidth={1.5} />

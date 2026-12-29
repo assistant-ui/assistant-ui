@@ -32,8 +32,6 @@ export const anchorAt = (
     rect?.() ?? trigger.current?.getBoundingClientRect() ?? new DOMRect(),
 });
 
-const resultOf = (call: CallNode) => call.children[0];
-
 export function CallResponse({
   call,
   statement,
@@ -50,9 +48,9 @@ export function CallResponse({
   trigger: RefObject<HTMLElement | null>;
 }) {
   const { scroller } = useTranscript();
-  const result = resultOf(call);
+  const result: ResultNode | undefined = call.children[0];
   const terminal =
-    result.kind === "terminal" && statement !== undefined
+    result?.kind === "terminal" && statement !== undefined
       ? result.terminals[statement + 1]
       : undefined;
   const title = (
@@ -70,18 +68,27 @@ export function CallResponse({
       label={`Response: ${title}`}
     >
       {open ? (
-        <ResponseBody
-          call={call}
-          result={result}
-          {...(statement !== undefined && { statement })}
-        />
+        <>
+          {result ? (
+            <ResponseBody
+              call={call}
+              result={result}
+              {...(statement !== undefined && { statement })}
+            />
+          ) : null}
+          <LeftOut
+            input={call.inputBytes}
+            output={result?.bytes}
+            shown={result !== undefined}
+          />
+        </>
       ) : null}
     </ResponsePopover>
   );
 }
 
 /** Bytes as people read them: "5 bytes", "1.2 KB", "3.4 MB". */
-const sizeOf = (n: number) =>
+export const sizeOf = (n: number) =>
   n === 1
     ? "1 byte"
     : n < 1024
@@ -89,6 +96,32 @@ const sizeOf = (n: number) =>
       : n < 1024 * 1024
         ? `${Math.round(n / 102.4) / 10} KB`
         : `${Math.round(n / (1024 * 102.4)) / 10} MB`;
+
+/** What of a call isn't here, said under what is. */
+function LeftOut({
+  input,
+  output,
+  shown,
+}: {
+  input: number | undefined;
+  output: number | undefined;
+  shown: boolean;
+}) {
+  const facts = [
+    input !== undefined && `Its input is cut: ${sizeOf(input)} in all.`,
+    output !== undefined && `Its output is cut: ${sizeOf(output)} in all.`,
+    !shown && "Its response isn't here.",
+  ].filter((fact) => fact !== false);
+  if (!facts.length) return null;
+  return (
+    <p
+      data-slot="trajectory-transcript-left-out"
+      className="text-muted-foreground px-4 pb-4 text-xs first:pt-4"
+    >
+      {facts.join(" ")}
+    </p>
+  );
+}
 
 const STDERR = "text-red-700/90 dark:text-red-400/90";
 
@@ -125,10 +158,12 @@ function TerminalResponse({
   terminal,
   code,
   command,
+  running,
 }: {
   terminal: Terminal;
   code: Code;
   command: string;
+  running: boolean;
 }) {
   const { exit, truncated, discarded, redirects, pipedTo } = terminal;
   const value = textOf(code);
@@ -194,7 +229,9 @@ function TerminalResponse({
       ))}
       {!out && !err && !gone && !redirects?.length ? (
         <p className="text-muted-foreground text-xs">
-          {pipedTo ? (
+          {running ? (
+            "Still running."
+          ) : pipedTo ? (
             <>
               Piped to <span className="font-mono">{pipedTo}</span>
             </>
@@ -247,12 +284,13 @@ function ResponseBody({
       const shell = call.shell!;
       const picked =
         statement === undefined ? undefined : result.terminals[statement + 1];
-      const terminal = picked ?? result.terminals[0]!;
+      const terminal = picked ?? result.terminals[0] ?? {};
       const code = commandOf(terminal, shell);
       return (
         <TerminalResponse
           terminal={terminal}
           code={code}
+          running={call.status === "running"}
           command={picked ? (picked.text ?? textOf(code)) : shell.command}
         />
       );
@@ -287,7 +325,9 @@ function ResponseBody({
                 {output}
               </pre>
             ) : (
-              <p className="text-muted-foreground text-xs">No output.</p>
+              <p className="text-muted-foreground text-xs">
+                {call.status === "running" ? "Still running." : "No output."}
+              </p>
             )}
             {result.error ? (
               <p className={cn("mt-2 font-mono text-xs", STATE_COLOR.failed)}>

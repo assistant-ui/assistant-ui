@@ -1,8 +1,8 @@
 "use client";
 
-import type { ClipboardEvent, ReactNode } from "react";
+import type { ClipboardEvent, CSSProperties, ReactNode } from "react";
 import type { Line } from "../tree/nodes.ts";
-import { glued, plain, shortRuns } from "./command-text.ts";
+import { forClipboard, glued, plain, shortRuns } from "./command-text.ts";
 import { cn, TokenSpan, type Token } from "./content.tsx";
 
 /**
@@ -68,7 +68,9 @@ export function copyExact(
   const text = selectedText(range);
   event.clipboardData.setData(
     "text/plain",
-    original !== undefined && text === selectedText(whole) ? original : text,
+    forClipboard(
+      original !== undefined && text === selectedText(whole) ? original : text,
+    ),
   );
   event.preventDefault();
 }
@@ -122,6 +124,41 @@ const DIFF_GUIDE = {
   "-": "bg-red-600 dark:bg-red-400",
 } as Record<string, string>;
 
+const MAX_COLUMN = 200;
+
+/** A column or a width in columns, never one that draws a line over the rest of the page. */
+export const columns = (value: number) =>
+  Number.isFinite(value)
+    ? Math.min(Math.max(Math.trunc(value), 0), MAX_COLUMN)
+    : 0;
+
+/**
+ * Where a line starts and how far its wrapped rows hang. Its first row can
+ * start left of its box by no more than the spaces `text` begins with, so
+ * nothing one can see is drawn there.
+ */
+export function hangOf([start, hang]: Line, text: string): CSSProperties {
+  const from = columns(start);
+  return {
+    paddingInlineStart: `${from}ch`,
+    textIndent: `-${Math.min(columns(hang), from + widthOf(text))}ch`,
+  };
+}
+
+/** The columns a tab steps to, as a `<pre>` draws it (CSS `tab-size`'s default). */
+export const TAB_SIZE = 8;
+
+/** How many columns a line's leading spaces and tabs take. */
+export function widthOf(line: string): number {
+  let width = 0;
+  for (const c of line) {
+    if (c === " ") width++;
+    else if (c === "\t") width += TAB_SIZE - (width % TAB_SIZE);
+    else break;
+  }
+  return width;
+}
+
 /** A diff's line: coloured by its kind, its green or red guide at column 0, its text glued to wrap at spaces. */
 export function DiffLineRow({
   tokens,
@@ -134,7 +171,7 @@ export function DiffLineRow({
   kind: string;
   text: string;
 }) {
-  const [start, hang, guides] = line;
+  const [, , guides] = line;
   return (
     <span
       data-diff-line={kind === "+" ? "add" : kind === "-" ? "del" : "context"}
@@ -143,8 +180,7 @@ export function DiffLineRow({
         display: "block",
         position: "relative",
         minHeight: "1lh",
-        paddingInlineStart: `${start}ch`,
-        textIndent: `-${hang}ch`,
+        ...hangOf(line, text),
       }}
     >
       {tokens.map((token, j) => (
@@ -157,7 +193,7 @@ export function DiffLineRow({
           key={g}
           aria-hidden="true"
           className={GUIDE}
-          style={{ left: `${column}ch`, top: 0, bottom: 0 }}
+          style={{ left: `${columns(column)}ch`, top: 0, bottom: 0 }}
         />
       ))}
       <span

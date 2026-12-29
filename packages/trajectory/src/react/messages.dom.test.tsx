@@ -1,0 +1,156 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import type { Message, MessageCall } from "../convert/message.ts";
+import { messageTree } from "../tree/message.ts";
+import type { CallNode, MessageTree } from "../tree/nodes.ts";
+import { TrajectoryMessage, TrajectoryMessages } from "./messages.tsx";
+
+const message = (
+  id: string,
+  children: Message["children"],
+  more: Partial<Message> = {},
+): Promise<MessageTree> =>
+  messageTree(
+    {
+      type: "message",
+      id,
+      role: "assistant",
+      status: "done",
+      harness: "claude-code",
+      children,
+      ...more,
+    },
+    { maxBytes: 100_000 },
+  );
+const call = (
+  id: string,
+  name: string,
+  input: MessageCall["input"],
+  more: Partial<MessageCall> = {},
+): MessageCall => ({ type: "call", id, name, status: "done", input, ...more });
+
+const view = (messages: MessageTree[]) => (
+  <TrajectoryMessages messages={messages}>
+    {messages.map((one) => (
+      <TrajectoryMessage key={one.id} message={one} />
+    ))}
+  </TrajectoryMessages>
+);
+
+beforeAll(() => {
+  globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof ResizeObserver;
+});
+afterEach(cleanup);
+
+describe("TrajectoryMessage", () => {
+  it("draws words, a person's as typed, and an error", async () => {
+    const { container } = render(
+      view([
+        await message("u", [{ type: "text", text: "Fix **it**\nnow" }], {
+          role: "user",
+        }),
+        await message("a", [
+          { type: "text", text: "Fixed **it**." },
+          { type: "error", message: "The connection was lost" },
+        ]),
+      ]),
+    );
+    expect(container.textContent).toContain("Fix **it**\nnow");
+    expect(container.querySelector("strong")?.textContent).toBe("it");
+    expect(screen.getByRole("alert").textContent).toBe(
+      "The connection was lost",
+    );
+  });
+
+  it("keeps what is drawn as a message grows", async () => {
+    const words = { type: "text", text: "First." } as const;
+    const running = call("c", "Bash", { command: "ls" }, { status: "running" });
+    const { container, rerender } = render(
+      view([await message("a", [words, running], { status: "streaming" })]),
+    );
+    const paragraph = container.querySelector("p");
+    const row = screen.getByRole("button");
+    expect(row.dataset["status"]).toBe("running");
+    rerender(
+      view([
+        await message("a", [
+          words,
+          { ...running, status: "done", preview: "a.txt", bytes: 5 },
+          { type: "text", text: "One file." },
+        ]),
+      ]),
+    );
+    expect(container.querySelector("p")).toBe(paragraph);
+    expect(screen.getByRole("button")).toBe(row);
+    expect(row.dataset["status"]).toBe("done");
+  });
+
+  it("says how large a cut output was", async () => {
+    render(
+      view([
+        await message("a", [
+          call("c", "Bash", { command: "ls" }, { preview: "a", bytes: 48_200 }),
+        ]),
+      ]),
+    );
+    fireEvent.click(screen.getByRole("button"));
+    expect(
+      await screen.findByText("Its output is cut: 47.1 KB in all."),
+    ).toBeTruthy();
+  });
+
+  it("ends a subagent's call with a later message's notification, which points back at it", async () => {
+    const started = await message("a", [
+      call(
+        "c",
+        "Agent",
+        { description: "Read the log", prompt: "x", run_in_background: true },
+        { preview: "Async agent launched" },
+      ),
+    ]);
+    const state = () =>
+      document.querySelector<HTMLElement>(
+        '[data-slot="trajectory-transcript-task-state"]',
+      )?.dataset["state"];
+    const { rerender } = render(view([started]));
+    expect(state()).toBe("running");
+    const notice = await message(
+      "n",
+      [
+        {
+          type: "text",
+          text: "<task-notification><tool-use-id>c</tool-use-id><status>completed</status><summary>Done reading</summary></task-notification>",
+        },
+      ],
+      { role: "system" },
+    );
+    rerender(view([started, notice]));
+    expect(state()).toBe("done");
+    expect(screen.getByRole("button", { name: "Show call" })).toBeTruthy();
+  });
+
+  it("draws a kind of call it doesn't know, and loses only the message it can't draw", async () => {
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    const good = await message("a", [{ type: "text", text: "Still here" }]);
+    const newer = await message("b", [call("c", "Bash", { command: "ls" })]);
+    const [first] = newer.children as [CallNode];
+    const { shell: _, ...rest } = first;
+    const unknown = {
+      ...newer,
+      children: [{ ...rest, kind: "newer", children: [] }, { type: "newer" }],
+    } as unknown as MessageTree;
+    const broken = { ...newer, id: "d", children: [{ type: "call" }] };
+    const { container } = render(
+      view([good, unknown, broken as unknown as MessageTree]),
+    );
+    expect(container.textContent).toContain("Still here");
+    expect(container.querySelector('[data-tool="newer"]')).toBeTruthy();
+    expect(screen.getByText("This message can't be shown.")).toBeTruthy();
+    quiet.mockRestore();
+  });
+});

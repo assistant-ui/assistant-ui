@@ -352,7 +352,7 @@ All other `<div>` attributes are forwarded to the root element.
 | `@assistant-ui/trajectory/stream` | `followTrajectory` (statepatch operations as a fold grows). |
 | `@assistant-ui/trajectory/stream/statewire` | `writeStatepatch` (into a statewire host's state). |
 | `@assistant-ui/trajectory/react` | `TrajectoryTranscript`, `preloadTrajectoryTranscript` and `TrajectoryTreeTranscript`. `trajectory-ui-transcript` re-exports `TrajectoryTranscript` and `preloadTrajectoryTranscript`. |
-| `@assistant-ui/trajectory/react/tree` | `TrajectoryTreeTranscript`: the transcript for a tree only, which never loads the converter or Shiki. |
+| `@assistant-ui/trajectory/react/tree` | `TrajectoryTreeTranscript`: the transcript for a tree only, which never loads the converter or Shiki. `TrajectoryMessages` and `TrajectoryMessage`: single messages (`messageTree`) in a list of your own. |
 | `unist-util-statepatch` | `applyStatepatch(tree, ops)` for the client, and `diffTrees` for a tree you build yourself. |
 
 ### Styling hooks (`data-slot`)
