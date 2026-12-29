@@ -916,7 +916,8 @@ describe("useLangGraphRuntime parallel tool results", () => {
     const stream = vi.fn(async function* (messages: unknown[]) {
       sent.push(messages);
       if (sent.length === 1) yield aiWith(["c1", "c2"]);
-      if (sent.length === 2) throw new Error("503");
+      if (sent.length === 2)
+        throw new Error("connection lost after persisting the results");
     });
     const runtime = mount(stream);
     const settled = () =>
@@ -935,9 +936,20 @@ describe("useLangGraphRuntime parallel tool results", () => {
 
     act(() => runtime.thread.append("retry"));
     await waitFor(() => expect(sent).toHaveLength(3));
+    expect(sent[2]!.slice(0, 2)).toEqual(sent[1]);
     expect(sent[2]).toMatchObject([
-      { type: "tool", tool_call_id: "c1", status: "success" },
-      { type: "tool", tool_call_id: "c2", status: "success" },
+      {
+        id: expect.any(String),
+        type: "tool",
+        tool_call_id: "c1",
+        status: "success",
+      },
+      {
+        id: expect.any(String),
+        type: "tool",
+        tool_call_id: "c2",
+        status: "success",
+      },
       { type: "human", content: "retry" },
     ]);
     await waitFor(() => expect(deliveryStatus(runtime, "c1")).toBeUndefined());

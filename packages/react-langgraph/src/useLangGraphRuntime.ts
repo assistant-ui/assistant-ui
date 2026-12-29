@@ -1173,6 +1173,15 @@ const useLangGraphRuntimeImpl = (
         threadController.getState().autoCancelledToolCallTokens.has(toolCallId)
       )
         return;
+      const message: Extract<LangChainMessage, { type: "tool" }> = {
+        id: generateId(),
+        type: "tool",
+        name: toolName,
+        tool_call_id: toolCallId,
+        content: JSON.stringify(result),
+        artifact,
+        status: isError ? "error" : "success",
+      };
       const producingRunId = threadController
         .getState()
         .runIdByToolCallId.get(toolCallId);
@@ -1182,14 +1191,7 @@ const useLangGraphRuntimeImpl = (
       ) {
         threadController.dispatch({
           type: "results.buffer",
-          message: {
-            type: "tool",
-            name: toolName,
-            tool_call_id: toolCallId,
-            content: JSON.stringify(result),
-            artifact,
-            status: isError ? "error" : "success",
-          },
+          message,
         });
         return;
       }
@@ -1222,14 +1224,7 @@ const useLangGraphRuntimeImpl = (
       const batch = threadController.dispatch({
         type: "results.received",
         pendingCalls: pendingCalls.filter((t) => !queuedIds.has(t.id)),
-        message: {
-          type: "tool",
-          name: toolName,
-          tool_call_id: toolCallId,
-          content: JSON.stringify(result),
-          artifact,
-          status: isError ? "error" : "success",
-        },
+        message,
       }).readyBatch;
       if (!batch) return;
       await releaseToolResultBatch(groupKey, batch);
