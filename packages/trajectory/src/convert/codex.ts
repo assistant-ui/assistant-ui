@@ -45,6 +45,7 @@ import {
   type FileRole,
   type LogFold,
 } from "./shared.ts";
+import { clipText } from "../clipText.ts";
 
 const CONVERTER = "codex@1";
 const ROLLOUT =
@@ -582,7 +583,7 @@ export function codexFold({ path, session }: CodexFoldOptions): LogFold {
           source: "system",
           ...(at && { start_time: at, end_time: at }),
           content: [],
-          error: { message: p.message.slice(0, 2000) },
+          error: { message: clipText(p.message, 2000) },
           extensions: ext(),
         });
       }

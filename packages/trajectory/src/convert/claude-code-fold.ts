@@ -30,6 +30,7 @@ import type {
   TrajectoryWithSteps,
 } from "../types.ts";
 import { NAMESPACE, finish, type LogFold, type Usage } from "./shared.ts";
+import { clipText } from "../clipText.ts";
 import {
   MESSAGE_NAMESPACE,
   channelSteps,
@@ -982,7 +983,7 @@ export function claudeCodeFold(options: ClaudeCodeFoldOptions): ClaudeCodeFold {
         }
         if (c.is_error === true) {
           action.errored = true;
-          action.error = { message: preview.slice(0, 2000) };
+          action.error = { message: clipText(preview, 2000) };
         }
         if (at) action.end_time = at;
         const agentId = isObj(o.toolUseResult)

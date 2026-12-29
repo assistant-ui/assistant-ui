@@ -1000,3 +1000,25 @@ describe("claudeCode", () => {
     });
   });
 });
+
+describe("claudeCode error text", () => {
+  it("cuts a long failed result before an emoji, not through it", () => {
+    const text = `${"e".repeat(1999)}😀 tail`;
+    const doc = claudeCode.convert(
+      new Map([
+        [
+          MAIN,
+          [
+            user(0, "u1", null, "Go"),
+            assistant(1, "a1", "u1", "m1", [
+              { type: "tool_use", id: "t", name: "Bash", input: {} },
+            ]),
+            user(2, "r1", "a1", [result("t", text, { is_error: true })]),
+          ].join("\n"),
+        ],
+      ]),
+    );
+    const action = doc.trajectories[0]!.steps[1]!.actions![0]!;
+    expect(action.error).toEqual({ message: "e".repeat(1999) });
+  });
+});
