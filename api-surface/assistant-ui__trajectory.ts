@@ -1186,6 +1186,7 @@ declare const TrajectoryMessage: import("react").MemoExoticComponent<(_param0: {
 declare function TrajectoryMessages(_param1: TrajectoryMessagesProps): import("react").JSX.Element;
 
 interface TrajectoryMessagesProps {
+  messages: readonly MessageTree[];
   scroller?: HTMLElement | null;
   onFallback?: (fallback: TrajectoryFallback) => void;
   children: ReactNode;
