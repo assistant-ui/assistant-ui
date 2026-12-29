@@ -149,6 +149,14 @@ const mergeStreamedToolCallArgs = (
   return changed ? { ...curr, tool_calls: mergedToolCalls } : curr;
 };
 
+const getReasoningContent = (message: object): string => {
+  const { additional_kwargs } = message as {
+    additional_kwargs?: { reasoning_content?: unknown } | null;
+  };
+  const reasoning = additional_kwargs?.reasoning_content;
+  return typeof reasoning === "string" ? reasoning : "";
+};
+
 /**
  * Merges an AIMessageChunk into a previous message. Chunks must have
  * `type: "AIMessageChunk"` — JS LangGraph servers send `type: "ai"`,
@@ -166,6 +174,8 @@ export const appendLangChainChunk = (
   }
 
   const toolCallChunks = (curr.tool_call_chunks ?? []).filter(isRecord);
+  const reasoningDelta =
+    prev?.type === "ai" ? getReasoningContent(curr) : undefined;
 
   if (!prev || prev.type !== "ai") {
     const { id, tool_call_chunks: _chunks, ...message } = curr;
@@ -326,6 +336,12 @@ export const appendLangChainChunk = (
 
   return {
     ...prev,
+    ...(reasoningDelta && {
+      additional_kwargs: {
+        ...prev.additional_kwargs,
+        reasoning_content: getReasoningContent(prev) + reasoningDelta,
+      } as NonNullable<AiMessage["additional_kwargs"]>,
+    }),
     content: newContent,
     tool_calls: newToolCalls,
   };

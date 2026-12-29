@@ -293,6 +293,19 @@ const contentBlocks = (
   );
 };
 
+/**
+ * DeepSeek, xAI, Groq, and Ollama integrations report reasoning as a string
+ * beside the content instead of as a content block.
+ */
+const getReasoningContentBlock = (additionalKwargs: object | undefined) => {
+  const reasoning = (
+    additionalKwargs as { reasoning_content?: unknown } | undefined
+  )?.reasoning_content;
+  return typeof reasoning === "string"
+    ? { type: "reasoning" as const, reasoning }
+    : undefined;
+};
+
 const getAiContent = (message: Extract<LangChainMessage, { type: "ai" }>) => {
   const content =
     typeof message.content === "string"
@@ -300,10 +313,12 @@ const getAiContent = (message: Extract<LangChainMessage, { type: "ai" }>) => {
       : contentBlocks(message.content);
   const reasoning = content.some(
     (part) =>
-      part.type === "reasoning" && convertLangChainContentBlock(part) != null,
+      (part.type === "reasoning" || part.type === "thinking") &&
+      convertLangChainContentBlock(part) != null,
   )
     ? undefined
-    : message.additional_kwargs?.reasoning;
+    : (message.additional_kwargs?.reasoning ??
+      getReasoningContentBlock(message.additional_kwargs));
   return [
     reasoning,
     ...content,

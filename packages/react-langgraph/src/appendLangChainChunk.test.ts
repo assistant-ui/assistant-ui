@@ -388,6 +388,27 @@ describe("appendLangChainChunk incremental tool arguments", () => {
   });
 });
 
+it("accumulates reasoning_content streamed beside the content", () => {
+  const chunk = (content: string, reasoning_content: string | null) =>
+    ({
+      type: "AIMessageChunk",
+      id: "ai-1",
+      content,
+      additional_kwargs: { reasoning_content },
+    }) as LangChainMessageChunk;
+
+  const message = [
+    chunk("", "Add 12 "),
+    chunk("", "and 7."),
+    chunk("19", null),
+  ].reduce<LangChainMessage | undefined>(appendLangChainChunk, undefined);
+
+  expect(message).toMatchObject({
+    content: [{ type: "text", text: "19" }],
+    additional_kwargs: { reasoning_content: "Add 12 and 7." },
+  });
+});
+
 describe("appendLangChainChunk content-less chunks", () => {
   it("accumulates text after a tool-call-only first chunk", () => {
     const first = append(undefined, {
