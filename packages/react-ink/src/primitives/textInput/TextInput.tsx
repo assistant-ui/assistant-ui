@@ -204,8 +204,8 @@ const TextInputInternal = ({
       }
 
       if (input && !key.ctrl && !key.meta) {
-        // pasted input can carry newlines that bypass the Enter guard; a single-line field never holds them
-        const insertText = multiLine ? input : input.replace(/[\r\n]+/g, "");
+        // terminals send pasted line breaks as \r, bypassing the Enter guard; a single-line field never holds them
+        const insertText = input.replace(/\r\n?|\n/g, multiLine ? "\n" : "");
         if (insertText) commitAction({ type: "insert", text: insertText });
       }
     },

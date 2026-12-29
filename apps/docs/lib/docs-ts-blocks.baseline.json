@@ -1152,7 +1152,6 @@
     "TS2304 return <ToolGroupRoot>{children}</ToolGroupRoot>;",
     "TS2304 return part.toolUI ?? <GenericToolUI {...part} />;",
     "TS2304 return part.toolUI ?? <GenericToolUI {...part} />;",
-    "TS2339 return part.toolUI ?? null;",
     "TS2552 return <ReasoningRoot>{children}</ReasoningRoot>;",
     "TS2552 return <ReasoningRoot>{children}</ReasoningRoot>;",
     "TS2657 <MessagePrimitive.If user>...</MessagePrimitive.If>"
@@ -1674,11 +1673,10 @@
     "TS18004 stream,",
     "TS18048 accumulator.addMessages(event.data);",
     "TS18048 if (event.event === \"messages/partial\") {",
-    "TS2304 const threadMessage = convertLangChainMessages(langChainMessage);",
+    "TS2304 const threadMessage = convertLangChainMessages(langChainMessage, {});",
     "TS2322 stream: async (messages, { initialize, ...config }) => {",
     "TS2339 accumulator.addMessages(event.data);",
-    "TS2339 if (event.event === \"messages/partial\") {",
-    "TS2554 const threadMessage = convertLangChainMessages(langChainMessage);"
+    "TS2339 if (event.event === \"messages/partial\") {"
   ],
   "apps/docs/content/docs/runtimes/langgraph/threads.mdx": [
     "TS2304 const runtime = useLangGraphRuntime({",

@@ -31,6 +31,7 @@ describe("createAdkApiRoute request controls", () => {
       userId: "user-1",
       sessionId: "session-1",
       newMessage: { role: "user", parts: [{ text: "Hello" }] },
+      abortSignal: expect.any(AbortSignal),
     });
   });
 
@@ -198,7 +199,8 @@ describe("checkpoint replacements", () => {
     "rewinds a scoped session before %s and preserves tool responses",
     async (replacement) => {
       const { runner, route } = setup();
-      const response = await route(makeRequest({ ...checkpoint, replacement }));
+      const request = makeRequest({ ...checkpoint, replacement });
+      const response = await route(request);
       expect(runner.sessionService.getSession).not.toHaveBeenCalled();
       expect(runner.runFromCheckpoint).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({
@@ -220,6 +222,7 @@ describe("checkpoint replacements", () => {
             { text: replacement === "reload" ? "before" : "edit" },
           ],
         },
+        abortSignal: request.signal,
         customMetadata: {
           assistant_ui_message_id:
             replacement === "reload" ? "original" : "edited",

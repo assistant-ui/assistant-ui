@@ -6,12 +6,12 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Action, Step, TrajectoryDocument } from "../types.ts";
 import { toTree } from "../tree/convert.ts";
 import { highlight } from "../tree/highlight.ts";
 import { codeOf } from "../tree/markdown.ts";
-import type { CallNode, StepNode } from "../tree/nodes.ts";
+import type { CallNode, StepNode, SubagentNode } from "../tree/nodes.ts";
 import { TrajectoryTranscript } from "./document.tsx";
 import { TrajectoryTreeTranscript } from "./transcript.tsx";
 
@@ -371,6 +371,88 @@ describe("TrajectoryTreeTranscript in a page", () => {
     expect(copy(box, (s) => s.selectAllChildren(box))).toBe(command);
     const line = box.querySelector('[data-command-line="0"]')!;
     expect(copy(box, across(line, line))).toBe(command);
+  });
+
+  it("keeps a task open across prepends and draws only new steps as both runs grow", () => {
+    const run = (id: string, steps: Step[], parent?: string) => ({
+      type: "trajectory" as const,
+      trajectory_id: id,
+      trajectory: {
+        status: "running" as const,
+        ...(parent && {
+          parent_trajectory_id: "root",
+          parent_action_id: parent,
+        }),
+      },
+      steps,
+    });
+    const step = (id: number, name: string, args: object): Step => ({
+      step_id: id,
+      source: "agent",
+      content: [{ type: "action", action_id: `${name}-${id}` }],
+      actions: [{ action_id: `${name}-${id}`, name, arguments: { ...args } }],
+    });
+    const tree = toTree({
+      meta: { schema_version: "trajectory-v1", document_type: "trajectories" },
+      trajectories: [
+        run("root", [
+          step(1, "Read", { file_path: "a.ts" }),
+          step(2, "Bash", { command: "ls" }),
+          step(3, "Task", { description: "Earlier task" }),
+          step(4, "Task", { description: "Look around" }),
+          {
+            step_id: 5,
+            source: "agent",
+            content: [
+              { type: "reasoning", reasoning: { text: "Checking the files" } },
+            ],
+          },
+          step(6, "Read", { file_path: "later.ts" }),
+        ]),
+        run(
+          "child",
+          [
+            step(5, "Read", { file_path: "b.ts" }),
+            step(6, "Read", { file_path: "c.ts" }),
+          ],
+          "Task-4",
+        ),
+      ],
+    })!;
+    const at = tree.children.findIndex((node) => node.type === "subagent");
+    const child = tree.children[at] as SubagentNode;
+    const drawn = [tree.children[0], tree.children[1], child.children[0]].map(
+      (node) => {
+        const call = (node as StepNode).children[0] as CallNode;
+        const { status } = call;
+        const read = vi.fn(() => status);
+        Object.defineProperty(call, "status", { get: read });
+        return read;
+      },
+    );
+    const early = { ...child, children: child.children.slice(0, 1) };
+    const start = {
+      ...tree,
+      children: tree.children.slice(0, -1).with(at, early),
+    };
+    const recent = { ...start, children: start.children.slice(3) };
+    const { rerender } = render(<TrajectoryTreeTranscript tree={recent} />);
+    fireEvent.click(screen.getByText("Show steps"));
+    const thought = screen.getByText("Checking the files");
+    expect(screen.getByText("b.ts")).not.toBeNull();
+
+    rerender(<TrajectoryTreeTranscript tree={start} />);
+    expect(screen.getByText("Earlier task")).not.toBeNull();
+    expect(screen.getByText("Checking the files")).toBe(thought);
+    expect(screen.getByText("b.ts")).not.toBeNull();
+    expect(screen.queryByText("c.ts")).toBeNull();
+    const before = drawn.map((read) => read.mock.calls.length);
+    expect(before.every((reads) => reads > 0)).toBe(true);
+
+    rerender(<TrajectoryTreeTranscript tree={tree} />);
+    expect(screen.getByText("later.ts")).not.toBeNull();
+    expect(screen.getByText("c.ts")).not.toBeNull();
+    expect(drawn.map((read) => read.mock.calls.length)).toEqual(before);
   });
 
   it("converts and highlights a document through TrajectoryTranscript", async () => {

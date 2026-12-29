@@ -176,10 +176,11 @@ async def test_callback_failure_drains_tool_streams(with_result: bool):
             chunks.append(chunk)
 
     chunk_types = [chunk.type for chunk in chunks]
-    assert chunk_types[-1] == "tool-call-args-text-finish"
     if with_result:
-        tool_result = next(chunk for chunk in chunks if chunk.type == "tool-result")
-        assert tool_result.result == "found"
+        assert chunk_types == ["tool-call-begin", "tool-result", "tool-call-args-text-finish", "error"]
+        assert chunks[1].result == "found"
+    else:
+        assert chunk_types == ["tool-call-begin", "error", "tool-call-args-text-finish"]
 
 
 @pytest.mark.anyio

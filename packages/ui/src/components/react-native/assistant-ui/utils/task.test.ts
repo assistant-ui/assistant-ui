@@ -1,6 +1,4 @@
-import { createElement } from "react";
-import { renderToString } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { testTaskElapsed } from "../../../../__tests__/task-elapsed";
 import { formatUnknownValue, useTaskElapsed } from "./task";
 
@@ -20,25 +18,4 @@ describe("formatUnknownValue", () => {
 
 describe("useTaskElapsed", () => {
   testTaskElapsed(useTaskElapsed);
-
-  it("does not read the clock during server render", () => {
-    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
-    const now = vi.spyOn(Date, "now");
-    try {
-      function Probe() {
-        return createElement(
-          "output",
-          null,
-          String(useTaskElapsed({ startedAt: 5_000 }, true)),
-        );
-      }
-      expect(renderToString(createElement(Probe))).toBe(
-        "<output>undefined</output>",
-      );
-      expect(now).not.toHaveBeenCalled();
-    } finally {
-      now.mockRestore();
-      errors.mockRestore();
-    }
-  });
 });

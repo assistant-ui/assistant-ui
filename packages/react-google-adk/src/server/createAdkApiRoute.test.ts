@@ -22,6 +22,7 @@ describe("createAdkApiRoute", () => {
         userId: "user-1",
         sessionId: "session-1",
         newMessage: { role: "user", parts: [{ text: "Hello" }] },
+        abortSignal: expect.any(AbortSignal),
         ...(messageId !== undefined && {
           customMetadata: { assistant_ui_message_id: messageId },
         }),
@@ -305,5 +306,31 @@ describe("createAdkApiRoute", () => {
     ).rejects.toBe(failure);
     expect(getSession).toHaveBeenCalledTimes(2);
     expect(runAsync).not.toHaveBeenCalled();
+  });
+
+  it("forwards request cancellation to the runner", async () => {
+    let runSignal: AbortSignal | undefined;
+    const handler = createAdkApiRoute({
+      runner: {
+        runAsync: async function* (options) {
+          runSignal = options.abortSignal as AbortSignal | undefined;
+        },
+      },
+      userId: "user-1",
+      sessionId: "session-1",
+    });
+    const controller = new AbortController();
+    const response = await handler(
+      new Request("https://example.test/api/adk", {
+        method: "POST",
+        body: JSON.stringify({ message: "Hello" }),
+        signal: controller.signal,
+      }),
+    );
+    await response.text();
+
+    expect(runSignal?.aborted).toBe(false);
+    controller.abort();
+    expect(runSignal?.aborted).toBe(true);
   });
 });

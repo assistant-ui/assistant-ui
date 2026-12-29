@@ -18,6 +18,7 @@ export const MAX_AUTO_VIVIFY_ARRAY_INDEX = 10_000;
 // Empty slots left by pointer writes are summed per surface and held to the same ceiling.
 const vivifiedSlots = new WeakMap<A2uiSurfaceState, number>();
 const INVALID_POINTER = Symbol("invalidPointer");
+const DELETE_VALUE = Symbol("deleteValue");
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -159,7 +160,13 @@ export const setAtPointer = (
 } => {
   const segments = decodeAbsolutePointer(path);
   if (!segments) return { ok: false, value: model, vivified };
-  if (segments.length === 0) return { ok: true, value, vivified: 0 };
+  if (segments.length === 0) {
+    return {
+      ok: true,
+      value: value === DELETE_VALUE ? undefined : value,
+      vivified: 0,
+    };
+  }
 
   const remove = (current: unknown, index: number): unknown => {
     const segment = segments[index]!;
@@ -203,7 +210,7 @@ export const setAtPointer = (
     return setOwn(writable(current, owned), segment, next);
   };
 
-  if (nullDeletes && value === null) {
+  if (value === DELETE_VALUE || (nullDeletes && value === null)) {
     return { ok: true, value: remove(model, 0), vivified };
   }
 
@@ -373,11 +380,16 @@ export function applyA2uiOperations(
       }
 
       const update = dataModelValue(payload);
-      if (!update.found) {
+      if (!update.found && version === "v1.0") {
         warnings.push(`Operation at index ${index} has no data model value.`);
         continue;
       }
-      const path = payload["path"] ?? "/";
+      // A null path means the root for a write, but must not clear it.
+      const path =
+        payload["path"] === undefined ||
+        (payload["path"] === null && update.found)
+          ? "/"
+          : payload["path"];
       if (typeof path !== "string") {
         warnings.push(
           `Operation at index ${index} has a malformed data model path.`,
@@ -387,7 +399,7 @@ export function applyA2uiOperations(
       const result = setAtPointer(
         surface.dataModel,
         path,
-        update.value,
+        update.found ? update.value : DELETE_VALUE,
         version === "v1.0",
         owned,
         vivifiedSlots.get(surface),

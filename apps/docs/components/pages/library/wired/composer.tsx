@@ -212,7 +212,7 @@ export function WiredComposer() {
 
   return (
     <div className="relative flex h-full w-full flex-col items-center">
-      <div className="flex min-h-0 w-full flex-1 flex-col items-center justify-center pb-44">
+      <div className="flex min-h-0 w-full flex-1 flex-col items-center justify-center-safe overflow-y-auto pb-44">
         {run === null ? (
           <p className="text-muted-foreground max-w-xs text-center text-sm text-pretty">
             Try a command, a mention, a file or the mic, then send.
@@ -222,7 +222,7 @@ export function WiredComposer() {
             <p
               className={cn(
                 paper,
-                "max-w-[85%] self-end rounded-2xl px-3.5 py-2 text-sm",
+                "max-w-[85%] self-end rounded-2xl px-3.5 py-2 text-sm break-words",
               )}
             >
               {run.prompt}
@@ -231,7 +231,7 @@ export function WiredComposer() {
               <p className="text-muted-foreground text-sm">Working on it</p>
             ) : (
               <div className="fade-in animate-in flex flex-col gap-1 duration-500">
-                <p className="text-sm leading-relaxed">
+                <p className="text-sm leading-relaxed break-words">
                   {run.stopped ? "Stopped before it finished." : run.reply}
                 </p>
                 <p className="text-muted-foreground font-mono text-[11px]">

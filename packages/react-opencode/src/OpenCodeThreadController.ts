@@ -28,6 +28,7 @@ import type {
   PendingUserMessage,
 } from "./types";
 import {
+  SERVER_CONNECTED_EVENT_TYPE,
   STREAM_RECONNECTED_EVENT_TYPE,
   type OpenCodeEventSource,
 } from "./OpenCodeEventSource";
@@ -40,7 +41,10 @@ import {
   toMediaWireUrl,
 } from "@assistant-ui/core/internal";
 import { OPEN_CODE_REQUEST_OPTIONS } from "./openCodeRequestOptions";
-import { convertFilePart } from "./openCodeMessageProjection";
+import {
+  convertFilePart,
+  isUserSyntheticComment,
+} from "./openCodeMessageProjection";
 import { serializeOpenCodeParts } from "./serializeUserParts";
 import { OpenCodeChildSessions } from "./OpenCodeChildSessions";
 import { OpenCodeInteractionRecovery } from "./OpenCodeInteractionRecovery";
@@ -121,8 +125,9 @@ const getPromptParts = (message: AppendMessage) => {
 
 const isPromptPart = (part: Part) =>
   // The server derives synthetic text from the prompt's files and adds it again
-  // when they are sent.
-  (part.type === "text" && !part.synthetic) ||
+  // when they are sent. Review comments are synthetic too, but the user wrote
+  // them.
+  (part.type === "text" && (!part.synthetic || isUserSyntheticComment(part))) ||
   part.type === "file" ||
   part.type === "agent" ||
   part.type === "subtask";
@@ -516,9 +521,17 @@ export class OpenCodeThreadController implements OpenCodeThreadControllerLike {
   private ensureEventSubscription() {
     if (this.unsubscribeFromEvents) return;
 
+    let recovered = false;
     this.unsubscribeFromEvents = this.getEventSource().subscribe((event) => {
       if (event.type === STREAM_RECONNECTED_EVENT_TYPE) {
+        recovered = true;
         this.handleStreamReconnect();
+        return;
+      }
+      if (event.type === SERVER_CONNECTED_EVENT_TYPE) {
+        // The server does not replay what it was already waiting on.
+        if (!recovered) this.recoverServerState(true);
+        recovered = true;
         return;
       }
       this.retainInteractionRecoveryEvent(event);
@@ -595,6 +608,10 @@ export class OpenCodeThreadController implements OpenCodeThreadControllerLike {
 
   private handleStreamReconnect() {
     this.refreshInBackground();
+    this.recoverServerState(false);
+  }
+
+  private recoverServerState(opening: boolean) {
     const token = ++this.reconnectSyncToken;
     const activityRevision = this.activityRevision;
 
@@ -615,6 +632,8 @@ export class OpenCodeThreadController implements OpenCodeThreadControllerLike {
         )
           return;
         const status = response.data?.[this.sessionId];
+        // A prompt sent just before opening may not have reached the server.
+        if (opening && (status?.type ?? "idle") === "idle") return;
         if (status) {
           this.dispatch({ type: "session.status", status });
         } else {

@@ -33,6 +33,9 @@ export const ComposerPrimitiveInput = (
       get name() {
         return rest.name ?? "input";
       },
+      get dir() {
+        return rest.dir ?? "auto";
+      },
       get value() {
         return text();
       },

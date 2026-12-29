@@ -230,13 +230,15 @@ export const insertNote = (
   const inline =
     mdx &&
     (prefix !== indent || !/^[ \t]*(?:\r?\n|$)/.test(source.slice(tag.end)));
-  const inner = inline ? "" : `\n${indent}  `;
+  const firstBreak = source.indexOf("\n");
+  const eol = firstBreak > 0 && source[firstBreak - 1] === "\r" ? "\r\n" : "\n";
+  const inner = inline ? "" : `${eol}${indent}  `;
   let next: string;
   let markerOffset: number;
   if (tag.selfClosing) {
     const slash = source.lastIndexOf("/", tag.end - 1);
     const open = `${source.slice(tag.start, slash).trimEnd()}>`;
-    const closing = inline ? "" : `\n${indent}`;
+    const closing = inline ? "" : `${eol}${indent}`;
     const replacement = `${open}${inner}${marker}${closing}</Variant>`;
     next = source.slice(0, tag.start) + replacement + source.slice(tag.end);
     markerOffset = tag.start + open.length + inner.length;
@@ -265,7 +267,10 @@ export const deleteNote = (
   let start = marker.start;
   while (start > 0 && (source[start - 1] === " " || source[start - 1] === "\t"))
     start--;
-  if (source[start - 1] === "\n") start--;
+  if (source[start - 1] === "\n") {
+    start--;
+    if (source[start - 1] === "\r") start--;
+  }
   return {
     ok: true,
     source: source.slice(0, start) + source.slice(marker.end),

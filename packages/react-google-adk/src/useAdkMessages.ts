@@ -62,7 +62,11 @@ type QueuedAdkSend = {
   batchId: number;
   toolResultOwnerKey: string | undefined;
   ids: string[];
-  run: (messageBatches: AdkMessage[][]) => Promise<void>;
+  run: (
+    messageBatches: AdkMessage[][],
+    onFirstEvent: () => void,
+  ) => Promise<void>;
+  onFirstEvent: (() => void) | undefined;
   rollbackState: AdkThreadState | undefined;
   chain: object | undefined;
   resolve: () => void;
@@ -191,7 +195,12 @@ const useAdkMessagesInternal = ({
         toolResultOwnerKey ??= next.toolResultOwnerKey;
       }
       try {
-        await sends.at(-1)!.run(sends.map((send) => send.messages));
+        await sends.at(-1)!.run(
+          sends.map((send) => send.messages),
+          () => {
+            for (const send of sends) send.onFirstEvent?.();
+          },
+        );
         for (const send of sends) send.resolve();
       } catch (error) {
         controller.dispatch({
@@ -235,7 +244,10 @@ const useAdkMessagesInternal = ({
         m.id ? m : { ...m, id: generateId() },
       ) as AdkMessage[];
 
-      const run = async (messageBatches: AdkMessage[][]) => {
+      const run = async (
+        messageBatches: AdkMessage[][],
+        onFirstEvent: () => void,
+      ) => {
         const replacementGeneration = replacementGenerationRef.current;
         const messages = messageBatches.flat();
         // A staged message is already in the thread under its own id, and the
@@ -326,7 +338,7 @@ const useAdkMessagesInternal = ({
             if (!receivedEvent) {
               receivedEvent = true;
               discardRollback();
-              onFirstEventForSend?.();
+              onFirstEvent();
             }
             const event = normalizeAdkEvent(rawEvent);
             const updatedMessages = accumulator.processEvent(event);
@@ -505,10 +517,11 @@ const useAdkMessagesInternal = ({
           ids: queuedIds,
           rollbackState,
           chain,
-          run: (messageBatches: AdkMessage[][]) =>
+          run: (messageBatches: AdkMessage[][], onFirstEvent: () => void) =>
             executeWithRun
-              ? executeWithRun(() => run(messageBatches))
-              : run(messageBatches),
+              ? executeWithRun(() => run(messageBatches, onFirstEvent))
+              : run(messageBatches, onFirstEvent),
+          onFirstEvent: onFirstEventForSend,
           resolve,
           reject,
         };

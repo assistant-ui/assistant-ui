@@ -102,9 +102,11 @@ export function ElicitationForm({
         <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium">
           {server}
         </span>
-        <span className={cn(mono, "text-muted-foreground shrink-0")}>
-          needs input
-        </span>
+        {state === "request" && (
+          <span className={cn(mono, "text-muted-foreground shrink-0")}>
+            needs input
+          </span>
+        )}
       </div>
 
       <p className="text-muted-foreground text-xs leading-relaxed">{message}</p>
