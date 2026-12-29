@@ -1,10 +1,12 @@
 // @vitest-environment node
+import type { ElementContent } from "hast";
 import { describe, expect, it } from "vitest";
 import { SAFE_TAGS } from "../safe-hast.ts";
 import { highlight } from "./highlight.ts";
 import { codeOf, proseOf } from "./markdown.ts";
 import { textOf } from "./nodes.ts";
 import { shellOf } from "./shell.ts";
+import { toSafeHast } from "./to-safe-hast.ts";
 
 const depthOf = (value: unknown): number =>
   typeof value === "object" && value !== null
@@ -128,6 +130,39 @@ describe("prose too long to read as Markdown", () => {
   });
 });
 
+describe("toSafeHast", () => {
+  const nested = (depth: number, inner: ElementContent[]) =>
+    toSafeHast({
+      type: "root",
+      children: Array.from({ length: depth }).reduce<ElementContent[]>(
+        (children) => [
+          { type: "element", tagName: "em", properties: {}, children },
+        ],
+        inner,
+      ),
+    });
+
+  it("nests 60 elements, and keeps the words of what is deeper", () => {
+    const picture = { src: "https://x.dev/c.png", alt: "Cat " };
+    const inner = [
+      ["img", picture],
+      ["input", { type: "checkbox", checked: true }],
+    ].map(([tagName, properties]) => ({
+      type: "element",
+      tagName,
+      properties,
+      children: [],
+    })) as ElementContent[];
+    expect(hrefsIn(nested(59, inner))).toEqual([picture.src]);
+    expect(hrefsIn(nested(60, inner))).toEqual([]);
+    for (const depth of [59, 60, 61, 80]) {
+      const tree = nested(depth, inner);
+      expect(textOf(tree)).toBe("Cat ☑");
+      expect(nestingOf(tree)).toBe(60);
+    }
+  });
+});
+
 describe("what is drawn as written", () => {
   const isWritten = (text: string) => proseOf(text).data.written === true;
 
@@ -136,6 +171,8 @@ describe("what is drawn as written", () => {
     expect(isWritten("x".repeat(30_001))).toBe(true);
     expect(isWritten(`${"> ".repeat(20)}x`)).toBe(false);
     expect(isWritten(`${"> ".repeat(21)}x`)).toBe(true);
+    for (const end of ["\n", "\r", "\r\n"])
+      expect(isWritten(`x${end}${"> ".repeat(21)}x`)).toBe(true);
   });
 
   it("is a command of more than 20,000 characters", () => {
@@ -148,6 +185,16 @@ describe("what is drawn as written", () => {
     expect([isWhole(20_000), isWhole(20_001)]).toEqual([false, true]);
   });
 
+  it("is a recorded command that is longer than the one it is for", () => {
+    const text = `ls\n${"a && b\n".repeat(3_000)}`;
+    const recorded = [
+      { text, exit_code: 0, start_time: "2026-12-18T10:00:00Z" },
+    ];
+    const { terminals } = shellOf("ls", { recorded, stdout: "x" });
+    const shown = terminals.map(({ command }) => command && textOf(command));
+    expect(shown).toContain(text);
+  });
+
   it("is code of more than 50,000 characters", async () => {
     const isColored = async (length: number) => {
       const line = "ls 'a'\n";
@@ -156,6 +203,13 @@ describe("what is drawn as written", () => {
     };
     expect(await isColored(50_000)).toBe(true);
     expect(await isColored(50_001)).toBe(false);
+    const command = `echo ${"$a ".repeat(6_000)}`;
+    const { shell } = shellOf(command, {});
+    const [piece] = shell.pieces;
+    piece!.code = codeOf(command.repeat(3), "bash");
+    piece!.code.data = { tokens: [0, 1, 1] };
+    await highlight({ type: "call", shell });
+    expect(piece!.code.data?.tokens).toBeUndefined();
   });
 });
 
