@@ -1,12 +1,7 @@
-import {
-  type ReactNode,
-  useInsertionEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { type ReactNode, useMemo, useRef, useState } from "react";
 import { Box, Text } from "ink";
 import Spinner from "ink-spinner";
+import { useLatestRef } from "@assistant-ui/core/react/internal";
 import { useAuiState } from "@assistant-ui/store";
 import { sanitizeTerminalText } from "@assistant-ui/core/internal";
 import { Pressable } from "../internal/Pressable";
@@ -196,10 +191,7 @@ export const ToolFallback = ({
     setApprovalAttempt(approvalAttempt + 1);
   }
   const pendingAttemptRef = useRef<number | null>(null);
-  const attemptRef = useRef(approvalAttempt);
-  useInsertionEffect(() => {
-    attemptRef.current = approvalAttempt;
-  }, [approvalAttempt]);
+  const attemptRef = useLatestRef(approvalAttempt);
   const handleApproval = async (approved: boolean) => {
     const attempt = attemptRef.current;
     if (!respondToApproval || pendingAttemptRef.current === attempt) return;

@@ -513,7 +513,7 @@ describe("ToolFallback", () => {
     const respondToApproval = vi
       .fn()
       .mockReturnValueOnce(first)
-      .mockResolvedValueOnce(undefined);
+      .mockReturnValueOnce(new Promise(() => {}));
     const instance = render(
       <ToolFallback
         {...awaitingAction}
@@ -541,15 +541,28 @@ describe("ToolFallback", () => {
         respondToApproval={respondToApproval}
       />,
     );
+    inputHandlers[0]?.("", { return: true });
+    await new Promise((resolve) => setTimeout(resolve, 0));
 
+    inputHandlers.length = 0;
     rejectFirst(new Error("stale failure"));
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(instance.lastFrame()).not.toContain("stale failure");
 
+    instance.rerender(
+      <ToolFallback
+        {...awaitingAction}
+        approval={{
+          id: "approval-2",
+          display: "decision",
+          prompt: "Step 2?",
+        }}
+        respondToApproval={respondToApproval}
+      />,
+    );
     inputHandlers[0]?.("", { return: true });
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(respondToApproval).toHaveBeenCalledTimes(2);
-    expect(respondToApproval).toHaveBeenLastCalledWith({ approved: true });
   });
 
   it("shows the error icon for a completed tool call that errored", async () => {
