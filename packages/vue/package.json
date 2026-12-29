@@ -1,6 +1,6 @@
 {
   "name": "@assistant-ui/vue",
-  "version": "0.0.9",
+  "version": "0.0.10",
   "description": "Vue bindings for assistant-ui",
   "keywords": [
     "assistant",
@@ -34,9 +34,9 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@assistant-ui/core": "^0.3.45",
-    "@assistant-ui/store": "^0.3.26",
-    "@assistant-ui/tap": "^0.9.29"
+    "@assistant-ui/core": "^0.3.48",
+    "@assistant-ui/store": "^0.3.27",
+    "@assistant-ui/tap": "^0.9.30"
   },
   "peerDependencies": {
     "@types/react": "*",

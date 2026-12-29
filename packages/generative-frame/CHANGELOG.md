@@ -1,5 +1,13 @@
 # generative-frame
 
+## 0.0.18
+
+### Patch Changes
+
+- [#11703](https://github.com/assistant-ui/assistant-ui/pull/11703) [`054e434`](https://github.com/assistant-ui/assistant-ui/commit/054e43446ddaebd7a40727f94e4c534278303501) - avoid splitting surrogate pairs when shortening widget diagnostics, edit previews, spec errors and shared model context. ([@egg119](https://github.com/egg119))
+- Updated dependencies [[`fd89b2a`](https://github.com/assistant-ui/assistant-ui/commit/fd89b2a44c0bb2633600332b758f8582576bafb3), [`e7785e9`](https://github.com/assistant-ui/assistant-ui/commit/e7785e91e8ed2ded12a23e02969deb3d630c63d4)]:
+  - @assistant-ui/vue@0.0.10
+
 ## 0.0.17
 
 ### Patch Changes
