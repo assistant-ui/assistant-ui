@@ -1,6 +1,6 @@
 // A step as the message a chat shows: plain JSON, small enough to send. A tool's output is a preview and its size.
 import type { Action, ContentPart, Step } from "../types.ts";
-import { shorten, toJson } from "./json.ts";
+import { NESTED, shorten, toJson } from "./json.ts";
 
 /** One answer from the model, one thing a person wrote, or one thing the harness put in. */
 export interface Message {
@@ -93,11 +93,13 @@ function callOf(action: Action, isLast: boolean): MessageCall {
           ? "running"
           : "unknown",
     input,
-    ...(JSON.stringify(input) !== json && { inputBytes: bytesOf(json) }),
+    ...(JSON.stringify(input) !== json &&
+      !json.includes(NESTED) && { inputBytes: bytesOf(json) }),
     ...(output !== undefined && {
       preview: head(output, PREVIEW),
       // Claude Code keeps a large output in a file of its own and only its start in the log.
       ...(!output.startsWith("<persisted-output>") &&
+        !output.includes(NESTED) &&
         !action.output!.some(({ source }) => source) && {
           bytes: bytesOf(output),
         }),
@@ -121,29 +123,21 @@ function partOf(part: ContentPart, step: Step, isLast: boolean): MessagePart[] {
     : [];
 }
 
-/**
- * A step as a message; `isLast`: nothing a person or the model wrote follows it. `marksEnd`: every answer of the agent's
- * that finished has a stop reason.
- */
+/** A step as a message; `isLast`: nothing a person or the model wrote follows it. */
 export function messageFrom(
   step: Step,
-  options: { id: string; agent: string; isLast: boolean; marksEnd: boolean },
+  { id, harness, isLast }: { id: string; harness: string; isLast: boolean },
 ): Message {
-  const { id, agent: harness, isLast, marksEnd } = options;
   const { metrics, compaction, error, stop_reason: stop } = step;
-  // A call of an answer whose turn is over got no result, and won't.
-  const isOpen = isLast && (!stop || stop === "tools");
   const children = (step.content ?? []).flatMap((part) =>
-    partOf(part, step, isOpen),
+    partOf(part, step, isLast),
   );
   const summary = compaction?.summary;
   if (compaction)
     children.push({ type: "compaction", ...(summary && { summary }) });
   if (error) children.push({ type: "error", message: error.message ?? "" });
   const { input_tokens: input, output_tokens: output } = metrics ?? {};
-  const isOver =
-    step.source !== "agent" ||
-    (stop ? stop !== "cancelled" : !marksEnd && (metrics || !isLast));
+  const isOver = step.source !== "agent" || (stop && stop !== "cancelled");
   return {
     type: "message",
     id,

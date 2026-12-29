@@ -222,6 +222,24 @@ describe("readMessages", () => {
     expect(above).toEqual({ at: entries[4]!.end, line: "u2" });
   });
 
+  it("keeps a result beside a person's words whose call was written later", () => {
+    const mixed = user("u4", "a3", [
+      { type: "tool_result", tool_use_id: "c3", content: "out c3" },
+      said("And this"),
+    ]);
+    const entries = entriesOf([
+      user("u1", null, "Begin"),
+      mixed,
+      answer("a3", "u1", "m3", call("c3"), "tool_use"),
+      answer("a4", "u4", "m4", said("Done")),
+    ]);
+    const second = readMessages(format, entries.toReversed(), { count: 2 });
+    const { at, line } = second.above!;
+    const lines = entries.filter(({ end }) => end <= at).reverse();
+    const { messages } = readMessages(format, lines, { count: 1, tip: line });
+    expect(messages[0]!.children).toMatchObject([{ preview: "out c3" }]);
+  });
+
   it("keeps a parallel result however large it is", () => {
     const large = "x".repeat((16 << 20) + 1);
     const { messages } = read(
@@ -262,6 +280,22 @@ describe("readMessages", () => {
         })),
       ],
     });
+  });
+
+  it("stops looking for an answer's start after a while, whatever the lines", () => {
+    let asked = 0;
+    function* lines() {
+      const [u1, a1] = entriesOf([
+        user("u1", null, "Begin"),
+        { ...answer("a1", "u1", "m1", said("Sure")), requestRef: "gone" },
+      ]);
+      yield* [a1!, u1!];
+      const text = JSON.stringify({ type: "unknown", x: "x".repeat(1 << 20) });
+      for (; asked < 100; asked++) yield { text, at: 0, end: 0 };
+    }
+    const { messages } = readMessages(format, lines(), { count: 1 });
+    expect(ids(messages)).toEqual(["m1"]);
+    expect(asked).toBeLessThan(20);
   });
 
   it("asks for no more lines than the page needs", () => {
@@ -397,6 +431,10 @@ describe("readMessages", () => {
       levels++;
     }
     expect([levels, value]).toEqual([100, "[nested too deep]"]);
+    // a size is that of the whole value, or not there
+    if (part!.inputBytes !== undefined)
+      expect(part!.inputBytes).toBe(deep.length + '{"a":,"b":"kept"}'.length);
+    if (part!.bytes !== undefined) expect(part!.bytes).toBe(deep.length);
   });
 
   it("names a sub-agent and never sends a picture's bytes", () => {
