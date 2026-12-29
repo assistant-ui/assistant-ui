@@ -462,7 +462,9 @@ interface LogFormat {
     count: number;
     tip?: string;
   }): {
-    lines: PickedLine[];
+    lines: (LogEntry & {
+      id: string;
+    })[];
     above: MessagePage["above"];
   };
   fold(): LogFold;
@@ -631,10 +633,6 @@ type Part$1 = (Prose & {
 }) | (Prose & {
   data: NoticePart;
 });
-
-interface PickedLine extends LogEntry {
-  id: string;
-}
 
 interface Piece {
   text: string;

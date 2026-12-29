@@ -132,7 +132,25 @@ const ODD: Json[] = [
     { type: "tool_result", tool_use_id: "c3", content: "out c3" },
     said("And this"),
   ]),
-  answer("a4", "u4", "m4", said("Done")),
+  answer("a4", "u4", "m4", call("c4"), "tool_use"),
+  // another message between two pieces of an answer
+  user("u5", "a4", [
+    { type: "tool_result", tool_use_id: "c4", content: "out c4" },
+    said("Wait"),
+  ]),
+  answer("a5", "u5", "m4", call("c5"), "tool_use"),
+  result("r5", "a5", "c5"),
+  // a line between a compaction's boundary and its summary
+  {
+    type: "system",
+    subtype: "compact_boundary",
+    uuid: "s1",
+    logicalParentUuid: "r5",
+    timestamp: AT,
+  },
+  { type: "attachment", uuid: "x1", parentUuid: "s1", attachment: {} },
+  { ...user("u6", "x1", "The story so far"), isCompactSummary: true },
+  answer("a6", "u6", "m5", said("Done")),
 ];
 const BRANCH = ["u1", "m1", "m2", "u3", "m4", "s1", "m5", "s2", "m6"];
 
@@ -166,10 +184,7 @@ describe("readMessages", () => {
       page = readMessages(format, lines, { count, tip: line });
       messages.unshift(...page.messages);
     }
-    if (log === LOG) expect(messages).toEqual(read(log).messages);
-    // where a parent was written late, a whole read has the file's order and pages the branch's
-    const byId = (a: Message, b: Message) => (a.id < b.id ? -1 : 1);
-    expect(messages.toSorted(byId)).toEqual(read(log).messages.toSorted(byId));
+    expect(messages).toEqual(read(log).messages);
     const { steps } = foldText(
       claudeCodeFold(options),
       entries.map(({ text }) => text).join("\n"),
@@ -203,7 +218,7 @@ describe("readMessages", () => {
 
   it("goes on above a page whose first line names a parent written later", () => {
     const entries = entriesOf(ODD);
-    const { above } = readMessages(format, entries.toReversed(), { count: 5 });
+    const { above } = readMessages(format, entries.toReversed(), { count: 8 });
     expect(above).toEqual({ at: entries[4]!.end, line: "u2" });
   });
 
@@ -275,7 +290,7 @@ describe("readMessages", () => {
 
   it("reads the branch a tip is on", () => {
     const { messages } = read(ODD, 100, "m2");
-    expect(ids(messages).slice(0, 5)).toEqual(["u1", "m1", "u3", "u2", "m2"]);
+    expect(ids(messages).slice(0, 5)).toEqual(["u1", "m1", "u2", "u3", "m2"]);
     expect(messages[4]!.children).toHaveLength(2);
     expect(ids(read(LOG, 100, "m3").messages)).toEqual([
       ...["u1", "m1", "m2"],

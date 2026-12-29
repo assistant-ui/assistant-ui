@@ -1,12 +1,8 @@
 // The lines of a Codex rollout's last messages, picked from its end up (read-messages.ts). A rollout is one sequence: what
 // the model wrote until its call ended is one message, and a line can take back turns above it. A thread that was
 // reverted goes on in a rollout of its own, whose first line says where in the old one its history ends.
-import type { LogEntry, MessagePage, PickedLine } from "./read-messages.ts";
-
-type Json = Record<string, any>;
-const isObj = (v: unknown): v is Json =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
-const str = (v: unknown) => (typeof v === "string" ? v : undefined);
+import { isObj, str, type Json } from "./claude-code-fold.ts";
+import type { LogEntry, LogFormat, MessagePage } from "./read-messages.ts";
 
 interface RolloutLine {
   /** A piece of the model's answer, or a message of its own; else it is read with the messages around it. */
@@ -89,11 +85,8 @@ function lineOf(text: string): RolloutLine | undefined {
   }
 }
 
-export function pickRollout(
-  lines: Iterable<LogEntry>,
-  { count }: { count: number },
-): { lines: PickedLine[]; above: MessagePage["above"] } {
-  const picked: (PickedLine & { line: RolloutLine })[] = [];
+export const pickRollout: LogFormat["pick"] = (lines, { count }) => {
+  const picked: (LogEntry & { id: string; line: RolloutLine })[] = [];
   /** The topmost message so far: its place in `picked`, and how many there are. */
   let top = -1;
   let messages = 0;
@@ -153,5 +146,5 @@ export function pickRollout(
       open = line.kind === "answer";
     }
   }
-  return { lines: picked, above };
-}
+  return { lines: picked.sort((a, b) => a.at - b.at), above };
+};

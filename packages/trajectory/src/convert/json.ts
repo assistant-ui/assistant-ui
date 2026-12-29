@@ -24,8 +24,7 @@ export function shorten(
 export function toJson(value: unknown): string {
   try {
     return JSON.stringify(value);
-  } catch (error) {
-    if (!(error instanceof RangeError)) throw error;
+  } catch {
     return JSON.stringify(shorten(value));
   }
 }

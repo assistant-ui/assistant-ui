@@ -121,21 +121,15 @@ function partOf(part: ContentPart, step: Step, isLast: boolean): MessagePart[] {
     : [];
 }
 
-/** Whose step it is; `marksEnd`: every answer of the agent's that finished has a stop reason. */
-export interface MessageSource {
-  agent: string;
-  marksEnd: boolean;
-}
-
-/** A step as a message; `isLast`: nothing a person or the model wrote follows it. */
+/**
+ * A step as a message; `isLast`: nothing a person or the model wrote follows it. `marksEnd`: every answer of the agent's
+ * that finished has a stop reason.
+ */
 export function messageFrom(
   step: Step,
-  {
-    id,
-    isLast,
-    format: { agent: harness, marksEnd },
-  }: { id: string; isLast: boolean; format: MessageSource },
+  options: { id: string; agent: string; isLast: boolean; marksEnd: boolean },
 ): Message {
+  const { id, agent: harness, isLast, marksEnd } = options;
   const { metrics, compaction, error, stop_reason: stop } = step;
   // A call of an answer whose turn is over got no result, and won't.
   const isOpen = isLast && (!stop || stop === "tools");
