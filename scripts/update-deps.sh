@@ -11,6 +11,7 @@ EXPO_MANIFEST="examples/with-expo/package.json"
 expo_manifest_backup="$(mktemp)"
 expo_matrix_backup="$(mktemp)"
 install_log="$(mktemp)"
+workspace_backup=""
 expo_repin_skipped=0
 run_completed=0
 
@@ -55,6 +56,16 @@ report_trust_downgrade() {
   return 0
 }
 
+# Runs right after taze, and from the EXIT trap when taze fails partway, so a rerun never
+# starts from rewritten overrides. Clearing the variable keeps the trap from undoing what
+# pnpm writes to the file later.
+restore_workspace() {
+  [ -n "$workspace_backup" ] || return 0
+  cp "$workspace_backup" pnpm-workspace.yaml
+  rm -f "$workspace_backup"
+  workspace_backup=""
+}
+
 # The restore fires on any pre-install failure, including one an unrelated package
 # caused, and whatever failed usually kills the run again at the final install. The
 # report has to survive that, or the manifest comes back reverted with no reason.
@@ -68,7 +79,7 @@ report_expo_repin() {
   fi
   return 0
 }
-trap 'report_trust_downgrade; report_expo_repin; rm -f "$expo_manifest_backup" "$expo_matrix_backup" "$install_log"' EXIT
+trap 'restore_workspace; report_trust_downgrade; report_expo_repin; rm -f "$expo_manifest_backup" "$expo_matrix_backup" "$install_log"' EXIT
 cp "$EXPO_MANIFEST" "$expo_manifest_backup"
 
 # The wipe below removes the installed SDK matrix, and the restore runs on the path
@@ -82,11 +93,16 @@ node -e '
   } catch {}
 ' examples/with-expo "$expo_matrix_backup"
 
-# The version-scoped overrides in pnpm-workspace.yaml (`undici@>=5.0.0 <5.29.0`) are
+# The version-scoped overrides in pnpm-workspace.yaml (`undici@>=7.0.0 <7.30.2`) are
 # security floors for one major. taze would raise their targets across majors and force
-# every consumer of the old major onto the new one, so keys carrying a selector are left
-# alone. No published package name contains `@` followed by a comparator.
-npx taze major -f -w -r --exclude '/@[<>=]/'
+# every consumer of the old major onto the new one. taze 21.4 matches --exclude against
+# the bare package name, so no filter can name those keys; the file is put back instead.
+# A lookup that times out leaves its package unbumped, and taze's default is 5 seconds.
+workspace_snapshot="$(mktemp)"
+cp pnpm-workspace.yaml "$workspace_snapshot"
+workspace_backup="$workspace_snapshot"
+npx taze major -f -w -r --request-timeout 30000
+restore_workspace
 
 # Two kinds of entry go back to their committed range after taze. An alias named for a
 # major (`"react-v18": "npm:react@^18.3.1"`, `typescript-7`) exists to test that major,
