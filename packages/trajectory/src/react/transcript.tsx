@@ -74,7 +74,7 @@ type Run = TrajectoryNode | SubagentNode;
 type Turn = { id: string; steps: string[] } & (
   | { who: "user"; part: Part }
   | { who: "system"; step: StepNode }
-  | { who: "agent"; parts: (Part | CallNode[])[] }
+  | { who: "agent"; parts: ({ key: string; part: Part } | CallNode[])[] }
 );
 
 /** A run's steps as turns: a person's, a system's, or the agent's steps in a row, its consecutive calls of one tool grouped. */
@@ -101,9 +101,9 @@ function turnsOf(run: Run, nested: boolean): Turn[] {
       turns.push(turn);
     }
     turn.steps.push(id);
-    for (const child of step.children) {
+    for (const [i, child] of step.children.entries()) {
       if (child.type === "root") {
-        turn.parts.push(child);
+        turn.parts.push({ key: `${id}:${i}`, part: child });
         continue;
       }
       const last = turn.parts.at(-1);
@@ -157,6 +157,18 @@ function Turns({
     for (const id of turn.steps) keyOf.current.set(id, key);
     return key;
   });
+  // A group can grow at either end. Keep one surviving call as its key.
+  const previousGroups = useRef(new Set<string>());
+  const groups = new Set<string>();
+  useInsertionEffect(() => {
+    previousGroups.current = groups;
+  });
+  const groupKey = (calls: CallNode[]) => {
+    const anchor =
+      calls.find((call) => previousGroups.current.has(call.id)) ?? calls[0]!;
+    groups.add(anchor.id);
+    return `call:${anchor.id}`;
+  };
   const firstAgent = turns.findIndex((turn) => turn.who === "agent");
 
   return turns.map((turn, i) => {
@@ -205,24 +217,24 @@ function Turns({
         className="flex min-w-0 flex-col gap-1.5"
       >
         {i === firstAgent ? header : null}
-        {turn.parts.map((part, j) =>
-          Array.isArray(part) ? (
-            <Calls key={j} calls={part} index={index} />
-          ) : part.data.part === "thought" ? (
+        {turn.parts.map((item) =>
+          Array.isArray(item) ? (
+            <Calls key={groupKey(item)} calls={item} index={index} />
+          ) : item.part.data.part === "thought" ? (
             <Block
-              key={j}
+              key={item.key}
               quiet
               icon={<BrainIcon className={ICON} strokeWidth={1.5} />}
             >
-              <Thought root={part as ProseNode} />
+              <Thought root={item.part as ProseNode} />
             </Block>
           ) : (
             <Block
-              key={j}
+              key={item.key}
               quiet
               icon={<MessageSquareIcon className={ICON} strokeWidth={1.5} />}
             >
-              <Prose root={part} />
+              <Prose root={item.part} />
             </Block>
           ),
         )}

@@ -373,7 +373,7 @@ describe("TrajectoryTreeTranscript in a page", () => {
     expect(copy(box, across(line, line))).toBe(command);
   });
 
-  it("draws only the new step of a growing run, a subagent's inside its open call too", () => {
+  it("keeps a task open across prepends and draws only new steps as both runs grow", () => {
     const run = (id: string, steps: Step[], parent?: string) => ({
       type: "trajectory" as const,
       trajectory_id: id,
@@ -398,8 +398,16 @@ describe("TrajectoryTreeTranscript in a page", () => {
         run("root", [
           step(1, "Read", { file_path: "a.ts" }),
           step(2, "Bash", { command: "ls" }),
-          step(3, "Task", { description: "Look around" }),
-          step(4, "Read", { file_path: "later.ts" }),
+          step(3, "Task", { description: "Earlier task" }),
+          step(4, "Task", { description: "Look around" }),
+          {
+            step_id: 5,
+            source: "agent",
+            content: [
+              { type: "reasoning", reasoning: { text: "Checking the files" } },
+            ],
+          },
+          step(6, "Read", { file_path: "later.ts" }),
         ]),
         run(
           "child",
@@ -407,7 +415,7 @@ describe("TrajectoryTreeTranscript in a page", () => {
             step(5, "Read", { file_path: "b.ts" }),
             step(6, "Read", { file_path: "c.ts" }),
           ],
-          "Task-3",
+          "Task-4",
         ),
       ],
     })!;
@@ -427,8 +435,16 @@ describe("TrajectoryTreeTranscript in a page", () => {
       ...tree,
       children: tree.children.slice(0, -1).with(at, early),
     };
-    const { rerender } = render(<TrajectoryTreeTranscript tree={start} />);
+    const recent = { ...start, children: start.children.slice(3) };
+    const { rerender } = render(<TrajectoryTreeTranscript tree={recent} />);
     fireEvent.click(screen.getByText("Show steps"));
+    const thought = screen.getByText("Checking the files");
+    expect(screen.getByText("b.ts")).not.toBeNull();
+
+    rerender(<TrajectoryTreeTranscript tree={start} />);
+    expect(screen.getByText("Earlier task")).not.toBeNull();
+    expect(screen.getByText("Checking the files")).toBe(thought);
+    expect(screen.getByText("b.ts")).not.toBeNull();
     expect(screen.queryByText("c.ts")).toBeNull();
     const before = drawn.map((read) => read.mock.calls.length);
     expect(before.every((reads) => reads > 0)).toBe(true);
