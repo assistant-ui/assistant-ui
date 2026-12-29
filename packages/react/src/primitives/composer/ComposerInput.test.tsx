@@ -272,6 +272,21 @@ describe("ComposerPrimitiveInput", () => {
     expect(textarea.hasAttribute("render")).toBe(false);
   });
 
+  it("defaults to automatic direction with plaintext bidi, overridable by the consumer", async () => {
+    const textarea = await mount();
+
+    expect(textarea.getAttribute("dir")).toBe("auto");
+    expect(textarea.style.unicodeBidi).toBe("plaintext");
+
+    const styled = await mount({ dir: "ltr", style: { color: "red" } });
+    expect(styled.getAttribute("dir")).toBe("ltr");
+    expect(styled.style.color).toBe("red");
+    expect(styled.style.unicodeBidi).toBe("plaintext");
+
+    const overridden = await mount({ style: { unicodeBidi: "normal" } });
+    expect(overridden.style.unicodeBidi).toBe("normal");
+  });
+
   it("syncs setText during active composition so React 19 cannot reset the textarea", async () => {
     const textarea = await mount();
 
