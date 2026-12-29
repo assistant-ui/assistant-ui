@@ -441,6 +441,7 @@ export class PiThreadController implements PiThreadControllerLike {
   private sendDispatchTail: Promise<void> = Promise.resolve();
   private readonly pendingSends = new Set<PendingSend>();
   private runStateRevision = 0;
+  private sendAwaitingStart = false;
   private readonly runLeases = new RunLeases();
   private runStartedLocally = false;
   private messageFlushScheduled = false;
@@ -671,6 +672,7 @@ export class PiThreadController implements PiThreadControllerLike {
       message: send.message,
       baseMessageCount: this.state.messages.length,
     });
+    this.sendAwaitingStart = true;
     this.setState(markStateRunning(this.state));
     this.recomputeProjectedMessagesAndNotify();
     return send;
@@ -681,6 +683,7 @@ export class PiThreadController implements PiThreadControllerLike {
       (entry) => entry.message === send.message,
     );
     if (index !== -1) this.optimisticUserMessages.splice(index, 1);
+    this.sendAwaitingStart = false;
 
     const runStateChanged = this.runStateRevision !== send.runStateRevision;
 
@@ -1088,6 +1091,17 @@ export class PiThreadController implements PiThreadControllerLike {
   }
 
   private dispatch(event: PiClientEvent) {
+    if (event.type === "agent_start" || event.type === "agent_end") {
+      this.sendAwaitingStart = false;
+    } else if (event.type === "agent_settled" && this.sendAwaitingStart) {
+      // Pi settles a run after its `agent_end`, so this one belongs to the
+      // previous run and must not end the send that is still starting.
+      if (event.seq > this.state.lastSeq) {
+        this.state = { ...this.state, lastSeq: event.seq };
+      }
+      return;
+    }
+
     const next = reducePiThreadState(this.state, event);
     const changed = next !== this.state;
     if (changed) {

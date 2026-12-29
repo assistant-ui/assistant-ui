@@ -480,6 +480,28 @@ describe("threadState", () => {
     expect(s.metadata.status).toBe("idle");
   });
 
+  it("keeps running through a retry until its run settles", () => {
+    let s = apply(
+      createPiThreadState("t1"),
+      ev({ type: "agent_start" }),
+      ev({ type: "agent_end", willRetry: true }),
+      ev({ type: "auto_retry_start", attempt: 1, delayMs: 2000 }),
+    );
+    expect(s.runStatus).toBe("running");
+    s = apply(
+      s,
+      ev({ type: "agent_start" }),
+      ev({ type: "auto_retry_end", success: true }),
+    );
+    expect(s.runStatus).toBe("running");
+    s = apply(
+      s,
+      ev({ type: "agent_end", willRetry: false }),
+      ev({ type: "agent_settled" }),
+    );
+    expect(s.runStatus).toBe("idle");
+  });
+
   it("agent_settled keeps a failed run failed", () => {
     const s = apply(
       createPiThreadState("t1"),
