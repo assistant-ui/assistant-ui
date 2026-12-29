@@ -633,6 +633,57 @@ describe("readMessages on a Codex rollout", () => {
   });
 });
 
+describe("readMessages on a sub-agent's rollout", () => {
+  // Codex copies the parent's history into it, up to the call that started the sub-agent.
+  const started = (turn_id: string, parent_turn_id: string | null = null) =>
+    event("task_started", {
+      turn_id,
+      turn_attribution: { turn_id, parent_turn_id },
+    });
+  const copied = [
+    line("session_meta", { id: "t2", forked_from_id: "t1", cwd: "/repo" }),
+    line("session_meta", { id: "t1", cwd: "/repo" }),
+    started("p1"),
+    says("u1", "user", "The parent's question"),
+    says("a1", "assistant", "The parent's answer"),
+    item("function_call", {
+      id: "fc1",
+      call_id: "c1",
+      name: "spawn_agent",
+      arguments: "{}",
+    }),
+    event("turn_aborted", { turn_id: "p1" }),
+    says("d1", "developer", "You are a sub-agent"),
+  ];
+  const own = [
+    event("thread_settings_applied", { thread_id: "t2" }),
+    started("o1", "p1"),
+    model("gpt-6"),
+    says("a2", "assistant", "On it"),
+    usage,
+    event("task_complete", { turn_id: "o1" }),
+    started("o2", "p2"),
+    says("a3", "assistant", "More"),
+    usage,
+    event("task_complete", { turn_id: "o2" }),
+  ];
+
+  it("begins under the copy of its parent's history", () => {
+    const { messages, above } = read([...copied, ...own]);
+    expect(ids(messages)).toEqual(["a2", "a3"]);
+    expect(above).toBeUndefined();
+    for (const count of [1, 2, 3])
+      expect(ids(inPages([...copied, ...own], count))).toEqual(["a2", "a3"]);
+  });
+
+  it("keeps every turn of a rollout that names no parent turn", () => {
+    const plain = [...copied, ...own].map((one) =>
+      one.payload["turn_attribution"] ? started("x") : one,
+    );
+    expect(ids(read(plain).messages)).toEqual(["u1", "a1", "a2", "a3"]);
+  });
+});
+
 describe("readOutput on a Codex rollout", () => {
   it("gives a call's whole output", () => {
     const long = "line of output\n".repeat(3_000);

@@ -39,12 +39,15 @@ interface RolloutLine {
 const NEAR = 16 << 20;
 const CELL = /Script running with cell ID ([^\s"\\]+)/;
 
-function lineOf(text: string): RolloutLine | undefined {
+function parsed(text: string): Json | undefined {
   let o: unknown;
   try {
     o = JSON.parse(text);
   } catch {}
-  if (!isObj(o)) return undefined;
+  return isObj(o) ? o : undefined;
+}
+
+function lineOf(o: Json): RolloutLine | undefined {
   const p: Json = isObj(o.payload) ? o.payload : {};
   const call = str(p.call_id);
   const id = str(p.id) ?? call;
@@ -181,10 +184,21 @@ export const pickRollout: LogFormat["pick"] = (lines, { count, tip }) => {
   /** Where the page ends; the lines before it are read for what they say of it. */
   let last = tip ? undefined : Infinity;
   const taken = new Set<string>();
+  /** The turns of another thread that started turns of this one. */
+  const parents = new Set<string>();
   for (const entry of lines) {
     if (above) far += entry.text.length;
     if (far > NEAR) break;
-    const line = lineOf(entry.text);
+    const raw = parsed(entry.text);
+    if (!raw) continue;
+    // A sub-agent's rollout starts with a copy of its parent's history, up to the turn that started it: the
+    // conversation begins under that copy.
+    const { turn_id: turn, turn_attribution: by } = isObj(raw.payload)
+      ? raw.payload
+      : {};
+    if (isObj(by) && str(by.parent_turn_id)) parents.add(by.parent_turn_id);
+    if (parents.has(turn)) break;
+    const line = lineOf(raw);
     if (!line) continue;
     if (line.base) {
       above ??= { at: line.base.at, line: "", log: line.base.log };
