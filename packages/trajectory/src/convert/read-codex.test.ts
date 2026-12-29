@@ -652,6 +652,8 @@ describe("readOutput on a Codex rollout", () => {
     expect(output.text.length).toBeGreaterThan(long.length - 10);
     expect(whole("rs1", "c0")).toBeUndefined();
     expect(whole("a1", "c1")).toBeUndefined();
+    expect(whole("u1", "c1")).toBeUndefined();
+    expect(whole("missing", "c1")).toBeUndefined();
     const later = [
       ...lines,
       event("task_started"),

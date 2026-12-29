@@ -798,6 +798,16 @@ describe("readOutput on a Claude Code log", () => {
     expect(output.text.startsWith(ran!.preview!)).toBe(true);
   });
 
+  it("gives a result that stands in one line with a person's words", () => {
+    const from = (message: string, call: string) =>
+      readOutput(format, entriesOf(ODD).toReversed(), { message, call });
+    expect(from("m3", "c3")).toEqual({ text: "out c3", bytes: 6 });
+    expect(from("m4", "c4")).toEqual({ text: "out c4", bytes: 6 });
+    expect(from("m4", "c5")).toEqual({ text: "out c5", bytes: 6 });
+    expect(from("m2", "c1")).toEqual({ text: "out c1", bytes: 6 });
+    expect(from("m3", "c4")).toBeUndefined();
+  });
+
   it("says no size where the log holds only the output's start", () => {
     expect(whole("c9")).toEqual({ text: kept });
   });
