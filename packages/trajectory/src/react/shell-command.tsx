@@ -593,13 +593,18 @@ function CommandPiece({
         "data-body-from": piece.from,
         "data-body-lines": piece.count,
       })}
-      className="border-muted-foreground/20 block border-s"
-      // One level under its command, a rule on its left.
+      // One level under its command, a guide on its left. In the code's own font and size, so its `ch` is the code's.
+      className="relative block font-mono text-[12.5px]"
       style={{
         marginInlineStart: `${columns(block.at)}ch`,
-        paddingInlineStart: "calc(2ch - 1px)",
+        paddingInlineStart: "2ch",
       }}
     >
+      <span
+        aria-hidden="true"
+        className={GUIDE}
+        style={{ left: 0, top: 0, bottom: 0 }}
+      />
       {drawn}
     </span>
   );

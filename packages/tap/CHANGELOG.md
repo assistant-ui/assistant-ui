@@ -1,5 +1,11 @@
 # @assistant-ui/tap
 
+## 0.9.30
+
+### Patch Changes
+
+- [#11705](https://github.com/assistant-ui/assistant-ui/pull/11705) [`528af0b`](https://github.com/assistant-ui/assistant-ui/commit/528af0bb1165269c7347b1b7dd37ebbf9be5d882) - Release removed `useResources` children and their render arguments when a sibling remains mounted. ([@rupic-app](https://github.com/apps/rupic-app))
+
 ## 0.9.29
 
 ### Patch Changes
