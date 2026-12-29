@@ -548,6 +548,47 @@ describe("a tree from another program, or a newer one", () => {
     expect(
       await screen.findByText("Its output is cut: 47.1 KB in all."),
     ).toBeTruthy();
+    expect(screen.queryByText("No output.")).toBeNull();
+  });
+
+  it("names a running command as one, and still says where a statement's output went", async () => {
+    render(
+      <TrajectoryTreeTranscript
+        tree={await treeWith(({ children: [result] }) => ({
+          status: "running",
+          children: [{ ...result, terminals: [{ pipedTo: "head" }] }],
+        }))}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /running/ }));
+    expect(await screen.findByText("Piped to", { exact: false })).toBeTruthy();
+  });
+
+  it("names a running call of any other tool as one", async () => {
+    render(
+      <TrajectoryTreeTranscript
+        tree={await treeWith(() => ({ status: "running", shell: undefined }))}
+      />,
+    );
+    expect(screen.getByRole("button", { name: /^Running: / })).toBeTruthy();
+  });
+
+  it("copies an edit's lines unchanged", async () => {
+    await draw([
+      {
+        action_id: "e",
+        name: "Edit",
+        arguments: {
+          file_path: "a.ts",
+          old_string: "a",
+          new_string: "b\u202e",
+        },
+      },
+    ]);
+    const diff = document.querySelector(
+      '[data-slot="trajectory-transcript-diff"]',
+    )!;
+    expect(copy(diff, (s) => s.selectAllChildren(diff))).toBe("b\u202e");
   });
 
   it("copies a command without what a terminal would obey", async () => {

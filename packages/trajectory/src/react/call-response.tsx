@@ -167,12 +167,13 @@ function TerminalResponse({
   terminal,
   code,
   command,
-  status,
+  nothing,
 }: {
   terminal: Terminal;
   code: Code;
   command: string;
-  status: CallStatus;
+  /** What to say where it has no output; nothing, where that is said elsewhere. */
+  nothing: string | undefined;
 }) {
   const { exit, truncated, discarded, redirects, pipedTo } = terminal;
   const value = textOf(code);
@@ -236,18 +237,16 @@ function TerminalResponse({
             : ""}
         </p>
       ))}
-      {!out && !err && !gone && !redirects?.length ? (
+      {!out && !err && !gone && !redirects?.length && nothing ? (
         <p className="text-muted-foreground text-xs">
-          {status === "running" ? (
-            NOTHING.running
-          ) : pipedTo ? (
+          {pipedTo ? (
             <>
               Piped to <span className="font-mono">{pipedTo}</span>
             </>
           ) : truncated ? (
             "Its output wasn't kept."
           ) : (
-            NOTHING[status]
+            nothing
           )}
         </p>
       ) : null}
@@ -288,6 +287,8 @@ function ResponseBody({
   result: ResultNode;
   statement?: number;
 }) {
+  // Of an output that is cut here, LeftOut says so.
+  const nothing = result.bytes === undefined ? NOTHING[call.status] : undefined;
   switch (result.kind) {
     case "terminal": {
       const shell = call.shell!;
@@ -299,7 +300,7 @@ function ResponseBody({
         <TerminalResponse
           terminal={terminal}
           code={code}
-          status={call.status}
+          nothing={nothing}
           command={picked ? (picked.text ?? textOf(code)) : shell.command}
         />
       );
@@ -333,11 +334,9 @@ function ResponseBody({
               >
                 {output}
               </pre>
-            ) : (
-              <p className="text-muted-foreground text-xs">
-                {NOTHING[call.status]}
-              </p>
-            )}
+            ) : nothing ? (
+              <p className="text-muted-foreground text-xs">{nothing}</p>
+            ) : null}
             {result.error ? (
               <p className={cn("mt-2 font-mono text-xs", STATE_COLOR.failed)}>
                 {result.error}

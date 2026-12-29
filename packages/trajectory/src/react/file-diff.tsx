@@ -79,7 +79,7 @@ export function InlineDiff({ hunks }: { hunks: Hunk[] }) {
   return (
     <div
       data-slot="trajectory-transcript-diff"
-      onCopy={(event) => copyExact(event)}
+      onCopy={(event) => copyExact(event, undefined, true)}
       className="ms-[26px] mt-0.5 mb-1 min-w-0"
     >
       {shownHunks.map((hunk, index) => (
