@@ -1,6 +1,6 @@
 import { Data, Element, Root, Text } from "hast";
 
-import { ComponentProps } from "react";
+import { ComponentProps, ReactNode } from "react";
 
 import { Data as Data$1, Node, Parent } from "unist";
 
@@ -1178,6 +1178,19 @@ interface TrajectoryLineage {
 
 type TrajectoryLineageReason = Open<"candidate" | "compaction" | "continuation" | "fork" | "other" | "retry" | "rewind" | "subagent">;
 
+declare const TrajectoryMessage: import("react").MemoExoticComponent<(_param0: {
+  message: MessageTree;
+  className?: string;
+}) => import("react").JSX.Element>;
+
+declare function TrajectoryMessages(_param1: TrajectoryMessagesProps): import("react").JSX.Element;
+
+interface TrajectoryMessagesProps {
+  scroller?: HTMLElement | null;
+  onFallback?: (fallback: TrajectoryFallback) => void;
+  children: ReactNode;
+}
+
 interface TrajectoryNode extends Parent {
   type: "trajectory";
   id: string;
@@ -1191,7 +1204,7 @@ type TrajectoryStatus = Open<"cancelled" | "completed" | "context_limit" | "fail
 
 declare function TrajectoryTranscript(props: TranscriptProps): import("react").JSX.Element;
 
-declare function TrajectoryTreeTranscript(_param0: TrajectoryTreeTranscriptProps): import("react").JSX.Element;
+declare function TrajectoryTreeTranscript(_param2: TrajectoryTreeTranscriptProps): import("react").JSX.Element;
 
 type TrajectoryTreeTranscriptProps = Omit<ComponentProps<"div">, "children"> & {
   onFallback?: (fallback: TrajectoryFallback) => void;
@@ -1252,7 +1265,7 @@ declare const agentFiles: Record<string, AgentFiles>;
 
 declare const antigravity: Converter;
 
-declare function antigravityFold(_param1: AntigravityFoldOptions): LogFold;
+declare function antigravityFold(_param3: AntigravityFoldOptions): LogFold;
 
 declare const antigravitySessionDocument: (trajectories: TrajectoryWithSteps[], session: string | undefined) => TrajectoryDocument;
 
@@ -1270,7 +1283,7 @@ declare const codex: {
   convert: typeof convert$1;
 };
 
-declare function codexFold(_param2: CodexFoldOptions): LogFold;
+declare function codexFold(_param4: CodexFoldOptions): LogFold;
 
 declare const codexSessionDocument: (trajectories: TrajectoryWithSteps[], session: string | undefined) => TrajectoryDocument;
 
@@ -1307,7 +1320,7 @@ declare function foldLines(fold: LogFold, readLine: (number: number) => string):
 
 declare function foldText<F extends LogFold>(fold: F, text: string): F;
 
-declare function followTrajectory<N, R>(_param3: FollowOptions<N, R>): TrajectoryFollower<R>;
+declare function followTrajectory<N, R>(_param5: FollowOptions<N, R>): TrajectoryFollower<R>;
 
 declare function fromOpenCode(session: unknown): TrajectoryDocument;
 
@@ -1354,7 +1367,7 @@ declare const parseTrajectory: (text: string) => TrajectoryDocument;
 
 declare function piecesOf(command: string, parts?: readonly Part[]): Piece[];
 
-declare function plainMessageTree(message: Message, _param4: Pick<MessageTreeOptions, "maxBytes">): MessageTree;
+declare function plainMessageTree(message: Message, _param6: Pick<MessageTreeOptions, "maxBytes">): MessageTree;
 
 declare function preloadTrajectoryTranscript(): Promise<void>;
 
@@ -1369,10 +1382,10 @@ declare function readMessages(format: LogFormat, lines: Iterable<LogEntry>, opti
   tip?: string;
 }): MessagePage;
 
-declare function readT3CodeMessages(_param5: T3CodeFoldOptions & {
+declare function readT3CodeMessages(_param7: T3CodeFoldOptions & {
   records: Iterable<string>;
   rows: Iterable<string>;
-}, _param6: {
+}, _param8: {
   count: number;
   tip?: string;
 }): MessagePage;
@@ -1448,7 +1461,7 @@ declare function traceFiles(chunks: readonly {
 declare function treeContext(document: TrajectoryDocument): TreeContext;
 
 declare namespace entry_react_tree_exports {
-  export { TrajectoryFallback, TrajectoryTreeTranscript, TrajectoryTreeTranscriptProps };
+  export { MessageNode, MessageTree, TrajectoryFallback, TrajectoryMessage, TrajectoryMessages, TrajectoryMessagesProps, TrajectoryTreeTranscript, TrajectoryTreeTranscriptProps };
 }
 
 declare namespace entry_tree_exports {

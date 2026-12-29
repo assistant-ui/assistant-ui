@@ -89,7 +89,7 @@ export function CallResponse({
 }
 
 /** Bytes as people read them: "5 bytes", "1.2 KB", "3.4 MB". */
-const sizeOf = (n: number) =>
+export const sizeOf = (n: number) =>
   n === 1
     ? "1 byte"
     : n < 1024

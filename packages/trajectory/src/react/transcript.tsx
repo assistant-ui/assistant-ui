@@ -251,12 +251,12 @@ function Turns({
   });
 }
 
-function SystemRow({
+export function SystemRow({
   step,
   calls,
 }: {
-  step: StepNode;
-  calls: TreeIndex["calls"];
+  step: Pick<StepNode, "children" | "stepId">;
+  calls: ReadonlySet<string>;
 }) {
   return step.children.map((child, i) =>
     child.type !== "root" ? null : child.data.part === "system" ? (
@@ -581,7 +581,7 @@ function useCallFallback(call: CallNode) {
  * A tool call's row, `children` the steps of the subagents it started. Memoized, as ShellCommand is: a growing run
  * makes a new tree on every step, sharing each node that didn't change.
  */
-const ToolCall = memo(function ToolCall({
+export const ToolCall = memo(function ToolCall({
   call,
   children,
 }: {

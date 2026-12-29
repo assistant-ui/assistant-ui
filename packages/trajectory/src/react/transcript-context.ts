@@ -19,7 +19,7 @@ export interface TranscriptContextValue {
   /** Says a generic view drew something (TrajectoryFallback), once per kind and name per transcript. */
   fallback: (fallback: TrajectoryFallback) => void;
   /** The element that scrolls: a response stays inside it. */
-  scroller: HTMLDivElement | null;
+  scroller: HTMLElement | null;
 }
 
 export const TranscriptContext = createContext<TranscriptContextValue | null>(
