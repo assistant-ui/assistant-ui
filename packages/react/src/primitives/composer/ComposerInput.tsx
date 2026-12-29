@@ -242,7 +242,6 @@ export const ComposerPrimitiveInput = forwardRef<
       addAttachmentOnPaste = true,
       onHeightChange,
       dir = "auto",
-      style,
       ...rest
     },
     forwardedRef,
@@ -457,7 +456,6 @@ export const ComposerPrimitiveInput = forwardRef<
       value,
       ...rest,
       dir,
-      style: { unicodeBidi: "plaintext" as const, ...style },
       ...ariaProps,
       ref: ref as React.ForwardedRef<HTMLTextAreaElement>,
       disabled: isDisabled,

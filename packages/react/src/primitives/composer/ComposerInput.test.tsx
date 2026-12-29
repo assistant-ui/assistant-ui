@@ -255,7 +255,9 @@ describe("ComposerPrimitiveInput", () => {
       root.render(
         <form>
           <ComposerPrimitiveInput
-            render={<textarea data-testid="custom" className="child" />}
+            render={
+              <textarea data-testid="custom" className="child" dir="rtl" />
+            }
             className="parent"
           />
         </form>,
@@ -269,19 +271,20 @@ describe("ComposerPrimitiveInput", () => {
     expect(textarea.className).toContain("parent");
     expect(textarea.className).toContain("child");
     expect(textarea.name).toBe("input");
+    expect(textarea.dir).toBe("rtl");
     expect(textarea.hasAttribute("render")).toBe(false);
   });
 
-  it("defaults to automatic direction with plaintext bidi, overridable by the consumer", async () => {
+  it("defaults to automatic direction and leaves bidi styles to the browser or caller", async () => {
     const textarea = await mount();
 
     expect(textarea.getAttribute("dir")).toBe("auto");
-    expect(textarea.style.unicodeBidi).toBe("plaintext");
+    expect(textarea.style.unicodeBidi).toBe("");
 
     const styled = await mount({ dir: "ltr", style: { color: "red" } });
     expect(styled.getAttribute("dir")).toBe("ltr");
     expect(styled.style.color).toBe("red");
-    expect(styled.style.unicodeBidi).toBe("plaintext");
+    expect(styled.style.unicodeBidi).toBe("");
 
     const overridden = await mount({ style: { unicodeBidi: "normal" } });
     expect(overridden.style.unicodeBidi).toBe("normal");
