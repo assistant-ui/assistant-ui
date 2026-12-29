@@ -187,6 +187,13 @@ class RunController:
             messages=messages,
             model_content=model_content,
         )
+        # The result enters the run queue directly while the call's own
+        # chunks forward through its child queue, so flush those first or
+        # an immediate result overtakes the arguments it settles.
+        tool = self._tool_calls.get(tool_call_id)
+        if tool is not None:
+            for pending in tool.drain_pending():
+                self._flush_and_put_chunk(pending)
         self._flush_and_put_chunk(chunk)
 
     def add_stream(self, stream: AsyncGenerator[AssistantStreamChunk, None]) -> None:

@@ -687,6 +687,27 @@ async def test_run_controller_add_tool_result_default_line_is_unchanged():
 
 
 @pytest.mark.anyio
+async def test_immediate_tool_result_does_not_overtake_the_arguments() -> None:
+    async def run_callback(controller: RunController):
+        tool = await controller.add_tool_call(
+            "weather", "c", provider_executed=True
+        )
+        tool.append_args_text('{"city":"Oslo"}')
+        tool.close()
+        controller.add_tool_result("c", "sunny")
+
+    chunks = [chunk async for chunk in create_run(run_callback)]
+
+    assert [chunk.type for chunk in chunks] == [
+        "tool-call-begin",
+        "tool-call-delta",
+        "tool-call-args-text-finish",
+        "tool-result",
+    ]
+    assert chunks[1].args_text_delta == '{"city":"Oslo"}'
+
+
+@pytest.mark.anyio
 async def test_data_stream_response_declares_the_protocol_header() -> None:
     # useDataStreamRuntime detects the protocol from this header when the
     # client omits `protocol`; the TypeScript DataStreamEncoder sends it too.
