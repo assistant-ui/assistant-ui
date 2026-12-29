@@ -104,6 +104,8 @@ export function TaskResponse({ call }: { call: CallNode }) {
   const facts = call.task!;
   const task = taskState({ ...call, task: facts });
   const result = notice?.result ?? facts.result;
+  // Its notification's row only points here once its call is on the page.
+  const usage = notice && usageLine(notice);
   const open = task.state === "running" || task.state === "background";
   const progress = open ? call.progress : undefined;
   return (
@@ -132,6 +134,9 @@ export function TaskResponse({ call }: { call: CallNode }) {
         ) : (
           <p className="text-muted-foreground text-xs">No result recorded.</p>
         )}
+        {usage ? (
+          <p className="text-muted-foreground mt-1 text-[11.5px]">{usage}</p>
+        ) : null}
       </Section>
       {earlier.length ? (
         <Section label="Earlier updates">
