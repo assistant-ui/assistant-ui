@@ -420,6 +420,15 @@ const convertElement = (
           : "info";
       const titleText = asTextValue(props["title"]);
       const description = asTextValue(props["description"]);
+      if (!titleText && !description) {
+        warn(
+          context,
+          "dropped",
+          "Alert",
+          "Alert was dropped because it has neither title nor description.",
+        );
+        return [];
+      }
       if (context.surface === "modal") {
         const combined = [titleText, description].filter(Boolean).join("\n");
         return [

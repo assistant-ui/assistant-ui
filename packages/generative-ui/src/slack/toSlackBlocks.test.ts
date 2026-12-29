@@ -2309,13 +2309,37 @@ describe("toSlackBlocks", () => {
       ["success", "Done", "✅"],
       ["warning", "Careful", "⚠️"],
       ["danger", "Stop", "🛑"],
-    ])("renders the %s tone emoji", (tone, title, emoji) => {
-      const { blocks } = toSlackBlocks({ $type: "Alert", title, tone });
-      expect(blocks[0]).toEqual({
-        type: "context",
-        elements: [{ type: "mrkdwn", text: `${emoji} *${title}*` }],
-      });
-    });
+    ])(
+      "renders the %s tone emoji without an empty section when description is omitted",
+      (tone, title, emoji) => {
+        const { blocks } = toSlackBlocks({ $type: "Alert", title, tone });
+        expect(blocks).toEqual([
+          {
+            type: "context",
+            elements: [{ type: "mrkdwn", text: `${emoji} *${title}*` }],
+          },
+        ]);
+      },
+    );
+
+    it.each(["message", "modal"] as const)(
+      "drops an alert with neither title nor description on the %s surface",
+      (surface) => {
+        const { blocks, warnings } = toSlackBlocks(
+          { $type: "Alert", tone: "warning" },
+          { surface },
+        );
+        expect(blocks).toEqual([]);
+        expect(warnings).toEqual([
+          {
+            code: "dropped",
+            component: "Alert",
+            detail:
+              "Alert was dropped because it has neither title nor description.",
+          },
+        ]);
+      },
+    );
 
     it("renders just the emoji when no title is given", () => {
       const { blocks } = toSlackBlocks({
