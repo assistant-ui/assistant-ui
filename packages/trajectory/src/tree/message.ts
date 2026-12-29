@@ -120,6 +120,7 @@ function cutPart(one: MessagePart, step: Step): MessagePart[] {
     case "media":
       return [{ type: "media", mediaType: head(one.mediaType, 200) }];
     case "call": {
+      const said = only(one, "preview", "error");
       const kind = kindOf(actionOf(one));
       const isUnknown = kind === "other" || kind === "mcp";
       const { input, isCut } = cutInput(
@@ -134,12 +135,7 @@ function cutPart(one: MessagePart, step: Step): MessagePart[] {
           ...(isCut && {
             inputBytes: one.inputBytes ?? bytesOf(toJson(one.input)),
           }),
-          ...(one.preview !== undefined && {
-            preview: head(one.preview, step.output),
-          }),
-          ...(one.error !== undefined && {
-            error: head(one.error, step.output),
-          }),
+          ...cutInput(said, step.output, 3 * step.output).input,
           ...(one.subagent && {
             subagent: only(one.subagent, "name", "thread"),
           }),
@@ -336,13 +332,12 @@ function fitted(
 
 const cut = (message: Message, step: Step): Message => {
   const { from, tokens, children } = message;
+  const names = only(message, "id", "harness", "model");
   const who = from && only(from, "name", "channel", "event", "signed");
   return {
     ...only(message, "type", "role", "status", "at", "more"),
-    // An id that long is nobody's, and nothing would fit beside it.
-    id: head(message.id, 500),
-    harness: head(message.harness, 500),
-    ...(message.model && { model: head(message.model, 500) }),
+    // Longer ones are nobody's, and nothing would fit beside them.
+    ...(cutInput(names, 500, 2_000).input as typeof names),
     ...(who && {
       from: cutInput(who, step.input, 4 * step.input).input as typeof who,
     }),
