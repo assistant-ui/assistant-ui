@@ -160,6 +160,8 @@ describe("readMessages", () => {
       page = readMessages(format, lines, { count, tip: line });
       messages.unshift(...page.messages);
     }
+    // where a message stands can differ only by a parent written late
+    expect(ids(messages).sort()).toEqual(ids(read(log).messages).sort());
     const { steps } = foldText(
       claudeCodeFold(options),
       entries.map(({ text }) => text).join("\n"),
@@ -253,7 +255,20 @@ describe("readMessages", () => {
     expect(asked).toBe(4);
   });
 
+  it("keeps an answer's earlier piece that isn't on the branch", () => {
+    const lines = [
+      user("u1", null, "Begin"),
+      answer("a1", "u1", "m1", said("one")),
+      answer("a2", "u1", "m1", said("two")),
+    ];
+    expect(read(lines, 1).messages).toEqual(read(lines).messages.slice(1));
+    expect(read(lines, 1).messages[0]!.children).toHaveLength(2);
+  });
+
   it("reads the branch a tip is on", () => {
+    const { messages } = read(ODD, 100, "m2");
+    expect(ids(messages).slice(0, 5)).toEqual(["u1", "m1", "u3", "u2", "m2"]);
+    expect(messages[4]!.children).toHaveLength(2);
     expect(ids(read(LOG, 100, "m3").messages)).toEqual([
       ...["u1", "m1", "m2"],
       ...["u2", "m3"],

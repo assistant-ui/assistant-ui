@@ -133,14 +133,13 @@ export function readMessages(
   if (!(count >= 1)) throw new Error("readMessages: count must be at least 1");
   // The branch's lines, from its end up; and those passed that aren't on it, or not yet known to be.
   const on: Read[] = [];
-  let aside: Read[] = [];
+  const aside: Read[] = [];
   let asideSize = 0;
   let want: string | null | undefined;
   /** The topmost message so far: its place in `on`, and how many there are. */
   let top = -1;
   let messages = 0;
   let above: MessagePage["above"];
-
   /** Takes a line of the branch, and its parent when that was passed already: written after the line that names it. */
   const follow = (read: Read) => {
     const { line } = read;
@@ -161,7 +160,9 @@ export function readMessages(
     if (isMessage) top = on.length - 1;
     want = line.parent;
     const late = want ? aside.findIndex(({ line: l }) => l.id === want) : -1;
-    if (late >= 0) follow(aside.splice(late, 1)[0]!);
+    if (late < 0) return;
+    asideSize -= aside[late]!.text.length;
+    follow(aside.splice(late, 1)[0]!);
   };
 
   /** Whether the line that says when the page's first answer started was passed. */
@@ -171,13 +172,13 @@ export function readMessages(
   };
   let far = 0;
   for (const entry of lines) {
-    const line = format.lineOf(entry.text);
-    if (!line) continue;
     const isFull = above !== undefined || want === null;
     if (isFull) far += entry.text.length;
-    const isTip = tip
-      ? line.id === tip || line.message === tip
-      : line.kind !== "beside" && line.id;
+    const line = format.lineOf(entry.text);
+    if (!line) continue;
+    const isTip =
+      line.id &&
+      (tip ? line.id === tip || line.message === tip : line.kind !== "beside");
     if (!isFull && (want ? line.id === want : isTip))
       follow({ ...entry, line });
     else if (!isFull || line.started) {
@@ -194,7 +195,6 @@ export function readMessages(
 
   const answers = new Set(on.flatMap(({ line }) => line.message ?? []));
   const ids = new Set(on.map(({ line }) => line.id));
-  aside = aside.filter(({ at, line }) => at >= on[top]!.at || line.started);
   on.push(...aside.filter(({ line }) => answers.has(line.message!)));
   const calls = new Set(on.flatMap(({ line }) => line.calls ?? []));
   const besides = aside.filter(({ line }) =>
