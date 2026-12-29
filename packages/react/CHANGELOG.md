@@ -1,5 +1,23 @@
 # @assistant-ui/react
 
+## 0.16.1
+
+### Patch Changes
+
+- [#11972](https://github.com/assistant-ui/assistant-ui/pull/11972) [`d3fd589`](https://github.com/assistant-ui/assistant-ui/commit/d3fd5894ccdec976493b634a0d536b1c1a8a9d5b) - fix(react): lay composer input out from its first strong character so RTL text aligns and orders correctly, with consumer `dir` and `style` still winning ([@jimmyallinai](https://github.com/jimmyallinai))
+
+- [#11756](https://github.com/assistant-ui/assistant-ui/pull/11756) [`dbc912c`](https://github.com/assistant-ui/assistant-ui/commit/dbc912c2f49fe666ef09ad509607d19cee894566) - fix(react): pasting cells or text copied from an office app inserts the text instead of attaching a picture of it ([@PohTeyToe](https://github.com/PohTeyToe))
+
+- [#11909](https://github.com/assistant-ui/assistant-ui/pull/11909) [`fd89b2a`](https://github.com/assistant-ui/assistant-ui/commit/fd89b2a44c0bb2633600332b758f8582576bafb3) - fix: preserve indentation in default text renderers with `white-space: pre-wrap` ([@nawazish2](https://github.com/nawazish2))
+
+- [#11911](https://github.com/assistant-ui/assistant-ui/pull/11911) [`31571c8`](https://github.com/assistant-ui/assistant-ui/commit/31571c8ae42cf00df3628f3faef201a630b241f8) - Keep the user message pinned with `turnAnchor="top"` when reasoning, tools or a temporary status row collapse during a reply. ([@PohTeyToe](https://github.com/PohTeyToe))
+- Updated dependencies [[`b050149`](https://github.com/assistant-ui/assistant-ui/commit/b0501499882d4032325837e85860872451d3f55b), [`8e8aedc`](https://github.com/assistant-ui/assistant-ui/commit/8e8aedc2aa40462ed8af2b0b721b70d07315df52), [`2aa4262`](https://github.com/assistant-ui/assistant-ui/commit/2aa4262994edf0cffe0d8653419361ceafb90494), [`3ca87b4`](https://github.com/assistant-ui/assistant-ui/commit/3ca87b4bacc90d45f69a1a1550aced7999d0ae9e), [`027cf59`](https://github.com/assistant-ui/assistant-ui/commit/027cf59049f6efb857f1b8bd4852e4b3289a85f3), [`1f0e77c`](https://github.com/assistant-ui/assistant-ui/commit/1f0e77cee28dec0a8427fa05724a76b249c05e44), [`639dbfa`](https://github.com/assistant-ui/assistant-ui/commit/639dbfa2c205cae8f54193c6e3fd9e55b27a9544), [`88497f2`](https://github.com/assistant-ui/assistant-ui/commit/88497f238909bde97880181c69bced723498d0f4), [`8f47a2e`](https://github.com/assistant-ui/assistant-ui/commit/8f47a2e6c6bfcbda31b56d4d42864ff47be9a664), [`704dc0a`](https://github.com/assistant-ui/assistant-ui/commit/704dc0a7c85c9b373f5f49605e639a5f3d0cc584), [`70cf765`](https://github.com/assistant-ui/assistant-ui/commit/70cf7655e22dc9c4ac96a091a058c1cb02cf93ad), [`1a44e89`](https://github.com/assistant-ui/assistant-ui/commit/1a44e898326d48946d91d1ff5058a39f8807a5dd), [`5d0236c`](https://github.com/assistant-ui/assistant-ui/commit/5d0236ca038dd8c39627402c454fa4840fd52f81), [`d121e49`](https://github.com/assistant-ui/assistant-ui/commit/d121e49ad2bbd976701b459e5dd3a8139e6bc7be), [`528af0b`](https://github.com/assistant-ui/assistant-ui/commit/528af0bb1165269c7347b1b7dd37ebbf9be5d882), [`8660590`](https://github.com/assistant-ui/assistant-ui/commit/86605908e2cae7e2f6552904b3fe3dc7e4508d91), [`09a14d6`](https://github.com/assistant-ui/assistant-ui/commit/09a14d63714ec0e1a993c066c28a18bafa62783c), [`f4f2c97`](https://github.com/assistant-ui/assistant-ui/commit/f4f2c971b9ea5eba4a562c48050b9e23fe20dfbe), [`ad65368`](https://github.com/assistant-ui/assistant-ui/commit/ad6536816f73950c3094eb2092d8f4bb0cb4c25e), [`69618b5`](https://github.com/assistant-ui/assistant-ui/commit/69618b5d1bec655df351fded8a7e063a212d596c)]:
+  - assistant-cloud@0.3.5
+  - @assistant-ui/core@0.3.48
+  - assistant-stream@0.3.66
+  - @assistant-ui/tap@0.9.30
+  - @assistant-ui/store@0.3.27
+
 ## 0.16.0
 
 ### Minor Changes

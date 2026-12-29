@@ -1,5 +1,20 @@
 # @assistant-ui/react-langgraph
 
+## 0.14.48
+
+### Patch Changes
+
+- [#11794](https://github.com/assistant-ui/assistant-ui/pull/11794) [`234b70c`](https://github.com/assistant-ui/assistant-ui/commit/234b70c1c5d588f65983e4f6761b0dee6140f758) - skip a second pass over LangGraph values snapshots when the stream has not sent any message tuples. ([@okisdev](https://github.com/okisdev))
+
+- [#11936](https://github.com/assistant-ui/assistant-ui/pull/11936) [`0964cf8`](https://github.com/assistant-ui/assistant-ui/commit/0964cf82eee34192a6224bdb71b435561786d85c) - fix: a tool result that waits for a parallel call is sent with the next user message instead of being reported as cancelled ([@1shanLi](https://github.com/1shanLi))
+
+- [#11632](https://github.com/assistant-ui/assistant-ui/pull/11632) [`08c4371`](https://github.com/assistant-ui/assistant-ui/commit/08c4371e6602138d910227854bef2268eb11976d) - apply message removals in snapshots and history reloads without carrying old metadata or streamed tool arguments into a reused message ID. ([@embrace897](https://github.com/embrace897))
+- Updated dependencies [[`b050149`](https://github.com/assistant-ui/assistant-ui/commit/b0501499882d4032325837e85860872451d3f55b), [`8e8aedc`](https://github.com/assistant-ui/assistant-ui/commit/8e8aedc2aa40462ed8af2b0b721b70d07315df52), [`2aa4262`](https://github.com/assistant-ui/assistant-ui/commit/2aa4262994edf0cffe0d8653419361ceafb90494), [`3ca87b4`](https://github.com/assistant-ui/assistant-ui/commit/3ca87b4bacc90d45f69a1a1550aced7999d0ae9e), [`027cf59`](https://github.com/assistant-ui/assistant-ui/commit/027cf59049f6efb857f1b8bd4852e4b3289a85f3), [`1f0e77c`](https://github.com/assistant-ui/assistant-ui/commit/1f0e77cee28dec0a8427fa05724a76b249c05e44), [`639dbfa`](https://github.com/assistant-ui/assistant-ui/commit/639dbfa2c205cae8f54193c6e3fd9e55b27a9544), [`88497f2`](https://github.com/assistant-ui/assistant-ui/commit/88497f238909bde97880181c69bced723498d0f4), [`8f47a2e`](https://github.com/assistant-ui/assistant-ui/commit/8f47a2e6c6bfcbda31b56d4d42864ff47be9a664), [`704dc0a`](https://github.com/assistant-ui/assistant-ui/commit/704dc0a7c85c9b373f5f49605e639a5f3d0cc584), [`70cf765`](https://github.com/assistant-ui/assistant-ui/commit/70cf7655e22dc9c4ac96a091a058c1cb02cf93ad), [`1a44e89`](https://github.com/assistant-ui/assistant-ui/commit/1a44e898326d48946d91d1ff5058a39f8807a5dd), [`5d0236c`](https://github.com/assistant-ui/assistant-ui/commit/5d0236ca038dd8c39627402c454fa4840fd52f81), [`60cc42a`](https://github.com/assistant-ui/assistant-ui/commit/60cc42ae74d43cc635ecfb67f6f3816b407415dc), [`d121e49`](https://github.com/assistant-ui/assistant-ui/commit/d121e49ad2bbd976701b459e5dd3a8139e6bc7be), [`8660590`](https://github.com/assistant-ui/assistant-ui/commit/86605908e2cae7e2f6552904b3fe3dc7e4508d91), [`09a14d6`](https://github.com/assistant-ui/assistant-ui/commit/09a14d63714ec0e1a993c066c28a18bafa62783c), [`ad65368`](https://github.com/assistant-ui/assistant-ui/commit/ad6536816f73950c3094eb2092d8f4bb0cb4c25e), [`69618b5`](https://github.com/assistant-ui/assistant-ui/commit/69618b5d1bec655df351fded8a7e063a212d596c)]:
+  - assistant-cloud@0.3.5
+  - @assistant-ui/core@0.3.48
+  - @assistant-ui/react-langchain@0.1.5
+  - assistant-stream@0.3.66
+
 ## 0.14.47
 
 ### Patch Changes

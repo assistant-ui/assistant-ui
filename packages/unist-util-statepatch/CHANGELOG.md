@@ -1,5 +1,11 @@
 # unist-util-statepatch
 
+## 0.1.2
+
+### Patch Changes
+
+- [#11914](https://github.com/assistant-ui/assistant-ui/pull/11914) [`cee2d86`](https://github.com/assistant-ui/assistant-ui/commit/cee2d8656e77cb5a6c0bfe5a417fa8d177c9dcc2) - feat: `applyStatepatch` takes `add` on an object key and sets it, as `replace` does, so it reads what statewire 0.38.3 sends for a new key. ([@Yonom](https://github.com/Yonom))
+
 ## 0.1.1
 
 ### Patch Changes
