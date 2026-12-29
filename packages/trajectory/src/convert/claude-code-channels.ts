@@ -210,7 +210,9 @@ export function channelSteps(
 /**
  * The steps of a message that harness-launcher gave an agent without channels, such as Codex: its events, each a channel
  * block, and sentences of its own ("harness-launcher: …"), a blank line between them; undefined for any other text.
- * `isMarked`: it says that the whole text is its own. Without that, the words could be anybody's and nobody's are signed.
+ * `isMarked`: it says that the whole text is its own. Then a block that says it is signed is, wherever it stands: every
+ * block's body and attributes are escaped, whoever they are from, so none can close its block and open another.
+ * Without the mark the words could be anybody's, and nobody's are signed.
  */
 export function launcherSteps(
   text: string,
