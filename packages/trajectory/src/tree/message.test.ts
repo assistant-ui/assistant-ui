@@ -408,6 +408,42 @@ describe("a message larger than it may be", () => {
     }
   });
 
+  it("keeps a command whole beside inputs the tree never draws", async () => {
+    const unused = "u".repeat(15_000);
+    const tasks = Array.from({ length: 8 }, (_, i) =>
+      call({
+        id: `t${i}`,
+        name: "Task",
+        input: { description: "Dig", prompt: "go", a: unused, b: unused },
+      }),
+    );
+    const command = `echo ${"x".repeat(6_000)}`;
+    const ran = call({ id: "c1", input: { command }, preview: "ok" });
+    const one = message([...tasks, ran]);
+    expect(JSON.stringify(one).length).toBeGreaterThan(2 * maxBytes);
+    const tree = await treeOf(one);
+    expect((tree.children.at(-1) as CallNode).shell!.command).toBe(command);
+  });
+
+  it("colors a finished block that fitting made the last one", async () => {
+    const text = (text: string) => ({ type: "text" as const, text });
+    const block = text("```ts\nconst a = 1;\n```");
+    const blocks = Array.from({ length: 60 }, () => block);
+    let kept = 0;
+    // However many words stand before them: the first blocks fit, the others are left out.
+    for (let words = 0; words < 30; words++) {
+      const before = Array.from({ length: words }, () => text("w".repeat(200)));
+      const one = message([...before, ...blocks], { status: "streaming" });
+      const tree = await messageTree(one, { maxBytes: 10_000 });
+      expect(tree.more).toBeGreaterThan(0);
+      for (const child of tree.children.slice(words)) {
+        kept++;
+        expect(JSON.stringify(child)).toContain('"tokens"');
+      }
+    }
+    expect(kept).toBeGreaterThan(30);
+  });
+
   it("leaves out the last of too many parts, and says how many", async () => {
     const children = Array.from({ length: 1_000 }, (_, i) =>
       call({ id: `c${i}`, input: { command: "ls" }, preview: "a.ts" }),
