@@ -469,7 +469,7 @@ interface LogFormat {
     above: MessagePage["above"];
   };
   fold(): LogFold;
-  marksEnd: boolean;
+  marksEnd?: boolean;
 }
 
 interface MediaSource extends BlobReference {

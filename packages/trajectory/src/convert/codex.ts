@@ -73,7 +73,7 @@ const isObj = (v: unknown): v is Json =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 const str = (v: unknown): string | undefined =>
   typeof v === "string" ? v : undefined;
-const num = (v: unknown): number | undefined =>
+export const num = (v: unknown): number | undefined =>
   typeof v === "number" && Number.isFinite(v) ? v : undefined;
 
 /** What Codex writes as the user's but is its own context. */
@@ -253,7 +253,7 @@ function patchOf(changes: Json): string {
 }
 
 /** What a script ran, as the call Codex makes when the model uses that tool directly. */
-function directCallOf(
+export function directCallOf(
   item: Json,
 ): { name: string; args: Json; output?: OutputContentPart[] } | undefined {
   switch (item.type) {

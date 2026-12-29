@@ -176,7 +176,7 @@ export function messageFrom(
     harness: string;
     isLast: boolean;
     running?: ReadonlySet<string>;
-    marksEnd?: boolean;
+    marksEnd?: boolean | undefined;
   },
 ): Message {
   const { metrics, compaction, error, stop_reason: stop } = step;

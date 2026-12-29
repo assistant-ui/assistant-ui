@@ -4,6 +4,7 @@
 // the page above read down to it. A thread that was reverted goes on in a rollout of its own, whose first line says where
 // in the old one its history ends.
 import { isObj, str, type Json } from "./claude-code-fold.ts";
+import { directCallOf, num } from "./codex.ts";
 import { toJson } from "./json.ts";
 import type { LogEntry, LogFormat, MessagePage } from "./read-messages.ts";
 
@@ -28,8 +29,8 @@ interface RolloutLine {
   waits?: { cell: string; call: string };
   /** It names the model of the turn's calls below it, or of the one call above it. */
   model?: "turn" | "call";
-  /** When what a script ran, and this line tells of, began. */
-  since?: number;
+  /** It tells of something a script ran, and when that began. */
+  ran?: { since: number | undefined };
 }
 
 /** How far, in characters, a page reads past itself: down for its commands' ends, up for the model of an older Codex. */
@@ -74,8 +75,8 @@ function lineOf(text: string): RolloutLine | undefined {
       case "error":
         return str(p.message) ? { time, kind: "own", ends: true } : undefined;
       case "item_completed":
-        return typeof p.started_at_ms === "number"
-          ? { time, since: p.started_at_ms }
+        return isObj(p.item) && directCallOf(p.item)
+          ? { time, ran: { since: num(p.started_at_ms) } }
           : { time };
       default:
         return undefined;
@@ -115,7 +116,7 @@ function lineOf(text: string): RolloutLine | undefined {
         time,
         ends: true,
         output: call,
-        cell: CELL.exec(toJson(p.output).slice(0, 400))?.[1],
+        cell: CELL.exec(toJson(p.output ?? "").slice(0, 400))?.[1],
       };
     default:
       return undefined;
@@ -124,27 +125,44 @@ function lineOf(text: string): RolloutLine | undefined {
 
 type Read = LogEntry & { id: string; line: RolloutLine };
 
-/** The lines that tell of a script which isn't among them. */
-function strays(reads: readonly Read[]) {
-  const ended = new Map<string, number>();
-  const cells = new Set<string>();
+/** The lines that tell of a script which isn't among them; `reads`: from the last up. */
+function strays(reads: readonly Read[]): Read[] {
+  const scripts = new Map<string, { start: number; end?: number }>();
+  /** The script of each cell, and the cell each call waits for. */
+  const cells = new Map<string, string>();
   const waits = new Map<string, string>();
-  for (const { line } of reads) {
+  return reads.toReversed().filter(({ line }) => {
+    const { time, ran, output } = line;
+    if (line.script) scripts.set(line.script, { start: time });
     if (line.waits) waits.set(line.waits.call, line.waits.cell);
-    if (line.cell) cells.add(line.cell);
-    else if (line.output) ended.set(line.output, line.time);
-  }
-  const scripts = reads.filter(({ line }) => line.script);
-  return reads.filter(({ line: { since, output = "" } }) => {
+    if (ran)
+      return ![...scripts.values()].some(({ start, end }) =>
+        // Without its start, it is of one that still runs.
+        ran.since === undefined
+          ? end === undefined
+          : start <= ran.since && (end ?? Infinity) >= ran.since,
+      );
+    if (!output) return false;
     const cell = waits.get(output);
-    return since === undefined
-      ? cell !== undefined && !cells.has(cell)
-      : !scripts.some(
-          ({ line }) =>
-            line.time <= since &&
-            (ended.get(line.script!) ?? Infinity) >= since,
-        );
+    const id = cell === undefined ? output : cells.get(cell);
+    const script = scripts.get(id ?? "");
+    if (line.cell) cells.set(line.cell, id ?? output);
+    else if (script) script.end = time;
+    return cell !== undefined && !script;
   });
+}
+
+/** Whether an answer among `reads` (from the last up) names no model, nor does its turn's start. */
+function lacksModel(reads: readonly Read[]): boolean {
+  let isNamed = false;
+  let isLacking = false;
+  for (const { line } of reads) {
+    if (line.model === "turn") isLacking = false;
+    if (line.ends) isNamed = false;
+    if (line.model === "call") isNamed = true;
+    if (line.kind === "answer" && !isNamed) isLacking = true;
+  }
+  return isLacking;
 }
 
 export const pickRollout: LogFormat["pick"] = (lines, { count, tip }) => {
@@ -159,19 +177,19 @@ export const pickRollout: LogFormat["pick"] = (lines, { count, tip }) => {
   let far = 0;
   /** Where the page ends; the lines before it are read for what they say of it. */
   let last = tip ? undefined : Infinity;
+  const taken = new Set<string>();
   for (const entry of lines) {
     const line = lineOf(entry.text);
     if (!line) continue;
     if (line.base) {
-      above = { at: line.base.at, line: "", log: line.base.log };
+      above ??= { at: line.base.at, line: "", log: line.base.log };
       break;
     }
     // A model server can give an id twice (OpenAI's never does): the newest keeps it.
-    const isTaken = picked.some(({ id }) => id === line.id);
-    const id =
-      line.id === undefined || isTaken
-        ? `${line.id ?? ""}@${entry.at}`
-        : line.id;
+    const place = `${line.id ?? ""}@${entry.at}`;
+    const isTaken = !line.id || taken.has(line.id) || place === tip;
+    const id = isTaken ? place : line.id!;
+    if (line.kind && line.id) taken.add(line.id);
     if (undo) {
       if (line.turn) undo--;
       undo += line.undo ?? 0;
@@ -193,11 +211,8 @@ export const pickRollout: LogFormat["pick"] = (lines, { count, tip }) => {
         const ends = strays(picked).map(({ end }) => end);
         const near = ends.filter((end) => end - first.at < NEAR);
         above = { at: Math.max(first.at, ...near), line: id };
-        const answer = picked.findLast((read) => read.line.kind === "answer");
+        if (!lacksModel(picked.filter(({ at }) => at <= last!))) break;
         const context = spare.find((read) => read.line.model === "turn");
-        const isKnown = ({ line: { model }, at }: Read) =>
-          model === "call" || (model === "turn" && at < answer!.at);
-        if (!answer || picked.some(isKnown)) break;
         if (!context) continue;
         picked.push(context);
         break;

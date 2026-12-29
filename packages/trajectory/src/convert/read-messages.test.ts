@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { inLinearTime } from "../testUtils.ts";
 import { claudeCodeFold } from "./claude-code-fold.ts";
 import type { Message } from "./message.ts";
 import { logFormats, readMessages, type LogEntry } from "./read-messages.ts";
@@ -704,14 +705,14 @@ describe("readMessages", () => {
       '<channel source="',
       "</channel>",
       " ",
-    ])("reads 100,000 times %j in a moment", (piece) => {
-      const large = piece.repeat(100_000);
-      const entries = [`${WORDS}${large}`, large].map((text) =>
-        entriesOf([channel("u1", null, text)]),
-      );
-      const start = performance.now();
-      for (const lines of entries) readMessages(format, lines, { count: 1 });
-      expect(performance.now() - start).toBeLessThan(500);
+    ])("reads 100,000 times %j in linear time", (piece) => {
+      inLinearTime((n) => {
+        const large = piece.repeat(n);
+        for (const text of [`${WORDS}${large}`, large])
+          readMessages(format, entriesOf([channel("u1", null, text)]), {
+            count: 1,
+          });
+      }, 100_000);
     });
 
     it("names where another channel's event came from", () => {

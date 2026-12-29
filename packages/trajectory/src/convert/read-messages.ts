@@ -60,8 +60,8 @@ export interface LogFormat {
     above: MessagePage["above"];
   };
   fold(): LogFold;
-  /** Every answer that finished has a stop reason. */
-  marksEnd: boolean;
+  /** Whether every answer that finished has a stop reason; it is taken to when this is left out. */
+  marksEnd?: boolean;
 }
 
 export interface MessagePage {
@@ -158,7 +158,6 @@ export const logFormats: Record<
     agent: "claude-code",
     pick: pickBranch,
     fold: () => claudeCodeFold(options),
-    marksEnd: true,
   }),
   codex: (options) => ({
     agent: "codex",

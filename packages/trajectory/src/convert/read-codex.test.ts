@@ -253,6 +253,97 @@ describe("readMessages on a Codex rollout", () => {
     expect(above).toMatchObject({ at: 420, log: "r1" });
   });
 
+  it("reads its own rollout to its start before the one it took its history from", () => {
+    const { messages, above } = readMessages(
+      format,
+      entriesOf([
+        line("session_meta", {
+          id: "t1",
+          history_base: { thread_id: "r1", end_byte_offset: 420 },
+        }),
+        says("u9", "user", "Go on"),
+        says("a9", "assistant", "Sure"),
+        usage,
+      ]).toReversed(),
+      { count: 1 },
+    );
+    expect(ids(messages)).toEqual(["a9"]);
+    expect(above).toMatchObject({ line: "u9" });
+    expect(above).not.toHaveProperty("log");
+  });
+
+  it("finds the message above when neighbours share an id", () => {
+    const lines = [
+      says("u1", "user", "Begin"),
+      ...["One", "Two", "Three"].flatMap((text) => [
+        says("m1", "assistant", text),
+        usage,
+      ]),
+    ];
+    const { messages } = read(lines);
+    expect(messages).toHaveLength(4);
+    expect(new Set(ids(messages)).size).toBe(4);
+    for (const count of [1, 2, 3])
+      expect(inPages(lines, count)).toEqual(messages);
+  });
+
+  it("looks for the turn's model when only some calls name theirs", () => {
+    const record = line("token_usage_record", { model: "gpt-6" });
+    const lines = LOG.toSpliced(LOG.lastIndexOf(usage, 10), 0, record);
+    for (const count of [1, 2, 3])
+      expect(inPages(lines, count)).toEqual(read(lines).messages);
+  });
+
+  it("keeps a command without a start time with the script still running", () => {
+    const call = (n: number) =>
+      item("custom_tool_call", {
+        id: `x${n}`,
+        call_id: `s${n}`,
+        name: "exec",
+        input: `run(${n})`,
+      });
+    const lines = [
+      says("u1", "user", "Begin"),
+      call(1),
+      item("custom_tool_call_output", {
+        call_id: "s1",
+        output: "Script running with cell ID 7\nOutput:\n",
+      }),
+      usage,
+      call(2),
+      item("custom_tool_call_output", {
+        call_id: "s2",
+        output: "Script completed\nOutput:\n",
+      }),
+      usage,
+      says("a3", "assistant", "Waiting"),
+      usage,
+      event("item_completed", {
+        item: {
+          type: "CommandExecution",
+          id: "dev",
+          command: ["bash", "-lc", "npm run dev"],
+          aggregated_output: "up",
+          exit_code: 0,
+        },
+      }),
+    ];
+    expect(read(lines).messages[1]!.children[0]).toMatchObject({
+      name: "exec_command",
+      preview: "up",
+    });
+    for (const count of [1, 2, 3])
+      expect(inPages(lines, count)).toEqual(read(lines).messages);
+  });
+
+  it("reads an output line that has no output", () => {
+    const lines = [
+      ...ANSWERING,
+      item("function_call_output", { call_id: "c1" }),
+    ];
+    expect(ids(read(lines).messages)).toEqual(["u1", "rs1"]);
+  });
+
   it("reads a call's arguments nested deeper than an engine writes", () => {
     const deep = `${'{"a":'.repeat(20_000)}1${"}".repeat(20_000)}`;
     const { messages } = read([
