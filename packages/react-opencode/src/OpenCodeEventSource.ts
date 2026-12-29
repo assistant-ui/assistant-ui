@@ -70,6 +70,7 @@ const normalizeEventPayload = (event: unknown): OpenCodeServerEvent | null => {
 };
 
 export const STREAM_RECONNECTED_EVENT_TYPE = "stream.reconnected";
+export const SERVER_CONNECTED_EVENT_TYPE = "server.connected";
 
 export class OpenCodeEventSource {
   private readonly listeners = new Set<Listener>();
@@ -82,6 +83,7 @@ export class OpenCodeEventSource {
   private stopped = false;
   private nextReconnectDelayMs = this.reconnectDelayMs;
   private hasAttemptedConnection = false;
+  private greeting: OpenCodeServerEvent | null = null;
 
   private readonly client: OpencodeClient;
 
@@ -96,6 +98,15 @@ export class OpenCodeEventSource {
     }
     this.listeners.add(listener);
     this.connect();
+    const greeting = this.greeting;
+    if (greeting) {
+      // A listener that joins a live stream missed the server's greeting.
+      queueMicrotask(() => {
+        if (this.greeting === greeting && this.listeners.has(listener)) {
+          this.emit(greeting, [listener]);
+        }
+      });
+    }
 
     return () => {
       this.listeners.delete(listener);
@@ -118,8 +129,11 @@ export class OpenCodeEventSource {
     this.disconnect();
   }
 
-  private emit(event: OpenCodeServerEvent) {
-    for (const listener of this.listeners) {
+  private emit(
+    event: OpenCodeServerEvent,
+    listeners: Iterable<Listener> = this.listeners,
+  ) {
+    for (const listener of listeners) {
       try {
         listener(event);
       } catch (error) {
@@ -142,6 +156,7 @@ export class OpenCodeEventSource {
   }
 
   private disconnect() {
+    this.greeting = null;
     this.abortController?.abort();
     this.abortController = null;
     this.interruptReconnectWait?.();
@@ -207,6 +222,9 @@ export class OpenCodeEventSource {
           const normalized = normalizeEventPayload(event);
           if (!normalized) continue;
           this.emit(normalized);
+          if (normalized.type === SERVER_CONNECTED_EVENT_TYPE) {
+            this.greeting = normalized;
+          }
         }
         if (abortController.signal.aborted || this.stopped) {
           return;
@@ -225,6 +243,7 @@ export class OpenCodeEventSource {
           );
         }
       } finally {
+        this.greeting = null;
         if (this.abortController === abortController) {
           this.abortController = null;
         }

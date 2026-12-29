@@ -28,6 +28,7 @@ import type {
   PendingUserMessage,
 } from "./types";
 import {
+  SERVER_CONNECTED_EVENT_TYPE,
   STREAM_RECONNECTED_EVENT_TYPE,
   type OpenCodeEventSource,
 } from "./OpenCodeEventSource";
@@ -516,9 +517,17 @@ export class OpenCodeThreadController implements OpenCodeThreadControllerLike {
   private ensureEventSubscription() {
     if (this.unsubscribeFromEvents) return;
 
+    let recovered = false;
     this.unsubscribeFromEvents = this.getEventSource().subscribe((event) => {
       if (event.type === STREAM_RECONNECTED_EVENT_TYPE) {
+        recovered = true;
         this.handleStreamReconnect();
+        return;
+      }
+      if (event.type === SERVER_CONNECTED_EVENT_TYPE) {
+        // The server does not replay what it was already waiting on.
+        if (!recovered) this.recoverServerState(true);
+        recovered = true;
         return;
       }
       this.retainInteractionRecoveryEvent(event);
@@ -595,6 +604,10 @@ export class OpenCodeThreadController implements OpenCodeThreadControllerLike {
 
   private handleStreamReconnect() {
     this.refreshInBackground();
+    this.recoverServerState(false);
+  }
+
+  private recoverServerState(opening: boolean) {
     const token = ++this.reconnectSyncToken;
     const activityRevision = this.activityRevision;
 
@@ -615,6 +628,8 @@ export class OpenCodeThreadController implements OpenCodeThreadControllerLike {
         )
           return;
         const status = response.data?.[this.sessionId];
+        // A prompt sent just before opening may not have reached the server.
+        if (opening && (status?.type ?? "idle") === "idle") return;
         if (status) {
           this.dispatch({ type: "session.status", status });
         } else {

@@ -91,3 +91,38 @@ it("reconnects when a listener returns after the replay window", async () => {
   );
   source.dispose();
 });
+
+it("greets a listener that joins a live stream, but not one that joins after it drops", async () => {
+  vi.useFakeTimers();
+  const drop = Promise.withResolvers<void>();
+  const source = new OpenCodeEventSource({
+    event: {
+      subscribe: async () => ({
+        stream: (async function* () {
+          yield { type: "server.connected", properties: {} };
+          await drop.promise;
+        })(),
+      }),
+    },
+  } as never);
+  const first = vi.fn();
+  const live = vi.fn();
+  const late = vi.fn();
+
+  source.subscribe(first);
+  await vi.advanceTimersByTimeAsync(0);
+  source.subscribe(live);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(first).toHaveBeenCalledOnce();
+  expect(live).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ type: "server.connected" }),
+  );
+
+  drop.resolve();
+  await vi.advanceTimersByTimeAsync(0);
+  source.subscribe(late);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(late).not.toHaveBeenCalled();
+
+  source.dispose();
+});

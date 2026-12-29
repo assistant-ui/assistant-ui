@@ -4,8 +4,12 @@ import {
   projectOpenCodeThreadRepository,
 } from "./openCodeMessageProjection";
 import { OpenCodeThreadController } from "./OpenCodeThreadController";
-import { STREAM_RECONNECTED_EVENT_TYPE } from "./OpenCodeEventSource";
+import {
+  OpenCodeEventSource,
+  STREAM_RECONNECTED_EVENT_TYPE,
+} from "./OpenCodeEventSource";
 import { rejectWhenThrowing } from "./testUtils";
+import type { AppendMessage } from "@assistant-ui/react";
 import type {
   OpenCodeServerEvent,
   PermissionRequest,
@@ -70,6 +74,17 @@ const createQuestionRequest = (
   sessionID: "ses_1",
   questions: [],
   ...overrides,
+});
+
+const createUserMessage = (text: string): AppendMessage => ({
+  role: "user",
+  parentId: null,
+  sourceId: null,
+  content: [{ type: "text", text }],
+  attachments: [],
+  metadata: { custom: {} },
+  runConfig: {},
+  createdAt: new Date(),
 });
 
 const createEventSource = () => {
@@ -137,6 +152,13 @@ const streamReconnected: OpenCodeServerEvent = {
   type: STREAM_RECONNECTED_EVENT_TYPE,
   sessionId: undefined,
   raw: undefined,
+  properties: {},
+};
+
+const serverConnected: OpenCodeServerEvent = {
+  type: "server.connected",
+  sessionId: undefined,
+  raw: {},
   properties: {},
 };
 
@@ -4529,6 +4551,277 @@ describe("OpenCodeThreadController", () => {
     expect(controller.getState().sessionStatus).toMatchObject({
       type: "idle",
     });
+  });
+
+  it("shows what the server was already waiting on when a session opens", async () => {
+    const eventSource = createEventSource();
+    const client = createReconnectClient({
+      messages: vi.fn(({ sessionID }: { sessionID: string }) =>
+        Promise.resolve({
+          data:
+            sessionID === "ses_1"
+              ? [createTaskMessage("ses_1", "message_1", ["ses_child"])]
+              : [],
+        }),
+      ),
+      status: vi.fn().mockResolvedValue({ data: { ses_1: { type: "busy" } } }),
+      permissions: vi.fn().mockResolvedValue({
+        data: [
+          createPermissionRequest(),
+          createPermissionRequest({ id: "child", sessionID: "ses_child" }),
+          createPermissionRequest({ id: "other", sessionID: "ses_other" }),
+        ],
+      }),
+      questions: vi.fn().mockResolvedValue({ data: [createQuestionRequest()] }),
+    });
+    const controller = new OpenCodeThreadController(
+      client as never,
+      () => eventSource,
+      "ses_1",
+    );
+    controller.subscribe(vi.fn());
+    void controller.load();
+
+    eventSource.emit(serverConnected);
+
+    await waitFor(() => {
+      const { interactions, childSessionsById } = controller.getState();
+      expect(Object.keys(interactions.permissions.pending)).toEqual(["perm_1"]);
+      expect(Object.keys(interactions.questions.pending)).toEqual(["q_1"]);
+      expect(
+        Object.keys(
+          childSessionsById.ses_child!.interactions.permissions.pending,
+        ),
+      ).toEqual(["child"]);
+    });
+    expect(controller.getState().sessionStatus).toEqual({ type: "busy" });
+  });
+
+  it("keeps live answers and newer requests over an older opening response", async () => {
+    const eventSource = createEventSource();
+    const permissions = createDeferred<{ data: PermissionRequest[] }>();
+    const questions = createDeferred<{ data: QuestionRequest[] }>();
+    const client = createReconnectClient({
+      permissions: vi.fn(() => permissions.promise),
+      questions: vi.fn(() => questions.promise),
+    });
+    const controller = new OpenCodeThreadController(
+      client as never,
+      () => eventSource,
+      "ses_1",
+    );
+    controller.subscribe(vi.fn());
+
+    eventSource.emit(serverConnected);
+    const emit = (type: string, properties: object) =>
+      eventSource.emit({
+        type,
+        sessionId: "ses_1",
+        properties: { ...properties },
+        raw: {},
+      });
+    emit("permission.replied", { requestID: "perm_1", reply: "once" });
+    emit("question.rejected", { requestID: "q_1" });
+    emit("permission.asked", createPermissionRequest({ id: "perm_new" }));
+    emit("question.asked", createQuestionRequest({ id: "q_new" }));
+    permissions.resolve({ data: [createPermissionRequest()] });
+    questions.resolve({ data: [createQuestionRequest()] });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    const { interactions } = controller.getState();
+    expect(Object.keys(interactions.permissions.pending)).toEqual(["perm_new"]);
+    expect(Object.keys(interactions.questions.pending)).toEqual(["q_new"]);
+  });
+
+  it.each(["disposal", "a reconnect"])(
+    "ignores opening responses that arrive after %s",
+    async (interruption) => {
+      const eventSource = createEventSource();
+      const status = createDeferred<{ data: Record<string, unknown> }>();
+      const permissions = createDeferred<{ data: PermissionRequest[] }>();
+      const client = createReconnectClient({
+        status: vi
+          .fn()
+          .mockReturnValueOnce(status.promise)
+          .mockRejectedValue(new Error("unavailable")),
+        permissions: vi
+          .fn()
+          .mockReturnValueOnce(permissions.promise)
+          .mockResolvedValue({ data: [] }),
+      });
+      const controller = new OpenCodeThreadController(
+        client as never,
+        () => eventSource,
+        "ses_1",
+      );
+      controller.subscribe(vi.fn());
+
+      eventSource.emit(serverConnected);
+      expect(client.permission.list).toHaveBeenCalledOnce();
+      if (interruption === "disposal") controller.dispose();
+      else eventSource.emit(streamReconnected);
+      status.resolve({ data: { ses_1: { type: "busy" } } });
+      permissions.resolve({ data: [createPermissionRequest()] });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(controller.getState().sessionStatus).toBeNull();
+      expect(controller.getState().interactions.permissions.pending).toEqual(
+        {},
+      );
+    },
+  );
+
+  it("still opens a session on a server without the recovery endpoints", async () => {
+    const eventSource = createEventSource();
+    const missing = () => rejectWhenThrowing(new Error("404"));
+    const client = createReconnectClient({
+      status: missing(),
+      permissions: missing(),
+      questions: missing(),
+    });
+    const controller = new OpenCodeThreadController(
+      client as never,
+      () => eventSource,
+      "ses_1",
+    );
+    controller.subscribe(vi.fn());
+    const load = controller.load();
+
+    eventSource.emit(serverConnected);
+    expect(client.question.list).toHaveBeenCalledOnce();
+    eventSource.emit(createPermissionAskedEvent());
+    await load;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    const { loadState, sessionStatus, interactions } = controller.getState();
+    expect(loadState.type).toBe("ready");
+    expect(sessionStatus).toBeNull();
+    expect(Object.keys(interactions.permissions.pending)).toEqual(["perm_1"]);
+  });
+
+  it("asks for pending work once when a reconnect is followed by the greeting", () => {
+    const eventSource = createEventSource();
+    const client = createReconnectClient();
+    const controller = new OpenCodeThreadController(
+      client as never,
+      () => eventSource,
+      "ses_1",
+    );
+    controller.subscribe(vi.fn());
+
+    eventSource.emit(streamReconnected);
+    eventSource.emit(serverConnected);
+
+    expect(client.session.status).toHaveBeenCalledOnce();
+    expect(client.permission.list).toHaveBeenCalledOnce();
+    expect(client.question.list).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    { reported: "no status", data: {} },
+    { reported: "idle", data: { ses_1: { type: "idle" } } },
+  ])(
+    "keeps a prompt sent before the first connection running when the server reports $reported",
+    async ({ data }) => {
+      const eventSource = createEventSource();
+      const status = vi.fn().mockResolvedValue({ data });
+      const client = createReconnectClient({ status });
+      Object.assign(client.session, {
+        promptAsync: vi.fn().mockResolvedValue({}),
+      });
+      const controller = new OpenCodeThreadController(
+        client as never,
+        () => eventSource,
+        "ses_1",
+      );
+      await controller.sendMessage(createUserMessage("Hello"));
+      controller.subscribe(vi.fn());
+
+      eventSource.emit(serverConnected);
+      expect(status).toHaveBeenCalledOnce();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(controller.getState().runState.type).toBe("streaming");
+    },
+  );
+
+  it("keeps a cancelled run idle when an older opening status arrives", async () => {
+    const eventSource = createEventSource();
+    const status = createDeferred<{ data: Record<string, unknown> }>();
+    const client = createReconnectClient({
+      status: vi.fn(() => status.promise),
+    });
+    Object.assign(client.session, {
+      promptAsync: vi.fn().mockResolvedValue({}),
+      abort: vi.fn().mockResolvedValue({}),
+    });
+    const controller = new OpenCodeThreadController(
+      client as never,
+      () => eventSource,
+      "ses_1",
+    );
+    await controller.sendMessage(createUserMessage("Hello"));
+    controller.subscribe(vi.fn());
+
+    eventSource.emit(serverConnected);
+    await controller.cancel();
+    eventSource.emit({
+      type: "session.idle",
+      sessionId: "ses_1",
+      properties: { sessionID: "ses_1" },
+      raw: {},
+    });
+    status.resolve({ data: { ses_1: { type: "busy" } } });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(controller.getState().sessionStatus).toEqual({ type: "idle" });
+    expect(controller.getState().runState).toEqual({ type: "idle" });
+  });
+
+  it("asks for pending work once per session opened on a live stream", async () => {
+    const client = {
+      ...createReconnectClient({
+        permissions: vi.fn().mockResolvedValue({
+          data: [createPermissionRequest({ sessionID: "ses_2" })],
+        }),
+      }),
+      event: {
+        subscribe: async (_: unknown, options: { signal: AbortSignal }) => ({
+          stream: (async function* () {
+            yield { type: "server.connected", properties: {} };
+            await new Promise<void>((resolve) =>
+              options.signal.addEventListener("abort", () => resolve(), {
+                once: true,
+              }),
+            );
+          })(),
+        }),
+      },
+    };
+    const eventSource = new OpenCodeEventSource(client as never);
+    onTestFinished(() => eventSource.dispose());
+    const open = (sessionId: string) =>
+      new OpenCodeThreadController(
+        client as never,
+        () => eventSource,
+        sessionId,
+      );
+    open("ses_1").subscribe(vi.fn());
+    await waitFor(() => expect(client.permission.list).toHaveBeenCalledOnce());
+
+    const second = open("ses_2");
+    // StrictMode subscribes, unsubscribes, and subscribes again in one tick.
+    second.subscribe(vi.fn())();
+    second.subscribe(vi.fn());
+
+    await waitFor(() =>
+      expect(
+        second.getState().interactions.permissions.pending.perm_1,
+      ).toBeDefined(),
+    );
+    expect(client.session.status).toHaveBeenCalledTimes(2);
+    expect(client.permission.list).toHaveBeenCalledTimes(2);
+    expect(client.question.list).toHaveBeenCalledTimes(2);
   });
 
   it("ignores a reconnect status response older than a live status event", async () => {
