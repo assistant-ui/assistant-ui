@@ -439,6 +439,126 @@ describe("applyA2uiOperations", () => {
     });
   });
 
+  it("deletes object keys and array slots when value is omitted in v0.9 and v0.9.1", () => {
+    const dataModel = {
+      profile: { name: "Ada", role: "admin" },
+      tags: ["first", "second"],
+    };
+    const state: A2uiState = new Map([
+      ["main", { components: new Map(), dataModel }],
+    ]);
+
+    const result = applyA2uiOperations(state, [
+      {
+        version: "v0.9",
+        updateDataModel: { surfaceId: "main", path: "/profile/name" },
+      },
+      {
+        version: "v0.9.1",
+        updateDataModel: { surfaceId: "main", path: "/tags/1" },
+      },
+    ]);
+
+    expect(result.warnings).toEqual([]);
+    const resultModel = result.state.get("main")?.dataModel as typeof dataModel;
+    expect(resultModel.profile).toEqual({ role: "admin" });
+    expect(resultModel.tags).toHaveLength(2);
+    expect(resultModel.tags[0]).toBe("first");
+    expect(Object.prototype.hasOwnProperty.call(resultModel.tags, 1)).toBe(
+      false,
+    );
+    expect(dataModel).toEqual({
+      profile: { name: "Ada", role: "admin" },
+      tags: ["first", "second"],
+    });
+  });
+
+  it("clears the data model root when value is omitted in v0.9 and still warns in v1.0", () => {
+    const state: A2uiState = new Map([
+      [
+        "main",
+        { components: new Map(), dataModel: { profile: { name: "Ada" } } },
+      ],
+    ]);
+
+    const v09Root = applyA2uiOperations(state, [
+      { version: "v0.9", updateDataModel: { surfaceId: "main", path: "/" } },
+    ]);
+    expect(v09Root.warnings).toEqual([]);
+    expect(v09Root.state.get("main")?.dataModel).toBeUndefined();
+
+    const v091DefaultPath = applyA2uiOperations(state, [
+      { version: "v0.9.1", updateDataModel: { surfaceId: "main" } },
+    ]);
+    expect(v091DefaultPath.warnings).toEqual([]);
+    expect(v091DefaultPath.state.get("main")?.dataModel).toBeUndefined();
+
+    const v10Missing = applyA2uiOperations(state, [
+      {
+        version: "v1.0",
+        updateDataModel: { surfaceId: "main", path: "/profile/name" },
+      },
+    ]);
+    expect(v10Missing.warnings).toEqual([
+      "Operation at index 0 has no data model value.",
+    ]);
+    expect(v10Missing.state.get("main")?.dataModel).toEqual({
+      profile: { name: "Ada" },
+    });
+  });
+
+  it("does not create missing paths and still warns on invalid pointers when value is omitted in v0.9", () => {
+    const dataModel = { profile: { name: "Ada" }, tags: ["first", "second"] };
+    const state: A2uiState = new Map([
+      ["main", { components: new Map(), dataModel }],
+    ]);
+
+    const result = applyA2uiOperations(state, [
+      {
+        version: "v0.9",
+        updateDataModel: { surfaceId: "main", path: "/missing/value" },
+      },
+      {
+        version: "v0.9",
+        updateDataModel: { surfaceId: "main", path: "/tags/-" },
+      },
+      {
+        version: "v0.9",
+        updateDataModel: { surfaceId: "main", path: "/tags/7" },
+      },
+      {
+        version: "v0.9",
+        updateDataModel: { surfaceId: "main", path: "relative" },
+      },
+      {
+        version: "v0.9",
+        updateDataModel: { surfaceId: "main", path: null },
+      },
+    ]);
+
+    expect(result.warnings).toEqual([
+      "Operation at index 3 has an invalid JSON Pointer path.",
+      "Operation at index 4 has a malformed data model path.",
+    ]);
+    expect(result.state.get("main")?.dataModel).toBe(dataModel);
+  });
+
+  it("writes the data model root when a value has a null path", () => {
+    const state: A2uiState = new Map([
+      ["main", { components: new Map(), dataModel: { a: 1 } }],
+    ]);
+
+    const result = applyA2uiOperations(state, [
+      {
+        version: "v0.9",
+        updateDataModel: { surfaceId: "main", path: null, value: { a: 2 } },
+      },
+    ]);
+
+    expect(result.warnings).toEqual([]);
+    expect(result.state.get("main")?.dataModel).toEqual({ a: 2 });
+  });
+
   it("does not create missing paths for null updates", () => {
     const dataModel = { profile: { name: "Ada" }, tags: ["first", "second"] };
     const state: A2uiState = new Map([
