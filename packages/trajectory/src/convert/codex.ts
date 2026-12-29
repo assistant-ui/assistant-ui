@@ -530,8 +530,10 @@ export function codexFold({ path, session }: CodexFoldOptions): LogFold {
     }
     if (o.type === "token_usage_record") {
       const name = str(p.model);
-      if (open && !open.model && name)
+      if (open && !open.model && name) {
         open.model = { name, provider: "openai" };
+        changed.add(open);
+      }
       return;
     }
     if (o.type === "compacted") {

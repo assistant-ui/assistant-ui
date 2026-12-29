@@ -336,6 +336,35 @@ describe("readMessages on a Codex rollout", () => {
       expect(inPages(lines, count)).toEqual(read(lines).messages);
   });
 
+  it("looks only so far for the turn's model, lines it doesn't know included", () => {
+    let asked = 0;
+    const [unknown] = entriesOf([event("new_kind", { text: "x".repeat(1e6) })]);
+    const lines = function* () {
+      yield* entriesOf([
+        says("u1", "user", "Go"),
+        says("a1", "assistant", "Sure"),
+      ]).toReversed();
+      for (; asked < 100; asked++) yield unknown!;
+    };
+    expect(ids(readMessages(format, lines(), { count: 1 }).messages)).toEqual([
+      "a1",
+    ]);
+    expect(asked).toBeLessThan(20);
+  });
+
+  it("tells of a model that comes after the answer", () => {
+    const fold = codexFold(options);
+    fold.line(JSON.stringify(says("a1", "assistant", "Sure")), 1);
+    fold.takeChanges();
+    fold.line(
+      JSON.stringify(line("token_usage_record", { model: "gpt-6" })),
+      2,
+    );
+    expect([...fold.takeChanges().changed]).toMatchObject([
+      { model: { name: "gpt-6" } },
+    ]);
+  });
+
   it("reads an output line that has no output", () => {
     const lines = [
       ...ANSWERING,

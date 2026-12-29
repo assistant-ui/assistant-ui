@@ -179,6 +179,8 @@ export const pickRollout: LogFormat["pick"] = (lines, { count, tip }) => {
   let last = tip ? undefined : Infinity;
   const taken = new Set<string>();
   for (const entry of lines) {
+    if (above) far += entry.text.length;
+    if (far > NEAR) break;
     const line = lineOf(entry.text);
     if (!line) continue;
     if (line.base) {
@@ -197,10 +199,9 @@ export const pickRollout: LogFormat["pick"] = (lines, { count, tip }) => {
     }
     if (line.undo) undo = line.undo;
     if (above) {
-      far += entry.text.length;
-      if (line.model === "turn") picked.push({ ...entry, id, line });
-      if (line.model === "turn" || far > NEAR) break;
-      continue;
+      if (line.model !== "turn") continue;
+      picked.push({ ...entry, id, line });
+      break;
     }
     if (line.ends) open = false;
     if (last === undefined && id === tip) last = entry.at;
