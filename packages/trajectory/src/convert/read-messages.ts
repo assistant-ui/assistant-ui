@@ -1,6 +1,6 @@
 // The last messages of a log, read from its end up, for a reader that never holds the whole file. How an agent's lines
-// hang together says which ones a page needs (pickBranch); those go through the agent's own fold, so a message is the
-// step `convert` makes of them.
+// hang together says which ones a page needs (pickBranch, and Codex's in read-codex.ts); those go through the agent's own
+// fold, so a message is the step `convert` makes of them.
 import {
   answersOf,
   asUser,
@@ -11,8 +11,10 @@ import {
   str,
   type Json,
 } from "./claude-code-fold.ts";
+import { codexFold } from "./codex.ts";
 import { toJson } from "./json.ts";
 import { messageFrom, type Message } from "./message.ts";
+import { pickRollout } from "./read-codex.ts";
 import { NAMESPACE, foldLines, type LogFold } from "./shared.ts";
 import { withoutTag } from "../tree/scan.ts";
 
@@ -46,18 +48,26 @@ interface LogLine {
 /** How an agent's log is read. */
 export interface LogFormat {
   agent: string;
-  /** The lines the last `count` messages need, in the order of the conversation; `id`: of a message that starts there. */
+  /**
+   * The lines the last `count` messages need, in the order of the conversation; `id`: of a message that starts there;
+   * `isBelow`: that message isn't the page's, and the line only says more of those that are.
+   */
   pick(
     lines: Iterable<LogEntry>,
     options: { count: number; tip?: string },
-  ): { lines: (LogEntry & { id: string })[]; above: MessagePage["above"] };
+  ): {
+    lines: (LogEntry & { id: string; isBelow?: true })[];
+    above: MessagePage["above"];
+  };
   fold(): LogFold;
+  /** Every answer that finished has a stop reason. */
+  marksEnd: boolean;
 }
 
 export interface MessagePage {
   messages: Message[];
-  /** For the page above: the lines that end at or before `at`, with `line` as its tip. None: the conversation begins here. */
-  above: { at: number; line: string } | undefined;
+  /** For the page above: the lines that end at or before `at`, with `line` as its tip; `log`: of another log, by its id. */
+  above: { at: number; line: string; log?: string } | undefined;
 }
 
 /** The system lines the fold makes steps of when they say something. */
@@ -140,7 +150,7 @@ function claudeCodeLine(text: string): LogLine | undefined {
 
 /** The logs readMessages reads, by agent name. */
 export const logFormats: Record<
-  "claude-code",
+  "claude-code" | "codex",
   /** The log's path in the agent's store, and its session. */
   (options: { path: string; session: string }) => LogFormat
 > = {
@@ -148,6 +158,13 @@ export const logFormats: Record<
     agent: "claude-code",
     pick: pickBranch,
     fold: () => claudeCodeFold(options),
+    marksEnd: true,
+  }),
+  codex: (options) => ({
+    agent: "codex",
+    pick: pickRollout,
+    fold: () => codexFold(options),
+    marksEnd: false,
   }),
 };
 
@@ -310,13 +327,21 @@ export function readMessages(
     const isFree = sent !== undefined && !own.has(sent);
     const id = isFree ? sent : more ? `${name}#${more}` : name;
     const isLast = options.tip === undefined && i >= last;
-    return messageFrom(step, { id, harness: format.agent, isLast });
+    return messageFrom(step, {
+      id,
+      harness: format.agent,
+      isLast,
+      marksEnd: format.marksEnd,
+    });
   });
   // Words that were delivered again are the message that is there already.
   const seen = new Set<string>();
   const isNew = ({ id }: Message) => !seen.has(id) && seen.add(id);
   return {
-    messages: messages.filter((one) => !isReminder(one) && isNew(one)),
+    messages: messages.filter(
+      (one, i) =>
+        !page[starts[i]! - 1]!.isBelow && !isReminder(one) && isNew(one),
+    ),
     above,
   };
 }

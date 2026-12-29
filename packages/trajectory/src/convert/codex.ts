@@ -19,6 +19,8 @@
 //   response_item *_output           the output and end of the action with that call_id
 //   event_msg item_completed         what a script (the custom_tool_call `exec`, which newer Codex runs its tools from)
 //                                    ran: the command, patch or MCP call, shown in the script's place (addCall)
+//   token_usage_record               the model a model call ran with, where no turn_context said it
+//   event_msg task_started, turn_started   a turn's start
 //   event_msg token_count            ends a model call: its step's metrics (last_token_usage; input counts the cached)
 //   event_msg task_complete, turn_aborted   the turn's end: its last agent step completed, or cancelled
 //   event_msg error                  a system step with the error
@@ -412,6 +414,8 @@ export function codexFold({ path, session }: CodexFoldOptions): LogFold {
   const cells = new Map<string, Script>();
   /** The agent step of the model call going on. */
   let open: Step | undefined;
+  /** How many steps there were when the turn started. */
+  let turn = 0;
 
   const push = (step: Step) => {
     step.step_id = steps.length + 1;
@@ -445,7 +449,7 @@ export function codexFold({ path, session }: CodexFoldOptions): LogFold {
     }));
   };
   const lastAgent = () =>
-    [...steps].reverse().find((s) => s.source === "agent");
+    steps.slice(turn).findLast((s) => s.source === "agent");
   const addAction = (action: Action, at: string | undefined, n: number) => {
     const step = agentStep(at, n);
     (step.actions ??= []).push(action);
@@ -524,6 +528,12 @@ export function codexFold({ path, session }: CodexFoldOptions): LogFold {
       cwd ??= str(p.cwd);
       return;
     }
+    if (o.type === "token_usage_record") {
+      const name = str(p.model);
+      if (open && !open.model && name)
+        open.model = { name, provider: "openai" };
+      return;
+    }
     if (o.type === "compacted") {
       open = undefined;
       push({
@@ -559,6 +569,8 @@ export function codexFold({ path, session }: CodexFoldOptions): LogFold {
         };
         touch(open, at);
         open = undefined;
+      } else if (p.type === "task_started" || p.type === "turn_started") {
+        turn = steps.length;
       } else if (p.type === "item_completed") {
         addRan(p, at, n);
       } else if (

@@ -464,10 +464,12 @@ interface LogFormat {
   }): {
     lines: (LogEntry & {
       id: string;
+      isBelow?: true;
     })[];
     above: MessagePage["above"];
   };
   fold(): LogFold;
+  marksEnd: boolean;
 }
 
 interface MediaSource extends BlobReference {
@@ -516,6 +518,7 @@ interface MessagePage {
   above: {
     at: number;
     line: string;
+    log?: string;
   } | undefined;
 }
 
@@ -1219,7 +1222,7 @@ declare function isoTime(at: string | undefined): string | undefined;
 
 declare function link(doc: TrajectoryDocument): TrajectoryDocument;
 
-declare const logFormats: Record<"claude-code", (options: {
+declare const logFormats: Record<"claude-code" | "codex", (options: {
   path: string;
   session: string;
 }) => LogFormat>;

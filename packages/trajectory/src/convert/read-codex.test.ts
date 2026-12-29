@@ -1,0 +1,294 @@
+// @vitest-environment node
+import { describe, expect, it } from "vitest";
+import { codexFold } from "./codex.ts";
+import type { Message } from "./message.ts";
+import { logFormats, readMessages, type LogEntry } from "./read-messages.ts";
+import { foldText } from "./shared.ts";
+
+type Json = Record<string, unknown>;
+const options = { path: "sessions/2026/12/18/rollout.jsonl", session: "t1" };
+const format = logFormats.codex(options);
+
+const line = (type: string, payload: Json) => ({
+  type,
+  timestamp: "2026-12-18T10:00:00.000Z",
+  payload,
+});
+const event = (type: string, more: Json = {}) =>
+  line("event_msg", { type, ...more });
+const item = (type: string, more: Json) =>
+  line("response_item", { type, ...more });
+const says = (id: string, role: string, text: string) =>
+  item("message", { id, role, content: [{ type: "text", text }] });
+const model = (name: string) => line("turn_context", { model: name });
+const usage = event("token_count", {
+  info: { last_token_usage: { input_tokens: 7, output_tokens: 5 } },
+});
+
+const ANSWERING = [
+  line("session_meta", { id: "t1", cwd: "/repo" }),
+  event("task_started"),
+  model("gpt-6"),
+  says("u1", "user", "Begin"),
+  item("reasoning", { id: "rs1", summary: ["Hm"] }),
+  item("function_call", {
+    id: "fc1",
+    call_id: "c1",
+    name: "exec_command",
+    arguments: '{"cmd":"ls"}',
+  }),
+];
+const LOG = [
+  ...ANSWERING,
+  usage,
+  item("function_call_output", { call_id: "c1", output: "a.ts" }),
+  says("a1", "assistant", "One file"),
+  usage,
+  event("task_complete"),
+  event("task_started"),
+  model("gpt-6-mini"),
+  says("u2", "user", "And now?"),
+  item("reasoning", { id: "rs2", summary: [] }),
+  says("a2", "assistant", "Done"),
+  usage,
+  event("task_complete"),
+];
+
+const entriesOf = (lines: Json[]): LogEntry[] => {
+  let end = 0;
+  return lines.map((one) => {
+    const text = JSON.stringify(one);
+    const at = end;
+    end += text.length + 1;
+    return { text, at, end };
+  });
+};
+const read = (lines: Json[], count = 100) =>
+  readMessages(format, entriesOf(lines).toReversed(), { count });
+/** Every message, `count` at a time from the end up. */
+const inPages = (lines: Json[], count: number) => {
+  const entries = entriesOf(lines);
+  const messages: Message[] = [];
+  let page = readMessages(format, entries.toReversed(), { count });
+  messages.unshift(...page.messages);
+  while (page.above) {
+    const { at, line: tip } = page.above;
+    const above = entries.filter(({ end }) => end <= at).reverse();
+    page = readMessages(format, above, { count, tip });
+    messages.unshift(...page.messages);
+  }
+  return messages;
+};
+const ids = (messages: readonly Message[]) => messages.map(({ id }) => id);
+
+describe("readMessages on a Codex rollout", () => {
+  it("makes what one model call wrote one message, under its first item's id", () => {
+    const { messages, above } = read(LOG);
+    expect(above).toBeUndefined();
+    expect(ids(messages)).toEqual(["u1", "rs1", "a1", "u2", "rs2"]);
+    expect(messages[1]).toEqual({
+      type: "message",
+      id: "rs1",
+      role: "assistant",
+      status: "done",
+      harness: "codex",
+      model: "gpt-6",
+      at: "2026-12-18T10:00:00.000Z",
+      tokens: { input: 7, output: 5 },
+      children: [
+        { type: "reasoning", text: "Hm" },
+        {
+          type: "call",
+          id: "c1",
+          name: "exec_command",
+          status: "done",
+          input: { cmd: "ls" },
+          preview: "a.ts",
+          bytes: 4,
+        },
+      ],
+    });
+    const { steps } = foldText(
+      codexFold(options),
+      LOG.map((one) => JSON.stringify(one)).join("\n"),
+    );
+    expect(messages).toHaveLength(steps.length);
+  });
+
+  it.each([1, 2, 3])(
+    "gives the same messages %i at a time, each with its model",
+    (count) => expect(inPages(LOG, count)).toEqual(read(LOG).messages),
+  );
+
+  it("says whether an answer and its call still go on", () => {
+    const stateOf = (lines: Json[]) => {
+      const { status, children } = read(lines).messages[1]!;
+      const call = children.find((part) => part.type === "call");
+      return [status, call?.status];
+    };
+    expect(stateOf(ANSWERING)).toEqual(["done", "running"]);
+    expect(stateOf([...ANSWERING, event("turn_aborted")])).toEqual([
+      "interrupted",
+      "unknown",
+    ]);
+    const thinking = read(ANSWERING.slice(0, -1)).messages;
+    expect(thinking.at(-1)!.status).toBe("streaming");
+  });
+
+  it("keeps a command that ends among later messages with the answer that ran it", () => {
+    const t = (seconds: number) => Date.UTC(2026, 11, 18, 10, 0, seconds);
+    const at = (seconds: number, one: Json) => ({
+      ...one,
+      timestamp: new Date(t(seconds)).toISOString(),
+    });
+    const exec = (n: number) =>
+      item("custom_tool_call", {
+        id: `x${n}`,
+        call_id: `s${n}`,
+        name: "exec",
+        input: `run(${n})`,
+      });
+    const output = (call_id: string, text: string) =>
+      item("custom_tool_call_output", { call_id, output: text });
+    const ran = (id: string, from: number, till: number) =>
+      event("item_completed", {
+        started_at_ms: t(from),
+        completed_at_ms: t(till),
+        item: {
+          type: "CommandExecution",
+          id,
+          command: ["bash", "-lc", id],
+          aggregated_output: `${id} done`,
+          exit_code: 0,
+        },
+      });
+    const lines = [
+      at(0, says("u1", "user", "Begin")),
+      at(1, exec(1)),
+      at(3, output("s1", "Script running with cell ID 7\nOutput:\n")),
+      at(3, usage),
+      at(4, exec(2)),
+      at(5, ran("npm test", 4, 5)),
+      at(6, output("s2", "Script completed\nOutput:\n")),
+      at(6, usage),
+      at(7, says("a3", "assistant", "Waiting")),
+      at(
+        7,
+        item("function_call", {
+          id: "w1",
+          call_id: "w1",
+          name: "wait",
+          arguments: '{"cell_id":"7"}',
+        }),
+      ),
+      at(8, ran("npm run dev", 2, 8)),
+      at(9, output("w1", "Script completed\nOutput:\nup\n")),
+      at(9, usage),
+      at(10, says("a4", "assistant", "All done")),
+    ];
+    expect(read(lines).messages[1]!.children[0]).toMatchObject({
+      name: "exec_command",
+      preview: "npm run dev done",
+    });
+    for (const count of [1, 2, 3])
+      expect(inPages(lines, count)).toEqual(read(lines).messages);
+  });
+
+  it("doesn't call the answer before an aborted turn interrupted", () => {
+    const { messages } = read([
+      ...LOG,
+      event("task_started"),
+      says("u3", "user", "Stop that"),
+      event("turn_aborted"),
+    ]);
+    expect(messages.map(({ status }) => status)).not.toContain("interrupted");
+  });
+
+  it("takes an answer's model from its own usage where the turn's start is far", () => {
+    const { messages } = read([
+      says("u1", "user", "Begin"),
+      says("a1", "assistant", "Sure"),
+      line("token_usage_record", { model: "gpt-6" }),
+      usage,
+    ]);
+    expect(messages[1]!.model).toBe("gpt-6");
+  });
+
+  it("ends a page at the tip it is given", () => {
+    const page = (tip: string) =>
+      readMessages(format, entriesOf(LOG).toReversed(), { count: 9, tip });
+    expect(ids(page("a1").messages)).toEqual(["u1", "rs1", "a1"]);
+  });
+
+  it("leaves out the turns that were taken back, one after the other", () => {
+    const again = (id: string) => [
+      event("task_started"),
+      says(id, "user", "Instead"),
+      event("task_complete"),
+    ];
+    const back = (num_turns: number) =>
+      event("thread_rolled_back", { num_turns });
+    expect(ids(read([...LOG, back(1), ...again("u3")]).messages)).toEqual([
+      ...["u1", "rs1", "a1"],
+      "u3",
+    ]);
+    expect(
+      ids(
+        read([...LOG, back(1), ...again("u3"), back(2), ...again("u4")])
+          .messages,
+      ),
+    ).toEqual(["u4"]);
+  });
+
+  it("goes on in the rollout a reverted thread took its history from", () => {
+    const { messages, above } = read([
+      line("session_meta", {
+        id: "t1",
+        history_base: { thread_id: "r1", end_byte_offset: 420 },
+      }),
+      event("task_started"),
+      says("u9", "user", "Go on"),
+    ]);
+    expect(ids(messages)).toEqual(["u9"]);
+    expect(above).toMatchObject({ at: 420, log: "r1" });
+  });
+
+  it("reads a call's arguments nested deeper than an engine writes", () => {
+    const deep = `${'{"a":'.repeat(20_000)}1${"}".repeat(20_000)}`;
+    const { messages } = read([
+      says("u1", "user", "Begin"),
+      item("function_call", { id: "fc1", call_id: "c1", arguments: deep }),
+    ]);
+    expect(messages).toHaveLength(2);
+    expect(JSON.stringify(messages[1])).toContain("[nested too deep]");
+  });
+
+  it("never gives two messages of a page the same id", () => {
+    const entries = entriesOf([...LOG, says("u1", "user", "Same id")]);
+    const { messages } = readMessages(format, entries.toReversed(), {
+      count: 9,
+    });
+    expect(ids(messages)).toEqual([
+      `u1@${entries[3]!.at}`,
+      ...["rs1", "a1", "u2", "rs2"],
+      "u1",
+    ]);
+  });
+
+  it("names a message that has no id by where it starts", () => {
+    const entries = entriesOf([
+      ...LOG,
+      line("compacted", { message: "So far" }),
+    ]);
+    const { messages } = readMessages(format, entries.toReversed(), {
+      count: 1,
+    });
+    expect(messages).toMatchObject([
+      {
+        id: `@${entries.at(-1)!.at}`,
+        role: "system",
+        children: [{ type: "compaction", summary: "So far" }],
+      },
+    ]);
+  });
+});

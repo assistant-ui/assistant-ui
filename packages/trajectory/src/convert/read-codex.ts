@@ -1,0 +1,220 @@
+// The lines of a Codex rollout's last messages, picked from its end up (read-messages.ts). A rollout is one sequence: what
+// the model wrote until its call ended is one message, and a line can take back turns above it. A command can end long
+// after the answer that ran it, among the lines of later messages: a page that has such a line without what ran it lets
+// the page above read down to it. A thread that was reverted goes on in a rollout of its own, whose first line says where
+// in the old one its history ends.
+import { isObj, str, type Json } from "./claude-code-fold.ts";
+import { toJson } from "./json.ts";
+import type { LogEntry, LogFormat, MessagePage } from "./read-messages.ts";
+
+interface RolloutLine {
+  /** A piece of the model's answer, or a message of its own; else it is read with the messages around it. */
+  kind?: "answer" | "own";
+  id?: string | undefined;
+  /** The answer above it is over. */
+  ends?: boolean;
+  /** A turn starts here. */
+  turn?: boolean;
+  /** The turns it takes back. */
+  undo?: number;
+  /** Where the history above it is. */
+  base?: { log: string; at: number };
+  /** A script's call, or the output of a call, and when. */
+  script?: string | undefined;
+  output?: string | undefined;
+  time: number;
+  /** The script that went on after its call, by its cell; and the one a call waits for. */
+  cell?: string | undefined;
+  waits?: { cell: string; call: string };
+  /** It names the model of the turn's calls below it, or of the one call above it. */
+  model?: "turn" | "call";
+  /** When what a script ran, and this line tells of, began. */
+  since?: number;
+}
+
+/** How far, in characters, a page reads past itself: down for its commands' ends, up for the model of an older Codex. */
+const NEAR = 16 << 20;
+const CELL = /Script running with cell ID ([^\s"\\]+)/;
+
+function lineOf(text: string): RolloutLine | undefined {
+  let o: unknown;
+  try {
+    o = JSON.parse(text);
+  } catch {}
+  if (!isObj(o)) return undefined;
+  const p: Json = isObj(o.payload) ? o.payload : {};
+  const call = str(p.call_id);
+  const id = str(p.id) ?? call;
+  const time = Date.parse(str(o.timestamp) ?? "");
+  if (o.type === "session_meta") {
+    const { thread_id: log, end_byte_offset: at } = isObj(p.history_base)
+      ? p.history_base
+      : {};
+    return str(log) && typeof at === "number"
+      ? { time, base: { log, at } }
+      : { time };
+  }
+  if (o.type === "turn_context") return { time, model: "turn" };
+  if (o.type === "token_usage_record")
+    return str(p.model) ? { time, model: "call" } : { time };
+  if (o.type === "compacted") return { time, kind: "own", ends: true };
+  if (o.type === "event_msg")
+    switch (p.type) {
+      case "token_count":
+        return { time, ends: isObj(p.info) && isObj(p.info.last_token_usage) };
+      case "task_started":
+      case "turn_started":
+        return { time, ends: true, turn: true };
+      case "task_complete":
+      case "turn_complete":
+      case "turn_aborted":
+        return { time, ends: true };
+      case "thread_rolled_back":
+        return { time, ends: true, undo: Number(p.num_turns) || 0 };
+      case "error":
+        return str(p.message) ? { time, kind: "own", ends: true } : undefined;
+      case "item_completed":
+        return typeof p.started_at_ms === "number"
+          ? { time, since: p.started_at_ms }
+          : { time };
+      default:
+        return undefined;
+    }
+  if (o.type !== "response_item") return undefined;
+  switch (p.type) {
+    case "message":
+      return p.role === "assistant"
+        ? { time, kind: "answer", id }
+        : { time, kind: "own", id, ends: true };
+    case "reasoning":
+    case "local_shell_call":
+    case "web_search_call":
+      return { time, kind: "answer", id };
+    case "custom_tool_call":
+      return {
+        time,
+        kind: "answer",
+        id,
+        ...(p.name === "exec" && { script: call }),
+      };
+    case "function_call": {
+      const cell = /"cell_id"\s*:\s*"?([^\s",}]+)/.exec(String(p.arguments));
+      return {
+        time,
+        kind: "answer",
+        id,
+        ...(p.name === "wait" &&
+          cell &&
+          call && { waits: { cell: cell[1]!, call } }),
+      };
+    }
+    case "function_call_output":
+    case "custom_tool_call_output":
+    case "local_shell_call_output":
+      return {
+        time,
+        ends: true,
+        output: call,
+        cell: CELL.exec(toJson(p.output).slice(0, 400))?.[1],
+      };
+    default:
+      return undefined;
+  }
+}
+
+type Read = LogEntry & { id: string; line: RolloutLine };
+
+/** The lines that tell of a script which isn't among them. */
+function strays(reads: readonly Read[]) {
+  const ended = new Map<string, number>();
+  const cells = new Set<string>();
+  const waits = new Map<string, string>();
+  for (const { line } of reads) {
+    if (line.waits) waits.set(line.waits.call, line.waits.cell);
+    if (line.cell) cells.add(line.cell);
+    else if (line.output) ended.set(line.output, line.time);
+  }
+  const scripts = reads.filter(({ line }) => line.script);
+  return reads.filter(({ line: { since, output = "" } }) => {
+    const cell = waits.get(output);
+    return since === undefined
+      ? cell !== undefined && !cells.has(cell)
+      : !scripts.some(
+          ({ line }) =>
+            line.time <= since &&
+            (ended.get(line.script!) ?? Infinity) >= since,
+        );
+  });
+}
+
+export const pickRollout: LogFormat["pick"] = (lines, { count, tip }) => {
+  const picked: Read[] = [];
+  /** The topmost message so far: its place in `picked`, and how many there are. */
+  let top = -1;
+  let messages = 0;
+  /** An answer is being read whose pieces may go on above. */
+  let open = false;
+  let undo = 0;
+  let above: MessagePage["above"];
+  let far = 0;
+  /** Where the page ends; the lines before it are read for what they say of it. */
+  let last = tip ? undefined : Infinity;
+  for (const entry of lines) {
+    const line = lineOf(entry.text);
+    if (!line) continue;
+    if (line.base) {
+      above = { at: line.base.at, line: "", log: line.base.log };
+      break;
+    }
+    // A model server can give an id twice (OpenAI's never does): the newest keeps it.
+    const isTaken = picked.some(({ id }) => id === line.id);
+    const id =
+      line.id === undefined || isTaken
+        ? `${line.id ?? ""}@${entry.at}`
+        : line.id;
+    if (undo) {
+      if (line.turn) undo--;
+      undo += line.undo ?? 0;
+      continue;
+    }
+    if (line.undo) undo = line.undo;
+    if (above) {
+      far += entry.text.length;
+      if (line.model === "turn") picked.push({ ...entry, id, line });
+      if (line.model === "turn" || far > NEAR) break;
+      continue;
+    }
+    if (line.ends) open = false;
+    if (last === undefined && id === tip) last = entry.at;
+    if (line.kind && !(open && line.kind === "answer")) {
+      if (messages >= count) {
+        const first = picked[top]!;
+        const spare = picked.splice(top + 1);
+        const ends = strays(picked).map(({ end }) => end);
+        const near = ends.filter((end) => end - first.at < NEAR);
+        above = { at: Math.max(first.at, ...near), line: id };
+        const answer = picked.findLast((read) => read.line.kind === "answer");
+        const context = spare.find((read) => read.line.model === "turn");
+        const isKnown = ({ line: { model }, at }: Read) =>
+          model === "call" || (model === "turn" && at < answer!.at);
+        if (!answer || picked.some(isKnown)) break;
+        if (!context) continue;
+        picked.push(context);
+        break;
+      }
+      if (last !== undefined) messages++;
+    }
+    picked.push({ ...entry, id, line });
+    if (line.kind) {
+      top = picked.length - 1;
+      open = line.kind === "answer";
+    }
+  }
+  return {
+    lines: picked.reverse().map(({ line: _, ...read }) => ({
+      ...read,
+      ...(read.at > (last ?? -1) && { isBelow: true }),
+    })),
+    above,
+  };
+};

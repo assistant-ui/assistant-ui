@@ -160,7 +160,8 @@ function fromOf({ source, extensions }: Step): Message["from"] {
 
 /**
  * A step as a message; `isLast`: nothing a person or the model wrote follows it. `running`: the calls the harness's
- * record says are running; without it, the last message's without a result are.
+ * record says are running; without it, the last message's without a result are. `marksEnd`: every answer that
+ * finished has a stop reason in the record.
  */
 export function messageFrom(
   step: Step,
@@ -169,16 +170,20 @@ export function messageFrom(
     harness,
     isLast,
     running,
+    marksEnd = true,
   }: {
     id: string;
     harness: string;
     isLast: boolean;
     running?: ReadonlySet<string>;
+    marksEnd?: boolean;
   },
 ): Message {
   const { metrics, compaction, error, stop_reason: stop } = step;
+  // A call of an answer whose turn is over got no result, and won't.
+  const isOpen = isLast && (!stop || stop === "tools");
   const children = (step.content ?? []).flatMap((part) =>
-    partOf(part, step, (call) => running?.has(call) ?? isLast),
+    partOf(part, step, (call) => running?.has(call) ?? isOpen),
   );
   const summary = compaction?.summary;
   if (compaction)
@@ -186,7 +191,9 @@ export function messageFrom(
   if (error) children.push({ type: "error", message: error.message ?? "" });
   const { input_tokens: input, output_tokens: output } = metrics ?? {};
   const from = fromOf(step);
-  const isOver = step.source !== "agent" || (stop && stop !== "cancelled");
+  const isOver =
+    step.source !== "agent" ||
+    (stop ? stop !== "cancelled" : !marksEnd && (metrics || !isLast));
   return {
     type: "message",
     id,
