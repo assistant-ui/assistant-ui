@@ -9,7 +9,7 @@ import {
   convertAdkMessage,
   createAdkMessageConverter,
 } from "./convertAdkMessages";
-import type { AdkMessage } from "./types";
+import type { AdkEvent, AdkEventPart, AdkMessage } from "./types";
 
 describe("createAdkMessageConverter - queued replies", () => {
   it("marks the gated call while its confirmation reply is buffered", () => {
@@ -1017,5 +1017,66 @@ describe("convertAdkMessage - unknown messages", () => {
     expect(messages).toMatchObject([
       { role: "user", content: [{ type: "text", text: "Hello" }] },
     ]);
+  });
+});
+
+describe("convertAdkMessage - parallel branches", () => {
+  const branchEvent = (
+    name: string,
+    part: AdkEventPart,
+    partial: boolean,
+    extra: Partial<AdkEvent> = {},
+  ): AdkEvent => ({
+    id: `${name}-${partial}`,
+    invocationId: "inv-1",
+    author: name,
+    branch: `research.${name}`,
+    partial,
+    content: { role: "model", parts: [part] },
+    ...extra,
+  });
+  const statusAfter = (events: AdkEvent[], isRunning: boolean) => {
+    const accumulator = new AdkEventAccumulator();
+    for (const event of events) accumulator.processEvent(event);
+    return convertExternalMessages(
+      accumulator.getMessages(),
+      convertAdkMessage,
+      isRunning,
+      {},
+    ).map((message) => message.status?.type);
+  };
+  const newsFinishesFirst = [
+    branchEvent("weather", { text: "It is " }, true),
+    branchEvent("news", { text: "Markets are up." }, true),
+    branchEvent("news", { text: "Markets are up." }, false),
+  ];
+
+  it("keeps the reply running until the earlier branch finishes", () => {
+    const resumed = [
+      ...newsFinishesFirst,
+      branchEvent("weather", { text: "sunny." }, true),
+    ];
+    const finished = [
+      ...resumed,
+      branchEvent("weather", { text: "It is sunny." }, false),
+    ];
+
+    expect(statusAfter(newsFinishesFirst, true)).toEqual(["running"]);
+    expect(statusAfter(resumed, true)).toEqual(["running"]);
+    expect(statusAfter(finished, false)).toEqual(["complete"]);
+  });
+
+  it("requires action when the earlier branch ends on a pending tool call", () => {
+    const events = [
+      ...newsFinishesFirst,
+      branchEvent(
+        "weather",
+        { functionCall: { id: "call-1", name: "ask", args: {} } },
+        false,
+        { longRunningToolIds: ["call-1"] },
+      ),
+    ];
+
+    expect(statusAfter(events, false)).toEqual(["requires-action"]);
   });
 });

@@ -539,9 +539,14 @@ export class AdkEventAccumulator {
     // Leave pending tool calls to auto-status (requires-action).
     if (event.longRunningToolIds?.length && !event.actions?.skipSummarization)
       return;
-    if (msg?.type === "ai" && !msg.status) {
-      this.setMessageStatus(msg, finishReasonToStatus(event.finishReason));
-    }
+    if (msg?.type !== "ai" || msg.status) return;
+    const status = finishReasonToStatus(event.finishReason);
+    // Joined messages take the status of the last one, so a completed branch
+    // must not settle the reply while an earlier message is still open. Without
+    // a status the reply falls back to the run's own state.
+    const [earliestOpenId] = this.openMessageIds.values();
+    if (status.type === "complete" && earliestOpenId !== msg.id) return;
+    this.setMessageStatus(msg, status);
   }
 
   private processPart(
