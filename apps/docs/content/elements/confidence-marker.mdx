@@ -27,7 +27,7 @@ import {
   type ConfidenceClaim,
 } from "@/components/assistant-ui/elements/confidence-marker";
 
-type CiteClaims = ToolCallMessagePart<unknown, { claims: ConfidenceClaim[] }>;
+type CiteClaims = ToolCallMessagePart<any, { claims: ConfidenceClaim[] }>;
 
 function ClaimsFromMessage() {
   const [hoveredId, setHoveredId] = useState("");
