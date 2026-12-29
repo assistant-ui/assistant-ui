@@ -689,7 +689,7 @@ const projectUserFileAttachment = (
   };
 };
 
-const isUserSyntheticComment = (part: Extract<Part, { type: "text" }>) =>
+export const isUserSyntheticComment = (part: Extract<Part, { type: "text" }>) =>
   isRecord(part.metadata) &&
   isRecord(part.metadata.opencodeComment) &&
   typeof part.metadata.opencodeComment.path === "string" &&
