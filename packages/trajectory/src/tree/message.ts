@@ -1,7 +1,13 @@
 // One message (convert/message.ts), a growing one too, as a page draws it without a parser: the transcript tree's own
 // nodes, prose and code as safe hast, commands folded, code colored. For a program that sends messages on, so the result
 // is never larger than it may be, and `plainMessageTree` is there for when reading a message takes too long.
-import type { Message, MessageCall, MessagePart } from "../convert/message.ts";
+import {
+  bytesOf,
+  head,
+  type Message,
+  type MessageCall,
+  type MessagePart,
+} from "../convert/message.ts";
 import { toJson } from "../convert/json.ts";
 import { TRAJECTORY_SCHEMA_VERSION } from "../parse.ts";
 import type { SafeElement } from "../safe-hast.ts";
@@ -30,7 +36,6 @@ export interface MessageTreeOptions {
   plain?: boolean;
 }
 
-const bytesOf = (text: string) => new TextEncoder().encode(text).length;
 const sizeOf = (value: unknown) => bytesOf(JSON.stringify(value));
 
 /** How long an output, a string of an input and a text may be: each step is tried when the one before was too large. */
@@ -43,11 +48,6 @@ const STEPS = [
   { output: 100, input: 100, text: 2_000 },
   { output: 100, input: 100, text: 200 },
 ] as const;
-
-const head = (text: string, max: number) =>
-  text.length <= max
-    ? text
-    : text.slice(0, /[\uD800-\uDBFF]/.test(text[max - 1]!) ? max - 1 : max);
 
 /** How long a string of a tool the tree doesn't know may be; the longer ones are for commands, files and changes. */
 const UNKNOWN = 2_000;
