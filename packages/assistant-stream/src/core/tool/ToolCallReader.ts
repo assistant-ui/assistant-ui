@@ -335,7 +335,7 @@ export class ToolCallReaderImpl<
   public readonly args: ToolCallArgsReaderImpl<TArgs>;
   public readonly response: ToolCallResponseReaderImpl<TResult>;
   private readonly writable: WritableStream<string>;
-  private readonly resolve: (value: ToolResponse<TResult>) => void;
+  public readonly resolve: (value: ToolResponse<TResult>) => void;
 
   private argsText = "";
   private argsFailure: { reason: unknown } | undefined;
@@ -387,7 +387,10 @@ export class ToolCallReaderImpl<
     }
   }
 
+  hasResponse = false;
+
   setResponse(value: ToolResponse<TResult>): void {
+    this.hasResponse = true;
     this.resolve(value);
   }
 
