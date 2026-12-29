@@ -928,12 +928,12 @@ function closeOf(line: string, i: number, pattern = false): number {
       if (end < 0) return -1;
       i = end - 1;
     } else if (c === "'" || c === '"') quote = c;
-    else if (c === "(") depth++;
+    else if (pattern && line.startsWith("${", i)) braces++;
+    else if (braces > 0) {
+      if (c === "}") braces--;
+    } else if (c === "(") depth++;
     else if (c === ")" && --depth === 0) return i + 1;
-    else if (line.startsWith("${", i)) braces++;
-    else if (c === "}") braces--;
-    else if (pattern && depth === 1 && braces <= 0 && (c === ";" || c === "&"))
-      return 0;
+    else if (pattern && depth === 1 && (c === ";" || c === "&")) return 0;
   }
   return -1;
 }

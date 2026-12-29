@@ -354,35 +354,44 @@ describe("fold", () => {
     );
   });
 
-  it("takes linear time over long runs of blanks", () => {
-    const timeOf = (count: number) => {
-      const blanks = " \t".repeat(count);
-      const command = [";", "&&", "|", "<<", "<<-", "\\\n"]
-        .map((part) => `a ${part}${blanks}`)
-        .join("\nb ");
+  /** Growth, not milliseconds, which measure the machine: four times the size, where a square takes sixteen times as long. */
+  const expectLinear = (commandOf: (size: number) => string, size: number) => {
+    const timeOf = (command: string) => {
       const start = performance.now();
       fold(command);
       return performance.now() - start;
     };
-    // Growth, not milliseconds, which measure the machine: four times the size, where a square takes sixteen times as long.
-    const best = (count: number) =>
-      Math.min(...Array.from({ length: 5 }, () => timeOf(count)));
-    expect(best(100_000)).toBeLessThan(10 * Math.max(best(25_000), 1));
+    const best = (command: string) =>
+      Math.min(...Array.from({ length: 5 }, () => timeOf(command)));
+    expect(best(commandOf(size))).toBeLessThan(
+      10 * Math.max(best(commandOf(size / 4)), 1),
+    );
+  };
+
+  it("takes linear time over long runs of blanks", () => {
+    expectLinear(
+      (size) =>
+        [";", "&&", "|", "<<", "<<-", "\\\n"]
+          .map((part) => `a ${part}${" \t".repeat(size)}`)
+          .join("\nb "),
+      100_000,
+    );
   });
 
   it.each([";", "{ ", "( ", "if a; then "])(
     "takes linear time over many %j",
-    (part) => {
-      const timeOf = (size: number) => {
-        const command = `ls; ${part.repeat(size / part.length)}x`;
-        const start = performance.now();
-        fold(command);
-        return performance.now() - start;
-      };
-      const best = (size: number) =>
-        Math.min(...Array.from({ length: 3 }, () => timeOf(size)));
-      expect(best(20_000)).toBeLessThan(10 * Math.max(best(5_000), 1));
-    },
+    (part) =>
+      expectLinear((size) => `ls; ${part.repeat(size / part.length)}x`, 20_000),
+  );
+
+  // Each `;;` looks for the next arm's pattern: one that is there, or one whose `)` never comes.
+  it.each(["a) ls;; ", "a ;;", "${a ;; "])(
+    "takes linear time over a case of many %j",
+    (arm) =>
+      expectLinear(
+        (size) => `case x in ${arm.repeat(size / arm.length)}esac`,
+        80_000,
+      ),
   );
 
   it.each(["${", "$(", '"$(', "$((", "`$("])(
@@ -405,6 +414,8 @@ describe("fold", () => {
   it.each([
     ["case x in ${p:-;rm x;}) echo ok;; esac", "read"],
     ["case x in a) echo ok;; ${p:-&rm x}) echo ok;; esac", "read"],
+    ["case x in ${p:-)|rm x;}) echo ok;; esac", "read"],
+    ["case x in ${p:-(}) echo ok;; esac", "read"],
     ["case x in a) echo ok;; esac; rm x", "edit"],
     [`case x in ${"a".repeat(1_000)}|rm) echo ok;; esac`, "neutral"],
   ])("tells a case's patterns from its commands: %s", (command, role) => {
