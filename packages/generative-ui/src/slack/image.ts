@@ -25,6 +25,15 @@ export const imageFrom = (
   context: ConversionContext,
 ): SlackImageBlock | undefined => {
   const imageUrl = asString(props["src"]);
+  if (imageUrl.length > IMAGE_URL_CAP) {
+    warn(
+      context,
+      "dropped",
+      component,
+      `${field} was dropped because its URL is longer than ${IMAGE_URL_CAP} characters.`,
+    );
+    return undefined;
+  }
   if (!isHttpUrl(imageUrl)) {
     warn(
       context,
@@ -33,15 +42,6 @@ export const imageFrom = (
       imageUrl.trim()
         ? `${field} was dropped because its URL is not a valid http or https URL.`
         : `${field} was dropped because it has no URL.`,
-    );
-    return undefined;
-  }
-  if (imageUrl.length > IMAGE_URL_CAP) {
-    warn(
-      context,
-      "dropped",
-      component,
-      `${field} was dropped because its URL is longer than ${IMAGE_URL_CAP} characters.`,
     );
     return undefined;
   }
