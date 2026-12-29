@@ -4,7 +4,7 @@
 // the page above read down to it. A thread that was reverted goes on in a rollout of its own, whose first line says where
 // in the old one its history ends.
 import { isObj, str, type Json } from "./claude-code-fold.ts";
-import { directCallOf, isForModel, num } from "./codex.ts";
+import { agentWords, directCallOf, isForModel, num } from "./codex.ts";
 import { toJson } from "./json.ts";
 import type { LogEntry, LogFormat, MessagePage } from "./read-messages.ts";
 
@@ -90,6 +90,10 @@ function lineOf(text: string): RolloutLine | undefined {
       return isForModel(p)
         ? { time, ends: true, isAside: true }
         : { time, kind: "own", id, ends: true };
+    case "agent_message":
+      return agentWords(p.content)
+        ? { time, kind: "own", id, ends: true }
+        : undefined;
     case "reasoning":
     case "local_shell_call":
     case "web_search_call":
