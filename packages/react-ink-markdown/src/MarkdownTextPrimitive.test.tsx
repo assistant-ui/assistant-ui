@@ -100,7 +100,9 @@ function LocalApp({
             <MessagePrimitive.Parts
               components={{
                 Text: () => <MarkdownTextPrimitive preprocess={preprocess} />,
-                Reasoning: () => <MarkdownTextPrimitive />,
+                Reasoning: () => (
+                  <MarkdownTextPrimitive preprocess={preprocess} />
+                ),
                 tools: {
                   Fallback: ({ toolName }) => <Text>tool:{toolName}</Text>,
                 },
@@ -129,8 +131,8 @@ describe("MarkdownTextPrimitive", () => {
     expect(errors).toEqual([]);
     expect(frame).toContain("HELLO");
     expect(frame).toContain("WORLD");
-    expect(frame).toContain("Thinking");
-    expect(frame).toContain("step");
+    expect(frame).toContain("THINKING");
+    expect(frame).toContain("STEP");
   });
 
   it("renders empty output without crashing when the part is a tool-call", () => {
