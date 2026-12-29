@@ -682,6 +682,21 @@ describe("readMessages on a sub-agent's rollout", () => {
     );
     expect(ids(read(plain).messages)).toEqual(["u1", "a1", "a2", "a3"]);
   });
+
+  it("keeps a thread's own turn that a later one names", () => {
+    const all = ["u1", "a1", "a2", "a3"];
+    // the earlier turn ended, or was stopped at another place than the call that starts a sub-agent
+    const ended = copied.map((one) =>
+      one.payload["type"] === "turn_aborted"
+        ? event("task_complete", { turn_id: "p1" })
+        : one,
+    );
+    const stopped = copied.toSpliced(6, 0, says("a0", "assistant", "Stop"));
+    for (const lines of [ended, stopped]) {
+      expect(ids(read([...lines, ...own]).messages)).toEqual(all);
+      expect(ids(inPages([...lines, ...own], 1))).toEqual(all);
+    }
+  });
 });
 
 describe("readOutput on a Codex rollout", () => {

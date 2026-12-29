@@ -184,20 +184,29 @@ export const pickRollout: LogFormat["pick"] = (lines, { count, tip }) => {
   /** Where the page ends; the lines before it are read for what they say of it. */
   let last = tip ? undefined : Infinity;
   const taken = new Set<string>();
-  /** The turns of another thread that started turns of this one. */
+  /** The turns that started later ones: of this thread, or of the one a sub-agent came from. */
   const parents = new Set<string>();
+  /** How many lines were picked before one that may be the last of a parent's copied history. */
+  let copy: number | undefined;
   for (const entry of lines) {
     if (above) far += entry.text.length;
     if (far > NEAR) break;
     const raw = parsed(entry.text);
     if (!raw) continue;
-    // A sub-agent's rollout starts with a copy of its parent's history, up to the turn that started it: the
-    // conversation begins under that copy.
-    const { turn_id: turn, turn_attribution: by } = isObj(raw.payload)
-      ? raw.payload
-      : {};
+    // A sub-agent's rollout starts with a copy of its parent's history, which ends where the parent's turn was cut off
+    // at the call that started the sub-agent: the conversation begins under that copy. A turn can also name an
+    // earlier one of its own thread, which ends in another way.
+    const p: Json = isObj(raw.payload) ? raw.payload : {};
+    if (copy !== undefined) {
+      const isSpawn = p.type === "function_call" && p.name === "spawn_agent";
+      if (isSpawn) picked.length = copy;
+      if (isSpawn) break;
+      copy = undefined;
+    }
+    const by = p.turn_attribution;
     if (isObj(by) && str(by.parent_turn_id)) parents.add(by.parent_turn_id);
-    if (parents.has(turn)) break;
+    if (p.type === "turn_aborted" && parents.has(p.turn_id))
+      copy = picked.length;
     const line = lineOf(raw);
     if (!line) continue;
     if (line.base) {
