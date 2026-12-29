@@ -1674,6 +1674,28 @@ describe("user message projection", () => {
       1,
     ],
     [
+      "text only",
+      [
+        {
+          id: "part-text",
+          sessionID: "ses_1",
+          messageID: "user-1",
+          type: "text",
+          text: "summarize this",
+        },
+        {
+          id: "part-synthetic",
+          sessionID: "ses_1",
+          messageID: "user-1",
+          type: "text",
+          text: "Called the Read tool",
+          synthetic: true,
+        },
+      ],
+      [{ type: "text", id: "part-text", text: "summarize this" }],
+      0,
+    ],
+    [
       "a file attachment only",
       [
         {
@@ -1719,14 +1741,14 @@ describe("user message projection", () => {
       0,
     ],
     [
-      "an empty text part followed by synthetic text",
+      "a blank text part followed by synthetic text",
       [
         {
-          id: "part-empty",
+          id: "part-blank",
           sessionID: "ses_1",
           messageID: "user-1",
           type: "text",
-          text: "",
+          text: " \n",
         },
         {
           id: "part-synthetic",
@@ -1738,7 +1760,7 @@ describe("user message projection", () => {
         },
       ],
       [
-        { type: "text", id: "part-empty", text: "" },
+        { type: "text", id: "part-blank", text: " \n" },
         {
           type: "text",
           id: "part-synthetic",
