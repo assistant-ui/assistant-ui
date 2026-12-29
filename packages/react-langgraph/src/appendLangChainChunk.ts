@@ -88,6 +88,27 @@ const mergeDefined = (
     ),
   }) as AiContentBlock;
 
+// `ChatBedrockConverse` streams `reasoning_content` blocks whose nested text
+// arrives in deltas, followed by a delta that carries only the signature.
+const mergeNestedReasoning = (
+  existing: AiContentBlock,
+  item: AiContentBlock,
+): AiContentBlock | undefined => {
+  const previous = (existing as { reasoning_content?: unknown })
+    .reasoning_content;
+  const delta = (item as { reasoning_content?: unknown }).reasoning_content;
+  if (!isRecord(previous) || !isRecord(delta)) return undefined;
+  const merged = { ...previous };
+  for (const [key, value] of Object.entries(delta)) {
+    const current = merged[key];
+    merged[key] =
+      typeof current === "string" && typeof value === "string"
+        ? current + value
+        : (value ?? current);
+  }
+  return Object.assign({ ...existing }, { reasoning_content: merged });
+};
+
 const chunkToToolCall = (chunk: LangChainToolCallChunk): LangChainToolCall => {
   const partialJson = chunk.args ?? chunk.args_json ?? "";
   const toolCall: LangChainToolCall = {
@@ -287,7 +308,9 @@ export const appendLangChainChunk = (
         const index = findByIndex(newContent, item);
         const existing = newContent[index];
         if (existing) {
-          newContent[index] = mergeDefined(existing, item);
+          newContent[index] =
+            mergeNestedReasoning(existing, item) ??
+            mergeDefined(existing, item);
         } else {
           newContent.push(item);
         }

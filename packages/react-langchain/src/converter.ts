@@ -236,9 +236,26 @@ export const convertLangChainContentBlock = (
     case "tool_use":
     case "input_json_delta":
       return null;
-    default:
-      return undefined;
+    default: {
+      const text = getBedrockReasoningText(part);
+      if (text === undefined) return undefined;
+      return hasVisibleText(text) ? { type: "reasoning" as const, text } : null;
+    }
   }
+};
+
+/**
+ * `ChatBedrockConverse` nests its reasoning text one level down, and its
+ * signature and redacted deltas carry no text at all.
+ */
+const getBedrockReasoningText = (part: object): string | undefined => {
+  const { type, reasoning_content } = part as {
+    type?: unknown;
+    reasoning_content?: { text?: unknown } | null;
+  };
+  if (type !== "reasoning_content") return undefined;
+  const text = reasoning_content?.text;
+  return typeof text === "string" ? text : "";
 };
 
 const hasVisibleText = (text: unknown): boolean =>
@@ -473,6 +490,10 @@ export const createLangChainStreamingTimingAccessors = <
         case "reasoning":
           len += getReasoningText(part).length;
           break;
+        default: {
+          const text = getBedrockReasoningText(part);
+          if (hasVisibleText(text)) len += text!.length;
+        }
       }
     }
     return len;
