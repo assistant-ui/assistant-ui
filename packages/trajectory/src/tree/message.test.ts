@@ -107,6 +107,16 @@ describe("messageTree", () => {
       expect(tree.children[0]).toMatchObject({
         data: { part: "notice", toolUseId: "c9", status: "completed" },
       });
+    const id = "c".repeat(300);
+    const long = says(text.replace("c9", id), { role: "system" });
+    const calls = await both(message([call({ id })]));
+    for (const [i, tree] of (await both(long)).entries()) {
+      const [called] = calls[i]!.children as [CallNode];
+      expect(called.id).toHaveLength(200);
+      expect(tree.children[0]).toMatchObject({
+        data: { toolUseId: called.id },
+      });
+    }
   });
 
   it("keeps a call's own state, sizes and conversation", async () => {
@@ -142,6 +152,7 @@ describe("messageTree", () => {
       const { terminals } = ran.children[0] as { terminals: object[] };
       expect(terminals).toHaveLength(1);
       expect(Object.keys(terminals[0]!)).toEqual(["stdout"]);
+      expect(ran.error).toBeUndefined();
     }
     const failed = call({ name: "Read", status: "failed", preview: "Gone" });
     for (const tree of await both(message([failed])))
@@ -330,6 +341,70 @@ describe("a message larger than it may be", () => {
     for (const tree of await both(says("hi", { id: "i".repeat(200_000) }))) {
       expect(sizeOf(tree)).toBeLessThan(2_000);
       expect(wordsOf(tree.children[0])).toBe("hi");
+    }
+  });
+
+  it("keeps the formatting and colors of the parts that fit", async () => {
+    const text = "Run **this**:\n\n```ts\nconst a = 1;\n```";
+    const children = Array.from({ length: 2_000 }, () => ({
+      type: "text" as const,
+      text,
+    }));
+    const tree = await treeOf(message(children));
+    expect(sizeOf(tree)).toBeLessThanOrEqual(maxBytes);
+    expect(tree.children.length).toBeGreaterThan(50);
+    expect(tree.children.length + tree.more!).toBe(2_000);
+    for (const child of tree.children) {
+      expect((child as Part).data).not.toHaveProperty("written");
+      expect(JSON.stringify(child)).toContain('"tokens"');
+    }
+  });
+
+  it("shortens outputs all the way before it shortens an input", async () => {
+    const command = "x".repeat(10_000);
+    const calls = (preview: string) =>
+      message(
+        Array.from({ length: 5 }, (_, i) =>
+          call({ id: `c${i}`, input: { command }, preview }),
+        ),
+      );
+    const shortest = await messageTree(calls("y".repeat(100)), {
+      maxBytes: 1e6,
+    });
+    const large = calls("y".repeat(2_000));
+    for (const tree of await both(large, sizeOf(shortest) + 100)) {
+      expect(tree.children).toHaveLength(5);
+      for (const child of tree.children)
+        expect((child as CallNode).shell!.command).toBe(command);
+    }
+  });
+
+  it("holds 10,000 bytes whatever a message's own names are", async () => {
+    const name = "\0".repeat(5_000);
+    const from = { name, channel: name, event: name, signed: true as const };
+    const one = says("hi", {
+      id: name,
+      harness: name,
+      model: name,
+      at: name,
+      from,
+    });
+    for (const tree of await both(one, 10_000)) {
+      expect(sizeOf(tree)).toBeLessThanOrEqual(10_000);
+      expect(wordsOf(tree.children[0])).toBe("hi");
+    }
+    const long = { name: "n".repeat(20_000) };
+    for (const tree of await both(says("hi", { from: long })))
+      expect(tree.from).toEqual(long);
+  });
+
+  it("keeps the parts after a call whose names are too long", async () => {
+    const name = "n".repeat(200_000);
+    const long = call({ id: name, name, subagent: { name, thread: name } });
+    const one = message([long, { type: "text", text: "after" }]);
+    for (const tree of await both(one)) {
+      expect(tree.more).toBeUndefined();
+      expect(wordsOf(tree.children[1])).toBe("after");
     }
   });
 

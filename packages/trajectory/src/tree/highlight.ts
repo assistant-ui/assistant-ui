@@ -361,9 +361,9 @@ function targetsOf(tree: unknown): Target[] {
  */
 export async function highlight<T>(tree: T, except?: Code): Promise<T> {
   const targets = targetsOf(tree).filter(({ code }) => {
-    const isLong = textOf(code).length > MAX_CODE;
-    if (isLong) delete code.data?.tokens;
-    return code !== except && !isLong;
+    const isPlain = code === except || textOf(code).length > MAX_CODE;
+    if (isPlain) delete code.data?.tokens;
+    return !isPlain;
   });
   if (!targets.length) return tree;
   const h = await highlighter();

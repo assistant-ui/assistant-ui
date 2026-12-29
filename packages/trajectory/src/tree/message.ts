@@ -28,7 +28,7 @@ import type {
 import { writtenShell } from "./shell.ts";
 
 export interface MessageTreeOptions {
-  /** The most its JSON may take, in UTF-8; some thousands at least, for what every message has. What doesn't fit is cut: outputs first, then inputs and texts, then the last parts (`more`). */
+  /** The most its JSON may take, in UTF-8; 10,000 at least, for what every message has. What doesn't fit is cut: outputs first, then inputs and texts, then the last parts (`more`). */
   maxBytes: number;
   /** The agent's folder: paths in it are drawn short. */
   cwd?: string;
@@ -42,9 +42,11 @@ const sizeOf = (value: unknown) => bytesOf(JSON.stringify(value));
 const STEPS = [
   { output: 2_000, input: 16_000, text: Infinity },
   { output: 500, input: 16_000, text: Infinity },
-  { output: 200, input: 4_000, text: Infinity },
-  { output: 200, input: 1_000, text: 50_000 },
-  { output: 100, input: 500, text: 15_000 },
+  { output: 100, input: 16_000, text: Infinity },
+  { output: 100, input: 4_000, text: Infinity },
+  { output: 100, input: 500, text: Infinity },
+  { output: 100, input: 100, text: 50_000 },
+  { output: 100, input: 100, text: 10_000 },
   { output: 100, input: 100, text: 2_000 },
   { output: 100, input: 100, text: 200 },
 ] as const;
@@ -95,6 +97,10 @@ const only = <T extends object, K extends keyof T>(from: T, ...names: K[]) =>
     ),
   ) as Pick<T, K>;
 
+/** Names and ids at 200 characters each: longer ones are nobody's, and nothing would fit beside them. */
+const named = <T extends MessageCall["input"]>(names: T) =>
+  cutInput(names, 200, 1_000).input as T;
+
 type Step = (typeof STEPS)[number];
 
 /** A text's first part, and how large it all was. */
@@ -130,14 +136,15 @@ function cutPart(one: MessagePart, step: Step): MessagePart[] {
       );
       return [
         {
-          ...only(one, "type", "id", "name", "status", "inputBytes", "bytes"),
+          ...only(one, "type", "status", "inputBytes", "bytes"),
+          ...named(only(one, "id", "name")),
           input,
           ...(isCut && {
             inputBytes: one.inputBytes ?? bytesOf(toJson(one.input)),
           }),
           ...cutInput(said, step.output, 3 * step.output).input,
           ...(one.subagent && {
-            subagent: only(one.subagent, "name", "thread"),
+            subagent: named(only(one.subagent, "name", "thread")),
           }),
         },
       ];
@@ -178,7 +185,8 @@ function writtenCall(action: Action): Omit<CallNode, "status"> {
       : undefined;
   const output = action.output?.map(({ text }) => text).join("\n");
   const error = action.error?.message;
-  const why = error ?? (action.errored ? output : undefined);
+  const why =
+    error ?? (action.errored && kind !== "shell" ? output : undefined);
   const said = {
     ...(output && { stdout: codeOf(output) }),
     ...(error && { stderr: codeOf(error) }),
@@ -264,6 +272,9 @@ function nodesOf(
             : [saidOf(one, role, read)];
         const last = parts.at(-1);
         if (one.bytes !== undefined && last) last.data.bytes = one.bytes;
+        // A call's id is cut the same way, so the two still match.
+        for (const { data } of parts as { data: { toolUseId?: string } }[])
+          if (data.toolUseId) data.toolUseId = named({ id: data.toolUseId }).id;
         return parts;
       }
       case "call": {
@@ -299,9 +310,9 @@ function nodesOf(
 }
 
 /** The code block a message that is still written ends with. */
-function lastCode(message: Message, nodes: MessageNode[]): Code | undefined {
-  const last = nodes.at(-1);
-  if (message.status !== "streaming" || last?.type !== "root") return undefined;
+function lastCode({ status, children }: MessageTree): Code | undefined {
+  const last = children.at(-1);
+  if (status !== "streaming" || last?.type !== "root") return undefined;
   const block = last.children.at(-1) as SafeElement | undefined;
   const code = block?.type === "element" ? block.children.at(-1) : undefined;
   return code?.type === "element" && code.tagName === "code"
@@ -309,57 +320,66 @@ function lastCode(message: Message, nodes: MessageNode[]): Code | undefined {
     : undefined;
 }
 
-/** The message with the most of `nodes`, from the first, that fit. */
-function fitted(
-  { children: _, ...message }: Message,
-  nodes: MessageNode[],
-  maxBytes: number,
-): MessageTree {
-  const more = (kept: number) => (message.more ?? 0) + nodes.length - kept;
-  let left = maxBytes - sizeOf({ ...message, more: more(0), children: [] });
+/** The tree with the most of its nodes, from the first, that fit. */
+function fitted(tree: MessageTree, maxBytes: number): MessageTree {
+  if (sizeOf(tree) <= maxBytes) return tree;
+  const { children, more = 0, ...message } = tree;
+  const total = more + children.length;
+  let left = maxBytes - sizeOf({ ...message, more: total, children: [] });
   let kept = 0;
-  for (const node of nodes) {
+  for (const node of children) {
     left -= sizeOf(node) + 1;
     if (left < 0) break;
     kept++;
   }
-  return {
-    ...message,
-    ...(more(kept) > 0 && { more: more(kept) }),
-    children: nodes.slice(0, kept),
-  };
+  return { ...message, more: total - kept, children: children.slice(0, kept) };
+}
+
+/** The message's trees that fit without their colors, the least cut one first; the last one without its last parts if need be. */
+function* treesOf(
+  message: Message,
+  options: MessageTreeOptions,
+): Generator<MessageTree> {
+  const { maxBytes } = options;
+  let made: { json: string; tree: MessageTree } | undefined;
+  for (const step of STEPS) {
+    const short = cut(message, step);
+    const json = JSON.stringify(short);
+    const isLast = step === STEPS.at(-1);
+    // Making a tree takes far longer than this; one half as large as its message is rare, and then only cut more.
+    if (!isLast && bytesOf(json) > 2 * maxBytes) continue;
+    // A step that cut nothing more gives the tree that was too large already.
+    const isNew = json !== made?.json;
+    if (isNew)
+      made = { json, tree: { ...short, children: nodesOf(short, options) } };
+    const { tree } = made!;
+    if (isLast) yield fitted(tree, maxBytes);
+    else if (isNew && sizeOf(tree) <= maxBytes) yield tree;
+  }
 }
 
 const cut = (message: Message, step: Step): Message => {
   const { from, tokens, children } = message;
-  const names = only(message, "id", "harness", "model");
+  const names = only(message, "id", "harness", "model", "at");
   const who = from && only(from, "name", "channel", "event", "signed");
   return {
-    ...only(message, "type", "role", "status", "at", "more"),
-    // Longer ones are nobody's, and nothing would fit beside them.
-    ...(cutInput(names, 500, 2_000).input as typeof names),
+    ...only(message, "type", "role", "status", "more"),
+    ...named(names),
     ...(who && {
-      from: cutInput(who, step.input, 4 * step.input).input as typeof who,
+      from: cutInput(who, step.text, 4 * step.text).input as typeof who,
     }),
     ...(tokens && { tokens: only(tokens, "input", "output") }),
     children: children.flatMap((one) => cutPart(one, step)),
   };
 };
 
-/** A message as written, at once: for when `messageTree` takes too long. It never throws, and is never too large. */
+/** A message as written, at once: for when `messageTree` takes too long. It never throws, and is never larger than `maxBytes`. */
 export function plainMessageTree(
   message: Message,
   { maxBytes }: Pick<MessageTreeOptions, "maxBytes">,
 ): MessageTree {
-  let nodes: MessageNode[] = [];
-  let short = message;
-  for (const step of STEPS) {
-    short = cut(message, step);
-    nodes = nodesOf(short, { maxBytes, plain: true });
-    const tree = { ...short, children: nodes };
-    if (sizeOf(tree) <= maxBytes) return tree;
-  }
-  return fitted(short, nodes, maxBytes);
+  const [tree] = treesOf(message, { maxBytes, plain: true });
+  return tree!;
 }
 
 /**
@@ -372,14 +392,13 @@ export async function messageTree(
 ): Promise<MessageTree> {
   if (options.plain) return plainMessageTree(message, options);
   try {
-    for (const step of STEPS) {
-      const short = cut(message, step);
-      const nodes = nodesOf(short, options);
-      const tree = { ...short, children: nodes };
-      if (sizeOf(tree) > options.maxBytes) continue;
-      await highlight(nodes, lastCode(short, nodes));
+    let last: MessageTree | undefined;
+    for (const tree of treesOf(message, options)) {
+      await highlight(tree.children, lastCode(tree));
       if (sizeOf(tree) <= options.maxBytes) return tree;
+      last = tree;
     }
+    if (last) return fitted(last, options.maxBytes);
   } catch {
     // Whatever a stranger's words did to a parser, the message is still there.
   }

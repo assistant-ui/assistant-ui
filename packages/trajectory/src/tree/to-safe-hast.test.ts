@@ -195,6 +195,52 @@ describe("what is drawn as written", () => {
     expect(shown).toContain(text);
   });
 
+  it.each([
+    ["too long", `ls; ${"a && ".repeat(5_000)}b`],
+    ["short", "ls; pwd"],
+  ])("keeps what was recorded of a command that is %s", (_, command) => {
+    const start_time = "2026-12-18T10:00:00Z";
+    const recorded = [
+      { text: "ls", start_time, exit_code: 0, stdout: "a", stderr: "b" },
+      {
+        text: "pwd",
+        start_time,
+        exit_code: 1,
+        output: "c",
+        discarded: { stderr: "d" },
+        redirects: [
+          { path: "e", mode: "write", fd: "stdout", before: "f" } as const,
+        ],
+      },
+    ];
+    const { terminals } = shellOf(command, { recorded, exit: 1 });
+    const said = terminals.slice(1).map(({ stdout, stderr, ...rest }) => ({
+      ...rest,
+      command: undefined,
+      stdout: stdout && textOf(stdout),
+      stderr: stderr && textOf(stderr),
+    }));
+    expect(terminals[0]).toMatchObject({ exit: 1 });
+    expect(said).toMatchObject([
+      { text: "ls", exit: 0, stdout: "a", stderr: "b" },
+      {
+        text: "pwd",
+        exit: 1,
+        stdout: "c",
+        discarded: { stderr: "d" },
+        redirects: [{ path: "e", mode: "write", fd: "stdout" }],
+      },
+    ]);
+    expect(JSON.stringify(said)).not.toContain('"before"');
+  });
+
+  it("is code that highlight leaves out, whatever colors it had", async () => {
+    const code = await highlight(codeOf("ls 'a'", "bash"));
+    expect(code.data?.tokens).toBeDefined();
+    await highlight(code, code);
+    expect(code.data?.tokens).toBeUndefined();
+  });
+
   it("is code of more than 50,000 characters", async () => {
     const isColored = async (length: number) => {
       const line = "ls 'a'\n";

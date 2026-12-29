@@ -564,6 +564,11 @@ describe("readMessages on a Codex rollout", () => {
         "# AGENTS.md instructions",
       ].map(shown),
     ).toEqual([true, true, true, true, true]);
+    const blank = (text: string) => ({ type: "input_text", text });
+    expect(shown([blank(context), blank(" \n")])).toBe(false);
+    expect(shown([blank(" ")])).toBe(true);
+    const asked = read([...LOG, says("u3", "user", `${context} why?`)]);
+    expect(asked.messages.at(-1)!.role).toBe("user");
     const mixed = [
       ...told,
       ...LOG,

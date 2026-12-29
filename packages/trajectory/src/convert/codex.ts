@@ -40,6 +40,7 @@ import type {
 } from "../types.ts";
 import { launcherSteps, stepFields } from "./claude-code-channels.ts";
 import { jsonPart } from "./json.ts";
+import { withoutTag } from "../tree/scan.ts";
 import {
   NAMESPACE,
   finish,
@@ -77,9 +78,33 @@ const str = (v: unknown): string | undefined =>
 export const num = (v: unknown): number | undefined =>
   typeof v === "number" && Number.isFinite(v) ? v : undefined;
 
-/** What Codex writes as the user's but is its own context. */
-const CONTEXT =
-  /^\s*(<environment_context>|<user_instructions>|# AGENTS\.md instructions|<turn_aborted>|<subagent_notification>)/;
+const TAGS = ["environment_context", "user_instructions", "turn_aborted"];
+
+/** Text that is, whole, where Codex is, its instructions, or that it was stopped. */
+function isContext(text: string): boolean {
+  const said = text.trim();
+  // Codex heads a folder's instructions with a line that names it.
+  const block = said.startsWith("# AGENTS.md instructions")
+    ? said.slice(said.indexOf("\n") + 1)
+    : said;
+  const tags = block === said ? TAGS : ["INSTRUCTIONS"];
+  return block !== "" && !tags.reduce(withoutTag, block).trim();
+}
+
+/** What Codex tells the model beside a message: a developer's message, or one of nothing but its own context. */
+export const isForModel = ({ role, content }: Json) => {
+  const parts: unknown[] = Array.isArray(content)
+    ? content
+    : [{ text: content }];
+  const isBlank = (part: unknown) =>
+    isObj(part) && str(part.text)?.trim() === "";
+  const said = parts.filter((part) => !isBlank(part));
+  return (
+    role === "developer" ||
+    (said.length > 0 &&
+      said.every((part) => isObj(part) && isContext(str(part.text) ?? "")))
+  );
+};
 
 /** The words of a message that is one text and nothing else. */
 const saidIn = (content: unknown): string => {
@@ -644,7 +669,10 @@ export function codexFold({ path, session }: CodexFoldOptions): LogFold {
         }
         open = undefined;
         const first = parts.find((x) => x.type === "text")?.text ?? "";
-        const user = p.role === "user" && !CONTEXT.test(first);
+        const isNotice = first
+          .trimStart()
+          .startsWith("<subagent_notification>");
+        const user = p.role === "user" && !isNotice && !isForModel(p);
         const text = saidIn(p.content);
         const own = (user ? launcherSteps(text, false) : undefined)?.map(
           (one) => stepFields(one, [n, n]),

@@ -4,6 +4,7 @@ import type { Action, Step, TrajectoryDocument } from "../types.ts";
 import { totalsLine } from "../format.ts";
 import { foldKeyOf, stepToTree, toTree, treeContext } from "./convert.ts";
 import { highlight } from "./highlight.ts";
+import { writtenOf } from "./markdown.ts";
 import {
   taskState,
   textOf,
@@ -87,6 +88,35 @@ const result = <K extends ResultNode["kind"]>(call: CallNode, kind: K) => {
   expect(r.kind).toBe(kind);
   return r as Extract<ResultNode, { kind: K }>;
 };
+
+describe("a call the document holds only a part of", () => {
+  it("says how large its input and its output were", () => {
+    const output = [{ type: "text", text: "a.ts" }];
+    for (const name of ["Read", "Bash"]) {
+      const cut = one(
+        act(
+          name,
+          { command: "ls" },
+          {
+            output,
+            truncated_fields: {
+              arguments: { original_bytes: 90_000 },
+              output: { original_bytes: 48_200 },
+            },
+          },
+        ),
+      );
+      expect(cut.inputBytes).toBe(90_000);
+      expect(cut.children[0].bytes).toBe(48_200);
+      const noSize = { truncated_fields: { output: {} } };
+      for (const more of [{}, noSize]) {
+        const whole = one(act(name, { command: "ls" }, { output, ...more }));
+        expect(whole.inputBytes).toBeUndefined();
+        expect(whole.children[0].bytes).toBeUndefined();
+      }
+    }
+  });
+});
 
 describe("labels", () => {
   it.each([
@@ -1046,6 +1076,32 @@ describe("markdown", () => {
       '<p><a href="https://x.dev/">a</a> i [b][none] &#x3C;b>x&#x3C;/b></p><pre><code class="language-text">plain</code></pre>',
     );
   });
+});
+
+it("reads a notice folded onto its call, and its key, as the context says", () => {
+  const task = act("Task", { description: "Dig", prompt: "go" });
+  const note = (words: string): Step => ({
+    source: "system",
+    content: [
+      {
+        type: "text",
+        text: `<task-notification><tool-use-id>${task.action_id}</tool-use-id><status>completed</status><result>${words}</result></task-notification>`,
+      },
+    ],
+  });
+  const document = doc([agent([task]), note("**Done**")]);
+  const entry = document.trajectories[0]!;
+  const context = { ...treeContext(document), read: writtenOf };
+  const step = stepToTree(entry.steps[0]!, 0, entry, context);
+  const [call] = step.children as [CallNode];
+  expect(textOf(call.notices![0]!.result!)).toBe("**Done**");
+  expect(foldKeyOf(task, entry, context)).not.toBe(
+    foldKeyOf(task, entry, treeContext(document)),
+  );
+  const other = doc([agent([task]), note("Other")]);
+  expect(foldKeyOf(task, entry, treeContext(document))).not.toBe(
+    foldKeyOf(task, other.trajectories[0]!, treeContext(other)),
+  );
 });
 
 it.each(["constructor", "__proto__", "toString"])(
