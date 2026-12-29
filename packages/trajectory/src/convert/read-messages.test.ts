@@ -3,7 +3,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { inLinearTime } from "../testUtils.ts";
 import { claudeCodeFold } from "./claude-code-fold.ts";
 import type { Message } from "./message.ts";
-import { logFormats, readMessages, type LogEntry } from "./read-messages.ts";
+import {
+  logFormats,
+  readMessages,
+  readOutput,
+  type LogEntry,
+} from "./read-messages.ts";
 import { foldText } from "./shared.ts";
 
 type Json = Record<string, unknown>;
@@ -763,5 +768,69 @@ describe("readMessages", () => {
       above: undefined,
     });
     expect(() => read(LOG, 0)).toThrow("count must be at least 1");
+  });
+});
+
+describe("readOutput on a Claude Code log", () => {
+  const long = "line of output\n".repeat(3_000);
+  const kept = `<persisted-output>\nOutput too large. Saved to: /x/c9.txt\n${"a".repeat(3_000)}`;
+  const lines = [
+    user("u1", null, "Begin"),
+    answer("a1", "u1", "m1", call("c8"), "tool_use"),
+    answer("a2", "a1", "m1", call("c9"), "tool_use"),
+    answer("a3", "a2", "m1", call("c7"), "tool_use"),
+    result("r1", "a1", "c8", long),
+    result("r2", "a2", "c9", kept),
+    user("u2", "r2", "And then?"),
+    answer("a4", "u2", "m2", said("Done")),
+  ];
+  const whole = (call: string, message = "m1", from = lines) =>
+    readOutput(format, entriesOf(from).toReversed(), { message, call });
+
+  it("gives the whole text a message has the start of, and its size", () => {
+    const [ran] = read(lines)
+      .messages.flatMap(({ children }) => children)
+      .filter((part) => part.type === "call");
+    expect(ran).toMatchObject({ id: "c8", bytes: long.length });
+    expect(ran!.preview).toHaveLength(2_000);
+    const output = whole("c8")!;
+    expect(output).toEqual({ text: long, bytes: long.length });
+    expect(output.text.startsWith(ran!.preview!)).toBe(true);
+  });
+
+  it("says no size where the log holds only the output's start", () => {
+    expect(whole("c9")).toEqual({ text: kept });
+  });
+
+  it("is undefined for a call without an output, and for what the lines don't hold", () => {
+    expect(whole("c7")).toBeUndefined();
+    expect(whole("c0")).toBeUndefined();
+    expect(whole("c8", "m2")).toBeUndefined();
+    expect(whole("c8", "m0")).toBeUndefined();
+    expect(whole("c8", "m1", lines.slice(4))).toBeUndefined();
+  });
+
+  it("asks for no line far above the message", () => {
+    let asked = 0;
+    const filler = Array.from({ length: 200 }, (_, i) =>
+      i % 2
+        ? answer(`f${i}`, `f${i - 1}`, `fm${i}`, said(`Answer ${i}`))
+        : user(`f${i}`, i ? `f${i - 1}` : null, `Word ${i}`),
+    );
+    const [first, ...rest] = lines;
+    const entries = entriesOf([
+      ...filler,
+      { ...first!, parentUuid: "f199" },
+      ...rest,
+    ]).toReversed();
+    const counted = (function* () {
+      for (const entry of entries) {
+        asked++;
+        yield entry;
+      }
+    })();
+    const output = readOutput(format, counted, { message: "m1", call: "c8" });
+    expect(output!.text).toBe(long);
+    expect(asked).toBeLessThan(lines.length + 5);
   });
 });
