@@ -15,6 +15,7 @@ import { WiredComposer } from "./composer";
 import { WiredMemoryChips } from "./memory-chips";
 import { WIRED_DEMO_COMPONENTS } from "./wired-demos";
 import { WIRED_DEMOS, WIRED_THREAD_FILE, wiredDemoKey } from "./wired";
+import { WiredTodoList } from "./todo-list";
 
 describe("wired demos", () => {
   it("loads a demo for every entry and no other", () => {
@@ -37,6 +38,29 @@ describe("wired demos", () => {
     const elements = WIRED_DEMOS.map((demo) => demo.element);
     expect(elements.filter((name) => !published.has(name))).toEqual([]);
     expect(new Set(elements).size).toBe(elements.length);
+  });
+});
+
+describe("WiredTodoList", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
+
+  it("leaves a failed todo out of the done count when stopped", () => {
+    render(<WiredTodoList />);
+    fireEvent.click(screen.getByRole("button", { name: "Clean up the repo" }));
+    act(() => {
+      vi.advanceTimersByTime(2_300);
+    });
+    expect(screen.getByText("failed")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /stop/i }));
+
+    expect(screen.getByText("Stopped with 1 of 4 done.")).toBeTruthy();
   });
 });
 
