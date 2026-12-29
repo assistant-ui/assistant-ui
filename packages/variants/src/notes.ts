@@ -1,3 +1,4 @@
+import { clipText } from "./clipText";
 import { NAME } from "./name";
 import type { ClientNote, Store } from "./store";
 
@@ -189,7 +190,7 @@ export const createNotes = (
 export type Notes = ReturnType<typeof createNotes>;
 
 const shortText = (element: Element) =>
-  (element.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 40);
+  clipText((element.textContent ?? "").replace(/\s+/g, " ").trim(), 40);
 
 /**
  * Describes a clicked element for an agent: a short CSS-like path from the
@@ -215,5 +216,5 @@ export const describeTarget = (
     if (roots.includes(element)) break;
   }
   const text = shortText(target);
-  return `${path.join(" > ")}${text ? ` "${text}"` : ""}`.slice(0, 300);
+  return clipText(`${path.join(" > ")}${text ? ` "${text}"` : ""}`, 300);
 };
