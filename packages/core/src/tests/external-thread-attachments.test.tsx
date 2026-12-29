@@ -371,30 +371,6 @@ describe("ExternalThread attachments", () => {
     },
   );
 
-  it("does not enable send for only a failed cleanup", async () => {
-    const { composer, successfulUpload, remove } = setupPartialSend();
-    remove
-      .mockRejectedValueOnce(new Error("first failure"))
-      .mockRejectedValueOnce(new Error("second failure"));
-    await act(() => composer().addAttachment(new File(["a"], "a")));
-    await act(async () => {
-      composer().setText("first");
-      composer().send();
-    });
-    await act(async () => {
-      await expect(composer().attachment({ id: "a" }).remove()).rejects.toThrow(
-        "first failure",
-      );
-    });
-    await act(async () => successfulUpload.resolve());
-    await waitFor(() =>
-      expect(composer().getState().attachments).toHaveLength(1),
-    );
-
-    expect(composer().getState().isEmpty).toBe(true);
-    expect(composer().getState().canSend).toBe(false);
-  });
-
   it.each(["empty", "replacement"] as const)(
     "does not restore a failed cleanup after the draft is reset to %s",
     async (draft) => {
@@ -504,7 +480,7 @@ describe("ExternalThread attachments", () => {
     await act(async () => owner.attachment({ id: "a" }).remove());
     expect(remove).toHaveBeenCalledTimes(3);
   });
-  it("keeps a failed cleanup retriable after dispatch", async () => {
+  it("keeps a failed cleanup retriable without enabling send after dispatch", async () => {
     const { composer, successfulUpload, remove, onNew } = setupPartialSend();
     remove
       .mockRejectedValueOnce(new Error("first failure"))
@@ -538,6 +514,9 @@ describe("ExternalThread attachments", () => {
         },
       ]),
     );
+    expect(composer().getState().isEmpty).toBe(true);
+    expect(composer().getState().canSend).toBe(false);
+
     await act(async () => composer().attachment({ id: "a" }).remove());
     expect(remove).toHaveBeenCalledTimes(3);
     expect(composer().getState().attachments).toEqual([]);
