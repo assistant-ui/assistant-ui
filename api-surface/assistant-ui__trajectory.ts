@@ -1036,7 +1036,7 @@ interface TaskNotice {
 }
 
 interface TaskState {
-  state: "done" | "failed" | "running";
+  state: "background" | "done" | "failed" | "running";
   word?: string;
   ms?: number;
   since?: number;

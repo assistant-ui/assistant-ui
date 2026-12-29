@@ -422,7 +422,8 @@ export interface Redirect {
 
 /** Where a subagent stands, and for how long. */
 export interface TaskState {
-  state: "running" | "done" | "failed";
+  /** background: it was launched in the background and no notification of it is known, so nothing says whether it still runs. */
+  state: "running" | "background" | "done" | "failed";
   /** A failure's own word (`killed`), when a notification gives one. */
   word?: string;
   /** How long it ran, once it ended, where the trace says. */
@@ -441,7 +442,7 @@ const DONE_WORDS = new Set(["completed", "done", "success"]);
 const isInterim = (notice: Notice) =>
   /\b(?:is waiting on|is still running)\b/i.test(notice.summary ?? "");
 
-/** Where a subagent call stands: running until its output (or, in the background, a notification) says it ended. */
+/** Where a subagent call stands: running until its output says it ended; in the background, once it is launched, until a notification does. */
 export function taskState(
   call: Pick<CallNode, "start" | "end" | "status" | "notices"> & { task: Task },
 ): TaskState {
@@ -455,6 +456,8 @@ export function taskState(
   if (call.status === "failed")
     return { state: "failed", ...at, ...ended(end) };
   if (!notice || isInterim(notice)) {
+    if (!notice && task.background && call.status === "done")
+      return { state: "background", ...at };
     if (notice || task.background || !task.output)
       return { state: "running", ...at };
     return { state: "done", ...at, ...ended(end) };

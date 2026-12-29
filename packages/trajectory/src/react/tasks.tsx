@@ -104,7 +104,8 @@ export function TaskResponse({ call }: { call: CallNode }) {
   const facts = call.task!;
   const task = taskState({ ...call, task: facts });
   const result = notice?.result ?? facts.result;
-  const progress = task.state === "running" ? call.progress : undefined;
+  const open = task.state === "running" || task.state === "background";
+  const progress = open ? call.progress : undefined;
   return (
     <div className="flex flex-col gap-4 p-4">
       <div className="flex flex-wrap items-center gap-y-1">
@@ -114,24 +115,20 @@ export function TaskResponse({ call }: { call: CallNode }) {
         <TaskChip task={task} />
       </div>
       <Section
-        label={
-          task.state === "running" && (result || progress)
-            ? "Latest update"
-            : "Result"
-        }
+        label={open && (result || progress) ? "Latest update" : "Result"}
       >
         {task.state === "failed" && !result ? (
           <TaskOutput text={facts.failure ?? ""} failed />
         ) : result ? (
           <Folded node={result} lines={12} />
-        ) : task.state === "running" ? (
-          progress ? (
-            <Folded node={progress} lines={6} />
-          ) : (
-            <p className="text-muted-foreground text-xs">
-              Still running: its result shows here when it ends.
-            </p>
-          )
+        ) : progress ? (
+          <Folded node={progress} lines={6} />
+        ) : open ? (
+          <p className="text-muted-foreground text-xs">
+            {task.state === "running"
+              ? "Still running: its result shows here when it ends."
+              : "Launched in the background: its result shows here once a notification brings it."}
+          </p>
         ) : (
           <p className="text-muted-foreground text-xs">No result recorded.</p>
         )}

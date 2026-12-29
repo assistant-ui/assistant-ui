@@ -196,7 +196,7 @@ describe("TrajectoryMessage", () => {
         '[data-slot="trajectory-transcript-task-state"]',
       )?.dataset["state"];
     const { rerender } = render(view([started]));
-    expect(state()).toBe("running");
+    expect(state()).toBe("background");
     const notice = await message(
       "n",
       [
@@ -214,6 +214,31 @@ describe("TrajectoryMessage", () => {
     )!;
     fireEvent.click(screen.getByRole("button", { name: "Show call" }));
     await waitFor(() => expect(document.activeElement).toBe(row));
+  });
+
+  it("doesn't say that a subagent launched in the background runs, where no notification is here", async () => {
+    const launch = (status: MessageCall["status"]) =>
+      message("a", [
+        call(
+          "c",
+          "Agent",
+          { description: "Read", prompt: "x", run_in_background: true },
+          status === "done" ? { preview: "Async agent launched" } : { status },
+        ),
+      ]);
+    const chip = () =>
+      document.querySelector<HTMLElement>(
+        '[data-slot="trajectory-transcript-task-state"]',
+      )!;
+    const { rerender } = render(view([await launch("done")]));
+    expect(chip().textContent).toBe("in the background");
+    expect(chip().querySelector(".animate-pulse")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Read/ }));
+    expect((await screen.findByRole("dialog")).textContent).not.toContain(
+      "Still running",
+    );
+    rerender(view([await launch("running")]));
+    expect(chip().dataset["state"]).toBe("running");
   });
 
   const DONE = {

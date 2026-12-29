@@ -191,7 +191,8 @@ function progressOf(
     ...(notices && { notices }),
     task: { background: isBackground(action), output: !!outputOf(action) },
   });
-  if (state.state !== "running") return undefined;
+  if (state.state !== "running" && state.state !== "background")
+    return undefined;
   const children =
     context.lineage.byAction.get(
       trajectoryActionKey(entry.trajectory_id, action.action_id),

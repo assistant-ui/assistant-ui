@@ -28,12 +28,17 @@ const DAY_MS = 86_400_000;
 
 const TASK_CHIP: Record<TaskState["state"], string> = {
   running: "text-muted-foreground border-border",
+  background: "text-muted-foreground border-border",
   done: "text-emerald-600 dark:text-emerald-400 border-emerald-600/30 dark:border-emerald-400/30",
   failed:
     "text-red-600 dark:text-red-400 border-red-600/30 dark:border-red-400/30",
 };
 
-/** A subagent's state as a chip: running for how long so far, or done or failed after how long. */
+const TASK_WORD: Partial<Record<TaskState["state"], string>> = {
+  background: "in the background",
+};
+
+/** A subagent's state as a chip: running for how long so far, in the background, or done or failed after how long. */
 export function TaskChip({ task }: { task: TaskState }) {
   const now = useNow(task.state === "running" && task.since !== undefined);
   const ms =
@@ -57,7 +62,7 @@ export function TaskChip({ task }: { task: TaskState }) {
           className="size-1.5 animate-pulse rounded-full bg-current"
         />
       ) : null}
-      {task.word ?? task.state}
+      {task.word ?? TASK_WORD[task.state] ?? task.state}
       {ms !== undefined && ms >= 0 && ms < DAY_MS
         ? ` · ${formatDuration(task.state === "running" ? Math.floor(ms / 1000) * 1000 : ms)}`
         : null}
