@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { SAFE_TAGS } from "../safe-hast.ts";
-import { proseOf } from "./markdown.ts";
+import { highlight } from "./highlight.ts";
+import { codeOf, proseOf } from "./markdown.ts";
 import { textOf } from "./nodes.ts";
 import { shellOf } from "./shell.ts";
 
@@ -9,6 +10,10 @@ const depthOf = (value: unknown): number =>
   typeof value === "object" && value !== null
     ? 1 + Math.max(0, ...Object.values(value).map(depthOf))
     : 0;
+
+const nestingOf = (node: { children?: object[]; type?: string }): number =>
+  (node.type === "element" ? 1 : 0) +
+  Math.max(0, ...(node.children ?? []).map(nestingOf));
 
 interface Loose {
   type?: string;
@@ -99,6 +104,7 @@ describe("a stranger's words as safe hast", () => {
   ])("nests %j only so deep", (open, close) => {
     const tree = proseOf(open.repeat(500) + close);
     expect(depthOf(tree)).toBeLessThan(200);
+    expect(nestingOf(tree)).toBeLessThanOrEqual(60);
   });
 
   it.each(["> ", ">", "1. ", "- > 2) "])(
@@ -119,6 +125,37 @@ describe("prose too long to read as Markdown", () => {
     expect(textOf(tree)).toBe(text);
     expect(tree.data.written).toBe(true);
     expect(proseOf("a *b*").data).not.toHaveProperty("written");
+  });
+});
+
+describe("what is drawn as written", () => {
+  const isWritten = (text: string) => proseOf(text).data.written === true;
+
+  it("is prose of more than 30,000 characters, or 20 markers in a line", () => {
+    expect(isWritten("x".repeat(30_000))).toBe(false);
+    expect(isWritten("x".repeat(30_001))).toBe(true);
+    expect(isWritten(`${"> ".repeat(20)}x`)).toBe(false);
+    expect(isWritten(`${"> ".repeat(21)}x`)).toBe(true);
+  });
+
+  it("is a command of more than 20,000 characters", () => {
+    const isWhole = (length: number) => {
+      const command = `ls; ${"x".repeat(length - 8)}; ls`;
+      expect(command).toHaveLength(length);
+      const [piece] = shellOf(command, {}).shell.pieces;
+      return textOf(piece!.code) === command;
+    };
+    expect([isWhole(20_000), isWhole(20_001)]).toEqual([false, true]);
+  });
+
+  it("is code of more than 50,000 characters", async () => {
+    const isColored = async (length: number) => {
+      const line = "ls 'a'\n";
+      const code = codeOf(line.repeat(length / 7).padEnd(length, "#"), "bash");
+      return (await highlight(code)).data?.tokens !== undefined;
+    };
+    expect(await isColored(50_000)).toBe(true);
+    expect(await isColored(50_001)).toBe(false);
   });
 });
 
