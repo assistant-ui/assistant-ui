@@ -1,6 +1,6 @@
 {
   "name": "@assistant-ui/trajectory",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "Agent trajectories: the format, its parser, converters from coding agents' own logs, the transcript tree, its React renderer and its statepatch stream",
   "keywords": [
     "trajectory",
