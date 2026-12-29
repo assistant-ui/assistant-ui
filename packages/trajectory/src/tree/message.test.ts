@@ -272,6 +272,9 @@ describe("plainMessageTree", () => {
     ]);
     const { children } = plainMessageTree(one, { maxBytes });
     expect(wordsOf(children[0])).toBe("**a** <b>");
+    expect(children[0]).toMatchObject({
+      data: { part: "text", written: true },
+    });
     expect(children[1]).toMatchObject({
       type: "call",
       kind: "shell",
