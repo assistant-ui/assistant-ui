@@ -296,21 +296,36 @@ function ResponseBody({
   const nothing = result.bytes === undefined ? NOTHING[call.status] : undefined;
   switch (result.kind) {
     case "terminal": {
-      const picked =
-        statement === undefined ? undefined : result.terminals[statement + 1];
-      const terminal = picked ?? result.terminals[0] ?? {};
-      const code = commandOf(terminal, call);
+      const [whole = {}, ...recorded] = result.terminals;
+      const picked = statement === undefined ? undefined : recorded[statement];
+      const one = (terminal: Terminal, key?: number) => {
+        const code = commandOf(terminal, call);
+        return (
+          <TerminalResponse
+            key={key}
+            terminal={terminal}
+            code={code}
+            nothing={nothing}
+            command={
+              terminal === whole
+                ? (call.shell?.command ?? textOf(code))
+                : (terminal.text ?? textOf(code))
+            }
+          />
+        );
+      };
+      // A command drawn as written has no statements to open: what each recorded one printed follows the whole run's.
+      if (call.shell?.statements || !recorded.length)
+        return one(picked ?? whole);
+      const said = (terminal: Terminal) =>
+        Boolean(terminal.stdout || terminal.stderr);
       return (
-        <TerminalResponse
-          terminal={terminal}
-          code={code}
-          nothing={nothing}
-          command={
-            picked
-              ? (picked.text ?? textOf(code))
-              : (call.shell?.command ?? textOf(code))
-          }
-        />
+        <div className="divide-border flex flex-col divide-y">
+          {(whole.stderr || whole.exit || !recorded.some(said)
+            ? [whole, ...recorded]
+            : recorded
+          ).map(one)}
+        </div>
       );
     }
     case "message":

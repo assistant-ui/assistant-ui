@@ -562,6 +562,40 @@ describe("a tree from another program, or a newer one", () => {
     }
   });
 
+  it("lists what each recorded command printed where the command is drawn as written", async () => {
+    const said = (text: string, more: object = {}) => ({
+      command: codeOf(text, "bash"),
+      text,
+      stdout: codeOf(`${text} said`),
+      ...more,
+    });
+    const terminals = () =>
+      [
+        ...document.querySelectorAll(
+          '[data-slot="trajectory-transcript-terminal"]',
+        ),
+      ].map((terminal) => terminal.querySelector("pre")?.textContent);
+    const drawn = async (whole: object) =>
+      render(
+        <TrajectoryTreeTranscript
+          tree={await treeWith(({ children: [result] }) => ({
+            children: [
+              { ...result, terminals: [whole, said("ls"), said("pwd")] },
+            ],
+          }))}
+        />,
+      );
+    await drawn({ stdout: codeOf("all") });
+    fireEvent.click(screen.getByRole("button"));
+    await waitFor(() => expect(terminals()).toEqual(["ls said", "pwd said"]));
+    cleanup();
+    await drawn({ stdout: codeOf("all"), exit: 2 });
+    fireEvent.click(screen.getByRole("button"));
+    await waitFor(() =>
+      expect(terminals()).toEqual(["all", "ls said", "pwd said"]),
+    );
+  });
+
   it("keeps a line within its row, whatever columns it names", async () => {
     const { container } = render(
       <TrajectoryTreeTranscript
