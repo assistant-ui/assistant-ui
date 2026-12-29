@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { statementsOf } from "./statements.ts";
 import { piecesOf } from "./heredoc.ts";
+import { linear } from "../testUtils.ts";
 
 describe("statementsOf", () => {
   it("finds a line's end before its operators, however many spaces it holds", () => {
@@ -10,11 +11,10 @@ describe("statementsOf", () => {
     expect(ends("ls -a | ; ")).toEqual([5]);
     expect(ends("while ls -a ;  do")).toEqual([11]);
     expect(ends("ls undo")).toEqual([7]);
-    const start = performance.now();
-    const spaces = " ".repeat(100_000);
-    expect(ends(`ls${spaces}x`)).toEqual([100_003]);
-    expect(ends(`ls${spaces}&&`)).toEqual([2]);
-    expect(performance.now() - start).toBeLessThan(500);
+    const long = (end: string) =>
+      linear(100_000, (n) => ends(`ls${" ".repeat(n)}${end}`));
+    expect(long("x")).toEqual([100_003]);
+    expect(long("&&")).toEqual([2]);
   });
 
   it("joins a line to the next only at a backslash that ends it", () => {
@@ -110,9 +110,10 @@ describe("statementsOf", () => {
 
 describe("statementsOf on long runs of spaces", () => {
   it("matches a recorded command in linear time", () => {
-    const text = `a${" ".repeat(50_000)}b`;
-    const start = performance.now();
-    statementsOf(["ls"], piecesOf("ls"), [{ text, exit_code: 0 }]);
-    expect(performance.now() - start).toBeLessThan(500);
+    linear(50_000, (n) =>
+      statementsOf(["ls"], piecesOf("ls"), [
+        { text: `a${" ".repeat(n)}b`, exit_code: 0 },
+      ]),
+    );
   });
 });
