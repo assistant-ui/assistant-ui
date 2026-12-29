@@ -7,11 +7,14 @@ import { isObj, str, type Json } from "./claude-code-fold.ts";
 import { directCallOf, num } from "./codex.ts";
 import { toJson } from "./json.ts";
 import type { LogEntry, LogFormat, MessagePage } from "./read-messages.ts";
+import { withoutTag } from "../tree/scan.ts";
 
 interface RolloutLine {
   /** A piece of the model's answer, or a message of its own; else it is read with the messages around it. */
   kind?: "answer" | "own";
   id?: string | undefined;
+  /** What Codex tells the model beside a message, and nobody else. */
+  isAside?: true;
   /** The answer above it is over. */
   ends?: boolean;
   /** A turn starts here. */
@@ -36,6 +39,29 @@ interface RolloutLine {
 /** How far, in characters, a page reads past itself: down for its commands' ends, up for the model of an older Codex. */
 const NEAR = 16 << 20;
 const CELL = /Script running with cell ID ([^\s"\\]+)/;
+
+const TAGS = ["environment_context", "user_instructions", "turn_aborted"];
+
+/** Text that is, whole, where Codex is, its instructions, or that it was stopped. */
+function isContext(text: string): boolean {
+  const said = text.trim();
+  // Codex heads a folder's instructions with a line that names it.
+  const block = said.startsWith("# AGENTS.md instructions")
+    ? said.slice(said.indexOf("\n") + 1)
+    : said;
+  const tags = block === said ? TAGS : ["INSTRUCTIONS"];
+  return block !== "" && !tags.reduce(withoutTag, block).trim();
+}
+
+const isForModel = ({ role, content }: Json) => {
+  const parts = typeof content === "string" ? [{ text: content }] : content;
+  return (
+    role === "developer" ||
+    (Array.isArray(parts) &&
+      parts.length > 0 &&
+      parts.every((part) => isObj(part) && isContext(str(part.text) ?? "")))
+  );
+};
 
 function lineOf(text: string): RolloutLine | undefined {
   let o: unknown;
@@ -84,8 +110,9 @@ function lineOf(text: string): RolloutLine | undefined {
   if (o.type !== "response_item") return undefined;
   switch (p.type) {
     case "message":
-      return p.role === "assistant"
-        ? { time, kind: "answer", id }
+      if (p.role === "assistant") return { time, kind: "answer", id };
+      return isForModel(p)
+        ? { time, ends: true, isAside: true }
         : { time, kind: "own", id, ends: true };
     case "reasoning":
     case "local_shell_call":
@@ -227,9 +254,9 @@ export const pickRollout: LogFormat["pick"] = (lines, { count, tip }) => {
     }
   }
   return {
-    lines: picked.reverse().map(({ line: _, ...read }) => ({
+    lines: picked.reverse().map(({ line, ...read }) => ({
       ...read,
-      ...(read.at > (last ?? -1) && { isBelow: true }),
+      ...((line.isAside || read.at > (last ?? -1)) && { isBelow: true }),
     })),
     above,
   };
