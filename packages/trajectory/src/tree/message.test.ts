@@ -50,7 +50,6 @@ const depthOf = (value: unknown): number =>
     : 0;
 
 type Loose = { type?: string; tagName?: string; [key: string]: unknown };
-/** Every object in a value. */
 function* objectsIn(value: unknown): Generator<Loose> {
   if (typeof value !== "object" || value === null) return;
   yield value as Loose;
