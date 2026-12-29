@@ -51,7 +51,8 @@ const getAudio = (message: object): Record<string, unknown> | undefined => {
 
 export const hasStreamedContent = (chunk: LangChainMessageChunk): boolean => {
   if (chunk.tool_call_chunks?.length) return true;
-  if (getAudio(chunk)?.transcript) return true;
+  const audio = getAudio(chunk);
+  if (audio?.transcript || audio?.data) return true;
   if (!Array.isArray(chunk.content)) return !!chunk.content;
   return chunk.content.some((part) => {
     const block = streamedBlock(part);
@@ -96,6 +97,9 @@ const mergeDefined = (
     ),
   }) as AiContentBlock;
 
+const isStreamedAudioField = (key: string) =>
+  key === "transcript" || key === "data";
+
 // Providers stream audio output beside the content, with the transcript and the
 // audio bytes split across chunks.
 const mergeAudio = (
@@ -105,12 +109,13 @@ const mergeAudio = (
   ...existing,
   ...Object.fromEntries(
     Object.entries(delta)
-      .filter(([, value]) => value != null)
+      .filter(([key, value]) =>
+        isStreamedAudioField(key) ? typeof value === "string" : value != null,
+      )
       .map(([key, value]) => {
         const previous = existing[key];
-        return (key === "transcript" || key === "data") &&
-          typeof previous === "string"
-          ? [key, `${previous}${value}`]
+        return isStreamedAudioField(key) && typeof previous === "string"
+          ? [key, previous + value]
           : [key, value];
       }),
   ),

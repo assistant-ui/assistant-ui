@@ -1087,6 +1087,7 @@ describe("appendLangChainChunk audio output", () => {
       audioChunk({ transcript: " is sunny" }),
       audioChunk({ data: "AAAA" }),
       audioChunk({ id: null, data: "BBBB", transcript: null }),
+      audioChunk({ data: 1, transcript: {} }),
       audioChunk({ transcript: " today." }),
       audioChunk({ expires_at: 99 }),
       audioChunk(),
@@ -1101,6 +1102,7 @@ describe("appendLangChainChunk audio output", () => {
       [
         "",
         "It",
+        "It is sunny",
         "It is sunny",
         "It is sunny",
         "It is sunny",

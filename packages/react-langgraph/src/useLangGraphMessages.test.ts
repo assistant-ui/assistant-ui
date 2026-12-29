@@ -2821,44 +2821,47 @@ describe("useLangGraphMessages", {}, () => {
     expect(result.current.messageMetadata.get("a")).toEqual({ step: 3 });
   });
 
-  it("keeps a transcript that follows an earlier values snapshot", async () => {
-    const audioChunk = (transcript: string) => ({
-      event: "messages",
-      data: [
+  it.each(["transcript", "data"])(
+    "keeps audio %s that follows an earlier values snapshot",
+    async (field) => {
+      const audioChunk = (value: string) => ({
+        event: "messages",
+        data: [
+          {
+            id: "a",
+            type: "AIMessageChunk",
+            content: "",
+            additional_kwargs: { audio: { [field]: value } },
+          },
+          {},
+        ],
+      });
+      const stream = mockStreamCallbackFactory([
+        audioChunk("AAAA"),
         {
-          id: "a",
-          type: "AIMessageChunk",
-          content: "",
-          additional_kwargs: { audio: { transcript } },
+          event: "values",
+          data: {
+            messages: [
+              {
+                id: "a",
+                type: "ai",
+                content: "",
+                additional_kwargs: { audio: { [field]: "AAAA" } },
+              },
+            ],
+          },
         },
-        {},
-      ],
-    });
-    const stream = mockStreamCallbackFactory([
-      audioChunk("It is"),
-      {
-        event: "values",
-        data: {
-          messages: [
-            {
-              id: "a",
-              type: "ai",
-              content: "",
-              additional_kwargs: { audio: { transcript: "It is" } },
-            },
-          ],
-        },
-      },
-      audioChunk(" sunny."),
-    ]);
-    const { result } = renderHook(() =>
-      useLangGraphMessages({ stream, appendMessage: appendLangChainChunk }),
-    );
-    await act(() => result.current.sendMessage([], {}));
-    expect(result.current.messages).toMatchObject([
-      { id: "a", additional_kwargs: { audio: { transcript: "It is sunny." } } },
-    ]);
-  });
+        audioChunk("BBBB"),
+      ]);
+      const { result } = renderHook(() =>
+        useLangGraphMessages({ stream, appendMessage: appendLangChainChunk }),
+      );
+      await act(() => result.current.sendMessage([], {}));
+      expect(result.current.messages).toMatchObject([
+        { id: "a", additional_kwargs: { audio: { [field]: "AAAABBBB" } } },
+      ]);
+    },
+  );
 
   it("drops a pending values snapshot when an update clears history", async () => {
     const stream = mockStreamCallbackFactory([
