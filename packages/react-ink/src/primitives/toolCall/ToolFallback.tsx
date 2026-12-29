@@ -1,4 +1,10 @@
-import { type ReactNode, useMemo, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useInsertionEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Box, Text } from "ink";
 import Spinner from "ink-spinner";
 import { useAuiState } from "@assistant-ui/store";
@@ -171,19 +177,41 @@ export const ToolFallback = ({
   const canAnswer = useAuiState(
     (s) => s.optional.thread?.capabilities.answerToolCall !== false,
   );
-  const approvalPendingRef = useRef(false);
+  const approvalId = approval?.id;
+  const isRequiresAction = displayStatus === "requires-action";
+  const [prevApprovalId, setPrevApprovalId] = useState(approvalId);
+  const [prevRequiresAction, setPrevRequiresAction] =
+    useState(isRequiresAction);
+  const [approvalAttempt, setApprovalAttempt] = useState(0);
   const [approvalPending, setApprovalPending] = useState(false);
   const [approvalError, setApprovalError] = useState<string | null>(null);
+  if (
+    approvalId !== prevApprovalId ||
+    isRequiresAction !== prevRequiresAction
+  ) {
+    setPrevApprovalId(approvalId);
+    setPrevRequiresAction(isRequiresAction);
+    setApprovalPending(false);
+    setApprovalError(null);
+    setApprovalAttempt(approvalAttempt + 1);
+  }
+  const pendingAttemptRef = useRef<number | null>(null);
+  const attemptRef = useRef(approvalAttempt);
+  useInsertionEffect(() => {
+    attemptRef.current = approvalAttempt;
+  }, [approvalAttempt]);
   const handleApproval = async (approved: boolean) => {
-    if (!respondToApproval || approvalPendingRef.current) return;
-    approvalPendingRef.current = true;
+    const attempt = attemptRef.current;
+    if (!respondToApproval || pendingAttemptRef.current === attempt) return;
+    pendingAttemptRef.current = attempt;
     setApprovalPending(true);
     setApprovalError(null);
     try {
       await respondToApproval({ approved });
     } catch (error) {
+      if (attemptRef.current !== attempt) return;
       setApprovalError(error instanceof Error ? error.message : String(error));
-      approvalPendingRef.current = false;
+      pendingAttemptRef.current = null;
       setApprovalPending(false);
     }
   };
@@ -283,6 +311,9 @@ export const ToolFallback = ({
                     )}
                   </Pressable>
                 </Box>
+                {approvalError ? (
+                  <Text color="red">{sanitizeTerminalText(approvalError)}</Text>
+                ) : null}
               </Box>
             ) : !canAnswer &&
               approval &&
@@ -296,9 +327,6 @@ export const ToolFallback = ({
             ) : (
               <Text color="cyan">Waiting for approval...</Text>
             ))}
-          {approvalError ? (
-            <Text color="red">{sanitizeTerminalText(approvalError)}</Text>
-          ) : null}
         </Box>
       )}
     </Box>
