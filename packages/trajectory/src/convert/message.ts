@@ -32,14 +32,14 @@ export interface Message {
 }
 
 export type MessagePart =
-  /** Markdown, as the agent wrote it. `bytes`: how large it was, set by who cuts it to send it on, never by readMessages. */
+  /** Markdown, as the agent wrote it. `bytes`, here and below: how large it was, set by who cuts it to send it on, never by readMessages. */
   | { type: "text" | "reasoning"; text: string; bytes?: number }
   | MessageCall
   /** A picture or file: that it is there, never its bytes. */
   | { type: "media"; mediaType: string }
   /** The model's memory was replaced here by a summary; the messages above stay readable. */
-  | { type: "compaction"; summary?: string }
-  | { type: "error"; message: string };
+  | { type: "compaction"; summary?: string; bytes?: number }
+  | { type: "error"; message: string; bytes?: number };
 
 /** A tool call, whole: what went in and what came out. */
 export interface MessageCall {
@@ -58,6 +58,8 @@ export interface MessageCall {
   preview?: string;
   /** The whole output's size in UTF-8, when it is text and the harness's record holds the whole of it. */
   bytes?: number;
+  /** Why it failed, where its output doesn't say it. */
+  error?: string;
   /** For a call that started a sub-agent. `thread`: its own conversation, once the record names it. */
   subagent?: { name?: string; thread?: string };
 }
@@ -95,6 +97,7 @@ function callOf(action: Action, isRunning: boolean): MessageCall {
     .join("\n");
   const { agent_name: name, trajectory_id: thread } =
     action.canonical?.subagent ?? {};
+  const why = action.errored ? action.error?.message : undefined;
   return {
     type: "call",
     id: action.action_id,
@@ -117,6 +120,7 @@ function callOf(action: Action, isRunning: boolean): MessageCall {
           bytes: bytesOf(output),
         }),
     }),
+    ...(why && !output?.startsWith(why) && { error: head(why, PREVIEW) }),
     ...(action.canonical?.subagent && {
       subagent: { ...(name && { name }), ...(thread && { thread }) },
     }),

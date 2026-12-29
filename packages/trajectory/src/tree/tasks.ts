@@ -112,12 +112,12 @@ function usageOf(
   };
 }
 
-export function noticeOf(notice: TaskNotice): Notice {
+export function noticeOf(notice: TaskNotice, read = proseOf): Notice {
   return {
     ...(notice.at !== undefined && { at: notice.at }),
     ...(notice.status !== undefined && { status: notice.status }),
     ...(notice.summary !== undefined && { summary: notice.summary }),
     ...(notice.usage && usageOf(notice.usage)),
-    ...(notice.result && { result: proseOf(notice.result) }),
+    ...(notice.result && { result: read(notice.result) }),
   };
 }

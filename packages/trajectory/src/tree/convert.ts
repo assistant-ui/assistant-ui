@@ -113,7 +113,7 @@ export function stepToTree(
           segment.toolUseId === undefined
             ? undefined
             : context.calls.get(segment.toolUseId);
-        const { result, at: _at, ...notice } = noticeOf(segment);
+        const { result, at: _at, ...notice } = noticeOf(segment, context.read);
         const content = result ?? {
           type: "root" as const,
           children: [],
