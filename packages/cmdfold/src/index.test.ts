@@ -411,6 +411,15 @@ describe("fold", () => {
     expect(new Set(roles)).toEqual(new Set(["read", "neutral"]));
   });
 
+  it.each<[string, (paths: string) => string]>([
+    ["edit", (paths) => `case x in\n  a)\n    rm -rf ${paths}\n    ;;\nesac`],
+    ["edit", (paths) => `case x in a) ls;; b) rm ${paths};; esac`],
+    ["read", (paths) => `case x in a) ls;; esac | cat ${paths}`],
+  ])("reads a case with a long command as %s, like a short one", (role, of) => {
+    for (const count of [1, 600])
+      expect(foldCommand(of("a ".repeat(count))).role).toBe(role);
+  });
+
   it.each([
     ["case x in ${p:-;rm x;}) echo ok;; esac", "read"],
     ["case x in a) echo ok;; ${p:-&rm x}) echo ok;; esac", "read"],

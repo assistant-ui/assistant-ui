@@ -993,11 +993,11 @@ function commandsOf(line: string, depth = 0, caseArm = false): string[][] {
   };
   const atCommandStart = () =>
     word === "" && commands[commands.length - 1]!.length === 0;
-  const pastPattern = (i: number): number => {
+  const pastPattern = (i: number, limit = i + MAX_PATTERN): number => {
     let start = i;
     while (start < line.length && /\s/.test(line[start]!)) start++;
     if (line[start] === "(") start++;
-    const limit = start + MAX_PATTERN;
+    if (/^esac\b/.test(line.slice(start, start + 5))) return i;
     const end = closeOf(line.slice(0, limit), start, true);
     // Its `|` would read as pipes, and its words as commands.
     if (end < 0 && line.length > limit) throw new TooDeep();
@@ -1016,7 +1016,7 @@ function commandsOf(line: string, depth = 0, caseArm = false): string[][] {
     word += "$(…)";
     return end;
   };
-  for (let i = caseArm ? pastPattern(0) : 0; i < line.length;) {
+  for (let i = caseArm ? pastPattern(0, line.length) : 0; i < line.length;) {
     const c = line[i]!;
     if (c === "`" && quote !== "'") {
       const { end, commands } = backtickCommands(line, i, depth, quote === '"');
