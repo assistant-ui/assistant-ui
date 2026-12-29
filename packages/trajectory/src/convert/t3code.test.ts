@@ -59,6 +59,9 @@ const run = (status: string, fields: Json = {}): Json => ({
   id: "run:1",
   threadId: THREAD,
   ordinal: 1,
+  providerInstanceId: "codex",
+  userMessageId: "message:1",
+  rootNodeId: "node:0",
   status,
   startedAt: at(0),
   modelSelection: {

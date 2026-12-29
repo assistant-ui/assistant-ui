@@ -69,12 +69,13 @@ export function readT3CodeMessages(
     thread.line(row, ++lines);
     if (++read < next) continue;
     next *= 2;
-    if (thread.isUnsure) continue;
     let i = lengthOf() - count;
     while (i > 0 && !isRowStart(i)) i--;
     let certain = i;
     while (certain > 0 && !isStart(certain)) certain--;
     if (certain <= 0) continue;
+    // A stop's note that comes to light can move the starts below it.
+    if (thread.isUnsureFrom(startOf(thread.steps[certain]!))) continue;
     first = i;
     break;
   }

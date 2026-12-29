@@ -114,7 +114,9 @@ function effortOf(options: unknown): string | undefined {
 
 /** T3 Code cuts the middle out of a very long input or output. */
 const REMOVED = /\n\[\d+ characters removed\]\n/;
-/** How many rows above a stop its request is looked for: between the two is only what the agent still did. */
+/** T3 Code gives each run's items a range of ordinals of their own: from its own ordinal times this on. */
+const RUN_ORDINALS = 1_000_000;
+/** How many rows above a stop its request is looked for at most: threads from before those ranges don't say where a run begins. */
 const LOOK_BACK = 1_024;
 const PREPARATION = /:native-item:workspace-preparation(?:%3A|:)/;
 const DIFF = /^(?:diff --git |--- |\+\+\+ |@@ |Index: |\*\*\* Begin Patch)/m;
@@ -551,8 +553,11 @@ interface T3CodeThread extends LogFold {
   ordinalOf(id: string): number;
   /** Whether an item is one T3 Code put between a turn's own. */
   isNote(id: string): boolean;
-  /** A stop's note is left out for want of its request, which can still come (isOpen). */
-  readonly isUnsure: boolean;
+  /**
+   * Whether a stop's note, from this item on, is left out for want of its request, which can still come: neither a row of
+   * an earlier run nor LOOK_BACK rows above it are here yet.
+   */
+  isUnsureFrom(id: string): boolean;
 }
 
 /**
@@ -608,7 +613,8 @@ export function t3codeThread({
   let removed = false;
   let dirty = false;
   let running = new Set<string>();
-  let unsure = false;
+  /** The ordinals of the stops left out because no request for them is known. */
+  let unasked: number[] = [];
 
   /** A record with the bodies T3 Code left out because an earlier record holds them. */
   const restored = (record: Json, before: Json | undefined): Json => {
@@ -757,21 +763,6 @@ export function t3codeThread({
     str(item.runId) ?? str(rootOf(item)?.id) ?? str(item.providerTurnId);
 
   /**
-   * Whether the request of a stop can still come: neither the message its run began with nor LOOK_BACK rows above it are
-   * here yet.
-   */
-  const isOpen = (stop: Json, all: Row[]) => {
-    const began = tables.runs.get(stop.runId)?.userMessageId;
-    const above = all.filter(
-      ({ item }) => (num(item.ordinal) ?? 0) < (num(stop.ordinal) ?? 0),
-    );
-    return (
-      above.length < LOOK_BACK &&
-      !above.some(({ item }) => began && item.messageId === began)
-    );
-  };
-
-  /**
    * The thread's rows as T3 Code shows them: rewound turns, waiting messages and replaced attempts left out. So is its own
    * "Preparing workspace", which it records as a command nobody gave, unless it failed.
    */
@@ -787,8 +778,7 @@ export function t3codeThread({
         .map(({ item }) => item.runId),
     );
     const attempts = [...tables.attempts.values()];
-    /** The stops left out below. */
-    const left: Json[] = [];
+    unasked = [];
     const visible = all.filter(({ item }) => {
       const run = tables.runs.get(item.runId);
       if (run?.status === "rolled_back") return false;
@@ -810,10 +800,9 @@ export function t3codeThread({
             a.runId === item.runId &&
             a.rootNodeId === item.nodeId,
         );
-      if (isReplaced) left.push(item);
+      if (isReplaced) unasked.push(num(item.ordinal) ?? 0);
       return !isReplaced;
     });
-    unsure = left.some((stop) => isOpen(stop, all));
     const id = (r: Row) => String(r.item.id);
     visible.sort(
       (a, b) =>
@@ -1338,9 +1327,17 @@ export function t3codeThread({
       return running;
     },
     ordinalOf: (id) => num(rows.get(id)?.item.ordinal) ?? 0,
-    get isUnsure() {
+    isUnsureFrom(id) {
       layOut();
-      return unsure;
+      const from = num(rows.get(id)?.item.ordinal) ?? 0;
+      return unasked.some((stop) => {
+        if (stop < from) return false;
+        const above = [...rows.values()]
+          .map(({ item }) => num(item.ordinal) ?? 0)
+          .filter((ordinal) => ordinal < stop);
+        const run = stop - (stop % RUN_ORDINALS);
+        return above.length < LOOK_BACK && above.every((o) => o >= run);
+      });
     },
     isNote: (id) => NOTES.has(rows.get(id)?.item.type),
     get title() {

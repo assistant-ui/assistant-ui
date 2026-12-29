@@ -227,14 +227,15 @@ describe("readT3CodeMessages", () => {
     /** Whether the last page shows the stop, and how many rows it took. */
     const last = (above: Json[], runs = [run("run:1", "completed")]) => {
       let asked = 0;
+      const end = above.at(-1)!.ordinal + 1;
       function* rows() {
         const all = [
           ...above,
-          item(9_000, "run_interrupt_result", {
+          item(end, "run_interrupt_result", {
             message: "Stopped",
             nodeId: "root",
           }),
-          says(9_001, "Then this"),
+          says(end + 1, "Then this"),
         ];
         for (const i of all.toReversed()) {
           asked++;
@@ -266,14 +267,40 @@ describe("readT3CodeMessages", () => {
       expect(last(above).isShown).toBe(true);
     });
 
-    it("leaves it out without a request, and looks no further than its run's start", () => {
-      const began = run("run:1", "completed", { userMessageId: "m1" });
+    it("looks past the message a steered run was restarted with", () => {
+      // T3 Code puts that message's id in the run, in the place of the one the run began with.
+      const steered = run("run:1", "completed", { userMessageId: "m2" });
       const above = [
-        ...work(1, 500, "run:0"),
-        prompt(600, "Go", { messageId: "m1" }),
-        ...work(601, 100),
+        prompt(1, "Go", { messageId: "m1" }),
+        request,
+        ...work(3, 100),
+        prompt(200, "Not like that", { messageId: "m2" }),
+        ...work(201, 40),
       ];
-      expect(last(above, [began])).toEqual({ isShown: false, asked: 128 });
+      expect(last(above, [steered]).isShown).toBe(true);
+    });
+
+    it("leaves it out without a request, and looks no further than its run's own rows", () => {
+      const above = [
+        ...work(1_000_001, 5_000, "run:0"),
+        prompt(2_000_001, "Go"),
+        ...work(2_000_002, 100),
+      ];
+      expect(last(above)).toEqual({ isShown: false, asked: 128 });
+    });
+
+    it("looks for the request of no stop above the page", () => {
+      const above = work(1, 8_000).map((i) =>
+        i.ordinal % 512 === 0
+          ? {
+              ...i,
+              type: "run_interrupt_result",
+              nodeId: "root",
+              message: "Old",
+            }
+          : i,
+      );
+      expect(last(above)).toEqual({ isShown: false, asked: 2_048 });
     });
 
     it("looks no further than some thousand rows when nothing says where its run began", () => {
