@@ -250,7 +250,7 @@ A [statewire](https://www.npmjs.com/package/statewire) host writes the same oper
 - **System steps:** A `system` step (a notification, an injected event) shows as a dimmed one-line row; a multi-line one expands to its remaining lines on click. A Claude Code `<task-notification>` in one shows as its own row instead: the summary (`Agent "…" finished`), a status when it didn't complete, the result as markdown folded to its first lines, the usage as one muted line, and a "Show call" link to the call that started the task. A Claude Code `<system-reminder>` shows as one dimmed "System reminder" row that expands to its text.
 - **Subagent launches:** A Claude Code `Agent`/`Task` call shows its description, its subagent type as a quiet tag, and a status chip: running and for how long so far, or done or failed and after how long (the notification's `duration_ms`, else the time from the call to its notification). Its popover leads with the agent's result as markdown (for a background launch, the result of the later `<task-notification>` for that call, never the launch receipt with its agent id and output file); while it runs, the last thing it said when the trace holds its steps, which also open under the row as a nested transcript. A subagent that stops while it waits on background work of its own notifies again later: it stays running, its latest words under "Latest update", until a notification says it finished; the earlier ones stay folded under "Earlier updates". The prompt follows as the "Brief", folded. A notification whose call the trace holds is one line pointing back at it ("Show call"), its result and usage shown with the call. `SendMessage` shows who it went to and its one-line summary; `TaskStop` and `ListAgents` read as "Stop …" and "List agents".
 - **Nested subagents:** `Task` calls linked via `canonical.subagent.trajectory_id` (or a child trajectory's `parent_action_id`) expand inline as a nested transcript.
-- **Safe Markdown rendering:** Links open in a new tab (`http:`, `https:`, `mailto:` only), raw HTML is stripped, and remote Markdown images render as links instead of fetching external URLs.
+- **Safe Markdown rendering:** Links open in a new tab (`http:`, `https:`, `mailto:` only), raw HTML shows as the text it is, and remote Markdown images render as links instead of fetching external URLs. Very long or deeply nested Markdown shows as written.
 
 ### Supported tools
 
@@ -325,7 +325,7 @@ const commands: BakeoffCommand[] = [
 
 When present, `TrajectoryTranscript` enables:
 
-- **Per-statement interaction:** Hovering highlights individual statements (hovering the terminal icon illuminates all of them), and clicking opens a popover scoped to just that command.
+- **Per-statement interaction:** Hovering highlights individual statements (hovering the terminal icon illuminates all of them), and clicking opens a popover scoped to just that command. A command of more than 20,000 characters shows as written, in one piece, with its whole output.
 - **Inline heredoc diffs:** Redirects with `before` render the heredoc body as a diff: `before: ""` marks every line added for confirmed new files, `before: "<old>"` diffs against the previous contents, and omitting `before` renders plain syntax-highlighted code.
 - **Failure & pipeline clarity:** Commands that never ran after a failed `&&` are struck through, `/dev/null` captures appear under a `discarded` divider, and commands whose stdout went into a pipe show `Piped to <next>` instead of `No output`.
 

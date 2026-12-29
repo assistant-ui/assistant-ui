@@ -4,7 +4,7 @@
 // the page above read down to it. A thread that was reverted goes on in a rollout of its own, whose first line says where
 // in the old one its history ends.
 import { isObj, str, type Json } from "./claude-code-fold.ts";
-import { directCallOf, num } from "./codex.ts";
+import { directCallOf, isForModel, num } from "./codex.ts";
 import { toJson } from "./json.ts";
 import type { LogEntry, LogFormat, MessagePage } from "./read-messages.ts";
 
@@ -12,6 +12,8 @@ interface RolloutLine {
   /** A piece of the model's answer, or a message of its own; else it is read with the messages around it. */
   kind?: "answer" | "own";
   id?: string | undefined;
+  /** What Codex tells the model beside a message, and nobody else. */
+  isAside?: true;
   /** The answer above it is over. */
   ends?: boolean;
   /** A turn starts here. */
@@ -84,8 +86,9 @@ function lineOf(text: string): RolloutLine | undefined {
   if (o.type !== "response_item") return undefined;
   switch (p.type) {
     case "message":
-      return p.role === "assistant"
-        ? { time, kind: "answer", id }
+      if (p.role === "assistant") return { time, kind: "answer", id };
+      return isForModel(p)
+        ? { time, ends: true, isAside: true }
         : { time, kind: "own", id, ends: true };
     case "reasoning":
     case "local_shell_call":
@@ -227,9 +230,9 @@ export const pickRollout: LogFormat["pick"] = (lines, { count, tip }) => {
     }
   }
   return {
-    lines: picked.reverse().map(({ line: _, ...read }) => ({
+    lines: picked.reverse().map(({ line, ...read }) => ({
       ...read,
-      ...(read.at > (last ?? -1) && { isBelow: true }),
+      ...((line.isAside || read.at > (last ?? -1)) && { isBelow: true }),
     })),
     above,
   };

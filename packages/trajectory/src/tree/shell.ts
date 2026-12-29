@@ -280,11 +280,17 @@ function pieceOf(piece: RawPiece, guides: Guide[][]): Piece {
   };
 }
 
-const commandOf = (command: string) =>
-  codeOf(fold(command.replace(/\n$/, "")).text.trim(), "bash");
-
 /** Longer commands are drawn as written: folding one could take seconds. */
 const MAX_COMMAND = 20_000;
+
+/** A command's text as it folds. A recorded one can be longer than the command it is for. */
+const commandOf = (command: string) =>
+  codeOf(
+    command.length > MAX_COMMAND
+      ? command
+      : fold(command.replace(/\n$/, "")).text.trim(),
+    "bash",
+  );
 
 /** A command as written, one piece, for one that is too long or nested too deep to fold. */
 export function writtenShell(command: string, description?: string): Shell {
@@ -320,7 +326,8 @@ export function shellOf(
     }
   return {
     shell: writtenShell(command, run.description),
-    terminals: [terminalOf(run)],
+    // It has no statements to place them at: they follow the whole run's in the order recorded.
+    terminals: [terminalOf(run), ...(run.recorded ?? []).map(recordedOf)],
   };
 }
 
@@ -333,6 +340,23 @@ const terminalOf = (run: {
   ...(run.stderr !== undefined && { stderr: codeOf(run.stderr) }),
   ...(run.exit !== undefined && { exit: run.exit }),
 });
+
+function recordedOf(ran: BakeoffCommand): Terminal {
+  const split = ran.stdout !== undefined || ran.stderr !== undefined;
+  const stdout = split ? ran.stdout : ran.output;
+  return {
+    command: commandOf(ran.text),
+    text: ran.text,
+    ...(stdout !== undefined && { stdout: codeOf(stdout) }),
+    ...(split && ran.stderr !== undefined && { stderr: codeOf(ran.stderr) }),
+    ...(ran.exit_code !== undefined && { exit: ran.exit_code }),
+    ...(ran.truncated && { truncated: true as const }),
+    ...(ran.discarded && { discarded: ran.discarded }),
+    ...(ran.redirects && {
+      redirects: ran.redirects.map(({ before: _before, ...r }) => r),
+    }),
+  };
+}
 
 function foldedShell(
   command: string,
@@ -414,21 +438,8 @@ function foldedShell(
     },
     ...(statements ?? []).map((s): Terminal => {
       if (s.ran === "skipped") return { command: codeOf("", "bash") };
-      const ran = s.ran;
-      const split = ran.stdout !== undefined || ran.stderr !== undefined;
-      const stdout = split ? ran.stdout : ran.output;
       return {
-        command: commandOf(ran.text),
-        text: ran.text,
-        ...(stdout !== undefined && { stdout: codeOf(stdout) }),
-        ...(split &&
-          ran.stderr !== undefined && { stderr: codeOf(ran.stderr) }),
-        ...(ran.exit_code !== undefined && { exit: ran.exit_code }),
-        ...(ran.truncated && { truncated: true as const }),
-        ...(ran.discarded && { discarded: ran.discarded }),
-        ...(ran.redirects && {
-          redirects: ran.redirects.map(({ before: _before, ...r }) => r),
-        }),
+        ...recordedOf(s.ran),
         ...(s.pipedTo !== undefined && { pipedTo: s.pipedTo }),
       };
     }),

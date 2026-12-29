@@ -50,7 +50,7 @@ export interface LogFormat {
   agent: string;
   /**
    * The lines the last `count` messages need, in the order of the conversation; `id`: of a message that starts there;
-   * `isBelow`: that message isn't the page's, and the line only says more of those that are.
+   * `isBelow`: that message isn't the page's, or no message to show, and the line only says more of those that are.
    */
   pick(
     lines: Iterable<LogEntry>,
@@ -65,6 +65,7 @@ export interface LogFormat {
 }
 
 export interface MessagePage {
+  /** One whose id a page read before has too is the same message, delivered again: show it once. */
   messages: Message[];
   /** For the page above: the lines that end at or before `at`, with `line` as its tip; `log`: of another log, by its id. */
   above: { at: number; line: string; log?: string } | undefined;

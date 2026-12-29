@@ -107,7 +107,7 @@ function tokensOf(
   lang: string,
   spaces = true,
 ): Token[][] {
-  if (code.length > MAX_CODE || !h.getLoadedLanguages().includes(lang)) {
+  if (!h.getLoadedLanguages().includes(lang)) {
     return code.split("\n").map((line) => [{ content: line, cls: 0 }]);
   }
   try {
@@ -360,7 +360,11 @@ function targetsOf(tree: unknown): Target[] {
  * still being written.
  */
 export async function highlight<T>(tree: T, except?: Code): Promise<T> {
-  const targets = targetsOf(tree).filter(({ code }) => code !== except);
+  const targets = targetsOf(tree).filter(({ code }) => {
+    const isPlain = code === except || textOf(code).length > MAX_CODE;
+    if (isPlain) delete code.data?.tokens;
+    return !isPlain;
+  });
   if (!targets.length) return tree;
   const h = await highlighter();
   const langs = new Set<string>();
