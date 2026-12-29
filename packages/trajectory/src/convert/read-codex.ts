@@ -48,7 +48,7 @@ function isContext(text: string): boolean {
   const said = text.trim();
   const [start, end] = INSTRUCTIONS;
   if (said.startsWith(start))
-    return said.indexOf(end) === said.length - end.length;
+    return said.endsWith(end) && !said.slice(0, -end.length).includes(end);
   return said !== "" && !TAGS.reduce(withoutTag, said).trim();
 }
 
