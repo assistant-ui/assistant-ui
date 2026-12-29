@@ -52,6 +52,14 @@ export type LangChainMessageConverterMetadata =
     toolApprovalMessage?: LangChainBaseMessage | undefined;
   };
 
+/** Tool calls whose result waits for the other calls of the turn. */
+export type BufferedReplyMetadata = {
+  bufferedCalls?: Pick<ReadonlySet<LangChainToolCall>, "has"> | undefined;
+};
+
+const isBufferedCall = (call: LangChainToolCall, metadata: object) =>
+  (metadata as BufferedReplyMetadata).bufferedCalls?.has(call) === true;
+
 const getToolApprovals = (
   message: LangChainBaseMessage,
   metadata: LangChainMessageConverterMetadata,
@@ -110,6 +118,16 @@ export const createLangChainMetadataKey =
         },
         isEqual: (previous, current) =>
           previous === current || isJSONValueEqual(previous, current),
+      },
+      {
+        select: (message, metadata) =>
+          getMessageType(message) === "ai"
+            ? message.tool_calls
+                ?.flatMap((call, index) =>
+                  call && isBufferedCall(call, metadata) ? [index] : [],
+                )
+                .join()
+            : undefined,
       },
     ]);
 
@@ -241,6 +259,9 @@ export const convertLangChainBaseMessage = (
               args,
               argsText,
               ...(approval && { approval }),
+              ...(isBufferedCall(tc, metadata) && {
+                responseDeliveryStatus: "queued" as const,
+              }),
               ...(!tc.id && message !== metadata.streamingMessage
                 ? {
                     result: "The provider sent this tool call without an id.",

@@ -360,8 +360,23 @@ describe("threadContentToAcpBlocks", () => {
     expect(
       threadContentToAcpBlocks([
         { type: "audio", audio: { data: "QUJD", format: "wav" } },
+        {
+          type: "audio",
+          audio: { data: "data:audio/mpeg;base64,QUJD", format: "wav" },
+        },
+        {
+          type: "audio",
+          audio: { data: "data:audio/wav;base64,", format: "wav" },
+        },
+        {
+          type: "audio",
+          audio: { data: 42 as never, format: "wav" },
+        },
       ]),
-    ).toEqual([{ type: "audio", data: "QUJD", mimeType: "audio/wav" }]);
+    ).toEqual([
+      { type: "audio", data: "QUJD", mimeType: "audio/wav" },
+      { type: "audio", data: "QUJD", mimeType: "audio/wav" },
+    ]);
   });
 });
 

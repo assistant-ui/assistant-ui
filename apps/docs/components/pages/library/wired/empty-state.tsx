@@ -85,7 +85,7 @@ export function WiredEmptyState() {
       <p
         className={cn(
           paper,
-          "max-w-[85%] self-end rounded-2xl px-3.5 py-2 text-sm",
+          "max-w-[85%] self-end rounded-2xl px-3.5 py-2 text-sm break-words",
         )}
       >
         {run.start.prompt}

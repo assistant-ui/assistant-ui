@@ -14,7 +14,12 @@ import {
 
 import { AgentPlan } from "../elements/agent-plan";
 import { AgentStatus, type AgentState } from "../elements/agent-status";
+import { ApprovalCard } from "../elements/approval-card";
 import { Chart } from "../elements/chart";
+import {
+  ChatPanelAssistantMessage,
+  ChatPanelUserMessage,
+} from "../elements/chat-panel";
 import { CheckpointHistory } from "../elements/checkpoint-history";
 import { CodeDiff } from "../elements/code-diff";
 import { CommandPalette } from "../elements/command-palette";
@@ -24,6 +29,7 @@ import { ContextBreakdown } from "../elements/context-breakdown";
 import { CostMeter } from "../elements/cost-meter";
 import { DataTable } from "../elements/data-table";
 import { DocumentReference } from "../elements/document-reference";
+import { EditMessage } from "../elements/edit-message";
 import { FeedbackDialog } from "../elements/feedback-dialog";
 import { File } from "../elements/file";
 import { FileTree } from "../elements/file-tree";
@@ -55,6 +61,7 @@ import { RetrievalChunks } from "../elements/retrieval-chunks";
 import { ReviewableDiff } from "../elements/reviewable-diff";
 import { ScoreBreakdown } from "../elements/score-breakdown";
 import { SettingsPanel } from "../elements/settings-panel";
+import { SharedConversation } from "../elements/shared-conversation";
 import { SpecSheet } from "../elements/spec-sheet";
 import { StreamingText } from "../elements/streaming-text";
 import { SubagentList } from "../elements/subagent-list";
@@ -1894,5 +1901,131 @@ describe("state that is carried by more than colour", () => {
 
     expect(dispatchPlainEnter(input).defaultPrevented).toBe(true);
     expect(onInsert).toHaveBeenCalledOnce();
+  });
+});
+
+describe("text with no space to break at", () => {
+  const url = `https://example.com/${"path".repeat(40)}`;
+
+  it.each<[string, string, () => ReactElement]>([
+    [
+      "ApprovalCard",
+      "break-words",
+      () => (
+        <ApprovalCard
+          state="request"
+          title="Run command"
+          subtitle="Shell"
+          command={url}
+        />
+      ),
+    ],
+    [
+      "ApprovalCard title",
+      "break-words",
+      () => <ApprovalCard state="request" title={url} subtitle="Shell" />,
+    ],
+    [
+      "EditMessage",
+      "break-words",
+      () => <EditMessage value={url} discardedReplies={0} editing={false} />,
+    ],
+    [
+      "ReadAloud",
+      "break-words",
+      () => (
+        <ReadAloud
+          words={[url]}
+          spokenIndex={0}
+          playing={false}
+          rate={1}
+          elapsed="0:00"
+          duration="0:01"
+        />
+      ),
+    ],
+    [
+      "WebSearch",
+      "wrap-anywhere",
+      () => (
+        <WebSearch
+          query={url}
+          results={[]}
+          visibleResults={0}
+          searching={false}
+          cycle={0}
+        />
+      ),
+    ],
+    [
+      "MessagePair",
+      "break-words",
+      () => (
+        <MessagePair
+          userMessage={url}
+          words={[]}
+          visibleWords={0}
+          streaming={false}
+        />
+      ),
+    ],
+    [
+      "MessagePair reply",
+      "break-words",
+      () => (
+        <MessagePair
+          userMessage="Hi"
+          words={[url]}
+          visibleWords={1}
+          streaming={false}
+        />
+      ),
+    ],
+    [
+      "StreamingText",
+      "wrap-anywhere",
+      () => (
+        <StreamingText segments={[{ text: url }]} count={1} streaming={false} />
+      ),
+    ],
+    [
+      "SharedConversation",
+      "break-words",
+      () => (
+        <SharedConversation
+          title="Thread"
+          sharedBy="Mara"
+          sharedAt="today"
+          turns={[{ id: "1", role: "user", text: url }]}
+        />
+      ),
+    ],
+    [
+      "ChatPanelUserMessage",
+      "max-w-full.break-words",
+      () => <ChatPanelUserMessage>{url}</ChatPanelUserMessage>,
+    ],
+    [
+      "ChatPanelAssistantMessage",
+      "break-words",
+      () => <ChatPanelAssistantMessage>{url}</ChatPanelAssistantMessage>,
+    ],
+  ])("wraps inside %s", (_name, wrapping, element) => {
+    render(element());
+    expect(
+      screen.getByText(url, { exact: false }).closest(`.${wrapping}`),
+    ).not.toBeNull();
+  });
+
+  it("caps the MessagePair reply at the width of the thread", () => {
+    render(
+      <MessagePair
+        userMessage="Hi"
+        words={[url]}
+        visibleWords={1}
+        streaming={false}
+      />,
+    );
+    expect(screen.getByText(url).closest(".max-w-full")).not.toBeNull();
   });
 });

@@ -1,5 +1,8 @@
 import type { UIMessage } from "@ai-sdk/react";
-import type { RespondToToolApprovalOptions } from "@assistant-ui/core";
+import type {
+  MessageStatus,
+  RespondToToolApprovalOptions,
+} from "@assistant-ui/core";
 import type { JoinStrategy } from "@assistant-ui/core/react";
 import { isToolUIPart } from "ai";
 import { hasUnknownOutcome } from "../utils/unknownToolOutcome";
@@ -30,6 +33,7 @@ type OwnedApproval = {
 
 type ChatRuntimeState = {
   approvals: Map<string, OwnedApproval>;
+  failedReplies: WeakMap<UIMessage, MessageStatus>;
   cancelledMessageIds: ReadonlySet<string>;
   cancelledToolCallIds: Set<string>;
 };
@@ -42,6 +46,7 @@ export const getChatRuntimeState = (owner: object | undefined) => {
   if (state === undefined) {
     state = {
       approvals: new Map(),
+      failedReplies: new WeakMap(),
       cancelledMessageIds: NO_CANCELLED_MESSAGE_IDS,
       cancelledToolCallIds: new Set(),
     };

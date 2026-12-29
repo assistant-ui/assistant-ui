@@ -485,36 +485,6 @@ describe("BaseComposerRuntimeCore.send restore-on-failure", () => {
     expect(composer.attachments).toEqual([]);
   });
 
-  it("does not enable send for only a failed cleanup", async () => {
-    const upload = deferred();
-    const remove = vi
-      .fn<AttachmentAdapter["remove"]>()
-      .mockRejectedValueOnce(new Error("first failure"))
-      .mockRejectedValueOnce(new Error("second failure"));
-    const { composer } = makeComposer(
-      makeAdapter({
-        remove,
-        send: async (attachment) => {
-          await upload.promise;
-          return { ...attachment, status: { type: "complete" }, content: [] };
-        },
-      }),
-    );
-
-    composer.setText("first");
-    await composer.addAttachment(textFile());
-    const sending = composer.send();
-    await expect(composer.removeAttachment("att-1")).rejects.toThrow(
-      "first failure",
-    );
-    upload.resolve();
-    await sending;
-    await vi.waitFor(() => expect(composer.attachments).toHaveLength(1));
-
-    expect(composer.isEmpty).toBe(true);
-    expect(composer.canSend).toBe(false);
-  });
-
   it.each(["empty", "replacement"] as const)(
     "does not restore a failed cleanup after the draft is reset to %s",
     async (draft) => {
@@ -1479,7 +1449,7 @@ describe("BaseComposerRuntimeCore.send restore-on-failure", () => {
     },
   );
 
-  it("keeps a failed cleanup retriable after dispatch", async () => {
+  it("keeps a failed cleanup retriable without enabling send after dispatch", async () => {
     const upload = deferred();
     const remove = vi
       .fn<AttachmentAdapter["remove"]>()
@@ -1518,6 +1488,9 @@ describe("BaseComposerRuntimeCore.send restore-on-failure", () => {
         },
       ]),
     );
+    expect(composer.isEmpty).toBe(true);
+    expect(composer.canSend).toBe(false);
+
     await composer.removeAttachment("att-1");
     expect(remove).toHaveBeenCalledTimes(3);
     expect(composer.attachments).toEqual([]);

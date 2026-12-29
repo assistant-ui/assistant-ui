@@ -176,7 +176,7 @@
     "@types/react-syntax-highlighter": "^15.5.13",
     "jsdom": "^31.0.1",
     "linkinator": "^8.1.0",
-    "next": "^16.5.3",
+    "path-to-regexp": "^6.3.0",
     "react-grab": "^0.2.0",
     "redis": "^6.4.0",
     "sharp": "^0.35.6",

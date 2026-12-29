@@ -39,10 +39,10 @@ export function WebSearch({
       <span
         className={cn(
           field,
-          "text-foreground/70 inline-flex w-fit items-center gap-1.5 rounded-full px-3.5 py-2 text-xs",
+          "text-foreground/70 inline-flex w-fit items-center gap-1.5 rounded-full px-3.5 py-2 text-xs wrap-anywhere",
         )}
       >
-        <SearchIcon className="text-muted-foreground size-3" />
+        <SearchIcon className="text-muted-foreground size-3 shrink-0" />
         {query}
       </span>
       <div className="text-muted-foreground text-xs">
