@@ -850,7 +850,7 @@ function codeRole(language: string, code: string): Role {
 /** How deep groups and substitutions are read; deeper, a line is left as plain text rather than overflow the stack. */
 const MAX_DEPTH = 64;
 class TooDeep extends Error {}
-/** How long a case arm's pattern is looked for: each of a line's `;;` looks for one. */
+/** How far a case arm's pattern is looked for: each of a line's `;;` looks for one. */
 const MAX_PATTERN = 1_000;
 
 function backtickCommands(
@@ -905,8 +905,8 @@ function testEnd(line: string, i: number): number {
 const CONTROL = /^(?:&&|\|\||\|&|;;|[|;&])/;
 const REDIRECT = /^(?:&>>?|>>|>\||>&|>|<<<|<<-?|<&|<>|<)/;
 
-/** Past the `)` that closes a group whose inside starts at `i` (quotes and nested groups passed over); -1 when it isn't on the line. */
-function closeOf(line: string, i: number): number {
+/** Past the `)` that closes a group whose inside starts at `i` (quotes and nested groups passed over); -1 when it isn't on the line, or `stop` comes before it. */
+function closeOf(line: string, i: number, stop?: string): number {
   let depth = 1;
   let quote = "";
   for (; i < line.length; i++) {
@@ -928,6 +928,7 @@ function closeOf(line: string, i: number): number {
     } else if (c === "'" || c === '"') quote = c;
     else if (c === "(") depth++;
     else if (c === ")" && --depth === 0) return i + 1;
+    else if (c === stop && depth === 1) return -1;
   }
   return -1;
 }
@@ -991,7 +992,7 @@ function commandsOf(line: string, depth = 0, caseArm = false): string[][] {
     let start = i;
     while (start < line.length && /\s/.test(line[start]!)) start++;
     if (line[start] === "(") start++;
-    const end = closeOf(line.slice(0, start + MAX_PATTERN), start);
+    const end = closeOf(line.slice(0, start + MAX_PATTERN), start, ";");
     if (end < 0) return i;
     inner.push(...substitutionsIn(line.slice(start, end - 1), depth));
     return end;
