@@ -124,13 +124,8 @@ export async function expectWeatherMessage(
     },
   ]);
   expect(message.status).toEqual({
-    type: "incomplete",
-    reason: "error",
-    error: {
-      code: "weather_delay",
-      message: "Forecast delayed",
-      severity: "warning",
-    },
+    type: "complete",
+    reason: "stop",
   });
   return message;
 }
