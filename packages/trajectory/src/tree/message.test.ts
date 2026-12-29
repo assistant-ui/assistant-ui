@@ -194,6 +194,52 @@ describe("a stranger's words in a message", () => {
   });
 });
 
+describe("what goes out", () => {
+  it("is only what is named", async () => {
+    const more = { secret: "TOPSECRET" };
+    const parts = [
+      { type: "text", text: "a" },
+      { type: "reasoning", text: "b" },
+      { type: "media", mediaType: "image/png" },
+      { type: "compaction", summary: "c" },
+      { type: "error", message: "d" },
+      call({ subagent: { name: "Ada", ...more } as object }),
+      call({ name: "constructor" }),
+      { type: "new" },
+    ].map((part) => ({ ...part, ...more })) as Message["children"];
+    const one = message(parts, {
+      ...more,
+      from: { name: "Bo", ...more },
+      tokens: { input: 1, ...more },
+    } as object);
+    for (const tree of await both(one)) {
+      expect(JSON.stringify(tree)).not.toContain("TOPSECRET");
+      expect(tree.children).toHaveLength(7);
+      expect(tree).toMatchObject({
+        from: { name: "Bo" },
+        tokens: { input: 1 },
+      });
+    }
+  });
+
+  it("is at most 2,000 characters of each string an unknown tool was given", async () => {
+    const text = "x".repeat(5_000);
+    for (const name of ["Deploy", "mcp__x__y"])
+      for (const tree of await both(
+        message([call({ name, input: { a: text, b: [text] } })]),
+      )) {
+        const json = JSON.stringify(tree);
+        const strings = json.match(/x{100,}/g)!;
+        expect(Math.max(...strings.map(({ length }) => length))).toBe(2_000);
+        expect(tree.children[0]).toMatchObject({
+          inputBytes: JSON.stringify({ a: text, b: [text] }).length,
+        });
+      }
+    const [tree] = await both(bash(text));
+    expect((tree!.children[0] as CallNode).shell!.command).toBe(text);
+  });
+});
+
 describe("a message larger than it may be", () => {
   const long = "word ".repeat(200_000);
   const lines = "const a = 1;\n".repeat(50_000);

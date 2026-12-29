@@ -46,12 +46,14 @@ const head = (text: string, max: number) =>
     ? text
     : text.slice(0, /[\uD800-\uDBFF]/.test(text[max - 1]!) ? max - 1 : max);
 
+/** How long a string of a tool the tree doesn't know may be; the longer ones are for commands, files and changes. */
+const UNKNOWN = 2_000;
+
 /** Deeper than any tool's input; JSON.stringify itself overflows the stack at some thousands. */
 const MAX_DEPTH = 100;
 
-/** An input whose strings are at most `max` long, and all it holds about twice that. */
-function cutInput(input: MessageCall["input"], max: number) {
-  let left = 2 * max;
+/** An input whose strings are at most `max` long, and all it holds about `left`. */
+function cutInput(input: MessageCall["input"], max: number, left: number) {
   let isCut = false;
   const cutIn = (value: unknown, depth: number): unknown => {
     if (typeof value === "string") {
@@ -82,32 +84,68 @@ function cutInput(input: MessageCall["input"], max: number) {
   return { input: cutIn(input, 0) as MessageCall["input"], isCut };
 }
 
-function cutPart(one: MessagePart, step: (typeof STEPS)[number]): MessagePart {
-  if (one.type === "text" || one.type === "reasoning") {
-    const text = head(one.text, step.text);
-    return text === one.text
-      ? one
-      : { ...one, text, bytes: one.bytes ?? bytesOf(one.text) };
+/** The named fields alone: one that somebody adds to a message later isn't sent on before it is named here. */
+const only = <T extends object, K extends keyof T>(from: T, ...names: K[]) =>
+  Object.fromEntries(
+    names.flatMap((name) =>
+      from[name] === undefined ? [] : [[name, from[name]]],
+    ),
+  ) as Pick<T, K>;
+
+function cutPart(
+  one: MessagePart,
+  step: (typeof STEPS)[number],
+): MessagePart[] {
+  switch (one.type) {
+    case "text":
+    case "reasoning": {
+      const text = head(one.text, step.text);
+      const bytes = one.bytes ?? bytesOf(one.text);
+      return text === one.text
+        ? [only(one, "type", "text", "bytes")]
+        : [{ type: one.type, text, bytes }];
+    }
+    case "compaction":
+      return [
+        {
+          type: "compaction",
+          ...(one.summary && { summary: head(one.summary, step.text) }),
+        },
+      ];
+    case "error":
+      return [{ type: "error", message: head(one.message, step.output) }];
+    case "media":
+      return [{ type: "media", mediaType: head(one.mediaType, 200) }];
+    case "call": {
+      const kind = kindOf(actionOf(one));
+      const isUnknown = kind === "other" || kind === "mcp";
+      const { input, isCut } = cutInput(
+        one.input,
+        isUnknown ? Math.min(step.input, UNKNOWN) : step.input,
+        2 * step.input,
+      );
+      return [
+        {
+          ...only(one, "type", "id", "name", "status", "inputBytes", "bytes"),
+          input,
+          ...(isCut && {
+            inputBytes: one.inputBytes ?? bytesOf(toJson(one.input)),
+          }),
+          ...(one.preview !== undefined && {
+            preview: head(one.preview, step.output),
+          }),
+          ...(one.error !== undefined && {
+            error: head(one.error, step.output),
+          }),
+          ...(one.subagent && {
+            subagent: only(one.subagent, "name", "thread"),
+          }),
+        },
+      ];
+    }
+    default:
+      return [];
   }
-  if (one.type === "compaction")
-    return one.summary === undefined
-      ? one
-      : { ...one, summary: head(one.summary, step.text) };
-  if (one.type === "error")
-    return { ...one, message: head(one.message, step.output) };
-  if (one.type !== "call") return one;
-  const { input, isCut } = cutInput(one.input, step.input);
-  return {
-    ...one,
-    input,
-    ...(isCut && {
-      inputBytes: one.inputBytes ?? bytesOf(toJson(one.input)),
-    }),
-    ...(one.preview !== undefined && {
-      preview: head(one.preview, step.output),
-    }),
-    ...(one.error !== undefined && { error: head(one.error, step.output) }),
-  };
 }
 
 const actionOf = (call: MessageCall): Action => ({
@@ -284,13 +322,17 @@ function fitted(
   };
 }
 
-const cut = (message: Message, step: (typeof STEPS)[number]): Message => ({
-  ...message,
-  ...(message.from && {
-    from: cutInput({ ...message.from }, 200).input as typeof message.from,
-  }),
-  children: message.children.map((one) => cutPart(one, step)),
-});
+const cut = (message: Message, step: (typeof STEPS)[number]): Message => {
+  const { from, tokens, children } = message;
+  const who = from && only(from, "name", "channel", "event", "signed");
+  return {
+    ...only(message, "type", "id", "role", "status", "harness"),
+    ...only(message, "model", "at", "more"),
+    ...(who && { from: cutInput(who, 200, 800).input as typeof who }),
+    ...(tokens && { tokens: only(tokens, "input", "output") }),
+    children: children.flatMap((one) => cutPart(one, step)),
+  };
+};
 
 /** A message as written, at once: for when `messageTree` takes too long. It never throws, and is never too large. */
 export function plainMessageTree(
