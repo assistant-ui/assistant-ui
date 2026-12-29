@@ -639,7 +639,9 @@ const ToolCall = memo(function ToolCall({
         </span>
         <span className="min-w-0 break-words">
           {call.status === "running" && !task ? (
-            <span className="sr-only">Running: </span>
+            <>
+              <span className="sr-only">Running:</span>{" "}
+            </>
           ) : null}
           <span className="font-medium">{label.verb}</span>
           {label.subject ? (
