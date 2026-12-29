@@ -34,6 +34,7 @@ import { NAMESPACE, finish, type LogFold, type Usage } from "./shared.ts";
 import {
   MESSAGE_NAMESPACE,
   channelSteps,
+  stepFields,
   type ChannelMemo,
 } from "./claude-code-channels.ts";
 
@@ -1039,19 +1040,8 @@ export function claudeCodeFold(options: ClaudeCodeFoldOptions): ClaudeCodeFold {
           push(
             {
               step_id: 0,
-              ...(c.signed?.id && { event_ids: [c.signed.id] }),
-              source: c.source,
               ...(at && { start_time: at, end_time: at }),
-              content: [{ type: "text", text: c.text }],
-              extensions: {
-                [NAMESPACE]: { channel: c.channel },
-                ...(c.via && {
-                  [MESSAGE_NAMESPACE]: {
-                    via: c.via,
-                    ...(c.signed && { signed: true }),
-                  },
-                }),
-              },
+              ...stepFields(c),
             },
             n,
             line,

@@ -71,10 +71,10 @@ const ROLES: Record<string, Message["role"]> = {
 const PREVIEW = 2_000;
 const INPUT_STRING = 16_000;
 
-const bytesOf = (text: string) => new TextEncoder().encode(text).length;
+export const bytesOf = (text: string) => new TextEncoder().encode(text).length;
 
 /** The first `max` UTF-16 code units, never half a surrogate pair. */
-const head = (text: string, max: number) =>
+export const head = (text: string, max: number) =>
   text.length <= max
     ? text
     : text.slice(0, /[\uD800-\uDBFF]/.test(text[max - 1]!) ? max - 1 : max);

@@ -50,7 +50,7 @@ export interface LogFormat {
   agent: string;
   /**
    * The lines the last `count` messages need, in the order of the conversation; `id`: of a message that starts there;
-   * `isBelow`: that message isn't the page's, and the line only says more of those that are.
+   * `isBelow`: that message isn't the page's, or no message to show, and the line only says more of those that are.
    */
   pick(
     lines: Iterable<LogEntry>,
