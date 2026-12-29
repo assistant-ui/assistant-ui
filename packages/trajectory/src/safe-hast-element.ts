@@ -55,16 +55,22 @@ function viewsOf(nodes: unknown): View[] {
   return views;
 }
 
+/** A code element's text cut at its tokens; whole and plain when they don't follow each other inside the text. */
 function codeViews(code: HastElement): View[] {
   const value = wordsOf(code);
+  const { tokens } = code.data ?? {};
+  const runs = tokenRuns(Array.isArray(tokens) ? tokens : undefined);
+  const isOrdered = runs.every(
+    ([start, end], i) =>
+      start >= (runs[i - 1]?.[1] ?? 0) && end >= start && end <= value.length,
+  );
+  if (!isOrdered) return [{ tag: "#text", value }];
   const views: View[] = [];
   let at = 0;
   const plain = (to: number) => {
     if (to > at) views.push({ tag: "#text", value: value.slice(at, to) });
   };
-  for (const [start, end, cls] of tokenRuns(
-    Array.isArray(code.data?.tokens) ? code.data.tokens : undefined,
-  )) {
+  for (const [start, end, cls] of runs) {
     if (cls === 0) continue;
     plain(start);
     views.push({ tag: "#token", value: value.slice(start, end), cls });
