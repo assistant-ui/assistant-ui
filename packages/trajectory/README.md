@@ -122,6 +122,8 @@ document.body.append(node);
 
 `SafeHast` is a closed part of [hast](https://github.com/syntax-tree/hast) for words a stranger may have written: paragraphs, headings, lists, tables, quotes, code, emphasis, and links to `http`, `https` and `mailto` addresses, with no raw HTML, picture, style, id or handler. `<safe-hast>` draws one, without a framework. It makes every node by name from that set, never from markup, draws an element it doesn't know as its text, and colors code by its `data.tokens`. Give it a new tree as the text grows: it changes only what differs, so a selection stays. It has no shadow root, so the page's own styles apply.
 
+The transcript below draws its prose with it. A server renders that prose as its text alone, which the element replaces in the browser.
+
 ## The transcript in React
 
 ```tsx
