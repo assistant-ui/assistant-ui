@@ -69,9 +69,12 @@ declare module "hast" {
 /** A code element: `<code class="language-xx">`, its colors in `data.tokens`. */
 export type Code = SafeCode;
 
-/** Prose: markdown as hast, with its text's line count and length, which decide where it folds. */
+/**
+ * Prose: markdown as hast, with its text's line count and length, which decide where it folds. `written`: it wasn't read
+ * as markdown, so its line breaks are real ones.
+ */
 export interface Prose extends SafeHast {
-  data: Data & { lines: number; chars: number };
+  data: Data & { lines: number; chars: number; written?: true };
 }
 
 /** Text as written (a system message, a reminder): hast holding one text node. */

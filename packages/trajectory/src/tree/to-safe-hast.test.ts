@@ -111,6 +111,17 @@ describe("a stranger's words as safe hast", () => {
   );
 });
 
+describe("prose too long to read as Markdown", () => {
+  it("is one paragraph as written, and says so", () => {
+    const text = "a *b*\n".repeat(10_000);
+    const tree = proseOf(text);
+    expect(tree.children).toHaveLength(1);
+    expect(textOf(tree)).toBe(text);
+    expect(tree.data.written).toBe(true);
+    expect(proseOf("a *b*").data).not.toHaveProperty("written");
+  });
+});
+
 describe("a command too long or deep to fold", () => {
   it.each([";".repeat(100_000), "echo a\n".repeat(20_000)])(
     "is one piece as written",

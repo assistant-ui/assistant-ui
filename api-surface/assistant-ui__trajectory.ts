@@ -746,6 +746,7 @@ interface Prose extends SafeHast {
   data: Data$1 & {
     lines: number;
     chars: number;
+    written?: true;
   };
 }
 
