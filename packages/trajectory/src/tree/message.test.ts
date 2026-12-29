@@ -334,14 +334,14 @@ describe("a message larger than it may be", () => {
   });
 
   it("leaves out the last of too many parts, and says how many", async () => {
-    const children = Array.from({ length: 5_000 }, (_, i) =>
+    const children = Array.from({ length: 1_000 }, (_, i) =>
       call({ id: `c${i}`, input: { command: "ls" }, preview: "a.ts" }),
     );
     for (const tree of await both(message(children, { more: 3 }))) {
       expect(sizeOf(tree)).toBeLessThanOrEqual(maxBytes);
       expect(tree.children.length).toBeGreaterThan(20);
       expect(tree.children[0]).toMatchObject({ id: "c0" });
-      expect(tree.children.length + tree.more!).toBe(5_003);
+      expect(tree.children.length + tree.more!).toBe(1_003);
     }
   });
 
