@@ -1,0 +1,130 @@
+// @vitest-environment jsdom
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { defineSafeHast } from "./safe-hast-element.ts";
+import { safeUrl, type SafeHast, type SafeNode } from "./safe-hast.ts";
+import { proseOf } from "./tree/markdown.ts";
+
+const root = (...children: unknown[]) =>
+  ({ type: "root", children }) as SafeHast;
+const text = (value: string) => ({ type: "text", value }) as const;
+const element = (
+  tagName: string,
+  properties: object = {},
+  ...children: unknown[]
+) => ({ type: "element", tagName, properties, children }) as SafeNode;
+const prose = (markdown: string) => proseOf(markdown) as unknown as SafeHast;
+
+const draw = (tree: SafeHast) => {
+  const node = document.createElement("safe-hast");
+  document.body.append(node);
+  node.tree = tree;
+  return node;
+};
+
+beforeAll(() => {
+  defineSafeHast();
+  defineSafeHast();
+});
+afterEach(() => document.body.replaceChildren());
+
+describe("<safe-hast>", () => {
+  it("draws markdown's hast", () => {
+    const node = draw(
+      prose("Fix **it**\n\n3. one\n4. two\n\n| a |\n| :-: |\n| b |"),
+    );
+    expect(node.innerHTML).toBe(
+      "<p>Fix <strong>it</strong></p>" +
+        '<ol start="3"><li>one</li><li>two</li></ol>' +
+        '<div style="overflow-x: auto;"><table><thead><tr><th style="text-align: center;">a</th></tr></thead>' +
+        '<tbody><tr><td style="text-align: center;">b</td></tr></tbody></table></div>',
+    );
+  });
+
+  it("colors code by its tokens' classes", () => {
+    const node = draw(
+      root({
+        ...element("code", { className: ["language-ts"] }, text("let a")),
+        data: { tokens: [0, 3, 2] },
+      }),
+    );
+    const token = node.querySelector<HTMLElement>("code > span")!;
+    expect(token.textContent).toBe("let");
+    expect(node.textContent).toBe("let a");
+  });
+
+  it("draws what it doesn't know as its text, and takes no property but its own", () => {
+    const node = draw(
+      root(
+        element("script", {}, text("alert(1)")),
+        element("img", { src: "https://x.example/a.png" }),
+        element(
+          "p",
+          { id: "x", className: ["fixed"], style: "top:0", onClick: "x()" },
+          text("<b>words</b>"),
+        ),
+        { type: "raw", value: "<i>raw</i>" },
+        { type: "comment", value: "c" },
+      ),
+    );
+    expect(node.innerHTML).toBe("alert(1)<p>&lt;b&gt;words&lt;/b&gt;</p>");
+  });
+
+  it("links to an address as it was checked, and shows it", () => {
+    const node = draw(
+      root(
+        element("a", { href: "https:x.example/a" }, text("a")),
+        element("a", { href: "\u0001javascript:alert(1)" }, text("b")),
+      ),
+    );
+    const [web, script] = node.querySelectorAll("a");
+    expect(web!.getAttribute("href")).toBe("https://x.example/a");
+    expect(web!.title).toBe("https://x.example/a");
+    expect(web!.rel).toBe("noopener noreferrer");
+    expect(script!.hasAttribute("href")).toBe(false);
+  });
+
+  it("changes only what differs as its tree grows", () => {
+    const first = prose("# Title\n\nOne");
+    const node = draw(first);
+    const [title, words] = node.children;
+    const word = words!.firstChild!;
+    const grown = prose("# Title\n\nOne two\n\n- three");
+    node.tree = {
+      ...grown,
+      children: [first.children[0]!, ...grown.children.slice(1)],
+    };
+    expect([...node.children].slice(0, 2)).toEqual([title, words]);
+    expect(words!.firstChild).toBe(word);
+    expect(node.innerHTML).toBe(
+      "<h1>Title</h1><p>One two</p><ul><li>three</li></ul>",
+    );
+    node.tree = prose("Other");
+    expect(node.innerHTML).toBe("<p>Other</p>");
+  });
+
+  it("takes a tree set before it was in the page's registry, over a server's text", () => {
+    const node = document.createElement("safe-hast");
+    node.textContent = "from the server";
+    Object.defineProperty(node, "tree", {
+      value: prose("Hi"),
+      configurable: true,
+      writable: true,
+    });
+    document.body.append(node);
+    expect(node.innerHTML).toBe("<p>Hi</p>");
+  });
+});
+
+describe("safeUrl", () => {
+  it.each([
+    ["https://a.example/x", "https://a.example/x"],
+    ["mailto:a@b.example", "mailto:a@b.example"],
+    ["java\nscript:alert(1)", undefined],
+    ["data:text/html,x", undefined],
+    ["file:///etc/hosts", undefined],
+    ["/path", undefined],
+    ["https://known.example@other.example/", undefined],
+  ])("%j", (url, safe) => {
+    expect(safeUrl(url)).toBe(safe);
+  });
+});

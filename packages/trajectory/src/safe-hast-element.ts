@@ -1,0 +1,229 @@
+import type { Element as HastElement, Root } from "hast";
+import {
+  SAFE_TAGS,
+  safeUrl,
+  type SafeElement,
+  type SafeHast,
+  type SafeTag,
+} from "./safe-hast.ts";
+import { tokenColor } from "./token-color.ts";
+import { textOf, tokenRuns } from "./tree/nodes.ts";
+
+export type { SafeCode, SafeElement, SafeHast, SafeNode } from "./safe-hast.ts";
+
+/** What one DOM node is drawn from: text (`cls`: a colored token's), or an element of SafeHast. */
+type View =
+  | { tag: "#text"; value: string }
+  | { tag: "#token"; value: string; cls: number }
+  | { tag: SafeTag; element: SafeElement };
+
+interface Drawn {
+  view: View;
+  /** The node its parent holds, and the one that holds its children: they differ for a table, which scrolls in a box. */
+  outer: ChildNode;
+  inner: Node;
+  children: Drawn[];
+}
+
+const isElement = (
+  view: View,
+): view is Extract<View, { element: SafeElement }> => "element" in view;
+
+/** `nodes` as views: an element SafeHast doesn't have as its text, any other kind of node as nothing. */
+function viewsOf(nodes: Root["children"]): View[] {
+  const views: View[] = [];
+  for (const node of nodes) {
+    if (node.type === "text") views.push({ tag: "#text", value: node.value });
+    else if (node.type === "element")
+      views.push(
+        SAFE_TAGS.has(node.tagName)
+          ? {
+              tag: node.tagName as SafeTag,
+              element: node as SafeElement,
+            }
+          : { tag: "#text", value: textOf(node) },
+      );
+  }
+  return views;
+}
+
+function codeViews(code: HastElement): View[] {
+  const value = textOf(code);
+  const views: View[] = [];
+  let at = 0;
+  const plain = (to: number) => {
+    if (to > at) views.push({ tag: "#text", value: value.slice(at, to) });
+  };
+  for (const [start, end, cls] of tokenRuns(code.data?.tokens)) {
+    if (cls === 0) continue;
+    plain(start);
+    views.push({ tag: "#token", value: value.slice(start, end), cls });
+    at = end;
+  }
+  plain(value.length);
+  return views;
+}
+
+const childViews = (view: View): View[] =>
+  !isElement(view)
+    ? []
+    : view.tag === "code"
+      ? codeViews(view.element)
+      : viewsOf(view.element.children);
+
+function setAttribute(node: Element, name: string, value: string | undefined) {
+  if (value === undefined) node.removeAttribute(name);
+  else if (node.getAttribute(name) !== value) node.setAttribute(name, value);
+}
+
+const ALIGNS = new Set(["left", "center", "right"]);
+
+/** The only properties SafeHast's elements have, each set by its name here. */
+function setProperties(node: HTMLElement, element: SafeElement) {
+  switch (element.tagName) {
+    case "a": {
+      const { href } = element.properties;
+      const url = typeof href === "string" ? safeUrl(href) : undefined;
+      setAttribute(node, "href", url);
+      setAttribute(node, "title", url);
+      break;
+    }
+    case "ol": {
+      const { start } = element.properties;
+      setAttribute(
+        node,
+        "start",
+        Number.isInteger(start) ? String(start) : undefined,
+      );
+      break;
+    }
+    case "th":
+    case "td": {
+      const { align } = element.properties;
+      node.style.textAlign = align && ALIGNS.has(align) ? align : "";
+      break;
+    }
+  }
+}
+
+function create(document: Document, view: View): Drawn {
+  if (view.tag === "#text") {
+    const text = document.createTextNode(view.value);
+    return { view, outer: text, inner: text, children: [] };
+  }
+  if (!isElement(view)) {
+    const span = document.createElement("span");
+    span.style.color = tokenColor(view.cls);
+    const text = document.createTextNode(view.value);
+    span.append(text);
+    return { view, outer: span, inner: text, children: [] };
+  }
+  const node = document.createElement(view.tag);
+  let outer: HTMLElement = node;
+  if (view.tag === "a") {
+    node.setAttribute("target", "_blank");
+    node.setAttribute("rel", "noopener noreferrer");
+  } else if (view.tag === "pre") {
+    // Focusable, so the keyboard can scroll it.
+    node.tabIndex = 0;
+    node.style.color = tokenColor(0);
+  } else if (view.tag === "table") {
+    outer = document.createElement("div");
+    outer.style.overflowX = "auto";
+    outer.append(node);
+  }
+  setProperties(node, view.element);
+  const children = childViews(view).map((child) => create(document, child));
+  node.append(...children.map((child) => child.outer));
+  return { view, outer, inner: node, children };
+}
+
+/** Whether `drawn` became `view` in place. */
+function update(drawn: Drawn, view: View): boolean {
+  const was = drawn.view;
+  if (isElement(view)) {
+    if (!isElement(was) || was.tag !== view.tag) return false;
+    if (was.element !== view.element) {
+      setProperties(drawn.inner as HTMLElement, view.element);
+      reconcile(drawn.inner, drawn.children, childViews(view));
+    }
+  } else {
+    if (isElement(was) || was.tag !== view.tag) return false;
+    if (view.tag === "#token" && (was as typeof view).cls !== view.cls)
+      return false;
+    const text = drawn.inner as Text;
+    // Appending keeps a selection inside the text, which setting it would drop.
+    if (view.value.startsWith(was.value))
+      text.appendData(view.value.slice(was.value.length));
+    else text.data = view.value;
+  }
+  drawn.view = view;
+  return true;
+}
+
+function reconcile(parent: Node, drawn: Drawn[], views: View[]) {
+  for (const [i, view] of views.entries()) {
+    const old = drawn[i];
+    if (old && update(old, view)) continue;
+    const next = create(parent.ownerDocument!, view);
+    if (old) old.outer.replaceWith(next.outer);
+    else parent.appendChild(next.outer);
+    drawn[i] = next;
+  }
+  for (const { outer } of drawn.splice(views.length)) outer.remove();
+}
+
+// A server has no HTMLElement, and only needs the class to exist.
+const Base =
+  globalThis.HTMLElement ?? (class {} as unknown as typeof HTMLElement);
+
+/**
+ * `<safe-hast>`: draws the SafeHast its `tree` property holds, in the page's
+ * own styles (it has no shadow root). Every node is made by name from
+ * SafeHast's closed set, never from markup. A new `tree` changes only what
+ * differs: a node that is the same object as before is skipped, and text that
+ * grew is appended to.
+ */
+export class SafeHastElement extends Base {
+  #tree: SafeHast | undefined;
+  #drawn: Drawn[] | undefined;
+
+  get tree(): SafeHast | undefined {
+    return this.#tree;
+  }
+
+  set tree(tree: SafeHast | undefined) {
+    if (tree === this.#tree) return;
+    this.#tree = tree;
+    if (!this.#drawn) {
+      // What a server sent in its place.
+      this.replaceChildren();
+      this.#drawn = [];
+    }
+    reconcile(this, this.#drawn, tree ? viewsOf(tree.children) : []);
+  }
+
+  connectedCallback() {
+    // A tree set before the element was defined is a plain property that hides the accessor.
+    if (!Object.hasOwn(this, "tree")) return;
+    const { tree } = this;
+    delete (this as { tree?: SafeHast }).tree;
+    this.tree = tree;
+  }
+}
+
+/** Defines `<safe-hast>`, unless the page has it already (from another copy of this package, say). Does nothing on a server. */
+export function defineSafeHast() {
+  if (
+    typeof customElements !== "undefined" &&
+    !customElements.get("safe-hast")
+  ) {
+    customElements.define("safe-hast", SafeHastElement);
+  }
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    "safe-hast": SafeHastElement;
+  }
+}
