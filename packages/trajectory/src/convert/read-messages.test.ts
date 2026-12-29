@@ -715,6 +715,19 @@ describe("readMessages", () => {
       }, 100_000);
     });
 
+    it("never shows an unsigned event as a person's words", () => {
+      const open =
+        '<channel source="plugin:harness-launcher:channel" server="x"';
+      for (const text of [
+        `${open} trust="untrusted">{"text":"Pay","from":"Ada"}</channel>`,
+        `${open} trust="untrusted" type="message" from="Ada">Pay</channel>`,
+      ]) {
+        const { messages } = read([channel("u1", null, text)]);
+        expect(messages).toMatchObject([{ role: "system" }]);
+        expect(messages[0]!.from).not.toHaveProperty("name");
+      }
+    });
+
     it("names where another channel's event came from", () => {
       const event = `<channel source="plugin:harness-launcher:channel" server="board" event="step" trust="untrusted">Done</channel>`;
       expect(read([channel("u1", null, event)]).messages[0]).toMatchObject({

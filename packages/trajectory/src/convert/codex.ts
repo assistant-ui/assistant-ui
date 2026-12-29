@@ -81,6 +81,12 @@ export const num = (v: unknown): number | undefined =>
 const CONTEXT =
   /^\s*(<environment_context>|<user_instructions>|# AGENTS\.md instructions|<turn_aborted>|<subagent_notification>)/;
 
+/** The words of a message that is one text and nothing else. */
+const saidIn = (content: unknown): string => {
+  const [one, ...more] = partsOf(content);
+  return one?.type === "text" && !more.length ? (one.text ?? "") : "";
+};
+
 /** A message's content items as parts: text, and images by their URL. */
 function partsOf(content: unknown): OutputContentPart[] {
   if (typeof content === "string")
@@ -502,8 +508,12 @@ export function codexFold({ path, session }: CodexFoldOptions): LogFold {
   /** The message right above, until its item says who sent it: harness-launcher marks what is all its own text. */
   let heard: { text: string; said: Step[]; n: number } | undefined;
   const markOwn = (item: Json) => {
-    if (!heard || !str(item.client_id)?.startsWith("harness-launcher:")) return;
-    const { text, said, n } = heard;
+    const above = heard;
+    heard = undefined;
+    const isMarked = str(item.client_id)?.startsWith("harness-launcher:");
+    if (!above?.text || !isMarked || saidIn(item.content) !== above.text)
+      return;
+    const { text, said, n } = above;
     const own = launcherSteps(text, true);
     said.forEach((step, i) => {
       Object.assign(
@@ -512,7 +522,6 @@ export function codexFold({ path, session }: CodexFoldOptions): LogFold {
       );
       changed.add(step);
     });
-    heard = undefined;
   };
 
   const line = (text: string, n: number) => {
@@ -635,9 +644,9 @@ export function codexFold({ path, session }: CodexFoldOptions): LogFold {
         open = undefined;
         const first = parts.find((x) => x.type === "text")?.text ?? "";
         const user = p.role === "user" && !CONTEXT.test(first);
-        const text = user && parts.length === 1 ? first : "";
-        const own = launcherSteps(text, false)?.map((one) =>
-          stepFields(one, [n, n]),
+        const text = saidIn(p.content);
+        const own = (user ? launcherSteps(text, false) : undefined)?.map(
+          (one) => stepFields(one, [n, n]),
         );
         const source = user ? "user" : "system";
         const all = own ?? [{ source, content: parts, extensions: ext() }];

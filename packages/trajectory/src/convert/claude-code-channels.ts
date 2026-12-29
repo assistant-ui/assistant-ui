@@ -136,6 +136,14 @@ function withoutAgain(said: string): string {
 const MESSAGE_ID = /^[\w-]{8,64}$/;
 const REMINDER = ["<system-reminder>", "</system-reminder>"] as const;
 const LAUNCHER = "plugin:harness-launcher:channel";
+const TOLD = "harness-launcher";
+
+/** A step whose words harness-launcher didn't check: whoever they say they are from, they aren't shown as a person's. */
+const asEvent = ({ via, ...step }: ChannelStep): ChannelStep => ({
+  ...step,
+  source: "system",
+  text: via ? `${via.label}: ${step.text}` : step.text,
+});
 
 /**
  * A person's words, when they are all of a line that a channel brought, but for Claude Code's reminders before them. The
@@ -192,12 +200,12 @@ export function channelSteps(
       body,
       memo,
     );
-    steps.push({ ...step, channel: { source, attributes, body } });
+    const block = { ...step, channel: { source, attributes, body } };
+    const isTold = source === LAUNCHER || source === TOLD;
+    steps.push(isTold ? asEvent(block) : block);
   }
   return steps.length && !rest.trim() ? steps : undefined;
 }
-
-const TOLD = "harness-launcher";
 
 /**
  * The steps of a message that harness-launcher gave an agent without channels, such as Codex: its events, each a channel
@@ -226,12 +234,7 @@ export function launcherSteps(
         channel: { source: TOLD, attributes: { event: "notice" }, body: part },
       };
     const signed = isMarked ? signedStep(part, TOLD) : undefined;
-    const steps = signed ? [signed] : (channelSteps(part) ?? []);
-    return steps.map(({ via, ...step }) =>
-      isMarked
-        ? { ...step, ...(via && { via }) }
-        : { ...step, source: "system" },
-    );
+    return signed ? [signed] : (channelSteps(part) ?? []).map(asEvent);
   });
 }
 
