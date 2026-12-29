@@ -234,8 +234,6 @@ const pickBranch: LogFormat["pick"] = (lines, { count, tip }) => {
   let far = 0;
   /** Whether the results in the first line of the page below were taken. */
   let isCarried = false;
-  /** The lines of results and words passed before the tip, which names a message: one can hang under that message. */
-  const mixed: Read[] = [];
   /** The calls passed, by how many lines were aside then. */
   const passed = new Map<string, number>();
   let asides = 0;
@@ -259,8 +257,6 @@ const pickBranch: LogFormat["pick"] = (lines, { count, tip }) => {
     } else if (!isFull && (want ? line.id === want : isTip))
       follow({ ...entry, line });
     else if (!isFull || line.started) {
-      if (tip && !on.length && line.kind === "own" && line.answers)
-        mixed.push({ ...entry, line });
       aside.push({ ...entry, line });
       asideSize += entry.text.length;
       // A result stays until its call is as far behind: the call's answer can still turn out to be the page's.
@@ -283,9 +279,14 @@ const pickBranch: LogFormat["pick"] = (lines, { count, tip }) => {
   const tipped = new Set(
     on.flatMap(({ line }) => (line.message === tip ? [line.id] : [])),
   );
+  // A tip that names a message: the line of results and words under it was passed before its id was known. It is still
+  // aside, since a result stays until its call is far behind.
   const under = isCarried
     ? undefined
-    : mixed.find(({ line }) => tipped.has(line.parent!));
+    : aside.find(
+        ({ line }) =>
+          line.kind === "own" && line.answers && tipped.has(line.parent!),
+      );
   if (under)
     aside.push({
       ...withoutWords(under),

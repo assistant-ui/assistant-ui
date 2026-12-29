@@ -806,6 +806,12 @@ describe("readOutput on a Claude Code log", () => {
     expect(from("m4", "c5")).toEqual({ text: "out c5", bytes: 6 });
     expect(from("m2", "c1")).toEqual({ text: "out c1", bytes: 6 });
     expect(from("m3", "c4")).toBeUndefined();
+    // a page that ends at that message has the result too
+    const [last] = read(ODD, 1, "m3").messages;
+    expect(last).toMatchObject({
+      id: "m3",
+      children: [{ type: "call", id: "c3", preview: "out c3", bytes: 6 }],
+    });
   });
 
   it("says no size where the log holds only the output's start", () => {
