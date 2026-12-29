@@ -40,7 +40,7 @@ import { SystemRow, ToolCall } from "./transcript.tsx";
 
 type NoticeNode = ProseNode & { data: NoticePart };
 
-/** What messages hold of each other: the calls that are here, and the notifications about one, in the order they came. */
+/** What messages hold of each other: the subagents' calls that are here, which show what a notification says, and the notifications about one, in the order they came. */
 interface Links {
   calls: ReadonlySet<string>;
   notices: ReadonlyMap<string, readonly NoticeNode[]>;
@@ -54,12 +54,12 @@ const LinksContext = createContext<Links>({
 const isNotice = (node: MessageNode): node is NoticeNode =>
   node.type === "root" && node.data?.part === "notice";
 
-/** A message's calls, by id, and its notifications. Outside its Boundary, so one of a wrong shape has none. */
+/** A message's subagent calls, by id, and its notifications. Outside its Boundary, so one of a wrong shape has none. */
 const linkedIn = ({ children }: MessageTree): (string | NoticeNode)[] =>
   Array.isArray(children)
     ? (children as (MessageNode | null)[]).flatMap(
         (node): (string | NoticeNode)[] =>
-          node?.type === "call" && typeof node.id === "string"
+          node?.type === "call" && node.task && typeof node.id === "string"
             ? [node.id]
             : node && isNotice(node)
               ? [node]
@@ -111,12 +111,17 @@ function noticeOf({ children, data }: NoticeNode): Notice {
     linked: _linked,
     lines,
     chars,
+    written,
     ...facts
   } = data;
   return {
     ...facts,
     ...(children.length > 0 && {
-      result: { type: "root", children, data: { lines, chars } },
+      result: {
+        type: "root",
+        children,
+        data: { lines, chars, ...(written && { written }) },
+      },
     }),
   };
 }
