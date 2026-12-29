@@ -55,10 +55,15 @@ export function tidy(token: Token, line: string, short: boolean): ReactNode {
   });
 }
 
-/** Copies a command exactly: the original when all its text is selected (and an original is given), else the selected text with its hidden prefixes and no wrap hints. */
+/**
+ * Copies a command exactly: the original when all its text is selected (and
+ * an original is given), else the selected text with its hidden prefixes and
+ * no wrap hints. What a terminal would obey is left out, but not of a `file`.
+ */
 export function copyExact(
   event: ClipboardEvent<HTMLElement>,
   original?: string,
+  file = false,
 ) {
   const selection = window.getSelection();
   if (!selection?.rangeCount) return;
@@ -66,11 +71,11 @@ export function copyExact(
   const whole = document.createRange();
   whole.selectNodeContents(event.currentTarget);
   const text = selectedText(range);
+  const copied =
+    original !== undefined && text === selectedText(whole) ? original : text;
   event.clipboardData.setData(
     "text/plain",
-    forClipboard(
-      original !== undefined && text === selectedText(whole) ? original : text,
-    ),
+    file ? copied : forClipboard(copied),
   );
   event.preventDefault();
 }

@@ -18,6 +18,7 @@ import {
   defineSafeHast,
   type SafeHast,
   type SafeHastElement,
+  type SafeNode,
 } from "../safe-hast-element.ts";
 import { forClipboard } from "./command-text.ts";
 import { tokenColor } from "../token-color.ts";
@@ -179,6 +180,18 @@ const MARKDOWN =
 const useBrowserLayoutEffect =
   typeof document === "undefined" ? useEffect : useLayoutEffect;
 
+const LINES = new Set(["p", "li", "tr", "pre", "hr", "br", "blockquote"]);
+
+/** Prose's text, its blocks, table cells and breaks apart. */
+function writtenOut(node: SafeHast | SafeNode): string {
+  if (node.type === "text") return node.value;
+  const text = node.children.map(writtenOut).join("");
+  if (node.type === "root") return text;
+  const { tagName } = node;
+  if (tagName === "td" || tagName === "th") return `${text} `;
+  return LINES.has(tagName) || /^h\d$/.test(tagName) ? `${text}\n` : text;
+}
+
 /** Copies what is selected without what a terminal would obey; the browser's own copy when there is none of it. */
 function copyClean(event: ClipboardEvent<HTMLElement>) {
   const text = window.getSelection()?.toString() ?? "";
@@ -199,7 +212,7 @@ export const Prose = memo(function Prose({
   root: SafeHast & { data?: { written?: true } };
 }) {
   const ref = useRef<SafeHastElement>(null);
-  const [text] = useState(() => textOf(root));
+  const [text] = useState(() => writtenOut(root).trim());
   useBrowserLayoutEffect(() => {
     defineSafeHast();
     ref.current!.tree = root;

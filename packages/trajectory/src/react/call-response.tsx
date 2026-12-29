@@ -5,6 +5,7 @@ import {
   textOf,
   tokenRuns,
   type CallNode,
+  type CallStatus,
   type Code,
   type Input,
   type ResultNode,
@@ -123,6 +124,14 @@ function LeftOut({
   );
 }
 
+/** What stands where a call has no output: `unknown`, the log doesn't say whether there was any. */
+const NOTHING: Record<CallStatus, string> = {
+  running: "Still running.",
+  done: "No output.",
+  failed: "No output.",
+  unknown: "No output recorded.",
+};
+
 const STDERR = "text-red-700/90 dark:text-red-400/90";
 
 /** The command a terminal shows: its own, else its call's pieces' text and tokens. */
@@ -158,12 +167,12 @@ function TerminalResponse({
   terminal,
   code,
   command,
-  running,
+  status,
 }: {
   terminal: Terminal;
   code: Code;
   command: string;
-  running: boolean;
+  status: CallStatus;
 }) {
   const { exit, truncated, discarded, redirects, pipedTo } = terminal;
   const value = textOf(code);
@@ -229,8 +238,8 @@ function TerminalResponse({
       ))}
       {!out && !err && !gone && !redirects?.length ? (
         <p className="text-muted-foreground text-xs">
-          {running ? (
-            "Still running."
+          {status === "running" ? (
+            NOTHING.running
           ) : pipedTo ? (
             <>
               Piped to <span className="font-mono">{pipedTo}</span>
@@ -238,7 +247,7 @@ function TerminalResponse({
           ) : truncated ? (
             "Its output wasn't kept."
           ) : (
-            "No output"
+            NOTHING[status]
           )}
         </p>
       ) : null}
@@ -290,7 +299,7 @@ function ResponseBody({
         <TerminalResponse
           terminal={terminal}
           code={code}
-          running={call.status === "running"}
+          status={call.status}
           command={picked ? (picked.text ?? textOf(code)) : shell.command}
         />
       );
@@ -326,7 +335,7 @@ function ResponseBody({
               </pre>
             ) : (
               <p className="text-muted-foreground text-xs">
-                {call.status === "running" ? "Still running." : "No output."}
+                {NOTHING[call.status]}
               </p>
             )}
             {result.error ? (

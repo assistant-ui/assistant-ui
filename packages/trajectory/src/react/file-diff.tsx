@@ -219,12 +219,12 @@ export function WrappedCode({
   const rows = drawnRows(texts);
   if (texts.some((line) => line.length > WRAP_LIMIT))
     return (
-      <div onCopy={(event) => copyExact(event, value)}>
+      <div onCopy={(event) => copyExact(event, value, true)}>
         <CodeView code={code} rows={rows} />
       </div>
     );
   return (
-    <div onCopy={(event) => copyExact(event, value)}>
+    <div onCopy={(event) => copyExact(event, value, true)}>
       <CodeBlock className={WRAPPED_CODE} tabStop={false}>
         {lines.slice(...rows).map((tokens, k) => {
           const i = rows[0] + k;

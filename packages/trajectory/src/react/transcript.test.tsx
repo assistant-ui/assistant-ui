@@ -36,7 +36,10 @@ describe("TrajectoryTreeTranscript", () => {
     const tree = await highlight(
       toTree(
         doc([
-          { source: "user", content: [{ type: "text", text: "Fix **it**" }] },
+          {
+            source: "user",
+            content: [{ type: "text", text: "Fix **it**\n\nNow" }],
+          },
           {
             source: "agent",
             content: [{ type: "action", action_id: "s" }],
@@ -52,7 +55,7 @@ describe("TrajectoryTreeTranscript", () => {
       ),
     );
     const html = renderToStaticMarkup(<TrajectoryTreeTranscript tree={tree} />);
-    expect(html).toMatch(/<safe-hast class="[^"]*">Fix it<\/safe-hast>/);
+    expect(html).toMatch(/<safe-hast class="[^"]*">Fix it\nNow<\/safe-hast>/);
     expect(html).toContain('data-slot="trajectory-transcript-command"');
     expect(html).toMatch(
       /<span style="color:var\(--aui-tok-type[^"]*">l\u2060s<\/span>/,

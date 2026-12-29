@@ -1,5 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Message, MessageCall } from "../convert/message.ts";
 import { messageTree, plainMessageTree } from "../tree/message.ts";
@@ -125,6 +131,43 @@ describe("TrajectoryMessage", () => {
     expect(copied).toBe("ls[2J\t-a");
   });
 
+  it("keeps a response open as its call ends", async () => {
+    const running = call("c", "Bash", { command: "ls" }, { status: "running" });
+    const { rerender } = render(view([await message("a", [running])]));
+    fireEvent.click(screen.getByRole("button"));
+    expect(await screen.findByText("Still running.")).toBeTruthy();
+    rerender(
+      view([
+        await message("a", [{ ...running, status: "done", preview: "a.txt" }]),
+      ]),
+    );
+    expect(await screen.findByText("a.txt")).toBeTruthy();
+    expect(screen.queryByText("Still running.")).toBeNull();
+  });
+
+  it("doesn't take a call without a result for one without output", async () => {
+    render(
+      view([
+        await message("a", [
+          call("c", "Read", { file_path: "a" }, { status: "unknown" }),
+        ]),
+      ]),
+    );
+    fireEvent.click(screen.getByRole("button"));
+    expect(await screen.findByText("No output recorded.")).toBeTruthy();
+  });
+
+  it("says that a system message was cut", async () => {
+    const { container } = render(
+      view([
+        await message("s", [{ type: "text", text: "Began", bytes: 9_000 }], {
+          role: "system",
+        }),
+      ]),
+    );
+    expect(container.textContent).toContain("This is the beginning of 8.8 KB.");
+  });
+
   it("says how large a cut output was", async () => {
     render(
       view([
@@ -166,7 +209,11 @@ describe("TrajectoryMessage", () => {
     );
     rerender(view([started, notice]));
     expect(state()).toBe("done");
-    expect(screen.getByRole("button", { name: "Show call" })).toBeTruthy();
+    const row = document.querySelector<HTMLElement>(
+      '[data-action-id="c"] button',
+    )!;
+    fireEvent.click(screen.getByRole("button", { name: "Show call" }));
+    await waitFor(() => expect(document.activeElement).toBe(row));
   });
 
   it("draws a kind of call it doesn't know, and loses only the message it can't draw", async () => {

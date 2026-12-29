@@ -216,7 +216,7 @@ function SystemParts({ parts }: { parts: Part[] }) {
         if (!isNotice(node)) return node;
         const id = node.data.toolUseId;
         return id !== undefined && calls.has(id)
-          ? { ...node, data: { ...node.data, linked: [id] } }
+          ? { ...node, data: { ...node.data, linked: [] } }
           : node;
       }),
     }),
@@ -225,6 +225,13 @@ function SystemParts({ parts }: { parts: Part[] }) {
   return (
     <ol className="flex min-w-0 flex-col gap-1.5">
       <SystemRow step={known} calls={calls} />
+      {parts.map(({ data }, i) =>
+        data.bytes === undefined ? null : (
+          <li key={i}>
+            <Cut bytes={data.bytes} />
+          </li>
+        ),
+      )}
     </ol>
   );
 }
