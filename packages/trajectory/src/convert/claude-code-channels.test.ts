@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { linear } from "../testUtils.ts";
 import { describe, expect, it } from "vitest";
 import { channelSteps, type ChannelMemo } from "./claude-code-channels.ts";
 
@@ -162,34 +163,29 @@ describe("channelSteps", () => {
 
   describe("reads long adversarial text in linear time", () => {
     const N = 50_000;
-    const fast = <T>(f: () => T): T => {
-      const start = performance.now();
-      const out = f();
-      expect(performance.now() - start).toBeLessThan(200);
-      return out;
-    };
 
     it("blocks that never close", () => {
       expect(
-        fast(() => channelSteps('<channel source="x">'.repeat(N))),
+        linear(N, (n) => channelSteps('<channel source="x">'.repeat(n))),
       ).toBeUndefined();
     });
 
     it("a run of name characters with no value", () => {
-      const steps = fast(() =>
-        channelSteps(`<channel source="x" ${"a".repeat(N)} b="c">d</channel>`),
+      const steps = linear(N, (n) =>
+        channelSteps(`<channel source="x" ${"a".repeat(n)} b="c">d</channel>`),
       );
       expect(steps?.[0]?.channel.attributes).toEqual({ b: "c" });
     });
 
     it("a redelivery note that never says again", () => {
-      const body = `Delivered on this machine before (${"): ".repeat(N)}`;
-      const steps = fast(() =>
+      const body = (n: number) =>
+        `Delivered on this machine before (${"): ".repeat(n)}`;
+      const steps = linear(N, (n) =>
         channelSteps(
-          `<channel source="b" type="session.message">${body}</channel>`,
+          `<channel source="b" type="session.message">${body(n)}</channel>`,
         ),
       );
-      expect(steps?.[0]?.text).toBe(body.trim());
+      expect(steps?.[0]?.text).toBe(body(N).trim());
     });
   });
 });

@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { linear } from "../testUtils.ts";
 import { describe, expect, it } from "vitest";
 import { toTree } from "../tree/convert.ts";
 import { textOf } from "../tree/nodes.ts";
@@ -936,66 +937,69 @@ describe("claudeCode", () => {
 
   describe("reads long adversarial names and text in linear time", () => {
     const N = 50_000;
-    const fast = <T>(f: () => T): T => {
-      const start = performance.now();
-      const out = f();
-      expect(performance.now() - start).toBeLessThan(200);
-      return out;
-    };
-    const folded = (path: string, line: object) =>
-      fast(() => {
+    const folded = (log: (n: number) => [path: string, line: object]) =>
+      linear(N, (n) => {
+        const [path, line] = log(n);
         const fold = claudeCodeFold({ path, session: SESSION });
         fold.line(JSON.stringify(line), 1);
         return fold.trajectory();
       });
 
     it("an MCP tool's name with no tool after its server", () => {
-      const t = folded(MAIN, {
-        type: "assistant",
-        uuid: "a",
-        message: {
-          id: "m",
-          content: [tool("t", `mcp__${"_".repeat(N)}\n`, {})],
+      const t = folded((n) => [
+        MAIN,
+        {
+          type: "assistant",
+          uuid: "a",
+          message: {
+            id: "m",
+            content: [tool("t", `mcp__${"_".repeat(n)}\n`, {})],
+          },
         },
-      });
+      ]);
       expect(t.steps[0]!.actions![0]!.canonical).toBeUndefined();
       expect(t.steps[0]!.actions![0]!.executor).toBe("environment");
     });
 
     it("agent-message tags that never close", () => {
-      const prompt = "<agent-message".repeat(N);
-      const t = folded(MAIN, {
-        type: "attachment",
-        uuid: "q",
-        attachment: {
-          type: "queued_command",
-          prompt,
-          origin: { kind: "peer", name: "p" },
+      const prompt = (n: number) => "<agent-message".repeat(n);
+      const t = folded((n) => [
+        MAIN,
+        {
+          type: "attachment",
+          uuid: "q",
+          attachment: {
+            type: "queued_command",
+            prompt: prompt(n),
+            origin: { kind: "peer", name: "p" },
+          },
         },
-      });
+      ]);
       expect(t.steps[0]!.content).toEqual([
-        { type: "text", text: `p: ${prompt}` },
+        { type: "text", text: `p: ${prompt(N)}` },
       ]);
     });
 
     it("a log path of many subagents folders", () => {
-      const path = `${"/subagents/".repeat(N)}\n`;
-      const t = folded(path, {
-        type: "user",
-        uuid: "u",
-        message: { content: "hi" },
-      });
+      const path = (n: number) => `${"/subagents/".repeat(n)}\n`;
+      const t = folded((n) => [
+        path(n),
+        { type: "user", uuid: "u", message: { content: "hi" } },
+      ]);
       expect(t.trajectory.extensions?.["com.assistant-ui.tracelake"]).toEqual({
-        raw: path,
+        raw: path(N),
       });
     });
 
     it("a log name of many agent- prefixes", () => {
       expect(
-        fast(() => subagentOf(`a/${"agent-".repeat(N)}x.jsonl`, undefined).id),
+        linear(
+          N,
+          (n) => subagentOf(`a/${"agent-".repeat(n)}x.jsonl`, undefined).id,
+        ),
       ).toBe(`${"agent-".repeat(N - 1)}x`);
       expect(() =>
-        fast(() => subagentOf(`${"agent-".repeat(N)}.jsonlx`, undefined)),
+        linear(N, (n) => subagentOf(`${"agent-".repeat(n)}.jsonlx`, undefined)),
       ).toThrow("Not a sub-agent's log");
     });
   });
