@@ -146,7 +146,7 @@ import {
 
 function Conversation({ messages }: { messages: MessageTree[] }) {
   return (
-    <TrajectoryMessages>
+    <TrajectoryMessages messages={messages}>
       <ol>
         {messages.map((message) => (
           <li key={message.id}>
@@ -159,7 +159,7 @@ function Conversation({ messages }: { messages: MessageTree[] }) {
 }
 ```
 
-For a chat that has its own list, scrolling and bubbles: `messageTree` makes each message where the log is, and `TrajectoryMessage` draws its content, the agent's words at full strength. `TrajectoryMessages` goes around the list and draws nothing itself. A message that is the same object isn't drawn again, a growing one keeps what it has drawn, and one that can't be drawn says so in its own place. That a message is still written, was stopped or lacks parts (`status`, `more`) is yours to show.
+For a chat that has its own list, scrolling and bubbles: `messageTree` makes each message where the log is, and `TrajectoryMessage` draws its content, the agent's words at full strength. `TrajectoryMessages` goes around the list and draws nothing itself: it ties a subagent's call to the notifications in later messages. A message that is the same object isn't drawn again, a growing one keeps what it has drawn, and one that can't be drawn says so in its own place. That a message is still written, was stopped or lacks parts (`status`, `more`) is yours to show.
 
 ## Streaming a run as it grows
 
