@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Message, MessageCall } from "../convert/message.ts";
-import { messageTree } from "../tree/message.ts";
+import { messageTree, plainMessageTree } from "../tree/message.ts";
 import type { CallNode, MessageTree } from "../tree/nodes.ts";
 import { TrajectoryMessage, TrajectoryMessages } from "./messages.tsx";
 
@@ -65,6 +65,26 @@ describe("TrajectoryMessage", () => {
     expect(screen.getByRole("alert").textContent).toBe(
       "The connection was lost",
     );
+  });
+
+  it("keeps the line breaks of text that wasn't read as markdown", async () => {
+    const plain = plainMessageTree(
+      {
+        type: "message",
+        id: "a",
+        role: "assistant",
+        status: "done",
+        harness: "claude-code",
+        children: [{ type: "text", text: "One\ntwo" }],
+      },
+      { maxBytes: 100_000 },
+    );
+    const { container } = render(
+      view([plain, await message("b", [{ type: "text", text: "One\ntwo" }])]),
+    );
+    const [written, read] = container.querySelectorAll("safe-hast");
+    expect(written!.className).toContain("whitespace-pre-wrap");
+    expect(read!.className).not.toContain("whitespace-pre-wrap");
   });
 
   it("keeps what is drawn as a message grows", async () => {

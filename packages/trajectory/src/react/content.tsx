@@ -12,7 +12,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
-import type { Element, Root } from "hast";
+import type { Element } from "hast";
 import {
   defineSafeHast,
   type SafeHast,
@@ -177,26 +177,26 @@ const MARKDOWN =
 const useBrowserLayoutEffect =
   typeof document === "undefined" ? useEffect : useLayoutEffect;
 
-/** Whether prose is text as written, not markdown: its line breaks count. */
-const isWritten = (root: Root) =>
-  (root.data as { written?: true } | undefined)?.written === true;
-
 /**
  * Prose: hast from markdown, drawn by `<safe-hast>`. A server renders its text
  * alone, which the element replaces as it is given the tree: React holds that
  * first text for good, so it never touches what the element drew.
  */
-export const Prose = memo(function Prose({ root }: { root: Root }) {
+export const Prose = memo(function Prose({
+  root,
+}: {
+  root: SafeHast & { data?: { written?: true } };
+}) {
   const ref = useRef<SafeHastElement>(null);
   const [text] = useState(() => textOf(root));
   useBrowserLayoutEffect(() => {
     defineSafeHast();
-    ref.current!.tree = root as SafeHast;
+    ref.current!.tree = root;
   }, [root]);
   // `class`: React 18 passes a custom element's props on as they are named.
   return createElement(
     "safe-hast",
-    { ref, class: cn(MARKDOWN, isWritten(root) && "whitespace-pre-wrap") },
+    { ref, class: cn(MARKDOWN, root.data?.written && "whitespace-pre-wrap") },
     text,
   );
 });
