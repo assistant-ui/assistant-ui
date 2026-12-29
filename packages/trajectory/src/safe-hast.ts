@@ -30,10 +30,10 @@ export interface SafeCode extends SafeElementOf<
 
 interface SafeElementOf<
   Tag extends string,
-  Properties extends object,
+  Properties extends Element["properties"],
 > extends Element {
   tagName: Tag;
-  properties: Properties & Element["properties"];
+  properties: Properties;
   children: SafeNode[];
 }
 
