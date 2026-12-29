@@ -32,9 +32,11 @@ import { claudeCode, converters } from "@assistant-ui/trajectory/convert";
 const document = claudeCode.convert(files);
 ```
 
-`files` maps each of a session's files, by its path in the agent's store, to its text. `converters` holds the converters by agent name (Claude Code and Antigravity). The same entry point exports `codex`, `fromTracehub` (a TraceHub upload), and `fromOpenCode` (one parsed session export).
+`files` maps each of a session's files, by its path in the agent's store, to its text. `converters` holds the converters by agent name (Claude Code and Antigravity). The same entry point exports `codex`, `t3code`, `fromTracehub` (a TraceHub upload), and `fromOpenCode` (one parsed session export).
 
-Each log converter is a fold that reads a line at a time (`claudeCodeFold`, `codexFold`, `antigravityFold`), so a reader following a log as it grows gets the document `convert` gives for the same lines. Converters write schema version `trajectory-v1`.
+Each log converter is a fold that reads a line at a time (`claudeCodeFold`, `codexFold`, `antigravityFold`, `t3codeFold`), so a reader following a log as it grows gets the document `convert` gives for the same lines. Converters write schema version `trajectory-v1`.
+
+T3 Code keeps its threads in one SQLite database (`~/.t3/userdata/statev2.sqlite`), whichever provider runs them, so `t3codeFold({ path, thread })` takes a JSON record per line instead of a log's lines: a turn item (`payload_json` of `orchestration_v2_projection_turn_items`; one whose id came before replaces it), and the thread's other records as events, `{ event: { type: "run.updated", payload } }`. The items alone give the steps; the runs, provider turns, nodes and runtime requests add how a turn ended, its model and tokens, and the answers to questions and permission prompts. It also reads T3 Code's own thread stream (snapshots, events and text deltas). `t3codeSessionDocument` joins a thread with its subagents' threads.
 
 For OpenCode, save the JSON from `opencode session export <session-id>` (1.x uses `opencode export <session-id>`) to `session.json` and pass the parsed object to `fromOpenCode`.
 

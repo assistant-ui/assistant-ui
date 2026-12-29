@@ -816,6 +816,12 @@ interface SubagentNode extends Parent {
   children: (StepNode | SubagentNode)[];
 }
 
+interface T3CodeFoldOptions {
+  path: string;
+  thread: string;
+  session?: string;
+}
+
 declare const TOKEN_CLASSES: readonly (readonly [
   name: string,
   light: string,
@@ -1075,8 +1081,8 @@ declare function claudeCodeFold(options: ClaudeCodeFoldOptions): ClaudeCodeFold;
 
 declare const codex: {
   agent: string;
-  roleOf: typeof roleOf;
-  convert: typeof convert;
+  roleOf: typeof roleOf$1;
+  convert: typeof convert$1;
 };
 
 declare function codexFold(_param2: CodexFoldOptions): LogFold;
@@ -1085,8 +1091,10 @@ declare const codexSessionDocument: (trajectories: TrajectoryWithSteps[], sessio
 
 declare function convert(files: ReadonlyMap<string, string>): TrajectoryDocument;
 
+declare function convert$1(files: ReadonlyMap<string, string>): TrajectoryDocument;
+
 declare namespace entry_convert_exports {
-  export { AgentFiles, AntigravityFoldOptions, BAKEOFF_NAMESPACE, BakeoffCommand, ClaudeCodeFold, ClaudeCodeFoldOptions, CodexFoldOptions, Converter, FileRole, FileSummary, LogFold, NAMESPACE, TracehubMessage, TracehubSession, TracehubTurn, Usage, agentFiles, antigravity, antigravityFold, antigravitySessionDocument, claudeCode, claudeCodeFold, sessionDocument as claudeCodeSessionDocument, subagentOf as claudeCodeSubagentOf, codex, codexFold, codexSessionDocument, converters, documentMeta, emptySummary, finish, foldLines, foldText, fromOpenCode, fromTracehub, interrupted, isoTime, link, modelsOf, oneLogDocument, sessionOf, stretchTimes, traceFiles, usageOf };
+  export { AgentFiles, AntigravityFoldOptions, BAKEOFF_NAMESPACE, BakeoffCommand, ClaudeCodeFold, ClaudeCodeFoldOptions, CodexFoldOptions, Converter, FileRole, FileSummary, LogFold, NAMESPACE, T3CodeFoldOptions, TracehubMessage, TracehubSession, TracehubTurn, Usage, agentFiles, antigravity, antigravityFold, antigravitySessionDocument, claudeCode, claudeCodeFold, sessionDocument as claudeCodeSessionDocument, subagentOf as claudeCodeSubagentOf, codex, codexFold, codexSessionDocument, converters, documentMeta, emptySummary, finish, foldLines, foldText, fromOpenCode, fromTracehub, interrupted, isoTime, link, modelsOf, oneLogDocument, sessionOf, stretchTimes, t3code, t3codeFold, t3codeSessionDocument, traceFiles, usageOf };
 }
 
 declare const converters: Record<string, Converter>;
@@ -1149,6 +1157,8 @@ declare function readAtif(text: string): TrajectoryDocument;
 
 declare function roleOf(path: string): FileRole | undefined;
 
+declare function roleOf$1(path: string): FileRole | undefined;
+
 declare function sessionDocument(trajectories: TrajectoryWithSteps[], session: string | undefined, title: string | undefined, cost: number | undefined): TrajectoryDocument;
 
 declare function sessionOf(session_id: string, title: string | undefined, trajectories: TrajectoryWithSteps[], reported?: FinalMetrics): SessionRecord;
@@ -1173,6 +1183,16 @@ declare function subagentOf(path: string, metaText: string | undefined): {
   id: string;
   meta?: Json$1;
 };
+
+declare const t3code: {
+  agent: string;
+  roleOf: typeof roleOf;
+  convert: typeof convert;
+};
+
+declare function t3codeFold(_param4: T3CodeFoldOptions): LogFold;
+
+declare function t3codeSessionDocument(trajectories: TrajectoryWithSteps[], session: string | undefined, title?: string): TrajectoryDocument;
 
 declare function taskState(call: Pick<CallNode, "end" | "notices" | "start" | "status"> & {
   task: Task;

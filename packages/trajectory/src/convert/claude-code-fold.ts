@@ -145,8 +145,8 @@ function withoutAgentTags(text: string): string {
   return out + text.slice(last);
 }
 
-/** A tool call's canonical overlay, for the tools Claude Code ships. */
-function canonicalOf(
+/** A tool call's canonical overlay, for the tools Claude Code ships and any MCP server's (T3 Code records the same names). */
+export function canonicalOf(
   name: string,
   input: Json,
   cwd: string | undefined,

@@ -46,3 +46,9 @@ export {
   codexSessionDocument,
   type CodexFoldOptions,
 } from "./convert/codex.ts";
+export {
+  t3code,
+  t3codeFold,
+  t3codeSessionDocument,
+  type T3CodeFoldOptions,
+} from "./convert/t3code.ts";
