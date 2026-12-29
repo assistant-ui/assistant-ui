@@ -227,7 +227,7 @@ export const ShellCommand = memo(function ShellCommand({
         data-status={state}
         aria-haspopup="dialog"
         aria-expanded={opened !== undefined}
-        aria-label={`${shell.description ?? first.split("\n", 1)[0] ?? ""}: show the response`}
+        aria-label={`${shell.description ?? first.split("\n", 1)[0] ?? ""}${state === "running" ? ", running" : ""}: show the response`}
         title={
           hovered?.state === "skipped"
             ? SKIPPED
