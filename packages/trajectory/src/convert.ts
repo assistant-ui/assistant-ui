@@ -48,6 +48,7 @@ export {
 } from "./convert/codex.ts";
 export {
   logFormats,
+  readOutput,
   readMessages,
   type LogEntry,
   type MessagePage,

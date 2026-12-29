@@ -3,7 +3,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { inLinearTime } from "../testUtils.ts";
 import { claudeCodeFold } from "./claude-code-fold.ts";
 import type { Message } from "./message.ts";
-import { logFormats, readMessages, type LogEntry } from "./read-messages.ts";
+import {
+  logFormats,
+  readMessages,
+  readOutput,
+  type LogEntry,
+} from "./read-messages.ts";
 import { foldText } from "./shared.ts";
 
 type Json = Record<string, unknown>;
@@ -763,5 +768,104 @@ describe("readMessages", () => {
       above: undefined,
     });
     expect(() => read(LOG, 0)).toThrow("count must be at least 1");
+  });
+});
+
+describe("readOutput on a Claude Code log", () => {
+  const long = "line of output\n".repeat(3_000);
+  const kept = `<persisted-output>\nOutput too large. Saved to: /x/c9.txt\n${"a".repeat(3_000)}`;
+  const lines = [
+    user("u1", null, "Begin"),
+    answer("a1", "u1", "m1", call("c8"), "tool_use"),
+    answer("a2", "a1", "m1", call("c9"), "tool_use"),
+    answer("a3", "a2", "m1", call("c7"), "tool_use"),
+    result("r1", "a1", "c8", long),
+    result("r2", "a2", "c9", kept),
+    user("u2", "r2", "And then?"),
+    answer("a4", "u2", "m2", said("Done")),
+  ];
+  const whole = (call: string, message = "m1", from = lines) =>
+    readOutput(format, entriesOf(from).toReversed(), { message, call });
+
+  it("gives the whole text a message has the start of, and its size", () => {
+    const [ran] = read(lines)
+      .messages.flatMap(({ children }) => children)
+      .filter((part) => part.type === "call");
+    expect(ran).toMatchObject({ id: "c8", bytes: long.length });
+    expect(ran!.preview).toHaveLength(2_000);
+    const output = whole("c8")!;
+    expect(output).toEqual({ text: long, bytes: long.length });
+    expect(output.text.startsWith(ran!.preview!)).toBe(true);
+  });
+
+  it("gives a result that stands in one line with a person's words", () => {
+    const from = (message: string, call: string) =>
+      readOutput(format, entriesOf(ODD).toReversed(), { message, call });
+    expect(from("m3", "c3")).toEqual({ text: "out c3", bytes: 6 });
+    expect(from("m4", "c4")).toEqual({ text: "out c4", bytes: 6 });
+    expect(from("m4", "c5")).toEqual({ text: "out c5", bytes: 6 });
+    expect(from("m2", "c1")).toEqual({ text: "out c1", bytes: 6 });
+    expect(from("m3", "c4")).toBeUndefined();
+    // a page that ends at that message has the result too
+    const [last] = read(ODD, 1, "m3").messages;
+    expect(last).toMatchObject({
+      id: "m3",
+      children: [{ type: "call", id: "c3", preview: "out c3", bytes: 6 }],
+    });
+  });
+
+  it("takes no result from a line off the branch when no tip is given", () => {
+    const rewound = [
+      user("u1", null, "Begin"),
+      answer("a1", "u1", "m1", call("c1"), "tool_use"),
+      result("r1", "a1", "c1"),
+      // rewound: it hangs under a line of the branch, and repeats a result with other words
+      user("x1", "r1", [
+        { type: "tool_result", tool_use_id: "c1", content: "another c1" },
+        said("This gets rewound"),
+      ]),
+      user("u2", "r1", "Another way"),
+      answer("a2", "u2", "m2", said("Fine")),
+    ];
+    const calls = read(rewound)
+      .messages.flatMap(({ children }) => children)
+      .filter((part) => part.type === "call");
+    expect(calls).toMatchObject([{ id: "c1", preview: "out c1" }]);
+  });
+
+  it("says no size where the log holds only the output's start", () => {
+    expect(whole("c9")).toEqual({ text: kept });
+  });
+
+  it("is undefined for a call without an output, and for what the lines don't hold", () => {
+    expect(whole("c7")).toBeUndefined();
+    expect(whole("c0")).toBeUndefined();
+    expect(whole("c8", "m2")).toBeUndefined();
+    expect(whole("c8", "m0")).toBeUndefined();
+    expect(whole("c8", "m1", lines.slice(4))).toBeUndefined();
+  });
+
+  it("asks for no line far above the message", () => {
+    let asked = 0;
+    const filler = Array.from({ length: 200 }, (_, i) =>
+      i % 2
+        ? answer(`f${i}`, `f${i - 1}`, `fm${i}`, said(`Answer ${i}`))
+        : user(`f${i}`, i ? `f${i - 1}` : null, `Word ${i}`),
+    );
+    const [first, ...rest] = lines;
+    const entries = entriesOf([
+      ...filler,
+      { ...first!, parentUuid: "f199" },
+      ...rest,
+    ]).toReversed();
+    const counted = (function* () {
+      for (const entry of entries) {
+        asked++;
+        yield entry;
+      }
+    })();
+    const output = readOutput(format, counted, { message: "m1", call: "c8" });
+    expect(output!.text).toBe(long);
+    expect(asked).toBeLessThan(lines.length + 5);
   });
 });

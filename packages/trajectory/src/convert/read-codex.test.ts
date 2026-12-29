@@ -2,7 +2,12 @@
 import { describe, expect, it } from "vitest";
 import { codexFold } from "./codex.ts";
 import type { Message } from "./message.ts";
-import { logFormats, readMessages, type LogEntry } from "./read-messages.ts";
+import {
+  logFormats,
+  readMessages,
+  readOutput,
+  type LogEntry,
+} from "./read-messages.ts";
 import { foldText } from "./shared.ts";
 
 type Json = Record<string, unknown>;
@@ -625,5 +630,48 @@ describe("readMessages on a Codex rollout", () => {
         children: [{ type: "compaction", summary: "So far" }],
       },
     ]);
+  });
+});
+
+describe("readOutput on a Codex rollout", () => {
+  it("gives a call's whole output", () => {
+    const long = "line of output\n".repeat(3_000);
+    const lines = LOG.map((one) =>
+      one.payload["type"] === "function_call_output"
+        ? item("function_call_output", { call_id: "c1", output: long })
+        : one,
+    );
+    const [ran] = read(lines)
+      .messages.flatMap(({ children }) => children)
+      .filter((part) => part.type === "call");
+    const whole = (message: string, call: string) =>
+      readOutput(format, entriesOf(lines).toReversed(), { message, call });
+    const output = whole("rs1", "c1")!;
+    expect(ran).toMatchObject({ id: "c1", bytes: output.bytes });
+    expect(output.text.startsWith(ran!.preview!)).toBe(true);
+    expect(output.text.length).toBeGreaterThan(long.length - 10);
+    expect(whole("rs1", "c0")).toBeUndefined();
+    expect(whole("a1", "c1")).toBeUndefined();
+    expect(whole("u1", "c1")).toBeUndefined();
+    expect(whole("missing", "c1")).toBeUndefined();
+    const later = [
+      ...lines,
+      event("task_started"),
+      says("u3", "user", "Again"),
+      item("reasoning", { id: "rs3", summary: [] }),
+      item("function_call", {
+        id: "fc2",
+        call_id: "c2",
+        name: "exec_command",
+        arguments: '{"cmd":"pwd"}',
+      }),
+      item("function_call_output", { call_id: "c2", output: "/repo" }),
+    ];
+    const from = (message: string, call: string) =>
+      readOutput(format, entriesOf(later).toReversed(), { message, call });
+    expect(from("rs3", "c2")!.text).toContain("/repo");
+    expect(from("rs1", "c1")).toEqual(output);
+    expect(from("rs1", "c2")).toBeUndefined();
+    expect(from("rs3", "c1")).toBeUndefined();
   });
 });
