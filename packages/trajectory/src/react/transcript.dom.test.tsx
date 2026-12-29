@@ -509,6 +509,59 @@ describe("a tree from another program, or a newer one", () => {
     expect(await screen.findByText("Its response isn't here.")).toBeTruthy();
   });
 
+  it("opens a command's result of a call that has no command", async () => {
+    render(
+      <TrajectoryTreeTranscript
+        tree={await treeWith(({ children: [result] }) => ({
+          shell: undefined,
+          children: [{ ...result, terminals: [{ stdout: codeOf("a.ts") }] }],
+        }))}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button"));
+    const terminal = (await screen.findByRole("dialog")).querySelector(
+      '[data-slot="trajectory-transcript-terminal"]',
+    )!;
+    expect(terminal.querySelector("pre")?.textContent).toBe("a.ts");
+  });
+
+  it("opens a call that names no children", async () => {
+    render(
+      <TrajectoryTreeTranscript
+        tree={await treeWith(() => ({ shell: undefined, children: undefined }))}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button"));
+    expect(await screen.findByText("Its response isn't here.")).toBeTruthy();
+  });
+
+  it("keeps a command that outgrew its statements", async () => {
+    const ranges = Range.prototype as { getClientRects?: unknown };
+    ranges.getClientRects = () => [new DOMRect(0, 0, 10, 10)];
+    try {
+      const { rerender, container } = render(
+        <TrajectoryTreeTranscript
+          tree={await treeWith(({ shell }) => ({
+            shell: {
+              ...shell,
+              statements: [
+                { line: 0, start: 0, endLine: 0, end: 5, state: "done" },
+              ],
+            },
+          }))}
+        />,
+      );
+      await waitFor(() =>
+        expect(container.querySelector("[data-statement]")).not.toBeNull(),
+      );
+      rerender(<TrajectoryTreeTranscript tree={await treeWith(() => ({}))} />);
+      expect(container.querySelector("[data-statement]")).toBeNull();
+      expect(container.querySelector("[data-command-line]")).not.toBeNull();
+    } finally {
+      delete ranges.getClientRects;
+    }
+  });
+
   it("keeps a line within its row, whatever columns it names", async () => {
     const { container } = render(
       <TrajectoryTreeTranscript
