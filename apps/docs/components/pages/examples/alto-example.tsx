@@ -1,7 +1,7 @@
 "use client";
 
-import { aiGateway, type AiService, type AiStreamPart } from "@alto-os/host";
-import { AltoApp } from "@alto-os/host/react";
+import { aiGateway, type AiService, type AiStreamPart } from "@alto-os/shell";
+import { AltoApp } from "@alto-os/shell/react";
 import { useTheme } from "next-themes";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { ensureAnonymousSession } from "@/lib/anonymous-session-client";
@@ -21,7 +21,7 @@ const ai: AiService = async function* (request) {
 /** A local Alto sandbox for development, e.g. http://{key}.localhost:10032; default the hosted one. */
 const sandbox = process.env.NEXT_PUBLIC_ALTO_SANDBOX;
 
-/** An example's Alto bundle, embedded with @alto-os/host. */
+/** An example's Alto bundle, embedded with @alto-os/shell. */
 export function AltoExample({ src, title }: { src: string; title: string }) {
   // The docs' theme toggle (next-themes): the app follows it, live. The
   // server doesn't know the theme, so "system" until hydrated.
