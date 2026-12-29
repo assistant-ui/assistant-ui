@@ -850,6 +850,8 @@ function codeRole(language: string, code: string): Role {
 /** How deep groups and substitutions are read; deeper, a line is left as plain text rather than overflow the stack. */
 const MAX_DEPTH = 64;
 class TooDeep extends Error {}
+/** How long a case arm's pattern is looked for: each of a line's `;;` looks for one. */
+const MAX_PATTERN = 1_000;
 
 function backtickCommands(
   line: string,
@@ -989,7 +991,7 @@ function commandsOf(line: string, depth = 0, caseArm = false): string[][] {
     let start = i;
     while (start < line.length && /\s/.test(line[start]!)) start++;
     if (line[start] === "(") start++;
-    const end = closeOf(line, start);
+    const end = closeOf(line.slice(0, start + MAX_PATTERN), start);
     if (end < 0) return i;
     inner.push(...substitutionsIn(line.slice(start, end - 1), depth));
     return end;

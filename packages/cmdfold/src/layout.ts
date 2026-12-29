@@ -378,14 +378,18 @@ function closing(s: string, from: number, quote: string): number {
   return end < 0 ? s.length : end + 1;
 }
 
-function skipDouble(s: string, i: number): number {
+/** How deep substitutions and quotes in each other are read; what is deeper runs to the end, rather than overflow the stack. */
+const MAX_DEPTH = 200;
+
+function skipDouble(s: string, i: number, depth = 0): number {
+  if (depth > MAX_DEPTH) return s.length;
   while (i < s.length) {
     const c = s[i]!;
     if (c === "\\") i += 2;
     else if (c === '"') return i + 1;
     else if (c === "`") i = skipEscaped(s, i + 1, "`");
     else if (c === "$" && (s[i + 1] === "(" || s[i + 1] === "{"))
-      i = skipGroup(s, i + 2, s[i + 1] === "(" ? ")" : "}");
+      i = skipGroup(s, i + 2, s[i + 1] === "(" ? ")" : "}", depth + 1);
     else i++;
   }
   return s.length;
@@ -444,7 +448,8 @@ function endsCommand(s: string, i: number): boolean {
 }
 
 /** Past the `close` that ends a group (from just inside it), with what's nested in it, heredoc bodies too, passed over whole. */
-function skipGroup(s: string, i: number, close: string): number {
+function skipGroup(s: string, i: number, close: string, nested = 0): number {
+  if (nested > MAX_DEPTH) return s.length;
   const open = close === ")" ? "(" : "{";
   let depth = 1;
   let heredocs: Heredoc[] = [];
@@ -452,11 +457,11 @@ function skipGroup(s: string, i: number, close: string): number {
     const c = s[i]!;
     if (c === "\\") i += 2;
     else if (c === "'") i = closing(s, i + 1, "'");
-    else if (c === '"') i = skipDouble(s, i + 1);
+    else if (c === '"') i = skipDouble(s, i + 1, nested + 1);
     else if (c === "`") i = skipEscaped(s, i + 1, "`");
     else if (c === "$" && s[i + 1] === "'") i = skipEscaped(s, i + 2, "'");
     else if (c === "$" && (s[i + 1] === "(" || s[i + 1] === "{"))
-      i = skipGroup(s, i + 2, s[i + 1] === "(" ? ")" : "}");
+      i = skipGroup(s, i + 2, s[i + 1] === "(" ? ")" : "}", nested + 1);
     else if (c === "#" && close === ")" && DELIMITER.test(s[i - 1]!)) {
       const end = s.indexOf("\n", i);
       i = end < 0 ? s.length : end;

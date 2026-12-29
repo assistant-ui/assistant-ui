@@ -364,6 +364,26 @@ describe("fold", () => {
     expect(performance.now() - start).toBeLessThan(1000);
   });
 
+  it("takes linear time over a line of semicolons", () => {
+    const timeOf = (count: number) => {
+      const command = `ls ${";".repeat(count)}x`;
+      const start = performance.now();
+      fold(command);
+      return performance.now() - start;
+    };
+    const best = (count: number) =>
+      Math.min(...Array.from({ length: 3 }, () => timeOf(count)));
+    expect(best(100_000)).toBeLessThan(10 * Math.max(best(25_000), 1));
+  });
+
+  it.each(["${", "$(", '"$(', "$((", "`$("])(
+    "folds %j opened 20,000 times without overflowing the stack",
+    (open) => {
+      const command = `ls ${open.repeat(20_000)}x`;
+      expect(fold(command).replace(/\s/g, "")).toBe(command.replace(/\s/g, ""));
+    },
+  );
+
   it("reads a case by its arms, and gives a block's opener and structure lines the role of all it runs", () => {
     // The wait loop: every command reads, the case's arms only break and echo, so it all reads, `done` too.
     const loop = foldCommand(
