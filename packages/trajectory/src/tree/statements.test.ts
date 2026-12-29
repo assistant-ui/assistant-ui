@@ -3,6 +3,20 @@ import { statementsOf } from "./statements.ts";
 import { piecesOf } from "./heredoc.ts";
 
 describe("statementsOf", () => {
+  it("finds a line's end before its operators, however many spaces it holds", () => {
+    const ends = (command: string) =>
+      statementsOf([command], piecesOf(command), []).map(({ end }) => end);
+    expect(ends("ls -a  && ")).toEqual([5]);
+    expect(ends("ls -a | ; ")).toEqual([5]);
+    expect(ends("while ls -a ;  do")).toEqual([11]);
+    expect(ends("ls undo")).toEqual([7]);
+    const start = performance.now();
+    const spaces = " ".repeat(100_000);
+    expect(ends(`ls${spaces}x`)).toEqual([100_003]);
+    expect(ends(`ls${spaces}&&`)).toEqual([2]);
+    expect(performance.now() - start).toBeLessThan(500);
+  });
+
   it("joins a line to the next only at a backslash that ends it", () => {
     const roles = (command: string) => {
       const lines = command.split("\n");

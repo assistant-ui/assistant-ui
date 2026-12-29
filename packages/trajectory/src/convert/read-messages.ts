@@ -14,6 +14,7 @@ import {
 import { toJson } from "./json.ts";
 import { messageFrom, type Message } from "./message.ts";
 import { NAMESPACE, foldLines, type LogFold } from "./shared.ts";
+import { withoutTag } from "../tree/scan.ts";
 
 /** One complete line of a log, and where it starts and ends in it. */
 export interface LogEntry {
@@ -63,15 +64,13 @@ export interface MessagePage {
 const NOTES =
   /^(?:local_command|informational|away_summary|model_refusal_fallback)$/;
 
-/** What Claude Code tells the model beside a message, and nobody else. */
-const ONLY_REMINDERS =
-  /^(?:\s*<system-reminder>(?:(?!<\/system-reminder>)[\s\S])*<\/system-reminder>)+\s*$/;
+/** Text that is only what Claude Code tells the model beside a message, and nobody else. */
+const isOnlyReminders = (text: string) =>
+  text.trim() !== "" && withoutTag(text, "system-reminder").trim() === "";
 const isReminder = ({ role, children }: Message) =>
   role === "system" &&
   children.length > 0 &&
-  children.every(
-    (part) => part.type === "text" && ONLY_REMINDERS.test(part.text),
-  );
+  children.every((part) => part.type === "text" && isOnlyReminders(part.text));
 
 const resultsIn = ({ message }: Json): Json[] =>
   isObj(message) && Array.isArray(message.content)
@@ -125,12 +124,16 @@ function claudeCodeLine(text: string): LogLine | undefined {
   if (!id) return undefined;
   if (o.isCompactSummary === true)
     return { kind: "own", ...id, parent, compacts: "summary" };
-  const texts = typeof content === "string" ? [{ text: content }] : content;
+  const parts: unknown[] = Array.isArray(content) ? content : [content ?? ""];
+  const words = parts.filter((c) => !(isObj(c) && c.type === "tool_result"));
   const isQuiet =
-    o.isMeta === true &&
-    Array.isArray(texts) &&
-    texts.every((c) => isObj(c) && ONLY_REMINDERS.test(String(c.text)));
-  return Array.isArray(texts) && texts.length && content !== "" && !isQuiet
+    (o.isMeta === true || o.promptSource === "system") &&
+    words.every((c) => isOnlyReminders(String(isObj(c) ? c.text : c)));
+  if (words.length && isQuiet)
+    return answers.length
+      ? { kind: "results", ...id, parent, answers }
+      : beside;
+  return words.length && content
     ? { kind: "own", ...id, parent, ...(answers.length && { answers }) }
     : beside;
 }
@@ -296,19 +299,24 @@ export function readMessages(
     ({ extensions }) => (extensions![NAMESPACE]!["lines"] as number[])[0]!,
   );
   const last = fold.steps.findLastIndex(({ source }) => source !== "system");
-  const taken = new Set(page.map(({ id }) => id));
+  const own = new Set(page.map(({ id }) => id));
   const messages = fold.steps.map((step, i) => {
     const name = page[starts[i]! - 1]!.id;
     // A line that holds several messages gives its id to the last.
     let more = 0;
     while (starts[i + more + 1] === starts[i]) more++;
-    // Words a person sent keep the id they were sent under, once.
+    // Words a person sent keep the id they were sent under.
     const sent = step.event_ids?.[0];
-    const isFree = sent !== undefined && !taken.has(sent);
+    const isFree = sent !== undefined && !own.has(sent);
     const id = isFree ? sent : more ? `${name}#${more}` : name;
-    taken.add(id);
     const isLast = options.tip === undefined && i >= last;
     return messageFrom(step, { id, harness: format.agent, isLast });
   });
-  return { messages: messages.filter((one) => !isReminder(one)), above };
+  // Words that were delivered again are the message that is there already.
+  const seen = new Set<string>();
+  const isNew = ({ id }: Message) => !seen.has(id) && seen.add(id);
+  return {
+    messages: messages.filter((one) => !isReminder(one) && isNew(one)),
+    above,
+  };
 }

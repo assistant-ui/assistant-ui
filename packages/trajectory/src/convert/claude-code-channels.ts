@@ -115,28 +115,35 @@ function withoutAgain(said: string): string {
   return again < 0 ? said : said.slice(again + "again. ".length);
 }
 
-/** What Claude Code can put before a channel's block. */
-const REMINDER = /<system-reminder>[\s\S]*?<\/system-reminder>/g;
 const MESSAGE_ID = /^[\w-]{8,64}$/;
+const REMINDER = ["<system-reminder>", "</system-reminder>"] as const;
+const LAUNCHER = `${OPEN}plugin:harness-launcher:channel"`;
 
-/** A person's words as harness-launcher passes them on. */
-function signedStep(
-  source: string,
-  a: Record<string, string>,
-  body: string,
-): Omit<ChannelStep, "channel"> | undefined {
-  if (
-    source !== "plugin:harness-launcher:channel" ||
-    a.server !== "person" ||
-    a.trust !== "signed"
-  )
+/**
+ * A person's words, when they are all of a line that a channel brought, but for Claude Code's reminders before them. The
+ * mark of the line vouches for its first tag alone, which Claude Code writes: another channel's text could go on with a
+ * tag like it. harness-launcher escapes the words, so a `<` among them isn't its.
+ */
+function signedStep(text: string): ChannelStep | undefined {
+  let line = text.trim();
+  while (line.startsWith(REMINDER[0])) {
+    const end = line.indexOf(REMINDER[1]);
+    if (end < 0) return undefined;
+    line = line.slice(end + REMINDER[1].length).trimStart();
+  }
+  const tag = line.indexOf(">");
+  if (!line.startsWith(LAUNCHER) || !line.endsWith(CLOSE)) return undefined;
+  const body = line.slice(tag + 1, -CLOSE.length);
+  const attributes = attributesOf(line.slice(LAUNCHER.length, tag));
+  const { server, trust, signer, message_id: id } = attributes;
+  if (body.includes("<") || server !== "person" || trust !== "signed")
     return undefined;
-  const id = a.message_id;
   return {
     source: "user",
-    text: unescape(body),
-    via: { label: a.signer ?? "Owner", channel: "harness-launcher" },
+    text: unescape(body.trim()),
+    via: { label: signer ?? "Owner", channel: "harness-launcher" },
     signed: { ...(id && MESSAGE_ID.test(id) && { id }) },
+    channel: { source: "plugin:harness-launcher:channel", attributes, body },
   };
 }
 
@@ -150,29 +157,25 @@ export function channelSteps(
   isChannel = false,
 ): ChannelStep[] | undefined {
   if (!text.includes("<channel ")) return undefined;
+  const signed = isChannel ? signedStep(text) : undefined;
+  if (signed) return [signed];
   const steps: ChannelStep[] = [];
   const { blocks, rest } = blocksOf(text);
   for (const { source, attrs, raw } of blocks) {
     const attributes = attributesOf(attrs);
     const body = raw.trim();
-    const signed = isChannel ? signedStep(source, attributes, body) : undefined;
-    const step =
-      signed ??
-      stepOf(
-        source
-          .replace(/^plugin:/, "")
-          .split(":")
-          .at(-1) ?? source,
-        attributes,
-        body,
-        memo,
-      );
+    const step = stepOf(
+      source
+        .replace(/^plugin:/, "")
+        .split(":")
+        .at(-1) ?? source,
+      attributes,
+      body,
+      memo,
+    );
     steps.push({ ...step, channel: { source, attributes, body } });
   }
-  const around = steps.some(({ signed }) => signed)
-    ? rest.replace(REMINDER, "")
-    : rest;
-  return steps.length && !around.trim() ? steps : undefined;
+  return steps.length && !rest.trim() ? steps : undefined;
 }
 
 function stepOf(

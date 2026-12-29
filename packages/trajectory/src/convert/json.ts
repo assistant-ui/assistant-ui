@@ -39,8 +39,8 @@ export const toJson = (value: unknown, indent?: number) =>
   writeJson(value, indent).json;
 
 /** The value's JSON as an output's text, marked where it isn't whole. */
-export function jsonPart(value: unknown): OutputContentPart {
-  const { json, isWhole } = writeJson(value);
+export function jsonPart(value: unknown, indent?: number): OutputContentPart {
+  const { json, isWhole } = writeJson(value, indent);
   return {
     type: "text",
     text: json,

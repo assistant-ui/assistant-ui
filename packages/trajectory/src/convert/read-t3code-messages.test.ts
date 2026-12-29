@@ -92,6 +92,23 @@ const THREAD = Array.from({ length: 40 }, (_, turn) => {
 }).flat();
 
 describe("readT3CodeMessages", () => {
+  it("leaves out the size of an output the engine couldn't write whole", () => {
+    const depth = 20_000;
+    const deep = `[${'{"a":'.repeat(depth)}1${"}".repeat(depth)}]`;
+    const row = JSON.stringify(
+      item(1, "dynamic_tool", { toolName: "Find", output: "DEEP" }),
+    ).replace('"DEEP"', deep);
+    const { messages } = readT3CodeMessages(
+      { path: "x", thread: "thread:1", records: [], rows: [row] },
+      { count: 1 },
+    );
+    const [part] = messages[0]!.children;
+    if (part?.type !== "call") throw new Error("not a call");
+    // an engine that can write it does: then the size is the whole one, indented
+    if (part.bytes === undefined) expect(part.preview).toMatch(/^\[\n {2}\{/);
+    else expect(part.bytes).toBeGreaterThan(deep.length);
+  });
+
   it("gives an answer as one message, named by its first item", () => {
     const { messages, above } = read([
       prompt(1, "Run it"),

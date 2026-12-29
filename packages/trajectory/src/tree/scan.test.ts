@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { joinLines, mcpNameOf, noticeBlocks, withoutUsage } from "./scan.ts";
+import {
+  insideTag,
+  joinLines,
+  mcpNameOf,
+  noticeBlocks,
+  withoutTag,
+} from "./scan.ts";
 
 const N = 200_000;
 const fast = <T>(f: () => T): T => {
@@ -22,12 +28,21 @@ describe("mcpNameOf", () => {
   });
 });
 
-describe("withoutUsage", () => {
+describe("withoutTag", () => {
   it("drops each closed block and keeps a start that never closes", () => {
-    expect(withoutUsage("a<usage>x</usage>b<usage>y</usage>c")).toBe("abc");
-    expect(withoutUsage("a<usage>x")).toBe("a<usage>x");
+    const without = (text: string) => withoutTag(text, "usage");
+    expect(without("a<usage>x</usage>b<usage>y</usage>c")).toBe("abc");
+    expect(without("a<usage>x")).toBe("a<usage>x");
     const text = "<usage>".repeat(N);
-    expect(fast(() => withoutUsage(text))).toBe(text);
+    expect(fast(() => without(text))).toBe(text);
+  });
+});
+
+describe("insideTag", () => {
+  it("reads the first closed block, and nothing where none closes", () => {
+    expect(insideTag("a<b>x<b>y</b>z</b>", "b")).toBe("x<b>y");
+    expect(insideTag("</b><b>x", "b")).toBeUndefined();
+    expect(fast(() => insideTag("<b>".repeat(N), "b"))).toBeUndefined();
   });
 });
 
