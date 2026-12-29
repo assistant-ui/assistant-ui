@@ -102,6 +102,18 @@ import {
   type SafeHast,
 } from "@assistant-ui/trajectory/safe-hast-element";
 
+const tree: SafeHast = {
+  type: "root",
+  children: [
+    {
+      type: "element",
+      tagName: "p",
+      properties: {},
+      children: [{ type: "text", value: "Hello" }],
+    },
+  ],
+};
+
 defineSafeHast();
 const node = document.createElement("safe-hast");
 node.tree = tree;
