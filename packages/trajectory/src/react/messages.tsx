@@ -55,14 +55,14 @@ const LinksContext = createContext<Links>({
 const isNotice = (node: MessageNode): node is NoticeNode =>
   node.type === "root" && node.data?.part === "notice";
 
-/** A message's subagent calls, by id, and its notifications. Outside its Boundary, so one of a wrong shape has none. */
+/** A message's subagent calls, by id, and its notifications. Outside its Boundary, so one of a wrong shape has none: a notification without a list of children would break its call's message with its own. */
 const linkedIn = ({ children }: MessageTree): (string | NoticeNode)[] =>
   Array.isArray(children)
     ? (children as (MessageNode | null)[]).flatMap(
         (node): (string | NoticeNode)[] =>
           node?.type === "call" && node.task && typeof node.id === "string"
             ? [node.id]
-            : node && isNotice(node)
+            : node && isNotice(node) && Array.isArray(node.children)
               ? [node]
               : [],
       )

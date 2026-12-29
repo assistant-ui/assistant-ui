@@ -270,13 +270,18 @@ describe("TrajectoryMessage", () => {
       [
         {
           type: "text",
-          text: "<task-notification><tool-use-id>c</tool-use-id><status>completed</status><summary>Done reading</summary></task-notification>",
+          text: "<task-notification><tool-use-id>c</tool-use-id><status>completed</status><summary>Done reading</summary><usage><total_tokens>41200</total_tokens><tool_uses>6</tool_uses></usage></task-notification>",
         },
       ],
       { role: "system" },
     );
     rerender(view([started, notice]));
     expect(state()).toBe("done");
+    fireEvent.click(screen.getByRole("button", { name: /Read the log/ }));
+    expect((await screen.findByRole("dialog")).textContent).toContain(
+      "41.2k tokens · 6 tool uses",
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Read the log/ }));
     const row = document.querySelector<HTMLElement>(
       '[data-action-id="c"] button',
     )!;
@@ -322,6 +327,33 @@ describe("TrajectoryMessage", () => {
     const { container } = render(view([launch, notice]));
     expect(screen.queryByRole("button", { name: "Show call" })).toBeNull();
     expect(container.querySelector("safe-hast")?.textContent).toBe("One\ntwo");
+  });
+
+  it("leaves a launch's message whole when its notification can't be drawn", async () => {
+    const launch = await message("a", [
+      call(
+        "c",
+        "Agent",
+        { description: "Read", prompt: "x", run_in_background: true },
+        { preview: "Async agent launched" },
+      ),
+    ]);
+    const read = await message("n", [DONE], { role: "system" });
+    const bare = (children: unknown) =>
+      ({
+        ...read,
+        children: read.children.map((node) => ({ ...node, children })),
+      }) as MessageTree;
+    const chip = () =>
+      document.querySelector<HTMLElement>(
+        '[data-slot="trajectory-transcript-task-state"]',
+      )?.dataset["state"];
+    const onError = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { rerender } = render(view([launch, bare(undefined)]));
+    expect(chip()).toBe("background");
+    rerender(view([launch, bare([])]));
+    expect(chip()).toBe("done");
+    onError.mockRestore();
   });
 
   it("keeps a notification's result as written in its call", async () => {
