@@ -840,4 +840,97 @@ describe("useLangGraphRuntime parallel tool results", () => {
         { type: "human", content },
       ]);
   });
+
+  it("sends the results of a resume that failed before its first event with the next user turn", async () => {
+    const sent: unknown[][] = [];
+    const stream = vi.fn(async function* (messages: unknown[]) {
+      sent.push(messages);
+      if (sent.length === 1) yield aiWith(["c1", "c2"]);
+      if (sent.length === 2) throw new Error("503");
+    });
+    const runtime = mount(stream);
+    const settled = () =>
+      waitFor(() => expect(runtime.thread.getState().isRunning).toBe(false));
+
+    act(() => runtime.thread.append("go"));
+    await waitForCall(runtime, "c2");
+    await settled();
+    act(() => addResult(runtime, "c1"));
+    act(() => addResult(runtime, "c2"));
+    await waitFor(() => expect(sent).toHaveLength(2));
+    await settled();
+    await waitFor(() => expect(deliveryStatus(runtime, "c1")).toBe("queued"));
+    expect(deliveryStatus(runtime, "c2")).toBe("queued");
+    expect(sent).toHaveLength(2);
+
+    act(() => runtime.thread.append("retry"));
+    await waitFor(() => expect(sent).toHaveLength(3));
+    expect(sent[2]).toMatchObject([
+      { type: "tool", tool_call_id: "c1", status: "success" },
+      { type: "tool", tool_call_id: "c2", status: "success" },
+      { type: "human", content: "retry" },
+    ]);
+    await waitFor(() => expect(deliveryStatus(runtime, "c1")).toBeUndefined());
+  });
+
+  it("does not send the results of a resume again once it had an event", async () => {
+    const sent: unknown[][] = [];
+    const stream = vi.fn(async function* (messages: unknown[]) {
+      sent.push(messages);
+      if (sent.length === 1) yield aiWith(["c1"]);
+      if (sent.length === 2) {
+        yield metadataEvent;
+        throw new Error("model down");
+      }
+    });
+    const runtime = mount(stream);
+    const settled = () =>
+      waitFor(() => expect(runtime.thread.getState().isRunning).toBe(false));
+
+    act(() => runtime.thread.append("go"));
+    await waitForCall(runtime, "c1");
+    await settled();
+    act(() => addResult(runtime, "c1"));
+    await waitFor(() => expect(sent).toHaveLength(2));
+    await settled();
+    act(() => runtime.thread.append("retry"));
+    await waitFor(() => expect(sent).toHaveLength(3));
+    expect(sent[2]).toMatchObject([{ type: "human", content: "retry" }]);
+  });
+
+  it("sends a result queued behind a failed run with the next user turn", async () => {
+    let fail!: () => void;
+    const failed = new Promise<void>((resolve) => {
+      fail = resolve;
+    });
+    const sent: unknown[][] = [];
+    const stream = vi.fn(async function* (messages: unknown[]) {
+      sent.push(messages);
+      if (sent.length === 1) yield aiWith(["c1"]);
+      if (sent.length === 2) {
+        await failed;
+        yield { event: "error", data: { message: "model down" } };
+      }
+    });
+    const runtime = mount(stream, false, false);
+    const settled = () =>
+      waitFor(() => expect(runtime.thread.getState().isRunning).toBe(false));
+
+    act(() => runtime.thread.append("go"));
+    await waitForCall(runtime, "c1");
+    await settled();
+    act(() => runtime.thread.append("meanwhile"));
+    await waitFor(() => expect(sent).toHaveLength(2));
+    act(() => addResult(runtime, "c1"));
+    await act(async () => fail());
+    await settled();
+    expect(sent).toHaveLength(2);
+
+    act(() => runtime.thread.append("retry"));
+    await waitFor(() => expect(sent).toHaveLength(3));
+    expect(sent[2]).toMatchObject([
+      { type: "tool", tool_call_id: "c1", status: "success" },
+      { type: "human", content: "retry" },
+    ]);
+  });
 });

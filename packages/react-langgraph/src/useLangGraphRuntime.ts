@@ -716,7 +716,9 @@ const useLangGraphRuntimeImpl = (
       .find((config) => config !== undefined);
     threadController.dispatch({ type: "resume.enqueue", groupKey, batch });
     try {
-      await handleSendMessage(batch, { runConfig });
+      await handleSendMessage(batch, { runConfig }, undefined, undefined, () =>
+        threadController.dispatch({ type: "resume.preEventFailed" }),
+      );
     } catch (error) {
       if (!(error instanceof SerialRunQueueDropError)) throw error;
     } finally {

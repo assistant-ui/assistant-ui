@@ -99,6 +99,7 @@ export type LangGraphThreadAction =
     }
   | { type: "resume.enqueue"; groupKey: string; batch: ToolMessage[] }
   | { type: "resume.release"; groupKey: string; batch: ToolMessage[] }
+  | { type: "resume.preEventFailed" }
   | { type: "resume.clear" }
   | { type: "cancellations.add"; messages: ToolMessage[] }
   | {
@@ -572,8 +573,24 @@ export const reduceLangGraphThreadState = (
       pendingResume.delete(action.groupKey);
       return { ...state, pendingResume };
     }
+    case "resume.preEventFailed": {
+      // The graph has none of the results the run left with, so they are held
+      // again, except where a newer one came in.
+      const toolResultBuffer = new Map(state.toolResultBuffer);
+      for (const message of state.startedMessages ?? [])
+        if (
+          message.type === "tool" &&
+          !toolResultBuffer.has(message.tool_call_id)
+        )
+          toolResultBuffer.set(message.tool_call_id, message);
+      return { ...state, toolResultBuffer };
+    }
     case "resume.clear":
-      return { ...state, pendingResume: new Map() };
+      return {
+        ...state,
+        pendingResume: new Map(),
+        toolResultBuffer: getHeldToolResults(state),
+      };
     case "cancellations.add": {
       const autoCancelledToolCallTokens = new Map(
         state.autoCancelledToolCallTokens,
