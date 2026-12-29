@@ -428,8 +428,8 @@ export interface ClaudeCodeFoldOptions {
   session: string;
   /** A sub-agent's log: its id, its agent-<id>.meta.json, and the trajectory that started it. */
   sub?: { id: string; meta?: Json; parent: string };
-  /** A tool's saved output, tool-results/<name> of the session, when the reader has it; one it gets later goes to toolResult. */
-  persisted?: (name: string) => string | undefined;
+  /** A tool's saved output, tool-results/<name> of the session, when the reader has it; one it gets later goes to toolResult. `call`: the call it is the output of. */
+  persisted?: (name: string, call: string) => string | undefined;
 }
 
 /** One line of a log as the path sees it: a node of the uuid tree. */
@@ -963,9 +963,12 @@ export function claudeCodeFold(options: ClaudeCodeFoldOptions): ClaudeCodeFold {
               : undefined) ?? /saved to: (.+)/.exec(preview)?.[1]?.trim();
           const last = saved?.split(/[/\\]/).pop();
           // A file of the session's own folder, by its name alone.
-          const name = last && /^[\w-][\w.-]*$/.test(last) ? last : undefined;
+          const name = last === "." || last === ".." ? undefined : last;
           const full = name
-            ? options.persisted?.(`${dir}/tool-results/${name}`)
+            ? options.persisted?.(
+                `${dir}/tool-results/${name}`,
+                String(c.tool_use_id),
+              )
             : undefined;
           if (full !== undefined) {
             parts = [{ type: "text", text: full }];

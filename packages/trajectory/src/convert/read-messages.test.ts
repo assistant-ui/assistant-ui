@@ -834,44 +834,59 @@ describe("readOutput on a Claude Code log", () => {
   });
 
   it("gives the file an output is kept in, and asks for that one alone", () => {
-    const stub = (path: string) =>
-      `<persisted-output>\nOutput too large (1MB). Full output saved to: ${path}\n\nPreview (first 2KB):\nline\n</persisted-output>`;
+    const stub = (path: string, shown = "line") =>
+      `<persisted-output>\nOutput too large (1MB). Full output saved to: ${path}\n\nPreview (first 2KB):\n${shown}\n</persisted-output>`;
     const dir = `p/${SESSION}/tool-results`;
+    const kept = (tool_use_id: string, path: string, shown?: string) => ({
+      type: "tool_result",
+      tool_use_id,
+      content: stub(path, shown),
+    });
     const withFiles: Json[] = [
       user("u1", null, "Begin"),
-      answer("a1", "u1", "m1", call("c1"), "tool_use"),
-      answer("a2", "a1", "m1", call("c2"), "tool_use"),
-      answer("a3", "a2", "m1", call("c3"), "tool_use"),
-      answer("a4", "a3", "m1", call("c4"), "tool_use"),
-      result("r1", "a1", "c1", stub("/home/x/tool-results/b1.txt")),
-      result("r2", "a2", "c2", stub("ignored"), {}),
+      ...["c1", "c2", "c3", "c4", "c5", "c6"].map((id, i) =>
+        answer(`a${i + 1}`, i ? `a${i}` : "u1", "m1", call(id), "tool_use"),
+      ),
+      // two kept outputs in one line; the second one's start names the first call
+      user("r1", "a2", [
+        kept("c1", "/home/x/tool-results/b1.txt"),
+        kept("c2", "/home/x/tool-results/b2.txt", "c1"),
+      ]),
       result("r3", "a3", "c3", stub("C:\\x\\tool-results\\..\\..\\secret")),
       result("r4", "a4", "c4", stub("/home/x/tool-results/..")),
+      result("r5", "a5", "c5", stub("/home/x/tool-results/report 1.txt")),
+      result("r6", "a6", "c6", stub("/home/x/tool-results/b6.txt")),
     ];
-    withFiles[6] = {
-      ...withFiles[6]!,
-      toolUseResult: { persistedOutputPath: "/home/x/tool-results/b2.txt" },
-    };
     const asked: string[] = [];
-    const saved = (path: string) => {
-      asked.push(path);
-      return path.endsWith("b1.txt") ? long : undefined;
+    const marked = `<persisted-output>${long}`;
+    const files: Record<string, string> = {
+      [`${dir}/b1.txt`]: long,
+      [`${dir}/report 1.txt`]: "report",
+      [`${dir}/b6.txt`]: marked,
     };
-    const from = (call: string) =>
-      readOutput(format, entriesOf(withFiles).toReversed(), {
+    const from = (call: string) => {
+      asked.length = 0;
+      return readOutput(format, entriesOf(withFiles).toReversed(), {
         message: "m1",
         call,
-        saved,
+        saved: (path) => (asked.push(path), files[path]),
       });
+    };
     expect(from("c1")).toEqual({ text: long, bytes: long.length });
     expect(asked).toEqual([`${dir}/b1.txt`]);
     // a file that isn't there: the start the log has, and no size
-    expect(from("c2")).toEqual({ text: stub("ignored") });
-    expect(asked).toEqual([`${dir}/b1.txt`, `${dir}/b2.txt`]);
-    // only a plain name in the session's own folder is asked for, whatever path the log names
+    expect(from("c2")).toEqual({
+      text: stub("/home/x/tool-results/b2.txt", "c1"),
+    });
+    expect(asked).toEqual([`${dir}/b2.txt`]);
+    // a file of the session's own folder, whatever path the log names
     expect(from("c3")!.bytes).toBeUndefined();
+    expect(asked).toEqual([`${dir}/secret`]);
     expect(from("c4")!.bytes).toBeUndefined();
-    expect(asked.slice(2)).toEqual([`${dir}/secret`]);
+    expect(asked).toEqual([]);
+    expect(from("c5")).toEqual({ text: "report", bytes: 6 });
+    // a whole file that starts like the log's own note still has its size
+    expect(from("c6")).toEqual({ text: marked, bytes: marked.length });
   });
 
   it("says no size where the log holds only the output's start", () => {
