@@ -184,7 +184,9 @@ export function codexStart(linesFromTheStart: Iterable<LogEntry>): number {
       } catch {}
       const meta = isObj(first) && isObj(first.payload) ? first.payload : {};
       own = num(meta.subagent_history_start_ordinal);
-      if (!str(meta.forked_from_id) || !own || own < 0) return 0;
+      // A rollout that goes on after a revert has its history in another one, and no copy.
+      const isCopy = str(meta.forked_from_id) && !isObj(meta.history_base);
+      if (!isCopy || !own || own < 0) return 0;
     }
     if (n++ === own) return at;
   }

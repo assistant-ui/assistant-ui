@@ -705,6 +705,27 @@ describe("readMessages on a sub-agent's rollout", () => {
     expect(codexStart(entriesOf(LOG))).toBe(0);
     expect(codexStart([])).toBe(0);
     expect(codexStart([{ text: "{", at: 0, end: 2 }])).toBe(0);
+    // a sub-agent's rollout that goes on after a revert: its history is in another rollout, not copied
+    const reverted = entriesOf([
+      line("session_meta", {
+        ...copied[0]!.payload,
+        subagent_history_start_ordinal: 2,
+        history_base: { thread_id: "r1", end_byte_offset: 420 },
+      }),
+      event("task_started"),
+      says("a5", "assistant", "One"),
+      says("u6", "user", "Two"),
+      says("a7", "assistant", "Three"),
+    ]);
+    const none = codexStart(reverted);
+    expect(none).toBe(0);
+    const page = readMessages(
+      logFormats.codex({ ...options, start: none }),
+      reverted.toReversed(),
+      { count: 9 },
+    );
+    expect(ids(page.messages)).toEqual(["a5", "u6", "a7"]);
+    expect(page.above).toMatchObject({ at: 420, log: "r1" });
     const { subagent_history_start_ordinal: _, ...meta } = copied[0]!.payload;
     const unsaid = [line("session_meta", meta), ...copied.slice(1), ...own];
     expect(codexStart(entriesOf(unsaid))).toBe(0);
