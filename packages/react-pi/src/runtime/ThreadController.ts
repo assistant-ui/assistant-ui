@@ -138,6 +138,7 @@ const MESSAGE_DIRTY_EVENT_TYPES: ReadonlySet<string> = new Set([
   "snapshot",
   "agent_start",
   "agent_end",
+  "agent_settled",
   "message_start",
   "message_update",
   "message_end",
@@ -157,6 +158,7 @@ const METADATA_DIRTY_EVENT_TYPES: ReadonlySet<string> = new Set([
   "snapshot",
   "agent_start",
   "agent_end",
+  "agent_settled",
   "queue_update",
   "compaction_start",
   "compaction_end",
@@ -174,6 +176,7 @@ const RUN_STATE_EVENT_TYPES: ReadonlySet<string> = new Set([
   "snapshot",
   "agent_start",
   "agent_end",
+  "agent_settled",
   "error",
 ]);
 

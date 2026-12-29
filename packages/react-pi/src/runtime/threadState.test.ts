@@ -467,6 +467,28 @@ describe("threadState", () => {
     expect(s.runStatus).toBe("idle");
   });
 
+  it("agent_settled ends a run whose retry was cancelled", () => {
+    const s = apply(
+      createPiThreadState("t1"),
+      ev({ type: "agent_start" }),
+      ev({ type: "agent_end", willRetry: true }),
+      ev({ type: "auto_retry_start", attempt: 1, delayMs: 2000 }),
+      ev({ type: "auto_retry_end", success: false }),
+      ev({ type: "agent_settled" }),
+    );
+    expect(s.runStatus).toBe("idle");
+    expect(s.metadata.status).toBe("idle");
+  });
+
+  it("agent_settled keeps a failed run failed", () => {
+    const s = apply(
+      createPiThreadState("t1"),
+      ev({ type: "error", error: "boom" }),
+      ev({ type: "agent_settled" }),
+    );
+    expect(s.runStatus).toBe("failed");
+  });
+
   it("records errors and marks failed", () => {
     const s = apply(
       createPiThreadState("t1"),
