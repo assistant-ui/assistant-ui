@@ -20,11 +20,13 @@ import {
 } from "../tree/nodes.ts";
 import { anchorAt, CallResponse } from "./call-response.tsx";
 import {
+  across,
   columns,
   CommandCode,
   copyExact,
   DiffLineRow,
   GUIDE,
+  guideAt,
   hangOf,
   tidy,
 } from "./command-lines.tsx";
@@ -581,7 +583,7 @@ function CommandPiece({
                 aria-hidden="true"
                 className={GUIDE}
                 style={{
-                  left: `${columns(column, edge)}ch`,
+                  left: guideAt(column, edge),
                   top: wraps ? "1lh" : 0,
                   bottom: 0,
                 }}
@@ -602,7 +604,7 @@ function CommandPiece({
       // One level under its command, a guide on its left. In the code's own font and size, so its `ch` is the code's.
       className="relative block font-mono text-[12.5px]"
       style={{
-        marginInlineStart: `${columns(block.at)}ch`,
+        marginInlineStart: across(columns(block.at)),
         paddingInlineStart: "2ch",
       }}
     >
