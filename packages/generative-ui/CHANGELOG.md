@@ -1,5 +1,22 @@
 # @assistant-ui/generative-ui
 
+## 0.0.21
+
+### Patch Changes
+
+- [#11973](https://github.com/assistant-ui/assistant-ui/pull/11973) [`20971e8`](https://github.com/assistant-ui/assistant-ui/commit/20971e8c12ccaa74a42169aa80ebfbc8d73b0b14) - Delete the key or clear the root data model when `updateDataModel` omits `value` in A2UI v0.9 and v0.9.1. ([@greglum](https://github.com/greglum))
+
+- [#11912](https://github.com/assistant-ui/assistant-ui/pull/11912) [`9f83130`](https://github.com/assistant-ui/assistant-ui/commit/9f8313069656d5b78d0e59dc1287ae32d0d9dee5) - fix(generative-ui): auto-vivify nested arrays for A2UI JSON Pointer updates ([@daTuzzo](https://github.com/daTuzzo))
+
+- [#11703](https://github.com/assistant-ui/assistant-ui/pull/11703) [`054e434`](https://github.com/assistant-ui/assistant-ui/commit/054e43446ddaebd7a40727f94e4c534278303501) - avoid splitting surrogate pairs when shortening chart labels, table labels and accessible names for native table rows. ([@egg119](https://github.com/egg119))
+
+- [#11958](https://github.com/assistant-ui/assistant-ui/pull/11958) [`6f3d1ed`](https://github.com/assistant-ui/assistant-ui/commit/6f3d1ed51f0b1897471125a4aa166367c9f06be5) - fix(generative-ui): omit empty Slack alerts and list rows while keeping buttons on rows without text ([@greglum](https://github.com/greglum))
+
+- [#11949](https://github.com/assistant-ui/assistant-ui/pull/11949) [`3850931`](https://github.com/assistant-ui/assistant-ui/commit/385093177507a8c0f68179717abeb302a4d1977c) - fix(generative-ui): emit Slack `number_input` bounds as strings with required `is_decimal_allowed` ([@greglum](https://github.com/greglum))
+- Updated dependencies [[`054e434`](https://github.com/assistant-ui/assistant-ui/commit/054e43446ddaebd7a40727f94e4c534278303501), [`d121e49`](https://github.com/assistant-ui/assistant-ui/commit/d121e49ad2bbd976701b459e5dd3a8139e6bc7be), [`09a14d6`](https://github.com/assistant-ui/assistant-ui/commit/09a14d63714ec0e1a993c066c28a18bafa62783c), [`ad65368`](https://github.com/assistant-ui/assistant-ui/commit/ad6536816f73950c3094eb2092d8f4bb0cb4c25e), [`69618b5`](https://github.com/assistant-ui/assistant-ui/commit/69618b5d1bec655df351fded8a7e063a212d596c)]:
+  - generative-frame@0.0.18
+  - assistant-stream@0.3.66
+
 ## 0.0.20
 
 ### Patch Changes
