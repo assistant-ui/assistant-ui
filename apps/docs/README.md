@@ -35,7 +35,7 @@ NEXT_PUBLIC_AUI_AI_PLAYGROUND_ENABLED=1 NEXT_PUBLIC_WEBMCP_ENABLED=1 pnpm turbo 
 
 The build generates content before Farm discovers routes, bundles the client and server, and copies the repository source needed by code examples into the server artifact. The content plugin also preserves the full import graph during Farm's production Vite configuration passes, including those marked `serve`.
 
-The verification scripts start the production server, request every sitemap page and concrete route, and collect HTML and initial JavaScript sizes. They check source-file copies, runtime syntax highlighting, the existing bundle and HTML budgets, and `/llms-full.txt`. Any failed page or exceeded budget fails the build. Generated evidence stays under `.farm/diagnostics`.
+The verification scripts start the production server, request every sitemap page and concrete route, and collect HTML and initial JavaScript sizes. They check source-file copies, runtime syntax highlighting, the existing bundle and HTML budgets, and `/llms-full.txt`, whose checked text ships with the server so no visitor waits for it to render. Any failed page or exceeded budget fails the build. Generated evidence stays under `.farm/diagnostics`.
 
 Node output is under `.farm/.output`. With `VERCEL` set, Farm selects its Vercel adapter and writes `.vercel/output`. These outputs need their copied runtime assets; deploying the client directory alone cannot serve the documentation routes.
 
