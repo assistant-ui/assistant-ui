@@ -11,19 +11,12 @@ import {
   type ReactNode,
 } from "react";
 import type { Element, ElementContent, Root } from "hast";
-import { textOf, tokenRuns, TOKEN_CLASSES, type Code } from "../tree/nodes.ts";
+import { tokenColor } from "../token-color.ts";
+import { textOf, tokenRuns, type Code } from "../tree/nodes.ts";
 
 /** Classes joined, the falsy ones left out. */
 export const cn = (...classes: (string | false | null | undefined)[]) =>
   classes.filter(Boolean).join(" ");
-
-/** A token class's color: github-light's and github-dark-dimmed's, unless the page sets `--aui-tok-<class>`. */
-const tokenStyle = (cls: number): CSSProperties => {
-  const [name, light, dark] = TOKEN_CLASSES[cls] ?? TOKEN_CLASSES[0]!;
-  return {
-    color: `var(--aui-tok-${name}, light-dark(${light}, ${dark}))`,
-  };
-};
 
 export interface Token {
   text: string;
@@ -98,7 +91,9 @@ export function TokenSpan({
     <span
       className={token.muted ? "text-muted-foreground!" : undefined}
       style={{
-        ...(token.cls !== 0 || token.muted ? tokenStyle(token.cls) : {}),
+        ...(token.cls !== 0 || token.muted
+          ? { color: tokenColor(token.cls) }
+          : {}),
         ...style,
       }}
     >

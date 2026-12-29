@@ -57,9 +57,9 @@ const format = logFormats["claude-code"]({ path, session });
 const { messages, above } = readMessages(format, linesFromTheEnd, { count: 50 });
 ```
 
-`readMessages` reads a log from its end up, for a reader that never holds the whole file. `linesFromTheEnd` gives the log's complete lines, the last one first, each as `{ text, at, end }` (where it starts and ends in the file); it isn't asked for more than the page needs. One answer from the model is one message, with its tool calls whole inside it: what went in, a preview of the output and its size. A message's `id` is the agent's own, so reading a grown log again gives the same messages under the same ids. When a session was rewound, the messages are those of the branch it is on now. `from` says who a message came from that a channel brought; words a person sent through harness-launcher, which checked their signature, are theirs, under the id they were sent with.
+`readMessages` reads a Claude Code or Codex log from its end up, for a reader that never holds the whole file. `linesFromTheEnd` gives the log's complete lines, the last one first, each as `{ text, at, end }` (where it starts and ends in the file, in bytes: a Codex rollout names a place in another one that way); it isn't asked for more than the page needs. One answer from the model is one message, with its tool calls whole inside it: what went in, a preview of the output and its size. A message's `id` is the agent's own, so reading a grown log again gives the same messages under the same ids. When a session was rewound, the messages are those of the branch it is on now. `from` says who a message came from that a channel brought; words a person sent through harness-launcher, which checked their signature, are theirs, under the id they were sent with.
 
-`above` is where the page above starts, and undefined at the conversation's beginning: pass the lines that end at or before `above.at`, and `above.line` as `tip`. Two rare things to know: Claude Code can write a session's last lines again under a compaction's summary, and a message written twice can then be on two pages, under one id; keep the upper one. And where a line names a parent the log doesn't hold, the conversation begins at that line.
+`above` is where the page above starts, and undefined at the conversation's beginning: pass the lines that end at or before `above.at`, and `above.line` as `tip`. With `above.log`, those lines are in another Codex rollout, the one with that id. Rare things to know: Claude Code can write a session's last lines again under a compaction's summary, and a message written twice can then be on two pages, under one id; keep the upper one. The same goes for a person's words that were delivered twice, so a page can hold a message fewer than `count`. And where a line names a parent the log doesn't hold, the conversation begins at that line.
 
 T3 Code keeps no log but a database, so its threads have a reader of their own, which gives the same messages and pages:
 
@@ -91,6 +91,34 @@ A page that draws commands its own way reads them with the same helpers the tree
 A server converts step by step and caches: `treeContext(document)` once, then `stepToTree(step, index, trajectory, context)` for each step, passed to `toTree` as its `step` option. A step's node changes when its step does, or when what later steps fold onto its calls does (`foldKeyOf`). `TREE_VERSION` changes whenever the output does.
 
 `toHast(tree)` turns a whole tree into plain hast for a static page (`hast-util-to-html` makes it HTML), each call a `<details>` fold.
+
+## `<safe-hast>`
+
+```ts
+import {
+  defineSafeHast,
+  type SafeHast,
+} from "@assistant-ui/trajectory/safe-hast-element";
+
+const tree: SafeHast = {
+  type: "root",
+  children: [
+    {
+      type: "element",
+      tagName: "p",
+      properties: {},
+      children: [{ type: "text", value: "Hello" }],
+    },
+  ],
+};
+
+defineSafeHast();
+const node = document.createElement("safe-hast");
+node.tree = tree;
+document.body.append(node);
+```
+
+`SafeHast` is a closed part of [hast](https://github.com/syntax-tree/hast) for words a stranger may have written: paragraphs, headings, lists, tables, quotes, code, emphasis, and links to `http`, `https` and `mailto` addresses, with no raw HTML, picture, style, id or handler. `<safe-hast>` draws one, without a framework. It makes every node by name from that set, never from markup, draws an element it doesn't know as its text, and colors code by its `data.tokens`. Give it a new tree as the text grows: it changes only what differs, so a selection stays. It has no shadow root, so the page's own styles apply.
 
 ## The transcript in React
 

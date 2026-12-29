@@ -355,13 +355,19 @@ describe("fold", () => {
   });
 
   it("takes linear time over long runs of blanks", () => {
-    const blanks = " \t".repeat(100_000);
-    const command = [";", "&&", "|", "<<", "<<-", "\\\n"]
-      .map((part) => `a ${part}${blanks}`)
-      .join("\nb ");
-    const start = performance.now();
-    fold(command);
-    expect(performance.now() - start).toBeLessThan(1000);
+    const timeOf = (count: number) => {
+      const blanks = " \t".repeat(count);
+      const command = [";", "&&", "|", "<<", "<<-", "\\\n"]
+        .map((part) => `a ${part}${blanks}`)
+        .join("\nb ");
+      const start = performance.now();
+      fold(command);
+      return performance.now() - start;
+    };
+    // Growth, not milliseconds, which measure the machine: four times the size, where a square takes sixteen times as long.
+    const best = (count: number) =>
+      Math.min(...Array.from({ length: 5 }, () => timeOf(count)));
+    expect(best(100_000)).toBeLessThan(10 * Math.max(best(25_000), 1));
   });
 
   it.each([";", "{ ", "( ", "if a; then "])(

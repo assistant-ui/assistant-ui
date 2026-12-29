@@ -1,5 +1,11 @@
 # @assistant-ui/docs-theme
 
+## 0.0.10
+
+### Patch Changes
+
+- [#11657](https://github.com/assistant-ui/assistant-ui/pull/11657) [`336dcc5`](https://github.com/assistant-ui/assistant-ui/commit/336dcc54e7ccc3a7f19056b5a698877357dadc20) - wrap long inline code in docs prose so pages stay within the viewport on narrow screens ([@lhy-dcf](https://github.com/lhy-dcf))
+
 ## 0.0.9
 
 ### Patch Changes
