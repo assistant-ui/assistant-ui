@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { inLinearTime } from "../testUtils.ts";
 import {
   insideTag,
   joinLines,
@@ -8,12 +9,6 @@ import {
 } from "./scan.ts";
 
 const N = 200_000;
-const fast = <T>(f: () => T): T => {
-  const start = performance.now();
-  const value = f();
-  expect(performance.now() - start).toBeLessThan(200);
-  return value;
-};
 
 describe("mcpNameOf", () => {
   it("splits at the first separator after the server's first character", () => {
@@ -24,7 +19,9 @@ describe("mcpNameOf", () => {
     expect(mcpNameOf("mcp_____x")).toEqual({ server: "_", tool: "x" });
     expect(mcpNameOf("mcp__a__")).toEqual({});
     expect(mcpNameOf("Bash")).toEqual({});
-    expect(fast(() => mcpNameOf(`mcp__a${"__a".repeat(N)}`)).server).toBe("a");
+    expect(
+      inLinearTime((n) => mcpNameOf(`mcp__a${"__a".repeat(n)}`), N).server,
+    ).toBe("a");
   });
 });
 
@@ -33,8 +30,9 @@ describe("withoutTag", () => {
     const without = (text: string) => withoutTag(text, "usage");
     expect(without("a<usage>x</usage>b<usage>y</usage>c")).toBe("abc");
     expect(without("a<usage>x")).toBe("a<usage>x");
-    const text = "<usage>".repeat(N);
-    expect(fast(() => without(text))).toBe(text);
+    expect(inLinearTime((n) => without("<usage>".repeat(n)), N)).toBe(
+      "<usage>".repeat(N),
+    );
   });
 });
 
@@ -42,7 +40,9 @@ describe("insideTag", () => {
   it("reads the first closed block, and nothing where none closes", () => {
     expect(insideTag("a<b>x<b>y</b>z</b>", "b")).toBe("x<b>y");
     expect(insideTag("</b><b>x", "b")).toBeUndefined();
-    expect(fast(() => insideTag("<b>".repeat(N), "b"))).toBeUndefined();
+    expect(
+      inLinearTime((n) => insideTag("<b>".repeat(n), "b"), N),
+    ).toBeUndefined();
   });
 });
 
@@ -65,11 +65,14 @@ describe("noticeBlocks", () => {
       ],
     ]);
     expect(
-      fast(() => [
-        ...noticeBlocks(
-          `<system-reminder>${"<system-reminder>a".repeat(N)}<task-notification>t</task-notification>`,
-        ),
-      ]),
+      inLinearTime(
+        (n) => [
+          ...noticeBlocks(
+            `<system-reminder>${"<system-reminder>a".repeat(n)}<task-notification>t</task-notification>`,
+          ),
+        ],
+        N,
+      ),
     ).toMatchObject([{ tag: "task-notification", body: "t" }]);
   });
 });
@@ -77,7 +80,7 @@ describe("noticeBlocks", () => {
 describe("joinLines", () => {
   it("joins lines and keeps other spaces", () => {
     expect(joinLines("a: 1 \n\n b:  2")).toBe("a: 1 · b:  2");
-    expect(fast(() => joinLines(`${" ".repeat(N)}x`))).toBe(
+    expect(inLinearTime((n) => joinLines(`${" ".repeat(n)}x`), N)).toBe(
       `${" ".repeat(N)}x`,
     );
   });
