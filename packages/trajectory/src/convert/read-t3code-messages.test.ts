@@ -26,11 +26,11 @@ const shell = (ordinal: number, fields: Json = {}) =>
     output: `${ordinal}`,
     ...fields,
   });
-const run = (id: string, status: string) =>
+const run = (id: string, status: string, more: Json = {}) =>
   JSON.stringify({
     event: {
       type: "run.updated",
-      payload: { id, status, modelSelection: { model: "model-a" } },
+      payload: { id, status, modelSelection: { model: "model-a" }, ...more },
     },
   });
 
@@ -207,7 +207,7 @@ describe("readT3CodeMessages", () => {
     );
   });
 
-  it("keeps a stop's note whose request stands far above it", () => {
+  describe("with a stop of an attempt that was replaced", () => {
     const attempt = JSON.stringify({
       event: {
         type: "run-attempt.updated",
@@ -219,33 +219,66 @@ describe("readT3CodeMessages", () => {
         },
       },
     });
-    const items = (request: boolean) => [
-      prompt(0, "Earlier", { runId: "run:0" }),
-      prompt(1, "Go"),
-      ...(request
-        ? [item(2, "run_interrupt_request", { message: "Stop" })]
-        : []),
-      ...Array.from({ length: 152 }, (_, i) =>
-        i % 2 ? shell(i + 3) : says(i + 3, "Hm"),
-      ),
-      item(155, "run_interrupt_result", { message: "Stopped", nodeId: "root" }),
-      says(156, "Then this"),
-    ];
-    const last = (request: boolean) =>
-      readT3CodeMessages(
+    const work = (from: number, length: number, runId = "run:1") =>
+      Array.from({ length }, (_, i) =>
+        i % 2 ? shell(from + i, { runId }) : says(from + i, "Hm", { runId }),
+      );
+    const request = item(2, "run_interrupt_request", { message: "Stop" });
+    /** Whether the last page shows the stop, and how many rows it took. */
+    const last = (above: Json[], runs = [run("run:1", "completed")]) => {
+      let asked = 0;
+      function* rows() {
+        const all = [
+          ...above,
+          item(9_000, "run_interrupt_result", {
+            message: "Stopped",
+            nodeId: "root",
+          }),
+          says(9_001, "Then this"),
+        ];
+        for (const i of all.toReversed()) {
+          asked++;
+          yield JSON.stringify(i);
+        }
+      }
+      const { messages } = readT3CodeMessages(
         {
           path: "x",
           thread: "thread:1",
-          records: [run("run:1", "completed"), attempt],
-          rows: items(request)
-            .toReversed()
-            .map((i) => JSON.stringify(i)),
+          records: [...runs, attempt],
+          rows: rows(),
         },
         { count: 3 },
-      ).messages.flatMap(({ children }) => children);
-    const note = { type: "text", text: "Stopped" };
-    expect(last(true)).toContainEqual(note);
-    expect(last(false)).not.toContainEqual(note);
+      );
+      const isShown = messages.some(({ children }) =>
+        children.some((c) => c.type === "text" && c.text === "Stopped"),
+      );
+      return { isShown, asked };
+    };
+
+    it("shows it when its request stands far above", () => {
+      const above = [prompt(1, "Go"), request, ...work(3, 152)];
+      expect(last(above).isShown).toBe(true);
+    });
+
+    it("shows it when another run's rows stand between the two", () => {
+      const above = [request, ...work(3, 150, "run:2")];
+      expect(last(above).isShown).toBe(true);
+    });
+
+    it("leaves it out without a request, and looks no further than its run's start", () => {
+      const began = run("run:1", "completed", { userMessageId: "m1" });
+      const above = [
+        ...work(1, 500, "run:0"),
+        prompt(600, "Go", { messageId: "m1" }),
+        ...work(601, 100),
+      ];
+      expect(last(above, [began])).toEqual({ isShown: false, asked: 128 });
+    });
+
+    it("looks no further than some thousand rows when nothing says where its run began", () => {
+      expect(last(work(1, 5_000))).toEqual({ isShown: false, asked: 2_048 });
+    });
   });
 
   it("gives no size for an output T3 Code didn't keep whole", () => {
