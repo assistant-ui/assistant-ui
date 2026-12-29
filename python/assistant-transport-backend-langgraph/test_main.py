@@ -352,3 +352,99 @@ def test_chat_endpoint_runs_no_model_turn_for_custom_commands_alone(
 
     assert response.status_code == 200
     assert calls == []
+
+
+def test_chat_endpoint_passes_system_and_images_to_the_model(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    prompts: list[list[tuple[str, object]]] = []
+
+    class RecordingModel:
+        def __init__(self, **_kwargs):
+            pass
+
+        def bind_tools(self, _tools):
+            return self
+
+        async def ainvoke(self, messages):
+            prompts.append([(message.type, message.content) for message in messages])
+            return AIMessage(content="ok")
+
+    monkeypatch.setenv("OPENAI_API_KEY", "test")
+    monkeypatch.setattr(main, "ChatOpenAI", RecordingModel)
+    monkeypatch.setattr(main, "graph", main.create_graph())
+    client = TestClient(main.app)
+
+    def send(parts: list[dict[str, str]], system: str | None) -> None:
+        response = client.post(
+            "/assistant",
+            json={
+                "threadId": "system-and-images",
+                "state": {"messages": []},
+                "system": system,
+                "commands": [{"type": "add-message", "message": {"parts": parts}}],
+            },
+        )
+        assert response.status_code == 200
+
+    image = {"type": "image", "image": "data:image/png;base64,AAAA"}
+    image_block = {"type": "image_url", "image_url": {"url": image["image"]}}
+    send([{"type": "text", "text": "hi"}, image], "Be brief.")
+    send([image], "Be formal.")
+    send([{"type": "text", "text": "bye"}], None)
+
+    first = ("human", [{"type": "text", "text": "hi"}, image_block])
+    second = ("human", [image_block])
+    assert prompts == [
+        [("system", "Be brief."), first],
+        [("system", "Be formal."), first, ("ai", "ok"), second],
+        [first, ("ai", "ok"), second, ("ai", "ok"), ("human", "bye")],
+    ]
+
+
+@pytest.mark.asyncio
+async def test_mock_reply_ignores_image_data(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    image = {"type": "image_url", "image_url": {"url": "data:image/png;base64,sumAddNote"}}
+    message = HumanMessage(content=[{"type": "text", "text": "hello"}, image])
+
+    result = await main.agent_node({"messages": [message]})
+
+    assert result["messages"][0].tool_calls[0]["name"] == "task_tool"
+
+
+@pytest.mark.parametrize(
+    ("image", "accepted"),
+    [
+        ("https://example.com/a.png", True),
+        ("HTTPS://example.com/a.png", True),
+        ("DATA:image/png;base64,AAAA", True),
+        ("data:IMAGE/png;base64,AAAA", True),
+        ("not-an-image", False),
+        ("https://", False),
+        ("https:///a.png", False),
+        ("data:application/octet-stream;base64,AAAA", False),
+    ],
+)
+def test_chat_endpoint_keeps_an_invalid_image_out_of_the_thread(
+    monkeypatch: pytest.MonkeyPatch, image: str, accepted: bool
+) -> None:
+    prompts: list[list[object]] = []
+
+    async def reply(state):
+        prompts.append([message.content for message in state["messages"]])
+        return {"messages": [AIMessage(content="ok")]}
+
+    monkeypatch.setattr(main, "agent_node", reply)
+    monkeypatch.setattr(main, "graph", main.create_graph())
+    client = TestClient(main.app)
+
+    def send(part: dict[str, str]) -> int:
+        command = {"type": "add-message", "message": {"parts": [part]}}
+        body = {"threadId": "bad-image", "state": {"messages": []}, "commands": [command]}
+        return client.post("/assistant", json=body).status_code
+
+    block = {"type": "image_url", "image_url": {"url": image}}
+    assert send({"type": "image", "image": image}) == (200 if accepted else 422)
+    assert send({"type": "text", "text": "next"}) == 200
+    assert prompts[-1] == ([[block], "ok", "next"] if accepted else ["next"])

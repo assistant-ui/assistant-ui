@@ -5,6 +5,7 @@ Assistant Transport Backend with LangGraph - FastAPI + assistant-stream + LangGr
 
 import json
 import os
+import re
 from collections.abc import Sequence
 from contextlib import asynccontextmanager
 from typing import Annotated, Any, Literal, TypedDict
@@ -37,6 +38,14 @@ class MessagePart(BaseModel):
     type: str = Field(..., description="The type of message part")
     text: str | None = Field(None, description="Text content")
     image: str | None = Field(None, description="Image URL or data")
+
+    @field_validator("image")
+    @classmethod
+    def image_url(cls, value: str | None) -> str | None:
+        # The checkpoint keeps the image, so a bad one would fail every later turn too.
+        if value and not re.match(r"data:image/|https?://[^\s/?#:]", value, re.IGNORECASE):
+            raise ValueError("image must be an http(s) or data:image/ URL")
+        return value
 
 
 class UserMessage(BaseModel):
@@ -167,6 +176,18 @@ def tool_call_owner(tool_name: str, request_tools: dict[str, Any] | None) -> str
     return "unknown"
 
 
+def user_message_content(parts: list[MessagePart]) -> str | list[str | dict[str, Any]]:
+    text = " ".join(part.text for part in parts if part.type == "text" and part.text)
+    images = [
+        {"type": "image_url", "image_url": {"url": part.image}}
+        for part in parts
+        if part.type == "image" and part.image
+    ]
+    if not images:
+        return text
+    return [*([{"type": "text", "text": text}] if text else []), *images]
+
+
 def tool_result_content(command: AddToolResultCommand) -> str:
     content = command.model_content if command.model_content is not None else command.result
     return content if isinstance(content, str) else json.dumps(content)
@@ -180,6 +201,7 @@ class GraphState(TypedDict, total=False):
         DeltaChannel(reducer=add_messages_delta, snapshot_frequency=50),
     ]
     tools: dict[str, Any] | None
+    system: str | None
 
 
 # Define subagent state
@@ -306,7 +328,10 @@ async def agent_node(state: GraphState) -> dict[str, Any]:
 
         # Bind server tools plus request-provided frontend tool declarations.
         llm_with_tools = llm.bind_tools(bindable_tools(tools))
-        response = await llm_with_tools.ainvoke(messages)
+        # Sent per request, so it stays out of the checkpointed messages.
+        system = state.get("system")
+        prompt = [SystemMessage(content=system), *messages] if system else messages
+        response = await llm_with_tools.ainvoke(prompt)
     elif messages and isinstance(messages[-1], ToolMessage):
         response = AIMessage(
             content=f"Task complete: {messages[-1].content}",
@@ -314,20 +339,20 @@ async def agent_node(state: GraphState) -> dict[str, Any]:
     else:
         # Mock response with a tool call for testing
         print("⚠️ No OpenAI API key found - using mock response with tool call")
-        last_content = messages[-1].content if messages else ""
-        if "weather" in str(last_content).lower() and tools and "get_weather" in tools:
+        last_content = messages[-1].text if messages else ""
+        if "weather" in last_content.lower() and tools and "get_weather" in tools:
             tool_call = {
                 "id": "weather_001",
                 "name": "get_weather",
                 "args": {"location": "San Francisco", "unit": "fahrenheit"},
             }
-        elif "sum" in str(last_content).lower() or "add" in str(last_content).lower():
+        elif "sum" in last_content.lower() or "add" in last_content.lower():
             tool_call = {
                 "id": "sum_001",
                 "name": "calculate_sum",
                 "args": {"numbers": [2, 3, 5]},
             }
-        elif "note" in str(last_content).lower():
+        elif "note" in last_content.lower():
             tool_call = {
                 "id": "note_001",
                 "name": "save_note",
@@ -549,15 +574,9 @@ async def chat_endpoint(request: ChatRequest):
         # Process commands
         for command in request.commands:
             if command.type == "add-message":
-                # Extract text from parts
-                text_parts = [
-                    part.text for part in command.message.parts
-                    if part.type == "text" and part.text
-                ]
-                if text_parts:
-                    input_messages.append(
-                        HumanMessage(content=" ".join(text_parts), id=command.message.id)
-                    )
+                content = user_message_content(command.message.parts)
+                if content:
+                    input_messages.append(HumanMessage(content=content, id=command.message.id))
             elif command.type == "add-tool-result":
                 # Handle tool results
                 input_messages.append(ToolMessage(
@@ -578,7 +597,11 @@ async def chat_endpoint(request: ChatRequest):
             controller.state["messages"].append(message.model_dump())
 
         # Create initial state for LangGraph
-        input_state = {"messages": input_messages, "tools": request.tools}
+        input_state = {
+            "messages": input_messages,
+            "tools": request.tools,
+            "system": request.system,
+        }
 
         # Stream with subgraph support
         config = {
