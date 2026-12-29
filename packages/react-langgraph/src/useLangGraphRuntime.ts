@@ -601,6 +601,8 @@ const useLangGraphRuntimeImpl = (
       }
       return task.catch((error: unknown) => {
         threadController.dispatch({ type: "run.finished", runId });
+        // The queue drops everything behind a run that rejects.
+        threadController.dispatch({ type: "resume.clear" });
         restoreTranscripts();
         throw error;
       });
@@ -835,8 +837,14 @@ const useLangGraphRuntimeImpl = (
 
     const humanMessage = toLangGraphUserMessage(msg);
     stageAttachments(humanMessage.id, msg.attachments);
+    const outgoing = [...answers, ...getUnsentTranscripts(), humanMessage];
+    threadController.dispatch({
+      type: "turn.enqueue",
+      messages: outgoing,
+      results: toolResultBuffer,
+    });
     return handleSendMessage(
-      [...answers, ...getUnsentTranscripts(), humanMessage],
+      outgoing,
       { runConfig: msg.runConfig },
       undefined,
       undefined,

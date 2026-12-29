@@ -1,5 +1,6 @@
 import {
   createLangGraphThreadState,
+  getHeldToolResults,
   reduceLangGraphThreadState,
   type LangGraphThreadAction,
 } from "./langGraphThreadState";
@@ -29,14 +30,10 @@ export class LangGraphThreadController {
     if (this.state === previous) return this.state;
     if (
       previous.toolResultBuffer !== this.state.toolResultBuffer ||
-      previous.pendingResume !== this.state.pendingResume
+      previous.pendingResume !== this.state.pendingResume ||
+      previous.queuedTurn !== this.state.queuedTurn
     ) {
-      const queuedReplyIds = new Set([
-        ...this.state.toolResultBuffer.keys(),
-        ...[...this.state.pendingResume.values()].flatMap((entry) =>
-          entry.messages.map((message) => message.tool_call_id),
-        ),
-      ]);
+      const queuedReplyIds = new Set(getHeldToolResults(this.state).keys());
       if (
         queuedReplyIds.size !== this.queuedReplyIds.size ||
         [...queuedReplyIds].some((id) => !this.queuedReplyIds.has(id))

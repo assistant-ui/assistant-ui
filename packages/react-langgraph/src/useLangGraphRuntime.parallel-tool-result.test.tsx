@@ -802,44 +802,114 @@ describe("useLangGraphRuntime parallel tool results", () => {
     },
   );
 
-  it("sends a result queued behind another run with a new user turn, again if that turn fails", async () => {
-    let finish!: () => void;
-    const finished = new Promise<void>((resolve) => {
-      finish = resolve;
-    });
-    const sent: unknown[][] = [];
-    const stream = vi.fn(async function* (messages: unknown[]) {
-      sent.push(messages);
-      if (sent.length === 1) yield aiWith(["c1"]);
-      if (sent.length === 2) await finished;
-      if (sent.length === 3) throw new Error("offline");
-    });
-    const runtime = mount(stream, false, false);
-    const settled = () =>
-      waitFor(() => expect(runtime.thread.getState().isRunning).toBe(false));
+  it.each([
+    ["a new user turn", ["never mind"]],
+    ["the user turn that replaces a queued one", ["never mind", "actually"]],
+  ])(
+    "sends a result queued behind another run with %s, again if that turn fails",
+    async (_, turns) => {
+      let finish!: () => void;
+      const finished = new Promise<void>((resolve) => {
+        finish = resolve;
+      });
+      const sent: unknown[][] = [];
+      const stream = vi.fn(async function* (messages: unknown[]) {
+        sent.push(messages);
+        if (sent.length === 1) yield aiWith(["c1"]);
+        if (sent.length === 2) await finished;
+        if (sent.length === 3) throw new Error("offline");
+      });
+      const runtime = mount(stream, false, false);
+      const settled = () =>
+        waitFor(() => expect(runtime.thread.getState().isRunning).toBe(false));
 
-    act(() => runtime.thread.append("go"));
-    await waitForCall(runtime, "c1");
-    await settled();
-    act(() => runtime.thread.append("meanwhile"));
-    await waitFor(() => expect(sent).toHaveLength(2));
-    act(() => addResult(runtime, "c1"));
-    act(() => runtime.thread.append("never mind"));
-    await act(async () => finish());
-    await waitFor(() => expect(sent).toHaveLength(3));
-    await settled();
-    act(() => runtime.thread.append("hello?"));
-    await waitFor(() => expect(sent).toHaveLength(4));
+      act(() => runtime.thread.append("go"));
+      await waitForCall(runtime, "c1");
+      await settled();
+      act(() => runtime.thread.append("meanwhile"));
+      await waitFor(() => expect(sent).toHaveLength(2));
+      act(() => addResult(runtime, "c1"));
+      for (const turn of turns)
+        await act(async () => runtime.thread.append(turn));
+      expect(sent).toHaveLength(2);
+      expect(deliveryStatus(runtime, "c1")).toBe("queued");
+      await act(async () => finish());
+      await waitFor(() => expect(sent).toHaveLength(3));
+      await settled();
+      act(() => runtime.thread.append("hello?"));
+      await waitFor(() => expect(sent).toHaveLength(4));
 
-    for (const [index, content] of [
-      [2, "never mind"],
-      [3, "hello?"],
-    ] as const)
-      expect(sent[index]).toMatchObject([
-        { type: "tool", tool_call_id: "c1", status: "success" },
-        { type: "human", content },
+      for (const [index, content] of [
+        [2, turns.at(-1)],
+        [3, "hello?"],
+      ] as const)
+        expect(sent[index]).toMatchObject([
+          { type: "tool", tool_call_id: "c1", status: "success" },
+          { type: "human", content },
+        ]);
+    },
+  );
+
+  it.each(["is stopped", "reports an error", "throws"] as const)(
+    "keeps the result of a queued user turn when the run ahead of it %s",
+    async (outcome) => {
+      let finish!: () => void;
+      const finished = new Promise<void>((resolve) => {
+        finish = resolve;
+      });
+      const sent: unknown[][] = [];
+      const stream = vi.fn(async function* (messages: unknown[]) {
+        sent.push(messages);
+        if (sent.length === 1) yield aiWith(["c1"]);
+        if (sent.length === 2) {
+          yield {
+            event: "messages/complete",
+            data: [{ id: "reply", type: "ai" as const, content: "working" }],
+          };
+          await finished;
+          if (outcome === "throws") throw new Error("connection lost");
+          yield { event: "error", data: { message: "model down" } };
+        }
+      });
+      const runtime = mount(stream, true, false);
+      const settled = () =>
+        waitFor(() => expect(runtime.thread.getState().isRunning).toBe(false));
+
+      act(() => runtime.thread.append("go"));
+      await waitForCall(runtime, "c1");
+      await settled();
+      act(() => runtime.thread.append("meanwhile"));
+      await waitFor(() =>
+        expect(
+          runtime.thread.getState().messages.map((message) => message.id),
+        ).toContain("reply"),
+      );
+      act(() => addResult(runtime, "c1"));
+      await act(async () => runtime.thread.append("never mind"));
+      await act(async () => {
+        if (outcome === "is stopped") runtime.thread.cancelRun();
+        else finish();
+      });
+      await settled();
+      expect(sent).toHaveLength(2);
+      await waitFor(() => expect(deliveryStatus(runtime, "c1")).toBe("queued"));
+
+      act(() => runtime.thread.append("retry"));
+      await waitFor(() => expect(sent).toHaveLength(3));
+      expect(sent[2]).toMatchObject([
+        {
+          type: "tool",
+          tool_call_id: "c1",
+          content: JSON.stringify({ ok: true }),
+          status: "success",
+        },
+        { type: "human", content: "retry" },
       ]);
-  });
+      await waitFor(() =>
+        expect(deliveryStatus(runtime, "c1")).toBeUndefined(),
+      );
+    },
+  );
 
   it("sends the results of a resume that failed before its first event with the next user turn", async () => {
     const sent: unknown[][] = [];
