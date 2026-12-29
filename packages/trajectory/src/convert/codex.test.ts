@@ -628,6 +628,42 @@ describe("codex scripts (exec)", () => {
     expect(calls[0]!.end).toBe(ms(2));
   });
 
+  it("leaves out an item that started before the script still running", () => {
+    const calls = callsOf(
+      exec(2, "c1"),
+      ran(1, 3, command("exec-1", "npm run dev")),
+    );
+    expect(calls.map(({ id, tool }) => [id, tool])).toEqual([["c1", "exec"]]);
+  });
+
+  it("keeps a script that returned an image, with the image", () => {
+    const doc = convert(
+      exec(1, "c1"),
+      ran(2, 3, {
+        type: "ImageView",
+        id: "exec-1",
+        path: "file:///repo/a.png",
+      }),
+      item(4, {
+        type: "custom_tool_call_output",
+        call_id: "c1",
+        output: [
+          {
+            type: "input_text",
+            text: "Script completed\nWall time 1 seconds\nOutput:\n",
+          },
+          { type: "input_image", image_url: "data:image/png;base64,AAAA" },
+        ],
+      }),
+    );
+    const actions = doc.trajectories![0]!.steps.flatMap((s) => s.actions ?? []);
+    expect(actions.map((a) => a.name)).toEqual(["view_image", "exec"]);
+    expect(actions[1]!.output).toContainEqual({
+      type: "image",
+      source: { media_type: "image/png", uri: "data:image/png;base64,AAAA" },
+    });
+  });
+
   it("keeps a script that printed a line none of its calls did", () => {
     const calls = callsOf(
       exec(1, "c1"),

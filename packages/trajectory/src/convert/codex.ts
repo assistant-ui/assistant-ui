@@ -378,11 +378,15 @@ const linesOf = (action: Action) =>
     .map((line) => line.trim())
     .filter(Boolean);
 
-/** Shows a script after its calls when it failed or printed a line none of them did. */
+/** Shows a script after its calls when it failed, returned an image, or printed a line none of them did. */
 function keepScript({ action, step, ran }: Script) {
   if (step.actions!.includes(action)) return;
   const shown = new Set(ran.flatMap(linesOf));
-  if (action.errored || linesOf(action).some((line) => !shown.has(line)))
+  if (
+    action.errored ||
+    action.output?.some((part) => part.type !== "text") ||
+    linesOf(action).some((line) => !shown.has(line))
+  )
     insertAfter(step, ran.at(-1)!, action);
 }
 
@@ -455,14 +459,15 @@ export function codexFold({ path, session }: CodexFoldOptions): LogFold {
   };
   /**
    * The script an item ran in. An item doesn't name it, and is written when it ends: a command left running ends during
-   * a later call or none, so it is the last script that was running when the item started.
+   * a later call or none, so it is the last script that was running when the item started, or without a start time, the
+   * last one still running.
    */
   const scriptAt = (started: number | undefined) =>
-    (started !== undefined
-      ? scripts.findLast(
-          (s) => s.start <= started && (s.end ?? Infinity) >= started,
-        )
-      : undefined) ?? scripts.findLast((s) => s.end === undefined);
+    scripts.findLast((s) =>
+      started === undefined
+        ? s.end === undefined
+        : s.start <= started && (s.end ?? Infinity) >= started,
+    );
   const addRan = (p: Json, at: string | undefined, n: number) => {
     const item: Json = isObj(p.item) ? p.item : {};
     const id = str(item.id);
