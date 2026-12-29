@@ -5,10 +5,10 @@ Assistant Transport Backend with LangGraph - FastAPI + assistant-stream + LangGr
 
 import json
 import os
-import re
 from collections.abc import Sequence
 from contextlib import asynccontextmanager
 from typing import Annotated, Any, Literal, TypedDict
+from urllib.parse import urlsplit
 from uuid import uuid4
 
 import uvicorn
@@ -43,8 +43,12 @@ class MessagePart(BaseModel):
     @classmethod
     def image_url(cls, value: str | None) -> str | None:
         # The checkpoint keeps the image, so a bad one would fail every later turn too.
-        if value and not re.match(r"data:image/|https?://[^\s/?#:]", value, re.IGNORECASE):
-            raise ValueError("image must be an http(s) or data:image/ URL")
+        prefix = (value or "")[:11].lower()
+        if value and prefix != "data:image/":
+            # urlsplit also raises ValueError, for a malformed host.
+            host = urlsplit(value).hostname if prefix.startswith(("http://", "https://")) else None
+            if not host or host.isspace():
+                raise ValueError("image must be an http(s) or data:image/ URL")
         return value
 
 
@@ -177,15 +181,15 @@ def tool_call_owner(tool_name: str, request_tools: dict[str, Any] | None) -> str
 
 
 def user_message_content(parts: list[MessagePart]) -> str | list[str | dict[str, Any]]:
-    text = " ".join(part.text for part in parts if part.type == "text" and part.text)
-    images = [
+    if not any(part.type == "image" and part.image for part in parts):
+        return " ".join(part.text for part in parts if part.type == "text" and part.text)
+    return [
         {"type": "image_url", "image_url": {"url": part.image}}
+        if part.type == "image"
+        else {"type": "text", "text": part.text}
         for part in parts
-        if part.type == "image" and part.image
+        if (part.type == "image" and part.image) or (part.type == "text" and part.text)
     ]
-    if not images:
-        return text
-    return [*([{"type": "text", "text": text}] if text else []), *images]
 
 
 def tool_result_content(command: AddToolResultCommand) -> str:

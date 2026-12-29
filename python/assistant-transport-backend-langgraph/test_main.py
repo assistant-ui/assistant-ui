@@ -389,11 +389,12 @@ def test_chat_endpoint_passes_system_and_images_to_the_model(
 
     image = {"type": "image", "image": "data:image/png;base64,AAAA"}
     image_block = {"type": "image_url", "image_url": {"url": image["image"]}}
-    send([{"type": "text", "text": "hi"}, image], "Be brief.")
+    before, after = {"type": "text", "text": "Before:"}, {"type": "text", "text": "After:"}
+    send([before, image, after, image], "Be brief.")
     send([image], "Be formal.")
     send([{"type": "text", "text": "bye"}], None)
 
-    first = ("human", [{"type": "text", "text": "hi"}, image_block])
+    first = ("human", [before, image_block, after, image_block])
     second = ("human", [image_block])
     assert prompts == [
         [("system", "Be brief."), first],
@@ -423,6 +424,10 @@ async def test_mock_reply_ignores_image_data(monkeypatch: pytest.MonkeyPatch) ->
         ("not-an-image", False),
         ("https://", False),
         ("https:///a.png", False),
+        ("https://@", False),
+        ("https://@/a.png", False),
+        ("https:// /a.png", False),
+        ("https://[::1/a.png", False),
         ("data:application/octet-stream;base64,AAAA", False),
     ],
 )
