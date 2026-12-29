@@ -5,6 +5,7 @@ import type {
 } from "@assistant-ui/core";
 import {
   normalizeMediaType,
+  parseBase64,
   parseDataUrl,
   resolveDeclaredMediaType,
   resolveFilePartSource,
@@ -131,16 +132,28 @@ export function toContentPart(
     const image = getString(part, "image");
     if (image === undefined) return null;
     const metadata = buildPartMetadata(part, getString(part, "filename"));
-    const source = buildPartSource(image, fallbackMimeType);
+    const parsed = parseDataUrl(image);
+    const data = parsed?.data ?? parseBase64(image);
+    const source: PartSource =
+      data !== null
+        ? {
+            type: "data",
+            value: data,
+            mimeType: resolveImageMediaType(
+              parsed ? image : data,
+              fallbackMimeType,
+            ),
+          }
+        : {
+            type: "url",
+            value: image,
+            ...(fallbackMimeType !== undefined && {
+              mimeType: fallbackMimeType,
+            }),
+          };
     return {
       type: "image",
-      source:
-        source.type === "data"
-          ? {
-              ...source,
-              mimeType: resolveImageMediaType(image, fallbackMimeType),
-            }
-          : source,
+      source,
       ...(metadata && { metadata }),
     };
   }
