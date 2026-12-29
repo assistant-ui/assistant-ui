@@ -219,7 +219,7 @@ const convertListItem = (
   element: NormalizedUIElement,
   context: ConversionContext,
   depth: number,
-): SlackBlock => {
+): SlackBlock[] => {
   const text = clampMrkdwn(
     collectText(element.children, depth + 1).join("\n"),
     SECTION_TEXT_CAP,
@@ -230,11 +230,31 @@ const convertListItem = (
   const accessory = isRecord(element.action)
     ? buttonElement("Open", undefined, element.action, "ListViewItem", context)
     : undefined;
-  return {
-    type: "section",
-    text: { type: "mrkdwn", text },
-    ...(accessory !== undefined ? { accessory } : {}),
-  };
+  if (!text.trim()) {
+    if (accessory) {
+      warn(
+        context,
+        "fallback",
+        "ListViewItem",
+        "A list item without text was rendered as a button.",
+      );
+      return [{ type: "actions", elements: [accessory] }];
+    }
+    warn(
+      context,
+      "dropped",
+      "ListViewItem",
+      "A list item without text or an action was dropped.",
+    );
+    return [];
+  }
+  return [
+    {
+      type: "section",
+      text: { type: "mrkdwn", text },
+      ...(accessory !== undefined ? { accessory } : {}),
+    },
+  ];
 };
 
 /**
@@ -280,10 +300,12 @@ const convertListView = (
       `${discarded} non-item ${discarded === 1 ? "child was" : "children were"} dropped.`,
     );
   }
-  return items.flatMap((item, index) => [
-    ...(index > 0 ? [{ type: "divider" as const }] : []),
+  const blocks = items.flatMap((item) =>
     convertListItem(item, context, depth + 1),
-  ]);
+  );
+  return blocks.flatMap((block, index) =>
+    index === 0 ? [block] : [{ type: "divider" as const }, block],
+  );
 };
 
 const convertCarousel = (
@@ -534,7 +556,7 @@ const convertElement = (
     case "ListView":
       return convertListView(element, context, depth);
     case "ListViewItem":
-      return [convertListItem(element, context, depth)];
+      return convertListItem(element, context, depth);
     case "Tabs": {
       const panels = normalizedList(element.children);
       const { items: given, truncated } = copyBounded(

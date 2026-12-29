@@ -3887,6 +3887,58 @@ describe("toSlackBlocks", () => {
       });
     });
 
+    it("drops a standalone item whose alert has only empty fields", () => {
+      const { blocks, warnings } = toSlackBlocks(
+        {
+          $type: "ListViewItem",
+          children: { $type: "Alert", title: "", description: "" },
+        },
+        { surface: "modal" },
+      );
+      expect(blocks).toEqual([]);
+      expect(warnings).toMatchObject([
+        { code: "dropped", component: "ListViewItem" },
+      ]);
+    });
+
+    it("keeps actions but skips empty rows when inserting dividers", () => {
+      const empty = { $type: "ListViewItem", children: { $type: "Alert" } };
+      const { blocks, warnings } = toSlackBlocks({
+        $type: "ListView",
+        children: [
+          empty,
+          {
+            $type: "ListViewItem",
+            children: { $type: "Alert", title: "Done" },
+          },
+          empty,
+          { ...empty, $action: { type: "open_row" } },
+          empty,
+        ],
+      });
+
+      expect(blocks).toEqual([
+        { type: "section", text: { type: "mrkdwn", text: "Done" } },
+        { type: "divider" },
+        {
+          type: "actions",
+          elements: [
+            {
+              type: "button",
+              text: { type: "plain_text", text: "Open" },
+              action_id: "open_row",
+            },
+          ],
+        },
+      ]);
+      expect(warnings.map(({ code }) => code)).toEqual([
+        "dropped",
+        "dropped",
+        "fallback",
+        "dropped",
+      ]);
+    });
+
     it("renders items as sections separated by dividers, with a button only where an item has an action", () => {
       const { blocks } = toSlackBlocks({
         $type: "ListView",
