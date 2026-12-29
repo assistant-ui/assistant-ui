@@ -393,11 +393,13 @@ export function readOutput(
   const fold = format.fold(
     saved && ((path) => (isNamed ? saved(path) : undefined)),
   );
-  const feed = foldLines(fold, (n) => page[n - 1]!.text);
-  for (const { text } of page) {
+  const named = (text: string) => {
     isNamed = text.includes(name);
-    feed([text]);
-  }
+    return text;
+  };
+  // A line that the fold reads again is asked about as itself.
+  const feed = foldLines(fold, (n) => named(page[n - 1]!.text));
+  for (const { text } of page) feed([named(text)]);
   // The lines below the message are read too, and the message above it: their calls aren't this message's.
   const action = fold.steps
     .filter(({ extensions }) => {
