@@ -216,7 +216,7 @@ node -e '
   }
 ' "$EXPO_MANIFEST"
 
-run_logged pnpm install
+run_logged pnpm install --no-frozen-lockfile
 run_logged pnpm dedupe
 bash scripts/generate-deps-changeset.sh
 
