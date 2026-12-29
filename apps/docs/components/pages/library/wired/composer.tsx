@@ -212,7 +212,7 @@ export function WiredComposer() {
 
   return (
     <div className="relative flex h-full w-full flex-col items-center">
-      <div className="flex min-h-0 w-full flex-1 flex-col items-center justify-center pb-44">
+      <div className="flex min-h-0 w-full flex-1 flex-col items-center justify-center-safe overflow-y-auto pb-44">
         {run === null ? (
           <p className="text-muted-foreground max-w-xs text-center text-sm text-pretty">
             Try a command, a mention, a file or the mic, then send.

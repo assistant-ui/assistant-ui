@@ -99,7 +99,7 @@ export function WiredMobileComposer() {
   return (
     <div className="flex h-full w-full max-w-sm flex-col justify-end gap-5">
       {run ? (
-        <div className="flex flex-col gap-4 px-3">
+        <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-3">
           <p
             className={cn(
               paper,
