@@ -54,6 +54,7 @@ export const composerInput = (options?: {
 
   return {
     props: {
+      dir: "auto" as const,
       get value() {
         return text.current;
       },
