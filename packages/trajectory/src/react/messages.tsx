@@ -2,10 +2,8 @@
 
 import {
   Component,
-  createContext,
   memo,
   useCallback,
-  useContext,
   useInsertionEffect,
   useMemo,
   useRef,
@@ -24,7 +22,6 @@ import {
   type MessageNode,
   type MessageTree,
   type Notice,
-  type NoticePart,
   type Part,
   type Prose as ProseNode,
 } from "../tree/nodes.ts";
@@ -38,93 +35,8 @@ import {
 } from "./transcript-context.ts";
 import { SystemRow, ToolCall } from "./transcript.tsx";
 
-type NoticeNode = ProseNode & { data: NoticePart };
-
-/** What messages hold of each other: the calls that are here, and the notifications about one, in the order they came. */
-interface Links {
-  calls: ReadonlySet<string>;
-  notices: ReadonlyMap<string, readonly NoticeNode[]>;
-}
-
-const LinksContext = createContext<Links>({
-  calls: new Set(),
-  notices: new Map(),
-});
-
-const isNotice = (node: MessageNode): node is NoticeNode =>
-  node.type === "root" && node.data?.part === "notice";
-
-/** A message's calls, by id, and its notifications. Outside its Boundary, so one of a wrong shape has none. */
-const linkedIn = ({ children }: MessageTree): (string | NoticeNode)[] =>
-  Array.isArray(children)
-    ? (children as (MessageNode | null)[]).flatMap(
-        (node): (string | NoticeNode)[] =>
-          node?.type === "call" && typeof node.id === "string"
-            ? [node.id]
-            : node && isNotice(node)
-              ? [node]
-              : [],
-      )
-    : [];
-
-/** The links between `messages`, the same object as long as they are the same. */
-function useLinks(messages: readonly MessageTree[]): Links {
-  const last = useRef<{ made: (string | NoticeNode)[]; links: Links }>(
-    undefined,
-  );
-  const made = messages.flatMap(linkedIn);
-  const before = last.current;
-  const links =
-    before &&
-    before.made.length === made.length &&
-    before.made.every((one, i) => one === made[i])
-      ? before.links
-      : linksOf(made);
-  useInsertionEffect(() => {
-    last.current = { made, links };
-  });
-  return links;
-}
-
-function linksOf(made: readonly (string | NoticeNode)[]): Links {
-  const calls = new Set<string>();
-  const notices = new Map<string, NoticeNode[]>();
-  for (const one of made) {
-    if (typeof one === "string") {
-      calls.add(one);
-      continue;
-    }
-    const { toolUseId } = one.data;
-    if (toolUseId === undefined) continue;
-    const said = notices.get(toolUseId);
-    if (said) said.push(one);
-    else notices.set(toolUseId, [one]);
-  }
-  return { calls, notices };
-}
-
-function noticeOf({ children, data }: NoticeNode): Notice {
-  const {
-    part: _part,
-    toolUseId: _call,
-    failed: _failed,
-    linked: _linked,
-    lines,
-    chars,
-    ...facts
-  } = data;
-  return {
-    ...facts,
-    ...(children.length > 0 && {
-      result: { type: "root", children, data: { lines, chars } },
-    }),
-  };
-}
-
 export interface TrajectoryMessagesProps {
-  /** The messages that are drawn inside, each with a TrajectoryMessage: they say what belongs together across them. */
-  messages: readonly MessageTree[];
-  /** The element that scrolls them: a call's response stays inside it. */
+  /** The element that scrolls the messages: a call's response stays inside it. */
   scroller?: HTMLElement | null;
   /** Hears each part drawn with a generic view (TrajectoryFallback), once per kind and name. */
   onFallback?: (fallback: TrajectoryFallback) => void;
@@ -137,12 +49,10 @@ export interface TrajectoryMessagesProps {
  * the page's, and each message's content is a TrajectoryMessage.
  */
 export function TrajectoryMessages({
-  messages,
   scroller = null,
   onFallback,
   children,
 }: TrajectoryMessagesProps) {
-  const links = useLinks(messages);
   const heard = useRef(onFallback);
   useInsertionEffect(() => {
     heard.current = onFallback;
@@ -157,7 +67,7 @@ export function TrajectoryMessages({
   const context = useMemo(() => ({ scroller, fallback }), [scroller, fallback]);
   return (
     <TranscriptContext.Provider value={context}>
-      <LinksContext.Provider value={links}>{children}</LinksContext.Provider>
+      {children}
     </TranscriptContext.Provider>
   );
 }
@@ -196,35 +106,21 @@ class Boundary extends Component<BoundaryProps, BoundaryState> {
 /** Of a call in a message on its own, `unknown` says that it ended without a result, where a whole document can't tell. */
 const STOPPED: Notice[] = [{ status: "stopped" }];
 
-/** A subagent's call, with what later messages say of it. */
 function TaskCall({ call }: { call: CallNode }) {
-  const said = useContext(LinksContext).notices.get(call.id);
-  const known = useMemo(() => {
-    const notices = said?.map(noticeOf);
-    if (notices) return { ...call, notices };
-    return call.status === "unknown" ? { ...call, notices: STOPPED } : call;
-  }, [call, said]);
+  const known = useMemo(
+    () => (call.status === "unknown" ? { ...call, notices: STOPPED } : call),
+    [call],
+  );
   return <ToolCall call={known} />;
 }
 
-/** What the harness put in, a notification pointing at its call when that is here. */
+const NO_CALLS: ReadonlySet<string> = new Set();
+
+/** What the harness put in. */
 function SystemParts({ parts }: { parts: Part[] }) {
-  const { calls } = useContext(LinksContext);
-  const known = useMemo(
-    () => ({
-      children: parts.map((node) => {
-        if (!isNotice(node)) return node;
-        const id = node.data.toolUseId;
-        return id !== undefined && calls.has(id)
-          ? { ...node, data: { ...node.data, linked: [] } }
-          : node;
-      }),
-    }),
-    [parts, calls],
-  );
   return (
     <ol className="flex min-w-0 flex-col gap-1.5">
-      <SystemRow step={known} calls={calls} />
+      <SystemRow step={{ children: parts }} calls={NO_CALLS} />
       {parts.map(({ data }, i) =>
         data.bytes === undefined ? null : (
           <li key={i}>

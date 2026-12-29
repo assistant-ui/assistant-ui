@@ -1,11 +1,5 @@
 // @vitest-environment jsdom
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Message, MessageCall } from "../convert/message.ts";
 import { messageTree, plainMessageTree } from "../tree/message.ts";
@@ -37,7 +31,7 @@ const call = (
 ): MessageCall => ({ type: "call", id, name, status: "done", input, ...more });
 
 const view = (messages: MessageTree[]) => (
-  <TrajectoryMessages messages={messages}>
+  <TrajectoryMessages>
     {messages.map((one) => (
       <TrajectoryMessage key={one.id} message={one} />
     ))}
@@ -180,40 +174,6 @@ describe("TrajectoryMessage", () => {
     expect(
       await screen.findByText("Its output is cut: 47.1 KB in all."),
     ).toBeTruthy();
-  });
-
-  it("ends a subagent's call with a later message's notification, which points back at it", async () => {
-    const started = await message("a", [
-      call(
-        "c",
-        "Agent",
-        { description: "Read the log", prompt: "x", run_in_background: true },
-        { preview: "Async agent launched" },
-      ),
-    ]);
-    const state = () =>
-      document.querySelector<HTMLElement>(
-        '[data-slot="trajectory-transcript-task-state"]',
-      )?.dataset["state"];
-    const { rerender } = render(view([started]));
-    expect(state()).toBe("running");
-    const notice = await message(
-      "n",
-      [
-        {
-          type: "text",
-          text: "<task-notification><tool-use-id>c</tool-use-id><status>completed</status><summary>Done reading</summary></task-notification>",
-        },
-      ],
-      { role: "system" },
-    );
-    rerender(view([started, notice]));
-    expect(state()).toBe("done");
-    const row = document.querySelector<HTMLElement>(
-      '[data-action-id="c"] button',
-    )!;
-    fireEvent.click(screen.getByRole("button", { name: "Show call" }));
-    await waitFor(() => expect(document.activeElement).toBe(row));
   });
 
   it("draws a kind of call it doesn't know, and loses only the message it can't draw", async () => {

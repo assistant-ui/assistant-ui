@@ -135,6 +135,32 @@ import { TrajectoryTranscript } from "@assistant-ui/trajectory/react";
 
 `TrajectoryTranscript` draws a tree made on a server and parses or highlights nothing itself. Given a document instead, it loads `/tree` and Shiki on first use (`preloadTrajectoryTranscript()` loads them early), draws the converted tree, then its code once highlighted. `TrajectoryTreeTranscript` from `@assistant-ui/trajectory/react/tree` takes a tree only and never references the converter, so a bundle that draws trees ships neither the converter nor Shiki. It is styled with Tailwind classes and a shadcn theme's colors: add `@source "../node_modules/@assistant-ui/trajectory/dist";` to the stylesheet.
 
+### Messages in a list of your own
+
+```tsx
+import {
+  TrajectoryMessage,
+  TrajectoryMessages,
+  type MessageTree,
+} from "@assistant-ui/trajectory/react/tree";
+
+function Conversation({ messages }: { messages: MessageTree[] }) {
+  return (
+    <TrajectoryMessages>
+      <ol>
+        {messages.map((message) => (
+          <li key={message.id}>
+            <TrajectoryMessage message={message} />
+          </li>
+        ))}
+      </ol>
+    </TrajectoryMessages>
+  );
+}
+```
+
+For a chat that has its own list, scrolling and bubbles: `messageTree` makes each message where the log is, and `TrajectoryMessage` draws its content, the agent's words at full strength. `TrajectoryMessages` goes around the list and draws nothing itself. A message that is the same object isn't drawn again, a growing one keeps what it has drawn, and one that can't be drawn says so in its own place. That a message is still written, was stopped or lacks parts (`status`, `more`) is yours to show.
+
 ## Streaming a run as it grows
 
 ```ts
