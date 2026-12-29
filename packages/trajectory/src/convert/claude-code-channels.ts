@@ -16,6 +16,8 @@
 // The block's source, attributes and whole body (a JSON event as it came) go in the step's extensions (`channel`), so
 // nothing of it is lost: the step's text is only what a transcript shows of it.
 
+import { NAMESPACE } from "./shared.ts";
+
 /** The transcript's extension for a user step that came through a channel (its transcript's MESSAGE_NAMESPACE). */
 export const MESSAGE_NAMESPACE = "com.assistant-ui.message";
 
@@ -28,6 +30,22 @@ export interface ChannelStep {
   /** Words whose signature harness-launcher checked, and the id they were sent under. */
   signed?: { id?: string };
 }
+
+/** What a trajectory's step says of it; `lines`: the log's lines it comes from, where they aren't told later. */
+export const stepFields = (
+  { source, text, channel, via, signed }: ChannelStep,
+  lines?: [number, number],
+) => ({
+  ...(signed?.id && { event_ids: [signed.id] }),
+  source,
+  content: [{ type: "text", text }],
+  extensions: {
+    [NAMESPACE]: { channel, ...(lines && { lines }) },
+    ...(via && {
+      [MESSAGE_NAMESPACE]: { via, ...(signed && { signed: true }) },
+    }),
+  },
+});
 
 /** What a log's channel blocks taught about the ones after them: the board owner's name. */
 export interface ChannelMemo {
@@ -117,14 +135,15 @@ function withoutAgain(said: string): string {
 
 const MESSAGE_ID = /^[\w-]{8,64}$/;
 const REMINDER = ["<system-reminder>", "</system-reminder>"] as const;
-const LAUNCHER = `${OPEN}plugin:harness-launcher:channel"`;
+const LAUNCHER = "plugin:harness-launcher:channel";
 
 /**
  * A person's words, when they are all of a line that a channel brought, but for Claude Code's reminders before them. The
  * mark of the line vouches for its first tag alone, which Claude Code writes: another channel's text could go on with a
  * tag like it. harness-launcher escapes the words, so a `<` among them isn't its.
  */
-function signedStep(text: string): ChannelStep | undefined {
+function signedStep(text: string, source = LAUNCHER): ChannelStep | undefined {
+  const open = `${OPEN}${source}"`;
   let line = text.trim();
   while (line.startsWith(REMINDER[0])) {
     const end = line.indexOf(REMINDER[1]);
@@ -132,9 +151,9 @@ function signedStep(text: string): ChannelStep | undefined {
     line = line.slice(end + REMINDER[1].length).trimStart();
   }
   const tag = line.indexOf(">");
-  if (!line.startsWith(LAUNCHER) || !line.endsWith(CLOSE)) return undefined;
+  if (!line.startsWith(open) || !line.endsWith(CLOSE)) return undefined;
   const body = line.slice(tag + 1, -CLOSE.length);
-  const attributes = attributesOf(line.slice(LAUNCHER.length, tag));
+  const attributes = attributesOf(line.slice(open.length, tag));
   const { server, trust, signer, message_id: id } = attributes;
   if (body.includes("<") || server !== "person" || trust !== "signed")
     return undefined;
@@ -143,7 +162,7 @@ function signedStep(text: string): ChannelStep | undefined {
     text: unescape(body.trim()),
     via: { label: signer ?? "Owner", channel: "harness-launcher" },
     signed: { ...(id && MESSAGE_ID.test(id) && { id }) },
-    channel: { source: "plugin:harness-launcher:channel", attributes, body },
+    channel: { source, attributes, body },
   };
 }
 
@@ -176,6 +195,44 @@ export function channelSteps(
     steps.push({ ...step, channel: { source, attributes, body } });
   }
   return steps.length && !rest.trim() ? steps : undefined;
+}
+
+const TOLD = "harness-launcher";
+
+/**
+ * The steps of a message that harness-launcher gave an agent without channels, such as Codex: its events, each a channel
+ * block, and sentences of its own ("harness-launcher: …"), a blank line between them; undefined for any other text.
+ * `isMarked`: it says that the whole text is its own. Without that, the words could be anybody's and nobody's are signed.
+ */
+export function launcherSteps(
+  text: string,
+  isMarked: boolean,
+): ChannelStep[] | undefined {
+  const parts: string[] = [];
+  let isOpen = false;
+  for (const piece of text.trim().split("\n\n")) {
+    const isBlock = piece.startsWith(`${OPEN}${TOLD}"`);
+    if (isOpen) parts.push(`${parts.pop()}\n\n${piece}`);
+    else if (isBlock || piece.startsWith(`${TOLD}: `)) parts.push(piece);
+    else return undefined;
+    isOpen = (isOpen || isBlock) && !piece.endsWith(CLOSE);
+  }
+  if (isOpen) return undefined;
+  return parts.flatMap((part) => {
+    if (!part.startsWith(OPEN))
+      return {
+        source: "system",
+        text: part,
+        channel: { source: TOLD, attributes: { event: "notice" }, body: part },
+      };
+    const signed = isMarked ? signedStep(part, TOLD) : undefined;
+    const steps = signed ? [signed] : (channelSteps(part) ?? []);
+    return steps.map(({ via, ...step }) =>
+      isMarked
+        ? { ...step, ...(via && { via }) }
+        : { ...step, source: "system" },
+    );
+  });
 }
 
 function stepOf(

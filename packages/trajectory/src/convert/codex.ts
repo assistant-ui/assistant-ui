@@ -38,6 +38,7 @@ import type {
   Step,
   TrajectoryWithSteps,
 } from "../types.ts";
+import { launcherSteps, stepFields } from "./claude-code-channels.ts";
 import { jsonPart } from "./json.ts";
 import {
   NAMESPACE,
@@ -498,6 +499,22 @@ export function codexFold({ path, session }: CodexFoldOptions): LogFold {
     extend(script.step, at, n);
   };
 
+  /** The message right above, until its item says who sent it: harness-launcher marks what is all its own text. */
+  let heard: { text: string; said: Step[]; n: number } | undefined;
+  const markOwn = (item: Json) => {
+    if (!heard || !str(item.client_id)?.startsWith("harness-launcher:")) return;
+    const { text, said, n } = heard;
+    const own = launcherSteps(text, true);
+    said.forEach((step, i) => {
+      Object.assign(
+        step,
+        own ? stepFields(own[i]!, [n, n]) : { source: "system" },
+      );
+      changed.add(step);
+    });
+    heard = undefined;
+  };
+
   const line = (text: string, n: number) => {
     if (!text.trim()) return;
     let o: Json;
@@ -574,7 +591,8 @@ export function codexFold({ path, session }: CodexFoldOptions): LogFold {
       } else if (p.type === "task_started" || p.type === "turn_started") {
         turn = steps.length;
       } else if (p.type === "item_completed") {
-        addRan(p, at, n);
+        if (isObj(p.item) && p.item.type === "UserMessage") markOwn(p.item);
+        else addRan(p, at, n);
       } else if (
         p.type === "task_complete" ||
         p.type === "turn_complete" ||
@@ -600,6 +618,7 @@ export function codexFold({ path, session }: CodexFoldOptions): LogFold {
       return;
     }
     if (o.type !== "response_item") return;
+    heard = undefined;
     switch (p.type) {
       case "message": {
         const parts = partsOf(p.content);
@@ -616,13 +635,20 @@ export function codexFold({ path, session }: CodexFoldOptions): LogFold {
         open = undefined;
         const first = parts.find((x) => x.type === "text")?.text ?? "";
         const user = p.role === "user" && !CONTEXT.test(first);
-        push({
-          step_id: 0,
-          source: user ? "user" : "system",
-          ...(at && { start_time: at, end_time: at }),
-          content: parts,
-          extensions: ext(),
-        });
+        const text = user && parts.length === 1 ? first : "";
+        const own = launcherSteps(text, false)?.map((one) =>
+          stepFields(one, [n, n]),
+        );
+        const source = user ? "user" : "system";
+        const all = own ?? [{ source, content: parts, extensions: ext() }];
+        const said = all.map((fields) =>
+          push({
+            step_id: 0,
+            ...(at && { start_time: at, end_time: at }),
+            ...fields,
+          }),
+        );
+        if (user) heard = { text, said, n };
         return;
       }
       case "reasoning": {

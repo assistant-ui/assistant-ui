@@ -12,6 +12,8 @@ interface RolloutLine {
   /** A piece of the model's answer, or a message of its own; else it is read with the messages around it. */
   kind?: "answer" | "own";
   id?: string | undefined;
+  /** What Codex tells the model beside a message, and nobody else. */
+  isAside?: true;
   /** The answer above it is over. */
   ends?: boolean;
   /** A turn starts here. */
@@ -35,7 +37,27 @@ interface RolloutLine {
 
 /** How far, in characters, a page reads past itself: down for its commands' ends, up for the model of an older Codex. */
 const NEAR = 16 << 20;
+/** Where it is, its instructions, and that it was stopped: a page shows none of them. */
+const FOR_MODEL = [
+  ["<environment_context>", "</environment_context>"],
+  ["<user_instructions>", "</user_instructions>"],
+  ["# AGENTS.md instructions", "</INSTRUCTIONS>"],
+  ["<turn_aborted>", "</turn_aborted>"],
+] as const;
 const CELL = /Script running with cell ID ([^\s"\\]+)/;
+
+const isForModel = ({ role, content }: Json) =>
+  role === "developer" ||
+  (Array.isArray(content) &&
+    content.length > 0 &&
+    content.every((c) =>
+      FOR_MODEL.some(
+        ([start, end]) =>
+          isObj(c) &&
+          str(c.text)?.trimStart().startsWith(start) &&
+          str(c.text)?.trimEnd().endsWith(end),
+      ),
+    ));
 
 function lineOf(text: string): RolloutLine | undefined {
   let o: unknown;
@@ -84,8 +106,9 @@ function lineOf(text: string): RolloutLine | undefined {
   if (o.type !== "response_item") return undefined;
   switch (p.type) {
     case "message":
-      return p.role === "assistant"
-        ? { time, kind: "answer", id }
+      if (p.role === "assistant") return { time, kind: "answer", id };
+      return isForModel(p)
+        ? { time, ends: true, isAside: true }
         : { time, kind: "own", id, ends: true };
     case "reasoning":
     case "local_shell_call":
@@ -227,9 +250,9 @@ export const pickRollout: LogFormat["pick"] = (lines, { count, tip }) => {
     }
   }
   return {
-    lines: picked.reverse().map(({ line: _, ...read }) => ({
+    lines: picked.reverse().map(({ line, ...read }) => ({
       ...read,
-      ...(read.at > (last ?? -1) && { isBelow: true }),
+      ...((line.isAside || read.at > (last ?? -1)) && { isBelow: true }),
     })),
     above,
   };
