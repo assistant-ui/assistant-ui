@@ -1,5 +1,5 @@
 import { toHtml } from "hast-util-to-html";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { Action, Step, TrajectoryDocument } from "../types.ts";
 import { totalsLine } from "../format.ts";
 import { foldKeyOf, stepToTree, toTree, treeContext } from "./convert.ts";
@@ -1091,14 +1091,17 @@ it("reads a notice folded onto its call, and its key, as the context says", () =
   });
   const document = doc([agent([task]), note("**Done**")]);
   const entry = document.trajectories[0]!;
-  const read = vi.fn(writtenOf);
-  const context = { ...treeContext(document), read };
+  const context = { ...treeContext(document), read: writtenOf };
   const step = stepToTree(entry.steps[0]!, 0, entry, context);
   const [call] = step.children as [CallNode];
   expect(textOf(call.notices![0]!.result!)).toBe("**Done**");
-  read.mockClear();
-  foldKeyOf(task, entry, context);
-  expect(read).toHaveBeenCalledWith("**Done**");
+  expect(foldKeyOf(task, entry, context)).not.toBe(
+    foldKeyOf(task, entry, treeContext(document)),
+  );
+  const other = doc([agent([task]), note("Other")]);
+  expect(foldKeyOf(task, entry, treeContext(document))).not.toBe(
+    foldKeyOf(task, other.trajectories[0]!, treeContext(other)),
+  );
 });
 
 it.each(["constructor", "__proto__", "toString"])(

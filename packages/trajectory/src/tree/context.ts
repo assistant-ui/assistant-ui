@@ -145,20 +145,14 @@ export function foldKeyOf(
   context: TreeContext,
 ): string {
   const notices = context.notices.get(action.action_id);
+  const said = notices?.map((notice) => noticeOf(notice, context.read));
   const kind = kindOf(action);
   return JSON.stringify([
-    notices ?? null,
+    said ?? null,
     kind === "skill"
       ? (context.skills.get(action.action_id)?.instructions ?? null)
       : null,
-    kind === "task"
-      ? (progressOf(
-          action,
-          entry,
-          context,
-          notices?.map((notice) => noticeOf(notice, context.read)),
-        ) ?? null)
-      : null,
+    kind === "task" ? (progressOf(action, entry, context, said) ?? null) : null,
   ]);
 }
 

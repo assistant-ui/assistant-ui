@@ -272,6 +272,9 @@ function nodesOf(
             : [saidOf(one, role, read)];
         const last = parts.at(-1);
         if (one.bytes !== undefined && last) last.data.bytes = one.bytes;
+        // A call's id is cut the same way, so the two still match.
+        for (const { data } of parts as { data: { toolUseId?: string } }[])
+          if (data.toolUseId) data.toolUseId = named({ id: data.toolUseId }).id;
         return parts;
       }
       case "call": {
@@ -338,14 +341,20 @@ function* treesOf(
   options: MessageTreeOptions,
 ): Generator<MessageTree> {
   const { maxBytes } = options;
+  let made: { json: string; tree: MessageTree } | undefined;
   for (const step of STEPS) {
     const short = cut(message, step);
+    const json = JSON.stringify(short);
     const isLast = step === STEPS.at(-1);
     // Making a tree takes far longer than this; one half as large as its message is rare, and then only cut more.
-    if (!isLast && sizeOf(short) > 2 * maxBytes) continue;
-    const tree = { ...short, children: nodesOf(short, options) };
+    if (!isLast && bytesOf(json) > 2 * maxBytes) continue;
+    // A step that cut nothing more gives the tree that was too large already.
+    const isNew = json !== made?.json;
+    if (isNew)
+      made = { json, tree: { ...short, children: nodesOf(short, options) } };
+    const { tree } = made!;
     if (isLast) yield fitted(tree, maxBytes);
-    else if (sizeOf(tree) <= maxBytes) yield tree;
+    else if (isNew && sizeOf(tree) <= maxBytes) yield tree;
   }
 }
 

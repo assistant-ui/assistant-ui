@@ -107,6 +107,16 @@ describe("messageTree", () => {
       expect(tree.children[0]).toMatchObject({
         data: { part: "notice", toolUseId: "c9", status: "completed" },
       });
+    const id = "c".repeat(300);
+    const long = says(text.replace("c9", id), { role: "system" });
+    const calls = await both(message([call({ id })]));
+    for (const [i, tree] of (await both(long)).entries()) {
+      const [called] = calls[i]!.children as [CallNode];
+      expect(called.id).toHaveLength(200);
+      expect(tree.children[0]).toMatchObject({
+        data: { toolUseId: called.id },
+      });
+    }
   });
 
   it("keeps a call's own state, sizes and conversation", async () => {
