@@ -1311,7 +1311,7 @@ declare module "hast" {
 
 declare function headerOf(entry: TrajectoryWithSteps, call?: string): TrajectoryNode | SubagentNode;
 
-declare function highlight<T>(tree: T): Promise<T>;
+declare function highlight<T>(tree: T, except?: Code): Promise<T>;
 
 declare namespace entry_root_exports {
   export { Action, AgentMetadata, ApprovalInfo, BlobReference, CanonicalAction, CanonicalFileRead, CanonicalFileWrite, CanonicalSearch, CanonicalShellCommand, CanonicalSubagent, CanonicalWebFetch, Citation, CompactionInfo, ContentPart, DocumentMeta, EnvironmentDefinition, ErrorInfo, ExtensionRecord, Extensions, FinalMetrics, GranularTokenUsage, MediaSource, ModelMetadata, OutputContentPart, OutputContentPartType, Principal, ReasoningContent, Session, SessionRecord, Step, StepMetrics, StopReason, TRAJECTORY_SCHEMA_VERSION, Timestamp, ToolDefinition, Trajectory, TrajectoryDocument, TrajectoryLineageReason, TrajectoryStatus, TrajectoryWithSteps, TruncationInfo, parseTrajectory, readAtif };
