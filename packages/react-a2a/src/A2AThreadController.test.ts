@@ -2345,23 +2345,28 @@ describe("A2AThreadController", () => {
           }
           yield replyWithContext("ctx-1");
         });
-        streamMessage.mockImplementationOnce(async function* () {
-          yield replyWithContext("");
+        streamMessage.mockImplementation(async function* () {
+          yield replyWithContext("ctx-3");
         });
 
         await core.append(createUserAppendMessage("First"));
         await core.append(createUserAppendMessage("Second"));
+        await core.append(createUserAppendMessage("Third"));
 
-        expect(streamMessage.mock.calls[1]![0].contextId).toBe(options.at(-1));
+        const option = options.at(-1);
+        expect(
+          streamMessage.mock.calls.map(([message]) => message.contextId),
+        ).toEqual([seed, option, option ?? "ctx-3"]);
       },
     );
 
     it.each([
-      { taskContextId: "ctx-1", expected: "ctx-1" },
-      { taskContextId: "", expected: undefined },
+      { taskContextId: "ctx-1", imports: false, expected: ["ctx-1", "t1"] },
+      { taskContextId: "", imports: false, expected: [undefined, "t1"] },
+      { taskContextId: "ctx-1", imports: true, expected: ["ctx-1", undefined] },
     ])(
-      "keeps contextId $expected when a message follows an open task",
-      async ({ taskContextId, expected }) => {
+      "keeps $expected when a message follows an open task (import between: $imports)",
+      async ({ taskContextId, imports, expected }) => {
         const streamMessage = vi.fn().mockImplementation(async function* () {
           yield {
             type: "statusUpdate",
@@ -2371,6 +2376,7 @@ describe("A2AThreadController", () => {
               status: { state: "input_required" },
             },
           } satisfies A2AStreamEvent;
+          if (imports) core.applyExternalMessages([]);
           yield replyWithContext("ctx-2");
         });
         const core = createCore({ streamMessage });
@@ -2379,7 +2385,7 @@ describe("A2AThreadController", () => {
         await core.append(createUserAppendMessage("Second"));
 
         const { contextId, taskId } = streamMessage.mock.calls[1]![0];
-        expect([contextId, taskId]).toEqual([expected, "t1"]);
+        expect([contextId, taskId]).toEqual(expected);
       },
     );
 
