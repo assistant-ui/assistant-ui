@@ -325,4 +325,49 @@ describe.skipIf(!browser)("a command's indent guides, in a browser", () => {
     expect(guides.length).toBeGreaterThan(1);
     for (const { column } of guides) expect(column).toBeGreaterThan(-NEAR);
   });
+
+  it("keeps guides off the text of lines a narrow row hangs less far", async () => {
+    const page = await browser!.newPage({
+      viewport: { width: 320, height: 900 },
+    });
+    await page.setContent(
+      `<!doctype html><body>${htmlOf("if a0; then; if a1; then; if a2; then; if a3; then; if a4; then; if a5; then; if a6; then; if a7; then; if a8; then; if a9; then; if a10; then; if a11; then; if a12; then; if a13; then echo one_long_word two_long_word three_long_word four_long_word five_long_word; fi; fi; fi; fi; fi; fi; fi; fi; fi; fi; fi; fi; fi; fi")}`,
+    );
+    await page.addStyleTag({ content: await styleOf(page) });
+    const [guides, crossed] = await page.evaluate(() => {
+      const lines = document.querySelectorAll("[data-command-line]");
+      let guides = 0;
+      const crossed: string[] = [];
+      for (const line of lines) {
+        const words: DOMRect[] = [];
+        const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          const data = node.textContent!;
+          const range = document.createRange();
+          range.setStart(node, data.length - data.trimStart().length);
+          range.setEnd(node, data.trimEnd().length);
+          words.push(...range.getClientRects());
+        }
+        for (const guide of line.querySelectorAll(
+          '[aria-hidden="true"].w-px',
+        )) {
+          const at = guide.getBoundingClientRect();
+          if (at.height === 0) continue;
+          guides++;
+          const isOver = words.some(
+            (word) =>
+              at.left > word.left + 0.5 &&
+              at.left < word.right - 0.5 &&
+              at.top < word.bottom - 1 &&
+              at.bottom > word.top + 1,
+          );
+          if (isOver) crossed.push(line.textContent!.trim());
+        }
+      }
+      return [guides, crossed] as const;
+    });
+    await page.close();
+    expect(guides).toBeGreaterThan(100);
+    expect(crossed).toEqual([]);
+  });
 });

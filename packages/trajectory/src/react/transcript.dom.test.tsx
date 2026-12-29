@@ -667,8 +667,8 @@ describe("a tree from another program, or a newer one", () => {
     expect(line.style.textIndent).toBe("min(0ch - min(0ch, 100%), 0px)");
     const guides = [...line.querySelectorAll<HTMLElement>(".w-px")];
     expect(guides.map((guide) => guide.style.left)).toEqual([
-      "min(200ch, 100%)",
-      "min(0ch, 100%)",
+      "max(0px, min(200ch, 50% - 1ch))",
+      "max(0px, min(0ch, 50% - 1ch))",
     ]);
   });
 

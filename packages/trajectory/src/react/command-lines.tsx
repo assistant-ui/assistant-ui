@@ -158,16 +158,17 @@ export function hangOf([start, hang]: Line, text: string): CSSProperties {
 }
 
 /**
- * Where a guide at `column` stands: never past the row's end, and left of
- * the line by no more than `edge`, which a body's line has at the command's
- * left edge. That edge is the line's width and the body's four columns away
- * where a narrow row moves the body in less far.
+ * Where a guide at `column` stands: a column left of where a narrow row
+ * hangs its lines at most, so it never crosses their text, and left of the
+ * line by no more than `edge`, which a body's line has at the command's left
+ * edge. That edge is the line's width and the body's four columns away where
+ * a narrow row moves the body in less far.
  */
 export const guideAt = (column: number, edge = 0) => {
   const at = columns(column, edge);
   return at < 0
     ? `calc(-1 * ${across(-at, "100% + 4ch")})`
-    : across(at, "100%");
+    : `max(0px, ${across(at, "50% - 1ch")})`;
 };
 
 /** The columns a tab steps to, as a `<pre>` draws it (CSS `tab-size`'s default). */
