@@ -1,5 +1,5 @@
 import asyncio
-from typing import Any, AsyncGenerator
+from typing import TYPE_CHECKING, Any, AsyncGenerator
 from assistant_stream.identifiers import generate_prefixed_id
 from assistant_stream.queue_stream import enqueue_threadsafe, queue_stream
 from assistant_stream.assistant_stream_chunk import (
@@ -12,6 +12,9 @@ from assistant_stream.assistant_stream_chunk import (
     ToolModelContentPart,
     ToolResultChunk,
 )
+
+if TYPE_CHECKING:
+    from assistant_stream._run_controller import RunController
 
 
 def generate_openai_style_tool_call_id():
@@ -34,6 +37,7 @@ class ToolCallController:
         self.loop = asyncio.get_running_loop()
         self._closed = False
         self._discarded = False
+        self._run: RunController | None = None
 
         begin_chunk = ToolCallBeginChunk(
             tool_call_id=self.tool_call_id,
@@ -43,39 +47,20 @@ class ToolCallController:
         )
         self.queue.put_nowait(begin_chunk)
 
-    def _enqueue(self, chunk) -> None:
-        # Chunks emitted on the loop thread enter the queue synchronously, so
-        # a caller that next emits straight to the run queue can drain this
-        # queue first and keep call order; other threads keep the threadsafe
-        # hand-off.
-        try:
-            running = asyncio.get_running_loop()
-        except RuntimeError:
-            running = None
-        if running is self.loop:
-            self.queue.put_nowait(chunk)
-        else:
+    def _emit(self, chunk: AssistantStreamChunk | None) -> None:
+        run = self._run
+        if run is None:
             enqueue_threadsafe(self.loop, self.queue, chunk)
+        elif chunk is None:
+            self._run = None
+        else:
+            # A separate reader task lets a result written to the run overtake its arguments.
+            run._state_manager.flush()
+            self.loop.call_soon_threadsafe(self._forward, run._queue, chunk)
 
-    def drain_pending(self) -> list:
-        """Take every chunk not yet forwarded, in emission order.
-
-        The end-of-stream sentinel stays queued so the forwarding stream
-        still terminates, and a discarded call yields nothing.
-        """
-        chunks = []
-        while True:
-            try:
-                chunk = self.queue.get_nowait()
-            except asyncio.QueueEmpty:
-                break
-            self.queue.task_done()
-            if chunk is None:
-                self.queue.put_nowait(None)
-                break
-            if not self._discarded:
-                chunks.append(chunk)
-        return chunks
+    def _forward(self, queue, chunk: AssistantStreamChunk) -> None:
+        if not self._discarded:
+            queue.put_nowait(chunk)
 
     def append_args_text(self, args_text_delta: str) -> None:
         """Append an args text delta to the stream."""
@@ -85,13 +70,13 @@ class ToolCallController:
             tool_call_id=self.tool_call_id,
             args_text_delta=args_text_delta,
         )
-        self._enqueue(chunk)
+        self._emit(chunk)
 
     def set_approval(self, approval: ToolCallApproval) -> None:
         chunk = ToolCallApprovalChunk(tool_call_id=self.tool_call_id, approval=approval)
         if self._closed:
             return
-        self._enqueue(chunk)
+        self._emit(chunk)
 
     def set_result(self, result: Any) -> None:
         """
@@ -139,7 +124,7 @@ class ToolCallController:
             messages=messages,
             model_content=model_content,
         )
-        self._enqueue(chunk)
+        self._emit(chunk)
         if not is_preliminary:
             self.close()
 
@@ -149,15 +134,15 @@ class ToolCallController:
         if self._closed:
             return
         self._closed = True
-        self._enqueue(None)
+        self._emit(None)
 
     def close(self) -> None:
         """Close the stream."""
         if self._closed:
             return
         self._closed = True
-        self._enqueue(ToolCallArgsTextFinishChunk(tool_call_id=self.tool_call_id))
-        self._enqueue(None)
+        self._emit(ToolCallArgsTextFinishChunk(tool_call_id=self.tool_call_id))
+        self._emit(None)
 
 
 async def create_tool_call(

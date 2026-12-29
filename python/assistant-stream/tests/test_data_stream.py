@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 import json
 import logging
 
@@ -687,14 +688,23 @@ async def test_run_controller_add_tool_result_default_line_is_unchanged():
 
 
 @pytest.mark.anyio
-async def test_immediate_tool_result_does_not_overtake_the_arguments() -> None:
+@pytest.mark.parametrize("off_loop", [False, True])
+async def test_immediate_tool_result_does_not_overtake_the_arguments(off_loop: bool) -> None:
     async def run_callback(controller: RunController):
         tool = await controller.add_tool_call(
             "weather", "c", provider_executed=True
         )
-        tool.append_args_text('{"city":"Oslo"}')
-        tool.close()
-        controller.add_tool_result("c", "sunny")
+
+        def answer():
+            tool.append_args_text('{"city":"Oslo"}')
+            tool.close()
+            controller.add_tool_result("c", "sunny")
+
+        if off_loop:
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                pool.submit(answer).result(timeout=2)
+        else:
+            answer()
 
     chunks = [chunk async for chunk in create_run(run_callback)]
 

@@ -587,7 +587,8 @@ async def test_assistant_transport_encoder_parallel_tool_calls_interleave():
 
 
 @pytest.mark.anyio
-async def test_assistant_transport_encoder_interleaved_text_keeps_tool_args_intact():
+@pytest.mark.parametrize("external_result", [False, True])
+async def test_assistant_transport_encoder_interleaved_text_keeps_tool_args_intact(external_result):
     """Text appended while a tool call streams does not disturb the tool part:
     args deltas route by tool_call_id to the tool's own path, and the result
     lands on the same path. Part framing follows chunk arrival order, so only
@@ -598,7 +599,11 @@ async def test_assistant_transport_encoder_interleaved_text_keeps_tool_args_inta
         tool = await controller.add_tool_call("get_weather", "tool_1")
         controller.append_text("checking")
         tool.append_args_text('{"location": "NYC"}')
-        tool.set_response({"temp": 70})
+        if external_result:
+            tool.close()
+            controller.add_tool_result("tool_1", {"temp": 70})
+        else:
+            tool.set_response({"temp": 70})
 
     collected = [
         json.loads(line[6:-2])
