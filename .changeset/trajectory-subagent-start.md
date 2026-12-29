@@ -2,4 +2,4 @@
 "@assistant-ui/trajectory": patch
 ---
 
-fix(trajectory): readMessages begins a Codex sub-agent's conversation under the copy of its parent's history, so the parent's messages are no longer shown as the sub-agent's
+feat(trajectory): codexStart finds where a Codex sub-agent's own lines begin, and logFormats.codex takes it as `start`, so the copy of the parent's history is no longer shown as the sub-agent's conversation

@@ -39,15 +39,12 @@ interface RolloutLine {
 const NEAR = 16 << 20;
 const CELL = /Script running with cell ID ([^\s"\\]+)/;
 
-function parsed(text: string): Json | undefined {
+function lineOf(text: string): RolloutLine | undefined {
   let o: unknown;
   try {
     o = JSON.parse(text);
   } catch {}
-  return isObj(o) ? o : undefined;
-}
-
-function lineOf(o: Json): RolloutLine | undefined {
+  if (!isObj(o)) return undefined;
   const p: Json = isObj(o.payload) ? o.payload : {};
   const call = str(p.call_id);
   const id = str(p.id) ?? call;
@@ -171,7 +168,35 @@ function lacksModel(reads: readonly Read[]): boolean {
   return isLacking;
 }
 
-export const pickRollout: LogFormat["pick"] = (lines, { count, tip }) => {
+/**
+ * Where a rollout's own lines begin, in bytes, from its first lines in the file's order. Codex starts a sub-agent's
+ * rollout with a copy of its parent's history, and the first line says at which line that ends; 0 where it says none.
+ * It reads no further than that line: find it once for a file, and give it to `logFormats.codex` as `start`.
+ */
+export function codexStart(linesFromTheStart: Iterable<LogEntry>): number {
+  let own: number | undefined;
+  let n = 0;
+  for (const { text, at } of linesFromTheStart) {
+    if (own === undefined) {
+      let first: unknown;
+      try {
+        first = JSON.parse(text);
+      } catch {}
+      const meta = isObj(first) && isObj(first.payload) ? first.payload : {};
+      own = num(meta.subagent_history_start_ordinal);
+      if (!str(meta.forked_from_id) || !own || own < 0) return 0;
+    }
+    if (n++ === own) return at;
+  }
+  return 0;
+}
+
+/** `start`: the lines before it aren't the conversation's (`codexStart`). */
+export const pickRollout = (
+  lines: Iterable<LogEntry>,
+  { count, tip }: { count: number; tip?: string },
+  start = 0,
+): ReturnType<LogFormat["pick"]> => {
   const picked: Read[] = [];
   /** The topmost message so far: its place in `picked`, and how many there are. */
   let top = -1;
@@ -184,59 +209,11 @@ export const pickRollout: LogFormat["pick"] = (lines, { count, tip }) => {
   /** Where the page ends; the lines before it are read for what they say of it. */
   let last = tip ? undefined : Infinity;
   const taken = new Set<string>();
-  /** The turns that started later ones: of this thread, or of the one a sub-agent came from. */
-  const parents = new Set<string>();
-  /** How many lines were picked before one that may be the last of a parent's copied history. */
-  let copy: number | undefined;
-  const rest = lines[Symbol.iterator]();
-  /** Lines read ahead, to be read as any other. */
-  let ahead: LogEntry[] = [];
-  /** The rollout's first line, once it was read ahead; null: it is out of reach. */
-  let first: Json | null | undefined;
-  /** Whether the line that everything in `ahead` stands above is in the copy the rollout's first line tells of. */
-  const isCopied = () => {
-    if (first === undefined) {
-      let size = ahead.reduce((sum, { text }) => sum + text.length, 0);
-      for (let one = rest.next(); !one.done; one = rest.next()) {
-        ahead.push(one.value);
-        size += one.value.text.length;
-        if (size > NEAR) break;
-      }
-      first = size > NEAR ? null : (parsed(ahead.at(-1)?.text ?? "") ?? null);
-    }
-    const meta = first?.type === "session_meta" ? first.payload : undefined;
-    // Its own lines begin at this one, counted from the first.
-    const start = isObj(meta) ? meta.subagent_history_start_ordinal : 0;
-    return (
-      isObj(meta) &&
-      str(meta.forked_from_id) !== undefined &&
-      ahead.length < Number(start)
-    );
-  };
-  for (;;) {
-    const entry = ahead.shift() ?? rest.next().value;
-    if (!entry) break;
+  for (const entry of lines) {
+    if (entry.at < start) break;
     if (above) far += entry.text.length;
     if (far > NEAR) break;
-    const raw = parsed(entry.text);
-    if (!raw) continue;
-    // A sub-agent's rollout starts with a copy of its parent's history, which ends where the parent's turn was cut off
-    // at the call that started the sub-agent: the conversation begins under that copy. A turn can also name an
-    // earlier one of its own thread, so the rollout's first line has to say that it is a fork, and where the copy ends.
-    const p: Json = isObj(raw.payload) ? raw.payload : {};
-    if (copy !== undefined) {
-      const isSpawn = p.type === "function_call" && p.name === "spawn_agent";
-      if (isSpawn && isCopied()) {
-        picked.length = copy;
-        break;
-      }
-      copy = undefined;
-    }
-    const by = p.turn_attribution;
-    if (isObj(by) && str(by.parent_turn_id)) parents.add(by.parent_turn_id);
-    if (p.type === "turn_aborted" && parents.has(p.turn_id))
-      copy = picked.length;
-    const line = lineOf(raw);
+    const line = lineOf(entry.text);
     if (!line) continue;
     if (line.base) {
       above ??= { at: line.base.at, line: "", log: line.base.log };

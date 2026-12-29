@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { codexFold } from "./codex.ts";
+import { codexStart } from "./read-codex.ts";
 import type { Message } from "./message.ts";
 import {
   logFormats,
@@ -634,132 +635,85 @@ describe("readMessages on a Codex rollout", () => {
 });
 
 describe("readMessages on a sub-agent's rollout", () => {
-  // Codex copies the parent's history into it, up to the call that started the sub-agent.
-  const started = (turn_id: string, parent_turn_id: string | null = null) =>
-    event("task_started", {
-      turn_id,
-      turn_attribution: { turn_id, parent_turn_id },
-    });
+  // Codex copies the parent's history into it, and says at which line the sub-agent's own begins.
   const copied = [
     line("session_meta", {
       id: "t2",
       forked_from_id: "t1",
-      subagent_history_start_ordinal: 8,
-      cwd: "/repo",
+      subagent_history_start_ordinal: 6,
     }),
     line("session_meta", { id: "t1", cwd: "/repo" }),
-    started("p1"),
+    event("task_started"),
     says("u1", "user", "The parent's question"),
     says("a1", "assistant", "The parent's answer"),
-    item("function_call", {
-      id: "fc1",
-      call_id: "c1",
-      name: "spawn_agent",
-      arguments: "{}",
-    }),
-    event("turn_aborted", { turn_id: "p1" }),
-    says("d1", "developer", "You are a sub-agent"),
+    event("turn_aborted"),
   ];
   const own = [
-    event("thread_settings_applied", { thread_id: "t2" }),
-    started("o1", "p1"),
+    event("task_started"),
     model("gpt-6"),
     says("a2", "assistant", "On it"),
+    item("function_call", {
+      id: "fc2",
+      call_id: "c2",
+      name: "exec_command",
+      arguments: '{"cmd":"ls"}',
+    }),
+    item("function_call_output", { call_id: "c2", output: "a.ts" }),
     usage,
-    event("task_complete", { turn_id: "o1" }),
-    started("o2", "p2"),
     says("a3", "assistant", "More"),
     usage,
-    event("task_complete", { turn_id: "o2" }),
+    event("task_complete"),
   ];
-
-  it("begins under the copy of its parent's history", () => {
-    const { messages, above } = read([...copied, ...own]);
-    expect(ids(messages)).toEqual(["a2", "a3"]);
-    expect(above).toBeUndefined();
-    for (const count of [1, 2, 3])
-      expect(ids(inPages([...copied, ...own], count))).toEqual(["a2", "a3"]);
-  });
-
-  it("keeps every turn of a rollout that names no parent turn", () => {
-    const plain = [...copied, ...own].map((one) =>
-      one.payload["turn_attribution"] ? started("x") : one,
-    );
-    expect(ids(read(plain).messages)).toEqual(["u1", "a1", "a2", "a3"]);
-  });
-
-  it("keeps a thread's own turn that a later one names", () => {
-    const all = ["u1", "a1", "a2", "a3"];
-    // the earlier turn ended, or was stopped at another place than the call that starts a sub-agent
-    const ended = copied.map((one) =>
-      one.payload["type"] === "turn_aborted"
-        ? event("task_complete", { turn_id: "p1" })
-        : one,
-    );
-    // a sub-agent's own second turn names its first
-    const chained = [...copied, ...own].map((one) =>
-      one.payload["turn_id"] === "o2" && one.payload["turn_attribution"]
-        ? started("o2", "o1")
-        : one,
-    );
-    expect(ids(read(chained).messages)).toEqual(["a2", "a3"]);
-    expect(ids(inPages(chained, 1))).toEqual(["a2", "a3"]);
-    // and a call of the named turn still gives its output
-    const called = [
-      line("session_meta", { id: "t1", cwd: "/repo" }),
-      ...LOG.slice(1, -1),
-      event("task_complete", { turn_id: "o1" }),
-      started("o2", "o1"),
-      says("a9", "assistant", "Next"),
-    ];
-    expect(
-      readOutput(format, entriesOf(called).toReversed(), {
-        message: "rs1",
-        call: "c1",
-      })!.text,
-    ).toContain("a.ts");
-    // a sub-agent's own turn that was stopped right at the call that starts another one
-    const spawning = [
-      ...copied,
-      ...own.slice(0, 4),
-      item("function_call", {
-        id: "fc2",
-        call_id: "c2",
-        name: "exec_command",
-        arguments: '{"cmd":"ls"}',
-      }),
-      item("function_call_output", { call_id: "c2", output: "a.ts" }),
-      item("function_call", {
-        id: "fc3",
-        call_id: "c3",
-        name: "spawn_agent",
-        arguments: "{}",
-      }),
-      event("turn_aborted", { turn_id: "o1" }),
-      started("o2", "o1"),
-      ...own.slice(7),
-    ];
-    expect(ids(read(spawning).messages)).toEqual(["a2", "fc3", "a3"]);
-    expect(ids(inPages(spawning, 1))).toEqual(["a2", "fc3", "a3"]);
-    expect(
-      readOutput(format, entriesOf(spawning).toReversed(), {
-        message: "a2",
-        call: "c2",
-      })!.text,
-    ).toContain("a.ts");
-    // or it was stopped right at such a call, in a rollout that is no fork
-    const unforked = [
-      line("session_meta", { id: "t2", cwd: "/repo" }),
-      ...copied.slice(2),
-      ...own,
-    ];
-    expect(ids(read(unforked).messages)).toEqual(all);
-    expect(ids(inPages(unforked, 1))).toEqual(all);
-    const stopped = copied.toSpliced(6, 0, says("a0", "assistant", "Stop"));
-    for (const lines of [ended, stopped]) {
-      expect(ids(read([...lines, ...own]).messages)).toEqual(all);
-      expect(ids(inPages([...lines, ...own], 1))).toEqual(all);
+  const entries = entriesOf([...copied, ...own]);
+  const start = codexStart(entries);
+  const from = logFormats.codex({ ...options, start });
+  const pages = (count: number) => {
+    const messages: Message[] = [];
+    let page = readMessages(from, entries.toReversed(), { count });
+    for (;;) {
+      messages.unshift(...page.messages);
+      const { above } = page;
+      if (!above) return ids(messages);
+      const lines = entries.filter(({ end }) => end <= above.at).toReversed();
+      page = readMessages(from, lines, { count, tip: above.line });
     }
+  };
+
+  it("begins where the rollout says its own lines do", () => {
+    expect(start).toBe(entries[6]!.at);
+    for (const count of [1, 2, 9]) expect(pages(count)).toEqual(["a2", "a3"]);
+    const output = readOutput(from, entries.toReversed(), {
+      message: "a2",
+      call: "c2",
+    });
+    expect(output!.text).toContain("a.ts");
+    expect(
+      readOutput(from, entries.toReversed(), { message: "a1", call: "c2" }),
+    ).toBeUndefined();
+  });
+
+  it("reads no further than that line to find it, and cuts nothing without it", () => {
+    let asked = 0;
+    const counted = (function* () {
+      for (const entry of entries) {
+        asked++;
+        yield entry;
+      }
+    })();
+    expect(codexStart(counted)).toBe(start);
+    expect(asked).toBe(7);
+    expect(codexStart(entriesOf(LOG))).toBe(0);
+    expect(codexStart([])).toBe(0);
+    expect(codexStart([{ text: "{", at: 0, end: 2 }])).toBe(0);
+    const { subagent_history_start_ordinal: _, ...meta } = copied[0]!.payload;
+    const unsaid = [line("session_meta", meta), ...copied.slice(1), ...own];
+    expect(codexStart(entriesOf(unsaid))).toBe(0);
+    expect(ids(read([...copied, ...own]).messages)).toEqual([
+      "u1",
+      "a1",
+      "a2",
+      "a3",
+    ]);
   });
 });
 
