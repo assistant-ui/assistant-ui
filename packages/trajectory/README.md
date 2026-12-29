@@ -61,6 +61,19 @@ const { messages, above } = readMessages(format, linesFromTheEnd, { count: 50 })
 
 `above` is where the page above starts, and undefined at the conversation's beginning: pass the lines that end at or before `above.at`, and `above.line` as `tip`. Two rare things to know: Claude Code can write a session's last lines again under a compaction's summary, and a message written twice can then be on two pages, under one id; keep the upper one. And where a line names a parent the log doesn't hold, the conversation begins at that line.
 
+T3 Code keeps no log but a database, so its threads have a reader of their own, which gives the same messages and pages:
+
+```ts
+import { readT3CodeMessages } from "@assistant-ui/trajectory/convert";
+
+const { messages, above } = readT3CodeMessages(
+  { path, thread, records, rows: itemsFromTheEnd },
+  { count: 50 },
+);
+```
+
+`itemsFromTheEnd` gives the `payload_json` of the thread's turn items, ordered by `ordinal` and then `turn_item_id`, the last one first. `records` are its runs, run attempts, provider turns, nodes and runtime requests, as `t3codeFold` takes them. For the page above, pass the items from `above` on (`above.at` is its ordinal, `above.line` its id; that item too), and `above.line` as `tip`. T3 Code doesn't record where one answer of the model ends, so that is worked out from the order and times of the items, and a message's `id` is that of its first item. Read the database rather than T3 Code's thread stream where you can: the stream leaves out finished calls' outputs and diffs.
+
 ## The transcript tree
 
 ```ts

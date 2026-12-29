@@ -288,6 +288,7 @@ describe("t3code", () => {
     );
     expect(edit).toMatchObject({
       name: "edit",
+      arguments: { patch: "@@ -1 +1 @@\n-a\n+b" },
       canonical: {
         file_write: {
           path: "/repo/a.ts",
@@ -346,8 +347,35 @@ describe("t3code", () => {
     expect(going.output).toBeUndefined();
     expect(going.end_time).toBeUndefined();
     const left = action([event("run.updated", run("interrupted")), running]);
-    expect(left.output).toEqual([{ type: "text", text: "so far" }]);
+    expect(left).toMatchObject({
+      output: [{ type: "text", text: "so far" }],
+      error: { message: "interrupted" },
+    });
     expect(left.end_time).toBeUndefined();
+  });
+
+  it("leaves out T3 Code's own preparation, and ends a todo list when it is written", () => {
+    const preparation = item(1, "command_execution", {
+      id: "turn-item:provider:codex:native-item:workspace-preparation%3Arun%3A1",
+      input: "Preparing workspace",
+    });
+    const f = fold([
+      event("run.updated", run("completed")),
+      preparation,
+      item(2, "todo_list", { steps: [], status: "running", completedAt: null }),
+    ]);
+    expect(actionsOf(f.steps)).toMatchObject([
+      { name: "update_plan", end_time: at(2) },
+    ]);
+    expect(action([{ ...preparation, status: "failed" }]).errored).toBe(true);
+  });
+
+  it("starts a step at text after an answered question", () => {
+    const { steps } = fold([
+      item(1, "user_input_request", { requestId: "r", questions: [] }),
+      says(2, "Then SQLite."),
+    ]);
+    expect(steps).toHaveLength(2);
   });
 
   it("marks failed, cancelled and declined calls, and output T3 Code dropped", () => {

@@ -111,6 +111,9 @@ function effortOf(options: unknown): string | undefined {
   return str(entries.find(([id, v]) => EFFORTS.has(String(id)) && str(v))?.[1]);
 }
 
+/** T3 Code cuts the middle out of a very long input or output. */
+const REMOVED = /\n\[\d+ characters removed\]\n/;
+const PREPARATION = /:native-item:workspace-preparation(?:%3A|:)/;
 const DIFF = /^(?:diff --git |--- |\+\+\+ |@@ |Index: |\*\*\* Begin Patch)/m;
 
 /** Items the agent made by calling a tool or asking somebody: actions of an agent step. */
@@ -146,6 +149,9 @@ const NOTES = new Set([
 
 const GOING = new Set(["idle", "pending", "running", "waiting"]);
 const goingOn = (item: Json) =>
+  // A list stays "running" in the record while a step of it is open, also after its turn: writing it was at once.
+  item.type !== "todo_list" && goesOn(item);
+const goesOn = (item: Json) =>
   // An idle subagent has given its answer; a parked one waits to be woken.
   item.type === "subagent" && item.status === "idle"
     ? item.result === null || item.result === undefined
@@ -266,6 +272,7 @@ function fileChange(item: Json): Call {
             ...(before !== undefined && { old_string: before }),
             ...(after !== undefined && { new_string: after }),
           }),
+      ...(diff && { patch: diff }),
       ...(changes.length > 1 && { changes }),
     },
     canonical:
@@ -533,15 +540,32 @@ interface Plan {
   turn: string | undefined;
 }
 
+/** What a reader of messages asks of the fold beyond its steps. */
+interface T3CodeThread extends LogFold {
+  /** The calls going on, by their items' ids. */
+  readonly running: ReadonlySet<string>;
+  /** Where an item stands in its thread. */
+  ordinalOf(id: string): number;
+  /** Whether an item is one T3 Code put between a turn's own. */
+  isNote(id: string): boolean;
+}
+
 /**
  * One thread's records to one trajectory, a line at a time (shared.ts's LogFold). A record replaces the one it names, so
  * the steps are laid out again when they are read, not on every line; a step whose items didn't change is kept.
  */
-export function t3codeFold({
+export const t3codeFold = (options: T3CodeFoldOptions): LogFold =>
+  t3codeThread(options);
+
+export function t3codeThread({
   path,
   thread,
   session = thread,
-}: T3CodeFoldOptions): LogFold {
+  tip,
+}: T3CodeFoldOptions & {
+  /** An item its turn goes on after, below the records given. */
+  tip?: string | undefined;
+}): T3CodeThread {
   let head: Json = {};
   let sequence = -1;
   let partial = false;
@@ -578,6 +602,7 @@ export function t3codeFold({
   let changed = new Set<Step>();
   let removed = false;
   let dirty = false;
+  let running = new Set<string>();
 
   /** A record with the bodies T3 Code left out because an earlier record holds them. */
   const restored = (record: Json, before: Json | undefined): Json => {
@@ -725,7 +750,10 @@ export function t3codeFold({
   const turnOf = (item: Json) =>
     str(item.runId) ?? str(rootOf(item)?.id) ?? str(item.providerTurnId);
 
-  /** The thread's rows as T3 Code shows them: rewound turns, waiting messages and replaced attempts left out. */
+  /**
+   * The thread's rows as T3 Code shows them: rewound turns, waiting messages and replaced attempts left out. So is its own
+   * "Preparing workspace", which it records as a command nobody gave, unless it failed.
+   */
   const shown = (): Row[] => {
     const all = [...rows.values()];
     const stopped = new Set(
@@ -741,6 +769,7 @@ export function t3codeFold({
     const visible = all.filter(({ item }) => {
       const run = tables.runs.get(item.runId);
       if (run?.status === "rolled_back") return false;
+      if (PREPARATION.test(item.id) && item.status !== "failed") return false;
       if (
         run &&
         item.type === "user_message" &&
@@ -772,7 +801,7 @@ export function t3codeFold({
   const plansOf = (all: Row[]): Plan[] => {
     const plans: Plan[] = [];
     /** The agent step going on: whether it has a call, and when its calls had all ended (Infinity while one runs). */
-    let open: { plan: Plan; calls: boolean; ended: number } | undefined;
+    let open: { plan: Plan; calls: boolean; ended?: number } | undefined;
     for (const row of all) {
       const { item } = row;
       const words = WORDS.has(item.type);
@@ -789,21 +818,25 @@ export function t3codeFold({
         !open ||
         open.plan.turn !== turn ||
         open.plan.rows[0]!.from !== row.from ||
-        (open.calls && (words || started >= open.ended))
+        (open.calls && words) ||
+        started >= (open.ended ?? Infinity)
       ) {
         open = {
           plan: { key: item.id, rows: [], turn },
           calls: false,
-          ended: -Infinity,
         };
         plans.push(open.plan);
       }
       open.plan.rows.push(row);
-      // A request goes with the call it asks about, which starts or goes on after the answer.
-      if (!call || REQUESTS.has(item.type)) continue;
+      if (!call) continue;
       open.calls = true;
+      // A request goes with the call it asks about, which starts or goes on after the answer.
+      if (REQUESTS.has(item.type)) continue;
       const end = goingOn(item) ? NaN : Date.parse(str(item.completedAt) ?? "");
-      open.ended = Math.max(open.ended, Number.isNaN(end) ? Infinity : end);
+      open.ended = Math.max(
+        open.ended ?? -Infinity,
+        Number.isNaN(end) ? Infinity : end,
+      );
     }
     return plans;
   };
@@ -874,7 +907,8 @@ export function t3codeFold({
 
   const actionOf = (
     item: Json,
-    over: boolean,
+    /** Its turn was stopped or failed: nothing goes on. */
+    cut: boolean,
     approvals: Map<string, ApprovalInfo>,
   ): Action => {
     const answered = tables.runtimeRequests.get(item.requestId);
@@ -900,8 +934,13 @@ export function t3codeFold({
       ...(approval && { approval }),
     };
     // A running call's output so far would read as its result.
-    if (output?.length && (!going || over)) action.output = output;
-    if (item.outputOmitted === true || item.outputExpired === true)
+    if (output?.length && (!going || cut)) action.output = output;
+    if (
+      item.outputOmitted === true ||
+      item.outputExpired === true ||
+      str(item.savedOutputPath) ||
+      output?.some((part) => part.text && REMOVED.test(part.text))
+    )
       action.truncated_fields = { output: {} };
     if (!going) {
       const end = str(item.completedAt) ?? str(item.updatedAt);
@@ -917,7 +956,8 @@ export function t3codeFold({
             // A refused permission prompt was answered; one nobody answered was not.
             ((item.status === "cancelled" || item.status === "interrupted") &&
               approval?.decision === undefined) ||
-            (declined !== undefined && !going)
+            (declined !== undefined && !going) ||
+            (going && cut)
           ? (declined ??
             (item.type === "command_execution"
               ? undefined
@@ -932,9 +972,11 @@ export function t3codeFold({
       action.error = {
         message:
           failure ||
-          (GOING.has(item.status) || item.status === "completed"
-            ? "failed"
-            : item.status),
+          (going
+            ? "interrupted"
+            : item.status === "completed"
+              ? "failed"
+              : item.status),
       };
     }
     if (extra && Object.keys(extra).length)
@@ -1047,8 +1089,10 @@ export function t3codeFold({
     const approvals = approvalsOf(all);
     const last = new Map<string | undefined, Plan>();
     for (const plan of plans)
-      if (!isAside(plan.rows[0]!.item)) last.set(plan.turn, plan);
+      if (!isAside(plan.rows[0]!.item) || plan.key === tip)
+        last.set(plan.turn, plan);
     const next: Step[] = [];
+    running = new Set();
     const kept: typeof made = new Map();
     const memo: ChannelMemo = {};
     /** Puts a step, its object the one made for this key before: what it holds changes, not the object. */
@@ -1123,18 +1167,25 @@ export function t3codeFold({
         plan.turn === undefined ? undefined : statuses.get(plan.turn);
       const over = status !== undefined && status !== "running";
       const calls = items.filter((i) => CALLS.has(i.type));
+      const isLast = last.get(plan.turn) === plan;
+      const cut = over && status !== "completed";
       const stop =
-        (over && last.get(plan.turn) === plan ? STOP[status] : undefined) ??
-        (calls.length ? "tools" : undefined);
+        (over && isLast ? STOP[status] : undefined) ??
+        (calls.length
+          ? "tools"
+          : !isLast && !items.some(goingOn)
+            ? "completed"
+            : undefined);
       const model = modelOf(first);
       const driver = driverOf(first);
       const asked = calls.map((i) => [
         tables.runtimeRequests.get(i.requestId),
         aboutCall(i, approvals),
       ]);
+      if (!cut) for (const i of calls) if (goingOn(i)) running.add(i.id);
       push(
         plan.key,
-        JSON.stringify([versions, over, stop, model, driver, asked]),
+        JSON.stringify([versions, cut, stop, model, driver, asked]),
         (): Step => ({
           source: "agent",
           ...base(),
@@ -1151,7 +1202,7 @@ export function t3codeFold({
               : [...text(str(i.text)), ...attachmentsOf(i.attachments)];
           }),
           ...(calls.length && {
-            actions: calls.map((i) => actionOf(i, over, approvals)),
+            actions: calls.map((i) => actionOf(i, cut, approvals)),
           }),
           ...(stop && { stop_reason: stop }),
           extensions: withItems(undefined),
@@ -1258,6 +1309,12 @@ export function t3codeFold({
         reported(),
       );
     },
+    get running() {
+      layOut();
+      return running;
+    },
+    ordinalOf: (id) => num(rows.get(id)?.item.ordinal) ?? 0,
+    isNote: (id) => NOTES.has(rows.get(id)?.item.type),
     get title() {
       return str(head.title);
     },
