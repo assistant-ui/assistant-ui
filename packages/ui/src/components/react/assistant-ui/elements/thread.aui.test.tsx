@@ -380,6 +380,7 @@ const renderVoiceThread = () => {
 
 beforeAll(() => {
   HTMLElement.prototype.scrollTo ??= () => {};
+  HTMLElement.prototype.scrollIntoView ??= () => {};
   globalThis.ResizeObserver ??= class {
     observe() {}
     unobserve() {}
@@ -1174,5 +1175,178 @@ describe("Thread default ToolGroup outcome counts", () => {
       '[data-slot="tool-group-trigger-label"]',
     )!;
     expect(trigger.textContent).toBe("2 tool calls");
+  });
+});
+
+const LINE_HEIGHT = 20;
+const COLLAPSED_HEIGHT = 5 * LINE_HEIGHT;
+const LONG_TEXT = Array.from({ length: 12 }, (_, i) => `Line ${i + 1}`).join(
+  "\n",
+);
+
+const fakeUserTextLayout = () => {
+  const fullHeight = (element: Element) =>
+    element.matches('[data-slot="aui_user-message-text"] > p')
+      ? (element.textContent ?? "").split("\n").length * LINE_HEIGHT
+      : 0;
+  vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(
+    function (this: Element) {
+      return fullHeight(this);
+    },
+  );
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(
+    function (this: Element) {
+      const height = fullHeight(this);
+      return this.classList.contains("max-h-[5lh]")
+        ? Math.min(height, COLLAPSED_HEIGHT)
+        : height;
+    },
+  );
+};
+
+function UserTextTestThread({
+  content,
+}: {
+  content: Exclude<ThreadMessageLike["content"], string>;
+}) {
+  const runtime = useLocalRuntime(adapter, {
+    initialMessages: [{ role: "user", content }],
+  });
+
+  return (
+    <AssistantRuntimeProvider runtime={runtime}>
+      <Thread autoFocus={false} />
+    </AssistantRuntimeProvider>
+  );
+}
+
+const placeCollapsedText = (
+  region: HTMLElement,
+  { viewportTop, textBottom }: { viewportTop: number; textBottom: number },
+) => {
+  const viewport = document.querySelector('[data-slot="aui_thread-viewport"]');
+  expect(viewport).toBeTruthy();
+  const rect = (top: number, bottom: number) =>
+    DOMRect.fromRect({ x: 0, y: top, width: 600, height: bottom - top });
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+    function (this: Element) {
+      if (this === viewport) return rect(viewportTop, viewportTop + 600);
+      if (this === region)
+        return rect(textBottom - COLLAPSED_HEIGHT, textBottom);
+      return rect(0, 0);
+    },
+  );
+};
+
+const getCollapsedRegion = (toggle: HTMLElement) => {
+  const region = document.getElementById(
+    toggle.getAttribute("aria-controls") ?? "",
+  );
+  expect(region).toBeTruthy();
+  return region as HTMLElement;
+};
+
+describe("Thread long user message", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("shows no toggle for user text that fits within the collapsed height", async () => {
+    fakeUserTextLayout();
+    render(
+      <UserTextTestThread
+        content={[{ type: "text", text: "Short question\nTwo lines" }]}
+      />,
+    );
+
+    await screen.findByText(/Short question/);
+    expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
+  });
+
+  it("collapses long user text and opens and closes it with the toggle", async () => {
+    fakeUserTextLayout();
+    render(
+      <UserTextTestThread content={[{ type: "text", text: LONG_TEXT }]} />,
+    );
+
+    const toggle = await screen.findByRole("button", { name: "Show more" });
+    const region = getCollapsedRegion(toggle);
+    expect(region.textContent).toBe(LONG_TEXT);
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(region.clientHeight).toBe(COLLAPSED_HEIGHT);
+
+    fireEvent.click(toggle);
+    expect(toggle.textContent).toBe("Show less");
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(region.clientHeight).toBe(region.scrollHeight);
+
+    fireEvent.click(toggle);
+    expect(toggle.textContent).toBe("Show more");
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(region.clientHeight).toBe(COLLAPSED_HEIGHT);
+  });
+
+  it("keeps an image in the same message outside the collapsed text", async () => {
+    fakeUserTextLayout();
+    render(
+      <UserTextTestThread
+        content={[
+          { type: "image", image: PNG_DATA_URI },
+          { type: "text", text: LONG_TEXT },
+        ]}
+      />,
+    );
+
+    const toggle = await screen.findByRole("button", { name: "Show more" });
+    const region = getCollapsedRegion(toggle);
+    const image = document.querySelector(
+      '[data-slot="aui_user-message-root"] [data-slot="aui_user-message-image"]',
+    );
+
+    expect(image).toBeTruthy();
+    expect(region.contains(image)).toBe(false);
+    expect(image?.contains(region)).toBe(false);
+  });
+
+  it("brings the text back into view when collapsing leaves it above the thread", async () => {
+    fakeUserTextLayout();
+    const scrollIntoView = vi.spyOn(HTMLElement.prototype, "scrollIntoView");
+    render(
+      <UserTextTestThread content={[{ type: "text", text: LONG_TEXT }]} />,
+    );
+
+    const toggle = await screen.findByRole("button", { name: "Show more" });
+    const region = getCollapsedRegion(toggle);
+
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(scrollIntoView).not.toHaveBeenCalled();
+
+    placeCollapsedText(region, { viewportTop: 100, textBottom: 90 });
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: "start" });
+    const scrolled = scrollIntoView.mock.contexts[0] as HTMLElement;
+    expect(scrolled.contains(region)).toBe(true);
+    expect(scrolled.contains(toggle)).toBe(true);
+  });
+
+  it("keeps the scroll position when the collapsed text is still on screen", async () => {
+    fakeUserTextLayout();
+    const scrollIntoView = vi.spyOn(HTMLElement.prototype, "scrollIntoView");
+    render(
+      <UserTextTestThread content={[{ type: "text", text: LONG_TEXT }]} />,
+    );
+
+    const toggle = await screen.findByRole("button", { name: "Show more" });
+    const region = getCollapsedRegion(toggle);
+
+    fireEvent.click(toggle);
+    placeCollapsedText(region, { viewportTop: 100, textBottom: 140 });
+    fireEvent.click(toggle);
+
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(scrollIntoView).not.toHaveBeenCalled();
   });
 });
