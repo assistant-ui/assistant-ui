@@ -79,8 +79,10 @@ import {
   useState,
   type ComponentType,
   type FC,
+  type MouseEvent,
   type PropsWithChildren,
 } from "react";
+import { flushSync } from "react-dom";
 
 export type ThreadGroupPart = MessagePrimitive.GroupedParts.GroupPart;
 
@@ -1057,7 +1059,6 @@ const UserTextPart: TextMessagePartComponent = ({ text }) => {
   const textId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
   const textRef = useRef<HTMLParagraphElement>(null);
-  const collapsingRef = useRef(false);
   const [expanded, setExpanded] = useState(false);
   const [overflowing, setOverflowing] = useState(false);
   const viewport = useThreadViewport((s) => s.element.viewport);
@@ -1066,17 +1067,6 @@ const UserTextPart: TextMessagePartComponent = ({ text }) => {
     const el = textRef.current;
     if (!el || expanded) return;
 
-    if (collapsingRef.current) {
-      collapsingRef.current = false;
-      if (
-        viewport &&
-        el.getBoundingClientRect().bottom <=
-          viewport.getBoundingClientRect().top
-      ) {
-        rootRef.current?.scrollIntoView({ block: "start" });
-      }
-    }
-
     const measure = () => {
       setOverflowing(el.scrollHeight > el.clientHeight + 1);
     };
@@ -1084,15 +1074,35 @@ const UserTextPart: TextMessagePartComponent = ({ text }) => {
     observer.observe(el);
     measure();
     return () => observer.disconnect();
-  }, [expanded, text, viewport]);
+  }, [expanded, text]);
+
+  const toggle = (event: MouseEvent<HTMLButtonElement>) => {
+    const button = event.currentTarget;
+    flushSync(() => setExpanded(!expanded));
+    if (!expanded) return;
+
+    const root = rootRef.current;
+    const el = textRef.current;
+    if (!root || !el || !viewport) return;
+
+    if (!button.isConnected) el.focus({ preventScroll: true });
+
+    const viewportTop = viewport.getBoundingClientRect().top;
+    if (el.getBoundingClientRect().bottom > viewportTop) return;
+    viewport.scrollTo({
+      top: root.getBoundingClientRect().top - viewportTop + viewport.scrollTop,
+      behavior: "instant",
+    });
+  };
 
   return (
     <div ref={rootRef} data-slot="aui_user-message-text">
       <p
         id={textId}
         ref={textRef}
+        tabIndex={-1}
         className={cn(
-          "whitespace-pre-wrap",
+          "whitespace-pre-wrap outline-none",
           !expanded && "max-h-[5lh] overflow-hidden",
           !expanded &&
             overflowing &&
@@ -1108,10 +1118,7 @@ const UserTextPart: TextMessagePartComponent = ({ text }) => {
           size="xs"
           aria-expanded={expanded}
           aria-controls={textId}
-          onClick={() => {
-            collapsingRef.current = expanded;
-            setExpanded(!expanded);
-          }}
+          onClick={toggle}
           className="aui-user-message-text-toggle text-muted-foreground hover:text-foreground -mx-2 mt-1"
         >
           {expanded ? "Show less" : "Show more"}
