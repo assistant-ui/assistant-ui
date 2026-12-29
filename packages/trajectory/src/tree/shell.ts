@@ -280,11 +280,17 @@ function pieceOf(piece: RawPiece, guides: Guide[][]): Piece {
   };
 }
 
-const commandOf = (command: string) =>
-  codeOf(fold(command.replace(/\n$/, "")).text.trim(), "bash");
-
 /** Longer commands are drawn as written: folding one could take seconds. */
 const MAX_COMMAND = 20_000;
+
+/** A command's text as it folds. A recorded one can be longer than the command it is for. */
+const commandOf = (command: string) =>
+  codeOf(
+    command.length > MAX_COMMAND
+      ? command
+      : fold(command.replace(/\n$/, "")).text.trim(),
+    "bash",
+  );
 
 /** A command as written, one piece, for one that is too long or nested too deep to fold. */
 export function writtenShell(command: string, description?: string): Shell {
