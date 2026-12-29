@@ -50,8 +50,6 @@ export {
   logFormats,
   readMessages,
   type LogEntry,
-  type LogFormat,
-  type LogLine,
   type MessagePage,
 } from "./convert/read-messages.ts";
 export type { Message, MessageCall, MessagePart } from "./convert/message.ts";
