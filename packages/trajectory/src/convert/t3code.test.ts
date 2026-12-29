@@ -437,6 +437,40 @@ describe("t3code", () => {
     expect(ran!.approval).toEqual(approval);
   });
 
+  it("fails a command cancelled after its permission was given", () => {
+    const [, ran] = actionsOf(
+      fold([
+        event("runtime-request.updated", {
+          id: "request:1",
+          status: "resolved",
+          decision: "accept",
+        }),
+        item(1, "approval_request", {
+          requestId: "request:1",
+          nativeItemRef: { driver: "codex", nativeId: "native:2" },
+        }),
+        item(2, "command_execution", { input: "ls", status: "cancelled" }),
+      ]).steps,
+    );
+    expect(ran).toMatchObject({
+      approval: { decision: "approved" },
+      errored: true,
+      error: { message: "cancelled" },
+    });
+  });
+
+  it("takes the status of the newest turn, also when nothing says how that goes", () => {
+    const next = { runId: "run:2" };
+    const { trajectory } = fold([
+      event("run.updated", run("completed")),
+      prompt(1, "Go"),
+      says(2, "Done"),
+      prompt(3, "More", next),
+      says(4, "Wor", { ...next, status: "running", streaming: true }),
+    ]).trajectory();
+    expect(trajectory.status).toBe("running");
+  });
+
   it("reads questions, waiting and answered", () => {
     const question = item(1, "user_input_request", {
       requestId: "request:1",

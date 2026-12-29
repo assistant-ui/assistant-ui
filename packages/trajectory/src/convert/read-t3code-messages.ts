@@ -52,10 +52,13 @@ export function readT3CodeMessages(
     const end = thread.steps.findIndex((step) => startOf(step) === tip);
     return end < 0 ? thread.steps.length : end;
   };
-  /** Whether step `i` starts there whatever stands above the rows read so far: a call may go with calls above them. */
+  /**
+   * Whether step `i` starts there whatever stands above the rows read so far: a call may go with calls above them. Every
+   * step below such a one is certain too.
+   */
   const isStart = (i: number) =>
     i > 0 &&
-    isRowStart(i) &&
+    startOf(thread.steps[i]!) !== startOf(thread.steps[i - 1]!) &&
     (thread.steps[i]!.source !== "agent" ||
       thread.steps[i - 1]!.source !== "agent" ||
       thread.steps[i]!.content?.[0]?.type !== "action");
@@ -66,9 +69,12 @@ export function readT3CodeMessages(
     thread.line(row, ++lines);
     if (++read < next) continue;
     next *= 2;
+    if (thread.isUnsure) continue;
     let i = lengthOf() - count;
-    while (i > 0 && !isStart(i)) i--;
-    if (i <= 0) continue;
+    while (i > 0 && !isRowStart(i)) i--;
+    let certain = i;
+    while (certain > 0 && !isStart(certain)) certain--;
+    if (certain <= 0) continue;
     first = i;
     break;
   }

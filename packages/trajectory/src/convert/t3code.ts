@@ -548,6 +548,8 @@ interface T3CodeThread extends LogFold {
   ordinalOf(id: string): number;
   /** Whether an item is one T3 Code put between a turn's own. */
   isNote(id: string): boolean;
+  /** A stop's note is left out for want of its request, which can still come: the turn's own rows aren't all given. */
+  readonly isUnsure: boolean;
 }
 
 /**
@@ -603,6 +605,7 @@ export function t3codeThread({
   let removed = false;
   let dirty = false;
   let running = new Set<string>();
+  let unsure = false;
 
   /** A record with the bodies T3 Code left out because an earlier record holds them. */
   const restored = (record: Json, before: Json | undefined): Json => {
@@ -750,6 +753,15 @@ export function t3codeThread({
   const turnOf = (item: Json) =>
     str(item.runId) ?? str(rootOf(item)?.id) ?? str(item.providerTurnId);
 
+  const topOf = (all: Row[]) =>
+    all.reduce<Row | undefined>(
+      (top, row) =>
+        top && (num(top.item.ordinal) ?? 0) <= (num(row.item.ordinal) ?? 0)
+          ? top
+          : row,
+      undefined,
+    );
+
   /**
    * The thread's rows as T3 Code shows them: rewound turns, waiting messages and replaced attempts left out. So is its own
    * "Preparing workspace", which it records as a command nobody gave, unless it failed.
@@ -766,6 +778,8 @@ export function t3codeThread({
         .map(({ item }) => item.runId),
     );
     const attempts = [...tables.attempts.values()];
+    /** The runs whose stop is left out below. */
+    const left = new Set<unknown>();
     const visible = all.filter(({ item }) => {
       const run = tables.runs.get(item.runId);
       if (run?.status === "rolled_back") return false;
@@ -778,7 +792,7 @@ export function t3codeThread({
           (run.status === "cancelled" && !run.startedAt))
       )
         return false;
-      return !(
+      const isReplaced =
         item.type === "run_interrupt_result" &&
         !stopped.has(item.runId) &&
         attempts.some(
@@ -786,9 +800,11 @@ export function t3codeThread({
             a.status === "superseded" &&
             a.runId === item.runId &&
             a.rootNodeId === item.nodeId,
-        )
-      );
+        );
+      if (isReplaced) left.add(item.runId);
+      return !isReplaced;
     });
+    unsure = left.size > 0 && left.has(topOf(all)?.item.runId);
     const id = (r: Row) => String(r.item.id);
     visible.sort(
       (a, b) =>
@@ -955,7 +971,7 @@ export function t3codeThread({
             item.outputIndicatesFailure === true ||
             // A refused permission prompt was answered; one nobody answered was not.
             ((item.status === "cancelled" || item.status === "interrupted") &&
-              approval?.decision === undefined) ||
+              !(item.type === "approval_request" && approval)) ||
             (declined !== undefined && !going) ||
             (going && cut)
           ? (declined ??
@@ -1216,11 +1232,10 @@ export function t3codeThread({
       }
     made = kept;
     steps = next;
-    ended = plans
-      .map((p) => (p.turn === undefined ? undefined : statuses.get(p.turn)))
-      .findLast((s) => s !== undefined);
+    const newest = plans.findLast((p) => p.turn !== undefined)?.turn;
+    ended = newest === undefined ? undefined : statuses.get(newest);
   };
-  /** What the last turn's records say of it. */
+  /** What the newest turn's records say of it. */
   let ended: TrajectoryStatus | undefined;
 
   /** The tokens T3 Code recorded, a count for each of the provider's turns. */
@@ -1314,6 +1329,10 @@ export function t3codeThread({
       return running;
     },
     ordinalOf: (id) => num(rows.get(id)?.item.ordinal) ?? 0,
+    get isUnsure() {
+      layOut();
+      return unsure;
+    },
     isNote: (id) => NOTES.has(rows.get(id)?.item.type),
     get title() {
       return str(head.title);

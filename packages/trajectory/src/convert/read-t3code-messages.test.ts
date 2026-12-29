@@ -73,6 +73,15 @@ const THREAD = Array.from({ length: 40 }, (_, turn) => {
     shell(n + 4, { completedAt: at(n + 6) }),
     shell(n + 7),
     shell(n + 8),
+    // calls one after another with nothing said between them
+    ...(turn === 20
+      ? Array.from({ length: 200 }, (_, i) =>
+          shell(n + 8 + (i + 1) / 1000, {
+            startedAt: at(n + 8 + i),
+            completedAt: at(n + 8 + i),
+          }),
+        )
+      : []),
     ...(turn % 3
       ? [says(n + 9, "Done")]
       : [
@@ -140,6 +149,7 @@ describe("readT3CodeMessages", () => {
       paged.unshift(...page.messages);
       while (page.above) {
         expect(page.messages.length).toBeGreaterThanOrEqual(count);
+        expect(page.messages.length).toBeLessThan(count + 4);
         const { at: ordinal, line: tip } = page.above;
         page = read(
           THREAD.filter((i) => i.ordinal <= ordinal),
@@ -188,6 +198,54 @@ describe("readT3CodeMessages", () => {
       read([prompt(1, "Go"), says(2, "One")], { status: "running", tip: "i9" })
         .messages[1]!.status,
     ).toBe("interrupted");
+  });
+
+  it("gives a failed turn's last answer as failed", () => {
+    const items = [prompt(1, "Go"), says(2, "Half a")];
+    expect(read(items, { status: "failed" }).messages[1]!.status).toBe(
+      "failed",
+    );
+  });
+
+  it("keeps a stop's note whose request stands far above it", () => {
+    const attempt = JSON.stringify({
+      event: {
+        type: "run-attempt.updated",
+        payload: {
+          id: "a1",
+          runId: "run:1",
+          rootNodeId: "root",
+          status: "superseded",
+        },
+      },
+    });
+    const items = (request: boolean) => [
+      prompt(0, "Earlier", { runId: "run:0" }),
+      prompt(1, "Go"),
+      ...(request
+        ? [item(2, "run_interrupt_request", { message: "Stop" })]
+        : []),
+      ...Array.from({ length: 152 }, (_, i) =>
+        i % 2 ? shell(i + 3) : says(i + 3, "Hm"),
+      ),
+      item(155, "run_interrupt_result", { message: "Stopped", nodeId: "root" }),
+      says(156, "Then this"),
+    ];
+    const last = (request: boolean) =>
+      readT3CodeMessages(
+        {
+          path: "x",
+          thread: "thread:1",
+          records: [run("run:1", "completed"), attempt],
+          rows: items(request)
+            .toReversed()
+            .map((i) => JSON.stringify(i)),
+        },
+        { count: 3 },
+      ).messages.flatMap(({ children }) => children);
+    const note = { type: "text", text: "Stopped" };
+    expect(last(true)).toContainEqual(note);
+    expect(last(false)).not.toContainEqual(note);
   });
 
   it("gives no size for an output T3 Code didn't keep whole", () => {

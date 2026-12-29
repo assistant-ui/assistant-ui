@@ -154,13 +154,14 @@ export function messageFrom(
     type: "message",
     id,
     role: ROLES[step.source] ?? "system",
-    status: error
-      ? "failed"
-      : isOver
-        ? "done"
-        : stop || !isLast
-          ? "interrupted"
-          : "streaming",
+    status:
+      error || stop === "errored"
+        ? "failed"
+        : isOver
+          ? "done"
+          : stop || !isLast
+            ? "interrupted"
+            : "streaming",
     harness,
     ...(step.model?.name && { model: step.model.name }),
     ...(step.start_time && { at: step.start_time }),
