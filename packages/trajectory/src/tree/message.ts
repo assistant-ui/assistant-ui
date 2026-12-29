@@ -22,7 +22,7 @@ import type {
 import { writtenShell } from "./shell.ts";
 
 export interface MessageTreeOptions {
-  /** The most its JSON may take, in UTF-8. What doesn't fit is cut: outputs first, then inputs and texts, then the last parts (`more`). */
+  /** The most its JSON may take, in UTF-8; some thousands at least, for what every message has. What doesn't fit is cut: outputs first, then inputs and texts, then the last parts (`more`). */
   maxBytes: number;
   /** The agent's folder: paths in it are drawn short. */
   cwd?: string;
@@ -33,12 +33,15 @@ export interface MessageTreeOptions {
 const bytesOf = (text: string) => new TextEncoder().encode(text).length;
 const sizeOf = (value: unknown) => bytesOf(JSON.stringify(value));
 
-/** How long an output, a string of an input and a text may be, each step tried when the one before was too large. */
+/** How long an output, a string of an input and a text may be: each step is tried when the one before was too large. */
 const STEPS = [
   { output: 2_000, input: 16_000, text: Infinity },
-  { output: 500, input: 4_000, text: 50_000 },
-  { output: 200, input: 1_000, text: 15_000 },
+  { output: 500, input: 16_000, text: Infinity },
+  { output: 200, input: 4_000, text: Infinity },
+  { output: 200, input: 1_000, text: 50_000 },
+  { output: 100, input: 500, text: 15_000 },
   { output: 100, input: 100, text: 2_000 },
+  { output: 100, input: 100, text: 200 },
 ] as const;
 
 const head = (text: string, max: number) =>
@@ -92,28 +95,28 @@ const only = <T extends object, K extends keyof T>(from: T, ...names: K[]) =>
     ),
   ) as Pick<T, K>;
 
-function cutPart(
-  one: MessagePart,
-  step: (typeof STEPS)[number],
-): MessagePart[] {
+type Step = (typeof STEPS)[number];
+
+/** A text's first part, and how large it all was. */
+const cutText = (text: string, { text: max }: Step, bytes?: number) => ({
+  text: head(text, max),
+  ...(bytes !== undefined && { bytes }),
+  ...(text.length > max && { bytes: bytes ?? bytesOf(text) }),
+});
+
+function cutPart(one: MessagePart, step: Step): MessagePart[] {
   switch (one.type) {
     case "text":
-    case "reasoning": {
-      const text = head(one.text, step.text);
-      const bytes = one.bytes ?? bytesOf(one.text);
-      return text === one.text
-        ? [only(one, "type", "text", "bytes")]
-        : [{ type: one.type, text, bytes }];
+    case "reasoning":
+      return [{ type: one.type, ...cutText(one.text, step, one.bytes) }];
+    case "compaction": {
+      const { text, ...size } = cutText(one.summary ?? "", step, one.bytes);
+      return [{ type: "compaction", ...(text && { summary: text }), ...size }];
     }
-    case "compaction":
-      return [
-        {
-          type: "compaction",
-          ...(one.summary && { summary: head(one.summary, step.text) }),
-        },
-      ];
-    case "error":
-      return [{ type: "error", message: head(one.message, step.output) }];
+    case "error": {
+      const { text, ...size } = cutText(one.message, step, one.bytes);
+      return [{ type: "error", message: text, ...size }];
+    }
     case "media":
       return [{ type: "media", mediaType: head(one.mediaType, 200) }];
     case "call": {
@@ -157,7 +160,7 @@ const actionOf = (call: MessageCall): Action => ({
   }),
   ...(call.status === "failed" && {
     errored: true,
-    error: { message: call.error ?? call.preview ?? "" },
+    ...(call.error !== undefined && { error: { message: call.error } }),
   }),
   ...(call.subagent && {
     canonical: {
@@ -179,13 +182,17 @@ function writtenCall(action: Action): Omit<CallNode, "status"> {
       : undefined;
   const output = action.output?.map(({ text }) => text).join("\n");
   const error = action.error?.message;
-  const said = output ? { stdout: codeOf(output) } : {};
+  const why = error ?? (action.errored ? output : undefined);
+  const said = {
+    ...(output && { stdout: codeOf(output) }),
+    ...(error && { stderr: codeOf(error) }),
+  };
   return {
     type: "call",
     id: action.action_id,
     tool: action.name ?? "",
     kind,
-    ...(error && { error: error.split("\n", 1)[0]! }),
+    ...(why && { error: why.split("\n", 1)[0]! }),
     label: { verb: action.name ?? "Tool" },
     ...(command !== undefined && { shell: writtenShell(command) }),
     children: [
@@ -213,7 +220,7 @@ function saidOf(
   const node =
     role === "assistant"
       ? { ...read(text), part: type === "text" ? "text" : "thought" }
-      : { ...plainOf(text), part: role === "user" ? "prompt" : "system" };
+      : { ...plainOf(text), part: "prompt" };
   const { part, data, ...root } = node;
   return { ...root, data: { ...data, part } } as Part;
 }
@@ -241,20 +248,24 @@ function nodesOf(
     trajectories: [entry],
   });
   const read = plain ? writtenOf : proseOf;
+  context.read = read;
   return children.flatMap((one): MessageNode[] => {
     switch (one.type) {
       case "text":
       case "reasoning": {
         // Reminders and notices in it are parts of their own.
-        const isSystem = role === "system" && !plain;
-        const parts = isSystem
-          ? (stepToTree(
-              { source: "system", content: [{ type: "text", text: one.text }] },
-              0,
-              entry,
-              context,
-            ).children as Part[])
-          : [saidOf(one, role, read)];
+        const parts =
+          role === "system"
+            ? (stepToTree(
+                {
+                  source: "system",
+                  content: [{ type: "text", text: one.text }],
+                },
+                0,
+                entry,
+                context,
+              ).children as Part[])
+            : [saidOf(one, role, read)];
         const last = parts.at(-1);
         if (one.bytes !== undefined && last) last.data.bytes = one.bytes;
         return parts;
@@ -281,6 +292,7 @@ function nodesOf(
         return [
           {
             type: "compaction",
+            ...only(one, "bytes"),
             ...(one.summary !== undefined && { summary: read(one.summary) }),
           },
         ];
@@ -322,13 +334,18 @@ function fitted(
   };
 }
 
-const cut = (message: Message, step: (typeof STEPS)[number]): Message => {
+const cut = (message: Message, step: Step): Message => {
   const { from, tokens, children } = message;
   const who = from && only(from, "name", "channel", "event", "signed");
   return {
-    ...only(message, "type", "id", "role", "status", "harness"),
-    ...only(message, "model", "at", "more"),
-    ...(who && { from: cutInput(who, 200, 800).input as typeof who }),
+    ...only(message, "type", "role", "status", "at", "more"),
+    // An id that long is nobody's, and nothing would fit beside it.
+    id: head(message.id, 500),
+    harness: head(message.harness, 500),
+    ...(message.model && { model: head(message.model, 500) }),
+    ...(who && {
+      from: cutInput(who, step.input, 4 * step.input).input as typeof who,
+    }),
     ...(tokens && { tokens: only(tokens, "input", "output") }),
     children: children.flatMap((one) => cutPart(one, step)),
   };
