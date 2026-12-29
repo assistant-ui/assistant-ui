@@ -82,4 +82,19 @@ describe("WiredComposer", () => {
       expect(screen.getByText(reply)).toBeTruthy();
     },
   );
+
+  it("wraps a long command in the reply that repeats it", () => {
+    const command = `/${"path".repeat(40)}`;
+    render(<WiredComposer />);
+    fireEvent.change(screen.getByRole("textbox", { name: "Message" }), {
+      target: { value: command },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+    act(() => {
+      vi.advanceTimersByTime(1_800);
+    });
+
+    const reply = screen.getByText(`Ran ${command}.`, { exact: false });
+    expect(reply.classList.contains("break-words")).toBe(true);
+  });
 });
