@@ -306,7 +306,10 @@ type HastNode = {
   children?: HastNode[];
 };
 
-const firstStrongDir = (node: HastNode): "ltr" | "rtl" | undefined => {
+const firstStrongDir = (
+  node: HastNode,
+  includeCode = false,
+): "ltr" | "rtl" | undefined => {
   if (node.type === "text") {
     for (const char of node.value ?? "") {
       if (RTL_STRONG_NON_LETTER.test(char)) return "rtl";
@@ -316,7 +319,16 @@ const firstStrongDir = (node: HastNode): "ltr" | "rtl" | undefined => {
     return undefined;
   }
   for (const child of node.children ?? []) {
-    const dir = firstStrongDir(child);
+    // Prose skips inline code with its own dir. A fence or a code-only
+    // tight item has no separate paragraph to align with.
+    if (
+      !includeCode &&
+      child.tagName === "code" &&
+      node.tagName !== "pre" &&
+      !(node.tagName === "li" && node.children?.length === 1)
+    )
+      continue;
+    const dir = firstStrongDir(child, includeCode);
     if (dir) return dir;
   }
   return undefined;
@@ -327,7 +339,8 @@ const firstStrongDir = (node: HastNode): "ltr" | "rtl" | undefined => {
 const rehypeContainerDir = () => (tree: HastNode) => {
   const visit = (node: HastNode) => {
     if (node.tagName === "li" || node.tagName === "blockquote") {
-      const dir = firstStrongDir(node);
+      // A container holding only inline code still follows that code.
+      const dir = firstStrongDir(node) ?? firstStrongDir(node, true);
       if (dir) node.properties = { dir, ...node.properties };
     }
     node.children?.forEach(visit);

@@ -300,6 +300,32 @@ describe("MarkdownTextPrimitive direction defaults", () => {
     expect(html).toContain('<li dir="rtl">');
   });
 
+  it("takes quote and loose list direction from prose after inline code", () => {
+    mocks.messagePartText = {
+      type: "text",
+      text: "> `foo()` \u0645\u0631\u062d\u0628\u0627\n\n- `\u05e9\u05dc\u05d5\u05dd` Hello\n\n  More",
+      status: { type: "complete" },
+    };
+
+    const html = renderToStaticMarkup(<MarkdownTextPrimitive />);
+
+    expect(html).toContain('<blockquote dir="rtl">');
+    expect(html).toContain('<li dir="ltr">');
+  });
+
+  it("follows inline code when a quote or item holds nothing else", () => {
+    mocks.messagePartText = {
+      type: "text",
+      text: "> `\u05e9\u05dc\u05d5\u05dd`\n\n- `\u0645\u0631\u062d\u0628\u0627`",
+      status: { type: "complete" },
+    };
+
+    const html = renderToStaticMarkup(<MarkdownTextPrimitive />);
+
+    expect(html).toContain('<blockquote dir="rtl">');
+    expect(html).toContain('<li dir="rtl">');
+  });
+
   it("gives inline code its own direction but not fenced code", () => {
     mocks.messagePartText = {
       type: "text",
