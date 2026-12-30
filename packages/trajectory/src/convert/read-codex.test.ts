@@ -1,8 +1,14 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { codexFold } from "./codex.ts";
+import { codexStart } from "./read-codex.ts";
 import type { Message } from "./message.ts";
-import { logFormats, readMessages, type LogEntry } from "./read-messages.ts";
+import {
+  logFormats,
+  readMessages,
+  readOutput,
+  type LogEntry,
+} from "./read-messages.ts";
 import { foldText } from "./shared.ts";
 
 type Json = Record<string, unknown>;
@@ -625,5 +631,211 @@ describe("readMessages on a Codex rollout", () => {
         children: [{ type: "compaction", summary: "So far" }],
       },
     ]);
+  });
+});
+
+describe("readMessages on a sub-agent's rollout", () => {
+  // Codex copies the parent's history into it, and says at which line the sub-agent's own begins.
+  const copied = [
+    line("session_meta", {
+      id: "t2",
+      forked_from_id: "t1",
+      subagent_history_start_ordinal: 6,
+    }),
+    line("session_meta", { id: "t1", cwd: "/repo" }),
+    event("task_started"),
+    says("u1", "user", "The parent's question"),
+    says("a1", "assistant", "The parent's answer"),
+    event("turn_aborted"),
+  ];
+  const own = [
+    event("task_started"),
+    model("gpt-6"),
+    says("a2", "assistant", "On it"),
+    item("function_call", {
+      id: "fc2",
+      call_id: "c2",
+      name: "exec_command",
+      arguments: '{"cmd":"ls"}',
+    }),
+    item("function_call_output", { call_id: "c2", output: "a.ts" }),
+    usage,
+    says("a3", "assistant", "More"),
+    usage,
+    event("task_complete"),
+  ];
+  const entries = entriesOf([...copied, ...own]);
+  const start = codexStart(entries);
+  const from = logFormats.codex({ ...options, start });
+  const pages = (count: number) => {
+    const messages: Message[] = [];
+    let page = readMessages(from, entries.toReversed(), { count });
+    for (;;) {
+      messages.unshift(...page.messages);
+      const { above } = page;
+      if (!above) return ids(messages);
+      const lines = entries.filter(({ end }) => end <= above.at).toReversed();
+      page = readMessages(from, lines, { count, tip: above.line });
+    }
+  };
+
+  it("begins where the rollout says its own lines do", () => {
+    expect(start).toBe(entries[6]!.at);
+    for (const count of [1, 2, 9]) expect(pages(count)).toEqual(["a2", "a3"]);
+    const output = readOutput(from, entries.toReversed(), {
+      message: "a2",
+      call: "c2",
+    });
+    expect(output!.text).toContain("a.ts");
+    expect(
+      readOutput(from, entries.toReversed(), { message: "a1", call: "c2" }),
+    ).toBeUndefined();
+  });
+
+  it("reads no further than that line to find it, and cuts nothing without it", () => {
+    let asked = 0;
+    const counted = (function* () {
+      for (const entry of entries) {
+        asked++;
+        yield entry;
+      }
+    })();
+    expect(codexStart(counted)).toBe(start);
+    expect(asked).toBe(7);
+    expect(codexStart(entriesOf(LOG))).toBe(0);
+    expect(codexStart([])).toBe(0);
+    expect(codexStart([{ text: "{", at: 0, end: 2 }])).toBe(0);
+    // a sub-agent's rollout that goes on after a revert: its history is in another rollout, not copied
+    const reverted = entriesOf([
+      line("session_meta", {
+        ...copied[0]!.payload,
+        subagent_history_start_ordinal: 2,
+        history_base: { thread_id: "r1", end_byte_offset: 420 },
+      }),
+      event("task_started"),
+      says("a5", "assistant", "One"),
+      says("u6", "user", "Two"),
+      says("a7", "assistant", "Three"),
+    ]);
+    const none = codexStart(reverted);
+    expect(none).toBe(0);
+    const page = readMessages(
+      logFormats.codex({ ...options, start: none }),
+      reverted.toReversed(),
+      { count: 9 },
+    );
+    expect(ids(page.messages)).toEqual(["a5", "u6", "a7"]);
+    expect(page.above).toMatchObject({ at: 420, log: "r1" });
+    const { subagent_history_start_ordinal: _, ...meta } = copied[0]!.payload;
+    const unsaid = [line("session_meta", meta), ...copied.slice(1), ...own];
+    expect(codexStart(entriesOf(unsaid))).toBe(0);
+    expect(ids(read([...copied, ...own]).messages)).toEqual([
+      "u1",
+      "a1",
+      "a2",
+      "a3",
+    ]);
+  });
+});
+
+describe("what another agent wrote to this one", () => {
+  const wrote = (id: string, text: string, more: Json[] = []) =>
+    item("agent_message", {
+      id,
+      author: "/root",
+      recipient: "/root/worker",
+      content: [{ type: "input_text", text }, ...more],
+    });
+  const sealed = { type: "encrypted_content", encrypted_content: "x" };
+  const lines = [
+    line("session_meta", { id: "t1", cwd: "/repo" }),
+    event("task_started"),
+    model("gpt-6"),
+    line("inter_agent_communication_metadata", { trigger_turn: true }),
+    wrote("amsg_1", "Look at a.ts"),
+    says("a1", "assistant", "On it"),
+    wrote("amsg_2", "And b.ts", [sealed]),
+    says("a2", "assistant", "Both done"),
+    // one without words is no message, and the answer goes on through it
+    item("agent_message", { id: "amsg_3", author: "/root", content: [sealed] }),
+    says("a3", "assistant", "Anything else?"),
+    usage,
+    event("task_complete"),
+  ];
+
+  it("is a message of its own, from the agent that the record names", () => {
+    const { messages } = read(lines);
+    expect(ids(messages)).toEqual(["amsg_1", "a1", "amsg_2", "a2"]);
+    expect(messages[0]).toMatchObject({
+      role: "user",
+      from: { name: "/root", channel: "codex" },
+      children: [{ type: "text", text: "Look at a.ts" }],
+    });
+    expect(messages[0]!.from).not.toHaveProperty("signed");
+    expect(messages[2]!.children).toEqual([{ type: "text", text: "And b.ts" }]);
+    expect(messages[3]!.children).toEqual([
+      { type: "text", text: "Both done" },
+      { type: "text", text: "Anything else?" },
+    ]);
+    for (const count of [1, 2, 3])
+      expect(inPages(lines, count)).toEqual(messages);
+  });
+
+  it("is a step of the whole document too", () => {
+    const fold = foldText(
+      codexFold(options),
+      lines.map((one) => JSON.stringify(one)).join("\n"),
+    );
+    expect(
+      fold.steps.map(({ source, content }) => [source, content?.[0]?.text]),
+    ).toEqual([
+      ["user", "Look at a.ts"],
+      ["agent", "On it"],
+      ["user", "And b.ts"],
+      ["agent", "Both done"],
+    ]);
+  });
+});
+
+describe("readOutput on a Codex rollout", () => {
+  it("gives a call's whole output", () => {
+    const long = "line of output\n".repeat(3_000);
+    const lines = LOG.map((one) =>
+      one.payload["type"] === "function_call_output"
+        ? item("function_call_output", { call_id: "c1", output: long })
+        : one,
+    );
+    const [ran] = read(lines)
+      .messages.flatMap(({ children }) => children)
+      .filter((part) => part.type === "call");
+    const whole = (message: string, call: string) =>
+      readOutput(format, entriesOf(lines).toReversed(), { message, call });
+    const output = whole("rs1", "c1")!;
+    expect(ran).toMatchObject({ id: "c1", bytes: output.bytes });
+    expect(output.text.startsWith(ran!.preview!)).toBe(true);
+    expect(output.text.length).toBeGreaterThan(long.length - 10);
+    expect(whole("rs1", "c0")).toBeUndefined();
+    expect(whole("a1", "c1")).toBeUndefined();
+    expect(whole("u1", "c1")).toBeUndefined();
+    expect(whole("missing", "c1")).toBeUndefined();
+    const later = [
+      ...lines,
+      event("task_started"),
+      says("u3", "user", "Again"),
+      item("reasoning", { id: "rs3", summary: [] }),
+      item("function_call", {
+        id: "fc2",
+        call_id: "c2",
+        name: "exec_command",
+        arguments: '{"cmd":"pwd"}',
+      }),
+      item("function_call_output", { call_id: "c2", output: "/repo" }),
+    ];
+    const from = (message: string, call: string) =>
+      readOutput(format, entriesOf(later).toReversed(), { message, call });
+    expect(from("rs3", "c2")!.text).toContain("/repo");
+    expect(from("rs1", "c1")).toEqual(output);
+    expect(from("rs1", "c2")).toBeUndefined();
+    expect(from("rs3", "c1")).toBeUndefined();
   });
 });

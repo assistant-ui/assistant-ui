@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { StrictMode } from "react";
 import {
   cleanup,
   fireEvent,
@@ -476,6 +477,265 @@ describe("TrajectoryTreeTranscript in a page", () => {
     expect(await screen.findByText("Read")).not.toBeNull();
     expect(await screen.findByText("src/index.ts")).not.toBeNull();
   });
+
+  it("resets turn keys and expanded state when switching runs while keeping mounted fallback deduplication", async () => {
+    const runDoc = (id: string, steps: Step[]): TrajectoryDocument => ({
+      meta: { schema_version: "trajectory-v1", document_type: "trajectories" },
+      trajectories: [
+        {
+          type: "trajectory",
+          trajectory_id: id,
+          trajectory: {
+            status: "completed",
+            environments: [{ cwd: "/repo" }],
+          },
+          steps,
+        },
+      ],
+    });
+    const runA = toTree(
+      runDoc("run-a", [
+        {
+          step_id: 1,
+          source: "system",
+          content: [
+            {
+              type: "text",
+              text: "<system-reminder>Run A reminder</system-reminder>",
+            },
+          ],
+        },
+        {
+          step_id: 2,
+          source: "agent",
+          content: [
+            { type: "action", action_id: "read-1" },
+            { type: "action", action_id: "custom-a" },
+          ],
+          actions: [
+            {
+              action_id: "read-1",
+              name: "Read",
+              arguments: { file_path: "/repo/a.ts" },
+              output: [{ type: "text", text: "const a = 1;" }],
+            },
+            {
+              action_id: "custom-a",
+              name: "custom_lookup",
+              arguments: { q: "alpha" },
+              output: [{ type: "text", text: "alpha" }],
+            },
+          ],
+        },
+        {
+          step_id: 3,
+          source: "agent",
+          content: [{ type: "text", text: "Run A done." }],
+        },
+      ]),
+    )!;
+    const runB = toTree(
+      runDoc("run-b", [
+        {
+          step_id: 1,
+          source: "system",
+          content: [
+            {
+              type: "text",
+              text: "<system-reminder>Run B reminder</system-reminder>",
+            },
+          ],
+        },
+        {
+          step_id: 2,
+          source: "agent",
+          content: [
+            { type: "action", action_id: "read-1" },
+            { type: "action", action_id: "custom-b" },
+          ],
+          actions: [
+            {
+              action_id: "read-1",
+              name: "Read",
+              arguments: { file_path: "/repo/b.ts" },
+              output: [{ type: "text", text: "const b = 2;" }],
+            },
+            {
+              action_id: "custom-b",
+              name: "custom_lookup",
+              arguments: { q: "beta" },
+              output: [{ type: "text", text: "beta" }],
+            },
+          ],
+        },
+        {
+          step_id: 3,
+          source: "user",
+          content: [{ type: "text", text: "Follow-up in Run B" }],
+        },
+      ]),
+    )!;
+
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+    try {
+      const onFallback = vi.fn();
+      const { rerender } = render(
+        <StrictMode>
+          <TrajectoryTreeTranscript tree={runA} onFallback={onFallback} />
+        </StrictMode>,
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: "System reminder" }));
+      expect(screen.getByText("Run A reminder")).not.toBeNull();
+      await open("Read");
+      expect(onFallback).toHaveBeenCalledTimes(1);
+      expect(onFallback).toHaveBeenLastCalledWith({
+        kind: "tool",
+        name: "custom_lookup",
+        action_id: "custom-a",
+      });
+
+      rerender(
+        <StrictMode>
+          <TrajectoryTreeTranscript tree={runB} onFallback={onFallback} />
+        </StrictMode>,
+      );
+
+      expect(consoleError).not.toHaveBeenCalled();
+      expect(
+        screen
+          .getByRole("button", { name: "System reminder" })
+          .getAttribute("aria-expanded"),
+      ).toBe("false");
+      expect(screen.queryByText("Run B reminder")).toBeNull();
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(screen.getByText("Follow-up in Run B")).not.toBeNull();
+      expect(onFallback).toHaveBeenCalledTimes(1);
+
+      // An explicit remount starts a fresh fallback cycle.
+      rerender(
+        <StrictMode>
+          <TrajectoryTreeTranscript
+            key="run-b"
+            tree={runB}
+            onFallback={onFallback}
+          />
+        </StrictMode>,
+      );
+      expect(onFallback).toHaveBeenCalledTimes(2);
+      expect(onFallback).toHaveBeenLastCalledWith({
+        kind: "tool",
+        name: "custom_lookup",
+        action_id: "custom-b",
+      });
+      expect(consoleError).not.toHaveBeenCalled();
+    } finally {
+      consoleError.mockRestore();
+    }
+  });
+
+  it("resets turn keys and expanded state when TrajectoryTranscript switches documents", async () => {
+    const makeDoc = (id: string, steps: Step[]): TrajectoryDocument => ({
+      meta: { schema_version: "trajectory-v1", document_type: "trajectories" },
+      trajectories: [
+        {
+          type: "trajectory",
+          trajectory_id: id,
+          trajectory: {
+            status: "completed",
+            environments: [{ cwd: "/repo" }],
+          },
+          steps,
+        },
+      ],
+    });
+
+    const docA = makeDoc("doc-a", [
+      {
+        step_id: 1,
+        source: "system",
+        content: [
+          {
+            type: "text",
+            text: "<system-reminder>Doc A reminder</system-reminder>",
+          },
+        ],
+      },
+      {
+        step_id: 2,
+        source: "agent",
+        content: [{ type: "action", action_id: "a1" }],
+        actions: [
+          {
+            action_id: "a1",
+            name: "Read",
+            arguments: { file_path: "/repo/a.ts" },
+            output: [{ type: "text", text: "const a = 1;" }],
+          },
+        ],
+      },
+      {
+        step_id: 3,
+        source: "agent",
+        content: [{ type: "text", text: "Doc A done." }],
+      },
+    ]);
+    const docB = makeDoc("doc-b", [
+      {
+        step_id: 1,
+        source: "system",
+        content: [
+          {
+            type: "text",
+            text: "<system-reminder>Doc B reminder</system-reminder>",
+          },
+        ],
+      },
+      {
+        step_id: 2,
+        source: "agent",
+        content: [{ type: "action", action_id: "b1" }],
+        actions: [
+          {
+            action_id: "b1",
+            name: "Read",
+            arguments: { file_path: "/repo/b.ts" },
+            output: [{ type: "text", text: "const b = 2;" }],
+          },
+        ],
+      },
+      {
+        step_id: 3,
+        source: "user",
+        content: [{ type: "text", text: "Next prompt" }],
+      },
+    ]);
+
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+    try {
+      const { rerender } = render(<TrajectoryTranscript document={docA} />);
+      fireEvent.click(
+        await screen.findByRole("button", { name: "System reminder" }),
+      );
+      expect(screen.getByText("Doc A reminder")).not.toBeNull();
+
+      rerender(<TrajectoryTranscript document={docB} />);
+      expect(await screen.findByText("Next prompt")).not.toBeNull();
+      expect(consoleError).not.toHaveBeenCalled();
+      expect(
+        screen
+          .getByRole("button", { name: "System reminder" })
+          .getAttribute("aria-expanded"),
+      ).toBe("false");
+      expect(screen.queryByText("Doc B reminder")).toBeNull();
+    } finally {
+      consoleError.mockRestore();
+    }
+  });
 });
 
 describe("a tree from another program, or a newer one", () => {
@@ -618,6 +878,37 @@ describe("a tree from another program, or a newer one", () => {
     );
   });
 
+  it("measures the statement after a heredoc without a body", async () => {
+    const ranges = Range.prototype as { getClientRects?: unknown };
+    ranges.getClientRects = () => [new DOMRect(0, 0, 10, 10)];
+    try {
+      const command = "cat > a <<'EOF'\nEOF\nls";
+      const { container } = await draw([
+        {
+          action_id: "a",
+          name: "Bash",
+          arguments: { command },
+          extensions: {
+            "com.assistant-ui.bakeoff": {
+              commands: [
+                { text: "cat > a <<'EOF'\nEOF", exit_code: 0 },
+                { text: "ls", exit_code: 1 },
+              ],
+            },
+          },
+        },
+      ]);
+      await waitFor(() =>
+        expect(
+          container.querySelector('[data-statement="failed"]'),
+        ).not.toBeNull(),
+      );
+      expect(container.querySelector('[data-statement="done"]')).not.toBeNull();
+    } finally {
+      delete ranges.getClientRects;
+    }
+  });
+
   it("keeps a line within its row, whatever columns it names", async () => {
     const { container } = render(
       <TrajectoryTreeTranscript
@@ -632,10 +923,13 @@ describe("a tree from another program, or a newer one", () => {
       />,
     );
     const line = container.querySelector<HTMLElement>("[data-command-line]")!;
-    expect(line.style.paddingInlineStart).toBe("0ch");
-    expect(line.style.textIndent).toMatch(/^-?0ch$/);
+    expect(line.style.paddingInlineStart).toBe("min(0ch, 50%)");
+    expect(line.style.textIndent).toBe("min(0ch - min(0ch, 100%), 0px)");
     const guides = [...line.querySelectorAll<HTMLElement>(".w-px")];
-    expect(guides.map((guide) => guide.style.left)).toEqual(["200ch", "0ch"]);
+    expect(guides.map((guide) => guide.style.left)).toEqual([
+      "max(0px, min(200ch, 50% - 1ch))",
+      "max(0px, min(0ch, 50% - 1ch))",
+    ]);
   });
 
   it("says that a call still runs, and how large a cut output was", async () => {

@@ -84,7 +84,10 @@ import { useGeneratedSuggestions } from "./useGeneratedSuggestions";
 import { useStreamingTiming } from "./useStreamingTiming";
 import { useMessageQueue } from "./useMessageQueue";
 import { aiSDKExtras } from "../aiSDKExtras";
-import { UNKNOWN_OUTCOME_ERROR_TEXT } from "../utils/unknownToolOutcome";
+import {
+  STOPPED_RUN_ERROR_TEXT,
+  UNKNOWN_OUTCOME_ERROR_TEXT,
+} from "../utils/unknownToolOutcome";
 
 export type CustomToCreateMessageFunction = <
   UI_MESSAGE extends UIMessage = UIMessage,
@@ -145,8 +148,9 @@ export type AISDKRuntimeAdapter<UI_MESSAGE extends UIMessage = UIMessage> =
      * When enabled (default), the pending tool calls will be marked as failed with an error message
      * indicating the user cancelled the tool call by sending a new message. A backend call whose
      * arguments were complete when its run failed may have run, so it is answered with an unknown
-     * outcome instead and stays interrupted. This applies to every tool not registered on the client
-     * as a `frontend` or `human` tool; register a confirmation tool with `type: "human"` to keep it
+     * outcome instead and stays interrupted. When the user stopped the run, the answer says so and
+     * that the call may have run. This applies to every tool not registered on the client as a
+     * `frontend` or `human` tool; register a confirmation tool with `type: "human"` to keep it
      * cancelled.
      *
      * @default true
@@ -741,10 +745,13 @@ export const useAISDKRuntime = <UI_MESSAGE extends UIMessage = UIMessage>(
       const next = messages.map((message) => {
         if (message.role !== "assistant") return message;
         const stored = runStatuses.get(message.id);
+        const runStopped =
+          cancelledMessageIds.has(message.id) ||
+          (stored?.type === "incomplete" && stored.reason === "cancelled");
         const runFailed =
-          !cancelledMessageIds.has(message.id) &&
+          !runStopped &&
           (stored
-            ? stored.type === "incomplete" && stored.reason !== "cancelled"
+            ? stored.type === "incomplete"
             : failed?.chatId === chatHelpers.id &&
               failed.messageIds.has(message.id));
 
@@ -762,14 +769,16 @@ export const useAISDKRuntime = <UI_MESSAGE extends UIMessage = UIMessage>(
           messageChanged = true;
           const { approval: _approval, ...rest } = part;
           if (
-            runFailed &&
+            (runStopped || runFailed) &&
             part.state === "input-available" &&
             runsOnBackend(getToolName(part))
           ) {
             return {
               ...rest,
               state: "output-error" as const,
-              errorText: UNKNOWN_OUTCOME_ERROR_TEXT,
+              errorText: runStopped
+                ? STOPPED_RUN_ERROR_TEXT
+                : UNKNOWN_OUTCOME_ERROR_TEXT,
             };
           }
           return {

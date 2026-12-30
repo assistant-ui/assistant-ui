@@ -541,6 +541,7 @@ export function TrajectoryTreeTranscript({
         <ol className="text-foreground mx-auto flex w-full max-w-[600px] flex-col gap-4 px-4 py-14 text-sm leading-[1.55]">
           {tree && index ? (
             <Turns
+              key={tree.id}
               run={tree}
               index={index}
               header={

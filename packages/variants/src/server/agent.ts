@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { constants } from "node:fs";
 import { lstat, mkdir, open, realpath } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
+import { clipText } from "../clipText";
 
 /** The mailbox directory at the project root; gitignored. */
 export const MAILBOX = ".variants";
@@ -140,7 +141,7 @@ const parseEvent = (line: string): AgentEvent | undefined => {
       ts: typeof ts === "string" ? ts.slice(0, 40) : "",
       re: re.slice(0, 64),
       type,
-      ...(typeof text === "string" ? { text: text.slice(0, MAX_TEXT) } : {}),
+      ...(typeof text === "string" ? { text: clipText(text, MAX_TEXT) } : {}),
       ...(typeof ok === "boolean" ? { ok } : {}),
       ...(reload === true ? { reload: true } : {}),
     };

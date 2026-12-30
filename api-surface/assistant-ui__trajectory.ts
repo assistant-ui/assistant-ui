@@ -242,7 +242,7 @@ interface ClaudeCodeFoldOptions {
     meta?: Json$1;
     parent: string;
   };
-  persisted?: (name: string) => string | undefined;
+  persisted?: (name: string, call: string) => string | undefined;
 }
 
 type Code = SafeCode;
@@ -476,7 +476,7 @@ interface LogFormat {
     })[];
     above: MessagePage["above"];
   };
-  fold(): LogFold;
+  fold(saved?: (path: string, call: string) => string | undefined): LogFold;
   marksEnd?: boolean;
 }
 
@@ -1288,6 +1288,8 @@ declare function codexFold(_param4: CodexFoldOptions): LogFold;
 
 declare const codexSessionDocument: (trajectories: TrajectoryWithSteps[], session: string | undefined) => TrajectoryDocument;
 
+declare function codexStart(linesFromTheStart: Iterable<LogEntry>): number;
+
 declare function codexStream(): {
   push(notification: {
     method: string;
@@ -1300,7 +1302,7 @@ declare function convert(files: ReadonlyMap<string, string>): TrajectoryDocument
 declare function convert$1(files: ReadonlyMap<string, string>): TrajectoryDocument;
 
 declare namespace entry_convert_exports {
-  export { AgentFiles, AntigravityFoldOptions, BAKEOFF_NAMESPACE, BakeoffCommand, ClaudeCodeFold, ClaudeCodeFoldOptions, CodexFoldOptions, Converter, FileRole, FileSummary, LogEntry, LogFold, Message, MessageCall, MessagePage, MessagePart, NAMESPACE, T3CodeFoldOptions, TracehubMessage, TracehubSession, TracehubTurn, Usage, agentFiles, antigravity, antigravityFold, antigravitySessionDocument, claudeCode, claudeCodeFold, sessionDocument as claudeCodeSessionDocument, subagentOf as claudeCodeSubagentOf, codex, codexFold, codexSessionDocument, codexStream, converters, documentMeta, emptySummary, finish, foldLines, foldText, fromOpenCode, fromTracehub, interrupted, isoTime, link, logFormats, modelsOf, oneLogDocument, readMessages, readT3CodeMessages, sessionOf, stretchTimes, t3code, t3codeFold, t3codeSessionDocument, traceFiles, usageOf };
+  export { AgentFiles, AntigravityFoldOptions, BAKEOFF_NAMESPACE, BakeoffCommand, ClaudeCodeFold, ClaudeCodeFoldOptions, CodexFoldOptions, Converter, FileRole, FileSummary, LogEntry, LogFold, Message, MessageCall, MessagePage, MessagePart, NAMESPACE, T3CodeFoldOptions, TracehubMessage, TracehubSession, TracehubTurn, Usage, agentFiles, antigravity, antigravityFold, antigravitySessionDocument, claudeCode, claudeCodeFold, sessionDocument as claudeCodeSessionDocument, subagentOf as claudeCodeSubagentOf, codex, codexFold, codexSessionDocument, codexStart, codexStream, converters, documentMeta, emptySummary, finish, foldLines, foldText, fromOpenCode, fromTracehub, interrupted, isoTime, link, logFormats, modelsOf, oneLogDocument, readMessages, readOutput, readT3CodeMessages, sessionOf, stretchTimes, t3code, t3codeFold, t3codeSessionDocument, traceFiles, usageOf };
 }
 
 declare const converters: Record<string, Converter>;
@@ -1356,6 +1358,7 @@ declare function link(doc: TrajectoryDocument): TrajectoryDocument;
 declare const logFormats: Record<"claude-code" | "codex", (options: {
   path: string;
   session: string;
+  start?: number;
 }) => LogFormat>;
 
 declare function messageTree(message: Message, options: MessageTreeOptions): Promise<MessageTree>;
@@ -1383,10 +1386,19 @@ declare function readMessages(format: LogFormat, lines: Iterable<LogEntry>, opti
   tip?: string;
 }): MessagePage;
 
-declare function readT3CodeMessages(_param7: T3CodeFoldOptions & {
+declare function readOutput(format: LogFormat, lines: Iterable<LogEntry>, _param7: {
+  message: string;
+  call: string;
+  saved?: (path: string) => string | undefined;
+}): {
+  text: string;
+  bytes?: number;
+} | undefined;
+
+declare function readT3CodeMessages(_param8: T3CodeFoldOptions & {
   records: Iterable<string>;
   rows: Iterable<string>;
-}, _param8: {
+}, _param9: {
   count: number;
   tip?: string;
 }): MessagePage;

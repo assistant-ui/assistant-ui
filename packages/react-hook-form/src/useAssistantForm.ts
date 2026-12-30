@@ -211,6 +211,40 @@ const holdsStringValue = (
   return typeof current !== "number" && typeof current !== "boolean";
 };
 
+const holdsList = (field: Field, current: unknown): boolean => {
+  const { ref, refs } = field._f;
+  if (
+    typeof HTMLElement === "undefined" ||
+    !(getFieldReference(field) instanceof HTMLElement)
+  ) {
+    return Array.isArray(current);
+  }
+  if (ref.type !== "checkbox") return ref.type === "select-multiple";
+  return Array.isArray(current) || (refs !== undefined && refs.length > 1);
+};
+
+const toFieldValue = (
+  field: Field,
+  current: unknown,
+  value: string | number | boolean,
+): unknown => {
+  const list = holdsList(field, current);
+  const held = list && Array.isArray(current) ? current[0] : current;
+  if (list && (value === "" || (value === false && typeof held !== "boolean")))
+    return [];
+  if (list && value === true && field._f.ref.type === "checkbox") {
+    return field._f.refs?.flatMap((box) =>
+      box.value === undefined || (box.disabled && !box.checked)
+        ? []
+        : [box.value],
+    );
+  }
+  const entry = holdsStringValue(getFieldReference(field), held, value)
+    ? String(value)
+    : value;
+  return list ? [entry] : entry;
+};
+
 export const useAssistantForm = <
   TFieldValues extends FieldValues = FieldValues,
   TContext = any,
@@ -390,11 +424,8 @@ export const useAssistantForm = <
                 message: `The form has no field named "${args.name}" that can be set.`,
               };
             }
-            const fieldReference = getFieldReference(field);
             const current: unknown = getValues(name as Path<TFieldValues>);
-            const next = holdsStringValue(fieldReference, current, args.value)
-              ? String(args.value)
-              : args.value;
+            const next = toFieldValue(field, current, args.value);
             // Mirrors react-hook-form's skipValidation for a change event, so
             // the write validates when typing into the field would.
             const { mode, reValidateMode } = control._options;

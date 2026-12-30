@@ -2302,6 +2302,119 @@ describe("A2AThreadController", () => {
       ]);
     });
 
+    const replyWithContext = (contextId: string): A2AStreamEvent => ({
+      type: "message",
+      message: {
+        messageId: "m2",
+        contextId,
+        role: "agent",
+        parts: [{ text: "Direct message" }],
+      },
+    });
+
+    it("sends the contextId from an agent message on later turns", async () => {
+      const contextIds = ["ctx-1", ""];
+      const streamMessage = vi.fn().mockImplementation(async function* () {
+        yield replyWithContext(contextIds.shift() ?? "");
+      });
+      const core = createCore({ streamMessage });
+
+      await core.append(createUserAppendMessage("First"));
+      await core.append(createUserAppendMessage("Second"));
+      await core.append(createUserAppendMessage("Third"));
+
+      expect(
+        streamMessage.mock.calls.map(([message]) => message.contextId),
+      ).toEqual([undefined, "ctx-1", "ctx-1"]);
+    });
+
+    it.each([
+      { change: "re-applied", seed: "ctx-2", options: ["ctx-2"] },
+      { change: "replaced", seed: "ctx-1", options: ["ctx-2"] },
+      { change: "cleared", seed: "ctx-1", options: [undefined] },
+      { change: "set and cleared", seed: undefined, options: ["x", undefined] },
+    ])(
+      "keeps a contextId option $change before the message reply",
+      async ({ seed, options }) => {
+        const streamMessage = vi.fn();
+        const client = createMockClient({ streamMessage });
+        const core = new A2AThreadController({ client, contextId: seed });
+        streamMessage.mockImplementationOnce(async function* () {
+          for (const contextId of options) {
+            core.updateOptions({ client, contextId });
+          }
+          yield replyWithContext("ctx-1");
+        });
+        streamMessage.mockImplementation(async function* () {
+          yield replyWithContext("ctx-3");
+        });
+
+        await core.append(createUserAppendMessage("First"));
+        await core.append(createUserAppendMessage("Second"));
+        await core.append(createUserAppendMessage("Third"));
+
+        const option = options.at(-1);
+        expect(
+          streamMessage.mock.calls.map(([message]) => message.contextId),
+        ).toEqual([seed, option, option ?? "ctx-3"]);
+      },
+    );
+
+    it.each([
+      { taskContextId: "ctx-1", imports: false, expected: ["ctx-1", "t1"] },
+      { taskContextId: "", imports: false, expected: [undefined, "t1"] },
+      { taskContextId: "ctx-1", imports: true, expected: ["ctx-1", undefined] },
+    ])(
+      "keeps $expected when a message follows an open task (import between: $imports)",
+      async ({ taskContextId, imports, expected }) => {
+        const streamMessage = vi.fn().mockImplementation(async function* () {
+          yield {
+            type: "statusUpdate",
+            event: {
+              taskId: "t1",
+              contextId: taskContextId,
+              status: { state: "input_required" },
+            },
+          } satisfies A2AStreamEvent;
+          if (imports) core.applyExternalMessages([]);
+          yield replyWithContext("ctx-2");
+        });
+        const core = createCore({ streamMessage });
+
+        await core.append(createUserAppendMessage("First"));
+        await core.append(createUserAppendMessage("Second"));
+
+        const { contextId, taskId } = streamMessage.mock.calls[1]![0];
+        expect([contextId, taskId]).toEqual(expected);
+      },
+    );
+
+    it("does not pair an open task with a message's contextId after the option is cleared", async () => {
+      const streamMessage = vi.fn();
+      const client = createMockClient({ streamMessage });
+      const core = new A2AThreadController({ client, contextId: "ctx-1" });
+      streamMessage.mockImplementationOnce(async function* () {
+        yield statusUpdateEvent("input_required");
+      });
+      streamMessage.mockImplementation(async function* () {
+        yield replyWithContext("ctx-2");
+      });
+
+      await core.append(createUserAppendMessage("First"));
+      core.updateOptions({ client, contextId: undefined });
+      await core.append(createUserAppendMessage("Second"));
+      await core.append(createUserAppendMessage("Third"));
+
+      expect(
+        streamMessage.mock.calls
+          .slice(1)
+          .map(([message]) => [message.contextId, message.taskId]),
+      ).toEqual([
+        [undefined, "t1"],
+        [undefined, "t1"],
+      ]);
+    });
+
     it("ignores user-role message events", async () => {
       const core = createCore({
         streamMessage: vi.fn().mockImplementation(async function* () {

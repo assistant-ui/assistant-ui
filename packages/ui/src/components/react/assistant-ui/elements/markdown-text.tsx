@@ -116,6 +116,19 @@ const CodeHeader: FC<CodeHeaderProps> = ({ language, code }) => {
   );
 };
 
+const PROSE_LANGUAGES = new Set([
+  "text",
+  "txt",
+  "plain",
+  "plaintext",
+  "markdown",
+  "md",
+]);
+
+// Code reads left to right on RTL pages too. Prose follows the page.
+const isCodeLanguage = (language: string | undefined) =>
+  !!language && !PROSE_LANGUAGES.has(language.toLowerCase());
+
 const defaultComponents = memoizeMarkdownComponents({
   h1: ({ className, ...props }) => (
     <h1
@@ -334,5 +347,10 @@ const defaultComponents = memoizeMarkdownComponents({
       />
     );
   },
+  SyntaxHighlighter: ({ components: { Pre, Code }, language, code }) => (
+    <Pre {...(isCodeLanguage(language) && { dir: "ltr" })}>
+      <Code>{code}</Code>
+    </Pre>
+  ),
   CodeHeader,
 });
