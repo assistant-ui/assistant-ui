@@ -6,8 +6,16 @@ import type {
   McpAppsRemoteHostOptions,
 } from "./types";
 
-const truncateBody = (body: string) =>
-  body.length > 500 ? `${body.slice(0, 500)}...` : body;
+const MAX_ERROR_BODY = 500;
+
+/** Cuts a long error body, one unit early where the cut would split a surrogate pair (which renders as U+FFFD). */
+const truncateBody = (body: string) => {
+  if (body.length <= MAX_ERROR_BODY) return body;
+  const last = body.charCodeAt(MAX_ERROR_BODY - 1);
+  const end =
+    last >= 0xd800 && last <= 0xdbff ? MAX_ERROR_BODY - 1 : MAX_ERROR_BODY;
+  return `${body.slice(0, end)}...`;
+};
 
 const extractErrorBody = (body: string): string | undefined => {
   const trimmed = body.trim();
