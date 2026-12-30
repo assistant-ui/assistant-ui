@@ -666,7 +666,7 @@ export const ToolCall = memo(function ToolCall({
             </>
           ) : null}
           {label.meta && hasMeta(label.meta) ? (
-            <span className="text-muted-foreground ms-2 text-xs whitespace-nowrap">
+            <span className="text-muted-foreground ms-2 text-xs">
               <MetaView meta={label.meta} />
             </span>
           ) : null}
