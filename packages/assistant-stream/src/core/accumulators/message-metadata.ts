@@ -7,13 +7,29 @@ import type {
 import type { GorpStreamAccumulator } from "../gorp/GorpStreamAccumulator";
 import type { TimingTracker } from "./TimingTracker";
 
+const isNonTerminalError = (message: AssistantMessage): boolean => {
+  if (
+    message.status?.type !== "incomplete" ||
+    message.status?.reason !== "error"
+  ) {
+    return false;
+  }
+  const error = message.status.error;
+  const severity =
+    typeof error === "object" && error !== null && "severity" in error
+      ? error.severity
+      : undefined;
+  return severity === "warning" || severity === "info";
+};
+
 export const handleMessageFinish = (
   message: AssistantMessage,
   chunk: AssistantStreamChunk & { type: "message-finish" },
 ): AssistantMessage => {
   if (
     message.status?.type === "incomplete" &&
-    message.status?.reason === "error"
+    message.status?.reason === "error" &&
+    !isNonTerminalError(message)
   ) {
     return message;
   }
@@ -87,6 +103,14 @@ export const handleErrorChunk = (
     chunk.severity === "info"
       ? chunk.severity
       : undefined;
+  if (
+    (severity === "warning" || severity === "info") &&
+    message.status?.type === "incomplete" &&
+    message.status?.reason === "error" &&
+    !isNonTerminalError(message)
+  ) {
+    return message;
+  }
   return {
     ...message,
     status: {
