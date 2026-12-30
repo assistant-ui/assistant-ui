@@ -67,6 +67,24 @@ describe("SimpleTextAttachmentAdapter", () => {
   const makeFile = (contents: string, name = "notes.md") =>
     new File([contents], name, { type: "text/markdown" });
 
+  it.each([
+    ["notes.md", ""],
+    ["report.csv", "application/vnd.ms-excel"],
+  ])("accepts %s reported as type %j", (name, type) => {
+    const { accept } = new SimpleTextAttachmentAdapter();
+    expect(fileMatchesAccept({ name, type }, accept)).toBe(true);
+  });
+
+  it("rejects an Excel workbook", () => {
+    const { accept } = new SimpleTextAttachmentAdapter();
+    expect(
+      fileMatchesAccept(
+        { name: "report.xls", type: "application/vnd.ms-excel" },
+        accept,
+      ),
+    ).toBe(false);
+  });
+
   it("adds a file as a pending document attachment", async () => {
     const pending = (await new SimpleTextAttachmentAdapter().add({
       file: makeFile("hello"),

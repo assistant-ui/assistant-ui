@@ -141,8 +141,9 @@ const escapeAttachmentName = (name: string) =>
     .replaceAll(">", "&gt;");
 
 export class SimpleTextAttachmentAdapter implements AttachmentAdapter {
+  // Some systems report these files with no type, or .csv as Excel's.
   public accept =
-    "text/plain,text/html,text/markdown,text/csv,text/xml,text/json,application/json,text/css";
+    "text/plain,text/html,text/markdown,text/csv,text/xml,text/json,application/json,text/css,.txt,.html,.md,.csv,.xml,.json,.css";
 
   public async add(state: { file: File }): Promise<PendingAttachment> {
     return {
