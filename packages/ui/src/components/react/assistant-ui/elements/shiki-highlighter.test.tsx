@@ -151,6 +151,21 @@ describe("SyntaxHighlighter", () => {
     expect(container.querySelector("pre.shiki")?.textContent).toBe(rendered);
   });
 
+  it.each(["\r\r", "\r\n\r\n"])(
+    "drops blank lines that end with %j and keeps the indentation",
+    (blankLines) => {
+      const { container } = render(
+        <SyntaxHighlighter
+          code={`${blankLines}    return 1`}
+          language="python"
+          streaming
+        />,
+      );
+
+      expect(container.querySelector("pre")?.textContent).toBe("    return 1");
+    },
+  );
+
   it("marks only the requested one-based lines after highlighting resolves", async () => {
     useShikiHighlighterMock.mockReturnValue(null);
     const { rerender } = render(
