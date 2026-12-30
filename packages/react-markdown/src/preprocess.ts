@@ -1007,7 +1007,7 @@ function emitDisplayMath(
  * the single dollar, since a longer run at the start of a line opens a fence.
  */
 function emitInlineMath(body: string): string {
-  if (!body.includes("$") || body.includes("\n")) return `$${body}$`;
+  if (!body.includes("$") || /[\r\n]/.test(body)) return `$${body}$`;
   const runs = new Set(body.match(/\$+/g));
   let fence = "$";
   while (runs.has(fence)) fence += "$";

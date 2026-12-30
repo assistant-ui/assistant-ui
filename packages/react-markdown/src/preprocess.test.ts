@@ -794,11 +794,14 @@ describe("rewriteCustomMathTags", () => {
     ).toBe("Cost $$ \\$5 \\times 3 $$ total");
   });
 
-  it("does not open a display fence for a multiline inline tag", () => {
-    expect(rewriteCustomMathTags("[/inline]a\nb = \\$5[/inline]\ntail")).toBe(
-      "$a\nb = \\$5$\ntail",
-    );
-  });
+  it.each(["\n", "\r\n", "\r"])(
+    "does not open a display fence for an inline tag that spans %j",
+    (eol) => {
+      expect(
+        rewriteCustomMathTags(`[/inline]a${eol}b = \\$5[/inline]${eol}tail`),
+      ).toBe(`$a${eol}b = \\$5$${eol}tail`);
+    },
+  );
 
   it("leaves a tag inside an inline code span as written", () => {
     expect(rewriteCustomMathTags("`[/math]x[/math]`")).toBe(
