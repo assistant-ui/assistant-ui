@@ -292,6 +292,11 @@ const autoDirBlock =
 const RTL_STRONG =
   /[\u0590-\u05FF\u0600-\u06FF\u0700-\u074F\u0750-\u077F\u0780-\u07BF\u07C0-\u07FF\u08A0-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/;
 const LETTER = /\p{L}/u;
+// Non-letters in those blocks whose bidi class is still R/AL (strong), e.g.
+// U+05BE HEBREW PUNCTUATION MAQAF and the NKo digits; the rest (Arabic-Indic
+// digits are AN, most punctuation is neutral) must not decide direction.
+const RTL_STRONG_NON_LETTER =
+  /[\u05BE\u05C0\u05C3\u05C6\u05F3\u05F4\u0608\u060B\u060D\u061B-\u061F\u066D\u06D4\u06FD\u06FE\u0700-\u070D\u070F\u07C0-\u07C9\u07FE\u07FF\uFBB2-\uFBC2\uFDFC]/;
 
 type HastNode = {
   type: string;
@@ -304,8 +309,7 @@ type HastNode = {
 const firstStrongDir = (node: HastNode): "ltr" | "rtl" | undefined => {
   if (node.type === "text") {
     for (const char of node.value ?? "") {
-      // Only letters are strong: digits in these blocks (Arabic-Indic, bidi
-      // class AN) and punctuation must not decide the direction.
+      if (RTL_STRONG_NON_LETTER.test(char)) return "rtl";
       if (!LETTER.test(char)) continue;
       return RTL_STRONG.test(char) ? "rtl" : "ltr";
     }
