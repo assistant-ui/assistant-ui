@@ -24,8 +24,8 @@ const HANDLED: ReadonlySet<string> = new Set([
 
 /**
  * Writes an AG-UI event stream into the conversation's tree, for
- * `Conversation.run`. State, activity, subagent and custom events have no
- * node yet and are skipped.
+ * `Conversation.run`. State, activity and custom events, and everything a
+ * subagent produced, have no node yet and are skipped.
  *
  * Experimental: any release can change it.
  */
@@ -51,7 +51,7 @@ export const fromAgUiEvents =
     };
     for await (const base of events) {
       const e = base as Event;
-      if (!HANDLED.has(e.type)) continue;
+      if (!HANDLED.has(e.type) || e["subagentRunId"] !== undefined) continue;
       let id: string | undefined = e["messageId"];
       if (e.type.startsWith("TOOL_CALL_")) id = e["toolCallId"];
       if (e.type.endsWith("_CHUNK") && open?.type === e.type) id ??= open.id;

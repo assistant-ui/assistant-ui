@@ -196,6 +196,81 @@ describe("fromAgUiEvents", () => {
     expect(children).toEqual([{ type: "prose", children: [p("Hello.")] }]);
   });
 
+  it("leaves out what a subagent produced, and keeps the parent's open chunk going", async () => {
+    const subagentRunId = "sub";
+    const { children } = await run([
+      {
+        type: EventType.TOOL_CALL_START,
+        toolCallId: "ask",
+        toolCallName: "ask_weather_agent",
+      },
+      { type: EventType.TOOL_CALL_END, toolCallId: "ask" },
+      {
+        type: EventType.SUBAGENT_STARTED,
+        subagentRunId,
+        name: "weather",
+        parentToolCallId: "ask",
+      },
+      {
+        type: EventType.REASONING_MESSAGE_CHUNK,
+        messageId: "think",
+        delta: "hidden",
+        subagentRunId,
+      },
+      {
+        type: EventType.TOOL_CALL_START,
+        toolCallId: "look",
+        toolCallName: "look_up",
+        subagentRunId,
+      },
+      { type: EventType.TOOL_CALL_END, toolCallId: "look", subagentRunId },
+      {
+        type: EventType.TOOL_CALL_RESULT,
+        toolCallId: "look",
+        content: "sunny",
+        subagentRunId,
+      },
+      {
+        type: EventType.TEXT_MESSAGE_START,
+        messageId: "s",
+        role: "assistant",
+        subagentRunId,
+      },
+      {
+        type: EventType.TEXT_MESSAGE_CONTENT,
+        messageId: "s",
+        delta: "Sunny.",
+        subagentRunId,
+      },
+      { type: EventType.TEXT_MESSAGE_CHUNK, messageId: "m", delta: "It's " },
+      { type: EventType.TEXT_MESSAGE_END, messageId: "s", subagentRunId },
+      {
+        type: EventType.TEXT_MESSAGE_CHUNK,
+        messageId: "t",
+        delta: "hidden",
+        subagentRunId,
+      },
+      { type: EventType.TEXT_MESSAGE_CHUNK, delta: "sunny." },
+      { type: EventType.SUBAGENT_FINISHED, subagentRunId },
+      {
+        type: EventType.TOOL_CALL_RESULT,
+        toolCallId: "ask",
+        content: "Sunny.",
+      },
+    ]);
+    expect(children).toEqual([
+      {
+        type: "tool-call",
+        id: "ask",
+        name: "ask_weather_agent",
+        args: {},
+        status: "done",
+        children: [{ type: "tool-result", value: "Sunny." }],
+      },
+      { type: "prose", children: [p("It's sunny.")] },
+    ]);
+  });
+
   it("ends the run in error on RUN_ERROR, and tells only the server why", async () => {
     async function* failing(): AsyncGenerator<BaseEvent> {
       yield { type: EventType.RUN_ERROR, message: "boom" } as BaseEvent;
