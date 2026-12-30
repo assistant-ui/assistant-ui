@@ -300,6 +300,7 @@ const useAdkMessagesInternal = ({
           authRequests: accumulator.getAuthRequests(),
         });
         let lastTransferToAgent: string | undefined;
+        let previousMessages = initialMessages;
         let receivedEvent = false;
         const abortController = new AbortController();
         abortControllerRef.current = abortController;
@@ -342,15 +343,14 @@ const useAdkMessagesInternal = ({
             }
             const event = normalizeAdkEvent(rawEvent);
             const updatedMessages = accumulator.processEvent(event);
-            // Each event part can append at most one message, and a function call
-            // stays on the current assistant message until a later part finalizes
-            // it, so every message touched by this event is within this tail.
-            const affectedMessageCount = Math.max(
-              event.content?.parts?.length ?? 0,
-              1,
+            // Parallel branches each keep a message open, so an event can update
+            // one that sits behind newer messages. The accumulator replaces what
+            // it touches and never reorders, so a position whose reference
+            // changed is an affected message.
+            const affectedMessages = updatedMessages.filter(
+              (message, index) => message !== previousMessages[index],
             );
-            const affectedMessages =
-              updatedMessages.slice(-affectedMessageCount);
+            previousMessages = updatedMessages;
             if (affectedMessages.length > 0) {
               controller.dispatch({
                 type: "messages.remember",

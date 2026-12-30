@@ -1848,6 +1848,98 @@ describe("AdkEventAccumulator - author/agent tracking", () => {
   });
 });
 
+describe("AdkEventAccumulator - parallel branches", () => {
+  const branchEvent = (
+    author: string,
+    branch: string,
+    parts: AdkEventPart[],
+    partial = false,
+  ): AdkEvent =>
+    makeEvent({
+      author,
+      branch,
+      partial,
+      invocationId: "inv-1",
+      content: { role: "model", parts },
+    });
+
+  it.each([
+    { name: "different agents", first: "weather", second: "news" },
+    { name: "one agent in two branches", first: "worker", second: "worker" },
+  ])("keeps interleaved streams apart for $name", ({ first, second }) => {
+    const acc = new AdkEventAccumulator();
+    const send = (branch: "a" | "b", text: string, partial: boolean) =>
+      acc.processEvent(
+        branchEvent(
+          branch === "a" ? first : second,
+          `research.${branch}`,
+          [{ text }],
+          partial,
+        ),
+      );
+
+    send("a", "It is ", true);
+    send("b", "Markets ", true);
+    send("a", "sunny.", true);
+    expect(send("b", "are up.", true)).toMatchObject([
+      { author: first, content: [{ type: "text", text: "It is sunny." }] },
+      { author: second, content: [{ type: "text", text: "Markets are up." }] },
+    ]);
+
+    send("a", "It is sunny.", false);
+    const messages = send("b", "Markets are up.", false);
+    expect(messages).toHaveLength(2);
+    expect(messages).toMatchObject([
+      {
+        branch: "research.a",
+        content: [{ type: "text", text: "It is sunny." }],
+        status: { type: "complete" },
+      },
+      {
+        branch: "research.b",
+        content: [{ type: "text", text: "Markets are up." }],
+        status: { type: "complete" },
+      },
+    ]);
+  });
+
+  it("keeps a branch streaming while another branch runs a tool", () => {
+    const acc = new AdkEventAccumulator();
+    acc.processEvent(
+      branchEvent("news", "research.news", [{ text: "Markets " }], true),
+    );
+    acc.processEvent(
+      branchEvent("weather", "research.weather", [
+        { functionCall: { id: "call-1", name: "forecast", args: {} } },
+      ]),
+    );
+    acc.processEvent(
+      branchEvent("weather", "research.weather", [
+        {
+          functionResponse: {
+            id: "call-1",
+            name: "forecast",
+            response: { sky: "clear" },
+          },
+        },
+      ]),
+    );
+    const messages = acc.processEvent(
+      branchEvent("news", "research.news", [{ text: "are up." }], true),
+    );
+
+    expect(messages.map((message) => message.type)).toEqual([
+      "ai",
+      "ai",
+      "tool",
+    ]);
+    expect(messages[0]).toMatchObject({
+      author: "news",
+      content: [{ type: "text", text: "Markets are up." }],
+    });
+  });
+});
+
 describe("AdkEventAccumulator - snake_case normalization", () => {
   describe.each(["user", "agent"])("%s media", (author) => {
     it.each([
