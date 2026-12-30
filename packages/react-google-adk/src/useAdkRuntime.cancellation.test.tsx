@@ -581,4 +581,117 @@ describe("useAdkRuntime error status", () => {
       error: "recoverable error",
     });
   });
+
+  const text = (value: string, partial = true): AdkEvent => ({
+    id: value,
+    invocationId: "run-1",
+    author: "agent",
+    partial,
+    content: { role: "model", parts: [{ text: value }] },
+  });
+  const call: AdkEvent = {
+    id: "call",
+    invocationId: "run-1",
+    author: "agent",
+    content: {
+      role: "model",
+      parts: [{ functionCall: { id: "tool-1", name: "search", args: {} } }],
+    },
+  };
+  const response: AdkEvent = {
+    id: "response",
+    invocationId: "run-1",
+    author: "agent",
+    content: {
+      role: "user",
+      parts: [
+        {
+          functionResponse: {
+            id: "tool-1",
+            name: "search",
+            response: { ok: true },
+          },
+        },
+      ],
+    },
+  };
+  const failed = {
+    type: "incomplete",
+    reason: "error",
+    error: "network error",
+  };
+
+  it.each([
+    ["mid-reply", [text("The total is")], failed],
+    ["while a tool runs", [call], failed],
+    [
+      "while a tool of an earlier branch runs",
+      [
+        { ...call, branch: "a" },
+        { ...text("The total is"), branch: "b" },
+      ],
+      failed,
+    ],
+    [
+      "after a finished reply",
+      [text("done", false)],
+      { type: "complete", reason: "stop" },
+    ],
+    [
+      "after parallel replies finish in reverse order",
+      [
+        { ...text("slow"), branch: "a" },
+        { ...text("fast"), branch: "b" },
+        { ...text("fast", false), branch: "b" },
+        { ...text("slow", false), branch: "a" },
+      ],
+      { type: "complete", reason: "unknown" },
+    ],
+    [
+      "after a tool result that ends the turn",
+      [call, { ...response, actions: { skipSummarization: true } }],
+      { type: "complete", reason: "unknown" },
+    ],
+    [
+      "while a call waits for the user",
+      [{ ...call, longRunningToolIds: ["tool-1"] }],
+      { type: "requires-action", reason: "tool-calls" },
+    ],
+    [
+      "while a call from another branch waits for the user",
+      [
+        { ...call, branch: "a", longRunningToolIds: ["tool-1"] },
+        { ...text("The total is"), branch: "b" },
+      ],
+      { type: "requires-action", reason: "tool-calls" },
+    ],
+  ])(
+    "settles the reply when the connection drops %s",
+    async (_, events, status) => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      const capture = await renderAdkRuntime(async function* () {
+        yield* events;
+        throw new TypeError("network error");
+      });
+
+      act(() => {
+        capture.runtime!.thread.append({
+          role: "user",
+          content: [{ type: "text", text: "hello" }],
+        });
+      });
+      await waitFor(() => {
+        const { isRunning, messages } = capture.runtime!.thread.getState();
+        expect(isRunning).toBe(false);
+        expect(messages.map((message) => message.role)).toEqual([
+          "user",
+          "assistant",
+        ]);
+      });
+
+      expect(
+        capture.runtime!.thread.getState().messages.at(-1)?.status,
+      ).toMatchObject(status);
+    },
+  );
 });

@@ -776,3 +776,7 @@ export class AdkEventAccumulator {
     return new Map(this.messageMetadataMap);
   }
 }
+
+/** @internal A function, since the class is exported and a method would be public API. */
+export const hasOpenAdkReply = (accumulator: AdkEventAccumulator): boolean =>
+  accumulator["openMessageIds"].size > 0;
