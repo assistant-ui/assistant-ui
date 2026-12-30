@@ -43,22 +43,15 @@ describe("getSelectionMessageId", () => {
       } else {
         selection.setBaseAndExtent(first, 1, second, 0);
       }
-      const endpoints = [
-        selection.anchorNode,
-        selection.anchorOffset,
-        selection.focusNode,
-        selection.focusOffset,
-      ];
+      const { anchorNode, anchorOffset, focusNode, focusOffset } = selection;
       const text = selection.toString();
 
       expect(getSelectionMessageId(selection)).toBe("message-1");
       expect(selection.toString()).toBe(text);
-      expect([
-        selection.anchorNode,
-        selection.anchorOffset,
-        selection.focusNode,
-        selection.focusOffset,
-      ]).toEqual(endpoints);
+      expect(selection.anchorNode).toBe(anchorNode);
+      expect(selection.anchorOffset).toBe(anchorOffset);
+      expect(selection.focusNode).toBe(focusNode);
+      expect(selection.focusOffset).toBe(focusOffset);
     },
   );
 
@@ -87,22 +80,15 @@ describe("getSelectionMessageId", () => {
         backward ? first : second,
         0,
       );
-      const endpoints = [
-        selection.anchorNode,
-        selection.anchorOffset,
-        selection.focusNode,
-        selection.focusOffset,
-      ];
+      const { anchorNode, anchorOffset, focusNode, focusOffset } = selection;
       const text = selection.toString();
 
       expect(getSelectionMessageId(selection)).toBe("message-1");
       expect(selection.toString()).toBe(text);
-      expect([
-        selection.anchorNode,
-        selection.anchorOffset,
-        selection.focusNode,
-        selection.focusOffset,
-      ]).toEqual(endpoints);
+      expect(selection.anchorNode).toBe(anchorNode);
+      expect(selection.anchorOffset).toBe(anchorOffset);
+      expect(selection.focusNode).toBe(focusNode);
+      expect(selection.focusOffset).toBe(focusOffset);
     },
   );
 
@@ -152,21 +138,14 @@ describe("getSelectionMessageId", () => {
           backward ? first : second,
           backward ? 1 : 0,
         );
-        const endpoints = [
-          selection.anchorNode,
-          selection.anchorOffset,
-          selection.focusNode,
-          selection.focusOffset,
-        ];
+        const { anchorNode, anchorOffset, focusNode, focusOffset } = selection;
         const text = selection.toString();
         expect(getSelectionMessageId(selection)).toBe("message-1");
         expect(selection.toString()).toBe(text);
-        expect([
-          selection.anchorNode,
-          selection.anchorOffset,
-          selection.focusNode,
-          selection.focusOffset,
-        ]).toEqual(endpoints);
+        expect(selection.anchorNode).toBe(anchorNode);
+        expect(selection.anchorOffset).toBe(anchorOffset);
+        expect(selection.focusNode).toBe(focusNode);
+        expect(selection.focusOffset).toBe(focusOffset);
       }
     },
   );

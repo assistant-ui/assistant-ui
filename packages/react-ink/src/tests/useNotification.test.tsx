@@ -205,39 +205,18 @@ describe("useNotification", () => {
     w.mockRestore();
   });
 
-  it("fires when mounted mid-run and the run later completes", async () => {
-    snapshot = {
-      isRunning: true,
-      messages: [makeAssistantMessage("m1", { type: "running" })],
-    };
-    const w = spyStdout();
-
-    const instance = renderNotifier();
-    await flush();
-
-    snapshot = {
-      isRunning: false,
-      messages: [
-        makeAssistantMessage("m1", { type: "complete", reason: "stop" }),
-      ],
-    };
-    instance.rerender(<Notifier />);
-    await flush();
-
-    expect(w).toHaveBeenCalledTimes(2);
-    w.mockRestore();
+  const interruptedThread = (): ThreadSnapshot => ({
+    isRunning: false,
+    messages: [
+      makeAssistantMessage("m1", {
+        type: "requires-action",
+        reason: "interrupt",
+      }),
+    ],
   });
 
   it("emits needs-input on requires-action with reason interrupt", async () => {
-    snapshot = {
-      isRunning: false,
-      messages: [
-        makeAssistantMessage("m1", {
-          type: "requires-action",
-          reason: "interrupt",
-        }),
-      ],
-    };
+    snapshot = interruptedThread();
     const w = spyStdout();
 
     renderNotifier();
@@ -268,19 +247,12 @@ describe("useNotification", () => {
   });
 
   it("re-fires needs-input when a message re-enters interrupt", async () => {
-    snapshot = {
-      isRunning: false,
-      messages: [
-        makeAssistantMessage("m1", {
-          type: "requires-action",
-          reason: "interrupt",
-        }),
-      ],
-    };
+    snapshot = interruptedThread();
     const w = spyStdout();
 
     const instance = renderNotifier();
     await flush();
+    expect(w).toHaveBeenCalledTimes(1);
 
     snapshot = {
       isRunning: true,
@@ -288,16 +260,9 @@ describe("useNotification", () => {
     };
     instance.rerender(<Notifier />);
     await flush();
+    expect(w).toHaveBeenCalledTimes(1);
 
-    snapshot = {
-      isRunning: false,
-      messages: [
-        makeAssistantMessage("m1", {
-          type: "requires-action",
-          reason: "interrupt",
-        }),
-      ],
-    };
+    snapshot = interruptedThread();
     instance.rerender(<Notifier />);
     await flush();
 
@@ -305,7 +270,7 @@ describe("useNotification", () => {
     w.mockRestore();
   });
 
-  it("dedupes a stable status across rerenders", async () => {
+  it("notifies once on completion after mounting mid-run and stays silent on rerender", async () => {
     snapshot = {
       isRunning: true,
       messages: [makeAssistantMessage("m1", { type: "running" })],
@@ -314,42 +279,22 @@ describe("useNotification", () => {
 
     const instance = renderNotifier();
     await flush();
-
-    snapshot = {
-      isRunning: false,
-      messages: [
-        makeAssistantMessage("m1", { type: "complete", reason: "stop" }),
-      ],
-    };
-    instance.rerender(<Notifier />);
-    await flush();
-    instance.rerender(<Notifier />);
-    await flush();
-
-    expect(w).toHaveBeenCalledTimes(2);
-    w.mockRestore();
-  });
-
-  it("does nothing when enabled is false", async () => {
-    snapshot = {
-      isRunning: true,
-      messages: [makeAssistantMessage("m1", { type: "running" })],
-    };
-    const w = spyStdout();
-
-    const instance = renderNotifier(<Notifier config={{ enabled: false }} />);
-    await flush();
-
-    snapshot = {
-      isRunning: false,
-      messages: [
-        makeAssistantMessage("m1", { type: "complete", reason: "stop" }),
-      ],
-    };
-    instance.rerender(<Notifier config={{ enabled: false }} />);
-    await flush();
-
     expect(w).not.toHaveBeenCalled();
+
+    snapshot = {
+      isRunning: false,
+      messages: [
+        makeAssistantMessage("m1", { type: "complete", reason: "stop" }),
+      ],
+    };
+    instance.rerender(<Notifier />);
+    await flush();
+    expect(w).toHaveBeenCalledTimes(2);
+
+    instance.rerender(<Notifier />);
+    await flush();
+
+    expect(w).toHaveBeenCalledTimes(2);
     w.mockRestore();
   });
 
@@ -424,15 +369,7 @@ describe("useNotification", () => {
   });
 
   it("does not emit a stale needs-input after re-enabling", async () => {
-    snapshot = {
-      isRunning: false,
-      messages: [
-        makeAssistantMessage("m1", {
-          type: "requires-action",
-          reason: "interrupt",
-        }),
-      ],
-    };
+    snapshot = interruptedThread();
     const w = spyStdout();
 
     const instance = renderNotifier(<Notifier config={{ enabled: false }} />);
@@ -445,7 +382,7 @@ describe("useNotification", () => {
     w.mockRestore();
   });
 
-  it("does not emit a stale completion after re-enabling", async () => {
+  it("stays silent on completion while disabled and after re-enabling", async () => {
     snapshot = {
       isRunning: true,
       messages: [makeAssistantMessage("m1", { type: "running" })],
@@ -463,6 +400,7 @@ describe("useNotification", () => {
     };
     instance.rerender(<Notifier config={{ enabled: false }} />);
     await flush();
+    expect(w).not.toHaveBeenCalled();
 
     instance.rerender(<Notifier config={{ enabled: true }} />);
     await flush();
@@ -609,15 +547,7 @@ describe("useNotification", () => {
   });
 
   it("calls onNeedsInput.custom with reason interrupt", async () => {
-    snapshot = {
-      isRunning: false,
-      messages: [
-        makeAssistantMessage("m1", {
-          type: "requires-action",
-          reason: "interrupt",
-        }),
-      ],
-    };
+    snapshot = interruptedThread();
     const w = spyStdout();
     const custom = vi.fn();
 

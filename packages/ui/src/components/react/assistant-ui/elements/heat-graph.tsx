@@ -119,7 +119,10 @@ function CellTooltip() {
     <HeatGraphPrimitive.Tooltip className="bg-foreground text-background pointer-events-none rounded-md px-3 py-1.5 text-xs whitespace-nowrap">
       {({ cell }) => (
         <>
-          <strong>{cell.count} contributions</strong> on{" "}
+          <strong>
+            {cell.count} {cell.count === 1 ? "contribution" : "contributions"}
+          </strong>{" "}
+          on{" "}
           {cell.date.toLocaleDateString("en-US", {
             month: "short",
             day: "numeric",

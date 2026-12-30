@@ -61,7 +61,8 @@ export function ActivityGraph({ data }: { data: HeatGraph.DataPoint[] }) {
       <HeatGraph.Tooltip>
         {({ cell }) => (
           <div>
-            {cell.count} contributions on {cell.date.toLocaleDateString()}
+            {cell.count} {cell.count === 1 ? "contribution" : "contributions"} on{" "}
+            {cell.date.toLocaleDateString()}
           </div>
         )}
       </HeatGraph.Tooltip>
@@ -201,7 +202,11 @@ Renders only when a cell is hovered. Positioned by Radix Popper relative to the 
 
 ```tsx
 <HeatGraph.Tooltip side="top" sideOffset={8} className="...">
-  {({ cell }) => <div>{cell.count} contributions</div>}
+  {({ cell }) => (
+    <div>
+      {cell.count} {cell.count === 1 ? "contribution" : "contributions"}
+    </div>
+  )}
 </HeatGraph.Tooltip>
 ```
 

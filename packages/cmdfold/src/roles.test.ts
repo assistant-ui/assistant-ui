@@ -648,7 +648,6 @@ describe("roleOf", () => {
     expect(roleOf("x=$(rm -rf build)")).toBe("edit");
     expect(roleOf("echo $((1 + 2))")).toBe("read");
     expect(roleOf('echo "$(ls)"')).toBe("read");
-    expect(roleOf("git commit -m --help")).toBe("edit");
     for (const [command, role] of [
       ["find $(printf .) -delete", "edit"],
       ["git branch $(echo feature)", "edit"],

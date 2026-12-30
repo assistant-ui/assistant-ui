@@ -4,6 +4,7 @@ import type {
   Part,
   PermissionRequest,
   QuestionRequest,
+  Session,
   SessionStatus,
 } from "@opencode-ai/sdk/v2/client";
 import {
@@ -27,6 +28,7 @@ import type {
   PendingUserMessage,
 } from "./types";
 import {
+  SERVER_CONNECTED_EVENT_TYPE,
   STREAM_RECONNECTED_EVENT_TYPE,
   type OpenCodeEventSource,
 } from "./OpenCodeEventSource";
@@ -39,7 +41,10 @@ import {
   toMediaWireUrl,
 } from "@assistant-ui/core/internal";
 import { OPEN_CODE_REQUEST_OPTIONS } from "./openCodeRequestOptions";
-import { convertFilePart } from "./openCodeMessageProjection";
+import {
+  convertFilePart,
+  isUserSyntheticComment,
+} from "./openCodeMessageProjection";
 import { serializeOpenCodeParts } from "./serializeUserParts";
 import { OpenCodeChildSessions } from "./OpenCodeChildSessions";
 import { OpenCodeInteractionRecovery } from "./OpenCodeInteractionRecovery";
@@ -60,6 +65,9 @@ const flattenMessageParts = (message: AppendMessage) => [
   ...(message.attachments?.flatMap((attachment: any) =>
     (attachment.content ?? []).map((part: any) => ({
       ...part,
+      ...(part.type === "file" && {
+        mimeType: resolveFileMediaType(part, attachment.contentType),
+      }),
       ...(attachment.name != null && {
         filename: part.filename ?? attachment.name,
       }),
@@ -97,7 +105,7 @@ const getPromptParts = (message: AppendMessage) => {
     }
 
     if (part.type === "file") {
-      const fileMime = resolveFileMediaType(part.data, part.mimeType);
+      const fileMime = resolveFileMediaType(part);
       promptParts.push({
         type: "file",
         filename: part.filename,
@@ -117,8 +125,9 @@ const getPromptParts = (message: AppendMessage) => {
 
 const isPromptPart = (part: Part) =>
   // The server derives synthetic text from the prompt's files and adds it again
-  // when they are sent.
-  (part.type === "text" && !part.synthetic) ||
+  // when they are sent. Review comments are synthetic too, but the user wrote
+  // them.
+  (part.type === "text" && (!part.synthetic || isUserSyntheticComment(part))) ||
   part.type === "file" ||
   part.type === "agent" ||
   part.type === "subtask";
@@ -512,9 +521,17 @@ export class OpenCodeThreadController implements OpenCodeThreadControllerLike {
   private ensureEventSubscription() {
     if (this.unsubscribeFromEvents) return;
 
+    let recovered = false;
     this.unsubscribeFromEvents = this.getEventSource().subscribe((event) => {
       if (event.type === STREAM_RECONNECTED_EVENT_TYPE) {
+        recovered = true;
         this.handleStreamReconnect();
+        return;
+      }
+      if (event.type === SERVER_CONNECTED_EVENT_TYPE) {
+        // The server does not replay what it was already waiting on.
+        if (!recovered) this.recoverServerState(true);
+        recovered = true;
         return;
       }
       this.retainInteractionRecoveryEvent(event);
@@ -591,6 +608,10 @@ export class OpenCodeThreadController implements OpenCodeThreadControllerLike {
 
   private handleStreamReconnect() {
     this.refreshInBackground();
+    this.recoverServerState(false);
+  }
+
+  private recoverServerState(opening: boolean) {
     const token = ++this.reconnectSyncToken;
     const activityRevision = this.activityRevision;
 
@@ -611,6 +632,8 @@ export class OpenCodeThreadController implements OpenCodeThreadControllerLike {
         )
           return;
         const status = response.data?.[this.sessionId];
+        // A prompt sent just before opening may not have reached the server.
+        if (opening && (status?.type ?? "idle") === "idle") return;
         if (status) {
           this.dispatch({ type: "session.status", status });
         } else {
@@ -891,7 +914,15 @@ export class OpenCodeThreadController implements OpenCodeThreadControllerLike {
     this.resend = resend;
     this.dispatch({ type: "run.started" });
     try {
-      await this.revert(messageId);
+      if (!(await this.updateRevert(messageId))) {
+        if (
+          resend.run.isCurrent() &&
+          this.state.runState.type === "reverting"
+        ) {
+          this.dispatch({ type: "session.idle", sessionId: this.sessionId });
+        }
+        return;
+      }
     } finally {
       // The server has no run to abort yet, so it need not report the end of a
       // cancel that arrives here.
@@ -959,41 +990,69 @@ export class OpenCodeThreadController implements OpenCodeThreadControllerLike {
   }
 
   public async revert(messageId: string) {
+    await this.updateRevert(messageId);
+  }
+
+  public async unrevert() {
+    await this.updateRevert(undefined);
+  }
+
+  private async updateRevert(messageId: string | undefined) {
     const runLease = this.runLeases.current();
     const revertLease = this.revertLeases.begin();
-    const wasRunning = isOpenCodeStateRunning(this.state);
-    // Reverting a finished turn leaves the session idle, so the server sends no
-    // busy-to-idle transition and the transient state would never be left.
-    if (wasRunning) {
-      this.dispatch({ type: "run.reverting" });
-    }
+    const isCurrent = () => runLease.isCurrent() && revertLease.isCurrent();
+    const previous = this.state.session;
+    const supersedesResend =
+      this.resend?.run.isCurrent() && this.state.runState.type === "reverting";
+    // An idle session sends no busy-to-idle transition after a revert.
+    const wasRunning =
+      messageId !== undefined && isOpenCodeStateRunning(this.state);
+    if (wasRunning) this.dispatch({ type: "run.reverting" });
     try {
-      await this.client.session.revert(
-        {
-          sessionID: this.sessionId,
-          messageID: messageId,
-        },
-        OPEN_CODE_REQUEST_OPTIONS,
+      const sessionID = this.sessionId;
+      const { data } =
+        messageId === undefined
+          ? await this.client.session.unrevert(
+              { sessionID },
+              OPEN_CODE_REQUEST_OPTIONS,
+            )
+          : await this.client.session.revert(
+              { sessionID, messageID: messageId },
+              OPEN_CODE_REQUEST_OPTIONS,
+            );
+      const session = this.state.session;
+      if (
+        isCurrent() &&
+        data &&
+        (!session ||
+          (data.time?.updated !== undefined &&
+          session.time?.updated !== undefined
+            ? data.time.updated >= session.time.updated
+            : session === previous))
+      ) {
+        this.dispatch({ type: "session.updated", session: data });
+      }
+      if (
+        supersedesResend &&
+        isCurrent() &&
+        this.state.runState.type === "reverting"
+      ) {
+        this.dispatch({ type: "session.idle", sessionId: this.sessionId });
+      }
+      return (
+        isCurrent() &&
+        this.state.session?.revert?.messageID === data?.revert?.messageID
       );
     } catch (error) {
       if (
-        runLease.isCurrent() &&
-        revertLease.isCurrent() &&
+        (messageId !== undefined || supersedesResend) &&
+        isCurrent() &&
         (!wasRunning || this.state.runState.type === "reverting")
       ) {
         this.dispatch({ type: "run.failed", error });
       }
       throw error;
     }
-  }
-
-  public async unrevert() {
-    await this.client.session.unrevert(
-      {
-        sessionID: this.sessionId,
-      },
-      OPEN_CODE_REQUEST_OPTIONS,
-    );
   }
 
   public async fork(messageId: string) {
@@ -1119,13 +1178,22 @@ export class OpenCodeThreadController implements OpenCodeThreadControllerLike {
   private handleServerEvent(event: OpenCodeServerEvent) {
     switch (event.type) {
       case "session.updated": {
-        const session = event.properties.info;
-        if (session && typeof session === "object") {
-          this.dispatch({
-            type: "session.updated",
-            session: session as never,
-          });
+        const session = event.properties.info as Session | undefined;
+        if (!session || typeof session !== "object") return;
+        const current = this.state.session;
+        if (current && session.time?.updated !== undefined) {
+          if (session.time.updated < current.time?.updated) return;
+          // Conflicting updates within one millisecond cannot be ordered by timestamp.
+          if (
+            session.time.updated === current.time?.updated &&
+            (session.revert?.messageID !== current.revert?.messageID ||
+              session.revert?.partID !== current.revert?.partID)
+          ) {
+            void this.refreshInBackground();
+            return;
+          }
         }
+        this.dispatch({ type: "session.updated", session });
         return;
       }
 
@@ -1379,11 +1447,19 @@ export class OpenCodeThreadController implements OpenCodeThreadControllerLike {
       }
       case "part.removed": {
         syncWindow.changedMessageIds.add(event.messageId);
-        const key = historyPartKey(event.messageId, event.partId);
-        syncWindow.changedPartIds.delete(key);
-        syncWindow.updatedParts.delete(key);
-        syncWindow.pendingDeltaBases.delete(key);
-        syncWindow.removedPartIds.add(key);
+        const before = this.state.messagesById[event.messageId]?.parts;
+        const after = nextState.messagesById[event.messageId]?.parts;
+        const ids =
+          before && after && before.length > after.length + 1
+            ? before.slice(after.length).map((part) => part.id)
+            : [event.partId];
+        for (const id of ids) {
+          const key = historyPartKey(event.messageId, id);
+          syncWindow.changedPartIds.delete(key);
+          syncWindow.updatedParts.delete(key);
+          syncWindow.pendingDeltaBases.delete(key);
+          syncWindow.removedPartIds.add(key);
+        }
         break;
       }
     }

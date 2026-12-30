@@ -75,6 +75,20 @@ const inputCallEvent = (id: string, run: string): AdkEvent => ({
   },
 });
 
+const waitForToolCall = (runtime: AssistantRuntime, toolCallId: string) =>
+  waitFor(() =>
+    expect(
+      runtime.thread
+        .getState()
+        .messages.some((message) =>
+          message.content.some(
+            (part) =>
+              part.type === "tool-call" && part.toolCallId === toolCallId,
+          ),
+        ),
+    ).toBe(true),
+  );
+
 const mount = async (
   holdFirstRun = false,
   options: {
@@ -186,19 +200,7 @@ const mount = async (
   });
   await waitFor(() => expect(requests).toHaveLength(1));
   if (options.waitForCall !== null) {
-    await waitFor(() => {
-      expect(
-        capture
-          .runtime!.thread.getState()
-          .messages.some((message) =>
-            message.content.some(
-              (part) =>
-                part.type === "tool-call" &&
-                part.toolCallId === (options.waitForCall ?? "c2"),
-            ),
-          ),
-      ).toBe(true);
-    });
+    await waitForToolCall(capture.runtime!, options.waitForCall ?? "c2");
   }
   return {
     runtime: capture.runtime!,
@@ -402,17 +404,7 @@ describe("useAdkRuntime tool result batching", () => {
         content: [{ type: "text", text: "second" }],
       }),
     );
-    await waitFor(() =>
-      expect(
-        runtime.thread
-          .getState()
-          .messages.some((message) =>
-            message.content.some(
-              (part) => part.type === "tool-call" && part.toolCallId === "c2",
-            ),
-          ),
-      ).toBe(true),
-    );
+    await waitForToolCall(runtime, "c2");
     await waitFor(() =>
       expect(runtime.thread.getState().isRunning).toBe(false),
     );
@@ -446,17 +438,7 @@ describe("useAdkRuntime tool result batching", () => {
         content: [{ type: "text", text: "second" }],
       }),
     );
-    await waitFor(() =>
-      expect(
-        runtime.thread
-          .getState()
-          .messages.some((message) =>
-            message.content.some(
-              (part) => part.type === "tool-call" && part.toolCallId === "c2",
-            ),
-          ),
-      ).toBe(true),
-    );
+    await waitForToolCall(runtime, "c2");
 
     await act(async () => {
       await Promise.all([
@@ -737,17 +719,7 @@ describe("useAdkRuntime tool result batching", () => {
     );
     act(() => answer(runtime, "c1"));
     act(() => publishFirstRun(callEvent("c3", "run-1")));
-    await waitFor(() =>
-      expect(
-        runtime.thread
-          .getState()
-          .messages.some((message) =>
-            message.content.some(
-              (part) => part.type === "tool-call" && part.toolCallId === "c3",
-            ),
-          ),
-      ).toBe(true),
-    );
+    await waitForToolCall(runtime, "c3");
     act(() => answer(runtime, "c3"));
     expect(requests).toHaveLength(1);
     await act(async () => closeFirstRun());
@@ -771,17 +743,7 @@ describe("useAdkRuntime tool result batching", () => {
         content: [{ type: "text", text: "second" }],
       }),
     );
-    await waitFor(() =>
-      expect(
-        runtime.thread
-          .getState()
-          .messages.some((message) =>
-            message.content.some(
-              (part) => part.type === "tool-call" && part.toolCallId === "c2",
-            ),
-          ),
-      ).toBe(true),
-    );
+    await waitForToolCall(runtime, "c2");
     await waitFor(() =>
       expect(runtime.thread.getState().isRunning).toBe(false),
     );

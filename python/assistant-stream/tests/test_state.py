@@ -7,6 +7,7 @@ from assistant_stream.state import (
     Flusher,
     AssistantState,
     StateDraft,
+    StateOperation,
     StateProxy,
     deep_apply,
     lookup_state,
@@ -261,6 +262,9 @@ def test_initial_state_with_non_string_keys_resolves_by_key(key: Any, wire_key: 
     assert draft["votes"][key] == "up"
     assert draft["votes"].get(key) == "up"
     assert key in draft["votes"]
+    keys = draft["votes"].keys()
+    assert wire_key in keys
+    assert key not in keys
 
 
 @pytest.mark.parametrize("key, wire_key", [(7, "7"), (True, "true"), (None, "null")])
@@ -578,10 +582,12 @@ def test_dictionary_views_track_nested_writes(method) -> None:
 def test_dictionary_views_remain_reiterable_and_read_live_values() -> None:
     state = AssistantState({"config": {"count": 1, "enabled": False}})
     draft = state.draft(lambda _ops: None)
+    keys = draft["config"].keys()
     values = draft["config"].values()
     items = draft["config"].items()
 
     assert list(draft["config"]) == ["count", "enabled"]
+    assert list(keys) == ["count", "enabled"]
     assert list(values) == [1, False]
     assert list(items) == [("count", 1), ("enabled", False)]
     draft["config"]["count"] = 2
@@ -591,6 +597,34 @@ def test_dictionary_views_remain_reiterable_and_read_live_values() -> None:
     assert 2 in values
     assert ("count", 2) in items
     assert len(values) == len(items) == 2
+
+    snapshot = iter(keys)
+    draft["config"]["mode"] = "auto"
+
+    assert list(keys) == ["count", "enabled", "mode"]
+    assert list(snapshot) == ["count", "enabled"]
+    assert list(reversed(keys)) == ["mode", "enabled", "count"]
+    assert len(keys) == 3
+    assert "mode" in keys
+    assert keys - {"count", "enabled"} == {"mode"}
+    assert "auto" not in repr(keys)
+
+
+def test_keys_mapping_is_read_only_and_tracks_nested_writes() -> None:
+    ops: list[StateOperation] = []
+    state = AssistantState({"tasks": {}})
+    tasks = state.draft(ops.extend)["tasks"]
+    keys = tasks.keys()
+    tasks["first"] = {"done": False}
+    mapping = keys.mapping
+
+    assert mapping | {"second": 2} == {"first": {"done": False}, "second": 2}
+    assert {"first": 1} | mapping == {"first": {"done": False}}
+    with pytest.raises(TypeError):
+        mapping["new"] = {}
+    mapping["first"]["done"] = True
+
+    assert ops[-1] == {"type": "set", "path": ["tasks", "first", "done"], "value": True}
 
 
 @pytest.mark.parametrize("method", ["values", "items"])

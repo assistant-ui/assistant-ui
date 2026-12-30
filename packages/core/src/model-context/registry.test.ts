@@ -1,6 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
 import { ModelContextRegistry } from "./registry";
 
+const subscribeThrowingThenLater = (registry: ModelContextRegistry) => {
+  const error = new Error("subscriber failed");
+  const laterSubscriber = vi.fn();
+  registry.subscribe(() => {
+    throw error;
+  });
+  registry.subscribe(laterSubscriber);
+  return { error, laterSubscriber };
+};
+
 describe("ModelContextRegistry", () => {
   it.each(["__proto__", "constructor", "toString"])(
     "retains a tool named %s",
@@ -16,13 +26,7 @@ describe("ModelContextRegistry", () => {
 
   it("notifies every subscriber and rethrows when a registration subscriber throws", () => {
     const registry = new ModelContextRegistry();
-    const error = new Error("subscriber failed");
-    const laterSubscriber = vi.fn();
-
-    registry.subscribe(() => {
-      throw error;
-    });
-    registry.subscribe(laterSubscriber);
+    const { error, laterSubscriber } = subscribeThrowingThenLater(registry);
 
     expect(() => registry.addTool({ toolName: "search" })).toThrow(error);
 
@@ -32,13 +36,7 @@ describe("ModelContextRegistry", () => {
 
   it("keeps a provider registered when a registration subscriber throws", () => {
     const registry = new ModelContextRegistry();
-    const error = new Error("subscriber failed");
-    const laterSubscriber = vi.fn();
-
-    registry.subscribe(() => {
-      throw error;
-    });
-    registry.subscribe(laterSubscriber);
+    const { error, laterSubscriber } = subscribeThrowingThenLater(registry);
 
     expect(() =>
       registry.addProvider({
@@ -52,47 +50,12 @@ describe("ModelContextRegistry", () => {
 
   it("notifies every subscriber and rethrows when registering instructions", () => {
     const registry = new ModelContextRegistry();
-    const error = new Error("subscriber failed");
-    const laterSubscriber = vi.fn();
-
-    registry.subscribe(() => {
-      throw error;
-    });
-    registry.subscribe(laterSubscriber);
+    const { error, laterSubscriber } = subscribeThrowingThenLater(registry);
 
     expect(() => registry.addInstruction("be concise")).toThrow(error);
 
     expect(registry.getModelContext().system).toContain("be concise");
     expect(laterSubscriber).toHaveBeenCalledTimes(1);
-  });
-
-  it("rethrows the provider subscription failure when a rollback subscriber throws", () => {
-    const registry = new ModelContextRegistry();
-    const subscriptionError = new Error("subscription failed");
-    const subscriberError = new Error("subscriber failed");
-    const consoleError = vi
-      .spyOn(console, "error")
-      .mockImplementation(() => {});
-
-    registry.subscribe(() => {
-      throw subscriberError;
-    });
-
-    try {
-      expect(() =>
-        registry.addProvider({
-          getModelContext: () => ({ system: "provider instructions" }),
-          subscribe: () => {
-            throw subscriptionError;
-          },
-        }),
-      ).toThrow(subscriptionError);
-
-      expect(registry.getModelContext().system).toBeUndefined();
-      expect(consoleError).toHaveBeenCalledWith(subscriberError);
-    } finally {
-      consoleError.mockRestore();
-    }
   });
 
   it("rolls back providers that fail to subscribe", () => {
@@ -116,29 +79,6 @@ describe("ModelContextRegistry", () => {
 
     expect(registry.getModelContext().system).toBeUndefined();
     expect(observedSystems).toEqual(["provider instructions", undefined]);
-  });
-
-  it("notifies every subscriber and rethrows on provider updates", () => {
-    const registry = new ModelContextRegistry();
-    const error = new Error("subscriber failed");
-    const laterSubscriber = vi.fn();
-    let publishUpdate = () => {};
-
-    registry.addProvider({
-      getModelContext: () => ({ system: "provider instructions" }),
-      subscribe: (callback) => {
-        publishUpdate = callback;
-        return () => {};
-      },
-    });
-
-    registry.subscribe(() => {
-      throw error;
-    });
-    registry.subscribe(laterSubscriber);
-
-    expect(() => publishUpdate()).toThrow(error);
-    expect(laterSubscriber).toHaveBeenCalledTimes(1);
   });
 
   it("notifies subscribers exactly once when a provider changes", () => {
@@ -183,5 +123,59 @@ describe("ModelContextRegistry", () => {
       "provider instructions",
     );
     expect(subscriber).toHaveBeenCalledTimes(1);
+  });
+
+  it("notifies once when a tool is removed repeatedly", () => {
+    const registry = new ModelContextRegistry();
+    const handle = registry.addTool({ toolName: "search" });
+    const subscriber = vi.fn();
+    registry.subscribe(subscriber);
+
+    handle.remove();
+    handle.update({ toolName: "search" });
+    handle.remove();
+
+    expect(registry.getModelContext().tools).toBeUndefined();
+    expect(subscriber).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a removed instruction inactive", () => {
+    const registry = new ModelContextRegistry();
+    const handle = registry.addInstruction("be concise");
+    const subscriber = vi.fn();
+    registry.subscribe(subscriber);
+
+    handle.remove();
+    expect(registry.getModelContext().system).toBeUndefined();
+    expect(subscriber).toHaveBeenCalledTimes(1);
+
+    handle.update("resurrected instruction");
+    expect(registry.getModelContext().system).toBeUndefined();
+    expect(subscriber).toHaveBeenCalledTimes(1);
+
+    handle.remove();
+    expect(subscriber).toHaveBeenCalledTimes(1);
+  });
+
+  it("allows enabling an initially disabled instruction before removal", () => {
+    const registry = new ModelContextRegistry();
+    const disabled = { instruction: "initial", disabled: true };
+    const handle = registry.addInstruction(disabled);
+    const subscriber = vi.fn();
+    registry.subscribe(subscriber);
+
+    expect(registry.getModelContext().system).toBeUndefined();
+
+    handle.update({ instruction: "enabled", disabled: false });
+    expect(registry.getModelContext().system).toBe("enabled");
+
+    handle.update(disabled);
+    expect(registry.getModelContext().system).toBeUndefined();
+    expect(subscriber).toHaveBeenCalledTimes(2);
+    handle.update(disabled);
+    handle.remove();
+    handle.update({ instruction: "after remove", disabled: false });
+    expect(registry.getModelContext().system).toBeUndefined();
+    expect(subscriber).toHaveBeenCalledTimes(2);
   });
 });

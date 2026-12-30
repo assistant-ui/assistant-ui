@@ -63,6 +63,12 @@ const createFrameScheduler = (fn: () => void) => {
   };
 };
 
+const clampRestorers = new WeakMap<TopAnchorStore, () => void>();
+
+/** Undoes a range clamp of the pinned position before a caller reads it. */
+export const restoreTopAnchorClamp = (store: TopAnchorStore) =>
+  clampRestorers.get(store)?.();
+
 export const mountTopAnchorReserve = (store: TopAnchorStore) => {
   let reserve: HTMLElement | null = null;
   let reserveInset: ContentInsetHandle | null = null;
@@ -70,12 +76,12 @@ export const mountTopAnchorReserve = (store: TopAnchorStore) => {
 
   let listenedViewport: HTMLElement | null = null;
   let lastScrollTop = 0;
-  let restoreScrollTop: number | null = null;
+  let clampedAt: number | null = null;
   let restoredThisTurn = false;
   let lastAppliedTarget: number | null = null;
 
   const clearRestore = () => {
-    restoreScrollTop = null;
+    clampedAt = null;
     lastAppliedTarget = null;
   };
 
@@ -92,26 +98,31 @@ export const mountTopAnchorReserve = (store: TopAnchorStore) => {
     lastAppliedTarget !== null &&
     Math.abs(lastScrollTop - lastAppliedTarget) <= 1;
 
-  const handleScroll = () => {
-    const viewport = listenedViewport;
-    if (!viewport) return;
+  const isClamped = (viewport: HTMLElement) => {
+    if (!wasPinnedAtLastScroll()) return false;
     const scrollTop = viewport.scrollTop;
     const maxScrollTop = Math.max(
       0,
       viewport.scrollHeight - viewport.clientHeight,
     );
     // A range clamp starts beyond the new maximum and lands on it.
-    const isRangeClamp =
+    return (
       scrollTop < lastScrollTop &&
       lastScrollTop > maxScrollTop + 1 &&
-      Math.abs(scrollTop - maxScrollTop) <= 1;
+      Math.abs(scrollTop - maxScrollTop) <= 1
+    );
+  };
 
-    if (isRangeClamp && wasPinnedAtLastScroll() && !restoredThisTurn) {
-      restoreScrollTop ??= lastScrollTop;
+  const handleScroll = () => {
+    const viewport = listenedViewport;
+    if (!viewport) return;
+    if (isClamped(viewport)) {
+      clampedAt = viewport.scrollTop;
       scheduler.schedule();
+    } else {
+      clampedAt = null;
+      lastScrollTop = viewport.scrollTop;
     }
-
-    lastScrollTop = scrollTop;
   };
 
   const listenViewport = (viewport: HTMLElement | null) => {
@@ -178,6 +189,11 @@ export const mountTopAnchorReserve = (store: TopAnchorStore) => {
 
     observers.target(viewport, anchor, target);
 
+    const anchorId = getAnchorId(anchor);
+    const newAnchor =
+      anchorId === undefined || anchorId !== lastScrolledAnchorId;
+    // Growing the reserve can hide a clamp before the scroll event arrives.
+    const clamped = !newAnchor && isClamped(viewport);
     const reserveChanged = setReserveHeight(
       reserve,
       computeTopAnchorReserve({ viewport, anchor, reserve, ...clamp }),
@@ -186,36 +202,34 @@ export const mountTopAnchorReserve = (store: TopAnchorStore) => {
 
     if (reserveChanged) {
       scheduler.schedule();
-      return;
+      if (!clamped) return;
     }
 
-    const anchorId = getAnchorId(anchor);
     const targetScrollTop = snapScrollTop(
       computeTopAnchorTargetScrollTop({ viewport, anchor, ...clamp }),
     );
 
-    if (anchorId === undefined || anchorId !== lastScrolledAnchorId) {
-      restoreScrollTop = null;
+    if (newAnchor) {
       restoredThisTurn = false;
       if (Math.abs(viewport.scrollTop - targetScrollTop) > 1) {
         viewport.scrollTo({ top: targetScrollTop, behavior: "smooth" });
       }
       if (anchorId !== undefined) lastScrolledAnchorId = anchorId;
-    } else if (restoreScrollTop !== null && lastAppliedTarget !== null) {
-      // Restore the anchor-relative position: if content above the anchor
-      // changed height and the browser already adjusted scrollTop to match
-      // (scroll anchoring), the desired offset equals the current one and
-      // this is a no-op.
-      const desired = snapScrollTop(
-        restoreScrollTop + (targetScrollTop - lastAppliedTarget),
-      );
-      restoreScrollTop = null;
-      restoredThisTurn = true;
-      if (Math.abs(viewport.scrollTop - desired) > 1) {
-        viewport.scrollTo({ top: desired, behavior: "instant" });
+    } else if (
+      clamped ||
+      (!restoredThisTurn && clampedAt === viewport.scrollTop)
+    ) {
+      // Only a transient clamp needs the once-per-turn fallback.
+      if (!clamped) restoredThisTurn = true;
+      if (Math.abs(viewport.scrollTop - targetScrollTop) > 1) {
+        viewport.scrollTo({ top: targetScrollTop, behavior: "instant" });
       }
+      lastScrollTop = viewport.scrollTop;
+    } else if (clampedAt !== null) {
+      lastScrollTop = viewport.scrollTop;
     }
 
+    clampedAt = null;
     lastAppliedTarget = targetScrollTop;
   }
 
@@ -224,8 +238,12 @@ export const mountTopAnchorReserve = (store: TopAnchorStore) => {
 
   scheduler.schedule();
   const unsubscribe = store.subscribe(scheduler.schedule);
+  clampRestorers.set(store, () => {
+    if (listenedViewport && isClamped(listenedViewport)) apply();
+  });
 
   return () => {
+    clampRestorers.delete(store);
     scheduler.cancel();
     unsubscribe();
     observers.disconnect();

@@ -1,8 +1,8 @@
 import type { ConsoleEntry, ConsoleLevel, WidgetError } from "../protocol";
+import { truncateMessage } from "../truncate";
 
 const MAX_CONSOLE = 200;
 const MAX_ERRORS = 50;
-const MAX_MESSAGE = 1000;
 
 const LEVELS: readonly ConsoleLevel[] = [
   "log",
@@ -11,9 +11,6 @@ const LEVELS: readonly ConsoleLevel[] = [
   "error",
   "debug",
 ];
-
-const truncate = (text: string) =>
-  text.length > MAX_MESSAGE ? `${text.slice(0, MAX_MESSAGE)}…` : text;
 
 export const formatValue = (value: unknown): string => {
   if (typeof value === "string") return value;
@@ -55,7 +52,7 @@ export function installDiagnostics(
   const record = (error: WidgetError) => {
     const normalized: WidgetError = {
       ...error,
-      message: truncate(error.message),
+      message: truncateMessage(error.message),
     };
     if (errors.length < MAX_ERRORS) errors.push(normalized);
     options.onError?.(normalized);
@@ -81,7 +78,7 @@ export function installDiagnostics(
       ...(e.filename ? { source: e.filename } : {}),
       ...(e.lineno ? { line: e.lineno } : {}),
       ...(e.colno ? { column: e.colno } : {}),
-      ...(stack ? { stack: truncate(stack) } : {}),
+      ...(stack ? { stack: truncateMessage(stack) } : {}),
     });
   };
 
@@ -91,7 +88,7 @@ export function installDiagnostics(
     record({
       kind: "unhandledrejection",
       message: reason instanceof Error ? reason.message : formatValue(reason),
-      ...(stack ? { stack: truncate(stack) } : {}),
+      ...(stack ? { stack: truncateMessage(stack) } : {}),
     });
   };
 
@@ -115,7 +112,7 @@ export function installDiagnostics(
     win.console[level] = (...args: unknown[]) => {
       const entry: ConsoleEntry = {
         level,
-        message: truncate(args.map(formatValue).join(" ")),
+        message: truncateMessage(args.map(formatValue).join(" ")),
       };
       consoleEntries.push(entry);
       if (consoleEntries.length > MAX_CONSOLE) consoleEntries.shift();

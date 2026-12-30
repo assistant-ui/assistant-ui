@@ -8,7 +8,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, posix, resolve } from "node:path";
 import { expect, it } from "vitest";
 
 const repo = resolve(import.meta.dirname, "../../..");
@@ -32,6 +32,8 @@ const externalSources = [
   "examples/with-nuxt/server/api/chat.post.ts",
   "examples/with-nuxt/server/utils/request-context.ts",
   "examples/with-react-router/app/routes/api.chat.ts",
+  "examples/with-react-hook-form/lib/chatRequest.ts",
+  "packages/react-hook-form/src/formTools.ts",
   "examples/with-generative-ui/lib/render-gui-tool.ts",
   "examples/with-generative-ui/lib/data-tools.ts",
   "examples/with-generative-ui/lib/models.ts",
@@ -39,13 +41,20 @@ const externalSources = [
   "packages/react-google-adk/src/server/createAdkApiRoute.ts",
 ];
 
-type PlannedTask = { taskId: string; hash: string };
+type PlannedTask = {
+  taskId: string;
+  hash: string;
+  inputs: Record<string, string>;
+  resolvedTaskDefinition: { inputs: string[] };
+};
 
 it("invalidates registry test caches when their external contract sources change", ({
   onTestFinished,
 }) => {
   const root = mkdtempSync(join(tmpdir(), "aui-registry-test-inputs-"));
-  onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+  onTestFinished(() =>
+    rmSync(root, { recursive: true, force: true, maxRetries: 3 }),
+  );
   const write = (file: string, content: string | Uint8Array) => {
     mkdirSync(dirname(join(root, file)), { recursive: true });
     writeFileSync(join(root, file), content);
@@ -90,33 +99,46 @@ it("invalidates registry test caches when their external contract sources change
         },
       ),
     ) as { tasks: PlannedTask[] };
-    return Object.fromEntries(
-      result.tasks.map((task) => [task.taskId, task.hash]),
+    const task = (name: string) =>
+      result.tasks.find((t) => t.taskId === `${registry}#${name}`)!;
+    const test = task("test");
+    const coverage = task("test:coverage");
+    expect(coverage.resolvedTaskDefinition.inputs).toEqual(
+      test.resolvedTaskDefinition.inputs,
     );
+    expect(coverage.inputs).toEqual(test.inputs);
+    return {
+      hashes: Object.fromEntries(result.tasks.map((t) => [t.taskId, t.hash])),
+      inputs: test.inputs,
+    };
   };
   const before = plan();
   const testTasks = ["test", "test:coverage"].map(
     (task) => `${registry}#${task}`,
   );
   for (const task of [...testTasks, `${registry}#build`]) {
-    expect(before[task]).toBeTypeOf("string");
+    expect(before.hashes[task]).toBeTypeOf("string");
   }
-  const expectInvalidated = (file: string) => {
+  const expectInvalidated = (files: readonly string[]) => {
     const after = plan();
+    for (const file of files) {
+      const input = posix.relative("apps/registry", file);
+      expect(after.inputs[input], file).not.toBe(before.inputs[input]);
+    }
     for (const task of testTasks)
-      expect(after[task], file).not.toBe(before[task]);
-    expect(after[`${registry}#build`], file).toBe(before[`${registry}#build`]);
+      expect(after.hashes[task], task).not.toBe(before.hashes[task]);
+    expect(after.hashes[`${registry}#build`]).toBe(
+      before.hashes[`${registry}#build`],
+    );
   };
-  for (const file of externalSources) {
-    write(file, "export const value = 2;\n");
-    expectInvalidated(file);
-    write(file, "export const value = 1;\n");
-  }
+  for (const file of externalSources) write(file, "export const value = 2;\n");
+  expectInvalidated(externalSources);
+  for (const file of externalSources) write(file, "export const value = 1;\n");
 
   const added = "examples/with-expo/components/new-component.tsx";
   write(added, "export const component = true;\n");
   git("add", added);
-  expectInvalidated(added);
+  expectInvalidated([added]);
   git("rm", "--quiet", "--force", added);
   for (const directory of ["node_modules", ".next", "dist", "build"]) {
     write(`examples/with-expo/${directory}/generated.ts`, "ignored artifact");
@@ -125,5 +147,5 @@ it("invalidates registry test caches when their external contract sources change
   expect(plan()).toEqual(before);
 
   git("rm", "--quiet", expoSource);
-  expectInvalidated(expoSource);
+  expectInvalidated([expoSource]);
 }, 30_000);

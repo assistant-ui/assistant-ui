@@ -65,6 +65,8 @@ it("invalidates docs test caches for external contract sources without building 
     "-qm",
     "test inputs",
   );
+  const testTasks = ["test", "test:coverage"].map((task) => `${docs}#${task}`);
+  const coreBuild = "@assistant-ui/core#build";
   const plan = () => {
     const result = JSON.parse(
       execFileSync(
@@ -79,21 +81,19 @@ it("invalidates docs test caches for external contract sources without building 
         },
       ),
     ) as { tasks: PlannedTask[] };
-    return Object.fromEntries(
+    const hashes = Object.fromEntries(
       result.tasks.map((task) => [task.taskId, task.hash]),
     );
+    for (const task of [...testTasks, coreBuild])
+      expect(hashes[task], task).toBeTypeOf("string");
+    return hashes;
   };
   const before = plan();
-  const testTasks = ["test", "test:coverage"].map((task) => `${docs}#${task}`);
-  const coreBuild = "@assistant-ui/core#build";
-  for (const task of [...testTasks, coreBuild]) {
-    expect(before[task]).toBeTypeOf("string");
-  }
   expect(before[`${docs}#build`]).toBeUndefined();
   const expectInvalidated = (file: string) => {
     const after = plan();
     for (const task of testTasks)
-      expect(after[task], file).not.toBe(before[task]);
+      expect(after[task], `${task}: ${file}`).not.toBe(before[task]);
     expect(after[coreBuild], file).toBe(before[coreBuild]);
   };
   for (const file of externalSources) {
@@ -102,12 +102,16 @@ it("invalidates docs test caches for external contract sources without building 
     write(file, "export const value = 1;\n");
   }
 
-  const manifest = "packages/react-ink/package.json";
-  const original = readFileSync(join(root, manifest), "utf8");
-  const pkg = JSON.parse(original);
-  write(manifest, JSON.stringify({ ...pkg, private: !pkg.private }));
-  expectInvalidated(manifest);
-  write(manifest, original);
+  for (const manifest of [
+    "packages/react-ink/package.json",
+    "templates/default/package.json",
+  ]) {
+    const original = readFileSync(join(root, manifest), "utf8");
+    const pkg = JSON.parse(original);
+    write(manifest, JSON.stringify({ ...pkg, private: !pkg.private }));
+    expectInvalidated(manifest);
+    write(manifest, original);
+  }
 
   const ignore = readFileSync(join(root, ".gitignore"), "utf8");
   write(".gitignore", `${ignore}\nfixture-only-ignore\n`);

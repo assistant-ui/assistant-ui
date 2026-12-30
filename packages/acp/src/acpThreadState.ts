@@ -44,7 +44,7 @@ export type AcpUserMessage = {
   readonly role: "user";
   readonly id: string;
   readonly parentId: string | null;
-  readonly createdAt: number;
+  readonly createdAt: Date;
   readonly content: readonly ThreadUserMessagePart[];
   readonly attachments: readonly CompleteAttachment[];
 };
@@ -53,12 +53,12 @@ export type AcpAssistantMessage = {
   readonly role: "assistant";
   readonly id: string;
   readonly parentId: string | null;
-  readonly createdAt: number;
+  readonly createdAt: Date;
   readonly status: MessageStatus;
   readonly content: readonly AssistantPart[];
 };
 
-export type AcpThreadMessage = AcpUserMessage | AcpAssistantMessage;
+type AcpThreadMessage = AcpUserMessage | AcpAssistantMessage;
 
 export type AcpPendingPermission = {
   readonly approvalId: string;

@@ -45,6 +45,18 @@ describe("topAnchorTurn", () => {
     expect(getActiveTopAnchorTurn({ isRunning: true, messages })).toBe(null);
   });
 
+  it.each(["user", "assistant"])(
+    "rejects two trailing %s messages while running",
+    (role) => {
+      const messages = [
+        { id: "first", role },
+        { id: "second", role },
+      ];
+
+      expect(getActiveTopAnchorTurn({ isRunning: true, messages })).toBeNull();
+    },
+  );
+
   it("keeps a completed turn valid while it remains the trailing turn", () => {
     const turn = { anchorId: "user-2", targetId: "assistant-2" };
 
@@ -85,6 +97,20 @@ describe("topAnchorTurn", () => {
       [
         { id: "branch-user", role: "user" },
         { id: "branch-assistant", role: "assistant" },
+      ],
+    ],
+    [
+      "only the anchor is replaced",
+      [
+        { id: "other-user", role: "user" },
+        { id: "assistant-2", role: "assistant" },
+      ],
+    ],
+    [
+      "only the target is replaced",
+      [
+        { id: "user-2", role: "user" },
+        { id: "other-assistant", role: "assistant" },
       ],
     ],
     [

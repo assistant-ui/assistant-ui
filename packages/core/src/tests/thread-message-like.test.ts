@@ -271,25 +271,14 @@ describe("fromThreadMessageLike", () => {
       expect(result.content).toEqual([{ type: "image", image }]);
     });
 
-    it("drops an image part with a non-image data URL", () => {
+    it.each([
+      ["a non-image data URL", "data:text/plain;base64,AAAA"],
+      ["a non-base64 data URL", "data:image/png,rawpayload"],
+      ["a base64 marker in the payload", "data:image/png,x;base64,AAAA"],
+      ["a non-URL string", "not-an-image"],
+    ])("drops an image part with %s", (_label, image) => {
       const result = fromThreadMessageLike(
-        {
-          role: "assistant",
-          content: [{ type: "image", image: "data:text/plain;base64,AAAA" }],
-        },
-        fallbackId,
-        fallbackStatus,
-      );
-
-      expect(result.content).toEqual([]);
-    });
-
-    it("drops an image part with a non-base64 data URL", () => {
-      const result = fromThreadMessageLike(
-        {
-          role: "assistant",
-          content: [{ type: "image", image: "data:image/png,rawpayload" }],
-        },
+        { role: "assistant", content: [{ type: "image", image }] },
         fallbackId,
         fallbackStatus,
       );
@@ -306,32 +295,6 @@ describe("fromThreadMessageLike", () => {
       );
 
       expect(result.content).toEqual([{ type: "image", image }]);
-    });
-
-    it("drops an image part whose base64 marker is in the payload", () => {
-      const result = fromThreadMessageLike(
-        {
-          role: "assistant",
-          content: [{ type: "image", image: "data:image/png,x;base64,AAAA" }],
-        },
-        fallbackId,
-        fallbackStatus,
-      );
-
-      expect(result.content).toEqual([]);
-    });
-
-    it("drops an image part with a non-URL string", () => {
-      const result = fromThreadMessageLike(
-        {
-          role: "assistant",
-          content: [{ type: "image", image: "not-an-image" }],
-        },
-        fallbackId,
-        fallbackStatus,
-      );
-
-      expect(result.content).toEqual([]);
     });
   });
 
@@ -376,33 +339,22 @@ describe("fromThreadMessageLike", () => {
   });
 
   describe("metadata.isOptimistic", () => {
-    it("preserves isOptimistic on user messages", () => {
-      const result = fromThreadMessageLike(
-        {
-          role: "user",
-          content: [{ type: "text", text: "hello" }],
-          metadata: { isOptimistic: true },
-        },
-        fallbackId,
-        fallbackStatus,
-      );
+    it.each(["user", "assistant"] as const)(
+      "preserves isOptimistic on %s messages",
+      (role) => {
+        const result = fromThreadMessageLike(
+          {
+            role,
+            content: [{ type: "text", text: "hello" }],
+            metadata: { isOptimistic: true },
+          },
+          fallbackId,
+          fallbackStatus,
+        );
 
-      expect(result.metadata.isOptimistic).toBe(true);
-    });
-
-    it("preserves isOptimistic on assistant messages", () => {
-      const result = fromThreadMessageLike(
-        {
-          role: "assistant",
-          content: [{ type: "text", text: "hello" }],
-          metadata: { isOptimistic: true },
-        },
-        fallbackId,
-        fallbackStatus,
-      );
-
-      expect(result.metadata.isOptimistic).toBe(true);
-    });
+        expect(result.metadata.isOptimistic).toBe(true);
+      },
+    );
 
     it("omits isOptimistic when false", () => {
       const result = fromThreadMessageLike(

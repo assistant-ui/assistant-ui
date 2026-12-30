@@ -140,7 +140,7 @@ describe("toTree", () => {
     );
     const prose = stepsOf(tree)[0]!.children[0] as Part;
     expect(toHtml(prose)).toBe(
-      '<p>Run this:</p><pre><code class="language-ts">const a = 1;</code></pre><p><a href="">x</a></p>',
+      '<p>Run this:</p><pre><code class="language-ts">const a = 1;</code></pre><p>x</p>',
     );
   });
 

@@ -55,10 +55,7 @@ export const toCreateMessage = <UI_MESSAGE extends UIMessage = UIMessage>(
         };
       }
       case "file": {
-        // `mimeType` is a plain string, and an adapter reading `file.type` on a
-        // file the OS cannot type yields "". Same ladder as images: declared,
-        // then the envelope, then the floor.
-        const mediaType = resolveFileMediaType(part.data, part.mimeType);
+        const mediaType = resolveFileMediaType(part, part.contentType);
         return {
           type: "file",
           // An `id` reference is an opaque provider handle, not base64, and

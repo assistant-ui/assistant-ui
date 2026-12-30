@@ -315,6 +315,17 @@ export class ExternalStoreThreadRuntimeCore
     Set<string>
   >();
 
+  // A streaming host republishes the same duplicate with every piece.
+  private readonly _warnedDuplicateIds = new Set<string>();
+  private readonly _warnDuplicateRepositoryId = (id: string) => {
+    if (process.env.NODE_ENV === "production") return;
+    if (this._warnedDuplicateIds.has(id)) return;
+    this._warnedDuplicateIds.add(id);
+    console.warn(
+      `ExternalStoreThreadRuntimeCore: duplicate message id "${id}" in the provided messageRepository; keeping the last occurrence.`,
+    );
+  };
+
   // Full host snapshot passes completed, so a pass resumed after a run event
   // can tell whether a listener already applied a newer one.
   private _completedHostSnapshots = 0;
@@ -729,7 +740,12 @@ export class ExternalStoreThreadRuntimeCore
         const reconciledMessages = this._applySubmittedFeedback(
           incoming.map(({ message }) => message),
         );
-        reconcileHostRepository(this.repository, incoming, reconciledMessages);
+        reconcileHostRepository(
+          this.repository,
+          incoming,
+          reconciledMessages,
+          this._warnDuplicateRepositoryId,
+        );
         this._pendingDeleteEvictions.clear();
       }
       selectRepositoryHead(this.repository, headId);

@@ -289,14 +289,18 @@ describe("useRemoteThreadListRuntime controlled threadId", () => {
       runtimeRef.current!.threads.mainItem.getState().remoteId,
     ).toBeUndefined();
 
-    await act(async () => {
+    await actSettled(() => {
       replacementList.resolve({ threads: [makeThreadMetadata("thread-a")] });
+      return runtimeRef.current!.threads.getLoadThreadsPromise();
     });
-    await waitFor(() => {
-      expect(
-        runtimeRef.current!.threads.mainItem.getState().remoteId,
-      ).toBeUndefined();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    expect(runtimeRef.current!.threads.getState()).toMatchObject({
+      isLoading: false,
+      threadIds: ["thread-a"],
     });
+    expect(
+      runtimeRef.current!.threads.mainItem.getState().remoteId,
+    ).toBeUndefined();
   });
 
   it("opens a controlled thread changed while a replacement list is pending", async () => {

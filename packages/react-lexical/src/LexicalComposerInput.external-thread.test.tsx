@@ -4,7 +4,10 @@ import { createRoot, type Root } from "react-dom/client";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { AuiProvider, useAui } from "@assistant-ui/store";
 import { ExternalThread } from "@assistant-ui/core/store";
-import type { Unstable_DirectiveFormatter } from "@assistant-ui/core";
+import {
+  defaultDirectiveFormatter,
+  type Unstable_DirectiveFormatter,
+} from "@assistant-ui/core";
 import { ComposerPrimitive } from "@assistant-ui/react";
 import {
   $getRoot,
@@ -44,7 +47,9 @@ describe("LexicalComposerInput with ExternalThread", () => {
   function App({
     formatter,
     triggerFormatter,
+    defaultTrigger,
   }: {
+    defaultTrigger?: boolean;
     formatter?: LexicalComposerInputProps["formatter"];
     triggerFormatter?: Unstable_DirectiveFormatter;
   }) {
@@ -58,6 +63,18 @@ describe("LexicalComposerInput with ExternalThread", () => {
           <LexicalComposerInput formatter={formatter}>
             <EditorProbe />
           </LexicalComposerInput>
+          {defaultTrigger && (
+            <ComposerPrimitive.TriggerPopover
+              char="/"
+              adapter={{
+                categories: () => [],
+                categoryItems: () => [],
+                search: () => [],
+              }}
+            >
+              <ComposerPrimitive.TriggerPopover.Directive />
+            </ComposerPrimitive.TriggerPopover>
+          )}
           {triggerFormatter && (
             <ComposerPrimitive.TriggerPopover
               char="@"
@@ -134,6 +151,63 @@ describe("LexicalComposerInput with ExternalThread", () => {
       expect.objectContaining({ content: [{ type: "text", text }] }),
     );
   });
+
+  it.each([
+    {
+      mode: "omitted",
+      formatter: undefined,
+      labels: ["Notes", "Forecast", "Notes"],
+    },
+    {
+      mode: "omitted with a default trigger",
+      defaultTrigger: true,
+      formatter: undefined,
+      labels: ["Notes", "Forecast", "Notes"],
+    },
+    {
+      mode: "explicit",
+      formatter: defaultDirectiveFormatter,
+      labels: ["Notes", "Weather", "Notes"],
+    },
+    { mode: "disabled", formatter: null, labels: ["Forecast"] },
+  ])(
+    "keeps mixed directives with the input formatter $mode",
+    async ({ formatter, labels, defaultTrigger = false }) => {
+      const tool = ":tool[Weather]{name=weather}";
+      const note = ":note[Notes]{name=notes}";
+      const text = `${note} then ${tool} and ${note}`;
+      const triggerFormatter: Unstable_DirectiveFormatter = {
+        serialize: () => tool,
+        parse: (value) => {
+          const index = value.indexOf(tool);
+          if (index < 0) return [{ kind: "text", text: value }];
+          return [
+            { kind: "text", text: value.slice(0, index) },
+            { kind: "mention", id: "weather", type: "tool", label: "Forecast" },
+            { kind: "text", text: value.slice(index + tool.length) },
+          ];
+        },
+      };
+      await act(async () => {
+        root.render(
+          <App
+            formatter={formatter}
+            triggerFormatter={triggerFormatter}
+            defaultTrigger={defaultTrigger}
+          />,
+        );
+      });
+      await act(async () => aui.composer.setText(text));
+
+      expect(
+        Array.from(
+          container.querySelectorAll(".aui-directive-chip"),
+          (chip) => chip.textContent,
+        ),
+      ).toEqual(labels);
+      expect(readEditorText()).toBe(text);
+    },
+  );
 
   it("parses only registered trigger syntax with formatter null", async () => {
     const triggerFormatter: Unstable_DirectiveFormatter = {

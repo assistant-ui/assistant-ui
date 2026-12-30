@@ -85,4 +85,25 @@ describe("mapToolCallToChecklistItem", () => {
     );
     expect(item.detail).toBeUndefined();
   });
+
+  it("keeps a surrogate pair that ends exactly at the cap", () => {
+    const item = mapToolCallToChecklistItem(
+      makePart({ argsText: `aa${"😀".repeat(25)}` }),
+    );
+    expect(item.detail).toBe(`aa${"😀".repeat(19)}...`);
+  });
+
+  it("does not split a surrogate pair when truncating a raw args preview", () => {
+    const item = mapToolCallToChecklistItem(
+      makePart({ argsText: `x${"😀".repeat(25)}` }),
+    );
+    expect(item.detail).toBe(`x${"😀".repeat(19)}...`);
+  });
+
+  it("does not split a surrogate pair when truncating a parsed argument preview", () => {
+    const item = mapToolCallToChecklistItem(
+      makePart({ argsText: JSON.stringify({ q: `${"a".repeat(35)}😀` }) }),
+    );
+    expect(item.detail).toBe(`q: "${"a".repeat(35)}...`);
+  });
 });

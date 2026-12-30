@@ -399,45 +399,26 @@ describe("McpAppRenderer", () => {
   });
 
   it("injects serverId into loadResource and reloads when it changes", async () => {
-    const loadResource = vi.fn(async ({ uri }: { uri: string }) => ({
-      uri,
-      mimeType: "text/html;profile=mcp-app" as const,
-      html: "",
-    }));
-    const host: McpAppsHost = {
-      loadResource,
-      callTool: vi.fn(),
-      readResource: vi.fn(),
-      listResources: vi.fn(),
-    };
+    const host = loadingHost();
 
     const view = render(<Harness host={host} serverId="server-a" />);
     await waitFor(() =>
-      expect(loadResource).toHaveBeenCalledWith({
+      expect(host.loadResource).toHaveBeenCalledWith({
         uri: "ui://example/search",
         serverId: "server-a",
       }),
     );
 
     view.rerender(<Harness host={host} serverId="server-b" />);
-    await waitFor(() => expect(loadResource).toHaveBeenCalledTimes(2));
-    expect(loadResource).toHaveBeenLastCalledWith({
+    await waitFor(() => expect(host.loadResource).toHaveBeenCalledTimes(2));
+    expect(host.loadResource).toHaveBeenLastCalledWith({
       uri: "ui://example/search",
       serverId: "server-b",
     });
   });
 
   it("keeps bridge server ids scoped to committed renders", async () => {
-    const host: McpAppsHost = {
-      loadResource: vi.fn(async ({ uri }) => ({
-        uri,
-        mimeType: "text/html;profile=mcp-app" as const,
-        html: "",
-      })),
-      callTool: vi.fn(),
-      readResource: vi.fn(),
-      listResources: vi.fn(),
-    };
+    const host = loadingHost();
     const interruptedRender = vi.fn();
     const pending = new Promise<never>(() => {});
     const Blocker = ({ blocked }: { blocked: boolean }) => {
@@ -492,20 +473,16 @@ describe("McpAppRenderer", () => {
       html: string;
     }>();
     const firstHost: McpAppsHost = {
+      ...loadingHost(),
       loadResource: vi.fn(async ({ uri }) => ({
         uri,
         mimeType: "text/html;profile=mcp-app" as const,
         html: "first host",
       })),
-      callTool: vi.fn(),
-      readResource: vi.fn(),
-      listResources: vi.fn(),
     };
     const nextHost: McpAppsHost = {
+      ...loadingHost(),
       loadResource: vi.fn(() => nextResource.promise),
-      callTool: vi.fn(),
-      readResource: vi.fn(),
-      listResources: vi.fn(),
     };
 
     const view = render(<MemoizedHarness host={firstHost} />);
@@ -531,15 +508,17 @@ describe("McpAppRenderer", () => {
     );
   });
 
-  it("reloads remote resources when the URL changes and keeps headers current", async () => {
-    const fetch = vi.fn(
-      async (url: string | URL | Request, init?: RequestInit) =>
-        Response.json({
-          uri: "ui://example/search",
-          mimeType: "text/html;profile=mcp-app",
-          html: `${String(url)}:${new Headers(init?.headers).get("authorization")}`,
-        }),
+  const createResourceFetch = () =>
+    vi.fn(async (url: string | URL | Request, init?: RequestInit) =>
+      Response.json({
+        uri: "ui://example/search",
+        mimeType: "text/html;profile=mcp-app",
+        html: `${String(url)}:${new Headers(init?.headers).get("authorization")}`,
+      }),
     ) as unknown as typeof globalThis.fetch;
+
+  it("reloads remote resources when the URL changes and keeps headers current", async () => {
+    const fetch = createResourceFetch();
 
     const view = render(
       <RemoteHarness
@@ -600,14 +579,7 @@ describe("McpAppRenderer", () => {
   });
 
   it("keeps mutated static headers current without reloading the resource", async () => {
-    const fetch = vi.fn(
-      async (url: string | URL | Request, init?: RequestInit) =>
-        Response.json({
-          uri: "ui://example/search",
-          mimeType: "text/html;profile=mcp-app",
-          html: `${String(url)}:${new Headers(init?.headers).get("authorization")}`,
-        }),
-    ) as unknown as typeof globalThis.fetch;
+    const fetch = createResourceFetch();
     const headers = { authorization: "Bearer a" };
 
     const view = render(
@@ -641,14 +613,7 @@ describe("McpAppRenderer", () => {
   });
 
   it("uses resource keys to reload dynamic headers without callback identity churn", async () => {
-    const fetch = vi.fn(
-      async (url: string | URL | Request, init?: RequestInit) =>
-        Response.json({
-          uri: "ui://example/search",
-          mimeType: "text/html;profile=mcp-app",
-          html: `${String(url)}:${new Headers(init?.headers).get("authorization")}`,
-        }),
-    ) as unknown as typeof globalThis.fetch;
+    const fetch = createResourceFetch();
 
     const view = render(
       <RemoteHarness
@@ -691,17 +656,7 @@ describe("McpAppRenderer", () => {
   });
 
   it("gives the renderer serverId precedence in listResources", async () => {
-    const listResources = vi.fn();
-    const host: McpAppsHost = {
-      loadResource: vi.fn(async ({ uri }) => ({
-        uri,
-        mimeType: "text/html;profile=mcp-app" as const,
-        html: "",
-      })),
-      callTool: vi.fn(),
-      readResource: vi.fn(),
-      listResources,
-    };
+    const host = loadingHost();
 
     render(<Harness host={host} serverId="host-server" />);
     await waitFor(() => expect(framePropsMock).toHaveBeenCalled());
@@ -712,24 +667,14 @@ describe("McpAppRenderer", () => {
       cursor: "next",
       serverId: "widget-server",
     });
-    expect(listResources).toHaveBeenCalledWith({
+    expect(host.listResources).toHaveBeenCalledWith({
       cursor: "next",
       serverId: "host-server",
     });
   });
 
   it("passes listResources params through unchanged without serverId", async () => {
-    const listResources = vi.fn();
-    const host: McpAppsHost = {
-      loadResource: vi.fn(async ({ uri }) => ({
-        uri,
-        mimeType: "text/html;profile=mcp-app" as const,
-        html: "",
-      })),
-      callTool: vi.fn(),
-      readResource: vi.fn(),
-      listResources,
-    };
+    const host = loadingHost();
     const params = { cursor: "next" };
 
     render(<Harness host={host} />);
@@ -738,7 +683,7 @@ describe("McpAppRenderer", () => {
       .handlers as McpAppBridgeHandlers;
 
     await handlers.listResources?.(params);
-    expect(listResources).toHaveBeenCalledWith(params);
+    expect(host.listResources).toHaveBeenCalledWith(params);
   });
 
   it("puts MCP Apps text content in the composer without appending", async () => {
@@ -847,16 +792,7 @@ describe("McpAppRenderer", () => {
   });
 
   it("uses caller UI handlers and keeps data-plane handlers on the host", async () => {
-    const host: McpAppsHost = {
-      loadResource: vi.fn(async ({ uri }) => ({
-        uri,
-        mimeType: "text/html;profile=mcp-app" as const,
-        html: "",
-      })),
-      callTool: vi.fn(),
-      readResource: vi.fn(),
-      listResources: vi.fn(),
-    };
+    const host = loadingHost();
     const requestDisplayMode = vi.fn(({ mode }) => ({ mode }));
     const updateModelContext = vi.fn();
     const openLink = vi.fn();

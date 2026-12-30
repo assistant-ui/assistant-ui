@@ -1,4 +1,4 @@
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { TerminalIcon } from "lucide-react";
 import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -14,7 +14,13 @@ import {
 
 import { AgentPlan } from "../elements/agent-plan";
 import { AgentStatus, type AgentState } from "../elements/agent-status";
+import { ApprovalCard } from "../elements/approval-card";
 import { Chart } from "../elements/chart";
+import {
+  ChatPanelAssistantMessage,
+  ChatPanelUserMessage,
+} from "../elements/chat-panel";
+import { CheckpointHistory } from "../elements/checkpoint-history";
 import { CodeDiff } from "../elements/code-diff";
 import { CommandPalette } from "../elements/command-palette";
 import { ComposerInput } from "../elements/composer";
@@ -23,6 +29,7 @@ import { ContextBreakdown } from "../elements/context-breakdown";
 import { CostMeter } from "../elements/cost-meter";
 import { DataTable } from "../elements/data-table";
 import { DocumentReference } from "../elements/document-reference";
+import { EditMessage } from "../elements/edit-message";
 import { FeedbackDialog } from "../elements/feedback-dialog";
 import { File } from "../elements/file";
 import { FileTree } from "../elements/file-tree";
@@ -49,10 +56,12 @@ import { QuotaBanner } from "../elements/quota-banner";
 import { ReadAloud } from "../elements/read-aloud";
 import { ReasoningEffort } from "../elements/reasoning-effort";
 import { ReasoningPanel } from "../elements/reasoning-panel";
+import { ResearchReport } from "../elements/research-report";
 import { RetrievalChunks } from "../elements/retrieval-chunks";
 import { ReviewableDiff } from "../elements/reviewable-diff";
 import { ScoreBreakdown } from "../elements/score-breakdown";
 import { SettingsPanel } from "../elements/settings-panel";
+import { SharedConversation } from "../elements/shared-conversation";
 import { SpecSheet } from "../elements/spec-sheet";
 import { StreamingText } from "../elements/streaming-text";
 import { SubagentList } from "../elements/subagent-list";
@@ -938,6 +947,68 @@ it.each([
   }
 });
 
+describe("count labels", () => {
+  it.each([
+    [
+      1,
+      "1 file changed",
+      "1 tool",
+      "09:41 · 1 file",
+      "1 page · 0 cited",
+      "1 passage above threshold",
+      "0/0 sections · 1 source read",
+    ],
+    [
+      2,
+      "2 files changed",
+      "2 tools",
+      "09:41 · 2 files",
+      "2 pages · 0 cited",
+      "2 passages above threshold",
+      "0/0 sections · 2 sources read",
+    ],
+  ])("agree with a count of %i", (n, ...labels) => {
+    render(
+      <>
+        {CASES["file-tree"]!(n, n)}
+        <McpServerPanel
+          servers={[
+            {
+              id: "s",
+              name: "s",
+              transport: "stdio",
+              status: "connected",
+              tools: list(n, (i) => `t${i}`),
+            },
+          ]}
+        />
+        <CheckpointHistory
+          checkpoints={[{ id: "c", label: "c", at: "09:41", files: n }]}
+          currentId="c"
+        />
+        <DocumentReference
+          title="doc.pdf"
+          pages={n}
+          anchors={[]}
+          activePage={1}
+        />
+        {CASES["geo-map"]!(n, n)}
+        {CASES["retrieval-chunks"]!(n, n)}
+        <ResearchReport title="r" sections={[]} sourcesRead={n} />
+      </>,
+    );
+
+    for (const label of labels) {
+      expect(screen.getByText(label)).toBeDefined();
+    }
+    expect(
+      screen.getByRole("region", {
+        name: n === 1 ? "Map of 1 place" : "Map of 2 places",
+      }),
+    ).toBeDefined();
+  });
+});
+
 describe("shimmer labels", () => {
   const cases: Record<string, ReactElement> = {
     "tool-timeline": CASES["tool-timeline"]!(2, 3),
@@ -1765,6 +1836,33 @@ describe("state that is carried by more than colour", () => {
     expect(onSend).toHaveBeenCalledOnce();
   });
 
+  it("does not send a whitespace-only message from MobileComposer", () => {
+    const onSend = vi.fn();
+    const props = {
+      keyboardOpen: true,
+      running: false,
+      actions: [],
+      onSend,
+    };
+    const { container, getByRole, rerender } = render(
+      <MobileComposer {...props} value={" \u3000"} />,
+    );
+    const input = getByRole("textbox", { name: "Message" });
+    const send = getByRole("button", { name: "Send" }) as HTMLButtonElement;
+
+    expect(send.disabled).toBe(true);
+    expect(container.querySelector(".lucide-mic")).not.toBeNull();
+    send.click();
+    dispatchPlainEnter(input);
+    expect(onSend).not.toHaveBeenCalled();
+
+    rerender(<MobileComposer {...props} value=" Draft " />);
+    expect(send.disabled).toBe(false);
+    expect(container.querySelector(".lucide-mic")).toBeNull();
+    dispatchPlainEnter(input);
+    expect(onSend).toHaveBeenCalledOnce();
+  });
+
   it("does not run a command on the conversion-confirming Enter", () => {
     const onRun = vi.fn();
     const { getByRole } = render(
@@ -1803,5 +1901,131 @@ describe("state that is carried by more than colour", () => {
 
     expect(dispatchPlainEnter(input).defaultPrevented).toBe(true);
     expect(onInsert).toHaveBeenCalledOnce();
+  });
+});
+
+describe("text with no space to break at", () => {
+  const url = `https://example.com/${"path".repeat(40)}`;
+
+  it.each<[string, string, () => ReactElement]>([
+    [
+      "ApprovalCard",
+      "break-words",
+      () => (
+        <ApprovalCard
+          state="request"
+          title="Run command"
+          subtitle="Shell"
+          command={url}
+        />
+      ),
+    ],
+    [
+      "ApprovalCard title",
+      "break-words",
+      () => <ApprovalCard state="request" title={url} subtitle="Shell" />,
+    ],
+    [
+      "EditMessage",
+      "break-words",
+      () => <EditMessage value={url} discardedReplies={0} editing={false} />,
+    ],
+    [
+      "ReadAloud",
+      "break-words",
+      () => (
+        <ReadAloud
+          words={[url]}
+          spokenIndex={0}
+          playing={false}
+          rate={1}
+          elapsed="0:00"
+          duration="0:01"
+        />
+      ),
+    ],
+    [
+      "WebSearch",
+      "wrap-anywhere",
+      () => (
+        <WebSearch
+          query={url}
+          results={[]}
+          visibleResults={0}
+          searching={false}
+          cycle={0}
+        />
+      ),
+    ],
+    [
+      "MessagePair",
+      "break-words",
+      () => (
+        <MessagePair
+          userMessage={url}
+          words={[]}
+          visibleWords={0}
+          streaming={false}
+        />
+      ),
+    ],
+    [
+      "MessagePair reply",
+      "break-words",
+      () => (
+        <MessagePair
+          userMessage="Hi"
+          words={[url]}
+          visibleWords={1}
+          streaming={false}
+        />
+      ),
+    ],
+    [
+      "StreamingText",
+      "wrap-anywhere",
+      () => (
+        <StreamingText segments={[{ text: url }]} count={1} streaming={false} />
+      ),
+    ],
+    [
+      "SharedConversation",
+      "break-words",
+      () => (
+        <SharedConversation
+          title="Thread"
+          sharedBy="Mara"
+          sharedAt="today"
+          turns={[{ id: "1", role: "user", text: url }]}
+        />
+      ),
+    ],
+    [
+      "ChatPanelUserMessage",
+      "max-w-full.break-words",
+      () => <ChatPanelUserMessage>{url}</ChatPanelUserMessage>,
+    ],
+    [
+      "ChatPanelAssistantMessage",
+      "break-words",
+      () => <ChatPanelAssistantMessage>{url}</ChatPanelAssistantMessage>,
+    ],
+  ])("wraps inside %s", (_name, wrapping, element) => {
+    render(element());
+    expect(
+      screen.getByText(url, { exact: false }).closest(`.${wrapping}`),
+    ).not.toBeNull();
+  });
+
+  it("caps the MessagePair reply at the width of the thread", () => {
+    render(
+      <MessagePair
+        userMessage="Hi"
+        words={[url]}
+        visibleWords={1}
+        streaming={false}
+      />,
+    );
+    expect(screen.getByText(url).closest(".max-w-full")).not.toBeNull();
   });
 });

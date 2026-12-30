@@ -221,12 +221,6 @@ type AssistantCloudMessageCreateResponse = {
   run?: CloudRunLease | undefined;
 };
 
-type AssistantCloudProjectThreadMessageListQuery = {
-  format?: string;
-  limit?: number;
-  after?: string;
-};
-
 type AssistantCloudProjectThreadMessageListResponse = {
   messages: CloudMessage[];
   has_more?: boolean;
@@ -236,21 +230,15 @@ type AssistantCloudProjectThreadMessageListResponse = {
 declare class AssistantCloudProjectThreadMessages {
   #private;
   constructor(cloud: AssistantCloudAPI);
-  list(threadId: string, query?: AssistantCloudProjectThreadMessageListQuery): Promise<AssistantCloudProjectThreadMessageListResponse>;
+  list(threadId: string, query?: AssistantCloudThreadMessageListQuery): Promise<AssistantCloudProjectThreadMessageListResponse>;
 }
 
 declare class AssistantCloudProjectThreads {
   #private;
   readonly messages: AssistantCloudProjectThreadMessages;
   constructor(cloud: AssistantCloudAPI);
-  list(query?: AssistantCloudProjectThreadsListQuery): Promise<AssistantCloudProjectThreadsListResponse>;
+  list(query?: AssistantCloudThreadsListQuery): Promise<AssistantCloudProjectThreadsListResponse>;
 }
-
-type AssistantCloudProjectThreadsListQuery = {
-  is_archived?: boolean;
-  limit?: number;
-  after?: string;
-};
 
 type AssistantCloudProjectThreadsListResponse = {
   threads: CloudThread[];
@@ -410,9 +398,9 @@ type AssistantCloudThreadMessageFeedbackResponse = {
 };
 
 type AssistantCloudThreadMessageListQuery = {
-  format?: string;
-  limit?: number;
-  after?: string;
+  format?: string | undefined;
+  limit?: number | undefined;
+  after?: string | undefined;
 };
 
 type AssistantCloudThreadMessageListResponse = {
@@ -489,9 +477,9 @@ type AssistantCloudThreadsCreateResponse = {
 };
 
 type AssistantCloudThreadsListQuery = {
-  is_archived?: boolean;
-  limit?: number;
-  after?: string;
+  is_archived?: boolean | undefined;
+  limit?: number | undefined;
+  after?: string | undefined;
 };
 
 type AssistantCloudThreadsListResponse = {
@@ -2883,7 +2871,7 @@ declare const MESSAGE_NOT_SENT: unique symbol;
 type MakeRequestOptions = {
   method?: "POST" | "PUT" | "DELETE" | undefined;
   headers?: Record<string, string> | undefined;
-  query?: Record<string, string | number | boolean> | undefined;
+  query?: Record<string, string | number | boolean | undefined> | undefined;
   body?: object | undefined;
   keepalive?: boolean | undefined;
 };
@@ -7154,7 +7142,7 @@ declare namespace entry_store_exports {
 }
 
 declare namespace entry_internal_exports {
-  export { AbortableThreadLoadPurpose, AssistantRuntimeImpl, AttachmentRuntimeImpl, BaseAssistantRuntimeCore, BaseComposerRuntimeCore, BaseSubject, BaseSubscribable, BaseThreadRuntimeCore, ComposerRuntimeCoreBinding, ComposerRuntimeImpl, CompositeContextProvider, ConverterCallback, DefaultEditComposerRuntimeCore, DefaultThreadComposerRuntimeCore, EMPTY_THREAD_CORE, EditComposerAttachmentRuntimeImpl, EditComposerRuntimeCoreBinding, EditComposerRuntimeImpl, EventSubscribable, EventSubscriptionSubject, ExportedMessageRepository, ExportedMessageRepositoryItem, ExternalMessageMetadataKeySelector, ExternalStoreRuntimeCore, ExternalStoreThreadFactory, ExternalStoreThreadListRuntimeCore, ExternalStoreThreadRuntimeCore, FilePartSource, LazyMemoizeSubject, LocalRuntimeCore, LocalRuntimeOptionsBase, LocalThreadFactory, LocalThreadListRuntimeCore, LocalThreadRuntimeCore, MessageAttachmentRuntimeImpl, MessagePartRuntimeImpl, MessageRepository, MessageRepositorySession, MessageRepositorySessionOptions, MessageRuntimeImpl, MessageStateBinding, NestedSubscribable, NestedSubscriptionSubject, OptimisticState, ReadonlyThreadRuntimeCore, RemoteThreadData, RemoteThreadInitializeResponse, RemoteThreadListOptions, RemoteThreadState, RunLease, RunLeases, SKIP_UPDATE, SKIP_UPDATE as SKIP_UPDATE_TYPE, ShallowMemoizeSubject, Subscribable, SubscribableWithState, THREAD_MAPPING_ID, TOOL_INTERACTION_LIMITS, ThreadComposerAttachmentRuntimeImpl, ThreadComposerRuntimeCoreBinding, ThreadComposerRuntimeImpl, ThreadListItemRuntimeBinding, ThreadListItemRuntimeImpl, ThreadListItemStateBinding, ThreadListRuntimeCoreBinding, ThreadListRuntimeImpl, ThreadMessageConverter, ThreadRuntimeCoreBinding, ThreadRuntimeImpl, ToolApprovalBinding, ToolCallTreeEntry, ToolInvocationTracker, abortableIterable, acquireScrollLock, appendToolInteraction, bindAuiEvent, bindMessageHover, bytesToBase64, collectStagedRunMessages, consumeSuggestionResult, createAbortableThreadLoad, createCloudThreadListAdapterCreateFallback, createComposerFileDragSession, createExternalMessageMetadataKey, createHistoryWriteChain, createMessageRepositorySession, createThreadEscapeController, createThreadHistoryWriter, createThreadMappingId, createThreadSwitchGuard, createToolCallCancellationStub, createToolInteraction, dataUrlMediaType, detectImageMediaType, fileMatchesAccept, fromThreadMessageLike, generateErrorMessageId, generateId, getAttachmentKeys, getAutoStatus, getDataRenderer, getFileDataURL, getMessagePartKeys, getSuggestionKeys, getThreadData, getThreadMessageText, getThreadState, groupMessageParts, hasMessageId, hasUpcomingMessage, httpUrlPattern, invokeUserCallback, isAutoStatus, isCompositionKey, isCreateAttachment, isErrorMessageId, isJSONValue, isJSONValueEqual, isParsableUrl, isRecord, iterateToolCallParts, mapToolCallPartsDeep, matchPendingToolApproval, measureContentInsetHeight, mergeToolInteractionLogs, nextEnabledTrigger, notifyEventListeners, nullProtoRecord, openAbortableIterable, openComposerFilePicker, parseBase64, parseDataUrl, promoteNewThreadReducer, raceWithAbortSignal, readToolInteractionLog, reportAuiDestroyError, resolveAudioWireSource, resolveAuiParent, resolveFileMediaType, resolveFilePartSource, resolveImageMediaType, resolveToolApprovalResponse, resolveToolRender, resolveToolUI, sanitizeTerminalText, scanPendingToolCalls, shallowArrayEqual, shouldContinue, stableStringifyToolArgs, stringifyToolCallInput, symbolInnerMessage, takeCompleteToolResultBatch, toError, toMediaWireUrl, toMessagePartStatus, toReceivedFileAttachment, toToolCallArgs, trackToolArgsKeyOrder, updateStatusReducer, walkToolCallTree, withParentsFirst };
+  export { AbortableThreadLoadPurpose, AssistantRuntimeImpl, AttachmentRuntimeImpl, BaseAssistantRuntimeCore, BaseComposerRuntimeCore, BaseSubject, BaseSubscribable, BaseThreadRuntimeCore, ComposerRuntimeCoreBinding, ComposerRuntimeImpl, CompositeContextProvider, ConverterCallback, DefaultEditComposerRuntimeCore, DefaultThreadComposerRuntimeCore, EMPTY_THREAD_CORE, EditComposerAttachmentRuntimeImpl, EditComposerRuntimeCoreBinding, EditComposerRuntimeImpl, EventSubscribable, EventSubscriptionSubject, ExportedMessageRepository, ExportedMessageRepositoryItem, ExternalMessageMetadataKeySelector, ExternalStoreRuntimeCore, ExternalStoreThreadFactory, ExternalStoreThreadListRuntimeCore, ExternalStoreThreadRuntimeCore, FilePartSource, LazyMemoizeSubject, LocalRuntimeCore, LocalRuntimeOptionsBase, LocalThreadFactory, LocalThreadListRuntimeCore, LocalThreadRuntimeCore, MessageAttachmentRuntimeImpl, MessagePartRuntimeImpl, MessageRepository, MessageRepositorySession, MessageRepositorySessionOptions, MessageRuntimeImpl, MessageStateBinding, NestedSubscribable, NestedSubscriptionSubject, OptimisticState, ReadonlyThreadRuntimeCore, RemoteThreadData, RemoteThreadInitializeResponse, RemoteThreadListOptions, RemoteThreadState, RunLease, RunLeases, SKIP_UPDATE, SKIP_UPDATE as SKIP_UPDATE_TYPE, ShallowMemoizeSubject, Subscribable, SubscribableWithState, THREAD_MAPPING_ID, TOOL_INTERACTION_LIMITS, ThreadComposerAttachmentRuntimeImpl, ThreadComposerRuntimeCoreBinding, ThreadComposerRuntimeImpl, ThreadListItemRuntimeBinding, ThreadListItemRuntimeImpl, ThreadListItemStateBinding, ThreadListRuntimeCoreBinding, ThreadListRuntimeImpl, ThreadMessageConverter, ThreadRuntimeCoreBinding, ThreadRuntimeImpl, ToolApprovalBinding, ToolCallTreeEntry, ToolInvocationTracker, abortableIterable, acquireScrollLock, appendToolInteraction, bindAuiEvent, bindMessageHover, bytesToBase64, collectStagedRunMessages, consumeSuggestionResult, createAbortableThreadLoad, createCloudThreadListAdapterCreateFallback, createComposerFileDragSession, createExternalMessageMetadataKey, createHistoryWriteChain, createMessageRepositorySession, createThreadEscapeController, createThreadHistoryWriter, createThreadMappingId, createThreadSwitchGuard, createToolCallCancellationStub, createToolInteraction, dataUrlMediaType, detectImageMediaType, fileMatchesAccept, fromThreadMessageLike, generateErrorMessageId, generateId, getAttachmentKeys, getAutoStatus, getDataRenderer, getFileDataURL, getMessagePartKeys, getSuggestionKeys, getThreadData, getThreadMessageText, getThreadState, groupMessageParts, hasMessageId, hasUpcomingMessage, httpUrlPattern, invokeUserCallback, isAutoStatus, isCompositionKey, isCreateAttachment, isErrorMessageId, isJSONValue, isJSONValueEqual, isParsableUrl, isRecord, iterateToolCallParts, mapToolCallPartsDeep, matchPendingToolApproval, measureContentInsetHeight, mergeToolInteractionLogs, nextEnabledTrigger, normalizeMediaType, notifyEventListeners, nullProtoRecord, openAbortableIterable, openComposerFilePicker, parseBase64, parseDataUrl, promoteNewThreadReducer, raceWithAbortSignal, readToolInteractionLog, reportAuiDestroyError, resolveAudioWireSource, resolveAuiParent, resolveDeclaredMediaType, resolveFileMediaType, resolveFilePartSource, resolveImageMediaType, resolveToolApprovalResponse, resolveToolRender, resolveToolUI, sanitizeTerminalText, scanPendingToolCalls, shallowArrayEqual, shouldContinue, stableStringifyToolArgs, stringifyToolCallInput, symbolInnerMessage, takeCompleteToolResultBatch, toError, toMediaWireUrl, toMessagePartStatus, toReceivedFileAttachment, toToolCallArgs, trackToolArgsKeyOrder, updateStatusReducer, walkToolCallTree, withParentsFirst };
 }
 
 declare namespace entry_react_internal_exports {
@@ -7238,6 +7226,8 @@ declare const nextEnabledTrigger: <T extends {
   disabled: boolean;
 }>(triggers: readonly (T | null)[], current: T, key: "ArrowDown" | "ArrowUp") => T | undefined;
 
+declare const normalizeMediaType: (value: unknown) => string | undefined;
+
 declare const notifyEventListeners: <T>(listeners: Iterable<EventListener<T>>, payloadOrFactory: T | (() => T), errorContext: string) => void;
 
 declare const nullProtoRecord: <T>(base?: Readonly<Record<string, T>>, ...rest: readonly (Readonly<Record<string, NoInfer<T>>> | undefined)[]) => Record<string, T>;
@@ -7284,7 +7274,13 @@ declare const resolveAuiParent: (_param24: {
   missingExtendsError: string;
 }) => AssistantClient | AssistantClientSource | undefined;
 
-declare function resolveFileMediaType(data: string, mimeType?: string | undefined): string;
+declare function resolveDeclaredMediaType(part: {
+  data: string;
+  mimeType?: string | undefined;
+  sourceType?: string | undefined;
+}, contentType?: string | undefined): string | undefined;
+
+declare function resolveFileMediaType(file: string | FileMessagePart, mediaType?: string | undefined): string;
 
 declare const resolveFilePartSource: (part: {
   data: string;

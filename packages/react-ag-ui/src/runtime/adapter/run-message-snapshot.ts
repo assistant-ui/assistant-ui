@@ -56,6 +56,12 @@ function nesting(buffer: MessageBuffer): {
   return buffer.nestingMemo;
 }
 
+export function renderedScopeOf(buffer: MessageBuffer, scope: string): string {
+  return scope === ROOT_SCOPE || nesting(buffer).reachable.has(scope)
+    ? scope
+    : ROOT_SCOPE;
+}
+
 function groupSubagentsByParent(buffer: MessageBuffer): Map<string, string[]> {
   const map = new Map<string, string[]>();
   for (const run of buffer.subagentRuns.values()) {
@@ -312,10 +318,7 @@ export function buildMessageSnapshot(
         : "subagentRunId" in part
           ? (part.subagentRunId ?? ROOT_SCOPE)
           : ROOT_SCOPE;
-    const bucketScope =
-      rawScope === ROOT_SCOPE || reachable.has(rawScope)
-        ? rawScope
-        : ROOT_SCOPE;
+    const bucketScope = renderedScopeOf(message.buffer, rawScope);
     const bucket = partsByScope.get(bucketScope);
     if (bucket) bucket.push({ index, part });
     else partsByScope.set(bucketScope, [{ index, part }]);

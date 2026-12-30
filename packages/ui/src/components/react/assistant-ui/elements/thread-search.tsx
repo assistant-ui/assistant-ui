@@ -51,10 +51,9 @@ export function ThreadSearch({
 }: ThreadSearchProps) {
   const listId = useId();
   const optionId = (id: string) => `${listId}-${id}`;
+  const needle = query.trim().toLowerCase();
   const matches = threads.filter((thread) =>
-    `${thread.title} ${thread.preview}`
-      .toLowerCase()
-      .includes(query.toLowerCase()),
+    `${thread.title} ${thread.preview}`.toLowerCase().includes(needle),
   );
   const pinned = matches.filter((thread) => thread.pinned);
   const groups = [
@@ -67,11 +66,15 @@ export function ThreadSearch({
       matches.filter((thread) => !thread.pinned && thread.group === group),
     ),
   ];
+  // A search can hide the active row, so the first match stands in for it.
+  const active =
+    ordered.find((thread) => thread.id === activeId) ??
+    (needle ? ordered[0] : undefined);
 
   const move = (delta: number) => {
     if (ordered.length === 0 || !onActiveChange) return false;
-    const at = ordered.findIndex((thread) => thread.id === activeId);
-    // activeId can be filtered out by the query; start from the edge the key implies
+    const at = ordered.findIndex((thread) => thread.id === active?.id);
+    // with no highlighted row, start from the edge the key implies
     const from = at === -1 ? (delta > 0 ? -1 : 0) : at;
     const next = ordered[(from + delta + ordered.length) % ordered.length];
     if (!next) return false;
@@ -90,7 +93,6 @@ export function ThreadSearch({
     } else if (event.key === "ArrowUp") {
       if (move(-1)) event.preventDefault();
     } else if (event.key === "Enter") {
-      const active = ordered.find((thread) => thread.id === activeId);
       if (active && onSelect) {
         event.preventDefault();
         onSelect(active.id);
@@ -101,7 +103,7 @@ export function ThreadSearch({
   const row = (thread: SearchableThread) => {
     const className = cn(
       "flex flex-col gap-0.5 rounded-xl px-2 py-1 text-start transition-colors",
-      thread.id === activeId
+      thread.id === active?.id
         ? "bg-foreground/[0.05]"
         : onSelect
           ? "hover:bg-foreground/[0.03]"
@@ -130,7 +132,7 @@ export function ThreadSearch({
         type="button"
         role="option"
         tabIndex={-1}
-        aria-selected={thread.id === activeId}
+        aria-selected={thread.id === active?.id}
         onMouseDown={(event) => event.preventDefault()}
         onClick={() => {
           onActiveChange?.(thread.id);
@@ -145,7 +147,7 @@ export function ThreadSearch({
         key={thread.id}
         id={optionId(thread.id)}
         role="option"
-        aria-selected={thread.id === activeId}
+        aria-selected={thread.id === active?.id}
         className={className}
       >
         {content}
@@ -181,11 +183,7 @@ export function ThreadSearch({
           aria-expanded={matches.length > 0}
           aria-controls={listId}
           aria-autocomplete="list"
-          aria-activedescendant={
-            ordered.some((thread) => thread.id === activeId)
-              ? optionId(activeId)
-              : undefined
-          }
+          aria-activedescendant={active ? optionId(active.id) : undefined}
           className="text-foreground/85 placeholder:text-muted-foreground min-w-0 flex-1 bg-transparent text-[13px] outline-none"
         />
       </div>

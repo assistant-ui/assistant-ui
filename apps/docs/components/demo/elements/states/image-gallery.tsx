@@ -35,7 +35,7 @@ const IMAGES: readonly GalleryImage[] = [
     caption: "AI assistant for researching public company financials.",
     source: {
       label: "LangGraph Stockbroker",
-      url: "https://assistant-ui-stockbroker.vercel.app/",
+      url: "https://github.com/assistant-ui/assistant-ui-stockbroker",
     },
   },
   {

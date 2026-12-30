@@ -50,6 +50,24 @@ const request = (query: string, scope = "All") =>
     `https://www.assistant-ui.com/api/search/suggest?${new URLSearchParams({ query, scope })}`,
   );
 
+const stubJevPick = () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      Response.json({
+        answers: {
+          pages_0: {
+            type: "choice",
+            choice: "page_0",
+            confidence: 1,
+            probabilities: { page_0: 1 },
+          },
+        },
+      }),
+    ),
+  );
+};
+
 it("validates query length and the scope before doing paid work", async () => {
   const fetcher = vi.fn();
   vi.stubGlobal("fetch", fetcher);
@@ -137,21 +155,7 @@ it("serves body-text matches without Jev when the limiter is unavailable", async
 });
 
 it("returns catalogue data rather than a URL invented by the model", async () => {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn().mockResolvedValue(
-      Response.json({
-        answers: {
-          pages_0: {
-            type: "choice",
-            choice: "page_0",
-            confidence: 1,
-            probabilities: { page_0: 1 },
-          },
-        },
-      }),
-    ),
-  );
+  stubJevPick();
   const response = await GET(request("save history"));
   expect(response.status).toBe(200);
   expect(await response.json()).toEqual({
@@ -167,21 +171,7 @@ it("returns catalogue data rather than a URL invented by the model", async () =>
 });
 
 it("lists the model's picks first, then body-text matches it did not pick", async () => {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async () =>
-      Response.json({
-        answers: {
-          pages_0: {
-            type: "choice",
-            choice: "page_0",
-            confidence: 1,
-            probabilities: { page_0: 1 },
-          },
-        },
-      }),
-    ),
-  );
+  stubJevPick();
   // The route keeps its Jev client, and the client keeps the fetch it was made with.
   vi.resetModules();
   const { GET: fresh } = await import("./route");
@@ -202,21 +192,7 @@ it("retries a misspelled query with the closest words in the docs", async () => 
 });
 
 it("keeps Jev's picks when the content index fails", async () => {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async () =>
-      Response.json({
-        answers: {
-          pages_0: {
-            type: "choice",
-            choice: "page_0",
-            confidence: 1,
-            probabilities: { page_0: 1 },
-          },
-        },
-      }),
-    ),
-  );
+  stubJevPick();
   vi.resetModules();
   vi.doMock("@/lib/search/content-index", () => ({
     buildContentIndex: async () => {

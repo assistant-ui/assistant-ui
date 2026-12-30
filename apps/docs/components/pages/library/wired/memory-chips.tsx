@@ -10,8 +10,16 @@ import { WiredThread, useTicks, useWiredStatus } from "./wired-thread";
 const STEP_MS = 700;
 
 const KNOWN: readonly MemoryChip[] = [
-  { id: "ts", text: "Prefers TypeScript", change: "existing" },
-  { id: "pnpm", text: "Works in a pnpm monorepo", change: "existing" },
+  {
+    id: "Prefers TypeScript",
+    text: "Prefers TypeScript",
+    change: "existing",
+  },
+  {
+    id: "Works in a pnpm monorepo",
+    text: "Works in a pnpm monorepo",
+    change: "existing",
+  },
 ];
 
 /** A message that teaches the assistant something worth keeping. */
@@ -58,6 +66,8 @@ const STATUS = {
 
 /** Tell the assistant something about yourself and watch it land in memory, then forget a chip. */
 export function WiredMemoryChips() {
+  /** What was in memory before the message on show. */
+  const [known, setKnown] = useState(KNOWN);
   const [run, setRun] = useState<{
     id: number;
     note: Note;
@@ -85,14 +95,15 @@ export function WiredMemoryChips() {
   const [label, note] = STATUS[phase];
   useWiredStatus(label, note);
 
-  const chips: MemoryChip[] = run
-    ? [
-        ...KNOWN,
-        ...run.note.learned
-          .slice(0, shown)
-          .map((text): MemoryChip => ({ id: text, text, change: "added" })),
-      ].filter((chip) => !run.forgotten.includes(chip.id))
-    : [];
+  const learned = run?.note.learned.slice(0, shown) ?? [];
+  const chips = [
+    ...known.map((chip): MemoryChip =>
+      learned.includes(chip.id) ? { ...chip, change: "updated" } : chip,
+    ),
+    ...learned
+      .filter((text) => !known.some((chip) => chip.id === text))
+      .map((text): MemoryChip => ({ id: text, text, change: "added" })),
+  ].filter((chip) => !run?.forgotten.includes(chip.id));
 
   return (
     <WiredThread
@@ -101,14 +112,15 @@ export function WiredMemoryChips() {
       hint="Tell the assistant something about how you work."
       prompt={run?.note.prompt ?? null}
       running={running}
-      onSend={(prompt) =>
+      onSend={(prompt) => {
+        setKnown(chips.map((chip) => ({ ...chip, change: "existing" })));
         setRun({
           id: (run?.id ?? 0) + 1,
           note: noteFor(prompt),
           stoppedAt: null,
           forgotten: [],
-        })
-      }
+        });
+      }}
       onStop={() =>
         setRun((current) => current && { ...current, stoppedAt: ticks })
       }

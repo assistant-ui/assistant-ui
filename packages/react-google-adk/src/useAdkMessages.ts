@@ -62,7 +62,11 @@ type QueuedAdkSend = {
   batchId: number;
   toolResultOwnerKey: string | undefined;
   ids: string[];
-  run: (messageBatches: AdkMessage[][]) => Promise<void>;
+  run: (
+    messageBatches: AdkMessage[][],
+    onFirstEvent: () => void,
+  ) => Promise<void>;
+  onFirstEvent: (() => void) | undefined;
   rollbackState: AdkThreadState | undefined;
   chain: object | undefined;
   resolve: () => void;
@@ -191,7 +195,12 @@ const useAdkMessagesInternal = ({
         toolResultOwnerKey ??= next.toolResultOwnerKey;
       }
       try {
-        await sends.at(-1)!.run(sends.map((send) => send.messages));
+        await sends.at(-1)!.run(
+          sends.map((send) => send.messages),
+          () => {
+            for (const send of sends) send.onFirstEvent?.();
+          },
+        );
         for (const send of sends) send.resolve();
       } catch (error) {
         controller.dispatch({
@@ -235,7 +244,10 @@ const useAdkMessagesInternal = ({
         m.id ? m : { ...m, id: generateId() },
       ) as AdkMessage[];
 
-      const run = async (messageBatches: AdkMessage[][]) => {
+      const run = async (
+        messageBatches: AdkMessage[][],
+        onFirstEvent: () => void,
+      ) => {
         const replacementGeneration = replacementGenerationRef.current;
         const messages = messageBatches.flat();
         // A staged message is already in the thread under its own id, and the
@@ -288,6 +300,7 @@ const useAdkMessagesInternal = ({
           authRequests: accumulator.getAuthRequests(),
         });
         let lastTransferToAgent: string | undefined;
+        let previousMessages = initialMessages;
         let receivedEvent = false;
         const abortController = new AbortController();
         abortControllerRef.current = abortController;
@@ -326,19 +339,18 @@ const useAdkMessagesInternal = ({
             if (!receivedEvent) {
               receivedEvent = true;
               discardRollback();
-              onFirstEventForSend?.();
+              onFirstEvent();
             }
             const event = normalizeAdkEvent(rawEvent);
             const updatedMessages = accumulator.processEvent(event);
-            // Each event part can append at most one message, and a function call
-            // stays on the current assistant message until a later part finalizes
-            // it, so every message touched by this event is within this tail.
-            const affectedMessageCount = Math.max(
-              event.content?.parts?.length ?? 0,
-              1,
+            // Parallel branches each keep a message open, so an event can update
+            // one that sits behind newer messages. The accumulator replaces what
+            // it touches and never reorders, so a position whose reference
+            // changed is an affected message.
+            const affectedMessages = updatedMessages.filter(
+              (message, index) => message !== previousMessages[index],
             );
-            const affectedMessages =
-              updatedMessages.slice(-affectedMessageCount);
+            previousMessages = updatedMessages;
             if (affectedMessages.length > 0) {
               controller.dispatch({
                 type: "messages.remember",
@@ -505,10 +517,11 @@ const useAdkMessagesInternal = ({
           ids: queuedIds,
           rollbackState,
           chain,
-          run: (messageBatches: AdkMessage[][]) =>
+          run: (messageBatches: AdkMessage[][], onFirstEvent: () => void) =>
             executeWithRun
-              ? executeWithRun(() => run(messageBatches))
-              : run(messageBatches),
+              ? executeWithRun(() => run(messageBatches, onFirstEvent))
+              : run(messageBatches, onFirstEvent),
+          onFirstEvent: onFirstEventForSend,
           resolve,
           reject,
         };

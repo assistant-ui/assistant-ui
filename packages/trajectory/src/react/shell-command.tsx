@@ -2,6 +2,7 @@
 
 import {
   Fragment,
+  memo,
   useEffect,
   useMemo,
   useRef,
@@ -19,15 +20,19 @@ import {
 } from "../tree/nodes.ts";
 import { anchorAt, CallResponse } from "./call-response.tsx";
 import {
+  across,
+  columns,
   CommandCode,
   copyExact,
   DiffLineRow,
   GUIDE,
+  guideAt,
+  hangOf,
   tidy,
 } from "./command-lines.tsx";
 import { glued, plain } from "./command-text.ts";
 import { cn, linesOf, TokenSpan, type Token } from "./content.tsx";
-import { ICON, ROW, ROW_BASE, STATE_COLOR } from "./rows.tsx";
+import { ICON, ROW, ROW_BASE, RUNNING, STATE_COLOR } from "./rows.tsx";
 import { sedSpansIn, type SedSpan, type Substitution } from "./sed.ts";
 
 type Box = { left: number; top: number; width: number; height: number };
@@ -79,8 +84,8 @@ function useStatementBoxes(
                 height: r.height,
               });
             }
-            const span = Number(bodyEl.dataset["bodyLines"] ?? 1);
-            g += span - 1;
+            const span = Number(bodyEl.dataset["bodyLines"]) || 1;
+            g += Math.max(span, 1) - 1;
             continue;
           }
           const line = box.querySelector(`[data-command-line="${g}"]`);
@@ -145,7 +150,7 @@ const STATEMENT = {
   failedHover: "bg-red-600/[0.14] dark:bg-red-400/20",
 };
 
-export function ShellCommand({
+export const ShellCommand = memo(function ShellCommand({
   call,
   shell,
 }: {
@@ -188,7 +193,7 @@ export function ShellCommand({
   const row = useRef<HTMLButtonElement>(null);
   const onClick = (event: MouseEvent) => {
     const i = !statements || event.detail === 0 ? -1 : (under(event) ?? -2);
-    if (i === -2 || (i >= 0 && statements![i]!.state === "skipped")) {
+    if (i === -2 || (i >= 0 && statements?.[i]?.state === "skipped")) {
       return setOpened(undefined);
     }
     setOpened(opened === i ? undefined : i);
@@ -224,7 +229,7 @@ export function ShellCommand({
         data-status={state}
         aria-haspopup="dialog"
         aria-expanded={opened !== undefined}
-        aria-label={`${shell.description ?? first.split("\n", 1)[0] ?? ""}: show the response`}
+        aria-label={`${shell.description ?? first.split("\n", 1)[0] ?? ""}${state === "running" ? ", running" : ""}: show the response`}
         title={
           hovered?.state === "skipped"
             ? SKIPPED
@@ -255,7 +260,9 @@ export function ShellCommand({
               ? "Failed"
               : state === "done"
                 ? "Done"
-                : undefined
+                : state === "running"
+                  ? "Running"
+                  : undefined
           }
           onMouseEnter={() => setMarkHover(true)}
           onMouseLeave={() => setMarkHover(false)}
@@ -270,6 +277,7 @@ export function ShellCommand({
               !focused &&
               hover === undefined &&
               "opacity-[0.48]",
+            state === "running" && RUNNING,
           )}
         >
           <TerminalIcon className={ICON} strokeWidth={1.5} />
@@ -288,12 +296,15 @@ export function ShellCommand({
         >
           {boxes.map((rects, i) =>
             rects.map((rect, j) => {
-              const failed = statements![i]!.state === "failed";
+              // The boxes are those of the statements measured last: a command that grew may have fewer, or none.
+              const statement = statements?.[i];
+              if (!statement) return null;
+              const failed = statement.state === "failed";
               return (
                 <span
                   key={`${i}-${j}`}
                   aria-hidden
-                  data-statement={statements![i]!.state}
+                  data-statement={statement.state}
                   style={rect}
                   className={cn(
                     "pointer-events-none absolute rounded-[3px]",
@@ -328,7 +339,7 @@ export function ShellCommand({
       />
     </>
   );
-}
+});
 
 /**
  * Each line's spans of a sed editing files in place, by line in the folded
@@ -490,6 +501,8 @@ function CommandPiece({
   );
   const texts = value.split("\n");
   const { kinds, block } = piece;
+  // A block sits in from the command by its own columns and the two of its padding.
+  const edge = block ? -columns(block.at) - 2 : 0;
   const drawn = (
     <CommandCode>
       {lines.map((tokens, i) => {
@@ -502,10 +515,11 @@ function CommandPiece({
               line={line}
               kind={kinds[i] ?? " "}
               text={texts[i] ?? ""}
+              edge={edge}
             />
           );
         }
-        const [start, hang, guides] = line;
+        const [, hang, guides] = line;
         const index = piece.from + i;
         const readIdx = readLines.get(index);
         const text = texts[i] ?? "";
@@ -519,8 +533,7 @@ function CommandPiece({
               display: "block",
               position: "relative",
               minHeight: "1lh",
-              paddingInlineStart: `${start}ch`,
-              textIndent: `-${hang}ch`,
+              ...hangOf(line, text),
               ...(struck
                 ? { opacity: 0.45 }
                 : readIdx !== undefined
@@ -570,7 +583,7 @@ function CommandPiece({
                 aria-hidden="true"
                 className={GUIDE}
                 style={{
-                  left: `${column}ch`,
+                  left: guideAt(column, edge),
                   top: wraps ? "1lh" : 0,
                   bottom: 0,
                 }}
@@ -588,13 +601,18 @@ function CommandPiece({
         "data-body-from": piece.from,
         "data-body-lines": piece.count,
       })}
-      className="border-muted-foreground/20 block border-s"
-      // One level under its command, a rule on its left.
+      // One level under its command, a guide on its left. In the code's own font and size, so its `ch` is the code's.
+      className="relative block font-mono text-[12.5px]"
       style={{
-        marginInlineStart: `${block.at}ch`,
-        paddingInlineStart: "calc(2ch - 1px)",
+        marginInlineStart: across(columns(block.at)),
+        paddingInlineStart: "2ch",
       }}
     >
+      <span
+        aria-hidden="true"
+        className={GUIDE}
+        style={{ insetInlineStart: 0, top: 0, bottom: 0 }}
+      />
       {drawn}
     </span>
   );

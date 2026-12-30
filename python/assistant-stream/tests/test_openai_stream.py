@@ -116,3 +116,25 @@ async def test_openai_response_still_stops_after_a_non_fatal_error(severity):
     assert json.loads(text)["choices"][0]["delta"] == {"content": "answer"}
     assert json.loads(finish)["choices"][0]["finish_reason"] == "stop"
     assert done == "[DONE]"
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("reason", "expected"),
+    [
+        ("stop", "stop"),
+        ("length", "length"),
+        ("content-filter", "content_filter"),
+        ("tool-calls", "stop"),
+        ("other", "stop"),
+        ("unknown", "stop"),
+    ],
+)
+async def test_openai_response_reports_why_the_message_ended(reason, expected):
+    async def callback(controller):
+        controller.append_text("answer")
+        controller.add_message_finish(reason)
+
+    _, finish, done = [frame async for frame in _frames(callback)]
+    assert json.loads(finish)["choices"][0]["finish_reason"] == expected
+    assert done == "[DONE]"

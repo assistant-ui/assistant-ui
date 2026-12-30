@@ -255,10 +255,17 @@ const LANGUAGES: Record<string, string> = {
   dockerfile: "docker",
 };
 
-export const languageOf = (path: string | undefined) => {
-  const name = path?.split("/").pop()?.toLowerCase() ?? "";
+export const languageOf = (path: string | undefined, cwd?: string) => {
+  const windows = /^(?:[a-z]:[\\/]|\\\\)/i;
+  const separator =
+    !path?.startsWith("/") &&
+    (windows.test(path ?? "") || windows.test(cwd ?? ""))
+      ? /[\\/]/
+      : "/";
+  const name = path?.split(separator).pop()?.toLowerCase() ?? "";
   if (name === "dockerfile") return "docker";
-  return LANGUAGES[name.split(".").pop() ?? ""] ?? "text";
+  const extension = name.split(".").pop() ?? "";
+  return Object.hasOwn(LANGUAGES, extension) ? LANGUAGES[extension]! : "text";
 };
 
 interface Opened {

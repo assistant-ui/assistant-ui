@@ -33,8 +33,12 @@ on:
       - "scripts/check-workspace-ranges.test.mjs"
       - "scripts/trust-evidence.mjs"
       - "scripts/trust-evidence.test.mjs"
+      - "scripts/update-deps.sh"
+      - "scripts/update-deps.test.sh"
       - "scripts/check-knip.mjs"
       - "scripts/check-knip.test.mjs"
+      - "scripts/check-test-quality.mjs"
+      - "scripts/check-test-quality.test.mjs"
       - "knip.ts"
       - "knip-baseline.json"
       - "scripts/check-adapter-architecture.mjs"
@@ -250,7 +254,7 @@ jobs:
       - name: Checkout code repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v7.0.1
         with:
-          fetch-depth: 1
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
 
       - name: Setup pnpm and node.js
         uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # ratchet:pnpm/setup@v3.2.0
@@ -263,6 +267,17 @@ jobs:
 
       - name: Build the vitest plugin the package configs import
         run: pnpm turbo build --filter=@assistant-ui/vite
+
+      - name: Verify test quality suggestions
+        run: node --test scripts/check-test-quality.test.mjs
+
+      - name: Suggest improvements to changed tests
+        continue-on-error: true
+        if: github.event_name == 'pull_request'
+        run: node scripts/check-test-quality.mjs HEAD^1
+
+      - name: Test lockfile reconciliation after Expo updates
+        run: bash scripts/update-deps.test.sh
 
       - name: Test the knip baseline checker
         run: node --test scripts/check-knip.test.mjs

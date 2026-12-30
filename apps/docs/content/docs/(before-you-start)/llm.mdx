@@ -53,15 +53,27 @@ npx skills add assistant-ui/skills
 
 | Skill | Purpose |
 |-------|---------|
-| `/assistant-ui` | General architecture and overview guide |
-| `/setup` | Project setup and configuration (AI SDK, LangGraph, custom backends) |
-| `/primitives` | UI component primitives (Thread, Composer, Message, etc.) |
-| `/runtime` | Runtime system and state management |
-| `/tools` | Tool registration and tool UI |
-| `/streaming` | Streaming protocol with assistant-stream |
-| `/cloud` | Cloud persistence and authorization |
-| `/thread-list` | Multi-thread management |
-| `/update` | Update assistant-ui and AI SDK to latest versions |
+| `/assistant-ui` | Overview: how the parts fit together, choosing a runtime and packages |
+| `/setup` | Installation, and connecting a backend (AI SDK, LangGraph, Google ADK, AG-UI, your own, and others) |
+| `/elements` | Styled components: installing, customizing, and the full catalog |
+| `/primitives` | Unstyled parts for a custom thread, composer, or message |
+| `/markdown` | Markdown, syntax highlighting, math, and diagrams in messages |
+| `/runtime` | Chat state, actions and events, custom runtimes, attachments, speech, and voice |
+| `/thread-list` | Several conversations: sidebar, switching, and your own storage |
+| `/tools` | Tools the model can call, tool UI, approvals, and MCP |
+| `/react-mcp` | A settings screen where users connect their own MCP servers |
+| `/generative-ui` | Interfaces the model composes |
+| `/copilots` | An assistant that reads and edits the app around it |
+| `/streaming` | Streaming protocols, custom backends, resumable streams, and Python |
+| `/cloud` | Assistant Cloud: saved threads, authorization, run reports, and scores |
+| `/observability` | Tracing with Langfuse, LangSmith, or Helicone |
+| `/memory` | Remembering users across threads with supermemory |
+| `/vue` | Vue and Nuxt |
+| `/solid` | Solid |
+| `/svelte` | Svelte and SvelteKit |
+| `/react-native` | Expo and React Native |
+| `/ink` | Chat in the terminal |
+| `/update` | Upgrading assistant-ui and the AI SDK |
 
 Use by typing the command in Claude Code, e.g., `/assistant-ui` for the main guide or `/setup` when setting up a project.
 

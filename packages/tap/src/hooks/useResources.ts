@@ -48,14 +48,12 @@ type FiberState = {
   committedValue: unknown;
 };
 
-// Looked up by key (not captured) so it survives fiber replacement on remount.
-const markChildDirty = (
-  fibers: Map<string | number, FiberState>,
-  key: string | number,
-) => {
-  const state = fibers.get(key);
-  if (state) state.isDirty = true;
-};
+// Capture only the map and key. A surviving child must not retain its siblings' render arguments.
+const createMarkChildDirtyCallback =
+  (fibers: Map<string | number, FiberState>, key: string | number) => () => {
+    const state = fibers.get(key);
+    if (state) state.isDirty = true;
+  };
 
 const canReuse = (state: FiberState, element: ResourceElement<any>) =>
   !state.isDirty &&
@@ -113,8 +111,10 @@ export function useResources<E extends ResourceElement<any>>(
 
         let state = fibers.get(elementKey);
         if (!state) {
-          const fiber = createFiber(element.hook, element.key, () =>
-            markChildDirty(fibers, elementKey),
+          const fiber = createFiber(
+            element.hook,
+            element.key,
+            createMarkChildDirtyCallback(fibers, elementKey),
           );
           const value = renderResourceFiber(fiber, element.args);
           state = {
@@ -128,8 +128,10 @@ export function useResources<E extends ResourceElement<any>>(
           newCount++;
           fibers.set(elementKey, state);
         } else if (state.fiber.hook !== element.hook) {
-          const fiber = createFiber(element.hook, element.key, () =>
-            markChildDirty(fibers, elementKey),
+          const fiber = createFiber(
+            element.hook,
+            element.key,
+            createMarkChildDirtyCallback(fibers, elementKey),
           );
           const value = renderResourceFiber(fiber, element.args);
           state.next = {

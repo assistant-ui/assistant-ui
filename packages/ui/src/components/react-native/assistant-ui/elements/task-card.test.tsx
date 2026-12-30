@@ -69,23 +69,23 @@ const click = (element: Element) => {
   );
 };
 
+let container: HTMLDivElement;
+let root: Root;
+
+beforeEach(() => {
+  container = document.createElement("div");
+  document.body.appendChild(container);
+  root = createRoot(container);
+});
+
+afterEach(async () => {
+  await act(async () => {
+    root.unmount();
+  });
+  container.remove();
+});
+
 describe("TaskCard", () => {
-  let container: HTMLDivElement;
-  let root: Root;
-
-  beforeEach(() => {
-    container = document.createElement("div");
-    document.body.appendChild(container);
-    root = createRoot(container);
-  });
-
-  afterEach(async () => {
-    await act(async () => {
-      root.unmount();
-    });
-    container.remove();
-  });
-
   const render = async (
     props: Partial<React.ComponentProps<typeof TaskCard>> = {},
   ) => {
@@ -145,16 +145,23 @@ describe("TaskCard", () => {
 
   it("notifies controlled cards with the next value", async () => {
     const onOpenChange = vi.fn();
-    await render({
-      open: false,
-      onOpenChange,
-      children: <span>Nested transcript</span>,
-    });
+    const props = { onOpenChange, children: <span>Nested transcript</span> };
+    await render({ ...props, open: false });
 
     await act(async () => {
       click(header());
     });
-    expect(onOpenChange).toHaveBeenCalledWith(true);
+    expect(onOpenChange.mock.calls).toEqual([[true]]);
+    expect(header().getAttribute("aria-expanded")).toBe("false");
+    expect(container.textContent).not.toContain("Nested transcript");
+
+    await render({ ...props, open: true });
+    expect(container.textContent).toContain("Nested transcript");
+    await act(async () => {
+      click(header());
+    });
+    expect(onOpenChange.mock.calls).toEqual([[true], [false]]);
+    expect(header().getAttribute("aria-expanded")).toBe("true");
   });
 
   it.each([null, false, undefined] as const)(
@@ -200,22 +207,6 @@ describe("TaskCard", () => {
 });
 
 describe("TaskStateIcon", () => {
-  let container: HTMLDivElement;
-  let root: Root;
-
-  beforeEach(() => {
-    container = document.createElement("div");
-    document.body.appendChild(container);
-    root = createRoot(container);
-  });
-
-  afterEach(async () => {
-    await act(async () => {
-      root.unmount();
-    });
-    container.remove();
-  });
-
   it.each([
     ["done", "CheckIcon"],
     ["failed", "XIcon"],

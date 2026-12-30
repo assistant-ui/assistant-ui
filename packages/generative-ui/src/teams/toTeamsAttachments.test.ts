@@ -12,6 +12,7 @@ describe("toTeamsAttachments payload budget", () => {
         { $type: "Card", title: "B", children: { $type: "Markdown", value } },
       ],
     });
+    expect(attachments).toHaveLength(2);
     for (const attachment of attachments) {
       expect(JSON.stringify(attachment.content).length).toBeLessThanOrEqual(
         PAYLOAD_SOFT_CAP,
@@ -52,16 +53,36 @@ describe("toTeamsAttachments root carousel children", () => {
     });
   });
 
-  it("forwards a discarded child's own dropped warning", () => {
-    const { warnings } = toTeamsAttachments({
+  it("keeps the card and forwards the dropped warnings of the unknown children around it", () => {
+    const { attachments, warnings } = toTeamsAttachments({
       $type: "Carousel",
-      children: [{ $type: "Mystery" }, { $type: "Card", title: "kept" }],
+      children: [
+        { $type: "MysteryBefore" },
+        { $type: "Card", title: "kept" },
+        { $type: "MysteryAfter" },
+      ],
     });
-    expect(warnings).toContainEqual({
-      code: "dropped",
-      component: "Mystery",
-      detail: "Unknown component type was dropped.",
-    });
+    expect(attachments).toHaveLength(1);
+    expect(attachments[0]?.content.body).toMatchObject([
+      { type: "Container", items: [{ text: "kept" }] },
+    ]);
+    expect(warnings).toEqual([
+      {
+        code: "dropped",
+        component: "MysteryBefore",
+        detail: "Unknown component type was dropped.",
+      },
+      {
+        code: "dropped",
+        component: "MysteryAfter",
+        detail: "Unknown component type was dropped.",
+      },
+      {
+        code: "dropped",
+        component: "Carousel",
+        detail: "2 non-card children were dropped.",
+      },
+    ]);
   });
 
   it("stays silent for a child that renders nothing anyway", () => {

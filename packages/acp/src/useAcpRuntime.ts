@@ -229,9 +229,10 @@ export function useAcpRuntime(options: UseAcpRuntimeOptions): AssistantRuntime {
     [adapters, controller, runtimeAdapters, state.threadId],
   );
 
+  const { messageOrder, messagesById, headId } = state;
   const messageRepository = useMemo(
-    () => projectAcpThreadRepository(state),
-    [state],
+    () => projectAcpThreadRepository({ messageOrder, messagesById, headId }),
+    [messageOrder, messagesById, headId],
   );
 
   const extras = useMemo(

@@ -2,10 +2,11 @@ import { Command } from "commander";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { spawnSync } from "node:child_process";
+import spawn from "cross-spawn";
 import chalk from "chalk";
 import { detect } from "detect-package-manager";
 import { satisfies } from "semver";
+import { CLI_VERSION } from "../lib/cli-version";
 import { logPackageJsonParseError } from "../lib/utils/package-json";
 import { findWorkspaceRoot, resolveRealPath } from "../lib/utils/workspace";
 
@@ -186,7 +187,7 @@ function getOsInfo(): string {
 
   switch (platform) {
     case "darwin": {
-      const result = spawnSync("sw_vers", ["-productVersion"], {
+      const result = spawn.sync("sw_vers", ["-productVersion"], {
         encoding: "utf8",
       });
       const macVer = result.stdout?.trim();
@@ -203,28 +204,16 @@ function getOsInfo(): string {
   }
 }
 
-function getCliVersion(): string {
-  try {
-    const packageJson = JSON.parse(
-      fs.readFileSync(new URL("../../package.json", import.meta.url), "utf8"),
-    ) as { version?: unknown };
-    return typeof packageJson.version === "string"
-      ? packageJson.version
-      : "unknown";
-  } catch {
-    return "unknown";
-  }
-}
-
 async function getPackageManagerInfo(
   cwd: string,
 ): Promise<{ name: string; version: string }> {
   const pm = await detect({ cwd });
-  const result = spawnSync(pm, ["--version"], {
+  const result = spawn.sync(pm, ["--version"], {
     encoding: "utf8",
     cwd,
   });
-  const version = result.stdout?.trim() ?? "unknown";
+  const version =
+    result.status === 0 ? result.stdout.trim() || "unknown" : "unknown";
   return { name: pm, version };
 }
 
@@ -341,7 +330,7 @@ async function collectInfo(
   const warnings = collectWarnings(packages, cwd, projectPkg);
 
   return {
-    cliVersion: getCliVersion(),
+    cliVersion: CLI_VERSION,
     os: getOsInfo(),
     node: process.version,
     pm,

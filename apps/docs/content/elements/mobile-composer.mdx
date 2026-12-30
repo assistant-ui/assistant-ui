@@ -94,7 +94,7 @@ export function MobileComposerBar({ keyboardOpen }: { keyboardOpen: boolean }) {
 
 <StandaloneMode>
 
-Standalone, every field is a prop and the component owns exactly two pieces of logic: Enter submits when there is text and no run is in flight, and the send button disables under the same condition.
+The standalone component takes its state and handlers as props. Enter and Send call `onSend` only when the draft contains non-whitespace text and no run is in progress.
 
 <Steps>
   <Step>
@@ -146,14 +146,14 @@ export function MobileBar() {
   <div>
     <button aria-label="Add an attachment" />
     <input aria-label="Message" placeholder="Message" />
-    {/* mic icon, only while the input is empty */}
+    {/* mic icon, only while the input is blank */}
     <button aria-label="Stop | Send" />
   </div>
   {/* a grabber handle, or "return to send", never both */}
 </div>
 ```
 
-The standalone element renders a single-line `<input>`; the runtime composition above renders `ComposerPrimitive.Input`, an auto-resizing `<textarea>` that can grow past one line. Enter sends only when `!running && value !== ""`. While not running, the button is disabled when `value === ""`; while running, its label, icon, and handler switch to Stop, and Enter does nothing. The attach button and the action chips are disabled only when their handler prop (`onAttach`, `onAction`) is absent. They do not react to `running` or `value`, so gating them during a run is the caller's responsibility. The mic icon is decorative and starts no dictation. The stop icon reflects `running`, and pressing it only calls `onStop`.
+The standalone element renders a single-line `<input>`. The runtime composition uses an auto-resizing `<textarea>`. A blank draft shows a decorative microphone and disables Send. The component checks `value.trim()` without changing the draft. During a run, Enter does nothing and the button switches to Stop, which calls `onStop`. The attachment button and action chips stay enabled as long as you supply their handlers.
 
 ## Examples
 

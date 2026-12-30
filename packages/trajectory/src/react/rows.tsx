@@ -14,10 +14,13 @@ import { cn, Prose } from "./content.tsx";
 export const STATE_COLOR: Record<CallStatus, string> = {
   done: "text-emerald-600 dark:text-emerald-400",
   failed: "text-red-600 dark:text-red-400",
+  running: "text-muted-foreground",
   unknown: "text-muted-foreground",
 };
 
 export const ICON = "size-3.5 shrink-0";
+/** The icon of a call that still runs. */
+export const RUNNING = "animate-pulse motion-reduce:animate-none";
 
 export const ROW_BASE =
   "-mx-1.5 grid w-[calc(100%+12px)] grid-cols-[14px_minmax(0,1fr)] items-start gap-3 rounded-md px-1.5 py-[3px] text-start outline-none focus-visible:ring-1 focus-visible:ring-ring";

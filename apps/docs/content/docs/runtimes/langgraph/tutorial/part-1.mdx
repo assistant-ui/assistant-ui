@@ -55,18 +55,41 @@ import { File, Folder, Files } from "@/components/pages/docs/fumadocs/files";
   </Folder>
 </Files>
 
+### Start the stockbroker backend
+
+This tutorial uses the LangGraph agent [in this repository](https://github.com/assistant-ui/assistant-ui-stockbroker/blob/main/backend). Open a second terminal in the folder that holds `my-app`, clone the repository there and install its dependencies:
+
+```sh
+git clone https://github.com/assistant-ui/assistant-ui-stockbroker
+cd assistant-ui-stockbroker
+pnpm install
+```
+
+Create `backend/.env` with your own keys from [OpenAI](https://platform.openai.com/signup), [Financial Datasets](https://financialdatasets.ai/) and [Tavily](https://tavily.com/):
+
+```sh title="backend/.env"
+OPENAI_API_KEY=
+FINANCIAL_DATASETS_API_KEY=
+TAVILY_API_KEY=
+```
+
+Then start the agent on http://localhost:2024 and leave it running:
+
+```sh
+cd backend
+pnpm dev
+```
+
 ### Setup environment variables
 
-Create a `.env.local` file in your project with the following variables:
+Back in the first terminal, create a `.env.local` file in your project with the following variables:
 
 ```sh title="@/.env.local"
-LANGGRAPH_API_URL=https://assistant-ui-stockbroker.vercel.app/api
+LANGGRAPH_API_URL=http://localhost:2024
 NEXT_PUBLIC_LANGGRAPH_ASSISTANT_ID=stockbroker
 ```
 
-This connects the frontend to a LangGraph Cloud endpoint running under  
-`https://assistant-ui-stockbroker.vercel.app/api`.  
-This endpoint is running the LangGraph agent defined [in this repository](https://github.com/assistant-ui/assistant-ui-stockbroker/blob/main/backend).
+This connects the frontend to the stockbroker backend you just started.
 
 ### Start the server
 

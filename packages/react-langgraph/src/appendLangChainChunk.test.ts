@@ -1071,6 +1071,56 @@ describe("appendLangChainChunk continuation content", () => {
   });
 });
 
+describe("appendLangChainChunk audio output", () => {
+  const audioChunk = (audio?: Record<string, unknown>) =>
+    ({
+      type: "AIMessageChunk",
+      id: "ai-1",
+      content: "",
+      additional_kwargs: audio ? { audio: { ...audio, index: 0 } } : {},
+    }) as LangChainMessageChunk;
+
+  it("joins the transcript and data streamed beside the content", () => {
+    const steps = [
+      audioChunk(),
+      audioChunk({ id: "audio_1", transcript: "It" }),
+      audioChunk({ transcript: " is sunny" }),
+      audioChunk({ data: "AAAA" }),
+      audioChunk({ id: null, data: "BBBB", transcript: null }),
+      audioChunk({ data: 1, transcript: {} }),
+      audioChunk({ transcript: " today." }),
+      audioChunk({ expires_at: 99 }),
+      audioChunk(),
+    ].reduce<AiMessage[]>(
+      (messages, chunk) => [...messages, append(messages.at(-1), chunk)],
+      [],
+    );
+
+    expect(
+      steps.map((message) => convertLangChainMessages(message, {})),
+    ).toMatchObject(
+      [
+        "",
+        "It",
+        "It is sunny",
+        "It is sunny",
+        "It is sunny",
+        "It is sunny",
+        "It is sunny today.",
+        "It is sunny today.",
+        "It is sunny today.",
+      ].map((text) => ({ content: [{ type: "text", text }] })),
+    );
+    expect(steps.at(-1)?.additional_kwargs?.audio).toEqual({
+      id: "audio_1",
+      transcript: "It is sunny today.",
+      data: "AAAABBBB",
+      expires_at: 99,
+      index: 0,
+    });
+  });
+});
+
 describe("appendLangChainChunk tool_call name merging", () => {
   it("accepts a late tool name and keeps it through unnamed chunks", () => {
     const first = normalizeLangGraphTupleMessage({

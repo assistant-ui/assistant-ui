@@ -49,13 +49,13 @@ export const convertSlider = (
       element: {
         type: "number_input",
         action_id: actionId,
-        ...(min !== undefined ? { min_value: min } : {}),
-        ...(max !== undefined ? { max_value: max } : {}),
-        ...(defaultValue !== undefined ? { initial_value: defaultValue } : {}),
-        ...([step, min, max, defaultValue].some(
+        is_decimal_allowed: [step, min, max, defaultValue].some(
           (value) => value !== undefined && !Number.isInteger(value),
-        )
-          ? { is_decimal_allowed: true }
+        ),
+        ...(min !== undefined ? { min_value: String(min) } : {}),
+        ...(max !== undefined ? { max_value: String(max) } : {}),
+        ...(defaultValue !== undefined
+          ? { initial_value: String(defaultValue) }
           : {}),
       },
     } as unknown as SlackBlock,

@@ -39,6 +39,52 @@ const getThreadCore = (runtime: AssistantRuntime) =>
     }
   ).__internal_threadBinding.getState();
 
+const makeTitleAdapter = (overrides: Partial<RemoteThreadListAdapter> = {}) => {
+  const generateTitle = vi.fn<RemoteThreadListAdapter["generateTitle"]>(
+    async () => new ReadableStream(),
+  );
+  return {
+    adapter: makeAdapter({ generateTitle, ...overrides }),
+    generateTitle,
+  };
+};
+
+const makeDeferredInitAdapter = () => {
+  const initialization = deferred<{ remoteId: string; externalId: string }>();
+  return {
+    ...makeTitleAdapter({ initialize: vi.fn(() => initialization.promise) }),
+    resolveInitialization: (localId: string) =>
+      initialization.resolve({
+        remoteId: `remote-${localId}`,
+        externalId: `external-${localId}`,
+      }),
+  };
+};
+
+const mountTitleRuntime = async (
+  adapter: RemoteThreadListAdapter,
+  runtimeHook: () => AssistantRuntime = function useThreadRuntime() {
+    return useLocalRuntime({ run: async () => ({ content: [] }) });
+  },
+) => {
+  const capture: { runtime: AssistantRuntime | null } = { runtime: null };
+  const App = () => {
+    const runtime = useRemoteThreadListRuntime({ adapter, runtimeHook });
+    capture.runtime = runtime;
+    return (
+      <AssistantRuntimeProvider runtime={runtime}>
+        {null}
+      </AssistantRuntimeProvider>
+    );
+  };
+
+  render(<App />);
+  await waitFor(() => {
+    expect(capture.runtime?.threads.mainItem.getState().id).toBeDefined();
+  });
+  return capture.runtime!;
+};
+
 describe.each(["runtime", "client"] as const)("%s first-run titles", (host) => {
   it.each([
     "completion",
@@ -233,49 +279,18 @@ describe.each(["runtime", "client"] as const)("%s first-run titles", (host) => {
 
 describe("RemoteThreadListHookInstanceManager title generation", () => {
   it("generates the title once initialization resolves, without waiting for a run", async () => {
-    const initialization = deferred<{
-      remoteId: string;
-      externalId: string;
-    }>();
-    const generateTitle = vi.fn<RemoteThreadListAdapter["generateTitle"]>(
-      async () => new ReadableStream(),
-    );
-    const adapter = makeAdapter({
-      initialize: vi.fn(() => initialization.promise),
-      generateTitle,
-    });
-    const runtimeRef: { current: AssistantRuntime | null } = { current: null };
+    const { adapter, generateTitle, resolveInitialization } =
+      makeDeferredInitAdapter();
+    const runtime = await mountTitleRuntime(adapter);
+    const localId = runtime.threads.mainItem.getState().id;
 
-    const App = () => {
-      const runtime = useRemoteThreadListRuntime({
-        adapter,
-        runtimeHook: () =>
-          useLocalRuntime({ run: async () => ({ content: [] }) }),
-      });
-      runtimeRef.current = runtime;
-      return (
-        <AssistantRuntimeProvider runtime={runtime}>
-          {null}
-        </AssistantRuntimeProvider>
-      );
-    };
-
-    render(<App />);
-    await waitFor(() => {
-      expect(runtimeRef.current?.threads.mainItem.getState().id).toBeDefined();
-    });
-    const localId = runtimeRef.current!.threads.mainItem.getState().id;
-
-    void getThreadCore(runtimeRef.current!).append(userMessage("hello"));
+    void getThreadCore(runtime).append(userMessage("hello"));
     await Promise.resolve();
 
     expect(adapter.initialize).toHaveBeenCalledTimes(1);
     expect(generateTitle).not.toHaveBeenCalled();
 
-    initialization.resolve({
-      remoteId: `remote-${localId}`,
-      externalId: `external-${localId}`,
-    });
+    resolveInitialization(localId);
 
     await waitFor(() => {
       expect(generateTitle).toHaveBeenCalledTimes(1);
@@ -289,49 +304,23 @@ describe("RemoteThreadListHookInstanceManager title generation", () => {
   });
 
   it("excludes the in-flight assistant message from the title payload", async () => {
-    const initialization = deferred<{
-      remoteId: string;
-      externalId: string;
-    }>();
-    const generateTitle = vi.fn<RemoteThreadListAdapter["generateTitle"]>(
-      async () => new ReadableStream(),
+    const { adapter, generateTitle, resolveInitialization } =
+      makeDeferredInitAdapter();
+    const runtime = await mountTitleRuntime(
+      adapter,
+      function useThreadRuntime() {
+        return useLocalRuntime({ run: () => new Promise<never>(() => {}) });
+      },
     );
-    const adapter = makeAdapter({
-      initialize: vi.fn(() => initialization.promise),
-      generateTitle,
-    });
-    const runtimeRef: { current: AssistantRuntime | null } = { current: null };
+    const localId = runtime.threads.mainItem.getState().id;
 
-    const App = () => {
-      const runtime = useRemoteThreadListRuntime({
-        adapter,
-        runtimeHook: () =>
-          useLocalRuntime({ run: () => new Promise<never>(() => {}) }),
-      });
-      runtimeRef.current = runtime;
-      return (
-        <AssistantRuntimeProvider runtime={runtime}>
-          {null}
-        </AssistantRuntimeProvider>
-      );
-    };
-
-    render(<App />);
-    await waitFor(() => {
-      expect(runtimeRef.current?.threads.mainItem.getState().id).toBeDefined();
-    });
-    const localId = runtimeRef.current!.threads.mainItem.getState().id;
-
-    void getThreadCore(runtimeRef.current!).append({
+    void getThreadCore(runtime).append({
       ...userMessage("hello"),
       startRun: true,
     });
     await act(async () => {});
 
-    initialization.resolve({
-      remoteId: `remote-${localId}`,
-      externalId: `external-${localId}`,
-    });
+    resolveInitialization(localId);
 
     await waitFor(() => {
       expect(generateTitle).toHaveBeenCalledTimes(1);
@@ -343,48 +332,23 @@ describe("RemoteThreadListHookInstanceManager title generation", () => {
   });
 
   it("waits for a settled message on an agent-initiated first turn", async () => {
-    const initialization = deferred<{
-      remoteId: string;
-      externalId: string;
-    }>();
     const run = deferred<{ content: { type: "text"; text: string }[] }>();
-    const generateTitle = vi.fn<RemoteThreadListAdapter["generateTitle"]>(
-      async () => new ReadableStream(),
+    const { adapter, generateTitle, resolveInitialization } =
+      makeDeferredInitAdapter();
+    const runtime = await mountTitleRuntime(
+      adapter,
+      function useThreadRuntime() {
+        return useLocalRuntime({ run: () => run.promise });
+      },
     );
-    const adapter = makeAdapter({
-      initialize: vi.fn(() => initialization.promise),
-      generateTitle,
-    });
-    const runtimeRef: { current: AssistantRuntime | null } = { current: null };
-
-    const App = () => {
-      const runtime = useRemoteThreadListRuntime({
-        adapter,
-        runtimeHook: () => useLocalRuntime({ run: () => run.promise }),
-      });
-      runtimeRef.current = runtime;
-      return (
-        <AssistantRuntimeProvider runtime={runtime}>
-          {null}
-        </AssistantRuntimeProvider>
-      );
-    };
-
-    render(<App />);
-    await waitFor(() => {
-      expect(runtimeRef.current?.threads.mainItem.getState().id).toBeDefined();
-    });
-    const localId = runtimeRef.current!.threads.mainItem.getState().id;
+    const localId = runtime.threads.mainItem.getState().id;
 
     act(() => {
-      runtimeRef.current!.thread.startRun({ parentId: null });
+      runtime.thread.startRun({ parentId: null });
     });
     await act(async () => {});
 
-    initialization.resolve({
-      remoteId: `remote-${localId}`,
-      externalId: `external-${localId}`,
-    });
+    resolveInitialization(localId);
     await act(async () => {});
 
     expect(generateTitle).not.toHaveBeenCalled();
@@ -403,10 +367,7 @@ describe("RemoteThreadListHookInstanceManager title generation", () => {
   });
 
   it("waits for the first message when initialization resolves before the store lands it", async () => {
-    const generateTitle = vi.fn<RemoteThreadListAdapter["generateTitle"]>(
-      async () => new ReadableStream(),
-    );
-    const adapter = makeAdapter({ generateTitle });
+    const { adapter, generateTitle } = makeTitleAdapter();
     const store = {
       messages: [] as readonly ThreadMessageLike[],
       listeners: new Set<() => void>(),
@@ -419,37 +380,22 @@ describe("RemoteThreadListHookInstanceManager title generation", () => {
         for (const listener of store.listeners) listener();
       },
     };
-    const capture: { runtime: AssistantRuntime | null } = { runtime: null };
+    const runtime = await mountTitleRuntime(
+      adapter,
+      function useThreadRuntime() {
+        const messages = useSyncExternalStore(
+          store.subscribe,
+          () => store.messages,
+        );
+        return useExternalStoreRuntime({
+          messages,
+          convertMessage: (message: ThreadMessageLike) => message,
+          onNew: async () => {},
+        });
+      },
+    );
 
-    const App = () => {
-      const runtime = useRemoteThreadListRuntime({
-        adapter,
-        runtimeHook: () => {
-          const messages = useSyncExternalStore(
-            store.subscribe,
-            () => store.messages,
-          );
-          return useExternalStoreRuntime({
-            messages,
-            convertMessage: (message: ThreadMessageLike) => message,
-            onNew: async () => {},
-          });
-        },
-      });
-      capture.runtime = runtime;
-      return (
-        <AssistantRuntimeProvider runtime={runtime}>
-          {null}
-        </AssistantRuntimeProvider>
-      );
-    };
-
-    render(<App />);
-    await waitFor(() => {
-      expect(capture.runtime?.threads.mainItem.getState().id).toBeDefined();
-    });
-
-    void getThreadCore(capture.runtime!).append(userMessage("hello"));
+    void getThreadCore(runtime).append(userMessage("hello"));
     await waitFor(() => {
       expect(adapter.initialize).toHaveBeenCalledTimes(1);
     });
@@ -472,36 +418,13 @@ describe("RemoteThreadListHookInstanceManager title generation", () => {
   });
 
   it("titles a new thread that another caller initialized first", async () => {
-    const generateTitle = vi.fn<RemoteThreadListAdapter["generateTitle"]>(
-      async () => new ReadableStream(),
-    );
-    const adapter = makeAdapter({ generateTitle });
-    const runtimeRef: { current: AssistantRuntime | null } = { current: null };
-
-    const App = () => {
-      const runtime = useRemoteThreadListRuntime({
-        adapter,
-        runtimeHook: function useThreadRuntime() {
-          return useLocalRuntime({ run: async () => ({ content: [] }) });
-        },
-      });
-      runtimeRef.current = runtime;
-      return (
-        <AssistantRuntimeProvider runtime={runtime}>
-          {null}
-        </AssistantRuntimeProvider>
-      );
-    };
-
-    render(<App />);
-    await waitFor(() => {
-      expect(runtimeRef.current?.threads.mainItem.getState().id).toBeDefined();
-    });
+    const { adapter, generateTitle } = makeTitleAdapter();
+    const runtime = await mountTitleRuntime(adapter);
 
     await act(async () => {
-      await runtimeRef.current!.threads.mainItem.initialize();
+      await runtime.threads.mainItem.initialize();
     });
-    void getThreadCore(runtimeRef.current!).append(userMessage("hello"));
+    void getThreadCore(runtime).append(userMessage("hello"));
 
     await waitFor(() => {
       expect(generateTitle).toHaveBeenCalledTimes(1);
@@ -519,29 +442,9 @@ describe("RemoteThreadListHookInstanceManager title generation", () => {
     const consoleError = vi
       .spyOn(console, "error")
       .mockImplementation(() => undefined);
-    const runtimeRef: { current: AssistantRuntime | null } = { current: null };
+    const runtime = await mountTitleRuntime(adapter);
 
-    const App = () => {
-      const runtime = useRemoteThreadListRuntime({
-        adapter,
-        runtimeHook: function useThreadRuntime() {
-          return useLocalRuntime({ run: async () => ({ content: [] }) });
-        },
-      });
-      runtimeRef.current = runtime;
-      return (
-        <AssistantRuntimeProvider runtime={runtime}>
-          {null}
-        </AssistantRuntimeProvider>
-      );
-    };
-
-    render(<App />);
-    await waitFor(() => {
-      expect(runtimeRef.current?.threads.mainItem.getState().id).toBeDefined();
-    });
-
-    void getThreadCore(runtimeRef.current!).append(userMessage("hello"));
+    void getThreadCore(runtime).append(userMessage("hello"));
 
     await waitFor(() => {
       expect(consoleError).toHaveBeenCalledWith(
@@ -554,17 +457,8 @@ describe("RemoteThreadListHookInstanceManager title generation", () => {
   });
 
   it("titles a new thread whose runtime restarts while it initializes", async () => {
-    const initialization = deferred<{
-      remoteId: string;
-      externalId: string;
-    }>();
-    const generateTitle = vi.fn<RemoteThreadListAdapter["generateTitle"]>(
-      async () => new ReadableStream(),
-    );
-    const adapter = makeAdapter({
-      initialize: vi.fn(() => initialization.promise),
-      generateTitle,
-    });
+    const { adapter, generateTitle, resolveInitialization } =
+      makeDeferredInitAdapter();
     const store = {
       messages: [] as readonly ThreadMessageLike[],
       listeners: new Set<() => void>(),
@@ -573,56 +467,38 @@ describe("RemoteThreadListHookInstanceManager title generation", () => {
         return () => store.listeners.delete(callback);
       },
     };
-    const capture: { runtime: AssistantRuntime | null } = { runtime: null };
-
-    const App = () => {
-      const runtime = useRemoteThreadListRuntime({
-        adapter,
-        runtimeHook: function useThreadRuntime() {
-          const messages = useSyncExternalStore(
-            store.subscribe,
-            () => store.messages,
-          );
-          return useExternalStoreRuntime({
-            messages,
-            convertMessage: (message: ThreadMessageLike) => message,
-            onNew: async () => {
-              store.messages = [
-                { role: "user", content: [{ type: "text", text: "hello" }] },
-              ];
-              for (const listener of store.listeners) listener();
-            },
-          });
-        },
-      });
-      capture.runtime = runtime;
-      return (
-        <AssistantRuntimeProvider runtime={runtime}>
-          {null}
-        </AssistantRuntimeProvider>
-      );
-    };
-
-    render(<App />);
-    await waitFor(() => {
-      expect(capture.runtime?.threads.mainItem.getState().id).toBeDefined();
-    });
-    const localId = capture.runtime!.threads.mainItem.getState().id;
+    const runtime = await mountTitleRuntime(
+      adapter,
+      function useThreadRuntime() {
+        const messages = useSyncExternalStore(
+          store.subscribe,
+          () => store.messages,
+        );
+        return useExternalStoreRuntime({
+          messages,
+          convertMessage: (message: ThreadMessageLike) => message,
+          onNew: async () => {
+            store.messages = [
+              { role: "user", content: [{ type: "text", text: "hello" }] },
+            ];
+            for (const listener of store.listeners) listener();
+          },
+        });
+      },
+    );
+    const localId = runtime.threads.mainItem.getState().id;
 
     await act(async () => {
-      void getThreadCore(capture.runtime!).append(userMessage("hello"));
+      void getThreadCore(runtime).append(userMessage("hello"));
     });
     await waitFor(() => {
       expect(adapter.initialize).toHaveBeenCalledTimes(1);
     });
 
-    await actSettled(() => capture.runtime!.threads.reloadMainThread());
+    await actSettled(() => runtime.threads.reloadMainThread());
 
     await act(async () => {
-      initialization.resolve({
-        remoteId: `remote-${localId}`,
-        externalId: `external-${localId}`,
-      });
+      resolveInitialization(localId);
     });
 
     await waitFor(() => {
@@ -636,55 +512,23 @@ describe("RemoteThreadListHookInstanceManager title generation", () => {
   });
 
   it("retains the first title source through a runtime restart", async () => {
-    const initialization = deferred<{
-      remoteId: string;
-      externalId: string;
-    }>();
-    const generateTitle = vi.fn<RemoteThreadListAdapter["generateTitle"]>(
-      async () => new ReadableStream(),
-    );
-    const adapter = makeAdapter({
-      initialize: vi.fn(() => initialization.promise),
-      generateTitle,
-    });
-    const runtimeRef: { current: AssistantRuntime | null } = { current: null };
-
-    const App = () => {
-      const runtime = useRemoteThreadListRuntime({
-        adapter,
-        runtimeHook: function useThreadRuntime() {
-          return useLocalRuntime({ run: async () => ({ content: [] }) });
-        },
-      });
-      runtimeRef.current = runtime;
-      return (
-        <AssistantRuntimeProvider runtime={runtime}>
-          {null}
-        </AssistantRuntimeProvider>
-      );
-    };
-
-    render(<App />);
-    await waitFor(() => {
-      expect(runtimeRef.current?.threads.mainItem.getState().id).toBeDefined();
-    });
-    const localId = runtimeRef.current!.threads.mainItem.getState().id;
+    const { adapter, generateTitle, resolveInitialization } =
+      makeDeferredInitAdapter();
+    const runtime = await mountTitleRuntime(adapter);
+    const localId = runtime.threads.mainItem.getState().id;
 
     await act(async () => {
-      void getThreadCore(runtimeRef.current!).append(userMessage("hello"));
+      void getThreadCore(runtime).append(userMessage("hello"));
     });
     await waitFor(() => {
       expect(adapter.initialize).toHaveBeenCalledTimes(1);
     });
 
-    await actSettled(() => runtimeRef.current!.threads.reloadMainThread());
+    await actSettled(() => runtime.threads.reloadMainThread());
     await act(async () => {
-      initialization.resolve({
-        remoteId: `remote-${localId}`,
-        externalId: `external-${localId}`,
-      });
+      resolveInitialization(localId);
     });
-    expect(runtimeRef.current!.thread.getState().messages).toHaveLength(0);
+    expect(runtime.thread.getState().messages).toHaveLength(0);
 
     await waitFor(() => {
       expect(generateTitle).toHaveBeenCalledTimes(1);

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { flushSync, mount, unmount } from "svelte";
 import { flushTapSync } from "@assistant-ui/tap";
 import { AuiConfig } from "@assistant-ui/store/client";
@@ -98,7 +98,7 @@ describe("threadMessages", () => {
     flushSync(() => void unmount(app));
   });
 
-  it("serves the last valid item through a shrink and reports once settled", async () => {
+  const mountSecondMessage = () => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     let messages!: ReturnType<typeof threadMessages>;
     const echo = createEchoRuntime();
@@ -106,13 +106,21 @@ describe("threadMessages", () => {
       { id: "u0", role: "user", text: "first" },
       { id: "u1", role: "user", text: "second" },
     ]);
-    const onValue = vi.fn();
-    const app = mount(StateProbe, {
+    const host = mount(Host, {
       target: target(),
       props: {
         setup: () => {
           provideAui(AuiConfig({ threads: RuntimeAdapter(echo.runtime) }));
           messages = threadMessages();
+        },
+      },
+    });
+    onTestFinished(() => unmount(host));
+    const onValue = vi.fn();
+    const probe = mount(StateProbe, {
+      target: target(),
+      props: {
+        setup: () => {
           const text = useAuiState(
             (s) => (s.message.content[0] as AnyClient).text,
             { item: messages.item(1) },
@@ -122,12 +130,21 @@ describe("threadMessages", () => {
         onValue,
       },
     });
+    let released: Promise<void> | undefined;
+    const unmountProbe = () => (released ??= unmount(probe));
+    onTestFinished(unmountProbe);
+    return { errorSpy, messages, echo, onValue, unmountProbe };
+  };
+
+  it("serves the last valid item through a shrink and reports once settled", async () => {
+    const { errorSpy, messages, echo, onValue } = mountSecondMessage();
 
     await vi.waitFor(() => expect(onValue).toHaveBeenCalledWith("second"));
 
     flushTapSync(() =>
       echo.setMessages([{ id: "u0", role: "user", text: "first" }]),
     );
+    expect(errorSpy).not.toHaveBeenCalled();
     await vi.waitFor(() => expect(errorSpy).toHaveBeenCalled());
     expect(String(errorSpy.mock.calls[0]![0])).toContain("index 1");
 
@@ -136,43 +153,25 @@ describe("threadMessages", () => {
       () =>
         useAuiState((s) => s.message.role, { item: messages.item(5) }).current,
     ).toThrow();
-
-    flushSync(() => void unmount(app));
   });
-  it("stays quiet on a shrink with no remaining observers", async () => {
-    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    let messages!: ReturnType<typeof threadMessages>;
-    const echo = createEchoRuntime();
-    echo.setMessages([
-      { id: "u0", role: "user", text: "first" },
-      { id: "u1", role: "user", text: "second" },
-    ]);
-    const onValue = vi.fn();
-    const app = mount(StateProbe, {
-      target: target(),
-      props: {
-        setup: () => {
-          provideAui(AuiConfig({ threads: RuntimeAdapter(echo.runtime) }));
-          messages = threadMessages();
-          const text = useAuiState(
-            (s) => (s.message.content[0] as AnyClient).text,
-            { item: messages.item(1) },
-          );
-          return () => text.current;
-        },
-        onValue,
-      },
-    });
-    await vi.waitFor(() => expect(onValue).toHaveBeenCalledWith("second"));
 
-    // Release every observer before the shrink; the suspended item must not
-    // report a stale scope for a row nobody reads
-    flushSync(() => void unmount(app));
-    flushTapSync(() =>
-      echo.setMessages([{ id: "u0", role: "user", text: "first" }]),
-    );
-    await flushEvents();
-    await flushEvents();
-    expect(errorSpy).not.toHaveBeenCalled();
-  });
+  it.each(["before", "after"])(
+    "stays quiet when the last observer leaves %s a shrink",
+    async (order) => {
+      const { errorSpy, messages, echo, onValue, unmountProbe } =
+        mountSecondMessage();
+
+      await vi.waitFor(() => expect(onValue).toHaveBeenCalledWith("second"));
+
+      if (order === "before") flushSync(() => void unmountProbe());
+      flushTapSync(() =>
+        echo.setMessages([{ id: "u0", role: "user", text: "first" }]),
+      );
+      if (order === "after") flushSync(() => void unmountProbe());
+      await flushEvents();
+      await flushEvents();
+      expect(messages.items).toHaveLength(1);
+      expect(errorSpy).not.toHaveBeenCalled();
+    },
+  );
 });

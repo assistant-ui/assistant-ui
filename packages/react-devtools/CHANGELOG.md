@@ -1,5 +1,11 @@
 # @assistant-ui/react-devtools
 
+## 1.2.31
+
+### Patch Changes
+
+- [#11908](https://github.com/assistant-ui/assistant-ui/pull/11908) [`51e1329`](https://github.com/assistant-ui/assistant-ui/commit/51e132991a06f55004d1104fce9edbbe58d224c2) - avoid splitting UTF-16 surrogate pairs when DevTools shortens a thread title, message preview or state preview. ([@Mitanshu21](https://github.com/Mitanshu21))
+
 ## 1.2.30
 
 ### Patch Changes

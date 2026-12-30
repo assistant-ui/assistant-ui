@@ -14,32 +14,23 @@ const clientWith = (extras: unknown) =>
   }) as unknown as AssistantClient;
 
 describe("createRuntimeExtras", () => {
-  it("brands a value so its own guards recognize it", () => {
+  it("brands a value in place with a non-enumerable brand", () => {
     const channel = createRuntimeExtras<Extras>("useTestRuntime");
-    const branded = channel.provide({ value: 1, greet: () => "hi" });
+    const value = { value: 1, greet: () => "hi" };
+    const branded = channel.provide(value);
 
+    expect(branded).toBe(value);
     expect(channel.is(branded)).toBe(true);
     expect(channel.tryGet(branded)).toBe(branded);
+    expect(channel.is({ ...branded })).toBe(false);
+    expect(Object.keys(branded)).toEqual(["value", "greet"]);
+    expect(JSON.parse(JSON.stringify(branded))).toEqual({ value: 1 });
   });
 
   it("keeps use as the same hook reference as useExtras", () => {
     const channel = createRuntimeExtras<Extras>("useTestRuntime");
 
     expect(channel.use).toBe(channel.useExtras);
-  });
-
-  it("returns the same object reference from provide (stable identity)", () => {
-    const channel = createRuntimeExtras<Extras>("useTestRuntime");
-    const value = { value: 1, greet: () => "hi" };
-    expect(channel.provide(value)).toBe(value);
-  });
-
-  it("keeps the brand non-enumerable so it stays out of serialization", () => {
-    const channel = createRuntimeExtras<Extras>("useTestRuntime");
-    const branded = channel.provide({ value: 1, greet: () => "hi" });
-
-    expect(Object.keys(branded)).toEqual(["value", "greet"]);
-    expect(JSON.parse(JSON.stringify(branded))).toEqual({ value: 1 });
   });
 
   it("rejects unbranded and foreign values", () => {

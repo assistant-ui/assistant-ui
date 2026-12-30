@@ -2,7 +2,7 @@ import type { Action } from "../types.ts";
 import { outputOf } from "./action.ts";
 import { proseOf } from "./markdown.ts";
 import type { Notice } from "./nodes.ts";
-import { joinLines, noticeBlocks, withoutUsage } from "./scan.ts";
+import { insideTag, joinLines, noticeBlocks, withoutTag } from "./scan.ts";
 
 /** A Claude Code background launch's receipt: harness text no one should read. */
 const isLaunchReceipt = (output: string) =>
@@ -19,7 +19,7 @@ export const isBackground = (action: Action) => {
 
 /** A finished subagent's own words, without the ids and usage its harness adds after them. */
 export const resultOf = (output: string) =>
-  withoutUsage(output)
+  withoutTag(output, "usage")
     .replace(/^agentId:.*$/gm, "")
     .trim();
 
@@ -42,8 +42,7 @@ function codePoint(reference: string): string | undefined {
 
 /** A tag's text, its XML character references decoded; a malformed one kept as written. */
 const tagOf = (xml: string, tag: string) =>
-  new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`)
-    .exec(xml)?.[1]
+  insideTag(xml, tag)
     ?.trim()
     .replace(/&(amp|lt|gt|quot|apos|#\d+|#x[0-9a-f]+);/gi, (_, e: string) =>
       e[0] === "#" ? (codePoint(e) ?? `&${e};`) : ENTITIES[e.toLowerCase()]!,
@@ -113,12 +112,12 @@ function usageOf(
   };
 }
 
-export function noticeOf(notice: TaskNotice): Notice {
+export function noticeOf(notice: TaskNotice, read = proseOf): Notice {
   return {
     ...(notice.at !== undefined && { at: notice.at }),
     ...(notice.status !== undefined && { status: notice.status }),
     ...(notice.summary !== undefined && { summary: notice.summary }),
     ...(notice.usage && usageOf(notice.usage)),
-    ...(notice.result && { result: proseOf(notice.result) }),
+    ...(notice.result && { result: read(notice.result) }),
   };
 }

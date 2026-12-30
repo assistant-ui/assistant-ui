@@ -262,9 +262,13 @@ export function filePathOf(action: Action): string | undefined {
 }
 
 /** The hunks of an edit's or a written file's change, as drawn under its row. */
-export function hunksOf(action: Action, kind: ToolKind): Hunk[] {
+export function hunksOf(
+  action: Action,
+  kind: ToolKind,
+  cwd: string | undefined,
+): Hunk[] {
   const hunks = inlineDiffHunksOf(action, kind);
-  const lang = fileLanguageOf(filePathOf(action));
+  const lang = fileLanguageOf(filePathOf(action), cwd);
   const total = hunks.reduce((n, hunk) => n + hunk.length, 0);
   let before = 0;
   return hunks.map((lines): Hunk => {

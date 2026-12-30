@@ -11,7 +11,7 @@ Follow the repository's [testing conventions](../../../AGENTS.md#tests), [adapte
 
 ## Choose the behavior and boundary
 
-Identify the supported behavior and a realistic regression the test should catch. Read the owning implementation and nearby tests before adding coverage. Extend an existing case when it already exercises the relevant behavior; add a case when the failure mode or boundary differs.
+Identify the supported behavior and a realistic regression the test should catch. Read the owning implementation and nearby tests before adding coverage. Follow [the scenario selection and removal checks](tests.md#extend-the-closest-scenario) before adding a case or consolidating coverage.
 
 Use the smallest existing interface that exercises the mechanism: a pure converter or reducer, a runtime action and observable state, an accessor hook, or a rendered primitive. A module interface is sufficient for focused tests; do not add public exports, test-only methods, or a new runtime abstraction solely to reach private state. Follow the existing architecture without requesting approval for routine test choices. Clarify only an unresolved product contract that affects the implementation.
 

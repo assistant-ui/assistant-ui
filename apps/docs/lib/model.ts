@@ -6,6 +6,7 @@ export const MODELS = [
     icon: "/icons/deepseek.svg",
     disabled: false,
     contextWindow: 1_000_000,
+    callsForbiddenTools: true,
   },
   {
     name: "GPT-6 Luna",
@@ -33,6 +34,9 @@ export const MODELS = [
     icon: "/icons/zai.svg",
     disabled: false,
     contextWindow: 1_000_000,
+    callsForbiddenTools: true,
+    // It answers as if a PDF were not there.
+    pdf: false,
   },
 ] as const;
 
@@ -71,6 +75,17 @@ export function supportsReasoningEffort(modelId: string): boolean {
   return (
     model !== undefined && "reasoning" in model && model.reasoning === true
   );
+}
+
+/** Whether the model calls a tool it is sent even when tool choice is none. */
+export function callsForbiddenTools(modelId: string): boolean {
+  const model = MODELS.find((m) => m.value === modelId);
+  return model !== undefined && "callsForbiddenTools" in model;
+}
+
+export function readsPdf(modelId: string): boolean {
+  const model = MODELS.find((m) => m.value === modelId);
+  return !(model && "pdf" in model && model.pdf === false);
 }
 
 const ACTIVE_MODELS = MODELS.filter((m) => !m.disabled);

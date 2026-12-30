@@ -47,6 +47,21 @@ const createStorage = (
 const createHistory = (storage: AsyncStorageLike, getAui: () => never) =>
   createLocalStorageHistoryAdapter(storage, getAui, "@assistant-ui:");
 
+const createThread1History = (storage: AsyncStorageLike) =>
+  createHistory(
+    storage,
+    () =>
+      ({
+        threadListItem: {
+          getState: () => ({ id: "thread-1", remoteId: "thread-1" }),
+          initialize: async () => ({
+            remoteId: "thread-1",
+            externalId: undefined,
+          }),
+        },
+      }) as never,
+  );
+
 describe("parseStoredThreadMetadata", () => {
   it("returns an empty list for invalid JSON", () => {
     expect(parseStoredThreadMetadata("{not-json")).toEqual([]);
@@ -827,19 +842,7 @@ describe("createLocalStorageAdapter", () => {
         ],
       }),
     });
-    const history = createHistory(
-      storage,
-      () =>
-        ({
-          threadListItem: {
-            getState: () => ({ id: "thread-1", remoteId: "thread-1" }),
-            initialize: async () => ({
-              remoteId: "thread-1",
-              externalId: undefined,
-            }),
-          },
-        }) as never,
-    );
+    const history = createThread1History(storage);
 
     await history.update?.({
       message: {
@@ -983,19 +986,7 @@ describe("createLocalStorageAdapter", () => {
       ]),
     });
     const adapter = createLocalStorageAdapter({ storage });
-    const history = createHistory(
-      storage,
-      () =>
-        ({
-          threadListItem: {
-            getState: () => ({ id: "thread-1", remoteId: "thread-1" }),
-            initialize: async () => ({
-              remoteId: "thread-1",
-              externalId: undefined,
-            }),
-          },
-        }) as never,
-    );
+    const history = createThread1History(storage);
 
     await adapter.delete("thread-1");
     await history.append({
@@ -1013,19 +1004,7 @@ describe("createLocalStorageAdapter", () => {
         { remoteId: "thread-1", status: "deleted" },
       ]),
     });
-    const history = createHistory(
-      storage,
-      () =>
-        ({
-          threadListItem: {
-            getState: () => ({ id: "thread-1", remoteId: "thread-1" }),
-            initialize: async () => ({
-              remoteId: "thread-1",
-              externalId: undefined,
-            }),
-          },
-        }) as never,
-    );
+    const history = createThread1History(storage);
 
     await history.append({
       message: storedMessage("orphaned-message"),
@@ -1038,19 +1017,7 @@ describe("createLocalStorageAdapter", () => {
   it("persists appends from an open thread when the thread list is unreadable", async () => {
     const messagesKey = "@assistant-ui:messages:thread-1";
     const storage = createStorage({ "@assistant-ui:threads": "{not-json" });
-    const history = createHistory(
-      storage,
-      () =>
-        ({
-          threadListItem: {
-            getState: () => ({ id: "thread-1", remoteId: "thread-1" }),
-            initialize: async () => ({
-              remoteId: "thread-1",
-              externalId: undefined,
-            }),
-          },
-        }) as never,
-    );
+    const history = createThread1History(storage);
 
     await history.append({
       message: storedMessage("kept-message"),
@@ -1065,19 +1032,7 @@ describe("createLocalStorageAdapter", () => {
   it("persists appends from an open thread when the thread list is missing", async () => {
     const messagesKey = "@assistant-ui:messages:thread-1";
     const storage = createStorage();
-    const history = createHistory(
-      storage,
-      () =>
-        ({
-          threadListItem: {
-            getState: () => ({ id: "thread-1", remoteId: "thread-1" }),
-            initialize: async () => ({
-              remoteId: "thread-1",
-              externalId: undefined,
-            }),
-          },
-        }) as never,
-    );
+    const history = createThread1History(storage);
 
     await history.append({
       message: storedMessage("kept-message"),
@@ -1097,22 +1052,7 @@ describe("createLocalStorageAdapter", () => {
       ]),
     });
     const adapter = createLocalStorageAdapter({ storage });
-    const history = createHistory(
-      storage,
-      () =>
-        ({
-          threadListItem: {
-            getState: () => ({
-              id: "thread-1",
-              remoteId: "thread-1",
-            }),
-            initialize: async () => ({
-              remoteId: "thread-1",
-              externalId: undefined,
-            }),
-          },
-        }) as never,
-    );
+    const history = createThread1History(storage);
 
     await adapter.delete("thread-1");
     await adapter.initialize("thread-1");
@@ -1151,22 +1091,7 @@ describe("createLocalStorageAdapter", () => {
       },
     };
     const adapter = createLocalStorageAdapter({ storage });
-    const history = createHistory(
-      storage,
-      () =>
-        ({
-          threadListItem: {
-            getState: () => ({
-              id: "thread-1",
-              remoteId: "thread-1",
-            }),
-            initialize: async () => ({
-              remoteId: "thread-1",
-              externalId: undefined,
-            }),
-          },
-        }) as never,
-    );
+    const history = createThread1History(storage);
 
     await expect(adapter.delete("thread-1")).rejects.toThrow(
       "Storage unavailable",
@@ -1279,19 +1204,7 @@ describe("createLocalStorageAdapter", () => {
       },
     };
     const adapter = createLocalStorageAdapter({ storage });
-    const history = createHistory(
-      storage,
-      () =>
-        ({
-          threadListItem: {
-            getState: () => ({ id: "thread-1", remoteId: "thread-1" }),
-            initialize: async () => ({
-              remoteId: "thread-1",
-              externalId: undefined,
-            }),
-          },
-        }) as never,
-    );
+    const history = createThread1History(storage);
 
     await expect(adapter.delete("thread-1")).resolves.toBeUndefined();
     expect((await adapter.list()).threads).toEqual([]);

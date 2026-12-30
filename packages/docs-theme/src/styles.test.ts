@@ -125,6 +125,19 @@ describe("published stylesheets", () => {
     );
   });
 
+  it("wraps long inline code in the .docs-prose stylesheet", () => {
+    const siteCss = readFileSync(
+      resolve(packageJson.exports["./site.css"]),
+      "utf8",
+    );
+    const inlineCode = siteCss.match(
+      /&\s*:where\(code\):not\(:where\(pre code\)\):not\(\s*:where\(\[class~="not-prose"\], \[class~="not-prose"\] \*\)\s*\)\s*\{([^{}]*)\}/,
+    );
+    expect(inlineCode?.[0]).toContain(":where(pre code)");
+    expect(inlineCode?.[1]).toContain("overflow-wrap: anywhere;");
+    expect(inlineCode?.[1]).toContain("font-weight: 500;");
+  });
+
   it.each([
     "#nd-page h2",
     "#nd-toc a",

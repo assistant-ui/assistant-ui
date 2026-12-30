@@ -68,35 +68,41 @@ it("returns repair feedback for a complete spec whose state is not an object", a
   expect(result.feedback).toContain("/state");
 });
 
-it("returns at most 20 issues and 300 characters of each text, however long the id and however many the issues", async () => {
-  const { render_spec } = createSpecTools(
-    defineCatalog({ components: { Text: { description: "Text" } } }),
-  );
-  const result = await render_spec.execute({
-    title: "panel",
-    patches: JSON.stringify({
-      op: "add",
-      path: `/elements/${"x".repeat(5_000)}`,
-      value: { type: "Text", props: { text: Array(600).fill("$item") } },
-    }),
-  });
-  expect(result.ok).toBe(false);
-  expect(result.issues).toHaveLength(20);
-  for (const issue of result.issues) {
-    expect(issue.path.length).toBeLessThanOrEqual(301);
-    expect(issue.message.length).toBeLessThanOrEqual(301);
-    expect(issue.elementId?.length ?? 0).toBeLessThanOrEqual(301);
-  }
-  expect(result.issues.at(-1)).toMatchObject({
-    code: "unfilled-placeholder",
-    elementId: `${"x".repeat(300)}…`,
-  });
-  expect(result.feedback).toContain("more issues than the 20 shown");
-  expect(result.feedback.length).toBeLessThan(20 * 700);
-  const again = await render_spec.execute({ title: "panel" });
-  expect(again.issues).toHaveLength(20);
-  expect(again.feedback.length).toBeLessThan(20 * 700);
-});
+it.each([
+  { id: "x".repeat(5_000), shown: "x".repeat(300) },
+  { id: `${"x".repeat(299)}😀tail`, shown: "x".repeat(299) },
+])(
+  "limits reports to 20 issues without splitting a code point at the text cap",
+  async ({ id, shown }) => {
+    const { render_spec } = createSpecTools(
+      defineCatalog({ components: { Text: { description: "Text" } } }),
+    );
+    const result = await render_spec.execute({
+      title: "panel",
+      patches: JSON.stringify({
+        op: "add",
+        path: `/elements/${id}`,
+        value: { type: "Text", props: { text: Array(600).fill("$item") } },
+      }),
+    });
+    expect(result.ok).toBe(false);
+    expect(result.issues).toHaveLength(20);
+    for (const issue of result.issues) {
+      expect(issue.path.length).toBeLessThanOrEqual(301);
+      expect(issue.message.length).toBeLessThanOrEqual(301);
+      expect(issue.elementId?.length ?? 0).toBeLessThanOrEqual(301);
+    }
+    expect(result.issues.at(-1)).toMatchObject({
+      code: "unfilled-placeholder",
+      elementId: `${shown}…`,
+    });
+    expect(result.feedback).toContain("more issues than the 20 shown");
+    expect(result.feedback.length).toBeLessThan(20 * 700);
+    const again = await render_spec.execute({ title: "panel" });
+    expect(again.issues).toHaveLength(20);
+    expect(again.feedback.length).toBeLessThan(20 * 700);
+  },
+);
 
 it("keeps the errors when it leaves issues out", async () => {
   const { render_spec } = createSpecTools(

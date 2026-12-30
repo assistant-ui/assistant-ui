@@ -217,6 +217,32 @@ describe("checkLLMsFull", () => {
     expect(verdict.ok).toBe(false);
     expect(verdict.blocking).toHaveLength(1);
   });
+
+  it("fails on code that could not be read, inside a fence or out", () => {
+    const verdict = checkLLMsFull(
+      [
+        "# A",
+        "URL: /docs/a",
+        "",
+        "```tsx",
+        "// Error reading file: components/sample",
+        "```",
+        "",
+        "- lang",
+        "",
+        "  json",
+        "",
+        "- code",
+        "",
+        "  { }",
+      ].join("\n"),
+    );
+    expect(verdict.ok).toBe(false);
+    expect(verdict.blocking.map(({ detail }) => detail)).toEqual([
+      "// Error reading file: components/sample",
+      "- lang json - code",
+    ]);
+  });
 });
 
 describe("findAgentMarkdownProblems", () => {

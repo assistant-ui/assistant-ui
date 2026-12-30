@@ -24,11 +24,22 @@ import {
   INTEGRATION_PACKAGES,
 } from "../scripts/generated-docs/paths.mts";
 
-const ROOT = path.resolve(
+export const ROOT = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "../../..",
 );
-const DOCS = path.join(ROOT, "apps/docs");
+export const DOCS = path.join(ROOT, "apps/docs");
+
+export const docsSamplePages = () =>
+  ["docs", "docs-sites", "elements", "examples", "ui-libs"]
+    .flatMap((section) =>
+      readdirSync(path.join(DOCS, "content", section), { recursive: true }).map(
+        (file) =>
+          `apps/docs/content/${section}/${String(file).replaceAll("\\", "/")}`,
+      ),
+    )
+    .filter((file) => /\.mdx?$/.test(file))
+    .sort();
 
 export type TsBlock = {
   page: string;
@@ -47,9 +58,17 @@ export type TsBlockResult = TsBlock & {
 
 const FENCE = /^(\s*)(`{3,}|~{3,})\s*([\w-]*)(.*)$/;
 
-export function extractTsBlocks(page: string, source: string): TsBlock[] {
+export type FenceBlock = {
+  line: number;
+  lang: string;
+  title?: string;
+  fragment: boolean;
+  code: string;
+};
+
+export function extractFences(source: string): FenceBlock[] {
   const lines = source.split("\n");
-  const blocks: TsBlock[] = [];
+  const blocks: FenceBlock[] = [];
   for (let i = 0; i < lines.length; i++) {
     const open = FENCE.exec(lines[i]!);
     if (!open) continue;
@@ -60,32 +79,45 @@ export function extractTsBlocks(page: string, source: string): TsBlock[] {
       const line = lines[j]!;
       const trimmed = line.trim();
       if (
-        trimmed.startsWith(fence![0]!.repeat(fence!.length)) &&
-        /^[`~]+$/.test(trimmed) &&
-        trimmed[0] === fence![0]
+        trimmed.length >= fence!.length &&
+        trimmed === fence![0]!.repeat(trimmed.length)
       )
         break;
       body.push(line.startsWith(indent!) ? line.slice(indent!.length) : line);
     }
+    const title = /title="([^"]+)"/.exec(meta!)?.[1];
+    blocks.push({
+      line: i + 2,
+      lang: lang!,
+      ...(title ? { title } : {}),
+      fragment: /(^|\s)fragment(\s|$)/.test(meta!),
+      code: body.join("\n"),
+    });
+    i = j;
+  }
+  return blocks;
+}
+
+export function extractTsBlocks(page: string, source: string): TsBlock[] {
+  const blocks: TsBlock[] = [];
+  for (const fence of extractFences(source)) {
     const kind =
-      lang === "tsx"
+      fence.lang === "tsx"
         ? "tsx"
-        : lang === "ts" || lang === "typescript"
+        : fence.lang === "ts" || fence.lang === "typescript"
           ? "ts"
           : undefined;
     if (kind) {
-      const title = /title="([^"]+)"/.exec(meta!)?.[1];
       blocks.push({
         page,
-        line: i + 2,
+        line: fence.line,
         // a block titled `x.tsx` parses as TSX, as the reader's file would
-        lang: title?.endsWith(".tsx") ? "tsx" : kind,
-        ...(title ? { title } : {}),
-        fragment: /(^|\s)fragment(\s|$)/.test(meta!),
-        code: body.join("\n"),
+        lang: fence.title?.endsWith(".tsx") ? "tsx" : kind,
+        ...(fence.title ? { title: fence.title } : {}),
+        fragment: fence.fragment,
+        code: fence.code,
       });
     }
-    i = j;
   }
   return blocks;
 }
@@ -286,18 +318,67 @@ function readNames(block: TsBlock): Names {
   return names;
 }
 
-const isBare = (specifier: string) =>
+export type MissingModules = Map<
+  string,
+  { names: Set<string>; isDefault: boolean; namespace: boolean }
+>;
+
+export function registerMissingModule(
+  modules: MissingModules,
+  name: string,
+  imported: Names["specifiers"][number],
+) {
+  const stub = modules.get(name) ?? {
+    names: new Set<string>(),
+    isDefault: false,
+    namespace: false,
+  };
+  for (const n of imported.names) stub.names.add(n);
+  stub.isDefault ||= imported.isDefault;
+  stub.namespace ||= imported.namespace;
+  modules.set(name, stub);
+}
+
+export function writeMissingModules(
+  dir: string,
+  missingModules: MissingModules,
+) {
+  // a file without imports, so these declare modules rather than augment
+  // them; each name is a value and a (generic) type, both `any`, and a
+  // module imported whole is `any` throughout
+  writeFileSync(
+    path.join(dir, "unresolvable.d.ts"),
+    [...missingModules]
+      .map(([specifier, { names, isDefault, namespace }]) =>
+        namespace
+          ? `declare module ${JSON.stringify(specifier)};`
+          : `declare module ${JSON.stringify(specifier)} {\n${[...names]
+              .map(
+                (n) =>
+                  `  export const ${n}: any;\n  export type ${n}<A = any, B = any, C = any> = any;`,
+              )
+              .join("\n")}${
+              isDefault
+                ? "\n  const _default: any;\n  export default _default;"
+                : ""
+            }\n}`,
+      )
+      .join("\n"),
+  );
+}
+
+export const isBare = (specifier: string) =>
   !specifier.startsWith(".") &&
   !specifier.startsWith("/") &&
   !specifier.startsWith("@/") &&
   !specifier.startsWith("~/");
 
-const packageName = (specifier: string) =>
+export const packageName = (specifier: string) =>
   specifier.startsWith("@")
     ? specifier.split("/").slice(0, 2).join("/")
     : specifier.split("/")[0]!;
 
-function workspacePackages() {
+export function workspacePackages() {
   const found = new Map<string, string>();
   for (const group of ["packages", "examples", "templates", "apps"]) {
     const dir = path.join(ROOT, group);
@@ -315,7 +396,7 @@ function workspacePackages() {
 
 /** Workspace packages CI builds before the docs tests: the docs site's
  *  workspace dependencies, transitively. */
-function docsBuildClosure(workspace: Map<string, string>) {
+export function docsBuildClosure(workspace: Map<string, string>) {
   const seen = new Set<string>();
   const queue = ["@assistant-ui/docs-site"];
   while (queue.length) {
@@ -332,12 +413,12 @@ function docsBuildClosure(workspace: Map<string, string>) {
   return seen;
 }
 
-type Location = "docs" | { link: string } | { src: string } | undefined;
+export type Location = "docs" | { link: string } | { src: string } | undefined;
 
 /** Finds an installed copy of a package: the docs site's; a workspace
  *  package, built if CI builds it before the docs tests and as source if not;
  *  or one a workspace member installs. */
-function locatePackage(
+export function locatePackage(
   name: string,
   workspace: Map<string, string>,
   closure: Set<string>,
@@ -370,8 +451,14 @@ const slug = (page: string) =>
     .replace(/\.mdx?$/, "")
     .replace(/[^\w/-]+/g, "_");
 
+export const sanitizeTitle = (title: string) =>
+  title
+    .split("/")
+    .filter((part) => part && part !== "." && part !== "..")
+    .join("/");
+
 /** The module name an import of a reader file no block shows turns into. */
-const READER_FILE = "reader-file:";
+export const READER_FILE = "reader-file:";
 
 const EXTENSIONS = [".tsx", ".ts", "/index.tsx", "/index.ts", ""];
 
@@ -682,6 +769,8 @@ const PAGE_FAMILIES: {
     pages: /\/docs\/solid\//,
     compilerOptions: { jsxImportSource: "@solidjs/web" },
   },
+  // Build plugins in the subproject guides introduce ambient types such as Babel.
+  { name: "sites", pages: /\/docs-sites\//, compilerOptions: {} },
   // Svelte declares its runes as globals
   { name: "svelte", pages: /\/docs\/svelte\//, compilerOptions: {} },
 ];
@@ -723,10 +812,7 @@ export async function checkTsBlocks(
   const located = new Map<string, Location>();
   const unresolvable = new Set<string>();
   // specifiers of packages nobody installs -> the names imported from each
-  const missingModules = new Map<
-    string,
-    { names: Set<string>; isDefault: boolean; namespace: boolean }
-  >();
+  const missingModules: MissingModules = new Map();
   const all: TsBlock[] = [];
   const prepared = new Map<string, Prepared>();
   const syntaxErrors = new Map<TsBlock, string[]>();
@@ -747,6 +833,7 @@ export async function checkTsBlocks(
         "{/* AUTO-GENERATED PAGE by scripts/generate-api-reference.mts */}",
       );
     const blocks = extractTsBlocks(page, source);
+    if (!blocks.length) continue;
     all.push(...blocks);
     const pageDir = path.join(dir, "pages", slug(page));
     const parsed = blocks
@@ -764,11 +851,9 @@ export async function checkTsBlocks(
     const jsxPackage = family?.compilerOptions.jsxImportSource;
     if (jsxPackage && !located.has(jsxPackage))
       located.set(jsxPackage, locatePackage(jsxPackage, workspace, closure));
-    const program = valid.some(({ block }) =>
+    const isolated = valid.some(({ block }) =>
       /^\s*declare (module|global)\b/m.test(block.code),
-    )
-      ? `${family ? `${family.name}__` : ""}${slug(page).replace(/\//g, "__")}`
-      : (family?.name ?? "main");
+    );
     const integration = INTEGRATION_PAGES.get(path.resolve(ROOT, page));
     const integrationPackage = integration?.packageName;
     if (integrationPackage) {
@@ -793,10 +878,7 @@ export async function checkTsBlocks(
     const fileOf = checked.map((block, i) => {
       // a title names a file inside the page's folder, never above it
       let rel = block.title
-        ? block.title
-            .split("/")
-            .filter((part) => part && part !== "." && part !== "..")
-            .join("/")
+        ? sanitizeTitle(block.title)
         : `__block${i}.${block.lang}`;
       if (!/\.(tsx?|mts|cts)$/.test(rel)) rel = `${rel}.__${i}.${block.lang}`;
       // the fence's language decides how it parses, whatever the title says
@@ -849,23 +931,8 @@ export async function checkTsBlocks(
       }
       // point `./x` and `@/x` at the page block titled x, or at a stub
       let code = valid[i]!.declared.code;
-      for (const {
-        specifier,
-        names: imported,
-        isDefault,
-        namespace,
-      } of own.specifiers) {
-        const missing = (module: string) => {
-          const stub = missingModules.get(module) ?? {
-            names: new Set<string>(),
-            isDefault: false,
-            namespace: false,
-          };
-          for (const n of imported) stub.names.add(n);
-          stub.isDefault ||= isDefault;
-          stub.namespace ||= namespace;
-          missingModules.set(module, stub);
-        };
+      for (const imported of own.specifiers) {
+        const { specifier } = imported;
         if (isBare(specifier)) {
           if (specifier.startsWith("node:")) continue;
           const name = packageName(specifier);
@@ -873,7 +940,7 @@ export async function checkTsBlocks(
             located.set(name, locatePackage(name, workspace, closure));
           if (!located.get(name)) {
             unresolvable.add(name);
-            missing(specifier);
+            registerMissingModule(missingModules, specifier, imported);
           }
           continue;
         }
@@ -888,7 +955,7 @@ export async function checkTsBlocks(
         // a reader file no block shows becomes a module of `any`s
         const resolved = titled ?? `${READER_FILE}${relTarget}`;
         if (!titled) {
-          missing(resolved);
+          registerMissingModule(missingModules, resolved, imported);
           readerFiles.add(relTarget);
         }
         resolvedOf[i]!.set(specifier, resolved);
@@ -913,6 +980,9 @@ export async function checkTsBlocks(
         ...bodies[i]!.carried,
         exports.length ? `export { ${exports.join(", ")} };` : "export {};",
       ].join("\n");
+      const platform = block.title?.match(/\.native\.tsx?$/)
+        ? "native"
+        : family?.name;
       prepared.set(fileOf[i]!, {
         block,
         file: fileOf[i]!,
@@ -928,7 +998,9 @@ export async function checkTsBlocks(
               },
             }
           : {}),
-        program,
+        program: isolated
+          ? `${platform ? `${platform}__` : ""}${slug(page).replace(/\//g, "__")}`
+          : (platform ?? "main"),
       });
     });
   }
@@ -949,28 +1021,15 @@ export async function checkTsBlocks(
     symlinkSync(where.link, link, "dir");
   }
   writeFileSync(path.join(dir, "reader-supplied.d.ts"), READER_SUPPLIED);
-  // a file without imports, so these declare modules rather than augment
-  // them; each name is a value and a (generic) type, both `any`, and a
-  // module imported whole is `any` throughout
-  writeFileSync(
-    path.join(dir, "unresolvable.d.ts"),
-    [...missingModules]
-      .map(([specifier, { names, isDefault, namespace }]) =>
-        namespace
-          ? `declare module ${JSON.stringify(specifier)};`
-          : `declare module ${JSON.stringify(specifier)} {\n${[...names]
-              .map(
-                (n) =>
-                  `  export const ${n}: any;\n  export type ${n}<A = any, B = any, C = any> = any;`,
-              )
-              .join("\n")}${
-              isDefault
-                ? "\n  const _default: any;\n  export default _default;"
-                : ""
-            }\n}`,
-      )
-      .join("\n"),
-  );
+  writeMissingModules(dir, missingModules);
+  // Lexical brands are unique per installation, including different TypeScript peers.
+  const lexical = ts.resolveModuleName(
+    "lexical",
+    fileURLToPath(import.meta.url),
+    { moduleResolution: ts.ModuleResolutionKind.Bundler },
+    ts.sys,
+  ).resolvedModule;
+  if (lexical) paths["lexical"] = [lexical.resolvedFileName];
   // one copy of React's types, or a package installed elsewhere brings its own
   for (const name of ["react", "react-dom"]) {
     const types = path.relative(
@@ -1020,7 +1079,7 @@ export async function checkTsBlocks(
       execFile(
         process.execPath,
         [
-          path.join(DOCS, "node_modules/typescript/bin/tsc"),
+          path.join(DOCS, "node_modules/typescript-7/bin/tsc"),
           "-p",
           `tsconfig.${program}.json`,
           "--pretty",

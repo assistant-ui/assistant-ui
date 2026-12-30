@@ -81,15 +81,8 @@ async def create_run(
 
             async def cancel_stream_tasks():
                 task_index = 0
-                drain_index = 0
                 while True:
                     drain_dispose_callbacks()
-
-                    tasks_to_drain = controller._stream_tasks_to_drain[drain_index:]
-                    if tasks_to_drain:
-                        await asyncio.gather(*tasks_to_drain, return_exceptions=True)
-                        drain_index += len(tasks_to_drain)
-                        continue
 
                     if task_index >= len(controller._stream_tasks):
                         break

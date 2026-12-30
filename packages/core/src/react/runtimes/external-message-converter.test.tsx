@@ -156,7 +156,12 @@ describe("useExternalMessageConverter", () => {
 
     rerender({ metadata: {} });
 
-    expect(result.current.at(-1)?.metadata.isOptimistic).toBeUndefined();
+    expect(result.current.map((message) => message.id)).toEqual(["u1", "a1"]);
+    expect(result.current[1]!.content[0]).toMatchObject({
+      type: "text",
+      text: "hello",
+    });
+    expect(result.current[1]!.metadata.isOptimistic).toBeUndefined();
   });
 
   it("re-converts only messages whose metadata key changes", () => {

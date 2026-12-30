@@ -353,6 +353,8 @@ Do not set it for a host that rebuilds the run from `messages`, which then has n
 
 By default the runtime cancels pending client-side tool calls without an explicit steer away. When tool calls are still unresolved and the user sends a new message, edits an earlier one, or reloads, every unresolved tool call receives the same cancellation error result, the assistant message is completed, and the run proceeds with those cancellations in its history. Set `autoCancelPendingToolCalls: false` to opt out, in which case pending tool calls stay unresolved on a plain send and [steering away](#steering-away-from-an-interrupt) remains the explicit way to cancel them.
 
+Stop cancels a running frontend tool without starting a run. The cancellation is recorded as the call's result and goes with the next request: the user's next message, or the answer to another call the turn still waits for.
+
 Pending interrupts are never auto-cancelled: sending while an interrupt is open still throws, and the interrupt must be answered with `useAgUiSubmitInterruptResponses` or discarded with `useAgUiSteerAway`.
 
 ## Subagents
@@ -401,12 +403,12 @@ During server cleanup, a tool approval that leaves other gates undecided is reco
 | `ACTIVITY_DELTA` | Applies a JSON Patch to the activity part that the `ACTIVITY_SNAPSHOT` with the same `messageId` created. A delta with no matching snapshot, or whose patch fails to apply or copies past the limit given for `STATE_DELTA`, is ignored. |
 | `STEP_STARTED` / `STEP_FINISHED` | Received and ignored; the runtime has no step boundary to map them onto. |
 | `MESSAGES_SNAPSHOT` | Replaces the full message list (used for thread restore). |
-| `CUSTOM` | Appended to the in-flight assistant message as a `data` part. |
+| `CUSTOM` | Appends a `data` part to the assistant message or the subagent message identified by `subagentRunId`. |
 | `RAW` | Parsed and ignored; unrecognized wire event types are normalized into `RAW`. |
 
 ### Custom events
 
-`CUSTOM` events are the protocol's extension mechanism for application-defined data. Each event is appended to the in-flight assistant message as a canonical `data` part in arrival order: `CUSTOM { name: "sources", value: {...} }` becomes `{ type: "data", name: "sources", data: {...} }`. Repeated names append separate parts, the `value` is passed through verbatim, and data parts reset with each run. Tool calls that carry a `parentMessageId` are anchored under that message rather than at their wire position, so a data part can render after a tool call that arrived later. A run that delivers its assistant message only through `MESSAGES_SNAPSHOT`, with no streamed text or tool calls, drops that run's data parts when the snapshot supersedes the in-flight message.
+`CUSTOM` events are the protocol's extension mechanism for application-defined data. Each event appends a `data` part in arrival order. For example, `CUSTOM { name: "sources", value: {...} }` becomes `{ type: "data", name: "sources", data: {...} }`. Repeated names append separate parts, the `value` is passed through verbatim, and data parts reset with each run. Events with a `subagentRunId` appear in that [subagent's message](#subagents). If the parent tool call is unreachable, the data appears in the root message. Tool calls that carry a `parentMessageId` are anchored under that message rather than at their wire position, so a data part can render after a tool call that arrived later. A run that delivers its assistant message only through `MESSAGES_SNAPSHOT`, with no streamed text or tool calls, drops that run's data parts when the snapshot supersedes the in-flight message.
 
 Render them by registering a per-name renderer; parts without a registered renderer are not displayed, unless a `Data` fallback component is registered, in which case the fallback receives every custom event name, including the framework plumbing listed below.
 

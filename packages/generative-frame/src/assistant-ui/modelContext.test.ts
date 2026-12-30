@@ -109,6 +109,19 @@ describe("shared model context", () => {
     expect(section(angles)).toMatch(/^\{"text":"(\\u003c)+…"\}$/);
   });
 
+  it.each([
+    { length: 3986, suffix: "😀…" },
+    { length: 3987, suffix: "…" },
+  ])(
+    "fits complete code points after $length ASCII characters in escaped context",
+    ({ length, suffix }) => {
+      const prefix = "x".repeat(length);
+      expect(boundContext({ text: `${prefix}😀yz` })).toEqual({
+        text: `${prefix}${suffix}`,
+      });
+    },
+  );
+
   it("drops a context too large to write out, without writing it out", () => {
     const visited = vi.fn();
     const sparse: unknown[] = new Array(50_000_000);

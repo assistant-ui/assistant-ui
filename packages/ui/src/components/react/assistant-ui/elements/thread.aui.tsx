@@ -71,6 +71,7 @@ import {
 import {
   createContext,
   useContext,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -158,7 +159,7 @@ const reasoningDuration = (timing: ThreadGroupPart["timing"]) =>
 
 /**
  * Optional component overrides for the thread. `AssistantMessage` and
- * `Welcome` replace whole sections; the message slots override tool calls,
+ * `Welcome` replace whole sections; the message slots override content, tool calls,
  * part groups, and the pending indicator. Tool UIs registered
  * by name (toolkit `render`, `useAssistantDataUI`) take precedence over
  * `ToolFallback`. When `TaskGroup` is set, tool calls that carry a nested
@@ -169,6 +170,12 @@ const reasoningDuration = (timing: ThreadGroupPart["timing"]) =>
  */
 export type ThreadComponents = {
   AssistantMessage?: ComponentType | undefined;
+  AssistantParts?:
+    | Pick<
+        NonNullable<MessagePrimitive.Parts.Props["components"]>,
+        "Text" | "Image" | "File"
+      >
+    | undefined;
   Welcome?: ComponentType | undefined;
   Indicator?: ComponentType | undefined;
   ToolFallback?: ToolCallMessagePartComponent | undefined;
@@ -274,6 +281,25 @@ const ThreadRoot: FC<{ isEmpty: boolean; autoFocus: boolean }> = ({
   autoFocus,
 }) => {
   const { Welcome = ThreadWelcome } = useContext(ThreadComponentsContext);
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const footerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    const footer = footerRef.current;
+    if (!viewport || !footer) return;
+
+    const measure = () => {
+      viewport.style.setProperty(
+        "--thread-footer-height",
+        `${footer.offsetHeight}px`,
+      );
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(footer, { box: "border-box" });
+    measure();
+    return () => observer.disconnect();
+  }, []);
 
   return (
     <ThreadPrimitive.Root
@@ -287,9 +313,10 @@ const ThreadRoot: FC<{ isEmpty: boolean; autoFocus: boolean }> = ({
       }}
     >
       <ThreadPrimitive.Viewport
+        ref={viewportRef}
         turnAnchor="top"
         data-slot="aui_thread-viewport"
-        className="relative flex flex-1 flex-col overflow-x-auto overflow-y-scroll scroll-smooth"
+        className="relative flex flex-1 flex-col overflow-x-auto overflow-y-scroll scroll-smooth has-[.aui-edit-composer-input:focus]:scroll-pb-(--thread-footer-height)"
       >
         <div
           className={cn(
@@ -317,6 +344,7 @@ const ThreadRoot: FC<{ isEmpty: boolean; autoFocus: boolean }> = ({
           </div>
 
           <ThreadPrimitive.ViewportFooter
+            ref={footerRef}
             className={cn(
               "aui-thread-viewport-footer bg-background flex flex-col gap-4 overflow-visible pb-4 md:pb-6",
               !isEmpty &&
@@ -380,7 +408,7 @@ const SpokenMessage: FC = () => {
       data-role={role}
       data-voice-run={position}
       className={cn(
-        "aui-spoken-message bg-muted/40 mx-2 px-3 py-1.5 [contain-intrinsic-size:auto_48px] [content-visibility:auto]",
+        "aui-spoken-message bg-muted/40 mx-2 px-3 py-1.5 contain-content",
         position === "single" && "rounded-xl py-2",
         position === "start" && "rounded-t-xl pt-2",
         position === "middle" && "-mt-6",
@@ -800,12 +828,18 @@ const ThreadReplyStatus: FC = () => {
 
 const AssistantMessage: FC = () => {
   const {
+    AssistantParts,
     Indicator,
     ToolFallback: ToolFallbackComponent = ToolFallback,
     ToolGroup,
     ReasoningGroup,
     TaskGroup: TaskGroupComponent,
   } = useContext(ThreadComponentsContext);
+  const {
+    Text: AssistantText,
+    Image: AssistantImage = MessageImage,
+    File: AssistantFile = MessageFile,
+  } = AssistantParts ?? {};
   const groupBy = TaskGroupComponent ? taskAwareGroupBy : messageGroupBy;
 
   const ACTION_BAR_PT = "pt-1.5";
@@ -816,7 +850,7 @@ const AssistantMessage: FC = () => {
     <MessagePrimitive.Root
       data-slot="aui_assistant-message-root"
       data-role="assistant"
-      className="fade-in slide-in-from-bottom-1 animate-in relative -mb-7.5 pb-7.5 duration-150 [contain-intrinsic-size:auto_200px] [content-visibility:auto] motion-reduce:animate-none"
+      className="fade-in slide-in-from-bottom-1 animate-in relative -mb-7.5 pb-7.5 duration-150 contain-content motion-reduce:animate-none"
     >
       <div
         data-slot="aui_assistant-message-content"
@@ -858,7 +892,11 @@ const AssistantMessage: FC = () => {
                 );
               }
               case "text":
-                return <MarkdownText />;
+                return AssistantText ? (
+                  <AssistantText {...part} />
+                ) : (
+                  <MarkdownText />
+                );
               case "reasoning":
                 return <Reasoning {...part} />;
               case "tool-call":
@@ -868,13 +906,13 @@ const AssistantMessage: FC = () => {
               case "file":
                 return (
                   <div data-slot="aui_assistant-message-file" className="py-1">
-                    <MessageFile {...part} />
+                    <AssistantFile {...part} />
                   </div>
                 );
               case "image":
                 return (
                   <div data-slot="aui_assistant-message-image" className="py-1">
-                    <MessageImage {...part} />
+                    <AssistantImage {...part} />
                   </div>
                 );
               case "indicator":
@@ -909,11 +947,19 @@ const AssistantMessage: FC = () => {
 };
 
 const AssistantActionBar: FC = () => {
+  const visibility = useAuiState((s) =>
+    s.message.isLast ? "last" : s.message.isHovering ? "hovered" : "hidden",
+  );
   return (
     <ActionBarPrimitive.Root
       hideWhenRunning
-      autohide="not-last"
-      className="aui-assistant-action-bar-root text-muted-foreground animate-in fade-in col-start-3 row-start-2 -ms-1 flex gap-1 duration-200 motion-reduce:animate-none"
+      className={cn(
+        "aui-assistant-action-bar-root text-muted-foreground col-start-3 row-start-2 -ms-1 flex gap-1 transition-opacity duration-200 motion-reduce:transition-none",
+        visibility === "last" &&
+          "animate-in fade-in motion-reduce:animate-none",
+        visibility === "hidden" &&
+          "pointer-events-none opacity-0 focus-within:pointer-events-auto focus-within:opacity-100 has-[[data-state=open]]:pointer-events-auto has-[[data-state=open]]:opacity-100",
+      )}
     >
       <ActionBarPrimitive.Copy asChild>
         <TooltipIconButton tooltip="Copy">
@@ -1009,7 +1055,7 @@ const UserMessage: FC = () => {
   return (
     <MessagePrimitive.Root
       data-slot="aui_user-message-root"
-      className="fade-in slide-in-from-bottom-1 animate-in grid auto-rows-auto grid-cols-[minmax(72px,1fr)_auto] content-start gap-y-2 px-2 duration-150 [contain-intrinsic-size:auto_200px] [content-visibility:auto] motion-reduce:animate-none [&:where(>*)]:col-start-2"
+      className="fade-in slide-in-from-bottom-1 animate-in grid auto-rows-auto grid-cols-[minmax(72px,1fr)_auto] content-start gap-y-2 px-2 duration-150 contain-content motion-reduce:animate-none [&:where(>*)]:col-start-2"
       data-role="user"
     >
       <UserMessageAttachments />
@@ -1034,11 +1080,15 @@ const UserMessage: FC = () => {
 };
 
 const UserActionBar: FC = () => {
+  const visible = useAuiState((s) => s.message.isLast || s.message.isHovering);
   return (
     <ActionBarPrimitive.Root
       hideWhenRunning
-      autohide="not-last"
-      className="aui-user-action-bar-root flex flex-col items-end"
+      className={cn(
+        "aui-user-action-bar-root flex flex-col items-end transition-opacity duration-200 motion-reduce:transition-none",
+        !visible &&
+          "pointer-events-none opacity-0 focus-within:pointer-events-auto focus-within:opacity-100",
+      )}
     >
       <ActionBarPrimitive.Edit asChild>
         <TooltipIconButton tooltip="Edit" className="aui-user-action-edit">
@@ -1053,12 +1103,13 @@ const EditComposer: FC = () => {
   return (
     <MessagePrimitive.Root
       data-slot="aui_edit-composer-wrapper"
-      className="flex flex-col px-2 [contain-intrinsic-size:auto_200px] [content-visibility:auto]"
+      className="flex flex-col px-2 contain-content"
     >
       <ComposerPrimitive.Root className="aui-edit-composer-root border-foreground/10 focus-within:border-foreground/25 ms-auto flex w-full max-w-[85%] cursor-text flex-col rounded-(--composer-radius) border bg-(--composer-bg) transition-[border-color]">
         <ComposerPrimitive.Input
           className="aui-edit-composer-input text-foreground min-h-14 w-full resize-none bg-transparent px-4 pt-3 pb-1 text-base outline-none"
           autoFocus
+          aria-label="Edit message"
         />
         <div className="aui-edit-composer-footer mx-2.5 mb-2.5 flex items-center gap-1.5 self-end">
           <ComposerPrimitive.Cancel asChild>

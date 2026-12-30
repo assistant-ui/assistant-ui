@@ -902,74 +902,94 @@ describe("AgUiThreadController selected-turn replay", () => {
     },
   );
 
-  it("keeps a native interrupt after a snapshot-only assistant answer", async () => {
-    let attempts = 0;
-    const inputs: unknown[] = [];
-    const interrupt = {
-      id: "input-gate",
-      reason: "input_required",
-      message: "Provide a value",
-    };
-    const response = {
-      interruptId: "input-gate",
-      status: "resolved" as const,
-      payload: { answer: "42" },
-    };
-    const core = await loaded(
-      [
-        user("u"),
-        assistant("a", [{ type: "text", text: "partial answer" }], {
-          type: "incomplete",
-          reason: "error",
-          error: "disconnected",
-        }),
-      ],
-      async (input, subscriber) => {
-        attempts++;
-        inputs.push(input);
-        if (attempts > 1) {
-          text(subscriber, "continued", "input received");
-          emit(subscriber, { type: "RUN_FINISHED", runId: input.runId });
-          return;
-        }
-        emit(subscriber, {
-          type: "MESSAGES_SNAPSHOT",
-          messages: [
-            { id: "u", role: "user", content: "question" },
-            {
-              id: "snapshot-answer",
-              role: "assistant",
-              content: "snapshot answer",
-            },
-          ],
-        });
-        emit(subscriber, {
-          type: "RUN_FINISHED",
-          runId: input.runId,
-          outcome: { type: "interrupt", interrupts: [interrupt] },
-        });
-      },
-    );
-    const submit = vi.spyOn(core, "submitInterruptResponses");
+  it.each(["snapshot-answer", "a"])(
+    "keeps a native interrupt after a snapshot-only assistant answer %s",
+    async (answerId) => {
+      const update = vi.fn<NonNullable<ThreadHistoryAdapter["update"]>>(
+        async () => {},
+      );
+      let attempts = 0;
+      const inputs: unknown[] = [];
+      const interrupt = {
+        id: "input-gate",
+        reason: "input_required",
+        message: "Provide a value",
+      };
+      const response = {
+        interruptId: "input-gate",
+        status: "resolved" as const,
+        payload: { answer: "42" },
+      };
+      const core = await loaded(
+        [
+          user("u"),
+          assistant("a", [{ type: "text", text: "partial answer" }], {
+            type: "incomplete",
+            reason: "error",
+            error: "disconnected",
+          }),
+        ],
+        async (input, subscriber) => {
+          attempts++;
+          inputs.push(input);
+          if (attempts > 1) {
+            text(subscriber, "continued", "input received");
+            emit(subscriber, { type: "RUN_FINISHED", runId: input.runId });
+            return;
+          }
+          emit(subscriber, {
+            type: "MESSAGES_SNAPSHOT",
+            messages: [
+              { id: "u", role: "user", content: "question" },
+              {
+                id: answerId,
+                role: "assistant",
+                content: "snapshot answer",
+              },
+            ],
+          });
+          emit(subscriber, {
+            type: "RUN_FINISHED",
+            runId: input.runId,
+            outcome: { type: "interrupt", interrupts: [interrupt] },
+          });
+        },
+        undefined,
+        update,
+      );
+      const submit = vi.spyOn(core, "submitInterruptResponses");
 
-    await resume(core, "u");
+      await resume(core, "u");
 
-    expect(attempts).toBe(1);
-    expect(submit).not.toHaveBeenCalled();
-    expect(core.getPendingInterrupts()).toEqual({
-      messageId: "snapshot-answer",
-      interrupts: [interrupt],
-    });
+      expect(attempts).toBe(1);
+      expect(submit).not.toHaveBeenCalled();
+      expect(core.getPendingInterrupts()).toEqual({
+        messageId: answerId,
+        interrupts: [interrupt],
+      });
 
-    await core.submitInterruptResponses([response]);
-    await vi.waitFor(() => expect(attempts).toBe(2));
-    await vi.waitFor(() => expect(core.isRunning()).toBe(false));
+      if (answerId === "a") {
+        await vi.waitFor(() =>
+          expect(update).toHaveBeenCalledWith(
+            expect.objectContaining({
+              message: expect.objectContaining({
+                id: "a",
+                status: { type: "requires-action", reason: "interrupt" },
+              }),
+            }),
+          ),
+        );
+      }
+      await core.submitInterruptResponses([response]);
+      await vi.waitFor(() => expect(attempts).toBe(2));
+      await vi.waitFor(() => expect(core.isRunning()).toBe(false));
 
-    expect(submit).toHaveBeenCalledTimes(1);
-    expect(submit).toHaveBeenCalledWith([response]);
-    expect(inputs[1]).toMatchObject({ resume: [response] });
-    expect(core.getPendingInterrupts()).toBeNull();
-  });
+      expect(submit).toHaveBeenCalledTimes(1);
+      expect(submit).toHaveBeenCalledWith([response]);
+      expect(inputs[1]).toMatchObject({ resume: [response] });
+      expect(core.getPendingInterrupts()).toBeNull();
+    },
+  );
 
   it("keeps snapshot pending-call authority on an empty successful completion", async () => {
     let attempts = 0;

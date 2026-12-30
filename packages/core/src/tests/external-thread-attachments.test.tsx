@@ -67,26 +67,7 @@ const renderThreadWithProps = (props: Partial<ExternalThreadProps>) => {
   return () => captured.aui!;
 };
 
-const renderThread = () => {
-  const captured: { aui?: ReturnType<typeof useAui> } = {};
-  const Capture: FC = () => {
-    captured.aui = useAui();
-    return null;
-  };
-  const App: FC = () => {
-    const aui = useAui({
-      thread: ExternalThread({ messages: [], isRunning: false }),
-    });
-    return (
-      <AuiProvider value={aui}>
-        <Capture />
-      </AuiProvider>
-    );
-  };
-
-  render(<App />);
-  return () => captured.aui!;
-};
+const renderThread = () => renderThreadWithProps({});
 
 const deferred = () => Promise.withResolvers<void>();
 
@@ -143,6 +124,63 @@ const setupPartialSend = (type: "thread" | "edit" = "thread") => {
     send,
     remove,
     onNew,
+  };
+};
+
+const setupPendingSubmissionRemoval = async (type: "thread" | "edit") => {
+  const setup = setupPartialSend(type);
+  const { composer, remove } = setup;
+  const removal = deferred();
+  remove.mockReturnValueOnce(removal.promise);
+  if (type === "edit") act(() => composer().beginEdit());
+  await act(() => composer().addAttachment(new File(["a"], "a")));
+  await act(async () => {
+    composer().setText("hello");
+    composer().send();
+  });
+  await waitFor(() =>
+    expect(composer().getState().submission?.attachments).toMatchObject([
+      { id: "a" },
+    ]),
+  );
+  let removing!: Promise<void>;
+  act(() => {
+    removing = composer().attachment({ id: "a" }).remove();
+  });
+  return { ...setup, removal, removing };
+};
+
+const setupDeferredSend = () => {
+  const upload = Promise.withResolvers<CompleteAttachment>();
+  const file = new File(["data"], "notes.txt", { type: "text/plain" });
+  const base = {
+    id: "att-1",
+    type: "file" as const,
+    name: file.name,
+    contentType: file.type,
+  };
+  const send = vi.fn(() => upload.promise);
+  const onNew = vi.fn<NonNullable<ExternalThreadProps["onNew"]>>();
+  const aui = renderThreadWithProps({
+    onNew,
+    attachmentAdapter: {
+      accept: "*",
+      add: async () => ({
+        ...base,
+        file,
+        status: { type: "requires-action", reason: "composer-send" },
+      }),
+      send,
+      remove: async () => {},
+    },
+  });
+  return {
+    composer: () => aui().thread.composer(),
+    file,
+    send,
+    onNew,
+    completeSend: () =>
+      upload.resolve({ ...base, status: { type: "complete" }, content: [] }),
   };
 };
 
@@ -333,30 +371,6 @@ describe("ExternalThread attachments", () => {
     },
   );
 
-  it("does not enable send for only a failed cleanup", async () => {
-    const { composer, successfulUpload, remove } = setupPartialSend();
-    remove
-      .mockRejectedValueOnce(new Error("first failure"))
-      .mockRejectedValueOnce(new Error("second failure"));
-    await act(() => composer().addAttachment(new File(["a"], "a")));
-    await act(async () => {
-      composer().setText("first");
-      composer().send();
-    });
-    await act(async () => {
-      await expect(composer().attachment({ id: "a" }).remove()).rejects.toThrow(
-        "first failure",
-      );
-    });
-    await act(async () => successfulUpload.resolve());
-    await waitFor(() =>
-      expect(composer().getState().attachments).toHaveLength(1),
-    );
-
-    expect(composer().getState().isEmpty).toBe(true);
-    expect(composer().getState().canSend).toBe(false);
-  });
-
   it.each(["empty", "replacement"] as const)(
     "does not restore a failed cleanup after the draft is reset to %s",
     async (draft) => {
@@ -466,7 +480,7 @@ describe("ExternalThread attachments", () => {
     await act(async () => owner.attachment({ id: "a" }).remove());
     expect(remove).toHaveBeenCalledTimes(3);
   });
-  it("keeps a failed cleanup retriable after dispatch", async () => {
+  it("keeps a failed cleanup retriable without enabling send after dispatch", async () => {
     const { composer, successfulUpload, remove, onNew } = setupPartialSend();
     remove
       .mockRejectedValueOnce(new Error("first failure"))
@@ -500,6 +514,9 @@ describe("ExternalThread attachments", () => {
         },
       ]),
     );
+    expect(composer().getState().isEmpty).toBe(true);
+    expect(composer().getState().canSend).toBe(false);
+
     await act(async () => composer().attachment({ id: "a" }).remove());
     expect(remove).toHaveBeenCalledTimes(3);
     expect(composer().getState().attachments).toEqual([]);
@@ -508,27 +525,8 @@ describe("ExternalThread attachments", () => {
   it.each(["thread", "edit"] as const)(
     "cleans up a removed %s upload when removal fails before dispatch",
     async (type) => {
-      const { composer, successfulUpload, remove, onNew } =
-        setupPartialSend(type);
-      const removal = deferred();
-      remove.mockReturnValueOnce(removal.promise);
-      if (type === "edit") act(() => composer().beginEdit());
-      await act(async () => {
-        await composer().addAttachment(new File(["a"], "a"));
-      });
-      await act(async () => {
-        composer().setText("hello");
-        composer().send();
-      });
-      await waitFor(() =>
-        expect(composer().getState().submission?.attachments).toMatchObject([
-          { id: "a" },
-        ]),
-      );
-      let removing!: Promise<void>;
-      act(() => {
-        removing = composer().attachment({ id: "a" }).remove();
-      });
+      const { successfulUpload, remove, onNew, removal, removing } =
+        await setupPendingSubmissionRemoval(type);
       await act(async () => {
         removal.reject(new Error("remove failed"));
         await expect(removing).rejects.toThrow("remove failed");
@@ -546,27 +544,8 @@ describe("ExternalThread attachments", () => {
   it.each(["thread", "edit"] as const)(
     "cleans up a removed %s upload when removal fails after dispatch",
     async (type) => {
-      const { composer, successfulUpload, remove, onNew } =
-        setupPartialSend(type);
-      const removal = deferred();
-      remove.mockReturnValueOnce(removal.promise);
-      if (type === "edit") act(() => composer().beginEdit());
-      await act(async () => {
-        await composer().addAttachment(new File(["a"], "a"));
-      });
-      await act(async () => {
-        composer().setText("hello");
-        composer().send();
-      });
-      await waitFor(() =>
-        expect(composer().getState().submission?.attachments).toMatchObject([
-          { id: "a" },
-        ]),
-      );
-      let removing!: Promise<void>;
-      act(() => {
-        removing = composer().attachment({ id: "a" }).remove();
-      });
+      const { successfulUpload, remove, onNew, removal, removing } =
+        await setupPendingSubmissionRemoval(type);
       await act(async () => {
         successfulUpload.resolve();
       });
@@ -1757,30 +1736,7 @@ describe("ExternalThread attachments", () => {
   });
 
   it("preserves composer state while attachments are prepared for send", async () => {
-    let resolveSend!: (attachment: CompleteAttachment) => void;
-    const onNew = vi.fn<NonNullable<ExternalThreadProps["onNew"]>>();
-    const file = new File(["data"], "notes.txt", { type: "text/plain" });
-    const adapter = {
-      accept: "*",
-      add: async () => ({
-        id: "att-1",
-        type: "file" as const,
-        name: file.name,
-        contentType: file.type,
-        file,
-        status: {
-          type: "requires-action" as const,
-          reason: "composer-send" as const,
-        },
-      }),
-      send: () =>
-        new Promise<CompleteAttachment>((resolve) => {
-          resolveSend = resolve;
-        }),
-      remove: async () => {},
-    };
-    const aui = renderThreadWithProps({ attachmentAdapter: adapter, onNew });
-    const composer = () => aui().thread.composer();
+    const { composer, file, send, onNew, completeSend } = setupDeferredSend();
 
     await act(() => composer().addAttachment(file));
     act(() => {
@@ -1791,49 +1747,22 @@ describe("ExternalThread attachments", () => {
       composer().setRole("system");
       composer().setRunConfig({ custom: { model: "model-b" } });
     });
-    await act(async () => {
-      resolveSend({
-        id: "att-1",
-        type: "file",
-        name: file.name,
-        contentType: file.type,
-        status: { type: "complete" },
-        content: [],
-      });
-    });
+    await act(async () => completeSend());
 
     await waitFor(() => expect(onNew).toHaveBeenCalledTimes(1));
+    expect(send).toHaveBeenCalledTimes(1);
     expect(onNew.mock.calls[0]![0]).toMatchObject({
       role: "assistant",
       runConfig: { custom: { model: "model-a" } },
     });
+    expect(composer().getState()).toMatchObject({
+      role: "system",
+      runConfig: { custom: { model: "model-b" } },
+    });
   });
 
   it("serializes sends while attachments are prepared", async () => {
-    let resolveSend!: (attachment: CompleteAttachment) => void;
-    const onNew = vi.fn<NonNullable<ExternalThreadProps["onNew"]>>();
-    const file = new File(["data"], "notes.txt", { type: "text/plain" });
-    const adapter = {
-      accept: "*",
-      add: async () => ({
-        id: "att-1",
-        type: "file" as const,
-        name: file.name,
-        contentType: file.type,
-        file,
-        status: {
-          type: "requires-action" as const,
-          reason: "composer-send" as const,
-        },
-      }),
-      send: () =>
-        new Promise<CompleteAttachment>((resolve) => {
-          resolveSend = resolve;
-        }),
-      remove: async () => {},
-    };
-    const aui = renderThreadWithProps({ attachmentAdapter: adapter, onNew });
-    const composer = () => aui().thread.composer();
+    const { composer, file, send, onNew, completeSend } = setupDeferredSend();
 
     await act(() => composer().addAttachment(file));
     act(() => {
@@ -1843,21 +1772,19 @@ describe("ExternalThread attachments", () => {
       composer().send();
     });
 
+    await waitFor(() =>
+      expect(composer().getState()).toMatchObject({
+        text: "second message",
+        canSend: false,
+      }),
+    );
+    expect(send).toHaveBeenCalledTimes(1);
     expect(onNew).not.toHaveBeenCalled();
-    await waitFor(() => expect(composer().getState().canSend).toBe(false));
 
-    await act(async () => {
-      resolveSend({
-        id: "att-1",
-        type: "file",
-        name: file.name,
-        contentType: file.type,
-        status: { type: "complete" },
-        content: [],
-      });
-    });
+    await act(async () => completeSend());
 
     await waitFor(() => expect(onNew).toHaveBeenCalledTimes(1));
+    expect(send).toHaveBeenCalledTimes(1);
     expect(onNew.mock.calls[0]![0]).toMatchObject({
       content: [{ type: "text", text: "first message" }],
     });

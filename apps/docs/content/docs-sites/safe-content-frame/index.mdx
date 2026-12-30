@@ -19,6 +19,7 @@ import { SafeContentFrame } from "safe-content-frame";
 const frame = new SafeContentFrame("my-app");
 
 const container = document.getElementById("preview")!;
+declare const modelGeneratedHtml: string;
 const rendered = await frame.renderHtml(modelGeneratedHtml, container);
 
 await rendered.fullyLoadedPromiseWithTimeout(5000);

@@ -1318,7 +1318,13 @@ describe("Interactables persistence load", () => {
     expect(stateOf(root, "t1")).toEqual({ v: 0 });
   });
 
-  it("does not save loaded state that later registers as thread-scoped", async () => {
+  it.each([
+    [
+      "does not save loaded state that later registers as thread-scoped",
+      ["t1", "n1"],
+    ],
+    ["does not save loaded thread state before its tool UI registers", ["n1"]],
+  ])("%s", async (_title, registeredIds) => {
     const attached = adapter({
       t1: { name: "note", state: { v: 9 } },
       n2: { name: "note", state: { v: 2 } },
@@ -1328,8 +1334,7 @@ describe("Interactables persistence load", () => {
       threadMessages: [createCall("t1")],
     });
     await flushMicrotasks();
-    root.getValue().register(reg("t1"));
-    root.getValue().register(reg("n1"));
+    for (const id of registeredIds) root.getValue().register(reg(id));
 
     root.getValue().setState("n1", () => ({ v: 1 }));
     await vi.advanceTimersByTimeAsync(500);
@@ -1338,27 +1343,9 @@ describe("Interactables persistence load", () => {
       n1: { name: "note", state: { v: 1 } },
       n2: { name: "note", state: { v: 2 } },
     });
-  });
-
-  it("does not save loaded thread state before its tool UI registers", async () => {
-    const attached = adapter({
-      t1: { name: "note", state: { v: 9 } },
-      n2: { name: "note", state: { v: 2 } },
-    });
-    root = mount({
-      persistence: attached,
-      threadMessages: [createCall("t1")],
-    });
-    await flushMicrotasks();
-    root.getValue().register(reg("n1"));
-
-    root.getValue().setState("n1", () => ({ v: 1 }));
-    await vi.advanceTimersByTimeAsync(500);
-
-    expect(attached.save).toHaveBeenCalledWith({
-      n1: { name: "note", state: { v: 1 } },
-      n2: { name: "note", state: { v: 2 } },
-    });
+    expect(
+      attached.save.mock.calls.flatMap(([saved]) => Object.keys(saved)),
+    ).not.toContain("t1");
   });
 
   it.each([
@@ -2109,7 +2096,7 @@ describe("Interactables switching back to an adapter during its save", () => {
 
   const otherAdapter = () => ({ save: vi.fn(), load: vi.fn(async () => ({})) });
 
-  const startSaveThenSwitchBack = async () => {
+  const startPrefsSave = async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const a = storingAdapter({ prefs: { name: "note", state: { v: 42 } } });
     root = mount();
@@ -2122,9 +2109,13 @@ describe("Interactables switching back to an adapter during its save", () => {
     root.getValue().setState("prefs", () => ({ v: 1 }));
     await vi.advanceTimersByTimeAsync(500);
     expect(a.saves).toHaveLength(1);
+    return a;
+  };
 
-    root.getValue().setPersistenceAdapter(otherAdapter());
-    root.getValue().setPersistenceAdapter(a.adapter);
+  const startSaveThenSwitchBack = async () => {
+    const a = await startPrefsSave();
+    root!.getValue().setPersistenceAdapter(otherAdapter());
+    root!.getValue().setPersistenceAdapter(a.adapter);
     return a;
   };
 
@@ -2198,22 +2189,13 @@ describe("Interactables switching back to an adapter during its save", () => {
   });
 
   it("does not restore a rejected batch covered by a newer saved snapshot", async () => {
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    const a = storingAdapter({ prefs: { name: "note", state: { v: 42 } } });
-    root = mount();
-    root.getValue().setPersistenceAdapter(a.adapter);
-    await flushMicrotasks();
-    root.getValue().register(reg("prefs"));
-    root.getValue().register(reg("other"));
-
-    root.getValue().setState("prefs", () => ({ v: 1 }));
-    await vi.advanceTimersByTimeAsync(500);
-    root.getValue().importState({
+    const a = await startPrefsSave();
+    root!.getValue().importState({
       prefs: { name: "note", state: { v: 2 } },
     });
-    root.getValue().setState("other", () => ({ v: 5 }));
-    root.getValue().setPersistenceAdapter(otherAdapter());
-    root.getValue().setPersistenceAdapter(a.adapter);
+    root!.getValue().setState("other", () => ({ v: 5 }));
+    root!.getValue().setPersistenceAdapter(otherAdapter());
+    root!.getValue().setPersistenceAdapter(a.adapter);
 
     a.saves[0]!.reject(new Error("first save failed"));
     await flushMicrotasks();
@@ -2226,7 +2208,7 @@ describe("Interactables switching back to an adapter during its save", () => {
     await flushMicrotasks();
 
     expect(a.adapter.load).toHaveBeenCalledTimes(2);
-    expect(stateOf(root, "prefs")).toEqual({ v: 2 });
+    expect(stateOf(root!, "prefs")).toEqual({ v: 2 });
     expect(a.saves).toHaveLength(2);
   });
 
@@ -2379,28 +2361,19 @@ describe("Interactables switching back to an adapter during its save", () => {
   });
 
   it("keeps the newest saved edit when an earlier queued save fails", async () => {
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    const a = storingAdapter({ prefs: { name: "note", state: { v: 42 } } });
-    root = mount();
-    root.getValue().setPersistenceAdapter(a.adapter);
-    await flushMicrotasks();
-    root.getValue().register(reg("prefs"));
-    root.getValue().register(reg("other"));
-
-    root.getValue().setState("prefs", () => ({ v: 1 }));
-    await vi.advanceTimersByTimeAsync(500);
-    root.getValue().setState("prefs", () => ({ v: 2 }));
-    root.getValue().setPersistenceAdapter(otherAdapter());
-    root.getValue().setPersistenceAdapter(a.adapter);
+    const a = await startPrefsSave();
+    root!.getValue().setState("prefs", () => ({ v: 2 }));
+    root!.getValue().setPersistenceAdapter(otherAdapter());
+    root!.getValue().setPersistenceAdapter(a.adapter);
 
     a.saves[0]!.reject(new Error("first save failed"));
     await flushMicrotasks();
     a.saves[1]!.resolve();
     await flushMicrotasks();
 
-    expect(stateOf(root, "prefs")).toEqual({ v: 2 });
+    expect(stateOf(root!, "prefs")).toEqual({ v: 2 });
     expect(a.saves).toHaveLength(2);
-    root.getValue().setState("other", () => ({ v: 5 }));
+    root!.getValue().setState("other", () => ({ v: 5 }));
     await vi.advanceTimersByTimeAsync(500);
     expect(a.saves.at(-1)!.state.prefs).toEqual({
       name: "note",
@@ -2409,19 +2382,10 @@ describe("Interactables switching back to an adapter during its save", () => {
   });
 
   const startFailedSave = async () => {
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    const a = storingAdapter({ prefs: { name: "note", state: { v: 42 } } });
-    root = mount();
-    root.getValue().setPersistenceAdapter(a.adapter);
-    await flushMicrotasks();
-    root.getValue().register(reg("prefs"));
-    root.getValue().register(reg("other"));
-
-    root.getValue().setState("prefs", () => ({ v: 1 }));
-    await vi.advanceTimersByTimeAsync(500);
+    const a = await startPrefsSave();
     a.saves[0]!.reject(new Error("offline"));
     await flushMicrotasks();
-    expect(root.getValue().getState().persistence.prefs?.error).toBeInstanceOf(
+    expect(root!.getValue().getState().persistence.prefs?.error).toBeInstanceOf(
       Error,
     );
     return a;
@@ -2514,56 +2478,38 @@ describe("Interactables switching back to an adapter during its save", () => {
   });
 
   it("loads again without waiting on a queued retry a saved snapshot made redundant", async () => {
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    const a = storingAdapter({ prefs: { name: "note", state: { v: 42 } } });
-    root = mount();
-    root.getValue().setPersistenceAdapter(a.adapter);
-    await flushMicrotasks();
-    root.getValue().register(reg("prefs"));
-    root.getValue().register(reg("other"));
-
-    root.getValue().setState("prefs", () => ({ v: 1 }));
-    await vi.advanceTimersByTimeAsync(500);
-    root.getValue().setState("other", () => ({ v: 5 }));
-    void root.getValue().flush();
+    const a = await startPrefsSave();
+    root!.getValue().setState("other", () => ({ v: 5 }));
+    void root!.getValue().flush();
     a.saves[0]!.reject(new Error("offline"));
     await flushMicrotasks();
     expect(a.saves).toHaveLength(2);
-    void root.getValue().flush();
+    void root!.getValue().flush();
     a.saves[1]!.resolve();
     await flushMicrotasks();
     expect(a.saves).toHaveLength(2);
-    expect(root.getValue().getState().persistence.prefs).toBeUndefined();
+    expect(root!.getValue().getState().persistence.prefs).toBeUndefined();
 
-    root.getValue().setPersistenceAdapter(otherAdapter());
-    root.getValue().setPersistenceAdapter(a.adapter);
+    root!.getValue().setPersistenceAdapter(otherAdapter());
+    root!.getValue().setPersistenceAdapter(a.adapter);
     await flushMicrotasks();
 
     expect(a.adapter.load).toHaveBeenCalledTimes(2);
-    expect(stateOf(root, "prefs")).toEqual({ v: 1 });
+    expect(stateOf(root!, "prefs")).toEqual({ v: 1 });
     expect(a.saves).toHaveLength(2);
   });
 
   it("loads again once a saved snapshot makes a queued retry redundant after switching back", async () => {
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    const a = storingAdapter({ prefs: { name: "note", state: { v: 42 } } });
-    root = mount();
-    root.getValue().setPersistenceAdapter(a.adapter);
-    await flushMicrotasks();
-    root.getValue().register(reg("prefs"));
-    root.getValue().register(reg("other"));
-
-    root.getValue().setState("prefs", () => ({ v: 1 }));
-    await vi.advanceTimersByTimeAsync(500);
-    root.getValue().setState("other", () => ({ v: 5 }));
-    void root.getValue().flush();
+    const a = await startPrefsSave();
+    root!.getValue().setState("other", () => ({ v: 5 }));
+    void root!.getValue().flush();
     a.saves[0]!.reject(new Error("offline"));
     await flushMicrotasks();
     expect(a.saves).toHaveLength(2);
-    void root.getValue().flush();
+    void root!.getValue().flush();
 
-    root.getValue().setPersistenceAdapter(otherAdapter());
-    root.getValue().setPersistenceAdapter(a.adapter);
+    root!.getValue().setPersistenceAdapter(otherAdapter());
+    root!.getValue().setPersistenceAdapter(a.adapter);
     await flushMicrotasks();
     expect(a.adapter.load).toHaveBeenCalledTimes(1);
 
@@ -2572,9 +2518,9 @@ describe("Interactables switching back to an adapter during its save", () => {
 
     expect(a.adapter.load).toHaveBeenCalledTimes(2);
     expect(a.saves).toHaveLength(2);
-    expect(stateOf(root, "prefs")).toEqual({ v: 1 });
-    expect(stateOf(root, "other")).toEqual({ v: 5 });
-    expect(root.getValue().getState().persistence.prefs).toBeUndefined();
-    expect(root.getValue().getState().persistence.other).toBeUndefined();
+    expect(stateOf(root!, "prefs")).toEqual({ v: 1 });
+    expect(stateOf(root!, "other")).toEqual({ v: 5 });
+    expect(root!.getValue().getState().persistence.prefs).toBeUndefined();
+    expect(root!.getValue().getState().persistence.other).toBeUndefined();
   });
 });

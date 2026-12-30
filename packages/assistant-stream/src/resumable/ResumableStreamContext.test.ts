@@ -204,20 +204,11 @@ describe("createResumableStreamContext", () => {
     expect(await collect(replay)).toBe("hi");
   });
 
-  it("status tracks lifecycle", async () => {
+  it("status tracks the stream from creation through deletion", async () => {
     const ctx = createResumableStreamContext({
       store: createInMemoryResumableStreamStore(),
     });
     expect(await ctx.status("a")).toBe("missing");
-    const stream = await ctx.run("a", () => makeStringStream(["x"]));
-    await collect(stream);
-    expect(await ctx.status("a")).toBe("done");
-  });
-
-  it("delete removes stream state", async () => {
-    const ctx = createResumableStreamContext({
-      store: createInMemoryResumableStreamStore(),
-    });
     const stream = await ctx.run("a", () => makeStringStream(["x"]));
     await collect(stream);
     expect(await ctx.status("a")).toBe("done");

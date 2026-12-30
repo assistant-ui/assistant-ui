@@ -47,12 +47,14 @@ const ComponentsMessage: FC = () => {
 
 const ChildrenMessage: FC = () => {
   return (
-    <MessagePrimitive.Parts>
-      {({ part }) => {
-        if (part.type === "text") return <RunningText />;
-        return null;
-      }}
-    </MessagePrimitive.Parts>
+    <div data-testid="message">
+      <MessagePrimitive.Parts>
+        {({ part }) => {
+          if (part.type === "text") return <RunningText />;
+          return null;
+        }}
+      </MessagePrimitive.Parts>
+    </div>
   );
 };
 
@@ -97,8 +99,7 @@ describe("MessagePrimitive.Parts loading state", () => {
   it("does not render the loading indicator when assistant parts are empty but the message is complete", async () => {
     renderThread(ChildrenMessage, completeInitialMessages);
 
-    await waitFor(() => {
-      expect(screen.queryByTestId("loading-dot")).toBeNull();
-    });
+    await screen.findByTestId("message");
+    expect(screen.queryByTestId("loading-dot")).toBeNull();
   });
 });

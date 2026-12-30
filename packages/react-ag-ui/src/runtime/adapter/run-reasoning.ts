@@ -30,7 +30,20 @@ export function takeTrailingReasoning(buffer: MessageBuffer) {
       signatureId: buffer.reasoningSignatureIds.get(last.key),
       reasoningId: buffer.reasoningMessageIds.get(last.key),
     });
+    buffer.reasoningParts.delete(last.key);
+    buffer.reasoningSignatures.delete(last.key);
+    buffer.reasoningSignatureIds.delete(last.key);
+    buffer.reasoningMessageIds.delete(last.key);
+    buffer.stepOpeningReasoning.delete(last.key);
     last = buffer.partOrder.at(-1);
+  }
+  const activeKey = buffer.activeReasoningKeyByScope.get(ROOT_SCOPE);
+  const movedActiveKey =
+    activeKey !== undefined && parts.some((part) => part.key === activeKey)
+      ? activeKey
+      : undefined;
+  if (movedActiveKey !== undefined) {
+    buffer.activeReasoningKeyByScope.delete(ROOT_SCOPE);
   }
   const cut = buffer.partOrder.length;
   const hiddenSignatures = Array.from(buffer.hiddenSignatures).filter(
@@ -43,17 +56,25 @@ export function takeTrailingReasoning(buffer: MessageBuffer) {
   const hiddenBlockIds = Array.from(buffer.hiddenBlockAnchors)
     .filter(([, anchor]) => anchor >= cut)
     .map(([id]) => id);
-  const hiddenActiveReasoningId = buffer.hiddenActiveReasoningId;
+  for (const id of hiddenBlockIds) {
+    buffer.hiddenReasoningIds.delete(id);
+    buffer.hiddenBlockAnchors.delete(id);
+    buffer.stepOpeningReasoning.delete(id);
+  }
+  const hiddenActiveReasoningId =
+    buffer.hiddenActiveReasoningId !== undefined &&
+    hiddenBlockIds.includes(buffer.hiddenActiveReasoningId)
+      ? buffer.hiddenActiveReasoningId
+      : undefined;
+  if (hiddenActiveReasoningId !== undefined) {
+    buffer.hiddenActiveReasoningId = undefined;
+  }
   return {
     parts,
-    activeKey: buffer.activeReasoningKeyByScope.get(ROOT_SCOPE),
+    activeKey: movedActiveKey,
     hiddenSignatures,
     hiddenBlockIds,
-    hiddenActiveReasoningId:
-      hiddenActiveReasoningId !== undefined &&
-      hiddenBlockIds.includes(hiddenActiveReasoningId)
-        ? hiddenActiveReasoningId
-        : undefined,
+    hiddenActiveReasoningId,
   };
 }
 

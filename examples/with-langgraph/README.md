@@ -1,7 +1,5 @@
 # LangGraph Integration
 
-[Hosted Demo](https://assistant-ui-langgraph.vercel.app/)
-
 This example demonstrates how to use LangChain LangGraph with assistant-ui. It is meant to be used with the backend found at LangGraph's Stockbroker example: https://github.com/bracesproul/langgraphjs-examples/tree/main/stockbroker
 
 ## Quick Start

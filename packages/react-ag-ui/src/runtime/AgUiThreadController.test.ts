@@ -314,7 +314,8 @@ describe("AgUiThreadController optimistic assistant identity", () => {
 
     const settled = core.getMessages().at(-1) as ThreadAssistantMessage;
     expect(settled.id).toBe(runningAssistant.id);
-    expect(settled.id.startsWith("__optimistic__")).toBe(false);
+    expect(settled.id.length).toBeGreaterThan(0);
+    expect(agUiWireMessageId(settled)).toBe(runningAssistant.id);
     expect(settled.status).toEqual({ type: "complete", reason: "unknown" });
     expect(settled.metadata.isOptimistic).toBe(false);
     expect(settled.content).toEqual([{ type: "text", text: "partial answer" }]);
@@ -496,24 +497,52 @@ describe("AgUiThreadController optimistic assistant identity", () => {
       startRun: true,
     });
 
+    const [firstUser, , followUpUser, secondAssistant] = core.getMessages();
     const outbound = runAgent.mock.calls[1]![0].messages;
-    expect(outbound).toContainEqual(
+    expect(outbound).toEqual([
+      expect.objectContaining({
+        id: firstUser!.id,
+        role: "user",
+        content: "question",
+      }),
       expect.objectContaining({
         id: settledId,
         role: "assistant",
         content: "answer",
       }),
-    );
-    expect(outbound.every(({ id }) => !id.startsWith("__optimistic__"))).toBe(
-      true,
-    );
+      expect.objectContaining({
+        id: followUpUser!.id,
+        role: "user",
+        content: "follow-up",
+      }),
+    ]);
+    await vi.waitFor(() => expect(append).toHaveBeenCalledTimes(4));
     expect(
-      append.mock.calls.every(
-        ([{ message, parentId }]) =>
-          !message.id.startsWith("__optimistic__") &&
-          !parentId?.startsWith("__optimistic__"),
-      ),
-    ).toBe(true);
+      append.mock.calls.map(([{ parentId, message }]) => ({
+        parentId,
+        id: message.id,
+        role: message.role,
+        ...(message.role === "assistant"
+          ? { isOptimistic: message.metadata.isOptimistic }
+          : {}),
+      })),
+    ).toEqual([
+      { parentId: null, id: firstUser!.id, role: "user" },
+      {
+        parentId: firstUser!.id,
+        id: settledId,
+        role: "assistant",
+        isOptimistic: false,
+      },
+      { parentId: settledId, id: followUpUser!.id, role: "user" },
+      {
+        parentId: followUpUser!.id,
+        id: secondAssistant!.id,
+        role: "assistant",
+        isOptimistic: false,
+      },
+    ]);
+    expect(secondAssistant!.id).toBe(runningIds[1]);
   });
 
   it("preserves the optimistic flag through custom metadata merges before and after settle", async () => {

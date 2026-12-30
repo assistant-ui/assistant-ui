@@ -288,7 +288,9 @@ export const normalizeAdkEvent = (event: AdkEvent): AdkEvent => {
 
 export class AdkEventAccumulator {
   private messagesMap = new Map<string, AdkMessage>();
-  private currentMessageId: string | null = null;
+  /** Parallel sub-agents interleave their events, so each branch streams into its own open message. */
+  private openMessageIds = new Map<string, string>();
+  private currentBranch = "";
   private accumulatedStateDelta: Record<string, unknown> = Object.create(null);
   private accumulatedArtifactDelta: Record<string, number> =
     Object.create(null);
@@ -315,8 +317,22 @@ export class AdkEventAccumulator {
     }
   }
 
+  private get currentMessageId(): string | null {
+    return this.openMessageIds.get(this.currentBranch) ?? null;
+  }
+
+  private set currentMessageId(id: string | null) {
+    if (id === null) this.openMessageIds.delete(this.currentBranch);
+    else this.openMessageIds.set(this.currentBranch, id);
+  }
+
   processEvent(rawEvent: AdkEvent): AdkMessage[] {
     const event = normalizeAdkEvent(rawEvent);
+
+    // An event naming neither an author nor a branch continues the last one.
+    if (event.author != null || event.branch != null) {
+      this.currentBranch = event.branch ?? "";
+    }
 
     // Accumulate state delta
     if (event.actions?.stateDelta) {
@@ -401,7 +417,7 @@ export class AdkEventAccumulator {
     // getOrCreateAiMessage, producing type:"ai" messages that
     // convertAdkMessage maps to role:"assistant".
     if (event.author === "user") {
-      this.finalizeCurrentMessage();
+      this.openMessageIds.clear();
       const humanParts: AdkMessageContentPart[] = [];
       const toolMessages: AdkMessage[] = [];
       for (const [index, part] of parts.entries()) {
@@ -523,9 +539,14 @@ export class AdkEventAccumulator {
     // Leave pending tool calls to auto-status (requires-action).
     if (event.longRunningToolIds?.length && !event.actions?.skipSummarization)
       return;
-    if (msg?.type === "ai" && !msg.status) {
-      this.setMessageStatus(msg, finishReasonToStatus(event.finishReason));
-    }
+    if (msg?.type !== "ai" || msg.status) return;
+    const status = finishReasonToStatus(event.finishReason);
+    // Joined messages take the status of the last one, so a completed branch
+    // must not settle the reply while an earlier message is still open. Without
+    // a status the reply falls back to the run's own state.
+    const [earliestOpenId] = this.openMessageIds.values();
+    if (status.type === "complete" && earliestOpenId !== msg.id) return;
+    this.setMessageStatus(msg, status);
   }
 
   private processPart(

@@ -71,7 +71,7 @@ export function XuluxApp({
   autoStartSource?: LearnAutoStartSource;
   active?: boolean;
 }) {
-  const [sessionId, setSessionId] = useState(() => crypto.randomUUID());
+  const [sessionId, setSessionId] = useState<string>(() => crypto.randomUUID());
   const [learnProgress, setLearnProgress] = useState<LearnProgress>(() =>
     createInitialLearnProgress(courseId),
   );

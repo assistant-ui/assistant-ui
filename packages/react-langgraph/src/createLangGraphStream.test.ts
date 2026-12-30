@@ -3,15 +3,17 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   unstable_createLangGraphStream,
+  type CreateLangGraphStreamOptions,
   type LangGraphStreamClient,
 } from "./createLangGraphStream";
 import type { LangChainMessage } from "./types";
+import type { LangGraphSendMessageConfig } from "./useLangGraphMessages";
 
 const makeClient = () => {
   const stream = vi.fn(async function* (
     _threadId: string,
     _assistantId: string,
-    _payload?: unknown,
+    _payload?: Parameters<LangGraphStreamClient["runs"]["stream"]>[2],
   ) {
     yield { event: "metadata", data: { thread_id: "t-1" } };
   });
@@ -30,220 +32,96 @@ const humanMessage: LangChainMessage = {
 };
 
 describe("unstable_createLangGraphStream", () => {
-  it("forwards abortSignal as signal and defaults onDisconnect to 'cancel'", async () => {
+  const request = async ({
+    options,
+    messages = [humanMessage],
+    config,
+  }: {
+    options?: Omit<CreateLangGraphStreamOptions, "client" | "assistantId">;
+    messages?: LangChainMessage[];
+    config?: LangGraphSendMessageConfig;
+  } = {}) => {
     const { client, stream } = makeClient();
-    const abort = new AbortController();
     const callback = unstable_createLangGraphStream({
       client,
       assistantId: "graph-1",
+      ...options,
     });
+    const abortSignal = new AbortController().signal;
+    await callback(messages, { abortSignal, initialize, ...config });
 
-    await callback([humanMessage], {
-      abortSignal: abort.signal,
-      initialize,
-    });
-
-    expect(stream).toHaveBeenCalledWith(
+    expect(stream).toHaveBeenCalledExactlyOnceWith(
       "t-1",
       "graph-1",
-      expect.objectContaining({
-        signal: abort.signal,
-        onDisconnect: "cancel",
-      }),
+      expect.any(Object),
     );
-  });
+    const payload = stream.mock.calls[0]?.[2];
+    expect(payload?.signal).toBe(abortSignal);
+    return payload;
+  };
 
-  it("defaults streamMode to ['messages','updates','custom']", async () => {
-    const { client, stream } = makeClient();
-    const callback = unstable_createLangGraphStream({
-      client,
-      assistantId: "graph-1",
+  it("forwards the abort signal and builds the default payload without optional keys", async () => {
+    const payload = await request();
+    expect(payload).toMatchObject({
+      input: { messages: [humanMessage] },
+      onDisconnect: "cancel",
+      streamMode: ["messages", "updates", "custom"],
     });
-
-    await callback([humanMessage], {
-      abortSignal: new AbortController().signal,
-      initialize,
-    });
-
-    expect(stream).toHaveBeenCalledWith(
-      "t-1",
-      "graph-1",
-      expect.objectContaining({
-        streamMode: ["messages", "updates", "custom"],
-      }),
-    );
-  });
-
-  it("forwards streamSubgraphs when enabled", async () => {
-    const { client, stream } = makeClient();
-    const callback = unstable_createLangGraphStream({
-      client,
-      assistantId: "graph-1",
-      streamSubgraphs: true,
-    });
-
-    await callback([humanMessage], {
-      abortSignal: new AbortController().signal,
-      initialize,
-    });
-
-    expect(stream).toHaveBeenCalledWith(
-      "t-1",
-      "graph-1",
-      expect.objectContaining({ streamSubgraphs: true }),
-    );
-  });
-
-  it("honors custom streamMode and onDisconnect", async () => {
-    const { client, stream } = makeClient();
-    const callback = unstable_createLangGraphStream({
-      client,
-      assistantId: "graph-1",
-      streamMode: ["values"],
-      onDisconnect: "continue",
-    });
-
-    await callback([humanMessage], {
-      abortSignal: new AbortController().signal,
-      initialize,
-    });
-
-    expect(stream).toHaveBeenCalledWith(
-      "t-1",
-      "graph-1",
-      expect.objectContaining({
-        streamMode: ["values"],
-        onDisconnect: "continue",
-      }),
-    );
-  });
-
-  it("sends input=null when no messages (command-only flow)", async () => {
-    const { client, stream } = makeClient();
-    const callback = unstable_createLangGraphStream({
-      client,
-      assistantId: "graph-1",
-    });
-
-    await callback([], {
-      abortSignal: new AbortController().signal,
-      command: { resume: "go" },
-      initialize,
-    });
-
-    expect(stream).toHaveBeenCalledWith(
-      "t-1",
-      "graph-1",
-      expect.objectContaining({
-        input: null,
-        command: { resume: "go" },
-      }),
-    );
-  });
-
-  it("sends state as input without messages", async () => {
-    const { client, stream } = makeClient();
-    const callback = unstable_createLangGraphStream({
-      client,
-      assistantId: "graph-1",
-    });
-
-    await callback([], {
-      abortSignal: new AbortController().signal,
-      state: { theme: "dark" },
-      initialize,
-    });
-
-    expect(stream).toHaveBeenCalledWith(
-      "t-1",
-      "graph-1",
-      expect.objectContaining({
-        input: { theme: "dark" },
-      }),
-    );
-  });
-
-  it("merges state and messages with messages taking precedence", async () => {
-    const { client, stream } = makeClient();
-    const callback = unstable_createLangGraphStream({
-      client,
-      assistantId: "graph-1",
-    });
-
-    await callback([humanMessage], {
-      abortSignal: new AbortController().signal,
-      state: { messages: ["stale"], theme: "dark" },
-      initialize,
-    });
-
-    expect(stream).toHaveBeenCalledWith(
-      "t-1",
-      "graph-1",
-      expect.objectContaining({
-        input: { messages: [humanMessage], theme: "dark" },
-      }),
-    );
-  });
-
-  it("wraps checkpointId as checkpoint.checkpoint_id", async () => {
-    const { client, stream } = makeClient();
-    const callback = unstable_createLangGraphStream({
-      client,
-      assistantId: "graph-1",
-    });
-
-    await callback([humanMessage], {
-      abortSignal: new AbortController().signal,
-      checkpointId: "cp-42",
-      initialize,
-    });
-
-    expect(stream).toHaveBeenCalledWith(
-      "t-1",
-      "graph-1",
-      expect.objectContaining({
-        checkpoint: { checkpoint_id: "cp-42" },
-      }),
-    );
-  });
-
-  it("forwards runConfig as config", async () => {
-    const { client, stream } = makeClient();
-    const callback = unstable_createLangGraphStream({
-      client,
-      assistantId: "graph-1",
-    });
-    const runConfig = { configurable: { model_name: "gpt-6-luna" } };
-
-    await callback([humanMessage], {
-      abortSignal: new AbortController().signal,
-      runConfig,
-      initialize,
-    });
-
-    expect(stream).toHaveBeenCalledWith(
-      "t-1",
-      "graph-1",
-      expect.objectContaining({ config: runConfig }),
-    );
-  });
-
-  it("omits checkpoint, config, and streamSubgraphs keys when unset", async () => {
-    const { client, stream } = makeClient();
-    const callback = unstable_createLangGraphStream({
-      client,
-      assistantId: "graph-1",
-    });
-
-    await callback([humanMessage], {
-      abortSignal: new AbortController().signal,
-      initialize,
-    });
-
-    const payload = stream.mock.calls[0]![2]!;
     expect(payload).not.toHaveProperty("checkpoint");
     expect(payload).not.toHaveProperty("config");
     expect(payload).not.toHaveProperty("streamSubgraphs");
+  });
+
+  it("forwards streamSubgraphs when enabled", async () => {
+    const payload = await request({ options: { streamSubgraphs: true } });
+    expect(payload).toHaveProperty("streamSubgraphs", true);
+  });
+
+  it("honors custom streamMode and onDisconnect", async () => {
+    const payload = await request({
+      options: { streamMode: ["values"], onDisconnect: "continue" },
+    });
+    expect(payload).toMatchObject({
+      streamMode: ["values"],
+      onDisconnect: "continue",
+    });
+  });
+
+  it("sends null input for a command without messages", async () => {
+    const payload = await request({
+      messages: [],
+      config: { command: { resume: "go" } },
+    });
+    expect(payload).toMatchObject({ input: null, command: { resume: "go" } });
+  });
+
+  it("sends state as input without messages", async () => {
+    const payload = await request({
+      messages: [],
+      config: { state: { theme: "dark" } },
+    });
+    expect(payload).toHaveProperty("input", { theme: "dark" });
+  });
+
+  it("merges state and messages with messages taking precedence", async () => {
+    const payload = await request({
+      config: { state: { messages: ["stale"], theme: "dark" } },
+    });
+    expect(payload).toHaveProperty("input", {
+      messages: [humanMessage],
+      theme: "dark",
+    });
+  });
+
+  it("wraps checkpointId as checkpoint.checkpoint_id", async () => {
+    const payload = await request({ config: { checkpointId: "cp-42" } });
+    expect(payload).toHaveProperty("checkpoint", { checkpoint_id: "cp-42" });
+  });
+
+  it("forwards runConfig as config", async () => {
+    const runConfig = { configurable: { model_name: "gpt-6-luna" } };
+    const payload = await request({ config: { runConfig } });
+    expect(payload).toHaveProperty("config", runConfig);
   });
 
   it("throws when initialize returns no externalId", async () => {

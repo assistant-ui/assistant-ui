@@ -228,20 +228,29 @@ describe("vue thread", () => {
   });
 
   it("offers edit only on user rows and regenerate only on assistant rows", async () => {
-    const { el, unmount } = mountThread([
-      { role: "user", content: [{ type: "text", text: "hi" }] },
-      { role: "assistant", content: [{ type: "text", text: "hello" }] },
-    ]);
+    const { el, unmount } = mountThread(
+      [
+        { role: "user", content: [{ type: "text", text: "hi" }] },
+        { role: "assistant", content: [{ type: "text", text: "hello" }] },
+      ],
+      { adapter: { onEdit: async () => {} } },
+    );
 
     await settle(() => expect(rows(el)).toHaveLength(2));
     const [user, assistant] = rows(el);
-    expect(user!.querySelector('[aria-label="Edit"]')).not.toBeNull();
+    const edit = user!.querySelector<HTMLButtonElement>('[aria-label="Edit"]');
+    expect(edit).not.toBeNull();
     expect(user!.querySelector('[aria-label="Regenerate"]')).toBeNull();
     expect(
       assistant!.querySelector('[aria-label="Regenerate"]'),
     ).not.toBeNull();
     expect(assistant!.querySelector('[aria-label="Edit"]')).toBeNull();
     expect(user!.querySelector('[aria-label="Copy"]')).not.toBeNull();
+
+    edit!.click();
+    await settle(() =>
+      expect(answerField(user!, "Edit message")?.value).toBe("hi"),
+    );
 
     unmount();
   });

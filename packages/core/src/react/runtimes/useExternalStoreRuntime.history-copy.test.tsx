@@ -275,7 +275,7 @@ describe("useExternalStoreRuntime history copy", () => {
     app.view.unmount();
   });
 
-  it("rejects a pending interaction when the runtime unmounts before its copy", async () => {
+  const setupToolInteraction = () => {
     const { history, unstable_copy } = historyAdapter();
     const toolMessage = {
       ...assistant("assistant-1"),
@@ -294,6 +294,11 @@ describe("useExternalStoreRuntime history copy", () => {
       isRunning: false,
       onNew: async () => {},
     });
+    return { app, toolMessage, unstable_copy };
+  };
+
+  it("rejects a pending interaction when the runtime unmounts before its copy", async () => {
+    const { app, unstable_copy } = setupToolInteraction();
     const pending = app.runtime.thread
       .getMessageById("assistant-1")
       .getMessagePartByToolCallId("call-1").unstable_recordInteraction!({
@@ -339,24 +344,7 @@ describe("useExternalStoreRuntime history copy", () => {
   });
 
   it("records an interaction in the copy without changing the runtime message", async () => {
-    const { history, unstable_copy } = historyAdapter();
-    const toolMessage = {
-      ...assistant("assistant-1"),
-      content: [
-        {
-          type: "tool-call",
-          toolCallId: "call-1",
-          toolName: "choose",
-          args: {},
-          argsText: "{}",
-        },
-      ],
-    } as ThreadMessage;
-    const app = setup(history, {
-      messages: [toolMessage],
-      isRunning: false,
-      onNew: async () => {},
-    });
+    const { app, toolMessage, unstable_copy } = setupToolInteraction();
     await act(async () => {
       await app.runtime.thread
         .getMessageById("assistant-1")
@@ -381,24 +369,7 @@ describe("useExternalStoreRuntime history copy", () => {
   });
 
   it("records during a run and copies the interaction with other new messages at run end", async () => {
-    const { history, unstable_copy } = historyAdapter();
-    const toolMessage = {
-      ...assistant("assistant-1"),
-      content: [
-        {
-          type: "tool-call",
-          toolCallId: "call-1",
-          toolName: "choose",
-          args: {},
-          argsText: "{}",
-        },
-      ],
-    } as ThreadMessage;
-    const app = setup(history, {
-      messages: [toolMessage],
-      isRunning: false,
-      onNew: async () => {},
-    });
+    const { app, toolMessage, unstable_copy } = setupToolInteraction();
     app.update({ isRunning: true });
     app.update({ messages: [toolMessage, user("user-2")] });
     await act(async () => {

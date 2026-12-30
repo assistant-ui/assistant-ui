@@ -32,19 +32,22 @@ describe("a2aPartToContent", () => {
     });
   });
 
-  it("converts non-image URL to a url-sourced file part", () => {
+  it("converts a non-image URL to a url-sourced file part and reproduces it outbound", () => {
     const part: A2APart = {
       url: "https://example.com/doc.pdf",
       mediaType: "application/pdf",
       filename: "doc.pdf",
     };
-    expect(a2aPartToContent(part)).toEqual({
+    const content = a2aPartToContent(part);
+    expect(content).toEqual({
       type: "file",
       data: "https://example.com/doc.pdf",
       mimeType: "application/pdf",
       sourceType: "url",
       filename: "doc.pdf",
     });
+    if (content.type !== "file") throw new Error("expected a file part");
+    expect(contentPartsToA2AParts([content])).toEqual([part]);
   });
 
   it("converts URL without filename to a file part without filename", () => {
@@ -60,14 +63,22 @@ describe("a2aPartToContent", () => {
     });
   });
 
-  it("falls back to application/octet-stream for a URL without mediaType", () => {
+  it("falls back to application/octet-stream for a URL without mediaType and resends it outbound", () => {
     const part: A2APart = { url: "https://example.com/download" };
-    expect(a2aPartToContent(part)).toEqual({
+    const content = a2aPartToContent(part);
+    expect(content).toEqual({
       type: "file",
       data: "https://example.com/download",
       mimeType: "application/octet-stream",
       sourceType: "url",
     });
+    if (content.type !== "file") throw new Error("expected a file part");
+    expect(contentPartsToA2AParts([content])).toEqual([
+      {
+        url: "https://example.com/download",
+        mediaType: "application/octet-stream",
+      },
+    ]);
   });
 
   it("keeps the wire filename on an image URL part", () => {
@@ -94,31 +105,37 @@ describe("a2aPartToContent", () => {
     });
   });
 
-  it("keeps the wire filename on raw image bytes", () => {
+  it("keeps the wire filename on raw image bytes and reproduces them outbound", () => {
     const part: A2APart = {
       raw: "iVBORw0KGgo=",
       mediaType: "image/png",
       filename: "img.png",
     };
-    expect(a2aPartToContent(part)).toEqual({
+    const content = a2aPartToContent(part);
+    expect(content).toEqual({
       type: "image",
       image: "data:image/png;base64,iVBORw0KGgo=",
       filename: "img.png",
     });
+    if (content.type !== "image") throw new Error("expected an image part");
+    expect(contentPartsToA2AParts([content])).toEqual([part]);
   });
 
-  it("converts raw non-image bytes to a base64 file part", () => {
+  it("converts raw non-image bytes to a base64 file part and reproduces them outbound", () => {
     const part: A2APart = {
       raw: "AAAA",
       mediaType: "application/pdf",
       filename: "report.pdf",
     };
-    expect(a2aPartToContent(part)).toEqual({
+    const content = a2aPartToContent(part);
+    expect(content).toEqual({
       type: "file",
       data: "AAAA",
       mimeType: "application/pdf",
       filename: "report.pdf",
     });
+    if (content.type !== "file") throw new Error("expected a file part");
+    expect(contentPartsToA2AParts([content])).toEqual([part]);
   });
 
   it("converts raw audio bytes to a file part with the audio mime type", () => {
@@ -133,13 +150,18 @@ describe("a2aPartToContent", () => {
     });
   });
 
-  it("falls back to application/octet-stream for raw bytes without mediaType", () => {
+  it("falls back to application/octet-stream for raw bytes without mediaType and resends them outbound", () => {
     const part: A2APart = { raw: "AAAA" };
-    expect(a2aPartToContent(part)).toEqual({
+    const content = a2aPartToContent(part);
+    expect(content).toEqual({
       type: "file",
       data: "AAAA",
       mimeType: "application/octet-stream",
     });
+    if (content.type !== "file") throw new Error("expected a file part");
+    expect(contentPartsToA2AParts([content])).toEqual([
+      { raw: "AAAA", mediaType: "application/octet-stream" },
+    ]);
   });
 
   it("converts data part as JSON", () => {
@@ -271,60 +293,6 @@ describe("A2UI data parts", () => {
   });
 });
 
-describe("inbound file part round trip", () => {
-  const restoreFilePart = (part: A2APart) => {
-    const restored = a2aPartToContent(part);
-    if (restored.type !== "file") throw new Error("expected a file part");
-    return restored;
-  };
-
-  it("reproduces a url wire part through the outbound converter", () => {
-    const part: A2APart = {
-      url: "https://example.com/doc.pdf",
-      mediaType: "application/pdf",
-      filename: "doc.pdf",
-    };
-    expect(contentPartsToA2AParts([restoreFilePart(part)])).toEqual([part]);
-  });
-
-  it("reproduces a raw wire part through the outbound converter", () => {
-    const part: A2APart = {
-      raw: "AAAA",
-      mediaType: "application/pdf",
-      filename: "report.pdf",
-    };
-    expect(contentPartsToA2AParts([restoreFilePart(part)])).toEqual([part]);
-  });
-
-  it("reproduces a raw image wire part through the outbound converter", () => {
-    const part: A2APart = {
-      raw: "iVBORw0KGgo=",
-      mediaType: "image/png",
-      filename: "img.png",
-    };
-    const restored = a2aPartToContent(part);
-    if (restored.type !== "image") throw new Error("expected an image part");
-    expect(contentPartsToA2AParts([restored])).toEqual([part]);
-  });
-
-  it("resends a url part without mediaType with the octet-stream fallback", () => {
-    const part: A2APart = { url: "https://example.com/download" };
-    expect(contentPartsToA2AParts([restoreFilePart(part)])).toEqual([
-      {
-        url: "https://example.com/download",
-        mediaType: "application/octet-stream",
-      },
-    ]);
-  });
-
-  it("resends a raw part without mediaType with the octet-stream fallback", () => {
-    const part: A2APart = { raw: "AAAA" };
-    expect(contentPartsToA2AParts([restoreFilePart(part)])).toEqual([
-      { raw: "AAAA", mediaType: "application/octet-stream" },
-    ]);
-  });
-});
-
 describe("a2aPartsToContent", () => {
   it("converts multiple parts", () => {
     const parts: A2APart[] = [
@@ -380,106 +348,43 @@ describe("a2aMessageToContent", () => {
   );
 });
 
-describe("taskStateToMessageStatus", () => {
-  it("maps submitted to running", () => {
-    expect(taskStateToMessageStatus("submitted")).toEqual({
-      type: "running",
-    });
-  });
+describe("task state mapping", () => {
+  const cases: Record<
+    A2ATaskState,
+    [
+      status: ReturnType<typeof taskStateToMessageStatus>,
+      terminal: boolean,
+      interrupted: boolean,
+    ]
+  > = {
+    submitted: [{ type: "running" }, false, false],
+    working: [{ type: "running" }, false, false],
+    completed: [{ type: "complete", reason: "stop" }, true, false],
+    failed: [{ type: "incomplete", reason: "error" }, true, false],
+    canceled: [{ type: "incomplete", reason: "cancelled" }, true, false],
+    rejected: [{ type: "incomplete", reason: "error" }, true, false],
+    input_required: [
+      { type: "requires-action", reason: "interrupt" },
+      false,
+      true,
+    ],
+    auth_required: [
+      { type: "requires-action", reason: "interrupt" },
+      false,
+      true,
+    ],
+    unspecified: [{ type: "running" }, false, false],
+  };
 
-  it("maps working to running", () => {
-    expect(taskStateToMessageStatus("working")).toEqual({
-      type: "running",
-    });
-  });
-
-  it("maps completed to complete", () => {
-    expect(taskStateToMessageStatus("completed")).toEqual({
-      type: "complete",
-      reason: "stop",
-    });
-  });
-
-  it("maps failed to error", () => {
-    expect(taskStateToMessageStatus("failed")).toEqual({
-      type: "incomplete",
-      reason: "error",
-    });
-  });
-
-  it("maps canceled to cancelled", () => {
-    expect(taskStateToMessageStatus("canceled")).toEqual({
-      type: "incomplete",
-      reason: "cancelled",
-    });
-  });
-
-  it("maps rejected to error", () => {
-    expect(taskStateToMessageStatus("rejected")).toEqual({
-      type: "incomplete",
-      reason: "error",
-    });
-  });
-
-  it("maps input_required to requires-action", () => {
-    expect(taskStateToMessageStatus("input_required")).toEqual({
-      type: "requires-action",
-      reason: "interrupt",
-    });
-  });
-
-  it("maps auth_required to requires-action", () => {
-    expect(taskStateToMessageStatus("auth_required")).toEqual({
-      type: "requires-action",
-      reason: "interrupt",
-    });
-  });
-
-  it("maps unspecified to running", () => {
-    expect(taskStateToMessageStatus("unspecified")).toEqual({
-      type: "running",
-    });
-  });
-});
-
-describe("isTerminalTaskState", () => {
-  it.each(["completed", "failed", "canceled", "rejected"] as A2ATaskState[])(
-    "returns true for %s",
+  it.each(Object.keys(cases) as A2ATaskState[])(
+    "maps %s to its message status, terminal, and interrupted flags",
     (state) => {
-      expect(isTerminalTaskState(state)).toBe(true);
+      const [status, terminal, interrupted] = cases[state];
+      expect(taskStateToMessageStatus(state)).toEqual(status);
+      expect(isTerminalTaskState(state)).toBe(terminal);
+      expect(isInterruptedTaskState(state)).toBe(interrupted);
     },
   );
-
-  it.each([
-    "submitted",
-    "working",
-    "input_required",
-    "auth_required",
-    "unspecified",
-  ] as A2ATaskState[])("returns false for %s", (state) => {
-    expect(isTerminalTaskState(state)).toBe(false);
-  });
-});
-
-describe("isInterruptedTaskState", () => {
-  it.each(["input_required", "auth_required"] as A2ATaskState[])(
-    "returns true for %s",
-    (state) => {
-      expect(isInterruptedTaskState(state)).toBe(true);
-    },
-  );
-
-  it.each([
-    "submitted",
-    "working",
-    "completed",
-    "failed",
-    "canceled",
-    "rejected",
-    "unspecified",
-  ] as A2ATaskState[])("returns false for %s", (state) => {
-    expect(isInterruptedTaskState(state)).toBe(false);
-  });
 });
 
 describe("contentPartsToA2AParts", () => {
@@ -696,12 +601,23 @@ describe("contentPartsToA2AParts", () => {
     ]);
   });
 
-  it("falls back to the attachment MIME type when the file part MIME is empty", () => {
+  it.each(["", " "])("uses the attachment type for %j", (mimeType) => {
     const result = contentPartsToA2AParts(
-      [{ type: "file", data: "ZmlsZQ==", mimeType: "" }],
-      "application/pdf",
+      [
+        { type: "file", data: "ZmlsZQ==", mimeType },
+        {
+          type: "file",
+          data: "data:text/plain,hello",
+          sourceType: "url",
+          mimeType,
+        },
+      ],
+      " application/pdf ",
     );
-    expect(result).toEqual([{ raw: "ZmlsZQ==", mediaType: "application/pdf" }]);
+    expect(result).toEqual([
+      { raw: "ZmlsZQ==", mediaType: "application/pdf" },
+      { url: "data:text/plain,hello", mediaType: "text/plain" },
+    ]);
   });
 
   it("omits mediaType when no MIME type is known", () => {

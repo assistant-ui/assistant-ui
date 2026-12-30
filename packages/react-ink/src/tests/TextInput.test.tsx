@@ -166,16 +166,23 @@ describe("TextInput", () => {
     expect(onChange).toHaveBeenLastCalledWith("foobarbaz");
   });
 
-  it("keeps newlines from pasted input in multi-line mode", async () => {
-    const onChange = vi.fn();
-    render(<Controlled multiLine onChange={onChange} />);
-    await flush();
+  it.each([
+    { lineBreak: "CR", input: "foo\r\rbar" },
+    { lineBreak: "LF", input: "foo\n\nbar" },
+    { lineBreak: "CRLF", input: "foo\r\n\r\nbar" },
+  ])(
+    "keeps $lineBreak line breaks from pasted input in multi-line mode",
+    async ({ input }) => {
+      const onChange = vi.fn();
+      render(<Controlled multiLine onChange={onChange} />);
+      await flush();
 
-    inputHandler?.("foo\nbar", {});
-    await flush();
+      inputHandler?.(input, {});
+      await flush();
 
-    expect(onChange).toHaveBeenLastCalledWith("foo\nbar");
-  });
+      expect(onChange).toHaveBeenLastCalledWith("foo\n\nbar");
+    },
+  );
 
   it("keeps CRLF intact when editing at the end of a line", async () => {
     const onChange = vi.fn();

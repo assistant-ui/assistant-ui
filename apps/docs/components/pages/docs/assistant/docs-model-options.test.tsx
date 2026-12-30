@@ -16,14 +16,15 @@ describe("docsModelOptions", () => {
         description: "Sign in to use",
       });
     }
-    expect(
-      options.find((option) => option.id === "zai/glm-5.3-flash")?.disabled,
-    ).toBeUndefined();
+    const free = options.find((option) => option.id === "zai/glm-5.3-flash");
+    expect(free).toBeDefined();
+    expect(free!.disabled).toBeUndefined();
     const signedIn = docsModelOptions({ signedIn: true });
     for (const id of ["gpt-6-luna", "anthropic/claude-haiku-5-5"]) {
       const option = signedIn.find((candidate) => candidate.id === id);
-      expect(option?.disabled).toBeUndefined();
-      expect(option?.description).toBeUndefined();
+      expect(option, id).toBeDefined();
+      expect(option!.disabled).toBeUndefined();
+      expect(option!.description).toBeUndefined();
     }
   });
 

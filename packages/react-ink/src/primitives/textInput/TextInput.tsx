@@ -1,8 +1,9 @@
-import { useEffect, useRef, type ComponentProps } from "react";
+import { useCallback, useEffect, useRef, type ComponentProps } from "react";
 
 import * as ink from "ink";
-import { Box, Text, useFocus, useInput } from "ink";
+import { Box, Text, useFocus, useInput, useStdin } from "ink";
 import stringWidth from "string-width";
+import { useLatestRef } from "@assistant-ui/core/react/internal";
 import { sanitizeTerminalText } from "@assistant-ui/core/internal";
 import {
   getGraphemeAt,
@@ -39,6 +40,7 @@ const TextInputInternal = ({
   ...boxProps
 }: TextInputInternalProps) => {
   const { isFocused } = useFocus({ autoFocus });
+  const { isRawModeSupported } = useStdin();
   const { text, cursorOffset, preferredColumn, dispatchAction, setText } =
     useTextBuffer(value);
   const bufferStateRef = useRef({ text, cursorOffset, preferredColumn });
@@ -87,14 +89,9 @@ const TextInputInternal = ({
     }
   };
 
-  const submit = () => {
-    if (isDisabled) return;
-    onSubmit?.(bufferStateRef.current.text);
-  };
-
-  useInput(
+  const handleInput = useLatestRef<Parameters<typeof useInput>[0]>(
     (input, key) => {
-      if (isDisabled) return;
+      if (!isFocused || isDisabled) return;
 
       const extendedKey = key as typeof key & {
         home?: boolean;
@@ -161,7 +158,7 @@ const TextInputInternal = ({
         }
 
         if (submitOnEnter) {
-          submit();
+          onSubmit?.(bufferStateRef.current.text);
         }
         return;
       }
@@ -207,12 +204,16 @@ const TextInputInternal = ({
       }
 
       if (input && !key.ctrl && !key.meta) {
-        // pasted input can carry newlines that bypass the Enter guard; a single-line field never holds them
-        const insertText = multiLine ? input : input.replace(/[\r\n]+/g, "");
+        // terminals send pasted line breaks as \r, bypassing the Enter guard; a single-line field never holds them
+        const insertText = input.replace(/\r\n?|\n/g, multiLine ? "\n" : "");
         if (insertText) commitAction({ type: "insert", text: insertText });
       }
     },
-    { isActive: isFocused },
+  );
+
+  useInput(
+    useCallback((input, key) => handleInput.current(input, key), [handleInput]),
+    { isActive: !!isRawModeSupported },
   );
 
   const hasText = text.length > 0;

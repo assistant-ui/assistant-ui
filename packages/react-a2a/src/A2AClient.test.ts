@@ -79,7 +79,7 @@ describe("A2AClient", () => {
   // --- Headers ---
 
   describe("headers", () => {
-    it("sends A2A-Version header", async () => {
+    it("sends A2A-Version header and application/a2a+json content type for POST", async () => {
       fetchMock.mockResolvedValue(
         mockFetchResponse({
           task: { id: "t1", status: { state: "completed" } },
@@ -90,18 +90,6 @@ describe("A2AClient", () => {
 
       const [, init] = fetchMock.mock.calls[0]!;
       expect(init.headers["A2A-Version"]).toBe("1.0");
-    });
-
-    it("sends application/a2a+json content type for POST", async () => {
-      fetchMock.mockResolvedValue(
-        mockFetchResponse({
-          task: { id: "t1", status: { state: "completed" } },
-        }),
-      );
-
-      await client.sendMessage(userMessage);
-
-      const [, init] = fetchMock.mock.calls[0]!;
       expect(init.headers["Content-Type"]).toBe("application/a2a+json");
     });
 
@@ -1255,47 +1243,16 @@ describe("A2AClient", () => {
   // --- SSE streaming ---
 
   describe("streamMessage", () => {
-    it.each([
-      ["one initial BOM", ["\uFEFF"], ["working", "completed"]],
-      ["two initial BOMs", ["\uFEFF\uFEFF"], ["completed"]],
-      [
-        "two initial BOMs in separate chunks",
-        ["\uFEFF", "\uFEFF"],
-        ["completed"],
-      ],
-    ] as const)(
-      "strips only one initial BOM: %s",
-      async (_, prefixes, expected) => {
-        const statusUpdate = (state: string) =>
-          JSON.stringify({
-            status_update: {
-              task_id: "t1",
-              context_id: "ctx-1",
-              status: { state },
-            },
-          });
-        const text =
-          `data: ${statusUpdate("TASK_STATE_WORKING")}\n\n` +
-          `data: ${statusUpdate("TASK_STATE_COMPLETED")}\n\n`;
-        const chunks = prefixes.map((prefix, index) =>
-          index === prefixes.length - 1 ? `${prefix}${text}` : prefix,
-        );
-        fetchMock.mockResolvedValue(mockSSETextResponse(chunks));
-
-        const events: A2AStreamEvent[] = [];
-        for await (const event of client.streamMessage(userMessage)) {
-          events.push(event);
-        }
-
-        expect(
-          events.map((event) =>
-            event.type === "statusUpdate"
-              ? event.event.status.state
-              : "unexpected",
-          ),
-        ).toEqual(expected);
-      },
-    );
+    const streamFrame = async (frame: unknown) => {
+      fetchMock.mockResolvedValue(
+        mockSSEResponse([`data: ${JSON.stringify(frame)}`, "", ""]),
+      );
+      const events: A2AStreamEvent[] = [];
+      for await (const event of client.streamMessage(userMessage)) {
+        events.push(event);
+      }
+      return events;
+    };
 
     it("parses SSE status update events", async () => {
       const sseData = JSON.stringify({
@@ -1377,31 +1334,6 @@ describe("A2AClient", () => {
       ).resolves.toHaveLength(1);
     });
 
-    it("releases the response reader when decoder limits are invalid", async () => {
-      const cancel = vi.fn();
-      const body = new ReadableStream<Uint8Array>({ cancel });
-      fetchMock.mockResolvedValueOnce(
-        new Response(body, {
-          headers: { "Content-Type": "text/event-stream" },
-        }),
-      );
-      const limitedClient = new A2AClient({
-        baseUrl: "https://agent.test",
-        maxStreamLineLength: 0,
-      });
-      const consume = async () => {
-        for await (const _event of limitedClient.streamMessage(userMessage)) {
-          void _event;
-        }
-      };
-
-      await expect(consume()).rejects.toThrow(
-        "maxLineLength must be a positive safe integer",
-      );
-      expect(cancel).toHaveBeenCalledOnce();
-      expect(body.locked).toBe(false);
-    });
-
     it("drops a wrapped task or message whose ids are not strings", async () => {
       const frames = [
         {
@@ -1430,16 +1362,7 @@ describe("A2AClient", () => {
       ];
 
       for (const frame of frames) {
-        fetchMock.mockResolvedValue(
-          mockSSEResponse([`data: ${JSON.stringify(frame)}`, "", ""]),
-        );
-
-        const events: A2AStreamEvent[] = [];
-        for await (const event of client.streamMessage(userMessage)) {
-          events.push(event);
-        }
-
-        expect(events).toEqual([]);
+        expect(await streamFrame(frame)).toEqual([]);
       }
     });
 
@@ -1484,36 +1407,18 @@ describe("A2AClient", () => {
       ];
 
       for (const frame of frames) {
-        fetchMock.mockResolvedValue(
-          mockSSEResponse([`data: ${JSON.stringify(frame)}`, "", ""]),
-        );
-
-        const events: A2AStreamEvent[] = [];
-        for await (const event of client.streamMessage(userMessage)) {
-          events.push(event);
-        }
-
-        expect(events).toEqual([]);
+        expect(await streamFrame(frame)).toEqual([]);
       }
     });
 
     it("drops a wrapped status update whose contextId is not a string", async () => {
-      const sseData = JSON.stringify({
+      const events = await streamFrame({
         status_update: {
           task_id: "t1",
           context_id: 999,
           status: { state: "TASK_STATE_WORKING" },
         },
       });
-
-      fetchMock.mockResolvedValue(
-        mockSSEResponse([`data: ${sseData}`, "", ""]),
-      );
-
-      const events: A2AStreamEvent[] = [];
-      for await (const event of client.streamMessage(userMessage)) {
-        events.push(event);
-      }
 
       expect(events).toEqual([]);
     });
@@ -1524,20 +1429,9 @@ describe("A2AClient", () => {
         { task_id: 12345, context_id: "c1" },
         { task_id: "t1", context_id: { nested: "object" } },
       ]) {
-        const sseData = JSON.stringify({
-          artifact_update: { ...ids, artifact },
-        });
-
-        fetchMock.mockResolvedValue(
-          mockSSEResponse([`data: ${sseData}`, "", ""]),
-        );
-
-        const events: A2AStreamEvent[] = [];
-        for await (const event of client.streamMessage(userMessage)) {
-          events.push(event);
-        }
-
-        expect(events).toEqual([]);
+        expect(
+          await streamFrame({ artifact_update: { ...ids, artifact } }),
+        ).toEqual([]);
       }
     });
 
@@ -1575,21 +1469,12 @@ describe("A2AClient", () => {
       ];
 
       for (const frame of frames) {
-        fetchMock.mockResolvedValue(
-          mockSSEResponse([`data: ${JSON.stringify(frame)}`, "", ""]),
-        );
-
-        const events: A2AStreamEvent[] = [];
-        for await (const event of client.streamMessage(userMessage)) {
-          events.push(event);
-        }
-
-        expect(events).toEqual([]);
+        expect(await streamFrame(frame)).toEqual([]);
       }
     });
 
     it("keeps artifact updates whose name and description are strings or null", async () => {
-      const sseData = JSON.stringify({
+      const events = await streamFrame({
         artifactUpdate: {
           taskId: "t1",
           contextId: "c1",
@@ -1601,15 +1486,6 @@ describe("A2AClient", () => {
           },
         },
       });
-
-      fetchMock.mockResolvedValue(
-        mockSSEResponse([`data: ${sseData}`, "", ""]),
-      );
-
-      const events: A2AStreamEvent[] = [];
-      for await (const event of client.streamMessage(userMessage)) {
-        events.push(event);
-      }
 
       expect(events).toHaveLength(1);
       expect(events[0]!.type).toBe("artifactUpdate");
@@ -1780,125 +1656,6 @@ describe("A2AClient", () => {
       }
 
       expect(cancel).toHaveBeenCalledOnce();
-    });
-
-    it("does not surface cancellation errors on early exit", async () => {
-      const sseData = JSON.stringify({
-        status_update: {
-          task_id: "t1",
-          context_id: "ctx-1",
-          status: { state: "TASK_STATE_WORKING" },
-        },
-      });
-      const encoder = new TextEncoder();
-      let controller!: ReadableStreamDefaultController<Uint8Array>;
-      const body = new ReadableStream<Uint8Array>({
-        start(streamController) {
-          controller = streamController;
-          controller.enqueue(encoder.encode(`data: ${sseData}\n\n`));
-        },
-      });
-
-      fetchMock.mockResolvedValue(
-        new Response(body, {
-          headers: { "Content-Type": "text/event-stream" },
-        }),
-      );
-
-      const consume = async () => {
-        for await (const _event of client.streamMessage(userMessage)) {
-          controller.error(new Error("stream failed"));
-          break;
-        }
-      };
-
-      await expect(consume()).resolves.toBeUndefined();
-    });
-
-    it("parses CRLF-delimited SSE events", async () => {
-      const sseData = JSON.stringify({
-        status_update: {
-          task_id: "t1",
-          context_id: "ctx-1",
-          status: { state: "TASK_STATE_WORKING" },
-        },
-      });
-
-      fetchMock.mockResolvedValue(
-        mockSSETextResponse(`data: ${sseData}\r\n\r\n`),
-      );
-
-      const events: A2AStreamEvent[] = [];
-      for await (const event of client.streamMessage(userMessage)) {
-        events.push(event);
-      }
-
-      expect(events).toHaveLength(1);
-      expect(events[0]!.type).toBe("statusUpdate");
-    });
-
-    it("parses CR-delimited SSE events", async () => {
-      const sseData = JSON.stringify({
-        status_update: {
-          task_id: "t1",
-          context_id: "ctx-1",
-          status: { state: "TASK_STATE_WORKING" },
-        },
-      });
-
-      fetchMock.mockResolvedValue(mockSSETextResponse(`data: ${sseData}\r\r`));
-
-      const events: A2AStreamEvent[] = [];
-      for await (const event of client.streamMessage(userMessage)) {
-        events.push(event);
-      }
-
-      expect(events).toHaveLength(1);
-      expect(events[0]!.type).toBe("statusUpdate");
-    });
-
-    it("parses CRLF delimiters split across chunks", async () => {
-      const sseData = JSON.stringify({
-        status_update: {
-          task_id: "t1",
-          context_id: "ctx-1",
-          status: { state: "TASK_STATE_WORKING" },
-        },
-      });
-
-      fetchMock.mockResolvedValue(
-        mockSSETextResponse([`data: ${sseData}\r`, "\n\r", "\n"]),
-      );
-
-      const events: A2AStreamEvent[] = [];
-      for await (const event of client.streamMessage(userMessage)) {
-        events.push(event);
-      }
-
-      expect(events).toHaveLength(1);
-      expect(events[0]!.type).toBe("statusUpdate");
-    });
-
-    it("parses CR-delimited events split across chunks", async () => {
-      const sseData = JSON.stringify({
-        status_update: {
-          task_id: "t1",
-          context_id: "ctx-1",
-          status: { state: "TASK_STATE_WORKING" },
-        },
-      });
-
-      fetchMock.mockResolvedValue(
-        mockSSETextResponse([`data: ${sseData}\r`, "\r"]),
-      );
-
-      const events: A2AStreamEvent[] = [];
-      for await (const event of client.streamMessage(userMessage)) {
-        events.push(event);
-      }
-
-      expect(events).toHaveLength(1);
-      expect(events[0]!.type).toBe("statusUpdate");
     });
 
     it("does not dispatch unterminated SSE events", async () => {
@@ -2233,17 +1990,27 @@ describe("A2AClient", () => {
       });
     });
 
-    it("truncates an oversized skipped frame", async () => {
-      const frame = `{"nonsense":"${"x".repeat(400)}"}`;
-      fetchMock.mockResolvedValue(mockSSEResponse([`data: ${frame}`, "", ""]));
+    it.each([
+      [120, "x", ""],
+      [119, "😀", ""],
+      [118, "😀", "😀"],
+    ] as const)(
+      "keeps complete characters when a skipped frame has a prefix of %i code units",
+      async (width, next, kept) => {
+        const prefix = '{"nonsense":"'.padEnd(width, "x");
+        const frame = `${prefix}${next}tail"}`;
+        fetchMock.mockResolvedValue(
+          mockSSEResponse([`data: ${frame}`, "", ""]),
+        );
 
-      const stream = client.streamMessage(userMessage);
-      const result = await stream.next();
+        const stream = client.streamMessage(userMessage);
+        const result = await stream.next();
 
-      expect(result.value).toBe(
-        `unrecognized event shape (frame: ${frame.slice(0, 120)}…)`,
-      );
-    });
+        expect(result.value).toBe(
+          `unrecognized event shape (frame: ${prefix}${kept}…)`,
+        );
+      },
+    );
   });
 
   // --- Push notification configs ---

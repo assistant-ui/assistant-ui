@@ -130,7 +130,8 @@ const PinnedPartView = defineComponent({
   },
 });
 
-const mountPinnedPart = (runtime: AssistantRuntimeImpl) => {
+const mountPinnedPart = () => {
+  const { runtime, seed } = createShrinkRuntime();
   const app = createApp(
     defineComponent({
       setup: () => () =>
@@ -148,7 +149,15 @@ const mountPinnedPart = (runtime: AssistantRuntimeImpl) => {
   );
   const el = document.createElement("div");
   app.mount(el);
-  return { el, app };
+  const setAssistantText = (text: string) =>
+    flushTapSync(() =>
+      seed([
+        { id: "u1", role: "user", text: "hi" },
+        { id: "a1", role: "assistant", text },
+      ]),
+    );
+  setAssistantText("hello");
+  return { el, app, setAssistantText };
 };
 
 describe("by-index scope shrink races", () => {
@@ -233,28 +242,16 @@ describe("by-index scope shrink races", () => {
   });
 
   it("a provider still out of bounds after the flush reverts to throwing", async () => {
-    const { runtime, seed } = createShrinkRuntime();
-    const { el, app } = mountPinnedPart(runtime);
-
-    flushTapSync(() =>
-      seed([
-        { id: "u1", role: "user", text: "hi" },
-        { id: "a1", role: "assistant", text: "hello" },
-      ]),
-    );
+    const { el, app, setAssistantText } = mountPinnedPart();
     await vi.waitFor(async () => {
       await nextTick();
       expect(el.querySelectorAll("span.part-type")).toHaveLength(2);
     });
 
     const errorSpy = vi.spyOn(console, "error");
-    flushTapSync(() =>
-      seed([
-        { id: "u1", role: "user", text: "hi" },
-        { id: "a1", role: "assistant", text: "" },
-      ]),
-    );
+    setAssistantText("");
     expect(lookupErrors(errorSpy)).toEqual([]);
+    expect(staleReports(errorSpy)).toEqual([]);
 
     await vi.waitFor(async () => {
       await nextTick();
@@ -265,39 +262,17 @@ describe("by-index scope shrink races", () => {
   });
 
   it("a same-tick recovery keeps the refreshed cache and a later shrink still expires", async () => {
-    const { runtime, seed } = createShrinkRuntime();
-    const { el, app } = mountPinnedPart(runtime);
-
-    flushTapSync(() =>
-      seed([
-        { id: "u1", role: "user", text: "hi" },
-        { id: "a1", role: "assistant", text: "hello" },
-      ]),
-    );
+    const { el, app, setAssistantText } = mountPinnedPart();
     await vi.waitFor(async () => {
       await nextTick();
       expect(el.querySelectorAll("span.part-type")).toHaveLength(2);
     });
 
     const errorSpy = vi.spyOn(console, "error");
-    flushTapSync(() =>
-      seed([
-        { id: "u1", role: "user", text: "hi" },
-        { id: "a1", role: "assistant", text: "" },
-      ]),
-    );
-    flushTapSync(() =>
-      seed([
-        { id: "u1", role: "user", text: "hi" },
-        { id: "a1", role: "assistant", text: "restored" },
-      ]),
-    );
-    flushTapSync(() =>
-      seed([
-        { id: "u1", role: "user", text: "hi" },
-        { id: "a1", role: "assistant", text: "" },
-      ]),
-    );
+    setAssistantText("");
+    setAssistantText("restored");
+    setAssistantText("");
+    expect(staleReports(errorSpy)).toEqual([]);
 
     await vi.waitFor(async () => {
       await nextTick();
@@ -306,12 +281,7 @@ describe("by-index scope shrink races", () => {
     expect(lookupErrors(errorSpy)).toEqual([]);
 
     const reportsBeforeRecovery = staleReports(errorSpy).length;
-    flushTapSync(() =>
-      seed([
-        { id: "u1", role: "user", text: "hi" },
-        { id: "a1", role: "assistant", text: "again" },
-      ]),
-    );
+    setAssistantText("again");
     await vi.waitFor(async () => {
       await nextTick();
       expect(el.querySelectorAll("span.part-type")).toHaveLength(2);
@@ -323,45 +293,23 @@ describe("by-index scope shrink races", () => {
   });
 
   it("a recovered cache survives the expiry and still guards a later shrink", async () => {
-    const { runtime, seed } = createShrinkRuntime();
-    const { el, app } = mountPinnedPart(runtime);
-
-    flushTapSync(() =>
-      seed([
-        { id: "u1", role: "user", text: "hi" },
-        { id: "a1", role: "assistant", text: "hello" },
-      ]),
-    );
+    const { el, app, setAssistantText } = mountPinnedPart();
     await vi.waitFor(async () => {
       await nextTick();
       expect(el.querySelectorAll("span.part-type")).toHaveLength(2);
     });
 
     const errorSpy = vi.spyOn(console, "error");
-    flushTapSync(() =>
-      seed([
-        { id: "u1", role: "user", text: "hi" },
-        { id: "a1", role: "assistant", text: "" },
-      ]),
-    );
-    flushTapSync(() =>
-      seed([
-        { id: "u1", role: "user", text: "hi" },
-        { id: "a1", role: "assistant", text: "restored" },
-      ]),
-    );
+    setAssistantText("");
+    setAssistantText("restored");
     await vi.waitFor(async () => {
       await nextTick();
       expect(el.querySelectorAll("span.part-type")).toHaveLength(2);
     });
     expect(staleReports(errorSpy)).toEqual([]);
 
-    flushTapSync(() =>
-      seed([
-        { id: "u1", role: "user", text: "hi" },
-        { id: "a1", role: "assistant", text: "" },
-      ]),
-    );
+    setAssistantText("");
+    expect(staleReports(errorSpy)).toEqual([]);
     await vi.waitFor(async () => {
       await nextTick();
       expect(staleReports(errorSpy).length).toBeGreaterThan(0);

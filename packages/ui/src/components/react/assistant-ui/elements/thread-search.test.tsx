@@ -120,28 +120,65 @@ describe("ThreadSearch", () => {
     expect(onSelect).not.toHaveBeenCalled();
   });
 
-  it("does not activate a result filtered away from the active id", () => {
+  it.each([
+    ["the only match", "pinned", "release", "release"],
+    ["a pinned match listed after another match", "migration", "pl", "pinned"],
+    ["the active thread while it still matches", "release", "pl", "release"],
+  ])("activates %s on Enter after a search", (_, active, query, expected) => {
     const onActiveChange = vi.fn();
     const onSelect = vi.fn();
     render(
       <ThreadSearch
-        threads={threads}
-        query="release"
-        activeId="pinned"
+        threads={[
+          { ...threads[1]!, preview: "Ready to deploy" },
+          threads[0]!,
+          threads[2]!,
+        ]}
+        query={query}
+        activeId={active}
         onActiveChange={onActiveChange}
         onSelect={onSelect}
       />,
     );
 
     const input = screen.getByRole("combobox", { name: "Search threads" });
-    expect(input.getAttribute("aria-activedescendant")).toBeNull();
+    expect(input.getAttribute("aria-activedescendant")).toBe(
+      screen.getByRole("option", { selected: true }).id,
+    );
 
-    expect(fireEvent.keyDown(input, { key: "Enter" })).toBe(true);
-    expect(onSelect).not.toHaveBeenCalled();
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith(expected);
+    expect(onActiveChange).not.toHaveBeenCalled();
+  });
 
-    fireEvent.keyDown(input, { key: "ArrowDown" });
-    expect(onActiveChange).toHaveBeenCalledExactlyOnceWith("release");
-    expect(onSelect).not.toHaveBeenCalled();
+  it("reports only the query when typing hides the active thread", () => {
+    const onQueryChange = vi.fn();
+    const onActiveChange = vi.fn();
+    render(
+      <ThreadSearch
+        threads={threads}
+        query=""
+        activeId="pinned"
+        onQueryChange={onQueryChange}
+        onActiveChange={onActiveChange}
+      />,
+    );
+
+    fireEvent.change(screen.getByRole("combobox"), {
+      target: { value: "release" },
+    });
+    expect(onQueryChange).toHaveBeenCalledExactlyOnceWith("release");
+    expect(onActiveChange).not.toHaveBeenCalled();
+  });
+
+  it("ignores the spaces around the query", () => {
+    render(
+      <ThreadSearch threads={threads} query="  release  " activeId="release" />,
+    );
+
+    const options = screen.getAllByRole("option");
+    expect(options).toHaveLength(1);
+    expect(options[0]!.textContent).toContain("Release notes");
   });
 
   it("keeps the empty status outside the collapsed listbox", () => {

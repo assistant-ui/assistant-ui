@@ -561,7 +561,7 @@ describe("ThreadListRuntime.getById", () => {
 });
 
 describe("background thread run events", () => {
-  it("delivers runEnd globally after the running thread is switched away", async () => {
+  const startThreadARun = async () => {
     const runA = deferred<{ content: [] }>();
     const harness = renderRemoteList(listAdapter(), () => runA.promise);
     const runtime = harness.getRuntime();
@@ -575,6 +575,11 @@ describe("background thread run events", () => {
       runtime.thread.startRun({ parentId: null });
     });
     await waitFor(() => expect(runtime.thread.getState().isRunning).toBe(true));
+    return { runA, harness, runtime, threadAId };
+  };
+
+  it("delivers runEnd globally after the running thread is switched away", async () => {
+    const { runA, harness, runtime, threadAId } = await startThreadARun();
     await waitFor(() => {
       expect(harness.globalRunStart).toHaveBeenCalledExactlyOnceWith({
         threadId: threadAId,
@@ -598,19 +603,7 @@ describe("background thread run events", () => {
   });
 
   it("does not duplicate run events while the running thread is switched back and forth", async () => {
-    const runA = deferred<{ content: [] }>();
-    const harness = renderRemoteList(listAdapter(), () => runA.promise);
-    const runtime = harness.getRuntime();
-
-    await waitFor(() => {
-      expect(runtime.threads.mainItem.getState().remoteId).toBe("thread-a");
-    });
-    const threadAId = runtime.threads.mainItem.getState().id;
-
-    await act(async () => {
-      runtime.thread.startRun({ parentId: null });
-    });
-    await waitFor(() => expect(runtime.thread.getState().isRunning).toBe(true));
+    const { runA, harness, runtime, threadAId } = await startThreadARun();
 
     await switchTo(runtime, "thread-b");
     await switchTo(runtime, "thread-a");
@@ -637,19 +630,7 @@ describe("background thread run events", () => {
   });
 
   it("leaves the run to the selected client when its thread is re-selected", async () => {
-    const runA = deferred<{ content: [] }>();
-    const harness = renderRemoteList(listAdapter(), () => runA.promise);
-    const runtime = harness.getRuntime();
-
-    await waitFor(() => {
-      expect(runtime.threads.mainItem.getState().remoteId).toBe("thread-a");
-    });
-    const threadAId = runtime.threads.mainItem.getState().id;
-
-    await act(async () => {
-      runtime.thread.startRun({ parentId: null });
-    });
-    await waitFor(() => expect(runtime.thread.getState().isRunning).toBe(true));
+    const { runA, harness, runtime, threadAId } = await startThreadARun();
 
     await switchTo(runtime, "thread-b");
     await switchTo(runtime, "thread-a");

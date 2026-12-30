@@ -280,17 +280,31 @@ describe("POST /api/doc/chat access boundary", () => {
     expect(mocks.resolveChatModel).not.toHaveBeenCalled();
   });
 
-  it("makes the last step answer without tools", async () => {
+  it.each([
+    ["deepseek/deepseek-flash", { activeTools: [] }],
+    ["zai/glm-5.3-flash", { activeTools: [] }],
+    ["anthropic/claude-haiku-5-5", {}],
+  ])("makes %s answer on the last step", async (modelId, withoutTools) => {
     validSession();
     answerWithNothing();
+    mocks.resolveChatModel.mockReturnValueOnce({ model: { modelId } });
 
     await post({ messages: [question()] });
 
     const { options } = modelCall();
+    expect(options.stopWhen({ steps: Array(24) })).toBe(false);
+    expect(options.stopWhen({ steps: Array(25) })).toBe(true);
     expect(options.prepareStep({ stepNumber: 0 })).toBeUndefined();
     expect(options.prepareStep({ stepNumber: 23 })).toBeUndefined();
-    expect(options.prepareStep({ stepNumber: 24 })).toEqual({
+    const looked = [{ role: "user", content: "How do I add a tool?" }];
+    expect(options.prepareStep({ stepNumber: 24, messages: looked })).toEqual({
+      ...withoutTools,
       toolChoice: "none",
+      instructions: expect.stringMatching(/no tool calls left/),
+      messages: [
+        ...looked,
+        { role: "user", content: expect.stringMatching(/no tool calls left/) },
+      ],
     });
   });
 

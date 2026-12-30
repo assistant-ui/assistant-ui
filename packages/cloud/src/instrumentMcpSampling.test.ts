@@ -33,6 +33,103 @@ describe("wrapSamplingHandler", () => {
     ]);
   });
 
+  it.each([
+    {
+      model: " actual ",
+      hints: [{ name: "hint" }],
+      expected: { model_id: " actual " },
+    },
+    {
+      model: "",
+      hints: [{ name: "" }, { name: "first" }, { name: "second" }],
+      expected: { model_id: "first" },
+    },
+    { model: "", hints: [{}, { name: "" }], expected: {} },
+    {
+      model: " ",
+      hints: [{ name: "\t" }, { name: " first " }],
+      expected: { model_id: " first " },
+    },
+  ])(
+    "records the response model or first named hint for %j",
+    async ({ model, hints, expected }) => {
+      const collector = createSamplingCollector();
+      const handler = wrapSamplingHandler(
+        async () => ({ model, content: "hello" }),
+        collector.collect,
+      );
+      await handler({
+        ...request,
+        params: { ...request.params, modelPreferences: { hints } },
+      });
+      expect(collector.getCalls()).toStrictEqual([
+        { ...expected, duration_ms: expect.any(Number) },
+      ]);
+    },
+  );
+
+  it("omits invalid usage counts and falls back to legacy names", async () => {
+    const collector = createSamplingCollector();
+    const response = {
+      model: "test-model",
+      content: { type: "text", text: "hello" },
+      usage: {
+        inputTokens: Number.NaN,
+        promptTokens: 90,
+        outputTokens: -3,
+        completionTokens: 4.6,
+        reasoningTokens: Number.POSITIVE_INFINITY,
+        cachedInputTokens: 2.4,
+      },
+    };
+    await wrapSamplingHandler(async () => response, collector.collect)(request);
+    expect(collector.getCalls()).toEqual([
+      expect.objectContaining({
+        input_tokens: 90,
+        output_tokens: 5,
+        cached_input_tokens: 2,
+      }),
+    ]);
+    expect(collector.getCalls()[0]).not.toHaveProperty("reasoning_tokens");
+  });
+
+  it("omits counts above the report maximum and falls back to legacy names", async () => {
+    const collector = createSamplingCollector();
+    const response = {
+      model: "test-model",
+      content: { type: "text", text: "hello" },
+      usage: {
+        inputTokens: 100_000_001,
+        promptTokens: 90,
+        outputTokens: 100_000_000,
+        reasoningTokens: 100_000_000.6,
+        cachedInputTokens: 0,
+      },
+    };
+    await wrapSamplingHandler(async () => response, collector.collect)(request);
+    expect(collector.getCalls()).toEqual([
+      expect.objectContaining({
+        input_tokens: 90,
+        output_tokens: 100_000_000,
+        cached_input_tokens: 0,
+      }),
+    ]);
+    expect(collector.getCalls()[0]).not.toHaveProperty("reasoning_tokens");
+  });
+
+  it("prefers a valid current count over the legacy name", async () => {
+    const collector = createSamplingCollector();
+    const response = {
+      model: "test-model",
+      content: { type: "text", text: "hello" },
+      usage: { inputTokens: 2, promptTokens: 9, outputTokens: 0 },
+    };
+    await wrapSamplingHandler(async () => response, collector.collect)(request);
+    expect(collector.getCalls()[0]).toEqual(
+      expect.objectContaining({ input_tokens: 2, output_tokens: 0 }),
+    );
+  });
+
   it.each([false, true])(
     "preserves successful responses when the observer fails asynchronously=%s",
     async (asynchronous) => {

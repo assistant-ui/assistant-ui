@@ -1,8 +1,11 @@
-import type { ReactElement } from "react";
+import { Activity, type ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render } from "ink-testing-library";
 import { ReadonlyThreadProvider } from "@assistant-ui/core/react";
-import { ToolFallback } from "../primitives/toolCall/ToolFallback";
+import {
+  ToolFallback,
+  type ToolFallbackProps,
+} from "../primitives/toolCall/ToolFallback";
 
 type InputHandler = (input: string, key: { return?: boolean }) => void;
 const inputHandlers = vi.hoisted(() => [] as InputHandler[]);
@@ -17,6 +20,15 @@ vi.mock("ink", async (importOriginal) => {
     },
   };
 });
+
+const awaitingAction: ToolFallbackProps = {
+  type: "tool-call",
+  toolCallId: "tool-call-1",
+  toolName: "search",
+  args: {},
+  argsText: "{}",
+  status: { type: "requires-action", reason: "interrupt" },
+};
 
 const renderFrame = async (node: ReactElement) => {
   const instance = render(node);
@@ -79,12 +91,7 @@ describe("ToolFallback", () => {
   it("offers Allow and Deny when respondToApproval is provided", async () => {
     const frame = await renderFrame(
       <ToolFallback
-        type="tool-call"
-        toolCallId="tool-call-1"
-        toolName="search"
-        args={{}}
-        argsText="{}"
-        status={{ type: "requires-action", reason: "interrupt" }}
+        {...awaitingAction}
         approval={{
           id: "approval-1",
           display: "decision",
@@ -104,12 +111,7 @@ describe("ToolFallback", () => {
     const respondToApproval = vi.fn().mockResolvedValue(undefined);
     render(
       <ToolFallback
-        type="tool-call"
-        toolCallId="tool-call-1"
-        toolName="search"
-        args={{}}
-        argsText="{}"
-        status={{ type: "requires-action", reason: "interrupt" }}
+        {...awaitingAction}
         approval={{ id: "approval-1", display: "decision" }}
         respondToApproval={respondToApproval}
       />,
@@ -124,12 +126,7 @@ describe("ToolFallback", () => {
     inputHandlers.length = 0;
     render(
       <ToolFallback
-        type="tool-call"
-        toolCallId="tool-call-1"
-        toolName="search"
-        args={{}}
-        argsText="{}"
-        status={{ type: "requires-action", reason: "interrupt" }}
+        {...awaitingAction}
         approval={{ id: "approval-1", display: "decision" }}
         respondToApproval={respondToApproval}
       />,
@@ -144,16 +141,10 @@ describe("ToolFallback", () => {
   it("does not fabricate Allow/Deny for a select approval request", async () => {
     const frame = await renderFrame(
       <ToolFallback
-        type="tool-call"
-        toolCallId="tool-call-1"
-        toolName="search"
-        args={{}}
-        argsText="{}"
-        status={{ type: "requires-action", reason: "interrupt" }}
+        {...awaitingAction}
         approval={{
           id: "approval-1",
           display: "select",
-          options: [{ id: "once", kind: "allow-once", label: "Once" }],
         }}
         respondToApproval={async () => {}}
       />,
@@ -167,12 +158,7 @@ describe("ToolFallback", () => {
   it("waits when a decision request supplies explicit options", async () => {
     const frame = await renderFrame(
       <ToolFallback
-        type="tool-call"
-        toolCallId="tool-call-1"
-        toolName="search"
-        args={{}}
-        argsText="{}"
-        status={{ type: "requires-action", reason: "interrupt" }}
+        {...awaitingAction}
         approval={{
           id: "approval-1",
           display: "decision",
@@ -190,12 +176,7 @@ describe("ToolFallback", () => {
   it("waits when the approval has already been resolved", async () => {
     const frame = await renderFrame(
       <ToolFallback
-        type="tool-call"
-        toolCallId="tool-call-1"
-        toolName="search"
-        args={{}}
-        argsText="{}"
-        status={{ type: "requires-action", reason: "interrupt" }}
+        {...awaitingAction}
         approval={{ id: "approval-1", approved: true }}
         respondToApproval={async () => {}}
       />,
@@ -211,12 +192,7 @@ describe("ToolFallback", () => {
     const frame = await renderFrame(
       <ReadonlyThreadProvider messages={[]}>
         <ToolFallback
-          type="tool-call"
-          toolCallId="tool-call-1"
-          toolName="search"
-          args={{}}
-          argsText="{}"
-          status={{ type: "requires-action", reason: "interrupt" }}
+          {...awaitingAction}
           approval={{
             id: "approval-1",
             display: "decision",
@@ -235,16 +211,7 @@ describe("ToolFallback", () => {
   });
 
   it("waits when a decision response is not available", async () => {
-    const frame = await renderFrame(
-      <ToolFallback
-        type="tool-call"
-        toolCallId="tool-call-1"
-        toolName="search"
-        args={{}}
-        argsText="{}"
-        status={{ type: "requires-action", reason: "interrupt" }}
-      />,
-    );
+    const frame = await renderFrame(<ToolFallback {...awaitingAction} />);
 
     expect(frame).toContain("Waiting for approval");
     expect(frame).not.toContain("Allow");
@@ -259,12 +226,7 @@ describe("ToolFallback", () => {
       .mockResolvedValueOnce(undefined);
     const instance = render(
       <ToolFallback
-        type="tool-call"
-        toolCallId="tool-call-1"
-        toolName="search"
-        args={{}}
-        argsText="{}"
-        status={{ type: "requires-action", reason: "interrupt" }}
+        {...awaitingAction}
         approval={{ id: "approval-1", display: "decision" }}
         respondToApproval={respondToApproval}
       />,
@@ -289,12 +251,7 @@ describe("ToolFallback", () => {
     const respondToApproval = vi.fn().mockReturnValue(pending);
     render(
       <ToolFallback
-        type="tool-call"
-        toolCallId="tool-call-1"
-        toolName="search"
-        args={{}}
-        argsText="{}"
-        status={{ type: "requires-action", reason: "interrupt" }}
+        {...awaitingAction}
         approval={{ id: "approval-1", display: "decision" }}
         respondToApproval={respondToApproval}
       />,
@@ -307,6 +264,305 @@ describe("ToolFallback", () => {
 
     resolveApproval();
     await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+
+  it("allows answering a follow-up approval request after a previous response succeeds", async () => {
+    const respondToApproval = vi.fn().mockResolvedValue(undefined);
+    const instance = render(
+      <ToolFallback
+        {...awaitingAction}
+        approval={{
+          id: "approval-1",
+          display: "decision",
+          prompt: "Step 1?",
+        }}
+        respondToApproval={respondToApproval}
+      />,
+    );
+
+    inputHandlers[0]?.("", { return: true });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(respondToApproval).toHaveBeenCalledTimes(1);
+    expect(respondToApproval).toHaveBeenLastCalledWith({ approved: true });
+
+    inputHandlers.length = 0;
+    instance.rerender(
+      <ToolFallback
+        {...awaitingAction}
+        approval={{
+          id: "approval-2",
+          display: "decision",
+          prompt: "Step 2?",
+        }}
+        respondToApproval={respondToApproval}
+      />,
+    );
+
+    inputHandlers[1]?.("", { return: true });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(respondToApproval).toHaveBeenCalledTimes(2);
+    expect(respondToApproval).toHaveBeenLastCalledWith({ approved: false });
+  });
+
+  it("resets approval lock and error when leaving and re-entering requires-action", async () => {
+    const respondToApproval = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("temporary failure"))
+      .mockResolvedValue(undefined);
+    const instance = render(
+      <ToolFallback
+        {...awaitingAction}
+        approval={{ id: "approval-1", display: "decision" }}
+        respondToApproval={respondToApproval}
+      />,
+    );
+
+    inputHandlers[0]?.("", { return: true });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(instance.lastFrame()).toContain("temporary failure");
+
+    instance.rerender(
+      <ToolFallback
+        {...awaitingAction}
+        status={{ type: "running" }}
+        approval={{ id: "approval-1", display: "decision" }}
+        respondToApproval={respondToApproval}
+      />,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(instance.lastFrame()).not.toContain("temporary failure");
+
+    inputHandlers.length = 0;
+    instance.rerender(
+      <ToolFallback
+        {...awaitingAction}
+        approval={{ id: "approval-1", display: "decision" }}
+        respondToApproval={respondToApproval}
+      />,
+    );
+
+    inputHandlers[0]?.("", { return: true });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(respondToApproval).toHaveBeenCalledTimes(2);
+
+    instance.rerender(
+      <ToolFallback
+        {...awaitingAction}
+        status={{ type: "running" }}
+        approval={{ id: "approval-1", display: "decision" }}
+        respondToApproval={respondToApproval}
+      />,
+    );
+    inputHandlers.length = 0;
+    instance.rerender(
+      <ToolFallback
+        {...awaitingAction}
+        approval={{ id: "approval-1", display: "decision" }}
+        respondToApproval={respondToApproval}
+      />,
+    );
+
+    inputHandlers[1]?.("", { return: true });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(respondToApproval).toHaveBeenCalledTimes(3);
+    expect(respondToApproval).toHaveBeenLastCalledWith({ approved: false });
+  });
+
+  it("keeps the approval lock and error across collapse and reopen for the same request", async () => {
+    let rejectFirst!: (reason?: unknown) => void;
+    const first = new Promise<void>((_resolve, reject) => {
+      rejectFirst = reject;
+    });
+    const respondToApproval = vi
+      .fn()
+      .mockReturnValueOnce(first)
+      .mockResolvedValueOnce(undefined);
+    const approval = {
+      id: "approval-1",
+      display: "decision" as const,
+      prompt: "Step 1?",
+    };
+    const instance = render(
+      <ToolFallback
+        {...awaitingAction}
+        expanded
+        approval={approval}
+        respondToApproval={respondToApproval}
+      />,
+    );
+
+    inputHandlers[0]?.("", { return: true });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(respondToApproval).toHaveBeenCalledTimes(1);
+
+    instance.rerender(
+      <ToolFallback
+        {...awaitingAction}
+        expanded={false}
+        approval={approval}
+        respondToApproval={respondToApproval}
+      />,
+    );
+    inputHandlers.length = 0;
+    instance.rerender(
+      <ToolFallback
+        {...awaitingAction}
+        expanded
+        approval={approval}
+        respondToApproval={respondToApproval}
+      />,
+    );
+
+    inputHandlers[1]?.("", { return: true });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(respondToApproval).toHaveBeenCalledTimes(1);
+
+    instance.rerender(
+      <ToolFallback
+        {...awaitingAction}
+        expanded={false}
+        approval={approval}
+        respondToApproval={respondToApproval}
+      />,
+    );
+    rejectFirst(new Error("failed while collapsed"));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    inputHandlers.length = 0;
+    instance.rerender(
+      <ToolFallback
+        {...awaitingAction}
+        expanded
+        approval={approval}
+        respondToApproval={respondToApproval}
+      />,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(instance.lastFrame()).toContain("failed while collapsed");
+
+    inputHandlers[1]?.("", { return: true });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(respondToApproval).toHaveBeenCalledTimes(2);
+    expect(respondToApproval).toHaveBeenLastCalledWith({ approved: false });
+  });
+
+  it("shows a rejection and unlocks retry when hidden and restored via Activity", async () => {
+    let rejectFirst!: (reason?: unknown) => void;
+    const first = new Promise<void>((_resolve, reject) => {
+      rejectFirst = reject;
+    });
+    const respondToApproval = vi
+      .fn()
+      .mockReturnValueOnce(first)
+      .mockResolvedValueOnce(undefined);
+    const approval = {
+      id: "approval-1",
+      display: "decision" as const,
+      prompt: "Step 1?",
+    };
+    const instance = render(
+      <Activity mode="visible">
+        <ToolFallback
+          {...awaitingAction}
+          approval={approval}
+          respondToApproval={respondToApproval}
+        />
+      </Activity>,
+    );
+
+    inputHandlers[0]?.("", { return: true });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(respondToApproval).toHaveBeenCalledTimes(1);
+
+    instance.rerender(
+      <Activity mode="hidden">
+        <ToolFallback
+          {...awaitingAction}
+          approval={approval}
+          respondToApproval={respondToApproval}
+        />
+      </Activity>,
+    );
+    rejectFirst(new Error("failed while hidden"));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    inputHandlers.length = 0;
+    instance.rerender(
+      <Activity mode="visible">
+        <ToolFallback
+          {...awaitingAction}
+          approval={approval}
+          respondToApproval={respondToApproval}
+        />
+      </Activity>,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(instance.lastFrame()).toContain("failed while hidden");
+
+    inputHandlers[1]?.("", { return: true });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(respondToApproval).toHaveBeenCalledTimes(2);
+    expect(respondToApproval).toHaveBeenLastCalledWith({ approved: false });
+  });
+
+  it("ignores a late rejection from a superseded approval request", async () => {
+    let rejectFirst!: (reason?: unknown) => void;
+    const first = new Promise<void>((_resolve, reject) => {
+      rejectFirst = reject;
+    });
+    const respondToApproval = vi
+      .fn()
+      .mockReturnValueOnce(first)
+      .mockReturnValueOnce(new Promise(() => {}));
+    const instance = render(
+      <ToolFallback
+        {...awaitingAction}
+        approval={{
+          id: "approval-1",
+          display: "decision",
+          prompt: "Step 1?",
+        }}
+        respondToApproval={respondToApproval}
+      />,
+    );
+
+    inputHandlers[0]?.("", { return: true });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    inputHandlers.length = 0;
+    instance.rerender(
+      <ToolFallback
+        {...awaitingAction}
+        approval={{
+          id: "approval-2",
+          display: "decision",
+          prompt: "Step 2?",
+        }}
+        respondToApproval={respondToApproval}
+      />,
+    );
+    inputHandlers[0]?.("", { return: true });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    inputHandlers.length = 0;
+    rejectFirst(new Error("stale failure"));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(instance.lastFrame()).not.toContain("stale failure");
+
+    instance.rerender(
+      <ToolFallback
+        {...awaitingAction}
+        approval={{
+          id: "approval-2",
+          display: "decision",
+          prompt: "Step 2?",
+        }}
+        respondToApproval={respondToApproval}
+      />,
+    );
+    inputHandlers[0]?.("", { return: true });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(respondToApproval).toHaveBeenCalledTimes(2);
   });
 
   it("shows the error icon for a completed tool call that errored", async () => {

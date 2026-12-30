@@ -15,6 +15,14 @@ import {
   type ThreadMessageLike,
 } from "@assistant-ui/react-native";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  fanOut,
+  nestedAssistant,
+  nestedUser,
+  settled,
+  task,
+  waitingTranscript,
+} from "../../../../__tests__/task-messages";
 
 vi.mock("uniwind", async (importOriginal) => ({
   ...(await importOriginal<typeof import("uniwind")>()),
@@ -28,116 +36,6 @@ vi.mock("./markdown-text", () => ({
 import { isTaskPart, TaskGroup } from "./task-card.aui";
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
-
-const nestedUser = (id: string, text: string) =>
-  ({
-    id,
-    role: "user",
-    content: [{ type: "text", text }],
-    createdAt: new Date(0),
-    attachments: [],
-    metadata: { custom: {} },
-  }) as unknown as ThreadMessage;
-
-const nestedAssistant = (
-  id: string,
-  content: ThreadMessageLike["content"],
-  status:
-    | { type: "running" }
-    | { type: "complete"; reason: "stop" }
-    | { type: "requires-action"; reason: "interrupt" | "tool-calls" },
-) =>
-  ({
-    id,
-    role: "assistant",
-    content,
-    createdAt: new Date(0),
-    status,
-    metadata: {
-      unstable_state: null,
-      unstable_annotations: [],
-      unstable_data: [],
-      steps: [],
-      custom: {},
-    },
-  }) as unknown as ThreadMessage;
-
-const task = (
-  id: string,
-  description: string,
-  options: {
-    messages: readonly ThreadMessage[];
-    result?: unknown;
-    isError?: boolean;
-    interrupt?: { type: "human"; payload: unknown };
-    approval?: { id: string; prompt?: string; [field: string]: unknown };
-  },
-) => ({
-  type: "tool-call" as const,
-  toolCallId: id,
-  toolName: "task",
-  args: { description, subagent_type: "researcher" },
-  messages: options.messages,
-  ...(options.result !== undefined && { result: options.result }),
-  ...(options.isError && { isError: true }),
-  ...(options.interrupt !== undefined && { interrupt: options.interrupt }),
-  ...(options.approval !== undefined && { approval: options.approval }),
-});
-
-const settled = (id: string, text: string) => [
-  nestedUser(`${id}-user`, "Go"),
-  nestedAssistant(`${id}-assistant`, [{ type: "text", text }], {
-    type: "complete",
-    reason: "stop",
-  }),
-];
-
-const fanOut = (): ThreadMessageLike[] => [
-  { role: "user", content: "Look into it" },
-  {
-    role: "assistant",
-    content: [
-      task("t1", "Explore the runtime", {
-        messages: [
-          nestedUser("t1-user", "Go"),
-          nestedAssistant("t1-assistant", [{ type: "text", text: "Reading" }], {
-            type: "running",
-          }),
-        ],
-      }),
-      task("t2", "Summarize findings", {
-        messages: [
-          nestedUser("t2-user", "Go"),
-          nestedAssistant(
-            "t2-assistant",
-            [
-              { type: "text", text: "Found it" },
-              task("t2-nested", "Check the docs", {
-                messages: settled("t2-nested", "Docs agree"),
-                result: "agreed",
-              }),
-            ],
-            { type: "complete", reason: "stop" },
-          ),
-        ],
-        result: "Found the runtime in packages/core",
-      }),
-      task("t3", "Run the suite", {
-        messages: settled("t3", "Failed"),
-        result: "boom",
-        isError: true,
-      }),
-      task("t4", "Update the docs", {
-        messages: settled("t4", "Updated"),
-        result: "ok",
-      }),
-      task("t5", "Ping the owner", {
-        messages: settled("t5", "Pinged"),
-        result: "ok",
-      }),
-    ],
-  },
-];
 
 type ToolHandlers = Pick<
   ExternalStoreAdapter<ThreadMessageLike>,
@@ -345,7 +243,11 @@ describe("TaskGroup", () => {
       { role: "user", content: "Try again" },
       {
         role: "assistant",
-        status: { type: "incomplete", reason: "cancelled", error: "cancelled" },
+        status: {
+          type: "incomplete",
+          reason: "cancelled",
+          error: "Stopped by the operator",
+        },
         content: [
           task("stopped", "Ping the owner", {
             messages: settled("stopped", "Stopped"),
@@ -355,6 +257,7 @@ describe("TaskGroup", () => {
     ]);
 
     expect(container.textContent).toContain("Cancelled reason:");
+    expect(container.textContent).toContain("Stopped by the operator");
   });
 
   it("renders one delegation without a summary", async () => {
@@ -372,7 +275,7 @@ describe("TaskGroup", () => {
     ]);
 
     expect(cardHeaders()).toHaveLength(1);
-    expect(container.textContent).not.toContain("1 tasks");
+    expect(container.textContent).not.toMatch(/1 tasks?/);
   });
 
   it("answers a waiting task through the runtime", async () => {
@@ -411,11 +314,15 @@ describe("TaskGroup", () => {
         subagent_type: "researcher",
       }),
     );
-    for (const allow of allows) {
-      await act(async () => {
-        click(allow);
-      });
-    }
+    await act(async () => {
+      click(allows[0]!);
+    });
+    expect(onResumeToolCall).toHaveBeenCalledOnce();
+    expect(onRespondToToolApproval).not.toHaveBeenCalled();
+
+    await act(async () => {
+      click(allows[1]!);
+    });
 
     expect(onResumeToolCall).toHaveBeenCalledExactlyOnceWith({
       toolCallId: "paused",
@@ -483,59 +390,7 @@ describe("TaskGroup", () => {
   });
 
   it("renders a call waiting inside a transcript with its prompt and without controls", async () => {
-    await render([
-      { role: "user", content: "Look into it" },
-      {
-        role: "assistant",
-        content: [
-          task("outer", "Coordinate the release", {
-            messages: [
-              nestedUser("outer-user", "Go"),
-              nestedAssistant(
-                "outer-assistant",
-                [
-                  task("gated", "Tag the release", {
-                    messages: [],
-                    approval: {
-                      id: "nested-approval",
-                      prompt: "Tag v1.2.0?",
-                    },
-                  }),
-                  {
-                    type: "tool-call",
-                    toolCallId: "deploy",
-                    toolName: "deploy",
-                    args: {},
-                    argsText: "{}",
-                    approval: {
-                      id: "deploy-approval",
-                      prompt: "Deploy to production?",
-                    },
-                  },
-                  {
-                    type: "tool-call",
-                    toolCallId: "lookup",
-                    toolName: "lookup",
-                    args: {},
-                    argsText: "{}",
-                  },
-                  {
-                    type: "tool-call",
-                    toolCallId: "confirm",
-                    toolName: "confirm",
-                    args: {},
-                    argsText: "{}",
-                    interrupt: { type: "human", payload: {} },
-                  },
-                ],
-                { type: "requires-action", reason: "tool-calls" },
-              ),
-            ],
-            result: "handed back",
-          }),
-        ],
-      },
-    ]);
+    await render(waitingTranscript());
 
     await act(async () => {
       click(cardHeaders()[0]!);

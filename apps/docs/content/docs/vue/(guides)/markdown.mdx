@@ -3,7 +3,7 @@ title: Markdown
 description: Render assistant text as Markdown with the registry component or a renderer of your own.
 ---
 
-`MessagePrimitiveParts` renders a text part as plain text in a `<p>` with `white-space: pre-line` unless you provide a `#text` slot. The registry message component uses that slot to render assistant text as Markdown; its user messages stay plain text.
+`MessagePrimitiveParts` renders a text part as plain text in a `<p>` with `white-space: pre-wrap` unless you provide a `#text` slot. This preserves indentation while wrapping long lines. The registry message component uses that slot to render assistant text as Markdown; its user messages stay plain text.
 
 ## The registry renderer
 

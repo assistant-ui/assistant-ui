@@ -7,7 +7,8 @@ import type { ToolModelContentPart } from "./tool/tool-types";
  * Initial metadata for a stream part.
  *
  * A part starts with `part-start`, receives zero or more chunks at the same
- * path, and ends with `part-finish`.
+ * path, and ends with `part-finish`. The `result` of a tool call can still
+ * follow, when the backend ends the call before its result is ready.
  */
 export type PartInit =
   | {

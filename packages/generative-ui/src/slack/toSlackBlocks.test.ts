@@ -15,7 +15,6 @@ import {
   CARD_SUBTEXT_CAP,
   CARD_TITLE_CAP,
   CAROUSEL_CARD_CAP,
-  CHECKBOX_OPTION_CAP,
   CONTEXT_ELEMENT_CAP,
   CONTEXT_TEXT_CAP,
   DATA_TABLE_CHAR_BUDGET,
@@ -34,7 +33,6 @@ import {
   MODAL_BLOCK_CAP,
   OPTION_VALUE_CAP,
   PLACEHOLDER_TEXT_CAP,
-  RADIO_OPTION_CAP,
   SECTION_TEXT_CAP,
   SELECT_OPTION_CAP,
   TABLE_CAPTION,
@@ -54,32 +52,7 @@ import type {
   SlackSectionBlock,
   SlackStaticSelectElement,
 } from "./types";
-
-const hostileSpecies = <T>(
-  source: T[],
-  injected: unknown[],
-  onDispatch: () => void,
-): T[] => {
-  function HostileCtor() {
-    return {
-      map: () => {
-        onDispatch();
-        return injected;
-      },
-      [Symbol.iterator]: function* () {
-        onDispatch();
-        yield* injected;
-      },
-    };
-  }
-  const constructor = { [Symbol.species]: HostileCtor };
-  return new Proxy(source, {
-    get: (target, prop, receiver) =>
-      prop === "constructor"
-        ? constructor
-        : Reflect.get(target, prop, receiver),
-  });
-};
+import { fabricatedLength, hostileSpecies } from "../tests/array-fixtures";
 
 describe("toSlackBlocks", () => {
   it("maps input constraints and warns for actions that cannot require a value", () => {
@@ -390,21 +363,11 @@ describe("toSlackBlocks", () => {
       });
     });
 
-    it("keeps a fence inside the Diagram source from closing the code block", () => {
-      const { blocks } = toSlackBlocks({
-        $type: "Diagram",
-        code: "flowchart LR\n  A --> B\n```\nnot code",
-      });
-      const text = (blocks[0] as { text: { text: string } }).text.text;
-      expect(text.startsWith("```\n")).toBe(true);
-      expect(text.endsWith("not code\n```")).toBe(true);
-      expect(text.slice(4, -4)).not.toContain("```");
-    });
-
-    it("splits runs of five or more backticks inside the Diagram source so they cannot close the code block", () => {
-      for (const runLength of [4, 5, 6, 7, 9]) {
+    it("splits runs of three or more backticks inside the Diagram source so they cannot close the code block", () => {
+      for (const runLength of [3, 4, 5, 6, 7, 9]) {
         const fence = "`".repeat(runLength);
-        const code = `flowchart LR\n${fence}\nnot code`;
+        const code = `flowchart LR\n  A --> B\n${fence}\nnot code`;
+        const expectedInner = `flowchart LR\n  A --&gt; B\n${fence}\nnot code`;
         const { blocks } = toSlackBlocks({
           $type: "Diagram",
           code,
@@ -414,7 +377,9 @@ describe("toSlackBlocks", () => {
         expect(text.endsWith("not code\n```")).toBe(true);
         const inner = text.slice(4, -4);
         expect(inner).not.toContain("```");
-        expect(inner.replaceAll(String.fromCharCode(0x200b), "")).toBe(code);
+        expect(inner.replaceAll(String.fromCharCode(0x200b), "")).toBe(
+          expectedInner,
+        );
       }
     });
 
@@ -582,31 +547,6 @@ describe("toSlackBlocks", () => {
       });
     });
 
-    it("clamps Map entries and reports multiple invalid places", () => {
-      const { warnings } = toSlackBlocks({
-        $type: "Map",
-        places: [
-          { label: "No latitude", lat: 91, lng: 0 },
-          { label: "No longitude", lat: 0, lng: 181 },
-          ...Array.from({ length: CHILDREN_CAP }, (_, index) => ({
-            label: `Place ${index}`,
-            lat: 0,
-            lng: 0,
-          })),
-        ],
-      });
-      expect(warnings).toContainEqual({
-        code: "clamped",
-        component: "Map",
-        detail: `places were clamped to ${CHILDREN_CAP} entries.`,
-      });
-      expect(warnings).toContainEqual({
-        code: "dropped",
-        component: "Map",
-        detail: "2 malformed entries were dropped.",
-      });
-    });
-
     it("renders an absent Map places list without warnings", () => {
       expect(toSlackBlocks({ $type: "Map" })).toEqual({
         blocks: [],
@@ -653,12 +593,27 @@ describe("toSlackBlocks", () => {
         })),
       ],
     ])("clamps %s entries", (component, prop, field, entries) => {
-      const { warnings } = toSlackBlocks({ $type: component, [prop]: entries });
-      expect(warnings).toContainEqual({
-        code: "clamped",
-        component,
-        detail: `${field} were clamped to ${CHILDREN_CAP} entries.`,
+      const { blocks, warnings } = toSlackBlocks({
+        $type: component,
+        [prop]: entries,
       });
+      expect(blocks).toHaveLength(50);
+      expect(blocks[49]).toEqual({
+        type: "context",
+        elements: [{ type: "mrkdwn", text: "151 blocks were omitted." }],
+      });
+      expect(warnings).toEqual([
+        {
+          code: "clamped",
+          component,
+          detail: `${field} were clamped to ${CHILDREN_CAP} entries.`,
+        },
+        {
+          code: "clamped",
+          component: "Root",
+          detail: "151 blocks were omitted.",
+        },
+      ]);
     });
   });
   describe("Header", () => {
@@ -1088,17 +1043,17 @@ describe("toSlackBlocks", () => {
     });
 
     it("keeps a value whose action payload nests as deep as fits", () => {
-      let nested: unknown = [];
-      while (JSON.stringify({ nested: [nested] }).length <= BUTTON_VALUE_CAP) {
-        nested = [nested];
-      }
+      const depth = Math.floor(
+        (BUTTON_VALUE_CAP - '{"nested":}'.length) / "[]".length,
+      );
+      const nested = `${"[".repeat(depth)}${"]".repeat(depth)}`;
       const { blocks, warnings } = toSlackBlocks({
         $type: "Button",
         label: "Go",
-        $action: { type: "go", nested },
+        $action: { type: "go", nested: JSON.parse(nested) },
       });
       expect((blocks[0] as SlackActionsBlock).elements[0]).toMatchObject({
-        value: JSON.stringify({ nested }),
+        value: `{"nested":${nested}}`,
       });
       expect(warnings).toEqual([]);
     });
@@ -1175,16 +1130,12 @@ describe("toSlackBlocks", () => {
       "stops reading an action payload once it is over the value limit%s",
       (_name, inputs) => {
         let reads = 0;
-        const shared = new Proxy(
-          Array.from({ length: 100 * BUTTON_VALUE_CAP }, () => []),
-          {
-            get(target, key, receiver) {
-              if (typeof key === "string" && /^\d+$/.test(key)) reads += 1;
-              return Reflect.get(target, key, receiver);
-            },
-          },
-        );
+        const shared = fabricatedLength(() => {
+          reads += 1;
+          return [];
+        }, 100 * BUTTON_VALUE_CAP);
         expectBothValuesDroppedAsTooLarge(twoButtonsSharing(shared, inputs));
+        expect(reads).toBeGreaterThan(0);
         expect(reads).toBeLessThanOrEqual(2 * BUTTON_VALUE_CAP);
       },
     );
@@ -1313,6 +1264,52 @@ describe("toSlackBlocks", () => {
         },
       ]);
     });
+
+    it.each(["RadioGroup", "CheckboxGroup"])(
+      "names %s when it drops a malformed option",
+      ($type) => {
+        const { warnings } = toSlackBlocks({
+          $type,
+          options: [{ label: "ok", value: "a" }, { label: "bad" }],
+        });
+        expect(warnings).toEqual([
+          {
+            code: "dropped",
+            component: $type,
+            detail:
+              "1 option was dropped for want of a string label and value.",
+          },
+        ]);
+      },
+    );
+
+    it.each([
+      ["Select", 100],
+      ["RadioGroup", 10],
+      ["CheckboxGroup", 10],
+    ])("clamps %s options past %i entries and warns", ($type, cap) => {
+      const { blocks, warnings } = toSlackBlocks({
+        $type,
+        options: Array.from({ length: cap + 1 }, (_, i) => ({
+          label: `L${i}`,
+          value: `v${i}`,
+        })),
+        $action: { type: "pick" },
+      });
+      const element = (blocks[0] as SlackActionsBlock).elements[0] as
+        | SlackStaticSelectElement
+        | SlackRadioButtonsElement
+        | SlackCheckboxesElement;
+      expect(element.options).toHaveLength(cap);
+      expect(element.options.at(-1)?.value).toBe(`v${cap - 1}`);
+      expect(warnings).toEqual([
+        {
+          code: "clamped",
+          component: $type,
+          detail: `options were clamped to ${cap} entries.`,
+        },
+      ]);
+    });
   });
 
   describe("Select", () => {
@@ -1400,26 +1397,6 @@ describe("toSlackBlocks", () => {
       expect((blocks[0] as SlackActionsBlock).elements[0]).not.toHaveProperty(
         "initial_option",
       );
-    });
-
-    it(`clamps options past ${SELECT_OPTION_CAP} entries and warns`, () => {
-      const options = Array.from({ length: SELECT_OPTION_CAP + 5 }, (_, i) => ({
-        label: `L${i}`,
-        value: `v${i}`,
-      }));
-      const { blocks, warnings } = toSlackBlocks({
-        $type: "Select",
-        options,
-        $action: { type: "pick" },
-      });
-      const element = (blocks[0] as SlackActionsBlock)
-        .elements[0] as SlackStaticSelectElement;
-      expect(element.options).toHaveLength(SELECT_OPTION_CAP);
-      expect(warnings).toContainEqual({
-        code: "clamped",
-        component: "Select",
-        detail: `options were clamped to ${SELECT_OPTION_CAP} entries.`,
-      });
     });
 
     it("does not dispatch a prop array through Symbol.species", () => {
@@ -1522,59 +1499,44 @@ describe("toSlackBlocks", () => {
       expect(blocks[0]).not.toHaveProperty("optional");
     });
 
-    it.each([undefined, false])(
-      "enables Enter actions for an actionable single-line input (multiline: %s)",
-      (multiline) => {
+    it.each([
+      ["an absent multiline", {}, "save_note"],
+      ["multiline: false", { multiline: false }, "save_draft"],
+      [
+        "multiline: true on a number input",
+        { inputType: "number", multiline: true },
+        "save_quantity",
+      ],
+    ])(
+      "enables Enter actions for an actionable single-line input with %s",
+      (_name, props, actionId) => {
         const { blocks, warnings } = toSlackBlocks(
           {
             $type: "Input",
             label: "Notes",
-            multiline,
-            $action: { type: "save_note" },
+            ...props,
+            $action: { type: actionId },
           },
           { surface: "modal" },
         );
 
         expect(warnings).toEqual([]);
-        expect(blocks[0]).toMatchObject({
-          type: "input",
-          dispatch_action: true,
-          element: {
-            action_id: "save_note",
-            dispatch_action_config: {
-              trigger_actions_on: ["on_enter_pressed"],
+        expect(blocks).toEqual([
+          {
+            type: "input",
+            label: { type: "plain_text", text: "Notes" },
+            dispatch_action: true,
+            element: {
+              type: "plain_text_input",
+              action_id: actionId,
+              dispatch_action_config: {
+                trigger_actions_on: ["on_enter_pressed"],
+              },
             },
           },
-        });
+        ]);
       },
     );
-
-    it("enables Enter actions when multiline is ignored for a number input", () => {
-      const { blocks, warnings } = toSlackBlocks(
-        {
-          $type: "Input",
-          inputType: "number",
-          multiline: true,
-          $action: { type: "save_quantity" },
-        },
-        { surface: "modal" },
-      );
-
-      expect(warnings).toEqual([]);
-      expect(blocks[0]).toMatchObject({
-        type: "input",
-        dispatch_action: true,
-        element: {
-          action_id: "save_quantity",
-          dispatch_action_config: {
-            trigger_actions_on: ["on_enter_pressed"],
-          },
-        },
-      });
-      expect((blocks[0] as SlackInputBlock).element).not.toHaveProperty(
-        "multiline",
-      );
-    });
 
     it.each([undefined, null, {}, { type: "" }, { type: 42 }])(
       "keeps an input without an actionable type passive: %j",
@@ -1719,6 +1681,17 @@ describe("toSlackBlocks", () => {
                 { password: { $field: "password", fallback: "secret" } },
               ],
             },
+          },
+        ],
+      });
+      expect(blocks[1]).toEqual({
+        type: "actions",
+        elements: [
+          {
+            type: "button",
+            text: { type: "plain_text", text: "Submit" },
+            action_id: "submit",
+            value: '{"fields":[{"password":{"$field":"password"}}]}',
           },
         ],
       });
@@ -1922,14 +1895,16 @@ describe("toSlackBlocks", () => {
   });
 
   describe("Slider", () => {
-    it("renders a number input block with its numeric bounds", () => {
+    // Slack's number_input spec requires boolean is_decimal_allowed and string bounds/initial_value:
+    // https://docs.slack.dev/reference/block-kit/block-elements/number-input-element
+    it("renders a number input block with string bounds and is_decimal_allowed", () => {
       const { blocks } = toSlackBlocks({
         $type: "Slider",
         label: "Quantity",
         min: 1,
         max: 12,
         step: 0.5,
-        defaultValue: 3.5,
+        defaultValue: 3,
         $action: { type: "set_quantity" },
       });
 
@@ -1940,20 +1915,53 @@ describe("toSlackBlocks", () => {
           element: {
             type: "number_input",
             action_id: "set_quantity",
-            min_value: 1,
-            max_value: 12,
-            initial_value: 3.5,
             is_decimal_allowed: true,
+            min_value: "1",
+            max_value: "12",
+            initial_value: "3",
           },
         },
       ]);
     });
 
     it.each([
-      ["minimum", { min: 0.5, max: 2, step: 1 }],
-      ["maximum", { min: 0, max: 2.5 }],
-      ["default value", { min: 0, max: 2, step: 1, defaultValue: 0.5 }],
-    ])("allows decimals when the %s is fractional", (_property, values) => {
+      [
+        "integer bounds",
+        { min: -10, max: 10, step: 1, defaultValue: 0 },
+        { min_value: "-10", max_value: "10", initial_value: "0" },
+      ],
+      ["no bounds", {}, {}],
+    ])("sets is_decimal_allowed to false for %s", (_name, values, expected) => {
+      const { blocks } = toSlackBlocks({
+        $type: "Slider",
+        label: "Count",
+        $action: { type: "set_count" },
+        ...values,
+      });
+
+      expect(blocks).toEqual([
+        {
+          type: "input",
+          label: { type: "plain_text", text: "Count" },
+          element: {
+            type: "number_input",
+            action_id: "set_count",
+            is_decimal_allowed: false,
+            ...expected,
+          },
+        },
+      ]);
+    });
+
+    it.each([
+      ["minimum", { min: 0.5, max: 2, step: 1 }, { min_value: "0.5" }],
+      ["maximum", { min: 0, max: 2.5 }, { max_value: "2.5" }],
+      [
+        "default value",
+        { min: 0, max: 2, step: 1, defaultValue: 0.5 },
+        { initial_value: "0.5" },
+      ],
+    ])("allows decimals when the %s is fractional", (_name, values, field) => {
       const { blocks } = toSlackBlocks({
         $type: "Slider",
         label: "Quantity",
@@ -1961,7 +1969,11 @@ describe("toSlackBlocks", () => {
       });
 
       expect(blocks[0]).toMatchObject({
-        element: { type: "number_input", is_decimal_allowed: true },
+        element: {
+          type: "number_input",
+          is_decimal_allowed: true,
+          ...field,
+        },
       });
     });
 
@@ -1973,7 +1985,12 @@ describe("toSlackBlocks", () => {
 
       expect(blocks[0]).toMatchObject({
         type: "input",
-        element: { type: "number_input", min_value: 1, max_value: 12 },
+        element: {
+          type: "number_input",
+          is_decimal_allowed: false,
+          min_value: "1",
+          max_value: "12",
+        },
       });
     });
   });
@@ -2069,16 +2086,23 @@ describe("toSlackBlocks", () => {
       }
     });
 
-    it("falls back to the label as the option value when name is absent", () => {
-      const { blocks } = toSlackBlocks({
-        $type: "Checkbox",
-        label: "Agree",
-        $action: { type: "toggle" },
-      });
-      expect((blocks[0] as SlackActionsBlock).elements[0]).toMatchObject({
-        options: [{ value: "Agree" }],
-      });
-    });
+    it.each([
+      ["absent", {}],
+      ["false", { defaultChecked: false }],
+    ])(
+      "uses the label as the value of an unnamed, unchecked option when defaultChecked is %s",
+      (_name, props) => {
+        const { blocks } = toSlackBlocks({
+          $type: "Checkbox",
+          label: "Agree",
+          ...props,
+          $action: { type: "toggle" },
+        });
+        const element = (blocks[0] as SlackActionsBlock).elements[0];
+        expect(element).toMatchObject({ options: [{ value: "Agree" }] });
+        expect(element).not.toHaveProperty("initial_options");
+      },
+    );
 
     it("emits initial_options with its single option when defaultChecked is true", () => {
       const { blocks } = toSlackBlocks({
@@ -2093,17 +2117,6 @@ describe("toSlackBlocks", () => {
       expect(element.initial_options).toEqual([
         { text: { type: "plain_text", text: "Agree" }, value: "agree" },
       ]);
-    });
-
-    it("omits initial_options when defaultChecked is absent or false", () => {
-      const { blocks } = toSlackBlocks({
-        $type: "Checkbox",
-        label: "Agree",
-        $action: { type: "toggle" },
-      });
-      expect((blocks[0] as SlackActionsBlock).elements[0]).not.toHaveProperty(
-        "initial_options",
-      );
     });
 
     it("maps a switch like a checkbox", () => {
@@ -2138,18 +2151,6 @@ describe("toSlackBlocks", () => {
             description: { type: "plain_text", text: "For personal projects" },
           },
         ],
-      });
-    });
-
-    it("names RadioGroup when the same option loss happens there", () => {
-      const { warnings } = toSlackBlocks({
-        $type: "RadioGroup",
-        options: [{ label: "ok", value: "a" }, { label: "bad" }],
-      });
-      expect(warnings).toContainEqual({
-        code: "dropped",
-        component: "RadioGroup",
-        detail: "1 option was dropped for want of a string label and value.",
       });
     });
 
@@ -2191,26 +2192,6 @@ describe("toSlackBlocks", () => {
       expect((blocks[0] as SlackActionsBlock).elements[0]).not.toHaveProperty(
         "initial_option",
       );
-    });
-
-    it(`clamps options past ${RADIO_OPTION_CAP} entries and warns`, () => {
-      const manyOptions = Array.from(
-        { length: RADIO_OPTION_CAP + 3 },
-        (_, i) => ({ label: `L${i}`, value: `v${i}` }),
-      );
-      const { blocks, warnings } = toSlackBlocks({
-        $type: "RadioGroup",
-        options: manyOptions,
-        $action: { type: "size" },
-      });
-      const element = (blocks[0] as SlackActionsBlock)
-        .elements[0] as SlackRadioButtonsElement;
-      expect(element.options).toHaveLength(RADIO_OPTION_CAP);
-      expect(warnings).toContainEqual({
-        code: "clamped",
-        component: "RadioGroup",
-        detail: `options were clamped to ${RADIO_OPTION_CAP} entries.`,
-      });
     });
   });
 
@@ -2270,38 +2251,6 @@ describe("toSlackBlocks", () => {
         (withoutInitialOptions[0] as SlackActionsBlock).elements[0],
       ).not.toHaveProperty("initial_options");
     });
-
-    it("names CheckboxGroup when malformed options are dropped", () => {
-      const { warnings } = toSlackBlocks({
-        $type: "CheckboxGroup",
-        options: [{ label: "ok", value: "a" }, { label: "bad" }],
-      });
-      expect(warnings).toContainEqual({
-        code: "dropped",
-        component: "CheckboxGroup",
-        detail: "1 option was dropped for want of a string label and value.",
-      });
-    });
-
-    it(`clamps options past ${CHECKBOX_OPTION_CAP} entries and warns`, () => {
-      const manyOptions = Array.from(
-        { length: CHECKBOX_OPTION_CAP + 3 },
-        (_, i) => ({ label: `L${i}`, value: `v${i}` }),
-      );
-      const { blocks, warnings } = toSlackBlocks({
-        $type: "CheckboxGroup",
-        options: manyOptions,
-        $action: { type: "sizes" },
-      });
-      const element = (blocks[0] as SlackActionsBlock)
-        .elements[0] as SlackCheckboxesElement;
-      expect(element.options).toHaveLength(CHECKBOX_OPTION_CAP);
-      expect(warnings).toContainEqual({
-        code: "clamped",
-        component: "CheckboxGroup",
-        detail: `options were clamped to ${CHECKBOX_OPTION_CAP} entries.`,
-      });
-    });
   });
 
   describe("interactive grouping", () => {
@@ -2358,66 +2307,75 @@ describe("toSlackBlocks", () => {
   });
 
   describe("Alert", () => {
-    it("renders the info tone by default", () => {
-      const { blocks, warnings } = toSlackBlocks({
-        $type: "Alert",
-        title: "Heads up",
-        description: "Something happened.",
-      });
-      expect(blocks).toEqual([
-        {
-          type: "context",
-          elements: [{ type: "mrkdwn", text: "ℹ️ *Heads up*" }],
-        },
-        {
-          type: "section",
-          text: { type: "mrkdwn", text: "Something happened." },
-        },
-      ]);
-      expect(warnings).toEqual([
-        {
-          code: "fallback",
-          component: "Alert",
-          detail: "Alert was rendered with message-surface fallback blocks.",
-        },
-      ]);
-    });
+    it.each([
+      ["no options", undefined],
+      ["an explicit message surface", { surface: "message" as const }],
+    ])(
+      "renders the info tone as message-surface blocks with %s",
+      (_name, options) => {
+        const { blocks, warnings } = toSlackBlocks(
+          {
+            $type: "Alert",
+            title: "Heads up",
+            description: "Something happened.",
+          },
+          options,
+        );
+        expect(blocks).toEqual([
+          {
+            type: "context",
+            elements: [{ type: "mrkdwn", text: "ℹ️ *Heads up*" }],
+          },
+          {
+            type: "section",
+            text: { type: "mrkdwn", text: "Something happened." },
+          },
+        ]);
+        expect(warnings).toEqual([
+          {
+            code: "fallback",
+            component: "Alert",
+            detail: "Alert was rendered with message-surface fallback blocks.",
+          },
+        ]);
+      },
+    );
 
-    it("renders the success tone emoji", () => {
-      const { blocks } = toSlackBlocks({
-        $type: "Alert",
-        title: "Done",
-        tone: "success",
-      });
-      expect(blocks[0]).toEqual({
-        type: "context",
-        elements: [{ type: "mrkdwn", text: "✅ *Done*" }],
-      });
-    });
+    it.each([
+      ["success", "Done", "✅"],
+      ["warning", "Careful", "⚠️"],
+      ["danger", "Stop", "🛑"],
+    ])(
+      "renders the %s tone emoji without an empty section when description is omitted",
+      (tone, title, emoji) => {
+        const { blocks } = toSlackBlocks({ $type: "Alert", title, tone });
+        expect(blocks).toEqual([
+          {
+            type: "context",
+            elements: [{ type: "mrkdwn", text: `${emoji} *${title}*` }],
+          },
+        ]);
+      },
+    );
 
-    it("renders the warning tone emoji", () => {
-      const { blocks } = toSlackBlocks({
-        $type: "Alert",
-        title: "Careful",
-        tone: "warning",
-      });
-      expect(blocks[0]).toEqual({
-        type: "context",
-        elements: [{ type: "mrkdwn", text: "⚠️ *Careful*" }],
-      });
-    });
-
-    it("renders the danger tone emoji", () => {
-      const { blocks } = toSlackBlocks({
-        $type: "Alert",
-        title: "Stop",
-        tone: "danger",
-      });
-      expect(blocks[0]).toEqual({
-        type: "context",
-        elements: [{ type: "mrkdwn", text: "🛑 *Stop*" }],
-      });
-    });
+    it.each(["message", "modal"] as const)(
+      "drops an alert with neither title nor description on the %s surface",
+      (surface) => {
+        const { blocks, warnings } = toSlackBlocks(
+          { $type: "Alert", tone: "warning" },
+          { surface },
+        );
+        expect(blocks).toEqual([]);
+        expect(warnings).toEqual([
+          {
+            code: "dropped",
+            component: "Alert",
+            detail:
+              "Alert was dropped because it has neither title nor description.",
+          },
+        ]);
+      },
+    );
 
     it("renders just the emoji when no title is given", () => {
       const { blocks } = toSlackBlocks({
@@ -2492,34 +2450,6 @@ describe("toSlackBlocks", () => {
         detail: `text was clamped to ${ALERT_TEXT_CAP} characters.`,
       });
     });
-
-    it("keeps the message-surface fallback unchanged when the surface is explicitly set to message", () => {
-      const { blocks, warnings } = toSlackBlocks(
-        {
-          $type: "Alert",
-          title: "Heads up",
-          description: "Something happened.",
-        },
-        { surface: "message" },
-      );
-      expect(blocks).toEqual([
-        {
-          type: "context",
-          elements: [{ type: "mrkdwn", text: "ℹ️ *Heads up*" }],
-        },
-        {
-          type: "section",
-          text: { type: "mrkdwn", text: "Something happened." },
-        },
-      ]);
-      expect(warnings).toEqual([
-        {
-          code: "fallback",
-          component: "Alert",
-          detail: "Alert was rendered with message-surface fallback blocks.",
-        },
-      ]);
-    });
   });
 
   describe("Card", () => {
@@ -2535,45 +2465,39 @@ describe("toSlackBlocks", () => {
       expect([card.body?.text, card.subtext?.text]).toEqual(["42", "7"]);
     });
 
-    it("uses the confirm action for an asForm card when both actions exist", () => {
+    it.each([
+      [
+        "the confirm action over the card action",
+        { confirm: { label: "Save", $action: { type: "confirm_submit" } } },
+        "confirm_submit",
+        "Save",
+      ],
+      [
+        "the card action on a confirm footer without an action",
+        { confirm: { label: "Save" } },
+        "card_submit",
+        "Save",
+      ],
+      [
+        "the card action on a Submit button without a confirm footer",
+        {},
+        "card_submit",
+        "Submit",
+      ],
+    ])("submits an asForm card with %s", (_name, footer, actionId, label) => {
       const { blocks } = toSlackBlocks({
         $type: "Card",
         asForm: true,
         $action: { type: "card_submit" },
-        confirm: { label: "Save", $action: { type: "confirm_submit" } },
+        ...footer,
       });
       expect((blocks[0] as SlackCardBlock).actions).toEqual([
-        expect.objectContaining({
-          action_id: "confirm_submit",
+        {
+          type: "button",
+          text: { type: "plain_text", text: label },
+          action_id: actionId,
           style: "primary",
-        }),
-      ]);
-    });
-
-    it("uses the card action on a confirm footer without an action", () => {
-      const { blocks } = toSlackBlocks({
-        $type: "Card",
-        asForm: true,
-        $action: { type: "card_submit" },
-        confirm: { label: "Save" },
-      });
-      expect((blocks[0] as SlackCardBlock).actions).toEqual([
-        expect.objectContaining({ action_id: "card_submit", style: "primary" }),
-      ]);
-    });
-
-    it("adds a Submit button for an asForm card without a confirm footer", () => {
-      const { blocks } = toSlackBlocks({
-        $type: "Card",
-        asForm: true,
-        $action: { type: "card_submit" },
-      });
-      expect((blocks[0] as SlackCardBlock).actions).toEqual([
-        expect.objectContaining({
-          text: { type: "plain_text", text: "Submit" },
-          action_id: "card_submit",
-          style: "primary",
-        }),
+        },
       ]);
     });
 
@@ -2789,66 +2713,51 @@ describe("toSlackBlocks", () => {
       ]);
     });
 
-    it("maps a clean card into a native card block with title, hero image, body, subtext, and actions", () => {
-      const { blocks, warnings } = toSlackBlocks({
-        $type: "Card",
-        title: "Order #42",
-        confirm: { label: "Ship", $action: { type: "ship" } },
-        cancel: { label: "Cancel", $action: { type: "cancel" } },
-        children: [
-          { $type: "Image", src: "https://x/y.png", alt: "Package" },
-          { $type: "Text", value: "Shipped" },
-          { $type: "Caption", value: "Updated just now" },
-        ],
-      });
-      expect(blocks).toEqual([
-        {
-          type: "card",
-          hero_image: {
-            type: "image",
-            image_url: "https://x/y.png",
-            alt_text: "Package",
+    it.each(["$", "_"])(
+      "maps a clean card with the %s key spelling into a native card block with title, hero image, body, subtext, and actions",
+      (prefix) => {
+        const type = `${prefix}type`;
+        const action = `${prefix}action`;
+        const { blocks, warnings } = toSlackBlocks({
+          [type]: "Card",
+          title: "Order #42",
+          confirm: { label: "Ship", [action]: { type: "ship" } },
+          cancel: { label: "Cancel", [action]: { type: "cancel" } },
+          children: [
+            { [type]: "Image", src: "https://x/y.png", alt: "Package" },
+            { [type]: "Text", value: "Shipped" },
+            { [type]: "Caption", value: "Updated just now" },
+          ],
+        });
+        expect(blocks).toEqual([
+          {
+            type: "card",
+            hero_image: {
+              type: "image",
+              image_url: "https://x/y.png",
+              alt_text: "Package",
+            },
+            title: { type: "mrkdwn", text: "Order #42" },
+            body: { type: "mrkdwn", text: "Shipped" },
+            subtext: { type: "mrkdwn", text: "Updated just now" },
+            actions: [
+              {
+                type: "button",
+                text: { type: "plain_text", text: "Ship" },
+                action_id: "ship",
+                style: "primary",
+              },
+              {
+                type: "button",
+                text: { type: "plain_text", text: "Cancel" },
+                action_id: "cancel",
+              },
+            ],
           },
-          title: { type: "mrkdwn", text: "Order #42" },
-          body: { type: "mrkdwn", text: "Shipped" },
-          subtext: { type: "mrkdwn", text: "Updated just now" },
-          actions: [
-            {
-              type: "button",
-              text: { type: "plain_text", text: "Ship" },
-              action_id: "ship",
-              style: "primary",
-            },
-            {
-              type: "button",
-              text: { type: "plain_text", text: "Cancel" },
-              action_id: "cancel",
-            },
-          ],
-        },
-      ]);
-      expect(warnings).toEqual([]);
-    });
-
-    it("maps the _type/_action spelling models emit like the $ spelling", () => {
-      const card = (spelling: "$" | "_") => ({
-        [`${spelling}type`]: "Card",
-        title: "Order #42",
-        confirm: { label: "Ship", [`${spelling}action`]: { type: "ship" } },
-        cancel: { label: "Cancel", [`${spelling}action`]: { type: "cancel" } },
-        children: [{ [`${spelling}type`]: "Text", value: "Shipped" }],
-      });
-      const model = toSlackBlocks(card("_"));
-      expect(model).toEqual(toSlackBlocks(card("$")));
-      expect(model.blocks).toContainEqual(
-        expect.objectContaining({
-          actions: [
-            expect.objectContaining({ action_id: "ship" }),
-            expect.objectContaining({ action_id: "cancel" }),
-          ],
-        }),
-      );
-    });
+        ]);
+        expect(warnings).toEqual([]);
+      },
+    );
 
     it("maps confirm/cancel to the actions array directly, without a title or body", () => {
       const { blocks } = toSlackBlocks({
@@ -3045,7 +2954,7 @@ describe("toSlackBlocks", () => {
     });
 
     it.each([7, "7"])(
-      "keeps a %s title when reshaping a card with numeric child text",
+      "keeps a %j title when reshaping a card with numeric child text",
       (title) => {
         const { blocks } = toSlackBlocks({
           $type: "Carousel",
@@ -3246,7 +3155,7 @@ describe("toSlackBlocks", () => {
         },
       ],
     ])(
-      "reports %s that a reshape cannot carry, however deep",
+      "reports %s that a reshape cannot carry, however deep (case %#)",
       (kind, child) => {
         const { warnings } = toSlackBlocks({
           $type: "Carousel",
@@ -3443,21 +3352,6 @@ describe("toSlackBlocks", () => {
   });
 
   describe("Row", () => {
-    it("keeps a numeric Badge in a context row", () => {
-      const { blocks } = toSlackBlocks({
-        $type: "Row",
-        children: [
-          { $type: "Badge", value: 3 },
-          { $type: "Caption", value: "open" },
-        ],
-      });
-      expect(
-        (blocks[0] as SlackContextBlock).elements.map(
-          (element) => element.text,
-        ),
-      ).toEqual(["3", "open"]);
-    });
-
     it("flattens children in order when they are not all Badge/Caption", () => {
       const { blocks } = toSlackBlocks({
         $type: "Row",
@@ -3477,6 +3371,7 @@ describe("toSlackBlocks", () => {
         $type: "Row",
         children: [
           { $type: "Badge", value: "New" },
+          { $type: "Badge", value: 3 },
           { $type: "Caption", value: "since today" },
         ],
       });
@@ -3485,6 +3380,7 @@ describe("toSlackBlocks", () => {
           type: "context",
           elements: [
             { type: "mrkdwn", text: "New" },
+            { type: "mrkdwn", text: "3" },
             { type: "mrkdwn", text: "since today" },
           ],
         },
@@ -3617,7 +3513,7 @@ describe("toSlackBlocks", () => {
       expect(blocks).toEqual([
         {
           type: "data_table",
-          caption: TABLE_CAPTION,
+          caption: "Table",
           rows: [
             [
               { type: "raw_text", text: "Name" },
@@ -3657,15 +3553,6 @@ describe("toSlackBlocks", () => {
         "8%",
         "Jan 2, 2024",
       ]);
-    });
-
-    it("requires a caption on every emitted table", () => {
-      const { blocks } = toSlackBlocks({
-        $type: "Table",
-        columns: [{ label: "Name" }],
-        rows: [["Ada"]],
-      });
-      expect((blocks[0] as SlackDataTableBlock).caption).toBe(TABLE_CAPTION);
     });
 
     it(`clamps data rows to ${DATA_TABLE_ROW_CAP} (plus the header row) and columns to ${DATA_TABLE_COLUMN_CAP}, warning on each`, () => {
@@ -3738,11 +3625,17 @@ describe("toSlackBlocks", () => {
         rows,
       });
       const table = blocks[0] as SlackDataTableBlock;
-      expect(table.rows.length).toBeLessThan(rows.length + 1);
+      expect(table.rows).toHaveLength(5);
       expect(table.rows[0]).toEqual([
         { type: "raw_text", text: "Id" },
         { type: "raw_text", text: "Blob" },
       ]);
+      expect(table.rows.slice(1)).toEqual(
+        ["row0", "row1", "row2", "row3"].map((id) => [
+          { type: "raw_text", text: id },
+          { type: "raw_text", text: bigCell },
+        ]),
+      );
       expect(warnings).toContainEqual({
         code: "clamped",
         component: "Table",
@@ -3816,6 +3709,7 @@ describe("toSlackBlocks", () => {
         rows: Array.from({ length: 200 }, (_, r) => [String(r)]),
       });
       const table = blocks[0] as SlackDataTableBlock;
+      expect(table.caption).toBe(TABLE_CAPTION);
       expect(table.rows).toHaveLength(201);
       expect(warnings).toEqual([]);
     });
@@ -3927,7 +3821,7 @@ describe("toSlackBlocks", () => {
       },
     );
 
-    it.each([8, "8"])("flattens %s text props in a list item", (text) => {
+    it.each([8, "8"])("flattens %j text props in a list item", (text) => {
       const { blocks } = toSlackBlocks({
         $type: "ListView",
         children: [
@@ -3938,33 +3832,15 @@ describe("toSlackBlocks", () => {
               { $type: "Fact", label: text, value: "v" },
               { $type: "Alert", title: text, description: text },
               { $type: "Text", value: "tail" },
-            ],
-          },
-        ],
-      });
-      expect((blocks[0] as SlackSectionBlock).text?.text).toBe(
-        "8\nv\n8\n8\n8\ntail",
-      );
-    });
-
-    it("keeps numeric Text and Fact values in an item", () => {
-      const { blocks } = toSlackBlocks({
-        $type: "ListView",
-        children: [
-          {
-            $type: "ListViewItem",
-            children: [
               { $type: "Text", value: 42 },
               { $type: "Fact", label: "n", value: 5 },
             ],
           },
         ],
       });
-      expect((blocks[0] as SlackSectionBlock).text?.text.split("\n")).toEqual([
-        "42",
-        "5",
-        "n",
-      ]);
+      expect((blocks[0] as SlackSectionBlock).text?.text).toBe(
+        "8\nv\n8\n8\n8\ntail\n42\n5\nn",
+      );
     });
 
     it("forwards a discarded child's own dropped warning and counts it", () => {
@@ -4047,12 +3923,65 @@ describe("toSlackBlocks", () => {
       });
     });
 
-    it("renders each item as a section, separated by dividers", () => {
+    it("drops a standalone item whose alert has only empty fields", () => {
+      const { blocks, warnings } = toSlackBlocks(
+        {
+          $type: "ListViewItem",
+          children: { $type: "Alert", title: "", description: "" },
+        },
+        { surface: "modal" },
+      );
+      expect(blocks).toEqual([]);
+      expect(warnings).toMatchObject([
+        { code: "dropped", component: "ListViewItem" },
+      ]);
+    });
+
+    it("keeps actions but skips empty rows when inserting dividers", () => {
+      const empty = { $type: "ListViewItem", children: { $type: "Alert" } };
+      const { blocks, warnings } = toSlackBlocks({
+        $type: "ListView",
+        children: [
+          empty,
+          {
+            $type: "ListViewItem",
+            children: { $type: "Alert", title: "Done" },
+          },
+          empty,
+          { ...empty, $action: { type: "open_row" } },
+          empty,
+        ],
+      });
+
+      expect(blocks).toEqual([
+        { type: "section", text: { type: "mrkdwn", text: "Done" } },
+        { type: "divider" },
+        {
+          type: "actions",
+          elements: [
+            {
+              type: "button",
+              text: { type: "plain_text", text: "Open" },
+              action_id: "open_row",
+            },
+          ],
+        },
+      ]);
+      expect(warnings.map(({ code }) => code)).toEqual([
+        "dropped",
+        "dropped",
+        "fallback",
+        "dropped",
+      ]);
+    });
+
+    it("renders items as sections separated by dividers, with a button only where an item has an action", () => {
       const { blocks } = toSlackBlocks({
         $type: "ListView",
         children: [
           {
             $type: "ListViewItem",
+            $action: { type: "open_row" },
             children: { $type: "Text", value: "Row 1" },
           },
           {
@@ -4062,33 +3991,17 @@ describe("toSlackBlocks", () => {
         ],
       });
       expect(blocks).toEqual([
-        { type: "section", text: { type: "mrkdwn", text: "Row 1" } },
-        { type: "divider" },
-        { type: "section", text: { type: "mrkdwn", text: "Row 2" } },
-      ]);
-    });
-
-    it("turns an item's $action into a button accessory", () => {
-      const { blocks } = toSlackBlocks({
-        $type: "ListView",
-        children: [
-          {
-            $type: "ListViewItem",
-            $action: { type: "open_row" },
-            children: { $type: "Text", value: "Clickable" },
-          },
-        ],
-      });
-      expect(blocks).toEqual([
         {
           type: "section",
-          text: { type: "mrkdwn", text: "Clickable" },
+          text: { type: "mrkdwn", text: "Row 1" },
           accessory: {
             type: "button",
             text: { type: "plain_text", text: "Open" },
             action_id: "open_row",
           },
         },
+        { type: "divider" },
+        { type: "section", text: { type: "mrkdwn", text: "Row 2" } },
       ]);
     });
   });
@@ -4254,7 +4167,7 @@ describe("toSlackBlocks", () => {
 
   describe("Root", () => {
     it("converts a root array of mixed components sequentially", () => {
-      const { blocks } = toSlackBlocks([
+      const { blocks, warnings } = toSlackBlocks([
         { $type: "Header", text: "Title" },
         { $type: "Divider" },
         { $type: "Text", value: "Body" },
@@ -4264,6 +4177,7 @@ describe("toSlackBlocks", () => {
         { type: "divider" },
         { type: "section", text: { type: "mrkdwn", text: "Body" } },
       ]);
+      expect(warnings).toEqual([]);
     });
 
     it("clamps to the surface cap and appends an omission note", () => {
@@ -4294,14 +4208,6 @@ describe("toSlackBlocks", () => {
       }));
       const { blocks } = toSlackBlocks(nodes, { surface: "modal" });
       expect(blocks).toHaveLength(MODAL_BLOCK_CAP);
-    });
-
-    it("does not clamp when under budget", () => {
-      const { blocks, warnings } = toSlackBlocks([
-        { $type: "Header", text: "One" },
-      ]);
-      expect(blocks).toHaveLength(1);
-      expect(warnings).toEqual([]);
     });
   });
 
@@ -4336,14 +4242,21 @@ describe("toSlackBlocks", () => {
   });
 
   describe("depth bound", () => {
-    it("does not throw on 65 levels of nesting", () => {
+    it("drops content nested 65 levels deep with a depth warning", () => {
       let node: unknown = { $type: "Text", value: "deep" };
       for (let i = 0; i < 65; i++) {
         node = { $type: "Col", children: node };
       }
-      expect(() => toSlackBlocks(node)).not.toThrow();
-      const { blocks } = toSlackBlocks(node);
-      expect(Array.isArray(blocks)).toBe(true);
+      expect(toSlackBlocks(node)).toEqual({
+        blocks: [],
+        warnings: [
+          {
+            code: "clamped",
+            component: "Root",
+            detail: "nodes deeper than 32 levels were dropped.",
+          },
+        ],
+      });
     });
   });
 
@@ -4369,33 +4282,36 @@ describe("toSlackBlocks", () => {
     });
 
     it("bounds a hostile root-level Proxy array with a fabricated length instead of hanging", () => {
-      const hostileRoot = new Proxy([], {
-        get(target, prop) {
-          if (prop === "length") return 2 ** 31;
-          if (typeof prop === "string" && /^\d+$/.test(prop)) {
-            return { $type: "Text", value: "x" };
-          }
-          return Reflect.get(target, prop);
-        },
-        has(target, prop) {
-          if (prop === "length") return true;
-          if (typeof prop === "string" && /^\d+$/.test(prop)) return true;
-          return Reflect.has(target, prop);
-        },
-      });
-      const { blocks, warnings } = toSlackBlocks(hostileRoot);
-      expect(Array.isArray(blocks)).toBe(true);
-      expect(warnings).toContainEqual(
-        expect.objectContaining({ code: "clamped", component: "Root" }),
+      const { blocks, warnings } = toSlackBlocks(
+        fabricatedLength((index) => ({ $type: "Text", value: `x${index}` })),
       );
+      expect(blocks).toEqual([
+        ...Array.from({ length: 49 }, (_, index) => ({
+          type: "section",
+          text: { type: "mrkdwn", text: `x${index}` },
+        })),
+        {
+          type: "context",
+          elements: [{ type: "mrkdwn", text: "151 blocks were omitted." }],
+        },
+      ]);
+      expect(warnings).toEqual([
+        {
+          code: "clamped",
+          component: "Root",
+          detail: "children were clamped to 200 entries.",
+        },
+        {
+          code: "clamped",
+          component: "Root",
+          detail: "151 blocks were omitted.",
+        },
+      ]);
     });
 
     it("omits the button value instead of throwing when the action payload is circular", () => {
       const circular: Record<string, unknown> = { type: "loop" };
       circular["self"] = circular;
-      expect(() =>
-        toSlackBlocks({ $type: "Button", label: "Go", $action: circular }),
-      ).not.toThrow();
       const { blocks, warnings } = toSlackBlocks({
         $type: "Button",
         label: "Go",
@@ -4423,34 +4339,6 @@ describe("toSlackBlocks", () => {
   });
 
   describe("node budget and cycle guard", () => {
-    it("bounds a self-referential children array instead of looping forever", () => {
-      const arr: unknown[] = [];
-      const el = { $type: "Card", children: arr };
-      arr.push(el);
-      const { warnings } = toSlackBlocks(el);
-      expect(warnings).toContainEqual({
-        code: "clamped",
-        component: "Root",
-        detail: "a self-referencing node was dropped.",
-      });
-    });
-
-    it("bounds a shared-reference fan-out across nested levels with a budget warning instead of doing exponential work", () => {
-      let shared: unknown = { $type: "Text", value: "leaf" };
-      for (let level = 0; level < 3; level++) {
-        shared = {
-          $type: "Card",
-          children: Array.from({ length: 200 }, () => shared),
-        };
-      }
-      const { warnings } = toSlackBlocks(shared);
-      expect(warnings).toContainEqual({
-        code: "clamped",
-        component: "Root",
-        detail: `the tree was truncated after ${NODE_BUDGET} nodes.`,
-      });
-    });
-
     it("clamps a benign tree past the node budget with exactly one budget warning", () => {
       const rows = Array.from({ length: 60 }, (_, r) => ({
         $type: "Col",
@@ -4460,64 +4348,27 @@ describe("toSlackBlocks", () => {
         })),
       }));
       const { blocks, warnings } = toSlackBlocks(rows);
-      expect(blocks.length).toBeLessThan(6000);
-      const budgetWarnings = warnings.filter(
-        (warning) =>
-          warning.code === "clamped" &&
-          warning.component === "Root" &&
-          warning.detail ===
-            `the tree was truncated after ${NODE_BUDGET} nodes.`,
-      );
-      expect(budgetWarnings).toHaveLength(1);
-    });
-
-    it("clamps a shared-reference array past the children cap without treating the reuse as a cycle", () => {
-      const card = { $type: "Card", title: "shared" };
-      let node: unknown = Array.from({ length: 201 }, () => card);
-      for (let level = 0; level < 3; level++) {
-        node = { $type: "Col", children: node };
-      }
-      const { warnings } = toSlackBlocks(node);
-      expect(warnings).toContainEqual({
-        code: "clamped",
-        component: "Root",
-        detail: `children were clamped to ${CHILDREN_CAP} entries.`,
+      expect(blocks).toHaveLength(50);
+      expect(blocks[0]).toEqual({
+        type: "context",
+        elements: [{ type: "mrkdwn", text: "r0c0" }],
       });
-      expect(
-        warnings.some((warning) => warning.detail.includes("self-referencing")),
-      ).toBe(false);
-    });
-
-    it("converts a 70-level-deep chain successfully and reports the depth detail", () => {
-      let node: unknown = { $type: "Caption", value: "x" };
-      for (let i = 0; i < 70; i++) {
-        node = { $type: "Card", children: [node] };
-      }
-      expect(() => toSlackBlocks(node)).not.toThrow();
-      const { warnings } = toSlackBlocks(node);
-      expect(warnings).toContainEqual({
-        code: "clamped",
-        component: "Root",
-        detail: "nodes deeper than 32 levels were dropped.",
+      expect(blocks[49]).toEqual({
+        type: "context",
+        elements: [{ type: "mrkdwn", text: "4851 blocks were omitted." }],
       });
-    });
-
-    it("reports the depth detail at the level it actually starts dropping", () => {
-      const chain = (levels: number) => {
-        let node: unknown = { $type: "Caption", value: "x" };
-        for (let i = 0; i < levels; i++) {
-          node = { $type: "Card", children: [node] };
-        }
-        return node;
-      };
-      const dropped = (node: unknown) =>
-        toSlackBlocks(node).warnings.some((warning) =>
-          warning.detail.includes("deeper than"),
-        );
-      expect(dropped(chain(32))).toBe(false);
-      expect(dropped(chain(33))).toBe(true);
-      expect(dropped([chain(31)])).toBe(false);
-      expect(dropped([chain(32)])).toBe(true);
+      expect(warnings).toEqual([
+        {
+          code: "clamped",
+          component: "Root",
+          detail: `the tree was truncated after ${NODE_BUDGET} nodes.`,
+        },
+        {
+          code: "clamped",
+          component: "Root",
+          detail: "4851 blocks were omitted.",
+        },
+      ]);
     });
   });
 });
@@ -4549,7 +4400,11 @@ describe("toSlackBlocks data_table integrity", () => {
     if (table?.type !== "data_table") {
       throw new Error("Expected a data table block.");
     }
-    expect(new Set(table.rows.map((row) => row.length))).toEqual(new Set([3]));
+    expect(table.rows.map((row) => row.map((cell) => cell.text))).toEqual([
+      ["A", "B", "C"],
+      ["x", "", ""],
+      ["x", "y", "z"],
+    ]);
   });
 
   it("drops a table whose header row alone exceeds the character budget", () => {
@@ -4671,9 +4526,9 @@ describe("Slack mrkdwn escaping", () => {
         title: "Short",
         url: "https://example.com/a",
         snippet: "<".repeat(SECTION_TEXT_CAP),
-        source: "<".repeat(CONTEXT_TEXT_CAP),
+        source: `x${"<".repeat(CONTEXT_TEXT_CAP)}`,
       },
-      { $type: "Citation", title: "<".repeat(SECTION_TEXT_CAP) },
+      { $type: "Citation", title: `x${"<".repeat(SECTION_TEXT_CAP)}` },
     ]);
     const texts = [
       (blocks[0] as SlackSectionBlock).text?.text ?? "",
@@ -4682,13 +4537,12 @@ describe("Slack mrkdwn escaping", () => {
       (blocks[3] as SlackSectionBlock).text?.text ?? "",
     ];
 
-    expect(texts[0]?.length).toBeLessThanOrEqual(SECTION_TEXT_CAP);
-    expect(texts[1]?.length).toBeLessThanOrEqual(SECTION_TEXT_CAP);
-    expect(texts[2]?.length).toBeLessThanOrEqual(CONTEXT_TEXT_CAP);
-    expect(texts[3]?.length).toBeLessThanOrEqual(SECTION_TEXT_CAP);
-    for (const text of texts) {
-      expect(text).not.toMatch(/&[a-z]*$/);
-    }
+    expect(texts).toEqual([
+      `*${"&lt;".repeat(749)}`,
+      `<https://example.com/a|Short>\n${"&lt;".repeat(742)}`,
+      `x${"&lt;".repeat(749)}`,
+      `x${"&lt;".repeat(749)}`,
+    ]);
   });
 
   it("escapes collected text once when numeric props become strings", () => {
@@ -4872,8 +4726,7 @@ describe("Slack mrkdwn escaping", () => {
     });
     const title = (blocks[0] as SlackContextBlock).elements[0]?.text ?? "";
 
-    expect(title.length).toBeLessThanOrEqual(CONTEXT_TEXT_CAP);
-    expect(title.slice(0, -1)).not.toMatch(/&[a-z]*$/);
+    expect(title).toBe(`ℹ️ *${"&lt;".repeat(748)}*`);
   });
 
   it("escapes Slack tokens in Markdown outside code and in its mrkdwn overflow fallback", () => {

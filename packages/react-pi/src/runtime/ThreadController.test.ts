@@ -149,6 +149,56 @@ const userMessageWithImage = (text: string, image: string) =>
 const ev = (body: PiClientEventBody, seq: number): PiClientEvent =>
   ({ ...body, threadId: THREAD, seq }) as PiClientEvent;
 
+const textUpdate = (
+  text: string,
+  seq: number,
+  { delta = text, timestamp = 1 } = {},
+): PiClientEvent =>
+  ev(
+    {
+      type: "message_update",
+      message: assistantMessage(text, timestamp),
+      assistantMessageEvent: {
+        type: "text_delta",
+        contentIndex: 0,
+        delta,
+        partial: assistantMessage(text, timestamp),
+      },
+    },
+    seq,
+  );
+
+const stubFetch = (
+  implementation: (
+    input: RequestInfo | URL,
+    init?: RequestInit,
+  ) => Promise<Response>,
+) => {
+  const fetchMock = vi.fn(implementation);
+  vi.stubGlobal("fetch", fetchMock);
+  onTestFinished(() => {
+    vi.unstubAllGlobals();
+  });
+  return fetchMock;
+};
+
+const stubDeferredFetch = () => {
+  const response = Promise.withResolvers<Response>();
+  const fetchMock = stubFetch(() => response.promise);
+  return { fetchMock, response };
+};
+
+const stubAbortableFetch = () =>
+  stubFetch(
+    (_input, init) =>
+      new Promise((_resolve, reject) => {
+        const signal = init?.signal;
+        signal?.addEventListener("abort", () => reject(signal.reason), {
+          once: true,
+        });
+      }),
+  );
+
 describe("PiThreadController", () => {
   it("seeds state from a snapshot on load and flips loadState", async () => {
     const client = createFakeClient(
@@ -533,7 +583,7 @@ describe("PiThreadController", () => {
     },
   );
 
-  it("cancels a queued run first seen in a snapshot while Stop clears the queue", async () => {
+  const createQueuedRun = () => {
     const client = createFakeClient();
     const controller = new PiThreadController(client, THREAD);
     controller.connect();
@@ -547,6 +597,11 @@ describe("PiThreadController", () => {
       followUp: string[];
     }>();
     client.clearQueue = vi.fn(() => clear.promise);
+    return { client, controller, clear };
+  };
+
+  it("cancels a queued run first seen in a snapshot while Stop clears the queue", async () => {
+    const { client, controller, clear } = createQueuedRun();
     const cancel = controller.captureCancel();
     const clearing = controller.clearQueue();
 
@@ -568,19 +623,7 @@ describe("PiThreadController", () => {
   });
 
   it("preserves a locally started run despite a queue at Stop", async () => {
-    const client = createFakeClient();
-    const controller = new PiThreadController(client, THREAD);
-    controller.connect();
-    client.emit(ev({ type: "agent_start" }, 1));
-    client.emit(
-      ev({ type: "queue_update", steering: [], followUp: ["queued"] }, 2),
-    );
-
-    const clear = Promise.withResolvers<{
-      steering: string[];
-      followUp: string[];
-    }>();
-    client.clearQueue = vi.fn(() => clear.promise);
+    const { client, controller, clear } = createQueuedRun();
     const cancel = controller.captureCancel();
     const clearing = controller.clearQueue();
 
@@ -1015,6 +1058,65 @@ describe("PiThreadController", () => {
     expect(controller.getState().lastSeq).toBe(2);
   });
 
+  it("stops running when a retry is cancelled during its backoff", () => {
+    const client = createFakeClient();
+    const controller = new PiThreadController(client, THREAD);
+    controller.connect();
+
+    client.emit(ev({ type: "agent_start" }, 1));
+    client.emit(ev({ type: "agent_end", willRetry: true }, 2));
+    client.emit(ev({ type: "auto_retry_start", attempt: 1, delayMs: 2000 }, 3));
+    client.emit(ev({ type: "auto_retry_end", success: false }, 4));
+    expect(controller.getStateSnapshot().runStatus).toBe("running");
+
+    const notified = vi.fn();
+    controller.subscribe(notified);
+    client.emit(ev({ type: "agent_settled" }, 5));
+
+    expect(notified).toHaveBeenCalled();
+    expect(controller.getStateSnapshot().runStatus).toBe("idle");
+    expect(controller.getStateSnapshot().metadata.status).toBe("idle");
+  });
+
+  it("keeps a new send running when the previous run settles late", async () => {
+    const client = createFakeClient();
+    let rejectSend: (error: Error) => void = () => {};
+    const sendMessage = vi.spyOn(client, "sendMessage").mockImplementation(
+      () =>
+        new Promise<void>((_, reject) => {
+          rejectSend = reject;
+        }),
+    );
+    const controller = new PiThreadController(client, THREAD);
+    controller.connect();
+
+    client.emit(ev({ type: "agent_start" }, 1));
+    client.emit(ev({ type: "agent_end" }, 2));
+    const send = controller.sendMessage(userMessage("next"));
+    client.emit(ev({ type: "agent_settled" }, 3));
+
+    expect(controller.getState().runStatus).toBe("running");
+    expect(controller.getState().lastSeq).toBe(3);
+
+    await vi.waitFor(() => expect(sendMessage).toHaveBeenCalled());
+    rejectSend(new Error("offline"));
+    await expect(send).rejects.toThrow("offline");
+    expect(controller.getState().runStatus).toBe("failed");
+  });
+
+  it("settles a new send once its own run has started", async () => {
+    const client = createFakeClient();
+    const controller = new PiThreadController(client, THREAD);
+    controller.connect();
+
+    await controller.sendMessage(userMessage("next"));
+    client.emit(ev({ type: "agent_start" }, 1));
+    client.emit(ev({ type: "agent_end", willRetry: true }, 2));
+    client.emit(ev({ type: "agent_settled" }, 3));
+
+    expect(controller.getState().runStatus).toBe("idle");
+  });
+
   it("refreshes snapshots for appended entry variants without companion events", async () => {
     const client = createFakeClient();
     const getThread = vi.spyOn(client, "getThread");
@@ -1091,17 +1193,7 @@ describe("PiThreadController", () => {
   });
 
   it("shows URL image messages while their bytes are loading", async () => {
-    let resolveResponse!: (response: Response) => void;
-    const fetchMock = vi.fn(
-      () =>
-        new Promise<Response>((resolve) => {
-          resolveResponse = resolve;
-        }),
-    );
-    vi.stubGlobal("fetch", fetchMock);
-    onTestFinished(() => {
-      vi.unstubAllGlobals();
-    });
+    const { fetchMock, response } = stubDeferredFetch();
     const client = createFakeClient();
     const controller = new PiThreadController(client, THREAD);
     const image = "https://cdn.example.com/image.png";
@@ -1119,7 +1211,7 @@ describe("PiThreadController", () => {
     expect(client.sent).toHaveLength(0);
 
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
-    resolveResponse(
+    response.resolve(
       new Response(new Uint8Array([0, 1, 2]), {
         headers: { "content-type": "image/png" },
       }),
@@ -1128,17 +1220,7 @@ describe("PiThreadController", () => {
   });
 
   it("preserves send order while URL image bytes are loading", async () => {
-    let resolveResponse!: (response: Response) => void;
-    const fetchMock = vi.fn(
-      () =>
-        new Promise<Response>((resolve) => {
-          resolveResponse = resolve;
-        }),
-    );
-    vi.stubGlobal("fetch", fetchMock);
-    onTestFinished(() => {
-      vi.unstubAllGlobals();
-    });
+    const { fetchMock, response } = stubDeferredFetch();
     const client = createFakeClient();
     const controller = new PiThreadController(client, THREAD);
 
@@ -1151,7 +1233,7 @@ describe("PiThreadController", () => {
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
     expect(client.sent).toHaveLength(0);
 
-    resolveResponse(
+    response.resolve(
       new Response(new Uint8Array([0, 1, 2]), {
         headers: { "content-type": "image/png" },
       }),
@@ -1167,22 +1249,7 @@ describe("PiThreadController", () => {
   });
 
   it("aborts every send that has not reached Pi", async () => {
-    let fetchSignal: AbortSignal | undefined;
-    const fetchMock = vi.fn(
-      (_input: RequestInfo | URL, init?: RequestInit) =>
-        new Promise<Response>((_resolve, reject) => {
-          fetchSignal = init?.signal ?? undefined;
-          fetchSignal?.addEventListener(
-            "abort",
-            () => reject(fetchSignal?.reason),
-            { once: true },
-          );
-        }),
-    );
-    vi.stubGlobal("fetch", fetchMock);
-    onTestFinished(() => {
-      vi.unstubAllGlobals();
-    });
+    const fetchMock = stubAbortableFetch();
     const client = createFakeClient();
     const controller = new PiThreadController(client, THREAD);
 
@@ -1202,7 +1269,7 @@ describe("PiThreadController", () => {
 
     expect(isMessageNotSentError(firstError)).toBe(true);
     expect(isMessageNotSentError(secondError)).toBe(true);
-    expect(fetchSignal?.aborted).toBe(true);
+    expect(fetchMock.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
     expect(client.sent).toHaveLength(0);
     expect(controller.getProjectedMessages()).toEqual([]);
     expect(controller.getState()).toMatchObject({
@@ -1245,34 +1312,17 @@ describe("PiThreadController", () => {
   });
 
   it("contains image preparation abandoned by disposal", async () => {
-    let fetchSignal: AbortSignal | undefined;
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(
-        (_input: RequestInfo | URL, init?: RequestInit) =>
-          new Promise<Response>((_resolve, reject) => {
-            fetchSignal = init?.signal ?? undefined;
-            fetchSignal?.addEventListener(
-              "abort",
-              () => reject(fetchSignal?.reason),
-              { once: true },
-            );
-          }),
-      ),
-    );
-    onTestFinished(() => {
-      vi.unstubAllGlobals();
-    });
+    const fetchMock = stubAbortableFetch();
     const controller = new PiThreadController(createFakeClient(), THREAD);
 
     const send = controller.sendMessage(
       userMessageWithImage("look", "https://cdn.example.com/image.png"),
     );
-    await vi.waitFor(() => expect(fetchSignal).toBeDefined());
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
     controller.dispose();
 
     await expect(send).resolves.toBeUndefined();
-    expect(fetchSignal?.aborted).toBe(true);
+    expect(fetchMock.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
   });
 
   it("preserves failures from sends accepted before disposal", async () => {
@@ -1315,24 +1365,7 @@ describe("PiThreadController", () => {
   });
 
   it("keeps newer Pi state when an image send is cancelled", async () => {
-    let fetchSignal: AbortSignal | undefined;
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(
-        (_input: RequestInfo | URL, init?: RequestInit) =>
-          new Promise<Response>((_resolve, reject) => {
-            fetchSignal = init?.signal ?? undefined;
-            fetchSignal?.addEventListener(
-              "abort",
-              () => reject(fetchSignal?.reason),
-              { once: true },
-            );
-          }),
-      ),
-    );
-    onTestFinished(() => {
-      vi.unstubAllGlobals();
-    });
+    const fetchMock = stubAbortableFetch();
     const client = createFakeClient();
     const controller = new PiThreadController(client, THREAD);
 
@@ -1340,7 +1373,7 @@ describe("PiThreadController", () => {
       userMessageWithImage("look", "https://cdn.example.com/image.png"),
     );
     const sendResult = send.catch((error: unknown) => error);
-    await vi.waitFor(() => expect(fetchSignal).toBeDefined());
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
 
     client.emit(ev({ type: "agent_start" }, 1));
     await controller.cancel();
@@ -1409,30 +1442,13 @@ describe("PiThreadController", () => {
       "previous send failed",
     );
 
-    let fetchSignal: AbortSignal | undefined;
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(
-        (_input: RequestInfo | URL, init?: RequestInit) =>
-          new Promise<Response>((_resolve, reject) => {
-            fetchSignal = init?.signal ?? undefined;
-            fetchSignal?.addEventListener(
-              "abort",
-              () => reject(fetchSignal?.reason),
-              { once: true },
-            );
-          }),
-      ),
-    );
-    onTestFinished(() => {
-      vi.unstubAllGlobals();
-    });
+    const fetchMock = stubAbortableFetch();
 
     const send = controller.sendMessage(
       userMessageWithImage("second", "https://cdn.example.com/image.png"),
     );
     const sendResult = send.catch((error: unknown) => error);
-    await vi.waitFor(() => expect(fetchSignal).toBeDefined());
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
 
     await controller.cancel();
     expect(isMessageNotSentError(await sendResult)).toBe(true);
@@ -1445,17 +1461,7 @@ describe("PiThreadController", () => {
   });
 
   it("contains late image failures when another source is invalid", async () => {
-    let rejectFetch!: (error: Error) => void;
-    const fetchMock = vi.fn(
-      () =>
-        new Promise<Response>((_resolve, reject) => {
-          rejectFetch = reject;
-        }),
-    );
-    vi.stubGlobal("fetch", fetchMock);
-    onTestFinished(() => {
-      vi.unstubAllGlobals();
-    });
+    const { fetchMock, response } = stubDeferredFetch();
     const unhandledRejections: unknown[] = [];
     const onUnhandledRejection = (reason: unknown) => {
       unhandledRejections.push(reason);
@@ -1481,7 +1487,7 @@ describe("PiThreadController", () => {
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
     await sendRejection;
 
-    rejectFetch(new Error("late fetch failure"));
+    response.reject(new Error("late fetch failure"));
     await new Promise((resolve) => setTimeout(resolve, 0));
 
     expect(unhandledRejections).toEqual([]);
@@ -1517,19 +1523,7 @@ describe("PiThreadController", () => {
   });
 
   it("reports image failures after unrelated Pi events", async () => {
-    let resolveResponse!: (response: Response) => void;
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(
-        () =>
-          new Promise<Response>((resolve) => {
-            resolveResponse = resolve;
-          }),
-      ),
-    );
-    onTestFinished(() => {
-      vi.unstubAllGlobals();
-    });
+    const { fetchMock, response } = stubDeferredFetch();
     const client = createFakeClient();
     const controller = new PiThreadController(client, THREAD);
 
@@ -1539,9 +1533,9 @@ describe("PiThreadController", () => {
     const rejected = expect(send).rejects.toThrow(
       "Failed to load Pi image attachment: 404 Not Found",
     );
-    await vi.waitFor(() => expect(resolveResponse).toBeDefined());
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
     client.emit(ev({ type: "queue_update", steering: [], followUp: [] }, 1));
-    resolveResponse(
+    response.resolve(
       new Response("missing", { status: 404, statusText: "Not Found" }),
     );
     await rejected;
@@ -1554,19 +1548,7 @@ describe("PiThreadController", () => {
   });
 
   it("preserves authoritative run status while reporting image failures", async () => {
-    let resolveResponse!: (response: Response) => void;
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(
-        () =>
-          new Promise<Response>((resolve) => {
-            resolveResponse = resolve;
-          }),
-      ),
-    );
-    onTestFinished(() => {
-      vi.unstubAllGlobals();
-    });
+    const { fetchMock, response } = stubDeferredFetch();
     const client = createFakeClient();
     const controller = new PiThreadController(client, THREAD);
 
@@ -1576,9 +1558,9 @@ describe("PiThreadController", () => {
     const rejected = expect(send).rejects.toThrow(
       "Failed to load Pi image attachment: 404 Not Found",
     );
-    await vi.waitFor(() => expect(resolveResponse).toBeDefined());
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
     client.emit(ev({ type: "agent_start" }, 1));
-    resolveResponse(
+    response.resolve(
       new Response("missing", { status: 404, statusText: "Not Found" }),
     );
     await rejected;
@@ -2051,19 +2033,7 @@ describe("PiThreadController", () => {
   });
 
   it("clears a queued send parked behind image preparation", async () => {
-    let resolveResponse!: (response: Response) => void;
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(
-        () =>
-          new Promise<Response>((resolve) => {
-            resolveResponse = resolve;
-          }),
-      ),
-    );
-    onTestFinished(() => {
-      vi.unstubAllGlobals();
-    });
+    const { response } = stubDeferredFetch();
     const client = createFakeClient();
     const controller = new PiThreadController(client, THREAD);
 
@@ -2084,7 +2054,7 @@ describe("PiThreadController", () => {
       followUp: [],
     });
 
-    resolveResponse(
+    response.resolve(
       new Response(new Uint8Array([0, 1, 2]), {
         headers: { "content-type": "image/png" },
       }),
@@ -2208,21 +2178,7 @@ describe("PiThreadController", () => {
     notify.mockClear();
 
     for (let i = 0; i < 1000; i++) {
-      client.emit(
-        ev(
-          {
-            type: "message_update",
-            message: assistantMessage(`token-${i}`, 1),
-            assistantMessageEvent: {
-              type: "text_delta",
-              contentIndex: 0,
-              delta: `token-${i}`,
-              partial: assistantMessage(`token-${i}`, 1),
-            },
-          },
-          i + 2,
-        ),
-      );
+      client.emit(textUpdate(`token-${i}`, i + 2));
     }
 
     expect(scheduled).toHaveLength(1);
@@ -2271,21 +2227,7 @@ describe("PiThreadController", () => {
     const stableUser = before[0]!;
     const stableRepositoryItem = controller.getMessageRepository().messages[0];
 
-    client.emit(
-      ev(
-        {
-          type: "message_update",
-          message: assistantMessage("ab", 2),
-          assistantMessageEvent: {
-            type: "text_delta",
-            contentIndex: 0,
-            delta: "b",
-            partial: assistantMessage("ab", 2),
-          },
-        },
-        3,
-      ),
-    );
+    client.emit(textUpdate("ab", 3, { delta: "b", timestamp: 2 }));
     scheduled[0]!();
 
     const after = controller.getProjectedMessages();
@@ -2331,21 +2273,7 @@ describe("PiThreadController", () => {
     );
     prefixRoleReads = 0;
 
-    client.emit(
-      ev(
-        {
-          type: "message_update",
-          message: assistantMessage("ab", 501),
-          assistantMessageEvent: {
-            type: "text_delta",
-            contentIndex: 0,
-            delta: "b",
-            partial: assistantMessage("ab", 501),
-          },
-        },
-        3,
-      ),
-    );
+    client.emit(textUpdate("ab", 3, { delta: "b", timestamp: 501 }));
     scheduled.at(-1)!();
 
     expect(prefixRoleReads).toBe(2);
@@ -2370,21 +2298,7 @@ describe("PiThreadController state snapshot", () => {
     expect(settled).toBe(controller.getState());
     notify.mockClear();
 
-    client.emit(
-      ev(
-        {
-          type: "message_update",
-          message: assistantMessage("a", 1),
-          assistantMessageEvent: {
-            type: "text_delta",
-            contentIndex: 0,
-            delta: "a",
-            partial: assistantMessage("a", 1),
-          },
-        },
-        2,
-      ),
-    );
+    client.emit(textUpdate("a", 2));
 
     expect(controller.getState()).not.toBe(settled);
     expect(controller.getStateSnapshot()).toBe(settled);
@@ -2436,21 +2350,7 @@ describe("PiThreadController state snapshot", () => {
     client.emit(
       ev({ type: "message_start", message: assistantMessage("", 1) }, 1),
     );
-    client.emit(
-      ev(
-        {
-          type: "message_update",
-          message: assistantMessage("a", 1),
-          assistantMessageEvent: {
-            type: "text_delta",
-            contentIndex: 0,
-            delta: "a",
-            partial: assistantMessage("a", 1),
-          },
-        },
-        2,
-      ),
-    );
+    client.emit(textUpdate("a", 2));
     scheduled.at(-1)!();
     const projection = controller.getMessageRepository();
     notify.mockClear();
@@ -2513,21 +2413,7 @@ describe("PiThreadController state snapshot", () => {
     );
     const repositoryBeforeFrame = controller.getMessageRepository();
 
-    client.emit(
-      ev(
-        {
-          type: "message_update",
-          message: assistantMessage("a", 1),
-          assistantMessageEvent: {
-            type: "text_delta",
-            contentIndex: 0,
-            delta: "a",
-            partial: assistantMessage("a", 1),
-          },
-        },
-        2,
-      ),
-    );
+    client.emit(textUpdate("a", 2));
     client.emit(
       ev({ type: "queue_update", steering: ["now"], followUp: [] }, 3),
     );

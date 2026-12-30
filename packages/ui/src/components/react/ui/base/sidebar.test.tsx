@@ -46,60 +46,49 @@ const renderSidebar = (side: "left" | "right") =>
   );
 
 describe("base sidebar RTL", () => {
-  it("anchors the desktop container to the logical start edge for side=left", () => {
-    setViewportWidth(1024);
-    const { container } = renderSidebar("left");
+  it.each([
+    { side: "left", edge: "start", opposite: "end" },
+    { side: "right", edge: "end", opposite: "start" },
+  ] as const)(
+    "anchors the desktop container to the logical $edge edge for side=$side",
+    ({ side, edge, opposite }) => {
+      setViewportWidth(1024);
+      const { container } = renderSidebar(side);
 
-    const sidebarContainer = container.querySelector(
-      '[data-slot="sidebar-container"]',
-    )!;
-    expect(sidebarContainer.getAttribute("data-side")).toBe("left");
-    expect(sidebarContainer.className).toContain("data-[side=left]:start-0");
-    expect(physicalEdgeUtilities(sidebarContainer)).toEqual([]);
-  });
+      const sidebarContainer = container.querySelector(
+        '[data-slot="sidebar-container"]',
+      )!;
+      expect(sidebarContainer.getAttribute("data-side")).toBe(side);
+      const classes = [...sidebarContainer.classList];
+      expect(classes).toContain(`data-[side=${side}]:${edge}-0`);
+      expect(classes).not.toContain(`data-[side=${side}]:${opposite}-0`);
+      expect(physicalEdgeUtilities(sidebarContainer)).toEqual([]);
+    },
+  );
 
-  it("anchors the desktop container to the logical end edge for side=right", () => {
-    setViewportWidth(1024);
-    const { container } = renderSidebar("right");
-
-    const sidebarContainer = container.querySelector(
-      '[data-slot="sidebar-container"]',
-    )!;
-    expect(sidebarContainer.getAttribute("data-side")).toBe("right");
-    expect(sidebarContainer.className).toContain("data-[side=right]:end-0");
-    expect(physicalEdgeUtilities(sidebarContainer)).toEqual([]);
-  });
-
-  it("keeps the rail on logical offsets at the sidebar boundary", () => {
+  it("keeps the rail on logical offsets and flips its transform and resize cursors under rtl", () => {
     setViewportWidth(1024);
     const { container } = renderSidebar("left");
 
     const rail = container.querySelector('[data-slot="sidebar-rail"]')!;
-    expect(rail.className).toContain("group-data-[side=left]:-end-4");
-    expect(rail.className).toContain("group-data-[side=right]:start-0");
-    expect(rail.className).toContain(
+    const classes = [...rail.classList];
+    expect(classes).toContain("group-data-[side=left]:-end-4");
+    expect(classes).toContain("group-data-[side=right]:start-0");
+    expect(classes).toContain(
       "[[data-side=left][data-collapsible=offcanvas]_&]:-end-2",
     );
-    expect(rail.className).toContain(
+    expect(classes).toContain(
       "[[data-side=right][data-collapsible=offcanvas]_&]:-start-2",
     );
     expect(physicalEdgeUtilities(rail)).toEqual([]);
-  });
 
-  it("flips the rail transform and resize cursors under rtl", () => {
-    setViewportWidth(1024);
-    const { container } = renderSidebar("left");
-
-    const rail = container.querySelector('[data-slot="sidebar-rail"]')!;
-    expect(rail.className).toContain("-translate-x-1/2");
-    expect(rail.className).toContain("rtl:translate-x-1/2");
-    expect(rail.className).toContain("rtl:in-data-[side=left]:cursor-e-resize");
-    expect(rail.className).toContain(
-      "rtl:in-data-[side=right]:cursor-w-resize",
-    );
+    expect(classes).toContain("-translate-x-1/2");
+    expect(classes).toContain("rtl:translate-x-1/2");
+    expect(classes).toContain("rtl:in-data-[side=left]:cursor-e-resize");
+    expect(classes).toContain("rtl:in-data-[side=right]:cursor-w-resize");
     // an `ltr:`/`rtl:` pair would state the same value in both directions,
     // which reads as direction-aware while flipping nothing
-    expect([...rail.classList].filter((t) => t.startsWith("ltr:"))).toEqual([]);
+    expect(classes.filter((t) => t.startsWith("ltr:"))).toEqual([]);
   });
 
   it.each(["left", "right"] as const)(

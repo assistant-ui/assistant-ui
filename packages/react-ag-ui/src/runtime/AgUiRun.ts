@@ -16,7 +16,7 @@ export class AgUiRun {
   readonly importedRunAssistants = new Set<string>();
   readonly retainedSnapshots = new Map<
     string,
-    { message: ThreadAssistantMessage; toolCallIds: ReadonlySet<string> }
+    { message: ThreadAssistantMessage; toolCallIds: Set<string> }
   >();
   frameOwnerIds = new Set<string>();
   snapshotToolCallIds = new Set<string>();

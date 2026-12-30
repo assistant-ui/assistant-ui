@@ -12,12 +12,36 @@ export type StagedEntry = {
   transcriptStatus?: "unsent" | "sent";
 };
 
+/** A frontend tool result the graph does not have yet. */
+export type HeldToolResult = {
+  message: {
+    /** Tells the server, and the copy the SDK shows at once, what was sent. */
+    id: string;
+    type: "tool";
+    name?: string | undefined;
+    tool_call_id: string;
+    content: string;
+    artifact?: unknown;
+    status: "error" | "success";
+  };
+  config: Record<string, unknown> | undefined;
+  /** How many calls had this id by then; a provider may reuse one. */
+  occurrence: number;
+  /**
+   * `held` waits for the other calls of its turn. `sending` left with a submit
+   * whose run has not started yet. `stopped` waits for the user, as Stop or a
+   * failed submit came first.
+   */
+  status: "held" | "sending" | "stopped";
+};
+
 export type LangChainThreadState = {
   forkGeneration: number;
   forkPending: boolean;
   stagedEntries: ReadonlyMap<string, StagedEntry>;
   stagedBaseMessages: LangChainBaseMessage[] | null;
   visibleStagedMessages: LangChainBaseMessage[] | null;
+  heldToolResults: ReadonlyMap<string, HeldToolResult>;
 };
 
 export type LangChainThreadAction =
@@ -53,7 +77,10 @@ export type LangChainThreadAction =
       type: "promote";
       messages: readonly LangChainBaseMessage[];
       visibleMessages: readonly LangChainBaseMessage[];
-    };
+    }
+  | { type: "holdToolResults"; results: readonly HeldToolResult[] }
+  | { type: "stopToolResults" }
+  | { type: "dropToolResults"; toolCallIds: Iterable<string> };
 
 export const createLangChainThreadState = (): LangChainThreadState => ({
   forkGeneration: 0,
@@ -61,6 +88,7 @@ export const createLangChainThreadState = (): LangChainThreadState => ({
   stagedEntries: new Map(),
   stagedBaseMessages: null,
   visibleStagedMessages: null,
+  heldToolResults: new Map(),
 });
 
 const humanContentText = (content: LangChainBaseMessage["content"]) => {
@@ -234,6 +262,31 @@ export const reduceLangChainThreadState = (
               )
             : null,
       };
+    }
+    case "holdToolResults": {
+      if (action.results.length === 0) return state;
+      const heldToolResults = new Map(state.heldToolResults);
+      for (const result of action.results)
+        heldToolResults.set(result.message.tool_call_id, result);
+      return { ...state, heldToolResults };
+    }
+    case "stopToolResults":
+      if (state.heldToolResults.size === 0) return state;
+      return {
+        ...state,
+        heldToolResults: new Map(
+          [...state.heldToolResults].map(([id, result]) => [
+            id,
+            { ...result, status: "stopped" as const },
+          ]),
+        ),
+      };
+    case "dropToolResults": {
+      const heldToolResults = new Map(state.heldToolResults);
+      for (const id of action.toolCallIds) heldToolResults.delete(id);
+      return heldToolResults.size === state.heldToolResults.size
+        ? state
+        : { ...state, heldToolResults };
     }
   }
 };

@@ -19,6 +19,7 @@ const web = {
         __dirname,
         "src/components/react/assistant-ui",
       ),
+      "@/components/icons": resolve(__dirname, "src/components/react/icons"),
       "@/components/ui/radix": resolve(
         __dirname,
         "src/components/react/ui/radix",
@@ -33,6 +34,7 @@ export default defineConfig({
   test: {
     coverage: {
       include: ["src/**/*.{ts,tsx,vue}"],
+      exclude: ["src/__tests__/**"],
       thresholds: {
         lines: 60,
         functions: 53,

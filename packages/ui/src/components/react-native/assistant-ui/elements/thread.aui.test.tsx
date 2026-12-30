@@ -838,6 +838,7 @@ describe("Thread", () => {
       h.makeMessage({
         status: { type: "running" },
         parts: [
+          { type: "text", text: "Summary" },
           {
             type: "image",
             image: "https://example.com/image.png",
@@ -880,6 +881,25 @@ describe("Thread", () => {
     );
     expect(triggers).toHaveLength(1);
     expect(triggers[0]?.getAttribute("data-active")).toBe("true");
+
+    await render({
+      components: {
+        AssistantParts: {
+          Text: ({ text }) => <Text>External: {text}</Text>,
+          Image: ({ image }) => <Text>Link: {image}</Text>,
+          File: ({ filename }) => <Text>File: {filename}</Text>,
+        },
+      },
+    });
+    expect(container.textContent).toContain("External: Summary");
+    expect(container.textContent).toContain(
+      "Link: https://example.com/image.png",
+    );
+    expect(container.textContent).toContain("File: report.pdf");
+    expect(container.querySelector('[data-testid="image-part"]')).toBeNull();
+    expect(
+      container.querySelectorAll('[data-testid="reasoning-trigger"]'),
+    ).toHaveLength(1);
   });
 
   it("leaves redacted reasoning out of the group layout", async () => {
@@ -1019,6 +1039,9 @@ describe("Thread", () => {
 
     await render();
 
+    expect(
+      container.querySelector('[aria-label="Edit message"]'),
+    ).not.toBeNull();
     expect(container.textContent).toContain("Cancel");
     expect(container.textContent).toContain("Update");
   });

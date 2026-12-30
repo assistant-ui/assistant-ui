@@ -15,6 +15,7 @@ import {
   type ToolModelContentPart,
 } from "@assistant-ui/react";
 import {
+  normalizeMediaType,
   parseDataUrl,
   resolveFileMediaType,
   resolveImageMediaType,
@@ -384,7 +385,10 @@ const getToolModelContent = (
     { type: "text", text: state.output },
     ...attachments.flatMap((attachment) => {
       if (typeof attachment?.url !== "string") return [];
-      const parsed = parseDataUrl(attachment.url, attachment.mime);
+      const parsed = parseDataUrl(
+        attachment.url,
+        normalizeMediaType(attachment.mime),
+      );
       if (!parsed) return [];
       return [
         {
@@ -658,7 +662,7 @@ const splitUserParts = (
             part.image,
             (part as { contentType?: string }).contentType,
           )
-        : resolveFileMediaType(part.data, part.mimeType);
+        : resolveFileMediaType(part);
     attachments.push({
       id: attachments.length.toString(),
       type: mediaType.startsWith("image/") ? "image" : "file",
@@ -685,6 +689,12 @@ const projectUserFileAttachment = (
   };
 };
 
+export const isUserSyntheticComment = (part: Extract<Part, { type: "text" }>) =>
+  isRecord(part.metadata) &&
+  isRecord(part.metadata.opencodeComment) &&
+  typeof part.metadata.opencodeComment.path === "string" &&
+  typeof part.metadata.opencodeComment.comment === "string";
+
 const projectUserMessage = (
   message: OpenCodeServerMessage,
 ): { content: ProjectedContentPart[]; attachments: ProjectedAttachment[] } => {
@@ -693,15 +703,28 @@ const projectUserMessage = (
   }
 
   const content: ProjectedContentPart[] = [];
+  const allContent: ProjectedContentPart[] = [];
   const attachments: ProjectedAttachment[] = [];
+  let hasVisibleText = false;
   for (const part of message.parts) {
     if (part.type === "text") {
-      content.push({ type: "text", id: part.id, text: part.text ?? "" });
+      const text = part.text ?? "";
+      const projected = { type: "text" as const, id: part.id, text };
+      allContent.push(projected);
+      if (!part.synthetic || isUserSyntheticComment(part)) {
+        content.push(projected);
+        if (typeof text === "string" && text.trim().length > 0) {
+          hasVisibleText = true;
+        }
+      }
     } else if (part.type === "file") {
       attachments.push(projectUserFileAttachment(part));
     }
   }
-  return { content, attachments };
+  return {
+    content: hasVisibleText || attachments.length > 0 ? content : allContent,
+    attachments,
+  };
 };
 
 const getMessageStatus = (
@@ -952,12 +975,43 @@ function projectMessages(
   messageTiming: Record<string, MessageTiming>,
   cache?: typeof projectedGroupCache,
 ): OpenCodeProjectedThreadMessage[] {
-  const serverMessageGroups = groupServerMessages(
-    state.messageOrder.flatMap((messageId: string) => {
-      const message = state.messagesById[messageId];
-      return message ? [message] : [];
-    }),
-  );
+  const pending = Object.values(
+    state.pendingUserMessages,
+  ) as PendingUserMessage[];
+  const revert = state.session?.revert;
+  let end = state.messageOrder.length;
+  if (revert) {
+    const index = state.messageOrder.indexOf(revert.messageID);
+    if (index >= 0) end = index;
+    else {
+      // Cleanup removes the original prompt before the rest of the reverted turns.
+      const next =
+        pending.find((item) => item.sourceId === revert.messageID) ??
+        pending.find(
+          (item) => item.sourceId === null && item.status === "pending",
+        );
+      if (next?.parentId === null) end = 0;
+      else if (next) {
+        const parent = state.messageOrder.indexOf(next.parentId);
+        if (parent >= 0) end = parent + 1;
+      }
+    }
+  }
+  const visible: OpenCodeServerMessage[] = [];
+  for (let i = 0; i < end; i++) {
+    const message = state.messagesById[state.messageOrder[i]!];
+    if (message) visible.push(message);
+  }
+  if (revert?.partID) {
+    const message = state.messagesById[revert.messageID];
+    if (message) {
+      const at = message.parts.findIndex((part) => part.id === revert.partID);
+      if (at < 0) visible.push(message);
+      else if (at > 0)
+        visible.push({ ...message, parts: message.parts.slice(0, at) });
+    }
+  }
+  const serverMessageGroups = groupServerMessages(visible);
 
   const serverMessages = serverMessageGroups
     .map((group) =>
@@ -967,9 +1021,7 @@ function projectMessages(
       (message): message is OpenCodeProjectedThreadMessage => message !== null,
     );
 
-  const pendingMessages = (
-    Object.values(state.pendingUserMessages) as PendingUserMessage[]
-  )
+  const pendingMessages = pending
     .sort((left, right) => left.createdAt - right.createdAt)
     .map((pending) => projectPendingMessage(pending));
 

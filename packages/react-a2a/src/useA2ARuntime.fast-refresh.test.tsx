@@ -68,21 +68,21 @@ const keepsStreamAcrossRefresh = async (
   exit: "hidden" | "unmount",
   inActivity: boolean,
 ) => {
-  let signal: AbortSignal | undefined;
   const client = {
     getAgentCard: vi.fn().mockResolvedValue(undefined),
-    streamMessage: vi.fn((_message, _configuration, _metadata, runSignal) => {
-      signal = runSignal as AbortSignal;
-      return {
-        async *[Symbol.asyncIterator]() {
-          await new Promise<void>((resolve) =>
-            signal!.addEventListener("abort", () => resolve(), {
-              once: true,
-            }),
-          );
-        },
-      };
-    }),
+    streamMessage: vi.fn(
+      (_message, _configuration, _metadata, signal: AbortSignal) => {
+        return {
+          async *[Symbol.asyncIterator]() {
+            await new Promise<void>((resolve) =>
+              signal.addEventListener("abort", () => resolve(), {
+                once: true,
+              }),
+            );
+          },
+        };
+      },
+    ),
   } as unknown as A2AClient;
   const attach = vi.spyOn(A2AThreadController.prototype, "attachRuntime");
   const detach = vi.spyOn(A2AThreadController.prototype, "detachRuntime");
@@ -99,8 +99,9 @@ const keepsStreamAcrossRefresh = async (
     void runtime.thread.append("hello");
   });
   await waitFor(() => expect(client.streamMessage).toHaveBeenCalledOnce());
-
+  const signal = vi.mocked(client.streamMessage).mock.calls[0]![3];
   await refresh(Before, After);
+  expect(client.streamMessage).toHaveBeenCalledOnce();
   expect(signal?.aborted).toBe(false);
   expect(detach).not.toHaveBeenCalled();
   expect(attach.mock.instances.at(-1)).toBe(core);

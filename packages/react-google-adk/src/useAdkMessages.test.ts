@@ -26,7 +26,12 @@ import { createAdkStream } from "./AdkClient";
 import { AdkEventAccumulator } from "./AdkEventAccumulator";
 import { createAdkSessionAdapter } from "./AdkSessionAdapter";
 import { getPendingCancellations } from "./convertToAdkMessages";
-import type { AdkEvent, AdkMessage, AdkStreamCallback } from "./types";
+import type {
+  AdkEvent,
+  AdkEventPart,
+  AdkMessage,
+  AdkStreamCallback,
+} from "./types";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -441,6 +446,46 @@ describe("ADK stream lifecycle", () => {
     const { runConfigByToolCallId } = result.current.controller.getState();
     expect(runConfigByToolCallId.get("tool-1")).toBe(runConfig);
     expect(runConfigByToolCallId.get("tool-2")).toBe(runConfig);
+  });
+
+  it("attributes a parallel branch's tool call that lands behind newer messages", async () => {
+    const runConfig = { custom: { model: "model-a" } };
+    const branchEvent = (
+      author: string,
+      parts: AdkEventPart[],
+      partial = false,
+    ): AdkEvent => ({
+      id: `${author}-${parts.length}-${partial}`,
+      invocationId: "inv-1",
+      author,
+      branch: `research.${author}`,
+      partial,
+      content: { role: "model", parts },
+    });
+    const stream: AdkStreamCallback = async function* () {
+      yield branchEvent("weather", [{ text: "Checking." }], true);
+      yield branchEvent("news", [{ text: "Markets are up." }]);
+      yield branchEvent("sports", [{ text: "Home side won." }]);
+      yield branchEvent("weather", [
+        { functionCall: { id: "tool-1", name: "forecast", args: {} } },
+      ]);
+    };
+    const { result } = renderHook(() => useAdkMessagesInternal({ stream }));
+
+    await act(async () => {
+      await result.current.sendMessage(
+        [{ id: "user-1", type: "human", content: "brief me" }],
+        { runConfig },
+      );
+    });
+
+    expect(
+      result.current.messages.map((message) =>
+        message.type === "ai" ? message.author : message.type,
+      ),
+    ).toEqual(["human", "weather", "news", "sports"]);
+    const { runConfigByToolCallId } = result.current.controller.getState();
+    expect(runConfigByToolCallId.get("tool-1")).toBe(runConfig);
   });
 
   it("marks a run failed only when one of its events carries an error or an error finish reason", async () => {
@@ -2040,79 +2085,35 @@ describe("messageToEvent (contentToParts)", () => {
     },
   );
 
-  it("serializes a file content part as inlineData", () => {
-    const msg: AdkMessage = {
-      id: "m1",
-      type: "human",
-      content: [
-        {
-          type: "file",
-          mimeType: "application/pdf",
-          data: "JVBERi0xLjQK",
-          filename: "report.pdf",
-        },
-      ],
-    };
-    const event = messageToEvent(msg);
-    expect(event.content?.parts).toEqual([
-      {
-        inlineData: {
-          mimeType: "application/pdf",
-          data: "JVBERi0xLjQK",
-          displayName: "report.pdf",
-        },
-      },
-    ]);
-  });
-
-  it("serializes a file_url content part as fileData with mimeType", () => {
-    const msg: AdkMessage = {
-      id: "m1",
-      type: "human",
-      content: [
-        {
-          type: "file_url",
-          url: "gs://bucket/report.pdf",
-          mimeType: "application/pdf",
-        },
-      ],
-    };
-    const event = messageToEvent(msg);
-    expect(event.content?.parts).toEqual([
-      {
-        fileData: {
-          fileUri: "gs://bucket/report.pdf",
-          mimeType: "application/pdf",
-        },
-      },
-    ]);
-  });
-
-  it("serializes a file_url without mimeType as bare fileData", () => {
-    const msg: AdkMessage = {
-      id: "m1",
-      type: "human",
-      content: [{ type: "file_url", url: "gs://bucket/unknown" }],
-    };
-    const event = messageToEvent(msg);
-    expect(event.content?.parts).toEqual([
-      { fileData: { fileUri: "gs://bucket/unknown" } },
-    ]);
-  });
-
-  it("serializes mixed text + file content as multiple parts", () => {
-    const msg: AdkMessage = {
+  it("serializes mixed human content in order with optional file metadata", () => {
+    const event = messageToEvent({
       id: "m1",
       type: "human",
       content: [
         { type: "text", text: "see attached" },
         { type: "file", mimeType: "image/png", data: "AAAA" },
+        {
+          type: "file_url",
+          url: "gs://bucket/report.pdf",
+          mimeType: "application/pdf",
+        },
+        { type: "file_url", url: "gs://bucket/unknown" },
       ],
-    };
-    const event = messageToEvent(msg);
-    expect(event.content?.parts).toEqual([
-      { text: "see attached" },
-      { inlineData: { mimeType: "image/png", data: "AAAA" } },
-    ]);
+    });
+    expect(event.author).toBe("user");
+    expect(event.content).toStrictEqual({
+      role: "user",
+      parts: [
+        { text: "see attached" },
+        { inlineData: { mimeType: "image/png", data: "AAAA" } },
+        {
+          fileData: {
+            fileUri: "gs://bucket/report.pdf",
+            mimeType: "application/pdf",
+          },
+        },
+        { fileData: { fileUri: "gs://bucket/unknown" } },
+      ],
+    });
   });
 });

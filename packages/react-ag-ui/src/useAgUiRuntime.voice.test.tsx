@@ -269,10 +269,13 @@ describe("useAgUiRuntime voice transcripts", () => {
           ),
         ).toHaveLength(1);
       }
-      expect(
-        messages.find((message) => message.id === priorMessage.id)?.metadata
-          .modality,
-      ).toBeUndefined();
+      const prior = messages.find((message) => message.id === priorMessage.id);
+      if (reparent) {
+        expect(prior).toBeUndefined();
+      } else {
+        expect(prior).toBeDefined();
+        expect(prior!.metadata.modality).toBeUndefined();
+      }
     },
   );
 

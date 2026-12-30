@@ -104,6 +104,7 @@ export {
   type FilePartSource,
   httpUrlPattern,
   isParsableUrl,
+  normalizeMediaType,
   parseBase64,
   parseDataUrl,
   resolveFilePartSource,
@@ -126,6 +127,7 @@ export {
 export { detectImageMediaType } from "./utils/image-media-type";
 export {
   resolveAudioWireSource,
+  resolveDeclaredMediaType,
   resolveFileMediaType,
   resolveImageMediaType,
   toMediaWireUrl,

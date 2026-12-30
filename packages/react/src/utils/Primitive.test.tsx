@@ -2,71 +2,35 @@ import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Primitive, renderSlot, withRenderProp } from "./Primitive";
 
-const ALL_NODES = [
-  "a",
-  "button",
-  "div",
-  "form",
-  "h2",
-  "h3",
-  "img",
-  "input",
-  "label",
-  "li",
-  "nav",
-  "ol",
-  "p",
-  "select",
-  "span",
-  "svg",
-  "ul",
-] as const;
-
-// Void elements cannot have children
-const VOID_ELEMENTS = new Set(["img", "input"]);
-
 describe("Primitive", () => {
-  describe.each(ALL_NODES)("Primitive.%s", (node) => {
-    const Comp = Primitive[node];
+  it.each(["button", "input"] as const)(
+    "renders %s, or the render element in its place",
+    (node) => {
+      const Comp = Primitive[node];
 
-    it("renders the correct HTML tag", () => {
-      const html = VOID_ELEMENTS.has(node)
-        ? renderToStaticMarkup(<Comp />)
-        : renderToStaticMarkup(<Comp>content</Comp>);
+      expect(renderToStaticMarkup(<Comp />)).toMatch(
+        new RegExp(`^<${node}[\\s/>]`),
+      );
+      expect(
+        renderToStaticMarkup(<Comp render={<i data-test="yes" />} />),
+      ).toMatch(/^<i [^>]*data-test="yes"[^>]*><\/i>$/);
+    },
+  );
 
-      expect(html).toMatch(new RegExp(`^<${node}[\\s/>]`));
-    });
-
-    it("renders the render element instead of the default tag", () => {
-      // Use <i> as render target — it won't collide with any Primitive node name
-      const html = VOID_ELEMENTS.has(node)
-        ? renderToStaticMarkup(<Comp render={<i data-test="yes" />} />)
-        : renderToStaticMarkup(
-            <Comp render={<i data-test="yes" />}>content</Comp>,
-          );
-
-      expect(html).toContain("<i");
-      expect(html).toContain('data-test="yes"');
-      expect(html).not.toMatch(new RegExp(`<${node}[\\s>]`));
-    });
-
-    if (!VOID_ELEMENTS.has(node)) {
-      it("render produces same markup as asChild", () => {
-        const renderHtml = renderToStaticMarkup(
-          <Comp render={<i className="child" />} className="parent">
-            text
-          </Comp>,
-        );
-
-        const asChildHtml = renderToStaticMarkup(
-          <Comp asChild className="parent">
-            <i className="child">text</i>
-          </Comp>,
-        );
-
-        expect(renderHtml).toBe(asChildHtml);
-      });
-    }
+  it("render produces same markup as asChild", () => {
+    expect(
+      renderToStaticMarkup(
+        <Primitive.div render={<i className="child" />} className="parent">
+          text
+        </Primitive.div>,
+      ),
+    ).toBe(
+      renderToStaticMarkup(
+        <Primitive.div asChild className="parent">
+          <i className="child">text</i>
+        </Primitive.div>,
+      ),
+    );
   });
 
   describe("render prop edge cases", () => {

@@ -295,6 +295,14 @@ describe("session fallback", () => {
 });
 
 describe("describeTarget", () => {
+  it("shortens the element's text without splitting an emoji at the cut", () => {
+    document.body.innerHTML = `<section><p>${"x".repeat(39)}😀 and more</p></section>`;
+    const root = document.querySelector("section")!;
+    expect(describeTarget(document.querySelector("p")!, [root])).toBe(
+      `section > p "${"x".repeat(39)}"`,
+    );
+  });
+
   it("describes the clicked element by a short path and its text", () => {
     document.body.innerHTML = `<section class="hero main"><div><a class="cta" href="#">Get   started <svg></svg></a></div></section>`;
     const root = document.querySelector("section")!;

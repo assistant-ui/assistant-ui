@@ -274,7 +274,7 @@ describe("useInteractablePersistenceQueue", () => {
       ).resolves.toEqual([]);
     });
 
-    it("waits for in-flight and queued saves to the same adapter", async () => {
+    const setupTwoSaves = () => {
       const first = createDeferred();
       const second = createDeferred();
       const save = vi
@@ -283,6 +283,11 @@ describe("useInteractablePersistenceQueue", () => {
         .mockImplementationOnce(() => second.promise);
       const queue = renderQueue(save);
       const adapter = queue.adapterRef.current!;
+      return { first, second, save, queue, adapter };
+    };
+
+    it("waits for in-flight and queued saves to the same adapter", async () => {
+      const { first, second, save, queue, adapter } = setupTwoSaves();
       await startSave(queue, "a", 1);
       queue.setState("a", 2);
       act(() => {
@@ -333,14 +338,7 @@ describe("useInteractablePersistenceQueue", () => {
     });
 
     it("lets a later successful full snapshot supersede an earlier failed batch", async () => {
-      const first = createDeferred();
-      const second = createDeferred();
-      const save = vi
-        .fn<(state: TestState) => Promise<void>>()
-        .mockImplementationOnce(() => first.promise)
-        .mockImplementationOnce(() => second.promise);
-      const queue = renderQueue(save);
-      const adapter = queue.adapterRef.current!;
+      const { first, second, save, queue, adapter } = setupTwoSaves();
       await startSave(queue, "a", 1);
       queue.setState("b", 2);
       act(() => {
@@ -359,14 +357,7 @@ describe("useInteractablePersistenceQueue", () => {
     });
 
     it("does not recover an older failed edit after a newer save succeeds", async () => {
-      const first = createDeferred();
-      const second = createDeferred();
-      const save = vi
-        .fn<(state: TestState) => Promise<void>>()
-        .mockImplementationOnce(() => first.promise)
-        .mockImplementationOnce(() => second.promise);
-      const queue = renderQueue(save);
-      const adapter = queue.adapterRef.current!;
+      const { first, second, queue, adapter } = setupTwoSaves();
       await startSave(queue, "a", 1);
       queue.setState("a", 2);
       act(() => {

@@ -62,7 +62,8 @@ function actionOf(part: Json): Action | undefined {
   if (isObj(state.input)) action.arguments = state.input;
   const timing = isObj(state.time) ? state.time : part.time;
   if (isObj(timing)) {
-    const start = time(timing.start ?? timing.created);
+    const start =
+      time(timing.start) ?? time(timing.ran) ?? time(timing.created);
     if (start) action.start_time = start;
   }
   if (state.status !== "completed" && state.status !== "error") return action;

@@ -1,6 +1,10 @@
-import { describe, expect, it, vi } from "vitest";
+import { parsePartialJson } from "ai";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import {
   getPartialJsonObjectFieldState,
+  getPartialJsonObjectMeta,
+  IncrementalJsonObjectParser,
+  parsePartialJsonObject,
   type ReadonlyJSONObject,
 } from "assistant-stream/utils";
 import {
@@ -1323,6 +1327,200 @@ describe("AISDKMessageConverter", () => {
     );
   });
 
+  describe("streamed arguments continued across conversions", () => {
+    // What a conversion that starts over gives for the same text.
+    const expectParsedFromStart = (
+      part: any,
+      expected = parsePartialJsonObject(part.argsText)!,
+    ) => {
+      expect(JSON.stringify(part.args)).toBe(JSON.stringify(expected));
+      expect(getPartialJsonObjectMeta(part.args)).toEqual(
+        getPartialJsonObjectMeta(expected),
+      );
+    };
+    const createCaches = (): AISDKMessageConverterMetadata => ({
+      toolArgsKeyOrderCache: new Map(),
+      toolArgsTextCache: new WeakMap(),
+      toolLastInputCache: new Map(),
+    });
+    const convert = (
+      metadata: AISDKMessageConverterMetadata,
+      inputs: readonly unknown[],
+      { id = "a1", state = "input-streaming" } = {},
+    ): any[] => {
+      const message = {
+        id,
+        role: "assistant",
+        parts: inputs.map((input, index) => ({
+          type: "tool-write",
+          toolCallId: `tc-${index}`,
+          state,
+          input,
+        })),
+      };
+      return (convertAISDKMessage(message as any, metadata) as any).content;
+    };
+    const streamedInputs = async (
+      value: unknown,
+      size = 1,
+      last = Infinity,
+    ) => {
+      const text = JSON.stringify(value);
+      const inputs: unknown[] = [];
+      const count = Math.ceil(text.length / size);
+      for (let i = Math.max(0, count - last); i < count; i++) {
+        inputs.push(
+          (await parsePartialJson(text.slice(0, (i + 1) * size))).value,
+        );
+      }
+      return inputs;
+    };
+
+    const strings = [
+      "",
+      "a]",
+      '}}x"',
+      "\\",
+      '\\\\"',
+      "\n\t\u0001",
+      "😀é\u2028",
+      "\ud83d",
+      '{"a":[',
+      'say "hi"',
+      "]",
+      '"',
+      "\\u12",
+      "null",
+      "x".repeat(40),
+    ];
+    const keys = [
+      "a",
+      "b",
+      "1",
+      "0",
+      'k"ey',
+      "",
+      "]}",
+      "\\",
+      "length",
+      "toString",
+      "constructor",
+      "prototype",
+      "é",
+    ];
+    const numbers = [0, -1.5e10, 1e21, 1e-7, 2 ** 60, 3.14];
+    let seed = 7;
+    const next = (count: number) =>
+      (seed = (seed * 48271) % 0x7fffffff) % count;
+    const pick = <T>(values: readonly T[]) => values[next(values.length)]!;
+    const randomValue = (depth: number): unknown => {
+      const kind = next(depth > 3 ? 6 : 9);
+      if (kind < 4) return pick(strings) + pick(strings);
+      if (kind === 4) return pick(numbers);
+      if (kind === 5) return pick([true, false, null]);
+      if (kind === 6)
+        return Array.from({ length: next(4) }, () => randomValue(depth + 1));
+      return randomObject(depth + 1);
+    };
+    const randomObject = (depth = 0): Record<string, unknown> =>
+      Object.fromEntries(
+        Array.from({ length: next(5) }, () => [pick(keys), randomValue(depth)]),
+      );
+
+    it("equals a parse from the start at every prefix of random JSON", async () => {
+      const metadata = createCaches();
+      for (let run = 0; run < 150; run++) {
+        const calls = [
+          await streamedInputs(randomObject()),
+          await streamedInputs(randomObject(), 3),
+        ];
+        const length = Math.max(...calls.map((inputs) => inputs.length));
+        for (let index = 0; index < length; index++) {
+          const parts = convert(
+            metadata,
+            calls.map((inputs) => inputs[Math.min(index, inputs.length - 1)]),
+            { id: `a${run % 3}` },
+          );
+          expect.assert(
+            parts.length === calls.length &&
+              parts[0].toolCallId === "tc-0" &&
+              parts[1].toolCallId === "tc-1",
+            "expected tc-0 and tc-1 in order",
+          );
+          for (const part of parts) {
+            // An unsafe key keeps the SDK's input, as a parse that fails does.
+            const expected = parsePartialJsonObject(part.argsText);
+            if (expected !== undefined) expectParsedFromStart(part, expected);
+          }
+        }
+        if (run % 2 === 0)
+          convert(
+            metadata,
+            calls.map((inputs) => inputs.at(-1)),
+            { id: `a${run % 3}`, state: "input-available" },
+          );
+      }
+    });
+
+    it("reads a growing value from the start only once", () => {
+      const parseFromStart = vi.spyOn(IncrementalJsonObjectParser, "from");
+      onTestFinished(() => parseFromStart.mockRestore());
+      const metadata = createCaches();
+      for (let length = 1; length <= 20; length++) {
+        const content = "x".repeat(length);
+        convert(metadata, [{ path: "a.ts", content }]);
+        convert(metadata, [{ done: true }], {
+          id: "earlier",
+          state: "output-available",
+        });
+      }
+      expect(parseFromStart).toHaveBeenCalledOnce();
+
+      convert(metadata, [{ content: "x" }], { state: "input-available" });
+      convert(metadata, [{ path: "a.ts", content: "x".repeat(21) }]);
+      expect(parseFromStart).toHaveBeenCalledTimes(2);
+    });
+
+    it("keeps the SDK's input when the text has an unsafe key", () => {
+      const metadata = createCaches();
+      const unsafe = JSON.parse('{"a":"x","__proto__":{"b":1}}');
+      convert(metadata, [{ a: "x" }]);
+      expect(convert(metadata, [unsafe])[0].args).toBe(unsafe);
+      const grown = JSON.parse('{"a":"x","__proto__":{"b":12}}');
+      expect(convert(metadata, [grown])[0].args).toBe(grown);
+    });
+
+    it("starts over when an input is replaced or streams under another message", () => {
+      const metadata = createCaches();
+      convert(metadata, [{ path: "a.ts", content: "one" }]);
+      const replaced = convert(metadata, [{ path: "b.ts" }])[0];
+      expect(replaced.args).toMatchObject({ path: "b.ts" });
+      expect(replaced.args).not.toHaveProperty("content");
+      expectParsedFromStart(replaced);
+
+      const branch = convert(metadata, [{ path: "b.ts2" }], { id: "a2" })[0];
+      expectParsedFromStart(branch);
+      const back = convert(metadata, [{ path: "b.tsx", content: "" }])[0];
+      expectParsedFromStart(back);
+    });
+
+    it("leaves arguments it already returned unchanged", () => {
+      const metadata = createCaches();
+      const first = convert(metadata, [{ items: [{ name: "a" }] }])[0];
+      first.args.items.push("added by a consumer");
+      const second = convert(metadata, [{ items: [{ name: "ab" }] }])[0];
+      expect(first.args.items).toHaveLength(2);
+      expectParsedFromStart(second);
+    });
+
+    it("publishes every value of a large list, however little it grew", async () => {
+      const metadata = createCaches();
+      const items = Array.from({ length: 400 }, (_, id) => ({ id, name: "n" }));
+      for (const input of await streamedInputs({ items }, 7, 40))
+        expectParsedFromStart(convert(metadata, [input])[0]);
+    });
+  });
+
   it("keeps observed key order from streaming snapshots for final tool args", () => {
     const metadata: AISDKMessageConverterMetadata = {
       toolArgsKeyOrderCache: new Map<string, Map<string, string[]>>(),
@@ -2019,55 +2217,27 @@ describe("AISDKMessageConverter", () => {
     });
   });
 
-  it("maps TextUIPart.state onto the per-part status", () => {
+  it.each([
+    ["TextUIPart", "text"],
+    ["ReasoningUIPart", "reasoning"],
+  ])("maps %s.state onto the per-part status", (_name, type) => {
     const converted = AISDKMessageConverter.toThreadMessages([
       {
         id: "a1",
         role: "assistant",
         parts: [
-          { type: "text", text: "streaming", state: "streaming" },
-          { type: "text", text: "done", state: "done" },
-          { type: "text", text: "unset" },
+          { type, text: "live", state: "streaming" },
+          { type, text: "settled", state: "done" },
+          { type, text: "unset" },
         ],
       } as any,
     ]);
 
-    expect(converted[0]?.content[0]).toMatchObject({
-      type: "text",
-      text: "streaming",
-      status: { type: "running" },
-    });
-    expect(converted[0]?.content[1]).toMatchObject({
-      type: "text",
-      text: "done",
-      status: { type: "complete" },
-    });
-    expect(converted[0]?.content[2]).not.toHaveProperty("status");
-  });
-
-  it("maps ReasoningUIPart.state onto the per-part status", () => {
-    const converted = AISDKMessageConverter.toThreadMessages([
-      {
-        id: "a1",
-        role: "assistant",
-        parts: [
-          { type: "reasoning", text: "thinking", state: "streaming" },
-          { type: "reasoning", text: "settled", state: "done" },
-          { type: "reasoning", text: "unset" },
-        ],
-      } as any,
+    expect(converted[0]?.content).toMatchObject([
+      { type, text: "live", status: { type: "running" } },
+      { type, text: "settled", status: { type: "complete" } },
+      { type, text: "unset" },
     ]);
-
-    expect(converted[0]?.content[0]).toMatchObject({
-      type: "reasoning",
-      text: "thinking",
-      status: { type: "running" },
-    });
-    expect(converted[0]?.content[1]).toMatchObject({
-      type: "reasoning",
-      text: "settled",
-      status: { type: "complete" },
-    });
     expect(converted[0]?.content[2]).not.toHaveProperty("status");
   });
 
@@ -2170,7 +2340,18 @@ describe("AISDKMessageConverter", () => {
     });
   });
 
-  it("prefers output._meta.ui.resourceUri over output._meta['ui/resourceUri']", () => {
+  it.each([
+    [
+      "prefers output._meta.ui.resourceUri over output._meta['ui/resourceUri']",
+      "ui://app/nested.html",
+      "ui://app/nested.html",
+    ],
+    [
+      "falls back to output._meta['ui/resourceUri'] when the nested resourceUri is not a ui:// app uri",
+      "https://example.com/not-an-app",
+      "ui://app/flat.html",
+    ],
+  ])("%s", (_name, nestedUri, resourceUri) => {
     const converted = AISDKMessageConverter.toThreadMessages([
       {
         id: "a1",
@@ -2184,7 +2365,7 @@ describe("AISDKMessageConverter", () => {
             toolMetadata: { toolName: "hello_ui" },
             output: {
               _meta: {
-                ui: { resourceUri: "ui://app/nested.html" },
+                ui: { resourceUri: nestedUri },
                 "ui/resourceUri": "ui://app/flat.html",
               },
               content: [{ type: "text", text: "" }],
@@ -2197,41 +2378,7 @@ describe("AISDKMessageConverter", () => {
     const call = converted[0]?.content.find(
       (part): part is any => part.type === "tool-call",
     );
-    expect(call?.mcp?.app).toEqual({
-      resourceUri: "ui://app/nested.html",
-    });
-  });
-
-  it("falls back to output._meta['ui/resourceUri'] when the nested resourceUri is not a ui:// app uri", () => {
-    const converted = AISDKMessageConverter.toThreadMessages([
-      {
-        id: "a1",
-        role: "assistant",
-        parts: [
-          {
-            type: "tool-hello_ui",
-            toolCallId: "tc-1",
-            state: "output-available",
-            input: {},
-            toolMetadata: { toolName: "hello_ui" },
-            output: {
-              _meta: {
-                ui: { resourceUri: "https://example.com/not-an-app" },
-                "ui/resourceUri": "ui://app/flat.html",
-              },
-              content: [{ type: "text", text: "" }],
-            },
-          },
-        ],
-      } as any,
-    ]);
-
-    const call = converted[0]?.content.find(
-      (part): part is any => part.type === "tool-call",
-    );
-    expect(call?.mcp?.app).toEqual({
-      resourceUri: "ui://app/flat.html",
-    });
+    expect(call?.mcp?.app).toEqual({ resourceUri });
   });
 
   it("reads the output._meta pointer when callProviderMetadata.mcp marks the call", () => {

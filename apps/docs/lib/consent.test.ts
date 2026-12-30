@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const stubWindow = ({ storageThrows = false } = {}) => {
+const stubWindow = ({ storageThrows = false, writeThrows = false } = {}) => {
   const store = new Map<string, string>();
   const target = new EventTarget();
   const guard = () => {
@@ -15,6 +15,7 @@ const stubWindow = ({ storageThrows = false } = {}) => {
       },
       setItem: (key: string, value: string) => {
         guard();
+        if (writeThrows) throw new Error("blocked");
         store.set(key, value);
       },
       removeItem: (key: string) => {
@@ -226,27 +227,14 @@ describe("cross-tab consent", () => {
 });
 
 it("lets a fresh decline outrank a grant that is still persisted", async () => {
-  const store = new Map<string, string>();
-  const target = new EventTarget();
-  let writable = true;
-  vi.stubGlobal("window", {
-    localStorage: {
-      getItem: (key: string) => store.get(key) ?? null,
-      setItem: (key: string, value: string) => {
-        if (!writable) throw new Error("blocked");
-        store.set(key, value);
-      },
-    },
-    addEventListener: target.addEventListener.bind(target),
-    removeEventListener: target.removeEventListener.bind(target),
-    dispatchEvent: target.dispatchEvent.bind(target),
-  });
+  const { store } = stubWindow({ writeThrows: true });
   store.set("aui-consent", "granted");
 
-  const { getStoredConsent, setStoredConsent } = await import("./consent");
-  writable = false;
+  const { getStoredConsent, setStoredConsent } = await load();
+  expect(getStoredConsent()).toBe("granted");
   setStoredConsent("denied");
 
+  expect(store.get("aui-consent")).toBe("granted");
   expect(getStoredConsent()).toBe("denied");
 });
 
@@ -301,10 +289,13 @@ describe("followAnalyticsConsent", () => {
 
     const { followAnalyticsConsent, setStoredConsent } = await load();
     followAnalyticsConsent((allowed) => seen.push(allowed));
-    setStoredConsent("granted");
-    await flush();
+    expect(seen).toEqual([false]);
 
-    expect(seen.every((allowed) => !allowed)).toBe(true);
+    setStoredConsent("granted");
+    expect(seen).toEqual([false, false]);
+
+    await flush();
+    expect(seen).toEqual([false, false]);
   });
 
   it("stays off when the region lookup fails", async () => {

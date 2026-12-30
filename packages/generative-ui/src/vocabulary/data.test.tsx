@@ -312,9 +312,8 @@ describe("dataVocabulary", () => {
   });
 
   it("Chart with missing data renders an empty svg without throwing", () => {
-    expect(() => render({ $type: "Chart", variant: "bar" })).not.toThrow();
     const html = render({ $type: "Chart", variant: "bar" });
-    expect(html).toContain('data-aui="chart"');
+    expect(html).toContain('<svg data-aui="chart"');
     expect(html).not.toContain("<rect");
   });
 
@@ -627,10 +626,9 @@ describe("dataVocabulary Chart area variant", () => {
   });
 
   it("renders an empty series group without throwing when data is empty", () => {
-    expect(() =>
-      render({ $type: "Chart", variant: "area", data: [] }),
-    ).not.toThrow();
     const html = render({ $type: "Chart", variant: "area", data: [] });
+    expect(html).toContain('<svg data-aui="chart"');
+    expect(html).toContain('<g data-aui="chart-series"');
     expect(html).not.toContain("<polygon");
     expect(html).not.toContain("<circle");
   });
@@ -658,16 +656,7 @@ describe("dataVocabulary Chart showAxis niceMax ticks", () => {
     expect(ticksHtml).toContain("<div>25</div>");
     expect(ticksHtml).toContain("<div>12.5</div>");
     expect(ticksHtml).toContain("<div>0</div>");
-  });
-
-  it("scales marks against niceMax (not the raw max) when the axis is shown", () => {
-    const html = render({
-      $type: "Chart",
-      variant: "bar",
-      showAxis: true,
-      data: [{ value: 42 }],
-    });
-    // niceMax = 50, so height = (42/50)*40 = 33.6, not (42/42)*40 = 40.
+    // Bars scale against 50 too: (42/50)*40 = 33.6, not (42/42)*40 = 40.
     expect(html).toContain('height="33.6"');
   });
 

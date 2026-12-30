@@ -4,6 +4,7 @@ import {
   convertSurfaceToUISpec,
 } from "@assistant-ui/generative-ui/a2ui";
 import { A2AThreadController } from "./A2AThreadController";
+import { deferred } from "./__tests__/deferred";
 import type { A2AClient } from "./A2AClient";
 import type {
   A2AAgentCard,
@@ -148,6 +149,41 @@ function artifactUpdateEvent(
   };
 }
 
+const waitForAbort = (signal: AbortSignal) =>
+  new Promise<void>((resolve) => {
+    if (signal.aborted) resolve();
+    else signal.addEventListener("abort", () => resolve(), { once: true });
+  });
+
+const createSurface = (surfaceId: string) => ({
+  version: "v0.9",
+  createSurface: { surfaceId },
+});
+const readyComponents = () => ({
+  version: "v0.9",
+  updateComponents: {
+    surfaceId: "summary",
+    components: [{ id: "root", component: "Text", text: "Ready" }],
+  },
+});
+const readySurface = (): A2APart[] => [
+  { data: [createSurface("summary"), readyComponents()] },
+];
+const readyUpdate = (): A2APart[] => [
+  {
+    data: [
+      readyComponents(),
+      {
+        version: "v0.9",
+        updateDataModel: {
+          surfaceId: "summary",
+          contents: { summary: "Ready" },
+        },
+      },
+    ],
+  },
+];
+
 const toolInteraction = {
   type: "action" as const,
   occurredAt: 1_700_000_000_000,
@@ -269,23 +305,11 @@ describe("A2AThreadController", () => {
   // --- Basic state ---
 
   describe("initial state", () => {
-    it("starts with no messages", () => {
+    it("starts with no messages, run, task, or artifacts", () => {
       const core = createCore();
       expect(core.getMessages()).toEqual([]);
-    });
-
-    it("starts not running", () => {
-      const core = createCore();
       expect(core.isRunning()).toBe(false);
-    });
-
-    it("starts with no task", () => {
-      const core = createCore();
       expect(core.getTask()).toBeUndefined();
-    });
-
-    it("starts with no artifacts", () => {
-      const core = createCore();
       expect(core.getArtifacts()).toEqual([]);
     });
   });
@@ -320,16 +344,17 @@ describe("A2AThreadController", () => {
       expect(core.isLoading).toBe(false);
     });
 
-    it("keeps initial history loading across same-thread message resyncs", async () => {
-      let resolve!: (repo: ExportedMessageRepository) => void;
-      const pending = new Promise<ExportedMessageRepository>((res) => {
-        resolve = res;
-      });
+    function startHistoryLoad() {
+      const { promise, resolve } = deferred<ExportedMessageRepository>();
       const core = createCore(
         {},
-        { history: { load: () => pending, append: async () => {} } },
+        { history: { load: () => promise, append: async () => {} } },
       );
-      const loading = core.__internal_load();
+      return { core, loading: core.__internal_load(), resolve };
+    }
+
+    it("keeps initial history loading across same-thread message resyncs", async () => {
+      const { core, loading, resolve } = startHistoryLoad();
       core.applyExternalMessages([]);
       const wasLoading = core.isLoading;
       const restored = createHistoryMessage(
@@ -350,12 +375,11 @@ describe("A2AThreadController", () => {
     it.each(["resolve", "reject"])(
       "ignores an initial history load that later %s after a thread switch",
       async (outcome) => {
-        let resolve!: (repo: ExportedMessageRepository) => void;
-        let reject!: (error: Error) => void;
-        const pending = new Promise<ExportedMessageRepository>((res, rej) => {
-          resolve = res;
-          reject = rej;
-        });
+        const {
+          promise: pending,
+          resolve,
+          reject,
+        } = deferred<ExportedMessageRepository>();
         const onError = vi.fn();
         const history = {
           load: vi.fn(() => pending),
@@ -395,15 +419,7 @@ describe("A2AThreadController", () => {
     );
 
     it("ends initial loading immediately when switching threads", async () => {
-      let resolve!: (repo: ExportedMessageRepository) => void;
-      const pending = new Promise<ExportedMessageRepository>((res) => {
-        resolve = res;
-      });
-      const core = createCore(
-        {},
-        { history: { load: () => pending, append: async () => {} } },
-      );
-      const loading = core.__internal_load();
+      const { core, loading, resolve } = startHistoryLoad();
       expect(core.isLoading).toBe(true);
       core.applyExternalMessages([]);
       core.resetContext();
@@ -415,10 +431,7 @@ describe("A2AThreadController", () => {
     });
 
     it("does not import old history when agent-card discovery settles after a thread switch", async () => {
-      let resolveCard!: (card: A2AAgentCard) => void;
-      const card = new Promise<A2AAgentCard>((resolve) => {
-        resolveCard = resolve;
-      });
+      const { promise: card, resolve: resolveCard } = deferred<A2AAgentCard>();
       const { history } = createBranchedHistory();
       const core = createCore({ getAgentCard: () => card }, { history });
       const loading = core.__internal_load();
@@ -629,7 +642,7 @@ describe("A2AThreadController", () => {
   });
 
   describe("updateOptions", () => {
-    it("keeps the server-assigned contextId across re-renders", async () => {
+    const createContextThread = () => {
       const streamMessage = vi.fn().mockImplementation(async function* () {
         yield statusUpdateEvent("completed", "Answer");
       });
@@ -637,6 +650,11 @@ describe("A2AThreadController", () => {
       const core = new A2AThreadController({
         client,
       });
+      return { streamMessage, client, core };
+    };
+
+    it("keeps the server-assigned contextId across re-renders", async () => {
+      const { streamMessage, client, core } = createContextThread();
 
       await core.append(createUserAppendMessage("First"));
 
@@ -649,31 +667,26 @@ describe("A2AThreadController", () => {
     });
 
     it("resets the contextId when the thread is switched", async () => {
-      const streamMessage = vi.fn().mockImplementation(async function* () {
-        yield statusUpdateEvent("completed", "Answer");
-      });
-      const client = createMockClient({ streamMessage });
-      const core = new A2AThreadController({
-        client,
-      });
+      const { streamMessage, core } = createContextThread();
 
       await core.append(createUserAppendMessage("First"));
       core.applyExternalMessages([]);
       core.resetContext();
       await core.append(createUserAppendMessage("Fresh thread"));
 
-      const secondSend = streamMessage.mock.calls[1]?.[0];
-      expect(secondSend?.contextId).toBeUndefined();
+      expect(streamMessage).toHaveBeenCalledTimes(2);
+      const secondSend = streamMessage.mock.calls[1]![0] as A2AMessage;
+      expect(secondSend.parts).toEqual([{ text: "Fresh thread" }]);
+      expect(secondSend.contextId).toBeUndefined();
     });
 
     it("does not persist a partial message when switching away mid-run", async () => {
-      let releaseStream!: () => void;
-      const gate = new Promise<void>((resolve) => {
-        releaseStream = resolve;
-      });
+      const gate = deferred();
+      const delivered = deferred();
       const streamMessage = vi.fn().mockImplementation(async function* () {
-        yield statusUpdateEvent("working");
-        await gate;
+        yield statusUpdateEvent("working", "Partial answer");
+        delivered.resolve();
+        await gate.promise;
       });
       const history = {
         load: vi.fn().mockResolvedValue({ messages: [] }),
@@ -682,33 +695,27 @@ describe("A2AThreadController", () => {
       const core = createCore({ streamMessage }, { history });
 
       const run = core.append(createUserAppendMessage("First"));
-      await vi.waitFor(() => {
-        expect(streamMessage).toHaveBeenCalledTimes(1);
+      await delivered.promise;
+      expect(core.getTask()?.status.state).toBe("working");
+      expect(core.getMessages()[1]?.content).toEqual([
+        { type: "text", text: "Partial answer" },
+      ]);
+      expect(history.append).toHaveBeenCalledExactlyOnceWith({
+        parentId: null,
+        message: core.getMessages()[0],
       });
-      history.append.mockClear();
 
       core.applyExternalMessages([]);
       core.resetContext();
-      releaseStream();
-      await run.catch(() => {});
+      gate.resolve();
+      await run;
 
-      const cancelledAppend = history.append.mock.calls.find((call) => {
-        const entry = call[0] as
-          | { message?: { status?: { reason?: string } } }
-          | undefined;
-        return entry?.message?.status?.reason === "cancelled";
-      });
-      expect(cancelledAppend).toBeUndefined();
+      expect(history.append).toHaveBeenCalledOnce();
+      expect(core.getMessages()).toEqual([]);
     });
 
     it("keeps the contextId across a bare external apply", async () => {
-      const streamMessage = vi.fn().mockImplementation(async function* () {
-        yield statusUpdateEvent("completed", "Answer");
-      });
-      const client = createMockClient({ streamMessage });
-      const core = new A2AThreadController({
-        client,
-      });
+      const { streamMessage, core } = createContextThread();
 
       await core.append(createUserAppendMessage("First"));
       // Branch switches, deletes, and cancel resyncs route through
@@ -721,13 +728,7 @@ describe("A2AThreadController", () => {
     });
 
     it("applies a changed contextId option", async () => {
-      const streamMessage = vi.fn().mockImplementation(async function* () {
-        yield statusUpdateEvent("completed", "Answer");
-      });
-      const client = createMockClient({ streamMessage });
-      const core = new A2AThreadController({
-        client,
-      });
+      const { streamMessage, client, core } = createContextThread();
 
       await core.append(createUserAppendMessage("First"));
       core.updateOptions({ client, contextId: "ctx-override" });
@@ -857,32 +858,31 @@ describe("A2AThreadController", () => {
   // --- Streaming run ---
 
   describe("streaming run", () => {
-    it("processes status update events into messages", async () => {
-      const events: A2AStreamEvent[] = [
-        statusUpdateEvent("working", "Thinking..."),
-        statusUpdateEvent("completed", "Done!"),
-      ];
-
+    it("updates the task and assistant as status events arrive", async () => {
       const core = createCore({
         streamMessage: vi.fn().mockImplementation(async function* () {
-          for (const e of events) yield e;
+          yield statusUpdateEvent("working", "Thinking...");
+          expect(core.getTask()).toMatchObject({
+            id: "t1",
+            status: { state: "working" },
+          });
+          expect(core.getMessages()[1]?.content).toEqual([
+            { type: "text", text: "Thinking..." },
+          ]);
+          yield statusUpdateEvent("completed", "Done!");
         }),
       });
 
       await core.append(createUserAppendMessage("Hello"));
 
-      const messages = core.getMessages();
-      expect(messages).toHaveLength(2); // user + assistant
-      expect(messages[0]!.role).toBe("user");
-      expect(messages[1]!.role).toBe("assistant");
-
-      const assistant = messages[1]!;
-      // Final content should be "Done!"
-      expect(assistant.content).toEqual([{ type: "text", text: "Done!" }]);
-      expect(assistant.status).toEqual({
-        type: "complete",
-        reason: "stop",
+      expect(core.getTask()).toMatchObject({
+        id: "t1",
+        status: { state: "completed" },
       });
+      const messages = core.getMessages();
+      expect(messages.map((m) => m.role)).toEqual(["user", "assistant"]);
+      expect(messages[1]!.content).toEqual([{ type: "text", text: "Done!" }]);
+      expect(messages[1]!.status).toEqual({ type: "complete", reason: "stop" });
     });
 
     it("handles malformed status message parts", async () => {
@@ -904,40 +904,10 @@ describe("A2AThreadController", () => {
       expect(core.getMessages()[1]!.content).toEqual([]);
     });
 
-    it("tracks task state from status updates", async () => {
-      const core = createCore({
-        streamMessage: vi.fn().mockImplementation(async function* () {
-          yield statusUpdateEvent("working", "...");
-          yield statusUpdateEvent("completed", "Done");
-        }),
-      });
-
-      await core.append(createUserAppendMessage("Go"));
-
-      const task = core.getTask();
-      expect(task).toBeDefined();
-      expect(task!.id).toBe("t1");
-      expect(task!.status.state).toBe("completed");
-    });
-
-    it("tracks context ID from events", async () => {
-      const core = createCore({
-        streamMessage: vi.fn().mockImplementation(async function* () {
-          yield statusUpdateEvent("completed", "Done");
-        }),
-      });
-
-      await core.append(createUserAppendMessage("Go"));
-
-      const task = core.getTask();
-      expect(task!.contextId).toBe("ctx-1");
-    });
-
-    it("is running during stream and not after", async () => {
+    it("tracks running state and the context from a single status event", async () => {
       let wasRunningDuringStream = false;
       const core = createCore({
         streamMessage: vi.fn().mockImplementation(async function* () {
-          // Capture isRunning state mid-stream
           wasRunningDuringStream = core.isRunning();
           yield statusUpdateEvent("completed", "Done");
         }),
@@ -946,6 +916,7 @@ describe("A2AThreadController", () => {
       await core.append(createUserAppendMessage("Go"));
 
       expect(wasRunningDuringStream).toBe(true);
+      expect(core.getTask()?.contextId).toBe("ctx-1");
       expect(core.isRunning()).toBe(false);
     });
 
@@ -953,14 +924,7 @@ describe("A2AThreadController", () => {
       const core = createCore({
         streamMessage: vi.fn().mockImplementation(async function* () {
           yield statusUpdateEvent("working", undefined, [
-            {
-              data: [
-                {
-                  version: "v0.9",
-                  createSurface: { surfaceId: "summary" },
-                },
-              ],
-            },
+            { data: [createSurface("summary")] },
           ]);
           yield statusUpdateEvent("completed", undefined, [
             {
@@ -1012,10 +976,7 @@ describe("A2AThreadController", () => {
     });
 
     it("keeps a recorded A2UI interaction through later stream updates and writes it when settled", async () => {
-      let release!: () => void;
-      const continueStream = new Promise<void>((resolve) => {
-        release = resolve;
-      });
+      const { promise: continueStream, resolve: release } = deferred();
       const history = {
         load: vi.fn().mockResolvedValue({ messages: [] }),
         append: vi.fn().mockResolvedValue(undefined),
@@ -1023,29 +984,7 @@ describe("A2AThreadController", () => {
       const core = createCore(
         {
           streamMessage: vi.fn().mockImplementation(async function* () {
-            yield statusUpdateEvent("working", undefined, [
-              {
-                data: [
-                  {
-                    version: "v0.9",
-                    createSurface: { surfaceId: "summary" },
-                  },
-                  {
-                    version: "v0.9",
-                    updateComponents: {
-                      surfaceId: "summary",
-                      components: [
-                        {
-                          id: "root",
-                          component: "Text",
-                          text: "Ready",
-                        },
-                      ],
-                    },
-                  },
-                ],
-              },
-            ]);
+            yield statusUpdateEvent("working", undefined, readySurface());
             await continueStream;
             yield statusUpdateEvent("working", "Status update");
             yield artifactUpdateEvent("a1", [
@@ -1106,10 +1045,7 @@ describe("A2AThreadController", () => {
           yield statusUpdateEvent("working", undefined, [
             {
               data: [
-                {
-                  version: "v0.9",
-                  createSurface: { surfaceId: "obsolete" },
-                },
+                createSurface("obsolete"),
                 {
                   version: "v0.9",
                   updateComponents: {
@@ -1121,6 +1057,9 @@ describe("A2AThreadController", () => {
                 },
               ],
             },
+          ]);
+          expect(core.getMessages()[1]?.content).toMatchObject([
+            { type: "tool-call", toolCallId: "a2ui:obsolete" },
           ]);
           yield {
             type: "artifactUpdate",
@@ -1178,10 +1117,7 @@ describe("A2AThreadController", () => {
                   parts: [
                     {
                       data: [
-                        {
-                          version: "v0.9",
-                          createSurface: { surfaceId: "summary" },
-                        },
+                        createSurface("summary"),
                         {
                           version: "v0.9",
                           updateComponents: {
@@ -1243,37 +1179,9 @@ describe("A2AThreadController", () => {
       const core = createCore({
         streamMessage: vi.fn().mockImplementation(async function* () {
           yield artifactUpdateEvent("a1", [
-            {
-              data: [
-                {
-                  version: "v0.9",
-                  createSurface: { surfaceId: "summary" },
-                },
-              ],
-            },
+            { data: [createSurface("summary")] },
           ]);
-          yield statusUpdateEvent("working", undefined, [
-            {
-              data: [
-                {
-                  version: "v0.9",
-                  updateComponents: {
-                    surfaceId: "summary",
-                    components: [
-                      { id: "root", component: "Text", text: "Ready" },
-                    ],
-                  },
-                },
-                {
-                  version: "v0.9",
-                  updateDataModel: {
-                    surfaceId: "summary",
-                    contents: { summary: "Ready" },
-                  },
-                },
-              ],
-            },
-          ]);
+          yield statusUpdateEvent("working", undefined, readyUpdate());
           yield {
             type: "task",
             task: {
@@ -1283,16 +1191,7 @@ describe("A2AThreadController", () => {
               artifacts: [
                 {
                   artifactId: "a1",
-                  parts: [
-                    {
-                      data: [
-                        {
-                          version: "v0.9",
-                          createSurface: { surfaceId: "summary" },
-                        },
-                      ],
-                    },
-                  ],
+                  parts: [{ data: [createSurface("summary")] }],
                 },
               ],
             },
@@ -1318,39 +1217,12 @@ describe("A2AThreadController", () => {
       const created = {
         messageId: "agent-1",
         role: "agent" as const,
-        parts: [
-          {
-            data: [
-              { version: "v0.9", createSurface: { surfaceId: "summary" } },
-            ],
-          },
-        ],
+        parts: [{ data: [createSurface("summary")] }],
       };
       const core = createCore({
         streamMessage: vi.fn().mockImplementation(async function* () {
           yield { type: "message", message: created } satisfies A2AStreamEvent;
-          yield statusUpdateEvent("working", undefined, [
-            {
-              data: [
-                {
-                  version: "v0.9",
-                  updateComponents: {
-                    surfaceId: "summary",
-                    components: [
-                      { id: "root", component: "Text", text: "Ready" },
-                    ],
-                  },
-                },
-                {
-                  version: "v0.9",
-                  updateDataModel: {
-                    surfaceId: "summary",
-                    contents: { summary: "Ready" },
-                  },
-                },
-              ],
-            },
-          ]);
+          yield statusUpdateEvent("working", undefined, readyUpdate());
           yield {
             type: "task",
             task: {
@@ -1382,24 +1254,9 @@ describe("A2AThreadController", () => {
     it("removes a deleted A2UI surface", async () => {
       const core = createCore({
         streamMessage: vi.fn().mockImplementation(async function* () {
-          yield statusUpdateEvent("working", undefined, [
-            {
-              data: [
-                {
-                  version: "v0.9",
-                  createSurface: { surfaceId: "summary" },
-                },
-                {
-                  version: "v0.9",
-                  updateComponents: {
-                    surfaceId: "summary",
-                    components: [
-                      { id: "root", component: "Text", text: "Ready" },
-                    ],
-                  },
-                },
-              ],
-            },
+          yield statusUpdateEvent("working", undefined, readySurface());
+          expect(core.getMessages()[1]?.content).toMatchObject([
+            { type: "tool-call", toolCallId: "a2ui:summary" },
           ]);
           yield statusUpdateEvent("completed", undefined, [
             {
@@ -1579,12 +1436,13 @@ describe("A2AThreadController", () => {
 
       const streamMessage = vi.fn();
 
-      const core = createCore({ sendMessage, streamMessage });
-      // Simulate agent card with streaming: false
-      (core as any).state = {
-        ...(core as any).state,
-        agentCard: { capabilities: { streaming: false } },
-      };
+      const core = createCore({
+        getAgentCard: vi
+          .fn()
+          .mockResolvedValue({ capabilities: { streaming: false } }),
+        sendMessage,
+        streamMessage,
+      });
 
       await core.append(createUserAppendMessage("Hello"));
 
@@ -1605,11 +1463,12 @@ describe("A2AThreadController", () => {
         parts: [{ text: "Quick answer" }],
       } satisfies A2AMessage);
 
-      const core = createCore({ sendMessage });
-      (core as any).state = {
-        ...(core as any).state,
-        agentCard: { capabilities: { streaming: false } },
-      };
+      const core = createCore({
+        getAgentCard: vi
+          .fn()
+          .mockResolvedValue({ capabilities: { streaming: false } }),
+        sendMessage,
+      });
 
       await core.append(createUserAppendMessage("Hello"));
 
@@ -1669,48 +1528,47 @@ describe("A2AThreadController", () => {
       expect(artifacts[1]!.artifactId).toBe("a2");
     });
 
-    it("appends parts to existing artifact when append=true", async () => {
-      const core = createCore({
-        streamMessage: vi.fn().mockImplementation(async function* () {
-          yield artifactUpdateEvent("a1", [{ text: "part1" }]);
-          yield artifactUpdateEvent("a1", [{ text: "part2" }], {
-            append: true,
-          });
-          yield statusUpdateEvent("completed", "Done");
-        }),
-      });
+    it("appends artifact parts and stores the merged artifact on the assistant message", async () => {
+      const onArtifactComplete = vi.fn();
+      const partial = {
+        artifactId: "a1",
+        name: "a1",
+        parts: [{ text: "part1" }, { text: "part2" }],
+      };
+      let beforeLast: unknown;
+      let completedEarly = false;
+      const core = createCore(
+        {
+          streamMessage: vi.fn().mockImplementation(async function* () {
+            yield artifactUpdateEvent("a1", [{ text: "part1" }]);
+            yield artifactUpdateEvent("a1", [{ text: "part2" }], {
+              append: true,
+            });
+            beforeLast = core.getMessages()[1]!.metadata.custom.a2a;
+            completedEarly = onArtifactComplete.mock.calls.length > 0;
+            yield artifactUpdateEvent("a1", [{ text: "part3" }], {
+              append: true,
+              lastChunk: true,
+            });
+            yield statusUpdateEvent("completed", "Done");
+          }),
+        },
+        { onArtifactComplete },
+      );
 
       await core.append(createUserAppendMessage("Go"));
 
-      const artifacts = core.getArtifacts();
-      expect(artifacts).toHaveLength(1);
-      expect(artifacts[0]!.parts).toHaveLength(2);
-      expect(artifacts[0]!.parts[0]!.text).toBe("part1");
-      expect(artifacts[0]!.parts[1]!.text).toBe("part2");
-    });
-
-    it("stores merged task artifacts on the assistant message", async () => {
-      const core = createCore({
-        streamMessage: vi.fn().mockImplementation(async function* () {
-          yield artifactUpdateEvent("a1", [{ text: "part1" }]);
-          yield artifactUpdateEvent("a1", [{ text: "part2" }], {
-            append: true,
-          });
-          yield statusUpdateEvent("completed", "Done");
-        }),
-      });
-
-      await core.append(createUserAppendMessage("Go"));
-
+      expect(completedEarly).toBe(false);
+      expect(beforeLast).toEqual({ artifacts: [partial] });
+      const merged = {
+        ...partial,
+        parts: [...partial.parts, { text: "part3" }],
+      };
+      expect(core.getArtifacts()).toEqual([merged]);
       expect(core.getMessages()[1]!.metadata.custom.a2a).toEqual({
-        artifacts: [
-          {
-            artifactId: "a1",
-            name: "a1",
-            parts: [{ text: "part1" }, { text: "part2" }],
-          },
-        ],
+        artifacts: [merged],
       });
+      expect(onArtifactComplete).toHaveBeenCalledExactlyOnceWith(merged);
     });
 
     it("stores artifact files on the assistant message without their inline bytes", async () => {
@@ -1805,6 +1663,8 @@ describe("A2AThreadController", () => {
 
       await core.append(createUserAppendMessage("Go"));
 
+      expect(cleared).toBe(true);
+      expect(core.getArtifacts()).toEqual([]);
       expect(onArtifactComplete).toHaveBeenCalledTimes(1);
       expect(onArtifactComplete.mock.calls[0]![0]?.artifactId).toBe("a1");
     });
@@ -1927,10 +1787,7 @@ describe("A2AThreadController", () => {
     });
 
     it("persists a paused assistant message and updates it when it settles", async () => {
-      let release!: () => void;
-      const settled = new Promise<void>((resolve) => {
-        release = resolve;
-      });
+      const { promise: settled, resolve: release } = deferred();
       const stored = new Map<string, ThreadMessage>();
       const history = {
         load: vi.fn().mockResolvedValue({ messages: [] }),
@@ -1975,10 +1832,7 @@ describe("A2AThreadController", () => {
     });
 
     it("appends only the settled assistant message without history updates", async () => {
-      let release!: () => void;
-      const settled = new Promise<void>((resolve) => {
-        release = resolve;
-      });
+      const { promise: settled, resolve: release } = deferred();
       const stored = new Map<string, ThreadMessage>();
       const history = {
         load: vi.fn().mockResolvedValue({ messages: [] }),
@@ -2010,14 +1864,8 @@ describe("A2AThreadController", () => {
     });
 
     it("retries a rejected final history update", async () => {
-      let releaseSettlement!: () => void;
-      const settlement = new Promise<void>((resolve) => {
-        releaseSettlement = resolve;
-      });
-      let releaseRetry!: () => void;
-      const retry = new Promise<void>((resolve) => {
-        releaseRetry = resolve;
-      });
+      const { promise: settlement, resolve: releaseSettlement } = deferred();
+      const { promise: retry, resolve: releaseRetry } = deferred();
       const error = new Error("history update failed");
       const stored = new Map<string, ThreadMessage>();
       const consoleError = vi
@@ -2069,14 +1917,8 @@ describe("A2AThreadController", () => {
     });
 
     it("retries a rejected final history append", async () => {
-      let releaseSettlement!: () => void;
-      const settlement = new Promise<void>((resolve) => {
-        releaseSettlement = resolve;
-      });
-      let releaseRetry!: () => void;
-      const retry = new Promise<void>((resolve) => {
-        releaseRetry = resolve;
-      });
+      const { promise: settlement, resolve: releaseSettlement } = deferred();
+      const { promise: retry, resolve: releaseRetry } = deferred();
       const error = new Error("history append failed");
       const stored = new Map<string, ThreadMessage>();
       const consoleError = vi
@@ -2130,30 +1972,6 @@ describe("A2AThreadController", () => {
   });
 
   describe("tool interactions", () => {
-    const surfaceParts: A2APart[] = [
-      {
-        data: [
-          {
-            version: "v0.9",
-            createSurface: { surfaceId: "summary" },
-          },
-          {
-            version: "v0.9",
-            updateComponents: {
-              surfaceId: "summary",
-              components: [
-                {
-                  id: "root",
-                  component: "Text",
-                  text: "Ready",
-                },
-              ],
-            },
-          },
-        ],
-      },
-    ];
-
     it("updates a settled assistant message in history", async () => {
       const history = {
         load: vi.fn().mockResolvedValue({ messages: [] }),
@@ -2163,7 +1981,7 @@ describe("A2AThreadController", () => {
       const core = createCore(
         {
           streamMessage: vi.fn().mockImplementation(async function* () {
-            yield statusUpdateEvent("completed", undefined, surfaceParts);
+            yield statusUpdateEvent("completed", undefined, readySurface());
           }),
         },
         { history },
@@ -2193,10 +2011,7 @@ describe("A2AThreadController", () => {
     it.each(["completed", "input_required"])(
       "retries the %s assistant append that rejects after a branch switch",
       async (state) => {
-        let rejectAppend!: (error: Error) => void;
-        const pending = new Promise<void>((_, reject) => {
-          rejectAppend = reject;
-        });
+        const { promise: pending, reject: rejectAppend } = deferred();
         const history = {
           load: vi.fn().mockResolvedValue({ messages: [] }),
           append: vi
@@ -2209,7 +2024,7 @@ describe("A2AThreadController", () => {
         const core = createCore(
           {
             streamMessage: vi.fn().mockImplementation(async function* () {
-              yield statusUpdateEvent(state, undefined, surfaceParts);
+              yield statusUpdateEvent(state, undefined, readySurface());
             }),
           },
           { history },
@@ -2256,10 +2071,7 @@ describe("A2AThreadController", () => {
     );
 
     it("updates a reused assistant message with its new parent after the previous thread's append rejects", async () => {
-      let rejectAppend!: (error: Error) => void;
-      const pending = new Promise<void>((_, reject) => {
-        rejectAppend = reject;
-      });
+      const { promise: pending, reject: rejectAppend } = deferred();
       const history = {
         load: vi.fn().mockResolvedValue({ messages: [] }),
         append: vi
@@ -2272,7 +2084,7 @@ describe("A2AThreadController", () => {
       const core = createCore(
         {
           streamMessage: vi.fn().mockImplementation(async function* () {
-            yield statusUpdateEvent("completed", undefined, surfaceParts);
+            yield statusUpdateEvent("completed", undefined, readySurface());
           }),
         },
         { history },
@@ -2396,6 +2208,10 @@ describe("A2AThreadController", () => {
 
         await core.append(createUserAppendMessage("Go"));
 
+        expect(core.getTask()).toMatchObject({
+          id: "t1",
+          status: { state: "completed" },
+        });
         expect(core.getArtifacts()).toEqual([]);
         if (artifacts === undefined) {
           expect(core.getTask()?.artifacts).toBeUndefined();
@@ -2486,6 +2302,119 @@ describe("A2AThreadController", () => {
       ]);
     });
 
+    const replyWithContext = (contextId: string): A2AStreamEvent => ({
+      type: "message",
+      message: {
+        messageId: "m2",
+        contextId,
+        role: "agent",
+        parts: [{ text: "Direct message" }],
+      },
+    });
+
+    it("sends the contextId from an agent message on later turns", async () => {
+      const contextIds = ["ctx-1", ""];
+      const streamMessage = vi.fn().mockImplementation(async function* () {
+        yield replyWithContext(contextIds.shift() ?? "");
+      });
+      const core = createCore({ streamMessage });
+
+      await core.append(createUserAppendMessage("First"));
+      await core.append(createUserAppendMessage("Second"));
+      await core.append(createUserAppendMessage("Third"));
+
+      expect(
+        streamMessage.mock.calls.map(([message]) => message.contextId),
+      ).toEqual([undefined, "ctx-1", "ctx-1"]);
+    });
+
+    it.each([
+      { change: "re-applied", seed: "ctx-2", options: ["ctx-2"] },
+      { change: "replaced", seed: "ctx-1", options: ["ctx-2"] },
+      { change: "cleared", seed: "ctx-1", options: [undefined] },
+      { change: "set and cleared", seed: undefined, options: ["x", undefined] },
+    ])(
+      "keeps a contextId option $change before the message reply",
+      async ({ seed, options }) => {
+        const streamMessage = vi.fn();
+        const client = createMockClient({ streamMessage });
+        const core = new A2AThreadController({ client, contextId: seed });
+        streamMessage.mockImplementationOnce(async function* () {
+          for (const contextId of options) {
+            core.updateOptions({ client, contextId });
+          }
+          yield replyWithContext("ctx-1");
+        });
+        streamMessage.mockImplementation(async function* () {
+          yield replyWithContext("ctx-3");
+        });
+
+        await core.append(createUserAppendMessage("First"));
+        await core.append(createUserAppendMessage("Second"));
+        await core.append(createUserAppendMessage("Third"));
+
+        const option = options.at(-1);
+        expect(
+          streamMessage.mock.calls.map(([message]) => message.contextId),
+        ).toEqual([seed, option, option ?? "ctx-3"]);
+      },
+    );
+
+    it.each([
+      { taskContextId: "ctx-1", imports: false, expected: ["ctx-1", "t1"] },
+      { taskContextId: "", imports: false, expected: [undefined, "t1"] },
+      { taskContextId: "ctx-1", imports: true, expected: ["ctx-1", undefined] },
+    ])(
+      "keeps $expected when a message follows an open task (import between: $imports)",
+      async ({ taskContextId, imports, expected }) => {
+        const streamMessage = vi.fn().mockImplementation(async function* () {
+          yield {
+            type: "statusUpdate",
+            event: {
+              taskId: "t1",
+              contextId: taskContextId,
+              status: { state: "input_required" },
+            },
+          } satisfies A2AStreamEvent;
+          if (imports) core.applyExternalMessages([]);
+          yield replyWithContext("ctx-2");
+        });
+        const core = createCore({ streamMessage });
+
+        await core.append(createUserAppendMessage("First"));
+        await core.append(createUserAppendMessage("Second"));
+
+        const { contextId, taskId } = streamMessage.mock.calls[1]![0];
+        expect([contextId, taskId]).toEqual(expected);
+      },
+    );
+
+    it("does not pair an open task with a message's contextId after the option is cleared", async () => {
+      const streamMessage = vi.fn();
+      const client = createMockClient({ streamMessage });
+      const core = new A2AThreadController({ client, contextId: "ctx-1" });
+      streamMessage.mockImplementationOnce(async function* () {
+        yield statusUpdateEvent("input_required");
+      });
+      streamMessage.mockImplementation(async function* () {
+        yield replyWithContext("ctx-2");
+      });
+
+      await core.append(createUserAppendMessage("First"));
+      core.updateOptions({ client, contextId: undefined });
+      await core.append(createUserAppendMessage("Second"));
+      await core.append(createUserAppendMessage("Third"));
+
+      expect(
+        streamMessage.mock.calls
+          .slice(1)
+          .map(([message]) => [message.contextId, message.taskId]),
+      ).toEqual([
+        [undefined, "t1"],
+        [undefined, "t1"],
+      ]);
+    });
+
     it("ignores user-role message events", async () => {
       const core = createCore({
         streamMessage: vi.fn().mockImplementation(async function* () {
@@ -2569,26 +2498,43 @@ describe("A2AThreadController", () => {
   // --- Cancel ---
 
   describe("cancel", () => {
-    it("updates task from server cancel response", async () => {
-      const cancelTask = vi.fn().mockResolvedValue({
-        id: "t1",
-        status: { state: "canceled" },
+    function createCancellableTask() {
+      const started = deferred();
+      const reply = deferred<A2ATask>();
+      const cancelTask = vi.fn().mockReturnValue(reply.promise);
+      const streamMessage = vi.fn().mockImplementationOnce(async function* (
+        _message,
+        _configuration,
+        _metadata,
+        signal: AbortSignal,
+      ) {
+        yield statusUpdateEvent("working");
+        started.resolve();
+        await waitForAbort(signal);
       });
+      return { started: started.promise, reply, cancelTask, streamMessage };
+    }
 
-      const core = createCore({ cancelTask });
-
-      // Manually set task state to simulate a running task
-      (core as any).state = {
-        ...(core as any).state,
-        currentTask: { id: "t1", status: { state: "working" } },
-      };
-      (core as any).abortController = new AbortController();
+    it("updates task from server cancel response", async () => {
+      const { started, reply, cancelTask, streamMessage } =
+        createCancellableTask();
+      const core = createCore({ cancelTask, streamMessage });
+      const run = core.append(createUserAppendMessage("First"));
+      await started;
+      expect(core.getTask()?.status.state).toBe("working");
+      const cancelling = core.cancel();
+      await run;
+      expect(cancelTask).toHaveBeenCalledExactlyOnceWith("t1");
+      expect(core.isRunning()).toBe(false);
+      expect(core.getTask()?.status.state).toBe("working");
+      expect(core.getMessages()[1]?.status).toEqual({
+        type: "incomplete",
+        reason: "cancelled",
+      });
       onUpdate.mockClear();
-
-      await core.cancel();
-
-      expect(cancelTask).toHaveBeenCalledWith("t1");
-      expect(core.getTask()!.status.state).toBe("canceled");
+      reply.resolve({ id: "t1", status: { state: "canceled" } });
+      await cancelling;
+      expect(core.getTask()?.status.state).toBe("canceled");
       expect(onUpdate).toHaveBeenCalledOnce();
     });
 
@@ -2602,92 +2548,74 @@ describe("A2AThreadController", () => {
     });
 
     it("ignores a cancellation response that resolves after a newer task snapshot", async () => {
-      let resolveCancel!: (task: A2ATask) => void;
-      const cancelTask = vi.fn().mockReturnValue(
-        new Promise<A2ATask>((resolve) => {
-          resolveCancel = resolve;
-        }),
-      );
-      const streamMessage = vi.fn().mockImplementation(async function* (
-        _msg: any,
-        _cfg: any,
-        _meta: any,
-        signal: AbortSignal,
-      ) {
-        if (streamMessage.mock.calls.length === 1) {
-          yield statusUpdateEvent("working");
-          await new Promise<void>((resolve) => {
-            if (signal.aborted) resolve();
-            else
-              signal.addEventListener("abort", () => resolve(), {
-                once: true,
-              });
-          });
-          return;
-        }
+      const { started, reply, cancelTask, streamMessage } =
+        createCancellableTask();
+      streamMessage.mockImplementationOnce(async function* () {
         yield statusUpdateEvent("working", "Second answer");
       });
       const core = createCore({ cancelTask, streamMessage });
 
       const firstRun = core.append(createUserAppendMessage("First"));
-      await vi.waitFor(() => expect(core.getTask()?.id).toBe("t1"));
+      await started;
+      expect(core.getTask()?.id).toBe("t1");
 
       const cancelPromise = core.cancel();
       await firstRun;
 
       await core.append(createUserAppendMessage("Second"));
+      expect(core.getTask()?.status.message?.parts).toEqual([
+        { text: "Second answer" },
+      ]);
       expect(core.getTask()?.status.state).toBe("working");
 
-      resolveCancel({ id: "t1", status: { state: "canceled" } });
+      reply.resolve({ id: "t1", status: { state: "canceled" } });
       await cancelPromise;
 
       expect(cancelTask).toHaveBeenCalledExactlyOnceWith("t1");
       expect(core.getTask()).toMatchObject({
         id: "t1",
-        status: { state: "working" },
+        status: {
+          state: "working",
+          message: { parts: [{ text: "Second answer" }] },
+        },
       });
     });
 
     it("ignores a cancellation response that resolves after a newer run starts", async () => {
-      let resolveCancel!: (task: A2ATask) => void;
-      const cancelTask = vi.fn().mockReturnValue(
-        new Promise<A2ATask>((resolve) => {
-          resolveCancel = resolve;
-        }),
-      );
-      // The follow-up run never emits, so it leaves the non-terminal task
-      // object from the first run in place: only the run itself is newer.
-      const streamMessage = vi.fn().mockImplementation(async function* (
-        _msg: any,
-        _cfg: any,
-        _meta: any,
+      const { started, reply, cancelTask, streamMessage } =
+        createCancellableTask();
+      const nextStarted = deferred();
+      streamMessage.mockImplementationOnce(async function* (
+        _message,
+        _configuration,
+        _metadata,
         signal: AbortSignal,
       ) {
-        if (streamMessage.mock.calls.length === 1) {
-          yield statusUpdateEvent("working");
-        }
-        await new Promise<void>((resolve) => {
-          if (signal.aborted) resolve();
-          else
-            signal.addEventListener("abort", () => resolve(), { once: true });
-        });
+        nextStarted.resolve();
+        await waitForAbort(signal);
       });
       const core = createCore({ cancelTask, streamMessage });
 
       const firstRun = core.append(createUserAppendMessage("First"));
-      await vi.waitFor(() => expect(core.getTask()?.id).toBe("t1"));
+      await started;
+      expect(core.getTask()?.id).toBe("t1");
 
       const cancelPromise = core.cancel();
       await firstRun;
 
-      void core.append(createUserAppendMessage("Second"));
-      await vi.waitFor(() => expect(streamMessage).toHaveBeenCalledTimes(2));
+      const secondRun = core.append(createUserAppendMessage("Second"));
+      await nextStarted.promise;
+      expect(streamMessage).toHaveBeenCalledTimes(2);
       expect(core.isRunning()).toBe(true);
 
-      resolveCancel({ id: "t1", status: { state: "canceled" } });
+      reply.resolve({ id: "t1", status: { state: "canceled" } });
       await cancelPromise;
 
+      expect(cancelTask).toHaveBeenCalledExactlyOnceWith("t1");
       expect(core.getTask()?.status.state).toBe("working");
+      expect(core.isRunning()).toBe(true);
+      core.detachRuntime();
+      await secondRun;
     });
 
     it("keeps the run onCancel starts when a send supersedes the active run", async () => {
@@ -2699,11 +2627,7 @@ describe("A2AThreadController", () => {
         signal: AbortSignal,
       ) {
         signals.push(signal);
-        await new Promise<void>((resolve) => {
-          if (signal.aborted) resolve();
-          else
-            signal.addEventListener("abort", () => resolve(), { once: true });
-        });
+        await waitForAbort(signal);
       });
       let restarted = false;
       let core!: A2AThreadController;
@@ -2752,25 +2676,8 @@ describe("A2AThreadController", () => {
     });
 
     it("still cancels the server task when onCancel clears the thread", async () => {
-      let resolveCancel!: (task: A2ATask) => void;
-      const cancelTask = vi.fn().mockReturnValue(
-        new Promise<A2ATask>((resolve) => {
-          resolveCancel = resolve;
-        }),
-      );
-      const streamMessage = vi.fn().mockImplementation(async function* (
-        _msg: any,
-        _cfg: any,
-        _meta: any,
-        signal: AbortSignal,
-      ) {
-        yield statusUpdateEvent("working");
-        await new Promise<void>((resolve) => {
-          if (signal.aborted) resolve();
-          else
-            signal.addEventListener("abort", () => resolve(), { once: true });
-        });
-      });
+      const { started, reply, cancelTask, streamMessage } =
+        createCancellableTask();
       let core!: A2AThreadController;
       core = createCore(
         { cancelTask, streamMessage },
@@ -2778,14 +2685,15 @@ describe("A2AThreadController", () => {
       );
 
       const runPromise = core.append(createUserAppendMessage("Go"));
-      await vi.waitFor(() => expect(core.getTask()?.id).toBe("t1"));
+      await started;
+      expect(core.getTask()?.id).toBe("t1");
 
       const cancelPromise = core.cancel();
       await runPromise;
 
       expect(cancelTask).toHaveBeenCalledExactlyOnceWith("t1");
 
-      resolveCancel({ id: "t1", status: { state: "canceled" } });
+      reply.resolve({ id: "t1", status: { state: "canceled" } });
       await cancelPromise;
 
       expect(core.getTask()).toBeUndefined();
@@ -2799,10 +2707,8 @@ describe("A2AThreadController", () => {
         const consoleError = vi
           .spyOn(console, "error")
           .mockImplementation(() => {});
-        let signalStreamStarted!: () => void;
-        const streamStarted = new Promise<void>((resolve) => {
-          signalStreamStarted = resolve;
-        });
+        const { promise: streamStarted, resolve: signalStreamStarted } =
+          deferred();
         const core = createCore(
           {
             streamMessage: vi.fn().mockImplementation(async function* (
@@ -2812,13 +2718,7 @@ describe("A2AThreadController", () => {
               signal: AbortSignal,
             ) {
               signalStreamStarted();
-              await new Promise<void>((resolve) => {
-                if (signal.aborted) resolve();
-                else
-                  signal.addEventListener("abort", () => resolve(), {
-                    once: true,
-                  });
-              });
+              await waitForAbort(signal);
             }),
           },
           {
@@ -3003,79 +2903,75 @@ describe("A2AThreadController", () => {
 
   describe("concurrent runs", () => {
     it("aborts previous run when new message is sent", async () => {
-      let streamCount = 0;
-      const abortedSignals: boolean[] = [];
-
-      const core = createCore({
-        streamMessage: vi.fn().mockImplementation(async function* (
-          _msg: any,
-          _cfg: any,
-          _meta: any,
+      const started = deferred<AbortSignal>();
+      const streamMessage = vi
+        .fn()
+        .mockImplementationOnce(async function* (
+          _message,
+          _configuration,
+          _metadata,
           signal: AbortSignal,
         ) {
-          streamCount++;
-          abortedSignals.push(signal.aborted);
-
-          if (streamCount === 1) {
-            // First stream: hang until aborted
-            await new Promise((resolve) => {
-              signal.addEventListener("abort", resolve, { once: true });
-            });
-            return;
-          }
-
+          started.resolve(signal);
+          await waitForAbort(signal);
+        })
+        .mockImplementationOnce(async function* () {
           yield statusUpdateEvent("completed", "Second run done");
-        }),
-      });
-
-      // Start first run (don't await)
+        });
+      const core = createCore({ streamMessage });
       const first = core.append(createUserAppendMessage("First"));
-
-      // Small delay to let stream start
-      await new Promise((r) => setTimeout(r, 10));
-
-      // Start second run - should abort first
-      await core.append(createUserAppendMessage("Second"));
-
-      await first;
-
-      // Second run should have completed
+      const signal = await started.promise;
+      expect(signal.aborted).toBe(false);
+      const second = core.append(createUserAppendMessage("Second"));
+      expect(signal.aborted).toBe(true);
+      await Promise.all([first, second]);
+      expect(streamMessage).toHaveBeenCalledTimes(2);
+      expect(core.getMessages()[1]?.content).toEqual([
+        { type: "text", text: "Second run done" },
+      ]);
       expect(core.isRunning()).toBe(false);
     });
 
     it("stays running when an aborted run settles after its replacement starts", async () => {
-      let resolveFirst!: () => void;
-      let resolveSecond!: () => void;
-      const firstPending = new Promise<void>((resolve) => {
-        resolveFirst = resolve;
-      });
-      const secondPending = new Promise<void>((resolve) => {
-        resolveSecond = resolve;
-      });
-      const streamMessage = vi.fn().mockImplementation(() => {
-        const pending =
-          streamMessage.mock.calls.length === 1 ? firstPending : secondPending;
-        return (async function* () {
-          await pending;
-          yield statusUpdateEvent("completed", "Done");
-        })();
-      });
+      const firstPending = deferred();
+      const secondPending = deferred();
+      const streamMessage = vi
+        .fn()
+        .mockImplementationOnce(async function* () {
+          await firstPending.promise;
+          yield statusUpdateEvent("completed", "Stale");
+        })
+        .mockImplementationOnce(async function* () {
+          await secondPending.promise;
+          yield statusUpdateEvent("completed", "Fresh");
+        });
       const core = createCore({ streamMessage });
 
       const first = core.append(createUserAppendMessage("First"));
       await vi.waitFor(() => expect(streamMessage).toHaveBeenCalledTimes(1));
-
+      const firstId = core.getMessages()[1]!.id;
       const second = core.append(createUserAppendMessage("Second"));
       await vi.waitFor(() => expect(streamMessage).toHaveBeenCalledTimes(2));
       expect(core.isRunning()).toBe(true);
 
-      resolveFirst();
+      expect(streamMessage.mock.calls[0]![3].aborted).toBe(true);
+      firstPending.resolve();
       await first;
 
       expect(core.isRunning()).toBe(true);
-
-      resolveSecond();
+      expect(core.getTask()).toBeUndefined();
+      const cancelled = core
+        .getMessageRepository()
+        .messages.find(({ message }) => message.id === firstId);
+      expect(cancelled?.message).toMatchObject({
+        status: { type: "incomplete", reason: "cancelled" },
+        content: [],
+      });
+      secondPending.resolve();
       await second;
+      expect(core.getMessages()[1]?.content).toEqual([
+        { type: "text", text: "Fresh" },
+      ]);
       expect(core.isRunning()).toBe(false);
     });
   });
@@ -3084,10 +2980,7 @@ describe("A2AThreadController", () => {
 
   describe("applyExternalMessages", () => {
     it("keeps a reused message ID recorded when a previous thread's append rejects", async () => {
-      let rejectAppend!: (error: Error) => void;
-      const pending = new Promise<void>((_, reject) => {
-        rejectAppend = reject;
-      });
+      const { promise: pending, reject: rejectAppend } = deferred();
       const history = {
         load: vi.fn().mockResolvedValue({ messages: [] }),
         append: vi.fn(() => pending),

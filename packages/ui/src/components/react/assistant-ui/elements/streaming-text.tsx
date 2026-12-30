@@ -38,7 +38,7 @@ export function StreamingText({
     <p
       data-slot="streaming-text"
       className={cn(
-        "min-h-[8.5rem] max-w-sm text-sm leading-relaxed text-pretty",
+        "min-h-[8.5rem] max-w-sm text-sm leading-relaxed text-pretty wrap-anywhere",
         className,
       )}
 

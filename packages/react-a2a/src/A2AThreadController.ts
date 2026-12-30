@@ -118,6 +118,7 @@ export class A2AThreadController {
   private _agentCardDiscoveryFailed = false;
 
   private lastOptionsContextId: string | undefined;
+  private contextOptionChanged = false;
 
   constructor(options: A2AThreadControllerOptions) {
     this.client = options.client;
@@ -164,6 +165,7 @@ export class A2AThreadController {
         contextId: options.contextId,
       });
       this.lastOptionsContextId = options.contextId;
+      this.contextOptionChanged = true;
     }
     this.configuration = options.configuration;
     this.onError = options.onError;
@@ -555,6 +557,7 @@ export class A2AThreadController {
           ? this.state.currentTask.id
           : undefined,
     });
+    this.contextOptionChanged = false;
 
     this.dispatch({ type: "prepareRun" });
 
@@ -748,6 +751,15 @@ export class A2AThreadController {
   private handleMessage(assistantId: string, message: A2AMessage) {
     if (message.role !== "agent") return;
 
+    // A message only names a conversation that has no id yet. An open task or
+    // an option change during the run takes precedence.
+    if (
+      !this.state.contextId &&
+      !this.state.currentTask &&
+      !this.contextOptionChanged
+    ) {
+      this.dispatch({ type: "contextLearned", contextId: message.contextId });
+    }
     this.dispatch({
       type: "a2uiMessage",
       message,

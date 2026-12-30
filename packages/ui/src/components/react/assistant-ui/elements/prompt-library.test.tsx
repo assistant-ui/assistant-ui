@@ -36,6 +36,65 @@ describe("PromptLibrary", () => {
   });
 });
 
+describe("PromptLibrary search", () => {
+  it("ignores the spaces around the query", () => {
+    render(
+      <PromptLibrary
+        prompts={prompts}
+        query="  rewrite  "
+        selectedId="rewrite"
+      />,
+    );
+
+    const options = screen.getAllByRole("option");
+    expect(options).toHaveLength(1);
+    expect(options[0]!.textContent).toBe("Rewrite");
+  });
+
+  it("reports only the query when typing hides the selected prompt", () => {
+    const onQueryChange = vi.fn();
+    const onSelect = vi.fn();
+    render(
+      <PromptLibrary
+        prompts={prompts}
+        query=""
+        selectedId="summary"
+        onQueryChange={onQueryChange}
+        onSelect={onSelect}
+      />,
+    );
+
+    fireEvent.change(screen.getByRole("combobox"), {
+      target: { value: "rewrite" },
+    });
+    expect(onQueryChange).toHaveBeenCalledExactlyOnceWith("rewrite");
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it("previews and inserts the first match when the query hides the selected prompt", () => {
+    const onSelect = vi.fn();
+    const onInsert = vi.fn();
+    render(
+      <PromptLibrary
+        prompts={prompts}
+        query="rewrite"
+        selectedId="summary"
+        onSelect={onSelect}
+        onInsert={onInsert}
+      />,
+    );
+
+    expect(screen.getByRole("option", { selected: true }).textContent).toBe(
+      "Rewrite",
+    );
+    expect(screen.getByText("Rewrite this")).toBeTruthy();
+
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
+    expect(onInsert).toHaveBeenCalledExactlyOnceWith("rewrite");
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+});
+
 describe("PromptLibrary variable count", () => {
   it("counts one variable in the singular and more in the plural", () => {
     render(

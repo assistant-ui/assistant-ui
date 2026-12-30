@@ -1,8 +1,3 @@
-import type {
-  MessagePartState,
-  TextMessagePart,
-  ReasoningMessagePart,
-} from "@assistant-ui/core";
 import { useMemo } from "react";
 import { useAuiState } from "@assistant-ui/store";
 import { MarkdownText, type MarkdownTextProps } from "./MarkdownText";
@@ -13,9 +8,8 @@ type MarkdownTextPrimitiveProps = Omit<MarkdownTextProps, "text"> & {
 };
 
 /**
- * Auto-wired markdown text primitive that reads text and status from the
- * runtime context. Use this inside `MessagePrimitive.Parts` as the `Text`
- * component.
+ * Auto-wired markdown text primitive that reads text from the runtime context.
+ * Use this inside `MessagePrimitive.Parts` as the `Text` component.
  *
  * @example
  * ```tsx
@@ -28,26 +22,20 @@ type MarkdownTextPrimitiveProps = Omit<MarkdownTextProps, "text"> & {
  * ```
  *
  * For use with `MessageContent`'s `renderText` callback (which does not
- * have a part scope), use `MarkdownText` directly and pass `text`/`status`
- * as props.
+ * have a part scope), use `MarkdownText` directly and pass `text` as a prop.
  */
 function MarkdownTextPrimitive({
   preprocess,
   ...props
 }: MarkdownTextPrimitiveProps) {
-  const part = useAuiState((s) => {
-    if (s.part.type !== "text" && s.part.type !== "reasoning")
-      throw new Error(
-        "MarkdownTextPrimitive can only be used inside text or reasoning message parts.",
-      );
-
-    return s.part as MessagePartState &
-      (TextMessagePart | ReasoningMessagePart);
+  const rawText = useAuiState((s) => {
+    if (s.part.type !== "text" && s.part.type !== "reasoning") return "";
+    return s.part.text;
   });
 
   const text = useMemo(
-    () => (preprocess ? preprocess(part.text) : part.text),
-    [part.text, preprocess],
+    () => (preprocess ? preprocess(rawText) : rawText),
+    [rawText, preprocess],
   );
 
   return <MarkdownText text={text} {...props} />;

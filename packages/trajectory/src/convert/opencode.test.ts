@@ -92,6 +92,7 @@ describe("fromOpenCode", () => {
               type: "tool",
               id: "a",
               name: "read",
+              time: { created: 2100, completed: 2400 },
               state: {
                 status: "error",
                 error: { type: "missing", message: "Missing" },
@@ -101,7 +102,7 @@ describe("fromOpenCode", () => {
               type: "tool",
               id: "b",
               name: "edit",
-              time: { created: 3000, completed: 5000 },
+              time: { created: 2500, ran: 3000, completed: 5000 },
               state: {
                 status: "completed",
                 input: {
@@ -141,9 +142,11 @@ describe("fromOpenCode", () => {
     ]);
     expect(toTree(doc)?.children[1]).toMatchObject({
       children: [
-        { status: "failed" },
+        { status: "failed", start: 2100 },
         {
           status: "done",
+          start: 3000,
+          end: 5000,
           label: { subject: "x.ts" },
           diff: { hunks: [{ kinds: "-+" }] },
         },

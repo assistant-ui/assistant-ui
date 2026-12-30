@@ -149,6 +149,31 @@ describe("createRunReport", () => {
     expect(report.tags).toEqual([tag]);
   });
 
+  it("omits an empty model ID supplied directly to a report", () => {
+    for (const modelId of ["", " \t"]) {
+      expect(
+        createRunReport({
+          threadId: "thread-1",
+          status: "completed",
+          modelId,
+          toolCalls: [
+            {
+              tool_name: "lookup",
+              tool_call_id: "a",
+              sampling_calls: [{ model_id: modelId }],
+            },
+          ],
+        }),
+      ).toEqual({
+        thread_id: "thread-1",
+        status: "completed",
+        tool_calls: [
+          { tool_name: "lookup", tool_call_id: "a", sampling_calls: [{}] },
+        ],
+      });
+    }
+  });
+
   it("serializes the user message ID only when supplied", async () => {
     expect(
       createRunReport({
@@ -203,7 +228,7 @@ describe("createRunReport", () => {
         error: "response cut off",
         messageId: "cloud-message",
         traceId: "AABBCCDDEEFF00112233445566778899",
-        modelId: "provider/model",
+        modelId: " provider/model ",
         provider: "openai",
         usage: {
           promptTokens: 11,
@@ -245,7 +270,7 @@ describe("createRunReport", () => {
       error: "response cut off",
       message_id: "cloud-message",
       trace_id: "aabbccddeeff00112233445566778899",
-      model_id: "provider/model",
+      model_id: " provider/model ",
       provider: "openai",
       provider_type: "openai",
       input_tokens: 11,
@@ -338,6 +363,119 @@ describe("createRunReport", () => {
       output_text: "hello from ai-sdk/v6",
       tags: ["sdk:v6"],
     });
+  });
+
+  it("bounds counts on runs, steps and saved sampling calls without mutating the input", () => {
+    const usage = {
+      inputTokens: 100_000_001,
+      promptTokens: 0,
+      outputTokens: 100_000_000,
+    };
+    const sample = {
+      model_id: " nested ",
+      duration_ms: 12,
+      input_tokens: Number.NaN,
+      output_tokens: 100_000_001,
+      reasoning_tokens: 3.6,
+      cached_input_tokens: 0,
+    };
+    const toolCalls = [
+      { tool_name: "lookup", tool_call_id: "a", sampling_calls: [sample] },
+    ];
+    const original = structuredClone(toolCalls);
+    const report = createRunReport({
+      threadId: "thread",
+      status: "completed",
+      usage,
+      toolCalls,
+      steps: [{ usage, toolCalls }],
+    });
+    const counts = { input_tokens: 0, output_tokens: 100_000_000 };
+    expect(report).toMatchObject(counts);
+    expect(report.steps?.[0]).toMatchObject(counts);
+    const saved = [
+      {
+        model_id: " nested ",
+        duration_ms: 12,
+        reasoning_tokens: 4,
+        cached_input_tokens: 0,
+      },
+    ];
+    expect(report.tool_calls?.[0]?.sampling_calls).toStrictEqual(saved);
+    expect(report.steps?.[0]?.tool_calls?.[0]?.sampling_calls).toStrictEqual(
+      saved,
+    );
+    expect(toolCalls).toStrictEqual(original);
+  });
+
+  it("normalizes tool and sampling times on the run and its steps", () => {
+    const toolCalls = [
+      {
+        tool_name: "lookup",
+        tool_call_id: "a",
+        start_ms: -5,
+        end_ms: Number.NaN,
+        sampling_calls: [
+          { duration_ms: Number.POSITIVE_INFINITY, input_tokens: 8 },
+          { duration_ms: -5 },
+          { duration_ms: 3.6 },
+        ],
+      },
+      {
+        tool_name: "read",
+        tool_call_id: "b",
+        start_ms: Number.NaN,
+        end_ms: 20.8,
+      },
+    ];
+    const report = createRunReport({
+      threadId: "thread",
+      status: "completed",
+      toolCalls,
+      steps: [{ toolCalls }],
+    });
+    const expected = [
+      {
+        tool_name: "lookup",
+        tool_call_id: "a",
+        start_ms: 0,
+        sampling_calls: [
+          { input_tokens: 8 },
+          { duration_ms: 0 },
+          { duration_ms: 4 },
+        ],
+      },
+      { tool_name: "read", tool_call_id: "b", end_ms: 21 },
+    ];
+    expect(report.tool_calls).toStrictEqual(expected);
+    expect(report.steps?.[0]?.tool_calls).toStrictEqual(expected);
+  });
+
+  it("normalizes step timestamps and the total step count", () => {
+    const report = createRunReport({
+      threadId: "thread",
+      status: "completed",
+      steps: [
+        { startMs: -5, endMs: 42.6 },
+        { startMs: Number.NaN, endMs: Number.POSITIVE_INFINITY },
+      ],
+    });
+    expect(report.steps).toEqual([{ start_ms: 0, end_ms: 43 }, {}]);
+    expect(report.total_steps).toBe(2);
+    expect(
+      createRunReport({
+        threadId: "thread",
+        status: "completed",
+        totalSteps: Number.NaN,
+      }),
+    ).toEqual({ thread_id: "thread", status: "completed" });
+    expect(
+      createRunReport({
+        threadId: "thread",
+        status: "completed",
+        totalSteps: 3.6,
+      }).total_steps,
+    ).toBe(4);
   });
 
   it("normalizes tags and limits them to twenty 64-character values", () => {
@@ -782,6 +920,36 @@ describe("normalizeRunTelemetryUsage", () => {
     ).toEqual({ cachedInputTokens: 5 });
   });
 
+  it("drops non-finite and negative counts and rounds fractional ones", () => {
+    expect(
+      normalizeRunTelemetryUsage({
+        inputTokens: Number.NaN,
+        outputTokens: -3,
+        reasoningTokens: Number.POSITIVE_INFINITY,
+        cachedInputTokens: 2.6,
+      }),
+    ).toEqual({ cachedInputTokens: 3 });
+    expect(
+      normalizeRunTelemetryUsage({ inputTokens: Number.NaN }),
+    ).toBeUndefined();
+  });
+
+  it("falls back to a legacy count when the current one is invalid", () => {
+    expect(
+      normalizeRunTelemetryUsage({
+        inputTokens: Number.NaN,
+        promptTokens: 90,
+        reasoningTokens: -1,
+        outputTokenDetails: { reasoningTokens: 4 },
+      }),
+    ).toEqual({ inputTokens: 90, reasoningTokens: 4 });
+  });
+
+  it("preserves counts above the report limit for local consumers", () => {
+    const usage = { inputTokens: 100_000_001, cachedInputTokens: 150_000_000 };
+    expect(normalizeRunTelemetryUsage(usage)).toStrictEqual(usage);
+  });
+
   it("returns undefined when no count is present", () => {
     expect(normalizeRunTelemetryUsage({})).toBeUndefined();
     expect(
@@ -819,6 +987,39 @@ describe("extractRunTelemetryModelId", () => {
         steps: [{ usage: { inputTokens: 1 } }, { response: { modelId: "b" } }],
       }),
     ).toBe("b");
+  });
+
+  it("treats an empty model ID as missing and keeps falling back", () => {
+    expect(
+      extractRunTelemetryModelId({
+        modelId: "",
+        custom: { modelId: "custom" },
+        steps: [{ response: { modelId: "step" } }],
+      }),
+    ).toBe("custom");
+    expect(
+      extractRunTelemetryModelId({
+        custom: { modelId: "" },
+        steps: [
+          { response: { modelId: "" } },
+          { response: { modelId: "step" } },
+        ],
+      }),
+    ).toBe("step");
+    expect(
+      extractRunTelemetryModelId({
+        modelId: "",
+        custom: { modelId: "" },
+        steps: [{ response: { modelId: "" } }],
+      }),
+    ).toBeUndefined();
+    expect(
+      extractRunTelemetryModelId({
+        modelId: " ",
+        custom: { modelId: "\t" },
+        steps: [{ response: { modelId: " step " } }],
+      }),
+    ).toBe(" step ");
   });
 
   it("returns undefined when no channel carries one", () => {

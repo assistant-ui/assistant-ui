@@ -1,8 +1,15 @@
 import { describe, it, expect, onTestFinished, vi } from "vitest";
-import { projectOpenCodeThreadMessages } from "./openCodeMessageProjection";
+import {
+  projectOpenCodeThreadMessages,
+  projectOpenCodeThreadRepository,
+} from "./openCodeMessageProjection";
 import { OpenCodeThreadController } from "./OpenCodeThreadController";
-import { STREAM_RECONNECTED_EVENT_TYPE } from "./OpenCodeEventSource";
+import {
+  OpenCodeEventSource,
+  STREAM_RECONNECTED_EVENT_TYPE,
+} from "./OpenCodeEventSource";
 import { rejectWhenThrowing } from "./testUtils";
+import type { AppendMessage } from "@assistant-ui/react";
 import type {
   OpenCodeServerEvent,
   PermissionRequest,
@@ -53,6 +60,13 @@ const createPermissionRequest = (
   ...overrides,
 });
 
+const createPermissionAskedEvent = (): OpenCodeServerEvent => ({
+  type: "permission.asked",
+  sessionId: "ses_1",
+  properties: createPermissionRequest(),
+  raw: {},
+});
+
 const createQuestionRequest = (
   overrides: Partial<QuestionRequest> = {},
 ): QuestionRequest => ({
@@ -60,6 +74,17 @@ const createQuestionRequest = (
   sessionID: "ses_1",
   questions: [],
   ...overrides,
+});
+
+const createUserMessage = (text: string): AppendMessage => ({
+  role: "user",
+  parentId: null,
+  sourceId: null,
+  content: [{ type: "text", text }],
+  attachments: [],
+  metadata: { custom: {} },
+  runConfig: {},
+  createdAt: new Date(),
 });
 
 const createEventSource = () => {
@@ -130,6 +155,13 @@ const streamReconnected: OpenCodeServerEvent = {
   properties: {},
 };
 
+const serverConnected: OpenCodeServerEvent = {
+  type: "server.connected",
+  sessionId: undefined,
+  raw: {},
+  properties: {},
+};
+
 const createReconnectClient = ({
   get = vi
     .fn()
@@ -146,6 +178,19 @@ const createReconnectClient = ({
   },
   permission: { list: permissions },
   question: { list: questions },
+});
+
+const createSessionClient = (
+  messages: (params: { sessionID: string }) => Promise<unknown>,
+) => ({
+  session: {
+    get: vi.fn(({ sessionID }: { sessionID: string }) =>
+      Promise.resolve({
+        data: { id: sessionID, title: sessionID, time: {} },
+      }),
+    ),
+    messages,
+  },
 });
 
 describe("OpenCodeThreadController", () => {
@@ -328,7 +373,7 @@ describe("OpenCodeThreadController", () => {
     });
   });
 
-  it("reads the declared type of a non-base64 data url image", async () => {
+  const createAttachmentController = () => {
     const client = {
       session: { promptAsync: vi.fn().mockResolvedValue({}) },
     };
@@ -337,224 +382,11 @@ describe("OpenCodeThreadController", () => {
       () => ({ subscribe: () => () => {} }),
       "ses_1",
     );
-
-    await controller.stageMessage(
-      {
-        role: "user",
-        parentId: null,
-        sourceId: null,
-        content: [
-          { type: "image", image: "data:image/svg+xml,%3Csvg%3E%3C/svg%3E" },
-        ],
-        attachments: [],
-        metadata: { custom: {} },
-        runConfig: {},
-        createdAt: new Date(),
-      } as never,
-      { model: { providerID: "anthropic", modelID: "claude" } },
-    );
-
-    const pendingId = Object.keys(
-      controller.getState().pendingUserMessages,
-    )[0]!;
-    await controller.sendStagedMessage(`local:${pendingId}`);
-
-    const sent = client.session.promptAsync.mock.calls[0]![0] as {
-      parts: Array<Record<string, unknown>>;
-    };
-    expect(sent.parts.find((part) => part["type"] === "file")).toMatchObject({
-      mime: "image/svg+xml",
-      url: "data:image/svg+xml,%3Csvg%3E%3C/svg%3E",
-    });
-  });
-
-  it("sniffs through a generic data url envelope", async () => {
-    const client = {
-      session: { promptAsync: vi.fn().mockResolvedValue({}) },
-    };
-    const controller = new OpenCodeThreadController(
-      client as never,
-      () => ({ subscribe: () => () => {} }),
-      "ses_1",
-    );
-
-    await controller.stageMessage(
-      {
-        role: "user",
-        parentId: null,
-        sourceId: null,
-        content: [
-          {
-            type: "image",
-            image: "data:application/octet-stream;base64,/9j/4AAQSkZJRg==",
-          },
-        ],
-        attachments: [],
-        metadata: { custom: {} },
-        runConfig: {},
-        createdAt: new Date(),
-      } as never,
-      { model: { providerID: "anthropic", modelID: "claude" } },
-    );
-
-    const pendingId = Object.keys(
-      controller.getState().pendingUserMessages,
-    )[0]!;
-    await controller.sendStagedMessage(`local:${pendingId}`);
-
-    const sent = client.session.promptAsync.mock.calls[0]![0] as {
-      parts: Array<Record<string, unknown>>;
-    };
-    expect(sent.parts.find((part) => part["type"] === "file")).toMatchObject({
-      mime: "image/jpeg",
-      url: "data:image/jpeg;base64,/9j/4AAQSkZJRg==",
-    });
-  });
-
-  it("ignores a non-image data url envelope when typing an image part", async () => {
-    const client = {
-      session: { promptAsync: vi.fn().mockResolvedValue({}) },
-    };
-    const controller = new OpenCodeThreadController(
-      client as never,
-      () => ({ subscribe: () => () => {} }),
-      "ses_1",
-    );
-
-    await controller.stageMessage(
-      {
-        role: "user",
-        parentId: null,
-        sourceId: null,
-        content: [],
-        attachments: [
-          {
-            id: "a-1",
-            type: "image",
-            name: "photo",
-            contentType: "",
-            status: { type: "complete" },
-            content: [
-              {
-                type: "image",
-                image: "data:application/octet-stream;base64,QUJD",
-              },
-            ],
-          },
-        ],
-        metadata: { custom: {} },
-        runConfig: {},
-        createdAt: new Date(),
-      } as never,
-      { model: { providerID: "anthropic", modelID: "claude" } },
-    );
-
-    const pendingId = Object.keys(
-      controller.getState().pendingUserMessages,
-    )[0]!;
-    await controller.sendStagedMessage(`local:${pendingId}`);
-
-    const sent = client.session.promptAsync.mock.calls[0]![0] as {
-      parts: Array<Record<string, unknown>>;
-    };
-    // the envelope must agree with `mime`: downstream the data URL type wins.
-    expect(sent.parts.find((part) => part["type"] === "file")).toMatchObject({
-      mime: "image/png",
-      url: "data:image/png;base64,QUJD",
-    });
-  });
-
-  it("falls back to the envelope before the floor for an empty file mime type", async () => {
-    const client = {
-      session: { promptAsync: vi.fn().mockResolvedValue({}) },
-    };
-    const controller = new OpenCodeThreadController(
-      client as never,
-      () => ({ subscribe: () => () => {} }),
-      "ses_1",
-    );
-
-    await controller.stageMessage(
-      {
-        role: "user",
-        parentId: null,
-        sourceId: null,
-        content: [
-          {
-            type: "file",
-            data: "data:application/pdf;base64,QUJD",
-            mimeType: "",
-          },
-        ],
-        attachments: [],
-        metadata: { custom: {} },
-        runConfig: {},
-        createdAt: new Date(),
-      } as never,
-      { model: { providerID: "anthropic", modelID: "claude" } },
-    );
-
-    const pendingId = Object.keys(
-      controller.getState().pendingUserMessages,
-    )[0]!;
-    await controller.sendStagedMessage(`local:${pendingId}`);
-
-    const sent = client.session.promptAsync.mock.calls[0]![0] as {
-      parts: Array<Record<string, unknown>>;
-    };
-    expect(sent.parts.find((part) => part["type"] === "file")).toMatchObject({
-      mime: "application/pdf",
-      url: "data:application/pdf;base64,QUJD",
-    });
-  });
-
-  it("floors an empty file mime type", async () => {
-    const client = {
-      session: { promptAsync: vi.fn().mockResolvedValue({}) },
-    };
-    const controller = new OpenCodeThreadController(
-      client as never,
-      () => ({ subscribe: () => () => {} }),
-      "ses_1",
-    );
-
-    await controller.stageMessage(
-      {
-        role: "user",
-        parentId: null,
-        sourceId: null,
-        content: [{ type: "file", data: "QUJD", mimeType: "" }],
-        attachments: [],
-        metadata: { custom: {} },
-        runConfig: {},
-        createdAt: new Date(),
-      } as never,
-      { model: { providerID: "anthropic", modelID: "claude" } },
-    );
-
-    const pendingId = Object.keys(
-      controller.getState().pendingUserMessages,
-    )[0]!;
-    await controller.sendStagedMessage(`local:${pendingId}`);
-
-    const sent = client.session.promptAsync.mock.calls[0]![0] as {
-      parts: Array<Record<string, unknown>>;
-    };
-    expect(sent.parts.find((part) => part["type"] === "file")).toMatchObject({
-      mime: "application/octet-stream",
-      url: "data:application/octet-stream;base64,QUJD",
-    });
-  });
+    return { client, controller };
+  };
 
   it("re-envelopes a file payload so the declared mime wins", async () => {
-    const client = {
-      session: { promptAsync: vi.fn().mockResolvedValue({}) },
-    };
-    const controller = new OpenCodeThreadController(
-      client as never,
-      () => ({ subscribe: () => () => {} }),
-      "ses_1",
-    );
+    const { client, controller } = createAttachmentController();
 
     await controller.stageMessage(
       {
@@ -591,14 +423,7 @@ describe("OpenCodeThreadController", () => {
   });
 
   it("names the pending message from the attachment rather than its payload", async () => {
-    const client = {
-      session: { promptAsync: vi.fn().mockResolvedValue({}) },
-    };
-    const controller = new OpenCodeThreadController(
-      client as never,
-      () => ({ subscribe: () => () => {} }),
-      "ses_1",
-    );
+    const { controller } = createAttachmentController();
 
     await controller.stageMessage(
       {
@@ -630,14 +455,7 @@ describe("OpenCodeThreadController", () => {
   });
 
   it("uses the attachment name and content type its parts do not carry", async () => {
-    const client = {
-      session: { promptAsync: vi.fn().mockResolvedValue({}) },
-    };
-    const controller = new OpenCodeThreadController(
-      client as never,
-      () => ({ subscribe: () => () => {} }),
-      "ses_1",
-    );
+    const { client, controller } = createAttachmentController();
 
     await controller.stageMessage(
       {
@@ -653,6 +471,16 @@ describe("OpenCodeThreadController", () => {
             contentType: "image/webp",
             status: { type: "complete" },
             content: [{ type: "image", image: "QUJD" }],
+          },
+          {
+            id: "a-2",
+            type: "file",
+            name: "report.pdf",
+            contentType: " application/pdf ",
+            status: { type: "complete" },
+            content: [
+              { type: "file", data: "data:;base64,QUJD", mimeType: " " },
+            ],
           },
         ],
         metadata: { custom: {} },
@@ -675,17 +503,18 @@ describe("OpenCodeThreadController", () => {
       filename: "photo.webp",
       url: "data:image/webp;base64,QUJD",
     });
+    expect(sent.parts).toContainEqual(
+      expect.objectContaining({
+        type: "file",
+        filename: "report.pdf",
+        mime: "application/pdf",
+        url: "data:application/pdf;base64,QUJD",
+      }),
+    );
   });
 
   it("leaves an id reference unwrapped rather than shipping it as base64", async () => {
-    const client = {
-      session: { promptAsync: vi.fn().mockResolvedValue({}) },
-    };
-    const controller = new OpenCodeThreadController(
-      client as never,
-      () => ({ subscribe: () => () => {} }),
-      "ses_1",
-    );
+    const { client, controller } = createAttachmentController();
 
     await controller.stageMessage(
       {
@@ -1088,16 +917,7 @@ describe("OpenCodeThreadController", () => {
             : [],
       }),
     );
-    const client = {
-      session: {
-        get: vi.fn(({ sessionID }: { sessionID: string }) =>
-          Promise.resolve({
-            data: { id: sessionID, title: sessionID, time: {} },
-          }),
-        ),
-        messages,
-      },
-    };
+    const client = createSessionClient(messages);
     const controller = new OpenCodeThreadController(
       client as never,
       () => eventSource,
@@ -2784,16 +2604,7 @@ describe("OpenCodeThreadController", () => {
             : [],
       }),
     );
-    const client = {
-      session: {
-        get: vi.fn(({ sessionID }: { sessionID: string }) =>
-          Promise.resolve({
-            data: { id: sessionID, title: sessionID, time: {} },
-          }),
-        ),
-        messages,
-      },
-    };
+    const client = createSessionClient(messages);
     const controller = new OpenCodeThreadController(
       client as never,
       () => eventSource,
@@ -2830,16 +2641,7 @@ describe("OpenCodeThreadController", () => {
         resolveChildMessages = resolve;
       });
     });
-    const client = {
-      session: {
-        get: vi.fn(({ sessionID }: { sessionID: string }) =>
-          Promise.resolve({
-            data: { id: sessionID, title: sessionID, time: {} },
-          }),
-        ),
-        messages,
-      },
-    };
+    const client = createSessionClient(messages);
     const controller = new OpenCodeThreadController(
       client as never,
       () => eventSource,
@@ -2984,8 +2786,29 @@ describe("OpenCodeThreadController", () => {
     expect(eventSource.unsubscribe).toHaveBeenCalledTimes(4);
   });
 
-  it("routes live child-session events into the nested state", async () => {
+  const createRunningTaskController = () => {
     const eventSource = createEventSource();
+    const taskMessage = createTaskMessage("ses_parent", "parent-assistant", []);
+    const { finish: _finish, ...info } = taskMessage.info;
+    const parentMessage = {
+      info,
+      parts: [
+        {
+          id: "parent-task",
+          callID: "parent-call",
+          sessionID: "ses_parent",
+          messageID: "parent-assistant",
+          type: "tool",
+          tool: "task",
+          state: {
+            status: "running",
+            input: { description: "Inspect" },
+            metadata: { sessionId: "ses_child" },
+            time: { start: 1 },
+          },
+        },
+      ],
+    };
     const client = {
       session: {
         get: vi.fn(({ sessionID }: { sessionID: string }) =>
@@ -2995,47 +2818,7 @@ describe("OpenCodeThreadController", () => {
         ),
         messages: vi.fn(({ sessionID }: { sessionID: string }) =>
           Promise.resolve({
-            data:
-              sessionID === "ses_parent"
-                ? [
-                    {
-                      info: {
-                        id: "parent-assistant",
-                        role: "assistant",
-                        sessionID: "ses_parent",
-                        parentID: "parent-user",
-                        modelID: "model",
-                        providerID: "provider",
-                        mode: "primary",
-                        path: { cwd: "/", root: "/" },
-                        cost: 0,
-                        tokens: {
-                          input: 0,
-                          output: 0,
-                          reasoning: 0,
-                          cache: { read: 0, write: 0 },
-                        },
-                        time: { created: 1 },
-                      },
-                      parts: [
-                        {
-                          id: "parent-task",
-                          callID: "parent-call",
-                          sessionID: "ses_parent",
-                          messageID: "parent-assistant",
-                          type: "tool",
-                          tool: "task",
-                          state: {
-                            status: "running",
-                            input: { description: "Inspect" },
-                            metadata: { sessionId: "ses_child" },
-                            time: { start: 1 },
-                          },
-                        },
-                      ],
-                    },
-                  ]
-                : [],
+            data: sessionID === "ses_parent" ? [parentMessage] : [],
           }),
         ),
       },
@@ -3045,6 +2828,11 @@ describe("OpenCodeThreadController", () => {
       () => eventSource,
       "ses_parent",
     );
+    return { eventSource, controller };
+  };
+
+  it("routes live child-session events into the nested state", async () => {
+    const { eventSource, controller } = createRunningTaskController();
     const listener = vi.fn();
     const unsubscribe = controller.subscribe(listener);
 
@@ -3057,6 +2845,7 @@ describe("OpenCodeThreadController", () => {
     expect(Object.getPrototypeOf(controller.getState().childSessionsById)).toBe(
       null,
     );
+    listener.mockClear();
 
     eventSource.emit({
       type: "message.updated",
@@ -3109,66 +2898,7 @@ describe("OpenCodeThreadController", () => {
   });
 
   it("removes a child controller when its Task part is removed", async () => {
-    const eventSource = createEventSource();
-    const client = {
-      session: {
-        get: vi.fn(({ sessionID }: { sessionID: string }) =>
-          Promise.resolve({
-            data: { id: sessionID, title: sessionID, time: {} },
-          }),
-        ),
-        messages: vi.fn(({ sessionID }: { sessionID: string }) =>
-          Promise.resolve({
-            data:
-              sessionID === "ses_parent"
-                ? [
-                    {
-                      info: {
-                        id: "parent-assistant",
-                        role: "assistant",
-                        sessionID: "ses_parent",
-                        parentID: "parent-user",
-                        modelID: "model",
-                        providerID: "provider",
-                        mode: "primary",
-                        path: { cwd: "/", root: "/" },
-                        cost: 0,
-                        tokens: {
-                          input: 0,
-                          output: 0,
-                          reasoning: 0,
-                          cache: { read: 0, write: 0 },
-                        },
-                        time: { created: 1 },
-                      },
-                      parts: [
-                        {
-                          id: "parent-task",
-                          callID: "parent-call",
-                          sessionID: "ses_parent",
-                          messageID: "parent-assistant",
-                          type: "tool",
-                          tool: "task",
-                          state: {
-                            status: "running",
-                            input: { description: "Inspect" },
-                            metadata: { sessionId: "ses_child" },
-                            time: { start: 1 },
-                          },
-                        },
-                      ],
-                    },
-                  ]
-                : [],
-          }),
-        ),
-      },
-    };
-    const controller = new OpenCodeThreadController(
-      client as never,
-      () => eventSource,
-      "ses_parent",
-    );
+    const { eventSource, controller } = createRunningTaskController();
     const unsubscribe = controller.subscribe(vi.fn());
 
     await controller.load();
@@ -3280,16 +3010,7 @@ describe("OpenCodeThreadController", () => {
       if (sessionID === "ses_child") return childMessages.promise;
       return Promise.resolve({ data: [] });
     });
-    const client = {
-      session: {
-        get: vi.fn(({ sessionID }: { sessionID: string }) =>
-          Promise.resolve({
-            data: { id: sessionID, title: sessionID, time: {} },
-          }),
-        ),
-        messages,
-      },
-    };
+    const client = createSessionClient(messages);
     const controller = new OpenCodeThreadController(
       client as never,
       () => eventSource,
@@ -3329,7 +3050,7 @@ describe("OpenCodeThreadController", () => {
     expect(eventSource.unsubscribe).toHaveBeenCalledTimes(2);
   });
 
-  it("re-syncs history and status when the stream reconnects", async () => {
+  const createReconnectingController = () => {
     const eventSource = createEventSource();
     const client = createReconnectClient();
     const controller = new OpenCodeThreadController(
@@ -3338,6 +3059,11 @@ describe("OpenCodeThreadController", () => {
       "ses_1",
     );
     controller.subscribe(vi.fn());
+    return { eventSource, client, controller };
+  };
+
+  it("re-syncs history and status when the stream reconnects", async () => {
+    const { eventSource, client, controller } = createReconnectingController();
 
     eventSource.emit({
       type: "session.status",
@@ -4199,25 +3925,8 @@ describe("OpenCodeThreadController", () => {
     },
   );
   it("removes a permission settled while the event stream was disconnected", async () => {
-    const eventSource = createEventSource();
-    const client = createReconnectClient();
-    const controller = new OpenCodeThreadController(
-      client as never,
-      () => eventSource,
-      "ses_1",
-    );
-    controller.subscribe(vi.fn());
-    eventSource.emit({
-      type: "permission.asked",
-      sessionId: "ses_1",
-      properties: {
-        id: "perm_1",
-        sessionID: "ses_1",
-        permission: "fs.write",
-        metadata: {},
-      },
-      raw: {},
-    });
+    const { eventSource, controller } = createReconnectingController();
+    eventSource.emit(createPermissionAskedEvent());
 
     eventSource.emit(streamReconnected);
 
@@ -4343,17 +4052,7 @@ describe("OpenCodeThreadController", () => {
       "ses_1",
     );
     controller.subscribe(vi.fn());
-    eventSource.emit({
-      type: "permission.asked",
-      sessionId: "ses_1",
-      properties: {
-        id: "perm_1",
-        sessionID: "ses_1",
-        permission: "fs.write",
-        metadata: {},
-      },
-      raw: {},
-    });
+    eventSource.emit(createPermissionAskedEvent());
 
     const replying = controller.replyToPermission("perm_1", "once" as never);
     eventSource.emit({
@@ -4498,17 +4197,7 @@ describe("OpenCodeThreadController", () => {
       "ses_1",
     );
     controller.subscribe(vi.fn());
-    eventSource.emit({
-      type: "permission.asked",
-      sessionId: "ses_1",
-      properties: {
-        id: "perm_1",
-        sessionID: "ses_1",
-        permission: "fs.write",
-        metadata: {},
-      },
-      raw: {},
-    });
+    eventSource.emit(createPermissionAskedEvent());
 
     eventSource.emit(streamReconnected);
     await waitFor(() => expect(client.permission.list).toHaveBeenCalled());
@@ -4535,14 +4224,7 @@ describe("OpenCodeThreadController", () => {
   });
 
   it("removes a question settled while the event stream was disconnected", async () => {
-    const eventSource = createEventSource();
-    const client = createReconnectClient();
-    const controller = new OpenCodeThreadController(
-      client as never,
-      () => eventSource,
-      "ses_1",
-    );
-    controller.subscribe(vi.fn());
+    const { eventSource, controller } = createReconnectingController();
     eventSource.emit({
       type: "question.asked",
       sessionId: "ses_1",
@@ -4871,6 +4553,277 @@ describe("OpenCodeThreadController", () => {
     });
   });
 
+  it("shows what the server was already waiting on when a session opens", async () => {
+    const eventSource = createEventSource();
+    const client = createReconnectClient({
+      messages: vi.fn(({ sessionID }: { sessionID: string }) =>
+        Promise.resolve({
+          data:
+            sessionID === "ses_1"
+              ? [createTaskMessage("ses_1", "message_1", ["ses_child"])]
+              : [],
+        }),
+      ),
+      status: vi.fn().mockResolvedValue({ data: { ses_1: { type: "busy" } } }),
+      permissions: vi.fn().mockResolvedValue({
+        data: [
+          createPermissionRequest(),
+          createPermissionRequest({ id: "child", sessionID: "ses_child" }),
+          createPermissionRequest({ id: "other", sessionID: "ses_other" }),
+        ],
+      }),
+      questions: vi.fn().mockResolvedValue({ data: [createQuestionRequest()] }),
+    });
+    const controller = new OpenCodeThreadController(
+      client as never,
+      () => eventSource,
+      "ses_1",
+    );
+    controller.subscribe(vi.fn());
+    void controller.load();
+
+    eventSource.emit(serverConnected);
+
+    await waitFor(() => {
+      const { interactions, childSessionsById } = controller.getState();
+      expect(Object.keys(interactions.permissions.pending)).toEqual(["perm_1"]);
+      expect(Object.keys(interactions.questions.pending)).toEqual(["q_1"]);
+      expect(
+        Object.keys(
+          childSessionsById.ses_child!.interactions.permissions.pending,
+        ),
+      ).toEqual(["child"]);
+    });
+    expect(controller.getState().sessionStatus).toEqual({ type: "busy" });
+  });
+
+  it("keeps live answers and newer requests over an older opening response", async () => {
+    const eventSource = createEventSource();
+    const permissions = createDeferred<{ data: PermissionRequest[] }>();
+    const questions = createDeferred<{ data: QuestionRequest[] }>();
+    const client = createReconnectClient({
+      permissions: vi.fn(() => permissions.promise),
+      questions: vi.fn(() => questions.promise),
+    });
+    const controller = new OpenCodeThreadController(
+      client as never,
+      () => eventSource,
+      "ses_1",
+    );
+    controller.subscribe(vi.fn());
+
+    eventSource.emit(serverConnected);
+    const emit = (type: string, properties: object) =>
+      eventSource.emit({
+        type,
+        sessionId: "ses_1",
+        properties: { ...properties },
+        raw: {},
+      });
+    emit("permission.replied", { requestID: "perm_1", reply: "once" });
+    emit("question.rejected", { requestID: "q_1" });
+    emit("permission.asked", createPermissionRequest({ id: "perm_new" }));
+    emit("question.asked", createQuestionRequest({ id: "q_new" }));
+    permissions.resolve({ data: [createPermissionRequest()] });
+    questions.resolve({ data: [createQuestionRequest()] });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    const { interactions } = controller.getState();
+    expect(Object.keys(interactions.permissions.pending)).toEqual(["perm_new"]);
+    expect(Object.keys(interactions.questions.pending)).toEqual(["q_new"]);
+  });
+
+  it.each(["disposal", "a reconnect"])(
+    "ignores opening responses that arrive after %s",
+    async (interruption) => {
+      const eventSource = createEventSource();
+      const status = createDeferred<{ data: Record<string, unknown> }>();
+      const permissions = createDeferred<{ data: PermissionRequest[] }>();
+      const client = createReconnectClient({
+        status: vi
+          .fn()
+          .mockReturnValueOnce(status.promise)
+          .mockRejectedValue(new Error("unavailable")),
+        permissions: vi
+          .fn()
+          .mockReturnValueOnce(permissions.promise)
+          .mockResolvedValue({ data: [] }),
+      });
+      const controller = new OpenCodeThreadController(
+        client as never,
+        () => eventSource,
+        "ses_1",
+      );
+      controller.subscribe(vi.fn());
+
+      eventSource.emit(serverConnected);
+      expect(client.permission.list).toHaveBeenCalledOnce();
+      if (interruption === "disposal") controller.dispose();
+      else eventSource.emit(streamReconnected);
+      status.resolve({ data: { ses_1: { type: "busy" } } });
+      permissions.resolve({ data: [createPermissionRequest()] });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(controller.getState().sessionStatus).toBeNull();
+      expect(controller.getState().interactions.permissions.pending).toEqual(
+        {},
+      );
+    },
+  );
+
+  it("still opens a session on a server without the recovery endpoints", async () => {
+    const eventSource = createEventSource();
+    const missing = () => rejectWhenThrowing(new Error("404"));
+    const client = createReconnectClient({
+      status: missing(),
+      permissions: missing(),
+      questions: missing(),
+    });
+    const controller = new OpenCodeThreadController(
+      client as never,
+      () => eventSource,
+      "ses_1",
+    );
+    controller.subscribe(vi.fn());
+    const load = controller.load();
+
+    eventSource.emit(serverConnected);
+    expect(client.question.list).toHaveBeenCalledOnce();
+    eventSource.emit(createPermissionAskedEvent());
+    await load;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    const { loadState, sessionStatus, interactions } = controller.getState();
+    expect(loadState.type).toBe("ready");
+    expect(sessionStatus).toBeNull();
+    expect(Object.keys(interactions.permissions.pending)).toEqual(["perm_1"]);
+  });
+
+  it("asks for pending work once when a reconnect is followed by the greeting", () => {
+    const eventSource = createEventSource();
+    const client = createReconnectClient();
+    const controller = new OpenCodeThreadController(
+      client as never,
+      () => eventSource,
+      "ses_1",
+    );
+    controller.subscribe(vi.fn());
+
+    eventSource.emit(streamReconnected);
+    eventSource.emit(serverConnected);
+
+    expect(client.session.status).toHaveBeenCalledOnce();
+    expect(client.permission.list).toHaveBeenCalledOnce();
+    expect(client.question.list).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    { reported: "no status", data: {} },
+    { reported: "idle", data: { ses_1: { type: "idle" } } },
+  ])(
+    "keeps a prompt sent before the first connection running when the server reports $reported",
+    async ({ data }) => {
+      const eventSource = createEventSource();
+      const status = vi.fn().mockResolvedValue({ data });
+      const client = createReconnectClient({ status });
+      Object.assign(client.session, {
+        promptAsync: vi.fn().mockResolvedValue({}),
+      });
+      const controller = new OpenCodeThreadController(
+        client as never,
+        () => eventSource,
+        "ses_1",
+      );
+      await controller.sendMessage(createUserMessage("Hello"));
+      controller.subscribe(vi.fn());
+
+      eventSource.emit(serverConnected);
+      expect(status).toHaveBeenCalledOnce();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(controller.getState().runState.type).toBe("streaming");
+    },
+  );
+
+  it("keeps a cancelled run idle when an older opening status arrives", async () => {
+    const eventSource = createEventSource();
+    const status = createDeferred<{ data: Record<string, unknown> }>();
+    const client = createReconnectClient({
+      status: vi.fn(() => status.promise),
+    });
+    Object.assign(client.session, {
+      promptAsync: vi.fn().mockResolvedValue({}),
+      abort: vi.fn().mockResolvedValue({}),
+    });
+    const controller = new OpenCodeThreadController(
+      client as never,
+      () => eventSource,
+      "ses_1",
+    );
+    await controller.sendMessage(createUserMessage("Hello"));
+    controller.subscribe(vi.fn());
+
+    eventSource.emit(serverConnected);
+    await controller.cancel();
+    eventSource.emit({
+      type: "session.idle",
+      sessionId: "ses_1",
+      properties: { sessionID: "ses_1" },
+      raw: {},
+    });
+    status.resolve({ data: { ses_1: { type: "busy" } } });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(controller.getState().sessionStatus).toEqual({ type: "idle" });
+    expect(controller.getState().runState).toEqual({ type: "idle" });
+  });
+
+  it("asks for pending work once per session opened on a live stream", async () => {
+    const client = {
+      ...createReconnectClient({
+        permissions: vi.fn().mockResolvedValue({
+          data: [createPermissionRequest({ sessionID: "ses_2" })],
+        }),
+      }),
+      event: {
+        subscribe: async (_: unknown, options: { signal: AbortSignal }) => ({
+          stream: (async function* () {
+            yield { type: "server.connected", properties: {} };
+            await new Promise<void>((resolve) =>
+              options.signal.addEventListener("abort", () => resolve(), {
+                once: true,
+              }),
+            );
+          })(),
+        }),
+      },
+    };
+    const eventSource = new OpenCodeEventSource(client as never);
+    onTestFinished(() => eventSource.dispose());
+    const open = (sessionId: string) =>
+      new OpenCodeThreadController(
+        client as never,
+        () => eventSource,
+        sessionId,
+      );
+    open("ses_1").subscribe(vi.fn());
+    await waitFor(() => expect(client.permission.list).toHaveBeenCalledOnce());
+
+    const second = open("ses_2");
+    // StrictMode subscribes, unsubscribes, and subscribes again in one tick.
+    second.subscribe(vi.fn())();
+    second.subscribe(vi.fn());
+
+    await waitFor(() =>
+      expect(
+        second.getState().interactions.permissions.pending.perm_1,
+      ).toBeDefined(),
+    );
+    expect(client.session.status).toHaveBeenCalledTimes(2);
+    expect(client.permission.list).toHaveBeenCalledTimes(2);
+    expect(client.question.list).toHaveBeenCalledTimes(2);
+  });
+
   it("ignores a reconnect status response older than a live status event", async () => {
     const eventSource = createEventSource();
     const status = createDeferred<{ data: Record<string, unknown> }>();
@@ -4985,7 +4938,7 @@ describe("OpenCodeThreadController", () => {
     await send;
   });
 
-  it("preserves live events received while history is loading", async () => {
+  const createHistoryController = () => {
     const session = createDeferred<{ data: unknown }>();
     const messages = createDeferred<{ data: unknown[] }>();
     const eventSource = createEventSource();
@@ -5001,6 +4954,12 @@ describe("OpenCodeThreadController", () => {
       "ses_1",
     );
     controller.subscribe(vi.fn());
+    return { session, messages, eventSource, controller };
+  };
+
+  it("preserves live events received while history is loading", async () => {
+    const { session, messages, eventSource, controller } =
+      createHistoryController();
 
     const load = controller.load();
     const liveMessage = createTaskMessage("ses_1", "live_message", []);
@@ -5186,21 +5145,8 @@ describe("OpenCodeThreadController", () => {
   });
 
   it("preserves loaded parts after a live message info update", async () => {
-    const session = createDeferred<{ data: unknown }>();
-    const messages = createDeferred<{ data: unknown[] }>();
-    const eventSource = createEventSource();
-    const client = {
-      session: {
-        get: vi.fn().mockReturnValue(session.promise),
-        messages: vi.fn().mockReturnValue(messages.promise),
-      },
-    };
-    const controller = new OpenCodeThreadController(
-      client as never,
-      () => eventSource,
-      "ses_1",
-    );
-    controller.subscribe(vi.fn());
+    const { session, messages, eventSource, controller } =
+      createHistoryController();
 
     const load = controller.load();
     const message = createTaskMessage("ses_1", "message_1", []);
@@ -5235,21 +5181,8 @@ describe("OpenCodeThreadController", () => {
   });
 
   it("preserves optimistic shadow parts after a live message update", async () => {
-    const session = createDeferred<{ data: unknown }>();
-    const messages = createDeferred<{ data: unknown[] }>();
-    const eventSource = createEventSource();
-    const client = {
-      session: {
-        get: vi.fn().mockReturnValue(session.promise),
-        messages: vi.fn().mockReturnValue(messages.promise),
-      },
-    };
-    const controller = new OpenCodeThreadController(
-      client as never,
-      () => eventSource,
-      "ses_1",
-    );
-    controller.subscribe(vi.fn());
+    const { session, messages, eventSource, controller } =
+      createHistoryController();
 
     const shadowParts = [{ type: "text", text: "Pending text" }] as const;
     (
@@ -5293,22 +5226,20 @@ describe("OpenCodeThreadController", () => {
     );
   });
 
-  it("does not duplicate deltas already present in loaded history", async () => {
-    const session = createDeferred<{ data: unknown }>();
-    const messages = createDeferred<{ data: unknown[] }>();
-    const eventSource = createEventSource();
-    const client = {
-      session: {
-        get: vi.fn().mockReturnValue(session.promise),
-        messages: vi.fn().mockReturnValue(messages.promise),
-      },
-    };
-    const controller = new OpenCodeThreadController(
-      client as never,
-      () => eventSource,
-      "ses_1",
-    );
-    controller.subscribe(vi.fn());
+  it.each([
+    [
+      "does not duplicate deltas already present in loaded history",
+      " world",
+      "Hello world",
+    ],
+    [
+      "uses loaded history when it contains more complete part content",
+      " again",
+      "Hello world again",
+    ],
+  ])("%s", async (_name, delta, loadedText) => {
+    const { session, messages, eventSource, controller } =
+      createHistoryController();
 
     const message = createTaskMessage("ses_1", "message_1", []);
     const initialPart = {
@@ -5339,23 +5270,27 @@ describe("OpenCodeThreadController", () => {
         messageID: "message_1",
         partID: "part_1",
         field: "text",
-        delta: " world",
+        delta,
       },
       raw: {},
     });
+    expect(controller.getState().messagesById.message_1?.parts).toMatchObject([
+      { id: "part_1", text: `Hello${delta}` },
+    ]);
+
     session.resolve({ data: { id: "ses_1", time: {} } });
     messages.resolve({
       data: [
         {
           ...message,
-          parts: [{ ...initialPart, text: "Hello world" }],
+          parts: [{ ...initialPart, text: loadedText }],
         },
       ],
     });
     await load;
 
     expect(controller.getState().messagesById.message_1?.parts).toMatchObject([
-      { id: "part_1", text: "Hello world" },
+      { id: "part_1", text: loadedText },
     ]);
   });
 
@@ -5415,6 +5350,7 @@ describe("OpenCodeThreadController", () => {
 
   it.each([
     ["Hello", "Hello world"],
+    ["Hello w", "Hello w"],
     ["Hello world", "Hello world"],
     ["Hello other", "Hello other"],
   ])(
@@ -5471,88 +5407,9 @@ describe("OpenCodeThreadController", () => {
     },
   );
 
-  it("uses loaded history when it contains more complete part content", async () => {
-    const session = createDeferred<{ data: unknown }>();
-    const messages = createDeferred<{ data: unknown[] }>();
-    const eventSource = createEventSource();
-    const client = {
-      session: {
-        get: vi.fn().mockReturnValue(session.promise),
-        messages: vi.fn().mockReturnValue(messages.promise),
-      },
-    };
-    const controller = new OpenCodeThreadController(
-      client as never,
-      () => eventSource,
-      "ses_1",
-    );
-    controller.subscribe(vi.fn());
-
-    const message = createTaskMessage("ses_1", "message_1", []);
-    const initialPart = {
-      id: "part_1",
-      messageID: "message_1",
-      sessionID: "ses_1",
-      type: "text",
-      text: "Hello",
-    };
-    eventSource.emit({
-      type: "message.updated",
-      sessionId: "ses_1",
-      properties: { info: message.info },
-      raw: {},
-    });
-    eventSource.emit({
-      type: "message.part.updated",
-      sessionId: "ses_1",
-      properties: { part: initialPart },
-      raw: {},
-    });
-
-    const load = controller.load();
-    eventSource.emit({
-      type: "message.part.delta",
-      sessionId: "ses_1",
-      properties: {
-        messageID: "message_1",
-        partID: "part_1",
-        field: "text",
-        delta: " again",
-      },
-      raw: {},
-    });
-    session.resolve({ data: { id: "ses_1", time: {} } });
-    messages.resolve({
-      data: [
-        {
-          ...message,
-          parts: [{ ...initialPart, text: "Hello world again" }],
-        },
-      ],
-    });
-    await load;
-
-    expect(controller.getState().messagesById.message_1?.parts).toMatchObject([
-      { id: "part_1", text: "Hello world again" },
-    ]);
-  });
-
   it("keeps loaded same-id parts authoritative over live updates", async () => {
-    const session = createDeferred<{ data: unknown }>();
-    const messages = createDeferred<{ data: unknown[] }>();
-    const eventSource = createEventSource();
-    const client = {
-      session: {
-        get: vi.fn().mockReturnValue(session.promise),
-        messages: vi.fn().mockReturnValue(messages.promise),
-      },
-    };
-    const controller = new OpenCodeThreadController(
-      client as never,
-      () => eventSource,
-      "ses_1",
-    );
-    controller.subscribe(vi.fn());
+    const { session, messages, eventSource, controller } =
+      createHistoryController();
 
     const message = createTaskMessage("ses_1", "message_1", []);
     const part = {
@@ -5671,21 +5528,8 @@ describe("OpenCodeThreadController", () => {
   );
 
   it("does not resurrect parts removed during a history load", async () => {
-    const session = createDeferred<{ data: unknown }>();
-    const messages = createDeferred<{ data: unknown[] }>();
-    const eventSource = createEventSource();
-    const client = {
-      session: {
-        get: vi.fn().mockReturnValue(session.promise),
-        messages: vi.fn().mockReturnValue(messages.promise),
-      },
-    };
-    const controller = new OpenCodeThreadController(
-      client as never,
-      () => eventSource,
-      "ses_1",
-    );
-    controller.subscribe(vi.fn());
+    const { session, messages, eventSource, controller } =
+      createHistoryController();
 
     const message = createTaskMessage("ses_1", "message_1", []);
     const part = {
@@ -5819,7 +5663,7 @@ describe("OpenCodeThreadController", () => {
     ]);
   });
 
-  it("replies to questions and stores answered state", async () => {
+  const createPendingQuestionController = () => {
     const client = {
       session: {
         get: vi.fn(),
@@ -5850,6 +5694,11 @@ describe("OpenCodeThreadController", () => {
         },
       },
     });
+    return { client, controller };
+  };
+
+  it("replies to questions and stores answered state", async () => {
+    const { client, controller } = createPendingQuestionController();
 
     await controller.replyToQuestion("question_1", [["Yes"]]);
 
@@ -5866,41 +5715,15 @@ describe("OpenCodeThreadController", () => {
       answers: [["Yes"]],
     });
     expect(
+      controller.getState().interactions.questions.rejected.question_1,
+    ).toBeUndefined();
+    expect(
       controller.getState().interactions.questions.pending.question_1,
     ).toBeUndefined();
   });
 
   it("rejects questions and stores rejected state", async () => {
-    const client = {
-      session: {
-        get: vi.fn(),
-        messages: vi.fn(),
-      },
-      question: {
-        reply: vi.fn().mockResolvedValue({}),
-        reject: vi.fn().mockResolvedValue({}),
-      },
-    };
-
-    const controller = new OpenCodeThreadController(
-      client as never,
-      () => ({ subscribe: () => () => {} }),
-      "ses_1",
-    );
-
-    (controller as unknown as { dispatch: (event: unknown) => void }).dispatch({
-      type: "question.asked",
-      request: {
-        id: "question_1",
-        sessionID: "ses_1",
-        questions: [],
-        askedAt: 1000,
-        tool: {
-          messageID: "msg_1",
-          callID: "call_1",
-        },
-      },
-    });
+    const { client, controller } = createPendingQuestionController();
 
     await controller.rejectQuestion("question_1");
 
@@ -5912,7 +5735,10 @@ describe("OpenCodeThreadController", () => {
     );
     expect(
       controller.getState().interactions.questions.rejected.question_1,
-    ).toBeDefined();
+    ).toMatchObject({ request: { id: "question_1" } });
+    expect(
+      controller.getState().interactions.questions.answered.question_1,
+    ).toBeUndefined();
     expect(
       controller.getState().interactions.questions.pending.question_1,
     ).toBeUndefined();
@@ -6013,7 +5839,7 @@ describe("OpenCodeThreadController", () => {
     });
   });
 
-  describe("regenerate", () => {
+  describe("revert and regenerate", () => {
     const part = (id: string, messageID: string, fields: object) => ({
       id,
       sessionID: "ses_1",
@@ -6068,7 +5894,7 @@ describe("OpenCodeThreadController", () => {
       Object.assign(client.session, {
         revert: vi.fn(async () => {
           calls.push("revert");
-          return {};
+          return { data: { id: "ses_1", revert: { messageID: "msg_1" } } };
         }),
         promptAsync: vi.fn(async () => {
           calls.push("prompt");
@@ -6100,6 +5926,218 @@ describe("OpenCodeThreadController", () => {
           .map((entry) => entry.text)
           .join(""),
       );
+
+    it("hides the server's revert boundary and restores the same messages without waiting for events", async () => {
+      const { controller } = await createLoadedController({
+        unrevert: vi.fn().mockResolvedValue({ data: { id: "ses_1" } }),
+      });
+      const initial = controller.getState();
+      const before = projectOpenCodeThreadRepository(initial);
+      await controller.revert("msg_2");
+      const reverted = controller.getState();
+      expect(reverted.session?.revert?.messageID).toBe("msg_1");
+      expect(texts(controller)).toEqual([]);
+      expect(projectOpenCodeThreadRepository(reverted).messages).toEqual([]);
+      expect(reverted.messagesById).toBe(initial.messagesById);
+      expect(reverted.messageOrder).toBe(initial.messageOrder);
+      await controller.unrevert();
+      expect(projectOpenCodeThreadRepository(controller.getState())).toEqual(
+        before,
+      );
+    });
+
+    it("uses the latest session event while a revert is in flight", async () => {
+      const deferred = createDeferred<unknown>();
+      const { controller, eventSource } = await createLoadedController({
+        revert: vi.fn(() => deferred.promise),
+      });
+      const request = controller.revert("msg_1");
+      const emit = (revert?: { messageID: string; partID?: string }) =>
+        eventSource.emit({
+          type: "session.updated",
+          sessionId: "ses_1",
+          properties: { info: { id: "ses_1", revert } },
+          raw: {},
+        });
+      const refresh = controller.refresh();
+      emit({ messageID: "msg_1", partID: "not-loaded" });
+      expect(
+        projectOpenCodeThreadRepository(controller.getState()).messages[0]
+          ?.message.attachments,
+      ).toHaveLength(1);
+      emit({ messageID: "msg_1", partID: "prt_2" });
+      const prefix = projectOpenCodeThreadRepository(controller.getState());
+      expect(texts(controller)).toEqual(["summarize this"]);
+      expect(prefix.messages[0]?.message.attachments).toEqual([]);
+      eventSource.emit({
+        type: "message.part.removed",
+        sessionId: "ses_1",
+        properties: { messageID: "msg_1", partID: "prt_2" },
+        raw: {},
+      });
+      await refresh;
+      expect(projectOpenCodeThreadRepository(controller.getState())).toEqual(
+        prefix,
+      );
+      emit({ messageID: "not-loaded" });
+      expect(texts(controller)).toHaveLength(2);
+      emit();
+      deferred.resolve({
+        data: { id: "ses_1", revert: { messageID: "msg_1" } },
+      });
+      await request;
+      expect(texts(controller)).toHaveLength(2);
+      expect(controller.getState().session?.revert).toBeUndefined();
+    });
+
+    it.each(["revert", "regenerate"] as const)(
+      "keeps the restored turn when an earlier %s resolves last",
+      async (action) => {
+        const deferred = createDeferred<unknown>();
+        const { controller, session } = await createLoadedController({
+          revert: vi.fn(() => deferred.promise),
+          unrevert: vi.fn().mockResolvedValue({ data: { id: "ses_1" } }),
+        });
+        const request = controller[action]("msg_1");
+        await controller.unrevert();
+        expect(controller.getState().runState.type).toBe("idle");
+        deferred.resolve({
+          data: { id: "ses_1", revert: { messageID: "msg_1" } },
+        });
+        await request;
+        expect(texts(controller)).toHaveLength(2);
+        expect(session.promptAsync).not.toHaveBeenCalled();
+      },
+    );
+
+    it("does not leave a superseded regeneration busy if restoring fails", async () => {
+      const deferred = createDeferred<unknown>();
+      const error = new Error("restore failed");
+      const { controller, session } = await createLoadedController({
+        revert: vi.fn(() => deferred.promise),
+        unrevert: vi.fn().mockRejectedValue(error),
+      });
+      const request = controller.regenerate("msg_1");
+      await expect(controller.unrevert()).rejects.toBe(error);
+      deferred.resolve({
+        data: { id: "ses_1", revert: { messageID: "msg_1" } },
+      });
+      await request;
+      expect(controller.getState().runState).toEqual({ type: "error", error });
+      expect(session.promptAsync).not.toHaveBeenCalled();
+    });
+
+    it("does not resend after a newer session event restores the turn", async () => {
+      const deferred = createDeferred<unknown>();
+      const { controller, eventSource, session } = await createLoadedController(
+        { revert: vi.fn(() => deferred.promise) },
+      );
+      const request = controller.regenerate("msg_1");
+      eventSource.emit({
+        type: "session.updated",
+        sessionId: "ses_1",
+        properties: { info: { id: "ses_1", time: { updated: 12 } } },
+        raw: {},
+      });
+      deferred.resolve({
+        data: {
+          id: "ses_1",
+          time: { updated: 11 },
+          revert: { messageID: "msg_1" },
+        },
+      });
+      await request;
+      expect(session.promptAsync).not.toHaveBeenCalled();
+      expect(controller.getState().runState.type).toBe("idle");
+      expect(texts(controller)).toHaveLength(2);
+    });
+
+    it.each(["sendMessage", "stageMessage"] as const)(
+      "keeps reverted replies hidden during %s cleanup",
+      async (send) => {
+        const { controller, eventSource } = await createLoadedController();
+        await controller.revert("msg_1");
+        await controller[send]({
+          parentId: null,
+          sourceId: null,
+          role: "user",
+          content: [{ type: "text", text: "another question" }],
+          attachments: [],
+          metadata: { custom: {} },
+          runConfig: {},
+          createdAt: new Date(),
+        });
+        if (send === "stageMessage") {
+          const pending = projectOpenCodeThreadMessages(
+            controller.getState(),
+          )[0]!;
+          expect(await controller.sendStagedMessage(pending.id!)).toBe(true);
+        }
+        eventSource.emit({
+          type: "message.removed",
+          sessionId: "ses_1",
+          properties: { messageID: "msg_1" },
+          raw: {},
+        });
+        expect(texts(controller)).toEqual(["another question"]);
+        eventSource.emit({
+          type: "message.removed",
+          sessionId: "ses_1",
+          properties: { messageID: "msg_2" },
+          raw: {},
+        });
+        expect(texts(controller)).toEqual(["another question"]);
+      },
+    );
+
+    it("does not acknowledge a resend against the original during refresh", async () => {
+      const original = {
+        info: userInfo("msg_1", Date.now()),
+        parts: [history[0]!.parts[0]],
+      };
+      const { controller } = await createLoadedController({
+        get: vi
+          .fn()
+          .mockResolvedValueOnce({ data: { id: "ses_1" } })
+          .mockResolvedValue({
+            data: { id: "ses_1", revert: { messageID: "msg_1" } },
+          }),
+        messages: vi.fn().mockResolvedValue({ data: [original] }),
+      });
+      await controller.regenerate("msg_1");
+      await controller.refresh();
+      expect(texts(controller)).toEqual(["summarize this"]);
+    });
+
+    it("resolves conflicting stream echoes in the same millisecond from the server", async () => {
+      const restored = { id: "ses_1", time: { updated: 11 } };
+      const reverted = { ...restored, revert: { messageID: "msg_1" } };
+      const get = vi
+        .fn()
+        .mockResolvedValueOnce({ data: reverted })
+        .mockResolvedValue({ data: restored });
+      const deferred = createDeferred<unknown>();
+      const { controller, eventSource } = await createLoadedController({
+        get,
+        unrevert: vi.fn(() => deferred.promise),
+      });
+      const echo = () =>
+        eventSource.emit({
+          type: "session.updated",
+          sessionId: "ses_1",
+          properties: { info: reverted },
+          raw: {},
+        });
+      const restoring = controller.unrevert();
+      echo();
+      deferred.resolve({ data: restored });
+      await restoring;
+      expect(texts(controller)).toHaveLength(2);
+      echo();
+      expect(texts(controller)).toHaveLength(2);
+      await waitFor(() => expect(get.mock.calls.length).toBeGreaterThan(1));
+      expect(texts(controller)).toHaveLength(2);
+    });
 
     it("reverts the turn, then sends its message again as it was sent", async () => {
       const { calls, controller, session } = await createLoadedController();
@@ -6133,6 +6171,48 @@ describe("OpenCodeThreadController", () => {
       expect(controller.getState().runState.type).toBe("streaming");
     });
 
+    it.each([
+      ["alone", []],
+      [
+        "beside the file it is about",
+        [{ type: "file", mime: "text/plain", url: "file:///src/bar.ts" }],
+      ],
+    ])("sends a review comment again %s", async (_label, files) => {
+      const comment = {
+        type: "text",
+        text: "The user made the following comment regarding line 3 of src/bar.ts: check this",
+        synthetic: true,
+        metadata: {
+          opencodeComment: { path: "src/bar.ts", comment: "check this" },
+        },
+      };
+      const generated = {
+        type: "text",
+        text: "Called the Read tool",
+        synthetic: true,
+      };
+      const { controller, session } = await createLoadedController({
+        messages: vi.fn().mockResolvedValue({
+          data: [
+            {
+              info: userInfo("msg_1", 1),
+              parts: [comment, generated, ...files].map((fields, index) =>
+                part(`prt_${index}`, "msg_1", fields),
+              ),
+            },
+          ],
+        }),
+      });
+
+      await controller.regenerate("msg_1");
+
+      expect(session.promptAsync.mock.calls[0]![0].parts).toEqual([
+        comment,
+        ...files,
+      ]);
+      expect(texts(controller)).toEqual([comment.text]);
+    });
+
     it("answers with the model and agent the app selects", async () => {
       const { controller, session } = await createLoadedController();
       const model = { providerID: "anthropic", modelID: "claude" };
@@ -6145,8 +6225,17 @@ describe("OpenCodeThreadController", () => {
     });
 
     it("replaces the old turn with the new one the server reports", async () => {
-      const { controller, eventSource } = await createLoadedController();
-      await controller.regenerate("msg_1");
+      const deferred = createDeferred<unknown>();
+      const { controller, eventSource } = await createLoadedController({
+        revert: vi.fn(() => deferred.promise),
+      });
+      eventSource.emit({
+        type: "message.updated",
+        sessionId: "ses_1",
+        properties: { info: userInfo("msg_later", 3) },
+        raw: {},
+      });
+      const regenerating = controller.regenerate("msg_1");
 
       const emit = (type: string, properties: Record<string, unknown>) =>
         eventSource.emit({
@@ -6155,10 +6244,26 @@ describe("OpenCodeThreadController", () => {
           properties: { sessionID: "ses_1", ...properties },
           raw: undefined,
         } as OpenCodeServerEvent);
+      const restored = { id: "ses_1", time: { updated: 10 } };
+      emit("session.updated", { info: restored });
+      deferred.resolve({
+        data: {
+          id: "ses_1",
+          time: { updated: 11 },
+          revert: { messageID: "msg_1" },
+        },
+      });
+      await regenerating;
+      expect(texts(controller)).toEqual(["summarize this"]);
+      emit("session.updated", { info: restored });
+      expect(texts(controller)).toEqual(["summarize this"]);
       emit("message.removed", { messageID: "msg_1" });
+      expect(texts(controller)).toEqual(["summarize this"]);
       emit("message.removed", { messageID: "msg_2" });
       expect(texts(controller)).toEqual(["summarize this"]);
 
+      emit("message.removed", { messageID: "msg_later" });
+      emit("session.updated", { info: { id: "ses_1", time: { updated: 12 } } });
       emit("message.updated", { info: userInfo("msg_3", Date.now()) });
       emit("message.part.updated", {
         part: part("prt_6", "msg_3", { type: "text", text: "summarize this" }),

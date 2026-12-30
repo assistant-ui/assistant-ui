@@ -18,23 +18,50 @@ import {
 } from "vitest";
 import { pageTranslation } from "@/test/page-translation";
 
-// Each demo is a `lib/dynamic` import; load them all up front so a demo
-// renders on its first commit, under fake timers.
-const loaders = vi.hoisted(
-  () => [] as { load: () => Promise<unknown>; Component?: ComponentType }[],
-);
-vi.mock("@/lib/dynamic", () => ({
+type DemoProps = { onPreload?: (preload: () => Promise<void>) => void };
+
+// The first commit must include the loaded demo before the fake clock advances.
+vi.mock("@/lib/dynamic", async (importOriginal) => ({
+  ...(await importOriginal()),
   default: (load: () => Promise<unknown>) => {
-    const entry: (typeof loaders)[number] = { load };
-    loaders.push(entry);
-    return (props: object) => {
-      if (!entry.Component) throw new Error("demo not preloaded");
-      return createElement(entry.Component, props);
+    let Component: ComponentType | undefined;
+    const preload = async () => {
+      const loaded = await load();
+      Component = ((loaded as { default?: ComponentType }).default ??
+        loaded) as ComponentType;
+    };
+    return ({ onPreload, ...props }: DemoProps) => {
+      if (onPreload) {
+        onPreload(preload);
+        return null;
+      }
+      if (!Component) throw new Error("demo not preloaded");
+      return createElement(Component, props);
     };
   },
 }));
 
 const { ELEMENT_DEMOS } = await import("./element-demos");
+
+function testDemo(
+  key: string,
+  name: string,
+  exercise: (Demo: ComponentType) => Promise<void> | void,
+) {
+  const Demo = ELEMENT_DEMOS[key] as ComponentType<DemoProps>;
+  describe(key, () => {
+    beforeAll(async () => {
+      const preloads: (() => Promise<void>)[] = [];
+      const view = render(
+        <Demo onPreload={(preload) => preloads.push(preload)} />,
+      );
+      view.unmount();
+      if (!preloads.length) throw new Error(`Missing demo loader for ${key}`);
+      await Promise.all(preloads.map((preload) => preload()));
+    }, 30_000);
+    it(name, () => exercise(Demo));
+  });
+}
 
 /** Long enough for every scripted demo to play through and loop once. */
 const RUN_MS = 12_000;
@@ -51,7 +78,7 @@ class NoopObserver {
 
 const translation = pageTranslation();
 
-beforeAll(async () => {
+beforeAll(() => {
   Object.assign(globalThis, {
     ResizeObserver: NoopObserver,
     IntersectionObserver: NoopObserver,
@@ -67,13 +94,6 @@ beforeAll(async () => {
     }) as unknown as MediaQueryList;
   Element.prototype.scrollIntoView ??= () => {};
   Element.prototype.scrollTo ??= () => {};
-  await Promise.all(
-    loaders.map(async (entry) => {
-      const loaded = await entry.load();
-      entry.Component = ((loaded as { default?: ComponentType }).default ??
-        loaded) as ComponentType;
-    }),
-  );
 });
 
 afterEach(() => {
@@ -82,6 +102,33 @@ afterEach(() => {
 });
 
 afterAll(() => translation.restore());
+
+/** Fails on any error `run` causes, and on any text it writes where the translation hid it. */
+async function expectCleanRun(run: () => Promise<void> | void) {
+  const errors: unknown[] = [];
+  const onError = (event: ErrorEvent) => {
+    errors.push(event.error);
+    event.preventDefault();
+  };
+  window.addEventListener("error", onError);
+  const consoleError = vi
+    .spyOn(console, "error")
+    .mockImplementation((...args) => errors.push(args.map(String).join(" ")));
+  const stale = translation.staleWrites;
+  stale.length = 0;
+
+  try {
+    await run();
+  } finally {
+    window.removeEventListener("error", onError);
+    consoleError.mockRestore();
+  }
+
+  expect(errors.map(String).join("\n"), "errors").toBe("");
+  expect(stale.join("\n"), "text updated where the translation hid it").toBe(
+    "",
+  );
+}
 
 function Harness({
   children,
@@ -94,10 +141,8 @@ function Harness({
 }
 
 describe("element demos under page translation", () => {
-  it.each(Object.keys(ELEMENT_DEMOS).sort())(
-    "%s keeps running and shows its new text",
-    async (key) => {
-      const Demo = ELEMENT_DEMOS[key]!;
+  for (const key of Object.keys(ELEMENT_DEMOS).sort()) {
+    testDemo(key, "keeps running and shows its new text", async (Demo) => {
       vi.useFakeTimers({
         toFake: [
           "setInterval",
@@ -110,28 +155,14 @@ describe("element demos under page translation", () => {
           "Date",
         ],
       });
-      const errors: unknown[] = [];
-      const onError = (event: ErrorEvent) => {
-        errors.push(event.error);
-        event.preventDefault();
-      };
-      window.addEventListener("error", onError);
-      const consoleError = vi
-        .spyOn(console, "error")
-        .mockImplementation((...args) =>
-          errors.push(args.map(String).join(" ")),
-        );
-      const stale = translation.staleWrites;
-      stale.length = 0;
 
-      let rendered = "";
-      try {
+      await expectCleanRun(async () => {
         const view = render(
           <Harness hidden={false}>
             <Demo />
           </Harness>,
         );
-        const play = async () => {
+        const play = async (phase: string) => {
           for (let t = 0; t < RUN_MS; t += TICK_MS) {
             // Async, so a runtime's microtasks settle between ticks.
             await act(async () => {
@@ -139,9 +170,13 @@ describe("element demos under page translation", () => {
             });
             translation.translate(view.container);
           }
+          const roots = [...view.container.children];
+          expect(
+            roots.some((node) => getComputedStyle(node).display !== "none"),
+            phase,
+          ).toBe(true);
         };
-        await play();
-        rendered = view.container.innerHTML;
+        await play("the demo renders");
         // Leaving the page hides it; coming back shows the kept page and restarts its effects.
         for (const hidden of [true, false]) {
           act(() => {
@@ -152,86 +187,52 @@ describe("element demos under page translation", () => {
             );
           });
         }
-        await play();
-      } finally {
-        window.removeEventListener("error", onError);
-        consoleError.mockRestore();
-      }
-
-      expect(errors.map(String).join("\n"), "errors").toBe("");
-      expect(rendered, "the demo renders").not.toBe("");
-      expect(
-        stale.join("\n"),
-        "text updated where the translation hid it",
-      ).toBe("");
-    },
-  );
+        await play("the demo renders after coming back");
+      });
+    });
+  }
 });
 
 describe("controls under page translation", () => {
-  const runInteractive = async (
+  const testInteraction = (
     key: string,
+    name: string,
     exercise: (view: ReturnType<typeof render>) => Promise<void> | void,
-  ) => {
-    const Demo = ELEMENT_DEMOS[key]!;
-    const errors: unknown[] = [];
-    const onError = (event: ErrorEvent) => {
-      errors.push(event.error);
-      event.preventDefault();
-    };
-    window.addEventListener("error", onError);
-    const consoleError = vi
-      .spyOn(console, "error")
-      .mockImplementation((...args) => errors.push(args.map(String).join(" ")));
-    const stale = translation.staleWrites;
-    stale.length = 0;
-
-    try {
-      const view = render(<Demo />);
-      translation.translate(document.body);
-      await exercise(view);
-    } finally {
-      window.removeEventListener("error", onError);
-      consoleError.mockRestore();
-    }
-
-    expect(errors.map(String).join("\n"), "errors").toBe("");
-    expect(stale.join("\n"), "text updated where the translation hid it").toBe(
-      "",
+  ) =>
+    testDemo(key, name, (Demo) =>
+      expectCleanRun(async () => {
+        const view = render(<Demo />);
+        translation.translate(document.body);
+        await exercise(view);
+      }),
     );
-  };
 
-  it("read-aloud's speed button shows each new rate", () => {
-    const Demo = ELEMENT_DEMOS["read-aloud"]!;
-    const stale = translation.staleWrites;
-    stale.length = 0;
-    const view = render(<Demo />);
+  testInteraction("read-aloud", "speed button shows each new rate", (view) => {
     const speed = () => view.getByRole("button", { name: /^Playback speed/ });
 
     for (const rate of ["1.25", "1.5", "2", "1"]) {
       translation.translate(view.container);
-      act(() => {
-        fireEvent.click(speed());
-      });
+      fireEvent.click(speed());
       expect(speed().textContent).toBe(`${rate}×`);
     }
-    expect(stale.join("\n"), "text updated where the translation hid it").toBe(
-      "",
-    );
   });
 
-  it("message-branches updates counter on previous and next", async () => {
-    await runInteractive("message-branches", (view) => {
+  testInteraction(
+    "message-branches",
+    "updates counter on previous and next",
+    (view) => {
       fireEvent.click(view.getByLabelText("Show next response"));
       expect(view.container.textContent).toContain("2 / 3");
       translation.translate(view.container);
       fireEvent.click(view.getByLabelText("Show previous response"));
       expect(view.container.textContent).toContain("1 / 3");
-    });
-  });
+    },
+  );
 
-  it("reviewable-diff updates kept and apply counts on keep and discard", async () => {
-    await runInteractive("reviewable-diff", (view) => {
+  testInteraction(
+    "reviewable-diff",
+    "updates kept and apply counts on keep and discard",
+    (view) => {
       fireEvent.click(view.getByLabelText("Keep hunk @@ -12,6 +12,7"));
       expect(view.container.textContent).toContain("1 of 2 kept");
       expect(view.container.textContent).toContain("Apply 1");
@@ -244,12 +245,14 @@ describe("controls under page translation", () => {
       fireEvent.click(view.getByRole("button", { name: /apply 1/i }));
       expect(view.container.textContent).toContain("0 of 2 kept");
       expect(view.container.textContent).toContain("Apply 0");
-    });
-  });
+    },
+  );
 
-  it("tool-error updates retrying label and attempt count on retry", async () => {
-    vi.useFakeTimers();
-    await runInteractive("tool-error", async (view) => {
+  testInteraction(
+    "tool-error",
+    "updates retrying label and attempt count on retry",
+    async (view) => {
+      vi.useFakeTimers();
       fireEvent.click(view.getByRole("button", { name: /retry/i }));
       expect(view.container.textContent).toContain("Retrying");
       translation.translate(view.container);
@@ -258,20 +261,20 @@ describe("controls under page translation", () => {
       });
       expect(view.container.textContent).toContain("2/3");
       expect(view.container.textContent).toContain("Retry");
-    });
+    },
+  );
+
+  testInteraction("message-queue", "updates queued count on cancel", (view) => {
+    fireEvent.click(
+      view.getByLabelText('Remove "Also add a changeset" from the queue'),
+    );
+    expect(view.container.textContent).toContain("2 queued");
   });
 
-  it("message-queue updates queued count on cancel", async () => {
-    await runInteractive("message-queue", (view) => {
-      fireEvent.click(
-        view.getByLabelText('Remove "Also add a changeset" from the queue'),
-      );
-      expect(view.container.textContent).toContain("2 queued");
-    });
-  });
-
-  it("image-gallery updates visible counter and dialog title on navigation", async () => {
-    await runInteractive("image-gallery", (view) => {
+  testInteraction(
+    "image-gallery",
+    "updates visible counter and dialog title on navigation",
+    (view) => {
       const firstThumb = view.container.querySelector("button");
       expect(firstThumb).not.toBeNull();
       fireEvent.click(firstThumb!);
@@ -283,11 +286,13 @@ describe("controls under page translation", () => {
       fireEvent.click(view.getByLabelText("Previous image"));
       expect(document.body.textContent).toContain("1 / 5");
       expect(document.body.textContent).toContain("Image 1 of 5");
-    });
-  });
+    },
+  );
 
-  it("media-player/audio updates current time label on timeupdate", async () => {
-    await runInteractive("media-player/audio", (view) => {
+  testInteraction(
+    "media-player/audio",
+    "updates current time label on timeupdate",
+    (view) => {
       const audio = view.container.querySelector("audio");
       expect(audio).not.toBeNull();
       Object.defineProperty(audio!, "currentTime", {
@@ -296,6 +301,6 @@ describe("controls under page translation", () => {
       });
       fireEvent.timeUpdate(audio!);
       expect(view.container.textContent).toContain("0:03\u00a0/ 0:05");
-    });
-  });
+    },
+  );
 });

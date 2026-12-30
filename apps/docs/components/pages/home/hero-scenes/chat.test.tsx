@@ -6,6 +6,11 @@ import { ChatScene } from "./chat";
 
 const REPLY = /Nine PRs merged this week/;
 
+const advance = (ms: number) =>
+  act(() => {
+    vi.advanceTimersByTime(ms);
+  });
+
 const stubReducedMotion = (matches: boolean) =>
   vi.stubGlobal("matchMedia", () => ({
     matches,
@@ -27,13 +32,27 @@ describe("ChatScene", () => {
     });
     render(<ChatScene />);
 
+    expect(screen.queryByText("Ask")).toBeNull();
     expect(screen.queryByText(REPLY)).toBeNull();
 
-    act(() => {
-      vi.advanceTimersByTime(15_000);
-    });
+    advance(1_000);
+    expect(screen.getByText(/^to turn/)).toBeTruthy();
+    expect(screen.queryByText(/into release notes\./)).toBeNull();
+    expect(screen.queryByText(REPLY)).toBeNull();
 
+    advance(2_000);
+    expect(screen.getByText(/into release notes\./)).toBeTruthy();
+    expect(screen.getByText("Reading 9 pull requests")).toBeTruthy();
+    expect(screen.queryByText(/Nine PRs/)).toBeNull();
+
+    advance(1_000);
+    expect(screen.queryByText("Reading 9 pull requests")).toBeNull();
     expect(screen.getByText(REPLY)).toBeTruthy();
+    expect(screen.queryByText(/streaming and attachments\./)).toBeNull();
+
+    advance(11_000);
+    expect(screen.getByText(REPLY)).toBeTruthy();
+    expect(screen.getByText(/streaming and attachments\./)).toBeTruthy();
     expect(screen.getByText(/into release notes\./)).toBeTruthy();
   });
 

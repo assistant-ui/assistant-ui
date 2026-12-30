@@ -66,14 +66,18 @@ it("reports an over-budget snapshot without disturbing existing output", () => {
   expect(readFileSync(path.join(output, "previous.txt"), "utf8")).toBe("keep");
 });
 
-it("replaces stale output with filtered tracked sources by default", () => {
+it("replaces stale output with filtered tracked sources and omits an unbuilt registry", () => {
+  const registry = path.join(docs, "generated/registry");
   mkdirSync(output, { recursive: true });
+  mkdirSync(registry);
   writeFileSync(path.join(output, "stale.txt"), "old");
+  writeFileSync(path.join(registry, "stale.json"), "{}");
   expect(generate().status).toBe(0);
   expect(readdirSync(output)).toEqual(["source.txt"]);
   expect(readFileSync(path.join(output, "source.txt"), "utf8")).toBe(
     "hello 🌱",
   );
+  expect(existsSync(registry)).toBe(false);
 });
 
 it("copies only the built registry items beside the snapshot", () => {
@@ -100,11 +104,6 @@ it("copies only the built registry items beside the snapshot", () => {
       .map((file) => file.split(path.sep).join("/"))
       .sort(),
   ).toEqual(["base", "base/thread.json", "thread.json"]);
-});
-
-it("writes no registry items when the registry has not been built", () => {
-  expect(generate().status).toBe(0);
-  expect(existsSync(path.join(docs, "generated/registry"))).toBe(false);
 });
 
 it("replaces a previous index with an empty one when git has no history", () => {

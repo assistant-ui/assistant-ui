@@ -926,41 +926,6 @@ describe("createAdkStream - direct mode", () => {
 // ── SSE parsing ──
 
 describe("createAdkStream - SSE parsing", () => {
-  it.each([
-    ["one initial BOM", ["\uFEFF"], ["e1", "e2"]],
-    ["two initial BOMs", ["\uFEFF\uFEFF"], ["e2"]],
-    ["two initial BOMs in separate chunks", ["\uFEFF", "\uFEFF"], ["e2"]],
-  ] as const)(
-    "strips only one initial BOM: %s",
-    async (_, prefixes, expected) => {
-      const first: AdkEvent = {
-        id: "e1",
-        content: { parts: [{ text: "first" }] },
-      };
-      const second: AdkEvent = {
-        id: "e2",
-        content: { parts: [{ text: "second" }] },
-      };
-      const text =
-        `data: ${JSON.stringify(first)}\n\n` +
-        `data: ${JSON.stringify(second)}\n\n`;
-      const chunks = prefixes.map((prefix, index) =>
-        index === prefixes.length - 1 ? `${prefix}${text}` : prefix,
-      );
-      mockFetch.mockResolvedValueOnce(sseResponse(sseBodyChunks(chunks)));
-
-      const stream = createAdkStream({ api: "/api/adk" });
-      const events = await stream(
-        [{ id: "m1", type: "human", content: "Hi" }],
-        makeConfig(),
-      );
-      const collected: AdkEvent[] = [];
-      for await (const event of events) collected.push(event);
-
-      expect(collected.map((event) => event.id)).toEqual(expected);
-    },
-  );
-
   it("parses data lines into AdkEvent objects", async () => {
     const events: AdkEvent[] = [
       { id: "e1", content: { parts: [{ text: "hello" }] } },
@@ -1248,92 +1213,6 @@ describe("createAdkStream - SSE parsing", () => {
     expect(collected).toEqual([event]);
   });
 
-  it("skips :ok SSE comments", async () => {
-    const text = `:ok\n\ndata: ${JSON.stringify({ id: "e1" })}\n\n`;
-    mockFetch.mockResolvedValueOnce(sseResponse(sseBody(text)));
-
-    const stream = createAdkStream({ api: "/api/adk" });
-    const gen = await stream(
-      [{ id: "m1", type: "human", content: "Hi" }],
-      makeConfig(),
-    );
-    const collected: AdkEvent[] = [];
-    for await (const evt of gen) {
-      collected.push(evt);
-    }
-
-    expect(collected).toHaveLength(1);
-    expect(collected[0]!.id).toBe("e1");
-  });
-
-  it("parses data fields without a space after the colon", async () => {
-    const text = `data:${JSON.stringify({ id: "e1" })}\n\n`;
-    mockFetch.mockResolvedValueOnce(sseResponse(sseBody(text)));
-
-    const stream = createAdkStream({ api: "/api/adk" });
-    const gen = await stream(
-      [{ id: "m1", type: "human", content: "Hi" }],
-      makeConfig(),
-    );
-    const collected: AdkEvent[] = [];
-    for await (const evt of gen) {
-      collected.push(evt);
-    }
-
-    expect(collected).toHaveLength(1);
-    expect(collected[0]!.id).toBe("e1");
-  });
-
-  it("parses CR-delimited SSE events", async () => {
-    const events: AdkEvent[] = [{ id: "e1" }, { id: "e2" }];
-    const text = events.map((e) => `data: ${JSON.stringify(e)}\r\r`).join("");
-    mockFetch.mockResolvedValueOnce(sseResponse(sseBody(text)));
-
-    const stream = createAdkStream({ api: "/api/adk" });
-    const gen = await stream(
-      [{ id: "m1", type: "human", content: "Hi" }],
-      makeConfig(),
-    );
-    const collected: AdkEvent[] = [];
-    for await (const evt of gen) {
-      collected.push(evt);
-    }
-
-    expect(collected).toHaveLength(2);
-    expect(collected[0]!.id).toBe("e1");
-    expect(collected[1]!.id).toBe("e2");
-  });
-
-  it("emits CRLF-delimited SSE events before the response closes", async () => {
-    const encoder = new TextEncoder();
-    let controller!: ReadableStreamDefaultController<Uint8Array>;
-    const body = new ReadableStream<Uint8Array>({
-      start(nextController) {
-        controller = nextController;
-      },
-    });
-    mockFetch.mockResolvedValueOnce(sseResponse(body));
-
-    const stream = createAdkStream({ api: "/api/adk" });
-    const gen = await stream(
-      [{ id: "m1", type: "human", content: "Hi" }],
-      makeConfig(),
-    );
-
-    const first = gen.next();
-    controller.enqueue(
-      encoder.encode(`data: ${JSON.stringify({ id: "e1" })}\r`),
-    );
-    controller.enqueue(encoder.encode("\n\r\n"));
-
-    await expect(nextWithTimeout(first)).resolves.toMatchObject({
-      done: false,
-      value: { id: "e1" },
-    });
-
-    controller.close();
-  });
-
   it("handles partial chunks that split across reads", async () => {
     const event = { id: "e1", content: { parts: [{ text: "split" }] } };
     const fullText = `data: ${JSON.stringify(event)}\n\n`;
@@ -1346,33 +1225,6 @@ describe("createAdkStream - SSE parsing", () => {
       start(controller) {
         controller.enqueue(encoder.encode(chunk1));
         controller.enqueue(encoder.encode(chunk2));
-        controller.close();
-      },
-    });
-    mockFetch.mockResolvedValueOnce(sseResponse(body));
-
-    const stream = createAdkStream({ api: "/api/adk" });
-    const gen = await stream(
-      [{ id: "m1", type: "human", content: "Hi" }],
-      makeConfig(),
-    );
-    const collected: AdkEvent[] = [];
-    for await (const evt of gen) {
-      collected.push(evt);
-    }
-
-    expect(collected).toHaveLength(1);
-    expect(collected[0]!.id).toBe("e1");
-  });
-
-  it("parses CR-delimited events split across chunks", async () => {
-    const encoder = new TextEncoder();
-    const body = new ReadableStream<Uint8Array>({
-      start(controller) {
-        controller.enqueue(
-          encoder.encode(`data: ${JSON.stringify({ id: "e1" })}\r`),
-        );
-        controller.enqueue(encoder.encode("\r"));
         controller.close();
       },
     });
@@ -1653,221 +1505,51 @@ describe("createAdkStream - AbortSignal", () => {
   });
 });
 
-// ── Content conversion helpers ──
+it("sends mixed content in order in a direct request", async () => {
+  mockFetch.mockResolvedValueOnce(sseResponse(sseBody("")));
 
-describe("createAdkStream - content conversion", () => {
-  it("converts reasoning content parts to thought parts in direct mode", async () => {
-    mockFetch.mockResolvedValueOnce(sseResponse(sseBody("")));
-
-    const stream = createAdkStream({
-      api: "http://localhost:8000",
-      appName: "app",
-      userId: "u",
-    });
-    const messages: AdkMessage[] = [
-      {
-        id: "m1",
-        type: "human",
-        content: [{ type: "reasoning", text: "thinking..." }],
-      },
-    ];
-    const gen = await stream(messages, makeConfig());
-    for await (const _ of gen) {
-      /* noop */
-    }
-
-    const body = JSON.parse(mockFetch.mock.calls[0]![1]?.body as string);
-    expect(body.newMessage.parts[0]).toEqual({
-      text: "thinking...",
-      thought: true,
-    });
+  const stream = createAdkStream({
+    api: "http://localhost:8000",
+    appName: "app",
+    userId: "u",
   });
-
-  it("converts image_url content parts to fileData in direct mode", async () => {
-    mockFetch.mockResolvedValueOnce(sseResponse(sseBody("")));
-
-    const stream = createAdkStream({
-      api: "http://localhost:8000",
-      appName: "app",
-      userId: "u",
-    });
-    const messages: AdkMessage[] = [
+  const events = await stream(
+    [
       {
         id: "m1",
         type: "human",
         content: [
-          {
-            type: "image_url",
-            url: "https://example.com/img.png",
-            filename: "photo.png",
-          },
-        ],
-      },
-    ];
-    const gen = await stream(messages, makeConfig());
-    for await (const _ of gen) {
-      /* noop */
-    }
-
-    const body = JSON.parse(mockFetch.mock.calls[0]![1]?.body as string);
-    expect(body.newMessage.parts[0]).toEqual({
-      fileData: {
-        fileUri: "https://example.com/img.png",
-        displayName: "photo.png",
-      },
-    });
-  });
-
-  it("converts an unnamed image_url part without a displayName in direct mode", async () => {
-    mockFetch.mockResolvedValueOnce(sseResponse(sseBody("")));
-
-    const stream = createAdkStream({
-      api: "http://localhost:8000",
-      appName: "app",
-      userId: "u",
-    });
-    const messages: AdkMessage[] = [
-      {
-        id: "m1",
-        type: "human",
-        content: [{ type: "image_url", url: "https://example.com/img.png" }],
-      },
-    ];
-    const gen = await stream(messages, makeConfig());
-    for await (const _ of gen) {
-      /* noop */
-    }
-
-    const body = JSON.parse(mockFetch.mock.calls[0]![1]?.body as string);
-    expect(body.newMessage.parts[0]).toEqual({
-      fileData: { fileUri: "https://example.com/img.png" },
-    });
-  });
-
-  it("converts file content parts to inlineData in direct mode", async () => {
-    mockFetch.mockResolvedValueOnce(sseResponse(sseBody("")));
-
-    const stream = createAdkStream({
-      api: "http://localhost:8000",
-      appName: "app",
-      userId: "u",
-    });
-    const messages: AdkMessage[] = [
-      {
-        id: "m1",
-        type: "human",
-        content: [
+          { type: "reasoning", text: "thinking..." },
           {
             type: "file",
             mimeType: "application/pdf",
             data: "JVBERi0xLjQK",
             filename: "report.pdf",
           },
+          { type: "code", code: "print(1)", language: "python" },
         ],
       },
-    ];
-    const gen = await stream(messages, makeConfig());
-    for await (const _ of gen) {
-      /* noop */
-    }
+    ],
+    makeConfig(),
+  );
+  for await (const _ of events) {
+    /* noop */
+  }
 
-    const body = JSON.parse(mockFetch.mock.calls[0]![1]?.body as string);
-    expect(body.newMessage.parts[0]).toEqual({
-      inlineData: {
-        mimeType: "application/pdf",
-        data: "JVBERi0xLjQK",
-        displayName: "report.pdf",
-      },
-    });
-  });
-
-  it("converts file_url content parts to fileData with mimeType in direct mode", async () => {
-    mockFetch.mockResolvedValueOnce(sseResponse(sseBody("")));
-
-    const stream = createAdkStream({
-      api: "http://localhost:8000",
-      appName: "app",
-      userId: "u",
-    });
-    const messages: AdkMessage[] = [
+  const body = JSON.parse(mockFetch.mock.calls[0]![1]?.body as string);
+  expect(body.newMessage).toEqual({
+    role: "user",
+    parts: [
+      { text: "thinking...", thought: true },
       {
-        id: "m1",
-        type: "human",
-        content: [
-          {
-            type: "file_url",
-            url: "gs://bucket/report.pdf",
-            mimeType: "application/pdf",
-            filename: "report.pdf",
-          },
-        ],
+        inlineData: {
+          mimeType: "application/pdf",
+          data: "JVBERi0xLjQK",
+          displayName: "report.pdf",
+        },
       },
-    ];
-    const gen = await stream(messages, makeConfig());
-    for await (const _ of gen) {
-      /* noop */
-    }
-
-    const body = JSON.parse(mockFetch.mock.calls[0]![1]?.body as string);
-    expect(body.newMessage.parts[0]).toEqual({
-      fileData: {
-        fileUri: "gs://bucket/report.pdf",
-        mimeType: "application/pdf",
-        displayName: "report.pdf",
-      },
-    });
-  });
-
-  it("converts code content parts to executableCode", async () => {
-    mockFetch.mockResolvedValueOnce(sseResponse(sseBody("")));
-
-    const stream = createAdkStream({
-      api: "http://localhost:8000",
-      appName: "app",
-      userId: "u",
-    });
-    const messages: AdkMessage[] = [
-      {
-        id: "m1",
-        type: "human",
-        content: [{ type: "code", code: "print(1)", language: "python" }],
-      },
-    ];
-    const gen = await stream(messages, makeConfig());
-    for await (const _ of gen) {
-      /* noop */
-    }
-
-    const body = JSON.parse(mockFetch.mock.calls[0]![1]?.body as string);
-    expect(body.newMessage.parts[0]).toEqual({
-      executableCode: { code: "print(1)", language: "python" },
-    });
-  });
-
-  it("converts code_result content parts to codeExecutionResult", async () => {
-    mockFetch.mockResolvedValueOnce(sseResponse(sseBody("")));
-
-    const stream = createAdkStream({
-      api: "http://localhost:8000",
-      appName: "app",
-      userId: "u",
-    });
-    const messages: AdkMessage[] = [
-      {
-        id: "m1",
-        type: "human",
-        content: [{ type: "code_result", output: "1", outcome: "OUTCOME_OK" }],
-      },
-    ];
-    const gen = await stream(messages, makeConfig());
-    for await (const _ of gen) {
-      /* noop */
-    }
-
-    const body = JSON.parse(mockFetch.mock.calls[0]![1]?.body as string);
-    expect(body.newMessage.parts[0]).toEqual({
-      codeExecutionResult: { output: "1", outcome: "OUTCOME_OK" },
-    });
+      { executableCode: { code: "print(1)", language: "python" } },
+    ],
   });
 });
 

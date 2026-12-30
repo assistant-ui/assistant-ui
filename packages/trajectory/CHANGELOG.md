@@ -1,5 +1,85 @@
 # @assistant-ui/trajectory
 
+## 0.1.7
+
+### Patch Changes
+
+- [#12037](https://github.com/assistant-ui/assistant-ui/pull/12037) [`994c5ad`](https://github.com/assistant-ui/assistant-ui/commit/994c5ad768b4f163dd318b829402c29ec90b3cd0) - feat(trajectory): what another Codex agent wrote to this one is a message of its own, from that agent, in readMessages and in a converted document ([@Yonom](https://github.com/Yonom))
+
+- [#12026](https://github.com/assistant-ui/assistant-ui/pull/12026) [`1e694b0`](https://github.com/assistant-ui/assistant-ui/commit/1e694b0e5c03ba8067e6708e24263f9808cf5cad) - fix: a command's deep indentation, its wrapped rows and its guides stay inside a narrow row, so its text shows on a phone ([@Yonom](https://github.com/Yonom))
+
+- [#12025](https://github.com/assistant-ui/assistant-ui/pull/12025) [`8373374`](https://github.com/assistant-ui/assistant-ui/commit/8373374e266516a435cab0eb7aafade649df236c) - feat(trajectory): readOutput gives the whole output of a call that a message has only the start of, and a page of readMessages that ends at a message has the result that stands in one line with a person's words under it ([@Yonom](https://github.com/Yonom))
+
+- [#12031](https://github.com/assistant-ui/assistant-ui/pull/12031) [`72e671b`](https://github.com/assistant-ui/assistant-ui/commit/72e671b49ede669dff14f7fb767747f3e77c36f4) - feat(trajectory): readOutput takes `saved` and gives the whole of an output that Claude Code keeps in a file of its own; such a file is always one of the session's own tool-results folder ([@Yonom](https://github.com/Yonom))
+
+- [#12036](https://github.com/assistant-ui/assistant-ui/pull/12036) [`155fcba`](https://github.com/assistant-ui/assistant-ui/commit/155fcba67e3f3898ccdb22c61f7e24ae7bd6c8c0) - feat(trajectory): codexStart finds where a Codex sub-agent's own lines begin, and logFormats.codex takes it as `start`, so the copy of the parent's history is no longer shown as the sub-agent's conversation ([@Yonom](https://github.com/Yonom))
+
+## 0.1.6
+
+### Patch Changes
+
+- [#12011](https://github.com/assistant-ui/assistant-ui/pull/12011) [`3a6b70f`](https://github.com/assistant-ui/assistant-ui/commit/3a6b70faf0eb52a140904885eb1b097ffe5e1329) - feat(trajectory): the events harness-launcher gives Codex are messages of their own, signed words the person's; what Codex tells only the model is left out of readMessages ([@Yonom](https://github.com/Yonom))
+
+- [#12020](https://github.com/assistant-ui/assistant-ui/pull/12020) [`302f220`](https://github.com/assistant-ui/assistant-ui/commit/302f220042930c65c91bb82e0fe26705e8540886) - feat: follow the answer Codex is writing from its app-server notifications ([@Yonom](https://github.com/Yonom))
+
+- [#12010](https://github.com/assistant-ui/assistant-ui/pull/12010) [`6c33a49`](https://github.com/assistant-ui/assistant-ui/commit/6c33a4917333b76e2d984ebd25cec45e17c6ded3) - feat: `TrajectoryMessages` and `TrajectoryMessage` draw single messages in a page's own list ([@Yonom](https://github.com/Yonom))
+
+- [#12022](https://github.com/assistant-ui/assistant-ui/pull/12022) [`80d07eb`](https://github.com/assistant-ui/assistant-ui/commit/80d07eb0f577380a99a845e9dc0f2de42490e6fd) - fix: a call without a command or children opens, a command that outgrew its statements stays drawn, and a subagent launched in the background says "in the background" (`taskState`'s new `background`) until a notification says how it ended; a command drawn as written lists what each recorded command printed; a subagent's call shows its notification's usage, and a notification that can't be drawn no longer breaks its call's message; text that wasn't read as Markdown keeps its spaces in `<safe-hast>` itself, a copy leaves out the marks that set text's direction, and a cut part, error or summary says its size beside itself ([@Yonom](https://github.com/Yonom))
+
+- [#12017](https://github.com/assistant-ui/assistant-ui/pull/12017) [`340ce4a`](https://github.com/assistant-ui/assistant-ui/commit/340ce4aede2af45edf469ba4f2c23f81602149db) - feat: `TrajectoryMessages` ties a subagent's call to the notifications in later messages ([@Yonom](https://github.com/Yonom))
+
+- [#12009](https://github.com/assistant-ui/assistant-ui/pull/12009) [`72ad4cc`](https://github.com/assistant-ui/assistant-ui/commit/72ad4cc9334dcf00d4ffac05f3b22b9e03d40567) - feat(trajectory): messageTree gives one message as the transcript's own nodes, never larger than asked, and plainMessageTree the same at once, as written ([@Yonom](https://github.com/Yonom))
+
+- [#12015](https://github.com/assistant-ui/assistant-ui/pull/12015) [`45bf5e6`](https://github.com/assistant-ui/assistant-ui/commit/45bf5e6c5f28f7975ce5333cd90abd1a2fa3b583) - feat: the transcript draws its prose with `<safe-hast>`; a growing answer keeps what is drawn, and a server renders prose as its text ([@Yonom](https://github.com/Yonom))
+
+- [#12003](https://github.com/assistant-ui/assistant-ui/pull/12003) [`38b5f60`](https://github.com/assistant-ui/assistant-ui/commit/38b5f60c682c58ee38ca60263ec0937ed9a83961) - feat: read the last messages of a Codex rollout without reading the whole file ([@Yonom](https://github.com/Yonom))
+
+- [#12005](https://github.com/assistant-ui/assistant-ui/pull/12005) [`b1cbcea`](https://github.com/assistant-ui/assistant-ui/commit/b1cbcea25af656e1270066f491469343dade7b7d) - feat: `<safe-hast>`, a custom element that draws prose and code from `SafeHast`, a closed part of hast, and changes only what differs as it grows ([@Yonom](https://github.com/Yonom))
+
+- [#12008](https://github.com/assistant-ui/assistant-ui/pull/12008) [`385fc00`](https://github.com/assistant-ui/assistant-ui/commit/385fc006595a8537cea63f8cd1dbe75791164d37) - feat(trajectory): transcript prose is safe hast: raw HTML stays text, pictures are links, only http, https and mailto links are kept; long text, commands and code are drawn as written ([@Yonom](https://github.com/Yonom))
+
+- [#12016](https://github.com/assistant-ui/assistant-ui/pull/12016) [`782836c`](https://github.com/assistant-ui/assistant-ui/commit/782836ce5c1e93c26958daf885f7e79d36871697) - fix: a tree of a newer or wrong shape no longer takes the transcript down, a call says that it runs and how large a cut output was, very long command lines draw fast, and copied commands leave out control characters ([@Yonom](https://github.com/Yonom))
+
+- [#12012](https://github.com/assistant-ui/assistant-ui/pull/12012) [`14368c8`](https://github.com/assistant-ui/assistant-ui/commit/14368c85a5f10f5203979be1d9eae638ac421169) - fix: a command's indent guides run straight through a heredoc's or an inline script's body ([@Yonom](https://github.com/Yonom))
+
+- [#12021](https://github.com/assistant-ui/assistant-ui/pull/12021) [`80533cd`](https://github.com/assistant-ui/assistant-ui/commit/80533cdc15ecc81928dda82902acd6e28714ace5) - fix(trajectory): messageTree keeps a command whole beside inputs the tree never draws, and colors a finished code block that fitting made a streaming message's last ([@Yonom](https://github.com/Yonom))
+
+- [#12019](https://github.com/assistant-ui/assistant-ui/pull/12019) [`f23c244`](https://github.com/assistant-ui/assistant-ui/commit/f23c2448075f7547c1d7444a76bacefa69732021) - fix(trajectory): keeps recorded results of a command shown as written, reads a call's notices as the context says, and keeps the formatting of the parts of a large message that fit; a call from a document says how large its cut input and output were ([@Yonom](https://github.com/Yonom))
+- Updated dependencies [[`59d119e`](https://github.com/assistant-ui/assistant-ui/commit/59d119e3186e9052d718a58e24e5d2084c3ba8bd)]:
+  - cmdfold@0.2.4
+
+## 0.1.5
+
+### Patch Changes
+
+- [#11950](https://github.com/assistant-ui/assistant-ui/pull/11950) [`721c5bc`](https://github.com/assistant-ui/assistant-ui/commit/721c5bcf8795ce6c9e216bedae99eddea79ede07) - fix(trajectory): show the commands, patches and MCP calls Codex runs from an `exec` script instead of an unknown tool. ([@PohTeyToe](https://github.com/PohTeyToe))
+
+- [#11860](https://github.com/assistant-ui/assistant-ui/pull/11860) [`c4e0355`](https://github.com/assistant-ui/assistant-ui/commit/c4e035567f1cc2f7fd6deca5f5256af6648147d3) - fix(trajectory): read the exit code from Codex's text command results so failed commands no longer show as successful. ([@ReservedSnow673](https://github.com/ReservedSnow673))
+
+- [#12000](https://github.com/assistant-ui/assistant-ui/pull/12000) [`bd93bee`](https://github.com/assistant-ui/assistant-ui/commit/bd93bee979fd94507889cdd91c1724fe601fc07f) - feat: say who a message came from, and keep the id a person's words were sent under ([@Yonom](https://github.com/Yonom))
+
+- [#11940](https://github.com/assistant-ui/assistant-ui/pull/11940) [`df6a74b`](https://github.com/assistant-ui/assistant-ui/commit/df6a74b8f950b5445699a7c62da8ca9dd408acd0) - perf(trajectory): a step arriving in a growing run no longer redraws every earlier call, about 10 times faster at 2,000 steps ([@PohTeyToe](https://github.com/PohTeyToe))
+
+- [#11971](https://github.com/assistant-ui/assistant-ui/pull/11971) [`7126e1a`](https://github.com/assistant-ui/assistant-ui/commit/7126e1ab5d43b3ddf47d323f5ea32839be15bd71) - fix: keep expanded tool calls and thoughts open when earlier steps load in a transcript ([@okisdev](https://github.com/okisdev))
+
+- [#11645](https://github.com/assistant-ui/assistant-ui/pull/11645) [`586aaa3`](https://github.com/assistant-ui/assistant-ui/commit/586aaa3a902e07c2b33f2af80f9f17bcb97c7b73) - fix(trajectory): use the recorded execution start for OpenCode 2 tools so their durations exclude the wait before execution. ([@jlapenna](https://github.com/jlapenna))
+
+- [#11998](https://github.com/assistant-ui/assistant-ui/pull/11998) [`a10bcfd`](https://github.com/assistant-ui/assistant-ui/commit/a10bcfd2678a0c702cd305712243470ce1e7e816) - fix: a page of messages never cuts one in two, and logs with values nested thousands of levels deep can be read ([@Yonom](https://github.com/Yonom))
+
+- [#11955](https://github.com/assistant-ui/assistant-ui/pull/11955) [`cf2a7c4`](https://github.com/assistant-ui/assistant-ui/commit/cf2a7c4dcf11e516dac188459fb99879cd843279) - fix(trajectory): show PowerShell calls from Claude Code on Windows as shell commands instead of an unknown tool. `TREE_VERSION` is now 5 so cached transcripts pick up the change. ([@PohTeyToe](https://github.com/PohTeyToe))
+
+- [#11997](https://github.com/assistant-ui/assistant-ui/pull/11997) [`540e2c0`](https://github.com/assistant-ui/assistant-ui/commit/540e2c0bd79526f2beaf1ca010048dca939d677d) - feat: read the last messages of a Claude Code log without reading the whole file ([@Yonom](https://github.com/Yonom))
+
+- [#12001](https://github.com/assistant-ui/assistant-ui/pull/12001) [`3c5d183`](https://github.com/assistant-ui/assistant-ui/commit/3c5d1831920d6e80366545f1d0b7ea46ce6dd0b3) - fix(trajectory): reads no further than a page of T3 Code messages needs, and keeps the note of a stop that was followed by a steering message ([@Yonom](https://github.com/Yonom))
+
+- [#11999](https://github.com/assistant-ui/assistant-ui/pull/11999) [`d91b0e5`](https://github.com/assistant-ui/assistant-ui/commit/d91b0e5a745a575823774613fc084f0b5f22e9e6) - fix(trajectory): keeps a stopped turn's note on a page of T3 Code messages, and looks for its request no further than needed ([@Yonom](https://github.com/Yonom))
+
+- [#11996](https://github.com/assistant-ui/assistant-ui/pull/11996) [`a94c100`](https://github.com/assistant-ui/assistant-ui/commit/a94c10037778f75832e09f46f9264807caa2bd13) - feat(trajectory): reads T3 Code threads, whichever provider runs them, whole or as pages of messages ([@Yonom](https://github.com/Yonom))
+
+- [#11889](https://github.com/assistant-ui/assistant-ui/pull/11889) [`76a7d17`](https://github.com/assistant-ui/assistant-ui/commit/76a7d17818d1815772a8f1d2d16a94d5afe5fc39) - fix(trajectory): shorten Windows file paths under the working directory in transcripts and highlight a Windows Dockerfile. `TREE_VERSION` is now 4 so cached transcripts pick up the change. ([@ReservedSnow673](https://github.com/ReservedSnow673))
+- Updated dependencies [[`cee2d86`](https://github.com/assistant-ui/assistant-ui/commit/cee2d8656e77cb5a6c0bfe5a417fa8d177c9dcc2)]:
+  - unist-util-statepatch@0.1.2
+
 ## 0.1.4
 
 ### Patch Changes

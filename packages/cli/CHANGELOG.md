@@ -1,5 +1,31 @@
 # assistant-ui
 
+## 0.0.147
+
+### Patch Changes
+
+- [#11745](https://github.com/assistant-ui/assistant-ui/pull/11745) [`fe2577a`](https://github.com/assistant-ui/assistant-ui/commit/fe2577a7a966e5406c4818f9b10068f71e601fbe) - fix: `assistant-ui info` reports the package manager version on Windows ([@septilex](https://github.com/septilex))
+
+- [#11700](https://github.com/assistant-ui/assistant-ui/pull/11700) [`456907d`](https://github.com/assistant-ui/assistant-ui/commit/456907d57223213e761f3c27ade493aab645f91b) - fix: `assistant-ui --version` prints the CLI version, and `cloud login --no-open` and `cloud setup --no-open` no longer open a browser ([@okisdev](https://github.com/okisdev))
+
+- [#11822](https://github.com/assistant-ui/assistant-ui/pull/11822) [`6756d04`](https://github.com/assistant-ui/assistant-ui/commit/6756d04c9ea3b6d0346aa169a9a0ecf1aa9b3a25) - keep the edited line above the composer in the `cloud-harness` template, including when it holds a multiline draft. ([@PohTeyToe](https://github.com/PohTeyToe))
+
+- [#11922](https://github.com/assistant-ui/assistant-ui/pull/11922) [`7289455`](https://github.com/assistant-ui/assistant-ui/commit/7289455bb1eff66e6e1d3d19fe44eaead9449f40) - Clicking the center of an image attachment in the `cloud-harness` composer opens its preview instead of removing it. ([@PohTeyToe](https://github.com/PohTeyToe))
+
+- [#11923](https://github.com/assistant-ui/assistant-ui/pull/11923) [`1494e22`](https://github.com/assistant-ui/assistant-ui/commit/1494e222c8893e2902ace437adb925e54d2b5843) - Wrap sent attachments onto additional rows in the `cloud-harness` chat so every file stays visible on narrow screens. ([@PohTeyToe](https://github.com/PohTeyToe))
+
+- [#11929](https://github.com/assistant-ui/assistant-ui/pull/11929) [`fe8ccdc`](https://github.com/assistant-ui/assistant-ui/commit/fe8ccdc0900c851c1c2f6aad0f704ecc806ed4ea) - Keep earlier message actions keyboard-accessible in the starter thread while revealing them on hover or focus. ([@feiiiiii5](https://github.com/feiiiiii5))
+
+- [#11924](https://github.com/assistant-ui/assistant-ui/pull/11924) [`8148c41`](https://github.com/assistant-ui/assistant-ui/commit/8148c4107f2b90a387cf90d03f3f7bab87a3ac85) - Give the message editor in the `cloud-harness` starter the accessible name “Edit message” so screen reader users can distinguish it from the main composer. ([@PohTeyToe](https://github.com/PohTeyToe))
+
+- [#11959](https://github.com/assistant-ui/assistant-ui/pull/11959) [`4119c0d`](https://github.com/assistant-ui/assistant-ui/commit/4119c0dca664fddc299921593c49fd72a164e1c2) - keep the reading position steady when scrolling up through a long conversation in the starter thread ([@okisdev](https://github.com/okisdev))
+
+## 0.0.146
+
+### Patch Changes
+
+- [#11692](https://github.com/assistant-ui/assistant-ui/pull/11692) [`dec374f`](https://github.com/assistant-ui/assistant-ui/commit/dec374f6ec921bd938ee5d69ed808d3e8d308c19) - `assistant-ui agent` installs the assistant-ui skills from assistant-ui/skills@61d6aaf, rewritten for 0.16 with new Vue, Solid, Svelte and memory skills ([@okisdev](https://github.com/okisdev))
+
 ## 0.0.145
 
 ### Patch Changes

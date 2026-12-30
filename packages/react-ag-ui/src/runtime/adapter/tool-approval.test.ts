@@ -628,11 +628,22 @@ describe("restored snapshots", () => {
     });
   });
 
-  it("leaves a restored gate whose schema is not a plain object to the bespoke hooks", () => {
-    // Persisted metadata is untyped, so the projection sees whatever was
-    // stored; `null` must not reach `Object.keys`, and `false` must not be
-    // boxed into an object that passes the allowlist.
-    for (const responseSchema of [false, null, 7, "object"]) {
+  // Persisted metadata is untyped, so the projection sees whatever was
+  // stored; `null` must not reach `Object.keys`, and `false` must not be
+  // boxed into an object that passes the allowlist.
+  it.each<[string, unknown]>([
+    ["schema is not a plain object", false],
+    ["schema is not a plain object", null],
+    ["schema is not a plain object", 7],
+    ["schema is not a plain object", "object"],
+    ["object schema is malformed", { title: 42 }],
+    ["object schema is malformed", { description: [] }],
+    ["object schema is malformed", { type: ["object", "bogus"] }],
+    ["object schema is malformed", { required: ["approved", "approved"] }],
+  ])(
+    "leaves a restored gate whose %s to the bespoke hooks: %j",
+    (_kind, responseSchema) => {
+      const interrupt = { ...gate("int-1", "tc-1"), responseSchema };
       const [message] = fromAgUiMessages([
         {
           id: "msg-1",
@@ -645,13 +656,7 @@ describe("restored snapshots", () => {
               function: { name: "delete_file", arguments: "{}" },
             },
           ],
-          metadata: {
-            custom: {
-              agui: {
-                interrupts: [{ ...gate("int-1", "tc-1"), responseSchema }],
-              },
-            },
-          },
+          metadata: { custom: { agui: { interrupts: [interrupt] } } },
         },
       ]);
 
@@ -659,44 +664,15 @@ describe("restored snapshots", () => {
         (p) => p.type === "tool-call",
       );
       expect(part.approval).toBeUndefined();
-    }
-  });
-
-  it("leaves a restored gate whose object schema is malformed to the bespoke hooks", () => {
-    for (const responseSchema of [
-      { title: 42 },
-      { description: [] },
-      { type: ["object", "bogus"] },
-      { required: ["approved", "approved"] },
-    ]) {
-      const [message] = fromAgUiMessages([
-        {
-          id: "msg-1",
-          role: "assistant",
-          content: "",
-          toolCalls: [
-            {
-              id: "tc-1",
-              type: "function",
-              function: { name: "delete_file", arguments: "{}" },
-            },
-          ],
-          metadata: {
-            custom: {
-              agui: {
-                interrupts: [{ ...gate("int-1", "tc-1"), responseSchema }],
-              },
-            },
-          },
-        },
-      ]);
-
-      const part = (message!.content as any[]).find(
-        (p) => p.type === "tool-call",
-      );
-      expect(part.approval).toBeUndefined();
-    }
-  });
+      expect(message!.metadata).toMatchObject({
+        custom: { agui: { interrupts: [interrupt] } },
+      });
+      expect(message!.status).toMatchObject({
+        type: "requires-action",
+        reason: "interrupt",
+      });
+    },
+  );
 });
 
 describe("nested tool-call approval seams", () => {

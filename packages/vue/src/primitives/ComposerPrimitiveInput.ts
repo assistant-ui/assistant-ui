@@ -57,7 +57,7 @@ export const ComposerPrimitiveInput = defineComponent({
     return () =>
       h(
         "textarea",
-        mergeProps({ name: "input" }, attrs, {
+        mergeProps({ name: "input", dir: "auto" }, attrs, {
           value: text.value,
           disabled: threadDisabled.value || isAttrDisabled(attrs),
           onInput,

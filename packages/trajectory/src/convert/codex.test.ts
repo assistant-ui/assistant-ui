@@ -1,5 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
+import { toTree } from "../tree/convert.ts";
+import type { CallNode } from "../tree/nodes.ts";
 import { codex, codexFold } from "./codex.ts";
 
 const THREAD = "0199a1b2-c3d4-4e5f-8a9b-0c1d2e3f4a5b";
@@ -233,6 +235,93 @@ describe("codex", () => {
     );
   });
 
+  it.each([
+    {
+      form: "a finished exec_command",
+      name: "exec_command",
+      output:
+        "Chunk ID: 1a2b3c\nWall time: 0.0512 seconds\nProcess exited with code 2\nOriginal token count: 7\nOutput:\nExit code: 0\n",
+      text: "Exit code: 0\n",
+      status: "failed",
+    },
+    {
+      form: "an exec_command that succeeded silently",
+      name: "exec_command",
+      output:
+        "Wall time: 0.0512 seconds\nProcess exited with code 0\nOutput:\n",
+      text: "",
+      status: "done",
+    },
+    {
+      form: "a running exec_command",
+      name: "exec_command",
+      output:
+        "Wall time: 10.0021 seconds\nProcess running with session ID 41\nOutput:\nready",
+      text: "Wall time: 10.0021 seconds\nProcess running with session ID 41\nOutput:\nready",
+      status: "done",
+    },
+    {
+      form: "a patch that failed in exec_command",
+      name: "exec_command",
+      output: "Exit code: 1\nWall time: 0 seconds\nOutput:\nno such file",
+      text: "no such file",
+      status: "failed",
+    },
+    {
+      form: "a write_stdin its process finished in",
+      name: "write_stdin",
+      output:
+        "Wall time: 5.0001 seconds\nProcess exited with code 1\nOutput:\n1 failed",
+      text: "1 failed",
+      status: "failed",
+    },
+    {
+      form: "an apply_patch",
+      type: "custom_tool_call",
+      name: "apply_patch",
+      output: "Exit code: 1\nWall time: 0.1 seconds\nOutput:\nno such file",
+      text: "no such file",
+      status: "failed",
+    },
+    {
+      form: "a shell_command",
+      name: "shell_command",
+      output:
+        "Exit code: -1\nWall time: 0.1 seconds\nTotal output lines: 900\nOutput:\nfirst\nlast",
+      text: "first\nlast",
+      status: "failed",
+    },
+    {
+      form: "another tool that returns a command's result",
+      name: "read_log",
+      output: "Exit code: 2\nWall time: 0.1 seconds\nOutput:\nboom",
+      text: "Exit code: 2\nWall time: 0.1 seconds\nOutput:\nboom",
+      status: "done",
+    },
+  ])(
+    "reads the text result of $form",
+    ({ type = "function_call", name, output, text, status }) => {
+      const doc = codex.convert(
+        new Map([
+          [
+            PATH,
+            [
+              item(1, { type, name, call_id: "c", arguments: "{}" }),
+              item(2, { type: `${type}_output`, call_id: "c", output }),
+            ].join("\n"),
+          ],
+        ]),
+      );
+
+      expect(doc.trajectories[0]!.steps[0]!.actions![0]!.output).toEqual([
+        { type: "text", text },
+      ]);
+      expect(toTree(doc)).toMatchObject({
+        children: [{ children: [{ type: "call", status }] }],
+      });
+    },
+  );
+
   it("marks a turn that was stopped as cancelled, and reports what changed", () => {
     const fold = codexFold({ path: PATH, session: THREAD });
     fold.line(event(0, { type: "turn_aborted" }), 1);
@@ -285,5 +374,410 @@ describe("codex", () => {
     expect(fold.steps[1]!.actions![1]!.canonical).toBeUndefined();
     expect(fold.title).toBeUndefined();
     expect(fold.cost).toBeUndefined();
+  });
+});
+
+describe("codex scripts (exec)", () => {
+  const ms = (s: number) => Date.parse(at(s));
+  const exec = (s: number, call_id: string) =>
+    item(s, {
+      type: "custom_tool_call",
+      call_id,
+      name: "exec",
+      input: "text(await tools.exec_command({cmd}))",
+    });
+  const said = (s: number, call_id: string, head: string, text = "") =>
+    item(s, {
+      type: "custom_tool_call_output",
+      call_id,
+      output: [
+        { type: "input_text", text: `${head}\nWall time 1 seconds\nOutput:\n` },
+        { type: "input_text", text },
+      ],
+    });
+  /** Something a script ran, from one second to another. */
+  const ran = (from: number, to: number, it: object) =>
+    event(to, {
+      type: "item_completed",
+      item: it,
+      started_at_ms: ms(from),
+      completed_at_ms: ms(to),
+    });
+  const command = (id: string, script: string, exit_code = 0) => ({
+    type: "CommandExecution",
+    id,
+    command: ["/bin/bash", "-lc", script],
+    cwd: "file:///repo",
+    status: exit_code ? "failed" : "completed",
+    aggregated_output: `ran ${script}`,
+    exit_code,
+  });
+  const convert = (...lines: string[]) =>
+    codex.convert(
+      new Map([
+        [PATH, [row(0, "session_meta", { cwd: "/repo" }), ...lines].join("\n")],
+      ]),
+    );
+  const callsOf = (...lines: string[]) =>
+    toTree(convert(...lines))!.children.flatMap((step) =>
+      step.children.filter((node): node is CallNode => node.type === "call"),
+    );
+
+  it("shows a script's command as the exec_command it is, with its failure and duration", () => {
+    const [call, ...rest] = callsOf(
+      exec(1, "c1"),
+      ran(2, 5, command("exec-1", "npm test", 1)),
+      said(6, "c1", "Script completed", "ran npm test\n"),
+    );
+
+    expect(rest).toEqual([]);
+    expect(call).toMatchObject({
+      id: "c1",
+      tool: "exec_command",
+      kind: "shell",
+      status: "failed",
+      error: "exit code 1",
+      start: ms(2),
+      end: ms(5),
+      shell: { command: "npm test" },
+      children: [
+        {
+          terminals: [{ stdout: { children: [{ value: "ran npm test" }] } }],
+        },
+      ],
+    });
+  });
+
+  it("shows each thing a script ran as a call of its own", () => {
+    const calls = callsOf(
+      exec(1, "c1"),
+      ran(1, 2, command("exec-1", "ls")),
+      ran(2, 3, {
+        type: "McpToolCall",
+        id: "exec-2",
+        server: "docs",
+        tool: "find_page",
+        arguments: { query: "tax" },
+        status: "failed",
+        error: { message: "no such index" },
+      }),
+      ran(3, 3, {
+        type: "ImageView",
+        id: "exec-3",
+        path: "file:///repo/a%20b.png",
+      }),
+      ran(3, 4, {
+        type: "Extension",
+        kind: "web.search",
+        id: "exec-4",
+        query: "vat rates",
+        action: { type: "search" },
+      }),
+      said(5, "c1", "Script completed"),
+    );
+
+    expect(
+      calls.map(({ id, tool, status, label }) => [
+        id,
+        tool,
+        status,
+        label.verb,
+        label.subject,
+      ]),
+    ).toEqual([
+      ["c1", "exec_command", "done", expect.anything(), undefined],
+      ["exec-2", "mcp__docs__find_page", "failed", "docs · find_page", "tax"],
+      ["exec-3", "view_image", "done", "View", "a b.png"],
+      ["exec-4", "web_search", "done", "Search", "“vat rates”"],
+    ]);
+    expect(calls[1]!.error).toBe("no such index");
+  });
+
+  it("shows a script's file changes as a patch, and a refused one as failed", () => {
+    const changes = {
+      "/repo/total.ts": {
+        type: "update",
+        unified_diff: "@@ -1 +1 @@\n-a - b\n+a + b\n",
+        move_path: "/repo/sum.ts",
+      },
+      "/repo/new.ts": { type: "add", content: "one\ntwo\n" },
+      "/repo/empty.ts": { type: "add", content: "" },
+      "/repo/old.ts": { type: "delete", content: "gone\n" },
+    };
+    const patch = (id: string, extra: object) => ({
+      type: "FileChange",
+      id,
+      changes,
+      ...extra,
+    });
+    const lines = [
+      exec(1, "c1"),
+      ran(1, 2, patch("exec-1", { status: "completed", stdout: "Success" })),
+      ran(2, 3, patch("exec-2", { status: "failed", stderr: "No match\n" })),
+      said(4, "c1", "Script completed"),
+    ];
+
+    expect(
+      convert(...lines).trajectories[0]!.steps[0]!.actions![0]!.arguments,
+    ).toEqual({
+      input: [
+        "*** Begin Patch",
+        "*** Update File: /repo/total.ts",
+        "*** Move to: /repo/sum.ts",
+        "@@ -1 +1 @@",
+        "-a - b",
+        "+a + b",
+        "*** Add File: /repo/new.ts",
+        "+one",
+        "+two",
+        "*** Add File: /repo/empty.ts",
+        "*** Delete File: /repo/old.ts",
+        "*** End Patch",
+      ].join("\n"),
+    });
+    const [done, failed] = callsOf(...lines);
+    expect(done).toMatchObject({
+      tool: "apply_patch",
+      status: "done",
+      label: { meta: [{ added: 3, deleted: 1 }] },
+    });
+    expect(done!.diff!.hunks.map((hunk) => hunk.kinds)).toEqual(["-+", "++"]);
+    expect(failed).toMatchObject({ status: "failed", error: "No match" });
+    expect(failed!.diff).toBeUndefined();
+  });
+
+  it.each([
+    [["powershell.exe", "-Command", "Get-Date"], "Get-Date"],
+    [
+      [
+        "C:\\Program Files\\PowerShell\\7\\pwsh.exe",
+        "-NoProfile",
+        "-Command",
+        "ls",
+      ],
+      "ls",
+    ],
+    [["C:\\Windows\\system32\\cmd.exe", "/c", "dir"], "dir"],
+    [["node", "-Command", "x"], "node -Command x"],
+  ])("reads the Windows command %j", (words, script) => {
+    const doc = convert(
+      exec(1, "c1"),
+      ran(1, 2, {
+        ...command("exec-1", ""),
+        command: words,
+        cwd: "file:///C:/shop",
+      }),
+      said(3, "c1", "Script completed"),
+    );
+    expect(
+      doc.trajectories[0]!.steps[0]!.actions![0]!.canonical!.shell_command,
+    ).toEqual({ command: script, cwd: "C:\\shop" });
+  });
+
+  it("puts what ends late in the script that started it", () => {
+    const lines = [
+      exec(1, "c1"),
+      said(3, "c1", "Script completed"),
+      exec(5, "c2"),
+      // Started by c1, which returned while it ran.
+      ran(2, 6, command("exec-1", "npm run dev")),
+      said(7, "c2", "Script running with cell ID 4", ""),
+      item(8, {
+        type: "function_call",
+        name: "wait",
+        call_id: "w1",
+        arguments: JSON.stringify({ cell_id: "4" }),
+      }),
+      ran(9, 10, command("exec-2", "npm test")),
+      item(11, {
+        type: "function_call_output",
+        call_id: "w1",
+        output: "Script completed\nWall time 2 seconds\nOutput:\n",
+      }),
+      ran(9, 12, command("exec-3", "npm run lint")),
+      exec(13, "c3"),
+      said(14, "c3", "Script completed"),
+    ];
+
+    expect(
+      callsOf(...lines).map(({ id, tool, shell }) => [
+        id,
+        tool,
+        shell?.command,
+      ]),
+    ).toEqual([
+      ["c1", "exec_command", "npm run dev"],
+      ["c2", "exec_command", "npm test"],
+      ["exec-3", "exec_command", "npm run lint"],
+      ["w1", "wait", undefined],
+      ["c3", "exec", undefined],
+    ]);
+  });
+
+  it("puts an item with no start time in the script still running, and leaves out one with none", () => {
+    const untimed = (s: number, id: string, script: string) =>
+      event(s, { type: "item_completed", item: command(id, script) });
+    const calls = callsOf(
+      untimed(0, "exec-0", "before"),
+      exec(1, "c1"),
+      untimed(2, "exec-1", "npm test"),
+      said(3, "c1", "Script completed"),
+      untimed(4, "exec-2", "after"),
+    );
+    expect(calls.map(({ shell }) => shell?.command)).toEqual(["npm test"]);
+    expect(calls[0]!.end).toBe(ms(2));
+  });
+
+  it("leaves out an item that started before the script still running", () => {
+    const calls = callsOf(
+      exec(2, "c1"),
+      ran(1, 3, command("exec-1", "npm run dev")),
+    );
+    expect(calls.map(({ id, tool }) => [id, tool])).toEqual([["c1", "exec"]]);
+  });
+
+  it("keeps a script that returned an image, with the image", () => {
+    const doc = convert(
+      exec(1, "c1"),
+      ran(2, 3, {
+        type: "ImageView",
+        id: "exec-1",
+        path: "file:///repo/a.png",
+      }),
+      item(4, {
+        type: "custom_tool_call_output",
+        call_id: "c1",
+        output: [
+          {
+            type: "input_text",
+            text: "Script completed\nWall time 1 seconds\nOutput:\n",
+          },
+          { type: "input_image", image_url: "data:image/png;base64,AAAA" },
+        ],
+      }),
+    );
+    const actions = doc.trajectories![0]!.steps.flatMap((s) => s.actions ?? []);
+    expect(actions.map((a) => a.name)).toEqual(["view_image", "exec"]);
+    expect(actions[1]!.output).toContainEqual({
+      type: "image",
+      source: { media_type: "image/png", uri: "data:image/png;base64,AAAA" },
+    });
+  });
+
+  it("keeps a script that printed a line none of its calls did", () => {
+    const calls = callsOf(
+      exec(1, "c1"),
+      said(2, "c1", "Script completed", "nothing ran"),
+      exec(3, "c2"),
+      ran(3, 4, command("exec-1", "12 passed")),
+      said(5, "c2", "Script completed", "ran 12 passed\n12"),
+      // Ends after the script did: the script stays, and stays behind its calls.
+      ran(4, 6, command("exec-2", "ls", 1)),
+      exec(7, "c3"),
+      said(8, "c3", "Script completed", "started"),
+      ran(7, 9, command("exec-3", "npm run dev")),
+    );
+    expect(calls.map(({ id, tool }) => [id, tool])).toEqual([
+      ["c1", "exec"],
+      ["c2", "exec_command"],
+      ["exec-2", "exec_command"],
+      ["c2.script", "exec"],
+      ["c3", "exec_command"],
+      ["c3.script", "exec"],
+    ]);
+    expect(JSON.stringify(calls[3]!.children)).toContain("12 passed\\n12");
+  });
+
+  it("shows a script that failed as failed, whatever it ran and whenever it did", () => {
+    const failed = "Script error:\nTypeError: x is not a function\nat main";
+    const calls = callsOf(
+      exec(1, "c1"),
+      said(2, "c1", "Script failed", failed),
+      exec(3, "c2"),
+      ran(3, 4, command("exec-1", "grep x", 1)),
+      said(5, "c2", "Script failed", failed),
+      exec(6, "c3"),
+      ran(6, 7, command("exec-2", "ls")),
+      said(8, "c3", "Script running with cell ID 4"),
+      item(9, {
+        type: "function_call",
+        name: "wait",
+        call_id: "w1",
+        arguments: JSON.stringify({ cell_id: "4" }),
+      }),
+      item(10, {
+        type: "function_call_output",
+        call_id: "w1",
+        output: "Script failed\nWall time 1 seconds\nOutput:\n",
+      }),
+    );
+    expect(
+      calls.map(({ id, tool, status, error }) => [id, tool, status, error]),
+    ).toEqual([
+      ["c1", "exec", "failed", "TypeError: x is not a function"],
+      ["c2", "exec_command", "failed", "exit code 1"],
+      ["c2.script", "exec", "failed", "TypeError: x is not a function"],
+      ["c3", "exec_command", "done", undefined],
+      ["c3.script", "exec", "failed", "Script failed"],
+      ["w1", "wait", "done", undefined],
+    ]);
+  });
+
+  it("leaves a script that ended alone when a later wait doesn't find it", () => {
+    const wait = (s: number, call_id: string) =>
+      item(s, {
+        type: "function_call",
+        name: "wait",
+        call_id,
+        arguments: JSON.stringify({ cell_id: "1" }),
+      });
+    const waited = (s: number, call_id: string, head: string, text = "") =>
+      item(s, {
+        type: "function_call_output",
+        call_id,
+        output: `${head}\nWall time 1 seconds\nOutput:\n${text}`,
+      });
+    const calls = callsOf(
+      exec(1, "c1"),
+      ran(1, 2, command("exec-1", "ls")),
+      said(3, "c1", "Script running with cell ID 1"),
+      wait(4, "w1"),
+      waited(5, "w1", "Script completed"),
+      wait(6, "w2"),
+      waited(7, "w2", "Script failed", "Script error:\nexec cell 1 not found"),
+    );
+    expect(calls.map(({ id, tool, status }) => [id, tool, status])).toEqual([
+      ["c1", "exec_command", "done"],
+      ["w1", "wait", "done"],
+      ["w2", "wait", "done"],
+    ]);
+  });
+
+  it("leaves out what the user ran meanwhile, and an MCP call without its names", () => {
+    const calls = callsOf(
+      exec(1, "c1"),
+      ran(1, 2, { ...command("user-1", "whoami"), source: "user_shell" }),
+      ran(1, 2, { type: "McpToolCall", id: "exec-1", status: "completed" }),
+      said(3, "c1", "Script completed"),
+    );
+    expect(calls.map(({ id, tool }) => [id, tool])).toEqual([["c1", "exec"]]);
+  });
+
+  it("leaves a tool the model called itself alone", () => {
+    const calls = callsOf(
+      exec(1, "c1"),
+      item(1, {
+        type: "function_call",
+        name: "exec_command",
+        call_id: "c2",
+        arguments: JSON.stringify({ cmd: "ls" }),
+      }),
+      ran(1, 2, command("c2", "ls")),
+      said(3, "c1", "Script completed"),
+    );
+    expect(calls.map(({ id, tool }) => [id, tool])).toEqual([
+      ["c1", "exec"],
+      ["c2", "exec_command"],
+    ]);
   });
 });

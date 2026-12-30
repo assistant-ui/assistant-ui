@@ -103,6 +103,8 @@ describe("useRemoteThreadListRuntime list promises", () => {
     expect(aui.threads().getLoadThreadsPromise()).toBe(first);
     list.resolve({ threads: [] });
     await first;
+    expect(aui.threads().getState().isLoading).toBe(false);
+    expect(aui.threads().getState().threadIds).toEqual([]);
     expect(aui.threads().getLoadThreadsPromise()).toBe(first);
 
     const reloaded = aui.threads().reload();

@@ -161,7 +161,7 @@ const text = await readFile(join(homedir(), ".claude/projects", path), "utf8");
 const document = claudeCode.convert(new Map([[path, text]]));
 ```
 
-Pass a subagent's log (`<project>/<session id>/subagents/agent-<id>.jsonl`) in the same map and it shows under the call that started it. `converters` holds the converters by agent name (Claude Code and Antigravity). The same entry point exports `codex`, `fromTracehub`, and `fromOpenCode`.
+Pass a subagent's log (`<project>/<session id>/subagents/agent-<id>.jsonl`) in the same map and it shows under the call that started it. `converters` holds the converters by agent name (Claude Code and Antigravity). The same entry point exports `codex`, `t3code`, `fromTracehub`, and `fromOpenCode`.
 
 ### Import an OpenCode session
 
@@ -250,7 +250,7 @@ A [statewire](https://www.npmjs.com/package/statewire) host writes the same oper
 - **System steps:** A `system` step (a notification, an injected event) shows as a dimmed one-line row; a multi-line one expands to its remaining lines on click. A Claude Code `<task-notification>` in one shows as its own row instead: the summary (`Agent "…" finished`), a status when it didn't complete, the result as markdown folded to its first lines, the usage as one muted line, and a "Show call" link to the call that started the task. A Claude Code `<system-reminder>` shows as one dimmed "System reminder" row that expands to its text.
 - **Subagent launches:** A Claude Code `Agent`/`Task` call shows its description, its subagent type as a quiet tag, and a status chip: running and for how long so far, or done or failed and after how long (the notification's `duration_ms`, else the time from the call to its notification). Its popover leads with the agent's result as markdown (for a background launch, the result of the later `<task-notification>` for that call, never the launch receipt with its agent id and output file); while it runs, the last thing it said when the trace holds its steps, which also open under the row as a nested transcript. A subagent that stops while it waits on background work of its own notifies again later: it stays running, its latest words under "Latest update", until a notification says it finished; the earlier ones stay folded under "Earlier updates". The prompt follows as the "Brief", folded. A notification whose call the trace holds is one line pointing back at it ("Show call"), its result and usage shown with the call. `SendMessage` shows who it went to and its one-line summary; `TaskStop` and `ListAgents` read as "Stop …" and "List agents".
 - **Nested subagents:** `Task` calls linked via `canonical.subagent.trajectory_id` (or a child trajectory's `parent_action_id`) expand inline as a nested transcript.
-- **Safe Markdown rendering:** Links open in a new tab (`http:`, `https:`, `mailto:` only), raw HTML is stripped, and remote Markdown images render as links instead of fetching external URLs.
+- **Safe Markdown rendering:** Links open in a new tab (`http:`, `https:`, `mailto:` only), raw HTML shows as the text it is, and remote Markdown images render as links instead of fetching external URLs. Very long or deeply nested Markdown shows as written.
 
 ### Supported tools
 
@@ -258,7 +258,7 @@ Tool kinds are detected from `action.canonical` first, then by tool name (coveri
 
 | Kind | Recognized tools | Inline row | Popover on click |
 |---|---|---|---|
-| **Shell** | `Bash`, `shell`, `shell_command`, `local_shell`, `run_shell_command`, `exec_command`, `run_command` | Folded bash command + heredoc highlighting / diffs | Terminal view (stdout, stderr, redirects, exit code) |
+| **Shell** | `Bash`, `PowerShell`, `shell`, `shell_command`, `local_shell`, `run_shell_command`, `exec_command`, `run_command` | Folded bash command + heredoc highlighting / diffs | Terminal view (stdout, stderr, redirects, exit code) |
 | **Edit** | `Edit`, `MultiEdit`, `replace`, `edit_file`, `apply_patch`, `NotebookEdit` | Path, edit count, `+N −M` badge, and inline diff | Unified diff + tool output |
 | **Write** | `Write`, `write_file` | Path, line count, and inline file (all-added when confirmed new, plain code otherwise) | Syntax-highlighted file + tool output |
 | **Read** | `Read`, `read_file`, `read_many_files`, `view_image` | Path and line range (dimmed until hovered) | Arguments + textual output (image data is not previewed) |
@@ -325,7 +325,7 @@ const commands: BakeoffCommand[] = [
 
 When present, `TrajectoryTranscript` enables:
 
-- **Per-statement interaction:** Hovering highlights individual statements (hovering the terminal icon illuminates all of them), and clicking opens a popover scoped to just that command.
+- **Per-statement interaction:** Hovering highlights individual statements (hovering the terminal icon illuminates all of them), and clicking opens a popover scoped to just that command. A command of more than 20,000 characters shows as written, in one piece, with its whole output.
 - **Inline heredoc diffs:** Redirects with `before` render the heredoc body as a diff: `before: ""` marks every line added for confirmed new files, `before: "<old>"` diffs against the previous contents, and omitting `before` renders plain syntax-highlighted code.
 - **Failure & pipeline clarity:** Commands that never ran after a failed `&&` are struck through, `/dev/null` captures appear under a `discarded` divider, and commands whose stdout went into a pipe show `Piped to <next>` instead of `No output`.
 
@@ -347,12 +347,12 @@ All other `<div>` attributes are forwarded to the root element.
 | Entry point | Exports |
 |---|---|
 | `@assistant-ui/trajectory` | `parseTrajectory(text)` (a trajectories JSONL document, `trajectory-v1` or ATIF v2), `readAtif`, and the format's types (`TrajectoryDocument`, `Step`, `Action`…). `trajectory-ui-core` re-exports this entry. |
-| `@assistant-ui/trajectory/convert` | `claudeCode`, `antigravity`, `codex`, `fromOpenCode`, and `fromTracehub` converters, `converters` by agent name, the line-at-a-time folds (`claudeCodeFold`, `codexFold`, `antigravityFold`), `foldLines` (reads a growing log into a fold), `documentMeta`, and `BAKEOFF_NAMESPACE`. |
+| `@assistant-ui/trajectory/convert` | `claudeCode`, `antigravity`, `codex`, `t3code`, `fromOpenCode`, and `fromTracehub` converters, `converters` by agent name, the line-at-a-time folds (`claudeCodeFold`, `codexFold`, `antigravityFold`, `t3codeFold`), `foldLines` (reads a growing log into a fold), `documentMeta`, and `BAKEOFF_NAMESPACE`. |
 | `@assistant-ui/trajectory/tree` | `toTree(document)`, `highlight(tree)`, `toHast(tree)` (plain hast for a static page), `createTranscriptSource(fold)` (the transcript tree for `followTrajectory`), per-step conversion for a cache (`treeContext`, `stepToTree`, `headerOf`, `foldKeyOf`, `TREE_VERSION`), and the command helpers the tree is made with (`piecesOf`, `attachBefore`, `writtenText`, `statementsOf`, `statementState`). |
 | `@assistant-ui/trajectory/stream` | `followTrajectory` (statepatch operations as a fold grows). |
 | `@assistant-ui/trajectory/stream/statewire` | `writeStatepatch` (into a statewire host's state). |
 | `@assistant-ui/trajectory/react` | `TrajectoryTranscript`, `preloadTrajectoryTranscript` and `TrajectoryTreeTranscript`. `trajectory-ui-transcript` re-exports `TrajectoryTranscript` and `preloadTrajectoryTranscript`. |
-| `@assistant-ui/trajectory/react/tree` | `TrajectoryTreeTranscript`: the transcript for a tree only, which never loads the converter or Shiki. |
+| `@assistant-ui/trajectory/react/tree` | `TrajectoryTreeTranscript`: the transcript for a tree only, which never loads the converter or Shiki. `TrajectoryMessages` and `TrajectoryMessage`: single messages (`messageTree`) in a list of your own. |
 | `unist-util-statepatch` | `applyStatepatch(tree, ops)` for the client, and `diffTrees` for a tree you build yourself. |
 
 ### Styling hooks (`data-slot`)

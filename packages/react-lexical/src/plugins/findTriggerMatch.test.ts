@@ -23,46 +23,33 @@ function mockTextNode(text: string): TextNode {
 }
 
 describe("findTriggerMatch", () => {
-  it("finds @query at cursor", () => {
-    const node = mockTextNode("hello @wea");
-    const result = findTriggerMatch("@", node, 10);
-    expect(result).toEqual({
-      query: "wea",
+  it.each([
+    ["at the cursor", "hello @wea", "@", 10, "wea", 6],
+    ["at the start of the text", "@foo", "@", 4, "foo", 0],
+    ["with an empty query", "hello @", "@", 7, "", 6],
+    ["with several characters", "hello @@foo", "@@", 11, "foo", 6],
+    ["after a newline", "line1\n@foo", "@", 10, "foo", 6],
+    ["after a full-width space", "hello\u3000@foo", "@", 10, "foo", 6],
+    ["after a no-break space", "hello\u00a0@foo", "@", 10, "foo", 6],
+    ["before the anchor only", "@first @second", "@", 6, "first", 0],
+  ])("finds a trigger %s", (_, text, trigger, anchor, query, startOffset) => {
+    const node = mockTextNode(text);
+    expect(findTriggerMatch(trigger, node, anchor)).toEqual({
+      query,
       node,
-      startOffset: 6,
-      endOffset: 10,
+      startOffset,
+      endOffset: anchor,
     });
   });
 
-  it("returns null when cursor is before trigger", () => {
-    const node = mockTextNode("hello @weather");
-    expect(findTriggerMatch("@", node, 5)).toBeNull();
-  });
-
-  it("returns null when no trigger exists", () => {
-    const node = mockTextNode("hello world");
-    expect(findTriggerMatch("@", node, 11)).toBeNull();
-  });
-
-  it("requires whitespace or start before trigger", () => {
-    const node = mockTextNode("email@test");
-    expect(findTriggerMatch("@", node, 10)).toBeNull();
-  });
-
-  it("detects trigger at start of text", () => {
-    const node = mockTextNode("@foo");
-    const result = findTriggerMatch("@", node, 4);
-    expect(result).toEqual({
-      query: "foo",
-      node,
-      startOffset: 0,
-      endOffset: 4,
-    });
-  });
-
-  it("stops at whitespace before cursor", () => {
-    const node = mockTextNode("@foo bar");
-    expect(findTriggerMatch("@", node, 8)).toBeNull();
+  it.each([
+    ["the text has none", "hello world", 11],
+    ["it comes after the anchor", "hello @weather", 5],
+    ["it follows a word character", "email@test", 10],
+    ["a space ends the query", "@foo bar", 8],
+    ["a newline ends the query", "@foo\nbar", 8],
+  ])("returns null when %s", (_, text, anchor) => {
+    expect(findTriggerMatch("@", mockTextNode(text), anchor)).toBeNull();
   });
 
   it("uses a custom matcher for multi-word queries", () => {
@@ -98,76 +85,5 @@ describe("findTriggerMatch", () => {
     });
     const node = mockTextNode("hello @x");
     expect(findTriggerMatch("@", node, 8, match)).toBeNull();
-  });
-
-  it("stops at newline", () => {
-    const node = mockTextNode("@foo\nbar");
-    expect(findTriggerMatch("@", node, 8)).toBeNull();
-  });
-
-  it("returns empty query right after trigger", () => {
-    const node = mockTextNode("hello @");
-    const result = findTriggerMatch("@", node, 7);
-    expect(result).toEqual({
-      query: "",
-      node,
-      startOffset: 6,
-      endOffset: 7,
-    });
-  });
-
-  it("trigger preceded by newline", () => {
-    const node = mockTextNode("line1\n@foo");
-    const result = findTriggerMatch("@", node, 10);
-    expect(result).toEqual({
-      query: "foo",
-      node,
-      startOffset: 6,
-      endOffset: 10,
-    });
-  });
-
-  it("works with multi-char trigger", () => {
-    const node = mockTextNode("hello @@foo");
-    const result = findTriggerMatch("@@", node, 11);
-    expect(result).toEqual({
-      query: "foo",
-      node,
-      startOffset: 6,
-      endOffset: 11,
-    });
-  });
-
-  it("only considers text up to anchorOffset", () => {
-    const node = mockTextNode("@first @second");
-    const result = findTriggerMatch("@", node, 6);
-    expect(result).toEqual({
-      query: "first",
-      node,
-      startOffset: 0,
-      endOffset: 6,
-    });
-  });
-
-  it("treats full-width space (U+3000) as a boundary", () => {
-    const node = mockTextNode("hello\u3000@foo");
-    const result = findTriggerMatch("@", node, 10);
-    expect(result).toEqual({
-      query: "foo",
-      node,
-      startOffset: 6,
-      endOffset: 10,
-    });
-  });
-
-  it("treats non-breaking space (U+00A0) as a boundary", () => {
-    const node = mockTextNode("hello\u00a0@foo");
-    const result = findTriggerMatch("@", node, 10);
-    expect(result).toEqual({
-      query: "foo",
-      node,
-      startOffset: 6,
-      endOffset: 10,
-    });
   });
 });

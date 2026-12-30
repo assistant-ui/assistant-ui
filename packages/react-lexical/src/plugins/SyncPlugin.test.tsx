@@ -1175,7 +1175,16 @@ describe("SyncPlugin", () => {
     });
   });
 
-  it("preserves leading blank lines through an editor readback", async () => {
+  it.each([
+    [
+      "preserves leading blank lines through an editor readback",
+      { text: "\nhello", paragraphs: 2, edited: "\nhello!" },
+    ],
+    [
+      "preserves multiple leading blank lines",
+      { text: "\n\nx", paragraphs: 3, edited: "\n\nx!" },
+    ],
+  ])("%s", async (_, { text, paragraphs, edited }) => {
     const extension = defineExtension({
       name: "sync-plugin-test",
       namespace: "sync-plugin-test",
@@ -1183,7 +1192,7 @@ describe("SyncPlugin", () => {
     const capture = (capturedEditor: LexicalEditor) => {
       editor = capturedEditor;
     };
-    const aui = createAui("\nhello");
+    const aui = createAui(text);
     mocks.aui = aui;
     await act(async () => {
       root.render(
@@ -1195,7 +1204,7 @@ describe("SyncPlugin", () => {
     });
     expect(
       editor.getEditorState().read(() => $getRoot().getChildrenSize()),
-    ).toBe(2);
+    ).toBe(paragraphs);
 
     await act(async () => {
       editor.update(() => {
@@ -1205,39 +1214,7 @@ describe("SyncPlugin", () => {
       });
     });
 
-    expect(aui.composer.setText).toHaveBeenLastCalledWith("\nhello!", {
-      origin: "user",
-    });
-  });
-
-  it("preserves multiple leading blank lines", async () => {
-    const extension = defineExtension({
-      name: "sync-plugin-test",
-      namespace: "sync-plugin-test",
-    });
-    const capture = (capturedEditor: LexicalEditor) => {
-      editor = capturedEditor;
-    };
-    const aui = createAui("\n\nx");
-    mocks.aui = aui;
-    await act(async () => {
-      root.render(
-        <LexicalExtensionComposer extension={extension} contentEditable={null}>
-          <SyncPlugin />
-          <EditorProbe capture={capture} />
-        </LexicalExtensionComposer>,
-      );
-    });
-
-    await act(async () => {
-      editor.update(() => {
-        const lastParagraph = $getRoot().getLastChild();
-        if (!$isElementNode(lastParagraph)) throw new Error("no paragraph");
-        lastParagraph.append($createTextNode("!"));
-      });
-    });
-
-    expect(aui.composer.setText).toHaveBeenLastCalledWith("\n\nx!", {
+    expect(aui.composer.setText).toHaveBeenLastCalledWith(edited, {
       origin: "user",
     });
   });

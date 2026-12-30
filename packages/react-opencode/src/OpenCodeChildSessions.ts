@@ -191,9 +191,16 @@ export class OpenCodeChildSessions<TController extends ChildController> {
       case "part.updated":
         this.updateIndex(event.part);
         break;
-      case "part.removed":
-        this.removeFromIndex(event.partId);
+      case "part.removed": {
+        const revert = this.options.getState().session?.revert;
+        if (
+          revert?.messageID === event.messageId &&
+          revert.partID === event.partId
+        )
+          this.rebuildIndex();
+        else this.removeFromIndex(event.partId);
         break;
+      }
       default:
         break;
     }

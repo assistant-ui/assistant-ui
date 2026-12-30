@@ -156,14 +156,18 @@ def append_langgraph_event(
             state["messages"].append(message_dict)
 
     elif type == "updates":
-        for _node_name, channels in payload.items():
-            if not isinstance(channels, dict):
-                continue
-            for channel_name, channel_value in channels.items():
-                if channel_name == "messages":
+        for node_updates in payload.values():
+            # LangGraph lists a node's updates when it writes one channel twice.
+            if not isinstance(node_updates, list):
+                node_updates = [node_updates]
+            for channels in node_updates:
+                if not isinstance(channels, dict):
                     continue
+                for channel_name, channel_value in channels.items():
+                    if channel_name == "messages":
+                        continue
 
-                state[channel_name] = channel_value
+                    state[channel_name] = channel_value
 
 
 def get_tool_call_subgraph_state(
@@ -261,7 +265,6 @@ def get_tool_call_subgraph_state(
 
             # Check if last message is already a ToolMessage
             if last_message["type"] == "tool":
-                # Last message is already a ToolMessage, extract and return artifact field
                 if last_message.get("artifact") is None:
                     last_message["artifact"] = {} if artifact_field_name else default_state
                 artifact = last_message["artifact"]
@@ -269,8 +272,8 @@ def get_tool_call_subgraph_state(
                 if artifact_field_name:
                     if artifact.get(artifact_field_name) is None:
                         artifact[artifact_field_name] = default_state
-                    return artifact[artifact_field_name]
+                    current_state = artifact[artifact_field_name]
                 else:
-                    return artifact
+                    current_state = artifact
 
     return current_state

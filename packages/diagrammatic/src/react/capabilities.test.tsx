@@ -26,8 +26,9 @@ describe("ceiling capabilities", () => {
     const html = renderToStaticMarkup(
       <Line data={[1, 5, 3]} yTicks={[{ at: 4, label: "4x" }]} />,
     );
-    expect(html).toContain(">4x</text>");
-    expect(html).toContain('data-part="grid"');
+    const grid = html.match(/<g data-part="grid">.*?<\/g>/)?.[0];
+    expect(grid).toContain('stroke-dasharray="2 3"');
+    expect(grid).toContain(">4x</text>");
   });
 
   it("Line prints named marks on a series", () => {
@@ -68,14 +69,6 @@ describe("ceiling capabilities", () => {
     expect(heights.length).toBe(10);
     expect(Math.min(...heights)).toBeGreaterThanOrEqual(4);
     expect(html).toContain('dominant-baseline="central"');
-  });
-
-  it("Line y-tick rules are dashed", () => {
-    const html = renderToStaticMarkup(
-      <Line data={[1, 5, 3]} yTicks={[{ at: 4, label: "4x" }]} />,
-    );
-    expect(html).toContain('stroke-dasharray="2 3"');
-    expect(html).toContain(">4x</text>");
   });
 
   it("Candlestick yTicks own the value axis", () => {

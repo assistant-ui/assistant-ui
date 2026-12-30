@@ -68,6 +68,31 @@ function TestThread(props: ThreadProps) {
   );
 }
 
+function MessageActionsTestThread() {
+  const runtime = useLocalRuntime(adapter, {
+    initialMessages: [
+      { role: "user", content: "First question" },
+      {
+        role: "assistant",
+        content: "First answer",
+        status: { type: "complete", reason: "stop" },
+      },
+      { role: "user", content: "Second question" },
+      {
+        role: "assistant",
+        content: "Second answer",
+        status: { type: "complete", reason: "stop" },
+      },
+    ],
+  });
+
+  return (
+    <AssistantRuntimeProvider runtime={runtime}>
+      <Thread autoFocus={false} />
+    </AssistantRuntimeProvider>
+  );
+}
+
 function RunningAssistantTestThread(props: ThreadProps) {
   const runtime = useExternalStoreRuntime<ThreadMessageLike>({
     messages: [
@@ -154,7 +179,9 @@ function FeedbackTestThread({ submit }: { submit?: () => void }) {
 
 function AssistantContentTestThread({
   content,
+  components,
 }: {
+  components?: ThreadProps["components"];
   content: Exclude<ThreadMessageLike["content"], string>;
 }) {
   const runtime = useLocalRuntime(adapter, {
@@ -169,7 +196,7 @@ function AssistantContentTestThread({
 
   return (
     <AssistantRuntimeProvider runtime={runtime}>
-      <Thread autoFocus={false} />
+      <Thread autoFocus={false} components={components} />
     </AssistantRuntimeProvider>
   );
 }
@@ -368,6 +395,24 @@ afterEach(async () => {
 });
 
 describe("Thread", () => {
+  it("keeps earlier message actions keyboard focusable without hovering", () => {
+    render(<MessageActionsTestThread />);
+
+    const actions = [
+      ...screen.getAllByRole("button", { name: "Edit" }),
+      ...screen.getAllByRole("button", { name: "Copy" }),
+      ...screen.getAllByRole("button", { name: "Refresh" }),
+    ];
+    expect(actions).toHaveLength(6);
+
+    for (const button of actions) {
+      expect(button.tabIndex).toBe(0);
+      expect((button as HTMLButtonElement).disabled).toBe(false);
+      act(() => button.focus());
+      expect(document.activeElement).toBe(button);
+    }
+  });
+
   it("opens the tool group while an interrupt requires action and restores the user's open state", async () => {
     const view = render(<ApprovalTestThread pending={false} />);
     const group = screen.getByRole("button", { name: "2 tool calls" });
@@ -528,6 +573,16 @@ describe("Thread", () => {
     ).toBeNull();
   });
 
+  it("distinguishes the edit field from the message input", async () => {
+    render(<UserMessageTestThread />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+
+    const editor = screen.getByRole("textbox", { name: "Edit message" });
+    expect((editor as HTMLTextAreaElement).value).toBe("Hello again");
+    expect(screen.getByRole("textbox", { name: "Message input" })).toBeTruthy();
+  });
+
   it("hides the empty user attachment wrapper", async () => {
     render(<UserMessageTestThread />);
 
@@ -589,6 +644,35 @@ describe("Thread", () => {
 
     expect(picker.classList.contains("col-span-full")).toBe(true);
     expect(picker.className).not.toMatch(/row-start-/);
+  });
+
+  it("lets the host render assistant content without mounting the default previews", () => {
+    render(
+      <AssistantContentTestThread
+        content={[
+          { type: "text", text: "Read this" },
+          { type: "image", image: PNG_DATA_URI, filename: "map.png" },
+          {
+            type: "file",
+            mimeType: "image/png",
+            data: PNG_DATA_URI,
+            filename: "chart.png",
+          },
+        ]}
+        components={{
+          AssistantParts: {
+            Text: ({ text }) => <span>External: {text}</span>,
+            Image: ({ filename }) => <span>Image: {filename}</span>,
+            File: ({ filename }) => <span>File: {filename}</span>,
+          },
+        }}
+      />,
+    );
+    expect(screen.getByText("External: Read this")).toBeDefined();
+    expect(screen.getByText("Image: map.png")).toBeDefined();
+    expect(screen.getByText("File: chart.png")).toBeDefined();
+    expect(document.querySelector("img")).toBeNull();
+    expect(screen.getByRole("button", { name: "Copy" })).toBeDefined();
   });
 
   it("previews image file parts and names unnamed files by type", () => {
@@ -829,18 +913,6 @@ describe("Thread", () => {
     expect(spokenMessage?.getAttribute("data-voice-run")).toBe("single");
   });
 
-  it("shows the speaking indicator for a partial assistant transcript", async () => {
-    const { aui, voice } = renderVoiceThread();
-
-    await act(async () => {
-      aui.thread.connectVoice();
-      voice.emitTranscript({ role: "assistant", text: "Hi", isFinal: false });
-      await Promise.resolve();
-    });
-
-    expect(screen.getByLabelText("Assistant is speaking")).toBeTruthy();
-  });
-
   it("keeps the send button instead of stop while a spoken reply is in progress", async () => {
     const { aui, voice } = renderVoiceThread();
 
@@ -850,6 +922,7 @@ describe("Thread", () => {
       await Promise.resolve();
     });
 
+    expect(screen.getByLabelText("Assistant is speaking")).toBeTruthy();
     expect(aui.thread.getState().isRunning).toBe(true);
     expect(screen.getByRole("button", { name: "Send message" })).toBeTruthy();
     expect(

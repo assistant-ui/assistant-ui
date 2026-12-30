@@ -42,8 +42,17 @@ const streamedBlock = (part: AiContentBlock | string) => {
     : block;
 };
 
+const getAudio = (message: object): Record<string, unknown> | undefined => {
+  const { additional_kwargs } = message as { additional_kwargs?: unknown };
+  return isRecord(additional_kwargs) && isRecord(additional_kwargs.audio)
+    ? additional_kwargs.audio
+    : undefined;
+};
+
 export const hasStreamedContent = (chunk: LangChainMessageChunk): boolean => {
   if (chunk.tool_call_chunks?.length) return true;
+  const audio = getAudio(chunk);
+  if (audio?.transcript || audio?.data) return true;
   if (!Array.isArray(chunk.content)) return !!chunk.content;
   return chunk.content.some((part) => {
     const block = streamedBlock(part);
@@ -87,6 +96,30 @@ const mergeDefined = (
       Object.entries(item).filter(([, value]) => value != null && value !== ""),
     ),
   }) as AiContentBlock;
+
+const isStreamedAudioField = (key: string) =>
+  key === "transcript" || key === "data";
+
+// Providers stream audio output beside the content, with the transcript and the
+// audio bytes split across chunks.
+const mergeAudio = (
+  existing: Record<string, unknown>,
+  delta: Record<string, unknown>,
+): Record<string, unknown> => ({
+  ...existing,
+  ...Object.fromEntries(
+    Object.entries(delta)
+      .filter(([key, value]) =>
+        isStreamedAudioField(key) ? typeof value === "string" : value != null,
+      )
+      .map(([key, value]) => {
+        const previous = existing[key];
+        return isStreamedAudioField(key) && typeof previous === "string"
+          ? [key, previous + value]
+          : [key, value];
+      }),
+  ),
+});
 
 const chunkToToolCall = (chunk: LangChainToolCallChunk): LangChainToolCall => {
   const partialJson = chunk.args ?? chunk.args_json ?? "";
@@ -166,6 +199,7 @@ export const appendLangChainChunk = (
   }
 
   const toolCallChunks = (curr.tool_call_chunks ?? []).filter(isRecord);
+  const audioDelta = prev?.type === "ai" ? getAudio(curr) : undefined;
 
   if (!prev || prev.type !== "ai") {
     const { id, tool_call_chunks: _chunks, ...message } = curr;
@@ -326,6 +360,12 @@ export const appendLangChainChunk = (
 
   return {
     ...prev,
+    ...(audioDelta && {
+      additional_kwargs: {
+        ...prev.additional_kwargs,
+        audio: mergeAudio(getAudio(prev) ?? {}, audioDelta),
+      },
+    }),
     content: newContent,
     tool_calls: newToolCalls,
   };

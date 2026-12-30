@@ -231,14 +231,17 @@ describe("ComposerPrimitiveInput", () => {
     expect(textarea.disabled).toBe(false);
   });
 
-  it("names the textarea input unless the caller passes a name and forwards live attributes and refs", () => {
+  it("defaults the textarea name and direction and forwards live attributes and refs", () => {
     const { runtime } = createTestRuntime();
-    expect(mountInput(runtime).name).toBe("input");
+    const defaults = mountInput(runtime);
+    expect(defaults.name).toBe("input");
+    expect(defaults.dir).toBe("auto");
     const ref = vi.fn();
     const [name, setName] = createSignal("prompt");
     const textarea = mountInput(runtime, {
       ref,
       class: "editor",
+      dir: "rtl",
       get name() {
         return name();
       },
@@ -247,6 +250,7 @@ describe("ComposerPrimitiveInput", () => {
       },
     });
     expect(textarea.name).toBe("prompt");
+    expect(textarea.dir).toBe("rtl");
     expect(textarea.className).toBe("editor");
     expect(ref.mock.calls[0]![0]).toBe(textarea);
     flush(() => setName("message"));

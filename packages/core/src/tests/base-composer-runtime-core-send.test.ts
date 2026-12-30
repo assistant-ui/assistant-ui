@@ -44,6 +44,18 @@ const makeComposer = (adapter?: AttachmentAdapter, append = vi.fn()) => {
   return { composer, append, runtime };
 };
 
+const makeDeferredSendComposer = () => {
+  let resolveSend!: () => void;
+  const adapter = makeAdapter({
+    send: (a) =>
+      new Promise((resolve) => {
+        resolveSend = () =>
+          resolve({ ...a, status: { type: "complete" }, content: [] });
+      }),
+  });
+  return { ...makeComposer(adapter), resolveSend: () => resolveSend() };
+};
+
 const textFile = () => new File(["content"], "f.txt", { type: "text/plain" });
 
 const deferred = () => {
@@ -111,23 +123,27 @@ describe("BaseComposerRuntimeCore.send with an external store", () => {
       );
       upload.resolve();
       await sending;
-      await vi.waitFor(() => expect(remove).toHaveBeenCalledTimes(2));
-      await vi.waitFor(() => expect(onNew).toHaveBeenCalledOnce());
+      expect(remove).toHaveBeenCalledTimes(2);
+      expect(onNew).toHaveBeenCalledOnce();
+      expect(composer.text).toBe("");
       const settleRetry = async () => {
-        if (retrySucceeds) retry.resolve();
-        else retry.reject(new Error("retry failed"));
-        if (retrySucceeds)
-          await new Promise((resolve) => setTimeout(resolve, 0));
-        else
-          await vi.waitFor(() =>
-            expect(
-              composer.attachments.some((attachment) => attachment.id === "b"),
-            ).toBe(true),
-          );
+        if (retrySucceeds) {
+          retry.resolve();
+          await retry.promise;
+        } else {
+          const updated = composer.waitForUpdate();
+          retry.reject(new Error("retry failed"));
+          await updated;
+          expect(
+            composer.attachments.some((attachment) => attachment.id === "b"),
+          ).toBe(true);
+        }
       };
       const rejectHost = async () => {
+        const restored = composer.waitForUpdate();
         host.reject(new MessageNotSentError());
-        await vi.waitFor(() => expect(composer.text).toBe("hello"));
+        await restored;
+        expect(composer.text).toBe("hello");
       };
       if (retryFirst) {
         await settleRetry();
@@ -136,11 +152,9 @@ describe("BaseComposerRuntimeCore.send with an external store", () => {
         await rejectHost();
         await settleRetry();
       }
-      await vi.waitFor(() =>
-        expect(
-          composer.attachments.map((attachment) => attachment.id).sort(),
-        ).toEqual(retrySucceeds ? ["a"] : ["a", "b"]),
-      );
+      expect(
+        composer.attachments.map((attachment) => attachment.id).sort(),
+      ).toEqual(retrySucceeds ? ["a"] : ["a", "b"]);
       if (!retrySucceeds)
         expect(
           composer.attachments.find((attachment) => attachment.id === "b")
@@ -469,36 +483,6 @@ describe("BaseComposerRuntimeCore.send restore-on-failure", () => {
 
     expect(remove).toHaveBeenCalledOnce();
     expect(composer.attachments).toEqual([]);
-  });
-
-  it("does not enable send for only a failed cleanup", async () => {
-    const upload = deferred();
-    const remove = vi
-      .fn<AttachmentAdapter["remove"]>()
-      .mockRejectedValueOnce(new Error("first failure"))
-      .mockRejectedValueOnce(new Error("second failure"));
-    const { composer } = makeComposer(
-      makeAdapter({
-        remove,
-        send: async (attachment) => {
-          await upload.promise;
-          return { ...attachment, status: { type: "complete" }, content: [] };
-        },
-      }),
-    );
-
-    composer.setText("first");
-    await composer.addAttachment(textFile());
-    const sending = composer.send();
-    await expect(composer.removeAttachment("att-1")).rejects.toThrow(
-      "first failure",
-    );
-    upload.resolve();
-    await sending;
-    await vi.waitFor(() => expect(composer.attachments).toHaveLength(1));
-
-    expect(composer.isEmpty).toBe(true);
-    expect(composer.canSend).toBe(false);
   });
 
   it.each(["empty", "replacement"] as const)(
@@ -957,15 +941,7 @@ describe("BaseComposerRuntimeCore.send restore-on-failure", () => {
   });
 
   it("keeps sent attachments on the submission until the upload resolves", async () => {
-    let resolveSend!: () => void;
-    const adapter = makeAdapter({
-      send: (a) =>
-        new Promise((resolve) => {
-          resolveSend = () =>
-            resolve({ ...a, status: { type: "complete" }, content: [] });
-        }),
-    });
-    const { composer, append } = makeComposer(adapter);
+    const { composer, append, resolveSend } = makeDeferredSendComposer();
 
     composer.setText("hello");
     await composer.addAttachment(textFile());
@@ -990,15 +966,7 @@ describe("BaseComposerRuntimeCore.send restore-on-failure", () => {
   });
 
   it("snapshots role and run config before uploading attachments", async () => {
-    let resolveSend!: () => void;
-    const adapter = makeAdapter({
-      send: (a) =>
-        new Promise((resolve) => {
-          resolveSend = () =>
-            resolve({ ...a, status: { type: "complete" }, content: [] });
-        }),
-    });
-    const { composer, append } = makeComposer(adapter);
+    const { composer, append, resolveSend } = makeDeferredSendComposer();
 
     composer.setText("hello");
     composer.setRole("assistant");
@@ -1019,124 +987,83 @@ describe("BaseComposerRuntimeCore.send restore-on-failure", () => {
     );
   });
 
-  it("keeps an attachment added while the upload was in flight", async () => {
-    let resolveSend!: () => void;
-    const adapter = makeAdapter({
-      add: async ({ file }: { file: File }): Promise<PendingAttachment> => ({
-        id: `att-${file.name}`,
-        type: "image",
-        name: file.name,
-        contentType: file.type,
-        file,
-        status: { type: "requires-action", reason: "composer-send" },
-      }),
-      send: (a) =>
-        new Promise((resolve) => {
-          resolveSend = () =>
-            resolve({ ...a, status: { type: "complete" }, content: [] });
-        }),
-    });
-    const { composer } = makeComposer(adapter);
-
-    await composer.addAttachment(textFile());
-
-    const sendPromise = composer.send();
-    await composer.addAttachment(new File(["x"], "later.txt"));
-    resolveSend();
-    await sendPromise;
-
-    expect(composer.attachments.map((a) => a.name)).toEqual(["later.txt"]);
+  const addNamedImage: AttachmentAdapter["add"] = async ({ file }) => ({
+    id: `att-${file.name}`,
+    type: "image",
+    name: file.name,
+    contentType: file.type,
+    file,
+    status: { type: "requires-action", reason: "composer-send" },
   });
 
-  it("ignores a second send while the first upload is still running", async () => {
-    let sendCalls = 0;
-    let resolveSend!: () => void;
-    const adapter = makeAdapter({
-      send: (a) => {
-        sendCalls += 1;
-        return new Promise((resolve) => {
-          resolveSend = () =>
-            resolve({ ...a, status: { type: "complete" }, content: [] });
-        });
-      },
+  it("blocks a second send and keeps the new draft while an upload is in flight", async () => {
+    const upload = deferred();
+    const send = vi.fn(async (attachment: PendingAttachment) => {
+      await upload.promise;
+      return {
+        ...attachment,
+        status: { type: "complete" as const },
+        content: [],
+      };
     });
-    const { composer, append } = makeComposer(adapter);
-
-    await composer.addAttachment(textFile());
-
-    const sendPromise = composer.send();
-    await composer.send();
-    resolveSend();
-    await sendPromise;
-
-    expect(sendCalls).toBe(1);
-    expect(append).toHaveBeenCalledTimes(1);
-  });
-
-  it("reports canSend as false while a send is in flight", async () => {
-    let resolveSend!: () => void;
-    const adapter = makeAdapter({
-      send: (a) =>
-        new Promise((resolve) => {
-          resolveSend = () =>
-            resolve({ ...a, status: { type: "complete" }, content: [] });
-        }),
-    });
-    const { composer } = makeComposer(adapter);
-
-    composer.setText("hello");
+    const { composer, append } = makeComposer(
+      makeAdapter({ add: addNamedImage, send }),
+    );
     await composer.addAttachment(textFile());
     expect(composer.canSend).toBe(true);
 
-    const sendPromise = composer.send();
-    await Promise.resolve();
-
+    const sending = composer.send();
+    composer.setText("next");
     expect(composer.canSend).toBe(false);
+    const second = composer.send();
+    await composer.addAttachment(new File(["x"], "later.txt"));
+    upload.resolve();
+    await Promise.all([sending, second]);
 
-    resolveSend();
-    await sendPromise;
+    expect(send).toHaveBeenCalledOnce();
+    expect(append).toHaveBeenCalledOnce();
+    expect(composer.text).toBe("next");
+    expect(composer.attachments.map((a) => a.name)).toEqual(["later.txt"]);
+    expect(composer.canSend).toBe(true);
   });
 
-  it("keeps sending blocked until every upload in a failed batch settles", async () => {
-    let resolveA!: () => void;
-    let sendCallsForA = 0;
-    const adapter = makeAdapter({
-      add: async ({ file }: { file: File }): Promise<PendingAttachment> => ({
-        id: `att-${file.name}`,
-        type: "image",
-        name: file.name,
-        contentType: file.type,
-        file,
-        status: { type: "requires-action", reason: "composer-send" },
-      }),
-      send: (a) => {
-        if (a.id === "att-a.txt") {
-          sendCallsForA += 1;
-          return new Promise((resolve) => {
-            resolveA = () =>
-              resolve({ ...a, status: { type: "complete" }, content: [] });
-          });
-        }
-        return Promise.reject(new Error("b failed"));
-      },
-    });
-    const { composer } = makeComposer(adapter);
+  it.each(["", "hello"])(
+    "keeps the submission until a failed batch settles with draft %j",
+    async (text) => {
+      const upload = deferred();
+      const send = vi.fn(async (attachment: PendingAttachment) => {
+        if (attachment.name === "b.txt") throw new Error("b failed");
+        await upload.promise;
+        return {
+          ...attachment,
+          status: { type: "complete" as const },
+          content: [],
+        };
+      });
+      const { composer, append } = makeComposer(
+        makeAdapter({ add: addNamedImage, send }),
+      );
+      composer.setText(text);
+      await composer.addAttachment(new File(["a"], "a.txt"));
+      await composer.addAttachment(new File(["b"], "b.txt"));
 
-    await composer.addAttachment(new File(["a"], "a.txt"));
-    await composer.addAttachment(new File(["b"], "b.txt"));
+      const sending = composer.send();
+      await expect(send.mock.results[1]!.value).rejects.toThrow("b failed");
+      expect(composer.submission).toMatchObject({ text });
+      expect(composer.text).toBe("");
+      expect(composer.canSend).toBe(false);
 
-    const sendPromise = composer.send();
-
-    await Promise.resolve();
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(composer.canSend).toBe(false);
-
-    resolveA();
-    await sendPromise;
-    await vi.waitFor(() => expect(composer.canSend).toBe(true));
-    expect(sendCallsForA).toBe(1);
-  });
+      upload.resolve();
+      await sending;
+      expect(send.mock.calls.map(([file]) => file.name)).toEqual([
+        "a.txt",
+        "b.txt",
+      ]);
+      expect(append).not.toHaveBeenCalled();
+      expect(composer.text).toBe(text);
+      expect(composer.canSend).toBe(true);
+    },
+  );
 
   it.each(["before", "after"])(
     "reuses completed attachments when a sibling fails %s they finish",
@@ -1367,46 +1294,6 @@ describe("BaseComposerRuntimeCore.send restore-on-failure", () => {
     },
   );
 
-  it("keeps the submission until a failed batch's stragglers settle", async () => {
-    let resolveA!: () => void;
-    const adapter = makeAdapter({
-      add: async ({ file }: { file: File }): Promise<PendingAttachment> => ({
-        id: `att-${file.name}`,
-        type: "image",
-        name: file.name,
-        contentType: file.type,
-        file,
-        status: { type: "requires-action", reason: "composer-send" },
-      }),
-      send: (a) => {
-        if (a.id === "att-a.txt") {
-          return new Promise((resolve) => {
-            resolveA = () =>
-              resolve({ ...a, status: { type: "complete" }, content: [] });
-          });
-        }
-        return Promise.reject(new Error("b failed"));
-      },
-    });
-    const { composer } = makeComposer(adapter);
-
-    composer.setText("hello");
-    await composer.addAttachment(new File(["a"], "a.txt"));
-    await composer.addAttachment(new File(["b"], "b.txt"));
-
-    const sendPromise = composer.send();
-
-    await Promise.resolve();
-    expect(composer.submission).toMatchObject({ text: "hello" });
-    expect(composer.text).toBe("");
-    expect(composer.canSend).toBe(false);
-
-    resolveA();
-    await sendPromise;
-    await vi.waitFor(() => expect(composer.canSend).toBe(true));
-    expect(composer.text).toBe("hello");
-  });
-
   it("excludes a removed attachment even when the upload settles before the adapter remove", async () => {
     let resolveSend!: () => void;
     let resolveRemove!: () => void;
@@ -1481,7 +1368,7 @@ describe("BaseComposerRuntimeCore.send restore-on-failure", () => {
     },
   );
 
-  it("keeps a failed cleanup retriable after dispatch", async () => {
+  it("keeps a failed cleanup retriable without enabling send after dispatch", async () => {
     const upload = deferred();
     const remove = vi
       .fn<AttachmentAdapter["remove"]>()
@@ -1520,6 +1407,9 @@ describe("BaseComposerRuntimeCore.send restore-on-failure", () => {
         },
       ]),
     );
+    expect(composer.isEmpty).toBe(true);
+    expect(composer.canSend).toBe(false);
+
     await composer.removeAttachment("att-1");
     expect(remove).toHaveBeenCalledTimes(3);
     expect(composer.attachments).toEqual([]);
@@ -1690,29 +1580,24 @@ describe("BaseComposerRuntimeCore.send restore-on-failure", () => {
   });
 
   it("discards a stalled send that settles after reset instead of appending it", async () => {
-    let resolveSend!: () => void;
-    const adapter = makeAdapter({
-      send: (a) =>
-        new Promise((resolve) => {
-          resolveSend = () =>
-            resolve({ ...a, status: { type: "complete" }, content: [] });
-        }),
-    });
-    const { composer, append } = makeComposer(adapter);
+    const { composer, append, resolveSend } = makeDeferredSendComposer();
 
     composer.setText("stale draft");
     await composer.addAttachment(textFile());
-    void composer.send();
+    const staleSend = composer.send();
     await Promise.resolve();
 
     await composer.reset();
     composer.setText("fresh draft");
     await composer.send();
     expect(append).toHaveBeenCalledTimes(1);
+    expect(append.mock.calls[0]![0]).toMatchObject({
+      content: [{ type: "text", text: "fresh draft" }],
+      attachments: [],
+    });
 
     resolveSend();
-    await Promise.resolve();
-    await Promise.resolve();
+    await staleSend;
 
     expect(append).toHaveBeenCalledTimes(1);
     expect(composer.canSend).toBe(false);
@@ -1753,15 +1638,7 @@ describe("BaseComposerRuntimeCore.send restore-on-failure", () => {
   });
 
   it("excludes an attachment removed while its upload was still in flight", async () => {
-    let resolveSend!: () => void;
-    const adapter = makeAdapter({
-      send: (a) =>
-        new Promise((resolve) => {
-          resolveSend = () =>
-            resolve({ ...a, status: { type: "complete" }, content: [] });
-        }),
-    });
-    const { composer, append } = makeComposer(adapter);
+    const { composer, append, resolveSend } = makeDeferredSendComposer();
 
     composer.setText("hello");
     await composer.addAttachment(textFile());
@@ -1777,15 +1654,7 @@ describe("BaseComposerRuntimeCore.send restore-on-failure", () => {
   });
 
   it("does not dispatch an empty message when the only attachment is removed while it is prepared, keeping its quote", async () => {
-    let resolveSend!: () => void;
-    const adapter = makeAdapter({
-      send: (a) =>
-        new Promise((resolve) => {
-          resolveSend = () =>
-            resolve({ ...a, status: { type: "complete" }, content: [] });
-        }),
-    });
-    const { composer, append } = makeComposer(adapter);
+    const { composer, append, resolveSend } = makeDeferredSendComposer();
 
     await composer.addAttachment(textFile());
     composer.setQuote({ text: "quoted", messageId: "m-1" });
@@ -1802,15 +1671,7 @@ describe("BaseComposerRuntimeCore.send restore-on-failure", () => {
   });
 
   it("keeps an attachment re-added under a removed id during an in-flight send", async () => {
-    let resolveSend!: () => void;
-    const adapter = makeAdapter({
-      send: (a) =>
-        new Promise((resolve) => {
-          resolveSend = () =>
-            resolve({ ...a, status: { type: "complete" }, content: [] });
-        }),
-    });
-    const { composer, append } = makeComposer(adapter);
+    const { composer, append, resolveSend } = makeDeferredSendComposer();
 
     composer.setText("hello");
     await composer.addAttachment(textFile());
@@ -2189,7 +2050,7 @@ describe("BaseComposerRuntimeCore.send with an upload still running in add()", (
       ...overrides,
     });
 
-  it("waits for the upload before handing the attachment to the adapter", async () => {
+  const startUpload = () => {
     const upload = deferred();
     const send = completeSend();
     const { composer, append } = makeComposer(
@@ -2198,6 +2059,11 @@ describe("BaseComposerRuntimeCore.send with an upload still running in add()", (
 
     composer.setText("hello");
     const adding = composer.addAttachment(textFile());
+    return { composer, append, upload, send, adding };
+  };
+
+  it("waits for the upload before handing the attachment to the adapter", async () => {
+    const { composer, append, upload, send, adding } = startUpload();
     await vi.waitFor(() =>
       expect(composer.attachments[0]?.status.type).toBe("running"),
     );
@@ -2274,14 +2140,7 @@ describe("BaseComposerRuntimeCore.send with an upload still running in add()", (
   });
 
   it("drops the send when a reset lands while the upload is still running", async () => {
-    const upload = deferred();
-    const send = completeSend();
-    const { composer, append } = makeComposer(
-      uploadingAdapter(upload.promise, { send }),
-    );
-
-    composer.setText("hello");
-    const adding = composer.addAttachment(textFile());
+    const { composer, append, upload, send, adding } = startUpload();
     await vi.waitFor(() =>
       expect(composer.attachments[0]?.status.type).toBe("running"),
     );
@@ -2299,14 +2158,7 @@ describe("BaseComposerRuntimeCore.send with an upload still running in add()", (
   });
 
   it("leaves out an attachment removed while it was still uploading", async () => {
-    const upload = deferred();
-    const send = completeSend();
-    const { composer, append } = makeComposer(
-      uploadingAdapter(upload.promise, { send }),
-    );
-
-    composer.setText("hello");
-    const adding = composer.addAttachment(textFile());
+    const { composer, append, upload, send, adding } = startUpload();
     await vi.waitFor(() =>
       expect(composer.attachments[0]?.status.type).toBe("running"),
     );
@@ -2421,14 +2273,7 @@ describe("BaseComposerRuntimeCore.send with an upload still running in add()", (
   });
 
   it("keeps an attachment re-added under a removed id out of the send", async () => {
-    const upload = deferred();
-    const send = completeSend();
-    const { composer, append } = makeComposer(
-      uploadingAdapter(upload.promise, { send }),
-    );
-
-    composer.setText("hello");
-    const adding = composer.addAttachment(textFile());
+    const { composer, append, upload, send, adding } = startUpload();
     await vi.waitFor(() =>
       expect(composer.attachments[0]?.status.type).toBe("running"),
     );

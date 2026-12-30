@@ -151,7 +151,7 @@ describe("AuiProvider config", () => {
     expect(observed).toBe(5);
   });
 
-  it("runs the config client's effects ahead of children's effects", () => {
+  const createEffectProbe = () => {
     const log: string[] = [];
     const useEffectClient = () => {
       useEffect(() => {
@@ -167,6 +167,11 @@ describe("AuiProvider config", () => {
       }, []);
       return null;
     };
+    return { log, EffectClient, Consumer };
+  };
+
+  it("runs the config client's effects ahead of children's effects", () => {
+    const { log, EffectClient, Consumer } = createEffectProbe();
 
     render(
       <AuiProvider config={AuiConfig({ effect: EffectClient() })}>
@@ -528,21 +533,7 @@ describe("AuiProvider config", () => {
   });
 
   it("commits a deprecated useAui client's effects ahead of children's effects", () => {
-    const log: string[] = [];
-    const useEffectClient = () => {
-      useEffect(() => {
-        log.push("tap effect");
-      }, []);
-      return { getState: () => ({}) };
-    };
-    const EffectClient = resource(useEffectClient);
-
-    const Consumer = () => {
-      useEffect(() => {
-        log.push("consumer effect");
-      }, []);
-      return null;
-    };
+    const { log, EffectClient, Consumer } = createEffectProbe();
 
     const Legacy = ({ children }: { children: ReactNode }) => {
       const client = useAui({ effect: EffectClient() });

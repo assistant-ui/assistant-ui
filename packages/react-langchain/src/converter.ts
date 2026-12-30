@@ -6,8 +6,11 @@ import type {
   ThreadUserMessage,
 } from "@assistant-ui/core";
 import {
+  normalizeMediaType,
   parseBase64,
   parseDataUrl,
+  resolveDeclaredMediaType,
+  resolveFileMediaType,
   resolveFilePartSource,
   resolveImageMediaType,
   toMediaWireUrl,
@@ -300,7 +303,17 @@ const audioBlockMimeTypes = new Map<string, "audio/mp3" | "audio/wav">([
 export const getMessageContent = (msg: AppendMessage) => {
   const allContent = [
     ...msg.content,
-    ...(msg.attachments?.flatMap((a) => a.content) ?? []),
+    ...(msg.attachments?.flatMap((attachment) =>
+      attachment.content.map((part) =>
+        part.type === "file"
+          ? {
+              ...part,
+              mimeType:
+                resolveDeclaredMediaType(part, attachment.contentType) ?? "",
+            }
+          : part,
+      ),
+    ) ?? []),
   ];
 
   const hasNonText = allContent.some(
@@ -337,7 +350,8 @@ export const getMessageContent = (msg: AppendMessage) => {
           return {
             type: "file" as const,
             id: part.data,
-            mime_type: part.mimeType,
+            mime_type:
+              normalizeMediaType(part.mimeType) ?? "application/octet-stream",
             filename: metadata.filename,
             metadata,
             source_type: "id" as const,
@@ -348,7 +362,7 @@ export const getMessageContent = (msg: AppendMessage) => {
           return {
             type: "file" as const,
             url: source.url,
-            mime_type: part.mimeType,
+            mime_type: resolveFileMediaType(source.url, part.mimeType),
             filename: metadata.filename,
             metadata,
             source_type: "url" as const,

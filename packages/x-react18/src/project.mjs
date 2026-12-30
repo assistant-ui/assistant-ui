@@ -75,7 +75,7 @@ function mtimes(dir, keep) {
     .map((entry) => statSync(join(entry.parentPath, entry.name)).mtimeMs);
 }
 
-// Sources are the files git counts under src, the inputs turbo hashes. A file a build generates into src is ignored, because a turbo cache restore writes it just after the declarations it restores.
+// A cache restore can write generated sources after declarations. Tests can also be newer than the build that excludes them.
 function sourceMtimes(cwd) {
   const listed = spawnSync(
     "git",
@@ -96,7 +96,20 @@ function sourceMtimes(cwd) {
   }
   return listed.stdout
     .split("\0")
-    .filter((file) => file !== "" && existsSync(join(cwd, file)))
+    .filter((file) => {
+      const segments = file.split("/");
+      const name = segments.at(-1);
+      return (
+        name &&
+        !/\.(test|bench)\.tsx?$/.test(name) &&
+        !/^testUtils\.tsx?$/.test(name) &&
+        segments.every(
+          (part) =>
+            part !== "tests" && part !== "__tests__" && !part.startsWith("."),
+        ) &&
+        existsSync(join(cwd, file))
+      );
+    })
     .map((file) => statSync(join(cwd, file)).mtimeMs);
 }
 

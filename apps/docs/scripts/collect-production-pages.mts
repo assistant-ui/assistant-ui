@@ -32,8 +32,14 @@ import {
   CODE_HIGHLIGHT_STORE,
   saveCodeHighlights,
 } from "./code-highlight-store.mts";
+import { LLMS_FULL_FILE } from "../lib/llms-full-file.ts";
 
 const entry = path.join(SERVER_ROOT, "index.mjs");
+const shippedMarkdown = path.join(SERVER_ROOT, LLMS_FULL_FILE);
+const PAGE_TIMEOUT_MS = 30_000;
+// One request renders every docs page, and a busy build machine takes several
+// times longer than an idle one. Visitors get the file this check ships.
+const FULL_MARKDOWN_TIMEOUT_MS = 180_000;
 
 function startServer(index: number) {
   const child = spawn(
@@ -91,6 +97,7 @@ function startServer(index: number) {
   return { child, closed, log, origin };
 }
 
+await rm(shippedMarkdown, { force: true });
 const servers = Array.from({ length: productionServerCount() }, (_, index) =>
   startServer(index),
 );
@@ -119,11 +126,16 @@ try {
   const origins = started.map(
     (result) => (result as PromiseFulfilledResult<string>).value,
   );
-  const get = async (origin: string, route: string, expectedStatus = 200) => {
+  const get = async (
+    origin: string,
+    route: string,
+    expectedStatus = 200,
+    timeout = PAGE_TIMEOUT_MS,
+  ) => {
     const response = await fetch(origin + route, {
       headers: { "user-agent": "assistant-ui-build-check" },
       redirect: "manual",
-      signal: AbortSignal.timeout(30_000),
+      signal: AbortSignal.timeout(timeout),
     });
     if (response.status !== expectedStatus)
       throw new Error(
@@ -131,6 +143,8 @@ try {
       );
     return response;
   };
+  const getFullMarkdown = async (origin: string) =>
+    (await get(origin, "/llms-full.txt", 200, FULL_MARKDOWN_TIMEOUT_MS)).text();
   const sitemap = await (await get(origins[0]!, "/sitemap.xml")).text();
   const urls = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(
     ([, url]) => new URL(url!.replaceAll("&amp;", "&")).pathname,
@@ -189,11 +203,7 @@ try {
   // pages; once it finishes, that server joins the HTML queue.
   const markdownLane = origins.length - 1;
   const markdownTask =
-    origins.length > 1
-      ? get(origins[markdownLane]!, "/llms-full.txt").then((response) =>
-          response.text(),
-        )
-      : undefined;
+    origins.length > 1 ? getFullMarkdown(origins[markdownLane]!) : undefined;
   const markdownReady = markdownTask?.catch(() => undefined);
   let markdownLaneReleased = markdownReady === undefined;
   let checked = 0;
@@ -303,13 +313,15 @@ try {
       `${errors.length} production check(s) failed.`,
     );
   }
-  markdown ??= await (await get(origins[0]!, "/llms-full.txt")).text();
+  markdown ??= await getFullMarkdown(origins[0]!);
   await mkdir(DIAGNOSTICS_ROOT, { recursive: true });
   await writeFile(
     path.join(DIAGNOSTICS_ROOT, "production-pages.json"),
     JSON.stringify(pages),
   );
   await writeFile(path.join(DIAGNOSTICS_ROOT, "llms-full.txt"), markdown);
+  await mkdir(path.dirname(shippedMarkdown), { recursive: true });
+  await writeFile(shippedMarkdown, markdown);
   console.log(
     `Checked ${pages.length} production HTML responses and full agent markdown.`,
   );

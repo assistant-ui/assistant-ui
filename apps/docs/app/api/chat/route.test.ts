@@ -317,6 +317,32 @@ describe("POST /api/chat conversation budget", () => {
   });
 });
 
+describe("POST /api/chat attachments", () => {
+  const xlsx =
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
+  it.each([
+    ["deepseek/deepseek-flash", xlsx, /can't read this type of file/],
+    ["zai/glm-5.3-flash", "application/pdf", /GLM-5\.3-Flash can't read PDFs/],
+  ])("refuses what %s cannot read: %s", async (modelId, mediaType, text) => {
+    allowed();
+    mocks.resolveChatModel.mockReturnValue({ model: { modelId } });
+
+    const file = { type: "file", mediaType, url: "https://files.test/a" };
+    const response = await send({
+      messages: [{ ...message, parts: [...message.parts, file] }],
+    });
+
+    expect(response.status).toBe(400);
+    expect(await response.text()).toMatch(text);
+    expect(mocks.captureRefusal).toHaveBeenCalledWith(
+      "unsupported_file",
+      "no_referrer",
+    );
+    expect(mocks.streamDocsChat).not.toHaveBeenCalled();
+  });
+});
+
 describe("POST /api/chat generative UI", () => {
   const streamed = () =>
     mocks.streamDocsChat.mockReturnValue({
@@ -587,7 +613,11 @@ describe("POST /api/chat hardening", () => {
   type Usage = { inputTokens?: number; outputTokens?: number };
   type Step = { finishReason: string; usage: Usage };
   type StepOptions = {
-    prepareStep: (step: { stepNumber: number }) => unknown;
+    stopWhen: (event: { steps: unknown[] }) => boolean;
+    prepareStep: (step: {
+      stepNumber: number;
+      messages?: unknown[];
+    }) => unknown;
     system?: string;
     tools: Record<string, Record<string, unknown>>;
     onStepStart: (event: { steps: Step[] }) => Promise<void>;
@@ -602,8 +632,11 @@ describe("POST /api/chat hardening", () => {
     Array.from(
       { length: steps },
       (_, stepNumber) =>
-        (options(call).prepareStep({ stepNumber }) as { toolChoice?: string })
-          ?.toolChoice,
+        (
+          options(call).prepareStep({ stepNumber, messages: [] }) as {
+            toolChoice?: string;
+          }
+        )?.toolChoice,
     );
   const continuing = (steps: number) => [
     message,
@@ -638,6 +671,10 @@ describe("POST /api/chat hardening", () => {
 
     await (await send({ messages: continuing(17) })).text();
     await (await send({ messages: continuing(25) })).text();
+
+    expect(options(0).stopWhen({ steps: Array(2) })).toBe(false);
+    expect(options(0).stopWhen({ steps: Array(3) })).toBe(true);
+    expect(options(1).stopWhen({ steps: Array(1) })).toBe(true);
 
     // 20 steps per turn: 3 left, the third answers.
     expect(toolChoices(0, 3)).toEqual([undefined, undefined, "none"]);
@@ -896,7 +933,11 @@ describe("POST /api/chat signed-out prompt", () => {
     messages: unknown[];
     tools: Record<string, unknown>;
     maxOutputTokens: number;
-    prepareStep: (step: { stepNumber: number }) => unknown;
+    stopWhen: (event: { steps: unknown[] }) => boolean;
+    prepareStep: (step: {
+      stepNumber: number;
+      messages?: unknown[];
+    }) => unknown;
     onEnd: (event: { steps: never[]; totalUsage: object }) => Promise<void>;
   };
   const options = () => mocks.streamDocsChat.mock.calls[0]![3] as Options;
@@ -940,9 +981,8 @@ describe("POST /api/chat signed-out prompt", () => {
     ]);
     expect(options().tools).toEqual({});
     expect(options().maxOutputTokens).toBe(PLACEHOLDER_MAX_OUTPUT_TOKENS);
-    expect(options().prepareStep({ stepNumber: 0 })).toEqual({
-      toolChoice: "none",
-    });
+    expect(options().stopWhen({ steps: Array(1) })).toBe(true);
+    expect(options().prepareStep({ stepNumber: 0 })).toBeUndefined();
     expect(await logged()).toMatchObject({
       access: "placeholder",
       demo: "none",

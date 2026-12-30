@@ -1467,78 +1467,83 @@ describe("normalizeMathDelimiters", () => {
 });
 
 describe("escapeCurrencyDollars", () => {
-  it("escapes a dollar followed by a digit", () => {
-    expect(escapeCurrencyDollars("it costs $5 and $10.")).toBe(
+  it.each([
+    [
+      "escapes a dollar followed by a digit",
+      "it costs $5 and $10.",
       "it costs \\$5 and \\$10.",
-    );
-  });
-
-  it("escapes currency at the start of the string", () => {
-    expect(escapeCurrencyDollars("$1,299 total")).toBe("\\$1,299 total");
-  });
-
-  it("leaves display math intact", () => {
-    expect(escapeCurrencyDollars("$$5x$$")).toBe("$$5x$$");
-  });
-
-  it("does not touch a dollar followed by a letter", () => {
-    expect(escapeCurrencyDollars("$x$")).toBe("$x$");
-  });
-
-  it("does not double-escape an already escaped dollar", () => {
-    expect(escapeCurrencyDollars("already \\$5")).toBe("already \\$5");
-  });
-
-  it("escapes currency after an escaped backslash", () => {
-    expect(escapeCurrencyDollars("\\\\$5")).toBe("\\\\\\$5");
-  });
-
-  it("escapes each amount in a list of prices", () => {
-    expect(escapeCurrencyDollars("Prices are $10, $20, and $30.")).toBe(
+    ],
+    [
+      "escapes currency at the start of the string",
+      "$1,299 total",
+      "\\$1,299 total",
+    ],
+    ["escapes currency after an escaped backslash", "\\\\$5", "\\\\\\$5"],
+    [
+      "escapes each amount in a list of prices",
+      "Prices are $10, $20, and $30.",
       "Prices are \\$10, \\$20, and \\$30.",
-    );
-  });
-
-  it("keeps inline math that opens with a digit", () => {
-    expect(
-      escapeCurrencyDollars("gives $0$ points, $1$ to the second, up to $m-1$"),
-    ).toBe("gives $0$ points, $1$ to the second, up to $m-1$");
-  });
-
-  it("keeps an expression that opens with a digit", () => {
-    expect(escapeCurrencyDollars("Solve $5x = 10$ for x.")).toBe(
-      "Solve $5x = 10$ for x.",
-    );
-  });
-
-  it("escapes currency but keeps math in the same line", () => {
-    expect(escapeCurrencyDollars("Pay $20 when $n=3$ holds.")).toBe(
+    ],
+    [
+      "escapes currency but keeps math in the same line",
+      "Pay $20 when $n=3$ holds.",
       "Pay \\$20 when $n=3$ holds.",
-    );
-  });
-
-  it("does not shift the delimiters that follow an escaped amount", () => {
-    expect(escapeCurrencyDollars("costs $5 and $7, and $n$ holds")).toBe(
+    ],
+    [
+      "does not shift the delimiters that follow an escaped amount",
+      "costs $5 and $7, and $n$ holds",
       "costs \\$5 and \\$7, and $n$ holds",
-    );
-  });
-
-  it("escapes a currency range", () => {
-    expect(escapeCurrencyDollars("Prices: $5-$10 each")).toBe(
+    ],
+    [
+      "escapes a currency range",
+      "Prices: $5-$10 each",
       "Prices: \\$5-\\$10 each",
-    );
-  });
-
-  it("escapes a currency range written with a slash", () => {
-    expect(escapeCurrencyDollars("Pay $5/$10 split")).toBe(
+    ],
+    [
+      "escapes a currency range written with a slash",
+      "Pay $5/$10 split",
       "Pay \\$5/\\$10 split",
-    );
+    ],
+    [
+      "escapes an amount when the prose before the next span carries latex syntax",
+      "Pay $20 when x_1 rises, then $n$ holds",
+      "Pay \\$20 when x_1 rises, then $n$ holds",
+    ],
+    [
+      "escapes a currency range written with a unicode minus",
+      "Prices: $5\u2212$10 each",
+      "Prices: \\$5\u2212\\$10 each",
+    ],
+    [
+      "escapes currency glued to a preceding word",
+      "Prices range from US$50 to US$100",
+      "Prices range from US\\$50 to US\\$100",
+    ],
+    [
+      "escapes an amount whose next dollar opens another amount",
+      "$50 to US$60",
+      "\\$50 to US\\$60",
+    ],
+  ])("%s", (_, input, expected) => {
+    expect(escapeCurrencyDollars(input)).toBe(expected);
   });
 
-  it("does not rewrite a code span", () => {
-    expect(escapeCurrencyDollars("Use `$5` as the placeholder.")).toBe(
-      "Use `$5` as the placeholder.",
-    );
+  it.each([
+    ["leaves display math intact", "$$5x$$"],
+    ["does not touch a dollar followed by a letter", "$x$"],
+    ["does not double-escape an already escaped dollar", "already \\$5"],
+    [
+      "keeps inline math that opens with a digit",
+      "gives $0$ points, $1$ to the second, up to $m-1$",
+    ],
+    ["keeps an expression that opens with a digit", "Solve $5x = 10$ for x."],
+    ["does not rewrite a code span", "Use `$5` as the placeholder."],
+    [
+      "keeps digit-initial math that carries latex syntax",
+      "Solve $5x_2 = 10$ now",
+    ],
+  ])("%s", (_, input) => {
+    expect(escapeCurrencyDollars(input)).toBe(input);
   });
 
   it("keeps many inline code spans in one paragraph unchanged", () => {
@@ -1566,16 +1571,87 @@ describe("escapeCurrencyDollars", () => {
     expect(escapeCurrencyDollars("`a ``b`` $5")).toBe("`a ``b`` \\$5");
   });
 
-  it("does not rewrite a fenced block", () => {
-    expect(escapeCurrencyDollars("```\nconst price = $5;\n```")).toBe(
-      "```\nconst price = $5;\n```",
-    );
+  it.each([
+    ["does not rewrite a fenced block", "```\nconst price = $5;\n```"],
+    [
+      "does not close an unclosed root fence on a quoted tilde run",
+      "~~~a\n$5\n> ~~~\nafter $10",
+    ],
+    [
+      "preserves currency while a backtick fence is incomplete",
+      "```text\nconst price = $5;",
+    ],
+    [
+      "accepts a longer closing run for a fenced block",
+      "```\nconst price = $5;\n````",
+    ],
+  ])("%s", (_, input) => {
+    expect(escapeCurrencyDollars(input)).toBe(input);
   });
 
-  it("preserves tilde-fenced currency and escapes the following prose", () => {
-    expect(escapeCurrencyDollars("~~~text\n$5\n~~~\nafter $10")).toBe(
+  it.each([
+    [
+      "preserves tilde-fenced currency and escapes the following prose",
+      "~~~text\n$5\n~~~\nafter $10",
       "~~~text\n$5\n~~~\nafter \\$10",
-    );
+    ],
+    [
+      "ends an unclosed quoted fence with its blockquote",
+      "> ~~~\n> $5\n\nafter $10",
+      "> ~~~\n> $5\n\nafter \\$10",
+    ],
+    [
+      "does not close a fenced block on a line with an info string",
+      "```\n```js\nconst price = $5;\n```\nafter $10",
+      "```\n```js\nconst price = $5;\n```\nafter \\$10",
+    ],
+    [
+      "does not rewrite a quoted fence indented past a nested list item",
+      "- Setup\n  - Note:\n    > ```js\n    > const price = $5;\n    >\n    > const tax = $2;\n    > ```\n\nafter $10",
+      "- Setup\n  - Note:\n    > ```js\n    > const price = $5;\n    >\n    > const tax = $2;\n    > ```\n\nafter \\$10",
+    ],
+    [
+      "does not rewrite a tab-indented quoted fence",
+      "\t> ```js\n\t> const price = $5;\n\t>\n\t> const tax = $2;\n\t> ```\n\nafter $10",
+      "\t> ```js\n\t> const price = $5;\n\t>\n\t> const tax = $2;\n\t> ```\n\nafter \\$10",
+    ],
+    [
+      "does not rewrite a fence quoted inside a list item",
+      "- > ```js\n  > const price = $5;\n  >\n  > const tax = $2;\n  > ```\n\nafter $10",
+      "- > ```js\n  > const price = $5;\n  >\n  > const tax = $2;\n  > ```\n\nafter \\$10",
+    ],
+    [
+      "escapes currency once a blank line ends a fence quoted inside a list item",
+      "- > ```js\n  > const price = $5;\n\n  > const tax = $2;\n  > ```\n\nafter $10",
+      "- > ```js\n  > const price = $5;\n\n  > const tax = \\$2;\n  > ```\n\nafter \\$10",
+    ],
+    [
+      "does not rewrite a fence opened on a list item's marker line",
+      "- ```js\n  const price = $5;\n\n  const tax = $2;\n  ```\n\nafter $10",
+      "- ```js\n  const price = $5;\n\n  const tax = $2;\n  ```\n\nafter \\$10",
+    ],
+    [
+      "does not rewrite an indented fence whose body carries a blank line",
+      "1. Step\n   - Sub\n     ```js\n     const price = $5;\n\n     const tax = $2;\n     ```\n\nafter $10",
+      "1. Step\n   - Sub\n     ```js\n     const price = $5;\n\n     const tax = $2;\n     ```\n\nafter \\$10",
+    ],
+    [
+      "keeps a run left open in prose from swallowing a fence across CRLF",
+      "use ``` to fence code\r\n\r\n```js\r\nconst price = $5;\r\n```\r\nafter $10",
+      "use ``` to fence code\r\n\r\n```js\r\nconst price = $5;\r\n```\r\nafter \\$10",
+    ],
+    [
+      "does not let a run left open in prose swallow a later fence",
+      "use ``` to fence code\n\n```js\nconst price = $5;\n```\nafter $10",
+      "use ``` to fence code\n\n```js\nconst price = $5;\n```\nafter \\$10",
+    ],
+    [
+      "does not rewrite a fenced block opened inside a blockquote",
+      "> ```\n> ```js\n> const price = $5;\n> ```\nafter $10",
+      "> ```\n> ```js\n> const price = $5;\n> ```\nafter \\$10",
+    ],
+  ])("%s", (_, input, expected) => {
+    expect(escapeCurrencyDollars(input)).toBe(expected);
   });
 
   it("preserves tilde-fenced currency after list markers, indentation, and tabs", () => {
@@ -1605,126 +1681,6 @@ describe("escapeCurrencyDollars", () => {
         text.slice(0, end),
       );
     }
-  });
-
-  it("does not close an unclosed root fence on a quoted tilde run", () => {
-    expect(escapeCurrencyDollars("~~~a\n$5\n> ~~~\nafter $10")).toBe(
-      "~~~a\n$5\n> ~~~\nafter $10",
-    );
-  });
-
-  it("ends an unclosed quoted fence with its blockquote", () => {
-    expect(escapeCurrencyDollars("> ~~~\n> $5\n\nafter $10")).toBe(
-      "> ~~~\n> $5\n\nafter \\$10",
-    );
-  });
-
-  it("preserves currency while a backtick fence is incomplete", () => {
-    expect(escapeCurrencyDollars("```text\nconst price = $5;")).toBe(
-      "```text\nconst price = $5;",
-    );
-  });
-
-  it("accepts a longer closing run for a fenced block", () => {
-    expect(escapeCurrencyDollars("```\nconst price = $5;\n````")).toBe(
-      "```\nconst price = $5;\n````",
-    );
-  });
-
-  it("does not close a fenced block on a line with an info string", () => {
-    const fenced = "```\n```js\nconst price = $5;\n```\nafter $10";
-    expect(escapeCurrencyDollars(fenced)).toBe(
-      "```\n```js\nconst price = $5;\n```\nafter \\$10",
-    );
-  });
-
-  it("does not rewrite a quoted fence indented past a nested list item", () => {
-    const fenced =
-      "- Setup\n  - Note:\n    > ```js\n    > const price = $5;\n    >\n    > const tax = $2;\n    > ```\n\nafter $10";
-    expect(escapeCurrencyDollars(fenced)).toBe(
-      "- Setup\n  - Note:\n    > ```js\n    > const price = $5;\n    >\n    > const tax = $2;\n    > ```\n\nafter \\$10",
-    );
-  });
-
-  it("does not rewrite a tab-indented quoted fence", () => {
-    const fenced =
-      "\t> ```js\n\t> const price = $5;\n\t>\n\t> const tax = $2;\n\t> ```\n\nafter $10";
-    expect(escapeCurrencyDollars(fenced)).toBe(
-      "\t> ```js\n\t> const price = $5;\n\t>\n\t> const tax = $2;\n\t> ```\n\nafter \\$10",
-    );
-  });
-
-  it("does not rewrite a fence quoted inside a list item", () => {
-    const fenced =
-      "- > ```js\n  > const price = $5;\n  >\n  > const tax = $2;\n  > ```\n\nafter $10";
-    expect(escapeCurrencyDollars(fenced)).toBe(
-      "- > ```js\n  > const price = $5;\n  >\n  > const tax = $2;\n  > ```\n\nafter \\$10",
-    );
-  });
-
-  it("escapes currency once a blank line ends a fence quoted inside a list item", () => {
-    const fenced =
-      "- > ```js\n  > const price = $5;\n\n  > const tax = $2;\n  > ```\n\nafter $10";
-    expect(escapeCurrencyDollars(fenced)).toBe(
-      "- > ```js\n  > const price = $5;\n\n  > const tax = \\$2;\n  > ```\n\nafter \\$10",
-    );
-  });
-
-  it("does not rewrite a fence opened on a list item's marker line", () => {
-    const fenced =
-      "- ```js\n  const price = $5;\n\n  const tax = $2;\n  ```\n\nafter $10";
-    expect(escapeCurrencyDollars(fenced)).toBe(
-      "- ```js\n  const price = $5;\n\n  const tax = $2;\n  ```\n\nafter \\$10",
-    );
-  });
-
-  it("does not rewrite an indented fence whose body carries a blank line", () => {
-    const fenced =
-      "1. Step\n   - Sub\n     ```js\n     const price = $5;\n\n     const tax = $2;\n     ```\n\nafter $10";
-    expect(escapeCurrencyDollars(fenced)).toBe(
-      "1. Step\n   - Sub\n     ```js\n     const price = $5;\n\n     const tax = $2;\n     ```\n\nafter \\$10",
-    );
-  });
-
-  it("keeps a run left open in prose from swallowing a fence across CRLF", () => {
-    const prose =
-      "use ``` to fence code\r\n\r\n```js\r\nconst price = $5;\r\n```\r\nafter $10";
-    expect(escapeCurrencyDollars(prose)).toBe(
-      "use ``` to fence code\r\n\r\n```js\r\nconst price = $5;\r\n```\r\nafter \\$10",
-    );
-  });
-
-  it("does not let a run left open in prose swallow a later fence", () => {
-    const prose =
-      "use ``` to fence code\n\n```js\nconst price = $5;\n```\nafter $10";
-    expect(escapeCurrencyDollars(prose)).toBe(
-      "use ``` to fence code\n\n```js\nconst price = $5;\n```\nafter \\$10",
-    );
-  });
-
-  it("does not rewrite a fenced block opened inside a blockquote", () => {
-    const fenced = "> ```\n> ```js\n> const price = $5;\n> ```\nafter $10";
-    expect(escapeCurrencyDollars(fenced)).toBe(
-      "> ```\n> ```js\n> const price = $5;\n> ```\nafter \\$10",
-    );
-  });
-
-  it("escapes an amount when the prose before the next span carries latex syntax", () => {
-    expect(
-      escapeCurrencyDollars("Pay $20 when x_1 rises, then $n$ holds"),
-    ).toBe("Pay \\$20 when x_1 rises, then $n$ holds");
-  });
-
-  it("keeps digit-initial math that carries latex syntax", () => {
-    expect(escapeCurrencyDollars("Solve $5x_2 = 10$ now")).toBe(
-      "Solve $5x_2 = 10$ now",
-    );
-  });
-
-  it("escapes a currency range written with a unicode minus", () => {
-    expect(escapeCurrencyDollars("Prices: $5\u2212$10 each")).toBe(
-      "Prices: \\$5\u2212\\$10 each",
-    );
   });
 
   it("escapes currency after an unclosed backtick", () => {
@@ -1768,54 +1724,115 @@ describe("escapeCurrencyDollars", () => {
     expect(escapeCurrencyDollars(input)).toBe(input);
   });
 
-  it("escapes currency glued to a preceding word", () => {
-    expect(escapeCurrencyDollars("Prices range from US$50 to US$100")).toBe(
-      "Prices range from US\\$50 to US\\$100",
-    );
+  it.each([
+    [
+      "does not rewrite an indented code block",
+      "Pricing:\n\n    total = $5 + $10\n\nend",
+    ],
+    [
+      "keeps a multi-line indented code block with blank lines intact",
+      "    line1 = $5\n    line2 = $10\n\n    line3 = $15",
+    ],
+    ["keeps a tab-indented code block intact", "\tconst price = $5;"],
+    [
+      "closes a list item at root prose after a blank-line-terminated code block",
+      "- item\n\n      code $1\n\nroot prose\n\n    root code $6",
+    ],
+    [
+      "does not rewrite code indented past a list item's content column",
+      "- item\n\n      total = $5",
+    ],
+    [
+      "restores the outer list column after leaving a nested item",
+      "- outer\n  - inner\n\n  parent prose\n\n      total = $5",
+    ],
+    [
+      "does not rewrite code indented past a nested item's content column",
+      "- outer\n  - inner\n\n        total = $5",
+    ],
+    [
+      "does not rewrite indented code after an ATX heading",
+      "# Pricing\n    total = $5",
+    ],
+    [
+      "does not rewrite root code after a closed list",
+      "- Plan A\n\nSome text\n\n    total = $5 + $10",
+    ],
+    [
+      "does not rewrite quoted indented code inside a list item",
+      "- item\n\n  >     total = $5",
+    ],
+    [
+      "does not rewrite code whose quote marker is itself indented",
+      "- item\n\n        >     total = $5",
+    ],
+  ])("%s", (_, input) => {
+    expect(escapeCurrencyDollars(input)).toBe(input);
   });
 
-  it("escapes an amount whose next dollar opens another amount", () => {
-    expect(escapeCurrencyDollars("$50 to US$60")).toBe("\\$50 to US\\$60");
-  });
-
-  it("does not rewrite an indented code block", () => {
-    expect(
-      escapeCurrencyDollars("Pricing:\n\n    total = $5 + $10\n\nend"),
-    ).toBe("Pricing:\n\n    total = $5 + $10\n\nend");
-  });
-
-  it("keeps a multi-line indented code block with blank lines intact", () => {
-    expect(
-      escapeCurrencyDollars(
-        "    line1 = $5\n    line2 = $10\n\n    line3 = $15",
-      ),
-    ).toBe("    line1 = $5\n    line2 = $10\n\n    line3 = $15");
-  });
-
-  it("keeps a tab-indented code block intact", () => {
-    expect(escapeCurrencyDollars("\tconst price = $5;")).toBe(
-      "\tconst price = $5;",
-    );
-  });
-
-  it("still escapes currency when an indented line interrupts a paragraph", () => {
-    expect(escapeCurrencyDollars("para\n    not code $5")).toBe(
+  it.each([
+    [
+      "still escapes currency when an indented line interrupts a paragraph",
+      "para\n    not code $5",
       "para\n    not code \\$5",
-    );
-  });
-
-  it("escapes prose currency around an indented code block", () => {
-    expect(escapeCurrencyDollars("$5\n\n    code $10\n\n$15")).toBe(
+    ],
+    [
+      "escapes prose currency around an indented code block",
+      "$5\n\n    code $10\n\n$15",
       "\\$5\n\n    code $10\n\n\\$15",
-    );
-  });
-
-  it("still escapes a list continuation paragraph", () => {
-    expect(
-      escapeCurrencyDollars(
-        "- Plan A\n\n    Costs $5 per month and $10 extra.",
-      ),
-    ).toBe("- Plan A\n\n    Costs \\$5 per month and \\$10 extra.");
+    ],
+    [
+      "still escapes a list continuation paragraph",
+      "- Plan A\n\n    Costs $5 per month and $10 extra.",
+      "- Plan A\n\n    Costs \\$5 per month and \\$10 extra.",
+    ],
+    [
+      "still escapes a continuation below the code column after a thematic break in a list item",
+      "1. ---\n      total = $5",
+      "1. ---\n      total = \\$5",
+    ],
+    [
+      "escapes prose below a nested item's code column",
+      "- outer\n  - inner\n\n    total = $5",
+      "- outer\n  - inner\n\n    total = \\$5",
+    ],
+    [
+      "resumes escaping after indented code ends inside a list item",
+      "- item\n\n      total = $5\n    prose $10",
+      "- item\n\n      total = $5\n    prose \\$10",
+    ],
+    [
+      "still escapes a nested sublist paragraph",
+      "- a\n\n    - b\n\n      costs $5 and $10",
+      "- a\n\n    - b\n\n      costs \\$5 and \\$10",
+    ],
+    [
+      "still escapes a lazy list continuation paragraph",
+      "- Plan A\nwraps here\n\n    costs $5 and $10",
+      "- Plan A\nwraps here\n\n    costs \\$5 and \\$10",
+    ],
+    [
+      "still escapes prose under a blockquote inside a list item",
+      "1. Step\n\n   > Tip: x\n\n    Costs $5 and $10",
+      "1. Step\n\n   > Tip: x\n\n    Costs \\$5 and \\$10",
+    ],
+    [
+      "still escapes prose under a bare list marker",
+      "-\n  foo\n\n    bar costs $5 and $10",
+      "-\n  foo\n\n    bar costs \\$5 and \\$10",
+    ],
+    [
+      "still escapes list prose inside a blockquote",
+      "> - a\n>\n>   para1\n>\n>     para2 costs $5",
+      "> - a\n>\n>   para1\n>\n>     para2 costs \\$5",
+    ],
+    [
+      "retains the list column across a nested blockquote",
+      "- > item\n  >\n  >     prose $5\n  >\n  >       code $10\n\n    after $15",
+      "- > item\n  >\n  >     prose $5\n  >\n  >       code $10\n\n    after \\$15",
+    ],
+  ])("%s", (_, input, expected) => {
+    expect(escapeCurrencyDollars(input)).toBe(expected);
   });
 
   it.each(["Heading\n===\n    total = $5", "Heading\n---\n    total = $5"])(
@@ -1832,49 +1849,6 @@ describe("escapeCurrencyDollars", () => {
     },
   );
 
-  it("still escapes a continuation below the code column after a thematic break in a list item", () => {
-    expect(escapeCurrencyDollars("1. ---\n      total = $5")).toBe(
-      "1. ---\n      total = \\$5",
-    );
-  });
-
-  it("closes a list item at root prose after a blank-line-terminated code block", () => {
-    const input = "- item\n\n      code $1\n\nroot prose\n\n    root code $6";
-    expect(escapeCurrencyDollars(input)).toBe(input);
-  });
-
-  it("does not rewrite code indented past a list item's content column", () => {
-    const markdown = "- item\n\n      total = $5";
-    expect(escapeCurrencyDollars(markdown)).toBe(markdown);
-  });
-
-  it("restores the outer list column after leaving a nested item", () => {
-    const markdown = "- outer\n  - inner\n\n  parent prose\n\n      total = $5";
-    expect(escapeCurrencyDollars(markdown)).toBe(markdown);
-  });
-
-  it("does not rewrite code indented past a nested item's content column", () => {
-    const markdown = "- outer\n  - inner\n\n        total = $5";
-    expect(escapeCurrencyDollars(markdown)).toBe(markdown);
-  });
-
-  it("escapes prose below a nested item's code column", () => {
-    expect(escapeCurrencyDollars("- outer\n  - inner\n\n    total = $5")).toBe(
-      "- outer\n  - inner\n\n    total = \\$5",
-    );
-  });
-
-  it("resumes escaping after indented code ends inside a list item", () => {
-    expect(
-      escapeCurrencyDollars("- item\n\n      total = $5\n    prose $10"),
-    ).toBe("- item\n\n      total = $5\n    prose \\$10");
-  });
-
-  it("does not rewrite indented code after an ATX heading", () => {
-    const markdown = "# Pricing\n    total = $5";
-    expect(escapeCurrencyDollars(markdown)).toBe(markdown);
-  });
-
   it.each(["\r", "\r\n"])(
     "does not rewrite indented code after a blank line using %j endings",
     (ending) => {
@@ -1882,36 +1856,6 @@ describe("escapeCurrencyDollars", () => {
       expect(escapeCurrencyDollars(markdown)).toBe(markdown);
     },
   );
-
-  it("still escapes a nested sublist paragraph", () => {
-    expect(
-      escapeCurrencyDollars("- a\n\n    - b\n\n      costs $5 and $10"),
-    ).toBe("- a\n\n    - b\n\n      costs \\$5 and \\$10");
-  });
-
-  it("still escapes a lazy list continuation paragraph", () => {
-    expect(
-      escapeCurrencyDollars("- Plan A\nwraps here\n\n    costs $5 and $10"),
-    ).toBe("- Plan A\nwraps here\n\n    costs \\$5 and \\$10");
-  });
-
-  it("does not rewrite root code after a closed list", () => {
-    expect(
-      escapeCurrencyDollars("- Plan A\n\nSome text\n\n    total = $5 + $10"),
-    ).toBe("- Plan A\n\nSome text\n\n    total = $5 + $10");
-  });
-
-  it("still escapes prose under a blockquote inside a list item", () => {
-    expect(
-      escapeCurrencyDollars("1. Step\n\n   > Tip: x\n\n    Costs $5 and $10"),
-    ).toBe("1. Step\n\n   > Tip: x\n\n    Costs \\$5 and \\$10");
-  });
-
-  it("still escapes prose under a bare list marker", () => {
-    expect(escapeCurrencyDollars("-\n  foo\n\n    bar costs $5 and $10")).toBe(
-      "-\n  foo\n\n    bar costs \\$5 and \\$10",
-    );
-  });
 
   it.each([
     ["1.\n   foo\n\n      bar costs $5", "1.\n   foo\n\n      bar costs \\$5"],
@@ -1932,32 +1876,6 @@ describe("escapeCurrencyDollars", () => {
       expect(escapeCurrencyDollars(input)).toBe(input);
     },
   );
-
-  it("still escapes list prose inside a blockquote", () => {
-    expect(
-      escapeCurrencyDollars("> - a\n>\n>   para1\n>\n>     para2 costs $5"),
-    ).toBe("> - a\n>\n>   para1\n>\n>     para2 costs \\$5");
-  });
-
-  it("retains the list column across a nested blockquote", () => {
-    expect(
-      escapeCurrencyDollars(
-        "- > item\n  >\n  >     prose $5\n  >\n  >       code $10\n\n    after $15",
-      ),
-    ).toBe(
-      "- > item\n  >\n  >     prose $5\n  >\n  >       code $10\n\n    after \\$15",
-    );
-  });
-
-  it("does not rewrite quoted indented code inside a list item", () => {
-    const markdown = "- item\n\n  >     total = $5";
-    expect(escapeCurrencyDollars(markdown)).toBe(markdown);
-  });
-
-  it("does not rewrite code whose quote marker is itself indented", () => {
-    const markdown = "- item\n\n        >     total = $5";
-    expect(escapeCurrencyDollars(markdown)).toBe(markdown);
-  });
 
   it.each([
     "    > first $5\n    > second $10",

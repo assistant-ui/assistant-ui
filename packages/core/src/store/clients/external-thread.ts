@@ -51,11 +51,9 @@ import { createToolInteraction } from "../../runtime/utils/tool-interactions";
 import { ThreadMessageClient } from "./thread-message-client";
 import { submissionThreadMessage } from "./submission-message";
 import { toMessagePartStatus } from "../../utils/normalizePartStatus";
-import { ModelContext } from "./model-context-client";
 import { ThreadSuggestions } from "./suggestions";
 import { createTaskDeriver, getTaskKey, TaskClient } from "./thread-tasks";
-import { Tools } from "../../react/client/Tools";
-import { DataRenderers } from "../../react/client/DataRenderers";
+import { addThreadContextScopes } from "../../react/client/thread-scopes";
 import { SingleThreadList } from "./single-thread-list";
 import {
   AttachmentResource,
@@ -963,20 +961,5 @@ attachTransformScopes(useExternalThread, (scopes, parent) => {
     get: (aui) => aui.thread.composer(),
   });
 
-  if (!scopes.modelContext && parent.modelContext.source === null) {
-    scopes.modelContext = ModelContext();
-  }
-  if (!scopes.tools && parent.tools.source === null) {
-    scopes.tools = Tools({});
-  }
-  if (!scopes.dataRenderers && parent.dataRenderers.source === null) {
-    scopes.dataRenderers = DataRenderers();
-  }
-  if (!scopes.suggestions && parent.suggestions.source === null) {
-    scopes.suggestions = Derived({
-      source: "thread",
-      query: {},
-      get: (aui) => aui.thread.suggestions(),
-    });
-  }
+  addThreadContextScopes(scopes, parent);
 });

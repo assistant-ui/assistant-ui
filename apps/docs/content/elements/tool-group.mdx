@@ -195,14 +195,16 @@ Wire it by mapping a message's `tool-call` parts into `GroupedTool` records. `s.
 "use client";
 
 import { useMemo, useState } from "react";
-import { useAuiState, type ToolCallMessagePart } from "@assistant-ui/react";
+import { useAuiState, type PartState } from "@assistant-ui/react";
 import {
   ToolGroup,
   type GroupedTool,
 } from "@/components/assistant-ui/elements/tool-group";
 
-function toGroupedTool(part: ToolCallMessagePart): GroupedTool {
-  const args = part.args as Record<string, unknown>;
+type ToolCallPart = Extract<PartState, { type: "tool-call" }>;
+
+function toGroupedTool(part: ToolCallPart): GroupedTool {
+  const { args } = part;
   const state =
     part.status.type === "running"
       ? "running"
@@ -214,10 +216,9 @@ function toGroupedTool(part: ToolCallMessagePart): GroupedTool {
     name: part.toolName,
     target: String(args.path ?? args.command ?? part.toolCallId),
     state,
-    durationMs:
-      part.timing && part.timing.completedAt
-        ? part.timing.completedAt - part.timing.startedAt
-        : undefined,
+    ...(part.timing?.completedAt != null && {
+      durationMs: part.timing.completedAt - part.timing.startedAt,
+    }),
   };
 }
 

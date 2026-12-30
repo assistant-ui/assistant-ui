@@ -106,6 +106,12 @@ const reasoningDuration = (timing: ThreadGroupPart["timing"]) =>
 
 export type ThreadComponents = {
   AssistantMessage?: ComponentType | undefined;
+  AssistantParts?:
+    | Pick<
+        NonNullable<MessagePrimitive.Parts.Props["components"]>,
+        "Text" | "Image" | "File"
+      >
+    | undefined;
   Welcome?: ComponentType | undefined;
   Indicator?: ComponentType | undefined;
   ToolFallback?: ToolCallMessagePartComponent | undefined;
@@ -806,11 +812,17 @@ const taskAwareGroupBy = (
 
 const AssistantMessage: FC = () => {
   const {
+    AssistantParts,
     Indicator,
     ToolFallback: CustomToolFallback,
     TaskGroup: TaskGroupComponent,
   } = useContext(ThreadComponentsContext);
   const ToolFallbackComponent = CustomToolFallback ?? ToolFallback;
+  const {
+    Text: AssistantText = MarkdownText,
+    Image: AssistantImage = Image,
+    File: AssistantFile = File,
+  } = AssistantParts ?? {};
   const groupBy = TaskGroupComponent ? taskAwareGroupBy : messageGroupBy;
 
   return (
@@ -841,11 +853,11 @@ const AssistantMessage: FC = () => {
                 );
               }
               case "text":
-                return <MarkdownText {...part} />;
+                return <AssistantText {...part} />;
               case "image":
-                return <Image {...part} />;
+                return <AssistantImage {...part} />;
               case "file":
-                return <File {...part} />;
+                return <AssistantFile {...part} />;
               case "reasoning":
                 return <Reasoning {...part} />;
               case "tool-call":
@@ -932,6 +944,7 @@ const DefaultEditComposerInput: FC = () => (
     className="aui-edit-composer-input text-foreground web:resize-none web:outline-none min-h-14 px-4 pt-3 pb-1 text-base"
     multiline
     autoFocus
+    accessibilityLabel="Edit message"
   />
 );
 

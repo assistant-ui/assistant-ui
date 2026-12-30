@@ -220,6 +220,35 @@ async def test_updates_event_skips_non_dict_nodes() -> None:
 
 
 @pytest.mark.anyio
+async def test_updates_event_applies_every_update_of_a_node() -> None:
+    manager = _manager({"messages": ["kept"]})
+
+    append_langgraph_event(
+        manager.state,
+        (),
+        "updates",
+        {
+            "tools": [
+                {"weather": "sunny"},
+                {"status": "pending"},
+                {"messages": ["ignored"]},
+                None,
+                {"news": "none"},
+                {"status": "done"},
+                {"messages": ["ignored"]},
+            ]
+        },
+    )
+
+    assert manager.state_data == {
+        "messages": ["kept"],
+        "weather": "sunny",
+        "news": "none",
+        "status": "done",
+    }
+
+
+@pytest.mark.anyio
 async def test_unknown_event_type_is_ignored() -> None:
     manager = _manager({"existing": "value"})
 
@@ -325,3 +354,52 @@ async def test_new_tool_subgraph_emits_updates_after_initial_flush(
     await asyncio.sleep(0)
 
     assert {"type": "set", "path": path, "value": "ready"} in queue.get_nowait().operations
+
+
+@pytest.mark.anyio
+async def test_nested_subgraph_namespace_resolves_innermost_state() -> None:
+    controller = RunController(
+        asyncio.Queue(),
+        {
+            "messages": [
+                AIMessage(
+                    content="main asks",
+                    tool_calls=[{"id": "c1", "name": "researcher", "args": {}}],
+                ).model_dump()
+            ]
+        },
+    )
+    outer = get_tool_call_subgraph_state(
+        controller, ("tools:task1",), "tools", {}, artifact_field_name="sub"
+    )
+    append_langgraph_event(
+        outer,
+        ("tools:task1",),
+        "messages",
+        (
+            AIMessage(
+                content="researcher asks",
+                tool_calls=[{"id": "c2", "name": "reader", "args": {}}],
+            ),
+            {},
+        ),
+    )
+
+    inner = get_tool_call_subgraph_state(
+        controller,
+        ("tools:task1", "tools:task2"),
+        "tools",
+        {},
+        artifact_field_name="sub",
+    )
+    append_langgraph_event(
+        inner,
+        ("tools:task1", "tools:task2"),
+        "messages",
+        (AIMessage(content="reader answers"), {}),
+    )
+
+    outer_messages = controller.state["messages"][1]["artifact"]["sub"]["messages"]
+    assert [m["content"] for m in outer_messages] == ["researcher asks", ""]
+    inner_messages = outer_messages[1]["artifact"]["sub"]["messages"]
+    assert [m["content"] for m in inner_messages] == ["reader answers"]

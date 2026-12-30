@@ -88,6 +88,7 @@ html:has(.docs-layout) {
     border: none;
     background: var(--muted);
     font-weight: 500;
+    overflow-wrap: anywhere;
   }
 
   & [class~="not-prose"] :where(code):not(:where(pre code)) {

@@ -89,6 +89,13 @@ export const sanitizeTerminalText = (text: string) =>
   // oxlint-disable-next-line no-control-regex
   text.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f‪-‮⁦-⁩]/g, "");
 
+/** The first `max` code units of `text`, one fewer where the cut would split a surrogate pair (which a terminal shows as U+FFFD). */
+const clipText = (text: string, max: number) => {
+  if (text.length <= max) return text;
+  const last = text.charCodeAt(max - 1);
+  return text.slice(0, last >= 0xd800 && last <= 0xdbff ? max - 1 : max);
+};
+
 /** A guide text with its placeholders filled once; a value is never read for placeholders itself. */
 export const renderText = (
   guide: Pick<Guide, "texts">,
@@ -126,7 +133,7 @@ export const parseGuide = (value: unknown): Guide => {
       (action === "print" ? isTextKey(text) : text === undefined);
     if (!allowed)
       throw new Error(
-        `the guide asks for an action this CLI does not run: ${sanitizeTerminalText(JSON.stringify(step) ?? "").slice(0, 80)}`,
+        `the guide asks for an action this CLI does not run: ${clipText(sanitizeTerminalText(JSON.stringify(step) ?? ""), 80)}`,
       );
     return action === "print"
       ? { action, text: text as GuideTextKey }
