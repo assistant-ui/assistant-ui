@@ -662,12 +662,11 @@ describe("useAssistantForm", () => {
     });
 
     it("keeps a Controller field that holds a list a list", async () => {
-      let form!: ReturnType<
-        typeof useAssistantForm<{ tags: string[]; range: number[] }>
-      >;
+      type Lists = { tags: string[]; range: number[]; flags: boolean[] };
+      let form!: ReturnType<typeof useAssistantForm<Lists>>;
       const Form = () => {
-        form = useAssistantForm<{ tags: string[]; range: number[] }>({
-          defaultValues: { tags: ["old"], range: [10] },
+        form = useAssistantForm<Lists>({
+          defaultValues: { tags: ["old"], range: [10], flags: [true] },
         });
         return (
           <>
@@ -681,6 +680,11 @@ describe("useAssistantForm", () => {
               name="range"
               render={({ field }) => <p>{field.value.join(", ")}</p>}
             />
+            <Controller
+              control={form.control}
+              name="flags"
+              render={({ field }) => <p>{field.value.join(", ")}</p>}
+            />
           </>
         );
       };
@@ -689,8 +693,13 @@ describe("useAssistantForm", () => {
       await act(async () => {
         await setField("tags", "new");
         await setField("range", 70);
+        await setField("flags", false);
       });
-      expect(form.getValues()).toEqual({ tags: ["new"], range: [70] });
+      expect(form.getValues()).toEqual({
+        tags: ["new"],
+        range: [70],
+        flags: [false],
+      });
       expect(getByText("new")).toBeDefined();
     });
 

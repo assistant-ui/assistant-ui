@@ -229,7 +229,9 @@ const toFieldValue = (
   value: string | number | boolean,
 ): unknown => {
   const list = holdsList(field, current);
-  if (list && (value === "" || value === false)) return [];
+  const held = list && Array.isArray(current) ? current[0] : current;
+  if (list && (value === "" || (value === false && typeof held !== "boolean")))
+    return [];
   if (list && value === true && field._f.ref.type === "checkbox") {
     return field._f.refs?.flatMap((box) =>
       box.value === undefined || (box.disabled && !box.checked)
@@ -237,11 +239,7 @@ const toFieldValue = (
         : [box.value],
     );
   }
-  const entry = holdsStringValue(
-    getFieldReference(field),
-    list && Array.isArray(current) ? current[0] : current,
-    value,
-  )
+  const entry = holdsStringValue(getFieldReference(field), held, value)
     ? String(value)
     : value;
   return list ? [entry] : entry;
