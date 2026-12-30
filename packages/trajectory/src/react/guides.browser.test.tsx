@@ -306,6 +306,34 @@ describe.skipIf(!browser)("a command's indent guides, in a browser", () => {
     expect(at).toBeLessThan(25);
   });
 
+  it("keeps the detail beside a call in a row 320 wide", async () => {
+    const page = await browser!.newPage({
+      viewport: { width: 320, height: 900 },
+    });
+    const detail = `in ${"src/authentication/".repeat(12)} · 1 file`;
+    const html = htmlOf("ls", (call) => {
+      delete call.shell;
+      call.label = { verb: "Grep", subject: "expires", meta: [detail] };
+    });
+    await page.setContent(`<!doctype html><body>${html}`);
+    await page.addStyleTag({ content: await styleOf(page) });
+    const { width, right, text } = await page.evaluate(() => {
+      const call = document.querySelector(
+        '[data-slot="trajectory-transcript-call"]',
+      )!;
+      const range = document.createRange();
+      range.selectNodeContents(call);
+      return {
+        width: call.querySelector("button")!.getBoundingClientRect().right,
+        right: Math.max(...[...range.getClientRects()].map((box) => box.right)),
+        text: call.textContent,
+      };
+    });
+    await page.close();
+    expect(text).toContain("1 file");
+    expect(right).toBeLessThanOrEqual(width + NEAR);
+  });
+
   it("keeps a body's guides inside a row narrower than the body sits in", async () => {
     const { guides } = await drawn(
       320,
