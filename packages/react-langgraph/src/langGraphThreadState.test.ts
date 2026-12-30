@@ -503,6 +503,16 @@ describe("reduceLangGraphThreadState", () => {
     const edit = reduceLangGraphThreadState(state, { type: "results.clear" });
     expect(edit.pendingResume.size).toBe(1);
     expect(edit.toolResultBuffer.size).toBe(0);
+    const queuedTurn = reduceLangGraphThreadState(turn, {
+      type: "turn.enqueue",
+      messages: [tool("a"), { type: "human", content: "next" }],
+      results: new Map([["a", tool("a")]]),
+    });
+    const editBehindTurn = reduceLangGraphThreadState(
+      reduceLangGraphThreadState(queuedTurn, { type: "results.clear" }),
+      { type: "run.cancelled" },
+    );
+    expect(editBehindTurn.toolResultBuffer.size).toBe(0);
     const load = reduceLangGraphThreadState(state, { type: "run.initialLoad" });
     expect(load.runConfigByMessageId.size).toBe(0);
     expect(load.runIdByToolCallId.size).toBe(0);

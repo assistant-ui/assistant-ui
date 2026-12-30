@@ -15,10 +15,12 @@ import { useTranscript } from "./transcript-context.ts";
 
 export function TaskNoticeRow({
   notice,
+  calls,
 }: {
   notice: ProseNode & { data: NoticePart };
+  calls: ReadonlySet<string>;
 }) {
-  const { scroller, calls } = useTranscript();
+  const { scroller } = useTranscript();
   const { data } = notice;
   const id = data.toolUseId;
   // Its call, or the outermost call that holds it, is on the page.
@@ -28,7 +30,7 @@ export function TaskNoticeRow({
   const showCall = () => {
     // A shell call's row is its button; any other call's row holds one.
     const rowOf = (callId: string) => {
-      const target = scroller?.querySelector<HTMLElement>(
+      const target = (scroller ?? document).querySelector<HTMLElement>(
         `[data-action-id="${CSS.escape(callId)}"]`,
       );
       return target?.matches("button")
@@ -102,7 +104,10 @@ export function TaskResponse({ call }: { call: CallNode }) {
   const facts = call.task!;
   const task = taskState({ ...call, task: facts });
   const result = notice?.result ?? facts.result;
-  const progress = task.state === "running" ? call.progress : undefined;
+  // Its notification's row only points here once its call is on the page.
+  const usage = notice && usageLine(notice);
+  const open = task.state === "running" || task.state === "background";
+  const progress = open ? call.progress : undefined;
   return (
     <div className="flex flex-col gap-4 p-4">
       <div className="flex flex-wrap items-center gap-y-1">
@@ -112,27 +117,26 @@ export function TaskResponse({ call }: { call: CallNode }) {
         <TaskChip task={task} />
       </div>
       <Section
-        label={
-          task.state === "running" && (result || progress)
-            ? "Latest update"
-            : "Result"
-        }
+        label={open && (result || progress) ? "Latest update" : "Result"}
       >
         {task.state === "failed" && !result ? (
           <TaskOutput text={facts.failure ?? ""} failed />
         ) : result ? (
           <Folded node={result} lines={12} />
-        ) : task.state === "running" ? (
-          progress ? (
-            <Folded node={progress} lines={6} />
-          ) : (
-            <p className="text-muted-foreground text-xs">
-              Still running: its result shows here when it ends.
-            </p>
-          )
+        ) : progress ? (
+          <Folded node={progress} lines={6} />
+        ) : open ? (
+          <p className="text-muted-foreground text-xs">
+            {task.state === "running"
+              ? "Still running: its result shows here when it ends."
+              : "Launched in the background: its result shows here once a notification brings it."}
+          </p>
         ) : (
           <p className="text-muted-foreground text-xs">No result recorded.</p>
         )}
+        {usage ? (
+          <p className="text-muted-foreground mt-1 text-[11.5px]">{usage}</p>
+        ) : null}
       </Section>
       {earlier.length ? (
         <Section label="Earlier updates">

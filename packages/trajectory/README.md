@@ -32,9 +32,11 @@ import { claudeCode, converters } from "@assistant-ui/trajectory/convert";
 const document = claudeCode.convert(files);
 ```
 
-`files` maps each of a session's files, by its path in the agent's store, to its text. `converters` holds the converters by agent name (Claude Code and Antigravity). The same entry point exports `codex`, `fromTracehub` (a TraceHub upload), and `fromOpenCode` (one parsed session export).
+`files` maps each of a session's files, by its path in the agent's store, to its text. `converters` holds the converters by agent name (Claude Code and Antigravity). The same entry point exports `codex`, `t3code`, `fromTracehub` (a TraceHub upload), and `fromOpenCode` (one parsed session export).
 
-Each log converter is a fold that reads a line at a time (`claudeCodeFold`, `codexFold`, `antigravityFold`), so a reader following a log as it grows gets the document `convert` gives for the same lines. Converters write schema version `trajectory-v1`.
+Each log converter is a fold that reads a line at a time (`claudeCodeFold`, `codexFold`, `antigravityFold`, `t3codeFold`), so a reader following a log as it grows gets the document `convert` gives for the same lines. Converters write schema version `trajectory-v1`.
+
+T3 Code keeps its threads in one SQLite database (`~/.t3/userdata/statev2.sqlite`), whichever provider runs them, so `t3codeFold({ path, thread })` takes a JSON record per line instead of a log's lines: a turn item (`payload_json` of `orchestration_v2_projection_turn_items`; one whose id came before replaces it), and the thread's other records as events, `{ event: { type: "run.updated", payload } }`. The items alone give the steps; the runs, provider turns, nodes and runtime requests add how a turn ended, its model and tokens, and the answers to questions and permission prompts. It also reads T3 Code's own thread stream (snapshots, events and text deltas). `t3codeSessionDocument` joins a thread with its subagents' threads.
 
 For OpenCode, save the JSON from `opencode session export <session-id>` (1.x uses `opencode export <session-id>`) to `session.json` and pass the parsed object to `fromOpenCode`.
 
@@ -45,6 +47,36 @@ import { fromOpenCode } from "@assistant-ui/trajectory/convert";
 const text = await readFile("session.json", "utf8");
 const document = fromOpenCode(JSON.parse(text));
 ```
+
+## The last messages of a long log
+
+```ts
+import { logFormats, readMessages } from "@assistant-ui/trajectory/convert";
+
+const format = logFormats["claude-code"]({ path, session });
+const { messages, above } = readMessages(format, linesFromTheEnd, { count: 50 });
+```
+
+`readMessages` reads a Claude Code or Codex log from its end up, for a reader that never holds the whole file. `linesFromTheEnd` gives the log's complete lines, the last one first, each as `{ text, at, end }` (where it starts and ends in the file, in bytes: a Codex rollout names a place in another one that way); it isn't asked for more than the page needs. One answer from the model is one message, with its tool calls whole inside it: what went in, a preview of the output and its size. A message's `id` is the agent's own, so reading a grown log again gives the same messages under the same ids. Words that were delivered twice can come on two pages, under one id: show them once. When a session was rewound, the messages are those of the branch it is on now. `from` says who a message came from that a channel brought; words a person sent through harness-launcher, which checked their signature, are theirs, under the id they were sent with. What another agent of a Codex thread's tree wrote to this one (the parent's words to a sub-agent, a sub-agent's to its parent) is a `user` message whose `from.name` is that agent's path, as Codex records it, with the channel `codex`; it is never `signed`. In a Codex rollout that holds only where Codex's log says that harness-launcher wrote the whole text, and what Codex tells only the model (its instructions, the environment) is left out.
+
+A call's `preview` is the first 2,000 characters of its output. `readOutput(format, linesFromTheEnd, { message, call })` gives the whole of it, as the log holds it: `message` is the id of the message the call is in, and the lines can start at the log's end or anywhere below that message. Claude Code keeps a large output in a file of its own and only its start in the log. Pass `saved`, a function from that file's path in the agent's store to its text, and the output is the file's; it is asked only for this call's file. The path is the session's folder (its main log's path without `.jsonl`; a sub-agent's log has its session's), then `tool-results/` and the file's name. `bytes` is left out where neither the log nor a file holds the whole.
+
+`above` is where the page above starts, and undefined at the conversation's beginning: pass the lines that end at or before `above.at`, and `above.line` as `tip`. With `above.log`, those lines are in another Codex rollout, the one with that id. Rare things to know: Claude Code can write a session's last lines again under a compaction's summary, and a message written twice can then be on two pages, under one id; keep the upper one. The same goes for a person's words that were delivered twice, so a page can hold a message fewer than `count`. And where a line names a parent the log doesn't hold, the conversation begins at that line. Codex starts a sub-agent's rollout with a copy of its parent's history, unless it goes on after a revert, where the history is in another rollout; the first line says at which line the sub-agent's own begins. `codexStart(linesFromTheStart)` gives that place in bytes, reading no further than that line (0 where the first line says none, or where there is no copy): find it once for a file and pass it as `logFormats.codex({ path, session, start })`, and no page goes above it. Without `start` the copy is read as the rollout's own.
+
+T3 Code keeps no log but a database, so its threads have a reader of their own, which gives the same messages and pages:
+
+```ts
+import { readT3CodeMessages } from "@assistant-ui/trajectory/convert";
+
+const { messages, above } = readT3CodeMessages(
+  { path, thread, records, rows: itemsFromTheEnd },
+  { count: 50 },
+);
+```
+
+`itemsFromTheEnd` gives the `payload_json` of the thread's turn items, ordered by `ordinal` and then `turn_item_id`, the last one first. `records` are its runs, run attempts, provider turns, nodes and runtime requests, as `t3codeFold` takes them. For the page above, pass the items from `above` on (`above.at` is its ordinal, `above.line` its id; that item too), and `above.line` as `tip`. T3 Code doesn't record where one answer of the model ends, so that is worked out from the order and times of the items, and a message's `id` is that of its first item. Read the database rather than T3 Code's thread stream where you can: the stream leaves out finished calls' outputs and diffs.
+
+Codex's app-server streams an answer before the rollout has it. Make one `const stream = codexStream()` for each thread and give `stream.push(notification)` each of its notifications, in order: it returns the answer being written, or undefined when there is none. An answer that begins with thinking or text has the id `readMessages` gives it later, where the rollout has that id once; one whose first item is a call has that call's id in the rollout instead.
 
 ## The transcript tree
 
@@ -62,7 +94,39 @@ A page that draws commands its own way reads them with the same helpers the tree
 
 A server converts step by step and caches: `treeContext(document)` once, then `stepToTree(step, index, trajectory, context)` for each step, passed to `toTree` as its `step` option. A step's node changes when its step does, or when what later steps fold onto its calls does (`foldKeyOf`). `TREE_VERSION` changes whenever the output does.
 
+`messageTree(message, { maxBytes })` gives one message of `readMessages` as the same nodes, for a program that sends messages to a page: the prose and code in it are safe hast (below), commands are folded, code has its colors, and a call has its own state and sizes. Its JSON is never larger than `maxBytes`, which is 10,000 at least: what doesn't fit is cut, outputs first, and says how large it was. A message that is still written can be converted again each time it grows; its last code block has no colors until it is done. A call and its result are one node; a `notice` part in a later message names the call it is about (`toolUseId` is that call's `id`). Where words can be a stranger's, run it in a worker with a time limit, and send `plainMessageTree(message, { maxBytes })`, the same nodes as written, when that is over.
+
 `toHast(tree)` turns a whole tree into plain hast for a static page (`hast-util-to-html` makes it HTML), each call a `<details>` fold.
+
+## `<safe-hast>`
+
+```ts
+import {
+  defineSafeHast,
+  type SafeHast,
+} from "@assistant-ui/trajectory/safe-hast-element";
+
+const tree: SafeHast = {
+  type: "root",
+  children: [
+    {
+      type: "element",
+      tagName: "p",
+      properties: {},
+      children: [{ type: "text", value: "Hello" }],
+    },
+  ],
+};
+
+defineSafeHast();
+const node = document.createElement("safe-hast");
+node.tree = tree;
+document.body.append(node);
+```
+
+`SafeHast` is a closed part of [hast](https://github.com/syntax-tree/hast) for words a stranger may have written: paragraphs, headings, lists, tables, quotes, code, emphasis, and links to `http`, `https` and `mailto` addresses, with no raw HTML, picture, style, id or handler. `<safe-hast>` draws one, without a framework. It makes every node by name from that set, never from markup, draws an element it doesn't know as its text, and colors code by its `data.tokens`. Give it a new tree as the text grows: it changes only what differs, so a selection stays. A tree whose `data.written` is true wasn't read as Markdown: the element keeps its line breaks and spaces (`white-space: pre-wrap`). It has no shadow root, so the page's own styles apply.
+
+The transcript below draws its prose with it. A server renders that prose as its text alone, which the element replaces in the browser.
 
 ## The transcript in React
 
@@ -74,6 +138,32 @@ import { TrajectoryTranscript } from "@assistant-ui/trajectory/react";
 ```
 
 `TrajectoryTranscript` draws a tree made on a server and parses or highlights nothing itself. Given a document instead, it loads `/tree` and Shiki on first use (`preloadTrajectoryTranscript()` loads them early), draws the converted tree, then its code once highlighted. `TrajectoryTreeTranscript` from `@assistant-ui/trajectory/react/tree` takes a tree only and never references the converter, so a bundle that draws trees ships neither the converter nor Shiki. It is styled with Tailwind classes and a shadcn theme's colors: add `@source "../node_modules/@assistant-ui/trajectory/dist";` to the stylesheet.
+
+### Messages in a list of your own
+
+```tsx
+import {
+  TrajectoryMessage,
+  TrajectoryMessages,
+  type MessageTree,
+} from "@assistant-ui/trajectory/react/tree";
+
+function Conversation({ messages }: { messages: MessageTree[] }) {
+  return (
+    <TrajectoryMessages messages={messages}>
+      <ol>
+        {messages.map((message) => (
+          <li key={message.id}>
+            <TrajectoryMessage message={message} />
+          </li>
+        ))}
+      </ol>
+    </TrajectoryMessages>
+  );
+}
+```
+
+For a chat that has its own list, scrolling and bubbles: `messageTree` makes each message where the log is, and `TrajectoryMessage` draws its content, the agent's words at full strength. `TrajectoryMessages` goes around the list and draws nothing itself: it ties a subagent's call to the notifications in later messages. A subagent launched in the background says "in the background" until a notification of it is among the messages, since nothing else says whether it still runs; `TrajectoryTreeTranscript` and `taskState` (`state: "background"`) say the same. A message that is the same object isn't drawn again, a growing one keeps what it has drawn, and one that can't be drawn says so in its own place. That a message is still written, was stopped or lacks parts (`status`, `more`) is yours to show.
 
 ## Streaming a run as it grows
 

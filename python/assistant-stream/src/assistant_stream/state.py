@@ -7,7 +7,8 @@ server side of the wire is implemented (ops-only, no ack).
 
 import json
 import threading
-from collections.abc import ItemsView, ValuesView
+from collections.abc import ItemsView, KeysView, ValuesView
+from types import MappingProxyType
 from typing import Any, Callable, List, Optional, Protocol, Sequence, Union
 
 from assistant_stream.assistant_stream_chunk import ObjectStreamOperation
@@ -16,6 +17,9 @@ StateOperation = ObjectStreamOperation
 
 
 class StateOpHost(Protocol):
+    @property
+    def lock(self) -> "threading.RLock": ...
+
     def get_value_at_path(self, path: List[str]) -> Any: ...
 
     def add_operations(self, operations: List[StateOperation]) -> None: ...
@@ -91,6 +95,9 @@ class AssistantState:
 
     def __init__(self, initial_state: Any | None = None):
         self._state = _detach_value(initial_state)
+        # Held from reading state to queueing the ops, so writes from worker
+        # threads neither overwrite each other nor reach the client reordered.
+        self._lock = threading.RLock()
 
     @property
     def state(self) -> Any:
@@ -100,10 +107,11 @@ class AssistantState:
         self._apply_detached([_detach_operation(op) for op in operations])
 
     def _apply_detached(self, operations: Sequence[StateOperation]) -> None:
-        state = self._state
-        for op in operations:
-            state = deep_apply(state, op["path"], op)
-        self._state = state
+        with self._lock:
+            state = self._state
+            for op in operations:
+                state = deep_apply(state, op["path"], op)
+            self._state = state
 
     def lookup(self, path: Sequence[str]) -> Any:
         return lookup_state(self._state, path)
@@ -119,6 +127,10 @@ class StateDraft:
         self._state = state
         self._on_operations = on_operations
 
+    @property
+    def lock(self) -> "threading.RLock":
+        return self._state._lock
+
     def get_value_at_path(self, path: List[str]) -> Any:
         return self._state.lookup(path)
 
@@ -130,8 +142,9 @@ class StateDraft:
         ]
         if not operations:
             return
-        self._state._apply_detached(operations)
-        self._on_operations(operations)
+        with self.lock:
+            self._state._apply_detached(operations)
+            self._on_operations(operations)
 
     def _is_writeback(self, op: StateOperation) -> bool:
         return (
@@ -166,7 +179,15 @@ class _IterationDraft(StateDraft):
         snapshot._apply_detached([{"type": "set", "path": [], "value": value}])
         super().__init__(snapshot, self._forward)
 
+    @property
+    def lock(self) -> "threading.RLock":
+        return self._parent.lock
+
     def add_operations(self, operations: List[StateOperation]) -> None:
+        with self.lock:
+            self._add_operations(operations)
+
+    def _add_operations(self, operations: List[StateOperation]) -> None:
         draft = self
         while isinstance(draft, _IterationDraft):
             try:
@@ -202,7 +223,8 @@ class Flusher:
     ):
         self._emit = emit
         self._schedule = schedule
-        self._lock = threading.Lock()
+        # Emission stays under the lock so concurrent flushes keep write order.
+        self._lock = threading.RLock()
         self._pending: List[StateOperation] = []
         self._scheduled = False
 
@@ -219,8 +241,8 @@ class Flusher:
             operations = self._pending
             self._pending = []
             self._scheduled = False
-        if operations:
-            self._emit(operations)
+            if operations:
+                self._emit(operations)
 
 
 def _state_key(key: Any) -> str:
@@ -331,6 +353,10 @@ class StateProxy:
 
     def __setitem__(self, key: Union[str, int], value: Any) -> None:
         """Set value with dict-style syntax."""
+        with self._manager.lock:
+            self._set_item(key, value)
+
+    def _set_item(self, key: Union[str, int], value: Any) -> None:
         current_value = self._get_value()
         str_key = self._resolve_key(current_value, key, require_existing=False)
         target_path = self._path + [str_key]
@@ -386,20 +412,26 @@ class StateProxy:
                     f"can only concatenate list (not '{type(other).__name__}') to list"
                 )
 
-            operations = []
-            current_len = len(current_value)
-
-            for i, item in enumerate(iterator):
-                operations.append(
-                    {
-                        "type": "set",
-                        "path": self._path + [str(current_len + i)],
-                        "value": item,
-                    }
-                )
-
-            if operations:
-                self._manager.add_operations(operations)
+            items = list(iterator)
+            if items:
+                with self._manager.lock:
+                    # Consuming the iterable can run other writers, so check again.
+                    current_value = self._get_value()
+                    if not isinstance(current_value, list):
+                        raise TypeError(
+                            f"can only extend a list, not '{type(current_value).__name__}'"
+                        )
+                    current_len = len(current_value)
+                    self._manager.add_operations(
+                        [
+                            {
+                                "type": "set",
+                                "path": self._path + [str(current_len + i)],
+                                "value": item,
+                            }
+                            for i, item in enumerate(items)
+                        ]
+                    )
             return self
 
         raise TypeError(
@@ -514,13 +546,16 @@ class StateProxy:
     # Efficient list operations
     def append(self, item: Any) -> None:
         """Append an item to a list."""
-        value = self._get_value()
-        if not isinstance(value, list):
-            raise TypeError(f"'append' not supported for type {type(value).__name__}")
+        with self._manager.lock:
+            value = self._get_value()
+            if not isinstance(value, list):
+                raise TypeError(
+                    f"'append' not supported for type {type(value).__name__}"
+                )
 
-        self._manager.add_operations(
-            [{"type": "set", "path": self._path + [str(len(value))], "value": item}]
-        )
+            self._manager.add_operations(
+                [{"type": "set", "path": self._path + [str(len(value))], "value": item}]
+            )
 
     def extend(self, iterable: Any) -> None:
         """Extend a list with items from an iterable."""
@@ -530,15 +565,17 @@ class StateProxy:
 
     def clear(self) -> None:
         """Clear a list or dictionary."""
-        value = self._get_value()
+        with self._manager.lock:
+            value = self._get_value()
+            if not isinstance(value, (list, dict)):
+                raise TypeError(
+                    f"'clear' not supported for type {type(value).__name__}"
+                )
 
-        if isinstance(value, (list, dict)):
             empty_value = [] if isinstance(value, list) else {}
             self._manager.add_operations(
                 [{"type": "set", "path": self._path, "value": empty_value}]
             )
-        else:
-            raise TypeError(f"'clear' not supported for type {type(value).__name__}")
 
     # Dictionary operations
     def get(self, key: Any, default: Any = None) -> Any:
@@ -557,7 +594,7 @@ class StateProxy:
         value = self._get_value()
         if not isinstance(value, dict):
             raise TypeError(f"'keys' not supported for type {type(value).__name__}")
-        return value.keys()
+        return _StateKeysView(self)
 
     def values(self):
         """Dictionary values view."""
@@ -575,18 +612,17 @@ class StateProxy:
 
     def setdefault(self, key, default=None):
         """Set default value if key doesn't exist."""
-        value = self._get_value()
-        if not isinstance(value, dict):
-            raise TypeError(
-                f"'setdefault' not supported for type {type(value).__name__}"
-            )
+        with self._manager.lock:
+            value = self._get_value()
+            if not isinstance(value, dict):
+                raise TypeError(
+                    f"'setdefault' not supported for type {type(value).__name__}"
+                )
 
-        key = self._resolve_key(value, key, require_existing=False)
-        if key in value:
+            key = self._resolve_key(value, key, require_existing=False)
+            if key not in value:
+                self[key] = default
             return self[key]
-
-        self[key] = default
-        return self[key]
 
     # Unsupported operations that would be inefficient
     def insert(self, index: int, item: Any) -> None:
@@ -626,6 +662,26 @@ class StateProxy:
         raise NotImplementedError(
             "Would require sending the entire dictionary over the network"
         )
+
+
+class _StateKeysView(KeysView):
+    _mapping: StateProxy
+
+    def __iter__(self):
+        return iter(self._mapping)
+
+    def __reversed__(self):
+        return reversed(self._mapping)
+
+    def __contains__(self, key: object) -> bool:
+        return key in self._mapping._get_value()
+
+    def __repr__(self) -> str:
+        return repr(self._mapping._get_value().keys())
+
+    @property
+    def mapping(self):
+        return MappingProxyType(self._mapping.copy())
 
 
 class _StateValuesView(ValuesView):

@@ -22,6 +22,11 @@ export {
 export { createTranscriptSource } from "./tree/transcript-source.ts";
 export { highlight } from "./tree/highlight.ts";
 export {
+  messageTree,
+  plainMessageTree,
+  type MessageTreeOptions,
+} from "./tree/message.ts";
+export {
   attachBefore,
   piecesOf,
   writtenText,

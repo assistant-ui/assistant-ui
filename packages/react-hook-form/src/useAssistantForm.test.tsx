@@ -577,23 +577,133 @@ describe("useAssistantForm", () => {
       expect(checkbox.checked).toBe(false);
     });
 
-    it("writes a number to a checkbox group as text", async () => {
-      let form!: ReturnType<typeof useAssistantForm<{ size: string }>>;
+    it.each([
+      { value: "sports", selected: ["sports"] },
+      { value: 3, selected: ["3"] },
+      { value: 3, selected: ["3"], initial: "" },
+      { value: true, selected: ["music", "sports", "3"] },
+      { value: false, selected: [] },
+      { value: "", selected: [] },
+    ])(
+      "selects only the boxes $value names in a checkbox group",
+      async ({ value, selected, initial = ["music"] }) => {
+        let form!: ReturnType<
+          typeof useAssistantForm<{ interests: string | string[] }>
+        >;
+        const Form = () => {
+          form = useAssistantForm<{ interests: string | string[] }>({
+            defaultValues: { interests: initial },
+          });
+          return ["music", "sports", "3"].map((interest) => (
+            <input
+              key={interest}
+              type="checkbox"
+              value={interest}
+              {...form.register("interests")}
+            />
+          ));
+        };
+        const { getAllByRole } = render(<Form />);
+
+        await setField("interests", value);
+        expect(form.getValues("interests")).toEqual(selected);
+        expect(
+          (getAllByRole("checkbox") as HTMLInputElement[])
+            .filter((box) => box.checked)
+            .map((box) => box.value),
+        ).toEqual(selected);
+      },
+    );
+
+    it("leaves disabled boxes as they are when it selects a whole group", async () => {
       const Form = () => {
-        form = useAssistantForm<{ size: string }>({
-          defaultValues: { size: "" },
+        const form = useAssistantForm<{ interests: string[] }>({
+          defaultValues: { interests: ["locked"] },
+        });
+        return ["music", "locked", "unavailable"].map((interest) => (
+          <input
+            key={interest}
+            type="checkbox"
+            value={interest}
+            {...form.register("interests")}
+            disabled={interest !== "music"}
+          />
+        ));
+      };
+      const { getAllByRole } = render(<Form />);
+
+      await setField("interests", true);
+      expect(
+        (getAllByRole("checkbox") as HTMLInputElement[]).map(
+          (box) => box.checked,
+        ),
+      ).toEqual([true, true, false]);
+    });
+
+    it("stores a list for a multiple select", async () => {
+      let form!: ReturnType<typeof useAssistantForm<{ days: string[] }>>;
+      const Form = () => {
+        form = useAssistantForm<{ days: string[] }>({
+          defaultValues: { days: [] },
+        });
+        return (
+          <select multiple {...form.register("days")}>
+            <option value="mon">Monday</option>
+            <option value="tue">Tuesday</option>
+          </select>
+        );
+      };
+      const { getByRole } = render(<Form />);
+
+      await setField("days", "tue");
+      expect(form.getValues("days")).toEqual(["tue"]);
+      expect(
+        [...(getByRole("listbox") as HTMLSelectElement).selectedOptions].map(
+          (option) => option.value,
+        ),
+      ).toEqual(["tue"]);
+    });
+
+    it("keeps a Controller field that holds a list a list", async () => {
+      type Lists = { tags: string[]; range: number[]; flags: boolean[] };
+      let form!: ReturnType<typeof useAssistantForm<Lists>>;
+      const Form = () => {
+        form = useAssistantForm<Lists>({
+          defaultValues: { tags: ["old"], range: [10], flags: [true] },
         });
         return (
           <>
-            <input type="checkbox" value="2" {...form.register("size")} />
-            <input type="checkbox" value="3" {...form.register("size")} />
+            <Controller
+              control={form.control}
+              name="tags"
+              render={({ field }) => <p>{field.value.join(", ")}</p>}
+            />
+            <Controller
+              control={form.control}
+              name="range"
+              render={({ field }) => <p>{field.value.join(", ")}</p>}
+            />
+            <Controller
+              control={form.control}
+              name="flags"
+              render={({ field }) => <p>{field.value.join(", ")}</p>}
+            />
           </>
         );
       };
-      render(<Form />);
+      const { getByText } = render(<Form />);
 
-      await setField("size", 3);
-      expect(form.getValues("size")).toBe("3");
+      await act(async () => {
+        await setField("tags", "new");
+        await setField("range", 70);
+        await setField("flags", false);
+      });
+      expect(form.getValues()).toEqual({
+        tags: ["new"],
+        range: [70],
+        flags: [false],
+      });
+      expect(getByText("new")).toBeDefined();
     });
 
     it("preserves number and boolean values in Controller fields", async () => {

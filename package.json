@@ -67,7 +67,7 @@
     "test:react-compiler": "turbo test:react-compiler --filter=@assistant-ui/ai-sdk --filter=@assistant-ui/core --filter=@assistant-ui/store",
     "typecheck": "bash scripts/typecheck.sh",
     "prepare": "node scripts/setup-git-hooks.mjs && pnpm --filter @assistant-ui/react-devtools run build:css",
-    "deps:check": "npx taze major -f -r --exclude '/@[<>=]/'",
+    "deps:check": "npx taze major -f -r --request-timeout 30000",
     "deps:update": "bash scripts/update-deps.sh"
   },
   "devDependencies": {

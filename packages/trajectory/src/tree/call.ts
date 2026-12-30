@@ -261,6 +261,13 @@ export function callOf(
       ...(failed && { failure: action.error?.message ?? output }),
     };
   }
+  const sizeOf = (field: string) => {
+    const size = action.truncated_fields?.[field]?.original_bytes;
+    return typeof size === "number" && size >= 0 ? size : undefined;
+  };
+  const inputBytes = sizeOf("arguments");
+  const bytes = sizeOf("output");
+  const result = resultOfCall(action, kind, context, shell?.terminals, cwd);
   const call: CallNode = {
     type: "call",
     id: action.action_id,
@@ -288,7 +295,8 @@ export function callOf(
     }),
     ...(message !== undefined && { message: proseOf(message) }),
     ...(task && { task }),
-    children: [resultOfCall(action, kind, context, shell?.terminals, cwd)],
+    ...(inputBytes !== undefined && { inputBytes }),
+    children: [{ ...result, ...(bytes !== undefined && { bytes }) }],
   };
   foldOnto(call, action, entry, context);
   return call;

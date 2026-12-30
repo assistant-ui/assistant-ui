@@ -119,6 +119,50 @@ describe("insertNote and deleteNote", () => {
     });
   });
 
+  it("keeps CRLF line endings when inserting and deleting a note", () => {
+    const source =
+      '<Variants id="g">\r\n  <Variant id="v">\r\n    live\r\n  </Variant>\r\n</Variants>\r\n';
+    const added = insertNote(
+      scanGroup(source, "g", true),
+      "v",
+      { note: "real" },
+      stamp,
+    );
+    if (!added.ok) throw new Error(added.error);
+    const marker = formatMarker(stamp.id, stamp.ts, { note: "real" });
+    expect(added.source).toBe(source.replace("live", `${marker}\r\n    live`));
+    expect(deleteNote(scanGroup(added.source, "g", true), stamp.id)).toEqual({
+      ok: true,
+      source,
+    });
+  });
+
+  it("expands a self-closing variant with CRLF line endings", () => {
+    const source =
+      '<Variants id="g">\r\n  <Variant id="v" />\r\n</Variants>\r\n';
+    const added = insertNote(
+      scanGroup(source, "g", true),
+      "v",
+      { note: "real" },
+      stamp,
+    );
+    if (!added.ok) throw new Error(added.error);
+    const marker = formatMarker(stamp.id, stamp.ts, { note: "real" });
+    expect(added.source).toBe(
+      `<Variants id="g">\r\n  <Variant id="v">\r\n    ${marker}\r\n  </Variant>\r\n</Variants>\r\n`,
+    );
+  });
+
+  it("deletes a note written with CRLF endings without leaving a blank line", () => {
+    const marker = formatMarker(stamp.id, stamp.ts, { note: "real" });
+    const source = `<Variants id="g">\r\n  <Variant id="v">\r\n    ${marker}\r\n    live\r\n  </Variant>\r\n</Variants>\r\n`;
+    expect(deleteNote(scanGroup(source, "g", true), stamp.id)).toEqual({
+      ok: true,
+      source:
+        '<Variants id="g">\r\n  <Variant id="v">\r\n    live\r\n  </Variant>\r\n</Variants>\r\n',
+    });
+  });
+
   it("inserts a group note after the <Variants> tag", () => {
     const result = insertOk(page, { group: "scf-cta" }, { note: "align" });
     const notes = listNotes(result.source);

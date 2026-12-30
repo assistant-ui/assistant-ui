@@ -118,7 +118,7 @@ export function WiredThread({
               <p
                 className={cn(
                   paper,
-                  "max-w-[85%] shrink-0 self-end rounded-2xl px-3.5 py-2 text-sm",
+                  "max-w-[85%] shrink-0 self-end rounded-2xl px-3.5 py-2 text-sm break-words",
                 )}
               >
                 {prompt}

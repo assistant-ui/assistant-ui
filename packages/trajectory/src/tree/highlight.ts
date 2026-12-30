@@ -67,6 +67,10 @@ function classOf(token: ThemedTokenWithVariants): number {
 let core: Promise<HighlighterCore> | undefined;
 const failed = new Set<string>();
 
+/** Longer code, and longer lines in it, stay plain. */
+const MAX_CODE = 50_000;
+const LIMITS = { tokenizeMaxLineLength: 2_000 };
+
 const highlighter = () =>
   (core ??= createHighlighterCore({
     engine: createJavaScriptRegexEngine(),
@@ -108,7 +112,7 @@ function tokensOf(
   }
   try {
     return h
-      .codeToTokensWithThemes(code, { lang, themes: THEMES })
+      .codeToTokensWithThemes(code, { lang, themes: THEMES, ...LIMITS })
       .map((row) => {
         const tokens = row.map((t) => ({
           content: t.content,
@@ -192,18 +196,27 @@ function spliceTokens(
 
 /** A shell variable's expansion: `$k`, `${k}`, `${k:-x}`, `$1`, `$@`. */
 const SHELL_VARIABLE = /\$(?:[A-Za-z_]\w*|\{[^}]+\}|[0-9@#?*!$-])/g;
+const UNBRACED_VARIABLE = /\$(?:[A-Za-z_]\w*|[0-9@#?*!$-])/g;
 const VARIABLE = TOKEN_CLASSES.findIndex(([name]) => name === "variable");
 
 function withVariables(token: Token): Token[] {
   if (!token.content.includes("$")) return [token];
   const out: Token[] = [];
   let from = 0;
-  for (const match of token.content.matchAll(SHELL_VARIABLE)) {
-    if (match.index > from)
-      out.push({ ...token, content: token.content.slice(from, match.index) });
-    out.push({ content: match[0], cls: VARIABLE });
-    from = match.index + match[0].length;
-  }
+  // After the last `}` no `${` closes: looking for its end from each one would read the rest again and again.
+  const braced = token.content.lastIndexOf("}") + 1;
+  const parts = [
+    [0, token.content.slice(0, braced), SHELL_VARIABLE],
+    [braced, token.content.slice(braced), UNBRACED_VARIABLE],
+  ] as const;
+  for (const [at, text, variable] of parts)
+    for (const match of text.matchAll(variable)) {
+      const start = at + match.index;
+      if (start > from)
+        out.push({ ...token, content: token.content.slice(from, start) });
+      out.push({ content: match[0], cls: VARIABLE });
+      from = start + match[0].length;
+    }
   if (from < token.content.length)
     out.push({ ...token, content: token.content.slice(from) });
   return out;
@@ -343,10 +356,15 @@ function targetsOf(tree: unknown): Target[] {
 /**
  * Adds `data.tokens` to every code element in `tree` (a trajectory, a step,
  * or any part of one), loading the languages it needs. Changes `tree`, and
- * returns it.
+ * returns it. `except`: a code element that stays plain, such as one that is
+ * still being written.
  */
-export async function highlight<T>(tree: T): Promise<T> {
-  const targets = targetsOf(tree);
+export async function highlight<T>(tree: T, except?: Code): Promise<T> {
+  const targets = targetsOf(tree).filter(({ code }) => {
+    const isPlain = code === except || textOf(code).length > MAX_CODE;
+    if (isPlain) delete code.data?.tokens;
+    return !isPlain;
+  });
   if (!targets.length) return tree;
   const h = await highlighter();
   const langs = new Set<string>();

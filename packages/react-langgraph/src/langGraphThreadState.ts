@@ -44,6 +44,11 @@ export type LangGraphThreadState = {
     string,
     { queued: ToolMessage[]; messages: ToolMessage[] }
   >;
+  // A queued turn can still be dropped. Its results stay separate so a sibling cannot send them twice.
+  queuedTurn: {
+    messages: LangChainMessage[];
+    results: ReadonlyMap<string, ToolMessage>;
+  } | null;
   autoCancelledToolCallTokens: ReadonlyMap<string, readonly LangChainMessage[]>;
   interruptRunConfig: unknown;
   // Top-level and subgraph error events both dispatch onError; subgraph errors
@@ -84,6 +89,11 @@ export type LangGraphThreadAction =
   | { type: "run.cancelled" }
   | { type: "run.initialLoad" }
   | { type: "run.newTurn" }
+  | {
+      type: "turn.enqueue";
+      messages: LangChainMessage[];
+      results: ReadonlyMap<string, ToolMessage>;
+    }
   | { type: "results.clear" }
   | { type: "results.buffer"; message: ToolMessage }
   | {
@@ -99,6 +109,7 @@ export type LangGraphThreadAction =
     }
   | { type: "resume.enqueue"; groupKey: string; batch: ToolMessage[] }
   | { type: "resume.release"; groupKey: string; batch: ToolMessage[] }
+  | { type: "resume.preEventFailed" }
   | { type: "resume.clear" }
   | { type: "cancellations.add"; messages: ToolMessage[] }
   | {
@@ -121,12 +132,30 @@ export const createLangGraphThreadState = (): LangGraphThreadState => ({
   pendingToolCallIdsByRun: new Map(),
   toolResultBuffer: new Map(),
   pendingResume: new Map(),
+  queuedTurn: null,
   autoCancelledToolCallTokens: new Map(),
   interruptRunConfig: undefined,
   runErrorBalance: 0,
   readyBatch: null,
   startedMessages: null,
 });
+
+/** The tool results the thread has received and not sent yet, by tool call id. */
+export const getHeldToolResults = ({
+  pendingResume,
+  queuedTurn,
+  toolResultBuffer,
+}: Pick<
+  LangGraphThreadState,
+  "pendingResume" | "queuedTurn" | "toolResultBuffer"
+>): ReadonlyMap<string, ToolMessage> =>
+  new Map(
+    [
+      ...[...pendingResume.values()].flatMap(({ messages }) => messages),
+      ...(queuedTurn?.results.values() ?? []),
+      ...toolResultBuffer.values(),
+    ].map((message) => [message.tool_call_id, message]),
+  );
 
 const restoreMissingEntries = <K, V>(
   previous: ReadonlyMap<K, V>,
@@ -389,6 +418,10 @@ export const reduceLangGraphThreadState = (
         currentRunId: runId,
         activeRunIds: new Set([...state.activeRunIds, runId]),
         pendingResume,
+        queuedTurn:
+          state.queuedTurn?.messages === action.messages
+            ? null
+            : state.queuedTurn,
         pendingToolCallIdsByRun,
         runErrorBalance: 0,
         startedMessages,
@@ -443,7 +476,10 @@ export const reduceLangGraphThreadState = (
         runErrorBalance: state.runErrorBalance + action.delta,
       };
     case "run.cancelled": {
-      const toolResultBuffer = new Map(state.toolResultBuffer);
+      const toolResultBuffer = new Map([
+        ...(state.queuedTurn?.results ?? []),
+        ...state.toolResultBuffer,
+      ]);
       const pendingToolCallIdsByRun = new Map(state.pendingToolCallIdsByRun);
       for (const toolCallId of toolResultBuffer.keys()) {
         const runId = state.runIdByToolCallId.get(toolCallId);
@@ -455,6 +491,7 @@ export const reduceLangGraphThreadState = (
       return {
         ...state,
         pendingResume: new Map(),
+        queuedTurn: null,
         autoCancelledToolCallTokens: new Map(),
         toolResultBuffer,
         pendingToolCallIdsByRun,
@@ -484,12 +521,19 @@ export const reduceLangGraphThreadState = (
         toolResultBuffer: new Map(),
         pendingToolCallIdsByRun: new Map(),
         pendingResume: new Map(),
+        queuedTurn: null,
         interruptRunConfig: undefined,
         readyBatch: null,
+      };
+    case "turn.enqueue":
+      return {
+        ...state,
+        queuedTurn: { messages: action.messages, results: action.results },
       };
     case "results.clear":
       return {
         ...state,
+        queuedTurn: null,
         toolResultBuffer: new Map(),
         pendingToolCallIdsByRun: new Map(),
         readyBatch: null,
@@ -560,8 +604,25 @@ export const reduceLangGraphThreadState = (
       pendingResume.delete(action.groupKey);
       return { ...state, pendingResume };
     }
+    case "resume.preEventFailed": {
+      // The graph has none of the results the run left with, so they are held
+      // again, except where a newer one came in.
+      const toolResultBuffer = new Map(state.toolResultBuffer);
+      for (const message of state.startedMessages ?? [])
+        if (
+          message.type === "tool" &&
+          !toolResultBuffer.has(message.tool_call_id)
+        )
+          toolResultBuffer.set(message.tool_call_id, message);
+      return { ...state, toolResultBuffer };
+    }
     case "resume.clear":
-      return { ...state, pendingResume: new Map() };
+      return {
+        ...state,
+        pendingResume: new Map(),
+        queuedTurn: null,
+        toolResultBuffer: getHeldToolResults(state),
+      };
     case "cancellations.add": {
       const autoCancelledToolCallTokens = new Map(
         state.autoCancelledToolCallTokens,

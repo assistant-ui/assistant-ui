@@ -32,11 +32,14 @@ const agent = (action: Action): Step => ({
 });
 
 describe("TrajectoryTreeTranscript", () => {
-  it("draws a tree's prose, and a command's tokens in their classes' colors", async () => {
+  it("sends a tree's prose as text from a server, and a command's tokens in their classes' colors", async () => {
     const tree = await highlight(
       toTree(
         doc([
-          { source: "user", content: [{ type: "text", text: "Fix **it**" }] },
+          {
+            source: "user",
+            content: [{ type: "text", text: "Fix **it**\n\nNow" }],
+          },
           {
             source: "agent",
             content: [{ type: "action", action_id: "s" }],
@@ -52,7 +55,9 @@ describe("TrajectoryTreeTranscript", () => {
       ),
     );
     const html = renderToStaticMarkup(<TrajectoryTreeTranscript tree={tree} />);
-    expect(html).toContain("<p>Fix <strong>it</strong></p>");
+    expect(html).toMatch(
+      /<safe-hast class="[^"]*"><span style="white-space:pre-wrap">Fix it\nNow<\/span><\/safe-hast>/,
+    );
     expect(html).toContain('data-slot="trajectory-transcript-command"');
     expect(html).toMatch(
       /<span style="color:var\(--aui-tok-type[^"]*">l\u2060s<\/span>/,

@@ -1,5 +1,11 @@
 # cmdfold
 
+## 0.2.4
+
+### Patch Changes
+
+- [#12006](https://github.com/assistant-ui/assistant-ui/pull/12006) [`59d119e`](https://github.com/assistant-ui/assistant-ui/commit/59d119e3186e9052d718a58e24e5d2084c3ba8bd) - fix(cmdfold): fold long lines of semicolons, deep groups and deep substitutions without stalling or overflowing the stack ([@Yonom](https://github.com/Yonom))
+
 ## 0.2.3
 
 ### Patch Changes

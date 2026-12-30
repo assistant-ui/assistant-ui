@@ -66,6 +66,7 @@ const error = useAuiState((s) => {
       <ComposerPrimitiveInput
         class="w-full resize-none bg-transparent px-1 py-0.5 outline-none"
         rows="2"
+        aria-label="Edit message"
       />
       <div class="flex justify-end gap-2 text-sm">
         <ComposerPrimitiveCancel

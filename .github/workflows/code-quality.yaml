@@ -33,6 +33,8 @@ on:
       - "scripts/check-workspace-ranges.test.mjs"
       - "scripts/trust-evidence.mjs"
       - "scripts/trust-evidence.test.mjs"
+      - "scripts/update-deps.sh"
+      - "scripts/update-deps.test.sh"
       - "scripts/check-knip.mjs"
       - "scripts/check-knip.test.mjs"
       - "scripts/check-test-quality.mjs"
@@ -273,6 +275,9 @@ jobs:
         continue-on-error: true
         if: github.event_name == 'pull_request'
         run: node scripts/check-test-quality.mjs HEAD^1
+
+      - name: Test lockfile reconciliation after Expo updates
+        run: bash scripts/update-deps.test.sh
 
       - name: Test the knip baseline checker
         run: node --test scripts/check-knip.test.mjs

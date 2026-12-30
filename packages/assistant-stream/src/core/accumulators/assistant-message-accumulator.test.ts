@@ -855,6 +855,91 @@ describe("AssistantMessageAccumulator error chunks", () => {
     });
   });
 
+  it.each(["warning", "info"] as const)(
+    "lets message-finish set the final status after a %s error",
+    async (severity) => {
+      const messages = await collectStream([
+        {
+          type: "error",
+          path: [],
+          error: "Close to the rate limit",
+          severity,
+        },
+        {
+          type: "message-finish",
+          path: [],
+          finishReason: "tool-calls",
+          usage: { inputTokens: 1, outputTokens: 1 },
+        },
+      ]);
+
+      expect(messages.at(-1)!.status).toEqual({
+        type: "requires-action",
+        reason: "tool-calls",
+      });
+    },
+  );
+
+  it("keeps a critical error as the final status after message-finish", async () => {
+    const messages = await collectStream([
+      {
+        type: "error",
+        path: [],
+        error: "stream failed",
+        severity: "critical",
+      },
+      {
+        type: "message-finish",
+        path: [],
+        finishReason: "stop",
+        usage: { inputTokens: 1, outputTokens: 1 },
+      },
+    ]);
+
+    expect(messages.at(-1)!.status).toEqual({
+      type: "incomplete",
+      reason: "error",
+      error: {
+        code: "unknown",
+        message: "stream failed",
+        severity: "critical",
+      },
+    });
+  });
+
+  it("does not let a warning replace an earlier critical error", async () => {
+    const messages = await collectStream([
+      {
+        type: "error",
+        path: [],
+        error: "stream failed",
+        severity: "critical",
+      },
+      {
+        type: "error",
+        path: [],
+        error: "Close to the rate limit",
+        severity: "warning",
+      },
+      {
+        type: "message-finish",
+        path: [],
+        finishReason: "stop",
+        usage: { inputTokens: 1, outputTokens: 1 },
+      },
+    ]);
+
+    expect(messages.at(-1)!.status).toEqual({
+      type: "incomplete",
+      reason: "error",
+      error: {
+        code: "unknown",
+        message: "stream failed",
+        severity: "critical",
+      },
+    });
+  });
+
   it("drops out-of-taxonomy severity at ingestion", async () => {
     const messages = await collectStream([
       {

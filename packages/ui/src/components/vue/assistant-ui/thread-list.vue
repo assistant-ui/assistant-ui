@@ -200,7 +200,7 @@ const visibleThreadGroups = computed(
               >
                 <ThreadListItemPrimitiveTrigger
                   data-slot="aui_thread-list-item-trigger"
-                  class="focus-visible:ring-ring/50 flex h-full min-w-0 flex-1 items-center rounded-md px-2.5 text-start text-sm outline-none group-hover:pe-9 group-has-focus-visible:pe-9 group-has-data-[state=open]:pe-9 group-data-active:pe-9 focus-visible:ring-1"
+                  class="focus-visible:ring-ring/50 flex h-full min-w-0 flex-1 items-center rounded-md px-2.5 text-start text-sm outline-none group-hover:pe-9 group-has-focus-visible:pe-9 group-has-data-[state=open]:pe-9 group-data-active:pe-9 focus-visible:ring-1 [@media(hover:none)]:pe-9"
                 >
                   <span
                     data-slot="aui_thread-list-item-title"
@@ -212,7 +212,7 @@ const visibleThreadGroups = computed(
                 <DropdownMenuRoot>
                   <DropdownMenuTrigger
                     data-slot="aui_thread-list-item-more"
-                    class="data-[state=open]:bg-accent focus-visible:ring-ring/50 absolute end-1.5 top-1/2 flex size-6 -translate-y-1/2 items-center justify-center rounded-md p-0 opacity-0 outline-none group-hover:opacity-100 group-has-focus-visible:opacity-100 group-data-active:opacity-100 focus-visible:ring-1 data-[state=open]:opacity-100"
+                    class="data-[state=open]:bg-accent focus-visible:ring-ring/50 absolute end-1.5 top-1/2 flex size-6 -translate-y-1/2 items-center justify-center rounded-md p-0 outline-none focus-visible:ring-1 [@media(hover:hover)]:pointer-events-none [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:pointer-events-auto [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-has-focus-visible:pointer-events-auto [@media(hover:hover)]:group-has-focus-visible:opacity-100 [@media(hover:hover)]:group-data-active:pointer-events-auto [@media(hover:hover)]:group-data-active:opacity-100 [@media(hover:hover)]:data-[state=open]:pointer-events-auto [@media(hover:hover)]:data-[state=open]:opacity-100"
                     aria-label="More options"
                   >
                     <MoreHorizontalIcon class="size-3.5" />

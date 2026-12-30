@@ -255,19 +255,19 @@ describe("vue primitives", () => {
     unmount();
   });
 
-  it("names the textarea input unless the caller passes a name", () => {
+  it("defaults the textarea name and direction unless overridden", () => {
     const { runtime } = createTestRuntime();
     const View = defineComponent({
       setup: () => () => [
         h(ComposerPrimitiveInput),
-        h(ComposerPrimitiveInput, { name: "prompt" }),
+        h(ComposerPrimitiveInput, { name: "prompt", dir: "ltr" }),
       ],
     });
     const { el, unmount } = mountChat(runtime, View);
 
-    expect(
-      [...el.querySelectorAll("textarea")].map((textarea) => textarea.name),
-    ).toEqual(["input", "prompt"]);
+    const inputs = [...el.querySelectorAll("textarea")];
+    expect(inputs.map((input) => input.name)).toEqual(["input", "prompt"]);
+    expect(inputs.map((input) => input.dir)).toEqual(["auto", "ltr"]);
 
     unmount();
   });

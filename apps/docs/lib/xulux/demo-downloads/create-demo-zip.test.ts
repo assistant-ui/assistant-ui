@@ -2,6 +2,7 @@ import path from "node:path";
 import { strFromU8, unzipSync } from "fflate";
 import { describe, expect, it, vi } from "vitest";
 import type { createRepoSourceReader } from "@/lib/repo-source";
+import template from "../../../../../templates/default/package.json";
 import { createDemoZip } from "./create-demo-zip";
 
 const ROOT = path.resolve(__dirname, "../../../../..");
@@ -35,6 +36,8 @@ describe("sidebar demo download archives", () => {
     async (slug) => {
       const files = unzipSync(await createDemoZip(slug));
       const keys = Object.keys(files);
+      const pkg = JSON.parse(strFromU8(files["package.json"]!));
+      expect(pkg.dependencies.next).toBe(template.dependencies.next);
 
       expect(keys).toContain("components/examples/clone-thread-shell.tsx");
       expect(keys).toContain(

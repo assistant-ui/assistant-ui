@@ -462,7 +462,14 @@ describe("ThreadList", () => {
 
     await waitFor(() => expect(slots(container, "item-more")).toHaveLength(1));
 
-    fireEvent.keyDown(slots(container, "item-more")[0]!, { key: "Enter" });
+    const more = slots(container, "item-more")[0]!;
+    expect(more.className).toContain(
+      "[@media(hover:hover)]:pointer-events-none",
+    );
+    expect(slots(container, "item-trigger")[0]!.className).toContain(
+      "[@media(hover:none)]:pe-9",
+    );
+    fireEvent.keyDown(more, { key: "Enter" });
     await waitFor(() =>
       expect(texts(document.body, "item-more-item")).toEqual([
         "Rename",

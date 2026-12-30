@@ -10,16 +10,25 @@ export function mcpNameOf(name: string | undefined): {
     : { server: name.slice(5, at), tool: name.slice(at + 2) };
 }
 
-/** `text` without its `<usage>…</usage>` blocks; a start that doesn't close means no later one closes either. */
-export function withoutUsage(text: string): string {
+/** What the first `<tag>…</tag>` in `text` holds; a start that doesn't close means no later one closes either. */
+export function insideTag(text: string, tag: string): string | undefined {
+  const start = text.indexOf(`<${tag}>`);
+  const body = start + tag.length + 2;
+  const end = start < 0 ? -1 : text.indexOf(`</${tag}>`, body);
+  return end < 0 ? undefined : text.slice(body, end);
+}
+
+/** `text` without its `<tag>…</tag>` blocks. */
+export function withoutTag(text: string, tag: string): string {
+  const [open, close] = [`<${tag}>`, `</${tag}>`];
   let out = "";
   let from = 0;
   for (;;) {
-    const start = text.indexOf("<usage>", from);
-    const end = start < 0 ? -1 : text.indexOf("</usage>", start + 7);
+    const start = text.indexOf(open, from);
+    const end = start < 0 ? -1 : text.indexOf(close, start + open.length);
     if (end < 0) return out + text.slice(from);
     out += text.slice(from, start);
-    from = end + 8;
+    from = end + close.length;
   }
 }
 

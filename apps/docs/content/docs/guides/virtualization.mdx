@@ -8,7 +8,7 @@ Virtualization mounts only the messages near the viewport and represents the res
 
 ## Do you need this?
 
-Probably not. The default kit already renders message bodies with `content-visibility: auto` and `contain-intrinsic-size`, which skips paint work for off-screen messages, and `ThreadPrimitive.Viewport` handles auto-scroll. That covers typical threads. Reach for virtualization when React mount and update cost itself becomes the bottleneck: threads with hundreds to thousands of messages, or very heavy per-message content, where typing latency degrades because every message stays mounted.
+The default React thread keeps every message mounted and uses its actual height, so scrolling through earlier messages does not replace estimated heights as you read. `ThreadPrimitive.Viewport` handles automatic scrolling. Consider virtualization if opening a long thread or typing in it feels slow because many messages or expensive message parts stay mounted.
 
 ## Rows, not messages
 

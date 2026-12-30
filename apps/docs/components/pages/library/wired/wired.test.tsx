@@ -12,8 +12,10 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { registry as publishedItems } from "../../../../../registry/src/registry";
 import { WiredComposer } from "./composer";
+import { WiredMemoryChips } from "./memory-chips";
 import { WIRED_DEMO_COMPONENTS } from "./wired-demos";
 import { WIRED_DEMOS, WIRED_THREAD_FILE, wiredDemoKey } from "./wired";
+import { WiredTodoList } from "./todo-list";
 
 describe("wired demos", () => {
   it("loads a demo for every entry and no other", () => {
@@ -36,6 +38,29 @@ describe("wired demos", () => {
     const elements = WIRED_DEMOS.map((demo) => demo.element);
     expect(elements.filter((name) => !published.has(name))).toEqual([]);
     expect(new Set(elements).size).toBe(elements.length);
+  });
+});
+
+describe("WiredTodoList", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
+
+  it("leaves a failed todo out of the done count when stopped", () => {
+    render(<WiredTodoList />);
+    fireEvent.click(screen.getByRole("button", { name: "Clean up the repo" }));
+    act(() => {
+      vi.advanceTimersByTime(2_300);
+    });
+    expect(screen.getByText("failed")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /stop/i }));
+
+    expect(screen.getByText("Stopped with 1 of 4 done.")).toBeTruthy();
   });
 });
 
@@ -82,4 +107,85 @@ describe("WiredComposer", () => {
       expect(screen.getByText(reply)).toBeTruthy();
     },
   );
+
+  it("wraps a long command in the reply that repeats it", () => {
+    const command = `/${"path".repeat(40)}`;
+    render(<WiredComposer />);
+    fireEvent.change(screen.getByRole("textbox", { name: "Message" }), {
+      target: { value: command },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+    act(() => {
+      vi.advanceTimersByTime(1_800);
+    });
+
+    const reply = screen.getByText(`Ran ${command}.`, { exact: false });
+    expect(reply.classList.contains("break-words")).toBe(true);
+  });
+});
+
+describe("WiredMemoryChips", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
+
+  const say = (message: string) => {
+    fireEvent.change(screen.getByRole("textbox", { name: "Message" }), {
+      target: { value: message },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+    act(() => {
+      vi.advanceTimersByTime(3_000);
+    });
+  };
+  const forget = (text: string) =>
+    fireEvent.click(screen.getByRole("button", { name: `Forget "${text}"` }));
+  const remembered = () =>
+    screen
+      .getAllByRole("button", { name: /^Forget/ })
+      .map((button) => button.parentElement?.textContent);
+
+  it("carries kept and forgotten facts into the next message", () => {
+    render(<WiredMemoryChips />);
+    say("I like tea");
+    forget("Prefers TypeScript");
+    say("I like coffee");
+
+    expect(remembered()).toEqual([
+      "Works in a pnpm monorepo",
+      "I like tea",
+      "I like coffee",
+    ]);
+    expect(screen.getByText("remembered 1")).toBeTruthy();
+  });
+
+  it("keeps one chip for a fact said twice, and learns a forgotten one again", () => {
+    render(<WiredMemoryChips />);
+    say("I like tea");
+    say("I like tea");
+    expect(remembered().filter((text) => text === "I like tea")).toHaveLength(
+      1,
+    );
+    expect(screen.getByText("remembered 1")).toBeTruthy();
+
+    forget("I like tea");
+    say("I like tea");
+    expect(remembered()).toContain("I like tea");
+  });
+
+  it("updates a fact it already knew when it is said again", () => {
+    render(<WiredMemoryChips />);
+    say("Prefers TypeScript");
+
+    expect(remembered()).toEqual([
+      "Prefers TypeScript",
+      "Works in a pnpm monorepo",
+    ]);
+    expect(screen.getByText("remembered 1")).toBeTruthy();
+  });
 });

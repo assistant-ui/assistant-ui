@@ -1039,6 +1039,9 @@ describe("Thread", () => {
 
     await render();
 
+    expect(
+      container.querySelector('[aria-label="Edit message"]'),
+    ).not.toBeNull();
     expect(container.textContent).toContain("Cancel");
     expect(container.textContent).toContain("Update");
   });

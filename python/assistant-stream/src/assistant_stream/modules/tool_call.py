@@ -1,5 +1,6 @@
 import asyncio
-from typing import Any, AsyncGenerator
+from threading import Lock
+from typing import TYPE_CHECKING, Any, AsyncGenerator
 from assistant_stream.identifiers import generate_prefixed_id
 from assistant_stream.queue_stream import enqueue_threadsafe, queue_stream
 from assistant_stream.assistant_stream_chunk import (
@@ -12,6 +13,9 @@ from assistant_stream.assistant_stream_chunk import (
     ToolModelContentPart,
     ToolResultChunk,
 )
+
+if TYPE_CHECKING:
+    from assistant_stream._run_controller import RunController
 
 
 def generate_openai_style_tool_call_id():
@@ -32,8 +36,10 @@ class ToolCallController:
         self.tool_call_id = tool_call_id
         self.queue = queue
         self.loop = asyncio.get_running_loop()
+        self._close_lock = Lock()
         self._closed = False
         self._discarded = False
+        self._run: RunController | None = None
 
         begin_chunk = ToolCallBeginChunk(
             tool_call_id=self.tool_call_id,
@@ -43,6 +49,15 @@ class ToolCallController:
         )
         self.queue.put_nowait(begin_chunk)
 
+    def _emit(self, chunk: AssistantStreamChunk | None) -> None:
+        run = self._run
+        if run is None:
+            enqueue_threadsafe(self.loop, self.queue, chunk)
+        elif chunk is None:
+            self._run = None
+        else:
+            run._emit_tool_chunk(self, chunk)
+
     def append_args_text(self, args_text_delta: str) -> None:
         """Append an args text delta to the stream."""
         if self._closed:
@@ -51,13 +66,13 @@ class ToolCallController:
             tool_call_id=self.tool_call_id,
             args_text_delta=args_text_delta,
         )
-        enqueue_threadsafe(self.loop, self.queue, chunk)
+        self._emit(chunk)
 
     def set_approval(self, approval: ToolCallApproval) -> None:
         chunk = ToolCallApprovalChunk(tool_call_id=self.tool_call_id, approval=approval)
         if self._closed:
             return
-        enqueue_threadsafe(self.loop, self.queue, chunk)
+        self._emit(chunk)
 
     def set_result(self, result: Any) -> None:
         """
@@ -105,29 +120,25 @@ class ToolCallController:
             messages=messages,
             model_content=model_content,
         )
-        enqueue_threadsafe(self.loop, self.queue, chunk)
+        self._emit(chunk)
         if not is_preliminary:
             self.close()
 
     def discard(self) -> None:
         """Drop every chunk not yet forwarded and end the stream; later calls do nothing."""
         self._discarded = True
-        if self._closed:
-            return
-        self._closed = True
-        enqueue_threadsafe(self.loop, self.queue, None)
+        self.close()
 
     def close(self) -> None:
         """Close the stream."""
-        if self._closed:
-            return
-        self._closed = True
-        enqueue_threadsafe(
-            self.loop,
-            self.queue,
-            ToolCallArgsTextFinishChunk(tool_call_id=self.tool_call_id),
-        )
-        enqueue_threadsafe(self.loop, self.queue, None)
+        # Disposal must not send the run sentinel while a worker is scheduling the finish.
+        with self._close_lock:
+            if self._closed:
+                return
+            self._closed = True
+            if not self._discarded:
+                self._emit(ToolCallArgsTextFinishChunk(tool_call_id=self.tool_call_id))
+            self._emit(None)
 
 
 async def create_tool_call(

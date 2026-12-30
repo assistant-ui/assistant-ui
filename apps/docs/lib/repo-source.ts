@@ -187,9 +187,10 @@ export function snapshotSourceReader(
   return reader;
 }
 
-async function mapBounded<T, R>(
+export async function mapBounded<T, R>(
   items: readonly T[],
   run: (item: T) => Promise<R>,
+  limit = READ_CONCURRENCY,
 ): Promise<R[]> {
   const results: R[] = new Array<R>(items.length);
   let index = 0;
@@ -202,9 +203,7 @@ async function mapBounded<T, R>(
   }
 
   await Promise.all(
-    Array.from({ length: Math.min(READ_CONCURRENCY, items.length) }, () =>
-      worker(),
-    ),
+    Array.from({ length: Math.min(limit, items.length) }, () => worker()),
   );
 
   return results;

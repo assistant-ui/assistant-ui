@@ -101,6 +101,26 @@ describe("MarkdownText component overrides", () => {
     }
   });
 
+  it("keeps code left to right on an RTL page and leaves prose alone", () => {
+    mocks.messagePartText.text =
+      "```tsx\nconst answer = 42;\n```\n\n```text\nمرحبا.\n```\n\n```\nأهلا.\n```";
+    try {
+      render(
+        <div dir="rtl">
+          <MarkdownText />
+        </div>,
+      );
+
+      const directionOf = (text: string) =>
+        screen.getByText(text).closest("[dir]")?.getAttribute("dir");
+      expect(directionOf("const answer = 42;")).toBe("ltr");
+      expect(directionOf("مرحبا.")).toBe("rtl");
+      expect(directionOf("أهلا.")).toBe("rtl");
+    } finally {
+      mocks.messagePartText.text = "```tsx\nconst answer = 42;\n```";
+    }
+  });
+
   it("routes a fenced language through componentsByLanguage", () => {
     mocks.messagePartText.text =
       "```mermaid\ngraph TD; A-->B\n```\n\n```tsx\nconst answer = 42;\n```";

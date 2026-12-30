@@ -98,6 +98,13 @@ const fieldChanges: {
     new Map([["a3", { type: "incomplete", reason: "error" } as const]]),
     ["a3"],
   ],
+  getFailedReplyStatus: [
+    (message) =>
+      message === messages[7]
+        ? { type: "incomplete", reason: "error" }
+        : undefined,
+    ["a7"],
+  ],
   unknownOutcomeMessageIds: [new Set(["a3"]), ["a3"]],
   messageTiming: [
     {

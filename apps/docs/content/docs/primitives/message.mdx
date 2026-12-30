@@ -45,7 +45,8 @@ function AssistantMessage() {
         <MessagePrimitive.Parts>
           {({ part }) => {
             if (part.type === "text") return <AssistantText />;
-            return part.toolUI ?? null;
+            if (part.type === "tool-call") return part.toolUI ?? null;
+            return null;
           }}
         </MessagePrimitive.Parts>
       </div>

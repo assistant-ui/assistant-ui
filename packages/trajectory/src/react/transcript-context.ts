@@ -1,7 +1,6 @@
 "use client";
 
 import { createContext, useContext } from "react";
-import type { SubagentNode } from "../tree/nodes.ts";
 
 /**
  * A step the transcript draws with its generic view, for its host to notice
@@ -19,12 +18,8 @@ export interface TrajectoryFallback {
 export interface TranscriptContextValue {
   /** Says a generic view drew something (TrajectoryFallback), once per kind and name per transcript. */
   fallback: (fallback: TrajectoryFallback) => void;
-  /** The subagents each call started, by the call's id. */
-  subagents: ReadonlyMap<string, SubagentNode[]>;
-  /** The calls the tree holds: a notification points back at one only when it is here (a page may hold some steps). */
-  calls: ReadonlySet<string>;
   /** The element that scrolls: a response stays inside it. */
-  scroller: HTMLDivElement | null;
+  scroller: HTMLElement | null;
 }
 
 export const TranscriptContext = createContext<TranscriptContextValue | null>(

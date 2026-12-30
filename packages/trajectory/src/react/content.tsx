@@ -1,29 +1,32 @@
 "use client";
 
 import {
-  createContext,
   createElement,
   Fragment,
   memo,
-  useContext,
+  useEffect,
+  useLayoutEffect,
   useMemo,
+  useRef,
+  useState,
+  type ClipboardEvent,
   type CSSProperties,
   type ReactNode,
 } from "react";
-import type { Element, ElementContent, Root } from "hast";
-import { textOf, tokenRuns, TOKEN_CLASSES, type Code } from "../tree/nodes.ts";
+import type { Element } from "hast";
+import {
+  defineSafeHast,
+  type SafeHast,
+  type SafeHastElement,
+  type SafeNode,
+} from "../safe-hast-element.ts";
+import { forClipboard } from "./command-text.ts";
+import { tokenColor } from "../token-color.ts";
+import { textOf, tokenRuns, type Code } from "../tree/nodes.ts";
 
 /** Classes joined, the falsy ones left out. */
 export const cn = (...classes: (string | false | null | undefined)[]) =>
   classes.filter(Boolean).join(" ");
-
-/** A token class's color: github-light's and github-dark-dimmed's, unless the page sets `--aui-tok-<class>`. */
-const tokenStyle = (cls: number): CSSProperties => {
-  const [name, light, dark] = TOKEN_CLASSES[cls] ?? TOKEN_CLASSES[0]!;
-  return {
-    color: `var(--aui-tok-${name}, light-dark(${light}, ${dark}))`,
-  };
-};
 
 export interface Token {
   text: string;
@@ -98,7 +101,9 @@ export function TokenSpan({
     <span
       className={token.muted ? "text-muted-foreground!" : undefined}
       style={{
-        ...(token.cls !== 0 || token.muted ? tokenStyle(token.cls) : {}),
+        ...(token.cls !== 0 || token.muted
+          ? { color: tokenColor(token.cls) }
+          : {}),
         ...style,
       }}
     >
@@ -141,7 +146,7 @@ export function CodeBlock({
 const BOXED_CODE =
   "[&_pre]:rounded-md! [&_pre]:border-t! [&_pre]:px-3! [&_pre]:py-2.5! [&_pre]:text-[12.5px]!";
 
-/** A code element in a popover or in prose: boxed, its lines as written (those from `rows[0]` up to `rows[1]` when given). */
+/** A code element in a popover: boxed, its lines as written (those from `rows[0]` up to `rows[1]` when given). */
 export function CodeView({
   code,
   rows,
@@ -169,147 +174,62 @@ export function CodeView({
 }
 
 const MARKDOWN =
-  "min-w-0 break-words [&_a]:underline [&_a]:underline-offset-2 [&_blockquote]:border-s-2 [&_blockquote]:ps-3 [&_h1]:font-semibold [&_h2]:font-semibold [&_h3]:font-semibold [&_hr]:border-border [&_li+li]:mt-1 [&_ol]:list-decimal [&_ol]:ps-5 [&_ul]:list-disc [&_ul]:ps-5 [&>*+*]:mt-2.5 [&_:not(pre)>code]:bg-foreground/[0.06] [&_:not(pre)>code]:rounded-sm [&_:not(pre)>code]:px-1 [&_:not(pre)>code]:py-px [&_:not(pre)>code]:font-mono [&_:not(pre)>code]:text-[0.9em]";
+  "block min-w-0 [&_pre]:border-border/50 [&_pre]:bg-muted/30 [&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:border [&_pre]:px-3 [&_pre]:py-2.5 [&_pre]:font-mono [&_pre]:text-[12.5px] [&_pre]:leading-relaxed [&_table]:w-full [&_table]:border-collapse [&_table]:text-[13px] [&_td]:border-b [&_td]:py-1 [&_td]:pe-3 [&_td]:align-top [&_th]:border-b [&_th]:py-1 [&_th]:pe-3 [&_th]:text-start [&_th]:font-medium break-words [&_a]:underline [&_a]:underline-offset-2 [&_blockquote]:border-s-2 [&_blockquote]:ps-3 [&_h1]:font-semibold [&_h2]:font-semibold [&_h3]:font-semibold [&_hr]:border-border [&_li+li]:mt-1 [&_ol]:list-decimal [&_ol]:ps-5 [&_ul]:list-disc [&_ul]:ps-5 [&>*+*]:mt-2.5 [&_:not(pre)>code]:bg-foreground/[0.06] [&_:not(pre)>code]:rounded-sm [&_:not(pre)>code]:px-1 [&_:not(pre)>code]:py-px [&_:not(pre)>code]:font-mono [&_:not(pre)>code]:text-[0.9em]";
 
-/** Whether an element sits inside a link, where an image can't be another one. */
-const InLink = createContext(false);
+// React warns about a layout effect on a server, where neither runs.
+const useBrowserLayoutEffect =
+  typeof document === "undefined" ? useEffect : useLayoutEffect;
 
-/** A remote image would tell the run's author who opened it: a link instead, or text inside a link. */
-function Image({ src, alt }: { src: string; alt: string }) {
-  const inLink = useContext(InLink);
-  return src && !inLink ? (
-    <a href={src} target="_blank" rel="noopener noreferrer">
-      {alt || src}
-    </a>
-  ) : (
-    <span>{alt || (inLink ? "image" : "")}</span>
-  );
-}
+const LINES = new Set(["p", "li", "tr", "pre", "hr", "br", "blockquote"]);
 
-/** The elements prose holds (mdast-util-to-hast's output): any other is drawn as its children. */
-const TAGS = new Set([
-  "p",
-  "h1",
-  "h2",
-  "h3",
-  "h4",
-  "h5",
-  "h6",
-  "hr",
-  "blockquote",
-  "ol",
-  "ul",
-  "li",
-  "table",
-  "thead",
-  "tbody",
-  "tr",
-  "th",
-  "td",
-  "pre",
-  "code",
-  "em",
-  "strong",
-  "del",
-  "br",
-  "sup",
-  "sub",
-  "section",
-  "span",
-  "div",
-]);
-
-const PROPS: Record<string, string> = {
-  className: "className",
-  id: "id",
-  start: "start",
-  title: "title",
-  dataFootnotes: "data-footnotes",
-  dataFootnoteRef: "data-footnote-ref",
-  dataFootnoteBackref: "data-footnote-backref",
-  ariaDescribedBy: "aria-describedby",
-  ariaLabel: "aria-label",
-};
-
-function propsOf(element: Element): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(element.properties)) {
-    const name = PROPS[key];
-    if (name === undefined || value === undefined || value === null) continue;
-    out[name] = Array.isArray(value) ? value.join(" ") : value;
-  }
-  const align = element.properties["align"];
-  if (typeof align === "string") out["style"] = { textAlign: align };
-  return out;
-}
-
-function nodesOf(nodes: readonly ElementContent[]): ReactNode {
-  return nodes.map((node, i) => <HastNode key={i} node={node} />);
-}
-
-/** A hast node of prose, drawn as react-markdown draws it. */
-function HastNode({ node }: { node: ElementContent }): ReactNode {
+/** Prose's text, its blocks, table cells and breaks apart. */
+function writtenOut(node: SafeHast | SafeNode): string {
   if (node.type === "text") return node.value;
-  if (node.type !== "element") return null;
-  const children = () => nodesOf(node.children);
-  switch (node.tagName) {
-    case "pre": {
-      const code = node.children.find(
-        (child): child is Element =>
-          child.type === "element" && child.tagName === "code",
-      );
-      return code ? <CodeView code={code} /> : <pre>{children()}</pre>;
-    }
-    case "a": {
-      const href = node.properties["href"];
-      return typeof href === "string" && href ? (
-        <a href={href} target="_blank" rel="noopener noreferrer">
-          <InLink.Provider value>{children()}</InLink.Provider>
-        </a>
-      ) : (
-        <span>{children()}</span>
-      );
-    }
-    case "img":
-      return (
-        <Image
-          src={String(node.properties["src"] ?? "")}
-          alt={String(node.properties["alt"] ?? "")}
-        />
-      );
-    case "input":
-      return (
-        <input
-          type="checkbox"
-          checked={node.properties["checked"] === true}
-          disabled
-          readOnly
-        />
-      );
-    case "table":
-      return (
-        <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-[13px] [&_td]:border-b [&_td]:py-1 [&_td]:pe-3 [&_td]:align-top [&_th]:border-b [&_th]:py-1 [&_th]:pe-3 [&_th]:text-start [&_th]:font-medium">
-            {children()}
-          </table>
-        </div>
-      );
-    default:
-      return TAGS.has(node.tagName) ? (
-        createElement(
-          node.tagName,
-          propsOf(node),
-          ...(node.children.length ? [children()] : []),
-        )
-      ) : (
-        <>{children()}</>
-      );
-  }
+  const text = node.children.map(writtenOut).join("");
+  if (node.type === "root") return text;
+  const { tagName } = node;
+  if (tagName === "td" || tagName === "th") return `${text} `;
+  return LINES.has(tagName) || /^h\d$/.test(tagName) ? `${text}\n` : text;
 }
 
-/** Prose: hast from markdown, drawn as a transcript's markdown. */
-export const Prose = memo(function Prose({ root }: { root: Root }) {
-  return (
-    <div className={MARKDOWN}>{nodesOf(root.children as ElementContent[])}</div>
+/** Copies what is selected without what a terminal would obey; the browser's own copy when there is none of it. */
+function copyClean(event: ClipboardEvent<HTMLElement>) {
+  const text = window.getSelection()?.toString() ?? "";
+  const clean = forClipboard(text);
+  if (clean === text) return;
+  event.clipboardData.setData("text/plain", clean);
+  event.preventDefault();
+}
+
+/**
+ * Prose: hast from markdown, drawn by `<safe-hast>`. A server renders its text
+ * alone, which the element replaces as it is given the tree: React holds that
+ * first text for good, so it never touches what the element drew.
+ */
+export const Prose = memo(function Prose({
+  root,
+}: {
+  root: SafeHast & { data?: { written?: true } };
+}) {
+  const ref = useRef<SafeHastElement>(null);
+  const written = root.data?.written;
+  // As written, only the line break that ends its paragraph goes.
+  const [text] = useState(() =>
+    written ? writtenOut(root).replace(/\n$/, "") : writtenOut(root).trim(),
+  );
+  useBrowserLayoutEffect(() => {
+    defineSafeHast();
+    ref.current!.tree = root;
+  }, [root]);
+  // `class`: React 18 passes a custom element's props on as they are named.
+  return createElement(
+    "safe-hast",
+    {
+      ref,
+      class: cn(MARKDOWN, written && "whitespace-pre-wrap"),
+      onCopy: copyClean,
+    },
+    // Its blocks each on a line of their own, until the element draws them.
+    createElement("span", { style: { whiteSpace: "pre-wrap" } }, text),
   );
 });

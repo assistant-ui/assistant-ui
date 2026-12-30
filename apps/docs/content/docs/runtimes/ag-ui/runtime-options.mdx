@@ -353,6 +353,8 @@ Do not set it for a host that rebuilds the run from `messages`, which then has n
 
 By default the runtime cancels pending client-side tool calls without an explicit steer away. When tool calls are still unresolved and the user sends a new message, edits an earlier one, or reloads, every unresolved tool call receives the same cancellation error result, the assistant message is completed, and the run proceeds with those cancellations in its history. Set `autoCancelPendingToolCalls: false` to opt out, in which case pending tool calls stay unresolved on a plain send and [steering away](#steering-away-from-an-interrupt) remains the explicit way to cancel them.
 
+Stop cancels a running frontend tool without starting a run. The cancellation is recorded as the call's result and goes with the next request: the user's next message, or the answer to another call the turn still waits for.
+
 Pending interrupts are never auto-cancelled: sending while an interrupt is open still throws, and the interrupt must be answered with `useAgUiSubmitInterruptResponses` or discarded with `useAgUiSteerAway`.
 
 ## Subagents

@@ -85,6 +85,27 @@ describe("AudioPlayer", () => {
     expect(screen.getByText("0:12 / 2:05")).toBeTruthy();
   });
 
+  it.each([
+    [3_599, "59:59"],
+    [3_600, "1:00:00"],
+    [3_900, "1:05:00"],
+    [36_065, "10:01:05"],
+  ])("shows %d seconds as %s", (seconds, label) => {
+    const durationMs = seconds * 1000;
+    render(
+      <>
+        <AudioPlayer src="https://example.com/a.mp3" durationMs={durationMs} />
+        <VideoPlayer src="https://example.com/a.mp4" durationMs={durationMs} />
+      </>,
+    );
+
+    expect(screen.getByText(`0:00 / ${label}`)).toBeTruthy();
+    expect(screen.getByText(label)).toBeTruthy();
+    expect(screen.getByRole("slider").getAttribute("aria-valuetext")).toBe(
+      `0:00 of ${label}`,
+    );
+  });
+
   it("seeks the media element", () => {
     const { container } = render(
       <AudioPlayer

@@ -68,6 +68,31 @@ function TestThread(props: ThreadProps) {
   );
 }
 
+function MessageActionsTestThread() {
+  const runtime = useLocalRuntime(adapter, {
+    initialMessages: [
+      { role: "user", content: "First question" },
+      {
+        role: "assistant",
+        content: "First answer",
+        status: { type: "complete", reason: "stop" },
+      },
+      { role: "user", content: "Second question" },
+      {
+        role: "assistant",
+        content: "Second answer",
+        status: { type: "complete", reason: "stop" },
+      },
+    ],
+  });
+
+  return (
+    <AssistantRuntimeProvider runtime={runtime}>
+      <Thread autoFocus={false} />
+    </AssistantRuntimeProvider>
+  );
+}
+
 function RunningAssistantTestThread(props: ThreadProps) {
   const runtime = useExternalStoreRuntime<ThreadMessageLike>({
     messages: [
@@ -370,6 +395,24 @@ afterEach(async () => {
 });
 
 describe("Thread", () => {
+  it("keeps earlier message actions keyboard focusable without hovering", () => {
+    render(<MessageActionsTestThread />);
+
+    const actions = [
+      ...screen.getAllByRole("button", { name: "Edit" }),
+      ...screen.getAllByRole("button", { name: "Copy" }),
+      ...screen.getAllByRole("button", { name: "Refresh" }),
+    ];
+    expect(actions).toHaveLength(6);
+
+    for (const button of actions) {
+      expect(button.tabIndex).toBe(0);
+      expect((button as HTMLButtonElement).disabled).toBe(false);
+      act(() => button.focus());
+      expect(document.activeElement).toBe(button);
+    }
+  });
+
   it("opens the tool group while an interrupt requires action and restores the user's open state", async () => {
     const view = render(<ApprovalTestThread pending={false} />);
     const group = screen.getByRole("button", { name: "2 tool calls" });
@@ -528,6 +571,16 @@ describe("Thread", () => {
     expect(
       content?.querySelector('[data-slot="aui_assistant-message-indicator"]'),
     ).toBeNull();
+  });
+
+  it("distinguishes the edit field from the message input", async () => {
+    render(<UserMessageTestThread />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+
+    const editor = screen.getByRole("textbox", { name: "Edit message" });
+    expect((editor as HTMLTextAreaElement).value).toBe("Hello again");
+    expect(screen.getByRole("textbox", { name: "Message input" })).toBeTruthy();
   });
 
   it("hides the empty user attachment wrapper", async () => {

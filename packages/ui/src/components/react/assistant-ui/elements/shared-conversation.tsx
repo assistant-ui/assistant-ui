@@ -55,7 +55,7 @@ export function SharedConversation({
           <div
             key={turn.id}
             className={cn(
-              "text-[13px] leading-relaxed",
+              "text-[13px] leading-relaxed break-words",
               turn.role === "user"
                 ? "bg-foreground/[0.05] ms-auto max-w-[85%] rounded-2xl px-3 py-2"
                 : "text-foreground/70",

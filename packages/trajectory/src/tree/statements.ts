@@ -12,6 +12,36 @@ export interface RecordedCommand {
   redirects?: readonly { fd: "stdout" | "stderr" }[] | undefined;
 }
 
+const OPERATORS = ["&&", "||", "|&", "|", ";", "&"];
+
+/**
+ * Where `text`, up to `end`, stops before a trailing operator, or a `;` with one of `words` after it, and the spaces
+ * there; `end` without one. It reads from the end: a pattern that starts with spaces is tried again at each of them.
+ */
+function beforeOperator(
+  text: string,
+  end: number,
+  words: readonly string[] = ["then", "do"],
+): number {
+  const back = (at: number) => {
+    while (at > 0 && /\s/.test(text[at - 1]!)) at--;
+    return at;
+  };
+  for (const word of words) {
+    const at = text.endsWith(word, end) ? back(end - word.length) : 0;
+    if (text[at - 1] === ";") return back(at - 1);
+  }
+  const operator = OPERATORS.find((one) => text.endsWith(one, end));
+  return operator ? back(end - operator.length) : end;
+}
+
+/** `text` without the closing brackets at its end. */
+function withoutParens(text: string): string {
+  let end = text.length;
+  while (text[end - 1] === ")") end--;
+  return text.slice(0, end);
+}
+
 /**
  * A command's text as a line of the folded command holds it, to match with
  * what bash ran: no `if`/`then`/`do` around it, no `&&` or `;` after it,
@@ -21,11 +51,8 @@ function bare(text: string): string {
   let t = text.split("\n", 1)[0]!.trim();
   for (let was = ""; was !== t;) {
     was = t;
-    t = t
-      .replace(/^(?:[({!]|(?:if|elif|while|until|then|do|else)\s)\s*/, "")
-      .replace(/(?:&&|\|\||\|&|\||;|&)$/, "")
-      .replace(/;\s*(?:then|do)$/, "")
-      .trim();
+    t = t.replace(/^(?:[({!]|(?:if|elif|while|until|then|do|else)\s)\s*/, "");
+    t = t.slice(0, beforeOperator(t, t.length)).trim();
   }
   return t.replace(/(^|\s)1>&/g, "$1>&").replace(/\s+/g, "");
 }
@@ -57,8 +84,7 @@ const NOT_A_COMMAND =
   /^(?:(?:done|fi|esac|\}|\)|else|then|do)\W*|(?:[A-Za-z_]\w*=\S*\s+)*(?:[A-Za-z_]\w*=)?\$\()$/;
 
 /** Where a line's command ends: before a trailing `&&`, `||`, `|`, `;` or `&`. */
-const endOf = (line: string) =>
-  line.trimEnd().replace(/\s*(?:&&|\|\||\|&|\||;|&)$/, "").length;
+const endOf = (line: string) => beforeOperator(line, line.trimEnd().length, []);
 
 /**
  * Which lines go on with a command an earlier line started: inside a quote it
@@ -149,7 +175,7 @@ export function statementsOf<C extends RecordedCommand>(
     const match = (i: number) => {
       if (!commandLine[i]) return false;
       if (keys[i] === key) return true;
-      if (keys[i]!.replace(/\)+$/, "") !== key) return false;
+      if (withoutParens(keys[i]!) !== key) return false;
       paren.add(i);
       return true;
     };
@@ -170,10 +196,7 @@ export function statementsOf<C extends RecordedCommand>(
         line.slice(start, end),
       );
       if (head) start += head[0].length;
-      const tail = /\s*(?:(?:&&|\|\||\|&|\||;|&)|;\s*(?:then|do))$/.exec(
-        line.slice(start, end),
-      );
-      if (tail) end -= tail[0].length;
+      end = Math.max(start, beforeOperator(line, end));
       if (paren.has(i) && line[end - 1] === ")" && ran.has(i)) end--;
     }
     const close = closes.get(i);

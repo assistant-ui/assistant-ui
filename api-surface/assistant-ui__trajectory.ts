@@ -1,8 +1,8 @@
-import { Element, Root } from "hast";
+import { Data, Element, Root, Text } from "hast";
 
-import { ComponentProps } from "react";
+import { ComponentProps, ReactNode } from "react";
 
-import { Data, Node, Parent } from "unist";
+import { Data as Data$1, Node, Parent } from "unist";
 
 interface Action {
   action_id: string;
@@ -101,6 +101,11 @@ interface BakeoffCommand {
   end_time?: string;
 }
 
+declare const Base: {
+  new (): HTMLElement;
+  prototype: HTMLElement;
+};
+
 interface BlobReference {
   digest?: string;
   uri?: string;
@@ -132,6 +137,11 @@ interface CallNode extends Parent {
   }[];
   message?: Prose;
   task?: Task;
+  inputBytes?: number;
+  subagent?: {
+    name?: string;
+    thread?: string;
+  };
   notices?: Notice[];
   instructions?: Prose;
   progress?: Prose;
@@ -140,7 +150,7 @@ interface CallNode extends Parent {
   ];
 }
 
-type CallStatus = "done" | "failed" | "unknown";
+type CallStatus = "done" | "failed" | "running" | "unknown";
 
 interface CanonicalAction {
   type?: string;
@@ -232,12 +242,10 @@ interface ClaudeCodeFoldOptions {
     meta?: Json$1;
     parent: string;
   };
-  persisted?: (name: string) => string | undefined;
+  persisted?: (name: string, call: string) => string | undefined;
 }
 
-interface Code extends Element {
-  tagName: "code";
-}
+type Code = SafeCode;
 
 interface CodexFoldOptions {
   path: string;
@@ -433,6 +441,12 @@ type Line = [
   ][]
 ];
 
+interface LogEntry {
+  text: string;
+  at: number;
+  end: number;
+}
+
 interface LogFold {
   line(text: string, n: number): void;
   readonly replay: {
@@ -450,8 +464,106 @@ interface LogFold {
   readonly cost: number | undefined;
 }
 
+interface LogFormat {
+  agent: string;
+  pick(lines: Iterable<LogEntry>, options: {
+    count: number;
+    tip?: string;
+  }): {
+    lines: (LogEntry & {
+      id: string;
+      isBelow?: true;
+    })[];
+    above: MessagePage["above"];
+  };
+  fold(saved?: (path: string, call: string) => string | undefined): LogFold;
+  marksEnd?: boolean;
+}
+
 interface MediaSource extends BlobReference {
   duration_sec?: number;
+}
+
+interface Message {
+  type: "message";
+  id: string;
+  role: "assistant" | "system" | "user";
+  status: "done" | "failed" | "interrupted" | "streaming";
+  harness: string;
+  model?: string;
+  from?: {
+    name?: string;
+    channel?: string;
+    event?: string;
+    signed?: true;
+  };
+  at?: string;
+  tokens?: {
+    input?: number;
+    output?: number;
+  };
+  children: MessagePart[];
+  more?: number;
+}
+
+interface MessageCall {
+  type: "call";
+  id: string;
+  name: string;
+  status: "done" | "failed" | "running" | "unknown";
+  input: Record<string, unknown>;
+  inputBytes?: number;
+  preview?: string;
+  bytes?: number;
+  error?: string;
+  subagent?: {
+    name?: string;
+    thread?: string;
+  };
+}
+
+type MessageNode = Part$1 | CallNode | Extract<MessagePart, {
+  type: "error" | "media";
+}> | {
+  type: "compaction";
+  summary?: Prose;
+  bytes?: number;
+};
+
+interface MessagePage {
+  messages: Message[];
+  above: {
+    at: number;
+    line: string;
+    log?: string;
+  } | undefined;
+}
+
+type MessagePart = {
+  type: "reasoning" | "text";
+  text: string;
+  bytes?: number;
+} | MessageCall | {
+  type: "media";
+  mediaType: string;
+} | {
+  type: "compaction";
+  summary?: string;
+  bytes?: number;
+} | {
+  type: "error";
+  message: string;
+  bytes?: number;
+};
+
+interface MessageTree extends Omit<Message, "children"> {
+  children: MessageNode[];
+}
+
+interface MessageTreeOptions {
+  maxBytes: number;
+  cwd?: string;
+  plain?: boolean;
 }
 
 type Meta = string | {
@@ -487,6 +599,8 @@ type MountOp = {
 
 declare const NAMESPACE = "com.assistant-ui.tracelake";
 
+type NoProperties = Record<string, never>;
+
 interface Notice {
   at?: number;
   status?: string;
@@ -498,7 +612,7 @@ interface Notice {
   result?: Prose;
 }
 
-interface NoticePart extends Data {
+interface NoticePart extends Data$1 {
   part: "notice";
   lines: number;
   chars: number;
@@ -527,6 +641,31 @@ interface OutputContentPart {
 
 type OutputContentPartType = Open<"audio" | "data" | "document" | "image" | "reasoning" | "text" | "video">;
 
+declare const PLAIN_TAGS: readonly [
+  "p",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "hr",
+  "br",
+  "blockquote",
+  "ul",
+  "li",
+  "table",
+  "thead",
+  "tbody",
+  "tr",
+  "pre",
+  "em",
+  "strong",
+  "del",
+  "sup",
+  "sub"
+];
+
 type Part = {
   kind: "plumbing";
   start: number;
@@ -538,7 +677,11 @@ type Part = {
   language: string;
 };
 
-type Part$1 = (Prose & {
+type Part$1 = {
+  data: {
+    bytes?: number;
+  };
+} & ((Prose & {
   data: {
     part: "prompt" | "text" | "thought";
   };
@@ -558,7 +701,7 @@ type Part$1 = (Prose & {
   };
 }) | (Prose & {
   data: NoticePart;
-});
+}));
 
 interface Piece {
   text: string;
@@ -594,19 +737,22 @@ interface Piece$1 {
   muted?: number[];
 }
 
-interface Plain extends Root {
-  data?: Data;
+interface Plain extends SafeHast {
+  data?: Data$1;
 }
+
+type PlainTag = (typeof PLAIN_TAGS)[number];
 
 interface Principal {
   identifier?: string;
   extensions?: Extensions;
 }
 
-interface Prose extends Root {
-  data: Data & {
+interface Prose extends SafeHast {
+  data: Data$1 & {
     lines: number;
     chars: number;
+    written?: true;
   };
 }
 
@@ -645,6 +791,7 @@ interface Redirect {
 
 type ResultNode = Node & {
   type: "result";
+  bytes?: number;
 } & ({
   kind: "terminal";
   terminals: Terminal[];
@@ -684,6 +831,43 @@ type ResultNode = Node & {
 });
 
 type Role = "edit" | "neutral" | "read";
+
+interface SafeCode extends SafeElementOf<"code", {
+  className?: [
+    `language-${string}`
+  ];
+}> {
+  data?: Data & {
+    tokens?: number[];
+  };
+}
+
+type SafeElement = SafeElementOf<PlainTag, NoProperties> | SafeElementOf<"ol", {
+  start?: number;
+}> | SafeElementOf<"td" | "th", {
+  align?: "center" | "left" | "right";
+}> | SafeElementOf<"a", {
+  href: string;
+}> | SafeCode;
+
+interface SafeElementOf<Tag extends string, Properties extends Element["properties"]> extends Element {
+  tagName: Tag;
+  properties: Properties;
+  children: SafeNode[];
+}
+
+interface SafeHast extends Root {
+  children: SafeNode[];
+}
+
+declare class SafeHastElement extends Base {
+  #private;
+  get tree(): SafeHast | undefined;
+  set tree(tree: SafeHast | undefined);
+  connectedCallback(): void;
+}
+
+type SafeNode = Text | SafeElement;
 
 interface Session {
   title?: string;
@@ -816,6 +1000,12 @@ interface SubagentNode extends Parent {
   children: (StepNode | SubagentNode)[];
 }
 
+interface T3CodeFoldOptions {
+  path: string;
+  thread: string;
+  session?: string;
+}
+
 declare const TOKEN_CLASSES: readonly (readonly [
   name: string,
   light: string,
@@ -825,7 +1015,7 @@ declare const TOKEN_CLASSES: readonly (readonly [
 
 declare const TRAJECTORY_SCHEMA_VERSION = "trajectory-v1";
 
-declare const TREE_VERSION = 4;
+declare const TREE_VERSION = 6;
 
 interface Task {
   background: boolean;
@@ -846,7 +1036,7 @@ interface TaskNotice {
 }
 
 interface TaskState {
-  state: "done" | "failed" | "running";
+  state: "background" | "done" | "failed" | "running";
   word?: string;
   ms?: number;
   since?: number;
@@ -988,6 +1178,20 @@ interface TrajectoryLineage {
 
 type TrajectoryLineageReason = Open<"candidate" | "compaction" | "continuation" | "fork" | "other" | "retry" | "rewind" | "subagent">;
 
+declare const TrajectoryMessage: import("react").MemoExoticComponent<(_param0: {
+  message: MessageTree;
+  className?: string;
+}) => import("react").JSX.Element>;
+
+declare function TrajectoryMessages(_param1: TrajectoryMessagesProps): import("react").JSX.Element;
+
+interface TrajectoryMessagesProps {
+  messages: readonly MessageTree[];
+  scroller?: HTMLElement | null;
+  onFallback?: (fallback: TrajectoryFallback) => void;
+  children: ReactNode;
+}
+
 interface TrajectoryNode extends Parent {
   type: "trajectory";
   id: string;
@@ -1001,7 +1205,7 @@ type TrajectoryStatus = Open<"cancelled" | "completed" | "context_limit" | "fail
 
 declare function TrajectoryTranscript(props: TranscriptProps): import("react").JSX.Element;
 
-declare function TrajectoryTreeTranscript(_param0: TrajectoryTreeTranscriptProps): import("react").JSX.Element;
+declare function TrajectoryTreeTranscript(_param2: TrajectoryTreeTranscriptProps): import("react").JSX.Element;
 
 type TrajectoryTreeTranscriptProps = Omit<ComponentProps<"div">, "children"> & {
   onFallback?: (fallback: TrajectoryFallback) => void;
@@ -1027,6 +1231,7 @@ type TranscriptProps = Omit<ComponentProps<"div">, "children"> & {
 });
 
 interface TreeContext {
+  read?: (text: string) => Prose;
   lineage: TrajectoryLineage;
   agents: Map<string, string>;
   calls: Map<string, string[]>;
@@ -1061,7 +1266,7 @@ declare const agentFiles: Record<string, AgentFiles>;
 
 declare const antigravity: Converter;
 
-declare function antigravityFold(_param1: AntigravityFoldOptions): LogFold;
+declare function antigravityFold(_param3: AntigravityFoldOptions): LogFold;
 
 declare const antigravitySessionDocument: (trajectories: TrajectoryWithSteps[], session: string | undefined) => TrajectoryDocument;
 
@@ -1075,23 +1280,36 @@ declare function claudeCodeFold(options: ClaudeCodeFoldOptions): ClaudeCodeFold;
 
 declare const codex: {
   agent: string;
-  roleOf: typeof roleOf;
-  convert: typeof convert;
+  roleOf: typeof roleOf$1;
+  convert: typeof convert$1;
 };
 
-declare function codexFold(_param2: CodexFoldOptions): LogFold;
+declare function codexFold(_param4: CodexFoldOptions): LogFold;
 
 declare const codexSessionDocument: (trajectories: TrajectoryWithSteps[], session: string | undefined) => TrajectoryDocument;
 
+declare function codexStart(linesFromTheStart: Iterable<LogEntry>): number;
+
+declare function codexStream(): {
+  push(notification: {
+    method: string;
+    params?: unknown;
+  }): Message | undefined;
+};
+
 declare function convert(files: ReadonlyMap<string, string>): TrajectoryDocument;
 
+declare function convert$1(files: ReadonlyMap<string, string>): TrajectoryDocument;
+
 declare namespace entry_convert_exports {
-  export { AgentFiles, AntigravityFoldOptions, BAKEOFF_NAMESPACE, BakeoffCommand, ClaudeCodeFold, ClaudeCodeFoldOptions, CodexFoldOptions, Converter, FileRole, FileSummary, LogFold, NAMESPACE, TracehubMessage, TracehubSession, TracehubTurn, Usage, agentFiles, antigravity, antigravityFold, antigravitySessionDocument, claudeCode, claudeCodeFold, sessionDocument as claudeCodeSessionDocument, subagentOf as claudeCodeSubagentOf, codex, codexFold, codexSessionDocument, converters, documentMeta, emptySummary, finish, foldLines, foldText, fromOpenCode, fromTracehub, interrupted, isoTime, link, modelsOf, oneLogDocument, sessionOf, stretchTimes, traceFiles, usageOf };
+  export { AgentFiles, AntigravityFoldOptions, BAKEOFF_NAMESPACE, BakeoffCommand, ClaudeCodeFold, ClaudeCodeFoldOptions, CodexFoldOptions, Converter, FileRole, FileSummary, LogEntry, LogFold, Message, MessageCall, MessagePage, MessagePart, NAMESPACE, T3CodeFoldOptions, TracehubMessage, TracehubSession, TracehubTurn, Usage, agentFiles, antigravity, antigravityFold, antigravitySessionDocument, claudeCode, claudeCodeFold, sessionDocument as claudeCodeSessionDocument, subagentOf as claudeCodeSubagentOf, codex, codexFold, codexSessionDocument, codexStart, codexStream, converters, documentMeta, emptySummary, finish, foldLines, foldText, fromOpenCode, fromTracehub, interrupted, isoTime, link, logFormats, modelsOf, oneLogDocument, readMessages, readOutput, readT3CodeMessages, sessionOf, stretchTimes, t3code, t3codeFold, t3codeSessionDocument, traceFiles, usageOf };
 }
 
 declare const converters: Record<string, Converter>;
 
 declare function createTranscriptSource(fold: Pick<LogFold, "steps" | "takeChanges" | "trajectory">): FollowOptions<StepNode, TrajectoryNode>;
+
+declare function defineSafeHast(): void;
 
 declare function documentMeta(converter: string): DocumentMeta;
 
@@ -1105,11 +1323,17 @@ declare function foldLines(fold: LogFold, readLine: (number: number) => string):
 
 declare function foldText<F extends LogFold>(fold: F, text: string): F;
 
-declare function followTrajectory<N, R>(_param3: FollowOptions<N, R>): TrajectoryFollower<R>;
+declare function followTrajectory<N, R>(_param5: FollowOptions<N, R>): TrajectoryFollower<R>;
 
 declare function fromOpenCode(session: unknown): TrajectoryDocument;
 
 declare function fromTracehub(session: TracehubSession): TrajectoryDocument;
+
+declare global {
+  interface HTMLElementTagNameMap {
+    "safe-hast": SafeHastElement;
+  }
+}
 
 declare module "hast" {
   interface ElementData {
@@ -1119,7 +1343,7 @@ declare module "hast" {
 
 declare function headerOf(entry: TrajectoryWithSteps, call?: string): TrajectoryNode | SubagentNode;
 
-declare function highlight<T>(tree: T): Promise<T>;
+declare function highlight<T>(tree: T, except?: Code): Promise<T>;
 
 declare namespace entry_root_exports {
   export { Action, AgentMetadata, ApprovalInfo, BlobReference, CanonicalAction, CanonicalFileRead, CanonicalFileWrite, CanonicalSearch, CanonicalShellCommand, CanonicalSubagent, CanonicalWebFetch, Citation, CompactionInfo, ContentPart, DocumentMeta, EnvironmentDefinition, ErrorInfo, ExtensionRecord, Extensions, FinalMetrics, GranularTokenUsage, MediaSource, ModelMetadata, OutputContentPart, OutputContentPartType, Principal, ReasoningContent, Session, SessionRecord, Step, StepMetrics, StopReason, TRAJECTORY_SCHEMA_VERSION, Timestamp, ToolDefinition, Trajectory, TrajectoryDocument, TrajectoryLineageReason, TrajectoryStatus, TrajectoryWithSteps, TruncationInfo, parseTrajectory, readAtif };
@@ -1131,6 +1355,14 @@ declare function isoTime(at: string | undefined): string | undefined;
 
 declare function link(doc: TrajectoryDocument): TrajectoryDocument;
 
+declare const logFormats: Record<"claude-code" | "codex", (options: {
+  path: string;
+  session: string;
+  start?: number;
+}) => LogFormat>;
+
+declare function messageTree(message: Message, options: MessageTreeOptions): Promise<MessageTree>;
+
 declare function modelsOf(s: FileSummary): Record<string, number>;
 
 declare function oneLogDocument(converter: string, trajectories: TrajectoryWithSteps[], session: string | undefined, title?: string): TrajectoryDocument;
@@ -1138,6 +1370,8 @@ declare function oneLogDocument(converter: string, trajectories: TrajectoryWithS
 declare const parseTrajectory: (text: string) => TrajectoryDocument;
 
 declare function piecesOf(command: string, parts?: readonly Part[]): Piece[];
+
+declare function plainMessageTree(message: Message, _param6: Pick<MessageTreeOptions, "maxBytes">): MessageTree;
 
 declare function preloadTrajectoryTranscript(): Promise<void>;
 
@@ -1147,7 +1381,35 @@ declare namespace entry_react_exports {
 
 declare function readAtif(text: string): TrajectoryDocument;
 
+declare function readMessages(format: LogFormat, lines: Iterable<LogEntry>, options: {
+  count: number;
+  tip?: string;
+}): MessagePage;
+
+declare function readOutput(format: LogFormat, lines: Iterable<LogEntry>, _param7: {
+  message: string;
+  call: string;
+  saved?: (path: string) => string | undefined;
+}): {
+  text: string;
+  bytes?: number;
+} | undefined;
+
+declare function readT3CodeMessages(_param8: T3CodeFoldOptions & {
+  records: Iterable<string>;
+  rows: Iterable<string>;
+}, _param9: {
+  count: number;
+  tip?: string;
+}): MessagePage;
+
 declare function roleOf(path: string): FileRole | undefined;
+
+declare function roleOf$1(path: string): FileRole | undefined;
+
+declare namespace entry_safe_hast_element_exports {
+  export { SafeCode, SafeElement, SafeHast, SafeHastElement, SafeNode, defineSafeHast };
+}
 
 declare function sessionDocument(trajectories: TrajectoryWithSteps[], session: string | undefined, title: string | undefined, cost: number | undefined): TrajectoryDocument;
 
@@ -1173,6 +1435,16 @@ declare function subagentOf(path: string, metaText: string | undefined): {
   id: string;
   meta?: Json$1;
 };
+
+declare const t3code: {
+  agent: string;
+  roleOf: typeof roleOf;
+  convert: typeof convert;
+};
+
+declare const t3codeFold: (options: T3CodeFoldOptions) => LogFold;
+
+declare function t3codeSessionDocument(trajectories: TrajectoryWithSteps[], session: string | undefined, title?: string): TrajectoryDocument;
 
 declare function taskState(call: Pick<CallNode, "end" | "notices" | "start" | "status"> & {
   task: Task;
@@ -1202,11 +1474,11 @@ declare function traceFiles(chunks: readonly {
 declare function treeContext(document: TrajectoryDocument): TreeContext;
 
 declare namespace entry_react_tree_exports {
-  export { TrajectoryFallback, TrajectoryTreeTranscript, TrajectoryTreeTranscriptProps };
+  export { MessageNode, MessageTree, TrajectoryFallback, TrajectoryMessage, TrajectoryMessages, TrajectoryMessagesProps, TrajectoryTreeTranscript, TrajectoryTreeTranscriptProps };
 }
 
 declare namespace entry_tree_exports {
-  export { CallNode, CallStatus, Code, Piece as CommandPiece, Statement as CommandStatement, DIFF_COLLAPSE_AT, DIFF_PREVIEW_LINES, Diff, Hunk, Input, Label, Line, Meta, Model, Notice, NoticePart, Part$1 as Part, Piece$1 as Piece, Plain, Prose, RecordedCommand, RecordedStatement, Redirect, ResultNode, Role, Shell, Statement$1 as Statement, StepNode, SubagentNode, TOKEN_CLASSES, TREE_VERSION, Task, TaskState, Terminal, ToTreeOptions, ToolKind, Totals, TrajectoryNode, TreeContext, Via, attachBefore, callOf, createTranscriptSource, foldKeyOf, headerOf, highlight, piecesOf, statementState, statementsOf, stepToTree, taskState, textOf, toHast, toTree, tokenRuns, totalsLine, totalsOf, treeContext, writtenText };
+  export { CallNode, CallStatus, Code, Piece as CommandPiece, Statement as CommandStatement, DIFF_COLLAPSE_AT, DIFF_PREVIEW_LINES, Diff, Hunk, Input, Label, Line, MessageNode, MessageTree, MessageTreeOptions, Meta, Model, Notice, NoticePart, Part$1 as Part, Piece$1 as Piece, Plain, Prose, RecordedCommand, RecordedStatement, Redirect, ResultNode, Role, Shell, Statement$1 as Statement, StepNode, SubagentNode, TOKEN_CLASSES, TREE_VERSION, Task, TaskState, Terminal, ToTreeOptions, ToolKind, Totals, TrajectoryNode, TreeContext, Via, attachBefore, callOf, createTranscriptSource, foldKeyOf, headerOf, highlight, messageTree, piecesOf, plainMessageTree, statementState, statementsOf, stepToTree, taskState, textOf, toHast, toTree, tokenRuns, totalsLine, totalsOf, treeContext, writtenText };
 }
 
 declare function usageOf(s: FileSummary): Usage;
@@ -1215,4 +1487,4 @@ declare function writeStatepatch(parent: object, key: string | number, ops: read
 
 declare const writtenText: (piece: Piece) => string;
 
-export { entry_convert_exports as entry_convert, entry_react_exports as entry_react, entry_react_tree_exports as entry_react_tree, entry_root_exports as entry_root, entry_stream_exports as entry_stream, entry_stream_statewire_exports as entry_stream_statewire, entry_tree_exports as entry_tree };
+export { entry_convert_exports as entry_convert, entry_react_exports as entry_react, entry_react_tree_exports as entry_react_tree, entry_root_exports as entry_root, entry_safe_hast_element_exports as entry_safe_hast_element, entry_stream_exports as entry_stream, entry_stream_statewire_exports as entry_stream_statewire, entry_tree_exports as entry_tree };

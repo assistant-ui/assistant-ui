@@ -10,7 +10,7 @@ npm install @assistant-ui/react-ink @assistant-ui/react-ink-markdown ink react s
 
 ## Usage
 
-Inside `MessagePrimitive.Parts`, use `MarkdownTextPrimitive` to read text and status from the runtime context automatically:
+Inside `MessagePrimitive.Parts`, use `MarkdownTextPrimitive` to read text from the runtime context automatically:
 
 ```tsx
 import { MessagePrimitive } from "@assistant-ui/react-ink";

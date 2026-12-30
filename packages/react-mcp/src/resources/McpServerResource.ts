@@ -470,6 +470,7 @@ const useMcpServerResourceInstance = (
     setLastError(null);
     try {
       let transport = transportRef.current;
+      const reusedTransport = transport !== null;
       if (!transport) {
         transport = await buildTransport(generation);
         if (!isCurrentConnection(generation)) {
@@ -485,6 +486,19 @@ const useMcpServerResourceInstance = (
       await transport.finishAuth(url.searchParams);
       if (!isCurrentConnection(generation)) throw createInterruptedAuthError();
       setAuthorizationUrl(null);
+      if (reusedTransport) {
+        if (generationOwner) generationOwner.current = -1;
+        pendingTransportRef.current = null;
+        await closeQueuedTransports([transport]);
+        if (!isCurrentConnection(generation))
+          throw createInterruptedAuthError();
+        transport = await buildTransport(generation);
+        if (!isCurrentConnection(generation)) {
+          await closeQueuedTransports([transport]);
+          throw createInterruptedAuthError();
+        }
+        pendingTransportRef.current = transport;
+      }
       const connected = await finalizeConnect(transport, generation);
       if (!connected) throw createInterruptedAuthError();
     } catch (err) {

@@ -26,7 +26,17 @@ const mocks = vi.hoisted(() => {
 
   const Client = vi.fn().mockImplementation(function Client(this: any) {
     const index = clients.length;
-    this.connect = vi.fn(() => connectResults[index]?.() ?? Promise.resolve());
+    this.connect = vi.fn((transport: any) => {
+      if (transport?.started) {
+        return Promise.reject(
+          new Error(
+            "StreamableHTTPClientTransport already started! If using Client class, note that connect() calls start() automatically.",
+          ),
+        );
+      }
+      if (transport) transport.started = true;
+      return connectResults[index]?.() ?? Promise.resolve();
+    });
     this.listTools = vi.fn(
       () => listToolsResults[index]?.() ?? Promise.resolve({ tools: [] }),
     );
@@ -983,7 +993,7 @@ describe("McpServerResource connection lifecycle", () => {
 describe("McpServerResource completeAuth", () => {
   beforeEach(resetMocks);
 
-  it("transfers authorization URL ownership when reusing the auth transport", async () => {
+  it("replaces a started auth transport after finishAuth and binds authorization URL ownership to the new transport", async () => {
     const storage = createStorage();
     vi.mocked(storage.loadAuthState).mockResolvedValue({
       serverUrl: "https://example.com/mcp",
@@ -999,12 +1009,22 @@ describe("McpServerResource completeAuth", () => {
       await waitForResourceUpdate(
         () => root.getValue().getState().connectionState === "authRequired",
       );
-      const provider = getOAuthProvider(0);
+      const staleProvider = getOAuthProvider(0);
 
       await root
         .getValue()
         .completeAuth("https://example.com/callback?code=abc&state=expected");
-      await provider.redirectToAuthorization(
+      expect(mocks.transports).toHaveLength(2);
+      expect(mocks.transports[0].close).toHaveBeenCalledTimes(1);
+
+      await staleProvider.redirectToAuthorization(
+        new URL("https://auth.example.com/stale"),
+      );
+      await flushMacrotask();
+      expect(root.getValue().getState().authorizationUrl).toBeNull();
+
+      const liveProvider = getOAuthProvider(1);
+      await liveProvider.redirectToAuthorization(
         new URL("https://auth.example.com/reauthorize"),
       );
       await waitForResourceUpdate(
@@ -1015,7 +1035,6 @@ describe("McpServerResource completeAuth", () => {
         connectionState: "connected",
         authorizationUrl: "https://auth.example.com/reauthorize",
       });
-      expect(mocks.transports).toHaveLength(1);
     } finally {
       root.unmount();
     }

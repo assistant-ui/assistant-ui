@@ -944,6 +944,7 @@ const DefaultEditComposerInput: FC = () => (
     className="aui-edit-composer-input text-foreground web:resize-none web:outline-none min-h-14 px-4 pt-3 pb-1 text-base"
     multiline
     autoFocus
+    accessibilityLabel="Edit message"
   />
 );
 

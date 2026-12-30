@@ -112,6 +112,25 @@ describe("McpAppsRemoteHost", () => {
     }
   });
 
+  it("shortens a long error body without splitting an emoji at the cut", async () => {
+    const fetch = vi.fn(
+      async () =>
+        new Response(`${"x".repeat(499)}😀 and the rest of the page`, {
+          status: 502,
+          statusText: "Bad Gateway",
+        }),
+    ) as unknown as typeof globalThis.fetch;
+    const root = mount(fetch);
+
+    try {
+      await expect(
+        root.getValue().callTool({ name: "search" }),
+      ).rejects.toThrow(`failed with 502 Bad Gateway: ${"x".repeat(499)}...`);
+    } finally {
+      root.unmount();
+    }
+  });
+
   it("uses JSON error messages from failed host responses", async () => {
     const fetch = vi.fn(async () =>
       Response.json(

@@ -4,6 +4,7 @@ import type { Action, Step, TrajectoryDocument } from "../types.ts";
 import { totalsLine } from "../format.ts";
 import { foldKeyOf, stepToTree, toTree, treeContext } from "./convert.ts";
 import { highlight } from "./highlight.ts";
+import { writtenOf } from "./markdown.ts";
 import {
   taskState,
   textOf,
@@ -87,6 +88,35 @@ const result = <K extends ResultNode["kind"]>(call: CallNode, kind: K) => {
   expect(r.kind).toBe(kind);
   return r as Extract<ResultNode, { kind: K }>;
 };
+
+describe("a call the document holds only a part of", () => {
+  it("says how large its input and its output were", () => {
+    const output = [{ type: "text", text: "a.ts" }];
+    for (const name of ["Read", "Bash"]) {
+      const cut = one(
+        act(
+          name,
+          { command: "ls" },
+          {
+            output,
+            truncated_fields: {
+              arguments: { original_bytes: 90_000 },
+              output: { original_bytes: 48_200 },
+            },
+          },
+        ),
+      );
+      expect(cut.inputBytes).toBe(90_000);
+      expect(cut.children[0].bytes).toBe(48_200);
+      const noSize = { truncated_fields: { output: {} } };
+      for (const more of [{}, noSize]) {
+        const whole = one(act(name, { command: "ls" }, { output, ...more }));
+        expect(whole.inputBytes).toBeUndefined();
+        expect(whole.children[0].bytes).toBeUndefined();
+      }
+    }
+  });
+});
 
 describe("labels", () => {
   it.each([
@@ -719,6 +749,8 @@ describe("tasks", () => {
       taskState({ ...base, notices: [{ summary: "It is still running" }] })
         .state,
     ).toBe("running");
+    expect(taskState(base)).toEqual({ state: "background", since: 1000 });
+    expect(taskState({ ...base, status: "running" }).state).toBe("running");
     expect(
       taskState({
         ...base,
@@ -952,6 +984,16 @@ describe("shell", () => {
     expect(textOf(overwrite!.code)).toBe("old\nnew");
   });
 
+  it.each(["Bash", "PowerShell"])(
+    "knows %s by its name when a document has no canonical action",
+    (name) => {
+      const command = "npm test";
+      const [call] = toTree(doc([agent([act(name, { command })])]))!
+        .children[0]!.children as CallNode[];
+      expect(call).toMatchObject({ kind: "shell", shell: { command } });
+    },
+  );
+
   it("dims reads, draws a heredoc's body in its file's language and an inline script in its own", async () => {
     const call = one(
       act("Bash", {
@@ -1023,7 +1065,7 @@ describe("highlight", () => {
 });
 
 describe("markdown", () => {
-  it("resolves references, drops raw HTML and empties unsafe links", () => {
+  it("resolves references, and keeps raw HTML, pictures and unsafe links as their text", () => {
     const tree = toTree(
       doc([
         agent([], {
@@ -1033,10 +1075,56 @@ describe("markdown", () => {
       ]),
     );
     expect(toHtml(partsOf(tree)[0]!)).toBe(
-      '<p><a href="https://x.dev" title="T">a</a> <img src="" alt="i"> [b][none] x</p><pre><code class="language-text">plain</code></pre>',
+      '<p><a href="https://x.dev/">a</a> i [b][none] &#x3C;b>x&#x3C;/b></p><pre><code class="language-text">plain</code></pre>',
     );
   });
 });
+
+it("reads a notice folded onto its call, and its key, as the context says", () => {
+  const task = act("Task", { description: "Dig", prompt: "go" });
+  const note = (words: string): Step => ({
+    source: "system",
+    content: [
+      {
+        type: "text",
+        text: `<task-notification><tool-use-id>${task.action_id}</tool-use-id><status>completed</status><result>${words}</result></task-notification>`,
+      },
+    ],
+  });
+  const document = doc([agent([task]), note("**Done**")]);
+  const entry = document.trajectories[0]!;
+  const context = { ...treeContext(document), read: writtenOf };
+  const step = stepToTree(entry.steps[0]!, 0, entry, context);
+  const [call] = step.children as [CallNode];
+  expect(textOf(call.notices![0]!.result!)).toBe("**Done**");
+  expect(foldKeyOf(task, entry, context)).not.toBe(
+    foldKeyOf(task, entry, treeContext(document)),
+  );
+  const other = doc([agent([task]), note("Other")]);
+  expect(foldKeyOf(task, entry, treeContext(document))).not.toBe(
+    foldKeyOf(task, other.trajectories[0]!, treeContext(other)),
+  );
+});
+
+it.each(["constructor", "__proto__", "toString"])(
+  "reads the name %j as any other a tool or a file can have",
+  async (name) => {
+    const one = act(name, { command: "ls" });
+    const file = act("Read", { file_path: `a.${name}` }, { output: out("x") });
+    const tree = await highlight(
+      toTree(
+        doc([
+          agent([one, file], {
+            type: "text",
+            text: `\`\`\`${name}\nx\n\`\`\``,
+          }),
+        ]),
+      ),
+    );
+    expect(callsOf(tree).map(({ kind }) => kind)).toEqual(["other", "read"]);
+    expect(JSON.stringify(tree)).not.toContain("language-function");
+  },
+);
 
 describe("toHast", () => {
   it("draws every part, call and result as plain HTML", async () => {
