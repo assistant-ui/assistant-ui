@@ -49,11 +49,11 @@ const stream = (text: string) => {
 
 const TEXT = `## Found it
 
-The bug is in **parse.ts**: see [the line][l] and <span>this</span>.
+The bug is in **parse.ts**: see [the line][l].
 
 - It drops the last row.
   - Nested.
-- [x] It keeps the header.
+- It keeps the header.
 
 | a | b |
 | :- | -: |
@@ -65,19 +65,7 @@ The bug is in **parse.ts**: see [the line][l] and <span>this</span>.
 
 it("makes the same prose, data.lines and data.chars included, for text without code", () => {
   const { data, ...part } = agentText(TEXT);
-  const rendered = stream(TEXT);
-  const labels: unknown[] = [];
-  const check = (node: ElementContent) => {
-    if (node.type !== "element") return;
-    if (node.tagName === "input") {
-      labels.push(node.properties["ariaLabel"]);
-      delete node.properties["ariaLabel"];
-    }
-    node.children.forEach(check);
-  };
-  rendered.children.forEach(check);
-  expect(labels).toEqual(["It keeps the header."]);
-  expect(rendered).toEqual({
+  expect(stream(TEXT)).toEqual({
     ...part,
     data: { lines: data.lines, chars: data.chars },
   });
@@ -95,4 +83,13 @@ it("differs on code: trajectory names a fence without a language `text`, and tri
     properties: { className: ["language-text"] },
     children: [{ type: "text", value: "x" }],
   });
+});
+
+it("differs on raw HTML and task items: trajectory keeps a tag as the text it is, and draws a box as a character", () => {
+  const html = "See <b>this</b>.";
+  expect(JSON.stringify(stream(html))).not.toContain("<b>");
+  expect(JSON.stringify(agentText(html))).toContain("<b>");
+  const task = "- [x] Done";
+  expect(JSON.stringify(stream(task))).toContain('"ariaLabel":"Done"');
+  expect(JSON.stringify(agentText(task))).toContain("☑");
 });
