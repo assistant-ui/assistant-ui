@@ -123,6 +123,7 @@ export function WiredTodoList() {
     ...todo,
     status: statusOf(todo, index),
   }));
+  const done = items.filter((item) => item.status === "done").length;
 
   return (
     <WiredThread
@@ -144,7 +145,7 @@ export function WiredTodoList() {
           {!running && (
             <p className="fade-in animate-in text-sm leading-relaxed duration-500">
               {stopped
-                ? `Stopped with ${Math.min(at, total)} of ${total} done.`
+                ? `Stopped with ${done} of ${total} done.`
                 : run.job.reply}
             </p>
           )}
