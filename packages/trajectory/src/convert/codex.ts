@@ -106,6 +106,12 @@ export const isForModel = ({ role, content }: Json) => {
   );
 };
 
+/** What another agent of the thread's tree wrote to this one: the words of its record, without what is sealed. */
+export const agentWords = (content: unknown): string =>
+  partsOf(content)
+    .flatMap((part) => (part.type === "text" && part.text ? [part.text] : []))
+    .join("\n");
+
 /** The words of a message that is one text and nothing else. */
 const saidIn = (content: unknown): string => {
   const [one, ...more] = partsOf(content);
@@ -687,6 +693,23 @@ export function codexFold({ path, session }: CodexFoldOptions): LogFold {
           }),
         );
         if (user) heard = { text, said, n };
+        return;
+      }
+      case "agent_message": {
+        const text = agentWords(p.content);
+        if (!text) return;
+        open = undefined;
+        const from = str(p.author);
+        const channel = {
+          source: "codex",
+          attributes: { ...(from && { from }) },
+          body: text,
+        };
+        push({
+          step_id: 0,
+          ...(at && { start_time: at, end_time: at }),
+          ...stepFields({ source: "user", text, channel }, [n, n]),
+        });
         return;
       }
       case "reasoning": {

@@ -13,7 +13,7 @@ import {
 } from "./claude-code-fold.ts";
 import { codexFold } from "./codex.ts";
 import { toJson } from "./json.ts";
-import { messageFrom, type Message } from "./message.ts";
+import { messageFrom, outputOf, type Message } from "./message.ts";
 import { pickRollout } from "./read-codex.ts";
 import { NAMESPACE, foldLines, type LogFold } from "./shared.ts";
 import { withoutTag } from "../tree/scan.ts";
@@ -59,7 +59,8 @@ export interface LogFormat {
     lines: (LogEntry & { id: string; isBelow?: true })[];
     above: MessagePage["above"];
   };
-  fold(): LogFold;
+  /** `saved`: a tool's output that the agent keeps in a file of its own, by that file's path in the agent's store and the call it is of. */
+  fold(saved?: (path: string, call: string) => string | undefined): LogFold;
   /** Whether every answer that finished has a stop reason; it is taken to when this is left out. */
   marksEnd?: boolean;
 }
@@ -152,17 +153,18 @@ function claudeCodeLine(text: string): LogLine | undefined {
 /** The logs readMessages reads, by agent name. */
 export const logFormats: Record<
   "claude-code" | "codex",
-  /** The log's path in the agent's store, and its session. */
-  (options: { path: string; session: string }) => LogFormat
+  /** The log's path in the agent's store, and its session. `start`: where a Codex rollout's own lines begin (`codexStart`). */
+  (options: { path: string; session: string; start?: number }) => LogFormat
 > = {
   "claude-code": (options) => ({
     agent: "claude-code",
     pick: pickBranch,
-    fold: () => claudeCodeFold(options),
+    fold: (saved) =>
+      claudeCodeFold({ ...options, ...(saved && { persisted: saved }) }),
   }),
   codex: (options) => ({
     agent: "codex",
-    pick: pickRollout,
+    pick: (lines, page) => pickRollout(lines, page, options.start),
     fold: () => codexFold(options),
     marksEnd: false,
   }),
@@ -276,6 +278,23 @@ const pickBranch: LogFormat["pick"] = (lines, { count, tip }) => {
   // What stands above the topmost message is the page above's.
   if (cut) on.length = cut.length;
 
+  const tipped = new Set(
+    on.flatMap(({ line }) => (tip && line.message === tip ? [line.id] : [])),
+  );
+  // A tip that names a message: the line of results and words under it was passed before its id was known. It is still
+  // aside, since a result stays until its call is far behind.
+  const under = isCarried
+    ? undefined
+    : aside.find(
+        ({ line }) =>
+          line.kind === "own" && line.answers && tipped.has(line.parent!),
+      );
+  if (under)
+    aside.push({
+      ...withoutWords(under),
+      line: { ...under.line, kind: "results" },
+      order: Infinity,
+    });
   const answers = new Set(on.flatMap(({ line }) => line.message ?? []));
   const ids = new Set(on.map(({ line }) => line.id));
   on.push(...aside.filter(({ line }) => answers.has(line.message!)));
@@ -344,4 +363,45 @@ export function readMessages(
     ),
     above,
   };
+}
+
+/**
+ * A call's whole output, as the log holds it: what its `preview` is the start of. `message` is the id of the message the
+ * call is in, and `lines` are as for `readMessages`, from the log's end or from any place below that message. Claude Code
+ * keeps a large output in a file of its own and only its start in the log: `saved` is asked for that file's text, by its
+ * path in the agent's store, and only for this call's. The path is the session's folder (its main log's path without
+ * `.jsonl`; a sub-agent's log has its session's), then `tool-results/` and the file's name. `bytes` is left out where
+ * neither holds the whole; undefined: the lines don't hold the message or the call, or the call has no output yet.
+ */
+export function readOutput(
+  format: LogFormat,
+  lines: Iterable<LogEntry>,
+  {
+    message,
+    call,
+    saved,
+  }: {
+    message: string;
+    call: string;
+    saved?: (path: string) => string | undefined;
+  },
+): { text: string; bytes?: number } | undefined {
+  const { lines: page } = format.pick(lines, { count: 1, tip: message });
+  // A page has other calls' large outputs too: only this call's file is read.
+  const fold = format.fold(
+    saved && ((path, of) => (of === call ? saved(path) : undefined)),
+  );
+  foldLines(fold, (n) => page[n - 1]!.text)(page.map(({ text }) => text));
+  // The lines below the message are read too, and the message above it: their calls aren't this message's.
+  const action = fold.steps
+    .filter(({ extensions }) => {
+      const [first] = extensions![NAMESPACE]!["lines"] as number[];
+      return page[first! - 1]!.id === message;
+    })
+    .flatMap(({ actions = [] }) => actions)
+    .find(({ action_id }) => action_id === call);
+  const { text, bytes } = action ? outputOf(action) : {};
+  return text === undefined
+    ? undefined
+    : { text, ...(bytes !== undefined && { bytes }) };
 }

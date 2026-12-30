@@ -564,6 +564,9 @@ describe("useAISDKRuntime", () => {
     expect(chat.messages[0].parts[1].state).toBe("output-available");
   });
 
+  const STOPPED =
+    "The user stopped this run before the call returned, so it may or may not have run. Check before you repeat it.";
+
   describe("a call a failed run left open", () => {
     const UNKNOWN =
       "[assistant-ui:unknown-outcome] The run stopped before this call returned, so it may or may not have run. Check before you repeat it.";
@@ -914,7 +917,7 @@ describe("useAISDKRuntime", () => {
       expect(chat.messages[3].parts[0].errorText).toBe(UNKNOWN);
     });
 
-    it("still cancels an open call from a stored run the user stopped, when a later run fails", async () => {
+    it("tells the model the user stopped a stored run and its open call may have run, when a later run fails", async () => {
       const chat = failedRun("input-available");
       chat.error = null;
       chat.status = "ready";
@@ -937,9 +940,7 @@ describe("useAISDKRuntime", () => {
         expect(chat.sendMessage).toHaveBeenCalledTimes(1);
       });
 
-      expect(chat.messages[1].parts[0].errorText).toBe(
-        "User cancelled tool call by sending a new message.",
-      );
+      expect(chat.messages[1].parts[0].errorText).toBe(STOPPED);
     });
 
     it("gives the unknown outcome when the provider resumes a stored stopped run and the resumed run fails", async () => {
@@ -1001,6 +1002,111 @@ describe("useAISDKRuntime", () => {
     it("still cancels a call whose arguments were still streaming", async () => {
       const chat = failedRun("input-streaming");
       await sendFollowUp(chat);
+
+      expect(chat.messages[1].parts[0].errorText).toBe(
+        "User cancelled tool call by sending a new message.",
+      );
+    });
+  });
+
+  describe("a call open when the user stopped the run", () => {
+    const stopThenSend = async (
+      state: "input-available" | "input-streaming",
+      tool?: Record<string, unknown>,
+    ) => {
+      const chat = createChatHelpers([
+        {
+          id: "u1",
+          role: "user",
+          parts: [{ type: "text", text: "Send the invite to Anna" }],
+        },
+        {
+          id: "a1",
+          role: "assistant",
+          parts: [
+            {
+              type: "tool-send_email",
+              toolCallId: "tc-1",
+              state,
+              input: { to: "anna@example.com" },
+            },
+          ],
+        },
+      ]);
+      chat.status = "streaming";
+      const { result, rerender } = renderHook(() => useAISDKRuntime(chat));
+      if (tool) {
+        act(() => {
+          result.current.registerModelContextProvider({
+            getModelContext: () => ({ tools: { send_email: tool as any } }),
+          });
+        });
+      }
+      await act(async () => {
+        result.current.thread.cancelRun();
+      });
+      act(() => {
+        chat.status = "ready";
+        rerender();
+      });
+      act(() => {
+        result.current.thread.append({
+          role: "user",
+          content: [{ type: "text", text: "Continue." }],
+        });
+      });
+      await waitFor(() => {
+        expect(chat.sendMessage).toHaveBeenCalledTimes(1);
+      });
+      rerender();
+      return { chat, result };
+    };
+
+    it("tells the model that the call may have run, and keeps the message cancelled", async () => {
+      const { chat, result } = await stopThenSend("input-available");
+
+      const checked = await validateUIMessages({ messages: chat.messages });
+      const [, , tool] = await convertToModelMessages(checked);
+      expect(tool).toMatchObject({
+        role: "tool",
+        content: [
+          {
+            type: "tool-result",
+            toolCallId: "tc-1",
+            output: { type: "error-text", value: STOPPED },
+          },
+        ],
+      });
+      await waitFor(() => {
+        const message = result.current.thread.getState().messages[1]!;
+        expect(message.status).toMatchObject({
+          type: "incomplete",
+          reason: "cancelled",
+        });
+        expect(message.content[0]).toMatchObject({
+          isError: true,
+          result: { error: STOPPED },
+        });
+      });
+    });
+
+    it.each([
+      ["whose arguments were still streaming", "input-streaming", undefined],
+      [
+        "to a tool registered in the browser",
+        "input-available",
+        {
+          parameters: { type: "object", properties: {} },
+          execute: vi.fn(),
+        },
+      ],
+      [
+        "to a human tool",
+        "input-available",
+        { type: "human", parameters: { type: "object", properties: {} } },
+      ],
+    ] as const)("still cancels a call %s", async (_, state, tool) => {
+      const { chat } = await stopThenSend(state, tool);
 
       expect(chat.messages[1].parts[0].errorText).toBe(
         "User cancelled tool call by sending a new message.",

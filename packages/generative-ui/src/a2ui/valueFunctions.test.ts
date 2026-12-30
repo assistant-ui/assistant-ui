@@ -246,6 +246,19 @@ describe("evaluateA2uiValueFunction", () => {
     ).toEqual(['A2UI function "formatDate" received invalid arguments.']);
   });
 
+  it("checks the calendar day before applying a timestamp offset", () => {
+    const format = "yyyy";
+    expect(
+      evaluate("formatDate", { value: "2027-02-30T20:00:00+02:00", format }),
+    ).toEqual({
+      value: undefined,
+      warnings: ['A2UI function "formatDate" received invalid arguments.'],
+    });
+    expect(
+      evaluate("formatDate", { value: "2024-02-29T23:30:00-03:00", format }),
+    ).toEqual({ value: "2024", warnings: [] });
+  });
+
   it("falls back to an ISO date for an unsupported pattern and warns on an invalid date", () => {
     const value = "2026-01-16T14:05:09";
     expect(evaluate("formatDate", { value, format: "YYYY" })).toEqual({

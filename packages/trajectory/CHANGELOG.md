@@ -1,5 +1,19 @@
 # @assistant-ui/trajectory
 
+## 0.1.7
+
+### Patch Changes
+
+- [#12037](https://github.com/assistant-ui/assistant-ui/pull/12037) [`994c5ad`](https://github.com/assistant-ui/assistant-ui/commit/994c5ad768b4f163dd318b829402c29ec90b3cd0) - feat(trajectory): what another Codex agent wrote to this one is a message of its own, from that agent, in readMessages and in a converted document ([@Yonom](https://github.com/Yonom))
+
+- [#12026](https://github.com/assistant-ui/assistant-ui/pull/12026) [`1e694b0`](https://github.com/assistant-ui/assistant-ui/commit/1e694b0e5c03ba8067e6708e24263f9808cf5cad) - fix: a command's deep indentation, its wrapped rows and its guides stay inside a narrow row, so its text shows on a phone ([@Yonom](https://github.com/Yonom))
+
+- [#12025](https://github.com/assistant-ui/assistant-ui/pull/12025) [`8373374`](https://github.com/assistant-ui/assistant-ui/commit/8373374e266516a435cab0eb7aafade649df236c) - feat(trajectory): readOutput gives the whole output of a call that a message has only the start of, and a page of readMessages that ends at a message has the result that stands in one line with a person's words under it ([@Yonom](https://github.com/Yonom))
+
+- [#12031](https://github.com/assistant-ui/assistant-ui/pull/12031) [`72e671b`](https://github.com/assistant-ui/assistant-ui/commit/72e671b49ede669dff14f7fb767747f3e77c36f4) - feat(trajectory): readOutput takes `saved` and gives the whole of an output that Claude Code keeps in a file of its own; such a file is always one of the session's own tool-results folder ([@Yonom](https://github.com/Yonom))
+
+- [#12036](https://github.com/assistant-ui/assistant-ui/pull/12036) [`155fcba`](https://github.com/assistant-ui/assistant-ui/commit/155fcba67e3f3898ccdb22c61f7e24ae7bd6c8c0) - feat(trajectory): codexStart finds where a Codex sub-agent's own lines begin, and logFormats.codex takes it as `start`, so the copy of the parent's history is no longer shown as the sub-agent's conversation ([@Yonom](https://github.com/Yonom))
+
 ## 0.1.6
 
 ### Patch Changes

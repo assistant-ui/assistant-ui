@@ -42,6 +42,12 @@ describe("parseGuide", () => {
       );
   });
 
+  it("shortens a refused step without splitting an emoji at the cut", () => {
+    // `{"action":"exec","command":"` is 28 characters, so the emoji straddles the 80th.
+    const step = { action: "exec", command: `${"x".repeat(51)}😀 more` };
+    expect(() => parseGuide(withIntro([step]))).toThrow(/"command":"x{51}$/);
+  });
+
   it("rejects another protocol or a missing text", () => {
     expect(() => parseGuide({ ...testGuide, protocol: 2 })).toThrow(
       "not protocol 1",

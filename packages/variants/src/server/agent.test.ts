@@ -164,6 +164,23 @@ describe("agent mailbox", () => {
     }
   });
 
+  it("shortens a long status text without splitting an emoji at the cut", async () => {
+    await connect();
+    await writeFile(
+      file("outbox.jsonl"),
+      `${JSON.stringify({
+        id: "o-1",
+        ts: "t",
+        re: "r-1",
+        type: "status",
+        text: `${"x".repeat(499)}😀 and more`,
+      })}\n`,
+    );
+    expect((await call("GET", "/agent")).body).toMatchObject({
+      events: [{ id: "o-1", text: "x".repeat(499) }],
+    });
+  });
+
   it("lists outbox events after the last id the page saw, skipping malformed lines", async () => {
     await connect();
     const events = [

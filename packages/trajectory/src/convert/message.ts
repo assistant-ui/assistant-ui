@@ -79,14 +79,10 @@ export const head = (text: string, max: number) =>
     ? text
     : text.slice(0, /[\uD800-\uDBFF]/.test(text[max - 1]!) ? max - 1 : max);
 
-function callOf(action: Action, isRunning: boolean): MessageCall {
-  const args = action.arguments ?? {};
-  const { json, isWhole: isKnown } = writeJson(args);
-  const input = shorten(args, (text) =>
-    head(text, INPUT_STRING),
-  ) as typeof args;
+/** A call's output as one text, and its size where it is text and the record holds the whole of it. */
+export function outputOf(action: Action): { text?: string; bytes?: number } {
   let isWhole = !action.truncated_fields?.["output"];
-  const output = action.output
+  const text = action.output
     ?.map(({ text, source, data, truncated_fields }) => {
       const part = writeJson(data);
       // A picture's bytes aren't here, and a part can be cut already.
@@ -95,6 +91,23 @@ function callOf(action: Action, isRunning: boolean): MessageCall {
       return source ? `[${source.media_type}]` : (text ?? part.json);
     })
     .join("\n");
+  // Claude Code keeps a large output in a file of its own and only its start in the log, unless the reader had the file.
+  const isRead =
+    action.extensions?.[NAMESPACE]?.["persisted_output"] !== undefined;
+  const isAll = isWhole && (isRead || !text?.startsWith("<persisted-output>"));
+  return {
+    ...(text !== undefined && { text }),
+    ...(text !== undefined && isAll && { bytes: bytesOf(text) }),
+  };
+}
+
+function callOf(action: Action, isRunning: boolean): MessageCall {
+  const args = action.arguments ?? {};
+  const { json, isWhole: isKnown } = writeJson(args);
+  const input = shorten(args, (text) =>
+    head(text, INPUT_STRING),
+  ) as typeof args;
+  const { text: output, bytes } = outputOf(action);
   const { agent_name: name, trajectory_id: thread } =
     action.canonical?.subagent ?? {};
   const why = action.errored ? action.error?.message : undefined;
@@ -114,11 +127,7 @@ function callOf(action: Action, isRunning: boolean): MessageCall {
       JSON.stringify(input) !== json && { inputBytes: bytesOf(json) }),
     ...(output !== undefined && {
       preview: head(output, PREVIEW),
-      // Claude Code keeps a large output in a file of its own and only its start in the log.
-      ...(isWhole &&
-        !output.startsWith("<persisted-output>") && {
-          bytes: bytesOf(output),
-        }),
+      ...(bytes !== undefined && { bytes }),
     }),
     ...(why && !output?.startsWith(why) && { error: head(why, PREVIEW) }),
     ...(action.canonical?.subagent && {

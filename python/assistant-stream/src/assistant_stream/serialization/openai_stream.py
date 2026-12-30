@@ -19,6 +19,10 @@ from assistant_stream.serialization.heartbeat import (
 from assistant_stream.serialization.stream_encoder import StreamEncoder
 
 
+# The other reasons have no OpenAI equivalent for a text-only stream.
+_OPENAI_FINISH_REASONS = {"length": "length", "content-filter": "content_filter"}
+
+
 def generate_openai_style_id():
     return generate_prefixed_id("chatcmpl-")
 
@@ -86,10 +90,13 @@ class OpenAIStreamEncoder(StreamEncoder):
         Asynchronously encodes chunks into SSE-formatted strings.
         """
         failed = False
+        finish_reason = "stop"
         async for chunk in stream:
             # Drain the run so cleanup and callback exceptions still reach the server.
             if failed:
                 continue
+            if isinstance(chunk, MessageFinishChunk):
+                finish_reason = _OPENAI_FINISH_REASONS.get(chunk.finish_reason, "stop")
             encoded_chunk = self.encode_chunk(chunk)
             if encoded_chunk:
                 failed = isinstance(chunk, (ErrorChunk, MessageFinishChunk))
@@ -98,7 +105,7 @@ class OpenAIStreamEncoder(StreamEncoder):
                     yield "data: [DONE]\n\n"
 
         if not failed:
-            yield self._create_chunk(finish_reason="stop")
+            yield self._create_chunk(finish_reason=finish_reason)
             yield "data: [DONE]\n\n"
 
 
