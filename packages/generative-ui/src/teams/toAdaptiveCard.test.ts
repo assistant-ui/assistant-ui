@@ -863,12 +863,18 @@ describe("toAdaptiveCard", () => {
         { $type: "Image", src: "", size: 48 },
         { $type: "Image", src: "   " },
         { $type: "Image", src: "data:image/png;base64,abc", alt: "Inline" },
+        { $type: "Image", src: "  https://x/y.png  ", alt: "Trimmed" },
       ]);
       expect(card.body).toEqual([
         {
           type: "Image",
           url: "data:image/png;base64,abc",
           altText: "Inline",
+        },
+        {
+          type: "Image",
+          url: "https://x/y.png",
+          altText: "Trimmed",
         },
       ]);
       expect(warnings).toEqual([

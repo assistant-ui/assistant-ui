@@ -809,6 +809,7 @@ describe("toSlackBlocks", () => {
           alt: "Unencoded",
         },
         { $type: "Image", src: "HTTP://x/y.png", alt: "Plain http" },
+        { $type: "Image", src: "  https://x/y.png  ", alt: "Trimmed" },
       ]);
       expect(blocks).toEqual([
         { type: "image", image_url: "https://x/y.png", alt_text: "A photo" },
@@ -818,6 +819,7 @@ describe("toSlackBlocks", () => {
           alt_text: "Unencoded",
         },
         { type: "image", image_url: "HTTP://x/y.png", alt_text: "Plain http" },
+        { type: "image", image_url: "https://x/y.png", alt_text: "Trimmed" },
       ]);
       expect(warnings).toEqual([]);
     });
@@ -913,10 +915,12 @@ describe("toSlackBlocks", () => {
         `https://x/${"y".repeat(length - "https://x/".length)}`;
       const { blocks, warnings } = toSlackBlocks([
         { $type: "Image", src: url(3000), alt: "Kept" },
+        { $type: "Image", src: `  ${url(3000)}  `, alt: "Trimmed at cap" },
         { $type: "Image", src: url(3001), alt: "Too long" },
       ]);
       expect(blocks).toEqual([
         { type: "image", image_url: url(3000), alt_text: "Kept" },
+        { type: "image", image_url: url(3000), alt_text: "Trimmed at cap" },
       ]);
       expect(warnings).toEqual([
         {

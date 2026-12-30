@@ -547,8 +547,8 @@ export function convertElement(
     case "Fact":
       return [convertFacts([element])];
     case "Image": {
-      const url = asString(props["src"]);
-      if (!url.trim()) {
+      const url = asString(props["src"]).trim();
+      if (!url) {
         warn(
           context,
           "dropped",
