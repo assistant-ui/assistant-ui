@@ -580,16 +580,19 @@ describe("useAssistantForm", () => {
     it.each([
       { value: "sports", selected: ["sports"] },
       { value: 3, selected: ["3"] },
+      { value: 3, selected: ["3"], initial: "" },
       { value: true, selected: ["music", "sports", "3"] },
       { value: false, selected: [] },
       { value: "", selected: [] },
     ])(
       "selects only the boxes $value names in a checkbox group",
-      async ({ value, selected }) => {
-        let form!: ReturnType<typeof useAssistantForm<{ interests: string[] }>>;
+      async ({ value, selected, initial = ["music"] }) => {
+        let form!: ReturnType<
+          typeof useAssistantForm<{ interests: string | string[] }>
+        >;
         const Form = () => {
-          form = useAssistantForm<{ interests: string[] }>({
-            defaultValues: { interests: ["music"] },
+          form = useAssistantForm<{ interests: string | string[] }>({
+            defaultValues: { interests: initial },
           });
           return ["music", "sports", "3"].map((interest) => (
             <input
