@@ -229,6 +229,6 @@ The [`with-chat-tree` example](https://github.com/assistant-ui/assistant-ui/tree
 - Branching and message editing.
 - Loading long histories in pages.
 - Persistence: conversations live in the server's memory.
-- Approving a tool call: one that needs approval shows `approval-requested`, and there is no way to answer it yet.
+- Approving a tool call: one that needs approval shows `approval-requested`, and there is no way to answer it yet. With a route like the one above, the next message then fails, so leave such tools out for now.
 - What an AG-UI subagent produced: its events are skipped, and the parent's tool call shows the result.
 - Stopping a run, sources, files, and AG-UI shared state.
