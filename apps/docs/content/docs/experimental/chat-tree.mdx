@@ -127,7 +127,7 @@ A frame is a JSON list of operations. Text that grows is one `add` at the end of
 [{ "op": "add", "path": ["children", 1, "children", 2, "children", 0, "children", 0, "value", 41], "value": "sunn" }]
 ```
 
-Every stream starts with a `mount` of the tree so far, so a client that reconnects mid-run, or a second tab, gets the whole state in one operation and then the live frames.
+Every stream starts with a `mount` of the tree so far, so a client that reconnects mid-run, or a second tab, gets the whole state in one operation and then the live frames. A stream ends after its run does: one that ends while the tree still says `running` was cut off, and `useTreeChat` loads the conversation again.
 
 ## The renderer
 

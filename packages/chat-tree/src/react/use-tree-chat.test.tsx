@@ -29,13 +29,19 @@ function serve(
   return { store, signals };
 }
 
-function failAfter(response: Response, frames: number) {
+/** `response` cut after `frames`: in an error, or in a normal end as from a proxy's time limit. */
+function cutAfter(
+  response: Response,
+  frames: number,
+  how: "breaks" | "ends" = "breaks",
+) {
   const reader = response.body!.getReader();
   return new Response(
     new ReadableStream<Uint8Array>({
       async pull(controller) {
         if (frames-- === 0) {
-          controller.error(new Error("offline"));
+          if (how === "breaks") controller.error(new Error("offline"));
+          else controller.close();
           await reader.cancel();
           return;
         }
@@ -169,57 +175,81 @@ describe("useTreeChat", () => {
     expect(signals.every((signal) => signal.aborted)).toBe(true);
   });
 
-  it("reads the rest of a run in a new stream when the connection breaks", async () => {
-    let finish = () => {};
-    const { store } = serve(async (builder, changed) => {
-      builder.appendText("prose", "0", "Hi");
-      await changed();
-      await new Promise<void>((resolve) => (finish = resolve));
-      builder.appendText("prose", "0", " there");
-    });
-    const served = fetch;
-    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
-      const response = await served(url, init);
-      if (init.method !== "POST") {
-        finish();
-        return response;
-      }
-      return failAfter(response, 2);
-    });
-    const { result } = renderHook(() => useTreeChat({ api: "/api", id: "a" }));
-    await waitFor(() => expect(result.current.status).toBe("idle"));
-    await act(() => result.current.send("Hello"));
-    expect(result.current.status).toBe("idle");
-    expect(result.current.tree.get()).toEqual(store.get("a").tree);
-    expect(textOf(result.current.tree.get())).toContain("Hi there");
-  });
+  // A sent run's stream: a mount, then a frame with "Hi".
+  it.each([
+    ["breaks", 2],
+    ["ends", 2],
+    ["ends", 1],
+    ["ends", 0],
+  ] as const)(
+    "reads the rest of a run in a new stream when its own %s after %i frames",
+    async (how, frames) => {
+      let finish = () => {};
+      const { store } = serve(async (builder, changed) => {
+        builder.appendText("prose", "0", "Hi");
+        await changed();
+        await new Promise<void>((resolve) => (finish = resolve));
+        builder.appendText("prose", "0", " there");
+      });
+      const served = fetch;
+      vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+        const response = await served(url, init);
+        if (init.method !== "POST") {
+          finish();
+          return response;
+        }
+        return cutAfter(response, frames, how);
+      });
+      const { result } = renderHook(() =>
+        useTreeChat({ api: "/api", id: "a" }),
+      );
+      await waitFor(() => expect(result.current.status).toBe("idle"));
+      await act(() => result.current.send("Hello"));
+      expect(result.current.status).toBe("idle");
+      expect(result.current.tree.get()).toEqual(store.get("a").tree);
+      expect(textOf(result.current.tree.get())).toContain("Hi there");
+    },
+  );
 
-  it("reads a run it joined again when that stream breaks", async () => {
-    let finish = () => {};
-    const { store } = serve(async () => {});
-    void store.get("a").run("Hello", async (builder) => {
-      await new Promise<void>((resolve) => (finish = resolve));
-      builder.appendText("prose", "0", "Hi there");
-    });
-    const served = fetch;
-    let loads = 0;
-    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
-      const response = await served(url, init);
-      if (loads++ > 0) {
-        finish();
-        return response;
-      }
-      return failAfter(response, 1);
-    });
-    const { result } = renderHook(() => useTreeChat({ api: "/api", id: "a" }));
-    await waitFor(() => expect(result.current.status).toBe("idle"));
-    expect(textOf(result.current.tree.get())).toContain("Hi there");
-    expect(loads).toBe(2);
-  });
+  it.each([
+    ["breaks", 1],
+    ["ends", 1],
+  ] as const)(
+    "reads a run it joined again when that stream %s after %i frames",
+    async (how, frames) => {
+      let finish = () => {};
+      const { store } = serve(async () => {});
+      void store.get("a").run("Hello", async (builder) => {
+        await new Promise<void>((resolve) => (finish = resolve));
+        builder.appendText("prose", "0", "Hi there");
+      });
+      const served = fetch;
+      let loads = 0;
+      vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+        const response = await served(url, init);
+        if (loads++ > 0) {
+          finish();
+          return response;
+        }
+        return cutAfter(response, frames, how);
+      });
+      const { result } = renderHook(() =>
+        useTreeChat({ api: "/api", id: "a" }),
+      );
+      await waitFor(() => expect(result.current.status).toBe("idle"));
+      expect(textOf(result.current.tree.get())).toContain("Hi there");
+      expect(loads).toBe(2);
+    },
+  );
 
-  it.each(["sent", "joined"] as const)(
-    "keeps the last frame and reports an error when recovery of a %s run also breaks",
-    async (source) => {
+  it.each([
+    ["sent", "breaks"],
+    ["joined", "breaks"],
+    ["sent", "ends"],
+    ["joined", "ends"],
+  ] as const)(
+    "keeps the last frame and reports an error when a %s run's stream and its recovery both end early (%s)",
+    async (source, how) => {
       const { store } = serve(async () => {});
       const conversation = store.get("a");
       const served = fetch;
@@ -237,7 +267,7 @@ describe("useTreeChat", () => {
           return served(url, init);
         const response =
           init.method === "POST" ? start() : await served(url, init);
-        return failAfter(response, ++loads === 1 ? 2 : 1);
+        return cutAfter(response, ++loads === 1 ? 2 : 1, how);
       });
       const { result } = renderHook(() =>
         useTreeChat({ api: "/api", id: "a" }),
@@ -287,14 +317,22 @@ describe("useTreeChat", () => {
     expect(vi.mocked(fetch).mock.calls[0]![0]).toBe("/api?team=1&id=a%20b");
   });
 
-  it("says when the conversation could not load", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => new Response("", { status: 500 })),
-    );
-    const { result } = renderHook(() => useTreeChat({ api: "/api", id: "a" }));
-    await waitFor(() => expect(result.current.status).toBe("error"));
-  });
+  it.each([
+    ["is refused", 500],
+    ["is empty", 200],
+  ])(
+    "says when the conversation could not load: the answer %s",
+    async (_, status) => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => new Response("", { status })),
+      );
+      const { result } = renderHook(() =>
+        useTreeChat({ api: "/api", id: "a" }),
+      );
+      await waitFor(() => expect(result.current.status).toBe("error"));
+    },
+  );
 
   it("rejects a message the server refuses", async () => {
     vi.stubGlobal(

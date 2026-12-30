@@ -128,7 +128,8 @@ export class Conversation {
     this.active = true;
     this.builder.addUserMessage(text);
     this.builder.setStatus("running");
-    void this.flush().catch(() => {});
+    // Nobody follows between runs, so the first mount holds the message and says `running`.
+    this.sent = this.tree;
     const response = this.response();
     void (async () => {
       try {

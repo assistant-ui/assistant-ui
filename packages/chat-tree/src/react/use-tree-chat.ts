@@ -21,18 +21,26 @@ const bodyOf = (response: Response): ReadableStream<Uint8Array> => {
   return response.body;
 };
 
-/** Applies a stream's frames until it ends or `signal` aborts. */
+/** Applies a stream's frames until it ends or `signal` aborts. Throws if it ends before its run does. */
 async function follow(
   store: TreeStore<ConversationNode>,
   body: ReadableStream<Uint8Array>,
   signal: AbortSignal,
 ): Promise<void> {
   const reader = decodeFrames(body).getReader();
+  let mounted = false;
   try {
     for (;;) {
       const { done, value } = await reader.read();
-      if (done || signal.aborted) return;
+      if (signal.aborted) return;
+      if (done) {
+        // A proxy's time limit ends a response like a finished one.
+        if (!mounted || store.get()?.status === "running")
+          throw new Error("chat-tree: the stream ended before its run");
+        return;
+      }
       store.apply(value);
+      mounted = true;
     }
   } catch (error) {
     if (!signal.aborted) throw error;
