@@ -241,7 +241,9 @@ export namespace MessagePrimitiveUnstable_PartsGrouped {
 const defaultComponents = {
   Text: () => (
     <p dir="auto" style={{ whiteSpace: "pre-wrap" }}>
-      <MessagePartPrimitiveText />
+      {/* The paragraph owns direction; a `dir` on the span would make the
+          paragraph's automatic scan skip the message text. */}
+      <MessagePartPrimitiveText dir={null} />
       <MessagePartPrimitiveInProgress>
         <span style={{ fontFamily: "revert" }}>{" \u25CF"}</span>
       </MessagePartPrimitiveInProgress>

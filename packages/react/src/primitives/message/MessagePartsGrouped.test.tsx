@@ -23,6 +23,7 @@ import {
   type MessagePrimitiveUnstable_PartsGrouped,
   MessagePrimitiveUnstable_PartsGroupedByParentId,
 } from "./MessagePartsGrouped";
+import { MessagePrimitiveParts } from "./MessageParts";
 
 const Message = () => (
   <MessagePrimitiveUnstable_PartsGroupedByParentId
@@ -592,6 +593,27 @@ describe("MessagePrimitive.Unstable_PartsGroupedByParentId", () => {
       expect(container.innerHTML).toBe("<b>global-fallback</b>");
     });
   });
+
+  it.each([
+    ["Parts", () => <MessagePrimitiveParts />],
+    ["PartsGrouped", partsMessage({})],
+  ] as const)(
+    "default %s text puts dir=auto on the paragraph only",
+    (_name, Message) => {
+      // A `dir="auto"` paragraph resolves from its first strong character
+      // but skips descendants carrying their own `dir`, so the inner span
+      // must not carry one or the paragraph falls back to inherited.
+      const { container } = render(
+        <Example
+          Message={Message}
+          content={[{ type: "text", text: "שלום" }]}
+        />,
+      );
+      const paragraph = container.querySelector("p");
+      expect(paragraph?.getAttribute("dir")).toBe("auto");
+      expect(paragraph?.querySelector("span")?.hasAttribute("dir")).toBe(false);
+    },
+  );
 
   it("prefers a named data renderer over dataRenderers.fallbacks", async () => {
     const { container } = render(
