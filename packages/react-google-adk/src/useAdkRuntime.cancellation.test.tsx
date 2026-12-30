@@ -589,17 +589,17 @@ describe("useAdkRuntime error status", () => {
     partial,
     content: { role: "model", parts: [{ text: value }] },
   });
-  const call: AdkEvent = {
-    id: "call",
+  const callOf = (id: string): AdkEvent => ({
+    id: `call-${id}`,
     invocationId: "run-1",
     author: "agent",
     content: {
       role: "model",
-      parts: [{ functionCall: { id: "tool-1", name: "search", args: {} } }],
+      parts: [{ functionCall: { id, name: "search", args: {} } }],
     },
-  };
-  const response: AdkEvent = {
-    id: "response",
+  });
+  const responseOf = (id: string): AdkEvent => ({
+    id: `response-${id}`,
     invocationId: "run-1",
     author: "agent",
     content: {
@@ -607,14 +607,16 @@ describe("useAdkRuntime error status", () => {
       parts: [
         {
           functionResponse: {
-            id: "tool-1",
+            id,
             name: "search",
             response: { ok: true },
           },
         },
       ],
     },
-  };
+  });
+  const call = callOf("tool-1");
+  const response = responseOf("tool-1");
   const failed = {
     type: "incomplete",
     reason: "error",
@@ -628,7 +630,13 @@ describe("useAdkRuntime error status", () => {
       "while a tool of an earlier branch runs",
       [
         { ...call, branch: "a" },
-        { ...text("The total is"), branch: "b" },
+        // Branch b ends its turn, so only the call in branch a is unfinished.
+        { ...callOf("tool-2"), branch: "b" },
+        {
+          ...responseOf("tool-2"),
+          branch: "b",
+          actions: { skipSummarization: true },
+        },
       ],
       failed,
     ],
