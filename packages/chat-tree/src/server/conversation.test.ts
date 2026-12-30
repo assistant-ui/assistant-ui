@@ -202,6 +202,8 @@ describe("Conversation", () => {
         builder.setToolArgs("half", "search", {});
         builder.setToolResult("half", { value: "some", preliminary: true });
         builder.setToolArgs("running", "search", {});
+        builder.setToolArgs("waiting", "search", {});
+        builder.requestToolApproval("waiting");
         builder.startToolCall("streaming", "search");
         builder.appendToolArgs("streaming", '{"q":"par');
         throw new Error("boom");
@@ -223,6 +225,7 @@ describe("Conversation", () => {
       { id: "refused", status: "failed", children: [{ error: "denied" }] },
       { id: "half", ...interrupted },
       { id: "running", ...interrupted },
+      { id: "waiting", ...interrupted },
       { id: "streaming", args: { q: "par" }, ...interrupted },
     ]);
   });

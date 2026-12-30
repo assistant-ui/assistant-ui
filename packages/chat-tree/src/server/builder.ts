@@ -249,6 +249,14 @@ export class ConversationBuilder {
     }));
   }
 
+  /** The call waits for someone to allow it, and has not run. */
+  requestToolApproval(id: string): void {
+    this.update<ToolCallNode>(`call:${id}`, (call) => ({
+      ...call,
+      status: "approval-requested",
+    }));
+  }
+
   /** Sets a call's result, which ends it unless `preliminary`: then it runs on until the next one. */
   setToolResult(
     id: string,

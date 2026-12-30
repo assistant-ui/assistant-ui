@@ -58,6 +58,11 @@ export const fromUIMessageStream =
           builder.setToolArgs(chunk.toolCallId, chunk.toolName, chunk.input);
           builder.setToolResult(chunk.toolCallId, { error: chunk.errorText });
           break;
+        case "tool-approval-request":
+          // The server answers an automatic one itself, in the same stream.
+          if (chunk.isAutomatic) continue;
+          builder.requestToolApproval(chunk.toolCallId);
+          break;
         case "tool-output-available":
           builder.setToolResult(chunk.toolCallId, {
             value: chunk.output,

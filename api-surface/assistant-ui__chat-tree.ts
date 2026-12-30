@@ -50,6 +50,7 @@ declare class ConversationBuilder {
   startToolCall(id: string, name: string): void;
   appendToolArgs(id: string, delta: string): void;
   setToolArgs(id: string, name: string, args?: unknown): void;
+  requestToolApproval(id: string): void;
   setToolResult(id: string, result: {
     value: unknown;
     preliminary?: boolean;
@@ -144,7 +145,7 @@ interface ToolCallNode extends Parent {
   ];
 }
 
-type ToolCallStatus = "done" | "failed" | "running" | "streaming";
+type ToolCallStatus = "approval-requested" | "done" | "failed" | "running" | "streaming";
 
 type ToolResultNode = Node & {
   type: "tool-result";

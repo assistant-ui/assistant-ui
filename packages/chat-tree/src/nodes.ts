@@ -55,11 +55,16 @@ export interface ReasoningNode extends Parent {
 }
 
 /**
- * `streaming` while its args arrive, `running` until its result does. The trajectory tree's `done` and `failed` end it.
+ * `streaming` while its args arrive, `running` until its result does, or `approval-requested` while it waits for someone to allow it. The trajectory tree's `done` and `failed` end it.
  *
  * Experimental: any release can change it.
  */
-export type ToolCallStatus = "streaming" | "running" | "done" | "failed";
+export type ToolCallStatus =
+  | "streaming"
+  | "running"
+  | "approval-requested"
+  | "done"
+  | "failed";
 
 /**
  * A tool call: its args as parsed so far, and its result once it has one.

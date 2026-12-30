@@ -155,7 +155,8 @@ export class Conversation {
     for (const node of this.tree.children.at(-1)?.children ?? [])
       if (
         node.type === "tool-call" &&
-        (node.status === "streaming" || node.status === "running")
+        node.status !== "done" &&
+        node.status !== "failed"
       )
         this.builder.setToolResult(node.id, { error: TOOL_INTERRUPTED });
   }

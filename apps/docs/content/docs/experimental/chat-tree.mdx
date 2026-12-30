@@ -32,7 +32,7 @@ A small outer tree holds the conversation's structure. Everything people read in
 | `message` | `id`, `role` (`user`, `assistant`) | `prose`, `reasoning`, `tool-call` |
 | `prose` | | hast: markdown parsed on the server. A user's text stays a plain text node. |
 | `reasoning` | | hast |
-| `tool-call` | `id`, `name`, `args` (parsed as they stream), `status` (`streaming`, `running`, `done`, `failed`) | none, or one `tool-result` |
+| `tool-call` | `id`, `name`, `args` (parsed as they stream), `status` (`streaming`, `running`, `approval-requested`, `done`, `failed`) | none, or one `tool-result` |
 | `tool-result` | `value` or `error` | |
 
 Code is a hast `code` element with a `language-xx` class and its colors in `data.tokens`: numbers read three at a time as `[gap, length, class]`, where `class` indexes a fixed list of token classes (keyword, string, comment and so on). The client needs no highlighter, only a color for each class. This is the same encoding the trajectory transcript uses.
@@ -229,5 +229,6 @@ The [`with-chat-tree` example](https://github.com/assistant-ui/assistant-ui/tree
 - Branching and message editing.
 - Loading long histories in pages.
 - Persistence: conversations live in the server's memory.
+- Approving a tool call: one that needs approval shows `approval-requested`, and there is no way to answer it yet.
 - What an AG-UI subagent produced: its events are skipped, and the parent's tool call shows the result.
 - Stopping a run, sources, files, and AG-UI shared state.

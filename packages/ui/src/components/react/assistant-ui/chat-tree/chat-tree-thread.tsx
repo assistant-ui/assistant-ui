@@ -12,6 +12,7 @@ import {
   CheckIcon,
   ChevronRightIcon,
   CopyIcon,
+  HandIcon,
   LoaderIcon,
   SparklesIcon,
   XCircleIcon,
@@ -109,6 +110,7 @@ const STATUS: Record<
 > = {
   streaming: { label: "Preparing", icon: LoaderIcon },
   running: { label: "Running", icon: LoaderIcon },
+  "approval-requested": { label: "Waiting for approval:", icon: HandIcon },
   done: { label: "Used tool", icon: CheckIcon },
   failed: { label: "Failed", icon: XCircleIcon },
 };
