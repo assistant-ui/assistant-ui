@@ -457,7 +457,16 @@ export const reducePiThreadState = (
         metadata: withMetadataStatus(state.metadata, "failed"),
       });
 
+    // A retry cancelled during its backoff emits no second `agent_end`, so this
+    // is the only event that ends the run.
     case "agent_settled":
+      if (state.runStatus !== "running") return stamped(state);
+      return stamped({
+        ...state,
+        runStatus: "idle",
+        metadata: withMetadataStatus(state.metadata, "idle"),
+      });
+
     case "entry_appended":
       return stamped(state);
 

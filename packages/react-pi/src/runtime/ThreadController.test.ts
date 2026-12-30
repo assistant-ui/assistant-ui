@@ -1058,6 +1058,65 @@ describe("PiThreadController", () => {
     expect(controller.getState().lastSeq).toBe(2);
   });
 
+  it("stops running when a retry is cancelled during its backoff", () => {
+    const client = createFakeClient();
+    const controller = new PiThreadController(client, THREAD);
+    controller.connect();
+
+    client.emit(ev({ type: "agent_start" }, 1));
+    client.emit(ev({ type: "agent_end", willRetry: true }, 2));
+    client.emit(ev({ type: "auto_retry_start", attempt: 1, delayMs: 2000 }, 3));
+    client.emit(ev({ type: "auto_retry_end", success: false }, 4));
+    expect(controller.getStateSnapshot().runStatus).toBe("running");
+
+    const notified = vi.fn();
+    controller.subscribe(notified);
+    client.emit(ev({ type: "agent_settled" }, 5));
+
+    expect(notified).toHaveBeenCalled();
+    expect(controller.getStateSnapshot().runStatus).toBe("idle");
+    expect(controller.getStateSnapshot().metadata.status).toBe("idle");
+  });
+
+  it("keeps a new send running when the previous run settles late", async () => {
+    const client = createFakeClient();
+    let rejectSend: (error: Error) => void = () => {};
+    const sendMessage = vi.spyOn(client, "sendMessage").mockImplementation(
+      () =>
+        new Promise<void>((_, reject) => {
+          rejectSend = reject;
+        }),
+    );
+    const controller = new PiThreadController(client, THREAD);
+    controller.connect();
+
+    client.emit(ev({ type: "agent_start" }, 1));
+    client.emit(ev({ type: "agent_end" }, 2));
+    const send = controller.sendMessage(userMessage("next"));
+    client.emit(ev({ type: "agent_settled" }, 3));
+
+    expect(controller.getState().runStatus).toBe("running");
+    expect(controller.getState().lastSeq).toBe(3);
+
+    await vi.waitFor(() => expect(sendMessage).toHaveBeenCalled());
+    rejectSend(new Error("offline"));
+    await expect(send).rejects.toThrow("offline");
+    expect(controller.getState().runStatus).toBe("failed");
+  });
+
+  it("settles a new send once its own run has started", async () => {
+    const client = createFakeClient();
+    const controller = new PiThreadController(client, THREAD);
+    controller.connect();
+
+    await controller.sendMessage(userMessage("next"));
+    client.emit(ev({ type: "agent_start" }, 1));
+    client.emit(ev({ type: "agent_end", willRetry: true }, 2));
+    client.emit(ev({ type: "agent_settled" }, 3));
+
+    expect(controller.getState().runStatus).toBe("idle");
+  });
+
   it("refreshes snapshots for appended entry variants without companion events", async () => {
     const client = createFakeClient();
     const getThread = vi.spyOn(client, "getThread");
