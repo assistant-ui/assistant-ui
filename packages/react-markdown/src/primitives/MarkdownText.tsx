@@ -21,7 +21,6 @@ import {
   type ComponentPropsWithoutRef,
   type ComponentType,
   createElement,
-  isValidElement,
 } from "react";
 import ReactMarkdown, { type Options } from "react-markdown";
 import type {
@@ -121,10 +120,11 @@ function remarkLimitDepth(this: { data(): object }, source: string) {
 // its props keep their identity; useStableProps is what keeps a caller's inline
 // plugin array from breaking it.
 const MarkdownRenderer: FC<MarkdownRendererProps> = memo(
-  ({ text, remarkPlugins, ...options }) => (
+  ({ text, remarkPlugins, rehypePlugins, ...options }) => (
     <ReactMarkdown
       {...options}
       remarkPlugins={[[remarkLimitDepth, text], ...(remarkPlugins ?? [])]}
+      rehypePlugins={[...(rehypePlugins ?? []), rehypeContainerDir]}
     >
       {text}
     </ReactMarkdown>
@@ -293,45 +293,46 @@ const RTL_STRONG =
   /[\u0590-\u05FF\u0600-\u06FF\u0700-\u074F\u0750-\u077F\u0780-\u07BF\u07C0-\u07FF\u08A0-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/;
 const LETTER = /\p{L}/u;
 
-const firstStrongDir = (children: unknown): "ltr" | "rtl" | undefined => {
-  if (typeof children === "string") {
-    for (const char of children) {
+type HastNode = {
+  type: string;
+  tagName?: string;
+  value?: string;
+  properties?: Record<string, unknown>;
+  children?: HastNode[];
+};
+
+const firstStrongDir = (node: HastNode): "ltr" | "rtl" | undefined => {
+  if (node.type === "text") {
+    for (const char of node.value ?? "") {
       if (RTL_STRONG.test(char)) return "rtl";
       if (LETTER.test(char)) return "ltr";
     }
     return undefined;
   }
-  if (Array.isArray(children)) {
-    for (const child of children) {
-      const dir = firstStrongDir(child);
-      if (dir) return dir;
-    }
-    return undefined;
-  }
-  if (isValidElement<{ children?: unknown }>(children)) {
-    return firstStrongDir(children.props.children);
+  for (const child of node.children ?? []) {
+    const dir = firstStrongDir(child);
+    if (dir) return dir;
   }
   return undefined;
 };
 
-const textDirBlock =
-  <Tag extends "li" | "blockquote">(tag: Tag) =>
-  ({
-    node: _node,
-    dir,
-    children,
-    ...props
-  }: ComponentPropsWithoutRef<Tag> & { node?: unknown }) =>
-    createElement(
-      tag,
-      { dir: dir ?? firstStrongDir(children) ?? "auto", ...props },
-      children,
-    );
+// Set on the tree rather than in the default components, so a caller's own
+// `li` or `blockquote` receives it as a prop too.
+const rehypeContainerDir = () => (tree: HastNode) => {
+  const visit = (node: HastNode) => {
+    if (node.tagName === "li" || node.tagName === "blockquote") {
+      const dir = firstStrongDir(node);
+      if (dir) node.properties = { dir, ...node.properties };
+    }
+    node.children?.forEach(visit);
+  };
+  visit(tree);
+};
 
 const AUTO_DIR_BLOCKS = {
   p: autoDirBlock("p"),
-  li: textDirBlock("li"),
-  blockquote: textDirBlock("blockquote"),
+  li: autoDirBlock("li"),
+  blockquote: autoDirBlock("blockquote"),
   h1: autoDirBlock("h1"),
   h2: autoDirBlock("h2"),
   h3: autoDirBlock("h3"),

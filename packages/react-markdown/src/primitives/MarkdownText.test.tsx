@@ -248,6 +248,30 @@ describe("MarkdownTextPrimitive direction defaults", () => {
     expect(html).toContain('<blockquote dir="rtl">');
   });
 
+  it("hands the resolved direction to a caller's own list item and quote", () => {
+    mocks.messagePartText = {
+      type: "text",
+      text: "- \u05e9\u05dc\u05d5\u05dd\n\n- hello\n\n> \u0645\u0631\u062d\u0628\u0627",
+      status: { type: "complete" },
+    };
+
+    const html = renderToStaticMarkup(
+      <MarkdownTextPrimitive
+        components={{
+          p: ({ node: _node, ...props }) => <p dir="auto" {...props} />,
+          li: ({ node: _node, ...props }) => <li dir="auto" {...props} />,
+          blockquote: ({ node: _node, ...props }) => (
+            <blockquote dir="auto" {...props} />
+          ),
+        }}
+      />,
+    );
+
+    expect(html).toContain('<li dir="rtl">');
+    expect(html).toContain('<li dir="ltr">');
+    expect(html).toContain('<blockquote dir="rtl">');
+  });
+
   it("gives inline code its own direction but not fenced code", () => {
     mocks.messagePartText = {
       type: "text",
