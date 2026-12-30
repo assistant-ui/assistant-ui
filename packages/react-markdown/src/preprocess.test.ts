@@ -504,6 +504,18 @@ describe("rewriteLatexBracketDelimiters", () => {
     ).toBe("Read \\[ this\n\n`code`\n$$\n\\text{`x`}\n$$");
   });
 
+  it.each([
+    ["\\(\\$5 \\times 3 = \\$15\\)", "$$ \\$5 \\times 3 = \\$15 $$"],
+    ["\\(5\\$\\)", "$$ 5\\$ $$"],
+    ["\\(\\text{if $x$}\\)", "$$ \\text{if $x$} $$"],
+    ["\\(\\text{a $$ b}\\)", "$ \\text{a $$ b} $"],
+    ["\\(\\text{\\$$x$}\\)", "$$$ \\text{\\$$x$} $$$"],
+  ])("delimits inline math that contains dollars in %j", (input, expected) => {
+    expect(rewriteLatexBracketDelimiters(`Cost ${input} total`)).toBe(
+      `Cost ${expected} total`,
+    );
+  });
+
   it("does not span newlines for inline math", () => {
     expect(rewriteLatexBracketDelimiters("\\(a\nb\\)")).toBe("\\(a\nb\\)");
   });
@@ -774,6 +786,18 @@ describe("rewriteCustomMathTags", () => {
     expect(
       rewriteCustomMathTags("[/math]a+b[/math] and [/inline]c[/inline]"),
     ).toBe("$$a+b$$ and $c$");
+  });
+
+  it("delimits an inline tag that contains dollars", () => {
+    expect(
+      rewriteCustomMathTags("Cost [/inline]\\$5 \\times 3[/inline] total"),
+    ).toBe("Cost $$ \\$5 \\times 3 $$ total");
+  });
+
+  it("does not open a display fence for a multiline inline tag", () => {
+    expect(rewriteCustomMathTags("[/inline]a\nb = \\$5[/inline]\ntail")).toBe(
+      "$a\nb = \\$5$\ntail",
+    );
   });
 
   it("leaves a tag inside an inline code span as written", () => {
