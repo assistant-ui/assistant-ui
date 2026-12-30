@@ -923,12 +923,12 @@ describe("a tree from another program, or a newer one", () => {
       />,
     );
     const line = container.querySelector<HTMLElement>("[data-command-line]")!;
-    expect(line.style.paddingInlineStart).toBe("min(0ch, 50%)");
-    expect(line.style.textIndent).toBe("min(0ch - min(0ch, 100%), 0px)");
+    expect(line.style.paddingInlineStart).toBe("0ch");
+    expect(line.style.textIndent).toBe("0ch");
     const guides = [...line.querySelectorAll<HTMLElement>(".w-px")];
     expect(guides.map((guide) => guide.style.left)).toEqual([
       "max(0px, min(200ch, 50% - 1ch))",
-      "max(0px, min(0ch, 50% - 1ch))",
+      "0ch",
     ]);
   });
 
