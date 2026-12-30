@@ -13,6 +13,17 @@ type DictationSessionHost = {
   notify: () => void;
 };
 
+// Two characters of Chinese or Japanese text or punctuation, which no space separates.
+const UNSPACED_PAIR =
+  /^[\u3000-\u30ff\u3400-\u9fff\uf900-\ufaff\uff00-\uff9f]{2}$/;
+
+const getSeparator = (text: string, transcript: string) => {
+  if (!text || !transcript) return "";
+  const junction = text.slice(-1) + transcript.slice(0, 1);
+  // The Web Speech API includes the whitespace a phrase needs in its transcript.
+  return /\s/.test(junction) || UNSPACED_PAIR.test(junction) ? "" : " ";
+};
+
 export class DictationSessionController {
   private readonly _host: DictationSessionHost;
 
@@ -139,11 +150,10 @@ export class DictationSessionController {
         if (!this._isActiveSession(sessionId, session)) return;
         const isFinal = result.isFinal !== false;
 
-        const needsSeparator =
-          this._dictationBaseText &&
-          !this._dictationBaseText.endsWith(" ") &&
-          result.transcript;
-        const separator = needsSeparator ? " " : "";
+        const separator = getSeparator(
+          this._dictationBaseText,
+          result.transcript,
+        );
 
         if (isFinal) {
           this._dictationBaseText =
