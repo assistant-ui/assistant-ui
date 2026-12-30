@@ -6,23 +6,21 @@ import type { ResumableStreamStore } from "../types";
 const meta = JSON.stringify({ status: "streaming", ttlSec: 60 });
 
 function fakeNodeRedis(commands: Array<ReadonlyArray<string | Buffer>>) {
-  let gets = 0;
   return {
-    get: async () => (++gets === 1 ? meta : null),
+    get: async () => meta,
     sendCommand: async (args: ReadonlyArray<string | Buffer>) => {
       commands.push(args);
-      return [];
+      return [["1-0", ["fin", "done"]]];
     },
   } as unknown as NodeRedisLike;
 }
 
 function fakeIoRedis(calls: unknown[][]) {
-  let gets = 0;
   return {
-    get: async () => (++gets === 1 ? meta : null),
+    get: async () => meta,
     xrangeBuffer: async (...args: unknown[]) => {
       calls.push(args);
-      return [];
+      return [[Buffer.from("1-0"), [Buffer.from("fin"), Buffer.from("done")]]];
     },
   } as unknown as IoRedisLike;
 }

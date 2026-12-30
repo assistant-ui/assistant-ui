@@ -369,6 +369,33 @@ for (const adapter of adapters) {
         expect(await store.status(id)).toBe("missing");
       });
 
+      it("raises Stream expired when metadata disappears mid-read", async () => {
+        const id = `id-${Math.random()}`;
+        await store.acquire(id);
+        await store.append(id, bytes("partial"));
+        const ac = new AbortController();
+        const iterator = store.read(id, "", ac.signal)[Symbol.asyncIterator]();
+        const first = await iterator.next();
+        expect(text(first.value!.chunk)).toBe("partial");
+        await deleteKey(`${keyPrefix}:{${id}}:meta`);
+        await expect(iterator.next()).rejects.toThrow("Stream expired");
+        ac.abort();
+      });
+
+      it("ends an in-flight reader cleanly after delete", async () => {
+        const id = `id-${Math.random()}`;
+        await store.acquire(id);
+        await store.append(id, bytes("partial"));
+        const ac = new AbortController();
+        const iterator = store.read(id, "", ac.signal)[Symbol.asyncIterator]();
+        const first = await iterator.next();
+        expect(text(first.value!.chunk)).toBe("partial");
+        await store.delete(id);
+        await expect(iterator.next()).resolves.toMatchObject({ done: true });
+        expect(await store.status(id)).toBe("missing");
+        ac.abort();
+      });
+
       it("preserves arbitrary binary bytes through pipelined append", async () => {
         const id = `id-${Math.random()}`;
         await store.acquire(id);

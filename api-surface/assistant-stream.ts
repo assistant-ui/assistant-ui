@@ -706,6 +706,8 @@ type RedisDeleteOptions = {
   readonly metaKey: string;
   readonly expectedMeta: string;
   readonly dataKeys: readonly string[];
+  readonly deletedKey: string;
+  readonly ttlSec: number;
 };
 
 type RedisFinalizeOptions = {
