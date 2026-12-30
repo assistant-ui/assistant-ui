@@ -248,7 +248,6 @@ describe("evaluateA2uiValueFunction", () => {
 
   it("checks the calendar day before applying a timestamp offset", () => {
     const format = "yyyy";
-    // "Dinner on 30 February" is a polite no, not a yes for 2 March.
     expect(
       evaluate("formatDate", { value: "2027-02-30T20:00:00+02:00", format }),
     ).toEqual({
