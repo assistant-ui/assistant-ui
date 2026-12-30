@@ -272,6 +272,20 @@ describe("MarkdownTextPrimitive direction defaults", () => {
     expect(html).toContain('<blockquote dir="rtl">');
   });
 
+  it("does not let Arabic-Indic digits decide the direction", () => {
+    // U+0661 is bidi class AN, not strong: the first letter decides.
+    mocks.messagePartText = {
+      type: "text",
+      text: "- \u0661 API\n\n- \u0661 \u0645\u0631\u062d\u0628\u0627",
+      status: { type: "complete" },
+    };
+
+    const html = renderToStaticMarkup(<MarkdownTextPrimitive />);
+
+    expect(html).toContain('<li dir="ltr">');
+    expect(html).toContain('<li dir="rtl">');
+  });
+
   it("gives inline code its own direction but not fenced code", () => {
     mocks.messagePartText = {
       type: "text",

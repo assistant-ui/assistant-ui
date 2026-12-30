@@ -14,7 +14,7 @@ import { MessagePartPrimitiveInProgress } from "../messagePart/MessagePartInProg
 const webDefaultComponents = {
   ...messagePartsDefaultComponents,
   Text: () => (
-    <p style={{ whiteSpace: "pre-wrap" }}>
+    <p dir="auto" style={{ whiteSpace: "pre-wrap" }}>
       <MessagePartPrimitiveText />
       <MessagePartPrimitiveInProgress>
         <span style={{ fontFamily: "revert" }}>{" \u25CF"}</span>

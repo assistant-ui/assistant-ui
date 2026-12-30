@@ -304,8 +304,10 @@ type HastNode = {
 const firstStrongDir = (node: HastNode): "ltr" | "rtl" | undefined => {
   if (node.type === "text") {
     for (const char of node.value ?? "") {
-      if (RTL_STRONG.test(char)) return "rtl";
-      if (LETTER.test(char)) return "ltr";
+      // Only letters are strong: digits in these blocks (Arabic-Indic, bidi
+      // class AN) and punctuation must not decide the direction.
+      if (!LETTER.test(char)) continue;
+      return RTL_STRONG.test(char) ? "rtl" : "ltr";
     }
     return undefined;
   }

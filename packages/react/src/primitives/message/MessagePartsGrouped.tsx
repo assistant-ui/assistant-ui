@@ -240,7 +240,7 @@ export namespace MessagePrimitiveUnstable_PartsGrouped {
 
 const defaultComponents = {
   Text: () => (
-    <p style={{ whiteSpace: "pre-wrap" }}>
+    <p dir="auto" style={{ whiteSpace: "pre-wrap" }}>
       <MessagePartPrimitiveText />
       <MessagePartPrimitiveInProgress>
         <span style={{ fontFamily: "revert" }}>{" \u25CF"}</span>
