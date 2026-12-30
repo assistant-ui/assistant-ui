@@ -50,9 +50,13 @@ export interface VideoPlayerProps extends Omit<
 
 function formatDuration(seconds: number): string {
   const wholeSeconds = Math.max(0, Math.floor(seconds));
-  const minutes = Math.floor(wholeSeconds / 60);
-  const remainingSeconds = wholeSeconds % 60;
-  return `${minutes}:${remainingSeconds.toString().padStart(2, "0")}`;
+  const hours = Math.floor(wholeSeconds / 3600);
+  const minutes = Math.floor(wholeSeconds / 60) % 60;
+  const pad = (value: number) => String(value).padStart(2, "0");
+  const remainingSeconds = pad(wholeSeconds % 60);
+  return hours > 0
+    ? `${hours}:${pad(minutes)}:${remainingSeconds}`
+    : `${minutes}:${remainingSeconds}`;
 }
 
 function useDeferredSource(
