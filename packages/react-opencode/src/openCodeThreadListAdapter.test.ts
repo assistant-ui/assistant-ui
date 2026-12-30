@@ -28,10 +28,14 @@ describe("createOpenCodeThreadListAdapter", () => {
   });
 
   it("pages through every session on the server", async () => {
-    const sessions = Array.from({ length: 101 }, (_, index) => ({
+    // The first page ends inside a run of 100 equal update times, which fills the second page.
+    const sessions = Array.from({ length: 200 }, (_, index) => ({
       id: `session-${index}`,
       title: `Session ${index}`,
-      time: { created: 0, updated: 1000 - Math.min(index, 99) },
+      time: {
+        created: 0,
+        updated: index < 99 ? 1000 - index : index < 199 ? 901 : 900,
+      },
     }));
     const list = vi.fn(
       async ({ limit = 100, cursor = Infinity }: SessionListQuery) => ({
@@ -46,12 +50,13 @@ describe("createOpenCodeThreadListAdapter", () => {
 
     const first = await adapter.list();
     const second = await adapter.list({ after: first.nextCursor });
+    const third = await adapter.list({ after: second.nextCursor });
 
-    const threads = [...first.threads, ...second.threads];
+    const threads = [first, second, third].flatMap((page) => page.threads);
     expect(new Set(threads.map((thread) => thread.remoteId))).toEqual(
       new Set(sessions.map((session) => session.id)),
     );
-    expect(second.nextCursor).toBeUndefined();
+    expect(third.nextCursor).toBeUndefined();
   });
 
   it("propagates mutation errors returned by the OpenCode SDK", async () => {
