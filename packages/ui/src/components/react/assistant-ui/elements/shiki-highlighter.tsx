@@ -277,7 +277,7 @@ export const SyntaxHighlighter: FC<SyntaxHighlighterProps> = ({
   highlightLines,
   ...options
 }) => {
-  const trimmed = code.trim();
+  const trimmed = code.replace(/^\s*\n/, "").trimEnd();
   const highlightKey = highlightLines?.join(",") ?? "";
   const callerTransformers = options.transformers;
   const transformers = useMemo(
