@@ -250,4 +250,25 @@ describe("ElicitationForm", () => {
     expect(screen.queryByRole("switch")).toBeNull();
     expect(screen.queryByRole("button", { name: "B" })).toBeNull();
   });
+
+  it("mirrors the switch knob in right-to-left layouts", () => {
+    render(
+      <ElicitationForm
+        server="Calendar"
+        message="Choose the event details"
+        fields={[
+          { name: "notify", label: "Notify", value: "true", kind: "toggle" },
+        ]}
+        state="request"
+        onFieldChange={vi.fn()}
+      />,
+    );
+
+    const track = screen.getByRole("switch", { name: "Notify" })
+      .firstElementChild as HTMLElement;
+    const knob = track.firstElementChild as HTMLElement;
+    expect([...knob.classList]).toEqual(
+      expect.arrayContaining(["translate-x-3", "rtl:-translate-x-3"]),
+    );
+  });
 });

@@ -31,7 +31,7 @@ function Toggle({ value }: { value: string }) {
         <span
           className={cn(
             "bg-background size-3 rounded-full transition-transform duration-200 motion-reduce:transition-none",
-            enabled && "translate-x-3",
+            enabled && "translate-x-3 rtl:-translate-x-3",
           )}
         />
       </span>
