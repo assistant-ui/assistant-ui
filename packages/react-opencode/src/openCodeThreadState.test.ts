@@ -4,6 +4,7 @@ import {
   reduceOpenCodeThreadState,
   reduceOpenCodeThreadStateInternal,
 } from "./openCodeThreadState";
+import { projectOpenCodeThreadMessages } from "./openCodeMessageProjection";
 import { serializeOpenCodeParts } from "./serializeUserParts";
 import type {
   Message,
@@ -531,6 +532,113 @@ describe("reduceOpenCodeThreadState", () => {
 
     expect(withPart.messageOrder).toEqual(["msg_assistant"]);
     expect(withPart.messagesById.msg_assistant?.parts).toHaveLength(1);
+  });
+
+  describe("overlapping sends", () => {
+    const queue = (
+      state: OpenCodeThreadState,
+      clientId: string,
+      text: string,
+      createdAt: number,
+    ) =>
+      reduceOpenCodeThreadState(state, {
+        type: "local.message.queued",
+        pending: {
+          clientId,
+          sessionId: "ses_1",
+          createdAt,
+          parentId: null,
+          sourceId: null,
+          runConfig: undefined,
+          contentText: text,
+          parts: [{ type: "text", text }],
+          status: "pending",
+        },
+      });
+
+    const acknowledge = (
+      state: OpenCodeThreadState,
+      id: string,
+      created: number,
+    ) =>
+      reduceOpenCodeThreadState(state, {
+        type: "message.updated",
+        info: {
+          id,
+          role: "user",
+          sessionID: "ses_1",
+          time: { created },
+        } as never,
+      });
+
+    const echo = (
+      state: OpenCodeThreadState,
+      messageId: string,
+      text: string,
+      partId = `prt_${messageId}`,
+    ) =>
+      reduceOpenCodeThreadState(state, {
+        type: "part.updated",
+        messageId,
+        part: {
+          id: partId,
+          type: "text",
+          text,
+          sessionID: "ses_1",
+          messageID: messageId,
+        } as never,
+      });
+
+    const queueTwo = (first: string, second: string) =>
+      queue(
+        queue(createOpenCodeThreadState("ses_1"), "local_1", first, 1000),
+        "local_2",
+        second,
+        1100,
+      );
+
+    const shownTexts = (state: OpenCodeThreadState) =>
+      projectOpenCodeThreadMessages(state).map((message) =>
+        message.content.map((part) => (part.type === "text" ? part.text : "")),
+      );
+
+    it("shows each message once when both are sent before the first acknowledgement", () => {
+      let state = queueTwo("first", "second");
+      state = echo(acknowledge(state, "msg_1", 1200), "msg_1", "first");
+      expect(Object.keys(state.pendingUserMessages)).toEqual(["local_2"]);
+
+      state = echo(acknowledge(state, "msg_2", 1300), "msg_2", "second");
+      expect(Object.keys(state.pendingUserMessages)).toEqual([]);
+      expect(shownTexts(state)).toEqual([["first"], ["second"]]);
+    });
+
+    it("shows each message once when both acknowledgements arrive before any parts", () => {
+      let state = queueTwo("first", "second");
+      state = acknowledge(state, "msg_1", 1200);
+      state = acknowledge(state, "msg_2", 1300);
+      state = echo(state, "msg_1", "first");
+      state = echo(state, "msg_2", "second");
+
+      expect(Object.keys(state.pendingUserMessages)).toEqual([]);
+      expect(shownTexts(state)).toEqual([["first"], ["second"]]);
+    });
+
+    it("keeps an older message that the server has not echoed", () => {
+      let state = queueTwo("staged", "sent");
+      state = echo(acknowledge(state, "msg_1", 1200), "msg_1", "sent");
+
+      expect(Object.keys(state.pendingUserMessages)).toEqual(["local_1"]);
+    });
+
+    it("clears only one pending copy per message when the texts are equal", () => {
+      let state = queueTwo("again", "again");
+      state = echo(acknowledge(state, "msg_1", 1200), "msg_1", "again");
+      expect(Object.keys(state.pendingUserMessages)).toEqual(["local_2"]);
+
+      state = echo(state, "msg_1", "again");
+      state = echo(state, "msg_1", "", "prt_extra");
+      expect(Object.keys(state.pendingUserMessages)).toEqual(["local_2"]);
+    });
   });
 
   it("reconciles a pending user message with a streamed message update", () => {

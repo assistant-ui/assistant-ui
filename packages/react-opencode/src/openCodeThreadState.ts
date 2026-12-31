@@ -180,8 +180,21 @@ const findPendingMatchByMessageInfo = (
         Math.abs(pending.createdAt - createdAt) <= PENDING_MATCH_WINDOW_MS),
   );
 
+  // Several sends can overlap, and the acknowledgement carries no text to tell
+  // them apart, so the match waits for the message's parts.
   if (candidates.length === 1) return candidates[0];
   return undefined;
+};
+
+const findPendingMatchByParts = (
+  state: OpenCodeThreadState,
+  message: OpenCodeServerMessage,
+) => {
+  // Shadow parts mean this message already claimed its pending copy.
+  if (message.info?.role !== "user" || message.shadowParts) return undefined;
+  const echoed = { info: message.info, parts: [...message.parts] };
+  if (serverFingerprint(echoed).length === 0) return undefined;
+  return findPendingMatchByHistory(state, echoed);
 };
 
 const historyLoaded = (
@@ -475,7 +488,7 @@ export const reduceOpenCodeThreadStateInternal = (
     }
 
     case "part.updated": {
-      const nextState = updateExistingMessage(
+      let nextState = updateExistingMessage(
         state,
         event.messageId,
         (current) => ({
@@ -487,6 +500,21 @@ export const reduceOpenCodeThreadStateInternal = (
       );
 
       if (nextState === state) return state;
+
+      const updated = nextState.messagesById[event.messageId]!;
+      const isNewPart =
+        updated.parts.length >
+        state.messagesById[event.messageId]!.parts.length;
+      const pendingMatch = isNewPart
+        ? findPendingMatchByParts(state, updated)
+        : undefined;
+      if (pendingMatch) {
+        nextState = updateExistingMessage(
+          removePending(nextState, pendingMatch.clientId),
+          event.messageId,
+          (current) => ({ ...current, shadowParts: pendingMatch.parts }),
+        );
+      }
 
       return {
         ...nextState,
