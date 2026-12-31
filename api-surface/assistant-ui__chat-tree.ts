@@ -145,7 +145,7 @@ interface ToolCallNode extends Parent {
   ];
 }
 
-type ToolCallStatus = "approval-requested" | "done" | "failed" | "running" | "streaming";
+type ToolCallStatus = "approval-requested" | "connection-lost" | "done" | "failed" | "running" | "streaming";
 
 type ToolResultNode = Node & {
   type: "tool-result";

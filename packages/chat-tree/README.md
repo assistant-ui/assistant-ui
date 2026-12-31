@@ -37,7 +37,7 @@ export async function POST(req: Request) {
 
 Before this faces users:
 
-- `ConversationStore` keeps every conversation in one process's memory and never drops one. It suits a demo or a single server.
+- Conversations live in one process's memory unless your app keeps them itself: a restart loses them all. `ConversationStore` never drops one. It suits a demo or a single server.
 - Anyone who knows an `id` can read that conversation and add to it. Check who is asking before you call `get`.
 - A run that throws shows the browser "Something went wrong." The error itself goes to `new ConversationStore({ onError })`, or to `console.error`. A tool's error text is part of the tree, so the browser does get that.
 

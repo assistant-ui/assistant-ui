@@ -32,7 +32,7 @@ A small outer tree holds the conversation's structure. Everything people read in
 | `message` | `id`, `role` (`user`, `assistant`) | `prose`, `reasoning`, `tool-call` |
 | `prose` | | hast: markdown parsed on the server. A user's text stays a plain text node. |
 | `reasoning` | | hast |
-| `tool-call` | `id`, `name`, `args` (parsed as they stream), `status` (`streaming`, `running`, `approval-requested`, `done`, `failed`) | none, or one `tool-result` |
+| `tool-call` | `id`, `name`, `args` (parsed as they stream), `status` (`streaming`, `running`, `approval-requested`, `connection-lost`, `done`, `failed`) | none, or one `tool-result` |
 | `tool-result` | `value` or `error` | |
 
 Code is a hast `code` element with a `language-xx` class and its colors in `data.tokens`: numbers read three at a time as `[gap, length, class]`, where `class` indexes a fixed list of token classes (keyword, string, comment and so on). The client needs no highlighter, only a color for each class. This is the same encoding the trajectory transcript uses.
@@ -107,7 +107,7 @@ export async function POST(req: Request) {
 
 Four things to settle before this faces users:
 
-- `ConversationStore` keeps every conversation in one process's memory and never drops one, so it suits a demo or a single server, not serverless functions.
+- Conversations live in the server's memory unless your app keeps them itself: a restart loses them all. `ConversationStore` is one process's memory and never drops one, so it suits a demo or a single server, not serverless functions.
 - Anyone who knows an `id` can read that conversation and add to it. Check who is asking before you call `get`.
 - A run that throws shows the browser "Something went wrong." The error itself goes to `new ConversationStore({ onError })`, or to `console.error`. A tool's error text is part of the tree, so the browser does get that.
 - Remote images in an answer load, without a referrer, so a manipulated model could leak text through an image URL. Pass your own `img` component to stop that.
@@ -127,7 +127,9 @@ A frame is a JSON list of operations. Text that grows is one `add` at the end of
 [{ "op": "add", "path": ["children", 1, "children", 2, "children", 0, "children", 0, "value", 41], "value": "sunn" }]
 ```
 
-Every stream starts with a `mount` of the tree so far, so a client that reconnects mid-run, or a second tab, gets the whole state in one operation and then the live frames. A stream ends after its run does: one that ends while the tree still says `running` was cut off, and `useTreeChat` loads the conversation again.
+Every stream starts with a `mount` of the tree so far, so a client that reconnects mid-run, or a second tab, gets the whole state in one operation and then the live frames. A stream ends after its run does: one that ends while the tree still says `running` was cut off, and `useTreeChat` loads the conversation again. If that fails too, it keeps what is on screen, `status` is `error`, the tree's `error` says why, and a tool call that was unfinished becomes `connection-lost`: the tool itself may still be running.
+
+If the server restarted and lost the conversation, the tree's `error` says "The server no longer has this conversation." Messages stay on screen, and `send` rejects if it was waiting for the answer, so the message can be sent again. The next message starts a new conversation under the same `id`, which replaces what was on screen.
 
 ## The renderer
 
@@ -228,7 +230,7 @@ The [`with-chat-tree` example](https://github.com/assistant-ui/assistant-ui/tree
 
 - Branching and message editing.
 - Loading long histories in pages.
-- Persistence: conversations live in the server's memory.
+- Persistence: conversations live in the server's memory, and are gone after a restart unless your app keeps them itself.
 - Approving a tool call: one that needs approval shows `approval-requested`, and there is no way to answer it yet. With a route like the one above, the next message then fails, so leave such tools out for now.
 - What an AG-UI subagent produced: its events are skipped, and the parent's tool call shows the result.
 - Stopping a run, sources, files, and AG-UI shared state.

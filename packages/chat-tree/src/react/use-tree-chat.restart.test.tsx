@@ -6,6 +6,7 @@ import type { AddressInfo } from "node:net";
 import { json } from "node:stream/consumers";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, onTestFinished } from "vitest";
+import type { ConversationNode } from "../nodes.ts";
 import { Conversation } from "../server/conversation.ts";
 import { useTreeChat, type TreeChat } from "./use-tree-chat.ts";
 
@@ -60,6 +61,17 @@ async function sendAgain(tab: { current: TreeChat }) {
   expect(JSON.stringify(messages?.[1])).toContain("Fresh answer");
 }
 
+const GONE = "The server no longer has this conversation.";
+
+/** `messages` with the one call of the reply marked as lost. */
+const callLost = (messages: ConversationNode["children"] = []) => [
+  messages[0],
+  {
+    ...messages[1],
+    children: [{ ...messages[1]?.children[0], status: "connection-lost" }],
+  },
+];
+
 const stages = [
   "before the first word",
   "mid-reply",
@@ -95,18 +107,22 @@ async function streaming(when: (typeof stages)[number]) {
 
 describe("useTreeChat across a server restart", () => {
   it.each(stages)(
-    "loads the empty conversation in both tabs when the server restarts %s",
+    "keeps the messages in both tabs and says the conversation is gone when the server restarts %s",
     async (when) => {
       const { server, port, sender, joined, sent } = await streaming(when);
       // The new server must be listening before either tab retries.
       server.close();
       await listen(answer, port);
+      const before = sender.current.tree.get()?.children;
       server.closeAllConnections();
-      await act(() => sent);
-      await until(() => expect(joined.current.status).toBe("idle"));
+      await act(() => expect(sent).rejects.toThrow(GONE));
+      await until(() => expect(joined.current.status).toBe("error"));
       for (const tab of [sender, joined]) {
-        expect(tab.current.status).toBe("idle");
-        expect(tab.current.tree.get()?.children).toEqual([]);
+        expect(tab.current.status).toBe("error");
+        expect(tab.current.tree.get()?.error).toBe(GONE);
+        expect(tab.current.tree.get()?.children).toEqual(
+          when === "during a tool call" ? callLost(before) : before,
+        );
       }
       await sendAgain(sender);
     },
@@ -121,6 +137,23 @@ describe("useTreeChat across a server restart", () => {
     expect(sender.current.status).toBe("error");
     expect(JSON.stringify(sender.current.tree.get())).toContain("Partial");
     expect(joined.current.tree.get()).toEqual(sender.current.tree.get());
+    await listen(answer, port);
+    await sendAgain(sender);
+  });
+
+  it("marks an unfinished tool call when the server is still down at the retry", async () => {
+    const { server, port, sender, joined, sent } =
+      await streaming("during a tool call");
+    const before = sender.current.tree.get()?.children;
+    server.close();
+    server.closeAllConnections();
+    await act(() => sent);
+    await until(() => expect(joined.current.status).toBe("error"));
+    for (const tab of [sender, joined]) {
+      expect(tab.current.status).toBe("error");
+      expect(tab.current.tree.get()?.error).toBe("The connection was lost.");
+      expect(tab.current.tree.get()?.children).toEqual(callLost(before));
+    }
     await listen(answer, port);
     await sendAgain(sender);
   });

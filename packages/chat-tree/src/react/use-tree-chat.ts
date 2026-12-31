@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { ConversationNode, ConversationStatus } from "../nodes.ts";
 import { TreeStore, useTreeNode } from "react-unist-statepatch";
 import { decodeFrames, diffOptions } from "../wire.ts";
@@ -11,7 +11,7 @@ export interface TreeChat {
   tree: TreeStore<ConversationNode>;
   /** `connecting` until the conversation loads, `error` if its stream was lost or its last run failed. */
   status: ConversationStatus | "connecting";
-  /** Sends the user's message; the answer streams into `tree`. */
+  /** Sends the user's message; the answer streams into `tree`. Rejects if the server refuses the message or lost it with the conversation. */
   send: (text: string) => Promise<void>;
 }
 
@@ -21,11 +21,47 @@ const bodyOf = (response: Response): ReadableStream<Uint8Array> => {
   return response.body;
 };
 
-/** Applies a stream's frames until it ends or `signal` aborts. Throws if it ends before its run does. */
+class ConversationGone extends Error {
+  constructor() {
+    super("The server no longer has this conversation.");
+  }
+}
+
+/** Keeps what `store` shows and says why no more comes. A lost stream does not tell whether a tool stopped. */
+function lose(
+  store: TreeStore<ConversationNode>,
+  id: string,
+  error: unknown,
+): void {
+  const tree = store.get();
+  const lost = tree ? "The connection was lost." : "The chat could not load.";
+  store.set({
+    type: "conversation",
+    id,
+    status: "error",
+    error: error instanceof ConversationGone ? error.message : lost,
+    children: (tree?.children ?? []).map((message) => ({
+      ...message,
+      children: message.children.map((node) =>
+        node.type === "tool-call" &&
+        (node.status === "streaming" || node.status === "running")
+          ? { ...node, status: "connection-lost" as const }
+          : node,
+      ),
+    })),
+  });
+}
+
+/**
+ * Applies a stream's frames until it ends or `signal` aborts. Throws if it
+ * ends before its run does, or if it starts empty though the conversation
+ * `hasMessages`: messages are only ever added, so the server lost them.
+ */
 async function follow(
   store: TreeStore<ConversationNode>,
   body: ReadableStream<Uint8Array>,
   signal: AbortSignal,
+  hasMessages = false,
 ): Promise<void> {
   const reader = decodeFrames(body).getReader();
   let mounted = false;
@@ -39,6 +75,13 @@ async function follow(
           throw new Error("chat-tree: the stream ended before its run");
         return;
       }
+      const [first] = value;
+      if (
+        hasMessages &&
+        first?.op === "mount" &&
+        (first.value as ConversationNode).children.length === 0
+      )
+        throw new ConversationGone();
       store.apply(value);
       mounted = true;
     }
@@ -68,17 +111,16 @@ export function useTreeChat({
     [api, id],
   );
   const root = useTreeNode<ConversationNode>(tree);
-  /** The tree whose stream was lost and could not be loaded again. */
-  const [failed, setFailed] = useState<typeof tree>();
   /** The stream `tree` follows: one at a time, since two of the same run would apply each frame twice. */
   const following = useRef<AbortController>(undefined);
   /** The tree on the page, so an answer that comes after the page left its conversation is dropped. */
   const shown = useRef<typeof tree>(undefined);
 
   const load = useCallback(
-    async (signal: AbortSignal) => {
+    async (signal: AbortSignal, hasMessages: boolean) => {
       const url = `${api}${api.includes("?") ? "&" : "?"}id=${encodeURIComponent(id)}`;
-      await follow(tree, bodyOf(await fetch(url, { signal })), signal);
+      const body = bodyOf(await fetch(url, { signal }));
+      await follow(tree, body, signal, hasMessages);
     },
     [api, id, tree],
   );
@@ -88,20 +130,21 @@ export function useTreeChat({
     const { signal } = controller;
     following.current = controller;
     shown.current = tree;
-    load(signal)
+    const loadShown = () => load(signal, !!tree.get()?.children.length);
+    loadShown()
       .catch((error) => {
         // A stream that broke after its mount can be read again; one that never came cannot.
         if (signal.aborted || tree.get() === undefined) throw error;
-        return load(signal);
+        return loadShown();
       })
-      .catch(() => {
-        if (!signal.aborted) setFailed(tree);
+      .catch((error) => {
+        if (!signal.aborted) lose(tree, id, error);
       });
     return () => {
       shown.current = undefined;
       following.current?.abort();
     };
-  }, [load, tree]);
+  }, [load, id, tree]);
 
   const send = useCallback(
     async (text: string) => {
@@ -118,19 +161,19 @@ export function useTreeChat({
       if (shown.current !== tree) return controller.abort();
       following.current?.abort();
       following.current = controller;
-      setFailed(undefined);
       try {
         await follow(tree, body, signal);
       } catch {
         // The connection broke, not the run: the rest of it is in a new stream.
-        await load(signal).catch(() => {
-          if (!signal.aborted) setFailed(tree);
+        await load(signal, true).catch((error) => {
+          if (signal.aborted) return;
+          lose(tree, id, error);
+          if (error instanceof ConversationGone) throw error;
         });
       }
     },
     [api, id, tree, load],
   );
 
-  const status = failed === tree ? "error" : (root?.status ?? "connecting");
-  return { tree, status, send };
+  return { tree, status: root?.status ?? "connecting", send };
 }

@@ -3,7 +3,7 @@
 import { ChatTreeThread } from "@/components/assistant-ui/chat-tree/chat-tree-thread";
 import type { ToolCallNode } from "@assistant-ui/chat-tree";
 import { useTreeChat } from "@assistant-ui/chat-tree/react";
-import { CloudSunIcon, LoaderIcon } from "lucide-react";
+import { CloudSunIcon, LoaderIcon, UnplugIcon } from "lucide-react";
 import { useState } from "react";
 
 /** get_weather's own UI: the call's args while it runs, its result as a card. */
@@ -20,6 +20,8 @@ function WeatherCard({ node }: { node: ToolCallNode }) {
     <div className="border-border/60 flex w-full max-w-sm items-center gap-3 rounded-xl border bg-gradient-to-br from-sky-500/10 to-amber-400/10 p-4">
       {result ? (
         <CloudSunIcon className="size-9 text-amber-500" aria-hidden />
+      ) : node.status === "connection-lost" ? (
+        <UnplugIcon className="text-muted-foreground size-9" aria-hidden />
       ) : (
         <LoaderIcon
           className="text-muted-foreground size-9 animate-spin motion-reduce:animate-none"
@@ -30,6 +32,9 @@ function WeatherCard({ node }: { node: ToolCallNode }) {
         <p className="text-muted-foreground text-xs">Weather in</p>
         <p className="font-medium">{args?.city ?? "…"}</p>
       </div>
+      {node.status === "connection-lost" && (
+        <p className="text-muted-foreground ms-auto text-sm">Connection lost</p>
+      )}
       {result && (
         <p className="ms-auto text-2xl font-semibold tabular-nums">
           {result.temperature}

@@ -55,7 +55,7 @@ export interface ReasoningNode extends Parent {
 }
 
 /**
- * `streaming` while its args arrive, `running` until its result does, or `approval-requested` while it waits for someone to allow it. The trajectory tree's `done` and `failed` end it.
+ * `streaming` while its args arrive, `running` until its result does, or `approval-requested` while it waits for someone to allow it. `connection-lost` is the client's own: `useTreeChat` lost the stream of an unfinished call, which may still be going. The trajectory tree's `done` and `failed` end it.
  *
  * Experimental: any release can change it.
  */
@@ -63,6 +63,7 @@ export type ToolCallStatus =
   | "streaming"
   | "running"
   | "approval-requested"
+  | "connection-lost"
   | "done"
   | "failed";
 

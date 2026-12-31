@@ -308,6 +308,20 @@ describe("useTreeChat", () => {
     expect(textOf(result.current.tree.get())).toContain("Again");
   });
 
+  it("rejects a message the server lost before it answered", async () => {
+    serve(async () => {});
+    const served = fetch;
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) =>
+      init.method === "POST" ? new Response("") : served(url, init),
+    );
+    const { result } = renderHook(() => useTreeChat({ api: "/api", id: "a" }));
+    await waitFor(() => expect(result.current.status).toBe("idle"));
+    const gone = "The server no longer has this conversation.";
+    await act(() => expect(result.current.send("Hello")).rejects.toThrow(gone));
+    expect(result.current.status).toBe("error");
+    expect(result.current.tree.get()?.error).toBe(gone);
+  });
+
   it("keeps the endpoint's own query", async () => {
     serve(async () => {});
     const { result } = renderHook(() =>

@@ -15,6 +15,7 @@ import {
   HandIcon,
   LoaderIcon,
   SparklesIcon,
+  UnplugIcon,
   XCircleIcon,
 } from "lucide-react";
 import {
@@ -111,6 +112,7 @@ const STATUS: Record<
   streaming: { label: "Preparing", icon: LoaderIcon },
   running: { label: "Running", icon: LoaderIcon },
   "approval-requested": { label: "Waiting for approval:", icon: HandIcon },
+  "connection-lost": { label: "Connection lost:", icon: UnplugIcon },
   done: { label: "Used tool", icon: CheckIcon },
   failed: { label: "Failed", icon: XCircleIcon },
 };
@@ -324,7 +326,7 @@ function Composer({ chat }: { chat: TreeChat }) {
     setSending(true);
     chat
       .send(value)
-      // A message the server did not take goes back to the composer.
+      // A message the server did not take or keep goes back to the composer.
       .catch(() => setText((typed) => typed || value))
       .finally(() => setSending(false));
   };
