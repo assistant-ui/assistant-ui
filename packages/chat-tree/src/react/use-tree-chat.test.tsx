@@ -275,7 +275,9 @@ describe("useTreeChat", () => {
       try {
         if (source === "sent") {
           await waitFor(() => expect(result.current.status).toBe("idle"));
-          await act(() => result.current.send("Hello"));
+          await act(() =>
+            expect(result.current.send("Hello")).rejects.toThrow(),
+          );
         }
         await waitFor(() => expect(result.current.status).toBe("error"));
         expect(loads).toBe(2);
@@ -298,7 +300,9 @@ describe("useTreeChat", () => {
         }),
       );
     });
-    await act(() => result.current.send("Hello"));
+    await act(() =>
+      expect(result.current.send("Hello")).rejects.toThrow("offline"),
+    );
     expect(result.current.status).toBe("error");
     vi.stubGlobal("fetch", async () =>
       store.get("a").run("Again", async () => {}),

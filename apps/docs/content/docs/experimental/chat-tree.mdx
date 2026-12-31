@@ -129,7 +129,9 @@ A frame is a JSON list of operations. Text that grows is one `add` at the end of
 
 Every stream starts with a `mount` of the tree so far, so a client that reconnects mid-run, or a second tab, gets the whole state in one operation and then the live frames. A stream ends after its run does: one that ends while the tree still says `running` was cut off, and `useTreeChat` loads the conversation again. If that fails too, it keeps what is on screen, `status` is `error`, the tree's `error` says why, and a tool call that was unfinished becomes `connection-lost`: the tool itself may still be running.
 
-If the server restarted and lost the conversation, the tree's `error` says "The server no longer has this conversation." Messages stay on screen, and `send` rejects if it was waiting for the answer, so the message can be sent again. The next message starts a new conversation under the same `id`, which replaces what was on screen.
+A `send` that was waiting for the answer then rejects, and `ChatTreeThread` puts its text back in the composer. The server had taken the message, so it is on screen too, and the error says "The connection was lost. The server may already have your message." Nothing is sent again on its own. While the first run is still going, the server refuses another message; after it, sending the text again asks a second time. Reload the page to see what the server has.
+
+If the server restarted and lost the conversation, the tree's `error` says "The server no longer has this conversation." Messages stay on screen, and `send` rejects in the same way. The next message starts a new conversation under the same `id`, which replaces what was on screen.
 
 ## The renderer
 

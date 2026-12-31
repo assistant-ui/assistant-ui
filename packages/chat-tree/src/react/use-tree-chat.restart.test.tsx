@@ -132,7 +132,7 @@ describe("useTreeChat across a server restart", () => {
     const { server, port, sender, joined, sent } = await streaming("mid-reply");
     server.close();
     server.closeAllConnections();
-    await act(() => sent);
+    await act(() => expect(sent).rejects.toThrow());
     await until(() => expect(joined.current.status).toBe("error"));
     expect(sender.current.status).toBe("error");
     expect(JSON.stringify(sender.current.tree.get())).toContain("Partial");
@@ -147,11 +147,13 @@ describe("useTreeChat across a server restart", () => {
     const before = sender.current.tree.get()?.children;
     server.close();
     server.closeAllConnections();
-    await act(() => sent);
+    await act(() => expect(sent).rejects.toThrow());
     await until(() => expect(joined.current.status).toBe("error"));
     for (const tab of [sender, joined]) {
       expect(tab.current.status).toBe("error");
-      expect(tab.current.tree.get()?.error).toBe("The connection was lost.");
+      expect(tab.current.tree.get()?.error).toBe(
+        "The connection was lost. The server may already have your message.",
+      );
       expect(tab.current.tree.get()?.children).toEqual(callLost(before));
     }
     await listen(answer, port);

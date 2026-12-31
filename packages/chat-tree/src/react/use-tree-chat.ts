@@ -11,7 +11,7 @@ export interface TreeChat {
   tree: TreeStore<ConversationNode>;
   /** `connecting` until the conversation loads, `error` if its stream was lost or its last run failed. */
   status: ConversationStatus | "connecting";
-  /** Sends the user's message; the answer streams into `tree`. Rejects if the server refuses the message or lost it with the conversation. */
+  /** Sends the user's message; the answer streams into `tree`. Rejects if the server refuses the message, or if the answer is lost: `tree` then says why, and the server may still have the message. */
   send: (text: string) => Promise<void>;
 }
 
@@ -27,14 +27,18 @@ class ConversationGone extends Error {
   }
 }
 
+const LOST =
+  "The connection was lost. The server may already have your message.";
+
 /** Keeps what `store` shows and says why no more comes. A lost stream does not tell whether a tool stopped. */
 function lose(
   store: TreeStore<ConversationNode>,
   id: string,
   error: unknown,
+  sent = false,
 ): void {
   const tree = store.get();
-  const lost = tree ? "The connection was lost." : "The chat could not load.";
+  const lost = tree || sent ? LOST : "The chat could not load.";
   store.set({
     type: "conversation",
     id,
@@ -167,8 +171,8 @@ export function useTreeChat({
         // The connection broke, not the run: the rest of it is in a new stream.
         await load(signal, true).catch((error) => {
           if (signal.aborted) return;
-          lose(tree, id, error);
-          if (error instanceof ConversationGone) throw error;
+          lose(tree, id, error, true);
+          throw error;
         });
       }
     },

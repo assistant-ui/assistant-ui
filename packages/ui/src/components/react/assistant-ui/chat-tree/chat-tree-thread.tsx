@@ -326,7 +326,7 @@ function Composer({ chat }: { chat: TreeChat }) {
     setSending(true);
     chat
       .send(value)
-      // A message the server did not take or keep goes back to the composer.
+      // A message with no answer goes back to the composer; sending it again is up to the user.
       .catch(() => setText((typed) => typed || value))
       .finally(() => setSending(false));
   };
