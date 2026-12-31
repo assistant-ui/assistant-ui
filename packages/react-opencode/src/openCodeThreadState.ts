@@ -23,7 +23,7 @@ export type QueuedUserMessage = PendingUserMessage & { staged?: boolean };
 
 /** Remembers the pending copy matched by parts, since a later part can prove it wrong. */
 type ClaimingServerMessage = OpenCodeServerMessage & {
-  claimedPending?: PendingUserMessage;
+  claimedPending?: PendingUserMessage | undefined;
 };
 
 type OpenCodeReconciliationEvent =
@@ -76,6 +76,10 @@ const pendingFingerprint = (pending: PendingUserMessage) =>
 
 const partTextFingerprint = (parts: readonly ThreadUserMessagePart[]) =>
   normalizeText(serializeOpenCodeParts(parts));
+
+const hasFingerprint = (pending: PendingUserMessage, fingerprint: string) =>
+  pendingFingerprint(pending) === fingerprint ||
+  partTextFingerprint(pending.parts) === fingerprint;
 
 const serverFingerprint = (message: MessageWithParts) =>
   normalizeText(serializeOpenCodeParts(message.parts));
@@ -169,9 +173,7 @@ const findPendingMatchByHistory = (
     extractCreatedAt(message.info),
   ).filter(
     (pending) =>
-      fingerprint.length === 0 ||
-      pendingFingerprint(pending) === fingerprint ||
-      partTextFingerprint(pending.parts) === fingerprint,
+      fingerprint.length === 0 || hasFingerprint(pending, fingerprint),
   );
 
   if (candidates.length === 1) return candidates[0];
@@ -195,9 +197,14 @@ const findPendingMatchByMessageInfo = (
   return undefined;
 };
 
+/** The server can add text of its own, which the pending copy never has. */
+const userWrittenParts = (parts: readonly Part[]) =>
+  parts.filter((part) => part.type !== "text" || !part.synthetic);
+
 const reconcilePendingByParts = (
   state: OpenCodeThreadState,
   messageId: string,
+  previousParts: readonly Part[],
 ): OpenCodeThreadState => {
   const message: ClaimingServerMessage | undefined =
     state.messagesById[messageId];
@@ -207,34 +214,60 @@ const reconcilePendingByParts = (
   const claimed = message.claimedPending;
   if (message.shadowParts && !claimed) return state;
 
-  const echoed = { info: message.info, parts: [...message.parts] };
+  const { info } = message;
+  const echoed = { info, parts: userWrittenParts(message.parts) };
+  const previous = { info, parts: userWrittenParts(previousParts) };
   const fingerprint = serverFingerprint(echoed);
   if (
     fingerprint.length === 0 ||
-    (claimed && partTextFingerprint(claimed.parts) === fingerprint)
+    // An update that keeps the text can't match anything new.
+    fingerprint === serverFingerprint(previous) ||
+    (claimed && hasFingerprint(claimed, fingerprint))
   ) {
     return state;
   }
 
   const pendingMatch = findPendingMatchByHistory(state, echoed);
-  if (!pendingMatch) return state;
+  if (!pendingMatch && !claimed) return state;
 
-  const nextState = updateExistingMessage(
-    removePending(state, pendingMatch.clientId),
+  const pendingUserMessages = nullProtoRecord(state.pendingUserMessages);
+  if (pendingMatch) delete pendingUserMessages[pendingMatch.clientId];
+  // The first parts can equal another message's whole text. That message is
+  // still unanswered, so its copy goes back.
+  if (claimed) pendingUserMessages[claimed.clientId] = claimed;
+
+  return updateExistingMessage(
+    { ...state, pendingUserMessages },
     messageId,
     (current): ClaimingServerMessage => ({
       ...current,
-      shadowParts: pendingMatch.parts,
+      shadowParts: pendingMatch?.parts,
       claimedPending: pendingMatch,
     }),
   );
-  if (!claimed) return nextState;
+};
 
-  // The first parts can equal another message's whole text. That message is
-  // still unanswered, so its copy goes back.
-  const pendingUserMessages = nullProtoRecord(nextState.pendingUserMessages);
-  pendingUserMessages[claimed.clientId] = claimed;
-  return { ...nextState, pendingUserMessages };
+/** A claim can still turn out wrong, so its copy has to remember the failure. */
+const failClaimedPending = (
+  state: OpenCodeThreadState,
+  clientId: string,
+  error: unknown,
+): OpenCodeThreadState => {
+  const message = (
+    Object.values(state.messagesById) as ClaimingServerMessage[]
+  ).find(({ claimedPending }) => claimedPending?.clientId === clientId);
+  if (!message?.claimedPending) return state;
+
+  const claimedPending: PendingUserMessage = {
+    ...message.claimedPending,
+    status: "failed",
+    error,
+  };
+  return updateExistingMessage(
+    state,
+    message.id,
+    (current): ClaimingServerMessage => ({ ...current, claimedPending }),
+  );
 };
 
 const historyLoaded = (
@@ -539,12 +572,11 @@ export const reduceOpenCodeThreadStateInternal = (
 
       if (nextState === state) return state;
 
-      if (
-        nextState.messagesById[event.messageId]!.parts.length >
-        state.messagesById[event.messageId]!.parts.length
-      ) {
-        nextState = reconcilePendingByParts(nextState, event.messageId);
-      }
+      nextState = reconcilePendingByParts(
+        nextState,
+        event.messageId,
+        state.messagesById[event.messageId]!.parts,
+      );
 
       return {
         ...nextState,
@@ -574,10 +606,14 @@ export const reduceOpenCodeThreadStateInternal = (
       if (!current || !nextParts) return state;
 
       return {
-        ...updateExistingMessage(state, event.messageId, () => ({
-          ...current,
-          parts: nextParts,
-        })),
+        ...reconcilePendingByParts(
+          updateExistingMessage(state, event.messageId, () => ({
+            ...current,
+            parts: nextParts,
+          })),
+          event.messageId,
+          current.parts,
+        ),
         runState: keepTransientRunState(state.runState),
         sessionStatus:
           state.sessionStatus?.type === "retry"
@@ -595,15 +631,13 @@ export const reduceOpenCodeThreadStateInternal = (
         state,
         event.messageId,
         (current) => ({
-          id: event.messageId,
-          info: current.info,
+          ...current,
           parts: removeMessagePart(
             current.parts,
             event.partId,
             state.session?.revert?.messageID === event.messageId &&
               state.session.revert.partID === event.partId,
           ),
-          shadowParts: current.shadowParts,
         }),
       );
 
@@ -808,7 +842,9 @@ export const reduceOpenCodeThreadStateInternal = (
 
     case "local.message.failed": {
       const current = state.pendingUserMessages[event.clientId];
-      if (!current) return state;
+      if (!current) {
+        return failClaimedPending(state, event.clientId, event.error);
+      }
       const pendingUserMessages = nullProtoRecord(state.pendingUserMessages);
       pendingUserMessages[event.clientId] = {
         ...current,

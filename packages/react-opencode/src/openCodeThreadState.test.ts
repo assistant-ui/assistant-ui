@@ -681,6 +681,112 @@ describe("reduceOpenCodeThreadState", () => {
       expect(state.runState).toEqual({ type: "error", error });
     });
 
+    it("gives back a copy when later parts match no other message", () => {
+      let state = queueTwo("look", "look again");
+      state = echo(acknowledge(state, "msg_1", 1200), "msg_1", "look");
+      expect(Object.keys(state.pendingUserMessages)).toEqual(["local_2"]);
+
+      state = echo(state, "msg_1", "elsewhere", "prt_more");
+      expect(Object.keys(state.pendingUserMessages).sort()).toEqual([
+        "local_1",
+        "local_2",
+      ]);
+      expect(state.messagesById["msg_1"]?.shadowParts).toBeUndefined();
+    });
+
+    it("keeps the failure of a send that fails before its copy is given back", () => {
+      const error = new Error("network down");
+      let state = queueTwo("look", "look\nagain");
+      state = echo(acknowledge(state, "msg_2", 1200), "msg_2", "look");
+      state = reduceOpenCodeThreadState(state, {
+        type: "local.message.failed",
+        clientId: "local_1",
+        error,
+      });
+      state = echo(state, "msg_2", "again", "prt_more");
+
+      expect(Object.keys(state.pendingUserMessages)).toEqual(["local_1"]);
+      expect(state.pendingUserMessages["local_1"]).toMatchObject({
+        status: "failed",
+        error,
+      });
+    });
+
+    it("matches a part whose text arrives after the part", () => {
+      let state = queueTwo("first", "second");
+      state = echo(acknowledge(state, "msg_1", 1200), "msg_1", "");
+      expect(Object.keys(state.pendingUserMessages)).toHaveLength(2);
+      state = echo(state, "msg_1", "first");
+      expect(Object.keys(state.pendingUserMessages)).toEqual(["local_2"]);
+
+      state = echo(
+        acknowledge(queue(state, "local_3", "third", 1250), "msg_2", 1300),
+        "msg_2",
+        "",
+      );
+      state = reduceOpenCodeThreadState(state, {
+        type: "part.delta",
+        messageId: "msg_2",
+        partId: "prt_msg_2",
+        field: "text",
+        delta: "second",
+      });
+      expect(Object.keys(state.pendingUserMessages)).toEqual(["local_3"]);
+    });
+
+    it("does not match an old message that is updated without new text", () => {
+      let state = queueTwo("first", "second");
+      state = echo(acknowledge(state, "msg_1", 1200), "msg_1", "first");
+      state = reduceOpenCodeThreadState(state, {
+        type: "history.loaded",
+        session: null,
+        messages: [
+          {
+            info: state.messagesById["msg_1"]!.info,
+            parts: state.messagesById["msg_1"]!.parts,
+          } as MessageWithParts,
+        ],
+      });
+      state = queue(state, "local_3", "first", 1300);
+      state = echo(state, "msg_1", "first");
+
+      expect(Object.keys(state.pendingUserMessages).sort()).toEqual([
+        "local_2",
+        "local_3",
+      ]);
+    });
+
+    it("ignores text that the server adds to a message", () => {
+      let state = queueTwo("first", "second");
+      state = echo(acknowledge(state, "msg_1", 1200), "msg_1", "first");
+      state = reduceOpenCodeThreadState(state, {
+        type: "part.updated",
+        messageId: "msg_1",
+        part: {
+          id: "prt_added",
+          type: "text",
+          text: "a reminder",
+          synthetic: true,
+          sessionID: "ses_1",
+          messageID: "msg_1",
+        } as never,
+      });
+      expect(Object.keys(state.pendingUserMessages)).toEqual(["local_2"]);
+    });
+
+    it("can still give a copy back after a part is removed", () => {
+      let state = queueTwo("look", "look\nagain");
+      state = echo(acknowledge(state, "msg_2", 1200), "msg_2", "look");
+      state = echo(state, "msg_2", "", "prt_empty");
+      state = reduceOpenCodeThreadState(state, {
+        type: "part.removed",
+        messageId: "msg_2",
+        partId: "prt_empty",
+      } as never);
+      state = echo(state, "msg_2", "again", "prt_more");
+      expect(Object.keys(state.pendingUserMessages)).toEqual(["local_1"]);
+    });
+
     it("clears only one pending copy per message when the texts are equal", () => {
       let state = queueTwo("again", "again");
       state = echo(acknowledge(state, "msg_1", 1200), "msg_1", "again");
