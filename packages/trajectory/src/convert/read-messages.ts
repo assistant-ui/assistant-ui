@@ -387,8 +387,9 @@ function readPage(
 
 /**
  * The last messages of a branch, in the order of the conversation: `count`, or a few more where one line holds several (a
- * channel's events) or where Claude Code was stopped: the answer above the stop comes with it. `tip` is the line or
- * message the branch ends at; none: the log's last.
+ * channel's events), or where Claude Code was stopped or a Codex turn ended in an error: the answer above that comes with
+ * it (Codex's when at most 20 messages more are enough). `tip` is the line or message the branch ends at; none: the
+ * log's last.
  */
 export function readMessages(
   format: LogFormat,

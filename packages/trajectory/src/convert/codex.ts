@@ -24,7 +24,7 @@
 //   event_msg token_count            ends a model call: its step's metrics (last_token_usage; input counts the cached).
 //                                    Newer Codex writes the outputs of the call's tools before it
 //   event_msg task_complete, turn_aborted   the turn's end: its last agent step completed, or cancelled
-//   event_msg error                  a system step with the error
+//   event_msg error, or a task_complete with an `error`   a system step with the error; the latter ends the turn failed
 //   compacted                        a system step with the compaction's summary
 //
 // One model call (everything the model wrote until its token_count, a tool's output or the next user message) is one
@@ -37,10 +37,12 @@ import type {
   CanonicalAction,
   OutputContentPart,
   Step,
+  TrajectoryStatus,
   TrajectoryWithSteps,
 } from "../types.ts";
 import { launcherSteps, stepFields } from "./claude-code-channels.ts";
 import { isObj, jsonPart, num, parseObj, str, type Json } from "./json.ts";
+import { head } from "./message.ts";
 import { withoutTag } from "../tree/scan.ts";
 import {
   NAMESPACE,
@@ -83,6 +85,17 @@ function isContext(text: string): boolean {
   const tags = block === said ? TAGS : ["INSTRUCTIONS"];
   return block !== "" && !tags.reduce(withoutTag, block).trim();
 }
+
+/** The error a turn ended in, which Codex writes on the turn's end. */
+export const turnError = ({ error }: Json) =>
+  isObj(error)
+    ? {
+        message: head(
+          str(error.message)?.trim() || "Something went wrong",
+          2000,
+        ),
+      }
+    : undefined;
 
 /** What Codex tells the model beside a message: a developer's message, or one of nothing but its own context. */
 export const isForModel = ({ role, content }: Json) => {
@@ -565,11 +578,14 @@ export function codexFold({ path, session }: CodexFoldOptions): LogFold {
   let previousTotal: number | undefined;
   /** How many steps there were when the turn started. */
   let turn = 0;
+  /** How the last turn ended, until somebody says something again. */
+  let outcome: TrajectoryStatus | undefined;
 
   const push = (step: Step) => {
     step.step_id = steps.length + 1;
     steps.push(step);
     changed.add(step);
+    if (step.source !== "system") outcome = undefined;
     return step;
   };
   const touch = (step: Step, at: string | undefined) => {
@@ -762,14 +778,34 @@ export function codexFold({ path, session }: CodexFoldOptions): LogFold {
         open = uncounted = undefined;
         const last = lastAgent();
         const isStopped = p.type === "turn_aborted";
+        const error = turnError(p);
+        const stop = isStopped ? "cancelled" : error ? "errored" : "completed";
+        const said = steps.slice(turn);
+        // Codex can have written the same error when it happened.
+        const above = said.findLast((s) => s.source === "agent" || s.error);
+        if (error && above?.error?.message !== error.message)
+          push({
+            step_id: 0,
+            source: "system",
+            ...(at && { start_time: at, end_time: at }),
+            content: [],
+            error,
+            extensions: ext(),
+          });
+        // A prompt that got no answer is still waiting for one.
+        const isWaiting =
+          said.findLast((s) => s.source !== "system")?.source === "user";
+        if (isStopped) outcome = "cancelled";
+        else if (error) outcome = "failed";
+        else outcome = isWaiting ? undefined : "completed";
         // A stop also ends what was asked last and got no answer: a person's words, or else what came by itself.
-        const since = isStopped ? steps.slice(turn) : [];
+        const since = isStopped ? said : [];
         const asked =
           since.findLast((s) => s.source !== "system") ??
           since.findLast((s) => !s.compaction && !s.error);
         for (const step of new Set([last, asked])) {
           if (!step) continue;
-          step.stop_reason = isStopped ? "cancelled" : "completed";
+          step.stop_reason = stop;
           changed.add(step);
         }
       } else if (p.type === "error" && str(p.message)) {
@@ -961,6 +997,7 @@ export function codexFold({ path, session }: CodexFoldOptions): LogFold {
         session_id: session,
         trajectory_id: session,
         trajectory: {
+          ...(outcome && { status: outcome }),
           agent: {
             name: "codex",
             ...(version && { version }),
