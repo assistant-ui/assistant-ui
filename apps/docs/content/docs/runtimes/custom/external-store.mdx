@@ -315,11 +315,12 @@ const onNew = async (message: AppendMessage) => {
 ```tsx
 const onEdit = async (message: AppendMessage) => {
   const index = messages.findIndex((m) => m.id === message.parentId) + 1;
+  if (message.parentId !== null && index === 0) return;
   const newMessages = [...messages.slice(0, index)];
   newMessages.push({
     role: "user",
     content: message.content,
-    id: message.id ?? generateId(),
+    id: generateId(),
   });
   setMessages(newMessages);
 
