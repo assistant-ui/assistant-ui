@@ -191,14 +191,10 @@ export const generativeTools = (options: GenerativeToolsOptions): ToolSet => {
 export class AISDKToolkit {
   readonly #toolkit: Toolkit;
   readonly #mcpClients = new Map<string, Promise<MCPClient>>();
-  // Not reused, but another request may still be running a tool on them, so
-  // they stay open until `close()` unless they never listed any tools.
+  // Not reused, and closed once no listing or tool call is running on them.
   readonly #expiredMcpClients = new Map<Promise<MCPClient>, string>();
   readonly #closingMcpClients = new Set<Promise<void>>();
-  readonly #mcpListings = new WeakMap<
-    Promise<MCPClient>,
-    { pending: number; succeeded: boolean }
-  >();
+  readonly #mcpClientUses = new WeakMap<Promise<MCPClient>, number>();
 
   constructor(options: AISDKToolkitOptions) {
     this.#toolkit = options.toolkit;
@@ -279,8 +275,7 @@ export class AISDKToolkit {
         .map(async ([name, tool]) => {
           const startedAt = Date.now();
           const clientPromise = this.#mcpClient(name, tool.server, startedAt);
-          const listings = this.#mcpListings.get(clientPromise)!;
-          listings.pending++;
+          const release = this.#useMcpClient(clientPromise);
           const client = await clientPromise.catch((error: unknown) => {
             if (error instanceof MCPConnectionTimeoutError) throw error;
             throw toMcpToolkitError(name, "connect", error);
@@ -297,8 +292,7 @@ export class AISDKToolkit {
                   timeoutMs,
                 ),
             );
-            listings.succeeded = true;
-            return [name, tool, tools] as const;
+            return [name, tool, tools, clientPromise] as const;
           } catch (error) {
             if (error instanceof MCPConnectionTimeoutError) {
               if (this.#mcpClients.get(name) === clientPromise) {
@@ -307,24 +301,16 @@ export class AISDKToolkit {
               }
               throw error;
             }
-            // `@ai-sdk/mcp` 2.0.117 skips `onSessionExpired` when the body of a
-            // POST's 404 parses as a JSON-RPC error.
-            if (
-              (error as { statusCode?: unknown } | null)?.statusCode === 404
-            ) {
-              this.#expireMcpClient(name, clientPromise);
-            }
             throw toMcpToolkitError(name, "list tools", error);
           } finally {
-            listings.pending--;
-            this.#closeUnusedExpiredMcpClient(clientPromise);
+            release();
           }
         }),
     );
 
     const tools = Object.create(null) as ToolSet;
     const toolSources = new Map<string, string>();
-    for (const [serverName, mcpTool, toolSet] of toolSets) {
+    for (const [serverName, mcpTool, toolSet, client] of toolSets) {
       for (const [toolName, tool] of Object.entries(toolSet)) {
         if (isDisabledMcpTool(mcpTool.tools?.[toolName])) continue;
         const exposedName = `${mcpTool.prefix ?? ""}${toolName}`;
@@ -335,7 +321,7 @@ export class AISDKToolkit {
           );
         }
         toolSources.set(exposedName, serverName);
-        tools[exposedName] = tool as ToolSet[string];
+        tools[exposedName] = this.#trackMcpToolCalls(tool, client);
       }
     }
     return { tools, sources: toolSources };
@@ -345,12 +331,36 @@ export class AISDKToolkit {
     if (this.#mcpClients.get(name) !== client) return;
     this.#mcpClients.delete(name);
     this.#expiredMcpClients.set(client, name);
-    this.#closeUnusedExpiredMcpClient(client);
+    this.#closeIdleExpiredMcpClient(client);
   }
 
-  #closeUnusedExpiredMcpClient(client: Promise<MCPClient>): void {
-    const { pending, succeeded } = this.#mcpListings.get(client)!;
-    if (pending > 0 || succeeded) return;
+  #trackMcpToolCalls(
+    tool: Awaited<ReturnType<MCPClient["tools"]>>[string],
+    client: Promise<MCPClient>,
+  ): ToolSet[string] {
+    const { execute } = tool;
+    if (!execute) return tool as ToolSet[string];
+    return {
+      ...tool,
+      execute: (args, options) => {
+        const result = execute(args, options);
+        const release = this.#useMcpClient(client);
+        void Promise.resolve(result).then(release, release);
+        return result;
+      },
+    } as ToolSet[string];
+  }
+
+  #useMcpClient(client: Promise<MCPClient>): () => void {
+    this.#mcpClientUses.set(client, (this.#mcpClientUses.get(client) ?? 0) + 1);
+    return () => {
+      this.#mcpClientUses.set(client, this.#mcpClientUses.get(client)! - 1);
+      this.#closeIdleExpiredMcpClient(client);
+    };
+  }
+
+  #closeIdleExpiredMcpClient(client: Promise<MCPClient>): void {
+    if (this.#mcpClientUses.get(client)) return;
     if (!this.#expiredMcpClients.delete(client)) return;
     const closing: Promise<void> = client
       .then((c) => c.close())
@@ -397,7 +407,6 @@ export class AISDKToolkit {
       throw error;
     });
     this.#mcpClients.set(name, next);
-    this.#mcpListings.set(next, { pending: 0, succeeded: false });
     const { transport } = clientConfig;
     if ("start" in transport) {
       // `createMCPClient` has already set its own handler here.
@@ -410,6 +419,32 @@ export class AISDKToolkit {
     return next;
   }
 }
+
+// `onSessionExpired` in `@ai-sdk/mcp` 2.0.117 skips a POST's 404 whose body is a
+// JSON-RPC error, and also fires when a server answers 404 for its GET stream.
+const createMcpSessionFetch = (
+  type: "http" | "sse",
+  onSessionExpired: () => void,
+): typeof globalThis.fetch => {
+  // Like the SDK's default, keep the `fetch` from when the client is created.
+  const fetch = globalThis.fetch.bind(globalThis);
+  let hasStreamed = false;
+  return async (input, init) => {
+    const response = await fetch(input, init);
+    const isGet = init?.method === "GET";
+    if (isGet && response.ok) hasStreamed = true;
+    // Legacy SSE has no session header: the URL it POSTs to names the session.
+    const hasSession =
+      type === "sse"
+        ? init?.method === "POST"
+        : new Headers(init?.headers).has("mcp-session-id");
+    if (response.status !== 404 || !hasSession) return response;
+    // Some servers answer 404 instead of 405 when they offer no GET stream.
+    if (isGet && !hasStreamed) return new Response(null, { status: 405 });
+    onSessionExpired();
+    return response;
+  };
+};
 
 const toMCPClientConfig = (
   config: McpServerConfig,
@@ -432,7 +467,7 @@ const toMCPClientConfig = (
       url: config.url,
       ...(config.headers && { headers: config.headers }),
       ...(config.redirect && { redirect: config.redirect }),
-      ...(config.type === "http" && { onSessionExpired }),
+      fetch: createMcpSessionFetch(config.type, onSessionExpired),
     },
   };
 };
