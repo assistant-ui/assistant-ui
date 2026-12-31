@@ -1250,6 +1250,7 @@ export const useStreamRuntime = (rawOptions: UseStreamRuntimeOptions) => {
     create,
     delete: deleteFn,
     onThreadIdChange,
+    backgroundThreads,
     ...options
   } = rawOptions;
 
@@ -1273,5 +1274,6 @@ export const useStreamRuntime = (rawOptions: UseStreamRuntimeOptions) => {
     adapter,
     allowNesting: true,
     onThreadIdChange,
+    backgroundThreads,
   });
 };

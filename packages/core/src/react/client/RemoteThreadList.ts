@@ -406,6 +406,7 @@ const useRemoteThreadListView = ({
   onInitialize,
   onDetach,
   hasThreadRuntime,
+  hosted,
 }: {
   listState: RemoteThreadState;
   mainThreadId: string;
@@ -413,6 +414,7 @@ const useRemoteThreadListView = ({
   startedIds: readonly string[];
   pendingAutomaticTitles: Map<string, readonly ThreadMessage[]>;
   backgroundThreads: boolean;
+  hosted: boolean;
   lifetimes: ReturnType<typeof createThreadLifetimes>;
   ownerDestroySignal: AbortSignal | undefined;
   threadFactory: RemoteThreadListProps["thread"];
@@ -583,8 +585,11 @@ const useRemoteThreadListView = ({
               thread,
             });
       const data = getThreadData(listState, id);
+      // A hosted thread runtime reads the ambient `threadListItem` scope, which
+      // only `RemoteThreadBody` provides, so a hosted visible thread is wrapped
+      // in every mode. `backgroundThreads` only decides which bodies stay mounted.
       const element =
-        backgroundThreads && data !== undefined
+        (backgroundThreads || hosted) && data !== undefined
           ? RemoteThreadBody({
               id,
               remoteId: data.remoteId,
@@ -765,6 +770,22 @@ const useRemoteThreadList = (
     [session],
   );
   useThreadSelectionEvents(mainThreadId);
+  const previousMainThreadId = useRef(mainThreadId);
+  useEffect(() => {
+    const previous = previousMainThreadId.current;
+    previousMainThreadId.current = mainThreadId;
+    // A hosted runtime lives in a manager keyed by thread id and stops only
+    // when the thread's lifetime aborts; without background threads the
+    // visited thread's body unmounts on a switch, so release it to stop its
+    // runtime instead of leaving it running.
+    if (
+      backgroundThreads ||
+      ensureThread === undefined ||
+      previous === mainThreadId
+    )
+      return;
+    lifetimes.release(previous);
+  }, [backgroundThreads, ensureThread, lifetimes, mainThreadId]);
   useEffect(() => {
     // Publishing after commit keeps imperative actions on the adapter the committed tree renders with; an abandoned render must not reach them.
     session.adapter = adapter;
@@ -2081,6 +2102,7 @@ const useRemoteThreadList = (
       startedIds,
       pendingAutomaticTitles: session.pendingAutomaticTitles,
       backgroundThreads,
+      hosted: ensureThread !== undefined,
       lifetimes,
       ownerDestroySignal,
       threadFactory,

@@ -1254,6 +1254,7 @@ type LangChainRuntimeExtraOptions = ExternalStoreSharedOptions & {
     feedback?: FeedbackAdapter | undefined;
   } | undefined;
   autoCancelPendingToolCalls?: boolean | undefined;
+  backgroundThreads?: boolean | undefined;
   unstable_allowCancellation?: boolean | undefined;
   unstable_threadListAdapter?: RemoteThreadListAdapter | undefined;
   create?: (() => Promise<{

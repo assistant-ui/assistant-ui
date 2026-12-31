@@ -58,4 +58,23 @@ describe("useStreamRuntime Cloud options", () => {
       }),
     );
   });
+
+  it("forwards backgroundThreads to the thread-list runtime", () => {
+    mocks.useCloudThreadListAdapter.mockReturnValue(mocks.cloudAdapter);
+    mocks.useRemoteThreadListRuntime.mockReturnValue(
+      mocks.runtime as AssistantRuntime,
+    );
+
+    const options = {
+      apiUrl: "/api",
+      assistantId: "assistant-1",
+      backgroundThreads: false,
+    } satisfies UseStreamRuntimeOptions;
+
+    renderHook(() => useStreamRuntime(options));
+
+    expect(mocks.useRemoteThreadListRuntime).toHaveBeenCalledWith(
+      expect.objectContaining({ backgroundThreads: false }),
+    );
+  });
 });
