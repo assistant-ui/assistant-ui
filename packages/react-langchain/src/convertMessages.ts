@@ -199,6 +199,24 @@ const contentToParts = (content: unknown) => {
     .filter((part) => part !== null && part !== undefined);
 };
 
+/**
+ * DeepSeek, xAI, Groq, and Ollama integrations report reasoning as a string
+ * beside the content instead of as a content block.
+ */
+const withReasoningContent = (
+  parts: ReturnType<typeof contentToParts>,
+  additionalKwargs: Record<string, unknown> | undefined,
+): ReturnType<typeof contentToParts> => {
+  const text = additionalKwargs?.reasoning_content;
+  if (
+    typeof text !== "string" ||
+    text.trim() === "" ||
+    parts.some((part) => part.type === "reasoning")
+  )
+    return parts;
+  return [{ type: "reasoning" as const, text }, ...parts];
+};
+
 const getStringContent = (content: unknown): string => {
   if (typeof content === "string") return content;
   return contentBlocks(content)
@@ -289,7 +307,10 @@ export const convertLangChainBaseMessage = (
         id: message.id,
         content: [
           ...withAudioTranscript(
-            contentToParts(message.content),
+            withReasoningContent(
+              contentToParts(message.content),
+              message.additional_kwargs,
+            ),
             message.additional_kwargs,
           ),
           ...toolCallParts,
