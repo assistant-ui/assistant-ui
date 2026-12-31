@@ -96,6 +96,36 @@ describe("toTree", () => {
     });
   });
 
+  it.each<[string, Partial<Step>, string[]]>([
+    ["why it failed", { error: { message: "Offline" } }, ["Offline"]],
+    [
+      "that the context was compacted",
+      { compaction: { boundary: "replace" } },
+      ["The agent went on from a summary of what is above."],
+    ],
+    [
+      "the summary under that",
+      { compaction: { summary: "The cart is fixed.\n" } },
+      [
+        "The agent went on from a summary of what is above.\nThe cart is fixed.",
+      ],
+    ],
+    [
+      "its own words, where it has some",
+      {
+        content: [{ type: "text", text: "Lost the connection" }],
+        error: { message: "Offline" },
+      },
+      ["Lost the connection"],
+    ],
+    ["nothing for an error without a reason", { error: { code: "x" } }, []],
+  ])("says in a system step %s", (_, step, said) => {
+    const tree = toTree(doc([{ source: "system", content: [], ...step }]));
+    expect(stepsOf(tree)[0]!.children.map((c) => textOf(c as Part))).toEqual(
+      said,
+    );
+  });
+
   it("places a subagent after the step whose call started it", () => {
     const tree = toTree(
       doc(

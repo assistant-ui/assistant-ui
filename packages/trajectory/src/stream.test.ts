@@ -9,6 +9,7 @@ import { toTree } from "./tree/convert.ts";
 import {
   textOf,
   type CallNode,
+  type Part,
   type StepNode,
   type TrajectoryNode,
 } from "./tree/nodes.ts";
@@ -244,6 +245,23 @@ describe("createTranscriptSource over a Claude Code log", () => {
     ]);
     expect(run.steps()[0]).toBe(prompt);
     expect(run.steps()[2]).toBe(reply);
+  });
+
+  it("shows a compaction when it happens, and its summary once that is written", () => {
+    const run = follow();
+    const boundary = JSON.stringify({
+      type: "system",
+      subtype: "compact_boundary",
+      uuid: "c1",
+      parentUuid: null,
+      logicalParentUuid: "a2",
+      compactMetadata: { trigger: "auto" },
+    });
+    run.read(...launch, boundary);
+    const said = () => textOf(run.steps().at(-1)!.children[0] as Part);
+    expect(said()).toMatch(/^The agent went on from a summary/);
+    run.read(user("s1", "c1", "The review runs.", { isCompactSummary: true }));
+    expect(said()).toMatch(/\nThe review runs\.$/);
   });
 
   it("folds a skill's late instructions onto the call sent before them, and hides their step", () => {
