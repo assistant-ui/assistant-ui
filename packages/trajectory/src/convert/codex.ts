@@ -404,6 +404,8 @@ export function directCallOf(
   }
 }
 
+const exitOf = (code: number) => `exit code ${code}`;
+
 /** Ends an action: its output, and a failure when its exit code says so. */
 function end(
   action: Action,
@@ -415,7 +417,7 @@ function end(
   if (at) action.end_time = at;
   if (exitCode !== undefined && exitCode !== 0) {
     action.errored = true;
-    action.error = { message: `exit code ${exitCode}` };
+    action.error = { message: exitOf(exitCode) };
   }
 }
 
@@ -473,9 +475,17 @@ function addCall({ action, step, ran }: Script, call: Action) {
   ran.push(call);
 }
 
-/** The lines an action printed, without the ones Codex starts a script's output with. */
-const linesOf = (action: Action) =>
-  (action.output ?? [])
+const RESULT_FIELDS = new Set([
+  "chunk_id",
+  "wall_time_seconds",
+  "exit_code",
+  "original_token_count",
+  "output",
+]);
+
+/** The lines of an output, without the ones Codex starts a script's output with. */
+const linesOf = (parts: OutputContentPart[] = []) =>
+  parts
     .map((part) => part.text ?? "")
     .join("\n")
     .replace(/^Script .*\nWall time .*\nOutput:\n/, "")
@@ -483,14 +493,54 @@ const linesOf = (action: Action) =>
     .map((line) => line.trim())
     .filter(Boolean);
 
-/** Shows a script after its calls when it failed, returned an image, or printed a line none of them did. */
+/** A finished command's whole result, where a script printed it as JSON. */
+function resultIn(text: string) {
+  if (!text.startsWith("{")) return undefined;
+  try {
+    const result: Json = JSON.parse(text);
+    const code = num(result.exit_code);
+    if (
+      typeof result.output !== "string" ||
+      code === undefined ||
+      !Object.keys(result).every((field) => RESULT_FIELDS.has(field))
+    )
+      return undefined;
+    return {
+      failure: code === 0 ? undefined : exitOf(code),
+      lines: linesOf([{ type: "text", text: result.output }]),
+    };
+  } catch {
+    return undefined;
+  }
+}
+
+/** Shows a script after its calls when it failed, returned an image, or printed something none of them did: a line, a whole result, or more results than there are commands. */
 function keepScript({ action, step, ran }: Script) {
   if (step.actions!.includes(action)) return;
-  const shown = new Set(ran.flatMap(linesOf));
+  const calls = ran.map(({ name, error, output }) => ({
+    isCommand: name === "exec_command",
+    failure: error?.message,
+    lines: new Set(linesOf(output)),
+  }));
+  let results = 0;
+  const rest = (action.output ?? []).filter((part) => {
+    const result = resultIn(part.text ?? "");
+    const isShown =
+      result &&
+      calls.some(
+        ({ isCommand, failure, lines }) =>
+          isCommand &&
+          failure === result.failure &&
+          result.lines.every((line) => lines.has(line)),
+      );
+    if (isShown) results++;
+    return !isShown;
+  });
   if (
     action.errored ||
-    action.output?.some((part) => part.type !== "text") ||
-    linesOf(action).some((line) => !shown.has(line))
+    results > calls.filter(({ isCommand }) => isCommand).length ||
+    rest.some((part) => part.type !== "text") ||
+    linesOf(rest).some((line) => !calls.some(({ lines }) => lines.has(line)))
   )
     insertAfter(step, ran.at(-1)!, action);
 }
