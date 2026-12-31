@@ -23,6 +23,8 @@ const RUN_FAILED = "Something went wrong.";
 /** The result of a call that was unfinished when its run failed. */
 const TOOL_INTERRUPTED = "The run failed before this tool finished.";
 
+const MESSAGE_ID = /^[\w-]{1,64}$/;
+
 /** Frames a follower may leave unread before it is dropped; it can come back to a mount of the tree. */
 const MAX_UNREAD_FRAMES = 1000;
 
@@ -114,19 +116,26 @@ export class Conversation {
 
   /**
    * Runs `source` (a function that writes into the builder as its stream
-   * arrives) as the conversation's next run, after the user's `text`, and
-   * answers with the stream of the tree from there on.
+   * arrives) as the conversation's next run, after the user's `message`, and
+   * answers with the stream of the tree from there on. The page picks the
+   * message's `id`: letters, digits, `-` and `_`, 64 at most, and none the
+   * conversation has already; any other is refused.
    */
   run(
-    text: string,
+    message: { id: string; text: string },
     source: (
       builder: ConversationBuilder,
       changed: () => Promise<void> | undefined,
     ) => Promise<void>,
   ): Response {
     if (this.running) return new Response("a run is going", { status: 409 });
+    const { id, text } = message;
+    if (typeof id !== "string" || !MESSAGE_ID.test(id))
+      return new Response("the message's id is not valid", { status: 400 });
+    if (this.tree.children.some((existing) => existing.id === id))
+      return new Response("the conversation has this message", { status: 409 });
     this.active = true;
-    this.builder.addUserMessage(text);
+    this.builder.addUserMessage(text, id);
     this.builder.setStatus("running");
     // Nobody follows between runs, so the first mount holds the message and says `running`.
     this.sent = this.tree;

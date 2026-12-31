@@ -29,7 +29,10 @@ declare class Conversation {
   get running(): boolean;
   changed(): Promise<void> | undefined;
   flush(): Promise<void>;
-  run(text: string, source: (builder: ConversationBuilder, changed: () => Promise<void> | undefined) => Promise<void>): Response;
+  run(message: {
+    id: string;
+    text: string;
+  }, source: (builder: ConversationBuilder, changed: () => Promise<void> | undefined) => Promise<void>): Response;
   follow(): ReadableStream<Uint8Array>;
   response(init?: ResponseInit): Response;
 }

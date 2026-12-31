@@ -93,11 +93,12 @@ export function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  const { id, text }: { id: string; text: string } = await req.json();
+  const { id, message }: { id: string; message: { id: string; text: string } } =
+    await req.json();
   const history = histories.get(id) ?? [];
   histories.set(id, history);
-  return conversations.get(id).run(text, async (builder, changed) => {
-    history.push({ role: "user", content: text });
+  return conversations.get(id).run(message, async (builder, changed) => {
+    history.push({ role: "user", content: message.text });
     const result = streamText({ model, messages: history, tools });
     await fromUIMessageStream(result.toUIMessageStream())(builder, changed);
     history.push(...(await result.response).messages);
@@ -112,7 +113,9 @@ Four things to settle before this faces users:
 - A run that throws shows the browser "Something went wrong." The error itself goes to `new ConversationStore({ onError })`, or to `console.error`. A tool's error text is part of the tree, so the browser does get that.
 - Remote images in an answer load, without a referrer, so a manipulated model could leak text through an image URL. Pass your own `img` component to stop that.
 
-For an AG-UI agent, pass its events instead: `conversation.run(text, fromAgUiEvents(events))`.
+The page picks the message's `id` and knows by it whether the server still has the message. `run` takes letters, digits, `-` and `_`, 64 at most, and refuses any other id (400) or one the conversation already has (409).
+
+For an AG-UI agent, pass its events instead: `conversation.run(message, fromAgUiEvents(events))`.
 
 What happens on each chunk, and on each frame:
 
@@ -131,7 +134,7 @@ Every stream starts with a `mount` of the tree so far, so a client that reconnec
 
 A `send` that was waiting for the answer then rejects, and `ChatTreeThread` puts its text back in the composer. The server had taken the message, so it is on screen too, unless the stream broke before its first frame. The error says "The connection was lost. The server may already have your message." Nothing is sent again on its own. While the first run is still going, the server refuses another message; after it, sending the text again asks a second time. If your app keeps the conversation's `id` across loads, reload the page to see what the server has; the example picks a new `id` on every load, so a reload there opens an empty chat.
 
-Messages are only ever added, so if one on screen is missing (by its `id`) when the conversation loads again, the server lost the conversation, for example in a restart: the tree's `error` says "The server no longer has this conversation." Messages stay on screen, and `send` rejects in the same way. The next message goes to whatever the server now has under that `id`: a new conversation, or one that another tab has started since. That replaces what was on screen. An app that keeps conversations itself must keep their message ids too.
+Messages are only ever added, so if one on screen, or the one just sent, is missing (by its `id`) when the conversation loads again, the server lost the conversation, for example in a restart: the tree's `error` says "The server no longer has this conversation." Messages stay on screen, and `send` rejects in the same way. The next message goes to whatever the server now has under that `id`: a new conversation, or one that another tab has started since. That replaces what was on screen. An app that keeps conversations itself must keep their message ids too.
 
 ## The renderer
 

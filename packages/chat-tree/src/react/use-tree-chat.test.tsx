@@ -22,8 +22,8 @@ function serve(
         return store
           .get(new URL(url, "http://a").searchParams.get("id")!)
           .response();
-      const { id, text } = JSON.parse(init.body as string);
-      return store.get(id).run(text, reply);
+      const { id, message } = JSON.parse(init.body as string);
+      return store.get(id).run(message, reply);
     }),
   );
   return { store, signals };
@@ -219,10 +219,12 @@ describe("useTreeChat", () => {
     async (how, frames) => {
       let finish = () => {};
       const { store } = serve(async () => {});
-      void store.get("a").run("Hello", async (builder) => {
-        await new Promise<void>((resolve) => (finish = resolve));
-        builder.appendText("prose", "0", "Hi there");
-      });
+      void store
+        .get("a")
+        .run({ id: "hello", text: "Hello" }, async (builder) => {
+          await new Promise<void>((resolve) => (finish = resolve));
+          builder.appendText("prose", "0", "Hi there");
+        });
       const served = fetch;
       let loads = 0;
       vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
@@ -254,8 +256,8 @@ describe("useTreeChat", () => {
       const conversation = store.get("a");
       const served = fetch;
       let finish = () => {};
-      const start = () =>
-        conversation.run("Hello", async (builder, changed) => {
+      const start = (message = { id: "hello", text: "Hello" }) =>
+        conversation.run(message, async (builder, changed) => {
           builder.appendText("prose", "0", "Partial answer");
           await changed();
           await new Promise<void>((resolve) => (finish = resolve));
@@ -266,7 +268,9 @@ describe("useTreeChat", () => {
         if (source === "sent" && init.method !== "POST" && loads === 0)
           return served(url, init);
         const response =
-          init.method === "POST" ? start() : await served(url, init);
+          init.method === "POST"
+            ? start(JSON.parse(init.body as string).message)
+            : await served(url, init);
         return cutAfter(response, ++loads === 1 ? 2 : 1, how);
       });
       const { result } = renderHook(() =>
@@ -296,7 +300,9 @@ describe("useTreeChat", () => {
     const fresh = new ConversationStore({ flushMs: 0 }).get("a");
     vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
       if (init.method === "POST") return cutAfter(await served(url, init), 1);
-      await fresh.run("Other tab", async () => {}).text();
+      await fresh
+        .run({ id: "other-tab", text: "Other tab" }, async () => {})
+        .text();
       return fresh.response();
     });
     await act(() =>
@@ -305,6 +311,24 @@ describe("useTreeChat", () => {
       ),
     );
     expect(textOf(result.current.tree.get())).toContain("Hello");
+  });
+
+  it("rejects a message lost before its first frame, though another tab wrote to the restarted server", async () => {
+    serve(async () => {});
+    const { result } = renderHook(() => useTreeChat({ api: "/api", id: "a" }));
+    await waitFor(() => expect(result.current.status).toBe("idle"));
+    const fresh = new ConversationStore({ flushMs: 0 }).get("a");
+    vi.stubGlobal("fetch", async (_: string, init: RequestInit) => {
+      if (init.method === "POST") return new Response("");
+      await fresh
+        .run({ id: "other", text: "Other tab" }, async () => {})
+        .text();
+      return fresh.response();
+    });
+    const gone = "The server no longer has this conversation.";
+    await act(() => expect(result.current.send("Hello")).rejects.toThrow(gone));
+    expect(result.current.tree.get()?.error).toBe(gone);
+    expect(textOf(result.current.tree.get())).not.toContain("Other tab");
   });
 
   it("stops reading another tab's run after a restart, and can send into its conversation", async () => {
@@ -317,7 +341,10 @@ describe("useTreeChat", () => {
     const stopped = vi.fn();
     vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
       if (init.method === "POST") return cutAfter(await served(url, init), 1);
-      void fresh.run("Other tab", () => new Promise((r) => (finish = r)));
+      void fresh.run(
+        { id: "other-tab", text: "Other tab" },
+        () => new Promise((r) => (finish = r)),
+      );
       const reader = fresh.response().body!.getReader();
       return new Response(
         new ReadableStream<Uint8Array>({
@@ -333,7 +360,9 @@ describe("useTreeChat", () => {
     expect(stopped).toHaveBeenCalledOnce();
     finish();
     await vi.waitFor(() => expect(fresh.running).toBe(false));
-    vi.stubGlobal("fetch", async () => fresh.run("Hello", async () => {}));
+    vi.stubGlobal("fetch", async () =>
+      fresh.run({ id: "hello", text: "Hello" }, async () => {}),
+    );
     await act(() => result.current.send("Hello"));
     expect(result.current.status).toBe("idle");
     expect(result.current.tree.get()).toEqual(fresh.tree);
@@ -357,7 +386,7 @@ describe("useTreeChat", () => {
     );
     expect(result.current.status).toBe("error");
     vi.stubGlobal("fetch", async () =>
-      store.get("a").run("Again", async () => {}),
+      store.get("a").run({ id: "again", text: "Again" }, async () => {}),
     );
     await act(() => result.current.send("Again"));
     expect(result.current.status).toBe("idle");

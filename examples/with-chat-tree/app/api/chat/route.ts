@@ -12,12 +12,13 @@ export function GET(req: Request) {
 
 /** The user's message: the answer streams back as the conversation's tree. */
 export async function POST(req: Request) {
-  const { id, text }: { id: string; text: string } = await req.json();
+  const { id, message }: { id: string; message: { id: string; text: string } } =
+    await req.json();
   const conversation = conversations.get(id);
   const history = histories.get(id) ?? [];
   histories.set(id, history);
-  return conversation.run(text, async (builder, changed) => {
-    history.push({ role: "user", content: text });
+  return conversation.run(message, async (builder, changed) => {
+    history.push({ role: "user", content: message.text });
     const result = streamText({
       model: model(),
       messages: history,

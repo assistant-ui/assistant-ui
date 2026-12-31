@@ -28,7 +28,10 @@ async function ask(options: {
   });
   const conversation = new Conversation("c", { flushMs: 0 });
   const frames = await readFrames(
-    conversation.run("Hi", fromUIMessageStream(result.toUIMessageStream())),
+    conversation.run(
+      { id: "hi", text: "Hi" },
+      fromUIMessageStream(result.toUIMessageStream()),
+    ),
   );
   const call = conversation.tree.children[1]!.children.find(
     (node) => node.type === "tool-call",

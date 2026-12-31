@@ -23,6 +23,31 @@ const find = (nodes: readonly unknown[], tag: string): Element | undefined => {
 };
 
 describe("Conversation", () => {
+  it("keeps the page's id for a message, and refuses one it already has or one that is no id", async () => {
+    const conversation = new Conversation("c");
+    const run = (id: unknown) =>
+      conversation.run({ id: id as string, text: "Hi" }, async (builder) => {
+        builder.startAssistant("reply");
+      });
+    await run("a-1_B").text();
+    const before = conversation.tree;
+    expect(before.children.map((m) => m.id)).toEqual(["a-1_B", "reply"]);
+    for (const id of ["a-1_B", "reply"]) expect(run(id).status).toBe(409);
+    for (const id of [
+      "",
+      "a b",
+      "a\n",
+      "é",
+      "a".repeat(65),
+      undefined,
+      1,
+      ["a"],
+    ])
+      expect(run(id).status).toBe(400);
+    expect(conversation.tree).toBe(before);
+    expect(run("a".repeat(64)).status).toBe(200);
+  });
+
   it("streams a streamText run as the tree: a user message, then reasoning, a tool call with its result, and prose as hast", async () => {
     const { conversation, frames } = await askWeather();
     expect(frames[0]![0]!.op).toBe("mount");
@@ -88,13 +113,18 @@ describe("Conversation", () => {
   it("gives a client that joins mid-run the tree so far in one mount, then the rest", async () => {
     const conversation = new Conversation("c", { flushMs: 0 });
     let joined: Response | undefined;
-    const run = conversation.run("Hi", async (builder, changed) => {
-      builder.appendText("prose", "t", "One");
-      await changed();
-      joined = conversation.response({ headers: new Headers({ "x-a": "1" }) });
-      builder.appendText("prose", "t", " two");
-      await changed();
-    });
+    const run = conversation.run(
+      { id: "hi", text: "Hi" },
+      async (builder, changed) => {
+        builder.appendText("prose", "t", "One");
+        await changed();
+        joined = conversation.response({
+          headers: new Headers({ "x-a": "1" }),
+        });
+        builder.appendText("prose", "t", " two");
+        await changed();
+      },
+    );
     await readFrames(run);
     expect(joined!.headers.get("x-a")).toBe("1");
     expect(joined!.headers.get("content-type")).toBe("text/event-stream");
@@ -179,7 +209,7 @@ describe("Conversation", () => {
     it("when the run ends without a text-end", async () => {
       const conversation = new Conversation("c2", { flushMs: 0 });
       const frames = await readFrames(
-        conversation.run("Hi", async (builder, changed) => {
+        conversation.run({ id: "hi", text: "Hi" }, async (builder, changed) => {
           builder.appendText("prose", "t", "**bo");
           await changed();
           builder.appendText("prose", "t", "ld");
@@ -194,7 +224,7 @@ describe("Conversation", () => {
   it("fails the calls a failed run left unfinished, and keeps the others", async () => {
     const conversation = new Conversation("c", { onError: () => {} });
     const frames = await readFrames(
-      conversation.run("Hi", async (builder) => {
+      conversation.run({ id: "hi", text: "Hi" }, async (builder) => {
         builder.setToolArgs("done", "search", {});
         builder.setToolResult("done", { value: 1 });
         builder.setToolArgs("refused", "search", {});
@@ -237,7 +267,7 @@ describe("Conversation", () => {
     const conversation = new Conversation("c", { flushMs: 1, onError });
     const parse = conversation.builder.parse.bind(conversation.builder);
     const frames = readFrames(
-      conversation.run("Hi", async (builder, changed) => {
+      conversation.run({ id: "hi", text: "Hi" }, async (builder, changed) => {
         await new Promise((resolve) => setTimeout(resolve, 5));
         vi.spyOn(builder, "parse").mockRejectedValueOnce(new Error("frame"));
         builder.appendText("prose", "t", "One");
@@ -254,26 +284,29 @@ describe("Conversation", () => {
   it("drops a follower that stops reading, and only that one", async () => {
     const conversation = new Conversation("c", { flushMs: 0 });
     let stuck: Response | undefined;
-    const run = conversation.run("Hi", async (builder, changed) => {
-      stuck = conversation.response();
-      for (let i = 0; i < 1100; i++) {
-        builder.appendText("prose", "t", "a");
-        await changed();
-        // Lets the reader of the first response keep up.
-        if (i % 50 === 0) await new Promise((resolve) => setTimeout(resolve));
-      }
-    });
+    const run = conversation.run(
+      { id: "hi", text: "Hi" },
+      async (builder, changed) => {
+        stuck = conversation.response();
+        for (let i = 0; i < 1100; i++) {
+          builder.appendText("prose", "t", "a");
+          await changed();
+          // Lets the reader of the first response keep up.
+          if (i % 50 === 0) await new Promise((resolve) => setTimeout(resolve));
+        }
+      },
+    );
     expect(replay(await readFrames(run))).toEqual(conversation.tree);
     await expect(readFrames(stuck!)).rejects.toThrow("too slowly");
   });
 
   it("keeps a second run's followers when it starts as the first one ends", async () => {
     const conversation = new Conversation("c3");
-    const first = conversation.run("a", async (builder) => {
+    const first = conversation.run({ id: "a", text: "a" }, async (builder) => {
       builder.appendText("prose", "0", "```ts\nconst a = 1;\n```");
     });
     while (conversation.running) await Promise.resolve();
-    const second = conversation.run("b", async (builder) => {
+    const second = conversation.run({ id: "b", text: "b" }, async (builder) => {
       await new Promise((resolve) => setTimeout(resolve, 20));
       builder.appendText("prose", "0", "late");
     });
@@ -295,7 +328,7 @@ describe("Conversation", () => {
         await parse();
       });
       const frames = readFrames(
-        conversation.run("a", async (_, changed) => {
+        conversation.run({ id: "a", text: "a" }, async (_, changed) => {
           for (let i = 0; i < 300; i++) {
             builder.appendText("prose", "0", "word ");
             void changed();

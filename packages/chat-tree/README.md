@@ -25,9 +25,9 @@ export const GET = (req: Request) =>
   conversations.get(new URL(req.url).searchParams.get("id") ?? "").response();
 
 export async function POST(req: Request) {
-  const { id, text } = await req.json();
-  return conversations.get(id).run(text, async (builder, changed) => {
-    const result = streamText({ model, prompt: text });
+  const { id, message } = await req.json();
+  return conversations.get(id).run(message, async (builder, changed) => {
+    const result = streamText({ model, prompt: message.text });
     await fromUIMessageStream(result.toUIMessageStream())(builder, changed);
   });
 }

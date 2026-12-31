@@ -58,13 +58,14 @@ function lose(
 
 /**
  * Applies a stream's frames until it ends or `signal` aborts. Throws if it
- * ends before its run does, or if its mount `isGone`.
+ * ends before its run does, or if its mount lacks a message in `known`:
+ * messages are only ever added, so the server lost the conversation.
  */
 async function follow(
   store: TreeStore<ConversationNode>,
   body: ReadableStream<Uint8Array>,
   signal: AbortSignal,
-  isGone?: (loaded: ConversationNode) => boolean,
+  known: readonly string[] = [],
 ): Promise<void> {
   const reader = decodeFrames(body).getReader();
   let mounted = false;
@@ -79,22 +80,25 @@ async function follow(
         return;
       }
       const [first] = value;
-      if (first?.op === "mount" && isGone?.(first.value as ConversationNode)) {
-        await reader.cancel();
-        throw new ConversationGone();
+      if (first?.op === "mount") {
+        const { children } = first.value as ConversationNode;
+        const ids = new Set(children.map((message) => message.id));
+        if (!known.every((id) => ids.has(id))) throw new ConversationGone();
       }
       store.apply(value);
       mounted = true;
     }
   } catch (error) {
-    if (!signal.aborted) throw error;
+    if (signal.aborted) return;
+    await reader.cancel().catch(() => {});
+    throw error;
   }
 }
 
 /**
  * A conversation the server keeps at `api`: loads it (and follows a run
  * already going), and sends messages to it. `POST api` takes
- * `{ id, text }`; `GET api?id=` answers with the tree so far.
+ * `{ id, message: { id, text } }`; `GET api?id=` answers with the tree so far.
  *
  * Experimental: any release can change it.
  */
@@ -118,18 +122,11 @@ export function useTreeChat({
   const shown = useRef<typeof tree>(undefined);
 
   const load = useCallback(
-    async (signal: AbortSignal, sent = false) => {
+    async (signal: AbortSignal, ...sent: string[]) => {
       const url = `${api}${api.includes("?") ? "&" : "?"}id=${encodeURIComponent(id)}`;
       const body = bodyOf(await fetch(url, { signal }));
-      await follow(tree, body, signal, ({ children }) => {
-        // Messages are only ever added: one that is shown but did not come back was lost.
-        const ids = new Set(children.map((message) => message.id));
-        // A sent message whose stream broke before its mount is not shown yet.
-        return (
-          (sent && ids.size === 0) ||
-          !!tree.get()?.children.some((message) => !ids.has(message.id))
-        );
-      });
+      const shown = tree.get()?.children.map((message) => message.id) ?? [];
+      await follow(tree, body, signal, [...shown, ...sent]);
     },
     [api, id, tree],
   );
@@ -158,11 +155,13 @@ export function useTreeChat({
     async (text: string) => {
       const controller = new AbortController();
       const { signal } = controller;
+      // Not `crypto.randomUUID`, which a page served over plain http lacks.
+      const messageId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
       const body = bodyOf(
         await fetch(api, {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ id, text }),
+          body: JSON.stringify({ id, message: { id: messageId, text } }),
           signal,
         }),
       );
@@ -173,7 +172,7 @@ export function useTreeChat({
         await follow(tree, body, signal);
       } catch {
         // The connection broke, not the run: the rest of it is in a new stream.
-        await load(signal, true).catch((error) => {
+        await load(signal, messageId).catch((error) => {
           if (signal.aborted) return;
           lose(tree, id, error, true);
           throw error;

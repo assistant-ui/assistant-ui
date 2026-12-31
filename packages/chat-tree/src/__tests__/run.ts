@@ -33,7 +33,7 @@ export async function askWeather(
     stopWhen: stepCountIs(3),
   });
   const response = conversation.run(
-    text,
+    { id: "question", text },
     fromUIMessageStream(result.toUIMessageStream()),
   );
   const frames = await readFrames(response);

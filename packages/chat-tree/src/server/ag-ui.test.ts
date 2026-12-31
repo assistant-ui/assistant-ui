@@ -45,7 +45,10 @@ describe("fromAgUiEvents", () => {
   it("writes AG-UI events into the same tree as the AI SDK's", async () => {
     const conversation = new Conversation("c", { flushMs: 0 });
     const frames = await readFrames(
-      conversation.run("Weather?", fromAgUiEvents(events())),
+      conversation.run(
+        { id: "weather", text: "Weather?" },
+        fromAgUiEvents(events()),
+      ),
     );
     // Each event that changes the tree is a frame of its own.
     expect(frames.length).toBeGreaterThan(8);
@@ -123,7 +126,7 @@ describe("fromAgUiEvents", () => {
     }
     const conversation = new Conversation("c", { flushMs: 0 });
     const frames = await readFrames(
-      conversation.run("Hi", fromAgUiEvents(source())),
+      conversation.run({ id: "hi", text: "Hi" }, fromAgUiEvents(source())),
     );
     return { children: conversation.tree.children[1]!.children, frames };
   };
@@ -278,7 +281,7 @@ describe("fromAgUiEvents", () => {
     const onError = vi.fn();
     const conversation = new Conversation("c", { onError });
     const frames = await readFrames(
-      conversation.run("Hi", fromAgUiEvents(failing())),
+      conversation.run({ id: "hi", text: "Hi" }, fromAgUiEvents(failing())),
     );
     expect(conversation.tree).toMatchObject({
       status: "error",

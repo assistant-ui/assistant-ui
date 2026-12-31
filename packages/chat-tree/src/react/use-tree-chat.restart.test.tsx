@@ -13,13 +13,14 @@ import { useTreeChat, type TreeChat } from "./use-tree-chat.ts";
 const until = (check: () => void) => waitFor(check, { interval: 1 });
 
 type Reply = Parameters<Conversation["run"]>[1];
+type Sent = { message: Parameters<Conversation["run"]>[0] };
 
 async function listen(reply: Reply, port = 0) {
   const chat = new Conversation("a", { flushMs: 0 });
   const server = createServer(async (req, res) => {
     const response =
       req.method === "POST"
-        ? chat.run(((await json(req)) as { text: string }).text, reply)
+        ? chat.run(((await json(req)) as Sent).message, reply)
         : chat.response();
     res.writeHead(response.status, Object.fromEntries(response.headers));
     const reader = response.body!.getReader();
