@@ -18,6 +18,14 @@ import { serializeOpenCodeParts } from "./serializeUserParts";
 const PENDING_MATCH_WINDOW_MS = 2 * 60 * 1000;
 const MAX_UNHANDLED_EVENTS = 25;
 
+/** A staged message was never sent, so no server message can be its echo. */
+export type QueuedUserMessage = PendingUserMessage & { staged?: boolean };
+
+/** Remembers the pending copy matched by parts, since a later part can prove it wrong. */
+type ClaimingServerMessage = OpenCodeServerMessage & {
+  claimedPending?: PendingUserMessage;
+};
+
 type OpenCodeReconciliationEvent =
   | {
       type: "permissions.reconciled";
@@ -139,22 +147,31 @@ const removePending = (
   };
 };
 
+const findSentPending = (
+  state: OpenCodeThreadState,
+  createdAt: number | undefined,
+) =>
+  (Object.values(state.pendingUserMessages) as QueuedUserMessage[]).filter(
+    (pending) =>
+      pending.status === "pending" &&
+      !pending.staged &&
+      (createdAt === undefined ||
+        Math.abs(pending.createdAt - createdAt) <= PENDING_MATCH_WINDOW_MS),
+  );
+
 const findPendingMatchByHistory = (
   state: OpenCodeThreadState,
   message: MessageWithParts,
 ) => {
-  const createdAt = extractCreatedAt(message.info);
   const fingerprint = serverFingerprint(message);
-  const candidates = (
-    Object.values(state.pendingUserMessages) as PendingUserMessage[]
+  const candidates = findSentPending(
+    state,
+    extractCreatedAt(message.info),
   ).filter(
     (pending) =>
-      pending.status === "pending" &&
-      (createdAt === undefined ||
-        Math.abs(pending.createdAt - createdAt) <= PENDING_MATCH_WINDOW_MS) &&
-      (fingerprint.length === 0 ||
-        pendingFingerprint(pending) === fingerprint ||
-        partTextFingerprint(pending.parts) === fingerprint),
+      fingerprint.length === 0 ||
+      pendingFingerprint(pending) === fingerprint ||
+      partTextFingerprint(pending.parts) === fingerprint,
   );
 
   if (candidates.length === 1) return candidates[0];
@@ -170,15 +187,7 @@ const findPendingMatchByMessageInfo = (
   state: OpenCodeThreadState,
   message: Message,
 ) => {
-  const createdAt = extractCreatedAt(message);
-  const candidates = (
-    Object.values(state.pendingUserMessages) as PendingUserMessage[]
-  ).filter(
-    (pending) =>
-      pending.status === "pending" &&
-      (createdAt === undefined ||
-        Math.abs(pending.createdAt - createdAt) <= PENDING_MATCH_WINDOW_MS),
-  );
+  const candidates = findSentPending(state, extractCreatedAt(message));
 
   // Several sends can overlap, and the acknowledgement carries no text to tell
   // them apart, so the match waits for the message's parts.
@@ -186,15 +195,46 @@ const findPendingMatchByMessageInfo = (
   return undefined;
 };
 
-const findPendingMatchByParts = (
+const reconcilePendingByParts = (
   state: OpenCodeThreadState,
-  message: OpenCodeServerMessage,
-) => {
-  // Shadow parts mean this message already claimed its pending copy.
-  if (message.info?.role !== "user" || message.shadowParts) return undefined;
+  messageId: string,
+): OpenCodeThreadState => {
+  const message: ClaimingServerMessage | undefined =
+    state.messagesById[messageId];
+  if (message?.info?.role !== "user") return state;
+
+  // Shadow parts without a claim mean the acknowledgement already matched.
+  const claimed = message.claimedPending;
+  if (message.shadowParts && !claimed) return state;
+
   const echoed = { info: message.info, parts: [...message.parts] };
-  if (serverFingerprint(echoed).length === 0) return undefined;
-  return findPendingMatchByHistory(state, echoed);
+  const fingerprint = serverFingerprint(echoed);
+  if (
+    fingerprint.length === 0 ||
+    (claimed && partTextFingerprint(claimed.parts) === fingerprint)
+  ) {
+    return state;
+  }
+
+  const pendingMatch = findPendingMatchByHistory(state, echoed);
+  if (!pendingMatch) return state;
+
+  const nextState = updateExistingMessage(
+    removePending(state, pendingMatch.clientId),
+    messageId,
+    (current): ClaimingServerMessage => ({
+      ...current,
+      shadowParts: pendingMatch.parts,
+      claimedPending: pendingMatch,
+    }),
+  );
+  if (!claimed) return nextState;
+
+  // The first parts can equal another message's whole text. That message is
+  // still unanswered, so its copy goes back.
+  const pendingUserMessages = nullProtoRecord(nextState.pendingUserMessages);
+  pendingUserMessages[claimed.clientId] = claimed;
+  return { ...nextState, pendingUserMessages };
 };
 
 const historyLoaded = (
@@ -492,28 +532,18 @@ export const reduceOpenCodeThreadStateInternal = (
         state,
         event.messageId,
         (current) => ({
-          id: event.messageId,
-          info: current.info,
+          ...current,
           parts: upsertMessagePart(current.parts, event.part),
-          shadowParts: current.shadowParts,
         }),
       );
 
       if (nextState === state) return state;
 
-      const updated = nextState.messagesById[event.messageId]!;
-      const isNewPart =
-        updated.parts.length >
-        state.messagesById[event.messageId]!.parts.length;
-      const pendingMatch = isNewPart
-        ? findPendingMatchByParts(state, updated)
-        : undefined;
-      if (pendingMatch) {
-        nextState = updateExistingMessage(
-          removePending(nextState, pendingMatch.clientId),
-          event.messageId,
-          (current) => ({ ...current, shadowParts: pendingMatch.parts }),
-        );
+      if (
+        nextState.messagesById[event.messageId]!.parts.length >
+        state.messagesById[event.messageId]!.parts.length
+      ) {
+        nextState = reconcilePendingByParts(nextState, event.messageId);
       }
 
       return {

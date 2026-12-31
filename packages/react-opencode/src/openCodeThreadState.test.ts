@@ -630,6 +630,57 @@ describe("reduceOpenCodeThreadState", () => {
       expect(Object.keys(state.pendingUserMessages)).toEqual(["local_1"]);
     });
 
+    it("gives back a copy that was matched before all parts arrived", () => {
+      const file: ThreadUserMessagePart = {
+        type: "file",
+        data: "https://example.com/a.pdf",
+        mimeType: "application/pdf",
+        filename: "a.pdf",
+      };
+      let state = queue(
+        createOpenCodeThreadState("ses_1"),
+        "local_1",
+        "look",
+        1000,
+      );
+      state = reduceOpenCodeThreadState(state, {
+        type: "local.message.queued",
+        pending: {
+          ...state.pendingUserMessages["local_1"]!,
+          clientId: "local_2",
+          createdAt: 1100,
+          contentText: "look\na.pdf",
+          parts: [{ type: "text", text: "look" }, file],
+        },
+      });
+
+      // The second message is echoed first, and its text alone equals the first.
+      state = echo(acknowledge(state, "msg_2", 1200), "msg_2", "look");
+      state = reduceOpenCodeThreadState(state, {
+        type: "part.updated",
+        messageId: "msg_2",
+        part: {
+          id: "prt_file",
+          type: "file",
+          mime: "application/pdf",
+          filename: "a.pdf",
+          url: "https://example.com/a.pdf",
+          sessionID: "ses_1",
+          messageID: "msg_2",
+        } as never,
+      });
+      expect(Object.keys(state.pendingUserMessages)).toEqual(["local_1"]);
+
+      const error = new Error("network down");
+      state = reduceOpenCodeThreadState(state, {
+        type: "local.message.failed",
+        clientId: "local_1",
+        error,
+      });
+      expect(state.pendingUserMessages["local_1"]?.status).toBe("failed");
+      expect(state.runState).toEqual({ type: "error", error });
+    });
+
     it("clears only one pending copy per message when the texts are equal", () => {
       let state = queueTwo("again", "again");
       state = echo(acknowledge(state, "msg_1", 1200), "msg_1", "again");

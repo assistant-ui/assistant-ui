@@ -597,6 +597,80 @@ describe("OpenCodeThreadController", () => {
     ).resolves.toBe(false);
   });
 
+  it("keeps a staged message when a sent one with the same text is echoed", async () => {
+    const eventSource = createEventSource();
+    const client = {
+      session: {
+        get: vi.fn().mockResolvedValue({ data: { id: "ses_1", time: {} } }),
+        messages: vi.fn().mockResolvedValue({ data: [] }),
+        promptAsync: vi.fn().mockResolvedValue({}),
+      },
+    };
+    const controller = new OpenCodeThreadController(
+      client as never,
+      () => eventSource,
+      "ses_1",
+    );
+    controller.subscribe(vi.fn());
+    await controller.load();
+
+    const message = {
+      role: "user",
+      parentId: null,
+      sourceId: null,
+      content: [{ type: "text", text: "same" }],
+      attachments: [],
+      metadata: { custom: {} },
+      runConfig: {},
+      createdAt: new Date(),
+    } as never;
+    const pendingIds = () =>
+      Object.keys(controller.getState().pendingUserMessages);
+    const echo = (id: string) => {
+      eventSource.emit({
+        type: "message.updated",
+        sessionId: "ses_1",
+        properties: {
+          info: {
+            id,
+            role: "user",
+            sessionID: "ses_1",
+            time: { created: Date.now() },
+          },
+        },
+        raw: {},
+      });
+      eventSource.emit({
+        type: "message.part.updated",
+        sessionId: "ses_1",
+        properties: {
+          part: {
+            id: `prt_${id}`,
+            type: "text",
+            text: "same",
+            sessionID: "ses_1",
+            messageID: id,
+          },
+        },
+        raw: {},
+      });
+    };
+
+    await controller.stageMessage(message);
+    const [stagedId] = pendingIds();
+    await controller.sendMessage(message);
+    expect(pendingIds()).toHaveLength(2);
+
+    echo("msg_1");
+    expect(pendingIds()).toEqual([stagedId]);
+
+    await expect(
+      controller.sendStagedMessage(`local:${stagedId}`),
+    ).resolves.toBe(true);
+    echo("msg_2");
+    expect(pendingIds()).toEqual([]);
+  });
+
   it("resets a failed staged message when retrying", async () => {
     const retry = createDeferred<unknown>();
     const client = {

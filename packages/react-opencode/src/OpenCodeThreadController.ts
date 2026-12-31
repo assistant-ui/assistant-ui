@@ -12,6 +12,7 @@ import {
   createOpenCodeThreadState,
   reduceOpenCodeThreadStateInternal,
   isOpenCodeStateRunning,
+  type QueuedUserMessage,
 } from "./openCodeThreadState";
 import type {
   MessageWithParts,
@@ -871,7 +872,8 @@ export class OpenCodeThreadController implements OpenCodeThreadControllerLike {
       options,
       pending,
     });
-    this.dispatch({ type: "local.message.queued", pending });
+    const queued: QueuedUserMessage = { ...pending, staged: true };
+    this.dispatch({ type: "local.message.queued", pending: queued });
   }
 
   public async sendStagedMessage(
@@ -881,10 +883,9 @@ export class OpenCodeThreadController implements OpenCodeThreadControllerLike {
     const staged = this.stagedMessages.get(parentId);
     if (!staged) return false;
 
-    if (
-      this.state.pendingUserMessages[staged.pending.clientId]?.status ===
-      "failed"
-    ) {
+    const queued: QueuedUserMessage | undefined =
+      this.state.pendingUserMessages[staged.pending.clientId];
+    if (queued?.staged || queued?.status === "failed") {
       this.dispatch({ type: "local.message.queued", pending: staged.pending });
     }
 
