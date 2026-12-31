@@ -511,8 +511,11 @@ export const createThreadViewportAutoScroll = (input: {
       followPaused = false;
       scrolledSincePause = false;
       clearUpwardInput();
-      if (input.getOptions().scrollToBottomOnThreadSwitch)
+      if (input.getOptions().scrollToBottomOnThreadSwitch) {
+        // Swapping the messages can move the viewport up without a reader.
+        if (element) lastScrollTop = element.scrollTop;
         scheduleScrollToBottom("instant");
+      }
     },
     dispose: () => {
       detachAttached?.();

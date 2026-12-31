@@ -1,4 +1,10 @@
-import { defineComponent, h, mergeProps, type SlotsType } from "vue";
+import {
+  defineComponent,
+  h,
+  mergeProps,
+  shallowRef,
+  type SlotsType,
+} from "vue";
 import { flushTapSync } from "@assistant-ui/tap";
 import { composerInputDisabled } from "@assistant-ui/core/store/internal";
 import { isCompositionKey } from "@assistant-ui/core/internal";
@@ -34,6 +40,12 @@ export const ComposerPrimitiveInput = defineComponent({
     const threadDisabled = useAuiState(composerInputDisabled);
     const { disabled, send } = useComposerSendState();
 
+    // Text corrected back to its rendered value triggers no render, so the DOM keeps what was typed.
+    const valueSyncs = shallowRef(0);
+    const syncValue = () => {
+      valueSyncs.value++;
+    };
+
     const onInput = (event: Event) => {
       const target = event.target as HTMLTextAreaElement;
       if (!aui.composer.getState().isEditing) {
@@ -43,6 +55,7 @@ export const ComposerPrimitiveInput = defineComponent({
       flushTapSync(() =>
         aui.composer.setText(target.value, { origin: "user" }),
       );
+      if (!(event as InputEvent).isComposing) syncValue();
     };
     const onKeydown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || !props.submitOnEnter) return;
@@ -54,15 +67,18 @@ export const ComposerPrimitiveInput = defineComponent({
       send();
     };
 
-    return () =>
-      h(
+    return () => {
+      void valueSyncs.value;
+      return h(
         "textarea",
         mergeProps({ name: "input", dir: "auto" }, attrs, {
           value: text.value,
           disabled: threadDisabled.value || isAttrDisabled(attrs),
           onInput,
+          onCompositionend: syncValue,
           onKeydown,
         }),
       );
+    };
   },
 });
