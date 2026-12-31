@@ -268,7 +268,7 @@ describe("ElicitationForm", () => {
       .firstElementChild as HTMLElement;
     const knob = track.firstElementChild as HTMLElement;
     expect([...knob.classList]).toEqual(
-      expect.arrayContaining(["translate-x-3", "rtl:-translate-x-3"]),
+      expect.arrayContaining(["translate-x-3", "[&:dir(rtl)]:-translate-x-3"]),
     );
   });
 });
