@@ -797,6 +797,259 @@ describe("claudeCodeFold", () => {
     expect(fold.takeChanges().changed.size).toBe(1);
   });
 
+  describe("a run that was stopped", () => {
+    const words = "[Request interrupted by user]";
+    const harness = { rowSource: "harness", interruptedByCancel: true };
+    const stop = (uuid: string, parentUuid: string, text = words) =>
+      user(5, uuid, parentUuid, [{ type: "text", text }], harness);
+    const says = (uuid: string, parentUuid: string, stop_reason: unknown) =>
+      assistant(
+        2,
+        uuid,
+        parentUuid,
+        `m-${uuid}`,
+        [{ type: "text", text: "Looking" }],
+        {},
+        { stop_reason },
+      );
+    const runs = (uuid: string, parentUuid: string, id: string) =>
+      assistant(
+        3,
+        uuid,
+        parentUuid,
+        `m-${uuid}`,
+        [{ type: "tool_use", id, name: "Bash", input: { command: "ls" } }],
+        {},
+        { stop_reason: "tool_use" },
+      );
+    /** What Claude Code writes after a stop, once the person goes on. */
+    const filler = (uuid: string, parentUuid: string) =>
+      assistant(
+        6,
+        uuid,
+        parentUuid,
+        `m-${uuid}`,
+        [{ type: "text", text: "No response requested." }],
+        {},
+        { model: "<synthetic>", stop_reason: "stop_sequence" },
+      );
+    /** The run's status and its steps, the same live and read whole. */
+    const read = (...lines: string[]) => {
+      const run = live(lines.length, lines).trajectory();
+      expect(run).toEqual(
+        foldText(
+          claudeCodeFold({ path: MAIN, session: SESSION }),
+          lines.join("\n"),
+        ).trajectory(),
+      );
+      return [
+        run.trajectory.status,
+        ...run.steps.map((s) => [
+          s.source,
+          s.content?.[0]?.text,
+          s.stop_reason,
+        ]),
+      ];
+    };
+    const asked = user(0, "u1", null, "Fix it");
+    const prompt = ["user", "Fix it", undefined];
+    const note = ["system", words, "cancelled"];
+
+    it("while it answered, and before it did", () => {
+      expect(read(asked, says("a1", "u1", null), stop("s1", "a1"))).toEqual([
+        "cancelled",
+        prompt,
+        ["agent", "Looking", "cancelled"],
+        note,
+      ]);
+      expect(read(asked, stop("s1", "u1"))).toEqual([
+        "cancelled",
+        prompt,
+        note,
+      ]);
+    });
+
+    it("once it had answered, which leaves the run as the answer did", () => {
+      const done = [asked, says("a1", "u1", "end_turn")];
+      const late = ["system", words, undefined];
+      const answer = ["agent", "Looking", "completed"];
+      expect(read(...done, stop("s1", "a1"))).toEqual([
+        "completed",
+        prompt,
+        answer,
+        late,
+      ]);
+      for (const stop_reason of ["stop_sequence", null]) {
+        const failed = assistant(
+          2,
+          "a1",
+          "u1",
+          "m-a1",
+          [{ type: "text", text: "API Error" }],
+          { isApiErrorMessage: true },
+          { stop_reason },
+        );
+        expect(read(asked, failed, stop("s1", "a1"))[0]).toBe("failed");
+      }
+      // Something new came in between, and got no answer.
+      expect(
+        read(...done, user(4, "u2", "a1", "And the docs"), stop("s1", "u2")),
+      ).toEqual([
+        "cancelled",
+        prompt,
+        answer,
+        ["user", "And the docs", undefined],
+        note,
+      ]);
+    });
+
+    const noted = (subtype: string) =>
+      JSON.stringify({
+        type: "system",
+        uuid: "n1",
+        parentUuid: "a1",
+        timestamp: at(4),
+        subtype,
+        content: "Note",
+      });
+    it.each([
+      [
+        "a finished answer and a note",
+        [says("a1", "u1", "end_turn"), noted("informational")],
+        ["completed", "completed"],
+      ],
+      [
+        "a finished answer and a stop",
+        [says("a1", "u1", "end_turn"), stop("n1", "a1")],
+        ["completed", "completed"],
+      ],
+      [
+        "a finished answer and a task's end",
+        [
+          says("a1", "u1", "end_turn"),
+          user(4, "n1", "a1", "<task-notification>x</task-notification>", {
+            isMeta: true,
+          }),
+        ],
+        ["cancelled", "completed"],
+      ],
+      [
+        "a tool's answer and words typed meanwhile",
+        [runs("a1", "u1", "t1"), user(4, "n1", "a1", "The docs too")],
+        ["cancelled", "cancelled"],
+      ],
+      [
+        "a tool's answer and a retry",
+        [runs("a1", "u1", "t1"), noted("api_error")],
+        ["cancelled", "cancelled"],
+      ],
+    ])("under %s", (_, above, [status, reason]) => {
+      const run = read(asked, ...above, stop("s1", "n1"));
+      expect(run[0]).toBe(status);
+      expect(run[2]![2]).toBe(reason);
+    });
+
+    it("while a tool ran", () => {
+      const forTool = "[Request interrupted by user for tool use]";
+      const denied = user(4, "r1", "a1", [
+        result("t1", "The tool use was rejected", { is_error: true }),
+      ]);
+      expect(
+        read(asked, runs("a1", "u1", "t1"), denied, stop("s1", "r1", forTool)),
+      ).toEqual([
+        "cancelled",
+        prompt,
+        ["agent", undefined, "cancelled"],
+        ["system", forTool, "cancelled"],
+      ]);
+    });
+
+    it("reads as usual once the person goes on, without the line Claude Code fills in", () => {
+      const next = user(7, "u2", "f1", "Now the docs");
+      const lines = [
+        asked,
+        says("a1", "u1", null),
+        stop("s1", "a1"),
+        filler("f1", "s1"),
+        next,
+      ];
+      const before = [
+        prompt,
+        ["agent", "Looking", "cancelled"],
+        note,
+        ["user", "Now the docs", undefined],
+      ];
+      expect(read(...lines.slice(0, 4))).toEqual([
+        "cancelled",
+        ...before.slice(0, 3),
+      ]);
+      expect(read(...lines)).toEqual(["running", ...before]);
+      expect(read(...lines, says("a2", "u2", "end_turn"))).toEqual([
+        "completed",
+        ...before,
+        ["agent", "Looking", "completed"],
+      ]);
+    });
+
+    it("takes the stop back with a rewind to before it", () => {
+      expect(
+        read(
+          asked,
+          runs("a1", "u1", "t1"),
+          user(4, "r1", "a1", [result("t1", "a.ts")]),
+          stop("s1", "r1"),
+          says("a2", "r1", "end_turn"),
+        ),
+      ).toEqual([
+        "completed",
+        prompt,
+        ["agent", undefined, "tools"],
+        ["agent", "Looking", "completed"],
+      ]);
+    });
+
+    it.each([
+      ["typed", words, { rowSource: "local", promptSource: "sdk" }],
+      ["typed, in an older log", words, {}],
+      [
+        "sent as a block",
+        [{ type: "text", text: words }],
+        { promptSource: "sdk" },
+      ],
+      [
+        "sent as a block, by its row",
+        [{ type: "text", text: words }],
+        { rowSource: "local" },
+      ],
+      [
+        "beside others",
+        [{ type: "text", text: `${words} What is that?` }],
+        harness,
+      ],
+    ])("keeps a person's same words theirs: %s", (_, content, extra) => {
+      const [status, step] = read(user(0, "u1", null, content, extra));
+      expect(status).toBe("running");
+      expect(step![0]).toBe("user");
+    });
+
+    it("is a subagent's too", () => {
+      const doc = claudeCode.convert(
+        new Map([
+          [MAIN, [asked, runs("a1", "u1", "t1")].join("\n")],
+          [
+            `${DIR}/subagents/agent-x1.jsonl`,
+            [
+              user(1, "v1", null, "Look around"),
+              says("b1", "v1", null),
+              stop("s1", "b1"),
+            ].join("\n"),
+          ],
+        ]),
+      );
+      expect(doc.trajectories[1]!.trajectory.status).toBe("cancelled");
+    });
+  });
+
   it("refuses lines out of turn around a replay", () => {
     const fold = claudeCodeFold({ path: MAIN, session: SESSION });
     expect(() => fold.replayLine("{}", 1)).toThrow("no replay asked for");

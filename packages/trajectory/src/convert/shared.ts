@@ -87,17 +87,14 @@ export function finish(
   }
   tr.final_metrics = { ...fm, ...reported };
   if (!tr.status) {
-    // From the last user or agent step: a system step after the reply (a note, a local command) leaves it as it was.
+    // From the last user or agent step, or a later one that ended the turn: any other system step after the reply (a
+    // note, a local command) leaves it as it was.
     const last = t.steps.findLast(
-      (s) => s.source === "agent" || s.source === "user",
+      (s) => s.source === "agent" || s.source === "user" || s.stop_reason,
     );
     // An agent step that ended in an error failed, whatever stop reason it was written with.
     const reason =
-      last?.source === "agent"
-        ? last.error
-          ? "errored"
-          : last.stop_reason
-        : undefined;
+      last?.source === "agent" && last.error ? "errored" : last?.stop_reason;
     tr.status =
       reason === "completed" ||
       reason === "cancelled" ||

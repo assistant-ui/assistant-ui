@@ -2,10 +2,13 @@
 // hang together says which ones a page needs (pickBranch, and Codex's in read-codex.ts); those go through the agent's own
 // fold, so a message is the step `convert` makes of them.
 import {
+  STOPPED,
   answersOf,
   asUser,
   claudeCodeFold,
+  isFiller,
   isStepLine,
+  isStop,
   messageOf,
   sentIdOf,
 } from "./claude-code-fold.ts";
@@ -40,6 +43,8 @@ interface LogLine {
   answers?: readonly string[];
   /** A compaction's boundary, or the summary under it: one message. */
   compacts?: "boundary" | "summary";
+  /** It says that the answer above it was stopped. */
+  stops?: true;
   /** The model call it came from, and the one whose start it tells. */
   request?: string | undefined;
   started?: string | undefined;
@@ -90,7 +95,6 @@ const isReminder = ({ role, children }: Message) =>
   children.length > 0 &&
   children.every((part) => part.type === "text" && isOnlyReminders(part.text));
 
-const STOPPED = /^\[Request interrupted by user(?: for tool use)?\]$/;
 const OUTPUTS = ["local-command-stdout", "local-command-stderr"];
 
 /** Claude Code's own lines that it writes as a person's, or in tags of its own: that a turn was stopped, a command and what it said. */
@@ -145,7 +149,8 @@ function claudeCodeLine(text: string): LogLine | undefined {
   const id = uuid ? { id: uuid } : undefined;
   const parent = str(raw.parentUuid) ?? str(raw.logicalParentUuid) ?? null;
   const beside: LogLine | undefined = id && { kind: "beside", ...id, parent };
-  if (!isStepLine(raw)) return beside;
+  if (!isStepLine(raw) || isFiller(raw)) return beside;
+  if (isStop(raw)) return id && { kind: "own", ...id, parent, stops: true };
   const o = asUser(raw);
   const content: unknown = isObj(o.message) ? o.message.content : undefined;
   if (o.type === "assistant")
@@ -233,6 +238,10 @@ const pickBranch: LogFormat["pick"] = (lines, { count, tip }) => {
   let top = -1;
   let messages = 0;
   const known = new Set<string>();
+  /** The topmost stop's answer is still above: it goes on the same page. */
+  let isStopped = false;
+  /** Where the lines above the topmost message end: one of them can be written late. */
+  let reach = 0;
   /** Where the full page ends, unless an answer on it goes on above: another message can stand between its pieces. */
   let cut: { length: number; above: MessagePage["above"] } | undefined;
   let isDone = false;
@@ -248,10 +257,10 @@ const pickBranch: LogFormat["pick"] = (lines, { count, tip }) => {
     )
       cut = undefined;
     else if (isAnswer || line.kind === "own") {
-      if (!cut && messages >= count) {
+      if (!cut && messages >= count && (!isStopped || line.stops)) {
         // A parent written late stands below the page's first line, and results of the page above can stand in it.
         const { at: start, end, line: first } = on[top]!;
-        const at = Math.max(first.answers ? end : start, read.end);
+        const at = Math.max(first.answers ? end : start, reach, read.end);
         cut = { length: top + 1, above: { at, line: first.parent! } };
       }
       if (cut && isAnswer) {
@@ -264,7 +273,10 @@ const pickBranch: LogFormat["pick"] = (lines, { count, tip }) => {
     below = Math.min(read.at, below - 0.001);
     on.push({ ...read, order: below });
     if (isAnswer) known.add(line.message!);
-    if (isAnswer || line.kind === "own") top = on.length - 1;
+    const isMessage = isAnswer || line.kind === "own";
+    if (isMessage) top = on.length - 1;
+    reach = isMessage ? 0 : Math.max(reach, read.end);
+    if (isAnswer || line.stops) isStopped = !isAnswer;
     want = line.parent;
     const late = want ? aside.findIndex(({ line: l }) => l.id === want) : -1;
     if (late < 0) return;

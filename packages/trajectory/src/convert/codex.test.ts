@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { toTree } from "../tree/convert.ts";
 import type { CallNode } from "../tree/nodes.ts";
 import { codex, codexFold } from "./codex.ts";
+import { foldText } from "./shared.ts";
 
 const THREAD = "0199a1b2-c3d4-4e5f-8a9b-0c1d2e3f4a5b";
 const PATH = `sessions/2026/12/18/rollout-2026-12-18T10-00-00-${THREAD}.jsonl`;
@@ -959,5 +960,54 @@ describe("codex scripts (exec)", () => {
       ["c1", "exec"],
       ["c2", "exec_command"],
     ]);
+  });
+});
+
+describe("a turn that ended without its answer", () => {
+  const stopped = [
+    event(0, { type: "task_started" }),
+    item(0, { type: "message", role: "user", content: "Go" }),
+    event(1, { type: "turn_aborted", reason: "interrupted" }),
+  ];
+  const statusOf = (lines: string[]) =>
+    foldText(
+      codexFold({ path: PATH, session: THREAD }),
+      lines.join("\n"),
+    ).trajectory().trajectory.status;
+
+  it("leaves the run cancelled, until the next one starts", () => {
+    expect(statusOf(stopped)).toBe("cancelled");
+    const next = [
+      event(2, { type: "task_started" }),
+      item(2, { type: "message", role: "user", content: "Go on" }),
+    ];
+    expect(statusOf([...stopped, ...next])).toBe("running");
+    expect(
+      statusOf([
+        ...stopped,
+        ...next,
+        item(3, { type: "message", role: "assistant", content: "Done" }),
+        event(3, { type: "task_complete" }),
+      ]),
+    ).toBe("completed");
+  });
+
+  it("leaves the run cancelled when the last words got no answer", () => {
+    const said = (role: string, content: string) =>
+      item(1, { type: "message", role, content });
+    expect(
+      statusOf([
+        ...stopped.slice(0, 2),
+        said("assistant", "Looking"),
+        said("user", "The docs too"),
+        stopped[2]!,
+      ]),
+    ).toBe("cancelled");
+  });
+
+  it("doesn't call a turn that ended by itself without an answer completed", () => {
+    expect(
+      statusOf([...stopped.slice(0, 2), event(1, { type: "task_complete" })]),
+    ).toBe("running");
   });
 });
