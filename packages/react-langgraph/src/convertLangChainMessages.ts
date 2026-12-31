@@ -293,17 +293,35 @@ const contentBlocks = (
   );
 };
 
-const getAiContent = (message: Extract<LangChainMessage, { type: "ai" }>) => {
+/**
+ * DeepSeek, xAI, Groq, and Ollama integrations report reasoning as a string
+ * beside the content instead of as a content block.
+ */
+const getReasoningContentBlock = (additionalKwargs: object | undefined) => {
+  const reasoning = (
+    additionalKwargs as { reasoning_content?: unknown } | undefined
+  )?.reasoning_content;
+  return typeof reasoning === "string"
+    ? { type: "reasoning" as const, reasoning }
+    : undefined;
+};
+
+export const getAiContent = (
+  message: Extract<LangChainMessage, { type: "ai" }>,
+) => {
   const content =
     typeof message.content === "string"
       ? [{ type: "text" as const, text: message.content }]
       : contentBlocks(message.content);
-  const reasoning = content.some(
-    (part) =>
-      part.type === "reasoning" && convertLangChainContentBlock(part) != null,
-  )
+  const isVisibleReasoning = (part: LangChainMessageContentBlock) =>
+    part.type !== "computer_call" &&
+    convertLangChainContentBlock(part)?.type === "reasoning";
+  const structured = message.additional_kwargs?.reasoning;
+  const reasoning = content.some(isVisibleReasoning)
     ? undefined
-    : message.additional_kwargs?.reasoning;
+    : structured && isVisibleReasoning(structured)
+      ? structured
+      : (getReasoningContentBlock(message.additional_kwargs) ?? structured);
   return [
     reasoning,
     ...content,
