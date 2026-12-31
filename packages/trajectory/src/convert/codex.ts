@@ -21,7 +21,8 @@
 //                                    ran: the command, patch or MCP call, shown in the script's place (addCall)
 //   token_usage_record               the model a model call ran with, where no turn_context said it
 //   event_msg task_started, turn_started   a turn's start
-//   event_msg token_count            ends a model call: its step's metrics (last_token_usage; input counts the cached)
+//   event_msg token_count            ends a model call: its step's metrics (last_token_usage; input counts the cached).
+//                                    Newer Codex writes the outputs of the call's tools before it
 //   event_msg task_complete, turn_aborted   the turn's end: its last agent step completed, or cancelled
 //   event_msg error                  a system step with the error
 //   compacted                        a system step with the compaction's summary
@@ -520,6 +521,8 @@ export function codexFold({ path, session }: CodexFoldOptions): LogFold {
   const cells = new Map<string, Script>();
   /** The agent step of the model call going on. */
   let open: Step | undefined;
+  /** The last agent step, until its tokens are counted. */
+  let uncounted: Step | undefined;
   /** How many steps there were when the turn started. */
   let turn = 0;
 
@@ -545,14 +548,15 @@ export function codexFold({ path, session }: CodexFoldOptions): LogFold {
       extend(open, at, n);
       return open;
     }
-    return (open = push({
+    open = push({
       step_id: 0,
       source: "agent",
       ...(at && { start_time: at, end_time: at }),
       ...(model && { model: { ...model } }),
       content: [],
       extensions: { [NAMESPACE]: { lines: [n, n] } },
-    }));
+    });
+    return (uncounted = open);
   };
   const lastAgent = () =>
     steps.slice(turn).findLast((s) => s.source === "agent");
@@ -662,7 +666,7 @@ export function codexFold({ path, session }: CodexFoldOptions): LogFold {
       return;
     }
     if (o.type === "compacted") {
-      open = undefined;
+      open = uncounted = undefined;
       push({
         step_id: 0,
         source: "system",
@@ -681,22 +685,23 @@ export function codexFold({ path, session }: CodexFoldOptions): LogFold {
           isObj(p.info) && isObj(p.info.last_token_usage)
             ? p.info.last_token_usage
             : undefined;
-        if (!open || !u) return;
+        if (!uncounted || !u) return;
         const [input, output, cached, reasoning] = [
           num(u.input_tokens),
           num(u.output_tokens),
           num(u.cached_input_tokens),
           num(u.reasoning_output_tokens),
         ];
-        open.metrics = {
+        uncounted.metrics = {
           ...(input !== undefined && { input_tokens: input }),
           ...(output !== undefined && { output_tokens: output }),
           ...(cached && { cache_read_tokens: cached }),
           ...(reasoning && { reasoning_tokens: reasoning }),
         };
-        touch(open, at);
-        open = undefined;
+        touch(uncounted, open && at);
+        open = uncounted = undefined;
       } else if (p.type === "task_started" || p.type === "turn_started") {
+        open = uncounted = undefined;
         turn = steps.length;
         heard = undefined;
       } else if (p.type === "item_completed") {
@@ -707,14 +712,14 @@ export function codexFold({ path, session }: CodexFoldOptions): LogFold {
         p.type === "turn_complete" ||
         p.type === "turn_aborted"
       ) {
-        open = undefined;
+        open = uncounted = undefined;
         const last = lastAgent();
         if (!last) return;
         last.stop_reason =
           p.type === "turn_aborted" ? "cancelled" : "completed";
         changed.add(last);
       } else if (p.type === "error" && str(p.message)) {
-        open = undefined;
+        open = uncounted = undefined;
         push({
           step_id: 0,
           source: "system",

@@ -220,6 +220,20 @@ describe("readMessages on a Codex rollout", () => {
     expect(messages[1]!.model).toBe("gpt-6");
   });
 
+  it("gives an answer the tokens counted after its tool's output, on any page", () => {
+    const lines = [
+      ...ANSWERING,
+      item("function_call_output", { call_id: "c1", output: "a.ts" }),
+      usage,
+      says("a1", "assistant", "One file"),
+      usage,
+    ];
+    const { messages } = read(lines);
+    const tokens = { input: 7, output: 5 };
+    expect(messages.map((m) => m.tokens)).toEqual([undefined, tokens, tokens]);
+    for (const count of [1, 2]) expect(inPages(lines, count)).toEqual(messages);
+  });
+
   it("ends a page at the tip it is given", () => {
     const page = (tip: string) =>
       readMessages(format, entriesOf(LOG).toReversed(), { count: 9, tip });
