@@ -288,6 +288,25 @@ describe("useTreeChat", () => {
     },
   );
 
+  it("keeps the question if another tab writes to the restarted server before the retry", async () => {
+    serve(async () => {});
+    const { result } = renderHook(() => useTreeChat({ api: "/api", id: "a" }));
+    await waitFor(() => expect(result.current.status).toBe("idle"));
+    const served = fetch;
+    const fresh = new ConversationStore({ flushMs: 0 }).get("a");
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      if (init.method === "POST") return cutAfter(await served(url, init), 1);
+      await fresh.run("Other tab", async () => {}).text();
+      return fresh.response();
+    });
+    await act(() =>
+      expect(result.current.send("Hello")).rejects.toThrow(
+        "The server no longer has this conversation.",
+      ),
+    );
+    expect(textOf(result.current.tree.get())).toContain("Hello");
+  });
+
   it("says when a stream is lost and cannot be read again", async () => {
     const { store } = serve(async () => {});
     const { result } = renderHook(() => useTreeChat({ api: "/api", id: "a" }));
