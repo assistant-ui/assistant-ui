@@ -16,6 +16,28 @@ vi.mock("./run-spawn", async (importOriginal) => ({
 import { transform } from "./transform";
 import { SpawnExitError } from "./run-spawn";
 
+const runRealJscodeshift = async (codemod: string) => {
+  const actual =
+    await vi.importActual<typeof import("./run-spawn")>("./run-spawn");
+  const require = createRequire(import.meta.url);
+  mocks.runSpawnCapture.mockImplementationOnce(
+    (_command: string, args: string[], cwd?: string, input?: string) => {
+      const runnerArgs = args.slice(1);
+      runnerArgs[runnerArgs.indexOf("-t") + 1] = codemod;
+      return actual.runSpawnCapture(
+        process.execPath,
+        [
+          require.resolve("jscodeshift/bin/jscodeshift.js"),
+          ...runnerArgs,
+          "--run-in-band",
+        ],
+        cwd,
+        input,
+      );
+    },
+  );
+};
+
 describe("transform", () => {
   it.each(["parse", "transform"])(
     "rejects real jscodeshift %s failures",
@@ -35,20 +57,7 @@ describe("transform", () => {
           ? "module.exports = (file, api) => api.jscodeshift(file.source).toSource();"
           : 'module.exports = () => { throw new Error("fixture transform failure"); };',
       );
-      const actual =
-        await vi.importActual<typeof import("./run-spawn")>("./run-spawn");
-      const require = createRequire(import.meta.url);
-      mocks.runSpawnCapture.mockImplementationOnce(
-        (_command: string, args: string[]) => {
-          const runnerArgs = args.slice(1);
-          runnerArgs[runnerArgs.indexOf("-t") + 1] = codemod;
-          return actual.runSpawnCapture(process.execPath, [
-            require.resolve("jscodeshift/bin/jscodeshift.js"),
-            ...runnerArgs,
-            "--run-in-band",
-          ]);
-        },
-      );
+      await runRealJscodeshift(codemod);
 
       const failure = transform(
         "v0-12/assistant-api-to-aui",
@@ -73,6 +82,38 @@ describe("transform", () => {
     },
     15_000,
   );
+
+  it("transforms more files than a Windows command line can name", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "aui-transform-many-"));
+    onTestFinished(() => rmSync(directory, { recursive: true, force: true }));
+    const files = Array.from({ length: 200 }, (_, index) => {
+      const file = join(directory, `assistant-message-part-${index}.tsx`);
+      writeFileSync(file, 'import "@assistant-ui/react";');
+      return file;
+    });
+    const codemod = join(directory, "transform.cjs");
+    writeFileSync(
+      codemod,
+      'module.exports = (file) => file.source + " // migrated";',
+    );
+    await runRealJscodeshift(codemod);
+
+    await transform(
+      "v0-12/assistant-api-to-aui",
+      directory,
+      {},
+      { logStatus: false, relevantFiles: files },
+    );
+
+    const [command, args] = mocks.runSpawnCapture.mock.lastCall!;
+    // The limit of cmd.exe, which runs npx on Windows.
+    expect([command, ...args].join(" ").length).toBeLessThan(8191);
+    expect(
+      files.filter(
+        (file) => !readFileSync(file, "utf8").endsWith("// migrated"),
+      ),
+    ).toEqual([]);
+  }, 15_000);
 
   it("runs codemods asynchronously and reports progress", async () => {
     mocks.runSpawnCapture.mockResolvedValue({
@@ -99,6 +140,8 @@ describe("transform", () => {
     expect(mocks.runSpawnCapture).toHaveBeenCalledWith(
       "npx",
       expect.arrayContaining(["jscodeshift", "--dry"]),
+      undefined,
+      "/tmp/project/app.tsx",
     );
   });
 

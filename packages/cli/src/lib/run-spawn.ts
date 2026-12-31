@@ -47,10 +47,13 @@ function spawnProcess(
   args: string[],
   cwd: string | undefined,
   captureOutput: boolean,
+  input?: string,
 ): Promise<SpawnResult> {
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, {
-      stdio: captureOutput ? ["ignore", "pipe", "pipe"] : "inherit",
+      stdio: captureOutput
+        ? [input === undefined ? "ignore" : "pipe", "pipe", "pipe"]
+        : "inherit",
       cwd,
     });
     let forwardedSignal: NodeJS.Signals | null = null;
@@ -68,6 +71,13 @@ function spawnProcess(
       child.stderr?.on("data", (chunk: string) => {
         stderr += chunk;
       });
+    }
+
+    if (input !== undefined) {
+      // A child that exits before reading its input breaks the pipe, and its
+      // exit code is the failure to report.
+      child.stdin?.on("error", () => {});
+      child.stdin?.end(input);
     }
 
     const cleanup = () => {
@@ -149,6 +159,7 @@ export function runSpawnCapture(
   command: string,
   args: string[],
   cwd?: string,
+  input?: string,
 ): Promise<SpawnResult> {
-  return spawnProcess(command, args, cwd, true);
+  return spawnProcess(command, args, cwd, true, input);
 }

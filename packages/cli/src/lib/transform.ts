@@ -40,7 +40,6 @@ export function getRelevantFiles(source: string): string[] {
 
 function buildCommand(
   codemodPath: string,
-  targetFiles: string[],
   options: TransformOptions,
 ): string[] {
   const command = [
@@ -48,7 +47,9 @@ function buildCommand(
     "jscodeshift",
     "-t",
     codemodPath,
-    ...targetFiles,
+    // On Windows npx runs through cmd.exe, whose command line ends at 8191
+    // characters, so the file paths go through stdin.
+    "--stdin",
     "--parser",
     "tsx",
     "--fail-on-error",
@@ -104,9 +105,14 @@ export async function transform(
 
   log(`Found ${targetFiles.length} relevant files for codemod '${codemod}'`);
 
-  const command = buildCommand(codemodPath, targetFiles, transformOptions);
+  const command = buildCommand(codemodPath, transformOptions);
 
-  const result = await runSpawnCapture(command[0]!, command.slice(1));
+  const result = await runSpawnCapture(
+    command[0]!,
+    command.slice(1),
+    undefined,
+    targetFiles.join("\n"),
+  );
   if (result.signal !== null) {
     throw new SpawnSignalError(result.signal, false);
   }
