@@ -522,6 +522,7 @@ describe("AISDKToolkit", () => {
       transport: {
         type: "http",
         url: "http://localhost:3001/mcp",
+        onSessionExpired: expect.any(Function),
       },
     });
     expect(mocks.tools).toHaveBeenCalledTimes(2);
@@ -873,8 +874,11 @@ describe("AISDKToolkit", () => {
     }
   });
 
-  it("includes the MCP toolkit entry name when listing tools fails", async () => {
-    const error = new Error("list failed");
+  it("reports an expired MCP session by entry name, reconnects, and closes both clients", async () => {
+    const error = Object.assign(new Error("list failed"), {
+      statusCode: 404,
+      code: -32001,
+    });
     mocks.tools.mockRejectedValue(error);
     mocks.createMCPClient.mockResolvedValue({
       tools: mocks.tools,
@@ -894,6 +898,42 @@ describe("AISDKToolkit", () => {
       message: 'MCP toolkit entry "docs" failed to list tools: list failed',
       cause: error,
     });
+
+    mocks.createMCPClient.mockResolvedValueOnce({
+      tools: vi.fn().mockResolvedValue({ echo: { inputSchema: {} } }),
+      close: mocks.close,
+    });
+    await expect(toolkit.tools()).resolves.toHaveProperty("echo");
+    expect(mocks.close).not.toHaveBeenCalled();
+
+    await toolkit.close();
+    expect(mocks.close).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps the MCP client when listing tools is rate limited", async () => {
+    mocks.tools
+      .mockRejectedValueOnce(
+        Object.assign(new Error("list failed"), { statusCode: 429 }),
+      )
+      .mockResolvedValue({ echo: { inputSchema: {} } });
+    mocks.createMCPClient.mockResolvedValue({
+      tools: mocks.tools,
+      close: mocks.close,
+    });
+
+    const toolkit = new AISDKToolkit({
+      toolkit: {
+        docs: {
+          type: "mcp",
+          server: { type: "http", url: "http://localhost:3001/mcp" },
+        },
+      },
+    });
+
+    await expect(toolkit.tools()).rejects.toThrow("list failed");
+    await expect(toolkit.tools()).resolves.toHaveProperty("echo");
+    expect(mocks.createMCPClient).toHaveBeenCalledTimes(1);
+    expect(mocks.close).not.toHaveBeenCalled();
   });
 
   it("rejects duplicate MCP tool names", async () => {

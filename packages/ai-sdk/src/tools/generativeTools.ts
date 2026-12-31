@@ -191,6 +191,9 @@ export const generativeTools = (options: GenerativeToolsOptions): ToolSet => {
 export class AISDKToolkit {
   readonly #toolkit: Toolkit;
   readonly #mcpClients = new Map<string, Promise<MCPClient>>();
+  // Not reused, but another request may still be running a tool on them, so
+  // they stay open until `close()`.
+  readonly #expiredMcpClients = new Map<Promise<MCPClient>, string>();
 
   constructor(options: AISDKToolkitOptions) {
     this.#toolkit = options.toolkit;
@@ -219,9 +222,15 @@ export class AISDKToolkit {
   }
 
   async close(): Promise<void> {
-    const clientEntries = [...this.#mcpClients.entries()];
+    const clientEntries = [
+      ...this.#mcpClients,
+      ...[...this.#expiredMcpClients].map(
+        ([client, name]) => [name, client] as const,
+      ),
+    ];
     const clientNames = clientEntries.map(([name]) => name);
     this.#mcpClients.clear();
+    this.#expiredMcpClients.clear();
     const clientResults = await Promise.allSettled(
       clientEntries.map(([, clientPromise]) => clientPromise),
     );
@@ -288,6 +297,13 @@ export class AISDKToolkit {
               }
               throw error;
             }
+            // `@ai-sdk/mcp` 2.0.117 skips `onSessionExpired` when the body of a
+            // POST's 404 parses as a JSON-RPC error.
+            if (
+              (error as { statusCode?: unknown } | null)?.statusCode === 404
+            ) {
+              this.#expireMcpClient(name, clientPromise);
+            }
             throw toMcpToolkitError(name, "list tools", error);
           }
         }),
@@ -312,6 +328,12 @@ export class AISDKToolkit {
     return { tools, sources: toolSources };
   }
 
+  #expireMcpClient(name: string, client: Promise<MCPClient>): void {
+    if (this.#mcpClients.get(name) !== client) return;
+    this.#mcpClients.delete(name);
+    this.#expiredMcpClients.set(client, name);
+  }
+
   #mcpClient(
     name: string,
     config: McpServerConfig,
@@ -322,23 +344,27 @@ export class AISDKToolkit {
     // No client object exists until `createMCPClient` finishes its handshake,
     // so an attempt that stalls before then is only reachable through a signal.
     const connectAbortController = new AbortController();
+    const evict = () => {
+      if (this.#mcpClients.get(name) === next) this.#mcpClients.delete(name);
+    };
+    const clientConfig = toMCPClientConfig(config, () =>
+      this.#expireMcpClient(name, next),
+    );
     const createPromise = createMCPClient({
-      ...toMCPClientConfig(config),
+      ...clientConfig,
       ...(config.connectionTimeout !== undefined && {
         initializationOptions: { signal: connectAbortController.signal },
       }),
     }) as Promise<MCPClient>;
-    let next: Promise<MCPClient>;
-    next = withConnectionDeadline(
+    const next: Promise<MCPClient> = withConnectionDeadline(
       createPromise,
       startedAt,
       config.connectionTimeout,
       (timeoutMs) =>
         createMcpConnectionTimeoutError(name, "connecting", timeoutMs),
     ).catch((error) => {
-      if (this.#mcpClients.get(name) === next) {
-        this.#mcpClients.delete(name);
-      }
+      evict();
+      this.#expiredMcpClients.delete(next);
       if (error instanceof MCPConnectionTimeoutError) {
         connectAbortController.abort(error);
         void createPromise.then((client) => client.close()).catch(() => {});
@@ -346,11 +372,23 @@ export class AISDKToolkit {
       throw error;
     });
     this.#mcpClients.set(name, next);
+    const { transport } = clientConfig;
+    if ("start" in transport) {
+      // `createMCPClient` has already set its own handler here.
+      const onclose = transport.onclose;
+      transport.onclose = () => {
+        onclose?.();
+        evict();
+      };
+    }
     return next;
   }
 }
 
-const toMCPClientConfig = (config: McpServerConfig): MCPClientConfig => {
+const toMCPClientConfig = (
+  config: McpServerConfig,
+  onSessionExpired: () => void,
+): MCPClientConfig => {
   if (config.type === "stdio") {
     return {
       transport: new Experimental_StdioMCPTransport({
@@ -368,6 +406,7 @@ const toMCPClientConfig = (config: McpServerConfig): MCPClientConfig => {
       url: config.url,
       ...(config.headers && { headers: config.headers }),
       ...(config.redirect && { redirect: config.redirect }),
+      ...(config.type === "http" && { onSessionExpired }),
     },
   };
 };
