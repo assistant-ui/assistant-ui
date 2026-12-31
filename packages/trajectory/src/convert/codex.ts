@@ -507,7 +507,7 @@ function resultIn(text: string) {
       return undefined;
     return {
       failure: code === 0 ? undefined : exitOf(code),
-      printed: linesOf([{ type: "text", text: result.output }]).join("\n"),
+      printed: result.output,
     };
   } catch {
     return undefined;
@@ -521,7 +521,7 @@ function keepScript({ action, step, ran }: Script) {
     .filter(({ name }) => name === "exec_command")
     .map(({ errored, error, output }) => ({
       failure: errored ? (error?.message ?? "unknown") : undefined,
-      printed: linesOf(output).join("\n"),
+      printed: (output ?? []).map((part) => part.text ?? "").join("\n"),
     }));
   const rest = (action.output ?? []).filter((part) => {
     const result = resultIn(part.text ?? "");

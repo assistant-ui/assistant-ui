@@ -794,6 +794,11 @@ describe("codex scripts (exec)", () => {
       result("ran ls"),
     ],
     [
+      "its command's output with another indent",
+      { aggregated_output: "cart:\n  total: 3" },
+      result("cart:\ntotal: 3"),
+    ],
+    [
       "a success, where its command failed without an exit code",
       { status: "failed", exit_code: undefined },
       result("ran ls"),
