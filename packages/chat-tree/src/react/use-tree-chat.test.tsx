@@ -307,6 +307,39 @@ describe("useTreeChat", () => {
     expect(textOf(result.current.tree.get())).toContain("Hello");
   });
 
+  it("stops reading another tab's run after a restart, and can send into its conversation", async () => {
+    serve(async () => {});
+    const { result } = renderHook(() => useTreeChat({ api: "/api", id: "a" }));
+    await waitFor(() => expect(result.current.status).toBe("idle"));
+    const served = fetch;
+    const fresh = new ConversationStore({ flushMs: 0 }).get("a");
+    let finish = () => {};
+    const stopped = vi.fn();
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      if (init.method === "POST") return cutAfter(await served(url, init), 1);
+      void fresh.run("Other tab", () => new Promise((r) => (finish = r)));
+      const reader = fresh.response().body!.getReader();
+      return new Response(
+        new ReadableStream<Uint8Array>({
+          pull: async (controller) =>
+            controller.enqueue((await reader.read()).value!),
+          cancel: stopped,
+        }),
+      );
+    });
+    await act(() =>
+      expect(result.current.send("Hello")).rejects.toThrow("no longer has"),
+    );
+    expect(stopped).toHaveBeenCalledOnce();
+    finish();
+    await vi.waitFor(() => expect(fresh.running).toBe(false));
+    vi.stubGlobal("fetch", async () => fresh.run("Hello", async () => {}));
+    await act(() => result.current.send("Hello"));
+    expect(result.current.status).toBe("idle");
+    expect(result.current.tree.get()).toEqual(fresh.tree);
+    expect(textOf(fresh.tree)).toContain("Other tab");
+  });
+
   it("says when a stream is lost and cannot be read again", async () => {
     const { store } = serve(async () => {});
     const { result } = renderHook(() => useTreeChat({ api: "/api", id: "a" }));

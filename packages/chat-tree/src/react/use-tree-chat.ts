@@ -58,14 +58,13 @@ function lose(
 
 /**
  * Applies a stream's frames until it ends or `signal` aborts. Throws if it
- * ends before its run does, or if it starts empty though the conversation
- * `hasMessages`: messages are only ever added, so the server lost them.
+ * ends before its run does, or if its mount `isGone`.
  */
 async function follow(
   store: TreeStore<ConversationNode>,
   body: ReadableStream<Uint8Array>,
   signal: AbortSignal,
-  hasMessages = false,
+  isGone?: (loaded: ConversationNode) => boolean,
 ): Promise<void> {
   const reader = decodeFrames(body).getReader();
   let mounted = false;
@@ -80,12 +79,10 @@ async function follow(
         return;
       }
       const [first] = value;
-      if (
-        hasMessages &&
-        first?.op === "mount" &&
-        (first.value as ConversationNode).children.length === 0
-      )
+      if (first?.op === "mount" && isGone?.(first.value as ConversationNode)) {
+        await reader.cancel();
         throw new ConversationGone();
+      }
       store.apply(value);
       mounted = true;
     }
@@ -121,10 +118,18 @@ export function useTreeChat({
   const shown = useRef<typeof tree>(undefined);
 
   const load = useCallback(
-    async (signal: AbortSignal, hasMessages: boolean) => {
+    async (signal: AbortSignal, sent = false) => {
       const url = `${api}${api.includes("?") ? "&" : "?"}id=${encodeURIComponent(id)}`;
       const body = bodyOf(await fetch(url, { signal }));
-      await follow(tree, body, signal, hasMessages);
+      await follow(tree, body, signal, ({ children }) => {
+        // Messages are only ever added: one that is shown but did not come back was lost.
+        const ids = new Set(children.map((message) => message.id));
+        // A sent message whose stream broke before its mount is not shown yet.
+        return (
+          (sent && ids.size === 0) ||
+          !!tree.get()?.children.some((message) => !ids.has(message.id))
+        );
+      });
     },
     [api, id, tree],
   );
@@ -134,12 +139,11 @@ export function useTreeChat({
     const { signal } = controller;
     following.current = controller;
     shown.current = tree;
-    const loadShown = () => load(signal, !!tree.get()?.children.length);
-    loadShown()
+    load(signal)
       .catch((error) => {
         // A stream that broke after its mount can be read again; one that never came cannot.
         if (signal.aborted || tree.get() === undefined) throw error;
-        return loadShown();
+        return load(signal);
       })
       .catch((error) => {
         if (!signal.aborted) lose(tree, id, error);
