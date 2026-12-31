@@ -91,6 +91,7 @@ type MyMessage = {
 };
 
 const convertMessage = (message: MyMessage): ThreadMessageLike => ({
+  id: message.id,
   role: message.role,
   content: [{ type: "text", text: message.content }],
 });
