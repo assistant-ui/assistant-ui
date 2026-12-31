@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
-import { createApp, defineComponent, h, nextTick, type Component } from "vue";
+import {
+  createApp,
+  defineComponent,
+  h,
+  nextTick,
+  watch,
+  type Component,
+} from "vue";
 import { flushTapSync } from "@assistant-ui/tap";
 import { AuiConfig } from "@assistant-ui/store/client";
 import { RuntimeAdapter } from "@assistant-ui/core/store";
@@ -9,6 +16,7 @@ import {
   ExternalStoreRuntimeCore,
 } from "@assistant-ui/core/internal";
 import { AuiProvider } from "../AuiProvider";
+import { useAui } from "../useAui";
 import { useAuiState } from "../useAuiState";
 import { ThreadPrimitiveMessages } from "../primitives/ThreadPrimitiveMessages";
 import { ComposerPrimitiveInput } from "../primitives/ComposerPrimitiveInput";
@@ -62,6 +70,15 @@ const MessageProbe = defineComponent({
       return part?.type === "text" ? part.text : "";
     });
     return () => h("li", { class: "msg", "data-role": role.value }, text.value);
+  },
+});
+
+const LimitedInput = defineComponent({
+  setup() {
+    const aui = useAui();
+    const text = useAuiState((s) => s.composer.text);
+    watch(text, (value) => aui.composer.setText(value.slice(0, 5)));
+    return () => h(ComposerPrimitiveInput);
   },
 });
 
@@ -129,6 +146,42 @@ describe("vue primitives", () => {
     expect(onNew.mock.calls[0]![0]).toMatchObject({
       content: [{ type: "text", text: "hello" }],
     });
+
+    unmount();
+  });
+
+  it("shows the composer text when a watcher corrects what was typed", async () => {
+    const { runtime } = createTestRuntime();
+    const { el, unmount } = mountChat(runtime, LimitedInput);
+
+    const textarea = el.querySelector("textarea")!;
+    for (const value of ["12345", "123456"]) {
+      textarea.value = value;
+      textarea.dispatchEvent(new Event("input"));
+      await nextTick();
+      expect(runtime.thread.composer.getState().text).toBe("12345");
+      expect(textarea.value).toBe("12345");
+    }
+
+    unmount();
+  });
+
+  it("applies a correction to composing text once the composition ends", async () => {
+    const { runtime } = createTestRuntime();
+    const { el, unmount } = mountChat(runtime, LimitedInput);
+
+    const textarea = el.querySelector("textarea")!;
+    for (const value of ["12345", "123456"]) {
+      textarea.value = value;
+      textarea.dispatchEvent(new InputEvent("input", { isComposing: true }));
+      await nextTick();
+      expect(runtime.thread.composer.getState().text).toBe("12345");
+      expect(textarea.value).toBe(value);
+    }
+
+    textarea.dispatchEvent(new CompositionEvent("compositionend"));
+    await nextTick();
+    expect(textarea.value).toBe("12345");
 
     unmount();
   });
