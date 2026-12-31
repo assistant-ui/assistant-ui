@@ -948,8 +948,7 @@ export class A2AClient {
   ): Promise<A2ATask> {
     const params = new URLSearchParams();
     if (historyLength !== undefined) {
-      // Proto field name for HTTP transcoding query params
-      params.set("history_length", String(historyLength));
+      params.set("historyLength", String(historyLength));
     }
     const qs = params.toString();
     const result = await this.fetchJSON<unknown>(
@@ -964,17 +963,17 @@ export class A2AClient {
     signal?: AbortSignal,
   ): Promise<A2AListTasksResponse> {
     const params = new URLSearchParams();
-    if (request?.contextId) params.set("context_id", request.contextId);
+    if (request?.contextId) params.set("contextId", request.contextId);
     if (request?.status) params.set("status", toWireTaskState(request.status));
     if (request?.pageSize !== undefined)
-      params.set("page_size", String(request.pageSize));
-    if (request?.pageToken) params.set("page_token", request.pageToken);
+      params.set("pageSize", String(request.pageSize));
+    if (request?.pageToken) params.set("pageToken", request.pageToken);
     if (request?.historyLength !== undefined)
-      params.set("history_length", String(request.historyLength));
+      params.set("historyLength", String(request.historyLength));
     if (request?.statusTimestampAfter)
-      params.set("status_timestamp_after", request.statusTimestampAfter);
+      params.set("statusTimestampAfter", request.statusTimestampAfter);
     if (request?.includeArtifacts !== undefined)
-      params.set("include_artifacts", String(request.includeArtifacts));
+      params.set("includeArtifacts", String(request.includeArtifacts));
     const qs = params.toString();
     const result = await this.fetchJSON<unknown>(
       `${this.getBasePath()}/tasks${qs ? `?${qs}` : ""}`,
@@ -1066,8 +1065,8 @@ export class A2AClient {
   ): Promise<A2AListTaskPushNotificationConfigsResponse> {
     const params = new URLSearchParams();
     if (options?.pageSize !== undefined)
-      params.set("page_size", String(options.pageSize));
-    if (options?.pageToken) params.set("page_token", options.pageToken);
+      params.set("pageSize", String(options.pageSize));
+    if (options?.pageToken) params.set("pageToken", options.pageToken);
     const qs = params.toString();
     const result = await this.fetchJSON<unknown>(
       `${this.getBasePath()}/tasks/${encodeURIComponent(taskId)}/pushNotificationConfigs${qs ? `?${qs}` : ""}`,
