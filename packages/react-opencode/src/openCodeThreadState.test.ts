@@ -4,7 +4,7 @@ import {
   reduceOpenCodeThreadState,
   reduceOpenCodeThreadStateInternal,
 } from "./openCodeThreadState";
-import { projectOpenCodeThreadMessages } from "./openCodeMessageProjection";
+import { projectOpenCodeThreadRepository } from "./openCodeMessageProjection";
 import { serializeOpenCodeParts } from "./serializeUserParts";
 import type {
   Message,
@@ -598,7 +598,7 @@ describe("reduceOpenCodeThreadState", () => {
       );
 
     const shownTexts = (state: OpenCodeThreadState) =>
-      projectOpenCodeThreadMessages(state).map((message) =>
+      projectOpenCodeThreadRepository(state).messages.map(({ message }) =>
         message.content.map((part) => (part.type === "text" ? part.text : "")),
       );
 
