@@ -209,6 +209,31 @@ describe("createThreadViewportAutoScroll", () => {
     controller.dispose();
   });
 
+  it.each([
+    ["scrolls down although the switch moved the viewport up", 0, 0, 800],
+    [
+      "leaves the viewport where a script jumped after the switch",
+      300,
+      100,
+      100,
+    ],
+  ])("%s", (_, afterSwitch, atScroll, expected) => {
+    const view = geometry(500, 100);
+    view.setTop(400);
+    const controller = createThreadViewportAutoScroll({
+      getOptions: () => ({ ...options(), autoScroll: false }),
+      onAtBottomChange: vi.fn(),
+    });
+    controller.attach(view.element);
+    view.grow(900);
+    view.element.scrollTop = afterSwitch;
+    controller.threadSwitched();
+    view.setTop(atScroll);
+    flushFrames();
+    expect(view.element.scrollTop).toBe(expected);
+    controller.dispose();
+  });
+
   it("retains bottom intent until content overflows the footer inset", () => {
     const view = geometry(150, 100);
     view.scrollTo.mockImplementation(({ top }) => {
