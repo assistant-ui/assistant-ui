@@ -192,8 +192,13 @@ export class AISDKToolkit {
   readonly #toolkit: Toolkit;
   readonly #mcpClients = new Map<string, Promise<MCPClient>>();
   // Not reused, but another request may still be running a tool on them, so
-  // they stay open until `close()`.
+  // they stay open until `close()` unless they never listed any tools.
   readonly #expiredMcpClients = new Map<Promise<MCPClient>, string>();
+  readonly #closingMcpClients = new Set<Promise<void>>();
+  readonly #mcpListings = new WeakMap<
+    Promise<MCPClient>,
+    { pending: number; succeeded: boolean }
+  >();
 
   constructor(options: AISDKToolkitOptions) {
     this.#toolkit = options.toolkit;
@@ -222,6 +227,7 @@ export class AISDKToolkit {
   }
 
   async close(): Promise<void> {
+    const closing = [...this.#closingMcpClients];
     const clientEntries = [
       ...this.#mcpClients,
       ...[...this.#expiredMcpClients].map(
@@ -242,6 +248,7 @@ export class AISDKToolkit {
     const closeResults = await Promise.allSettled(
       clients.map(([, client]) => client.close()),
     );
+    await Promise.all(closing);
     const errors = [
       ...clientResults.flatMap((result, index) =>
         result.status === "rejected"
@@ -272,6 +279,8 @@ export class AISDKToolkit {
         .map(async ([name, tool]) => {
           const startedAt = Date.now();
           const clientPromise = this.#mcpClient(name, tool.server, startedAt);
+          const listings = this.#mcpListings.get(clientPromise)!;
+          listings.pending++;
           const client = await clientPromise.catch((error: unknown) => {
             if (error instanceof MCPConnectionTimeoutError) throw error;
             throw toMcpToolkitError(name, "connect", error);
@@ -288,6 +297,7 @@ export class AISDKToolkit {
                   timeoutMs,
                 ),
             );
+            listings.succeeded = true;
             return [name, tool, tools] as const;
           } catch (error) {
             if (error instanceof MCPConnectionTimeoutError) {
@@ -305,6 +315,9 @@ export class AISDKToolkit {
               this.#expireMcpClient(name, clientPromise);
             }
             throw toMcpToolkitError(name, "list tools", error);
+          } finally {
+            listings.pending--;
+            this.#closeUnusedExpiredMcpClient(clientPromise);
           }
         }),
     );
@@ -332,6 +345,18 @@ export class AISDKToolkit {
     if (this.#mcpClients.get(name) !== client) return;
     this.#mcpClients.delete(name);
     this.#expiredMcpClients.set(client, name);
+    this.#closeUnusedExpiredMcpClient(client);
+  }
+
+  #closeUnusedExpiredMcpClient(client: Promise<MCPClient>): void {
+    const { pending, succeeded } = this.#mcpListings.get(client)!;
+    if (pending > 0 || succeeded) return;
+    if (!this.#expiredMcpClients.delete(client)) return;
+    const closing: Promise<void> = client
+      .then((c) => c.close())
+      .catch(() => {})
+      .finally(() => this.#closingMcpClients.delete(closing));
+    this.#closingMcpClients.add(closing);
   }
 
   #mcpClient(
@@ -372,6 +397,7 @@ export class AISDKToolkit {
       throw error;
     });
     this.#mcpClients.set(name, next);
+    this.#mcpListings.set(next, { pending: 0, succeeded: false });
     const { transport } = clientConfig;
     if ("start" in transport) {
       // `createMCPClient` has already set its own handler here.

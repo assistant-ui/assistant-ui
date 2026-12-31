@@ -20,10 +20,9 @@ vi.mock("@ai-sdk/mcp", () => ({
 }));
 
 vi.mock("@ai-sdk/mcp/mcp-stdio", () => ({
-  Experimental_StdioMCPTransport: vi.fn((config) => ({
-    type: "stdio",
-    config,
-  })),
+  Experimental_StdioMCPTransport: vi.fn(function (config) {
+    return { type: "stdio", config, start: vi.fn() };
+  }),
 }));
 
 const never = <T>() => new Promise<T>(() => {});
@@ -874,12 +873,12 @@ describe("AISDKToolkit", () => {
     }
   });
 
-  it("reports an expired MCP session by entry name, reconnects, and closes both clients", async () => {
+  it("reports an expired MCP session by entry name, reconnects after each expiry, and closes every client", async () => {
     const error = Object.assign(new Error("list failed"), {
       statusCode: 404,
       code: -32001,
     });
-    mocks.tools.mockRejectedValue(error);
+    mocks.tools.mockResolvedValueOnce({}).mockRejectedValueOnce(error);
     mocks.createMCPClient.mockResolvedValue({
       tools: mocks.tools,
       close: mocks.close,
@@ -894,20 +893,198 @@ describe("AISDKToolkit", () => {
       },
     });
 
+    await toolkit.tools();
     await expect(toolkit.tools()).rejects.toMatchObject({
       message: 'MCP toolkit entry "docs" failed to list tools: list failed',
       cause: error,
     });
 
-    mocks.createMCPClient.mockResolvedValueOnce({
+    mocks.createMCPClient.mockResolvedValue({
       tools: vi.fn().mockResolvedValue({ echo: { inputSchema: {} } }),
       close: mocks.close,
     });
     await expect(toolkit.tools()).resolves.toHaveProperty("echo");
+    expect(mocks.createMCPClient).toHaveBeenCalledTimes(2);
+
+    mocks.createMCPClient.mock.calls[1]![0].transport.onSessionExpired();
+    await expect(toolkit.tools()).resolves.toHaveProperty("echo");
+    expect(mocks.createMCPClient).toHaveBeenCalledTimes(3);
     expect(mocks.close).not.toHaveBeenCalled();
 
     await toolkit.close();
+    expect(mocks.close).toHaveBeenCalledTimes(3);
+  });
+
+  it("reconnects after a stdio MCP server exits", async () => {
+    const sdkOnclose = vi.fn();
+    mocks.createMCPClient.mockImplementation(async ({ transport }) => {
+      transport.onclose = sdkOnclose;
+      return {
+        tools: vi.fn().mockResolvedValue({ echo: { inputSchema: {} } }),
+        close: mocks.close,
+      };
+    });
+
+    const toolkit = new AISDKToolkit({
+      toolkit: {
+        docs: { type: "mcp", server: { type: "stdio", command: "node" } },
+      },
+    });
+
+    await toolkit.tools();
+    mocks.createMCPClient.mock.calls[0]![0].transport.onclose();
+    expect(sdkOnclose).toHaveBeenCalledTimes(1);
+
+    await expect(toolkit.tools()).resolves.toHaveProperty("echo");
+    expect(mocks.createMCPClient).toHaveBeenCalledTimes(2);
+  });
+
+  const createExpiringToolkit = () => {
+    const listings: PromiseWithResolvers<object>[] = [];
+    mocks.createMCPClient.mockResolvedValue({
+      tools: () => {
+        const listing = Promise.withResolvers<object>();
+        listings.push(listing);
+        return listing.promise;
+      },
+      close: mocks.close,
+    });
+    const toolkit = new AISDKToolkit({
+      toolkit: {
+        docs: {
+          type: "mcp",
+          server: { type: "http", url: "http://localhost:3001/mcp" },
+        },
+      },
+    });
+    const expired = Object.assign(new Error("list failed"), {
+      statusCode: 404,
+    });
+    return { toolkit, listings, expired };
+  };
+
+  it("closes an expired MCP client that never listed tools once its last listing settles", async () => {
+    mocks.close.mockRejectedValueOnce(new Error("close failed"));
+    const { toolkit, listings, expired } = createExpiringToolkit();
+
+    const first = toolkit.tools();
+    const second = toolkit.tools();
+    await vi.waitFor(() => expect(listings).toHaveLength(2));
+
+    listings[0]!.reject(expired);
+    await expect(first).rejects.toThrow("list failed");
+    expect(mocks.close).not.toHaveBeenCalled();
+
+    listings[1]!.reject(expired);
+    await expect(second).rejects.toThrow("list failed");
+    expect(mocks.close).toHaveBeenCalledTimes(1);
+
+    await toolkit.close();
+    expect(mocks.close).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["before", "after"])(
+    "keeps an expired MCP client open when a concurrent listing succeeds %s the 404",
+    async (order) => {
+      const { toolkit, listings, expired } = createExpiringToolkit();
+
+      const succeeding = toolkit.tools();
+      const failing = toolkit.tools();
+      const failure = expect(failing).rejects.toThrow("list failed");
+      await vi.waitFor(() => expect(listings).toHaveLength(2));
+
+      const succeed = async () => {
+        listings[0]!.resolve({ echo: { inputSchema: {} } });
+        await expect(succeeding).resolves.toHaveProperty("echo");
+      };
+      if (order === "before") await succeed();
+      listings[1]!.reject(expired);
+      await failure;
+      if (order === "after") await succeed();
+      expect(mocks.close).not.toHaveBeenCalled();
+
+      await toolkit.close();
+      expect(mocks.close).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("closes an MCP client that never listed tools when its session expires between listings", async () => {
+    const { toolkit, listings } = createExpiringToolkit();
+
+    const first = toolkit.tools();
+    await vi.waitFor(() => expect(listings).toHaveLength(1));
+    listings[0]!.reject(new Error("list failed"));
+    await expect(first).rejects.toThrow("list failed");
+    expect(mocks.close).not.toHaveBeenCalled();
+
+    mocks.createMCPClient.mock.calls[0]![0].transport.onSessionExpired();
+    await vi.waitFor(() => expect(mocks.close).toHaveBeenCalledTimes(1));
+  });
+
+  it("waits in close() for an expired MCP client that is already closing and ignores its close error", async () => {
+    const closing = Promise.withResolvers<void>();
+    mocks.close.mockReturnValueOnce(closing.promise);
+    const { toolkit, listings, expired } = createExpiringToolkit();
+
+    const listing = toolkit.tools();
+    await vi.waitFor(() => expect(listings).toHaveLength(1));
+    listings[0]!.reject(expired);
+    await expect(listing).rejects.toThrow("list failed");
+    expect(mocks.close).toHaveBeenCalledTimes(1);
+
+    const onClosed = vi.fn();
+    const closed = toolkit.close().then(onClosed);
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(onClosed).not.toHaveBeenCalled();
+
+    closing.reject(new Error("close failed"));
+    await closed;
+    expect(mocks.close).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not wait in close() for a replacement client that expires afterwards", async () => {
+    const own = Promise.withResolvers<void>();
+    const replacement = Promise.withResolvers<void>();
+    mocks.close
+      .mockReturnValueOnce(own.promise)
+      .mockReturnValueOnce(replacement.promise);
+    const { toolkit, listings, expired } = createExpiringToolkit();
+
+    const first = toolkit.tools();
+    await vi.waitFor(() => expect(listings).toHaveLength(1));
+    listings[0]!.resolve({});
+    await first;
+
+    const onClosed = vi.fn();
+    const closed = toolkit.close().then(onClosed);
+    await vi.waitFor(() => expect(mocks.close).toHaveBeenCalledTimes(1));
+
+    const second = toolkit.tools();
+    await vi.waitFor(() => expect(listings).toHaveLength(2));
+    listings[1]!.reject(expired);
+    await expect(second).rejects.toThrow("list failed");
     expect(mocks.close).toHaveBeenCalledTimes(2);
+
+    own.resolve();
+    await vi.waitFor(() => expect(onClosed).toHaveBeenCalled());
+
+    replacement.resolve();
+    await closed;
+  });
+
+  it("closes an expired MCP client once when close() runs before its last listing settles", async () => {
+    const { toolkit, listings, expired } = createExpiringToolkit();
+
+    const first = toolkit.tools();
+    const second = toolkit.tools();
+    await vi.waitFor(() => expect(listings).toHaveLength(2));
+
+    listings[0]!.reject(expired);
+    await expect(first).rejects.toThrow("list failed");
+    await toolkit.close();
+    listings[1]!.reject(expired);
+    await expect(second).rejects.toThrow("list failed");
+    expect(mocks.close).toHaveBeenCalledTimes(1);
   });
 
   it("keeps the MCP client when listing tools is rate limited", async () => {
