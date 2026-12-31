@@ -93,7 +93,7 @@ type SlackConversionWarning = {
 | `Text` | `section` block with `mrkdwn` text | Only `value` survives; `size`, `weight`, and `color` are dropped silently |
 | `Markdown` | `markdown` block | Downgrades to a `section` once the payload's markdown budget is spent; outside code, the `<` of Slack mention and labeled link syntax (`<!here>`, `<@U…>`, `<#C…>`, `<url\|label>`) is written as `&lt;` so it shows as text |
 | `Caption`, `Badge` | `context` block with one element | The two become identical output and cannot be told apart coming back |
-| `Image` | `image` block | Only `src` and `alt` survive; `size` and `round` are dropped silently |
+| `Image` | `image` block | Only `src` and `alt` survive; `size` and `round` are dropped silently; an image whose `src` does not parse as an `http` or `https` URL is dropped with a warning, and a missing or blank `alt` falls back to `"Image"` |
 | `Divider` | `divider` block | `flush` is dropped silently |
 | `Fact` | Merged into one `section`'s `fields`, as `*label*` then value | Consecutive facts merge; every 10 fields start a new section; `delta` appends as the browser's directional chip in parentheses |
 | `Table` | `data_table` block, first row as header | Column formats produce the same formatted text as the browser; sorting and alignment are browser-only; rows are padded to a uniform width; a column without a string label keeps its position with an empty header and warns |
