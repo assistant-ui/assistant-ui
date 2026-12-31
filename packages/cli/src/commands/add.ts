@@ -28,6 +28,7 @@ export function createAddComponentsPlan(params: {
   path?: string;
   style?: string;
   platform?: "web" | "native";
+  cwd?: string;
 }): AddComponentsPlan {
   const componentsToAdd = params.components.map((c) => {
     if (!/^[a-zA-Z0-9-/]+$/.test(c)) {
@@ -36,7 +37,7 @@ export function createAddComponentsPlan(params: {
     return resolveRegistryItemUrl(c, params.style, params.platform);
   });
 
-  const [command, dlxArgs] = dlxCommand(params.packageManager);
+  const [command, dlxArgs] = dlxCommand(params.packageManager, params.cwd);
   const args = [...dlxArgs, SHADCN_PACKAGE, "add", ...componentsToAdd];
 
   // For npm, dlxArgs may already include `--yes` for npx auto-install.
@@ -92,6 +93,7 @@ export const add = new Command()
       path: opts.path,
       ...(style === undefined ? {} : { style }),
       platform,
+      cwd: opts.cwd,
     });
 
     try {

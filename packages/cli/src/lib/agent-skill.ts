@@ -22,10 +22,10 @@ export function resolveSkillsInstall(params: {
 
 export function buildSkillsAddCommand(
   pm: PackageManagerName,
-  params: { stdinIsTTY?: boolean } = {},
+  params: { stdinIsTTY?: boolean; cwd?: string } = {},
 ): [string, string[]] {
-  const { stdinIsTTY = process.stdin.isTTY } = params;
-  const [command, dlxArgs] = dlxCommand(pm);
+  const { stdinIsTTY = process.stdin.isTTY, cwd } = params;
+  const [command, dlxArgs] = dlxCommand(pm, cwd);
   const args = [...dlxArgs, SKILLS_CLI_PACKAGE, "add", SKILLS_PACKAGE];
 
   // Without a TTY the skills CLI cannot prompt for agent platforms, so skip its

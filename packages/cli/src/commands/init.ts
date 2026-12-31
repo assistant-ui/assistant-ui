@@ -123,7 +123,7 @@ export const init = new Command()
         targetDir,
         resolvePackageManager(opts),
       );
-      const [dlxCmd, dlxArgs] = dlxCommand(pm);
+      const [dlxCmd, dlxArgs] = dlxCommand(pm, targetDir);
 
       const { initArgs, addArgs } = createExistingProjectInitPlan({
         yes: opts.yes,

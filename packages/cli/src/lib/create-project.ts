@@ -287,7 +287,7 @@ export async function transformProject(
   const pm = opts.packageManager;
   if (opts.skipInstall) {
     if (!components) return {};
-    const [cmd, dlxArgs] = dlxCommand(pm);
+    const [cmd, dlxArgs] = dlxCommand(pm, projectDir);
     return {
       registryInstallCommand: `${cmd} ${[...dlxArgs, SHADCN_PACKAGE, "add", ...components].join(" ")}`,
     };
@@ -691,7 +691,7 @@ async function installShadcnRegistry(
   label: string,
   pm: PackageManagerName,
 ): Promise<{ retryCommand: string } | undefined> {
-  const [cmd, dlxArgs] = dlxCommand(pm);
+  const [cmd, dlxArgs] = dlxCommand(pm, projectDir);
   // For npm, dlxArgs may already include `--yes` for npx auto-install.
   // The trailing `--yes` is for shadcn's own confirmation prompt.
   const retryArgs = [...dlxArgs, SHADCN_PACKAGE, "add", ...components];

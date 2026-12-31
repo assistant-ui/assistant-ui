@@ -153,12 +153,28 @@ describe("add directory selection", () => {
       JSON.stringify({ style: "new-york" }),
     );
 
-    const shim = path.join(binDir, "npx");
-    fs.writeFileSync(
-      shim,
-      `#!/usr/bin/env node\nrequire("node:fs").writeFileSync(${JSON.stringify(recordPath)}, JSON.stringify({ cwd: require("node:fs").realpathSync(process.cwd()), argv: process.argv.slice(2) }));\n`,
-    );
-    fs.chmodSync(shim, 0o755);
+    for (const command of ["npx", "yarn"]) {
+      const shim = path.join(binDir, command);
+      // A project's .yarnrc.yml can hand a global Yarn Classic over to the
+      // release it pins, so the version depends on the directory.
+      fs.writeFileSync(
+        shim,
+        `#!/usr/bin/env node
+const fs = require("node:fs");
+const argv = process.argv.slice(2);
+if (argv[0] === "--version") {
+  console.log(fs.existsSync(".yarnrc.yml") ? "4.12.0" : "1.22.22");
+} else {
+  fs.writeFileSync(
+    ${JSON.stringify(recordPath)},
+    JSON.stringify({ command: "${command}", cwd: fs.realpathSync(process.cwd()), argv }),
+  );
+}
+`,
+      );
+      fs.chmodSync(shim, 0o755);
+      fs.writeFileSync(`${shim}.cmd`, `@node "%~dp0${command}" %*\r\n`);
+    }
 
     originalCwd = process.cwd();
     originalPath = process.env["PATH"];
@@ -188,6 +204,32 @@ describe("add directory selection", () => {
 
     expect(target).toBe(projectDir);
   });
+
+  it.each([
+    { version: "1.22.22", pinned: false, runner: ["npx", "--yes"] },
+    { version: "4.12.0", pinned: true, runner: ["yarn", "dlx"] },
+  ])(
+    "runs shadcn with $runner.0 when the project uses Yarn $version",
+    async ({ pinned, runner }) => {
+      const yarnrcPath = path.join(projectDir, ".yarnrc.yml");
+      if (pinned) fs.writeFileSync(yarnrcPath, "");
+
+      try {
+        await add.parseAsync(["thread", "--cwd", "app", "--use-yarn"], {
+          from: "user",
+        });
+
+        const record = JSON.parse(fs.readFileSync(recordPath, "utf8"));
+        expect([record.command, ...record.argv].slice(0, 4)).toEqual([
+          ...runner,
+          SHADCN_PACKAGE,
+          "add",
+        ]);
+      } finally {
+        fs.rmSync(yarnrcPath, { force: true });
+      }
+    },
+  );
 
   it("uses the native registry tree for React Native projects", async () => {
     const packageJsonPath = path.join(projectDir, "package.json");

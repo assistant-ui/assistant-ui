@@ -146,6 +146,7 @@ export async function addAgentSkills(params: {
   logger.step("Adding assistant-ui agent skills...");
   const [skillsCmd, skillsArgs] = buildSkillsAddCommand(pm, {
     stdinIsTTY,
+    cwd: absoluteProjectDir,
   });
   try {
     await runSpawn(skillsCmd, skillsArgs, absoluteProjectDir);
@@ -166,7 +167,7 @@ export async function applyPreset(params: {
   const presetUrl = resolvePresetUrl(preset);
   logger.info("Applying preset configuration...");
   logger.break();
-  const [dlxCmd, dlxArgs] = dlxCommand(pm);
+  const [dlxCmd, dlxArgs] = dlxCommand(pm, absoluteProjectDir);
   try {
     await runSpawn(
       dlxCmd,

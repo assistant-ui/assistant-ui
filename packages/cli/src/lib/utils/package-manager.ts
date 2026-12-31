@@ -1,5 +1,6 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { sync as spawnSync } from "cross-spawn";
 import { detect } from "detect-package-manager";
 import * as readline from "node:readline";
 import { logger } from "./logger";
@@ -14,12 +15,25 @@ export type PackageManagerName = "npm" | "pnpm" | "yarn" | "bun";
  */
 export const SHADCN_PACKAGE = "shadcn@4.24.1";
 
-export function dlxCommand(pm: PackageManagerName): [string, string[]] {
+// A project can pin its own Yarn release, so the answer depends on `cwd`.
+function isYarnClassic(cwd?: string): boolean {
+  const { stdout } = spawnSync("yarn", ["--version"], {
+    encoding: "utf8",
+    cwd,
+  });
+  return stdout?.startsWith("1.") ?? false;
+}
+
+export function dlxCommand(
+  pm: PackageManagerName,
+  cwd?: string,
+): [string, string[]] {
   switch (pm) {
     case "pnpm":
       return ["pnpm", ["dlx"]];
     case "yarn":
-      return ["yarn", ["dlx"]];
+      // Yarn Classic has no `dlx`.
+      return isYarnClassic(cwd) ? dlxCommand("npm") : ["yarn", ["dlx"]];
     case "bun":
       return ["bunx", []];
     case "npm":
