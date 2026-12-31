@@ -403,3 +403,76 @@ async def test_nested_subgraph_namespace_resolves_innermost_state() -> None:
     assert [m["content"] for m in outer_messages] == ["researcher asks", ""]
     inner_messages = outer_messages[1]["artifact"]["sub"]["messages"]
     assert [m["content"] for m in inner_messages] == ["reader answers"]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("artifact_field_name", "result_artifact", "expected"),
+    [
+        (None, None, {"status": "running"}),
+        ("sub", None, {"sub": {"status": "running"}}),
+        ("sub", {}, {}),
+        ("sub", {"sub": {"status": "done"}}, {"sub": {"status": "done"}}),
+    ],
+)
+async def test_tool_result_replaces_subgraph_state_only_with_its_own_artifact(
+    artifact_field_name, result_artifact, expected
+) -> None:
+    controller = RunController(
+        asyncio.Queue(),
+        {
+            "messages": [
+                AIMessage(
+                    content="",
+                    tool_calls=[{"id": "c1", "name": "researcher", "args": {}}],
+                ).model_dump()
+            ]
+        },
+    )
+    get_tool_call_subgraph_state(
+        controller,
+        ("tools:task1",),
+        "tools",
+        {"status": "running"},
+        artifact_field_name=artifact_field_name,
+    )
+
+    def finish(id: str, artifact: Any) -> dict[str, Any]:
+        result = ToolMessage(content=id, tool_call_id="c1", id=id, artifact=artifact)
+        append_langgraph_event(controller.state, (), "messages", (result, {}))
+        tool_message = controller.state["messages"][1]
+        assert (tool_message["id"], tool_message["content"]) == (id, id)
+        return tool_message["artifact"]
+
+    assert finish("t1", result_artifact) == expected
+    assert finish("t2", None) is None
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("existing", "replacement"),
+    [
+        (
+            AIMessage(content="old", id="m1", additional_kwargs={"streaming": True}),
+            AIMessage(content="new", id="m1"),
+        ),
+        (
+            ToolMessage(
+                content="",
+                id="m1",
+                tool_call_id="c1",
+                artifact={"status": "running"},
+                additional_kwargs={"streaming": True},
+            ),
+            ToolMessage(content="new", id="m1", tool_call_id="c2"),
+        ),
+    ],
+)
+async def test_replacing_another_streaming_message_does_not_take_its_artifact(
+    existing, replacement
+) -> None:
+    manager = _manager({"messages": [existing.model_dump()]})
+
+    append_langgraph_event(manager.state, (), "messages", (replacement, {}))
+
+    assert manager.state_data["messages"] == [replacement.model_dump()]

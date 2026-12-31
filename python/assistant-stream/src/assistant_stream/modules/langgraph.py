@@ -151,6 +151,16 @@ def append_langgraph_event(
                 )
 
             else:
+                # A result without an artifact must not drop the subagent state
+                # that get_tool_call_subgraph_state streamed into its placeholder.
+                existing_message = _plain(state["messages"][existing_message_index])
+                if (
+                    isinstance(message, ToolMessage)
+                    and message.artifact is None
+                    and existing_message.get("tool_call_id") == message.tool_call_id
+                    and (existing_message.get("additional_kwargs") or {}).get("streaming")
+                ):
+                    message_dict["artifact"] = existing_message.get("artifact")
                 state["messages"][existing_message_index] = message_dict
         else:
             state["messages"].append(message_dict)
