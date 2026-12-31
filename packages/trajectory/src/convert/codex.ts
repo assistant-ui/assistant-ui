@@ -507,40 +507,37 @@ function resultIn(text: string) {
       return undefined;
     return {
       failure: code === 0 ? undefined : exitOf(code),
-      lines: linesOf([{ type: "text", text: result.output }]),
+      printed: linesOf([{ type: "text", text: result.output }]).join("\n"),
     };
   } catch {
     return undefined;
   }
 }
 
-/** Shows a script after its calls when it failed, returned an image, or printed something none of them did: a line, a whole result, or more results than there are commands. */
+/** Shows a script after its calls when it failed, returned an image, or printed something none of them did: a line, or a result that isn't one command's whole output and exit code. */
 function keepScript({ action, step, ran }: Script) {
   if (step.actions!.includes(action)) return;
-  const calls = ran.map(({ name, error, output }) => ({
-    isCommand: name === "exec_command",
-    failure: error?.message,
-    lines: new Set(linesOf(output)),
-  }));
-  let results = 0;
+  const commands = ran
+    .filter(({ name }) => name === "exec_command")
+    .map(({ errored, error, output }) => ({
+      failure: errored ? (error?.message ?? "unknown") : undefined,
+      printed: linesOf(output).join("\n"),
+    }));
   const rest = (action.output ?? []).filter((part) => {
     const result = resultIn(part.text ?? "");
-    const isShown =
-      result &&
-      calls.some(
-        ({ isCommand, failure, lines }) =>
-          isCommand &&
-          failure === result.failure &&
-          result.lines.every((line) => lines.has(line)),
-      );
-    if (isShown) results++;
-    return !isShown;
+    const at = commands.findIndex(
+      ({ failure, printed }) =>
+        failure === result?.failure && printed === result?.printed,
+    );
+    // Each command answers for one result.
+    if (at >= 0) commands.splice(at, 1);
+    return at < 0;
   });
+  const shown = new Set(ran.flatMap(({ output }) => linesOf(output)));
   if (
     action.errored ||
-    results > calls.filter(({ isCommand }) => isCommand).length ||
     rest.some((part) => part.type !== "text") ||
-    linesOf(rest).some((line) => !calls.some(({ lines }) => lines.has(line)))
+    linesOf(rest).some((line) => !shown.has(line))
   )
     insertAfter(step, ran.at(-1)!, action);
 }

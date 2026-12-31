@@ -765,6 +765,8 @@ describe("codex scripts (exec)", () => {
       [result("ran ls"), result("ran npm test", 1), result("")],
     ],
     ["one's output with the other's failure", [result("ran ls", 1)]],
+    ["one's result twice", [result("ran ls"), result("ran ls")]],
+    ["no output where one had some", [result("")]],
   ])(
     "keeps a script that printed a result its commands had not: %s",
     (_, printed) => {
@@ -784,6 +786,26 @@ describe("codex scripts (exec)", () => {
       expect(calls.map(({ id }) => id)).toEqual(["c1", "exec-2", "c1.script"]);
     },
   );
+
+  it.each([
+    [
+      "part of its command's output",
+      { aggregated_output: "ran ls\nran pwd" },
+      result("ran ls"),
+    ],
+    [
+      "a success, where its command failed without an exit code",
+      { status: "failed", exit_code: undefined },
+      result("ran ls"),
+    ],
+  ])("keeps a script that printed %s", (_, fields, printed) => {
+    const calls = callsOf(
+      exec(1, "c1"),
+      ran(1, 2, { ...command("exec-1", "ls"), ...fields }),
+      said(3, "c1", "Script completed", JSON.stringify(printed)),
+    );
+    expect(calls.map(({ id }) => id)).toEqual(["c1", "c1.script"]);
+  });
 
   it("keeps a script that printed a line none of its calls did", () => {
     const calls = callsOf(
