@@ -1120,7 +1120,7 @@ const trajectoryUiRegistryItems: RegistryItem[] = [
   },
 ];
 
-// chat-tree (experimental): a chat drawn straight from the conversation tree
+// chat-tree (highly experimental): a chat drawn straight from the conversation tree
 // the server streams over statepatch, with no runtime.
 const chatTreeRegistryItems: RegistryItem[] = [
   {
@@ -1128,7 +1128,7 @@ const chatTreeRegistryItems: RegistryItem[] = [
     type: "registry:component",
     title: "Chat tree thread",
     description:
-      "Experimental: a chat drawn straight from the server's conversation tree (messages, prose as hast, reasoning, tool calls) in assistant-ui's styles, redrawing only the nodes each frame changes.",
+      "Highly experimental: a chat drawn straight from the server's conversation tree (messages, prose as hast, reasoning, tool calls) in assistant-ui's styles, redrawing only the nodes each frame changes.",
     files: [
       {
         type: "registry:component",

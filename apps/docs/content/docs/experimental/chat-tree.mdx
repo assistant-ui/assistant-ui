@@ -1,12 +1,13 @@
 ---
 title: Chat tree
-description: "A conversation as a unist tree the server builds and streams over statepatch, drawn by a React renderer that redraws only the nodes each frame changes. Experimental."
+description: "A conversation as a unist tree the server builds and streams over statepatch, drawn by a React renderer that redraws only the nodes each frame changes. Highly experimental."
 platforms: ["react"]
 ---
 
 <Callout type="warn">
-  Experimental. Any release of `@assistant-ui/chat-tree` can change its API and
-  its wire format, so update the server and the client together.
+  Highly experimental. Any release of `@assistant-ui/chat-tree`,
+  `react-unist-statepatch` or `@assistant-ui/markdown` may break the API or the
+  wire format, so update the server and the client together.
 </Callout>
 
 The chat tree moves the work of a chat UI to the server. The server turns what a model streams into a tree of semantic nodes (a message, the prose in it, a tool call and its result), parses markdown into hast and highlights code there, and streams the tree as [statepatch](https://www.npmjs.com/package/unist-util-statepatch) operations. The client applies those operations and draws the tree with components you choose, much as react-markdown draws markdown. There are no thread messages and no runtime on the client: the tree is the state.

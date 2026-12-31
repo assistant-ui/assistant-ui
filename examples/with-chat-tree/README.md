@@ -1,4 +1,4 @@
-# Chat tree (experimental)
+# Chat tree (highly experimental)
 
 A chat whose server streams the conversation as a unist tree over statepatch (`@assistant-ui/chat-tree`), and whose client draws that tree directly: no thread messages, no runtime.
 

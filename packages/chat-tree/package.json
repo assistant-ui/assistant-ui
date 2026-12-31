@@ -1,7 +1,7 @@
 {
   "name": "@assistant-ui/chat-tree",
   "version": "0.0.0",
-  "description": "Experimental: a conversation as a unist tree the server streams over statepatch, and a React renderer that redraws only the nodes that changed",
+  "description": "Highly experimental: a conversation as a unist tree the server streams over statepatch, and a React renderer that redraws only the nodes that changed",
   "keywords": [
     "chat",
     "unist",

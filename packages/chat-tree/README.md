@@ -2,7 +2,7 @@
 
 A conversation as a [unist](https://github.com/syntax-tree/unist) tree. The server builds it from what a model streams, parses its markdown, highlights its code and sends it as [statepatch](https://github.com/assistant-ui/assistant-ui/tree/main/packages/unist-util-statepatch#operations) frames; the client draws the tree with your components and redraws only what each frame changed.
 
-> Experimental: any release can change the API and the wire format. Update the server and the client together.
+> Highly experimental: any release may break the API and the wire format. Update the server and the client together.
 
 ## Install
 

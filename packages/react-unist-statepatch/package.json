@@ -1,7 +1,7 @@
 {
   "name": "react-unist-statepatch",
   "version": "0.0.0",
-  "description": "Experimental: draw any unist tree with React components keyed by node type, kept current by statepatch frames, redrawing only the nodes each frame changed",
+  "description": "Highly experimental: draw any unist tree with React components keyed by node type, kept current by statepatch frames, redrawing only the nodes each frame changed",
   "keywords": [
     "unist",
     "react",

@@ -2,7 +2,7 @@
 
 Draw any [unist](https://github.com/syntax-tree/unist) tree with React components keyed by node type, kept current by [statepatch](https://github.com/assistant-ui/assistant-ui/tree/main/packages/unist-util-statepatch#operations) frames. Each frame redraws only the nodes it changed.
 
-> Experimental: any release can change the API.
+> Highly experimental: any release may break the API.
 
 ## Install
 

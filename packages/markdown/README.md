@@ -2,7 +2,7 @@
 
 Parse markdown into a framework-neutral document tree, as a whole or while it streams.
 
-> Experimental: any release can change the API.
+> Highly experimental: any release may break the API.
 
 ## Install
 
