@@ -264,7 +264,7 @@ const failClaimedPending = (
     error,
   };
   return updateExistingMessage(
-    state,
+    { ...state, runState: { type: "error", error } },
     message.id,
     (current): ClaimingServerMessage => ({ ...current, claimedPending }),
   );

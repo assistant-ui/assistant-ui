@@ -703,6 +703,7 @@ describe("reduceOpenCodeThreadState", () => {
         clientId: "local_1",
         error,
       });
+      expect(state.runState).toEqual({ type: "error", error });
       state = echo(state, "msg_2", "again", "prt_more");
 
       expect(Object.keys(state.pendingUserMessages)).toEqual(["local_1"]);
