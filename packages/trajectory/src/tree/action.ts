@@ -1,4 +1,4 @@
-import type { Action } from "../types.ts";
+import type { Action, OutputContentPart } from "../types.ts";
 import { MESSAGE_NAMESPACE } from "../convert/claude-code-channels.ts";
 import { trajectoryActionFailed } from "./document.ts";
 import type { CallStatus, ToolKind } from "./nodes.ts";
@@ -9,11 +9,16 @@ export const str = (value: unknown) =>
 export const capitalize = (word: string) =>
   word[0]!.toUpperCase() + word.slice(1);
 
+export const mediaOf = (part: OutputContentPart) =>
+  part.source ? `[${part.source.media_type}]` : undefined;
+
 export const outputOf = (action: Action) =>
   (action.output ?? [])
     .map(
       (part) =>
-        part.text ?? (part.data ? JSON.stringify(part.data, null, 2) : ""),
+        mediaOf(part) ??
+        part.text ??
+        (part.data ? JSON.stringify(part.data, null, 2) : ""),
     )
     .join("\n")
     .trim();

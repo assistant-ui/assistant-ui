@@ -4,9 +4,9 @@ import type {
   TrajectoryWithSteps,
 } from "../types.ts";
 import { MESSAGE_NAMESPACE } from "../convert/claude-code-channels.ts";
-import { capitalize } from "./action.ts";
+import { capitalize, mediaOf } from "./action.ts";
 import { callOf } from "./call.ts";
-import { said, treeContext, type TreeContext } from "./context.ts";
+import { treeContext, visibleTextOf, type TreeContext } from "./context.ts";
 import {
   trajectoryActionKey,
   trajectoryTime,
@@ -87,7 +87,7 @@ export function stepToTree(
   const output = step.metrics?.output_tokens;
   const children: StepNode["children"] = [];
   if (step.source === "user") {
-    const text = said(step);
+    const text = visibleTextOf(step);
     const via = viaOf(step);
     if (text) {
       children.push(
@@ -98,7 +98,7 @@ export function stepToTree(
       );
     }
   } else if (step.source === "system") {
-    const text = said(step);
+    const text = visibleTextOf(step);
     for (const segment of text ? segmentsOf(text) : []) {
       if (typeof segment === "string") {
         const tag = /^\s*<([A-Za-z][\w:-]*)/.exec(segment)?.[1];
@@ -147,9 +147,12 @@ export function stepToTree(
         content.action_id === undefined
           ? undefined
           : actions.get(content.action_id);
+      const media = mediaOf(content);
       if (action) {
         children.push(callOf(action, entry, context));
         actions.delete(action.action_id);
+      } else if (content.action_id === undefined && media) {
+        children.push(part(proseOf(media), { part: "text" }));
       } else if (
         content.action_id === undefined &&
         (content.type ?? "text") === "text" &&

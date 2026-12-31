@@ -54,6 +54,30 @@ const callsOf = (tree: TrajectoryNode | undefined) =>
   );
 
 describe("toTree", () => {
+  it("keeps source-backed media visible without copying its URI into the tree", () => {
+    const image = {
+      type: "image",
+      source: { media_type: "image/png", uri: "data:image/png;base64,AAAA" },
+    };
+    const tree = toTree(
+      doc([
+        { source: "user", content: [image] },
+        { source: "system", content: [image] },
+        agent([{ action_id: "read", name: "Read", output: [image] }]),
+        { source: "agent", content: [image] },
+      ]),
+    );
+    const [user, system, , assistant] = stepsOf(tree);
+    const output = callsOf(tree)[0]!.children[0]!;
+    expect(textOf(user!.children[0] as Part)).toBe("[image/png]");
+    expect(textOf(system!.children[0] as Part)).toBe("[image/png]");
+    expect(output.kind).toBe("output");
+    if (output.kind === "output")
+      expect(textOf(output.output!)).toBe("[image/png]");
+    expect(textOf(assistant!.children[0] as Part)).toBe("[image/png]");
+    expect(JSON.stringify(tree)).not.toContain("AAAA");
+  });
+
   it("folds a later notification onto its call and keeps a pointer row in its step", () => {
     const tree = toTree(
       doc([

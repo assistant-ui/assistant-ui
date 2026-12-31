@@ -8,6 +8,7 @@ import {
   agentIdOf,
   argOf,
   kindOf,
+  mediaOf,
   outputOf,
   skillNameOf,
   stateOf,
@@ -33,6 +34,17 @@ export const said = (step: Step) =>
     .map((part) =>
       part.action_id === undefined && (part.type ?? "text") === "text"
         ? (part.text ?? "")
+        : "",
+    )
+    .join("")
+    .trim();
+
+export const visibleTextOf = (step: Step) =>
+  (step.content ?? [])
+    .map((part) =>
+      part.action_id === undefined
+        ? (mediaOf(part) ??
+          ((part.type ?? "text") === "text" ? (part.text ?? "") : ""))
         : "",
     )
     .join("")
