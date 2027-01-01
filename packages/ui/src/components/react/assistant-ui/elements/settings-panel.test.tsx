@@ -28,7 +28,8 @@ describe("SettingsPanel", () => {
       expect([...knob.classList]).toEqual(
         expect.arrayContaining([
           "translate-x-4",
-          "[&:dir(rtl)]:-translate-x-4",
+          "rtl:-translate-x-4",
+          "[&:dir(ltr)]:translate-x-4",
         ]),
       );
     },

@@ -20,7 +20,11 @@ describe("ScheduleCard", () => {
     const knob = screen.getByRole("switch", { name: "Pause Triage" })
       .firstElementChild as HTMLElement;
     expect([...knob.classList]).toEqual(
-      expect.arrayContaining(["translate-x-4", "[&:dir(rtl)]:-translate-x-4"]),
+      expect.arrayContaining([
+        "translate-x-4",
+        "rtl:-translate-x-4",
+        "[&:dir(ltr)]:translate-x-4",
+      ]),
     );
   });
 });
