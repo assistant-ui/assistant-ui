@@ -20,22 +20,12 @@ import {
 } from "@/components/assistant-ui/elements/thread-list.aui";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { MemoryPanel } from "@/components/memory-panel";
+import { browserStorage } from "@/lib/browser-storage";
 import { getMemories, remember } from "@/lib/memory";
-
-// Next.js also renders this component on the server, where there is no localStorage.
-const inBrowser = () => typeof window !== "undefined";
 
 const threads = createLocalStorageAdapter({
   prefix: "memory-demo:",
-  storage: {
-    getItem: async (key) => (inBrowser() ? localStorage.getItem(key) : null),
-    setItem: async (key, value) => {
-      if (inBrowser()) localStorage.setItem(key, value);
-    },
-    removeItem: async (key) => {
-      if (inBrowser()) localStorage.removeItem(key);
-    },
-  },
+  storage: browserStorage,
   titleGenerator: createSimpleTitleAdapter(),
 });
 

@@ -9,6 +9,25 @@ import {
 } from "ai";
 import { z } from "zod";
 
+// Refuses cross-origin browser requests so another origin cannot spend this app's model key or drive its tools. This is not authentication: add your own before you deploy the app publicly.
+function isAllowedRequestContext(req: Request) {
+  const fetchSite = req.headers.get("sec-fetch-site");
+  if (fetchSite !== null) {
+    return fetchSite === "same-origin" || fetchSite === "none";
+  }
+
+  const origin = req.headers.get("origin");
+  if (origin === null) return true;
+
+  try {
+    return new URL(origin).origin === new URL(req.url).origin;
+  } catch {
+    return false;
+  }
+}
+
+const memoriesSchema = z.array(z.string().max(200)).max(50);
+
 export const maxDuration = 30;
 
 const instructions = (memories: string[]) => `You are a friendly assistant.
@@ -22,15 +41,29 @@ Rules:
 - Keep answers short: two or three sentences, or a list of at most three items.`;
 
 export async function POST(req: Request) {
-  const { messages, memories }: { messages: UIMessage[]; memories: string[] } =
-    await req.json();
+  if (!isAllowedRequestContext(req)) {
+    return Response.json(
+      { error: "Cross-origin requests are not allowed." },
+      { status: 403 },
+    );
+  }
+
+  const body: { messages: UIMessage[]; memories?: unknown } = await req.json();
+  const memories = memoriesSchema.safeParse(body.memories);
+  if (!memories.success) {
+    return Response.json(
+      { error: "memories must be a list of short texts." },
+      { status: 400 },
+    );
+  }
+
   const result = streamText({
     abortSignal: req.signal,
     // A plain model string: the AI SDK's default provider resolves it (the
     // Vercel AI Gateway, or Alto's AI when the docs run the app).
     model: "openai/gpt-6-luna",
-    instructions: instructions(memories),
-    messages: await convertToModelMessages(messages),
+    instructions: instructions(memories.data),
+    messages: await convertToModelMessages(body.messages),
     stopWhen: isStepCount(2),
     tools: {
       remember: tool({
