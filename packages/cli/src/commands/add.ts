@@ -1,9 +1,12 @@
+import fs from "node:fs";
+import path from "node:path";
 import { Command } from "commander";
 import { logger } from "../lib/utils/logger";
 import { hasConfig } from "../lib/utils/config";
 import {
   detectRegistryPlatform,
   getComponentsJsonStyle,
+  needsComponentsJson,
   resolveRegistryItemUrl,
 } from "../lib/utils/registry";
 import { runSpawn, SpawnExitError, SpawnSignalError } from "../lib/run-spawn";
@@ -105,6 +108,23 @@ export const add = new Command()
       const message = error instanceof Error ? error.message : String(error);
       logger.error(`Failed to add components: ${message}`);
       process.exit(1);
+    }
+
+    if (
+      !fs.existsSync(path.join(opts.cwd, "components.json")) &&
+      (await needsComponentsJson(
+        resolveRegistryItemUrl(components[0]!, style, platform),
+      ))
+    ) {
+      logger.error(
+        `Nothing was added: this project has no components.json, and shadcn got no answer to its questions about creating one. ${
+          platform === "native"
+            ? "Create it as https://www.assistant-ui.com/docs/react-native#add-the-elements shows"
+            : "Create it first with 'npx assistant-ui@latest init --yes' in a Next.js project or 'npx shadcn@latest init --defaults --yes' in any other"
+        }, then run this command again.`,
+      );
+      process.exitCode = 1;
+      return;
     }
 
     logger.success("Components added successfully!");
