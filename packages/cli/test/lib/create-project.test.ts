@@ -943,6 +943,62 @@ describe("transformProject — install behavior", () => {
   });
 });
 
+describe("transformProject — failed install", () => {
+  const install = () => {
+    writeJSON("package.json", { name: "test", dependencies: {} });
+    writeFile(
+      "app/page.tsx",
+      'import { Button } from "@/components/ui/button";\n',
+    );
+    return transformProject(testDir, {
+      ...defaultOpts,
+      hasLocalComponents: false,
+      skipInstall: false,
+    });
+  };
+  const exitInstall = (...args: [number | null, string?]) =>
+    mocks.spawn.mockImplementationOnce(() => {
+      const ee = new EventEmitter();
+      setTimeout(() => ee.emit("close", ...args), 0);
+      return ee;
+    });
+
+  it("reports it with the component install that is left, and runs nothing more", async () => {
+    exitInstall(1);
+
+    const result = await install();
+
+    expect(result.dependencyInstallFailure?.message).toBe(
+      `${TEST_PM} install exited with code 1`,
+    );
+    expect(result.registryInstallCommand).toContain(SHADCN_PACKAGE);
+    expect(mocks.spawn).toHaveBeenCalledTimes(1);
+  });
+
+  it("names a package manager that is not installed", async () => {
+    mocks.spawn.mockImplementationOnce(() => {
+      const ee = new EventEmitter();
+      const error = Object.assign(new Error("spawn ENOENT"), {
+        code: "ENOENT",
+      });
+      setTimeout(() => ee.emit("error", error), 0);
+      return ee;
+    });
+
+    const result = await install();
+
+    expect(result.dependencyInstallFailure?.message).toBe(
+      `${TEST_PM} is not installed`,
+    );
+  });
+
+  it("still throws when a signal ended it", async () => {
+    exitInstall(null, "SIGINT");
+
+    await expect(install()).rejects.toThrow("Process terminated by SIGINT");
+  });
+});
+
 describe("installShadcnRegistry behavior", () => {
   it("reports the failure when shadcn exits non-zero", async () => {
     // First spawn call is `pm install` (skipInstall: false); let it succeed.

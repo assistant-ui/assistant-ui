@@ -1,5 +1,13 @@
 # assistant-ui
 
+## 0.0.149
+
+### Patch Changes
+
+- [#12098](https://github.com/assistant-ui/assistant-ui/pull/12098) [`bbacac4`](https://github.com/assistant-ui/assistant-ui/commit/bbacac464437d71f5ee3d94f4412ba74d1ccabbf) - fix(cli): `add` exits with code 1 and says what to do when a project has no `components.json` and nobody can answer shadcn's questions, instead of reporting success with nothing added ([@Yonom](https://github.com/Yonom))
+
+- [#12104](https://github.com/assistant-ui/assistant-ui/pull/12104) [`8d7c9ba`](https://github.com/assistant-ui/assistant-ui/commit/8d7c9ba0e0cd2fd9deb68653815dace4e7b1150a) - fix: a new app from `assistant-ui create --native` passes its own `typecheck`: the paths into the assistant-ui repository are removed from every root tsconfig, not only `tsconfig.json` ([@Yonom](https://github.com/Yonom))
+
 ## 0.0.148
 
 ### Patch Changes
