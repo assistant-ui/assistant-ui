@@ -12,6 +12,19 @@ npm install @assistant-ui/trajectory
 
 `react` and `react-dom` are optional peers that only `/react` and `/react/tree` need; `statewire` is an optional peer that only `/stream/statewire` needs.
 
+## Agents and sources
+
+| Agent | Source | What it gives |
+| --- | --- | --- |
+| Claude Code | log files | documents (`claudeCode`, `claudeCodeFold`), the last messages (`readMessages`), a call's whole output (`readOutput`) |
+| | live stream: the CLI's JSON stream, or the Agent SDK's messages | the answer being written (`claudeCodeStream`) |
+| Codex | log files (rollouts) | documents (`codex`, `codexFold`), the last messages (`readMessages`), a call's whole output (`readOutput`) |
+| | live stream: the app-server's notifications | the answer being written (`codexStream`) |
+| T3 Code | database | documents (`t3code`, `t3codeFold`), the last messages (`readT3CodeMessages`) |
+| | live stream: its thread stream | documents that grow with it (`t3codeFold`) |
+| Antigravity | log files | documents (`antigravity`, `antigravityFold`) |
+| OpenCode | an exported session | documents (`fromOpenCode`) |
+
 ## Reading a document
 
 ```ts
@@ -77,6 +90,22 @@ const { messages, above } = readT3CodeMessages(
 `itemsFromTheEnd` gives the `payload_json` of the thread's turn items, ordered by `ordinal` and then `turn_item_id`, the last one first. `records` are its runs, run attempts, provider turns, nodes and runtime requests, as `t3codeFold` takes them. For the page above, pass the items from `above` on (`above.at` is its ordinal, `above.line` its id; that item too), and `above.line` as `tip`. T3 Code doesn't record where one answer of the model ends, so that is worked out from the order and times of the items, and a message's `id` is that of its first item. Read the database rather than T3 Code's thread stream where you can: the stream leaves out finished calls' outputs and diffs.
 
 Codex's app-server streams an answer before the rollout has it. Make one `const stream = codexStream()` for each thread and give `stream.push(notification)` each of its notifications, in order: it returns the answer being written, or undefined when there is none. An answer that begins with thinking or text has the id `readMessages` gives it later, where the rollout has that id once; one whose first item is a call has that call's id in the rollout instead.
+
+Claude Code writes an answer into its log once it is done. Until then it is in the JSON stream of `claude` (`--output-format stream-json --verbose --include-partial-messages`) and, as the same messages, in what the Agent SDK's `query` yields with `includePartialMessages: true`. Make one `const stream = claudeCodeStream()` for each session and give `stream.push(message)` each message, in order: it returns the answer being written, or undefined when there is none.
+
+```ts
+import { query } from "@anthropic-ai/claude-agent-sdk";
+import { claudeCodeStream } from "@assistant-ui/trajectory/convert";
+
+const stream = claudeCodeStream();
+for await (const message of query({
+  prompt,
+  options: { includePartialMessages: true },
+}))
+  show(stream.push(message));
+```
+
+It has the id `readMessages` gives the answer later, and the same parts in the same order: thinking, text, and calls with their input (empty until it is whole), status and results. Its `status` is `streaming` until the model is done with it; from then on it is the log's message, but for some milliseconds in `at`. It stays until the next answer begins or the turn ends. The log can be a moment behind, so keep an answer on the page until `readMessages` gives one with its id, or the turn is over. A subagent's own messages are left out, and so is what Claude Code says itself, such as an API error: that comes whole, in the log.
 
 ## The transcript tree
 
