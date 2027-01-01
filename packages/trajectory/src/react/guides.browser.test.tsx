@@ -306,6 +306,39 @@ describe.skipIf(!browser)("a command's indent guides, in a browser", () => {
     expect(at).toBeLessThan(25);
   });
 
+  it("keeps the detail beside a call in a row 320 wide", async () => {
+    const page = await browser!.newPage({
+      viewport: { width: 320, height: 900 },
+    });
+    const detail = `in ${"src/authentication/".repeat(12)} · 1 file`;
+    const html = htmlOf("ls", (call) => {
+      delete call.shell;
+      call.label = { verb: "Grep", subject: "expires", meta: [detail] };
+    });
+    await page.setContent(`<!doctype html><body>${html}`);
+    await page.addStyleTag({ content: await styleOf(page) });
+    const {
+      page: whole,
+      call,
+      detail: rows,
+    } = await page.evaluate(() => {
+      const button = document.querySelector(
+        '[data-slot="trajectory-transcript-call"] button',
+      )!;
+      const detail = button.querySelector(".ms-2")!;
+      return {
+        page: document.documentElement.scrollWidth,
+        call: button.getBoundingClientRect().right,
+        detail: [...detail.getClientRects()].map((box) => box.right),
+      };
+    });
+    await page.close();
+    expect(whole).toBe(320);
+    expect(call).toBeLessThanOrEqual(whole);
+    expect(rows.length).toBeGreaterThan(1);
+    for (const right of rows) expect(right).toBeLessThanOrEqual(call + NEAR);
+  });
+
   it("keeps a body's guides inside a row narrower than the body sits in", async () => {
     const { guides } = await drawn(
       320,
