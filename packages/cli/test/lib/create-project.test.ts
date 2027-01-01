@@ -652,6 +652,12 @@ describe("transformProject — hasLocalComponents: false", () => {
       });
     });
 
+    it("stops at a tsconfig it cannot read", async () => {
+      fs.mkdirSync(path.join(testDir, "tsconfig.json"));
+
+      await expect(run()).rejects.toThrow("EISDIR");
+    });
+
     it("rejects malformed JSONC", async () => {
       writeFile(
         "tsconfig.json",

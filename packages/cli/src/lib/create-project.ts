@@ -372,9 +372,10 @@ function parseTsConfig(content: string, fileName: string): any {
 }
 
 function transformTsConfigs(projectDir: string): void {
-  for (const { file, fullPath, content } of readProjectFiles("tsconfig*.json", {
-    cwd: projectDir,
-  })) {
+  for (const file of fs.readdirSync(projectDir)) {
+    if (!/^tsconfig.*\.json$/.test(file)) continue;
+    const fullPath = path.join(projectDir, file);
+    const content = fs.readFileSync(fullPath, "utf-8");
     transformTsConfig(fullPath, parseTsConfig(content, file));
   }
 }
