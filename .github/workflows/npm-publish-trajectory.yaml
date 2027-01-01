@@ -1,0 +1,25 @@
+name: npm Publish trajectory
+
+# npm accepts @assistant-ui/trajectory from this file alone, and nothing else from it, so its releases need no approval.
+on:
+  push:
+    branches: [main]
+    paths: ["packages/trajectory/package.json"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Release
+    # Every scope the called jobs declare, or GitHub refuses to start the run, even for the jobs a single-package release skips.
+    permissions:
+      actions: write
+      contents: write
+      deployments: write
+      id-token: write
+    uses: ./.github/workflows/npm-publish.yaml
+    with:
+      package: "@assistant-ui/trajectory"
+      environment: npm-publish

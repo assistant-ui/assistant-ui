@@ -171,3 +171,5 @@ You can also add changesets on open PRs directly from GitHub using the changeset
 ### Releasing
 
 Our CI checks for changesets in `.changeset/` on `main` and will create an "update versions" PR which versions the packages, updates the changelog, and publishes the packages to npm on merge.
+
+That release waits for approval in the `npm Publish` environment, except for `@assistant-ui/trajectory`: `.github/workflows/npm-publish-trajectory.yaml` publishes it as soon as its version on `main` changes, and npm accepts nothing else from that workflow.

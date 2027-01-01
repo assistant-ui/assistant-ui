@@ -12,7 +12,10 @@ import path from "node:path";
 import test from "node:test";
 import { gzipSync } from "node:zlib";
 import { checkPackedRelease } from "./check-packed-release.mjs";
-import { resolvePublishTargets } from "./resolve-publish-targets.mjs";
+import {
+  resolvePublishTargets,
+  separatelyPublished,
+} from "./resolve-publish-targets.mjs";
 
 const VERSION = "1.2.3";
 const targets = [
@@ -98,7 +101,11 @@ const check = (packDir, options = {}) =>
     isPublished: publishedOn(options.published),
   });
 
-async function resolveTargets(t, packageName) {
+async function resolveTargets(
+  t,
+  packageName,
+  { packages = targets, published = [], setFailed = assert.fail } = {},
+) {
   const cwd = process.cwd();
   const env = process.env;
   const root = mkdtempSync(path.join(tmpdir(), "aui-publish-targets-"));
@@ -109,21 +116,24 @@ async function resolveTargets(t, packageName) {
   });
   process.chdir(root);
   process.env = { ...env, PACKAGE: packageName, RUNNER_TEMP: root };
-  for (const { name } of targets) {
+  for (const { name, dependencies } of packages) {
     const dir = path.join("packages", path.basename(name));
     mkdirSync(dir, { recursive: true });
-    writeFileSync(path.join(dir, "package.json"), manifest(name));
+    writeFileSync(
+      path.join(dir, "package.json"),
+      JSON.stringify({ ...JSON.parse(manifest(name)), dependencies }),
+    );
   }
-  t.mock.method(
-    globalThis,
-    "fetch",
-    async () => new Response(null, { status: 404 }),
+  t.mock.method(globalThis, "fetch", async (url) =>
+    published.includes(decodeURIComponent(new URL(url).pathname.slice(1)))
+      ? Response.json({ versions: { [VERSION]: {} } })
+      : new Response(null, { status: 404 }),
   );
   const outputs = {};
   await resolvePublishTargets({
     core: {
       info() {},
-      setFailed: assert.fail,
+      setFailed,
       setOutput(key, value) {
         outputs[key] = value;
       },
@@ -188,6 +198,51 @@ test("full releases leave publish planning to Changesets", async (t) => {
   const outputs = await resolveTargets(t, "");
   assert.equal(existsSync(outputs.planFile), false);
   assert.equal(outputs.targetCount, "2");
+});
+
+test("full releases leave out a package published by its own workflow", async (t) => {
+  const [name] = separatelyPublished;
+  const packages = [...targets, { name }];
+  const full = await resolveTargets(t, "", { packages });
+  assert.deepEqual(
+    JSON.parse(full.targetsJson).map((target) => target.name),
+    ["@fixture/a", "@fixture/b"],
+  );
+});
+
+test("a package's own workflow releases it", async (t) => {
+  const [name] = separatelyPublished;
+  const own = await resolveTargets(t, name, {
+    packages: [...targets, { name }],
+  });
+  assert.deepEqual(
+    JSON.parse(own.targetsJson).map((target) => target.name),
+    [name],
+  );
+});
+
+const dependent = [
+  { name: "@fixture/a" },
+  { name: "@fixture/b", dependencies: { "@fixture/a": "workspace:^" } },
+];
+
+test("a single-package release stops while a workspace version it needs is missing", async (t) => {
+  const failures = [];
+  const outputs = await resolveTargets(t, "@fixture/b", {
+    packages: dependent,
+    setFailed: (message) => failures.push(message),
+  });
+  assert.equal(outputs.targetCount, undefined);
+  assert.equal(existsSync(outputs.planFile), false);
+  assert.match(failures[0], /not on npm yet: @fixture\/a@1\.2\.3\./);
+});
+
+test("a single-package release goes out once the workspace versions it needs are published", async (t) => {
+  const outputs = await resolveTargets(t, "@fixture/b", {
+    packages: dependent,
+    published: ["@fixture/a"],
+  });
+  assert.equal(outputs.targetCount, "1");
 });
 
 test("keeps a plan that matches the release targets", async () => {

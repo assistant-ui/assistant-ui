@@ -1,6 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
 
+// Packages npm accepts only from a workflow of their own, so a full release leaves them out.
+export const separatelyPublished = new Set(["@assistant-ui/trajectory"]);
+
 export async function resolvePublishTargets({ core }) {
   const fetchNpmMetadata = async (packageName) => {
     const encodedName = encodeURIComponent(packageName);
@@ -56,6 +59,8 @@ export async function resolvePublishTargets({ core }) {
   const prereleasePackages = [];
   const downgradePackages = [];
   const targets = [];
+  const workspaceVersions = new Map();
+  let releasedManifest = null;
   let packageFound = false;
 
   for (const dir of packageDirs) {
@@ -64,8 +69,12 @@ export async function resolvePublishTargets({ core }) {
 
     const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
     if (manifest.private === true) continue;
+    workspaceVersions.set(manifest.name, manifest.version);
+    if (!process.env.PACKAGE && separatelyPublished.has(manifest.name))
+      continue;
     if (process.env.PACKAGE && manifest.name !== process.env.PACKAGE) continue;
     packageFound = true;
+    releasedManifest = manifest;
 
     if (typeof manifest.version !== "string" || manifest.version.length === 0) {
       core.setFailed(`Package ${manifest.name} is missing a version`);
@@ -154,6 +163,25 @@ export async function resolvePublishTargets({ core }) {
       return;
     }
     const { name, version } = targets[0];
+    const unpublished = [];
+    for (const [dependency, range] of Object.entries({
+      ...releasedManifest.dependencies,
+      ...releasedManifest.optionalDependencies,
+      ...releasedManifest.peerDependencies,
+    })) {
+      if (!range.startsWith("workspace:")) continue;
+      const needed = workspaceVersions.get(dependency);
+      const metadata = await fetchNpmMetadata(dependency);
+      if (!metadata?.versions?.[needed]) {
+        unpublished.push(`${dependency}@${needed}`);
+      }
+    }
+    if (unpublished.length > 0) {
+      core.setFailed(
+        `${name}@${version} needs versions that are not on npm yet: ${unpublished.join(", ")}. Publish those first, then run this workflow again.`,
+      );
+      return;
+    }
     fs.writeFileSync(
       path.join(process.env.RUNNER_TEMP, "publish-plan.json"),
       JSON.stringify({

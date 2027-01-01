@@ -71,6 +71,7 @@
     ".github/workflows/claude-code-review-relay.yaml",
     ".github/workflows/claude-code-review-fork.yml",
     ".github/workflows/npm-publish.yaml",
+    ".github/workflows/npm-publish-trajectory.yaml",
     ".github/workflows/changeset.yaml",
     ".github/workflows/pypi-publish.yaml",
     "scripts/resolve-release-sha.mjs",

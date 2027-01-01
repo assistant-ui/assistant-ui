@@ -13,6 +13,16 @@ on:
         description: "Publish only this package, if its version is missing from npm, even while changesets are pending"
         required: false
         type: string
+  workflow_call:
+    inputs:
+      package:
+        description: "The one package the calling workflow publishes"
+        required: true
+        type: string
+      environment:
+        description: "The environment npm expects the calling workflow to publish from"
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -25,7 +35,7 @@ jobs:
     name: Prepare npm publish
     runs-on: ubuntu-24.04
     concurrency:
-      group: npm-publish-approval
+      group: npm-publish-approval-${{ github.workflow }}
       cancel-in-progress: true
     outputs:
       release_sha: ${{ steps.release-sha.outputs.value }}
@@ -241,7 +251,7 @@ jobs:
       - summary
       - build
     if: needs.summary.outputs.target_count != '0'
-    environment: npm Publish
+    environment: ${{ inputs.environment || 'npm Publish' }}
     runs-on: ubuntu-24.04
     outputs:
       # Set by the action even when the publish step fails partway through, so
@@ -254,7 +264,8 @@ jobs:
       # Required for npm trusted publishing (OIDC).
       id-token: write
     concurrency:
-      group: npm-publish-exec
+      # By calling workflow, so a release that waits for approval holds up no other.
+      group: npm-publish-exec-${{ github.workflow }}
       cancel-in-progress: false
     env:
       RELEASE_SHA: ${{ needs.approve.outputs.release_sha }}
