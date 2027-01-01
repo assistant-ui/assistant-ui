@@ -24,6 +24,7 @@ import {
   PROJECT_METADATA,
   projectNamePromptOptions,
 } from "../../src/commands/create";
+import { presetCommand } from "../../src/commands/create/scaffold";
 import type * as createProject from "../../src/lib/create-project";
 import { logger } from "../../src/lib/utils/logger";
 import { SHADCN_PACKAGE } from "../../src/lib/utils/package-manager";
@@ -172,25 +173,22 @@ describe("create failure cleanup", () => {
       error.mockRestore();
     });
 
-    const exit = vi.spyOn(process, "exit").mockImplementation(() => {
-      throw new Error("process.exit");
+    onTestFinished(() => {
+      process.exitCode = undefined;
     });
-    onTestFinished(() => exit.mockRestore());
 
-    await expect(
-      create.parseAsync(
-        [
-          target,
-          "--use-npm",
-          "--skills",
-          "--preset",
-          "https://example.com/preset.json?a=1&b=$(x)",
-        ],
-        { from: "user" },
-      ),
-    ).rejects.toThrow("process.exit");
+    await create.parseAsync(
+      [
+        target,
+        "--use-npm",
+        "--skills",
+        "--preset",
+        "https://example.com/preset.json?a=1&b=2",
+      ],
+      { from: "user" },
+    );
 
-    expect(exit).toHaveBeenCalledWith(1);
+    expect(process.exitCode).toBe(1);
     expect(fs.readFileSync(log, "utf8").trim()).toBe("npm");
     expect(fs.existsSync(path.join(target, "package.json"))).toBe(true);
     expect(error).toHaveBeenCalledWith(
@@ -201,9 +199,7 @@ describe("create failure cleanup", () => {
     expect(steps).toEqual([
       "  npm install",
       `  npx --yes ${SHADCN_PACKAGE} add @assistant-ui/utils`,
-      expect.stringContaining(
-        `  npx --yes ${SHADCN_PACKAGE} add ${process.platform === "win32" ? '"' : "'"}https://example.com/preset.json?a=1&b=$(x)`,
-      ),
+      `  ${presetCommand("https://example.com/preset.json?a=1&b=2", "npm")}`,
       expect.stringMatching(/skills@\S+ add /),
       "  npm run format:fix",
     ]);
@@ -378,6 +374,19 @@ describe("create failure cleanup", () => {
       exit.mockRestore();
       kill.mockRestore();
     }
+  });
+});
+
+describe("presetCommand", () => {
+  const add = `npx --yes ${SHADCN_PACKAGE} add`;
+  it.each([
+    ["linux", "https://x.dev/p?a=1&b=$(id)", "'https://x.dev/p?a=1&b=$(id)'"],
+    ["win32", "https://x.dev/p?a=1&b=2", '"https://x.dev/p?a=1&b=2"'],
+    ["win32", "https://x.dev/p?b=$(id)", "YOUR_PRESET_URL"],
+    ["win32", "https://x.dev/p?b=%PATH%", "YOUR_PRESET_URL"],
+    ["win32", 'https://x.dev/p?b="&calc', "YOUR_PRESET_URL"],
+  ] as const)("on %s prints %s as %s", (platform, url, printed) => {
+    expect(presetCommand(url, "npm", platform)).toBe(`${add} ${printed}`);
   });
 });
 

@@ -166,14 +166,23 @@ export async function addAgentSkills(params: {
   }
 }
 
-export function presetCommand(preset: string, pm: PackageManagerName): string {
+export function presetCommand(
+  preset: string,
+  pm: PackageManagerName,
+  platform: NodeJS.Platform = process.platform,
+): string {
   const [dlxCmd, dlxArgs] = dlxCommand(pm);
+  const url = resolvePresetUrl(preset);
+  // cmd expands %VAR% and PowerShell $() inside double quotes, so a URL with
+  // such characters is left for the user to fill in.
+  const isPrintable =
+    platform !== "win32" || /^[\w@.:/\\+?=&,;~#-]+$/.test(url);
   return [
     dlxCmd,
     ...dlxArgs,
     SHADCN_PACKAGE,
     "add",
-    quoteForShell(resolvePresetUrl(preset)),
+    isPrintable ? quoteForShell(url, platform) : "YOUR_PRESET_URL",
   ].join(" ");
 }
 
