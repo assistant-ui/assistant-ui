@@ -302,6 +302,11 @@ export function describeInitFinish(result: InitFinishResult): string[] {
   lines.push(
     "TooltipProvider: shadcn's note above to wrap your layout applies only if you use its `Tooltip` directly. assistant-ui components render their own, so the assistant works without it.",
   );
+  if (result.cssPath) {
+    lines.push(
+      `shadcn set its theme in ${result.cssPath}: a color variable you had there under the same name, such as --primary, now has shadcn's value.`,
+    );
+  }
   for (const repair of result.fontRepairs) {
     lines.push(
       repair.value
