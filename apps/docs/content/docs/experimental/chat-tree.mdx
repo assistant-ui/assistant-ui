@@ -149,7 +149,7 @@ import { Suspense, useState } from "react";
 import { MyToolUI } from "@/components/my-tool-ui";
 
 function Chat() {
-  const [id] = useState(() => crypto.randomUUID());
+  const [id] = useState(() => crypto.getRandomValues(new Uint32Array(4)).join("-"));
   const chat = useTreeChat({ api: "/api/chat", id }); // { tree, status, send }
   return (
     <ChatTreeRenderer
@@ -215,7 +215,7 @@ import { Suspense, useState } from "react";
 import { WeatherCard } from "@/components/weather-card";
 
 function Chat() {
-  const [id] = useState(() => crypto.randomUUID());
+  const [id] = useState(() => crypto.getRandomValues(new Uint32Array(4)).join("-"));
   const chat = useTreeChat({ api: "/api/chat", id });
   return <ChatTreeThread chat={chat} tools={{ get_weather: WeatherCard }} />;
 }

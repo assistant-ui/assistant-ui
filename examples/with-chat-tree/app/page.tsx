@@ -51,7 +51,9 @@ function WeatherCard({ node }: { node: ToolCallNode }) {
 const tools = { get_weather: WeatherCard };
 
 function Chat() {
-  const [id] = useState(() => crypto.randomUUID());
+  const [id] = useState(() =>
+    crypto.getRandomValues(new Uint32Array(4)).join("-"),
+  );
   const chat = useTreeChat({ api: "/api/chat", id });
   return <ChatTreeThread chat={chat} tools={tools} />;
 }
