@@ -10,7 +10,7 @@ const AFTER_LOAD_MS = 200;
 const STORAGE_KEY = "safe-content-frame:listed";
 const REMEMBERED_MS = 24 * 60 * 60 * 1000;
 
-let shimDomain: Promise<string> | undefined;
+const shimDomains = new Map<string, Promise<string>>();
 
 /**
  * The domain frames render on when the app names none. Browsers learn Public
@@ -18,25 +18,29 @@ let shimDomain: Promise<string> | undefined;
  * entry of `scf.web-sandbox.dev` treats all its frames as one site. Anything
  * but a clear yes from the browser therefore means the earlier domain.
  */
-export function defaultShimDomain(): Promise<string> {
-  shimDomain ??= isListed().then((listed) =>
-    listed ? SHIM_DOMAIN : EARLIER_SHIM_DOMAIN,
-  );
+export function defaultShimDomain(product: string): Promise<string> {
+  let shimDomain = shimDomains.get(product);
+  if (!shimDomain) {
+    shimDomain = isListed(product).then((listed) =>
+      listed ? SHIM_DOMAIN : EARLIER_SHIM_DOMAIN,
+    );
+    shimDomains.set(product, shimDomain);
+  }
   return shimDomain;
 }
 
-async function isListed(): Promise<boolean> {
-  const remembered = recall();
+async function isListed(product: string): Promise<boolean> {
+  const remembered = recall(product);
   if (remembered !== undefined) return remembered;
-  const listed = await askBrowser();
-  remember(listed);
+  const listed = await askBrowser(product);
+  remember(product, listed);
   return listed;
 }
 
-function recall(): boolean | undefined {
+function recall(product: string): boolean | undefined {
   try {
     const match = /^(yes|no) (\d+)$/.exec(
-      localStorage.getItem(STORAGE_KEY) ?? "",
+      localStorage.getItem(`${STORAGE_KEY}:${product}`) ?? "",
     );
     if (!match) return undefined;
     const age = Date.now() - Number(match[2]);
@@ -46,13 +50,21 @@ function recall(): boolean | undefined {
   }
 }
 
-function remember(listed: boolean) {
+function remember(product: string, listed: boolean) {
   try {
-    localStorage.setItem(STORAGE_KEY, `${listed ? "yes" : "no"} ${Date.now()}`);
+    localStorage.setItem(
+      `${STORAGE_KEY}:${product}`,
+      `${listed ? "yes" : "no"} ${Date.now()}`,
+    );
   } catch {}
 }
 
-function askBrowser(): Promise<boolean> {
+/**
+ * Asks on the path of the product's shim, so a cookie that an app left on the
+ * parent domain before the browser knew the entry, and that is too large for
+ * the server, fails this check rather than the frames.
+ */
+function askBrowser(product: string): Promise<boolean> {
   return new Promise((resolve) => {
     const iframe = document.createElement("iframe");
     iframe.hidden = true;
@@ -77,7 +89,7 @@ function askBrowser(): Promise<boolean> {
       timeout = setTimeout(() => finish(false), AFTER_LOAD_MS);
     };
     window.addEventListener("message", onMessage);
-    iframe.src = `${CHECK_ORIGIN}/listed.html?origin=${encodeURIComponent(window.location.origin)}`;
-    document.body.appendChild(iframe);
+    iframe.src = `${CHECK_ORIGIN}/${product}/shim.html?origin=${encodeURIComponent(window.location.origin)}`;
+    (document.body ?? document.documentElement).appendChild(iframe);
   });
 }

@@ -216,7 +216,7 @@ export class SafeContentFrame {
 
     signal?.throwIfAborted();
     const shimDomain =
-      this.options.unsafeShimDomain ?? (await defaultShimDomain());
+      this.options.unsafeShimDomain ?? (await defaultShimDomain(this.product));
     signal?.throwIfAborted();
     const hash = await computeOriginHash(this.product, salt, origin);
     signal?.throwIfAborted();

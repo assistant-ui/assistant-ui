@@ -13,7 +13,7 @@ const check = () => document.querySelector("iframe");
 async function openPage() {
   vi.resetModules();
   const { defaultShimDomain } = await import("./shim-domain");
-  return defaultShimDomain;
+  return (product = "my-app") => defaultShimDomain(product);
 }
 
 function answer(
@@ -56,6 +56,32 @@ describe("defaultShimDomain", () => {
     answer({ type: "listed", listed: true });
 
     await expect(Promise.all(results)).resolves.toEqual([LISTED, LISTED]);
+  });
+
+  it("asks on the shim path of each product", async () => {
+    const defaultShimDomain = await openPage();
+    const first = defaultShimDomain("one");
+    expect(new URL(check()!.src).pathname).toBe("/one/shim.html");
+    answer({ type: "listed", listed: true });
+    await first;
+
+    const second = defaultShimDomain("two");
+    expect(new URL(check()!.src).pathname).toBe("/two/shim.html");
+    answer({ type: "listed", listed: false });
+    await expect(second).resolves.toBe(EARLIER);
+    await expect(defaultShimDomain("one")).resolves.toBe(LISTED);
+  });
+
+  it("asks while the page has no body yet", async () => {
+    const body = document.body;
+    body.remove();
+    try {
+      const result = (await openPage())();
+      answer({ type: "listed", listed: true });
+      await expect(result).resolves.toBe(LISTED);
+    } finally {
+      document.documentElement.append(body);
+    }
   });
 
   it("falls back when the check never answers", async () => {

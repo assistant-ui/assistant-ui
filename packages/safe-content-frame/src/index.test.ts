@@ -46,7 +46,7 @@ describe("SafeContentFrame", () => {
   beforeEach(() => {
     shadowRoot = undefined;
     MockMessageChannel.instances = [];
-    localStorage.setItem("safe-content-frame:listed", `yes ${Date.now()}`);
+    localStorage.setItem("safe-content-frame:listed:test", `yes ${Date.now()}`);
     vi.stubGlobal("MessageChannel", MockMessageChannel);
     vi.stubGlobal("crypto", {
       subtle: {

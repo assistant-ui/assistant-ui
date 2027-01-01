@@ -78,7 +78,7 @@ Site isolation varies by platform. Chrome on Android applies it only to some sit
 
 assistant-ui operates `scf.web-sandbox.dev` as a public utility for anyone rendering untrusted HTML.
 
-Browsers learn Public Suffix List entries with their own updates, and one that does not know this entry yet would treat all frames as one site. So the package asks the browser before the first frame on a page: a hidden page at `check.scf.web-sandbox.dev` reports whether the entry is known, and stores nothing there. Without a clear yes within 1.5 seconds, frames render on `scf.auiusercontent.com`, which more browsers know and which earlier versions of the package use. The answer is kept in your page's `localStorage` for a day, so each browser moves over by itself.
+Browsers learn Public Suffix List entries with their own updates, and one that does not know this entry yet would treat all frames as one site. So the package asks the browser before the first frame of each `product` on a page: a hidden page at `check.scf.web-sandbox.dev` reports whether the entry is known, and stores nothing there. Without a clear yes within 1.5 seconds, frames render on `scf.auiusercontent.com`, which more browsers know and which earlier versions of the package use. The answer is kept in your page's `localStorage` for a day, so each browser moves over by itself.
 
 If your page sends a Content Security Policy, allow both addresses, and `blob:` for the rendered content:
 
