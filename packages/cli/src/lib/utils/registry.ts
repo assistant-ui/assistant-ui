@@ -76,3 +76,24 @@ export function resolveRegistryItemUrl(
 
   return `${registryUrl}/${encodeURIComponent(component)}.json`;
 }
+
+/**
+ * True when shadcn needs a components.json to add a list that starts with the
+ * item at `url`; it decides by the first item alone. Without the file it asks
+ * whether to create one, and exits with code 0 and nothing added when its
+ * input ends before an answer. False when the registry doesn't say.
+ */
+export async function needsComponentsJson(url: string): Promise<boolean> {
+  try {
+    const response = await fetch(url);
+    if (!response.ok) return false;
+    const { type } = (await response.json()) as { type?: unknown };
+    return (
+      typeof type === "string" &&
+      type !== "registry:item" &&
+      type !== "registry:file"
+    );
+  } catch {
+    return false;
+  }
+}
