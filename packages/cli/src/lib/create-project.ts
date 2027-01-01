@@ -265,6 +265,7 @@ export async function scaffoldProject(
 }
 
 export interface TransformResult {
+  dependencyInstallFailure?: { message: string };
   registryInstallFailure?: { retryCommand: string };
   registryInstallCommand?: string;
 }
@@ -285,16 +286,23 @@ export async function transformProject(
     : resolveRegistryComponents(projectDir, scanRequiredComponents(projectDir));
 
   const pm = opts.packageManager;
-  if (opts.skipInstall) {
+  const registryInstall = (): TransformResult => {
     if (!components) return {};
     const [cmd, dlxArgs] = dlxCommand(pm);
     return {
       registryInstallCommand: `${cmd} ${[...dlxArgs, SHADCN_PACKAGE, "add", ...components].join(" ")}`,
     };
-  }
+  };
+  if (opts.skipInstall) return registryInstall();
 
   logger.step("Installing dependencies...");
-  await installDependencies(projectDir, pm);
+  try {
+    await installDependencies(projectDir, pm);
+  } catch (error) {
+    if (error instanceof SpawnSignalError) throw error;
+    const message = error instanceof Error ? error.message : String(error);
+    return { ...registryInstall(), dependencyInstallFailure: { message } };
+  }
 
   if (components) {
     logger.step(`Installing components: ${components.join(", ")}...`);

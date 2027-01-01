@@ -29,7 +29,7 @@ import {
   downloadAndTransformProject,
   formatCreatedProject,
 } from "./scaffold";
-import { logProjectCreated } from "./output";
+import { logDependencyInstallFailed, logProjectCreated } from "./output";
 
 export interface CreateCommandOptions {
   template?: string;
@@ -155,6 +155,18 @@ export async function runCreate(
       cleanupOnExit();
       disarmCleanup();
       throw err;
+    }
+
+    if (transformResult.dependencyInstallFailure) {
+      disarmCleanup();
+      logDependencyInstallFailed({
+        absoluteProjectDir,
+        displayProjectDir,
+        cdCommand,
+        pm,
+        transformResult,
+      });
+      process.exit(1);
     }
 
     if (transformResult.registryInstallFailure) {

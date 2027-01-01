@@ -110,17 +110,18 @@ describe("create failure cleanup", () => {
     fs.rmSync(path.dirname(target), { recursive: true, force: true });
   });
 
-  async function expectCreateToFail() {
+  async function expectCreateToFail(
+    options = ["--skip-install", "--no-skills"],
+  ) {
     const exitSpy = vi.spyOn(process, "exit").mockImplementation(() => {
       throw new Error("process.exit");
     });
 
     try {
       await expect(
-        create.parseAsync(
-          [target, "--template", "minimal", "--skip-install", "--no-skills"],
-          { from: "user" },
-        ),
+        create.parseAsync([target, "--template", "minimal", ...options], {
+          from: "user",
+        }),
       ).rejects.toThrow("process.exit");
       expect(exitSpy).toHaveBeenCalledWith(1);
     } finally {
@@ -138,6 +139,34 @@ describe("create failure cleanup", () => {
     await expectCreateToFail();
 
     expect(fs.existsSync(target)).toBe(false);
+  });
+
+  it("keeps the project when only installing its dependencies failed", async () => {
+    mocks.scaffoldProject.mockImplementationOnce(async (_repoPath, destDir) => {
+      fs.mkdirSync(destDir);
+      fs.writeFileSync(path.join(destDir, "package.json"), "{}");
+    });
+    const binDir = path.join(path.dirname(target), "bin");
+    fs.mkdirSync(binDir);
+    fs.writeFileSync(path.join(binDir, "npm"), "#!/bin/sh\nexit 1\n", {
+      mode: 0o755,
+    });
+    vi.stubEnv("PATH", `${binDir}${path.delimiter}${process.env["PATH"]}`);
+    const info = vi.spyOn(logger, "info").mockImplementation(() => {});
+    const error = vi.spyOn(logger, "error").mockImplementation(() => {});
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+      info.mockRestore();
+      error.mockRestore();
+    });
+
+    await expectCreateToFail(["--use-npm", "--no-skills"]);
+
+    expect(fs.existsSync(path.join(target, "package.json"))).toBe(true);
+    expect(error).toHaveBeenCalledWith(
+      expect.stringContaining("npm install exited with code 1"),
+    );
+    expect(info.mock.calls.flat()).toContain("  npm install");
   });
 
   it("empties an existing directory the failed run wrote into", async () => {
