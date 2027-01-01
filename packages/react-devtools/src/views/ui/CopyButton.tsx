@@ -42,7 +42,9 @@ export const CopyButton = ({
   iconOnly?: boolean;
   size?: "default" | "sm";
 }) => {
-  const { isCopied, copy } = useCopyToClipboard();
+  const { isCopied, copy } = useCopyToClipboard({
+    scope: typeof value === "string" ? value : undefined,
+  });
   const empty = typeof value === "string" && !value.trim();
   const iconPx = size === "sm" ? 10 : 12;
 
