@@ -60,6 +60,26 @@ describe("createSimpleTitleAdapter", () => {
   );
 
   it.each([
+    [
+      "Hindi",
+      "मुझे अपनी टीम के लिए साप्ताहिक बैठक का एजेंडा तैयार करने में मदद चाहिए",
+      "मुझे अपनी टीम के लिए साप्ताहिक बैठक का एजेंडा ...",
+    ],
+    [
+      "Bengali",
+      "আমাদের দোকানের মাসিক খরচের হিসাব রাখার জন্য একটি তালিকা বানাতে সাহায্য করো",
+      "আমাদের দোকানের মাসিক খরচের হিসাব রাখার জন্য এক...",
+    ],
+    ["joined Hindi", `${"a".repeat(45)}क्षमा करें`, `${"a".repeat(45)}...`],
+  ])(
+    "keeps %s letters whole without Intl.Segmenter",
+    async (_language, message, expected) => {
+      vi.stubGlobal("Intl", {});
+      expect(await title(message)).toBe(expected);
+    },
+  );
+
+  it.each([
     ["Intl.Segmenter", {}],
     ["Intl", undefined],
   ])("still keeps surrogate pairs whole without %s", async (_name, intl) => {
