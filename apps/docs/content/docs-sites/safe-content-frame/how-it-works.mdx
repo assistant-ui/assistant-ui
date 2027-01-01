@@ -78,9 +78,15 @@ Site isolation varies by platform. Chrome on Android applies it only to some sit
 
 assistant-ui operates `scf.web-sandbox.dev` as a public utility for anyone rendering untrusted HTML.
 
-If your page sends a Content Security Policy, allow the frames in `frame-src`: `https://*.scf.web-sandbox.dev`.
+Browsers learn Public Suffix List entries with their own updates, and one that does not know this entry yet would treat all frames as one site. So the package asks the browser before the first frame on a page: a hidden page at `check.scf.web-sandbox.dev` reports whether the entry is known, and stores nothing there. Without a clear yes within 1.5 seconds, frames render on `scf.auiusercontent.com`, which more browsers know and which earlier versions of the package use. The answer is kept in your page's `localStorage` for a day, so each browser moves over by itself.
 
-Versions of the package before this address render on `scf.auiusercontent.com`, which keeps running. Browsers learn the Public Suffix List entry for `web-sandbox.dev` with their own updates, so one that has not updated since the entry was added treats its frames as one site. They keep separate origins, so storage and the DOM stay apart, but frames can set cookies for each other. To render where every browser already has the entry, or to keep the storage of frames with a fixed `salt`, pass the earlier address:
+If your page sends a Content Security Policy, allow both addresses, and `blob:` for the rendered content:
+
+```
+frame-src https://*.scf.web-sandbox.dev https://*.scf.auiusercontent.com blob:
+```
+
+A frame with a fixed `salt` starts with empty storage when its browser moves over. To stay on one address and skip the check, name it:
 
 ```ts
 new SafeContentFrame("my-app", { unsafeShimDomain: "scf.auiusercontent.com" });

@@ -31,7 +31,7 @@ export interface RemoteHostConfig {
   scf?: {
     /** SCF product id (shim path). Default "remote-components". */
     product?: string;
-    /** Self-hosted shim domain (`unsafeShimDomain`). Default: SCF's `scf.web-sandbox.dev`. */
+    /** Self-hosted shim domain (`unsafeShimDomain`). Default: SCF's own. */
     shimDomain?: string;
     /**
      * Origin granularity: "publisher" (default) gives every publisher one

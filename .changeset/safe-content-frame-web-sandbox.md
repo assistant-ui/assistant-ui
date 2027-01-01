@@ -4,4 +4,4 @@
 "@assistant-ui/react": patch
 ---
 
-feat: frames render on `scf.web-sandbox.dev` by default. A page with a Content Security Policy adds `https://*.scf.web-sandbox.dev` to `frame-src`. Frames with a fixed `salt` start with empty storage at the new address; `unsafeShimDomain: "scf.auiusercontent.com"` keeps the earlier one.
+feat: frames render on `scf.web-sandbox.dev` in browsers that know its Public Suffix List entry, and on `scf.auiusercontent.com` in others. A page with a Content Security Policy allows both in `frame-src`. Frames with a fixed `salt` start with empty storage when their browser moves over; `unsafeShimDomain: "scf.auiusercontent.com"` keeps the earlier address.

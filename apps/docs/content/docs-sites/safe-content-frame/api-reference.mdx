@@ -50,7 +50,7 @@ const frame = new SafeContentFrame(product, options);
       type: "string",
       default: '"scf.web-sandbox.dev"',
       description:
-        "Load the shim from `<hash>-h184756.<domain>` on a domain you host. Isolation holds only if the domain is a public suffix on the Public Suffix List; otherwise frames share a site with each other and with apps on the same registrable domain.",
+        "By default, `scf.web-sandbox.dev` in browsers that know its Public Suffix List entry, otherwise `scf.auiusercontent.com`. Load the shim from `<hash>-h184756.<domain>` on a domain you host. Isolation holds only if the domain is a public suffix on the Public Suffix List; otherwise frames share a site with each other and with apps on the same registrable domain.",
     },
   ]}
 />

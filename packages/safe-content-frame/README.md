@@ -5,7 +5,7 @@
 [![bundle size](https://img.shields.io/bundlephobia/minzip/safe-content-frame)](https://bundlephobia.com/package/safe-content-frame)
 [![GitHub stars](https://img.shields.io/github/stars/assistant-ui/assistant-ui)](https://github.com/assistant-ui/assistant-ui)
 
-Render untrusted HTML, PDF, or arbitrary `Blob` content inside a sandboxed iframe whose origin is hashed per-content. The frame is hosted on `scf.web-sandbox.dev`, a separate eTLD+1 from your app, so model-generated scripts cannot reach `document.cookie`, `localStorage`, or the parent window even if `allow-scripts` is set.
+Render untrusted HTML, PDF, or arbitrary `Blob` content inside a sandboxed iframe whose origin is hashed per-content. The frame is hosted on `scf.web-sandbox.dev` (or `scf.auiusercontent.com`, in browsers that do not know the first as a public suffix yet), a separate eTLD+1 from your app, so model-generated scripts cannot reach `document.cookie`, `localStorage`, or the parent window even if `allow-scripts` is set.
 
 `safe-content-frame` is framework-agnostic vanilla JS. There is no React or DOM-framework dependency.
 
@@ -61,7 +61,9 @@ Each renderer returns a `RenderedFrame`:
 | `enableBrowserCaching` | `false`                                      | Derive the salt from the content hash so repeated renders reuse the same origin and HTTP cache.     |
 | `sandbox`              | `["allow-same-origin", "allow-scripts"]`     | Extra `iframe[sandbox]` permissions to grant. The two defaults are always added.                    |
 | `salt`                 | random per render                            | Override the salt explicitly (useful for tests or stable-origin embeds).                            |
-| `unsafeShimDomain`     | `scf.web-sandbox.dev`                     | Load the shim from `<hash>-h184756.<domain>` on a domain you host. Isolation holds only if the domain is a public suffix on the [Public Suffix List](https://publicsuffix.org/); otherwise frames share a site with each other and with apps on the same registrable domain. Hosting needs wildcard DNS and TLS for `*.<domain>`, a compatible shim at `/<product>/shim.html`, and a redeploy when the shim version changes; see the [security docs](https://www.assistant-ui.com/generative-frame/docs/security#hosting-the-shim-yourself). |
+| `unsafeShimDomain`     | `scf.web-sandbox.dev` or `scf.auiusercontent.com` | By default the first in browsers that know its Public Suffix List entry, otherwise the second. Naming either skips that check. Load the shim from `<hash>-h184756.<domain>` on a domain you host. Isolation holds only if the domain is a public suffix on the [Public Suffix List](https://publicsuffix.org/); otherwise frames share a site with each other and with apps on the same registrable domain. Hosting needs wildcard DNS and TLS for `*.<domain>`, a compatible shim at `/<product>/shim.html`, and a redeploy when the shim version changes; see the [security docs](https://www.assistant-ui.com/generative-frame/docs/security#hosting-the-shim-yourself). |
+
+A page whose Content Security Policy limits `frame-src` has to allow `https://*.scf.web-sandbox.dev https://*.scf.auiusercontent.com blob:`.
 
 ## Sub-paths
 
