@@ -1,5 +1,13 @@
 # @assistant-ui/trajectory
 
+## 0.1.9
+
+### Patch Changes
+
+- [#12089](https://github.com/assistant-ui/assistant-ui/pull/12089) [`5ff940a`](https://github.com/assistant-ui/assistant-ui/commit/5ff940ad3688642ab6da10139b05a0cc09d4a8ca) - feat: claudeCodeStream gives the answer Claude Code is writing, from its JSON stream or the Agent SDK's messages ([@Yonom](https://github.com/Yonom))
+
+- [#12091](https://github.com/assistant-ui/assistant-ui/pull/12091) [`4f0892e`](https://github.com/assistant-ui/assistant-ui/commit/4f0892ec2365b4f8220f58cc22491741b48f929c) - feat: aheadOfLog joins a log with its live stream; readMedia, denied and stopped calls, answers, and tidier Claude Code messages ([@Yonom](https://github.com/Yonom))
+
 ## 0.1.8
 
 ### Patch Changes
