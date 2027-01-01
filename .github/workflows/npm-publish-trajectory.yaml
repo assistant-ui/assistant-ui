@@ -1,14 +1,23 @@
 name: npm Publish trajectory
 
-# npm accepts @assistant-ui/trajectory from this file alone, and nothing else from it, so its releases need no approval.
+# npm accepts only @assistant-ui/trajectory from this file, so its releases need no approval. A full release still carries a version this workflow left out.
 on:
   push:
     branches: [main]
     paths: ["packages/trajectory/package.json"]
   workflow_dispatch:
+    inputs:
+      releaseSha:
+        description: "Release commit SHA to publish (defaults to latest default-branch commit)"
+        required: false
+        type: string
 
 permissions:
   contents: read
+
+concurrency:
+  group: npm-publish-trajectory
+  cancel-in-progress: false
 
 jobs:
   release:

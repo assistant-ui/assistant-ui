@@ -149,9 +149,6 @@ jobs:
             const { pendingChangesets } = await import(
               `${process.env.GITHUB_WORKSPACE}/scripts/pending-changesets.mjs`
             );
-            const { separatelyPublished } = await import(
-              `${process.env.GITHUB_WORKSPACE}/scripts/resolve-publish-targets.mjs`
-            );
 
             const changesets = pendingChangesets();
             if (changesets.length > 0) {
@@ -206,7 +203,6 @@ jobs:
 
               const current = JSON.parse(readFileSync(filePath, "utf8"));
               if (current.private === true) continue;
-              if (separatelyPublished.has(current.name)) continue;
 
               let previousVersion = null;
               try {

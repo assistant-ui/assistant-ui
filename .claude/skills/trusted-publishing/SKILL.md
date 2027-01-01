@@ -13,7 +13,7 @@ So: whenever you add a new publishable package (or notice one missing its config
 
 The release workflow only scans `packages/*` and publishes each package there whose `package.json` is not `"private": true`. So a new package under `packages/` needs this setup unless you mark it `"private": true` (as `@assistant-ui/ui` and `@assistant-ui/x-changelog` are). Anything outside `packages/` is never published regardless — e.g. `@assistant-ui/docs-site` and `@assistant-ui/shadcn-registry` live under `apps/`, so they're excluded by location.
 
-## The config values (for every package but one)
+## The config values (identical for every package in this repo)
 
 | Field | Value |
 |---|---|
@@ -23,8 +23,6 @@ The release workflow only scans `packages/*` and publishes each package there wh
 | Workflow filename | `npm-publish.yaml` |
 | Environment name | `npm Publish` |
 | Allowed actions | ✅ Allow `npm publish` **and** ✅ Allow `npm stage publish` |
-
-The exception is `@assistant-ui/trajectory`: its workflow filename is `npm-publish-trajectory.yaml` and its environment `npm-publish`. Give no other package that pair, because a run there publishes without an approval.
 
 These match the publish job in `.github/workflows/npm-publish.yaml`, which already runs in the `npm Publish` environment with `id-token: write`. No workflow change is needed per package — only the npm-side config below.
 
@@ -57,6 +55,10 @@ Verify afterward:
 npm trust list <PKG>      # shows the GitHub Actions trust entry
 npm access get status <PKG>   # only works post-first-publish; skip for a brand-new name
 ```
+
+## The second publisher of `@assistant-ui/trajectory`
+
+`npm-publish-trajectory.yaml` publishes this one package without an approval, so it has a second trusted publisher next to the one above: workflow filename `npm-publish-trajectory.yaml`, environment `npm-publish`. Add it without removing the first, which full releases use. Give no other package that pair.
 
 ## Or via the website
 
