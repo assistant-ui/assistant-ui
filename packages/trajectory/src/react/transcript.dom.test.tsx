@@ -478,6 +478,44 @@ describe("TrajectoryTreeTranscript in a page", () => {
     expect(await screen.findByText("src/index.ts")).not.toBeNull();
   });
 
+  it("keeps the colors and rows of a document's earlier calls as it grows, also while they are still being colored", async () => {
+    const call = (id: string): Action => ({
+      action_id: id,
+      name: "Bash",
+      arguments: { command: `if true; then echo "${id}"; fi` },
+    });
+    const calls = (count: number) =>
+      doc(["one", "two", "three", "four"].slice(0, count).map(call));
+    const row = (id: string) =>
+      document.querySelector(`[data-action-id="${id}"]`)!;
+    const colors = (id: string) =>
+      row(id).querySelectorAll("code [style*='color']").length;
+    const { rerender } = render(<TrajectoryTranscript document={calls(1)} />);
+    await waitFor(() => expect(row("one")).not.toBeNull());
+    rerender(<TrajectoryTranscript document={calls(2)} />);
+    rerender(<TrajectoryTranscript document={calls(3)} />);
+    await waitFor(() => {
+      for (const id of ["one", "two", "three"])
+        expect(colors(id)).toBeGreaterThan(0);
+    });
+
+    const earlier = ["one", "two", "three"].map(row);
+    const changed = vi.fn();
+    const observer = new MutationObserver(changed);
+    for (const element of earlier)
+      observer.observe(element, {
+        attributes: true,
+        characterData: true,
+        childList: true,
+        subtree: true,
+      });
+    rerender(<TrajectoryTranscript document={calls(4)} />);
+    await waitFor(() => expect(colors("four")).toBeGreaterThan(0));
+    observer.disconnect();
+    expect(["one", "two", "three"].map(row)).toEqual(earlier);
+    expect(changed).not.toHaveBeenCalled();
+  });
+
   it("resets turn keys and expanded state when switching runs while keeping mounted fallback deduplication", async () => {
     const runDoc = (id: string, steps: Step[]): TrajectoryDocument => ({
       meta: { schema_version: "trajectory-v1", document_type: "trajectories" },
