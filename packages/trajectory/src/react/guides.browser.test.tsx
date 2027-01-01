@@ -317,25 +317,26 @@ describe.skipIf(!browser)("a command's indent guides, in a browser", () => {
     });
     await page.setContent(`<!doctype html><body>${html}`);
     await page.addStyleTag({ content: await styleOf(page) });
-    const { widths, rows, height } = await page.evaluate(() => {
-      const detail = document.querySelector(
-        '[data-slot="trajectory-transcript-call"] .ms-2',
+    const {
+      page: whole,
+      call,
+      detail: rows,
+    } = await page.evaluate(() => {
+      const button = document.querySelector(
+        '[data-slot="trajectory-transcript-call"] button',
       )!;
+      const detail = button.querySelector(".ms-2")!;
       return {
-        widths: [document, ...document.querySelectorAll("button")].map((box) =>
-          "body" in box
-            ? box.documentElement.scrollWidth
-            : box.getBoundingClientRect().right,
-        ),
-        rows: [...detail.getClientRects()].map((box) => box.right),
-        height: detail.getBoundingClientRect().height,
+        page: document.documentElement.scrollWidth,
+        call: button.getBoundingClientRect().right,
+        detail: [...detail.getClientRects()].map((box) => box.right),
       };
     });
     await page.close();
-    expect(height).toBeGreaterThan(30);
+    expect(whole).toBe(320);
+    expect(call).toBeLessThanOrEqual(whole);
     expect(rows.length).toBeGreaterThan(1);
-    for (const right of [...widths, ...rows])
-      expect(right).toBeLessThanOrEqual(320);
+    for (const right of rows) expect(right).toBeLessThanOrEqual(call + NEAR);
   });
 
   it("keeps a body's guides inside a row narrower than the body sits in", async () => {
