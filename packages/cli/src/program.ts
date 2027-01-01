@@ -23,12 +23,17 @@ export function buildProgram() {
     // `cloud login` has its own `--no-open`.
     .enablePositionalOptions()
     .addCommand(setup)
-    .addCommand(addAgentGate(add))
+    .addCommand(addAgentGate(add, { addsToProject: () => true }))
     .addCommand(
       addAgentSetupHint(addAgentGate(create, { projectArgument: true })),
     )
     .addCommand(
-      addAgentSetupHint(addAgentGate(init, { projectArgument: true })),
+      addAgentSetupHint(
+        addAgentGate(init, {
+          projectArgument: true,
+          addsToProject: ({ yes, preset }) => yes === true && !preset,
+        }),
+      ),
     )
     .addCommand(mcp)
     .addCommand(codemodCommand)

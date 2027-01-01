@@ -243,6 +243,11 @@ describe("the gate message", () => {
     expect(AGENT_GATE_MESSAGE).toContain("in the background");
     expect(AGENT_GATE_MESSAGE).toContain("--unattended");
   });
+
+  it("names the one command for a project that already exists", () => {
+    expect(AGENT_GATE_MESSAGE).toContain("npx assistant-ui@latest init --yes");
+    expect(AGENT_GATE_MESSAGE).toContain("npx assistant-ui@latest add thread");
+  });
 });
 
 describe("typedCommand", () => {
@@ -420,21 +425,63 @@ describe("addAgentGate", () => {
     expect(exit).not.toHaveBeenCalled();
   });
 
-  it("gates the real init, create and add, and keeps --force out of their help", async () => {
-    process.env.CLAUDECODE = "1";
-    for (const args of [
-      ["init", "--yes"],
-      ["create", "my-app", "-t", "default"],
-      ["add", "thread"],
-    ]) {
+  describe("the real commands", () => {
+    // The real command with its gate; its action is replaced, so nothing installs.
+    const runReal = async (args: string[]) => {
       process.argv = ["node", "assistant-ui", ...args];
       const program = buildProgram().exitOverride();
-      await expect(program.parseAsync()).rejects.toThrow(
-        `exit ${AGENT_GATE_EXIT_CODE}`,
-      );
       const command = program.commands.find((c) => c.name() === args[0])!;
+      const action = vi.fn();
+      command.action(action);
+      let error: unknown;
+      try {
+        await program.parseAsync();
+      } catch (caught) {
+        error = caught;
+      }
+      return { command, action, error };
+    };
+    let project: string;
+    let empty: string;
+    beforeEach(() => {
+      process.env.CLAUDECODE = "1";
+      project = path.join(tmp, "project");
+      empty = path.join(tmp, "empty");
+      fs.mkdirSync(project);
+      fs.mkdirSync(empty);
+      fs.writeFileSync(path.join(project, "package.json"), "{}");
+    });
+
+    it.each([
+      ["init --yes", () => ["init", "--yes", "--cwd", project]],
+      ["init --yes with a directory", () => ["init", project, "--yes"]],
+      ["add", () => ["add", "thread", "--cwd", project]],
+    ])("lets an agent run %s in an existing project", async (_, args) => {
+      const { action, error } = await runReal(args());
+      expect(error).toBeUndefined();
+      expect(action).toHaveBeenCalledOnce();
+      expect(stderr).toBe("");
+    });
+
+    it.each([
+      ["init --yes in an empty folder", () => ["init", "--yes", "-c", empty]],
+      ["add in an empty folder", () => ["add", "thread", "-c", empty]],
+      ["init without --yes", () => ["init", "-c", project]],
+      [
+        "init with a preset, which scaffolds",
+        () => ["init", "--yes", "-c", project, "--preset", "https://x.test"],
+      ],
+      ["create", () => ["create", "my-app", "--cwd", project]],
+      [
+        "init for a new directory inside a project",
+        () => ["init", "my-app", "--yes", "-c", project],
+      ],
+    ])("stops an agent at %s", async (_, args) => {
+      const { command, action, error } = await runReal(args());
+      expect(action).not.toHaveBeenCalled();
+      expect((error as Error).message).toBe(`exit ${AGENT_GATE_EXIT_CODE}`);
+      expect(stderr).toBe(`${AGENT_GATE_MESSAGE}\n`);
       expect(command.helpInformation()).not.toContain("--force");
-    }
-    expect(stderr.split(AGENT_GATE_MESSAGE)).toHaveLength(4);
+    });
   });
 });

@@ -3,11 +3,12 @@
 /**
  * For coding agents: a standard chat UI uses assistant-ui's prestyled
  * components from its shadcn registry (`thread`, `thread-list`, ...), which
- * are copied into the project, not exported from this package. Run
- * `npx assistant-ui@latest setup` in the background (add `--unattended` when
- * nobody will answer), also in a project you already scaffolded: it keeps
- * running for the whole install and installs them with
- * `npx assistant-ui@latest init` and `npx assistant-ui@latest add thread`.
+ * are copied into the project, not exported from this package. In a project
+ * that already exists, one command adds them: `npx assistant-ui@latest init
+ * --yes`, or `npx assistant-ui@latest add thread` when it has a
+ * components.json. In an empty folder, run `npx assistant-ui@latest setup` in
+ * the background (add `--unattended` when nobody will answer); it keeps
+ * running for the whole install.
  * Build from the primitives below (`ThreadPrimitive`, `ComposerPrimitive`,
  * `MessagePrimitive`) only when the user asks for a fully custom UI.
  * `@assistant-ui/react-ui` is retired.

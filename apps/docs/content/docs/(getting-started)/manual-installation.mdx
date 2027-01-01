@@ -21,7 +21,7 @@ platforms: ["react"]
 npx assistant-ui@latest init
 ```
 
-Coding agents: outside a setup session, `init`, `create` and `add` stop with exit code 2 and point you to `npx assistant-ui@latest setup` (add `--unattended` when nobody will answer). To install without them, skip to [Manual Setup](#manual-setup), which uses the shadcn CLI.
+Coding agents: in a project that already exists, run `npx assistant-ui@latest init --yes`. In an empty folder, use `npx assistant-ui@latest setup` (add `--unattended` when nobody will answer); `init`, `create` and `add` stop there with exit code 2. To install without them, skip to [Manual Setup](#manual-setup), which uses the shadcn CLI.
 
   </Step>
   <Step>
