@@ -446,6 +446,7 @@ describe("addAgentGate", () => {
     let configuredNext: string;
     let vite: string;
     let empty: string;
+    const TSCONFIG = { compilerOptions: { paths: { "@/*": ["./*"] } } };
     const makeProject = (name: string, files: Record<string, unknown>) => {
       const dir = path.join(tmp, name);
       fs.mkdirSync(dir);
@@ -460,6 +461,7 @@ describe("addAgentGate", () => {
       project = makeProject("project", {
         "package.json": { dependencies: { next: "^16.0.0" } },
         "app/page.tsx": "",
+        "tsconfig.json": TSCONFIG,
       });
       vite = makeProject("vite", {
         "package.json": { devDependencies: { vite: "^8.0.0" } },
@@ -471,6 +473,7 @@ describe("addAgentGate", () => {
       configuredNext = makeProject("configured-next", {
         "package.json": { dependencies: { next: "^16.0.0" } },
         "app/page.tsx": "",
+        "tsconfig.json": TSCONFIG,
         "components.json": {},
       });
       empty = makeProject("empty", {});
@@ -495,11 +498,57 @@ describe("addAgentGate", () => {
       "src/app/assistant.tsx",
       "lib/utils.ts",
       "src/components/ui/button.tsx",
+      "lib/Utils.ts",
+      "src/components/UI/button.tsx",
+      "hooks/use-attachment-src.ts",
     ])("stops an agent at init --yes where %s exists already", async (file) => {
       const own = makeProject("own", {
         "package.json": { dependencies: { next: "^16.0.0" } },
         "app/page.tsx": "",
+        "tsconfig.json": TSCONFIG,
         [file]: "",
+      });
+      const { action, error } = await runReal(["init", "--yes", "-c", own]);
+      expect(action).not.toHaveBeenCalled();
+      expect((error as Error).message).toBe(`exit ${AGENT_GATE_EXIT_CODE}`);
+    });
+
+    it.each([
+      ["leads elsewhere", { "@/*": ["./source/*"] }],
+      ["leads to two places", { "@/*": ["./*"], "~/*": ["./app/*"] }],
+      ["does not exist", {}],
+    ])(
+      "stops an agent at init --yes where the import alias %s",
+      async (_, paths) => {
+        const own = makeProject("own", {
+          "package.json": { dependencies: { next: "^16.0.0" } },
+          "app/page.tsx": "",
+          "tsconfig.json": { compilerOptions: { paths } },
+        });
+        const { action, error } = await runReal(["init", "--yes", "-c", own]);
+        expect(action).not.toHaveBeenCalled();
+        expect((error as Error).message).toBe(`exit ${AGENT_GATE_EXIT_CODE}`);
+      },
+    );
+
+    it("lets an agent run init --yes with src/app and a commented tsconfig", async () => {
+      const own = makeProject("own", {
+        "package.json": { dependencies: { next: "^16.0.0" } },
+        "src/app/page.tsx": "",
+      });
+      fs.writeFileSync(
+        path.join(own, "tsconfig.json"),
+        '{ "compilerOptions": { /* alias */ "paths": { "@/*": ["./src/*"], }, } }',
+      );
+      const { action } = await runReal(["init", "--yes", "-c", own]);
+      expect(action).toHaveBeenCalledOnce();
+    });
+
+    it("stops an agent at init --yes where app is a file", async () => {
+      const own = makeProject("own", {
+        "package.json": { dependencies: { next: "^16.0.0" } },
+        "tsconfig.json": TSCONFIG,
+        app: "",
       });
       const { action, error } = await runReal(["init", "--yes", "-c", own]);
       expect(action).not.toHaveBeenCalled();
