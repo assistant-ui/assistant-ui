@@ -122,13 +122,30 @@ describe("toTree", () => {
     [
       "both, for a compaction that also failed",
       { compaction: {}, error: { message: "Offline" } },
-      ["The agent went on from a summary of what is above.\nOffline"],
+      ["The agent went on from a summary of what is above.", "Offline"],
     ],
   ])("says in a system step %s", (_, step, said) => {
     const tree = toTree(doc([{ source: "system", content: [], ...step }]));
     expect(stepsOf(tree)[0]!.children.map((c) => textOf(c as Part))).toEqual(
       said,
     );
+  });
+
+  it("marks a system part that says what went wrong", () => {
+    const failed = (step: Partial<Step>) =>
+      stepsOf(
+        toTree(doc([{ source: "system", content: [], ...step }])),
+      )[0]!.children.map((c) => (c.data as { failed?: true }).failed);
+    const error = { message: "Offline" };
+    expect(failed({ error })).toEqual([true]);
+    expect(failed({ compaction: {} })).toEqual([undefined]);
+    expect(failed({ compaction: {}, error })).toEqual([undefined, true]);
+    expect(failed({ compaction: {}, error: { code: "x" } })).toEqual([
+      undefined,
+    ]);
+    const content = [{ type: "text", text: "Lost the connection" }];
+    expect(failed({ content })).toEqual([undefined]);
+    expect(failed({ content, error })).toEqual([true]);
   });
 
   it("places a subagent after the step whose call started it", () => {

@@ -17,6 +17,7 @@ import {
   BookOpenTextIcon,
   BotIcon,
   BrainIcon,
+  CircleAlertIcon,
   FilePenIcon,
   FilePlusIcon,
   FileTextIcon,
@@ -264,6 +265,7 @@ export function SystemRow({
         key={i}
         text={textOf(child)}
         tag={child.data.tag}
+        failed={child.data.failed}
         stepId={step.stepId}
       />
     ) : child.data.part === "reminder" ? (
@@ -312,10 +314,12 @@ function ReminderRow({ text }: { text: string }) {
 function SystemText({
   text,
   tag,
+  failed,
   stepId,
 }: {
   text: string;
   tag: string | undefined;
+  failed: true | undefined;
   stepId: number | undefined;
 }) {
   const [open, setOpen] = useState(false);
@@ -330,10 +334,29 @@ function SystemText({
   }, [tag, stepId, fallback]);
   const [first = "", ...more] = text.split("\n");
   return (
-    <li aria-label="System" className="min-w-0">
-      <Block quiet icon={<BellIcon className={ICON} strokeWidth={1.5} />}>
+    <li aria-label={failed ? "System error" : "System"} className="min-w-0">
+      <Block
+        quiet={!failed}
+        icon={
+          failed ? (
+            <CircleAlertIcon
+              className={cn(ICON, STATE_COLOR.failed)}
+              strokeWidth={1.5}
+            />
+          ) : (
+            <BellIcon className={ICON} strokeWidth={1.5} />
+          )
+        }
+      >
         {more.length === 0 ? (
-          <p className="text-[12.5px] break-words">{first}</p>
+          <p
+            className={cn(
+              "text-[12.5px] break-words",
+              failed && STATE_COLOR.failed,
+            )}
+          >
+            {first}
+          </p>
         ) : (
           <>
             <button
@@ -344,6 +367,7 @@ function SystemText({
               className={cn(
                 "focus-visible:ring-ring block w-full min-w-0 rounded-sm text-start text-[12.5px] outline-none focus-visible:ring-1",
                 open ? "break-words" : "truncate",
+                failed && STATE_COLOR.failed,
               )}
             >
               {first}

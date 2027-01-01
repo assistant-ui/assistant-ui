@@ -85,6 +85,23 @@ beforeAll(() => {
 
 afterEach(cleanup);
 
+it("sets an error the run hit apart from its notes", () => {
+  const run = doc([]);
+  run.trajectories[0]!.steps = [
+    { source: "system", error: { message: "Usage limit reached\nTry later" } },
+    { source: "system", content: [{ type: "text", text: "Usage is back" }] },
+  ];
+  render(<TrajectoryTreeTranscript tree={toTree(run)} />);
+  const [error, note] = [
+    screen.getByRole("listitem", { name: "System error" }),
+    screen.getByRole("listitem", { name: "System" }),
+  ];
+  expect(error.textContent).toBe("Usage limit reached");
+  expect(error.querySelector(".lucide-circle-alert")).not.toBeNull();
+  expect(note.textContent).toBe("Usage is back");
+  expect(note.querySelector(".lucide-bell")).not.toBeNull();
+});
+
 describe("TrajectoryTreeTranscript in a page", () => {
   it("wraps a written file's lines, each hanging past its indentation, and copies the file as written", async () => {
     const url = `https://example.com/${"a".repeat(120)}`;

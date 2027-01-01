@@ -70,10 +70,17 @@ const part = (
 ) => ({ ...content, data: { ...content.data, ...data } }) as Part;
 
 /** What a system step without words of its own records: that a summary replaced what is above, and why something failed. */
-const recordOf = ({ error, compaction }: Step) =>
-  [compaction && COMPACTED, compaction?.summary?.trim(), error?.message?.trim()]
-    .filter(Boolean)
-    .join("\n");
+function recordsOf({ error, compaction }: Step): Part[] {
+  const records: Part[] = [];
+  if (compaction) {
+    const text = [COMPACTED, compaction.summary?.trim()].filter(Boolean);
+    records.push(part(plainOf(text.join("\n")), { part: "system" }));
+  }
+  const reason = error?.message?.trim();
+  if (reason)
+    records.push(part(plainOf(reason), { part: "system", failed: true }));
+  return records;
+}
 
 /**
  * A step as the transcript draws it. `index` is its place among its
@@ -106,13 +113,16 @@ export function stepToTree(
     }
   } else if (step.source === "system") {
     const text = said(step);
-    const record = text ? undefined : recordOf(step);
-    if (record) children.push(part(plainOf(record), { part: "system" }));
+    if (!text) children.push(...recordsOf(step));
     for (const segment of text ? segmentsOf(text) : []) {
       if (typeof segment === "string") {
         const tag = /^\s*<([A-Za-z][\w:-]*)/.exec(segment)?.[1];
         children.push(
-          part(plainOf(segment), { part: "system", ...(tag && { tag }) }),
+          part(plainOf(segment), {
+            part: "system",
+            ...(tag && { tag }),
+            ...(step.error && { failed: true }),
+          }),
         );
       } else if ("reminder" in segment) {
         children.push(part(plainOf(segment.reminder), { part: "reminder" }));
