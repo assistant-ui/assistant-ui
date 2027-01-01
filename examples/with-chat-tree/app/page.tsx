@@ -4,7 +4,7 @@ import { ChatTreeThread } from "@/components/assistant-ui/chat-tree/chat-tree-th
 import type { ToolCallNode } from "@assistant-ui/chat-tree";
 import { useTreeChat } from "@assistant-ui/chat-tree/react";
 import { CloudSunIcon, LoaderIcon, UnplugIcon } from "lucide-react";
-import { useState } from "react";
+import { Suspense, useState } from "react";
 
 /** get_weather's own UI: the call's args while it runs, its result as a card. */
 function WeatherCard({ node }: { node: ToolCallNode }) {
@@ -50,8 +50,18 @@ function WeatherCard({ node }: { node: ToolCallNode }) {
 
 const tools = { get_weather: WeatherCard };
 
-export default function Home() {
-  const [id] = useState(() => crypto.randomUUID());
+function Chat() {
+  const [id] = useState(() =>
+    crypto.getRandomValues(new Uint32Array(4)).join("-"),
+  );
   const chat = useTreeChat({ api: "/api/chat", id });
   return <ChatTreeThread chat={chat} tools={tools} />;
+}
+
+export default function Home() {
+  return (
+    <Suspense>
+      <Chat />
+    </Suspense>
+  );
 }

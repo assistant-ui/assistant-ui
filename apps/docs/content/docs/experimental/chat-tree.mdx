@@ -145,9 +145,11 @@ Messages are only ever added, so if one on screen, or the one just sent, is miss
 "use client";
 
 import { ChatTreeRenderer, useTreeChat } from "@assistant-ui/chat-tree/react";
+import { Suspense, useState } from "react";
 import { MyToolUI } from "@/components/my-tool-ui";
 
-export default function Chat({ id }: { id: string }) {
+function Chat() {
+  const [id] = useState(() => crypto.getRandomValues(new Uint32Array(4)).join("-"));
   const chat = useTreeChat({ api: "/api/chat", id }); // { tree, status, send }
   return (
     <ChatTreeRenderer
@@ -158,6 +160,14 @@ export default function Chat({ id }: { id: string }) {
         h2: ({ node, ...props }) => <h2 className="text-lg font-semibold" {...props} />,
       }}
     />
+  );
+}
+
+export default function Home() {
+  return (
+    <Suspense>
+      <Chat />
+    </Suspense>
   );
 }
 ```
@@ -201,11 +211,21 @@ The `chat-tree-thread` registry item draws the tree in assistant-ui's styles: us
 
 import { ChatTreeThread } from "@/components/assistant-ui/chat-tree/chat-tree-thread";
 import { useTreeChat } from "@assistant-ui/chat-tree/react";
+import { Suspense, useState } from "react";
 import { WeatherCard } from "@/components/weather-card";
 
-export default function Home({ id }: { id: string }) {
+function Chat() {
+  const [id] = useState(() => crypto.getRandomValues(new Uint32Array(4)).join("-"));
   const chat = useTreeChat({ api: "/api/chat", id });
   return <ChatTreeThread chat={chat} tools={{ get_weather: WeatherCard }} />;
+}
+
+export default function Home() {
+  return (
+    <Suspense>
+      <Chat />
+    </Suspense>
+  );
 }
 ```
 

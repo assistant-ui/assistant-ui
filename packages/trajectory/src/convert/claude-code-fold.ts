@@ -18,7 +18,7 @@
 // The document doesn't depend on when it was made: a trajectory still running reads as running (convert marks an
 // old one "interrupted" for the pages that read it whole). Every step keeps its own model; the trajectory's model is
 // the one most output came from.
-import { toJson } from "./json.ts";
+import { isObj, num, parseObj, str, toJson, type Json } from "./json.ts";
 import { lineCounts } from "./line-counts.ts";
 import type {
   Action,
@@ -37,14 +37,6 @@ import {
   stepFields,
   type ChannelMemo,
 } from "./claude-code-channels.ts";
-
-export type Json = Record<string, any>;
-export const isObj = (v: unknown): v is Json =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
-export const str = (v: unknown): string | undefined =>
-  typeof v === "string" ? v : undefined;
-const num = (v: unknown): number | undefined =>
-  typeof v === "number" && Number.isFinite(v) ? v : undefined;
 
 /** An Anthropic usage as a trajectory counts it: input inclusive of the cache reads and writes. */
 export function usageFrom(u: unknown): Usage | undefined {
@@ -114,6 +106,23 @@ function changed(before = "", after = ""): [added: number, deleted: number] {
   const { add, del } = lineCounts(before, after);
   return [add, del];
 }
+
+/** Why a call has no output of its own, by what its result's line says: of several results it doesn't say whose it is. */
+function endedOf({ toolDenialKind: kind, permissionDecision: made }: Json) {
+  if (isObj(made) && made.decision === "reject") return "denied";
+  if (kind === "permission-rule") return "denied";
+  return kind === "user-rejected" ? "stopped" : undefined;
+}
+
+/** The texts of an object, by their names. */
+const textsIn = (value: unknown): Record<string, string> | undefined =>
+  isObj(value)
+    ? Object.fromEntries(
+        Object.entries(value).filter(
+          (one): one is [string, string] => typeof one[1] === "string",
+        ),
+      )
+    : undefined;
 
 const LINE_BREAK = /[\n\r\u2028\u2029]/;
 
@@ -358,6 +367,9 @@ const queuedPrompt = (o: Json): string | unknown[] | undefined => {
 };
 export const isStepLine = (o: Json) =>
   STEP_TYPES.has(o.type) || queuedPrompt(o) !== undefined;
+/** The id a prompt taken in mid-turn was sent with: its own line has another. */
+export const sentIdOf = (o: Json): string | undefined =>
+  queuedPrompt(o) === undefined ? undefined : str(o.attachment.source_uuid);
 /** A queued prompt's line as the user line it stands for. */
 export function asUser(o: Json): Json {
   const prompt = queuedPrompt(o);
@@ -988,6 +1000,15 @@ export function claudeCodeFold(options: ClaudeCodeFoldOptions): ClaudeCodeFold {
           action.error = { message: preview.slice(0, 2000) };
         }
         if (at) action.end_time = at;
+        const ended = results.length === 1 ? endedOf(o) : undefined;
+        const answers = isObj(o.toolUseResult)
+          ? textsIn(o.toolUseResult.answers)
+          : undefined;
+        if (ended || answers)
+          Object.assign(((action.extensions ??= {})[NAMESPACE] ??= {}), {
+            ...(ended && { ended }),
+            ...(answers && { answers }),
+          });
         const agentId = isObj(o.toolUseResult)
           ? str(o.toolUseResult.agentId)
           : undefined;
@@ -1053,9 +1074,11 @@ export function claudeCodeFold(options: ClaudeCodeFoldOptions): ClaudeCodeFold {
           );
         return;
       }
+      const sentId = o.isMeta === true ? undefined : sentIdOf(raw);
       push(
         {
           step_id: 0,
+          ...(sentId && { event_ids: [sentId] }),
           source:
             o.isMeta === true || o.promptSource === "system"
               ? "system"
@@ -1138,20 +1161,10 @@ export function claudeCodeFold(options: ClaudeCodeFoldOptions): ClaudeCodeFold {
     else if (o.type === "cost-state") cost = num(o.totalCostUSD) ?? cost;
   };
 
-  const parse = (text: string): Json | undefined => {
-    if (!text.trim()) return undefined;
-    try {
-      const o: unknown = JSON.parse(text);
-      return isObj(o) ? o : undefined;
-    } catch {
-      return undefined;
-    }
-  };
-
   const fold: ClaudeCodeFold = {
     line(text, n) {
       if (replay) throw new Error("claudeCodeFold: replay the lines first");
-      const o = parse(text);
+      const o = parseObj(text);
       if (!o) return;
       note(o);
       const line = place(o, n);
@@ -1186,7 +1199,7 @@ export function claudeCodeFold(options: ClaudeCodeFoldOptions): ClaudeCodeFold {
           }
         resetSteps();
       }
-      const o = parse(text);
+      const o = parseObj(text);
       if (o) {
         note(o);
         const uuid = str(o.uuid);

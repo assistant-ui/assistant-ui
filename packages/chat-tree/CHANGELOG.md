@@ -1,5 +1,12 @@
 # @assistant-ui/chat-tree
 
+## 0.0.2
+
+### Patch Changes
+
+- Updated dependencies [[`485d147`](https://github.com/assistant-ui/assistant-ui/commit/485d147a91860a707db81ea15cf8b2a77f4b6a48), [`a08ab7c`](https://github.com/assistant-ui/assistant-ui/commit/a08ab7c7915412eeda8c89a1bf8d0a335b1b5a18), [`2528328`](https://github.com/assistant-ui/assistant-ui/commit/2528328feedffd30519f3b566cfc4f86f102ccad), [`4b7e0db`](https://github.com/assistant-ui/assistant-ui/commit/4b7e0db7661e8e1d22d09aaf461cd8c8401f5c0a), [`15acf09`](https://github.com/assistant-ui/assistant-ui/commit/15acf09e34133f183f5fb26470d2204e9cd04de3)]:
+  - @assistant-ui/trajectory@0.2.0
+
 ## 0.0.1
 
 ### Patch Changes

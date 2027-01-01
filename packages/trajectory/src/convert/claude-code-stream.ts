@@ -1,7 +1,7 @@
 // The answer Claude Code is writing, from its JSON stream, before its log has it. What was said so far goes through the
 // log's own fold as the lines Claude Code will write for it, so the message is the one readMessages gives later.
-import { claudeCodeFold, isObj, str, type Json } from "./claude-code-fold.ts";
-import { toJson } from "./json.ts";
+import { claudeCodeFold } from "./claude-code-fold.ts";
+import { isObj, str, toJson, type Json } from "./json.ts";
 import { messageFrom, type Message } from "./message.ts";
 
 /** What a delta adds to, by its type. A call's input is taken whole, when it is done. */
@@ -19,6 +19,8 @@ interface Answer {
   /** The stream's messages with the results of its calls. */
   results: Json[];
   usage: Json;
+  /** It came in whole pieces alone. */
+  isUnstreamed?: true;
   /** What `usage` says is final. */
   isCounted: boolean;
   stop?: unknown;
@@ -94,7 +96,9 @@ export function claudeCodeStream(): {
     if (event.type === "message_start") {
       const message = isObj(event.message) ? event.message : {};
       const id = str(message.id);
+      // what follows is nobody's, and no more of the answer before
       if (id) begin(id, message);
+      else answer = undefined;
       return !!id;
     }
     if (!answer) return false;
@@ -131,8 +135,10 @@ export function claudeCodeStream(): {
     if (to?.id !== id) {
       // one that wasn't streamed
       to = begin(id, message, str(piece.timestamp));
+      to.isUnstreamed = true;
       to.isCounted = isObj(message.usage);
-    }
+    } else if (to.isUnstreamed && isObj(message.usage))
+      to.usage = { ...message.usage };
     for (const block of contentOf(piece)) {
       const same = to.blocks.find(
         (one) =>
@@ -154,14 +160,24 @@ export function claudeCodeStream(): {
       (c) => c.type === "tool_result" && calls.has(c.tool_use_id),
     );
     if (!answer || !content.length) return false;
-    answer.results.push({
-      type: "user",
-      uuid: message.uuid,
-      parentUuid: answer.id,
-      timestamp: message.timestamp,
-      message: { content },
-      toolUseResult: message.tool_use_result,
-    });
+    const meta: unknown[] = Array.isArray(message.tool_result_meta)
+      ? message.tool_result_meta
+      : [];
+    for (const result of content) {
+      const own = meta.filter(isObj).find((m) => m.id === result.tool_use_id);
+      answer.results.push({
+        type: "user",
+        uuid: `${message.uuid} ${result.tool_use_id}`,
+        parentUuid: answer.id,
+        timestamp: message.timestamp,
+        message: { content: [result] },
+        ...(content.length === 1 && {
+          toolUseResult: message.tool_use_result,
+        }),
+        toolDenialKind: own?.non_execution_kind,
+        permissionDecision: own?.permission_decision,
+      });
+    }
     return true;
   };
 
@@ -179,7 +195,13 @@ export function claudeCodeStream(): {
         askedAt = str(m.written_at);
       else if (m.type === "result" && answer && !answer.isOver)
         isChanged = answer.isOver = true;
-      if (isChanged && answer) current = messageOf(answer);
+      if (isChanged && answer) {
+        const next = messageOf(answer);
+        // a finished piece often says what its deltas said
+        const isSame =
+          m.type === "assistant" && toJson(next) === toJson(current);
+        if (!isSame) current = next;
+      }
       return current;
     },
   };

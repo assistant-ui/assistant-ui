@@ -60,6 +60,10 @@ export interface MessageCall {
   bytes?: number;
   /** Why it failed, where its output doesn't say it. */
   error?: string;
+  /** Experimental. Why it has no output of its own: it wasn't allowed, by a person or a rule, or the turn was stopped. Claude Code's alone. */
+  ended?: "denied" | "stopped";
+  /** Experimental. What a person answered to a question the agent asked with this call, by the question's text. Claude Code's alone. */
+  answers?: Record<string, string>;
   /** For a call that started a sub-agent. `thread`: its own conversation, once the record names it. */
   subagent?: { name?: string; thread?: string };
 }
@@ -110,6 +114,10 @@ function callOf(action: Action, isRunning: boolean): MessageCall {
   const { text: output, bytes } = outputOf(action);
   const { agent_name: name, trajectory_id: thread } =
     action.canonical?.subagent ?? {};
+  const { ended, answers } = (action.extensions?.[NAMESPACE] ?? {}) as Pick<
+    MessageCall,
+    "ended" | "answers"
+  >;
   const why = action.errored ? action.error?.message : undefined;
   return {
     type: "call",
@@ -130,6 +138,8 @@ function callOf(action: Action, isRunning: boolean): MessageCall {
       ...(bytes !== undefined && { bytes }),
     }),
     ...(why && !output?.startsWith(why) && { error: head(why, PREVIEW) }),
+    ...(ended && { ended }),
+    ...(answers && { answers }),
     ...(action.canonical?.subagent && {
       subagent: { ...(name && { name }), ...(thread && { thread }) },
     }),

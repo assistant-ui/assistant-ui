@@ -74,6 +74,10 @@ const { messages, above } = readMessages(format, linesFromTheEnd, { count: 50 })
 
 A call's `preview` is the first 2,000 characters of its output. `readOutput(format, linesFromTheEnd, { message, call })` gives the whole of it, as the log holds it: `message` is the id of the message the call is in, and the lines can start at the log's end or anywhere below that message. Claude Code keeps a large output in a file of its own and only its start in the log. Pass `saved`, a function from that file's path in the agent's store to its text, and the output is the file's; it is asked only for this call's file. The path is the session's folder (its main log's path without `.jsonl`; a sub-agent's log has its session's), then `tool-results/` and the file's name. `bytes` is left out where neither the log nor a file holds the whole.
 
+A call in a Claude Code log can say more: `ended` is `"denied"` when it wasn't allowed (by a person or a rule) and `"stopped"` when the turn was stopped, and `answers` is what the person answered to an `AskUserQuestion`, by the question's text. Words that were taken in while it worked have the id they were sent with. What Claude Code writes in a person's name or in tags of its own is shown as what it is: that a turn was stopped is a `system` message, and a command is what was typed (`/compact`), its answer a `system` message.
+
+A message says of a picture or file only that it is there (`media`). `readMedia(format, linesFromTheEnd, { message, index })` gives the one itself as `{ mediaType, uri }`: `index` counts the message's `media` parts from 0. `uri` is a `data:` address, or the web address where the log has only that; undefined: the log doesn't hold it.
+
 `above` is where the page above starts, and undefined at the conversation's beginning: pass the lines that end at or before `above.at`, and `above.line` as `tip`. With `above.log`, those lines are in another Codex rollout, the one with that id. Rare things to know: Claude Code can write a session's last lines again under a compaction's summary, and a message written twice can then be on two pages, under one id; keep the upper one. The same goes for a person's words that were delivered twice, so a page can hold a message fewer than `count`. And where a line names a parent the log doesn't hold, the conversation begins at that line. Codex starts a sub-agent's rollout with a copy of its parent's history, unless it goes on after a revert, where the history is in another rollout; the first line says at which line the sub-agent's own begins. `codexStart(linesFromTheStart)` gives that place in bytes, reading no further than that line (0 where the first line says none, or where there is no copy): find it once for a file and pass it as `logFormats.codex({ path, session, start })`, and no page goes above it. Without `start` the copy is read as the rollout's own.
 
 T3 Code keeps no log but a database, so its threads have a reader of their own, which gives the same messages and pages:
@@ -105,7 +109,33 @@ for await (const message of query({
   show(stream.push(message));
 ```
 
-It has the id `readMessages` gives the answer later, and the same parts in the same order: thinking, text, and calls with their input (empty until it is whole), status and results. Its `status` is `streaming` until the model is done with it; from then on it is the log's message, but for some milliseconds in `at`. It stays until the next answer begins, also after the turn, since the log can be behind: show it after the log's messages while none of them has its id. An answer can begin before the log has the one before it, so a page that must never blink keeps that one too until the log has it. A subagent's own messages are left out, and so is what Claude Code says itself, such as an API error: that comes whole, in the log.
+It has the id `readMessages` gives the answer later, and the same parts in the same order: thinking, text, and calls with their input (empty until it is whole), status and results. Its `status` is `streaming` until the model is done with it; from then on it is the log's message, but for some milliseconds in `at`. An answer that broke off (its connection, or an older Claude Code that was stopped) can have a last, unfinished part that the log never gets. It stays until the next answer begins, also after the turn, since the log can be behind: `aheadOfLog`, below, joins the two. A subagent's own messages are left out, and so is what Claude Code says itself, such as an API error: that comes whole, in the log.
+
+### The log and the stream together
+
+> Experimental, like `readMedia` and a call's `ended` and `answers` above: these can change in any release.
+
+```ts
+import {
+  aheadOfLog,
+  claudeCodeStream,
+  readMessages,
+} from "@assistant-ui/trajectory/convert";
+
+const stream = claudeCodeStream();
+const ahead = aheadOfLog();
+
+function onMessage(message) {
+  ahead.put(stream.push(message));
+  show();
+}
+function show() {
+  const { messages } = readMessages(format, linesFromTheEnd(), { count: 50 });
+  draw(ahead.join(messages));
+}
+```
+
+`aheadOfLog` keeps what a conversation's log doesn't have yet. `put` takes each message `claudeCodeStream` or `codexStream` returns, and a person's own words under the id they were sent with, once the agent took them. `join` gives the log's last messages with those: each message once, in its place, as whichever of the two says more of it has it, and what the log lacks at the end. Nothing shows twice, and nothing goes away for a moment when an answer is finished or the next one begins. A message is let go once the log says as much, or has an answer that began after it: what the log lacks by then it will never have, such as half a sentence whose connection broke. Use one for each conversation, and read the log again whenever it grew.
 
 ## The transcript tree
 
@@ -127,35 +157,11 @@ A server converts step by step and caches: `treeContext(document)` once, then `s
 
 `toHast(tree)` turns a whole tree into plain hast for a static page (`hast-util-to-html` makes it HTML), each call a `<details>` fold.
 
-## `<safe-hast>`
+## Safe hast
 
-```ts
-import {
-  defineSafeHast,
-  type SafeHast,
-} from "@assistant-ui/trajectory/safe-hast-element";
+Safe hast is a closed part of [hast](https://github.com/syntax-tree/hast) for words a stranger may have written: paragraphs, headings, lists, tables, quotes, code, emphasis, and links to `http`, `https` and `mailto` addresses, with no raw HTML, picture, style, id or handler. A tree whose `data.written` is true wasn't read as Markdown, so its line breaks and spaces count.
 
-const tree: SafeHast = {
-  type: "root",
-  children: [
-    {
-      type: "element",
-      tagName: "p",
-      properties: {},
-      children: [{ type: "text", value: "Hello" }],
-    },
-  ],
-};
-
-defineSafeHast();
-const node = document.createElement("safe-hast");
-node.tree = tree;
-document.body.append(node);
-```
-
-`SafeHast` is a closed part of [hast](https://github.com/syntax-tree/hast) for words a stranger may have written: paragraphs, headings, lists, tables, quotes, code, emphasis, and links to `http`, `https` and `mailto` addresses, with no raw HTML, picture, style, id or handler. `<safe-hast>` draws one, without a framework. It makes every node by name from that set, never from markup, draws an element it doesn't know as its text, and colors code by its `data.tokens`. Give it a new tree as the text grows: it changes only what differs, so a selection stays. A tree whose `data.written` is true wasn't read as Markdown: the element keeps its line breaks and spaces (`white-space: pre-wrap`). It has no shadow root, so the page's own styles apply.
-
-The transcript below draws its prose with it. A server renders that prose as its text alone, which the element replaces in the browser.
+The transcript below draws it with an element of its own, `<safe-hast>`, which has no shadow root, so the page's own styles apply. A server renders that prose as its text alone, which the element replaces in the browser.
 
 ## The transcript in React
 
