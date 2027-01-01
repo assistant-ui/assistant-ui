@@ -141,6 +141,11 @@ export const columns = (value: number, least = 0) =>
 export const across = (count: number, share = "50%") =>
   `min(${count}ch, ${share})`;
 
+/** What most lines sit in by, at most. Up to here they do so in any row: working out a share of it slows the drawing of a long transcript. */
+const SHALLOW = 6;
+/** Where a deeper line starts at least, so that it stays right of those and of their guides. */
+const DEEPER = `${SHALLOW + 1}ch`;
+
 /**
  * Where a line starts and how far its wrapped rows hang. Its first row can
  * start left of its box by no more than the spaces `text` begins with, so
@@ -150,10 +155,15 @@ export const across = (count: number, share = "50%") =>
 export function hangOf([start, hang]: Line, text: string): CSSProperties {
   const from = columns(start);
   const first = Math.max(from - columns(hang), -widthOf(text));
+  if (from <= SHALLOW)
+    return {
+      paddingInlineStart: `${from}ch`,
+      textIndent: `${Math.min(first - from, 0)}ch`,
+    };
   return {
-    paddingInlineStart: across(from),
+    paddingInlineStart: `max(${DEEPER}, ${across(from)})`,
     // A percentage here is of what the padding leaves, which is the padding itself where that is half the row.
-    textIndent: `min(calc(${first}ch - ${across(from, "100%")}), 0px)`,
+    textIndent: `min(calc(${first}ch - max(${DEEPER}, ${across(from, "100%")})), 0px)`,
   };
 }
 
@@ -166,9 +176,10 @@ export function hangOf([start, hang]: Line, text: string): CSSProperties {
  */
 export const guideAt = (column: number, edge = 0) => {
   const at = columns(column, edge);
+  if (at >= 0 && at <= SHALLOW) return `${at}ch`;
   return at < 0
     ? `calc(-1 * ${across(-at, "100% + 4ch")})`
-    : `max(0px, ${across(at, "50% - 1ch")})`;
+    : `max(${SHALLOW}ch, ${across(at, "50% - 1ch")})`;
 };
 
 /** The columns a tab steps to, as a `<pre>` draws it (CSS `tab-size`'s default). */
