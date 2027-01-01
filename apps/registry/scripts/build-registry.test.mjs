@@ -102,6 +102,16 @@ test("the CLI and the registry agree on the shared native items", async () => {
   );
 });
 
+test("utils installs where the project's lib alias points", async () => {
+  const { registry } = await import("../src/registry.ts");
+  const utils = registry.find((item) => item.name === "utils");
+  // shadcn reads a target from the project's root and ignores the aliases.
+  assert.deepEqual(
+    utils.files.map((file) => [file.path, file.target]),
+    [["lib/utils.ts", undefined]],
+  );
+});
+
 test("every item that uses the collapsible animations ships their keyframes", async () => {
   const { registry } = await import("../src/registry.ts");
   const animated = registry.filter((item) =>
