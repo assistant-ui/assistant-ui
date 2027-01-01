@@ -367,6 +367,16 @@ describe("add without a terminal", () => {
     expect(shadcn.printed()).toContain("Components added successfully!");
   });
 
+  it("does not judge --path by a preview that ignores it", async () => {
+    shadcn.set({ files: { "thread.tsx": "thread" } });
+
+    await run("--path", "custom");
+    add.setOptionValueWithSource("path", undefined, "default");
+
+    expect(process.exitCode).toBeUndefined();
+    expect(shadcn.calls()).toEqual(["add"]);
+  });
+
   it("replaces the user's own file with --overwrite", async () => {
     fs.writeFileSync(path.join(root, "thread.tsx"), "mine");
     shadcn.set({ files: { "thread.tsx": "thread" } });

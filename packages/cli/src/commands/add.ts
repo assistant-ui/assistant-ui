@@ -108,8 +108,14 @@ export const add = new Command()
     );
     // Without a terminal, shadcn can stop at a question about an existing file
     // with exit code 0, so the files themselves have to show what it did.
+    // shadcn's preview ignores --path, so there it cannot tell the files.
     let preview: PreviewFile[] = [];
-    if (hasComponentsJson && !opts.overwrite && !process.stdin.isTTY) {
+    if (
+      hasComponentsJson &&
+      !opts.overwrite &&
+      !opts.path &&
+      !process.stdin.isTTY
+    ) {
       try {
         preview = await previewAdd(
           packageManager,

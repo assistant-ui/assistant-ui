@@ -72,7 +72,7 @@ This will:
 
 When `init` sets up an existing project in a non-interactive shell such as CI, pass `--yes`. Without it, `init` exits with an error because it cannot prompt.
 
-`init` first checks which files it will write. If one of them exists already with other content, it asks before it replaces anything; with `--yes` it lists those files, changes nothing and exits with code 1. Move or rename them, or pass `--overwrite` to replace them. In a Next.js project without the App Router, `init` stops and says how to add only the components.
+`init` first checks which files it will write. If one of them exists already with other content, it asks before it replaces that file; with `--yes` it lists those files, changes nothing and exits with code 1. Move or rename them, or pass `--overwrite` to replace them. Your global stylesheet is not part of this check: shadcn adds its theme there and replaces color variables of the same name, as listed above. In a Next.js project without the App Router, `init` stops and says how to add only the components.
 
 **When to use:**
 - Adding assistant-ui to an **existing** Next.js project
