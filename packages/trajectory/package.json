@@ -77,7 +77,7 @@
     "@types/react": "*",
     "react": "^18 || ^19",
     "react-dom": "^18 || ^19",
-    "statewire": "^0.38.0"
+    "statewire": "^0.38.0 || ^0.39.0"
   },
   "peerDependenciesMeta": {
     "@types/react": {
