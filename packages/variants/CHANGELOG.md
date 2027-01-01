@@ -1,5 +1,11 @@
 # @assistant-ui/variants
 
+## 0.0.9
+
+### Patch Changes
+
+- [#11990](https://github.com/assistant-ui/assistant-ui/pull/11990) [`52bcc23`](https://github.com/assistant-ui/assistant-ui/commit/52bcc23f3eeca9b4c1fa3fbd06317131b33127a1) - keep emoji intact when a clicked element's text or an agent's status text is shortened. ([@sameerkali](https://github.com/sameerkali))
+
 ## 0.0.8
 
 ### Patch Changes

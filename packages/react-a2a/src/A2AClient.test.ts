@@ -973,7 +973,7 @@ describe("A2AClient", () => {
       expect(url).toBe("https://agent.test/tasks/t1");
     });
 
-    it("includes history_length query param", async () => {
+    it("includes historyLength query param", async () => {
       fetchMock.mockResolvedValue(
         mockFetchResponse({ id: "t1", status: { state: "completed" } }),
       );
@@ -981,7 +981,7 @@ describe("A2AClient", () => {
       await client.getTask("t1", 5);
 
       const [url] = fetchMock.mock.calls[0]!;
-      expect(url).toBe("https://agent.test/tasks/t1?history_length=5");
+      expect(url).toBe("https://agent.test/tasks/t1?historyLength=5");
     });
 
     it("rejects malformed successful responses", async () => {
@@ -1024,13 +1024,24 @@ describe("A2AClient", () => {
         contextId: "ctx-1",
         status: "working",
         pageSize: 10,
+        pageToken: "tok1",
+        historyLength: 0,
+        statusTimestampAfter: "2026-01-01T00:00:00Z",
+        includeArtifacts: true,
       });
 
       const [url] = fetchMock.mock.calls[0]!;
-      expect(url).toContain("/tasks?");
-      expect(url).toContain("context_id=ctx-1");
-      expect(url).toContain("status=TASK_STATE_WORKING");
-      expect(url).toContain("page_size=10");
+      const { pathname, searchParams } = new URL(url);
+      expect(pathname).toBe("/tasks");
+      expect(Object.fromEntries(searchParams)).toEqual({
+        contextId: "ctx-1",
+        status: "TASK_STATE_WORKING",
+        pageSize: "10",
+        pageToken: "tok1",
+        historyLength: "0",
+        statusTimestampAfter: "2026-01-01T00:00:00Z",
+        includeArtifacts: "true",
+      });
     });
 
     it("rejects malformed successful responses", async () => {
@@ -2067,8 +2078,8 @@ describe("A2AClient", () => {
 
       const [url] = fetchMock.mock.calls[0]!;
       expect(url).toContain("/tasks/t1/pushNotificationConfigs?");
-      expect(url).toContain("page_size=5");
-      expect(url).toContain("page_token=tok1");
+      expect(url).toContain("pageSize=5");
+      expect(url).toContain("pageToken=tok1");
     });
 
     it("listTaskPushNotificationConfigs without pagination", async () => {

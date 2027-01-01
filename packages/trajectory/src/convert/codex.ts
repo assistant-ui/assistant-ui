@@ -208,6 +208,59 @@ function outputOf(
   };
 }
 
+/** PowerShell's options that can stand before the script it runs: the name, its shortest form, and if a value follows. */
+const PS_OPTIONS: [name: string, shortest: string, hasValue?: true][] = [
+  ["noprofile", "nop"],
+  ["noprofileloadtime", "noprofilel"],
+  ["nologo", "nol"],
+  ["noexit", "noe"],
+  ["noninteractive", "noni"],
+  ["interactive", "i"],
+  ["login", "l"],
+  ["sta", "sta"],
+  ["mta", "mta"],
+  ["importsystemmodules", "im"],
+  ["executionpolicy", "ex", true],
+  ["ep", "ep", true],
+  ["windowstyle", "w", true],
+  ["workingdirectory", "wo", true],
+  ["wd", "wd", true],
+  ["inputformat", "inp", true],
+  ["if", "if", true],
+  ["outputformat", "o", true],
+  ["of", "of", true],
+  ["configurationname", "config", true],
+  ["configurationfile", "configurationf", true],
+  ["custompipename", "cus", true],
+  ["settingsfile", "settings", true],
+  ["psconsolefile", "psc", true],
+  ["version", "v", true],
+];
+const isPowerShellOptions = (words: string[]) => {
+  for (let i = 0; i < words.length; i++) {
+    const word = /^[-/]{1,2}(\w+)$/.exec(words[i]!)?.[1]?.toLowerCase();
+    const option =
+      word &&
+      PS_OPTIONS.find(
+        ([name, shortest]) =>
+          name.startsWith(word) && word.startsWith(shortest),
+      );
+    if (!option) return false;
+    if (option[2] && ++i === words.length) return false;
+  }
+  return true;
+};
+const isCmdOptions = (words: string[]) =>
+  words.every(
+    (word) =>
+      word[0] === "/" &&
+      // Written together too: `/d/s`.
+      word
+        .slice(1)
+        .split("/")
+        .every((option) => /^([adqsuxy]|[eftv](:\w+)?)$/i.test(option)),
+  );
+
 /** A shell command as one line: the script of `bash -lc <script>` or `powershell.exe -Command <script>`, else its words. */
 function commandOf(v: unknown): string | undefined {
   if (typeof v === "string") return v || undefined;
@@ -216,11 +269,16 @@ function commandOf(v: unknown): string | undefined {
   const [shell = "", flag = "", script] = v;
   if (v.length === 3 && /(^|\/)(ba|z)?sh$/.test(shell) && /^-l?c$/.test(flag))
     return script;
+  // After another word it belongs to what runs: `-File build.ps1 -c Release`.
+  const before = v.slice(1, -2);
   if (
     v.length > 2 &&
     ((/(^|[\\/])(powershell|pwsh)(\.exe)?$/i.test(shell) &&
-      /^-c(ommand)?$/i.test(v.at(-2)!)) ||
-      (/(^|[\\/])cmd(\.exe)?$/i.test(shell) && /^\/c$/i.test(v.at(-2)!)))
+      /^-c(ommand)?$/i.test(v.at(-2)!) &&
+      isPowerShellOptions(before)) ||
+      (/(^|[\\/])cmd(\.exe)?$/i.test(shell) &&
+        /^\/c$/i.test(v.at(-2)!) &&
+        isCmdOptions(before)))
   )
     return v.at(-1);
   return v.join(" ");
@@ -312,13 +370,23 @@ export function directCallOf(
         args: { input: patchOf(isObj(item.changes) ? item.changes : {}) },
         output: [item.stderr, item.stdout].flatMap(partsOf),
       };
-    case "McpToolCall":
+    case "McpToolCall": {
       if (!str(item.server) || !str(item.tool)) return undefined;
+      const { content, structuredContent }: Json = isObj(item.result)
+        ? item.result
+        : {};
+      const parts = partsOf(content);
+      const shown = parts.filter((p) => p.type !== "text" || p.text?.trim());
+      const hasText = shown.some((p) => p.type === "text");
       return {
         name: `mcp__${item.server}__${item.tool}`,
         args: isObj(item.arguments) ? item.arguments : {},
-        output: partsOf(isObj(item.result) ? item.result.content : undefined),
+        output:
+          structuredContent != null && !hasText
+            ? [...shown, jsonPart(structuredContent)]
+            : parts,
       };
+    }
     case "ImageView":
       return { name: "view_image", args: { path: pathOf(item.path) } };
     case "Extension":

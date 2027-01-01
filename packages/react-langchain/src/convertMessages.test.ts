@@ -926,6 +926,44 @@ describe("convertLangChainBaseMessage image content parts", () => {
   });
 });
 
+describe("convertLangChainBaseMessage reasoning_content", () => {
+  const convert = (content: unknown, reasoning_content: unknown) =>
+    contentOf(
+      convertLangChainBaseMessage({
+        _getType: () => "ai",
+        id: "msg-reasoning",
+        content,
+        additional_kwargs: { reasoning_content },
+      }),
+    );
+
+  it("shows the reasoning a provider reports beside the content", () => {
+    expect(convert("19", "Add 12 and 7.")).toEqual([
+      { type: "reasoning", text: "Add 12 and 7." },
+      { type: "text", text: "19" },
+    ]);
+  });
+
+  it("shows reasoning once when a content block carries it", () => {
+    expect(
+      convert(
+        [
+          { type: "reasoning", reasoning: "Add 12 and 7." },
+          { type: "text", text: "19" },
+        ],
+        "Add 12 and 7.",
+      ),
+    ).toEqual([
+      { type: "reasoning", text: "Add 12 and 7." },
+      { type: "text", text: "19" },
+    ]);
+  });
+
+  it.each([null, "", 42])("ignores a %j value", (value) => {
+    expect(convert("19", value)).toEqual([{ type: "text", text: "19" }]);
+  });
+});
+
 describe("convertLangChainBaseMessage audio transcripts", () => {
   const audioMessage = (
     content: unknown,

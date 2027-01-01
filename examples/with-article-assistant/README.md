@@ -34,4 +34,4 @@ The docs page runs this same app as an Alto app, with no changes to its code. Th
 - the route handler runs in the app's own sandboxed origin;
 - the model string goes to Alto's AI gateway in place of Vercel's, so the app holds no key.
 
-The docs build copies the bundle to `public/alto/` with a content hash in its filename. `<AltoApp>` from `@alto-os/shell/react` embeds it, and `apps/docs/app/api/alto/ai` serves its model calls. `app/manifest.ts` is the app's manifest. Dark mode uses shadcn's class-based `.dark`: the page passes the docs theme as `colorScheme`, and Alto's sandbox puts the `dark` class on `<html>` before the app's first paint.
+The docs build copies the bundle to `public/alto/` with a content hash in its filename. `<AltoApp>` from `@alto-os/shell/react` embeds it, and `apps/docs/app/api/alto/ai` serves its model calls. `app/manifest.ts` is the app's manifest. Dark mode follows `prefers-color-scheme`: the page passes the docs theme as `colorScheme`, which the browser makes the app's own color scheme.
