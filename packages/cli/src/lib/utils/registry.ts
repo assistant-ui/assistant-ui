@@ -78,20 +78,20 @@ export function resolveRegistryItemUrl(
 }
 
 /**
- * True when shadcn installs every item at `urls` in a project without a
- * components.json. For any other item it asks whether to create one, and
- * exits with code 0 and nothing added when its input ends before an answer.
+ * True when shadcn needs a components.json to add a list that starts with the
+ * item at `url`; it decides by the first item alone. Without the file it asks
+ * whether to create one, and exits with code 0 and nothing added when its
+ * input ends before an answer. False when the registry doesn't say.
  */
-export async function installsWithoutConfig(urls: string[]): Promise<boolean> {
+export async function needsComponentsJson(url: string): Promise<boolean> {
   try {
-    const types = await Promise.all(
-      urls.map(async (url) => {
-        const item = (await (await fetch(url)).json()) as { type?: unknown };
-        return item.type;
-      }),
-    );
-    return types.every(
-      (type) => type === "registry:item" || type === "registry:file",
+    const response = await fetch(url);
+    if (!response.ok) return false;
+    const { type } = (await response.json()) as { type?: unknown };
+    return (
+      typeof type === "string" &&
+      type !== "registry:item" &&
+      type !== "registry:file"
     );
   } catch {
     return false;

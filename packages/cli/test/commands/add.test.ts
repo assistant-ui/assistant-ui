@@ -215,12 +215,20 @@ describe("add directory selection", () => {
   });
 
   describe("without a components.json", () => {
-    const run = (itemType: string) => {
+    const run = (
+      components: string[],
+      registry: (url: string) => Response = (url) =>
+        Response.json({
+          type: url.endsWith("/eve-chat.json")
+            ? "registry:item"
+            : "registry:component",
+        }),
+    ) => {
       const bare = path.join(root, "bare");
       fs.mkdirSync(bare, { recursive: true });
       fs.writeFileSync(path.join(bare, "package.json"), "{}");
-      vi.stubGlobal("fetch", async () => Response.json({ type: itemType }));
-      return add.parseAsync(["thread", "--cwd", "bare", "--use-npm"], {
+      vi.stubGlobal("fetch", async (url: string) => registry(url));
+      return add.parseAsync([...components, "--cwd", "bare", "--use-npm"], {
         from: "user",
       });
     };
@@ -230,6 +238,7 @@ describe("add directory selection", () => {
       vi.spyOn(console, "error").mockImplementation(() => {});
     });
     afterEach(() => {
+      process.exitCode = undefined;
       vi.unstubAllGlobals();
       vi.mocked(console.log).mockRestore();
       vi.mocked(console.error).mockRestore();
@@ -243,16 +252,22 @@ describe("add directory selection", () => {
         .join("\n");
 
     it("fails when shadcn exits without adding the component", async () => {
-      await expect(run("registry:component")).rejects.toThrow(
-        "process.exit(1)",
-      );
+      await run(["thread", "eve-chat"]);
+      expect(process.exitCode).toBe(1);
       expect(printed()).toContain("Nothing was added");
       expect(printed()).not.toContain("Components added successfully!");
     });
 
-    it("succeeds for an item that needs no components.json", async () => {
-      await run("registry:item");
+    it("succeeds when the first item needs no components.json, as shadcn then adds them all", async () => {
+      await run(["eve-chat", "thread"]);
+      expect(process.exitCode).toBeUndefined();
       expect(printed()).toContain("Components added successfully!");
+    });
+
+    it("does not claim a failure when the registry does not say what the item needs", async () => {
+      await run(["thread"], () => new Response("{}", { status: 503 }));
+      expect(process.exitCode).toBeUndefined();
+      expect(printed()).not.toContain("Nothing was added");
     });
   });
 });
