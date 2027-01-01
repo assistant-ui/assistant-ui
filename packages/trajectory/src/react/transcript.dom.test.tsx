@@ -9,6 +9,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Action, Step, TrajectoryDocument } from "../types.ts";
+import * as converter from "../tree.ts";
 import { toTree } from "../tree/convert.ts";
 import { highlight } from "../tree/highlight.ts";
 import { codeOf } from "../tree/markdown.ts";
@@ -20,6 +21,11 @@ import type {
 } from "../tree/nodes.ts";
 import { TrajectoryTranscript } from "./document.tsx";
 import { TrajectoryTreeTranscript } from "./transcript.tsx";
+
+vi.mock("../tree.ts", async (importOriginal) => {
+  const tree = await importOriginal<typeof import("../tree.ts")>();
+  return { ...tree, highlight: vi.fn(tree.highlight) };
+});
 
 const doc = (actions: Action[]): TrajectoryDocument => ({
   meta: { schema_version: "trajectory-v1", document_type: "trajectories" },
@@ -489,11 +495,19 @@ describe("TrajectoryTreeTranscript in a page", () => {
     const row = (id: string) =>
       document.querySelector(`[data-action-id="${id}"]`)!;
     const colors = (id: string) =>
-      row(id).querySelectorAll("code [style*='color']").length;
+      row(id).querySelectorAll("code [style*='--aui-tok-keyword']").length;
+    const first = Promise.withResolvers<void>();
+    vi.mocked(converter.highlight).mockImplementationOnce(async (tree) => {
+      await first.promise;
+      return highlight(tree);
+    });
     const { rerender } = render(<TrajectoryTranscript document={calls(1)} />);
     await waitFor(() => expect(row("one")).not.toBeNull());
     rerender(<TrajectoryTranscript document={calls(2)} />);
     rerender(<TrajectoryTranscript document={calls(3)} />);
+    await waitFor(() => expect(colors("three")).toBeGreaterThan(0));
+    expect(colors("one")).toBe(0);
+    first.resolve();
     await waitFor(() => {
       for (const id of ["one", "two", "three"])
         expect(colors(id)).toBeGreaterThan(0);
@@ -514,6 +528,11 @@ describe("TrajectoryTreeTranscript in a page", () => {
     observer.disconnect();
     expect(["one", "two", "three"].map(row)).toEqual(earlier);
     expect(changed).not.toHaveBeenCalled();
+
+    rerender(<TrajectoryTranscript document={calls(2)} />);
+    expect(row("three")).toBeNull();
+    expect(["one", "two"].map(row)).toEqual(earlier.slice(0, 2));
+    for (const id of ["one", "two"]) expect(colors(id)).toBeGreaterThan(0);
   });
 
   it("resets turn keys and expanded state when switching runs while keeping mounted fallback deduplication", async () => {

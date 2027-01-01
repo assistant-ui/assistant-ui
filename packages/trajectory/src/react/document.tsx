@@ -100,6 +100,14 @@ function useColoredTree(
     const before = held.current;
     const now = new Set(plain.keys.values());
     held.current = now;
+    const keep = (
+      was: ReadonlyMap<string, StepPart>,
+      more: readonly (readonly [string, StepPart])[] = [],
+    ) => {
+      const all = [...was, ...more].filter(([key]) => held.current.has(key));
+      return more.length === 0 && all.length === was.size ? was : new Map(all);
+    };
+    setColored((was) => keep(was));
     const fresh = new Map<string, StepPart>();
     for (const [part, key] of plain.keys)
       if (!before.has(key)) fresh.set(key, part);
@@ -107,13 +115,12 @@ function useColoredTree(
     // Finished for a later document too: one that grows faster than it is colored would never get its colors.
     loaded.highlight(structuredClone([...fresh.values()])).then(
       (parts) =>
-        setColored((was) => {
-          const all = new Map(was);
-          [...fresh.keys()].forEach((key, i) => all.set(key, parts[i]!));
-          for (const key of all.keys())
-            if (!held.current.has(key)) all.delete(key);
-          return all;
-        }),
+        setColored((was) =>
+          keep(
+            was,
+            [...fresh.keys()].map((key, i) => [key, parts[i]!] as const),
+          ),
+        ),
       (error: unknown) =>
         console.error("[trajectory-transcript] highlighting failed", error),
     );
