@@ -362,7 +362,7 @@ describe.skipIf(!browser)("a command's indent guides, in a browser", () => {
       const button = document.querySelector(
         '[data-slot="trajectory-transcript-call"] button',
       )!;
-      const detail = button.querySelector(".ms-2")!;
+      const detail = button.querySelector(".ms-1")!;
       return {
         page: document.documentElement.scrollWidth,
         call: button.getBoundingClientRect().right,
@@ -374,6 +374,44 @@ describe.skipIf(!browser)("a command's indent guides, in a browser", () => {
     expect(call).toBeLessThanOrEqual(whole);
     expect(rows.length).toBeGreaterThan(1);
     for (const right of rows) expect(right).toBeLessThanOrEqual(call + NEAR);
+  });
+
+  it("shows the whole sentence that says where the context was compacted in a row 320 wide", async () => {
+    const page = await browser!.newPage({
+      viewport: { width: 320, height: 900 },
+    });
+    const tree = toTree({
+      meta: { schema_version: "trajectory-v1", document_type: "trajectories" },
+      trajectories: [
+        {
+          type: "trajectory",
+          trajectory_id: "root",
+          trajectory: { status: "completed" },
+          steps: [
+            { source: "system", compaction: { summary: "Fixed the toggle." } },
+          ],
+        },
+      ],
+    })!;
+    await page.setContent(
+      `<!doctype html><body>${renderToStaticMarkup(<TrajectoryTreeTranscript tree={tree} />)}`,
+    );
+    await page.addStyleTag({ content: await styleOf(page) });
+    const { lines, hidden } = await page.evaluate(() => {
+      const row = document.querySelector('[aria-label="System"] button span')!;
+      const range = document.createRange();
+      range.selectNodeContents(row);
+      return {
+        lines: new Set([...range.getClientRects()].map((box) => box.top)).size,
+        hidden: [
+          row.scrollWidth - row.clientWidth,
+          row.scrollHeight - row.clientHeight,
+        ],
+      };
+    });
+    await page.close();
+    expect(lines).toBe(2);
+    for (const px of hidden) expect(px).toBeLessThanOrEqual(1);
   });
 
   it("keeps a body's guides inside a row narrower than the body sits in", async () => {
