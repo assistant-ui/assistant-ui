@@ -35,10 +35,6 @@
       "types": "./dist/react/tree.d.ts",
       "default": "./dist/react/tree.js"
     },
-    "./safe-hast-element": {
-      "types": "./dist/safe-hast-element.d.ts",
-      "default": "./dist/safe-hast-element.js"
-    },
     "./stream": {
       "types": "./dist/stream.d.ts",
       "default": "./dist/stream.js"
