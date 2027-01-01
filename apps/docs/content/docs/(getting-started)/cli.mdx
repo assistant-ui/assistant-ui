@@ -753,7 +753,7 @@ Use the `--overwrite` flag to replace existing components:
 npx assistant-ui@latest add thread --overwrite
 ```
 
-Without a terminal, such as in CI, nobody can answer shadcn's question about an existing file, and it stops there. `add` then lists what is missing and exits with code 1. To keep your files and add the rest, answer no to each question:
+Without a terminal, such as in CI, nobody can answer shadcn's question about an existing file, and it stops there. `add` then lists what is missing and exits with code 1. With `--path` it cannot tell, and may report success; check the folder yourself. To keep your files and add the rest, answer no to each question:
 
 ```bash
 yes n | npx assistant-ui@latest add thread-list
