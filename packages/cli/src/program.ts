@@ -33,7 +33,10 @@ export function buildProgram() {
         addAgentGate(init, {
           projectArgument: true,
           addsToProject: (folder, { yes, preset }) =>
-            yes === true && !preset && isNextProject(folder),
+            yes === true &&
+            !preset &&
+            isNextProject(folder) &&
+            !isShadcnProject(folder),
         }),
       ),
     )

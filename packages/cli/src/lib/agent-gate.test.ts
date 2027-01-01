@@ -443,6 +443,7 @@ describe("addAgentGate", () => {
     };
     let project: string;
     let configured: string;
+    let configuredNext: string;
     let vite: string;
     let empty: string;
     const makeProject = (name: string, files: Record<string, unknown>) => {
@@ -462,6 +463,10 @@ describe("addAgentGate", () => {
       });
       configured = makeProject("configured", {
         "package.json": { devDependencies: { vite: "^8.0.0" } },
+        "components.json": {},
+      });
+      configuredNext = makeProject("configured-next", {
+        "package.json": { dependencies: { next: "^16.0.0" } },
         "components.json": {},
       });
       empty = makeProject("empty", {});
@@ -484,6 +489,10 @@ describe("addAgentGate", () => {
     it.each([
       ["init --yes in an empty folder", () => ["init", "--yes", "-c", empty]],
       ["init --yes outside Next.js", () => ["init", "--yes", "-c", vite]],
+      [
+        "init --yes with a components.json, which adds nothing",
+        () => ["init", "--yes", "-c", configuredNext],
+      ],
       ["add in an empty folder", () => ["add", "thread", "-c", empty]],
       [
         "add without a components.json, which adds nothing",
