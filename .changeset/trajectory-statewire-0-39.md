@@ -2,4 +2,4 @@
 "@assistant-ui/trajectory": patch
 ---
 
-fix(trajectory): takes statewire 0.39 beside 0.38
+fix(trajectory): the optional peer `statewire` is 0.39

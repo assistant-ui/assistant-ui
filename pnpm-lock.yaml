@@ -7449,8 +7449,8 @@ importers:
         specifier: ^19.3.1
         version: 19.3.1(react@19.3.1)
       statewire:
-        specifier: ^0.38.0
-        version: 0.38.0(@modelcontextprotocol/server@2.6.0)(@types/react@19.3.4)(react@19.3.1)(tsx@4.23.16)(ws@8.23.4)
+        specifier: ^0.39.0
+        version: 0.39.0(@modelcontextprotocol/server@2.6.0)(@types/react@19.3.4)(react@19.3.1)(tsx@4.23.16)(ws@8.23.4)
       tailwindcss:
         specifier: ^4.3.5
         version: 4.3.5
@@ -7685,8 +7685,8 @@ importers:
         specifier: workspace:*
         version: link:../x-buildutils
       statewire:
-        specifier: ^0.38.0
-        version: 0.38.0(@modelcontextprotocol/server@2.6.0)(@types/react@19.3.4)(react@19.3.1)(tsx@4.23.16)(ws@8.23.4)
+        specifier: ^0.39.0
+        version: 0.39.0(@modelcontextprotocol/server@2.6.0)(@types/react@19.3.4)(react@19.3.1)(tsx@4.23.16)(ws@8.23.4)
       vitest:
         specifier: ^5.1.2
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.5.1))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
@@ -22863,8 +22863,8 @@ packages:
       ws:
         optional: true
 
-  statewire@0.38.0:
-    resolution: {integrity: sha512-rTlhN50tN4tQMvJ55LPwEsr6IzF4ovcKc9I6bHc+he0dlIZpdSAMeF6eLQKU79z39uOke6frQ42Qouf3otLOXg==}
+  statewire@0.39.0:
+    resolution: {integrity: sha512-w1vxyOAbs0SV2j+9OSQTnCsm/mOWJ1sVhXlbXg2IzGRMRZvq1KvXQP++yfuu4ao8GcsvAdxTt9CZ8Pd9sGGWfw==}
     peerDependencies:
       '@modelcontextprotocol/server': ^2.4.0
       react: ^18 || ^19
@@ -23243,8 +23243,8 @@ packages:
     engines: {node: '>=20.19.0'}
     hasBin: true
 
-  toolport@0.4.4:
-    resolution: {integrity: sha512-+dqOFh3veZSHf8/hUyT2nNmbFBUdK5jN3JAdqlUihXb0P3LXksxHEiYTS8xOatA7T9oHhwdgr0bMdCXmh+5fzw==}
+  toolport@0.5.0:
+    resolution: {integrity: sha512-DRjjl3ck/zL4TvPvUoVV3PaT1hBII3zQPT1/Akl4+pJHczk4xi+5JAp51SpsVPXmL/Xy+R0fUOU8XCjvygtqXw==}
     engines: {node: '>=20.19.0'}
     hasBin: true
     peerDependencies:
@@ -43323,12 +43323,12 @@ snapshots:
     transitivePeerDependencies:
       - '@types/react'
 
-  statewire@0.38.0(@modelcontextprotocol/server@2.6.0)(@types/react@19.3.4)(react@19.3.1)(tsx@4.23.16)(ws@8.23.4):
+  statewire@0.39.0(@modelcontextprotocol/server@2.6.0)(@types/react@19.3.4)(react@19.3.1)(tsx@4.23.16)(ws@8.23.4):
     dependencies:
       '@assistant-ui/passport': 0.1.6
       '@assistant-ui/tap': 0.9.29(@types/react@19.3.4)(react@19.3.1)
       react: 19.3.1
-      toolport: 0.4.4(tsx@4.23.16)
+      toolport: 0.5.0(tsx@4.23.16)
     optionalDependencies:
       '@modelcontextprotocol/server': 2.6.0
       ws: 8.23.4
@@ -43730,7 +43730,7 @@ snapshots:
       '@modelcontextprotocol/client': 2.6.0
       tsx: 4.23.16
 
-  toolport@0.4.4(tsx@4.23.16):
+  toolport@0.5.0(tsx@4.23.16):
     dependencies:
       '@modelcontextprotocol/client': 2.6.0
     optionalDependencies:
