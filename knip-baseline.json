@@ -23,7 +23,11 @@
   "devDependencies": {
     "package.json": ["sharp"],
     "packages/ai-sdk/package.json": ["@types/json-schema"],
-    "packages/assistant-stream/package.json": ["ai-v6", "ioredis-v5"],
+    "packages/assistant-stream/package.json": [
+      "ai-v6",
+      "ioredis-v5",
+      "redis-v5"
+    ],
     "packages/cloud/package.json": ["ai-v6"],
     "packages/generative-frame/package.json": ["react-native-web"],
     "packages/generative-ui/package.json": ["react-native-web"],
