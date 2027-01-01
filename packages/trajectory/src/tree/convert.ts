@@ -113,8 +113,11 @@ export function stepToTree(
     }
   } else if (step.source === "system") {
     const text = said(step);
-    if (!text) children.push(...recordsOf(step));
-    for (const segment of text ? segmentsOf(text) : []) {
+    const segments = text ? segmentsOf(text) : [];
+    // A reminder or a notice has words, but not the step's own.
+    if (!segments.some((segment) => typeof segment === "string"))
+      children.push(...recordsOf(step));
+    for (const segment of segments) {
       if (typeof segment === "string") {
         const tag = /^\s*<([A-Za-z][\w:-]*)/.exec(segment)?.[1];
         children.push(

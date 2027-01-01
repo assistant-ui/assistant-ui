@@ -148,6 +148,36 @@ describe("toTree", () => {
     expect(failed({ content, error })).toEqual([true]);
   });
 
+  it.each([
+    ["reminder", "<system-reminder>Be brief</system-reminder>"],
+    [
+      "notice",
+      "<task-notification><summary>Tests passed</summary></task-notification>",
+    ],
+  ])("keeps what a system step records next to a %s", (kind, text) => {
+    const tree = toTree(
+      doc([
+        {
+          source: "system",
+          content: [{ type: "text", text: `${text}\n\n${text}` }],
+          compaction: {},
+          error: { message: "Offline" },
+        },
+      ]),
+    );
+    const parts = stepsOf(tree)[0]!.children as Part[];
+    expect(parts.map((p) => p.data.part)).toEqual([
+      "system",
+      "system",
+      kind,
+      kind,
+    ]);
+    expect(textOf(parts[1]!)).toBe("Offline");
+    expect(toHtml(toHast(tree!))).toContain(
+      '<li class="system" data-status="failed"><p>Offline</p></li>',
+    );
+  });
+
   it("places a subagent after the step whose call started it", () => {
     const tree = toTree(
       doc(
