@@ -559,6 +559,47 @@ describe("codex scripts (exec)", () => {
     ],
     [["C:\\Windows\\system32\\cmd.exe", "/c", "dir"], "dir"],
     [["node", "-Command", "x"], "node -Command x"],
+    [["pwsh", "-ExecutionPolicy", "Bypass", "-command", "clean"], "clean"],
+    [
+      ["pwsh", "-File", "build.ps1", "-c", "Release"],
+      "pwsh -File build.ps1 -c Release",
+    ],
+    [
+      [
+        "C:\\PS\\PowerShell.EXE",
+        "-ep",
+        "Bypass",
+        "-f",
+        "b.ps1",
+        "-Command",
+        "x",
+      ],
+      "C:\\PS\\PowerShell.EXE -ep Bypass -f b.ps1 -Command x",
+    ],
+    [
+      ["powershell.exe", "-NoProfile", "dotnet", "build", "-c", "Release"],
+      "powershell.exe -NoProfile dotnet build -c Release",
+    ],
+    [
+      ["pwsh", "-Command", "./build.ps1", "-c", "Release"],
+      "pwsh -Command ./build.ps1 -c Release",
+    ],
+    [["pwsh", "/NoLogo", "-exec", "Bypass", "-c", "Get-Date"], "Get-Date"],
+    [
+      ["pwsh", "-wd", "/work", "build.ps1", "-c", "Release"],
+      "pwsh -wd /work build.ps1 -c Release",
+    ],
+    [["pwsh", "-EncodedCommand", "bHM="], "pwsh -EncodedCommand bHM="],
+    [["pwsh", "-l", "-CustomPipeName", "p", "-c", "Get-Date"], "Get-Date"],
+    [
+      ["pwsh", "-int", "build.ps1", "-c", "Release"],
+      "pwsh -int build.ps1 -c Release",
+    ],
+    [["pwsh", "-NoProfileLoadTime", "-c", "Get-Date"], "Get-Date"],
+    [["pwsh", "-ep", "-c", "Release"], "pwsh -ep -c Release"],
+    [["cmd.exe", "/d", "/v:on", "/c", "dir"], "dir"],
+    [["cmd", "/d/s", "/v", "/c", "dir"], "dir"],
+    [["cmd.exe", "/c", "cl", "/c", "main.c"], "cmd.exe /c cl /c main.c"],
   ])("reads the Windows command %j", (words, script) => {
     const doc = convert(
       exec(1, "c1"),
@@ -686,6 +727,38 @@ describe("codex scripts (exec)", () => {
       ["c3.script", "exec"],
     ]);
     expect(JSON.stringify(calls[3]!.children)).toContain("12 passed\\n12");
+  });
+
+  it("shows an MCP result that is only structured", () => {
+    const outputOf = (result: object) =>
+      convert(
+        exec(1, "c1"),
+        ran(1, 2, {
+          type: "McpToolCall",
+          id: "exec-1",
+          server: "db",
+          tool: "count",
+          status: "completed",
+          result,
+        }),
+      ).trajectories[0]!.steps[0]!.actions![0]!.output;
+    const structuredContent = { rows: 3 };
+
+    expect(outputOf({ content: [], structuredContent })).toEqual([
+      { type: "text", text: '{"rows":3}' },
+    ]);
+    const content = [{ type: "text", text: "3 rows" }];
+    expect(outputOf({ content, structuredContent })).toEqual(content);
+    expect(outputOf({ content: [], structuredContent: null })).toEqual([]);
+    const blank = [{ type: "text", text: " \n" }];
+    expect(outputOf({ content: blank, structuredContent })).toEqual([
+      { type: "text", text: '{"rows":3}' },
+    ]);
+    expect(outputOf({ content: blank })).toEqual(blank);
+    const picture = { type: "image", data: "AAAA", mimeType: "image/png" };
+    expect(
+      outputOf({ content: [...blank, picture], structuredContent }),
+    ).toMatchObject([{ type: "image" }, { type: "text", text: '{"rows":3}' }]);
   });
 
   it("shows a script that failed as failed, whatever it ran and whenever it did", () => {

@@ -2783,6 +2783,46 @@ describe("useLangGraphMessages", {}, () => {
     expect(result.current.messageMetadata.get("a")).toEqual({ step: 3 });
   });
 
+  it("replays a reasoning-only tuple over an earlier values snapshot", async () => {
+    const chunk = (reasoning_content: string) => ({
+      event: "messages",
+      data: [
+        {
+          id: "a",
+          type: "AIMessageChunk",
+          content: "",
+          additional_kwargs: { reasoning_content },
+        },
+        {},
+      ],
+    });
+    const stream = mockStreamCallbackFactory([
+      chunk("Add 12"),
+      {
+        event: "values",
+        data: {
+          messages: [
+            {
+              id: "a",
+              type: "ai",
+              content: "",
+              additional_kwargs: { reasoning_content: "Add 12" },
+            },
+          ],
+        },
+      },
+      chunk(" "),
+      chunk("and 7."),
+    ]);
+    const { result } = renderHook(() =>
+      useLangGraphMessages({ stream, appendMessage: appendLangChainChunk }),
+    );
+    await act(() => result.current.sendMessage([], {}));
+    expect(result.current.messages).toMatchObject([
+      { id: "a", additional_kwargs: { reasoning_content: "Add 12 and 7." } },
+    ]);
+  });
+
   it.each(["transcript", "data"])(
     "keeps audio %s that follows an earlier values snapshot",
     async (field) => {

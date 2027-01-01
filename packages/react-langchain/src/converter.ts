@@ -452,10 +452,19 @@ export const createLangChainStreamingTimingAccessors = <
   ): number => {
     const message = findAiMessage(messages, messageId);
     if (!message) return 0;
+    // Counted only when the content carries no reasoning, as the converters show it.
+    const reasoningContent = (
+      message.additional_kwargs as { reasoning_content?: unknown } | undefined
+    )?.reasoning_content;
+    const reasoningLength =
+      typeof reasoningContent === "string" && hasVisibleText(reasoningContent)
+        ? reasoningContent.length
+        : 0;
     const content = message.content;
-    if (typeof content === "string") return content.length;
-    if (!Array.isArray(content)) return 0;
+    if (typeof content === "string") return content.length + reasoningLength;
+    if (!Array.isArray(content)) return reasoningLength;
     let len = 0;
+    let blockReasoningLength = 0;
     for (const part of content as readonly (string | LangChainContentBlock)[]) {
       if (typeof part === "string") {
         len += part.length;
@@ -468,14 +477,15 @@ export const createLangChainStreamingTimingAccessors = <
           if (typeof part.text === "string") len += part.text.length;
           break;
         case "thinking":
-          if (hasVisibleText(part.thinking)) len += part.thinking.length;
+          if (hasVisibleText(part.thinking))
+            blockReasoningLength += part.thinking.length;
           break;
         case "reasoning":
-          len += getReasoningText(part).length;
+          blockReasoningLength += getReasoningText(part).length;
           break;
       }
     }
-    return len;
+    return len + (blockReasoningLength || reasoningLength);
   };
 
   const getToolCallCount = (

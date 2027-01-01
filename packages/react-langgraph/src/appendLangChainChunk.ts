@@ -42,6 +42,14 @@ const streamedBlock = (part: AiContentBlock | string) => {
     : block;
 };
 
+const getReasoningContent = (message: object): string => {
+  const { additional_kwargs } = message as {
+    additional_kwargs?: { reasoning_content?: unknown } | null;
+  };
+  const reasoning = additional_kwargs?.reasoning_content;
+  return typeof reasoning === "string" ? reasoning : "";
+};
+
 const getAudio = (message: object): Record<string, unknown> | undefined => {
   const { additional_kwargs } = message as { additional_kwargs?: unknown };
   return isRecord(additional_kwargs) && isRecord(additional_kwargs.audio)
@@ -51,6 +59,7 @@ const getAudio = (message: object): Record<string, unknown> | undefined => {
 
 export const hasStreamedContent = (chunk: LangChainMessageChunk): boolean => {
   if (chunk.tool_call_chunks?.length) return true;
+  if (getReasoningContent(chunk)) return true;
   const audio = getAudio(chunk);
   if (audio?.transcript || audio?.data) return true;
   if (!Array.isArray(chunk.content)) return !!chunk.content;
@@ -199,6 +208,8 @@ export const appendLangChainChunk = (
   }
 
   const toolCallChunks = (curr.tool_call_chunks ?? []).filter(isRecord);
+  const reasoningDelta =
+    prev?.type === "ai" ? getReasoningContent(curr) : undefined;
   const audioDelta = prev?.type === "ai" ? getAudio(curr) : undefined;
 
   if (!prev || prev.type !== "ai") {
@@ -360,11 +371,16 @@ export const appendLangChainChunk = (
 
   return {
     ...prev,
-    ...(audioDelta && {
+    ...((reasoningDelta || audioDelta) && {
       additional_kwargs: {
         ...prev.additional_kwargs,
-        audio: mergeAudio(getAudio(prev) ?? {}, audioDelta),
-      },
+        ...(reasoningDelta && {
+          reasoning_content: getReasoningContent(prev) + reasoningDelta,
+        }),
+        ...(audioDelta && {
+          audio: mergeAudio(getAudio(prev) ?? {}, audioDelta),
+        }),
+      } as NonNullable<AiMessage["additional_kwargs"]>,
     }),
     content: newContent,
     tool_calls: newToolCalls,

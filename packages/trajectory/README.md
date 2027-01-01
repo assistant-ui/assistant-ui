@@ -12,6 +12,19 @@ npm install @assistant-ui/trajectory
 
 `react` and `react-dom` are optional peers that only `/react` and `/react/tree` need; `statewire` is an optional peer that only `/stream/statewire` needs.
 
+## Agents and sources
+
+| Agent | Source | What it gives |
+| --- | --- | --- |
+| Claude Code | log files | documents (`claudeCode`, `claudeCodeFold`), the last messages (`readMessages`), a call's whole output (`readOutput`) |
+| | live stream: the CLI's JSON stream, or the Agent SDK's messages | the answer being written (`claudeCodeStream`) |
+| Codex | log files (rollouts) | documents (`codex`, `codexFold`), the last messages (`readMessages`), a call's whole output (`readOutput`) |
+| | live stream: the app-server's notifications | the answer being written (`codexStream`) |
+| T3 Code | database | documents (`t3code`, `t3codeFold`), the last messages (`readT3CodeMessages`) |
+| | live stream: its thread stream | documents that grow with it (`t3codeFold`) |
+| Antigravity | log files | documents (`antigravity`, `antigravityFold`) |
+| OpenCode | an exported session | documents (`fromOpenCode`) |
+
 ## Reading a document
 
 ```ts
@@ -61,6 +74,10 @@ const { messages, above } = readMessages(format, linesFromTheEnd, { count: 50 })
 
 A call's `preview` is the first 2,000 characters of its output. `readOutput(format, linesFromTheEnd, { message, call })` gives the whole of it, as the log holds it: `message` is the id of the message the call is in, and the lines can start at the log's end or anywhere below that message. Claude Code keeps a large output in a file of its own and only its start in the log. Pass `saved`, a function from that file's path in the agent's store to its text, and the output is the file's; it is asked only for this call's file. The path is the session's folder (its main log's path without `.jsonl`; a sub-agent's log has its session's), then `tool-results/` and the file's name. `bytes` is left out where neither the log nor a file holds the whole.
 
+A call in a Claude Code log can say more: `ended` is `"denied"` when it wasn't allowed (by a person or a rule) and `"stopped"` when the turn was stopped, and `answers` is what the person answered to an `AskUserQuestion`, by the question's text. Words that were taken in while it worked have the id they were sent with. What Claude Code writes in a person's name or in tags of its own is shown as what it is: that a turn was stopped is a `system` message, and a command is what was typed (`/compact`), its answer a `system` message.
+
+A message says of a picture or file only that it is there (`media`). `readMedia(format, linesFromTheEnd, { message, index })` gives the one itself as `{ mediaType, uri }`: `index` counts the message's `media` parts from 0. `uri` is a `data:` address, or the web address where the log has only that; undefined: the log doesn't hold it.
+
 `above` is where the page above starts, and undefined at the conversation's beginning: pass the lines that end at or before `above.at`, and `above.line` as `tip`. With `above.log`, those lines are in another Codex rollout, the one with that id. Rare things to know: Claude Code can write a session's last lines again under a compaction's summary, and a message written twice can then be on two pages, under one id; keep the upper one. The same goes for a person's words that were delivered twice, so a page can hold a message fewer than `count`. And where a line names a parent the log doesn't hold, the conversation begins at that line. Codex starts a sub-agent's rollout with a copy of its parent's history, unless it goes on after a revert, where the history is in another rollout; the first line says at which line the sub-agent's own begins. `codexStart(linesFromTheStart)` gives that place in bytes, reading no further than that line (0 where the first line says none, or where there is no copy): find it once for a file and pass it as `logFormats.codex({ path, session, start })`, and no page goes above it. Without `start` the copy is read as the rollout's own.
 
 T3 Code keeps no log but a database, so its threads have a reader of their own, which gives the same messages and pages:
@@ -77,6 +94,48 @@ const { messages, above } = readT3CodeMessages(
 `itemsFromTheEnd` gives the `payload_json` of the thread's turn items, ordered by `ordinal` and then `turn_item_id`, the last one first. `records` are its runs, run attempts, provider turns, nodes and runtime requests, as `t3codeFold` takes them. For the page above, pass the items from `above` on (`above.at` is its ordinal, `above.line` its id; that item too), and `above.line` as `tip`. T3 Code doesn't record where one answer of the model ends, so that is worked out from the order and times of the items, and a message's `id` is that of its first item. Read the database rather than T3 Code's thread stream where you can: the stream leaves out finished calls' outputs and diffs.
 
 Codex's app-server streams an answer before the rollout has it. Make one `const stream = codexStream()` for each thread and give `stream.push(notification)` each of its notifications, in order: it returns the answer being written, or undefined when there is none. An answer that begins with thinking or text has the id `readMessages` gives it later, where the rollout has that id once; one whose first item is a call has that call's id in the rollout instead.
+
+Claude Code writes an answer into its log once it is done. Until then it is in the JSON stream of `claude` (`--output-format stream-json --verbose --include-partial-messages`) and, as the same messages, in what the Agent SDK's `query` yields with `includePartialMessages: true`. Make one `const stream = claudeCodeStream()` for each session and give `stream.push(message)` each message, in order: it returns the answer being written, or the last one written, and undefined before the first.
+
+```ts
+import { query } from "@anthropic-ai/claude-agent-sdk";
+import { claudeCodeStream } from "@assistant-ui/trajectory/convert";
+
+const stream = claudeCodeStream();
+for await (const message of query({
+  prompt,
+  options: { includePartialMessages: true },
+}))
+  show(stream.push(message));
+```
+
+It has the id `readMessages` gives the answer later, and the same parts in the same order: thinking, text, and calls with their input (empty until it is whole), status and results. Its `status` is `streaming` until the model is done with it; from then on it is the log's message, but for some milliseconds in `at`. An answer that broke off (its connection, or an older Claude Code that was stopped) can have a last, unfinished part that the log never gets. It stays until the next answer begins, also after the turn, since the log can be behind: `aheadOfLog`, below, joins the two. A subagent's own messages are left out, and so is what Claude Code says itself, such as an API error: that comes whole, in the log.
+
+### The log and the stream together
+
+> Experimental, like `readMedia` and a call's `ended` and `answers` above: these can change in any release.
+
+```ts
+import {
+  aheadOfLog,
+  claudeCodeStream,
+  readMessages,
+} from "@assistant-ui/trajectory/convert";
+
+const stream = claudeCodeStream();
+const ahead = aheadOfLog();
+
+function onMessage(message) {
+  ahead.put(stream.push(message));
+  show();
+}
+function show() {
+  const { messages } = readMessages(format, linesFromTheEnd(), { count: 50 });
+  draw(ahead.join(messages));
+}
+```
+
+`aheadOfLog` keeps what a conversation's log doesn't have yet. `put` takes each message `claudeCodeStream` or `codexStream` returns, and a person's own words under the id they were sent with, once the agent took them. `join` gives the log's last messages with those: each message once, in its place, as whichever of the two says more of it has it, and what the log lacks at the end. Nothing shows twice, and nothing goes away for a moment when an answer is finished or the next one begins. A message is let go once the log says as much, or has an answer that began after it: what the log lacks by then it will never have, such as half a sentence whose connection broke. Use one for each conversation, and read the log again whenever it grew.
 
 ## The transcript tree
 

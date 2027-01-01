@@ -17,6 +17,36 @@ describe("createLangChainStreamingTimingAccessors", () => {
     });
     expect(accessors.getMessageContent?.(messages, "a2")).toBeUndefined();
   });
+
+  it.each([
+    { name: "beside a string", content: "19", length: 15 },
+    { name: "before any content", content: "", length: 13 },
+    {
+      name: "once when a content block repeats it",
+      content: [
+        { type: "reasoning", reasoning: "Add 12 and 7." },
+        { type: "text", text: "19" },
+      ],
+      length: 15,
+    },
+    {
+      name: "when the content block is empty",
+      content: [{ type: "thinking", thinking: "" }],
+      length: 13,
+    },
+  ])("counts reasoning_content $name", ({ content, length }) => {
+    const { getTextLength } = createLangChainStreamingTimingAccessors<{
+      id: string;
+      content: unknown;
+      additional_kwargs: unknown;
+    }>(() => "ai");
+    const message = {
+      id: "a1",
+      content,
+      additional_kwargs: { reasoning_content: "Add 12 and 7." },
+    };
+    expect(getTextLength([message], "a1")).toBe(length);
+  });
 });
 
 describe("convertLangChainContentBlock standard content blocks", () => {

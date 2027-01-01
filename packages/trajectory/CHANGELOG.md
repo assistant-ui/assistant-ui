@@ -1,5 +1,21 @@
 # @assistant-ui/trajectory
 
+## 0.1.9
+
+### Patch Changes
+
+- [#12089](https://github.com/assistant-ui/assistant-ui/pull/12089) [`5ff940a`](https://github.com/assistant-ui/assistant-ui/commit/5ff940ad3688642ab6da10139b05a0cc09d4a8ca) - feat: claudeCodeStream gives the answer Claude Code is writing, from its JSON stream or the Agent SDK's messages ([@Yonom](https://github.com/Yonom))
+
+- [#12091](https://github.com/assistant-ui/assistant-ui/pull/12091) [`4f0892e`](https://github.com/assistant-ui/assistant-ui/commit/4f0892ec2365b4f8220f58cc22491741b48f929c) - feat: aheadOfLog joins a log with its live stream; readMedia, denied and stopped calls, answers, and tidier Claude Code messages ([@Yonom](https://github.com/Yonom))
+
+## 0.1.8
+
+### Patch Changes
+
+- [#12052](https://github.com/assistant-ui/assistant-ui/pull/12052) [`e5a793f`](https://github.com/assistant-ui/assistant-ui/commit/e5a793fc34fac1dbc9fe55cd9d41358e11e78a27) - fix(trajectory): show the command Codex ran through PowerShell or cmd instead of its last argument, and MCP results that are only structured. ([@PohTeyToe](https://github.com/PohTeyToe))
+
+- [#11987](https://github.com/assistant-ui/assistant-ui/pull/11987) [`048dddf`](https://github.com/assistant-ui/assistant-ui/commit/048dddf76581dc58bd675ca6a69b0f9e08e4e894) - fix(trajectory): reset transcript turn state when switching runs ([@greglum](https://github.com/greglum))
+
 ## 0.1.7
 
 ### Patch Changes

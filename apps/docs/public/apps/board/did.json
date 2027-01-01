@@ -27,7 +27,7 @@
     {
       "id": "did:web:assistant-ui.com:apps:board#updates",
       "type": "AppOSUpdates",
-      "serviceEndpoint": "https://appos.assistant-ui.workers.dev/apps/board/did-web/updates.json"
+      "serviceEndpoint": "https://alto-os.com/apps/board/did-web/updates.json"
     }
   ]
 }
