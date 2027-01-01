@@ -251,7 +251,7 @@ describe("ElicitationForm", () => {
     expect(screen.queryByRole("button", { name: "B" })).toBeNull();
   });
 
-  it("mirrors the switch knob in right-to-left layouts", () => {
+  it("moves the switch knob from the reading start", () => {
     render(
       <ElicitationForm
         server="Calendar"
@@ -267,12 +267,8 @@ describe("ElicitationForm", () => {
     const track = screen.getByRole("switch", { name: "Notify" })
       .firstElementChild as HTMLElement;
     const knob = track.firstElementChild as HTMLElement;
-    expect([...knob.classList]).toEqual(
-      expect.arrayContaining([
-        "translate-x-3",
-        "rtl:-translate-x-3",
-        "[&:dir(ltr)]:translate-x-3",
-      ]),
-    );
+    // A start margin follows the closest direction; a translate does not.
+    expect(knob.classList).toContain("ms-3");
+    expect(knob.className).not.toContain("translate-x");
   });
 });

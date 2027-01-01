@@ -9,29 +9,22 @@ describe("SettingsPanel", () => {
   it.each([
     ["an editable", vi.fn()],
     ["a read-only", undefined],
-  ])(
-    "mirrors the knob of %s switch in right-to-left layouts",
-    (_, onToggle) => {
-      render(
-        <SettingsPanel
-          model="Sonnet"
-          models={["Sonnet"]}
-          systemPrompt=""
-          temperature={1}
-          toggles={[{ key: "tools", label: "Tool use", detail: "", on: true }]}
-          {...(onToggle && { onToggle })}
-        />,
-      );
+  ])("moves the knob of %s switch from the reading start", (_, onToggle) => {
+    render(
+      <SettingsPanel
+        model="Sonnet"
+        models={["Sonnet"]}
+        systemPrompt=""
+        temperature={1}
+        toggles={[{ key: "tools", label: "Tool use", detail: "", on: true }]}
+        {...(onToggle && { onToggle })}
+      />,
+    );
 
-      const knob = screen.getByRole("switch", { name: "Tool use" })
-        .firstElementChild as HTMLElement;
-      expect([...knob.classList]).toEqual(
-        expect.arrayContaining([
-          "translate-x-4",
-          "rtl:-translate-x-4",
-          "[&:dir(ltr)]:translate-x-4",
-        ]),
-      );
-    },
-  );
+    const knob = screen.getByRole("switch", { name: "Tool use" })
+      .firstElementChild as HTMLElement;
+    // A start margin follows the closest direction; a translate does not.
+    expect(knob.classList).toContain("ms-4");
+    expect(knob.className).not.toContain("translate-x");
+  });
 });

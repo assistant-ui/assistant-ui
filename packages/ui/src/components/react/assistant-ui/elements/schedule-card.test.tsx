@@ -6,7 +6,7 @@ import { ScheduleCard } from "./schedule-card";
 afterEach(cleanup);
 
 describe("ScheduleCard", () => {
-  it("mirrors the switch knob in right-to-left layouts", () => {
+  it("moves the switch knob from the reading start", () => {
     render(
       <ScheduleCard
         name="Triage"
@@ -19,12 +19,8 @@ describe("ScheduleCard", () => {
 
     const knob = screen.getByRole("switch", { name: "Pause Triage" })
       .firstElementChild as HTMLElement;
-    expect([...knob.classList]).toEqual(
-      expect.arrayContaining([
-        "translate-x-4",
-        "rtl:-translate-x-4",
-        "[&:dir(ltr)]:translate-x-4",
-      ]),
-    );
+    // A start margin follows the closest direction; a translate does not.
+    expect(knob.classList).toContain("ms-4");
+    expect(knob.className).not.toContain("translate-x");
   });
 });
