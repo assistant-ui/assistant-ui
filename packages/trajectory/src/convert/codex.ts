@@ -39,7 +39,7 @@ import type {
   TrajectoryWithSteps,
 } from "../types.ts";
 import { launcherSteps, stepFields } from "./claude-code-channels.ts";
-import { jsonPart } from "./json.ts";
+import { isObj, jsonPart, num, parseObj, str, type Json } from "./json.ts";
 import { withoutTag } from "../tree/scan.ts";
 import {
   NAMESPACE,
@@ -69,14 +69,6 @@ function roleOf(path: string): FileRole | undefined {
     ? { session: m[1]!.toLowerCase(), role: "main", log: true }
     : undefined;
 }
-
-type Json = Record<string, any>;
-const isObj = (v: unknown): v is Json =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
-const str = (v: unknown): string | undefined =>
-  typeof v === "string" ? v : undefined;
-export const num = (v: unknown): number | undefined =>
-  typeof v === "number" && Number.isFinite(v) ? v : undefined;
 
 const TAGS = ["environment_context", "user_instructions", "turn_aborted"];
 
@@ -624,15 +616,8 @@ export function codexFold({ path, session }: CodexFoldOptions): LogFold {
   };
 
   const line = (text: string, n: number) => {
-    if (!text.trim()) return;
-    let o: Json;
-    try {
-      const v: unknown = JSON.parse(text);
-      if (!isObj(v)) return;
-      o = v;
-    } catch {
-      return;
-    }
+    const o = parseObj(text);
+    if (!o) return;
     const at = str(o.timestamp);
     const p: Json = isObj(o.payload) ? o.payload : {};
     const ext = () => ({ [NAMESPACE]: { lines: [n, n] } });
