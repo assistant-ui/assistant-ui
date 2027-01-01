@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { AltoExample } from "@/components/pages/examples/alto-example";
+import { BuiltAltoExample } from "@/components/pages/examples/built-alto-example";
 import { Base } from "@/components/pages/examples/base";
 import { ChatGPT } from "@/components/pages/examples/chatgpt";
 import { Claude } from "@/components/pages/examples/claude";
@@ -10,7 +10,6 @@ import { Perplexity } from "@/components/pages/examples/perplexity";
 import { DemoIframe } from "@/components/pages/docs/demo-iframe";
 import { ClickToLoadFrame } from "@/components/pages/examples/click-to-load-frame";
 import { DocsRuntimeProvider } from "@/runtimes/docs";
-import { getAltoExampleSrc } from "@/lib/alto-examples";
 import { getExampleBySlug } from "@/lib/examples";
 
 function ThreadPreview({ children }: { children: ReactNode }) {
@@ -38,15 +37,9 @@ export function hasExamplePreview(slug: string): boolean {
 export function ExamplePreview({ slug }: { slug: string }): ReactNode {
   const item = getExampleBySlug(slug);
   if (item?.alto) {
-    const src = getAltoExampleSrc(item.alto);
-    if (!src)
-      return (
-        <p className="text-muted-foreground p-6 text-sm">
-          The example isn&apos;t built. Run{" "}
-          <code>pnpm build:alto-examples</code> in apps/docs.
-        </p>
-      );
-    return <AltoExample src={src} title={`${item.title} example`} />;
+    return (
+      <BuiltAltoExample name={item.alto} title={`${item.title} example`} />
+    );
   }
   switch (slug) {
     case "agentbase":
