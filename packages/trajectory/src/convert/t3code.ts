@@ -1005,7 +1005,8 @@ export function t3codeThread({
       case "error": {
         const failure: Json = isObj(item.failure) ? item.failure : {};
         const code = str(failure.code) ?? str(failure.class);
-        // T3 Code completes an error once a retry got through.
+        // T3 Code completes an error only once a retry got through (`makeProviderRetryTurnItem`
+        // titles it "Provider recovered"); a retry that ran out is written as failed.
         if (item.status === "completed" && isObj(item.retry))
           return said(
             [
