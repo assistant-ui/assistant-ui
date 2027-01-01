@@ -258,6 +258,14 @@ export const PROJECT_METADATA: ProjectMetadata[] = [
     path: "examples/with-resumable-stream",
     hasLocalComponents: false,
   },
+  {
+    name: "with-openui",
+    label: "OpenUI",
+    description: "OpenUI generative UI integration",
+    category: "example",
+    path: "examples/with-openui",
+    hasLocalComponents: false,
+  },
 ];
 
 // Examples that exist in the monorepo but are intentionally excluded from the CLI:
@@ -266,8 +274,6 @@ export const PROJECT_METADATA: ProjectMetadata[] = [
 // - with-store: In development, not ready for public use of the tap store.
 // - with-tap-runtime: In development, not ready for public use of the tap
 //     store.
-// - with-openui: npm refuses to install it, because OpenUI's packages accept
-//     only @assistant-ui/react 0.15 and zustand 4 as peers.
 
 export const templateNames = PROJECT_METADATA.filter(
   (m) => m.category === "template",
