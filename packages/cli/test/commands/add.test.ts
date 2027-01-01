@@ -213,4 +213,46 @@ describe("add directory selection", () => {
       fs.writeFileSync(packageJsonPath, original);
     }
   });
+
+  describe("without a components.json", () => {
+    const run = (itemType: string) => {
+      const bare = path.join(root, "bare");
+      fs.mkdirSync(bare, { recursive: true });
+      fs.writeFileSync(path.join(bare, "package.json"), "{}");
+      vi.stubGlobal("fetch", async () => Response.json({ type: itemType }));
+      return add.parseAsync(["thread", "--cwd", "bare", "--use-npm"], {
+        from: "user",
+      });
+    };
+
+    beforeEach(() => {
+      vi.spyOn(console, "log").mockImplementation(() => {});
+      vi.spyOn(console, "error").mockImplementation(() => {});
+    });
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      vi.mocked(console.log).mockRestore();
+      vi.mocked(console.error).mockRestore();
+    });
+    const printed = () =>
+      [
+        ...vi.mocked(console.log).mock.calls,
+        ...vi.mocked(console.error).mock.calls,
+      ]
+        .flat()
+        .join("\n");
+
+    it("fails when shadcn exits without adding the component", async () => {
+      await expect(run("registry:component")).rejects.toThrow(
+        "process.exit(1)",
+      );
+      expect(printed()).toContain("Nothing was added");
+      expect(printed()).not.toContain("Components added successfully!");
+    });
+
+    it("succeeds for an item that needs no components.json", async () => {
+      await run("registry:item");
+      expect(printed()).toContain("Components added successfully!");
+    });
+  });
 });

@@ -1,9 +1,12 @@
+import fs from "node:fs";
+import path from "node:path";
 import { Command } from "commander";
 import { logger } from "../lib/utils/logger";
 import { hasConfig } from "../lib/utils/config";
 import {
   detectRegistryPlatform,
   getComponentsJsonStyle,
+  installsWithoutConfig,
   resolveRegistryItemUrl,
 } from "../lib/utils/registry";
 import { runSpawn, SpawnExitError, SpawnSignalError } from "../lib/run-spawn";
@@ -104,6 +107,18 @@ export const add = new Command()
       }
       const message = error instanceof Error ? error.message : String(error);
       logger.error(`Failed to add components: ${message}`);
+      process.exit(1);
+    }
+
+    if (
+      !fs.existsSync(path.join(opts.cwd, "components.json")) &&
+      !(await installsWithoutConfig(
+        components.map((c) => resolveRegistryItemUrl(c, style, platform)),
+      ))
+    ) {
+      logger.error(
+        "Nothing was added: this project has no components.json, and shadcn got no answer to its questions about creating one. Create it first with 'assistant-ui init --yes' in a Next.js project or 'npx shadcn@latest init' in any other, then run this command again.",
+      );
       process.exit(1);
     }
 

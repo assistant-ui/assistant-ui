@@ -76,3 +76,24 @@ export function resolveRegistryItemUrl(
 
   return `${registryUrl}/${encodeURIComponent(component)}.json`;
 }
+
+/**
+ * True when shadcn installs every item at `urls` in a project without a
+ * components.json. For any other item it asks whether to create one, and
+ * exits with code 0 and nothing added when its input ends before an answer.
+ */
+export async function installsWithoutConfig(urls: string[]): Promise<boolean> {
+  try {
+    const types = await Promise.all(
+      urls.map(async (url) => {
+        const item = (await (await fetch(url)).json()) as { type?: unknown };
+        return item.type;
+      }),
+    );
+    return types.every(
+      (type) => type === "registry:item" || type === "registry:file",
+    );
+  } catch {
+    return false;
+  }
+}
