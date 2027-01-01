@@ -223,10 +223,14 @@ describe("add directory selection", () => {
             ? "registry:item"
             : "registry:component",
         }),
+      dependencies: Record<string, string> = {},
     ) => {
       const bare = path.join(root, "bare");
       fs.mkdirSync(bare, { recursive: true });
-      fs.writeFileSync(path.join(bare, "package.json"), "{}");
+      fs.writeFileSync(
+        path.join(bare, "package.json"),
+        JSON.stringify({ dependencies }),
+      );
       vi.stubGlobal("fetch", async (url: string) => registry(url));
       return add.parseAsync([...components, "--cwd", "bare", "--use-npm"], {
         from: "user",
@@ -256,6 +260,13 @@ describe("add directory selection", () => {
       expect(process.exitCode).toBe(1);
       expect(printed()).toContain("Nothing was added");
       expect(printed()).not.toContain("Components added successfully!");
+    });
+
+    it("points a React Native project at its own guide, not at shadcn init", async () => {
+      await run(["thread"], undefined, { "react-native": "0.86.3" });
+      expect(process.exitCode).toBe(1);
+      expect(printed()).toContain("docs/react-native#add-the-elements");
+      expect(printed()).not.toContain("shadcn@latest init");
     });
 
     it("succeeds when the first item needs no components.json, as shadcn then adds them all", async () => {

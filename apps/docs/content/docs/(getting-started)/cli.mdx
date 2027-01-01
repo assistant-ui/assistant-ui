@@ -313,7 +313,7 @@ npx assistant-ui@latest add [component]
 
 The `add` command runs `shadcn add` against the assistant-ui registry. It copies each component's source into your project, by default under `components/assistant-ui/elements/` (`--path` changes it), and installs the dependencies the component needs. The copied files are yours to edit; [Components you own](/docs/concepts/components) explains what the CLI copies and what stays a package.
 
-Most components need a `components.json` in the project. Without one, shadcn asks how to create it; where nobody can answer, such as in CI, `add` exits with code 1 and adds nothing. Create it first with `npx assistant-ui@latest init --yes` in a Next.js project, or `npx shadcn@latest init` in any other.
+Most components need a `components.json` in the project. Without one, shadcn asks how to create it; where nobody can answer, such as in CI, `add` exits with code 1 and adds nothing. Create it first with `npx assistant-ui@latest init --yes` in a Next.js project, or `npx shadcn@latest init --defaults --yes` in any other. For React Native, write it as [Add the elements](/docs/react-native#add-the-elements) shows.
 
 **Popular Components**
 

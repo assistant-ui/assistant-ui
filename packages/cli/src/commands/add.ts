@@ -117,7 +117,11 @@ export const add = new Command()
       ))
     ) {
       logger.error(
-        "Nothing was added: this project has no components.json, and shadcn got no answer to its questions about creating one. Create it first with 'npx assistant-ui@latest init --yes' in a Next.js project or 'npx shadcn@latest init' in any other, then run this command again.",
+        `Nothing was added: this project has no components.json, and shadcn got no answer to its questions about creating one. ${
+          platform === "native"
+            ? "Create it as https://www.assistant-ui.com/docs/react-native#add-the-elements shows"
+            : "Create it first with 'npx assistant-ui@latest init --yes' in a Next.js project or 'npx shadcn@latest init --defaults --yes' in any other"
+        }, then run this command again.`,
       );
       process.exitCode = 1;
       return;
