@@ -496,9 +496,12 @@ describe("TrajectoryTreeTranscript in a page", () => {
       document.querySelector(`[data-action-id="${id}"]`)!;
     const colors = (id: string) =>
       row(id).querySelectorAll("code [style*='--aui-tok-keyword']").length;
-    const first = Promise.withResolvers<void>();
+    let finishFirst = () => {};
+    const first = new Promise<void>((resolve) => {
+      finishFirst = resolve;
+    });
     vi.mocked(converter.highlight).mockImplementationOnce(async (tree) => {
-      await first.promise;
+      await first;
       return highlight(tree);
     });
     const { rerender } = render(<TrajectoryTranscript document={calls(1)} />);
@@ -507,7 +510,7 @@ describe("TrajectoryTreeTranscript in a page", () => {
     rerender(<TrajectoryTranscript document={calls(3)} />);
     await waitFor(() => expect(colors("three")).toBeGreaterThan(0));
     expect(colors("one")).toBe(0);
-    first.resolve();
+    finishFirst();
     await waitFor(() => {
       for (const id of ["one", "two", "three"])
         expect(colors(id)).toBeGreaterThan(0);
