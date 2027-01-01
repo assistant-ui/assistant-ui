@@ -45,8 +45,9 @@ import {
   channelSteps,
   type ChannelMemo,
 } from "./claude-code-channels.ts";
-import { canonicalOf, isObj, str, type Json } from "./claude-code-fold.ts";
-import { jsonPart, toJson } from "./json.ts";
+import { canonicalOf } from "./claude-code-fold.ts";
+import { isObj, jsonPart, str, toJson, type Json } from "./json.ts";
+import { plural } from "../format.ts";
 import {
   NAMESPACE,
   finish,
@@ -1004,6 +1005,17 @@ export function t3codeThread({
       case "error": {
         const failure: Json = isObj(item.failure) ? item.failure : {};
         const code = str(failure.code) ?? str(failure.class);
+        // T3 Code completes an error only once a retry got through (`makeProviderRetryTurnItem`
+        // titles it "Provider recovered"); a retry that ran out is written as failed.
+        if (item.status === "completed" && isObj(item.retry))
+          return said(
+            [
+              `Provider recovered (${plural(num(item.retry.attempt) ?? 1, "retry", "retries")})`,
+              str(failure.message),
+            ]
+              .filter(Boolean)
+              .join("\n\n"),
+          );
         return {
           content: [],
           error: {
@@ -1019,6 +1031,7 @@ export function t3codeThread({
         };
       }
       case "compaction": {
+        if (goingOn(item)) return said("Compacting context");
         if (["failed", "cancelled", "interrupted"].includes(item.status))
           return {
             content: [],

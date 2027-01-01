@@ -11,6 +11,7 @@ import {
   scaffoldProject,
   transformProject,
 } from "../../src/lib/create-project";
+import { PROJECT_METADATA } from "../../src/commands/create/metadata";
 import { DOWNLOAD_TIMEOUT_MS } from "../../src/lib/utils/download";
 
 const mocks = vi.hoisted(() => ({
@@ -562,6 +563,31 @@ describe("transformProject — hasLocalComponents: true", () => {
   });
 });
 
+describe("transformProject — every template and example", () => {
+  const repoRoot = path.resolve(import.meta.dirname, "../../../..");
+
+  it.each(PROJECT_METADATA)(
+    "makes $name stand on its own",
+    async ({ path: repoPath, hasLocalComponents }) => {
+      await scaffoldProject(repoPath, testDir, {
+        kind: "local",
+        rootDir: repoRoot,
+      });
+      await transformProject(testDir, { ...defaultOpts, hasLocalComponents });
+
+      // shadcn adds no component without one, and create still succeeds.
+      if (!hasLocalComponents)
+        expect(fs.existsSync(path.join(testDir, "components.json"))).toBe(true);
+
+      const leftovers = fs
+        .readdirSync(testDir, { recursive: true, encoding: "utf-8" })
+        .filter((file) => /\.(json|css|[cm]?[jt]sx?)$/.test(file))
+        .filter((file) => readFile(file).includes("../../packages/"));
+      expect(leftovers).toEqual([]);
+    },
+  );
+});
+
 describe("transformProject — hasLocalComponents: false", () => {
   beforeEach(() => {
     writeJSON("package.json", { name: "test", dependencies: {} });
@@ -597,6 +623,39 @@ describe("transformProject — hasLocalComponents: false", () => {
         tsconfig.compilerOptions.paths["@/components/ui/*"],
       ).toBeUndefined();
       expect(tsconfig.compilerOptions.paths["@/*"]).toEqual(["./*"]);
+    });
+
+    it("transforms every root tsconfig and keeps its other paths", async () => {
+      writeJSON("tsconfig.typecheck.json", {
+        extends: "./tsconfig.json",
+        compilerOptions: {
+          paths: {
+            "@/components/ui/*": [
+              "../../packages/ui/src/components/react-native/ui/*",
+            ],
+            "react-native": ["./node_modules/react-native/index.d.ts"],
+            "@/*": ["./*"],
+          },
+        },
+      });
+
+      await run();
+
+      expect(readJSON("tsconfig.typecheck.json")).toEqual({
+        extends: "./tsconfig.json",
+        compilerOptions: {
+          paths: {
+            "react-native": ["./node_modules/react-native/index.d.ts"],
+            "@/*": ["./*"],
+          },
+        },
+      });
+    });
+
+    it("stops at a tsconfig it cannot read", async () => {
+      fs.mkdirSync(path.join(testDir, "tsconfig.json"));
+
+      await expect(run()).rejects.toThrow("EISDIR");
     });
 
     it("rejects malformed JSONC", async () => {

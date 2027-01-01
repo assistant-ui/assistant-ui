@@ -277,7 +277,7 @@ export async function transformProject(
   transformPackageJson(projectDir);
 
   logger.step("Transforming project files...");
-  transformTsConfig(projectDir);
+  transformTsConfigs(projectDir);
   transformCssFiles(projectDir);
 
   const components = opts.hasLocalComponents
@@ -359,28 +359,28 @@ function transformPackageJson(projectDir: string): void {
   fs.writeFileSync(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`);
 }
 
-function parseTsConfig(content: string): any {
+function parseTsConfig(content: string, fileName: string): any {
   const errors: ParseError[] = [];
   const tsconfig = parseJsonc(content, errors, { allowTrailingComma: true });
   const error = errors[0];
   if (error) {
     throw new SyntaxError(
-      `Invalid tsconfig.json: ${printParseErrorCode(error.error)} at offset ${error.offset}`,
+      `Invalid ${fileName}: ${printParseErrorCode(error.error)} at offset ${error.offset}`,
     );
   }
   return tsconfig;
 }
 
-function transformTsConfig(projectDir: string): void {
-  const tsconfigPath = path.join(projectDir, "tsconfig.json");
-
-  if (!fs.existsSync(tsconfigPath)) {
-    return;
+function transformTsConfigs(projectDir: string): void {
+  for (const file of fs.readdirSync(projectDir)) {
+    if (!/^tsconfig.*\.json$/.test(file)) continue;
+    const fullPath = path.join(projectDir, file);
+    const content = fs.readFileSync(fullPath, "utf-8");
+    transformTsConfig(fullPath, parseTsConfig(content, file));
   }
+}
 
-  const content = fs.readFileSync(tsconfigPath, "utf-8");
-  const tsconfig = parseTsConfig(content);
-
+function transformTsConfig(tsconfigPath: string, tsconfig: any): void {
   // Remove workspace paths
   if (tsconfig.compilerOptions?.paths) {
     const workspaceKeys = new Set([

@@ -196,7 +196,7 @@ overrides:
   fflate@>=0.7.0 <0.7.5: ^0.7.5
   js-yaml@>=4.0.0 <4.3.2: ^4.3.2
   minimatch@>=10.0.0 <10.2.3: ^10.2.3
-  minimatch@>=11.0.0 <11.0.10: ^11.0.10
+  minimatch@>=11.0.0 <11.0.25: ^11.0.25
   path-to-regexp@>=6.0.0 <6.3.0: ^6.3.0
   path-to-regexp@>=8.0.0 <8.4.0: ^8.4.0
   seroval-plugins@>=1.0.0 <1.7.8: ^1.7.8
@@ -252,6 +252,9 @@ importers:
   api-surface:
     dependencies:
       '@ag-ui/client':
+        specifier: ^1.0.8
+        version: 1.0.8(zod@4.6.7)
+      '@ag-ui/core':
         specifier: ^1.0.8
         version: 1.0.8(zod@4.6.7)
       '@ai-sdk/provider':
@@ -2216,6 +2219,70 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.5.1))(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
 
+  examples/with-chat-tree:
+    dependencies:
+      '@ag-ui/core':
+        specifier: ^1.0.5
+        version: 1.0.8(zod@4.6.7)
+      '@ai-sdk/openai':
+        specifier: ^4.0.138
+        version: 4.0.138(zod@4.6.7)
+      '@assistant-ui/chat-tree':
+        specifier: workspace:*
+        version: link:../../packages/chat-tree
+      '@assistant-ui/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
+      ai:
+        specifier: ^7.1.9
+        version: 7.1.9(zod@4.6.7)
+      lucide-react:
+        specifier: ^1.94.0
+        version: 1.96.0(@types/react@19.3.4)(react@19.3.1)
+      next:
+        specifier: ^16.5.3
+        version: 16.5.3(@babel/core@8.1.9)(@opentelemetry/api@1.10.0)(@playwright/test@1.66.1)(@types/node@26.6.12)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      react:
+        specifier: ^19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: ^19.3.1
+        version: 19.3.1(react@19.3.1)
+      react-unist-statepatch:
+        specifier: workspace:*
+        version: link:../../packages/react-unist-statepatch
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@assistant-ui/x-buildutils':
+        specifier: workspace:*
+        version: link:../../packages/x-buildutils
+      '@tailwindcss/postcss':
+        specifier: ^4.3.5
+        version: 4.3.5
+      '@types/node':
+        specifier: ^26.6.12
+        version: 26.6.12
+      '@types/react':
+        specifier: ^19.3.4
+        version: 19.3.4
+      '@types/react-dom':
+        specifier: ^19.3.0
+        version: 19.3.0(@types/react@19.3.4)
+      postcss:
+        specifier: ^8.5.35
+        version: 8.5.35
+      tailwindcss:
+        specifier: ^4.3.5
+        version: 4.3.5
+      tw-animate-css:
+        specifier: ^1.5.0
+        version: 1.5.0
+      typescript:
+        specifier: ^7.1.2
+        version: 7.1.2
+
   examples/with-cloud:
     dependencies:
       '@ai-sdk/openai':
@@ -2707,6 +2774,9 @@ importers:
       '@types/react':
         specifier: ~19.3.4
         version: 19.3.4
+      '@types/react-dom':
+        specifier: ~19.3.0
+        version: 19.3.0(@types/react@19.3.4)
       tailwindcss:
         specifier: ^4.3.5
         version: 4.3.5
@@ -4061,6 +4131,9 @@ importers:
         specifier: ^19.3.1
         version: 19.3.1
     devDependencies:
+      '@types/node':
+        specifier: ^26.6.12
+        version: 26.6.12
       '@types/react':
         specifier: ^19.3.4
         version: 19.3.4
@@ -4268,8 +4341,8 @@ importers:
         specifier: ^19.3.1
         version: 19.3.1(react@19.3.1)
       redis:
-        specifier: ^6.4.0
-        version: 6.4.0(@opentelemetry/api@1.10.0)
+        specifier: ^5.12.1
+        version: 5.12.5(@opentelemetry/api@1.10.0)
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -4897,7 +4970,7 @@ importers:
         specifier: ^0.3.48
         version: link:../core
       assistant-stream:
-        specifier: ^0.3.66
+        specifier: ^0.3.67
         version: link:../assistant-stream
     devDependencies:
       '@assistant-ui/store':
@@ -4962,7 +5035,7 @@ importers:
         specifier: ^0.3.48
         version: link:../core
       '@assistant-ui/store':
-        specifier: ^0.3.27
+        specifier: ^0.3.28
         version: link:../store
       '@assistant-ui/tap':
         specifier: ^0.9.30
@@ -4971,7 +5044,7 @@ importers:
         specifier: workspace:^
         version: link:../cloud
       assistant-stream:
-        specifier: ^0.3.66
+        specifier: ^0.3.67
         version: link:../assistant-stream
     devDependencies:
       '@assistant-ui/x-buildutils':
@@ -5044,6 +5117,61 @@ importers:
       vitest:
         specifier: ^5.1.2
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.5.1))(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
+
+  packages/chat-tree:
+    dependencies:
+      '@assistant-ui/markdown':
+        specifier: workspace:^
+        version: link:../markdown
+      '@assistant-ui/trajectory':
+        specifier: workspace:^
+        version: link:../trajectory
+      '@types/hast':
+        specifier: ^3.0.5
+        version: 3.0.5
+      '@types/unist':
+        specifier: ^3.0.3
+        version: 3.0.3
+      unist-util-statepatch:
+        specifier: workspace:^
+        version: link:../unist-util-statepatch
+    devDependencies:
+      '@ag-ui/core':
+        specifier: ^1.0.5
+        version: 1.0.8(zod@4.6.7)
+      '@assistant-ui/x-buildutils':
+        specifier: workspace:*
+        version: link:../x-buildutils
+      '@assistant-ui/x-react18':
+        specifier: workspace:*
+        version: link:../x-react18
+      '@testing-library/react':
+        specifier: ^16.3.3
+        version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@types/react':
+        specifier: ^19.3.4
+        version: 19.3.4
+      ai:
+        specifier: ^7.1.9
+        version: 7.1.9(zod@4.6.7)
+      jsdom:
+        specifier: ^31.0.1
+        version: 31.0.1(@noble/hashes@2.5.1)
+      react:
+        specifier: ^19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: ^19.3.1
+        version: 19.3.1(react@19.3.1)
+      react-unist-statepatch:
+        specifier: workspace:*
+        version: link:../react-unist-statepatch
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.5.1))(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
 
   packages/cli:
     dependencies:
@@ -5179,7 +5307,7 @@ importers:
         specifier: ^0.3.5
         version: link:../cloud
       assistant-stream:
-        specifier: ^0.3.66
+        specifier: ^0.3.67
         version: link:../assistant-stream
       nanoid:
         specifier: ^6.0.2
@@ -5488,7 +5616,7 @@ importers:
         specifier: ^7.0.15
         version: 7.0.15
       assistant-stream:
-        specifier: ^0.3.66
+        specifier: ^0.3.67
         version: link:../assistant-stream
     devDependencies:
       '@assistant-ui/react':
@@ -5567,9 +5695,31 @@ importers:
 
   packages/markdown:
     dependencies:
+      '@types/hast':
+        specifier: ^3.0.5
+        version: 3.0.5
       markdown-it:
         specifier: ^15.2.2
         version: 15.2.2
+      markdown-it-footnote:
+        specifier: ^4.0.0
+        version: 4.2.0
+    devDependencies:
+      '@assistant-ui/x-buildutils':
+        specifier: workspace:*
+        version: link:../x-buildutils
+      commonmark-spec:
+        specifier: ^0.31.2
+        version: 0.31.2
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.5.1))(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
+
+  packages/markdown-renderers:
+    dependencies:
+      '@assistant-ui/markdown':
+        specifier: workspace:^
+        version: link:../markdown
     devDependencies:
       '@assistant-ui/x-buildutils':
         specifier: workspace:*
@@ -5583,9 +5733,6 @@ importers:
       '@types/react':
         specifier: ^19.3.4
         version: 19.3.4
-      commonmark-spec:
-        specifier: ^0.31.2
-        version: 0.31.2
       ink:
         specifier: ^8.0.0
         version: 8.0.0(@types/react@19.3.4)(react-devtools-core@8.0.1)(react@19.3.1)
@@ -5695,7 +5842,7 @@ importers:
         specifier: ^0.3.48
         version: link:../core
       '@assistant-ui/store':
-        specifier: ^0.3.27
+        specifier: ^0.3.28
         version: link:../store
       '@assistant-ui/tap':
         specifier: ^0.9.30
@@ -5704,7 +5851,7 @@ importers:
         specifier: ^0.3.5
         version: link:../cloud
       assistant-stream:
-        specifier: ^0.3.66
+        specifier: ^0.3.67
         version: link:../assistant-stream
       radix-ui:
         specifier: ^1.10.1
@@ -5765,13 +5912,13 @@ importers:
         specifier: ^0.3.48
         version: link:../core
       '@assistant-ui/generative-ui':
-        specifier: ^0.0.21
+        specifier: ^0.0.22
         version: link:../generative-ui
       '@assistant-ui/tap':
         specifier: workspace:^
         version: link:../tap
       assistant-stream:
-        specifier: ^0.3.66
+        specifier: ^0.3.67
         version: link:../assistant-stream
     devDependencies:
       '@assistant-ui/store':
@@ -5814,13 +5961,13 @@ importers:
         specifier: ^0.3.48
         version: link:../core
       '@assistant-ui/generative-ui':
-        specifier: ^0.0.21
+        specifier: ^0.0.22
         version: link:../generative-ui
       '@assistant-ui/tap':
         specifier: workspace:^
         version: link:../tap
       assistant-stream:
-        specifier: ^0.3.66
+        specifier: ^0.3.67
         version: link:../assistant-stream
       fast-json-patch:
         specifier: ^3.2.1
@@ -5869,7 +6016,7 @@ importers:
   packages/react-ai-sdk:
     dependencies:
       '@assistant-ui/ai-sdk':
-        specifier: ^0.0.27
+        specifier: ^0.0.28
         version: link:../ai-sdk
       ai:
         specifier: ^7.0.101
@@ -6016,7 +6163,7 @@ importers:
   packages/react-generative-ui:
     dependencies:
       '@assistant-ui/generative-ui':
-        specifier: ^0.0.21
+        specifier: ^0.0.22
         version: link:../generative-ui
     devDependencies:
       '@assistant-ui/react':
@@ -6062,7 +6209,7 @@ importers:
         specifier: '*'
         version: link:../cloud
       assistant-stream:
-        specifier: ^0.3.66
+        specifier: ^0.3.67
         version: link:../assistant-stream
     devDependencies:
       '@assistant-ui/store':
@@ -6249,7 +6396,7 @@ importers:
         specifier: '*'
         version: link:../cloud
       assistant-stream:
-        specifier: ^0.3.66
+        specifier: ^0.3.67
         version: link:../assistant-stream
     devDependencies:
       '@assistant-ui/store':
@@ -6289,7 +6436,7 @@ importers:
         specifier: ^0.3.48
         version: link:../core
       '@assistant-ui/react-langchain':
-        specifier: ^0.1.5
+        specifier: ^0.1.6
         version: link:../react-langchain
       '@assistant-ui/tap':
         specifier: workspace:^
@@ -6298,7 +6445,7 @@ importers:
         specifier: '*'
         version: link:../cloud
       assistant-stream:
-        specifier: ^0.3.66
+        specifier: ^0.3.67
         version: link:../assistant-stream
     devDependencies:
       '@assistant-ui/store':
@@ -6628,7 +6775,7 @@ importers:
         specifier: '*'
         version: link:../cloud
       assistant-stream:
-        specifier: ^0.3.66
+        specifier: ^0.3.67
         version: link:../assistant-stream
     devDependencies:
       '@assistant-ui/react':
@@ -6779,6 +6926,49 @@ importers:
       react-syntax-highlighter:
         specifier: ^16.1.2
         version: 16.1.2(react@19.3.1)
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.5.1))(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
+
+  packages/react-unist-statepatch:
+    dependencies:
+      '@types/hast':
+        specifier: ^3.0.5
+        version: 3.0.5
+      '@types/unist':
+        specifier: ^3.0.3
+        version: 3.0.3
+      unist-util-statepatch:
+        specifier: workspace:^
+        version: link:../unist-util-statepatch
+    devDependencies:
+      '@assistant-ui/markdown':
+        specifier: workspace:*
+        version: link:../markdown
+      '@assistant-ui/trajectory':
+        specifier: workspace:*
+        version: link:../trajectory
+      '@assistant-ui/x-buildutils':
+        specifier: workspace:*
+        version: link:../x-buildutils
+      '@assistant-ui/x-react18':
+        specifier: workspace:*
+        version: link:../x-react18
+      '@testing-library/react':
+        specifier: ^16.3.3
+        version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@types/react':
+        specifier: ^19.3.4
+        version: 19.3.4
+      jsdom:
+        specifier: ^31.0.1
+        version: 31.0.1(@noble/hashes@2.5.1)
+      react:
+        specifier: ^19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: ^19.3.1
+        version: 19.3.1(react@19.3.1)
       vitest:
         specifier: ^5.1.2
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.5.1))(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
@@ -7279,6 +7469,9 @@ importers:
       '@assistant-ui/ai-sdk':
         specifier: workspace:*
         version: link:../ai-sdk
+      '@assistant-ui/chat-tree':
+        specifier: workspace:*
+        version: link:../chat-tree
       '@assistant-ui/generative-ui':
         specifier: workspace:*
         version: link:../generative-ui
@@ -7354,6 +7547,9 @@ importers:
       react-syntax-highlighter:
         specifier: ^16.1.2
         version: 16.1.2(react@19.3.1)
+      react-unist-statepatch:
+        specifier: workspace:*
+        version: link:../react-unist-statepatch
       recharts:
         specifier: ^3.11.3
         version: 3.11.3(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react-is@19.3.1)(react@19.3.1)(redux@5.0.1)
@@ -7602,7 +7798,7 @@ importers:
         specifier: ^0.3.48
         version: link:../core
       '@assistant-ui/store':
-        specifier: ^0.3.27
+        specifier: ^0.3.28
         version: link:../store
       '@assistant-ui/tap':
         specifier: ^0.9.30
@@ -8819,8 +9015,8 @@ packages:
       next:
         optional: true
 
-  '@assistant-ui/tap@0.9.29':
-    resolution: {integrity: sha512-xmDNdFqYgb1AfdFw2gzIEnj24jXZNwqPoWqnj8Ubf8qLd0cJTlQdYAQaKjftn8503WjfuRoULDMSq9XWKNIiag==}
+  '@assistant-ui/tap@0.9.30':
+    resolution: {integrity: sha512-iMKnm2RVH5haJG/zlIdF0qJpH/Lwqur0NCiHSbiuB9vvNKvuK0IckTI+6QQahhkD3yzWmtDeYPRKNYz5eVW6HQ==}
     peerDependencies:
       '@types/react': '*'
       react: ^18 || ^19
@@ -13742,11 +13938,29 @@ packages:
     peerDependencies:
       react-router: 8.5.5
 
+  '@redis/bloom@5.12.5':
+    resolution: {integrity: sha512-+bPDFP7n495pPF0F4sNAZBXFJcvZ8oY3IhlDG2wMBbwgHV22sZa5rspQ0NNq4TcxCYETBvzZePMM3Gnqx2605g==}
+    engines: {node: '>= 18.19.0'}
+    peerDependencies:
+      '@redis/client': ^5.12.5
+
   '@redis/bloom@6.4.0':
     resolution: {integrity: sha512-haBv1OKeJoKxoAxwKEHPDKdoZaLIuWAKNr4VFRF2C3Rjjn7Ese5fijEW6295rMBIyddZfuIOcvH1aZ/yKzy8vQ==}
     engines: {node: '>= 20.0.0'}
     peerDependencies:
       '@redis/client': ^6.4.0
+
+  '@redis/client@5.12.5':
+    resolution: {integrity: sha512-7qaWn1/N8bvc1fnQE2UkiJ1h3FKTr9FX8XNec7xKCa8eCNdl5tQDv3vPBZulFmqeUCkswWLCf7y0We99iCTC8w==}
+    engines: {node: '>= 18.19.0'}
+    peerDependencies:
+      '@node-rs/xxhash': ^1.1.0
+      '@opentelemetry/api': '>=1 <2'
+    peerDependenciesMeta:
+      '@node-rs/xxhash':
+        optional: true
+      '@opentelemetry/api':
+        optional: true
 
   '@redis/client@6.4.0':
     resolution: {integrity: sha512-XEFSX0W1BUVFwtWC41vk5P/U5CqvacBWypFbmYHdF1gJeIYWWmEzsM2R5mPb+65SdODFQk7xuuMPFP6s1t9nhw==}
@@ -13760,17 +13974,35 @@ packages:
       '@opentelemetry/api':
         optional: true
 
+  '@redis/json@5.12.5':
+    resolution: {integrity: sha512-H0vmDsubtYun1VdcKIuKgfyzij6dF4X72l9/bllShUJo2VndUFz4ocQ8AVG4tfioqiNzV0Ox1InGVcSXTWmdMA==}
+    engines: {node: '>= 18.19.0'}
+    peerDependencies:
+      '@redis/client': ^5.12.5
+
   '@redis/json@6.4.0':
     resolution: {integrity: sha512-Dtxn3c2u5H5r3MA6kMrFI6iSOo4BIwibwkep94BMBD5ba1Eik1UYIwInX9lZ10RdUT4+BD7ZS9lAoORBvXUEYg==}
     engines: {node: '>= 20.0.0'}
     peerDependencies:
       '@redis/client': ^6.4.0
 
+  '@redis/search@5.12.5':
+    resolution: {integrity: sha512-Fi1RnXNNF9RtEJr08M+qCTIU+G3ZJ1XAJL3we4MnDkArBBHjvQ8e94/HUmRjFMxFPKqCozRVNHwe6A7HeXWUqQ==}
+    engines: {node: '>= 18.19.0'}
+    peerDependencies:
+      '@redis/client': ^5.12.5
+
   '@redis/search@6.4.0':
     resolution: {integrity: sha512-B4L2OD5BMwbOYewQ9KGJfukLUkRQz1gc91TEOxz76KLeJsLbHB0XXa7sKMNoB3JURPWvhuY0PE04fHQVYZPZKg==}
     engines: {node: '>= 20.0.0'}
     peerDependencies:
       '@redis/client': ^6.4.0
+
+  '@redis/time-series@5.12.5':
+    resolution: {integrity: sha512-0XoP5jbzYJ8eIIcCl4oiqQ5aYt8Z+5LZiRy2IP0stDa1vQdixMZ2SRihahBTRdTLU9e77UOkvPaih+7Rn0dtXA==}
+    engines: {node: '>= 18.19.0'}
+    peerDependencies:
+      '@redis/client': ^5.12.5
 
   '@redis/time-series@6.4.0':
     resolution: {integrity: sha512-5QpeIlX/r0h0//JfJ8h4/Il9i0SGHhnOkdcocOhFDp0pb8VgVCEkxeCkUx8IR3g3rlq+uiPIf4NCueveHS9Vbw==}
@@ -16796,6 +17028,10 @@ packages:
 
   cluster-key-slot@1.1.1:
     resolution: {integrity: sha512-rwHwUfXL40Chm1r08yrhU3qpUvdVlgkKNeyeGPOxnW8/SyVDvgRaed/Uz54AqWNaTCAThlj6QAs3TZcKI0xDEw==}
+    engines: {node: '>=0.10.0'}
+
+  cluster-key-slot@1.1.2:
+    resolution: {integrity: sha512-RMr0FhtfXemyinomL4hrWcYJxmX6deFdCxpJzhDttxgO1+bcCnkk+9drydLVDmAMG7NE6aN/fl4F7ucU/90gAA==}
     engines: {node: '>=0.10.0'}
 
   cmdk@1.1.1:
@@ -19921,6 +20157,9 @@ packages:
     resolution: {integrity: sha512-o5vL7aDWatOTX8LzaS1WMoaoxIiLRQJuIKKe2wAw6IeULDHaqbiqiggmx+pKvZDb1Sj+pE46Sn1T7lCqfFtg1Q==}
     engines: {node: '>=16'}
 
+  markdown-it-footnote@4.2.0:
+    resolution: {integrity: sha512-2Tc0V5GZH8zee/jbSBDYVhGpaLzpU2YEjA6+FnRRV4uSmTphiJxRB7WyTPPqIpSqCVVA52/3XsBx2S7ZdPfEqQ==}
+
   markdown-it@15.2.2:
     resolution: {integrity: sha512-pGN/uzpFJntXypDJ9SCeQaeDqppePXLyoXEjLWG1d0M5HEkMWCXyAG41SDoWZN80alIzb7HnbURo4ixRWiV32A==}
     hasBin: true
@@ -20424,10 +20663,6 @@ packages:
   minimatch@10.2.6:
     resolution: {integrity: sha512-vpLQEs+VLCr1nU0BXS07maYoFwlDAH0gngQuuttxIwutDFEMHq2blX+8vpgxDdK3J1PwjCJiep77OitTZ4Ll1A==}
     engines: {node: 18 || 20 || >=22}
-
-  minimatch@11.0.13:
-    resolution: {integrity: sha512-TWcAlkmh2ownNpGJH476QHAIPg4OOf/tp1RsGS6xsvdc9xmrhRvImOZamqTrcW6z22e/DAuMnGwGPS0loIE88w==}
-    engines: {node: 20 || >=22}
 
   minimatch@11.0.28:
     resolution: {integrity: sha512-jtXG/cRrI1RoEbBqbbMYLA/+rXk52vFbsbo5wW4+YnBnUwhQHbVT0/mPgdfwTlKq2m2MGRrWKELY/UomAaL0VQ==}
@@ -21932,6 +22167,10 @@ packages:
   redis-parser@3.0.0:
     resolution: {integrity: sha512-DJnGAeenTdpMEH6uAJRK/uiyEIH9WVsUmoLwzudwGJUwZPp80PDBWPHXSAGNPwNvIXAbe7MSUB1zQFugFml66A==}
     engines: {node: '>=4'}
+
+  redis@5.12.5:
+    resolution: {integrity: sha512-BtYbIVL3l4ebqvc3yRHAw6tfrO2pUk1E++L3TS+ntSeRfmb5sqDHMXc0oUBV4BMfNuwYn1AKUSIfj7W6Djf2rg==}
+    engines: {node: '>= 18.19.0'}
 
   redis@6.4.0:
     resolution: {integrity: sha512-8Xk9zRovBNDzIO3xRi036QFgijIZKeIPjQJ5VhgxV8nxkxDP5GlE5se71G1I4TnUTojbCtmfKzXpioxlDhHJvg==}
@@ -24466,7 +24705,7 @@ snapshots:
     optionalDependencies:
       next: 16.5.3(@babel/core@8.1.9)(@opentelemetry/api@1.10.0)(@playwright/test@1.66.1)(@types/node@26.6.12)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
 
-  '@assistant-ui/tap@0.9.29(@types/react@19.3.4)(react@19.3.1)':
+  '@assistant-ui/tap@0.9.30(@types/react@19.3.4)(react@19.3.1)':
     optionalDependencies:
       '@types/react': 19.3.4
       react: 19.3.1
@@ -25769,7 +26008,7 @@ snapshots:
       ignore: 7.0.8
       jiti: 2.7.0
       lovely-mermaid: 0.3.3
-      minimatch: 11.0.13
+      minimatch: 11.0.28
       proper-lockfile: 4.1.2
       quickjs-wasi: 3.6.2
       semver: 7.8.6
@@ -31943,21 +32182,43 @@ snapshots:
       - supports-color
       - typescript
 
+  '@redis/bloom@5.12.5(@redis/client@5.12.5(@opentelemetry/api@1.10.0))':
+    dependencies:
+      '@redis/client': 5.12.5(@opentelemetry/api@1.10.0)
+
   '@redis/bloom@6.4.0(@redis/client@6.4.0(@opentelemetry/api@1.10.0))':
     dependencies:
       '@redis/client': 6.4.0(@opentelemetry/api@1.10.0)
+
+  '@redis/client@5.12.5(@opentelemetry/api@1.10.0)':
+    dependencies:
+      cluster-key-slot: 1.1.2
+    optionalDependencies:
+      '@opentelemetry/api': 1.10.0
 
   '@redis/client@6.4.0(@opentelemetry/api@1.10.0)':
     optionalDependencies:
       '@opentelemetry/api': 1.10.0
 
+  '@redis/json@5.12.5(@redis/client@5.12.5(@opentelemetry/api@1.10.0))':
+    dependencies:
+      '@redis/client': 5.12.5(@opentelemetry/api@1.10.0)
+
   '@redis/json@6.4.0(@redis/client@6.4.0(@opentelemetry/api@1.10.0))':
     dependencies:
       '@redis/client': 6.4.0(@opentelemetry/api@1.10.0)
 
+  '@redis/search@5.12.5(@redis/client@5.12.5(@opentelemetry/api@1.10.0))':
+    dependencies:
+      '@redis/client': 5.12.5(@opentelemetry/api@1.10.0)
+
   '@redis/search@6.4.0(@redis/client@6.4.0(@opentelemetry/api@1.10.0))':
     dependencies:
       '@redis/client': 6.4.0(@opentelemetry/api@1.10.0)
+
+  '@redis/time-series@5.12.5(@redis/client@5.12.5(@opentelemetry/api@1.10.0))':
+    dependencies:
+      '@redis/client': 5.12.5(@opentelemetry/api@1.10.0)
 
   '@redis/time-series@6.4.0(@redis/client@6.4.0(@opentelemetry/api@1.10.0))':
     dependencies:
@@ -32548,7 +32809,7 @@ snapshots:
 
   '@statewire/cloudflare@0.9.0(@cloudflare/workers-types@5.20261223.1)(@modelcontextprotocol/server@2.6.0)(@types/react@19.3.4)(react@19.3.1)(ws@8.23.4)':
     dependencies:
-      '@assistant-ui/tap': 0.9.29(@types/react@19.3.4)(react@19.3.1)
+      '@assistant-ui/tap': 0.9.30(@types/react@19.3.4)(react@19.3.1)
       statewire: 0.33.1(@modelcontextprotocol/server@2.6.0)(@types/react@19.3.4)(react@19.3.1)(ws@8.23.4)
     optionalDependencies:
       '@cloudflare/workers-types': 5.20261223.1
@@ -34904,6 +35165,8 @@ snapshots:
   clsx@2.1.1: {}
 
   cluster-key-slot@1.1.1: {}
+
+  cluster-key-slot@1.1.2: {}
 
   cmdk@1.1.1(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
     dependencies:
@@ -38689,6 +38952,8 @@ snapshots:
 
   markdown-extensions@2.0.0: {}
 
+  markdown-it-footnote@4.2.0: {}
+
   markdown-it@15.2.2:
     dependencies:
       argparse: 3.0.5
@@ -39720,11 +39985,6 @@ snapshots:
   minimatch@10.2.6:
     dependencies:
       brace-expansion: 5.1.6
-
-  minimatch@11.0.13:
-    dependencies:
-      '@isaacs/nonrecursive-glob-match': 1.1.13
-      brace-expansion: 5.0.12
 
   minimatch@11.0.28:
     dependencies:
@@ -42122,6 +42382,17 @@ snapshots:
     dependencies:
       redis-errors: 1.2.0
 
+  redis@5.12.5(@opentelemetry/api@1.10.0):
+    dependencies:
+      '@redis/bloom': 5.12.5(@redis/client@5.12.5(@opentelemetry/api@1.10.0))
+      '@redis/client': 5.12.5(@opentelemetry/api@1.10.0)
+      '@redis/json': 5.12.5(@redis/client@5.12.5(@opentelemetry/api@1.10.0))
+      '@redis/search': 5.12.5(@redis/client@5.12.5(@opentelemetry/api@1.10.0))
+      '@redis/time-series': 5.12.5(@redis/client@5.12.5(@opentelemetry/api@1.10.0))
+    transitivePeerDependencies:
+      - '@node-rs/xxhash'
+      - '@opentelemetry/api'
+
   redis@6.4.0(@opentelemetry/api@1.10.0):
     dependencies:
       '@redis/bloom': 6.4.0(@redis/client@6.4.0(@opentelemetry/api@1.10.0))
@@ -43069,7 +43340,7 @@ snapshots:
   statewire@0.33.1(@modelcontextprotocol/server@2.6.0)(@types/react@19.3.4)(react@19.3.1)(ws@8.23.4):
     dependencies:
       '@assistant-ui/passport': 0.1.6
-      '@assistant-ui/tap': 0.9.29(@types/react@19.3.4)(react@19.3.1)
+      '@assistant-ui/tap': 0.9.30(@types/react@19.3.4)(react@19.3.1)
       react: 19.3.1
       toolport: 0.3.2
     optionalDependencies:
@@ -43081,7 +43352,7 @@ snapshots:
   statewire@0.38.3(@modelcontextprotocol/server@2.6.0)(@types/react@19.3.4)(react@19.3.1)(tsx@4.23.16)(ws@8.23.4):
     dependencies:
       '@assistant-ui/passport': 0.1.6
-      '@assistant-ui/tap': 0.9.29(@types/react@19.3.4)(react@19.3.1)
+      '@assistant-ui/tap': 0.9.30(@types/react@19.3.4)(react@19.3.1)
       react: 19.3.1
       toolport: 0.4.5(tsx@4.23.16)
     optionalDependencies:

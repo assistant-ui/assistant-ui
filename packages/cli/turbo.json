@@ -14,13 +14,19 @@
     "test": {
       "inputs": [
         "$TURBO_EXTENDS$",
-        "$TURBO_ROOT$/scripts/lib/cloud-harness-template.mjs"
+        "$TURBO_ROOT$/scripts/lib/cloud-harness-template.mjs",
+        "$TURBO_ROOT$/examples/**",
+        "$TURBO_ROOT$/templates/**",
+        "!$TURBO_ROOT$/{examples,templates}/**/{node_modules,.next,.nuxt,.output,.expo,.svelte-kit,.react-router,.turbo,dist,build,out,coverage}/**"
       ]
     },
     "test:coverage": {
       "inputs": [
         "$TURBO_EXTENDS$",
-        "$TURBO_ROOT$/scripts/lib/cloud-harness-template.mjs"
+        "$TURBO_ROOT$/scripts/lib/cloud-harness-template.mjs",
+        "$TURBO_ROOT$/examples/**",
+        "$TURBO_ROOT$/templates/**",
+        "!$TURBO_ROOT$/{examples,templates}/**/{node_modules,.next,.nuxt,.output,.expo,.svelte-kit,.react-router,.turbo,dist,build,out,coverage}/**"
       ]
     }
   }

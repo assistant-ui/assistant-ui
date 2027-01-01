@@ -114,6 +114,88 @@ describe("toAgUiMessages data URLs", () => {
       },
     ]);
   });
+
+  it.each([
+    "/uploads/cat.png",
+    "/9j/uploads/cat.png",
+    "s3://bucket/cat.png",
+    "blob:https://app.example/1234-5678",
+  ])("keeps non-http image URL %s as a url source", (url) => {
+    const [converted] = toAgUiMessages([
+      userMessage([{ type: "image", image: url, filename: "cat.png" }]),
+    ]);
+    expect(UserMessageSchema.parse(converted).content).toEqual([
+      {
+        type: "image",
+        source: { type: "url", value: url },
+        metadata: { filename: "cat.png" },
+      },
+    ]);
+  });
+
+  it("preserves non-http image URLs through a snapshot round trip", () => {
+    const original = {
+      id: "u-rel-img",
+      role: "user",
+      content: [
+        { type: "text", text: "What is this?" },
+        {
+          type: "image",
+          source: {
+            type: "url",
+            value: "/uploads/cat.png",
+            mimeType: "image/png",
+          },
+          metadata: { filename: "cat.png" },
+        },
+        {
+          type: "image",
+          source: {
+            type: "url",
+            value: "s3://bucket/dog.webp",
+            mimeType: "image/webp",
+          },
+        },
+      ],
+    };
+
+    const imported = fromAgUiMessages([original]);
+    const exported = toAgUiMessages(imported);
+
+    expect(MessageSchema.parse(exported[0])).toEqual(original);
+    expect(exported).toEqual([original]);
+  });
+
+  it("compacts line-wrapped bare base64 images and keeps typed bare base64 inline", () => {
+    expect(
+      contentOf(
+        userMessage([{ type: "image", image: "/9j/4AAQ\r\nSkZJRg==" }], [
+          {
+            name: "raw.webp",
+            contentType: "image/webp",
+            content: [{ type: "image", image: "YWJjZA==" }],
+          },
+        ] as Message["attachments"]),
+      ),
+    ).toEqual([
+      {
+        type: "image",
+        source: {
+          type: "data",
+          value: "/9j/4AAQSkZJRg==",
+          mimeType: "image/jpeg",
+        },
+      },
+      {
+        type: "image",
+        source: {
+          type: "data",
+          value: "YWJjZA==",
+          mimeType: "image/webp",
+        },
+      },
+    ]);
+  });
 });
 
 describe("toAgUiMessages content metadata", () => {

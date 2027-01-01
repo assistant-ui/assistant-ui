@@ -37,6 +37,7 @@ import type {
   TrajectoryWithSteps,
 } from "../types.ts";
 import { channelSteps } from "./claude-code-channels.ts";
+import { isObj, num, parseObj, str } from "./json.ts";
 import {
   NAMESPACE,
   finish,
@@ -87,24 +88,9 @@ function roleOf(path: string): FileRole | undefined {
   return undefined;
 }
 
-type Json = Record<string, any>;
-const isObj = (v: unknown): v is Json =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
-const str = (v: unknown): string | undefined =>
-  typeof v === "string" ? v : undefined;
-const num = (v: unknown): number | undefined =>
-  typeof v === "number" && Number.isFinite(v) ? v : undefined;
-
 function summarize(s: FileSummary, line: string): void {
-  if (!line.trim()) return;
-  let o: Json;
-  try {
-    const v: unknown = JSON.parse(line);
-    if (!isObj(v)) return;
-    o = v;
-  } catch {
-    return;
-  }
+  const o = parseObj(line);
+  if (!o) return;
   s.lines++;
   stretchTimes(s, str(o.created_at));
   const input = num(o.input_tokens);
@@ -164,15 +150,8 @@ export function antigravityFold({
   let changed = new Set<Step>();
 
   const line = (text: string, n: number) => {
-    if (!text.trim()) return;
-    let o: Json;
-    try {
-      const v: unknown = JSON.parse(text);
-      if (!isObj(v)) return;
-      o = v;
-    } catch {
-      return;
-    }
+    const o = parseObj(text);
+    if (!o) return;
     const at = str(o.created_at);
     const index = num(o.step_index) ?? n - 1;
     const content = str(o.content) ?? "";

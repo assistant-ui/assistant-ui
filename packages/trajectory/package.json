@@ -1,6 +1,6 @@
 {
   "name": "@assistant-ui/trajectory",
-  "version": "0.1.7",
+  "version": "0.2.0",
   "description": "Agent trajectories: the format, its parser, converters from coding agents' own logs, the transcript tree, its React renderer and its statepatch stream",
   "keywords": [
     "trajectory",
@@ -34,10 +34,6 @@
     "./react/tree": {
       "types": "./dist/react/tree.d.ts",
       "default": "./dist/react/tree.js"
-    },
-    "./safe-hast-element": {
-      "types": "./dist/safe-hast-element.d.ts",
-      "default": "./dist/safe-hast-element.js"
     },
     "./stream": {
       "types": "./dist/stream.d.ts",

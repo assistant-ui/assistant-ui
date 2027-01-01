@@ -1,7 +1,9 @@
 import markdownIt, { type Env, type MarkdownIt, type Token } from "markdown-it";
+import footnote from "markdown-it-footnote";
 import type {
   BlockNode,
   CodeBlockNode,
+  FootnoteDefinitionNode,
   HeadingNode,
   ImageNode,
   InlineNode,
@@ -21,11 +23,43 @@ import type { Tokenizer } from "./types";
 type MarkdownItTokenizerOptions = {
   /** Enables tables, strikethrough, task lists, autolinks, and math. */
   extensions: boolean;
+  /** Enables GFM footnotes. */
+  footnotes?: boolean;
+  /** Whether a link or image may point at a URL markdown-it accepts; one it may not stays text, as written, as a `javascript:` link does. */
+  allowUrl?: (url: string) => boolean;
 };
 
 type Context = {
   md: MarkdownIt;
   extensions: boolean;
+  /** Footnote definitions by lowercased label, the first of each. */
+  footnotes: Map<string, FootnoteDefinitionNode>;
+};
+
+type Footnotes = {
+  refs?: Record<string, number>;
+  list?: { label: string; count: number }[];
+};
+
+// `encodeURIComponent` throws on a lone surrogate, which a truncated emoji leaves.
+const footnoteId = (label: string) =>
+  encodeURIComponent(
+    label.toLowerCase().replace(/[\ud800-\udfff]/gu, "\ufffd"),
+  );
+
+// GFM matches a footnote's label to its references ignoring case; markdown-it-footnote matches it exactly.
+const caseless = (refs: Record<string, number>): Record<string, number> => {
+  const byLabel: Record<string, number> = {};
+  for (const [label, id] of Object.entries(refs))
+    byLabel[label.toLowerCase()] ??= id;
+  return new Proxy(byLabel, {
+    get: (target, key) =>
+      typeof key === "string" ? target[key.toLowerCase()] : undefined,
+    set: (target, key, value: number) => {
+      if (typeof key === "string") target[key.toLowerCase()] = value;
+      return true;
+    },
+  });
 };
 
 const TASK_MARKER = /^\[([ xX])\](?:[ \t]+|(?=\n|$))/;
@@ -123,6 +157,24 @@ const convertInline = (tokens: Token[]): InlineNode[] => {
           display: token.markup === "$$" || token.markup === "\\[",
         });
         break;
+      case "footnote_ref": {
+        const { id, subId, label } = token.meta as {
+          id: number;
+          subId: number;
+          label: string;
+        };
+        siblings.push({
+          type: "link",
+          url: `#user-content-fn-${footnoteId(label)}`,
+          footnote: {
+            id: footnoteId(label),
+            number: id + 1,
+            occurrence: subId + 1,
+          },
+          children: [createText(String(id + 1))],
+        });
+        break;
+      }
       case "image":
         siblings.push(
           withTitle(
@@ -336,6 +388,17 @@ const convertBlock = (
       return { type: "htmlBlock", value: token.content, lines: linesOf(token) };
     case "table_open":
       return convertTable(tokens, open, close);
+    case "footnote_reference_open": {
+      const label = (token.meta as { label: string }).label.toLowerCase();
+      if (!context.footnotes.has(label))
+        context.footnotes.set(label, {
+          type: "footnoteDefinition",
+          id: footnoteId(label),
+          references: 0,
+          children: convertBlocks(tokens.slice(open + 1, close), context),
+        });
+      return undefined;
+    }
     default:
       return undefined;
   }
@@ -354,6 +417,8 @@ const convertBlocks = (tokens: Token[], context: Context): BlockNode[] => {
 
 export const createMarkdownItTokenizer = ({
   extensions,
+  footnotes,
+  allowUrl,
 }: MarkdownItTokenizerOptions): Tokenizer => {
   const md = markdownIt("commonmark");
   // Conversion joins text after recording the literal text_special tokens.
@@ -364,12 +429,36 @@ export const createMarkdownItTokenizer = ({
     md.enable(["table", "strikethrough", "linkify"]);
     md.use(mathPlugin);
   }
-  const context: Context = { md, extensions };
+  if (footnotes) {
+    md.use(footnote);
+    // Definitions stay in the token stream and are collected where they are; GFM has no inline footnotes (`^[note]`).
+    md.core.ruler.disable("footnote_tail");
+    md.inline.ruler.disable("footnote_inline");
+    md.core.ruler.after("block", "footnote_caseless", (state) => {
+      const notes = state.env.footnotes as Footnotes | undefined;
+      if (notes?.refs) notes.refs = caseless(notes.refs);
+    });
+  }
+  if (allowUrl) {
+    const validateLink = md.validateLink.bind(md);
+    md.validateLink = (url) => validateLink(url) && allowUrl(url);
+  }
   return {
     parse: (source) => {
       const env: Env = {};
+      const context: Context = { md, extensions, footnotes: new Map() };
       const blocks = convertBlocks(md.parse(source, env), context);
-      return { blocks, hasReferenceDefinitions: env.references !== undefined };
+      const { list = [] } = (env.footnotes ?? {}) as Footnotes;
+      const notes = list.flatMap(({ label, count }) => {
+        const note = context.footnotes.get(label.toLowerCase());
+        return note ? [{ ...note, references: count }] : [];
+      });
+      return {
+        blocks,
+        hasReferenceDefinitions:
+          env.references !== undefined || env.footnotes !== undefined,
+        ...(notes.length > 0 && { footnotes: notes }),
+      };
     },
   };
 };

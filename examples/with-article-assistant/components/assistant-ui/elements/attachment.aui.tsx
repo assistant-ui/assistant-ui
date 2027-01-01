@@ -189,7 +189,7 @@ const AttachmentUI: FC = () => {
           </AttachmentPreviewDialog>
           {isComposer && <AttachmentRemove name={name} />}
         </AttachmentPrimitive.Root>
-        <TooltipContent side="top">
+        <TooltipContent side="top" className="max-w-xs flex-wrap wrap-anywhere">
           <AttachmentPrimitive.Name />
           {errorMessage && (
             <p className="aui-attachment-error-message">{errorMessage}</p>

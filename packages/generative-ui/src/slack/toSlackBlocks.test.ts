@@ -795,15 +795,31 @@ describe("toSlackBlocks", () => {
 
   describe("Image", () => {
     it("renders image_url and alt_text, dropping other props silently", () => {
-      const { blocks, warnings } = toSlackBlocks({
-        $type: "Image",
-        src: "https://x/y.png",
-        alt: "A photo",
-        size: "lg",
-        round: true,
-      });
+      const { blocks, warnings } = toSlackBlocks([
+        {
+          $type: "Image",
+          src: "https://x/y.png",
+          alt: "A photo",
+          size: "lg",
+          round: true,
+        },
+        {
+          $type: "Image",
+          src: "https://bücher.example/図 1.png?ids[]=1",
+          alt: "Unencoded",
+        },
+        { $type: "Image", src: "HTTP://x/y.png", alt: "Plain http" },
+        { $type: "Image", src: "  https://x/y.png  ", alt: "Trimmed" },
+      ]);
       expect(blocks).toEqual([
         { type: "image", image_url: "https://x/y.png", alt_text: "A photo" },
+        {
+          type: "image",
+          image_url: "https://bücher.example/図 1.png?ids[]=1",
+          alt_text: "Unencoded",
+        },
+        { type: "image", image_url: "HTTP://x/y.png", alt_text: "Plain http" },
+        { type: "image", image_url: "https://x/y.png", alt_text: "Trimmed" },
       ]);
       expect(warnings).toEqual([]);
     });
@@ -830,15 +846,81 @@ describe("toSlackBlocks", () => {
       ]);
     });
 
+    it("falls back to a non-empty alt_text when alt is missing, blank, or blank after clamping", () => {
+      const { blocks, warnings } = toSlackBlocks([
+        { $type: "Image", src: "https://x/y.png" },
+        { $type: "Image", src: "https://x/z.png", alt: "" },
+        { $type: "Image", src: "https://x/w.png", alt: "   " },
+        {
+          $type: "Image",
+          src: "https://x/p.png",
+          alt: `${" ".repeat(IMAGE_ALT_TEXT_CAP)}Logo`,
+        },
+      ]);
+      expect(blocks).toEqual([
+        { type: "image", image_url: "https://x/y.png", alt_text: "Image" },
+        { type: "image", image_url: "https://x/z.png", alt_text: "Image" },
+        { type: "image", image_url: "https://x/w.png", alt_text: "Image" },
+        { type: "image", image_url: "https://x/p.png", alt_text: "Image" },
+      ]);
+      expect(warnings).toEqual([
+        {
+          code: "clamped",
+          component: "Image",
+          detail: `image alt text was clamped to ${IMAGE_ALT_TEXT_CAP} characters.`,
+        },
+      ]);
+    });
+
+    it.each([
+      [
+        "missing src",
+        { $type: "Image", alt: "No source" },
+        "image was dropped because it has no URL.",
+      ],
+      [
+        "whitespace src",
+        { $type: "Image", src: "   ", alt: "Blank" },
+        "image was dropped because it has no URL.",
+      ],
+      [
+        "data URI",
+        { $type: "Image", src: "data:image/png;base64,abc", alt: "Inline" },
+        "image was dropped because its URL is not a valid http or https URL.",
+      ],
+      [
+        "relative path",
+        { $type: "Image", src: "/images/chart.png", alt: "Local" },
+        "image was dropped because its URL is not a valid http or https URL.",
+      ],
+      [
+        "out-of-range port",
+        {
+          $type: "Image",
+          src: "https://docs.slack.dev:00099999/img/logos/oslo.png",
+          alt: "Logo",
+        },
+        "image was dropped because its URL is not a valid http or https URL.",
+      ],
+    ])("drops an image with %s", (_label, node, detail) => {
+      const { blocks, warnings } = toSlackBlocks(node);
+      expect(blocks).toEqual([]);
+      expect(warnings).toEqual([
+        { code: "dropped", component: "Image", detail },
+      ]);
+    });
+
     it(`drops an image whose URL is longer than 3000 characters`, () => {
       const url = (length: number) =>
         `https://x/${"y".repeat(length - "https://x/".length)}`;
       const { blocks, warnings } = toSlackBlocks([
         { $type: "Image", src: url(3000), alt: "Kept" },
+        { $type: "Image", src: `  ${url(3000)}  `, alt: "Trimmed at cap" },
         { $type: "Image", src: url(3001), alt: "Too long" },
       ]);
       expect(blocks).toEqual([
         { type: "image", image_url: url(3000), alt_text: "Kept" },
+        { type: "image", image_url: url(3000), alt_text: "Trimmed at cap" },
       ]);
       expect(warnings).toEqual([
         {
@@ -2659,6 +2741,27 @@ describe("toSlackBlocks", () => {
           code: "clamped",
           component: "Card",
           detail: `hero image alt text was clamped to ${IMAGE_ALT_TEXT_CAP} characters.`,
+        },
+      ]);
+    });
+
+    it("drops a card whose only content is a hero image without a URL", () => {
+      const { blocks, warnings } = toSlackBlocks({
+        $type: "Card",
+        children: [{ $type: "Image", alt: "Missing" }],
+      });
+      expect(blocks).toEqual([]);
+      expect(warnings).toEqual([
+        {
+          code: "dropped",
+          component: "Card",
+          detail: "hero image was dropped because it has no URL.",
+        },
+        {
+          code: "dropped",
+          component: "Card",
+          detail:
+            "A card with none of hero_image, title, body, or actions was dropped.",
         },
       ]);
     });

@@ -1,0 +1,8 @@
+{
+  "title": "Experimental",
+  "description": "Early packages to try. Their APIs can change in any release.",
+  "icon": "FlaskConical",
+  "root": true,
+  "platforms": ["react"],
+  "pages": ["chat-tree"]
+}

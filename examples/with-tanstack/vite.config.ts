@@ -26,9 +26,7 @@ const config = defineConfig({
       // Oniguruma engine, no separate .wasm asset.
       wasm: false,
     }),
-    viteTsConfigPaths({
-      projects: ["./tsconfig.json", "../../packages/ui/tsconfig.json"],
-    }),
+    viteTsConfigPaths(),
     tailwindcss(),
     tanstackStart(),
     viteReact(),

@@ -12,6 +12,8 @@ Keep `OPENAI_API_KEY` in your server environment. The Next.js route below uses y
 
 The server chooses the model, voice, and instructions. Input transcription supplies user messages for the thread, and automatic turn detection lets the model answer and handle spoken interruptions.
 
+OpenAI [shuts down](https://developers.openai.com/api/docs/deprecations) `gpt-4o-mini-transcribe` on February 26, 2027, and its documentation names no replacement that works over WebRTC with `server_vad` yet; without the `transcription` line, the user's words no longer appear in the thread.
+
 ```ts title="app/api/realtime/route.ts"
 import { auth } from "@/auth";
 
@@ -59,6 +61,7 @@ export async function POST(request: Request) {
     output_modalities: ["audio"],
     audio: {
       input: {
+        // Shuts down on February 26, 2027: leave this line out from then on.
         transcription: { model: "gpt-4o-mini-transcribe" },
         turn_detection: {
           type: "server_vad",

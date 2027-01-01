@@ -1,5 +1,11 @@
 # setup-agent
 
+## 0.2.8
+
+### Patch Changes
+
+- [#11991](https://github.com/assistant-ui/assistant-ui/pull/11991) [`59f9745`](https://github.com/assistant-ui/assistant-ui/commit/59f97455da28fe42a7017ba0f3f2b8e39d159306) - keep emoji intact when a refused guide step is shortened in the error. ([@sameerkali](https://github.com/sameerkali))
+
 ## 0.2.7
 
 ### Patch Changes

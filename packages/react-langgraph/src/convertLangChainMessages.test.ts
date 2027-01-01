@@ -1293,6 +1293,59 @@ describe("convertLangChainMessages reasoning content", () => {
   });
 });
 
+describe("convertLangChainMessages reasoning_content", () => {
+  const withReasoning = (
+    content: Extract<LangChainMessage, { type: "ai" }>["content"],
+    reasoning_content: unknown,
+  ) =>
+    convertLangChainMessages({
+      type: "ai",
+      id: "ai-reasoning-content",
+      content,
+      additional_kwargs: { reasoning_content } as object,
+    }).content;
+
+  it("shows the reasoning a provider reports beside the content", () => {
+    expect(withReasoning("19", "Add 12 and 7.")).toEqual([
+      { type: "reasoning", text: "Add 12 and 7." },
+      { type: "text", text: "19" },
+    ]);
+  });
+
+  it.each([
+    { type: "reasoning" as const, reasoning: "Add 12 and 7." },
+    { type: "thinking" as const, thinking: "Add 12 and 7." },
+  ])("shows reasoning once when a $type block carries it", (block) => {
+    expect(
+      withReasoning([block, { type: "text", text: "19" }], "Add 12 and 7."),
+    ).toEqual([
+      { type: "reasoning", text: "Add 12 and 7." },
+      { type: "text", text: "19" },
+    ]);
+  });
+
+  it("shows the string when the structured reasoning beside it is empty", () => {
+    expect(
+      convertLangChainMessages({
+        type: "ai",
+        id: "ai-empty-structured",
+        content: "19",
+        additional_kwargs: {
+          reasoning: { type: "reasoning", summary: [] },
+          reasoning_content: "Add 12 and 7.",
+        } as object,
+      }).content,
+    ).toEqual([
+      { type: "reasoning", text: "Add 12 and 7." },
+      { type: "text", text: "19" },
+    ]);
+  });
+
+  it.each([null, "", 42])("ignores a %j value", (value) => {
+    expect(withReasoning("19", value)).toEqual([{ type: "text", text: "19" }]);
+  });
+});
+
 describe("convertLangChainMessages UI messages", () => {
   it("appends matching UI messages as data parts on the assistant message", () => {
     const uiMessage: UIMessage = {

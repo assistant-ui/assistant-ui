@@ -1230,12 +1230,7 @@
     "TS2552 setMessages((current) => [...page.messages, ...current]);",
     "TS7006 await sendMessage(message, (turn) =>",
     "TS7006 setMessages((current) => [...page.messages, ...current]);",
-    "TS7031 export default function ChatScreen({ threadId, lastPage, olderExists }) {",
-    "TS7031 export default function ChatScreen({ threadId, lastPage, olderExists }) {",
-    "TS7031 export default function ChatScreen({ threadId, lastPage, olderExists }) {",
-    "TS7031 export function ChatList({ history }) {",
-    "TS7031 function WindowedThread({ lastPage, olderExists }) {",
-    "TS7031 function WindowedThread({ lastPage, olderExists }) {"
+    "TS7031 export function ChatList({ history }) {"
   ],
   "apps/docs/content/docs/react-native/hooks.mdx": [
     "TS2304 adapter: myThreadListAdapter,",

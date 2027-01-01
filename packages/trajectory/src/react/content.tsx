@@ -14,12 +14,8 @@ import {
   type ReactNode,
 } from "react";
 import type { Element } from "hast";
-import {
-  defineSafeHast,
-  type SafeHast,
-  type SafeHastElement,
-  type SafeNode,
-} from "../safe-hast-element.ts";
+import type { SafeHast, SafeNode } from "../safe-hast.ts";
+import { defineSafeHast, type SafeHastElement } from "../safe-hast-element.ts";
 import { forClipboard } from "./command-text.ts";
 import { tokenColor } from "../token-color.ts";
 import { textOf, tokenRuns, type Code } from "../tree/nodes.ts";
