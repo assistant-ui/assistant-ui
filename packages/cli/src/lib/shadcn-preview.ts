@@ -151,7 +151,7 @@ export async function previewInit(
       fs.existsSync(configPath) &&
       fs.readFileSync(configPath, "utf8") === config
     )
-      fs.rmSync(configPath);
+      fs.rmSync(configPath, { force: true });
   }
   if (files.length === 0)
     throw new Error("shadcn did not say which files it would write.");
