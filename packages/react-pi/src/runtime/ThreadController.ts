@@ -385,7 +385,30 @@ const userContentKey = (message: PiAgentMessage): string | null => {
 
 type OptimisticUserMessage = {
   message: PiAgentMessage;
+  /** Transcript position at send time; exact echoes claim from here. */
   baseMessageCount: number;
+  /** Earliest index the rewritten-prompt fallback may claim from, and where
+   * the optimistic message projects. Equals the base, except past initial
+   * snapshot history, which must not confirm a pre-load send through the
+   * fallback. */
+  fallbackFloor: number;
+  awaitingSnapshot: boolean;
+  /** Its run ended without an echo, so a later send's echo must not claim it
+   * through the rewritten-prompt fallback. */
+  settled: boolean;
+};
+
+/** Stable identity of a transcript message across snapshot rematerialization,
+ * where the same message arrives as a new object. */
+const transcriptMessageKey = (message: PiAgentMessage): string => {
+  const content =
+    userContentKey(message) ??
+    JSON.stringify(
+      (message as { content?: unknown }).content ??
+        (message as { summary?: unknown }).summary ??
+        null,
+    );
+  return `${message.role}\0${message.timestamp ?? ""}\0${content}`;
 };
 
 type OptimisticSend = {
@@ -434,6 +457,11 @@ export class PiThreadController implements PiThreadControllerLike {
   private readonly messageListeners = new Set<() => void>();
   private connectionRetainers = 0;
   private readonly optimisticUserMessages: OptimisticUserMessage[] = [];
+  /** Echoes already claimed by a send, counted by stable message key so one
+   * echo cannot confirm two sends across passes or snapshot replacements
+   * that rematerialize it as a new object. */
+  private readonly claimedEchoCounts = new Map<string, number>();
+  private readonly claimedEchoObjects = new WeakSet<PiAgentMessage>();
   private unsubscribeFromEvents: (() => void) | null = null;
   private readonly eventSubscriptionLeases = new RunLeases();
   private disconnectTimer: ReturnType<typeof setTimeout> | null = null;
@@ -671,6 +699,9 @@ export class PiThreadController implements PiThreadControllerLike {
     this.optimisticUserMessages.push({
       message: send.message,
       baseMessageCount: this.state.messages.length,
+      fallbackFloor: this.state.messages.length,
+      awaitingSnapshot: this.state.loadState !== "loaded",
+      settled: false,
     });
     this.sendAwaitingStart = true;
     this.setState(markStateRunning(this.state));
@@ -1102,6 +1133,7 @@ export class PiThreadController implements PiThreadControllerLike {
       return;
     }
 
+    const previousMessages = this.state.messages;
     const next = reducePiThreadState(this.state, event);
     const changed = next !== this.state;
     if (changed) {
@@ -1118,7 +1150,21 @@ export class PiThreadController implements PiThreadControllerLike {
     if (event.type === "agent_end" && event.cancelledBeforeStart === true) {
       this.optimisticUserMessages.length = 0;
     }
+    if (event.type === "snapshot") {
+      this.rebaseOptimisticUserMessages(previousMessages, this.state.messages);
+      for (const entry of this.optimisticUserMessages) {
+        if (!entry.awaitingSnapshot) continue;
+        entry.awaitingSnapshot = false;
+        // Snapshot history must not confirm a pre-load send through the
+        // rewritten-prompt fallback, but an exact echo already in the
+        // snapshot still confirms it from the base.
+        entry.fallbackFloor = this.state.messages.length;
+      }
+    }
     this.reconcileOptimisticUserMessages();
+    if (event.type === "agent_end") {
+      for (const entry of this.optimisticUserMessages) entry.settled = true;
+    }
 
     if (changed && METADATA_DIRTY_EVENT_TYPES.has(event.type)) {
       this.notifyMetadataListeners();
@@ -1151,25 +1197,156 @@ export class PiThreadController implements PiThreadControllerLike {
   }
 
   private projectedInputMessages() {
-    return [
-      ...this.state.messages,
-      ...this.optimisticUserMessages.map((entry) => entry.message),
-    ];
+    const messages = [...this.state.messages];
+    const priorFloors: number[] = [];
+    let lastInsertedIndex = -1;
+    for (const entry of this.optimisticUserMessages) {
+      const insertedBefore = priorFloors.filter(
+        (floor) => floor <= entry.fallbackFloor,
+      ).length;
+      // Project at the fallback floor, so a pre-load send sits after the
+      // snapshot history it cannot claim. Keep send order even when
+      // compaction shrank the transcript below an older entry's floor,
+      // which would otherwise clamp it behind a newer entry recorded
+      // against the shorter transcript.
+      const index = Math.min(
+        Math.max(entry.fallbackFloor + insertedBefore, lastInsertedIndex + 1),
+        messages.length,
+      );
+      messages.splice(index, 0, entry.message);
+      lastInsertedIndex = index;
+      priorFloors.push(entry.fallbackFloor);
+    }
+    return messages;
+  }
+
+  /** A snapshot replaces the transcript wholesale, so entry positions are
+   * remapped through the longest common prefix/suffix of the old and new
+   * transcripts. A position inside the replaced region (compaction, a
+   * shrink) lands at the region's start, where its echo can still claim. */
+  private rebaseOptimisticUserMessages(
+    previous: readonly PiAgentMessage[],
+    next: readonly PiAgentMessage[],
+  ) {
+    if (this.optimisticUserMessages.length === 0 || previous === next) {
+      return;
+    }
+    const shared = Math.min(previous.length, next.length);
+    let prefix = 0;
+    while (
+      prefix < shared &&
+      transcriptMessageKey(previous[prefix]!) ===
+        transcriptMessageKey(next[prefix]!)
+    ) {
+      prefix++;
+    }
+    let suffix = 0;
+    while (
+      suffix < shared - prefix &&
+      transcriptMessageKey(previous[previous.length - 1 - suffix]!) ===
+        transcriptMessageKey(next[next.length - 1 - suffix]!)
+    ) {
+      suffix++;
+    }
+    const mapIndex = (index: number) => {
+      if (index <= prefix) return index;
+      if (index >= previous.length - suffix) {
+        return next.length - (previous.length - index);
+      }
+      return prefix;
+    };
+    for (const entry of this.optimisticUserMessages) {
+      entry.baseMessageCount = mapIndex(entry.baseMessageCount);
+      entry.fallbackFloor = mapIndex(entry.fallbackFloor);
+    }
   }
 
   private reconcileOptimisticUserMessages() {
     if (this.optimisticUserMessages.length === 0) return;
 
-    const remaining: OptimisticUserMessage[] = [];
+    const messages = this.state.messages;
+    const confirmed = new Set<OptimisticUserMessage>();
+    // Occurrence ordinal of each message's stable key, so the first N
+    // identical echoes stay claimed and a further identical echo can still
+    // confirm its own send.
+    const ordinals = new Map<string, number>();
+    const ordinalOf = messages.map((message) => {
+      const key = transcriptMessageKey(message);
+      const ordinal = ordinals.get(key) ?? 0;
+      ordinals.set(key, ordinal + 1);
+      return ordinal;
+    });
+    // Each entry may only claim echoes from its own segment of the
+    // transcript: up to the next entry's base. That keeps a settled
+    // un-echoed command from claiming a later send's echo, and one echo
+    // from confirming two sends.
+    const claimUserMessage = (
+      entry: OptimisticUserMessage,
+      start: number,
+      matches: (index: number) => boolean,
+    ) => {
+      const entryIndex = this.optimisticUserMessages.indexOf(entry);
+      const segmentEnd =
+        this.optimisticUserMessages[entryIndex + 1]?.baseMessageCount ??
+        messages.length;
+      for (
+        let index = start;
+        index < Math.min(segmentEnd, messages.length);
+        index++
+      ) {
+        const message = messages[index]!;
+        if (message.role !== "user") continue;
+        const key = transcriptMessageKey(message);
+        if (
+          this.claimedEchoObjects.has(message) ||
+          ordinalOf[index]! < (this.claimedEchoCounts.get(key) ?? 0)
+        ) {
+          continue;
+        }
+        if (!matches(index)) continue;
+        this.claimedEchoObjects.add(message);
+        this.claimedEchoCounts.set(
+          key,
+          (this.claimedEchoCounts.get(key) ?? 0) + 1,
+        );
+        confirmed.add(entry);
+        return;
+      }
+    };
+
     for (const entry of this.optimisticUserMessages) {
       const key = userContentKey(entry.message);
-      const confirmed = this.state.messages
-        .slice(entry.baseMessageCount)
-        .some((message) => userContentKey(message) === key);
-      if (!confirmed) remaining.push(entry);
+      claimUserMessage(
+        entry,
+        entry.baseMessageCount,
+        (index) => key !== null && userContentKey(messages[index]!) === key,
+      );
+    }
+    // Pi can rewrite a prompt before it reaches the transcript (a skill
+    // command expands into the skill body), so a new user message ahead of
+    // the assistant reply confirms the send even without a text match. The
+    // fallback only fires for a single unsettled send: with several in
+    // flight, which send a rewritten echo belongs to is ambiguous, and a
+    // settled send must never claim a later send's echo.
+    const unsettled = this.optimisticUserMessages.filter(
+      (entry) => !entry.settled && !confirmed.has(entry),
+    );
+    if (unsettled.length === 1) {
+      const entry = unsettled[0]!;
+      claimUserMessage(
+        entry,
+        entry.fallbackFloor,
+        (index) =>
+          !messages
+            .slice(entry.fallbackFloor, index)
+            .some((message) => message.role === "assistant"),
+      );
     }
 
-    if (remaining.length === this.optimisticUserMessages.length) return;
+    if (confirmed.size === 0) return;
+    const remaining = this.optimisticUserMessages.filter(
+      (entry) => !confirmed.has(entry),
+    );
     this.optimisticUserMessages.length = 0;
     this.optimisticUserMessages.push(...remaining);
   }
