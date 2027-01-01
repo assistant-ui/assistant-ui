@@ -233,6 +233,7 @@ describe("claudeCodeStream", () => {
       { type: "result" },
     ]);
     // the same object, so a reader that compares by identity draws nothing again
+    expect(seen[3]).toBe(seen[2]);
     expect(seen[4]).toBe(seen[3]);
     expect(seen[5]).toBe(seen[3]);
     expect(seen.slice(5).map((message) => message?.id)).toEqual([
@@ -265,6 +266,8 @@ describe("claudeCodeStream", () => {
     const seen = pushAll([
       { type: "stream_event" },
       event({ type: "message_start" }),
+      starts(""),
+      whole("", { type: "text", text: "x" }),
       event({ type: "message_stop" }),
       says(0, "x"),
       { type: "assistant" },
@@ -279,7 +282,7 @@ describe("claudeCodeStream", () => {
       result("c1", "x"),
       says(0, "One"),
     ]);
-    expect(seen.slice(0, 7)).toEqual(Array(7).fill(undefined));
+    expect(seen.slice(0, 9)).toEqual(Array(9).fill(undefined));
     expect(texts(seen.at(-1))).toEqual(["One"]);
   });
 });

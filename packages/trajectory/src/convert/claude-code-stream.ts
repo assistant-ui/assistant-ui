@@ -94,8 +94,8 @@ export function claudeCodeStream(): {
     if (event.type === "message_start") {
       const message = isObj(event.message) ? event.message : {};
       const id = str(message.id);
-      if (id !== undefined) begin(id, message);
-      return id !== undefined;
+      if (id) begin(id, message);
+      return !!id;
     }
     if (!answer) return false;
     const { index } = event;
@@ -113,8 +113,11 @@ export function claudeCodeStream(): {
       answer.stop = delta.stop_reason;
       if (isObj(event.usage)) Object.assign(answer.usage, event.usage);
       answer.isCounted = true;
-    } else if (event.type === "message_stop") answer.isOver = true;
-    else return false;
+    } else if (event.type === "message_stop" && !answer.isOver) {
+      answer.isOver = true;
+      // with a reason to stop it says that it is done already
+      return !str(answer.stop);
+    } else return false;
     return true;
   };
 
@@ -123,7 +126,7 @@ export function claudeCodeStream(): {
     const message = isObj(piece.message) ? piece.message : {};
     const id = str(message.id);
     // What Claude Code says itself (an API error, a command's answer) comes whole, and can have another id in the log.
-    if (id === undefined || message.model === "<synthetic>") return false;
+    if (!id || message.model === "<synthetic>") return false;
     let to = answer;
     if (to?.id !== id) {
       // one that wasn't streamed
