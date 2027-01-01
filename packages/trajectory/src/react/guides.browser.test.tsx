@@ -357,6 +357,7 @@ describe.skipIf(!browser)("a command's indent guides, in a browser", () => {
     const {
       page: whole,
       call,
+      text,
       detail: rows,
     } = await page.evaluate(() => {
       const button = document.querySelector(
@@ -366,12 +367,15 @@ describe.skipIf(!browser)("a command's indent guides, in a browser", () => {
       return {
         page: document.documentElement.scrollWidth,
         call: button.getBoundingClientRect().right,
+        text: button.textContent,
         detail: [...detail.getClientRects()].map((box) => box.right),
       };
     });
     await page.close();
     expect(whole).toBe(320);
     expect(call).toBeLessThanOrEqual(whole);
+    // Without a space between them Safari breaks inside the detail's first word.
+    expect(text).toContain(`expires ${detail}`);
     expect(rows.length).toBeGreaterThan(1);
     for (const right of rows) expect(right).toBeLessThanOrEqual(call + NEAR);
   });
