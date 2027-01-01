@@ -18,7 +18,7 @@
 // The document doesn't depend on when it was made: a trajectory still running reads as running (convert marks an
 // old one "interrupted" for the pages that read it whole). Every step keeps its own model; the trajectory's model is
 // the one most output came from.
-import { toJson } from "./json.ts";
+import { isObj, num, parseObj, str, toJson, type Json } from "./json.ts";
 import { lineCounts } from "./line-counts.ts";
 import type {
   Action,
@@ -37,14 +37,6 @@ import {
   stepFields,
   type ChannelMemo,
 } from "./claude-code-channels.ts";
-
-export type Json = Record<string, any>;
-export const isObj = (v: unknown): v is Json =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
-export const str = (v: unknown): string | undefined =>
-  typeof v === "string" ? v : undefined;
-const num = (v: unknown): number | undefined =>
-  typeof v === "number" && Number.isFinite(v) ? v : undefined;
 
 /** An Anthropic usage as a trajectory counts it: input inclusive of the cache reads and writes. */
 export function usageFrom(u: unknown): Usage | undefined {
@@ -1169,20 +1161,10 @@ export function claudeCodeFold(options: ClaudeCodeFoldOptions): ClaudeCodeFold {
     else if (o.type === "cost-state") cost = num(o.totalCostUSD) ?? cost;
   };
 
-  const parse = (text: string): Json | undefined => {
-    if (!text.trim()) return undefined;
-    try {
-      const o: unknown = JSON.parse(text);
-      return isObj(o) ? o : undefined;
-    } catch {
-      return undefined;
-    }
-  };
-
   const fold: ClaudeCodeFold = {
     line(text, n) {
       if (replay) throw new Error("claudeCodeFold: replay the lines first");
-      const o = parse(text);
+      const o = parseObj(text);
       if (!o) return;
       note(o);
       const line = place(o, n);
@@ -1217,7 +1199,7 @@ export function claudeCodeFold(options: ClaudeCodeFoldOptions): ClaudeCodeFold {
           }
         resetSteps();
       }
-      const o = parse(text);
+      const o = parseObj(text);
       if (o) {
         note(o);
         const uuid = str(o.uuid);
