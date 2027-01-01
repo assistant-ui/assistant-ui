@@ -174,6 +174,7 @@ const TOOL_NAMES: Record<string, ToolKind> = {
   read_mcp_resource: "mcp",
   schedule: "timer",
   manage_task: "background",
+  askuserquestion: "ask",
   request_user_input: "ask",
   request_permissions: "ask",
   skill: "skill",
