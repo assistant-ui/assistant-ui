@@ -38,6 +38,7 @@
     "packages/remote-components-vite/package.json": [
       "@assistant-ui/remote-components-react"
     ],
+    "packages/trajectory/package.json": ["statewire-v038"],
     "packages/ui/package.json": [
       "@assistant-ui/x-buildutils",
       "@types/markdown-it",
