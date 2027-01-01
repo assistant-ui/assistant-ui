@@ -16,6 +16,7 @@
 // The block's source, attributes and whole body (a JSON event as it came) go in the step's extensions (`channel`), so
 // nothing of it is lost: the step's text is only what a transcript shows of it.
 
+import { isObj, parseObj } from "./json.ts";
 import { NAMESPACE } from "./shared.ts";
 
 /** The transcript's extension for a user step that came through a channel (its transcript's MESSAGE_NAMESPACE). */
@@ -250,12 +251,12 @@ function stepOf(
   body: string,
   memo: ChannelMemo,
 ): Omit<ChannelStep, "channel"> {
-  const json = body.startsWith("{") ? parse(body) : undefined;
+  const json = body.startsWith("{") ? parseObj(body) : undefined;
   if (json) {
     // harness-launcher's events: { name, server, data: <the event> }, or the event itself ({ type, session, message }).
     // A message's `by` is the agent that said it; a person's has none.
-    const event = isRecord(json.data) ? json.data : json;
-    const message = isRecord(event.message) ? event.message : undefined;
+    const event = isObj(json.data) ? json.data : json;
+    const message = isObj(event.message) ? event.message : undefined;
     const said = str(message?.text);
     if (said)
       return str(message!.by)
@@ -318,18 +319,5 @@ function stepOf(
   };
 }
 
-function parse(text: string): Record<string, unknown> | undefined {
-  try {
-    const value: unknown = JSON.parse(text);
-    return value && typeof value === "object" && !Array.isArray(value)
-      ? (value as Record<string, unknown>)
-      : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 const str = (value: unknown) =>
   typeof value === "string" && value ? value : undefined;

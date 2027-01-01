@@ -1,7 +1,7 @@
 // The answer Claude Code is writing, from its JSON stream, before its log has it. What was said so far goes through the
 // log's own fold as the lines Claude Code will write for it, so the message is the one readMessages gives later.
-import { claudeCodeFold, isObj, str, type Json } from "./claude-code-fold.ts";
-import { toJson } from "./json.ts";
+import { claudeCodeFold } from "./claude-code-fold.ts";
+import { isObj, str, toJson, type Json } from "./json.ts";
 import { messageFrom, type Message } from "./message.ts";
 
 /** What a delta adds to, by its type. A call's input is taken whole, when it is done. */
