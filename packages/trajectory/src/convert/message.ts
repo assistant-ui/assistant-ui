@@ -60,7 +60,7 @@ export interface MessageCall {
   bytes?: number;
   /** Why it failed, where its output doesn't say it. */
   error?: string;
-  /** Experimental. Why it has no output of its own: it wasn't allowed, by the person or a rule, or the person stopped it. Claude Code's alone. */
+  /** Experimental. Why it has no output of its own: it wasn't allowed, by a person or a rule, or the turn was stopped. Claude Code's alone. */
   ended?: "denied" | "stopped";
   /** Experimental. What a person answered to a question the agent asked with this call, by the question's text. Claude Code's alone. */
   answers?: Record<string, string>;

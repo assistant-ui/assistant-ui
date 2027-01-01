@@ -115,11 +115,12 @@ function changed(before = "", after = ""): [added: number, deleted: number] {
   return [add, del];
 }
 
-/** Why a call has no output of its own, by what Claude Code calls it. */
-const ENDED: Record<string, "denied" | "stopped"> = {
-  "permission-rule": "denied",
-  "user-rejected": "stopped",
-};
+/** Why a call has no output of its own, by what its result's line says: of several results it doesn't say whose it is. */
+function endedOf({ toolDenialKind: kind, permissionDecision: made }: Json) {
+  if (isObj(made) && made.decision === "reject") return "denied";
+  if (kind === "permission-rule") return "denied";
+  return kind === "user-rejected" ? "stopped" : undefined;
+}
 
 /** The texts of an object, by their names. */
 const textsIn = (value: unknown): Record<string, string> | undefined =>
@@ -1007,7 +1008,7 @@ export function claudeCodeFold(options: ClaudeCodeFoldOptions): ClaudeCodeFold {
           action.error = { message: preview.slice(0, 2000) };
         }
         if (at) action.end_time = at;
-        const ended = ENDED[str(o.toolDenialKind) ?? ""];
+        const ended = results.length === 1 ? endedOf(o) : undefined;
         const answers = isObj(o.toolUseResult)
           ? textsIn(o.toolUseResult.answers)
           : undefined;

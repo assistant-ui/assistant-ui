@@ -986,6 +986,7 @@ describe("what Claude Code writes for a person or itself", () => {
       user("u5", "u4", command("/model", "opus")),
       user("u6", "u5", "<local-command-stdout></local-command-stdout>"),
       user("u7", "u6", "What is <command-name>?"),
+      user("u8", "u7", "<local-command-stdout>x</local-command-stdout> why?"),
     ]);
     expect(
       messages.map(({ id, role, children }) => [id, role, children[0]]),
@@ -995,6 +996,14 @@ describe("what Claude Code writes for a person or itself", () => {
       ["u4", "system", { type: "text", text: "Done" }],
       ["u5", "user", { type: "text", text: "/model opus" }],
       ["u7", "user", { type: "text", text: "What is <command-name>?" }],
+      [
+        "u8",
+        "user",
+        {
+          type: "text",
+          text: "<local-command-stdout>x</local-command-stdout> why?",
+        },
+      ],
     ]);
   });
 

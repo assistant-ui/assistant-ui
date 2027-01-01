@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { aheadOfLog } from "./ahead-of-log.ts";
+import { codexStream } from "./codex-stream.ts";
 import type { Message, MessagePart } from "./message.ts";
 
 const say = (
@@ -85,11 +86,33 @@ describe("aheadOfLog", () => {
     expect(ids(join([...logged, words("u2")]))).toEqual(["u1", "m1", "u2"]);
   });
 
-  it("is over with answers when the stream says that there is none", () => {
+  it("shows a growing text and a whole input when the log's message has as many parts", () => {
     const { put, join } = aheadOfLog();
-    put(words("u1"));
-    put(say("m1", ["One"]));
-    put(undefined);
-    expect(ids(join([]))).toEqual(["u1"]);
+    const grown = say("m1", ["One"]);
+    put(grown);
+    expect(join([say("m1", ["On"])])).toEqual([grown]);
+    const whole = { ...call("running"), input: { file_path: "a" } };
+    const asked = say("m1", ["One"], {}, [whole as MessagePart]);
+    put(asked);
+    expect(join([say("m1", ["One"], {}, [call("running")])])).toEqual([asked]);
+  });
+
+  it("believes the log about an answer once it has one after it, whoever wrote that", () => {
+    const { put, join } = aheadOfLog();
+    put(say("cut", ["Whole", "half"]));
+    const logged = [say("cut", ["Whole"]), say("m3", ["Three"])];
+    expect(join(logged)).toEqual(logged);
+  });
+
+  it("keeps Codex's answer after its turn until the rollout has it, also under a call's id", () => {
+    const { push } = codexStream();
+    const { put, join } = aheadOfLog();
+    const item = { type: "agentMessage", id: "a1", text: "Done" };
+    put(push({ method: "item/started", params: { item } }));
+    put(push({ method: "turn/completed" }));
+    expect(ids(join([words("u1")]))).toEqual(["u1", "a1"]);
+    const logged = [words("u1"), say("call_1", ["Done"], {}, [call("done")])];
+    expect(join(logged)).toEqual(logged);
+    expect(ids(join([words("u1")]))).toEqual(["u1"]);
   });
 });

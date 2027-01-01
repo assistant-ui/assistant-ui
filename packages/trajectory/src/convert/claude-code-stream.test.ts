@@ -234,7 +234,7 @@ describe("claudeCodeStream", () => {
       words,
       requesting,
       starts("m2"),
-      says(0, "x"),
+      block(0, { type: "text", text: "x" }),
       { type: "result" },
     ]);
     // the same object, so a reader that compares by identity draws nothing again
@@ -265,6 +265,57 @@ describe("claudeCodeStream", () => {
     ]);
     expect(first).toMatchObject({ id: "m1", at: LATER });
     for (const message of rest) expect(texts(message)).toEqual(["One", "Two"]);
+  });
+
+  it("is the same object when a finished piece says what its deltas said", () => {
+    const seen = pushAll([
+      starts("m1"),
+      block(0, { type: "text", text: "" }),
+      says(0, "One"),
+      whole("m1", { type: "text", text: "One" }),
+    ]);
+    expect(seen[3]).toBe(seen[2]);
+  });
+
+  it("ends each call of a line by what is said of it alone", () => {
+    const meta = (id: string, more: Json) => ({ id, ...more });
+    const seen = pushAll([
+      whole("m1", call("c1", "Read", {})),
+      whole("m1", call("c2", "Write", {})),
+      whole("m1", call("c3", "Bash", {})),
+      {
+        type: "user",
+        uuid: "r1",
+        message: {
+          content: ["c1", "c2", "c3"].map((tool_use_id) => ({
+            type: "tool_result",
+            tool_use_id,
+            content: "x",
+          })),
+        },
+        tool_result_meta: [
+          meta("c3", { non_execution_kind: "user-rejected" }),
+          meta("c2", {
+            non_execution_kind: "user-rejected",
+            permission_decision: { decision: "reject" },
+          }),
+        ],
+      },
+    ]);
+    expect(
+      seen[3]!.children.map((part) => part.type === "call" && part.ended),
+    ).toEqual([undefined, "denied", "stopped"]);
+  });
+
+  it("leaves the answer before alone when one begins without an id", () => {
+    const seen = pushAll([
+      starts("m1"),
+      block(0, { type: "text", text: "One" }),
+      event({ type: "message_start", message: {} }),
+      says(0, "x"),
+      block(1, { type: "text", text: "x" }),
+    ]);
+    expect(seen[4]).toBe(seen[1]);
   });
 
   it("takes whatever a stream holds, without throwing", () => {

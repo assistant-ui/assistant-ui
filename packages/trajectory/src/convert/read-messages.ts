@@ -98,13 +98,20 @@ const OUTPUTS = ["local-command-stdout", "local-command-stderr"];
 
 /** Claude Code's own lines that it writes as a person's, or in tags of its own: that a turn was stopped, a command and what it said. */
 function tidyClaudeCode(message: Message): Message | undefined {
-  const { role, children } = message;
+  const { role, from, children } = message;
   const [part] = children;
-  if (role === "assistant" || children.length !== 1 || part?.type !== "text")
+  if (
+    role === "assistant" ||
+    from ||
+    children.length !== 1 ||
+    part?.type !== "text"
+  )
     return message;
   const text = part.text.trim();
   if (STOPPED.test(text)) return { ...message, role: "system" };
-  const command = text.startsWith("<command-")
+  const isOnly = (...tags: string[]) =>
+    tags.reduce(withoutTag, text).trim() === "";
+  const command = isOnly("command-name", "command-message", "command-args")
     ? insideTag(text, "command-name")
     : undefined;
   if (command) {
@@ -112,7 +119,7 @@ function tidyClaudeCode(message: Message): Message | undefined {
     const typed = args ? `${command} ${args}` : command;
     return { ...message, children: [{ type: "text", text: typed }] };
   }
-  const tag = OUTPUTS.find((one) => text.startsWith(`<${one}>`));
+  const tag = OUTPUTS.find((one) => isOnly(one));
   if (!tag) return message;
   const said = insideTag(text, tag)?.trim();
   return said
