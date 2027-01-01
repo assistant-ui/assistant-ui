@@ -1,5 +1,19 @@
 # assistant-ui
 
+## 0.0.150
+
+### Patch Changes
+
+- [#12093](https://github.com/assistant-ui/assistant-ui/pull/12093) [`fa9f69b`](https://github.com/assistant-ui/assistant-ui/commit/fa9f69b0f548618fa0e28bca0f195b7a740aaa80) - feat(cli): coding agents can run `add` in a project with a `components.json` and `init --yes` in a Next.js App Router project without one, with the default `@/*` import alias and without files it would replace, outside a setup session; the agent gate, `--help`, the READMEs and the `@assistant-ui/react` entry comment name these commands first, and `setup` everywhere else; `init` replaces the home page only when git shows that it is still the one `create-next-app` committed, and otherwise says where to render the assistant ([@Yonom](https://github.com/Yonom))
+
+- [#12118](https://github.com/assistant-ui/assistant-ui/pull/12118) [`b06966f`](https://github.com/assistant-ui/assistant-ui/commit/b06966fbf643fb36cffba6839fadf1fbfa26afe4) - fix(cli): `create` keeps the project folder when only installing its dependencies failed, and prints the commands that finish it; a second `create` into that folder stops until the folder is empty ([@Yonom](https://github.com/Yonom))
+
+- [#12119](https://github.com/assistant-ui/assistant-ui/pull/12119) [`d2dfb91`](https://github.com/assistant-ui/assistant-ui/commit/d2dfb9176ae077e3a8f919aa72cc9fd55fdd256c) - fix(cli): `init` no longer replaces files without asking, and `init` and `add` no longer report success when files are missing ([@Yonom](https://github.com/Yonom))
+  
+  - `init --yes` in a project that has one of the files it writes with other content (such as `lib/utils.ts` or `components/ui/button.tsx`) lists them, changes nothing and exits with code 1. Pass `--overwrite` to replace them as before. Without `--yes`, it asks.
+  - `init` exits with code 1 when shadcn stopped before all files were written, and in a Next.js project without the App Router, where its files never built.
+  - `add` without a terminal exits with code 1 and lists what is missing when shadcn stopped at a file of yours, where it printed a success message. This check does not cover `--path`.
+
 ## 0.0.149
 
 ### Patch Changes

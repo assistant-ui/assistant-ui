@@ -1,5 +1,17 @@
 # @assistant-ui/trajectory
 
+## 0.2.1
+
+### Patch Changes
+
+- [#12122](https://github.com/assistant-ui/assistant-ui/pull/12122) [`e526596`](https://github.com/assistant-ui/assistant-ui/commit/e526596bf60211d63a1a28d79dc4820bb9aeba5c) - fix(trajectory): a question Claude Code asks shows its words instead of the tool's name ([@Yonom](https://github.com/Yonom))
+
+- [#12124](https://github.com/assistant-ui/assistant-ui/pull/12124) [`2f310f6`](https://github.com/assistant-ui/assistant-ui/commit/2f310f64ffa91e684a0ee9d5c69fc41e8be5302c) - perf(trajectory): a document that grows in `TrajectoryTranscript` keeps its colors, and only what is new is colored and drawn ([@Yonom](https://github.com/Yonom))
+
+- [#12121](https://github.com/assistant-ui/assistant-ui/pull/12121) [`5338fd9`](https://github.com/assistant-ui/assistant-ui/commit/5338fd9b6c7e38ca01ed69ba49cbb074f87f6245) - fix(trajectory): a folded system message shows two lines instead of one, and the detail beside a call no longer breaks inside a word in Safari ([@Yonom](https://github.com/Yonom))
+
+- [#12123](https://github.com/assistant-ui/assistant-ui/pull/12123) [`90d70dc`](https://github.com/assistant-ui/assistant-ui/commit/90d70dc804b3c89671dd06d2050cd41176a97740) - fix(trajectory): the optional peer `statewire` can be 0.39 as well as 0.38 ([@Yonom](https://github.com/Yonom))
+
 ## 0.2.0
 
 ### Minor Changes
