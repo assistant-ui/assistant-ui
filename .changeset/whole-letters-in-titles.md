@@ -2,4 +2,4 @@
 "@assistant-ui/core": patch
 ---
 
-keep Hindi and Bengali letters whole in generated thread titles
+keep letters and emoji whole when shortening thread titles, system prompts over `maxSystemLength`, and message conversion errors

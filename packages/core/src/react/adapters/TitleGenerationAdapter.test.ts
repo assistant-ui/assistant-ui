@@ -71,6 +71,8 @@ describe("createSimpleTitleAdapter", () => {
       "আমাদের দোকানের মাসিক খরচের হিসাব রাখার জন্য এক...",
     ],
     ["joined Hindi", `${"a".repeat(45)}क्षमा करें`, `${"a".repeat(45)}...`],
+    ["Tamil", `${"a".repeat(46)}கொடு உதவி`, `${"a".repeat(46)}...`],
+    ["accented", `${"a".repeat(46)}e\u0301tude ici`, `${"a".repeat(46)}...`],
   ])(
     "keeps %s letters whole without Intl.Segmenter",
     async (_language, message, expected) => {
