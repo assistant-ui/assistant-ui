@@ -1,5 +1,13 @@
 # @assistant-ui/vue
 
+## 0.0.11
+
+### Patch Changes
+
+- [#12050](https://github.com/assistant-ui/assistant-ui/pull/12050) [`ae1c8b8`](https://github.com/assistant-ui/assistant-ui/commit/ae1c8b823182bb4dfe7d603bc7cfdd66fb3a32dd) - fix(vue): keep the composer textarea in sync when app code corrects a draft ([@dante01yoon](https://github.com/dante01yoon))
+- Updated dependencies [[`90f63c3`](https://github.com/assistant-ui/assistant-ui/commit/90f63c332415323821f1a746d1aa46a174158ad6)]:
+  - @assistant-ui/store@0.3.28
+
 ## 0.0.10
 
 ### Patch Changes

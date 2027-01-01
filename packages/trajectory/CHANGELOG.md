@@ -1,5 +1,13 @@
 # @assistant-ui/trajectory
 
+## 0.1.8
+
+### Patch Changes
+
+- [#12052](https://github.com/assistant-ui/assistant-ui/pull/12052) [`e5a793f`](https://github.com/assistant-ui/assistant-ui/commit/e5a793fc34fac1dbc9fe55cd9d41358e11e78a27) - fix(trajectory): show the command Codex ran through PowerShell or cmd instead of its last argument, and MCP results that are only structured. ([@PohTeyToe](https://github.com/PohTeyToe))
+
+- [#11987](https://github.com/assistant-ui/assistant-ui/pull/11987) [`048dddf`](https://github.com/assistant-ui/assistant-ui/commit/048dddf76581dc58bd675ca6a69b0f9e08e4e894) - fix(trajectory): reset transcript turn state when switching runs ([@greglum](https://github.com/greglum))
+
 ## 0.1.7
 
 ### Patch Changes

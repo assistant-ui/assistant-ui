@@ -1,5 +1,14 @@
 # @assistant-ui/ai-sdk
 
+## 0.0.28
+
+### Patch Changes
+
+- [#12047](https://github.com/assistant-ui/assistant-ui/pull/12047) [`881e830`](https://github.com/assistant-ui/assistant-ui/commit/881e830ffe3b44aa38d1ca39889ced66349abca8) - When the user stops a run after a backend tool call's arguments were complete, the next message no longer reports that call as cancelled. The model reads that the user stopped the run and that the call may or may not have run. ([@AlexRixten](https://github.com/AlexRixten))
+- Updated dependencies [[`90f63c3`](https://github.com/assistant-ui/assistant-ui/commit/90f63c332415323821f1a746d1aa46a174158ad6), [`32b1bad`](https://github.com/assistant-ui/assistant-ui/commit/32b1badbf644fda0f267c254a7702a1fa63853c2)]:
+  - @assistant-ui/store@0.3.28
+  - assistant-stream@0.3.67
+
 ## 0.0.27
 
 ### Patch Changes
