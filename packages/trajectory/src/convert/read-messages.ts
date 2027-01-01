@@ -5,15 +5,12 @@ import {
   answersOf,
   asUser,
   claudeCodeFold,
-  isObj,
   isStepLine,
   messageOf,
   sentIdOf,
-  str,
-  type Json,
 } from "./claude-code-fold.ts";
 import { codexFold } from "./codex.ts";
-import { toJson } from "./json.ts";
+import { isObj, parseObj, str, toJson, type Json } from "./json.ts";
 import { messageFrom, outputOf, type Message } from "./message.ts";
 import { pickRollout } from "./read-codex.ts";
 import { NAMESPACE, foldLines, type LogFold } from "./shared.ts";
@@ -140,11 +137,8 @@ const withoutWords = (entry: LogEntry): LogEntry => {
 };
 
 function claudeCodeLine(text: string): LogLine | undefined {
-  let raw: unknown;
-  try {
-    raw = JSON.parse(text);
-  } catch {}
-  if (!isObj(raw)) return undefined;
+  const raw = parseObj(text);
+  if (!raw) return undefined;
   if (raw.type === "api-request")
     return { kind: "beside", started: str(raw.id) };
   const uuid = str(raw.uuid);
@@ -369,6 +363,23 @@ const pickBranch: LogFormat["pick"] = (lines, { count, tip }) => {
   };
 };
 
+/** The steps of a page, as the agent's fold makes them, each with the page's line it begins at. */
+function readPage(
+  format: LogFormat,
+  lines: Iterable<LogEntry>,
+  options: { count: number; tip?: string },
+  saved?: Parameters<LogFormat["fold"]>[0],
+) {
+  const { lines: page, above } = format.pick(lines, options);
+  const fold = format.fold(saved);
+  foldLines(fold, (n) => page[n - 1]!.text)(page.map(({ text }) => text));
+  const steps = fold.steps.map((step) => {
+    const [first] = step.extensions![NAMESPACE]!["lines"] as number[];
+    return { step, line: page[first! - 1]! };
+  });
+  return { page, steps, above };
+}
+
 /**
  * The last messages of a branch, in the order of the conversation: `count`, or a few more where one line holds several (a
  * channel's events). `tip` is the line or message the branch ends at; none: the log's last.
@@ -380,19 +391,14 @@ export function readMessages(
 ): MessagePage {
   if (!(options.count >= 1))
     throw new Error("readMessages: count must be at least 1");
-  const { lines: page, above } = format.pick(lines, options);
-  const fold = format.fold();
-  foldLines(fold, (n) => page[n - 1]!.text)(page.map(({ text }) => text));
-  const starts = fold.steps.map(
-    ({ extensions }) => (extensions![NAMESPACE]!["lines"] as number[])[0]!,
-  );
-  const last = fold.steps.findLastIndex(({ source }) => source !== "system");
+  const { page, steps, above } = readPage(format, lines, options);
+  const last = steps.findLastIndex(({ step }) => step.source !== "system");
   const own = new Set(page.map(({ id }) => id));
-  const messages = fold.steps.map((step, i) => {
-    const name = page[starts[i]! - 1]!.id;
+  const messages = steps.map(({ step, line }, i) => {
+    const name = line.id;
     // A line that holds several messages gives its id to the last.
     let more = 0;
-    while (starts[i + more + 1] === starts[i]) more++;
+    while (steps[i + more + 1]?.line === line) more++;
     // Words a person sent keep the id they were sent under.
     const sent = step.event_ids?.[0];
     const isFree = sent !== undefined && !own.has(sent);
@@ -409,8 +415,7 @@ export function readMessages(
   const seen = new Set<string>();
   const isNew = ({ id }: Message) => !seen.has(id) && seen.add(id);
   const shown = messages.filter(
-    (one, i) =>
-      !page[starts[i]! - 1]!.isBelow && !isReminder(one) && isNew(one),
+    (one, i) => !steps[i]!.line.isBelow && !isReminder(one) && isNew(one),
   );
   return {
     messages: format.tidy
@@ -430,17 +435,12 @@ export function readMedia(
   lines: Iterable<LogEntry>,
   { message, index }: { message: string; index: number },
 ): { mediaType: string; uri: string } | undefined {
-  const { lines: page } = format.pick(lines, { count: 1, tip: message });
-  const fold = format.fold();
-  foldLines(fold, (n) => page[n - 1]!.text)(page.map(({ text }) => text));
-  const source = fold.steps
-    .filter(
-      ({ extensions, event_ids }) =>
-        event_ids?.[0] === message ||
-        page[(extensions![NAMESPACE]!["lines"] as number[])[0]! - 1]!.id ===
-          message,
+  const source = readPage(format, lines, { count: 1, tip: message })
+    .steps.filter(
+      ({ step, line }) =>
+        step.event_ids?.[0] === message || line.id === message,
     )
-    .flatMap(({ content = [] }) => content)
+    .flatMap(({ step: { content = [] } }) => content)
     .flatMap(({ source }) => source ?? [])[index];
   return source?.uri
     ? { mediaType: source.media_type, uri: source.uri }
@@ -468,19 +468,17 @@ export function readOutput(
     saved?: (path: string) => string | undefined;
   },
 ): { text: string; bytes?: number } | undefined {
-  const { lines: page } = format.pick(lines, { count: 1, tip: message });
-  // A page has other calls' large outputs too: only this call's file is read.
-  const fold = format.fold(
+  const { steps } = readPage(
+    format,
+    lines,
+    { count: 1, tip: message },
+    // A page has other calls' large outputs too: only this call's file is read.
     saved && ((path, of) => (of === call ? saved(path) : undefined)),
   );
-  foldLines(fold, (n) => page[n - 1]!.text)(page.map(({ text }) => text));
   // The lines below the message are read too, and the message above it: their calls aren't this message's.
-  const action = fold.steps
-    .filter(({ extensions }) => {
-      const [first] = extensions![NAMESPACE]!["lines"] as number[];
-      return page[first! - 1]!.id === message;
-    })
-    .flatMap(({ actions = [] }) => actions)
+  const action = steps
+    .filter(({ line }) => line.id === message)
+    .flatMap(({ step: { actions = [] } }) => actions)
     .find(({ action_id }) => action_id === call);
   const { text, bytes } = action ? outputOf(action) : {};
   return text === undefined

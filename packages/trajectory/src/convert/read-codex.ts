@@ -3,9 +3,8 @@
 // after the answer that ran it, among the lines of later messages: a page that has such a line without what ran it lets
 // the page above read down to it. A thread that was reverted goes on in a rollout of its own, whose first line says where
 // in the old one its history ends.
-import { isObj, str, type Json } from "./claude-code-fold.ts";
-import { agentWords, directCallOf, isForModel, num } from "./codex.ts";
-import { toJson } from "./json.ts";
+import { agentWords, directCallOf, isForModel } from "./codex.ts";
+import { isObj, num, parseObj, str, toJson, type Json } from "./json.ts";
 import type { LogEntry, LogFormat, MessagePage } from "./read-messages.ts";
 
 interface RolloutLine {
@@ -40,11 +39,8 @@ const NEAR = 16 << 20;
 const CELL = /Script running with cell ID ([^\s"\\]+)/;
 
 function lineOf(text: string): RolloutLine | undefined {
-  let o: unknown;
-  try {
-    o = JSON.parse(text);
-  } catch {}
-  if (!isObj(o)) return undefined;
+  const o = parseObj(text);
+  if (!o) return undefined;
   const p: Json = isObj(o.payload) ? o.payload : {};
   const call = str(p.call_id);
   const id = str(p.id) ?? call;
@@ -182,11 +178,8 @@ export function codexStart(linesFromTheStart: Iterable<LogEntry>): number {
   let n = 0;
   for (const { text, at } of linesFromTheStart) {
     if (own === undefined) {
-      let first: unknown;
-      try {
-        first = JSON.parse(text);
-      } catch {}
-      const meta = isObj(first) && isObj(first.payload) ? first.payload : {};
+      const payload = parseObj(text)?.payload;
+      const meta = isObj(payload) ? payload : {};
       own = num(meta.subagent_history_start_ordinal);
       // A rollout that goes on after a revert has its history in another one, and no copy.
       const isCopy = str(meta.forked_from_id) && !isObj(meta.history_base);

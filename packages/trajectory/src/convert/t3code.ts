@@ -45,8 +45,8 @@ import {
   channelSteps,
   type ChannelMemo,
 } from "./claude-code-channels.ts";
-import { canonicalOf, isObj, str, type Json } from "./claude-code-fold.ts";
-import { jsonPart, toJson } from "./json.ts";
+import { canonicalOf } from "./claude-code-fold.ts";
+import { isObj, jsonPart, str, toJson, type Json } from "./json.ts";
 import {
   NAMESPACE,
   finish,
