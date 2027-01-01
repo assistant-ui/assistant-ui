@@ -20,14 +20,7 @@ export default function RootLayout({
 }>) {
   return (
     <MyRuntimeProvider>
-      <html lang="en" suppressHydrationWarning>
-        <head>
-          <script
-            dangerouslySetInnerHTML={{
-              __html: `(function(){try{var t=new URLSearchParams(location.search).get("theme");var dark=t?t==="dark":matchMedia("(prefers-color-scheme: dark)").matches;document.documentElement.classList.toggle("dark",dark);}catch(e){}})();`,
-            }}
-          />
-        </head>
+      <html lang="en">
         <body
           className={`${geistSans.variable} ${geistMono.variable} h-dvh font-sans antialiased`}
         >
