@@ -26,6 +26,7 @@ import {
 } from "../../src/commands/create";
 import type * as createProject from "../../src/lib/create-project";
 import { logger } from "../../src/lib/utils/logger";
+import { SHADCN_PACKAGE } from "../../src/lib/utils/package-manager";
 
 const mocks = vi.hoisted(() => ({
   downloadProject: vi.fn<typeof createProject.downloadProject>(),
@@ -110,18 +111,17 @@ describe("create failure cleanup", () => {
     fs.rmSync(path.dirname(target), { recursive: true, force: true });
   });
 
-  async function expectCreateToFail(
-    options = ["--skip-install", "--no-skills"],
-  ) {
+  async function expectCreateToFail() {
     const exitSpy = vi.spyOn(process, "exit").mockImplementation(() => {
       throw new Error("process.exit");
     });
 
     try {
       await expect(
-        create.parseAsync([target, "--template", "minimal", ...options], {
-          from: "user",
-        }),
+        create.parseAsync(
+          [target, "--template", "minimal", "--skip-install", "--no-skills"],
+          { from: "user" },
+        ),
       ).rejects.toThrow("process.exit");
       expect(exitSpy).toHaveBeenCalledWith(1);
     } finally {
@@ -148,25 +148,52 @@ describe("create failure cleanup", () => {
     });
     const binDir = path.join(path.dirname(target), "bin");
     fs.mkdirSync(binDir);
-    fs.writeFileSync(path.join(binDir, "npm"), "#!/bin/sh\nexit 1\n", {
-      mode: 0o755,
-    });
+    const log = path.join(path.dirname(target), "log");
+    for (const name of ["npm", "npx"]) {
+      fs.writeFileSync(
+        path.join(binDir, name),
+        `#!/bin/sh\necho ${name} >> "${log}"\nexit 1\n`,
+        { mode: 0o755 },
+      );
+      fs.writeFileSync(
+        path.join(binDir, `${name}.cmd`),
+        `@echo ${name}>> "${log}"\r\n@exit /b 1\r\n`,
+      );
+    }
     vi.stubEnv("PATH", `${binDir}${path.delimiter}${process.env["PATH"]}`);
     const info = vi.spyOn(logger, "info").mockImplementation(() => {});
     const error = vi.spyOn(logger, "error").mockImplementation(() => {});
     onTestFinished(() => {
+      process.exitCode = undefined;
       vi.unstubAllEnvs();
       info.mockRestore();
       error.mockRestore();
     });
 
-    await expectCreateToFail(["--use-npm", "--no-skills"]);
+    await create.parseAsync(
+      [
+        target,
+        "--use-npm",
+        "--skills",
+        "--preset",
+        "https://example.com/preset.json",
+      ],
+      { from: "user" },
+    );
+
+    expect(process.exitCode).toBe(1);
+    expect(fs.readFileSync(log, "utf8").trim()).toBe("npm");
 
     expect(fs.existsSync(path.join(target, "package.json"))).toBe(true);
     expect(error).toHaveBeenCalledWith(
       expect.stringContaining("npm install exited with code 1"),
     );
-    expect(info.mock.calls.flat()).toContain("  npm install");
+    const commands = info.mock.calls.flat();
+    expect(commands).toContain("  npm install");
+    expect(commands).toContain(
+      `  npx --yes ${SHADCN_PACKAGE} add "https://example.com/preset.json"`,
+    );
+    expect(commands.at(-2)).toMatch(/skills@\S+ add /);
   });
 
   it("empties an existing directory the failed run wrote into", async () => {

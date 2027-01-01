@@ -11,12 +11,19 @@ function logInstallCommands(params: {
   absoluteProjectDir: string;
   pm: PackageManagerName;
   transformResult: TransformResult;
+  laterCommands?: string[];
 }) {
-  const { absoluteProjectDir, pm, transformResult } = params;
+  const {
+    absoluteProjectDir,
+    pm,
+    transformResult,
+    laterCommands = [],
+  } = params;
   logger.info(`  ${pm} install`);
   if (transformResult.registryInstallCommand) {
     logger.info(`  ${transformResult.registryInstallCommand}`);
   }
+  for (const command of laterCommands) logger.info(`  ${command}`);
   const formatCommand = resolveFormatCommand(absoluteProjectDir, pm);
   if (formatCommand) {
     logger.info(`  ${formatCommand[0]} ${formatCommand[1].join(" ")}`);
@@ -29,6 +36,7 @@ export function logDependencyInstallFailed(params: {
   cdCommand: string;
   pm: PackageManagerName;
   transformResult: TransformResult;
+  laterCommands?: string[];
 }) {
   const { displayProjectDir, cdCommand, transformResult } = params;
   logger.break();

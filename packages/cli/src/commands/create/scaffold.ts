@@ -137,6 +137,14 @@ export async function downloadAndTransformProject(params: {
   });
 }
 
+export function skillsCommand(
+  pm: PackageManagerName,
+  stdinIsTTY: boolean,
+): string {
+  const [command, args] = buildSkillsAddCommand(pm, { stdinIsTTY });
+  return [command, ...args].join(" ");
+}
+
 export async function addAgentSkills(params: {
   absoluteProjectDir: string;
   pm: PackageManagerName;
@@ -152,9 +160,20 @@ export async function addAgentSkills(params: {
   } catch (error) {
     if (error instanceof SpawnSignalError) throw error;
     logger.warn(
-      `Could not add assistant-ui agent skills. You can add them later with:\n  ${skillsCmd} ${skillsArgs.join(" ")}`,
+      `Could not add assistant-ui agent skills. You can add them later with:\n  ${skillsCommand(pm, stdinIsTTY)}`,
     );
   }
+}
+
+export function presetCommand(preset: string, pm: PackageManagerName): string {
+  const [dlxCmd, dlxArgs] = dlxCommand(pm);
+  return [
+    dlxCmd,
+    ...dlxArgs,
+    SHADCN_PACKAGE,
+    "add",
+    `"${resolvePresetUrl(preset)}"`,
+  ].join(" ");
 }
 
 export async function applyPreset(params: {
@@ -176,7 +195,7 @@ export async function applyPreset(params: {
   } catch (error) {
     if (error instanceof SpawnSignalError) throw error;
     logger.warn(
-      `Preset application failed. You can retry manually with:\n  ${dlxCmd} ${[...dlxArgs, SHADCN_PACKAGE, "add", presetUrl].join(" ")}`,
+      `Preset application failed. You can retry manually with:\n  ${presetCommand(preset, pm)}`,
     );
   }
 }

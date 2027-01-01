@@ -174,7 +174,7 @@ npx assistant-ui@latest create my-app --use-pnpm
 npx assistant-ui@latest create my-app --skip-install
 ```
 
-If only installing the dependencies fails, `create` exits with code 1 and keeps the project folder, so that you can follow the package manager's advice there (`pnpm approve-builds`, for example). It prints the commands that finish the project.
+If only installing the dependencies fails, `create` exits with code 1 and keeps the project folder, so that you can follow the package manager's advice there (`pnpm approve-builds`, for example). It prints the commands that finish the project. To run `create` in that folder again instead, delete its contents first, because `create` only writes to an empty folder.
 
 **Options**
 
