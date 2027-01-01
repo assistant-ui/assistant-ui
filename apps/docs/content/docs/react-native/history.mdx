@@ -98,7 +98,7 @@ export function useWindowedRuntime(
 }
 ```
 
-`fetchPageBefore` (the page before a message, and whether older ones remain) and `sendMessage` stand for your own API; the runtime never sees them. The window only ever grows at its start (older pages) and its end (new turns), so the array your store hands to the runtime is always the contiguous tail of the conversation. The hook treats its arguments as the first page of one thread; the next section keys the component that calls it by thread id.
+`fetchPageBefore` (the page before a message, and whether older ones remain) and `sendMessage` stand for your own API; the runtime never sees them. The window only ever grows at its start (older pages) and its end (new turns), so the array your store hands to the runtime is always the contiguous tail of the conversation. The hook treats its arguments as the first page of one thread; the next section keys the component above it by thread id.
 
 A failed page needs a hand: the list asks once per content length, so after `fetchPageBefore` rejects nothing asks again by itself. Keep `hasMore` true, show `pageError` where the edge was, and call `loadMore` from a retry control or a timer.
 
@@ -109,7 +109,7 @@ The thread's `history` prop takes the three facts from the hook and does the res
 ```tsx title="app/index.tsx"
 import { AssistantRuntimeProvider } from "@assistant-ui/react-native";
 import { useLocalSearchParams } from "expo-router";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   AccessibilityInfo,
   ActivityIndicator,
@@ -130,11 +130,18 @@ function ThreadLoader({ threadId }: { threadId: string }) {
   const [lastPage, setLastPage] = useState<MessagePage>();
   const [failed, setFailed] = useState(false);
 
-  useEffect(() => {
+  const load = useCallback(() => {
     fetchLastPage(threadId).then(setLastPage, () => setFailed(true));
   }, [threadId]);
+  useEffect(load, [load]);
 
-  if (failed) return <Text>This conversation did not load.</Text>;
+  const retry = () => {
+    setFailed(false);
+    load();
+  };
+
+  if (failed)
+    return <RetryNotice message="This conversation did not load" onPress={retry} />;
   if (!lastPage)
     return <ActivityIndicator accessibilityLabel="Loading conversation" />;
   return <WindowedThread lastPage={lastPage} />;
@@ -146,33 +153,43 @@ function WindowedThread({ lastPage }: { lastPage: MessagePage }) {
     lastPage.hasMore,
   );
 
-  useEffect(() => {
-    if (pageError !== undefined) {
-      AccessibilityInfo.announceForAccessibility(
-        "Earlier messages did not load",
-      );
-    }
-  }, [pageError]);
-
   return (
     <AssistantRuntimeProvider runtime={runtime}>
       {pageError !== undefined && (
-        <Pressable
+        <RetryNotice
+          message="Earlier messages did not load"
           onPress={history.loadMore}
-          accessibilityRole="button"
-          accessibilityLabel="Retry loading earlier messages"
-          accessibilityLiveRegion={Platform.OS === "web" ? "polite" : undefined}
-        >
-          <Text>Earlier messages did not load. Tap to retry.</Text>
-        </Pressable>
+        />
       )}
       <Thread history={history} />
     </AssistantRuntimeProvider>
   );
 }
+
+function RetryNotice({
+  message,
+  onPress,
+}: {
+  message: string;
+  onPress: () => void;
+}) {
+  useEffect(() => {
+    AccessibilityInfo.announceForAccessibility(message);
+  }, [message]);
+
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLiveRegion={Platform.OS === "web" ? "polite" : undefined}
+    >
+      <Text>{message}. Tap to retry.</Text>
+    </Pressable>
+  );
+}
 ```
 
-`fetchLastPage` is your own API too. It gives a thread's last page in the shape `fetchPageBefore` gives an older one: `MessagePage`, which is `{ messages, hasMore }`. Without a `threadId` in the route, as when the app opens, the screen shows the thread `main`; `router.setParams({ threadId })` opens another.
+`fetchLastPage` is your own API too. It gives a thread's last page in the shape `fetchPageBefore` gives an older one: `MessagePage`, which is `{ messages, hasMore }`. Without a `threadId` in the route, as when the app opens, the screen shows the thread `main`; `router.setParams({ threadId })`, with `router` from `expo-router`, opens another.
 
 The key sits above the component that calls the hook, so a different thread loads its own page and mounts a fresh window; a key below the hook would remount the provider and keep the old state.
 
