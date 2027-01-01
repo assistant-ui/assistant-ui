@@ -10,7 +10,9 @@ platforms: ["react"]
 
 Keep `OPENAI_API_KEY` in your server environment. The Next.js route below uses your application's `auth()` helper, as in the [Auth.js guide](/docs/integrations/auth/next-auth). Apply your application's per-user rate limit before creating a session.
 
-The server chooses the model, voice, and instructions. Input transcription supplies user messages for the thread, and automatic turn detection lets the model answer and handle spoken interruptions.
+The server chooses the model, voice, and instructions. Automatic turn detection lets the model answer and handle spoken interruptions.
+
+The session leaves input transcription out, so what the user says doesn't appear in the thread: OpenAI documents no transcription model that works over WebRTC with `server_vad` after `gpt-4o-mini-transcribe` shuts down on February 26, 2027. [`gpt-live-transcribe`](https://developers.openai.com/api/docs/guides/realtime-transcription) turns voice detection off, and `gpt-transcribe` needs a WebSocket.
 
 ```ts title="app/api/realtime/route.ts"
 import { auth } from "@/auth";
@@ -59,7 +61,6 @@ export async function POST(request: Request) {
     output_modalities: ["audio"],
     audio: {
       input: {
-        transcription: { model: "gpt-4o-mini-transcribe" },
         turn_detection: {
           type: "server_vad",
           create_response: true,
@@ -139,7 +140,7 @@ Use HTTPS or localhost and connect from a user action so the browser can request
 
 ## Conversation behavior
 
-- User audio transcriptions become user messages; assistant audio transcripts stream into assistant messages.
+- Assistant audio transcripts stream into assistant messages. If your session does transcribe input, those transcriptions become user messages.
 - The speaking indicator follows audio playback. Generation can finish before buffered audio finishes playing.
 - Speaking while the assistant talks interrupts it through OpenAI's configured turn detection. Typed messages cancel an active response and clear buffered playback before requesting a new response.
 - Typed text is committed only after OpenAI acknowledges the conversation item. It is not echoed as a second voice transcript.
