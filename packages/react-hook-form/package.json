@@ -1,6 +1,6 @@
 {
   "name": "@assistant-ui/react-hook-form",
-  "version": "0.12.41",
+  "version": "0.12.42",
   "description": "React Hook Form integration for assistant-ui",
   "keywords": [
     "react-hook-form",

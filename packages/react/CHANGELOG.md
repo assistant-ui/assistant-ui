@@ -1,5 +1,14 @@
 # @assistant-ui/react
 
+## 0.16.2
+
+### Patch Changes
+
+- [#11989](https://github.com/assistant-ui/assistant-ui/pull/11989) [`d0af6e0`](https://github.com/assistant-ui/assistant-ui/commit/d0af6e02bdafa98c5e55cda51cf471edb2e67e9a) - keep emoji intact when a long MCP App host error body is shortened. ([@sameerkali](https://github.com/sameerkali))
+- Updated dependencies [[`90f63c3`](https://github.com/assistant-ui/assistant-ui/commit/90f63c332415323821f1a746d1aa46a174158ad6), [`32b1bad`](https://github.com/assistant-ui/assistant-ui/commit/32b1badbf644fda0f267c254a7702a1fa63853c2)]:
+  - @assistant-ui/store@0.3.28
+  - assistant-stream@0.3.67
+
 ## 0.16.1
 
 ### Patch Changes

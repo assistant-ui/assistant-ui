@@ -1,5 +1,13 @@
 # @assistant-ui/react-hook-form
 
+## 0.12.42
+
+### Patch Changes
+
+- [#12043](https://github.com/assistant-ui/assistant-ui/pull/12043) [`2dd2f6a`](https://github.com/assistant-ui/assistant-ui/commit/2dd2f6a584fe44f147cdfee461e6eebede180cd7) - fix(react-hook-form): `set_form_field` picks one option in a checkbox group instead of ticking every box ([@Wilsawn](https://github.com/Wilsawn))
+  
+  A checkbox group, a multiple select and a `Controller` field that holds a list now receive a list, the way React Hook Form stores them when a person fills the form.
+
 ## 0.12.41
 
 ### Patch Changes
