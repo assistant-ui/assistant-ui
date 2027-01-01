@@ -9,7 +9,6 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Action, Step, TrajectoryDocument } from "../types.ts";
-import * as converter from "../tree.ts";
 import { toTree } from "../tree/convert.ts";
 import { highlight } from "../tree/highlight.ts";
 import { codeOf } from "../tree/markdown.ts";
@@ -22,9 +21,13 @@ import type {
 import { TrajectoryTranscript } from "./document.tsx";
 import { TrajectoryTreeTranscript } from "./transcript.tsx";
 
+const mocks = vi.hoisted(() => ({
+  highlight: vi.fn<typeof import("../tree.ts").highlight>(),
+}));
 vi.mock("../tree.ts", async (importOriginal) => {
   const tree = await importOriginal<typeof import("../tree.ts")>();
-  return { ...tree, highlight: vi.fn(tree.highlight) };
+  mocks.highlight.mockImplementation(tree.highlight);
+  return { ...tree, highlight: mocks.highlight };
 });
 
 const doc = (actions: Action[]): TrajectoryDocument => ({
@@ -500,7 +503,7 @@ describe("TrajectoryTreeTranscript in a page", () => {
     const first = new Promise<void>((resolve) => {
       finishFirst = resolve;
     });
-    vi.mocked(converter.highlight).mockImplementationOnce(async (tree) => {
+    mocks.highlight.mockImplementationOnce(async (tree) => {
       await first;
       return highlight(tree);
     });
@@ -545,7 +548,7 @@ describe("TrajectoryTreeTranscript in a page", () => {
     const consoleError = vi
       .spyOn(console, "error")
       .mockImplementation(() => {});
-    vi.mocked(converter.highlight).mockRejectedValueOnce(new Error("offline"));
+    mocks.highlight.mockRejectedValueOnce(new Error("offline"));
     const call = (id: string): Action => ({
       action_id: id,
       name: "Bash",
