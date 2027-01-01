@@ -12,6 +12,7 @@ import type {
   ThreadUserMessagePart,
 } from "./types";
 import { nullProtoRecord } from "@assistant-ui/core/internal";
+import { isUserSyntheticComment } from "./openCodeMessageProjection";
 import { normalizeQuestionAnswer } from "./openCodeQuestionApproval";
 import { serializeOpenCodeParts } from "./serializeUserParts";
 
@@ -70,7 +71,16 @@ const partTextFingerprint = (parts: readonly ThreadUserMessagePart[]) =>
   normalizeText(serializeOpenCodeParts(parts));
 
 const serverFingerprint = (message: MessageWithParts) =>
-  normalizeText(serializeOpenCodeParts(message.parts));
+  normalizeText(
+    serializeOpenCodeParts(
+      message.parts.filter(
+        (part) =>
+          part.type !== "text" ||
+          !part.synthetic ||
+          isUserSyntheticComment(part),
+      ),
+    ),
+  );
 
 const sortMessageIds = (
   messagesById: Readonly<Record<string, OpenCodeServerMessage>>,
