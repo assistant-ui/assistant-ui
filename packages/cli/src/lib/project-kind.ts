@@ -18,12 +18,11 @@ const isNextProject = (folder: string) => {
 };
 
 /**
- * True when every import alias of the project leads to its root or to `src`.
- * shadcn writes to where an alias leads, so elsewhere the files it would
- * replace cannot be told. Nor can they where the base of the aliases may come
- * from a config this one extends.
+ * True when the only import alias is the `@/*` create-next-app sets up, to the
+ * project's root or to `src`. shadcn writes to where an alias leads, so with
+ * any other the files it would replace cannot be told.
  */
-const hasPlainAliases = (folder: string) => {
+const hasDefaultAlias = (folder: string) => {
   const file = ["tsconfig.json", "jsconfig.json"]
     .map((name) => path.join(folder, name))
     .find((name) => fs.existsSync(name));
@@ -31,23 +30,11 @@ const hasPlainAliases = (folder: string) => {
   const config = parseJsonc(fs.readFileSync(file, "utf8"), [], {
     allowTrailingComma: true,
   });
-  const options = config?.compilerOptions;
-  const baseUrl: unknown = options?.baseUrl ?? (config?.extends ? null : ".");
-  if (typeof baseUrl !== "string") return false;
-  const base = path.resolve(folder, baseUrl);
-  const targets = Object.entries<unknown>(options?.paths ?? {})
-    .filter(([alias]) => alias.endsWith("/*"))
-    .flatMap(([, target]) => target);
+  const { baseUrl, paths } = config.compilerOptions;
   return (
-    targets.length > 0 &&
-    targets.every(
-      (target) =>
-        typeof target === "string" &&
-        target.endsWith("/*") &&
-        ["", "src"].includes(
-          path.relative(folder, path.resolve(base, target.slice(0, -1))),
-        ),
-    )
+    config.extends === undefined &&
+    baseUrl === undefined &&
+    ['{"@/*":["./*"]}', '{"@/*":["./src/*"]}'].includes(JSON.stringify(paths))
   );
 };
 
@@ -59,32 +46,36 @@ const hasPlainAliases = (folder: string) => {
 const QUICK_START_PATHS =
   /^(?:app\/(?:api\/chat|assistant)|components\/(?:ui|assistant-ui)|hooks\/use-(?:attachment-src|copy-to-clipboard)|lib\/utils)(?:\.|$)/i;
 
-const isDirectory = (dir: string) =>
-  fs.statSync(dir, { throwIfNoEntry: false })?.isDirectory() === true;
+/** True when nothing under `root` is in the way: no such path, and no file or link where a folder is needed. */
+const hasRoomForQuickStart = (root: string) =>
+  ["", "app", "app/api", "components", "hooks", "lib"].every((dir) => {
+    const stat = fs.lstatSync(path.join(root, dir), { throwIfNoEntry: false });
+    if (stat === undefined) return true;
+    return (
+      stat.isDirectory() &&
+      !fs
+        .readdirSync(path.join(root, dir))
+        .some((name) => QUICK_START_PATHS.test(`${dir}/${name}`))
+    );
+  });
 
 /**
  * True when `init --yes` can add its quick start to `folder` and replace
- * nothing: a Next.js App Router project with no components.json and nothing
- * at the paths above, in its root or in `src`.
+ * nothing: a Next.js App Router project with create-next-app's import alias,
+ * no components.json and room for the files. False when that cannot be told.
  */
 export const isReadyForQuickStart = (folder: string) => {
-  if (
-    !isNextProject(folder) ||
-    isShadcnProject(folder) ||
-    !hasPlainAliases(folder)
-  )
+  try {
+    const root = fs.realpathSync(folder);
+    const src = path.join(root, "src");
+    return (
+      isNextProject(root) &&
+      !isShadcnProject(root) &&
+      hasDefaultAlias(root) &&
+      [root, src].some((dir) => fs.existsSync(path.join(dir, "app"))) &&
+      [root, src].every(hasRoomForQuickStart)
+    );
+  } catch {
     return false;
-  const roots = [folder, path.join(folder, "src")];
-  const entries = (root: string, dir: string) =>
-    isDirectory(path.join(root, dir))
-      ? fs.readdirSync(path.join(root, dir)).map((name) => `${dir}/${name}`)
-      : [];
-  return (
-    roots.some((root) => isDirectory(path.join(root, "app"))) &&
-    !roots.some((root) =>
-      ["app", "app/api", "components", "hooks", "lib"]
-        .flatMap((dir) => entries(root, dir))
-        .some((entry) => QUICK_START_PATHS.test(entry)),
-    )
-  );
+  }
 };

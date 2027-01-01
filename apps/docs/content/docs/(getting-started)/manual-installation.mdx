@@ -21,7 +21,7 @@ platforms: ["react"]
 npx assistant-ui@latest init
 ```
 
-Coding agents: in a Next.js App Router project without a `components.json` and without files it would replace (`lib/utils` or `components/ui`, for example), run `npx assistant-ui@latest init --yes`. With a `components.json`, run `npx assistant-ui@latest add thread`, then connect it to a [runtime](/docs/runtimes/ai-sdk/v7). Everywhere else, use `npx assistant-ui@latest setup` (add `--unattended` when nobody will answer); outside a setup session, `init`, `create` and `add` stop there with exit code 2. To install without them, skip to [Manual Setup](#manual-setup), which uses the shadcn CLI.
+Coding agents: in a Next.js App Router project without a `components.json`, with the default `@/*` import alias and without files it would replace (`lib/utils` or `components/ui`, for example), run `npx assistant-ui@latest init --yes`. With a `components.json`, run `npx assistant-ui@latest add thread`, then connect it to a [runtime](/docs/runtimes/ai-sdk/v7). Everywhere else, use `npx assistant-ui@latest setup` (add `--unattended` when nobody will answer); outside a setup session, `init`, `create` and `add` stop there with exit code 2. To install without them, skip to [Manual Setup](#manual-setup), which uses the shadcn CLI.
 
   </Step>
   <Step>

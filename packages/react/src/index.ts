@@ -6,10 +6,10 @@
  * are copied into the project, not exported from this package. One command
  * adds them: `npx assistant-ui@latest add thread` in a project with a
  * components.json, `npx assistant-ui@latest init --yes` in a Next.js App
- * Router project without one and without files it would replace. Everywhere
- * else, also in an empty folder, run `npx assistant-ui@latest setup` in the
- * background (add `--unattended` when nobody will answer); it keeps running
- * for the whole install.
+ * Router project without one, with the default `@/` import alias and without
+ * files it would replace. Everywhere else, also in an empty folder, run
+ * `npx assistant-ui@latest setup` in the background (add `--unattended` when
+ * nobody will answer); it keeps running for the whole install.
  * Build from the primitives below (`ThreadPrimitive`, `ComposerPrimitive`,
  * `MessagePrimitive`) only when the user asks for a fully custom UI.
  * `@assistant-ui/react-ui` is retired.
