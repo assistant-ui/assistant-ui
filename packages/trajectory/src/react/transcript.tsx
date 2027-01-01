@@ -373,7 +373,12 @@ function SystemText({
               {first}
             </button>
             {open ? (
-              <p className="text-muted-foreground mt-1 text-[12.5px] break-words whitespace-pre-wrap">
+              <p
+                className={cn(
+                  "mt-1 text-[12.5px] break-words whitespace-pre-wrap",
+                  failed ? STATE_COLOR.failed : "text-muted-foreground",
+                )}
+              >
                 {more.join("\n")}
               </p>
             ) : null}

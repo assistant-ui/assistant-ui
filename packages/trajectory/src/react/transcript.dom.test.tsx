@@ -88,18 +88,24 @@ afterEach(cleanup);
 it("sets an error the run hit apart from its notes", () => {
   const run = doc([]);
   run.trajectories[0]!.steps = [
-    { source: "system", error: { message: "Usage limit reached\nTry later" } },
-    { source: "system", content: [{ type: "text", text: "Usage is back" }] },
+    {
+      source: "system",
+      compaction: {},
+      error: { message: "Usage limit reached\nTry later" },
+    },
   ];
   render(<TrajectoryTreeTranscript tree={toTree(run)} />);
-  const [error, note] = [
-    screen.getByRole("listitem", { name: "System error" }),
-    screen.getByRole("listitem", { name: "System" }),
-  ];
-  expect(error.textContent).toBe("Usage limit reached");
-  expect(error.querySelector(".lucide-circle-alert")).not.toBeNull();
-  expect(note.textContent).toBe("Usage is back");
+  const note = screen.getByRole("listitem", { name: "System" });
+  expect(note.textContent).toBe(
+    "The agent went on from a summary of what is above.",
+  );
   expect(note.querySelector(".lucide-bell")).not.toBeNull();
+  const error = screen.getByRole("listitem", { name: "System error" });
+  expect(error.querySelector(".lucide-circle-alert")).not.toBeNull();
+  const reason = screen.getByRole("button", { name: "Usage limit reached" });
+  fireEvent.click(reason);
+  for (const said of [reason, screen.getByText("Try later")])
+    expect(said.className).toContain("text-red-600");
 });
 
 describe("TrajectoryTreeTranscript in a page", () => {
