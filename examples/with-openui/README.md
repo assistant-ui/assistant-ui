@@ -6,41 +6,26 @@ assistant-ui owns the chat shell, runtime, messages, streaming, and tool lifecyc
 
 ## Quick Start
 
-### Using CLI (Recommended)
-
-```bash
-npx assistant-ui@latest create my-app --example with-openui
-cd my-app
-```
-
-### Environment Variables
-
-Create `.env.local`:
-
-```sh
-OPENAI_API_KEY=your-api-key-here
-```
-
-### Run
-
-```bash
-pnpm install
-pnpm dev
-```
-
-Open [http://localhost:3000](http://localhost:3000) to see the result.
-
-### Run inside the monorepo
-
-To develop against the workspace packages directly, clone the repository and build the packages the example imports before starting the dev server. Create `examples/with-openui/.env.local` with your `OPENAI_API_KEY` first.
+OpenUI's packages accept only `@assistant-ui/react` 0.15 and `zustand` 4 as peers, so npm can't install a standalone copy beside 0.16 and `assistant-ui create` doesn't offer this example. Run it from a clone:
 
 ```bash
 git clone https://github.com/assistant-ui/assistant-ui.git
 cd assistant-ui
 pnpm install
 pnpm exec turbo build --filter='with-openui^...'
+```
+
+Create `examples/with-openui/.env.local`:
+
+```sh
+OPENAI_API_KEY=your-api-key-here
+```
+
+```bash
 pnpm -C examples/with-openui dev
 ```
+
+Open [http://localhost:3000](http://localhost:3000) to see the result.
 
 ## Key Features
 
