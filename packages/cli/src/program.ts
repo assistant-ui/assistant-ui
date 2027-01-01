@@ -11,7 +11,7 @@ import { doctor } from "./commands/doctor";
 import { cloud } from "./commands/cloud";
 import { setup } from "./commands/setup";
 import { addAgentGate } from "./lib/agent-gate";
-import { isNextProject, isShadcnProject } from "./lib/project-kind";
+import { isReadyForQuickStart, isShadcnProject } from "./lib/project-kind";
 import { CLI_VERSION } from "./lib/cli-version";
 import { addAgentSetupHelp, addAgentSetupHint } from "./lib/agent-setup-hint";
 
@@ -33,10 +33,7 @@ export function buildProgram() {
         addAgentGate(init, {
           projectArgument: true,
           addsToProject: (folder, { yes, preset }) =>
-            yes === true &&
-            !preset &&
-            isNextProject(folder) &&
-            !isShadcnProject(folder),
+            yes === true && !preset && isReadyForQuickStart(folder),
         }),
       ),
     )

@@ -5,8 +5,8 @@
  * components from its shadcn registry (`thread`, `thread-list`, ...), which
  * are copied into the project, not exported from this package. One command
  * adds them: `npx assistant-ui@latest add thread` in a project with a
- * components.json, `npx assistant-ui@latest init --yes` in a Next.js project
- * without one. Everywhere else, also in an empty folder, run
+ * components.json, `npx assistant-ui@latest init --yes` in a Next.js App
+ * Router project without one. Everywhere else, also in an empty folder, run
  * `npx assistant-ui@latest setup` in the background (add `--unattended` when
  * nobody will answer); it keeps running for the whole install.
  * Build from the primitives below (`ThreadPrimitive`, `ComposerPrimitive`,

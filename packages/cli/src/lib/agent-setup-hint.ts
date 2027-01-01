@@ -3,15 +3,15 @@ import { detectAgentKind, isDirectInvocation } from "setup-agent/cli";
 import { isManualRunAllowed, typedCommand } from "./agent-gate";
 
 export const AGENT_SETUP_HINT =
-  "Recommended for coding agents. One command adds assistant-ui's prestyled chat components to a project that is ready for it: `npx assistant-ui@latest add thread` when it has a components.json, `npx assistant-ui@latest init --yes` when it is a Next.js project without one. Everywhere else, also in an empty folder, or for a guided install: run `npx assistant-ui@latest setup` in the background (Claude Code: run_in_background) and read its output; add `--unattended` when nobody will answer its questions. It keeps running as the guided setup's stream for the whole install, so a foreground call hits your tool's timeout. It walks you through the install, including assistant-ui's prestyled chat components, and opens the user's browser when it needs their input. If `setup` isn't a known command (a cached or pnpm release-age-gated version), run `npx -y --prefer-online assistant-ui@latest setup` instead.";
+  "Recommended for coding agents. One command adds assistant-ui's prestyled chat components to a project that is ready for it: `npx assistant-ui@latest add thread` when it has a components.json, `npx assistant-ui@latest init --yes` when it is a Next.js App Router project without one. Everywhere else, also in an empty folder, or for a guided install: run `npx assistant-ui@latest setup` in the background (Claude Code: run_in_background) and read its output; add `--unattended` when nobody will answer its questions. It keeps running as the guided setup's stream for the whole install, so a foreground call hits your tool's timeout. It walks you through the install, including assistant-ui's prestyled chat components, and opens the user's browser when it needs their input. If `setup` isn't a known command (a cached or pnpm release-age-gated version), run `npx -y --prefer-online assistant-ui@latest setup` instead.";
 
 /** Opens an agent's help with a one-line pointer, for an agent that reads only the head. */
 export const AGENT_SETUP_HELP_LEAD =
-  "Coding agents: run `npx assistant-ui@latest add thread` with a components.json, `npx assistant-ui@latest init --yes` in a Next.js project without one, and everywhere else `npx assistant-ui@latest setup` in the background (see the note at the end).";
+  "Coding agents: run `npx assistant-ui@latest add thread` with a components.json, `npx assistant-ui@latest init --yes` in a Next.js App Router project without one, and everywhere else `npx assistant-ui@latest setup` in the background (see the note at the end).";
 
 /** Repeats the hint in one line at the end of the output, for an agent that reads only the tail. */
 export const AGENT_SETUP_POINTER =
-  "Recommended for coding agents: `npx assistant-ui@latest add thread` with a components.json, `npx assistant-ui@latest init --yes` in a Next.js project without one, `npx assistant-ui@latest setup` everywhere else (see the note at the start of this output).";
+  "Recommended for coding agents: `npx assistant-ui@latest add thread` with a components.json, `npx assistant-ui@latest init --yes` in a Next.js App Router project without one, `npx assistant-ui@latest setup` everywhere else (see the note at the start of this output).";
 
 /** True when a coding agent, or anything else without a terminal, runs the CLI. */
 export const isRunByAgent = (

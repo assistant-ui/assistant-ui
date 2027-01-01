@@ -449,14 +449,17 @@ describe("addAgentGate", () => {
     const makeProject = (name: string, files: Record<string, unknown>) => {
       const dir = path.join(tmp, name);
       fs.mkdirSync(dir);
-      for (const [file, content] of Object.entries(files))
+      for (const [file, content] of Object.entries(files)) {
+        fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
         fs.writeFileSync(path.join(dir, file), JSON.stringify(content));
+      }
       return dir;
     };
     beforeEach(() => {
       process.env.CLAUDECODE = "1";
       project = makeProject("project", {
         "package.json": { dependencies: { next: "^16.0.0" } },
+        "app/page.tsx": "",
       });
       vite = makeProject("vite", {
         "package.json": { devDependencies: { vite: "^8.0.0" } },
@@ -467,6 +470,7 @@ describe("addAgentGate", () => {
       });
       configuredNext = makeProject("configured-next", {
         "package.json": { dependencies: { next: "^16.0.0" } },
+        "app/page.tsx": "",
         "components.json": {},
       });
       empty = makeProject("empty", {});
@@ -485,6 +489,32 @@ describe("addAgentGate", () => {
         expect(stderr).toBe("");
       },
     );
+
+    it.each([
+      "app/api/chat/route.ts",
+      "src/app/assistant.tsx",
+      "lib/utils.ts",
+      "src/components/ui/button.tsx",
+    ])("stops an agent at init --yes where %s exists already", async (file) => {
+      const own = makeProject("own", {
+        "package.json": { dependencies: { next: "^16.0.0" } },
+        "app/page.tsx": "",
+        [file]: "",
+      });
+      const { action, error } = await runReal(["init", "--yes", "-c", own]);
+      expect(action).not.toHaveBeenCalled();
+      expect((error as Error).message).toBe(`exit ${AGENT_GATE_EXIT_CODE}`);
+    });
+
+    it("stops an agent at init --yes in a Pages Router project", async () => {
+      const pages = makeProject("pages-router", {
+        "package.json": { dependencies: { next: "^16.0.0" } },
+        "pages/index.tsx": "",
+      });
+      const { action, error } = await runReal(["init", "--yes", "-c", pages]);
+      expect(action).not.toHaveBeenCalled();
+      expect((error as Error).message).toBe(`exit ${AGENT_GATE_EXIT_CODE}`);
+    });
 
     it.each([
       ["init --yes in an empty folder", () => ["init", "--yes", "-c", empty]],

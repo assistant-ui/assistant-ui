@@ -3,4 +3,4 @@
 "@assistant-ui/react": patch
 ---
 
-feat(cli): coding agents can run `add` in a project with a `components.json` and `init --yes` in a Next.js project without one, outside a setup session; the agent gate, `--help`, the READMEs and the `@assistant-ui/react` entry comment name these commands first, and `setup` everywhere else
+feat(cli): coding agents can run `add` in a project with a `components.json` and `init --yes` in a Next.js App Router project without one, outside a setup session; the agent gate, `--help`, the READMEs and the `@assistant-ui/react` entry comment name these commands first, and `setup` everywhere else

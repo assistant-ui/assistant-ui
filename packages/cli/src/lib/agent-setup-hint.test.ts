@@ -211,6 +211,7 @@ describe("addAgentSetupHint", () => {
       path.join(tmp, "package.json"),
       JSON.stringify({ dependencies: { next: "^16.0.0" } }),
     );
+    fs.mkdirSync(path.join(tmp, "app"));
     const action = vi.fn();
     const run = async (args: string[]) => {
       process.argv = ["node", "assistant-ui", ...args];
