@@ -59,8 +59,11 @@ describe("createSimpleTitleAdapter", () => {
     },
   );
 
-  it("still keeps surrogate pairs whole without Intl.Segmenter", async () => {
-    vi.stubGlobal("Intl", {});
+  it.each([
+    ["Intl.Segmenter", {}],
+    ["Intl", undefined],
+  ])("still keeps surrogate pairs whole without %s", async (_name, intl) => {
+    vi.stubGlobal("Intl", intl);
     expect(await title(`${"a".repeat(46)}😀${"b".repeat(10)}`)).toBe(
       `${"a".repeat(46)}...`,
     );
