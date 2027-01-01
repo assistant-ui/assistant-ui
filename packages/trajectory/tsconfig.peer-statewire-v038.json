@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "statewire": ["./node_modules/statewire-v038/dist/index.d.ts"],
+      "statewire/host": ["./node_modules/statewire-v038/dist/host.d.ts"],
+      "statewire/testing": [
+        "./node_modules/statewire-v038/dist/transports/testing.d.ts"
+      ]
+    }
+  }
+}
