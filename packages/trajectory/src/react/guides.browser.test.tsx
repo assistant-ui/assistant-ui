@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import { chromium, type Browser, type Page } from "playwright";
 import { renderToStaticMarkup } from "react-dom/server";
 import { compile } from "tailwindcss";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { TrajectoryDocument } from "../types.ts";
 import { toTree } from "../tree/convert.ts";
 import type { CallNode } from "../tree/nodes.ts";
@@ -167,6 +167,10 @@ const browser: Browser | undefined = await launch().catch(() => undefined);
 const NEAR = 0.02;
 
 describe.skipIf(!browser)("a command's indent guides, in a browser", () => {
+  // A browser's first page can take many seconds on a busy machine, the ones after it a fraction of one.
+  beforeAll(async () => {
+    await drawn(320, COMMANDS["a new file"]);
+  }, 60_000);
   afterAll(() => browser?.close());
 
   it.each(
