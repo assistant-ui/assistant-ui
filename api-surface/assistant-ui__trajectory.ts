@@ -101,11 +101,6 @@ interface BakeoffCommand {
   end_time?: string;
 }
 
-declare const Base: {
-  new (): HTMLElement;
-  prototype: HTMLElement;
-};
-
 interface BlobReference {
   digest?: string;
   uri?: string;
@@ -863,13 +858,6 @@ interface SafeHast extends Root {
   children: SafeNode[];
 }
 
-declare class SafeHastElement extends Base {
-  #private;
-  get tree(): SafeHast | undefined;
-  set tree(tree: SafeHast | undefined);
-  connectedCallback(): void;
-}
-
 type SafeNode = Text | SafeElement;
 
 interface Session {
@@ -1323,8 +1311,6 @@ declare const converters: Record<string, Converter>;
 
 declare function createTranscriptSource(fold: Pick<LogFold, "steps" | "takeChanges" | "trajectory">): FollowOptions<StepNode, TrajectoryNode>;
 
-declare function defineSafeHast(): void;
-
 declare function documentMeta(converter: string): DocumentMeta;
 
 declare const emptySummary: () => FileSummary;
@@ -1342,12 +1328,6 @@ declare function followTrajectory<N, R>(_param5: FollowOptions<N, R>): Trajector
 declare function fromOpenCode(session: unknown): TrajectoryDocument;
 
 declare function fromTracehub(session: TracehubSession): TrajectoryDocument;
-
-declare global {
-  interface HTMLElementTagNameMap {
-    "safe-hast": SafeHastElement;
-  }
-}
 
 declare module "hast" {
   interface ElementData {
@@ -1429,10 +1409,6 @@ declare function roleOf(path: string): FileRole | undefined;
 
 declare function roleOf$1(path: string): FileRole | undefined;
 
-declare namespace entry_safe_hast_element_exports {
-  export { SafeCode, SafeElement, SafeHast, SafeHastElement, SafeNode, defineSafeHast };
-}
-
 declare function sessionDocument(trajectories: TrajectoryWithSteps[], session: string | undefined, title: string | undefined, cost: number | undefined): TrajectoryDocument;
 
 declare function sessionOf(session_id: string, title: string | undefined, trajectories: TrajectoryWithSteps[], reported?: FinalMetrics): SessionRecord;
@@ -1509,4 +1485,4 @@ declare function writeStatepatch(parent: object, key: string | number, ops: read
 
 declare const writtenText: (piece: Piece) => string;
 
-export { entry_convert_exports as entry_convert, entry_react_exports as entry_react, entry_react_tree_exports as entry_react_tree, entry_root_exports as entry_root, entry_safe_hast_element_exports as entry_safe_hast_element, entry_stream_exports as entry_stream, entry_stream_statewire_exports as entry_stream_statewire, entry_tree_exports as entry_tree };
+export { entry_convert_exports as entry_convert, entry_react_exports as entry_react, entry_react_tree_exports as entry_react_tree, entry_root_exports as entry_root, entry_stream_exports as entry_stream, entry_stream_statewire_exports as entry_stream_statewire, entry_tree_exports as entry_tree };

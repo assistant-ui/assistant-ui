@@ -9,8 +9,6 @@ import {
 import { tokenColor } from "./token-color.ts";
 import { tokenRuns } from "./tree/nodes.ts";
 
-export type { SafeCode, SafeElement, SafeHast, SafeNode } from "./safe-hast.ts";
-
 /** What one DOM node is drawn from: text (`cls`: a colored token's), or an element of SafeHast. */
 type View =
   | { tag: "#text"; value: string }
