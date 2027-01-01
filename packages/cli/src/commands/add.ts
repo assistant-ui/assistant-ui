@@ -9,6 +9,7 @@ import {
   needsComponentsJson,
   resolveRegistryItemUrl,
 } from "../lib/utils/registry";
+import { fileList, missingFiles, previewAdd } from "../lib/shadcn-preview";
 import { runSpawn, SpawnExitError, SpawnSignalError } from "../lib/run-spawn";
 import {
   dlxCommand,
@@ -97,6 +98,30 @@ export const add = new Command()
       platform,
     });
 
+    const hasComponentsJson = fs.existsSync(
+      path.join(opts.cwd, "components.json"),
+    );
+    // Without a terminal, shadcn can stop at a question about an existing file
+    // with exit code 0, so the files themselves have to show what it did.
+    const preview =
+      hasComponentsJson && !opts.overwrite && !process.stdin.isTTY
+        ? await previewAdd(
+            packageManager,
+            args.slice(args.indexOf("add") + 1),
+            opts.cwd,
+          ).catch((error: unknown) => {
+            if (error instanceof SpawnSignalError) throw error;
+            return [];
+          })
+        : [];
+    const inProject = (file: string) => path.resolve(opts.cwd, file);
+    const existing = preview
+      .filter((file) => file.action === "overwrite")
+      .map((file) => ({
+        path: file.path,
+        content: fs.readFileSync(inProject(file.path), "utf8"),
+      }));
+
     try {
       await runSpawn(command, args, opts.cwd);
     } catch (error) {
@@ -127,5 +152,34 @@ export const add = new Command()
       return;
     }
 
+    const kept = existing
+      .filter(
+        (file) =>
+          fs.readFileSync(inProject(file.path), "utf8") === file.content,
+      )
+      .map((file) => file.path);
+    const missing = missingFiles(preview, opts.cwd);
+    const added = preview.some((file) => file.action === "create");
+    if (missing.length > 0 || (kept.length > 0 && !added)) {
+      logger.error(
+        [
+          ...(missing.length > 0
+            ? ["Not everything was added. Missing:", ...fileList(missing)]
+            : ["Nothing was added."]),
+          ...(kept.length > 0
+            ? [
+                "These files have other content than the component's, and shadcn got no yes to replacing them:",
+                ...fileList(kept),
+                "Pass '--overwrite' to replace them, or put 'yes n |' before the command to keep them and add the rest.",
+              ]
+            : []),
+        ].join("\n"),
+      );
+      process.exitCode = 1;
+      return;
+    }
+
     logger.success("Components added successfully!");
+    if (kept.length > 0)
+      logger.info(["Kept your own:", ...fileList(kept)].join("\n"));
   });
