@@ -306,6 +306,39 @@ describe.skipIf(!browser)("a command's indent guides, in a browser", () => {
     expect(at).toBeLessThan(25);
   });
 
+  it.each([200, 220, 240])(
+    "keeps deeper lines right of shallower ones and of their guides in a row %i wide",
+    async (width) => {
+      const starts = [0, 4, 6, 7, 8, 12, 40];
+      const body = starts.map((start) => `l${start}`);
+      const { guides, rows } = await drawn(
+        width,
+        `cat > a <<'EOF'\n${body.join("\n")}\nEOF`,
+        (call) => {
+          const piece = call.shell!.pieces.find(({ block }) => block?.body)!;
+          piece.block!.at = 60;
+          piece.lines = starts.map((start, i) => [
+            start,
+            0,
+            starts.slice(0, i).map((column) => [column]),
+          ]);
+        },
+      );
+      const lines = body.map((text) => rows.find((row) => row.text === text)!);
+      for (const [i, line] of lines.slice(1).entries())
+        expect(line.at, line.text).toBeGreaterThanOrEqual(lines[i]!.at! - NEAR);
+      let beside = 0;
+      for (const line of lines)
+        for (const guide of guides) {
+          if (guide.top > line.top + 1 || guide.bottom < line.bottom - 1)
+            continue;
+          beside++;
+          expect(guide.column, line.text).toBeLessThan(line.at! - 0.5);
+        }
+      expect(beside).toBeGreaterThan(20);
+    },
+  );
+
   it("keeps a body's guides inside a row narrower than the body sits in", async () => {
     const { guides } = await drawn(
       320,
