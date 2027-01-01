@@ -513,6 +513,18 @@ describe("addAgentGate", () => {
       expect((error as Error).message).toBe(`exit ${AGENT_GATE_EXIT_CODE}`);
     });
 
+    it("stops an agent at init --yes where the base of the aliases comes from another config", async () => {
+      const own = makeProject("own", {
+        "package.json": { dependencies: { next: "^16.0.0" } },
+        "app/page.tsx": "",
+        "base.json": { compilerOptions: { baseUrl: "./source" } },
+        "tsconfig.json": { ...TSCONFIG, extends: "./base.json" },
+      });
+      const { action, error } = await runReal(["init", "--yes", "-c", own]);
+      expect(action).not.toHaveBeenCalled();
+      expect((error as Error).message).toBe(`exit ${AGENT_GATE_EXIT_CODE}`);
+    });
+
     it.each([
       ["leads elsewhere", { "@/*": ["./source/*"] }],
       ["leads to two places", { "@/*": ["./*"], "~/*": ["./app/*"] }],

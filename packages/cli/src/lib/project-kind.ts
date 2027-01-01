@@ -20,17 +20,21 @@ const isNextProject = (folder: string) => {
 /**
  * True when every import alias of the project leads to its root or to `src`.
  * shadcn writes to where an alias leads, so elsewhere the files it would
- * replace cannot be told.
+ * replace cannot be told. Nor can they where the base of the aliases may come
+ * from a config this one extends.
  */
 const hasPlainAliases = (folder: string) => {
   const file = ["tsconfig.json", "jsconfig.json"]
     .map((name) => path.join(folder, name))
     .find((name) => fs.existsSync(name));
   if (file === undefined) return false;
-  const options = parseJsonc(fs.readFileSync(file, "utf8"), [], {
+  const config = parseJsonc(fs.readFileSync(file, "utf8"), [], {
     allowTrailingComma: true,
-  })?.compilerOptions;
-  const base = path.resolve(folder, options?.baseUrl ?? ".");
+  });
+  const options = config?.compilerOptions;
+  const baseUrl: unknown = options?.baseUrl ?? (config?.extends ? null : ".");
+  if (typeof baseUrl !== "string") return false;
+  const base = path.resolve(folder, baseUrl);
   const targets = Object.entries<unknown>(options?.paths ?? {})
     .filter(([alias]) => alias.endsWith("/*"))
     .flatMap(([, target]) => target);

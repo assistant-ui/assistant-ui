@@ -273,8 +273,8 @@ export const addAgentGate = (
   command.hook("preAction", async (thisCommand) => {
     if (typedCommand() !== command.name()) return;
     if (
-      isManualRunAllowed(thisCommand) ||
-      !shouldGateAgent({ setupSessionActive: () => false })
+      !shouldGateAgent({ setupSessionActive: () => false }) ||
+      isManualRunAllowed(thisCommand)
     )
       return;
     await new Promise<void>((resolve) =>

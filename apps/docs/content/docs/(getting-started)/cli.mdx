@@ -67,6 +67,8 @@ This will:
 - Run `shadcn init` to configure the project
 - Use `shadcn add` to install the assistant-ui quick-start component
 - Add the default assistant-ui components (thread, composer, etc.) to your project
+- Set shadcn's theme variables in your global stylesheet, which replaces your values of variables with the same names, such as `--primary`
+- Render the assistant on the home page if that is still the page `create-next-app` committed, and otherwise say where to render it
 
 When `init` sets up an existing project in a non-interactive shell such as CI, pass `--yes`. Without it, `init` exits with an error because it cannot prompt.
 
