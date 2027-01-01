@@ -83,7 +83,8 @@ const logOf = (messages: Json[], stop_reason: string | null) => {
       message: { role: "user", content: "Begin" },
     },
   ];
-  for (const { type, uuid, timestamp, message, tool_use_result } of messages) {
+  for (const one of messages) {
+    const { type, uuid, timestamp, message, tool_use_result } = one;
     if (type !== "assistant" && type !== "user") continue;
     lines.push({
       type,
@@ -92,6 +93,7 @@ const logOf = (messages: Json[], stop_reason: string | null) => {
       timestamp,
       requestRef: "q1",
       toolUseResult: tool_use_result,
+      ...("tool_result_meta" in one && { toolDenialKind: "permission-rule" }),
       message:
         type === "user"
           ? message
@@ -173,7 +175,10 @@ describe("claudeCodeStream", () => {
       block(3, call("c3", "Agent", {})),
       whole("m1", call("c3", "Agent", { subagent_type: "helper" })),
       ...ends("tool_use"),
-      result("c2", "Not now, please.", { is_error: true }),
+      {
+        ...result("c2", "Not now, please.", { is_error: true }),
+        tool_result_meta: [{ id: "c2", non_execution_kind: "permission-rule" }],
+      },
       { ...result("c3", "Six"), tool_use_result: { agentId: "a7" } },
     ];
     const seen = pushAll(stream);
@@ -188,7 +193,7 @@ describe("claudeCodeStream", () => {
       children: [
         { type: "text" },
         { status: "done" },
-        { status: "failed" },
+        { status: "failed", ended: "denied" },
         { status: "done", subagent: { thread: "a7" } },
       ],
     });

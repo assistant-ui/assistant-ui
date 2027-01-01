@@ -115,6 +115,22 @@ function changed(before = "", after = ""): [added: number, deleted: number] {
   return [add, del];
 }
 
+/** Why a call has no output of its own, by what Claude Code calls it. */
+const ENDED: Record<string, "denied" | "stopped"> = {
+  "permission-rule": "denied",
+  "user-rejected": "stopped",
+};
+
+/** The texts of an object, by their names. */
+const textsIn = (value: unknown): Record<string, string> | undefined =>
+  isObj(value)
+    ? Object.fromEntries(
+        Object.entries(value).filter(
+          (one): one is [string, string] => typeof one[1] === "string",
+        ),
+      )
+    : undefined;
+
 const LINE_BREAK = /[\n\r\u2028\u2029]/;
 
 /** An MCP tool's name, `mcp__<server>__<tool>`: the server up to the first `__` after it, the tool the rest. */
@@ -358,6 +374,9 @@ const queuedPrompt = (o: Json): string | unknown[] | undefined => {
 };
 export const isStepLine = (o: Json) =>
   STEP_TYPES.has(o.type) || queuedPrompt(o) !== undefined;
+/** The id a prompt taken in mid-turn was sent with: its own line has another. */
+export const sentIdOf = (o: Json): string | undefined =>
+  queuedPrompt(o) === undefined ? undefined : str(o.attachment.source_uuid);
 /** A queued prompt's line as the user line it stands for. */
 export function asUser(o: Json): Json {
   const prompt = queuedPrompt(o);
@@ -988,6 +1007,15 @@ export function claudeCodeFold(options: ClaudeCodeFoldOptions): ClaudeCodeFold {
           action.error = { message: preview.slice(0, 2000) };
         }
         if (at) action.end_time = at;
+        const ended = ENDED[str(o.toolDenialKind) ?? ""];
+        const answers = isObj(o.toolUseResult)
+          ? textsIn(o.toolUseResult.answers)
+          : undefined;
+        if (ended || answers)
+          Object.assign(((action.extensions ??= {})[NAMESPACE] ??= {}), {
+            ...(ended && { ended }),
+            ...(answers && { answers }),
+          });
         const agentId = isObj(o.toolUseResult)
           ? str(o.toolUseResult.agentId)
           : undefined;
@@ -1053,9 +1081,11 @@ export function claudeCodeFold(options: ClaudeCodeFoldOptions): ClaudeCodeFold {
           );
         return;
       }
+      const sentId = o.isMeta === true ? undefined : sentIdOf(raw);
       push(
         {
           step_id: 0,
+          ...(sentId && { event_ids: [sentId] }),
           source:
             o.isMeta === true || o.promptSource === "system"
               ? "system"

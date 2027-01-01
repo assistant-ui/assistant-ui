@@ -477,6 +477,7 @@ interface LogFormat {
     above: MessagePage["above"];
   };
   fold(saved?: (path: string, call: string) => string | undefined): LogFold;
+  tidy?(message: Message): Message | undefined;
   marksEnd?: boolean;
 }
 
@@ -516,6 +517,8 @@ interface MessageCall {
   preview?: string;
   bytes?: number;
   error?: string;
+  ended?: "denied" | "stopped";
+  answers?: Record<string, string>;
   subagent?: {
     name?: string;
     thread?: string;
@@ -1264,6 +1267,11 @@ interface Via {
 
 declare const agentFiles: Record<string, AgentFiles>;
 
+declare function aheadOfLog(): {
+  put(message: Message | undefined): void;
+  join(logged: readonly Message[]): Message[];
+};
+
 declare const antigravity: Converter;
 
 declare function antigravityFold(_param3: AntigravityFoldOptions): LogFold;
@@ -1308,7 +1316,7 @@ declare function convert(files: ReadonlyMap<string, string>): TrajectoryDocument
 declare function convert$1(files: ReadonlyMap<string, string>): TrajectoryDocument;
 
 declare namespace entry_convert_exports {
-  export { AgentFiles, AntigravityFoldOptions, BAKEOFF_NAMESPACE, BakeoffCommand, ClaudeCodeFold, ClaudeCodeFoldOptions, CodexFoldOptions, Converter, FileRole, FileSummary, LogEntry, LogFold, Message, MessageCall, MessagePage, MessagePart, NAMESPACE, T3CodeFoldOptions, TracehubMessage, TracehubSession, TracehubTurn, Usage, agentFiles, antigravity, antigravityFold, antigravitySessionDocument, claudeCode, claudeCodeFold, sessionDocument as claudeCodeSessionDocument, claudeCodeStream, subagentOf as claudeCodeSubagentOf, codex, codexFold, codexSessionDocument, codexStart, codexStream, converters, documentMeta, emptySummary, finish, foldLines, foldText, fromOpenCode, fromTracehub, interrupted, isoTime, link, logFormats, modelsOf, oneLogDocument, readMessages, readOutput, readT3CodeMessages, sessionOf, stretchTimes, t3code, t3codeFold, t3codeSessionDocument, traceFiles, usageOf };
+  export { AgentFiles, AntigravityFoldOptions, BAKEOFF_NAMESPACE, BakeoffCommand, ClaudeCodeFold, ClaudeCodeFoldOptions, CodexFoldOptions, Converter, FileRole, FileSummary, LogEntry, LogFold, Message, MessageCall, MessagePage, MessagePart, NAMESPACE, T3CodeFoldOptions, TracehubMessage, TracehubSession, TracehubTurn, Usage, agentFiles, aheadOfLog, antigravity, antigravityFold, antigravitySessionDocument, claudeCode, claudeCodeFold, sessionDocument as claudeCodeSessionDocument, claudeCodeStream, subagentOf as claudeCodeSubagentOf, codex, codexFold, codexSessionDocument, codexStart, codexStream, converters, documentMeta, emptySummary, finish, foldLines, foldText, fromOpenCode, fromTracehub, interrupted, isoTime, link, logFormats, modelsOf, oneLogDocument, readMedia, readMessages, readOutput, readT3CodeMessages, sessionOf, stretchTimes, t3code, t3codeFold, t3codeSessionDocument, traceFiles, usageOf };
 }
 
 declare const converters: Record<string, Converter>;
@@ -1387,12 +1395,20 @@ declare namespace entry_react_exports {
 
 declare function readAtif(text: string): TrajectoryDocument;
 
+declare function readMedia(format: LogFormat, lines: Iterable<LogEntry>, _param7: {
+  message: string;
+  index: number;
+}): {
+  mediaType: string;
+  uri: string;
+} | undefined;
+
 declare function readMessages(format: LogFormat, lines: Iterable<LogEntry>, options: {
   count: number;
   tip?: string;
 }): MessagePage;
 
-declare function readOutput(format: LogFormat, lines: Iterable<LogEntry>, _param7: {
+declare function readOutput(format: LogFormat, lines: Iterable<LogEntry>, _param8: {
   message: string;
   call: string;
   saved?: (path: string) => string | undefined;
@@ -1401,10 +1417,10 @@ declare function readOutput(format: LogFormat, lines: Iterable<LogEntry>, _param
   bytes?: number;
 } | undefined;
 
-declare function readT3CodeMessages(_param8: T3CodeFoldOptions & {
+declare function readT3CodeMessages(_param9: T3CodeFoldOptions & {
   records: Iterable<string>;
   rows: Iterable<string>;
-}, _param9: {
+}, _param10: {
   count: number;
   tip?: string;
 }): MessagePage;

@@ -8,6 +8,7 @@ import {
   isObj,
   isStepLine,
   messageOf,
+  sentIdOf,
   str,
   type Json,
 } from "./claude-code-fold.ts";
@@ -16,7 +17,7 @@ import { toJson } from "./json.ts";
 import { messageFrom, outputOf, type Message } from "./message.ts";
 import { pickRollout } from "./read-codex.ts";
 import { NAMESPACE, foldLines, type LogFold } from "./shared.ts";
-import { withoutTag } from "../tree/scan.ts";
+import { insideTag, withoutTag } from "../tree/scan.ts";
 
 /** One complete line of a log, and where it starts and ends in it. */
 export interface LogEntry {
@@ -36,6 +37,8 @@ interface LogLine {
   /** It hangs beside the branch with nothing under it, and still belongs to it. */
   leaf?: true;
   message?: string;
+  /** The id its words were sent with, where that isn't its own. */
+  sent?: string | undefined;
   calls?: readonly string[];
   answers?: readonly string[];
   /** A compaction's boundary, or the summary under it: one message. */
@@ -61,6 +64,8 @@ export interface LogFormat {
   };
   /** `saved`: a tool's output that the agent keeps in a file of its own, by that file's path in the agent's store and the call it is of. */
   fold(saved?: (path: string, call: string) => string | undefined): LogFold;
+  /** A message as a person should see it, without what the agent writes for itself; undefined: nothing of it is for a person. */
+  tidy?(message: Message): Message | undefined;
   /** Whether every answer that finished has a stop reason; it is taken to when this is left out. */
   marksEnd?: boolean;
 }
@@ -76,13 +81,44 @@ export interface MessagePage {
 const NOTES =
   /^(?:local_command|informational|away_summary|model_refusal_fallback)$/;
 
-/** Text that is only what Claude Code tells the model beside a message, and nobody else. */
+/** What Claude Code tells the model beside a message, and nobody else. */
+const FOR_THE_MODEL = ["system-reminder", "local-command-caveat"];
+/** Where a picture that stands in the message above is kept. */
+const PICTURE = /^\s*\[Image: source: [^\n]*\]\s*$/;
 const isOnlyReminders = (text: string) =>
-  text.trim() !== "" && withoutTag(text, "system-reminder").trim() === "";
+  text.trim() !== "" &&
+  (PICTURE.test(text) || FOR_THE_MODEL.reduce(withoutTag, text).trim() === "");
 const isReminder = ({ role, children }: Message) =>
   role === "system" &&
   children.length > 0 &&
   children.every((part) => part.type === "text" && isOnlyReminders(part.text));
+
+const STOPPED = /^\[Request interrupted by user(?: for tool use)?\]$/;
+const OUTPUTS = ["local-command-stdout", "local-command-stderr"];
+
+/** Claude Code's own lines that it writes as a person's, or in tags of its own: that a turn was stopped, a command and what it said. */
+function tidyClaudeCode(message: Message): Message | undefined {
+  const { role, children } = message;
+  const [part] = children;
+  if (role === "assistant" || children.length !== 1 || part?.type !== "text")
+    return message;
+  const text = part.text.trim();
+  if (STOPPED.test(text)) return { ...message, role: "system" };
+  const command = text.startsWith("<command-")
+    ? insideTag(text, "command-name")
+    : undefined;
+  if (command) {
+    const args = insideTag(text, "command-args")?.trim();
+    const typed = args ? `${command} ${args}` : command;
+    return { ...message, children: [{ type: "text", text: typed }] };
+  }
+  const tag = OUTPUTS.find((one) => text.startsWith(`<${one}>`));
+  if (!tag) return message;
+  const said = insideTag(text, tag)?.trim();
+  return said
+    ? { ...message, role: "system", children: [{ type: "text", text: said }] }
+    : undefined;
+}
 
 const resultsIn = ({ message }: Json): Json[] =>
   isObj(message) && Array.isArray(message.content)
@@ -146,7 +182,13 @@ function claudeCodeLine(text: string): LogLine | undefined {
       ? { kind: "results", ...id, parent, answers }
       : beside;
   return words.length && content
-    ? { kind: "own", ...id, parent, ...(answers.length && { answers }) }
+    ? {
+        kind: "own",
+        ...id,
+        parent,
+        sent: sentIdOf(raw),
+        ...(answers.length && { answers }),
+      }
     : beside;
 }
 
@@ -159,6 +201,7 @@ export const logFormats: Record<
   "claude-code": (options) => ({
     agent: "claude-code",
     pick: pickBranch,
+    tidy: tidyClaudeCode,
     fold: (saved) =>
       claudeCodeFold({ ...options, ...(saved && { persisted: saved }) }),
   }),
@@ -247,7 +290,9 @@ const pickBranch: LogFormat["pick"] = (lines, { count, tip }) => {
     if (!line) continue;
     const isTip =
       line.id &&
-      (tip ? line.id === tip || line.message === tip : line.kind !== "beside");
+      (tip
+        ? [line.id, line.message, line.sent].includes(tip)
+        : line.kind !== "beside");
     const isBelow = tip && line.parent === tip && line.answers;
     if (isBelow && line.kind === "own" && !isCarried) {
       isCarried = true;
@@ -356,13 +401,43 @@ export function readMessages(
   // Words that were delivered again are the message that is there already.
   const seen = new Set<string>();
   const isNew = ({ id }: Message) => !seen.has(id) && seen.add(id);
+  const shown = messages.filter(
+    (one, i) =>
+      !page[starts[i]! - 1]!.isBelow && !isReminder(one) && isNew(one),
+  );
   return {
-    messages: messages.filter(
-      (one, i) =>
-        !page[starts[i]! - 1]!.isBelow && !isReminder(one) && isNew(one),
-    ),
+    messages: format.tidy
+      ? shown.flatMap((one) => format.tidy!(one) ?? [])
+      : shown,
     above,
   };
+}
+
+/**
+ * Experimental. A picture or file that stands in a message, whole, as a `data:` address (or the one the log names):
+ * `index` counts the message's `media` parts from 0. `message` and `lines` are as for `readOutput`; undefined: it isn't
+ * there.
+ */
+export function readMedia(
+  format: LogFormat,
+  lines: Iterable<LogEntry>,
+  { message, index }: { message: string; index: number },
+): { mediaType: string; uri: string } | undefined {
+  const { lines: page } = format.pick(lines, { count: 1, tip: message });
+  const fold = format.fold();
+  foldLines(fold, (n) => page[n - 1]!.text)(page.map(({ text }) => text));
+  const source = fold.steps
+    .filter(
+      ({ extensions, event_ids }) =>
+        event_ids?.[0] === message ||
+        page[(extensions![NAMESPACE]!["lines"] as number[])[0]! - 1]!.id ===
+          message,
+    )
+    .flatMap(({ content = [] }) => content)
+    .flatMap(({ source }) => source ?? [])[index];
+  return source?.uri
+    ? { mediaType: source.media_type, uri: source.uri }
+    : undefined;
 }
 
 /**

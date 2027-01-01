@@ -154,6 +154,11 @@ export function claudeCodeStream(): {
       (c) => c.type === "tool_result" && calls.has(c.tool_use_id),
     );
     if (!answer || !content.length) return false;
+    const kinds = Array.isArray(message.tool_result_meta)
+      ? message.tool_result_meta.map((one) =>
+          isObj(one) ? str(one.non_execution_kind) : undefined,
+        )
+      : [];
     answer.results.push({
       type: "user",
       uuid: message.uuid,
@@ -161,6 +166,7 @@ export function claudeCodeStream(): {
       timestamp: message.timestamp,
       message: { content },
       toolUseResult: message.tool_use_result,
+      toolDenialKind: kinds.find(Boolean),
     });
     return true;
   };
