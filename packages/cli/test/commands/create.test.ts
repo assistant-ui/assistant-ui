@@ -144,7 +144,10 @@ describe("create failure cleanup", () => {
   it("keeps the project when only installing its dependencies failed", async () => {
     mocks.scaffoldProject.mockImplementationOnce(async (_repoPath, destDir) => {
       fs.mkdirSync(destDir);
-      fs.writeFileSync(path.join(destDir, "package.json"), "{}");
+      fs.writeFileSync(
+        path.join(destDir, "package.json"),
+        JSON.stringify({ scripts: { "format:fix": "x" } }),
+      );
     });
     const binDir = path.join(path.dirname(target), "bin");
     fs.mkdirSync(binDir);
@@ -164,36 +167,46 @@ describe("create failure cleanup", () => {
     const info = vi.spyOn(logger, "info").mockImplementation(() => {});
     const error = vi.spyOn(logger, "error").mockImplementation(() => {});
     onTestFinished(() => {
-      process.exitCode = undefined;
       vi.unstubAllEnvs();
       info.mockRestore();
       error.mockRestore();
     });
 
-    await create.parseAsync(
-      [
-        target,
-        "--use-npm",
-        "--skills",
-        "--preset",
-        "https://example.com/preset.json",
-      ],
-      { from: "user" },
-    );
+    const exit = vi.spyOn(process, "exit").mockImplementation(() => {
+      throw new Error("process.exit");
+    });
+    onTestFinished(() => exit.mockRestore());
 
-    expect(process.exitCode).toBe(1);
+    await expect(
+      create.parseAsync(
+        [
+          target,
+          "--use-npm",
+          "--skills",
+          "--preset",
+          "https://example.com/preset.json?a=1&b=$(x)",
+        ],
+        { from: "user" },
+      ),
+    ).rejects.toThrow("process.exit");
+
+    expect(exit).toHaveBeenCalledWith(1);
     expect(fs.readFileSync(log, "utf8").trim()).toBe("npm");
-
     expect(fs.existsSync(path.join(target, "package.json"))).toBe(true);
     expect(error).toHaveBeenCalledWith(
       expect.stringContaining("npm install exited with code 1"),
     );
-    const commands = info.mock.calls.flat();
-    expect(commands).toContain("  npm install");
-    expect(commands).toContain(
-      `  npx --yes ${SHADCN_PACKAGE} add "https://example.com/preset.json"`,
-    );
-    expect(commands.at(-2)).toMatch(/skills@\S+ add /);
+    const lines = info.mock.calls.flat();
+    const steps = lines.slice(lines.indexOf("  npm install"), -1);
+    expect(steps).toEqual([
+      "  npm install",
+      `  npx --yes ${SHADCN_PACKAGE} add @assistant-ui/utils`,
+      expect.stringContaining(
+        `  npx --yes ${SHADCN_PACKAGE} add ${process.platform === "win32" ? '"' : "'"}https://example.com/preset.json?a=1&b=$(x)`,
+      ),
+      expect.stringMatching(/skills@\S+ add /),
+      "  npm run format:fix",
+    ]);
   });
 
   it("empties an existing directory the failed run wrote into", async () => {

@@ -975,6 +975,23 @@ describe("transformProject — failed install", () => {
     expect(mocks.spawn).toHaveBeenCalledTimes(1);
   });
 
+  it("names a package manager that is not installed", async () => {
+    mocks.spawn.mockImplementationOnce(() => {
+      const ee = new EventEmitter();
+      const error = Object.assign(new Error("spawn ENOENT"), {
+        code: "ENOENT",
+      });
+      setTimeout(() => ee.emit("error", error), 0);
+      return ee;
+    });
+
+    const result = await install();
+
+    expect(result.dependencyInstallFailure?.message).toBe(
+      `${TEST_PM} is not installed`,
+    );
+  });
+
   it("still throws when a signal ended it", async () => {
     exitInstall(null, "SIGINT");
 

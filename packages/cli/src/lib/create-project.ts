@@ -688,6 +688,9 @@ async function installDependencies(
     if (error instanceof SpawnExitError) {
       throw new Error(`${pm} install exited with code ${error.code}`);
     }
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      throw new Error(`${pm} is not installed`);
+    }
     const message = error instanceof Error ? error.message : String(error);
     throw new Error(`Failed to install dependencies: ${message}`);
   }

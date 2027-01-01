@@ -44,7 +44,7 @@ export function logDependencyInstallFailed(params: {
     `Project created, but its dependencies are not installed: ${transformResult.dependencyInstallFailure?.message}`,
   );
   logger.info(
-    `The folder is kept. Follow the advice above in ${displayProjectDir}, then finish with:`,
+    `The folder is kept. Fix the error above in ${displayProjectDir}, then finish with:`,
   );
   logger.info(`  ${cdCommand}`);
   logInstallCommands(params);

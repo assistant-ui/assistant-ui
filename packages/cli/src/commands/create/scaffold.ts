@@ -22,6 +22,7 @@ import {
 } from "../../lib/utils/package-manager";
 import { buildSkillsAddCommand } from "../../lib/agent-skill";
 import type { ProjectMetadata } from "./metadata";
+import { quoteForShell } from "./project-directory";
 import { resolvePresetUrl } from "./selection";
 
 export function createProjectCleanup(params: {
@@ -172,7 +173,7 @@ export function presetCommand(preset: string, pm: PackageManagerName): string {
     ...dlxArgs,
     SHADCN_PACKAGE,
     "add",
-    `"${resolvePresetUrl(preset)}"`,
+    quoteForShell(resolvePresetUrl(preset)),
   ].join(" ");
 }
 

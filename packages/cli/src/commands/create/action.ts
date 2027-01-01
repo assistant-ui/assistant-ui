@@ -174,8 +174,7 @@ export async function runCreate(
           ...(installSkills ? [skillsCommand(pm, stdinIsTTY)] : []),
         ],
       });
-      process.exitCode = 1;
-      return;
+      process.exit(1);
     }
 
     if (transformResult.registryInstallFailure) {
