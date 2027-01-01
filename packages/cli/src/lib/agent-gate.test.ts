@@ -243,6 +243,11 @@ describe("the gate message", () => {
     expect(AGENT_GATE_MESSAGE).toContain("in the background");
     expect(AGENT_GATE_MESSAGE).toContain("--unattended");
   });
+
+  it("names the one command for a project that is ready for it", () => {
+    expect(AGENT_GATE_MESSAGE).toContain("npx assistant-ui@latest init --yes");
+    expect(AGENT_GATE_MESSAGE).toContain("npx assistant-ui@latest add thread");
+  });
 });
 
 describe("typedCommand", () => {
@@ -420,21 +425,252 @@ describe("addAgentGate", () => {
     expect(exit).not.toHaveBeenCalled();
   });
 
-  it("gates the real init, create and add, and keeps --force out of their help", async () => {
-    process.env.CLAUDECODE = "1";
-    for (const args of [
-      ["init", "--yes"],
-      ["create", "my-app", "-t", "default"],
-      ["add", "thread"],
-    ]) {
+  describe("the real commands", () => {
+    // The real command with its gate; its action is replaced, so nothing installs.
+    const runReal = async (args: string[]) => {
       process.argv = ["node", "assistant-ui", ...args];
       const program = buildProgram().exitOverride();
-      await expect(program.parseAsync()).rejects.toThrow(
-        `exit ${AGENT_GATE_EXIT_CODE}`,
-      );
       const command = program.commands.find((c) => c.name() === args[0])!;
+      const action = vi.fn();
+      command.action(action);
+      let error: unknown;
+      try {
+        await program.parseAsync();
+      } catch (caught) {
+        error = caught;
+      }
+      return { command, action, error };
+    };
+    let project: string;
+    let configured: string;
+    let configuredNext: string;
+    let vite: string;
+    let empty: string;
+    const TSCONFIG = { compilerOptions: { paths: { "@/*": ["./*"] } } };
+    const makeProject = (name: string, files: Record<string, unknown>) => {
+      const dir = path.join(tmp, name);
+      fs.mkdirSync(dir);
+      for (const [file, content] of Object.entries(files)) {
+        fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+        fs.writeFileSync(path.join(dir, file), JSON.stringify(content));
+      }
+      return dir;
+    };
+    beforeEach(() => {
+      process.env.CLAUDECODE = "1";
+      project = makeProject("project", {
+        "package.json": { dependencies: { next: "^16.0.0" } },
+        "app/page.tsx": "",
+        "tsconfig.json": TSCONFIG,
+      });
+      vite = makeProject("vite", {
+        "package.json": { devDependencies: { vite: "^8.0.0" } },
+      });
+      configured = makeProject("configured", {
+        "package.json": { devDependencies: { vite: "^8.0.0" } },
+        "components.json": {},
+      });
+      configuredNext = makeProject("configured-next", {
+        "package.json": { dependencies: { next: "^16.0.0" } },
+        "app/page.tsx": "",
+        "tsconfig.json": TSCONFIG,
+        "components.json": {},
+      });
+      empty = makeProject("empty", {});
+    });
+
+    it.each([
+      ["init --yes", () => ["init", "--yes", "--cwd", project]],
+      ["init --yes with a directory", () => ["init", project, "--yes"]],
+      ["add with a components.json", () => ["add", "thread", "-c", configured]],
+    ])(
+      "lets an agent run %s in a project that is ready for it",
+      async (_, args) => {
+        const { action, error } = await runReal(args());
+        expect(error).toBeUndefined();
+        expect(action).toHaveBeenCalledOnce();
+        expect(stderr).toBe("");
+      },
+    );
+
+    it.each([
+      "app/api/chat/route.ts",
+      "src/app/assistant.tsx",
+      "lib/utils.ts",
+      "src/components/ui/button.tsx",
+      "lib/Utils.ts",
+      "src/components/UI/button.tsx",
+      "hooks/use-attachment-src.ts",
+    ])("stops an agent at init --yes where %s exists already", async (file) => {
+      const own = makeProject("own", {
+        "package.json": { dependencies: { next: "^16.0.0" } },
+        "app/page.tsx": "",
+        "tsconfig.json": TSCONFIG,
+        [file]: "",
+      });
+      const { action, error } = await runReal(["init", "--yes", "-c", own]);
+      expect(action).not.toHaveBeenCalled();
+      expect((error as Error).message).toBe(`exit ${AGENT_GATE_EXIT_CODE}`);
+    });
+
+    it("stops an agent at init --yes where the base of the aliases comes from another config", async () => {
+      const own = makeProject("own", {
+        "package.json": { dependencies: { next: "^16.0.0" } },
+        "app/page.tsx": "",
+        "base.json": { compilerOptions: { baseUrl: "./source" } },
+        "tsconfig.json": { ...TSCONFIG, extends: "./base.json" },
+      });
+      const { action, error } = await runReal(["init", "--yes", "-c", own]);
+      expect(action).not.toHaveBeenCalled();
+      expect((error as Error).message).toBe(`exit ${AGENT_GATE_EXIT_CODE}`);
+    });
+
+    it.each([
+      ["leads elsewhere", { "@/*": ["./source/*"] }],
+      ["leads to two places", { "@/*": ["./*"], "~/*": ["./app/*"] }],
+      [
+        "has an exact override",
+        { "@/*": ["./*"], "@/lib/utils": ["./shared/utils.ts"] },
+      ],
+      ["does not exist", {}],
+    ])(
+      "stops an agent at init --yes where the import alias %s",
+      async (_, paths) => {
+        const own = makeProject("own", {
+          "package.json": { dependencies: { next: "^16.0.0" } },
+          "app/page.tsx": "",
+          "tsconfig.json": { compilerOptions: { paths } },
+        });
+        const { action, error } = await runReal(["init", "--yes", "-c", own]);
+        expect(action).not.toHaveBeenCalled();
+        expect((error as Error).message).toBe(`exit ${AGENT_GATE_EXIT_CODE}`);
+      },
+    );
+
+    it("lets an agent run init --yes with src/app and a commented tsconfig", async () => {
+      const own = makeProject("own", {
+        "package.json": { dependencies: { next: "^16.0.0" } },
+        "src/app/page.tsx": "",
+      });
+      fs.writeFileSync(
+        path.join(own, "tsconfig.json"),
+        '{ "compilerOptions": { /* alias */ "paths": { "@/*": ["./src/*"], }, } }',
+      );
+      const { action } = await runReal(["init", "--yes", "-c", own]);
+      expect(action).toHaveBeenCalledOnce();
+    });
+
+    it.each(["components", "lib", "app/api"])(
+      "stops an agent at init --yes where %s is a file",
+      async (file) => {
+        const own = makeProject("own", {
+          "package.json": { dependencies: { next: "^16.0.0" } },
+          "app/page.tsx": "",
+          "tsconfig.json": TSCONFIG,
+          [file]: "",
+        });
+        const { action, error } = await runReal(["init", "--yes", "-c", own]);
+        expect(action).not.toHaveBeenCalled();
+        expect((error as Error).message).toBe(`exit ${AGENT_GATE_EXIT_CODE}`);
+      },
+    );
+
+    it.skipIf(process.platform === "win32").each(["src", "lib"])(
+      "stops an agent at init --yes where %s is a link out of the project",
+      async (link) => {
+        const outside = makeProject("outside", { "app/page.tsx": "" });
+        const own = makeProject("own", {
+          "package.json": { dependencies: { next: "^16.0.0" } },
+          "app/page.tsx": "",
+          "tsconfig.json": TSCONFIG,
+        });
+        fs.symlinkSync(outside, path.join(own, link));
+        const { action, error } = await runReal(["init", "--yes", "-c", own]);
+        expect(action).not.toHaveBeenCalled();
+        expect((error as Error).message).toBe(`exit ${AGENT_GATE_EXIT_CODE}`);
+      },
+    );
+
+    it.each([
+      { compilerOptions: { baseUrl: 1, paths: { "@/*": ["./*"] } } },
+      [],
+      {},
+    ])(
+      "stops an agent at init --yes with the tsconfig %j",
+      async (tsconfig) => {
+        const own = makeProject("own", {
+          "package.json": { dependencies: { next: "^16.0.0" } },
+          "app/page.tsx": "",
+          "tsconfig.json": tsconfig,
+        });
+        const { action, error } = await runReal(["init", "--yes", "-c", own]);
+        expect(action).not.toHaveBeenCalled();
+        expect((error as Error).message).toBe(`exit ${AGENT_GATE_EXIT_CODE}`);
+      },
+    );
+
+    it("lets an agent run init --yes beside files it doesn't replace", async () => {
+      const own = makeProject("own", {
+        "package.json": { dependencies: { next: "^16.0.0" } },
+        "app/page.tsx": "",
+        "app/api/users/route.ts": "",
+        "components/header.tsx": "",
+        "lib/db.ts": "",
+        "tsconfig.json": TSCONFIG,
+      });
+      const { action } = await runReal(["init", "--yes", "-c", own]);
+      expect(action).toHaveBeenCalledOnce();
+    });
+
+    it("stops an agent at init --yes where app is a file", async () => {
+      const own = makeProject("own", {
+        "package.json": { dependencies: { next: "^16.0.0" } },
+        "tsconfig.json": TSCONFIG,
+        app: "",
+      });
+      const { action, error } = await runReal(["init", "--yes", "-c", own]);
+      expect(action).not.toHaveBeenCalled();
+      expect((error as Error).message).toBe(`exit ${AGENT_GATE_EXIT_CODE}`);
+    });
+
+    it("stops an agent at init --yes in a Pages Router project", async () => {
+      const pages = makeProject("pages-router", {
+        "package.json": { dependencies: { next: "^16.0.0" } },
+        "pages/index.tsx": "",
+      });
+      const { action, error } = await runReal(["init", "--yes", "-c", pages]);
+      expect(action).not.toHaveBeenCalled();
+      expect((error as Error).message).toBe(`exit ${AGENT_GATE_EXIT_CODE}`);
+    });
+
+    it.each([
+      ["init --yes in an empty folder", () => ["init", "--yes", "-c", empty]],
+      ["init --yes outside Next.js", () => ["init", "--yes", "-c", vite]],
+      [
+        "init --yes with a components.json, which adds nothing",
+        () => ["init", "--yes", "-c", configuredNext],
+      ],
+      ["add in an empty folder", () => ["add", "thread", "-c", empty]],
+      [
+        "add without a components.json, which adds nothing",
+        () => ["add", "thread", "-c", project],
+      ],
+      ["init without --yes", () => ["init", "-c", project]],
+      [
+        "init with a preset, which scaffolds",
+        () => ["init", "--yes", "-c", project, "--preset", "https://x.test"],
+      ],
+      ["create", () => ["create", "my-app", "--cwd", project]],
+      [
+        "init for a new directory inside a project",
+        () => ["init", "my-app", "--yes", "-c", project],
+      ],
+    ])("stops an agent at %s", async (_, args) => {
+      const { command, action, error } = await runReal(args());
+      expect(action).not.toHaveBeenCalled();
+      expect((error as Error).message).toBe(`exit ${AGENT_GATE_EXIT_CODE}`);
+      expect(stderr).toBe(`${AGENT_GATE_MESSAGE}\n`);
       expect(command.helpInformation()).not.toContain("--force");
-    }
-    expect(stderr.split(AGENT_GATE_MESSAGE)).toHaveLength(4);
+    });
   });
 });

@@ -11,6 +11,7 @@ import { doctor } from "./commands/doctor";
 import { cloud } from "./commands/cloud";
 import { setup } from "./commands/setup";
 import { addAgentGate } from "./lib/agent-gate";
+import { isReadyForQuickStart, isShadcnProject } from "./lib/project-kind";
 import { CLI_VERSION } from "./lib/cli-version";
 import { addAgentSetupHelp, addAgentSetupHint } from "./lib/agent-setup-hint";
 
@@ -23,12 +24,18 @@ export function buildProgram() {
     // `cloud login` has its own `--no-open`.
     .enablePositionalOptions()
     .addCommand(setup)
-    .addCommand(addAgentGate(add))
+    .addCommand(addAgentGate(add, { addsToProject: isShadcnProject }))
     .addCommand(
       addAgentSetupHint(addAgentGate(create, { projectArgument: true })),
     )
     .addCommand(
-      addAgentSetupHint(addAgentGate(init, { projectArgument: true })),
+      addAgentSetupHint(
+        addAgentGate(init, {
+          projectArgument: true,
+          addsToProject: (folder, { yes, preset }) =>
+            yes === true && !preset && isReadyForQuickStart(folder),
+        }),
+      ),
     )
     .addCommand(mcp)
     .addCommand(codemodCommand)
