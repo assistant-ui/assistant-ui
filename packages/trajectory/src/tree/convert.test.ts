@@ -119,6 +119,11 @@ describe("toTree", () => {
       ["Lost the connection"],
     ],
     ["nothing for an error without a reason", { error: { code: "x" } }, []],
+    [
+      "both, for a compaction that also failed",
+      { compaction: {}, error: { message: "Offline" } },
+      ["The agent went on from a summary of what is above.\nOffline"],
+    ],
   ])("says in a system step %s", (_, step, said) => {
     const tree = toTree(doc([{ source: "system", content: [], ...step }]));
     expect(stepsOf(tree)[0]!.children.map((c) => textOf(c as Part))).toEqual(

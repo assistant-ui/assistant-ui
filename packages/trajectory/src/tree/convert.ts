@@ -69,11 +69,11 @@ const part = (
   data: { part: Part["data"]["part"] } & Record<string, unknown>,
 ) => ({ ...content, data: { ...content.data, ...data } }) as Part;
 
-/** What a system step without words of its own records: why something failed, or that a summary replaced what is above. */
+/** What a system step without words of its own records: that a summary replaced what is above, and why something failed. */
 const recordOf = ({ error, compaction }: Step) =>
-  error || !compaction
-    ? error?.message?.trim()
-    : [COMPACTED, compaction.summary?.trim()].filter(Boolean).join("\n");
+  [compaction && COMPACTED, compaction?.summary?.trim(), error?.message?.trim()]
+    .filter(Boolean)
+    .join("\n");
 
 /**
  * A step as the transcript draws it. `index` is its place among its
