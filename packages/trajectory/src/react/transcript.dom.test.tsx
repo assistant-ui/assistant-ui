@@ -21,6 +21,15 @@ import type {
 import { TrajectoryTranscript } from "./document.tsx";
 import { TrajectoryTreeTranscript } from "./transcript.tsx";
 
+const mocks = vi.hoisted(() => ({
+  highlight: vi.fn<typeof import("../tree.ts").highlight>(),
+}));
+vi.mock("../tree.ts", async (importOriginal) => {
+  const tree = await importOriginal<typeof import("../tree.ts")>();
+  mocks.highlight.mockImplementation(tree.highlight);
+  return { ...tree, highlight: mocks.highlight };
+});
+
 const doc = (actions: Action[]): TrajectoryDocument => ({
   meta: { schema_version: "trajectory-v1", document_type: "trajectories" },
   trajectories: [
@@ -476,6 +485,93 @@ describe("TrajectoryTreeTranscript in a page", () => {
     );
     expect(await screen.findByText("Read")).not.toBeNull();
     expect(await screen.findByText("src/index.ts")).not.toBeNull();
+  });
+
+  it("keeps the colors and rows of a document's earlier calls as it grows, also while they are still being colored", async () => {
+    const call = (id: string): Action => ({
+      action_id: id,
+      name: "Bash",
+      arguments: { command: `if true; then echo "${id}"; fi` },
+    });
+    const calls = (count: number) =>
+      doc(["one", "two", "three", "four"].slice(0, count).map(call));
+    const row = (id: string) =>
+      document.querySelector(`[data-action-id="${id}"]`)!;
+    const colors = (id: string) =>
+      row(id).querySelectorAll("code [style*='--aui-tok-keyword']").length;
+    let finishFirst = () => {};
+    const first = new Promise<void>((resolve) => {
+      finishFirst = resolve;
+    });
+    mocks.highlight.mockImplementationOnce(async (tree) => {
+      await first;
+      return highlight(tree);
+    });
+    const { rerender } = render(<TrajectoryTranscript document={calls(1)} />);
+    await waitFor(() => expect(row("one")).not.toBeNull());
+    rerender(<TrajectoryTranscript document={calls(2)} />);
+    rerender(<TrajectoryTranscript document={calls(3)} />);
+    await waitFor(() => expect(colors("three")).toBeGreaterThan(0));
+    expect(colors("one")).toBe(0);
+    finishFirst();
+    await waitFor(() => {
+      for (const id of ["one", "two", "three"])
+        expect(colors(id)).toBeGreaterThan(0);
+    });
+
+    const earlier = ["one", "two", "three"].map(row);
+    const changed = vi.fn();
+    const observer = new MutationObserver(changed);
+    for (const element of earlier)
+      observer.observe(element, {
+        attributes: true,
+        characterData: true,
+        childList: true,
+        subtree: true,
+      });
+    rerender(<TrajectoryTranscript document={calls(4)} />);
+    await waitFor(() => expect(colors("four")).toBeGreaterThan(0));
+    observer.disconnect();
+    for (const [i, id] of ["one", "two", "three"].entries())
+      expect(row(id)).toBe(earlier[i]);
+    expect(changed).not.toHaveBeenCalled();
+
+    rerender(<TrajectoryTranscript document={calls(2)} />);
+    expect(row("three")).toBeNull();
+    for (const [i, id] of ["one", "two"].entries()) {
+      expect(row(id)).toBe(earlier[i]);
+      expect(colors(id)).toBeGreaterThan(0);
+    }
+  });
+
+  it("colors with the next document what it failed to color before", async () => {
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+    mocks.highlight.mockRejectedValueOnce(new Error("offline"));
+    const call = (id: string): Action => ({
+      action_id: id,
+      name: "Bash",
+      arguments: { command: `if true; then echo "${id}"; fi` },
+    });
+    const keywords = (id: string) =>
+      document.querySelectorAll(
+        `[data-action-id="${id}"] code [style*='--aui-tok-keyword']`,
+      ).length;
+    try {
+      const { rerender } = render(
+        <TrajectoryTranscript document={doc([call("one")])} />,
+      );
+      await waitFor(() => expect(consoleError).toHaveBeenCalled());
+      expect(keywords("one")).toBe(0);
+      rerender(
+        <TrajectoryTranscript document={doc([call("one"), call("two")])} />,
+      );
+      await waitFor(() => expect(keywords("one")).toBeGreaterThan(0));
+      expect(keywords("two")).toBeGreaterThan(0);
+    } finally {
+      consoleError.mockRestore();
+    }
   });
 
   it("resets turn keys and expanded state when switching runs while keeping mounted fallback deduplication", async () => {
