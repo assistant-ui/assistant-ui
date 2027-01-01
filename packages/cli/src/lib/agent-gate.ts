@@ -7,7 +7,7 @@ import { detectAgentKind } from "setup-agent/cli";
 import { isPathWithin } from "setup-agent/internal";
 import { SETUP_COMMAND } from "./setup-session";
 
-export const AGENT_GATE_MESSAGE = `assistant-ui: you're running as a coding agent, so this command stopped. In a project that already exists (a folder with a package.json), add assistant-ui's prestyled chat components with one command: \`npx assistant-ui@latest init --yes\`, or \`npx assistant-ui@latest add thread\` when the project has a components.json. Everywhere else, and for a guided install, run \`${SETUP_COMMAND}\` instead, in the background (Claude Code: Bash with run_in_background; other agents: run \`log=$(mktemp); echo "$log"; ${SETUP_COMMAND} > "$log" 2>&1 &\` and read the file it prints). It keeps running for the whole install, often 10 minutes or more, so a foreground call hits your tool's timeout. Add --unattended when nobody will answer its questions. Setup works in an empty folder as well as an existing app: it plans the app, installs assistant-ui's prestyled chat components (such as thread) with the model provider the project needs, and prints each step for you to run. While it runs, init, create and add work in the folder setup runs in and the folders inside it. Pass --force only if the user explicitly asked for this command here. If you are a person and your terminal inherited a coding agent's environment, pass --force or set ASSISTANT_UI_ALLOW_AGENT=1.`;
+export const AGENT_GATE_MESSAGE = `assistant-ui: you're running as a coding agent, so this command stopped. One command adds assistant-ui's prestyled chat components to a project that is ready for it: \`npx assistant-ui@latest add thread\` when it has a components.json, \`npx assistant-ui@latest init --yes\` when it is a Next.js project without one. Everywhere else, and for a guided install, run \`${SETUP_COMMAND}\` instead, in the background (Claude Code: Bash with run_in_background; other agents: run \`log=$(mktemp); echo "$log"; ${SETUP_COMMAND} > "$log" 2>&1 &\` and read the file it prints). It keeps running for the whole install, often 10 minutes or more, so a foreground call hits your tool's timeout. Add --unattended when nobody will answer its questions. Setup works in an empty folder as well as an existing app: it plans the app, installs assistant-ui's prestyled chat components (such as thread) with the model provider the project needs, and prints each step for you to run. While it runs, init, create and add work in the folder setup runs in and the folders inside it. Pass --force only if the user explicitly asked for this command here. If you are a person and your terminal inherited a coding agent's environment, pass --force or set ASSISTANT_UI_ALLOW_AGENT=1.`;
 
 /** Exit code for a command stopped by the gate, apart from failures (1). */
 export const AGENT_GATE_EXIT_CODE = 2;
@@ -230,26 +230,33 @@ const gateTarget = (
 type AgentGateOptions = {
   /** The command's first argument is the project directory it acts on. */
   projectArgument?: boolean;
-  /** Whether a run with these options only adds to a project that already exists. */
-  addsToProject?: (options: OptionValues) => boolean;
+  /** Whether a run with these options only adds to the project in `folder`, which is ready for it. */
+  addsToProject?: (folder: string, options: OptionValues) => boolean;
 };
 
 const gated = new WeakMap<Command, AgentGateOptions>();
 
 /**
- * True when a parsed gated `command` runs as a manual path on purpose: with
- * `--force`, or inside a setup session for the folder it acts on.
+ * True when a parsed gated `command` may run as it is: it only adds to a
+ * project that is ready for it, or it has `--force`, or it is inside a setup
+ * session for the folder it acts on.
  */
-export const isManualRunAllowed = (command: Command) =>
-  command.opts().force === true ||
-  isSetupSessionActive({ target: gateTarget(command, gated.get(command)) });
+export const isManualRunAllowed = (command: Command) => {
+  const options = gated.get(command);
+  const target = gateTarget(command, options);
+  return (
+    command.opts().force === true ||
+    options?.addsToProject?.(target, command.opts()) === true ||
+    isSetupSessionActive({ target })
+  );
+};
 
 /**
  * Stops `command` when a coding agent types it outside a setup session for
  * the folder it acts on, and points the agent at the command to run instead.
- * A run that only adds to a project that already exists (`addsToProject`, in
- * a folder with a package.json) is not stopped, and neither are commands that
- * run it internally (init runs create, cloud setup runs create).
+ * A run that only adds to a project that is ready for it (`addsToProject`) is
+ * not stopped, and neither are commands that run it internally (init runs
+ * create, cloud setup runs create).
  */
 export const addAgentGate = (
   command: Command,
@@ -265,18 +272,9 @@ export const addAgentGate = (
   );
   command.hook("preAction", async (thisCommand) => {
     if (typedCommand() !== command.name()) return;
-    const force = thisCommand.opts().force === true;
-    const target = gateTarget(thisCommand, options);
     if (
-      options.addsToProject?.(thisCommand.opts()) &&
-      fs.existsSync(path.join(target, "package.json"))
-    )
-      return;
-    if (
-      !shouldGateAgent({
-        force,
-        setupSessionActive: () => isSetupSessionActive({ target }),
-      })
+      isManualRunAllowed(thisCommand) ||
+      !shouldGateAgent({ setupSessionActive: () => false })
     )
       return;
     await new Promise<void>((resolve) =>

@@ -244,7 +244,7 @@ describe("the gate message", () => {
     expect(AGENT_GATE_MESSAGE).toContain("--unattended");
   });
 
-  it("names the one command for a project that already exists", () => {
+  it("names the one command for a project that is ready for it", () => {
     expect(AGENT_GATE_MESSAGE).toContain("npx assistant-ui@latest init --yes");
     expect(AGENT_GATE_MESSAGE).toContain("npx assistant-ui@latest add thread");
   });
@@ -442,30 +442,53 @@ describe("addAgentGate", () => {
       return { command, action, error };
     };
     let project: string;
+    let configured: string;
+    let vite: string;
     let empty: string;
+    const makeProject = (name: string, files: Record<string, unknown>) => {
+      const dir = path.join(tmp, name);
+      fs.mkdirSync(dir);
+      for (const [file, content] of Object.entries(files))
+        fs.writeFileSync(path.join(dir, file), JSON.stringify(content));
+      return dir;
+    };
     beforeEach(() => {
       process.env.CLAUDECODE = "1";
-      project = path.join(tmp, "project");
-      empty = path.join(tmp, "empty");
-      fs.mkdirSync(project);
-      fs.mkdirSync(empty);
-      fs.writeFileSync(path.join(project, "package.json"), "{}");
+      project = makeProject("project", {
+        "package.json": { dependencies: { next: "^16.0.0" } },
+      });
+      vite = makeProject("vite", {
+        "package.json": { devDependencies: { vite: "^8.0.0" } },
+      });
+      configured = makeProject("configured", {
+        "package.json": { devDependencies: { vite: "^8.0.0" } },
+        "components.json": {},
+      });
+      empty = makeProject("empty", {});
     });
 
     it.each([
       ["init --yes", () => ["init", "--yes", "--cwd", project]],
       ["init --yes with a directory", () => ["init", project, "--yes"]],
-      ["add", () => ["add", "thread", "--cwd", project]],
-    ])("lets an agent run %s in an existing project", async (_, args) => {
-      const { action, error } = await runReal(args());
-      expect(error).toBeUndefined();
-      expect(action).toHaveBeenCalledOnce();
-      expect(stderr).toBe("");
-    });
+      ["add with a components.json", () => ["add", "thread", "-c", configured]],
+    ])(
+      "lets an agent run %s in a project that is ready for it",
+      async (_, args) => {
+        const { action, error } = await runReal(args());
+        expect(error).toBeUndefined();
+        expect(action).toHaveBeenCalledOnce();
+        expect(stderr).toBe("");
+      },
+    );
 
     it.each([
       ["init --yes in an empty folder", () => ["init", "--yes", "-c", empty]],
+      ["init --yes outside Next.js", () => ["init", "--yes", "-c", vite]],
       ["add in an empty folder", () => ["add", "thread", "-c", empty]],
+      [
+        "add without a components.json, which adds nothing",
+        () => ["add", "thread", "-c", project],
+      ],
       ["init without --yes", () => ["init", "-c", project]],
       [
         "init with a preset, which scaffolds",
