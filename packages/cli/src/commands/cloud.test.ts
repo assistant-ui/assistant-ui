@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { setupCloud, cloud } from "./cloud";
 
 const {
@@ -294,6 +294,23 @@ describe("cloud setup", () => {
         { value: "project-2", label: "Demo]52;c;ZXZpbA==[1A[2K (demo)" },
       ],
     });
+  });
+
+  it("provisions nothing when create could not install the dependencies", async () => {
+    const directory = await fixture();
+    provisionCloudHarness.mockClear();
+    scaffold.mockImplementation(async () => {
+      process.exitCode = 1;
+    });
+    onTestFinished(() => {
+      process.exitCode = undefined;
+    });
+
+    await expect(
+      setupCloud(directory, { ...options, org: "team", project: "chat" }),
+    ).rejects.toThrow("dependencies are not installed");
+
+    expect(provisionCloudHarness).not.toHaveBeenCalled();
   });
 
   it("reuses an organization created by an interrupted setup", async () => {

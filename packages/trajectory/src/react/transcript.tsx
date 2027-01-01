@@ -341,12 +341,10 @@ function SystemText({
               aria-expanded={open}
               {...(open && { "data-open": "" })}
               onClick={() => setOpen((was) => !was)}
-              className={cn(
-                "focus-visible:ring-ring block w-full min-w-0 rounded-sm text-start text-[12.5px] outline-none focus-visible:ring-1",
-                open ? "break-words" : "truncate",
-              )}
+              className="focus-visible:ring-ring block w-full min-w-0 rounded-sm text-start text-[12.5px] break-words outline-none focus-visible:ring-1"
             >
-              {first}
+              {/* Safari doesn't clamp a button's own lines. */}
+              <span className={open ? "block" : "line-clamp-2"}>{first}</span>
             </button>
             {open ? (
               <p className="text-muted-foreground mt-1 text-[12.5px] break-words whitespace-pre-wrap">
@@ -666,9 +664,12 @@ export const ToolCall = memo(function ToolCall({
             </>
           ) : null}
           {label.meta && hasMeta(label.meta) ? (
-            <span className="text-muted-foreground ms-2 text-xs">
-              <MetaView meta={label.meta} />
-            </span>
+            <>
+              {" "}
+              <span className="text-muted-foreground ms-1 text-xs">
+                <MetaView meta={label.meta} />
+              </span>
+            </>
           ) : null}
           {task ? <TaskChip task={task} /> : null}
           {nests ? (
