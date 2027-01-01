@@ -142,8 +142,9 @@ describe("claudeCodeStream", () => {
       at: AT,
       children: [],
     });
-    expect(texts(seen[3])).toEqual(["Two "]);
-    expect(texts(seen[5])).toEqual(["Two files"]);
+    const thought = (text: string) => [{ type: "reasoning", text }];
+    expect(seen[3]!.children).toEqual(thought("Two "));
+    expect(seen[5]!.children).toEqual(thought("Two files"));
     expect(texts(seen[8])).toEqual(["Two files", "I'll look"]);
     expect(seen[9]!.children[2]).toMatchObject({
       type: "call",
