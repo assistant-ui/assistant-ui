@@ -1,5 +1,13 @@
 # @assistant-ui/react-pi
 
+## 0.0.44
+
+### Patch Changes
+
+- [#12039](https://github.com/assistant-ui/assistant-ui/pull/12039) [`5afe2d0`](https://github.com/assistant-ui/assistant-ui/commit/5afe2d08c5abb22dbb1ad9502d089929a51cc010) - fix(react-pi): stop showing a run in progress after a pending retry is cancelled ([@maksimgm](https://github.com/maksimgm))
+- Updated dependencies [[`32b1bad`](https://github.com/assistant-ui/assistant-ui/commit/32b1badbf644fda0f267c254a7702a1fa63853c2)]:
+  - assistant-stream@0.3.67
+
 ## 0.0.43
 
 ### Patch Changes

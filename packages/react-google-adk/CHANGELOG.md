@@ -1,5 +1,13 @@
 # @assistant-ui/react-google-adk
 
+## 0.0.50
+
+### Patch Changes
+
+- [#12027](https://github.com/assistant-ui/assistant-ui/pull/12027) [`8431418`](https://github.com/assistant-ui/assistant-ui/commit/843141860b80cd8ce270675a126d83b6875a715a) - fix(react-google-adk): parallel agents stream into separate, unbroken messages ([@mahmadmanzoor](https://github.com/mahmadmanzoor))
+- Updated dependencies [[`32b1bad`](https://github.com/assistant-ui/assistant-ui/commit/32b1badbf644fda0f267c254a7702a1fa63853c2)]:
+  - assistant-stream@0.3.67
+
 ## 0.0.49
 
 ### Patch Changes

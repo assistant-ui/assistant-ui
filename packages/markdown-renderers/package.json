@@ -1,0 +1,92 @@
+{
+  "name": "@assistant-ui/markdown-renderers",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Renders the @assistant-ui/markdown tree in React, Vue, React Native and Ink",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    "./react": {
+      "types": "./dist/react.d.ts",
+      "default": "./dist/react.js"
+    },
+    "./vue": {
+      "types": "./dist/vue.d.ts",
+      "default": "./dist/vue.js"
+    },
+    "./react-native": {
+      "types": "./dist/react-native.d.ts",
+      "default": "./dist/react-native.js"
+    },
+    "./ink": {
+      "types": "./dist/ink.d.ts",
+      "default": "./dist/ink.js"
+    }
+  },
+  "files": [
+    "dist",
+    "src",
+    "README.md"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "build": "aui-build",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage --coverage.reporter=text --coverage.reporter=html --coverage.reporter=json-summary",
+    "typecheck": "tsc --noEmit",
+    "test:peer-react18": "vitest run --config vitest.peer-react18.config.ts",
+    "test:types:peer-react18": "aui-react18-types",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "@assistant-ui/markdown": "workspace:^"
+  },
+  "peerDependencies": {
+    "@types/react": "*",
+    "ink": ">=6",
+    "react": "^18 || ^19",
+    "react-native": "*",
+    "vue": "^3.5.0"
+  },
+  "peerDependenciesMeta": {
+    "@types/react": {
+      "optional": true
+    },
+    "ink": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    },
+    "react-native": {
+      "optional": true
+    },
+    "vue": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@assistant-ui/x-buildutils": "workspace:*",
+    "@assistant-ui/x-react18": "workspace:*",
+    "@testing-library/react": "^16.3.3",
+    "@types/react": "^19.3.4",
+    "ink": "^8.0.0",
+    "ink-testing-library": "^4.0.0",
+    "jsdom": "^31.0.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-native": "^0.89.1",
+    "react-native-web": "^0.21.4",
+    "vitest": "^5.1.2",
+    "vue": "^3.5.48"
+  },
+  "homepage": "https://github.com/assistant-ui/assistant-ui/tree/main/packages/markdown-renderers#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/assistant-ui/assistant-ui.git",
+    "directory": "packages/markdown-renderers"
+  },
+  "bugs": {
+    "url": "https://github.com/assistant-ui/assistant-ui/issues"
+  }
+}

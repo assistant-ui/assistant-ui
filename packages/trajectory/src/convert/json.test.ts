@@ -1,8 +1,16 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { jsonPart, shorten, toJson } from "./json.ts";
+import { jsonPart, parseObj, shorten, toJson } from "./json.ts";
 
 afterEach(() => vi.restoreAllMocks());
+
+describe("parseObj", () => {
+  it("gives an object alone, and nothing for a line cut short", () => {
+    expect(parseObj(' {"a":1}\r')).toEqual({ a: 1 });
+    for (const text of ["", " ", "[1]", "null", "1", '{"a":'])
+      expect(parseObj(text)).toBeUndefined();
+  });
+});
 
 describe("shorten", () => {
   it("keeps 100 levels of lists and objects, and gives each string to `text`", () => {
