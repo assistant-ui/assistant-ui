@@ -41,7 +41,7 @@ export const states = defineStates([
     note: "The frame is still loading, so the content is hidden behind a placeholder.",
     Component: () => (
       <WebPreview
-        origin="scf.auiusercontent.com"
+        origin="scf.web-sandbox.dev"
         loading
         onReload={noop}
         onOpenExternal={noop}
@@ -56,7 +56,7 @@ export const states = defineStates([
     note: "The preview finished loading and shows its content.",
     Component: () => (
       <WebPreview
-        origin="scf.auiusercontent.com"
+        origin="scf.web-sandbox.dev"
         loading={false}
         onReload={noop}
         onOpenExternal={noop}
@@ -71,7 +71,7 @@ export const states = defineStates([
     note: "The child is a sandboxed iframe holding model-written markup.",
     Component: () => (
       <WebPreview
-        origin="k3f9a2.auiusercontent.com"
+        origin="k3f9a2.web-sandbox.dev"
         loading={false}
         onReload={noop}
         onOpenExternal={noop}
@@ -91,7 +91,7 @@ export const states = defineStates([
     note: "A long origin and path truncate inside the URL bar.",
     Component: () => (
       <WebPreview
-        origin="preview-7f3c91d2-feat-persist-composer-drafts.auiusercontent.com/dashboard/settings/billing?tab=invoices"
+        origin="preview-7f3c91d2-feat-persist-composer-drafts.web-sandbox.dev/dashboard/settings/billing?tab=invoices"
         loading={false}
         onReload={noop}
         onOpenExternal={noop}

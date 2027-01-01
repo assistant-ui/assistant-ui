@@ -105,12 +105,19 @@ describe("SafeContentFrame", () => {
     );
   });
 
-  it("loads the shim from unsafeShimDomain", async () => {
+  it.each([
+    ["scf.web-sandbox.dev by default", {}, "scf.web-sandbox.dev"],
+    [
+      "unsafeShimDomain",
+      { unsafeShimDomain: "frames.example.com" },
+      "frames.example.com",
+    ],
+  ])("loads the shim from %s", async (_, options, domain) => {
     const container = document.createElement("div");
     document.body.appendChild(container);
     const renderer = new SafeContentFrame("test", {
       salt: "fixed",
-      unsafeShimDomain: "frames.example.com",
+      ...options,
     });
     const framePromise = renderer.renderHtml("<p>Hello</p>", container);
     await vi.waitFor(() => {
@@ -118,9 +125,8 @@ describe("SafeContentFrame", () => {
     });
     const iframe = container.querySelector("iframe")!;
     const url = new URL(iframe.src);
-    expect(url.hostname).toMatch(
-      /^[0-9a-z]{50}-h184756\.frames\.example\.com$/,
-    );
+    expect(url.hostname).toMatch(/^[0-9a-z]{50}-h184756\./);
+    expect(url.hostname.split(".").slice(1).join(".")).toBe(domain);
     expect(url.pathname).toBe("/test/shim.html");
     setContentWindow(iframe);
     iframe.dispatchEvent(new Event("load"));

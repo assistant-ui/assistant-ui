@@ -109,7 +109,7 @@ For code you don't trust, show remotes in a [Safe Content Frame](/safe-content-f
 - The host fetches the page, adds `<base href>` so relative URLs still reach your server, and inlines the runtime. For a URL that ends in `/` it tries `single.html` first.
 - The CSP is written into the document, so the network policy holds in every browser.
 - `salt: "instance"` needs a stable `instanceId`. Otherwise the origin, and its storage, changes on every load.
-- The public shim is `scf.auiusercontent.com`. To run your own, set `shimDomain`.
+- The public shim is `scf.web-sandbox.dev`. To run your own, set `shimDomain`.
 
 ## Versioning
 

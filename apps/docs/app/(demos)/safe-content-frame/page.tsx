@@ -179,7 +179,7 @@ const COLUMNS = [
   {
     key: "scf",
     name: "Safe Content Frame",
-    origin: "https://<hash>.scf.auiusercontent.com",
+    origin: "https://<hash>.scf.web-sandbox.dev",
     strong: true,
   },
 ] as const;
@@ -299,7 +299,7 @@ export default function SandboxPage() {
       <section className="mt-24 md:mt-32">
         <h2 className={cn(typeSection, "text-center")}>How it works</h2>
         <p className={cn(typeDeck, "mx-auto mt-3 max-w-[60ch] text-center")}>
-          <span className={mono}>scf.auiusercontent.com</span> is on the{" "}
+          <span className={mono}>scf.web-sandbox.dev</span> is on the{" "}
           <a
             href="https://publicsuffix.org/"
             target="_blank"

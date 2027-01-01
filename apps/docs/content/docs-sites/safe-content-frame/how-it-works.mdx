@@ -27,11 +27,11 @@ Adding `allow-same-origin` restores the document's origin. If that origin is you
 
 ## Every render gets its own domain
 
-`scf.auiusercontent.com` is on the [Public Suffix List](https://publicsuffix.org/), so browsers treat it the way they treat `.com`: every subdomain is its own domain, with its own cookies and storage.
+`scf.web-sandbox.dev` is on the [Public Suffix List](https://publicsuffix.org/), so browsers treat it the way they treat `.com`: every subdomain is its own domain, with its own cookies and storage.
 
 <PslFigure n="01" />
 
-The list entry is the wildcard `*.auiusercontent.com`, which makes `scf.auiusercontent.com` itself a public suffix.
+The list entry is the wildcard `*.web-sandbox.dev`, which makes `scf.web-sandbox.dev` itself a public suffix.
 
 ## Anatomy of the URL
 
@@ -76,6 +76,14 @@ Site isolation varies by platform. Chrome on Android applies it only to some sit
 
 ## The isolation domain
 
-assistant-ui operates `scf.auiusercontent.com` as a public utility for anyone rendering untrusted HTML.
+assistant-ui operates `scf.web-sandbox.dev` as a public utility for anyone rendering untrusted HTML.
+
+If your page sends a Content Security Policy, allow the frames in `frame-src`: `https://*.scf.web-sandbox.dev`.
+
+Versions of the package before this address render on `scf.auiusercontent.com`, which keeps running. Browsers learn the Public Suffix List entry for `web-sandbox.dev` with their own updates, so one that has not updated since the entry was added treats its frames as one site. They keep separate origins, so storage and the DOM stay apart, but frames can set cookies for each other. To render where every browser already has the entry, or to keep the storage of frames with a fixed `salt`, pass the earlier address:
+
+```ts
+new SafeContentFrame("my-app", { unsafeShimDomain: "scf.auiusercontent.com" });
+```
 
 To serve the shim from your own domain, pass `unsafeShimDomain`. The option is named unsafe because the scheme above depends on the domain being a public suffix: without a Public Suffix List entry, every hashed subdomain belongs to the same site, so frames can read and set cookies scoped to the parent domain, which reach each other and any app under the same registrable domain, and the browser may run them in one process. The [Generative Frame security page](/generative-frame/docs/security#hosting-the-shim-yourself) lists what serving the shim requires.

@@ -50,7 +50,7 @@ A fresh judge sees the request, the screenshots of the rendered answer, and any 
 
 ## Running
 
-Models are called through the Vercel AI Gateway. Put `AI_GATEWAY_API_KEY` in `evals/.env`, which `pnpm eval` loads, and build the workspace packages the suite imports. Rendering needs Chrome or Chromium (set `CHROME_PATH` when it is not installed in the usual place), and frame answers load generative-frame's Safe Content Frame from `scf.auiusercontent.com`, so a run needs network access.
+Models are called through the Vercel AI Gateway. Put `AI_GATEWAY_API_KEY` in `evals/.env`, which `pnpm eval` loads, and build the workspace packages the suite imports. Rendering needs Chrome or Chromium (set `CHROME_PATH` when it is not installed in the usual place), and frame answers load generative-frame's Safe Content Frame from `scf.web-sandbox.dev`, so a run needs network access.
 
 ```bash
 pnpm turbo build --filter='@assistant-ui/x-prompt-evals^...'

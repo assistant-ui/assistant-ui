@@ -14,7 +14,7 @@ export interface SafeContentFrameOptions {
   salt?: string;
   /**
    * Serves the shim from `https://<hash>-h184756.<domain>/<product>/shim.html`
-   * instead of `scf.auiusercontent.com`. Frames are isolated from your app and
+   * instead of `scf.web-sandbox.dev`. Frames are isolated from your app and
    * from each other only when `<domain>` is a public suffix on the Public
    * Suffix List; otherwise every frame shares a site, and with it cookies and
    * a browser process, with the others and with any app under the same
@@ -83,7 +83,7 @@ export function isShimLoadError(error: unknown): error is ShimLoadError {
   );
 }
 
-const DEFAULT_SHIM_DOMAIN = "scf.auiusercontent.com";
+const DEFAULT_SHIM_DOMAIN = "scf.web-sandbox.dev";
 const PRODUCT_HASH = "h184756";
 const SHIM_DOMAIN =
   /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
