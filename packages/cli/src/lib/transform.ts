@@ -43,13 +43,12 @@ function buildCommand(
   options: TransformOptions,
 ): string[] {
   const command = [
-    "npx",
-    "jscodeshift",
+    process.execPath,
+    // A Windows command line is too short for the file paths of a large
+    // project, so this entry point takes them from stdin.
+    path.resolve(__dirname, "jscodeshift.js"),
     "-t",
     codemodPath,
-    // On Windows npx runs through cmd.exe, whose command line ends at 8191
-    // characters, so the file paths go through stdin.
-    "--stdin",
     "--parser",
     "tsx",
     "--fail-on-error",
@@ -111,7 +110,7 @@ export async function transform(
     command[0]!,
     command.slice(1),
     undefined,
-    targetFiles.join("\n"),
+    JSON.stringify(targetFiles),
   );
   if (result.signal !== null) {
     throw new SpawnSignalError(result.signal, false);

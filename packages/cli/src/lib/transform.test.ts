@@ -1,8 +1,13 @@
 import { describe, expect, it, onTestFinished, vi } from "vitest";
-import { mkdtempSync, writeFileSync, rmSync, readFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  writeFileSync,
+  rmSync,
+  readFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createRequire } from "node:module";
 
 const mocks = vi.hoisted(() => ({
   runSpawnCapture: vi.fn(),
@@ -19,18 +24,14 @@ import { SpawnExitError } from "./run-spawn";
 const runRealJscodeshift = async (codemod: string) => {
   const actual =
     await vi.importActual<typeof import("./run-spawn")>("./run-spawn");
-  const require = createRequire(import.meta.url);
   mocks.runSpawnCapture.mockImplementationOnce(
-    (_command: string, args: string[], cwd?: string, input?: string) => {
-      const runnerArgs = args.slice(1);
+    (command: string, args: string[], cwd?: string, input?: string) => {
+      const [entry, ...runnerArgs] = args;
       runnerArgs[runnerArgs.indexOf("-t") + 1] = codemod;
       return actual.runSpawnCapture(
-        process.execPath,
-        [
-          require.resolve("jscodeshift/bin/jscodeshift.js"),
-          ...runnerArgs,
-          "--run-in-band",
-        ],
+        command,
+        // The tests run from src, where the entry point is not compiled.
+        [entry!.replace(/\.js$/, ".ts"), ...runnerArgs, "--run-in-band"],
         cwd,
         input,
       );
@@ -83,37 +84,68 @@ describe("transform", () => {
     15_000,
   );
 
-  it("transforms more files than a Windows command line can name", async () => {
-    const directory = mkdtempSync(join(tmpdir(), "aui-transform-many-"));
-    onTestFinished(() => rmSync(directory, { recursive: true, force: true }));
-    const files = Array.from({ length: 200 }, (_, index) => {
-      const file = join(directory, `assistant-message-part-${index}.tsx`);
+  const migrate = async (directory: string, files: string[]) => {
+    for (const file of files) {
       writeFileSync(file, 'import "@assistant-ui/react";');
-      return file;
-    });
+    }
     const codemod = join(directory, "transform.cjs");
     writeFileSync(
       codemod,
       'module.exports = (file) => file.source + " // migrated";',
     );
     await runRealJscodeshift(codemod);
-
     await transform(
       "v0-12/assistant-api-to-aui",
       directory,
       {},
       { logStatus: false, relevantFiles: files },
     );
+    return files.filter(
+      (file) => !readFileSync(file, "utf8").endsWith("// migrated"),
+    );
+  };
+
+  it("transforms more files than a Windows command line can name", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "aui-transform-many-"));
+    onTestFinished(() => rmSync(directory, { recursive: true, force: true }));
+    const files = Array.from({ length: 200 }, (_, index) =>
+      join(directory, `assistant-message-part-${index}.tsx`),
+    );
+
+    expect(await migrate(directory, files)).toEqual([]);
 
     const [command, args] = mocks.runSpawnCapture.mock.lastCall!;
-    // The limit of cmd.exe, which runs npx on Windows.
+    // The limit of cmd.exe, the shortest one on Windows.
     expect([command, ...args].join(" ").length).toBeLessThan(8191);
-    expect(
-      files.filter(
-        (file) => !readFileSync(file, "utf8").endsWith("// migrated"),
-      ),
-    ).toEqual([]);
   }, 15_000);
+
+  it("transforms every file of a large project with non-ASCII paths", async () => {
+    const root = mkdtempSync(join(tmpdir(), "aui-transform-utf8-"));
+    onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+    const directory = join(root, "フォルダー".repeat(16));
+    mkdirSync(directory);
+    // The list spans several reads of the pipe, and most places where a read
+    // can end are inside a character.
+    const files = Array.from({ length: 800 }, (_, index) =>
+      join(directory, `${"ファイル".repeat(18)}${index}.tsx`),
+    );
+
+    expect(await migrate(root, files)).toEqual([]);
+  }, 30_000);
+
+  // Windows does not allow a line break in a file name.
+  it.skipIf(process.platform === "win32")(
+    "transforms a file whose name has a line break",
+    async () => {
+      const directory = mkdtempSync(join(tmpdir(), "aui-transform-newline-"));
+      onTestFinished(() => rmSync(directory, { recursive: true, force: true }));
+
+      expect(
+        await migrate(directory, [join(directory, "line\nbreak.tsx")]),
+      ).toEqual([]);
+    },
+    15_000,
+  );
 
   it("runs codemods asynchronously and reports progress", async () => {
     mocks.runSpawnCapture.mockResolvedValue({
@@ -138,10 +170,10 @@ describe("transform", () => {
     expect(errors).toEqual([]);
     expect(onProgress).toHaveBeenCalledWith(2);
     expect(mocks.runSpawnCapture).toHaveBeenCalledWith(
-      "npx",
-      expect.arrayContaining(["jscodeshift", "--dry"]),
+      process.execPath,
+      expect.arrayContaining(["--dry"]),
       undefined,
-      "/tmp/project/app.tsx",
+      '["/tmp/project/app.tsx"]',
     );
   });
 
