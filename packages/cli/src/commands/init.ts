@@ -25,7 +25,6 @@ import {
   missingFiles,
   previewInit,
   readShadcnProject,
-  type PreviewFile,
   type ShadcnProject,
 } from "../lib/shadcn-preview";
 import { create } from "./create";
@@ -145,32 +144,32 @@ export const init = new Command()
       const [dlxCmd, dlxArgs] = dlxCommand(pm);
 
       logger.step("Checking which files init will write...");
-      let files: PreviewFile[] = [];
-      let overwrite: boolean = opts.overwrite;
-      try {
-        const project = await readShadcnProject(pm, targetDir);
-        if (project.frameworkName === "next-pages") {
-          logger.error(
-            [
-              "Nothing was changed: init needs the Next.js App Router, in 'src/app' when the project has a 'src' folder and in 'app' otherwise, and this project has none there.",
-              "To add only the chat components, run 'npx shadcn@latest init' and then 'npx assistant-ui@latest add thread'.",
-            ].join("\n"),
-          );
-          process.exitCode = 1;
-          return;
-        }
-        if (isSupportedByShadcn(project)) {
-          files = await previewInit(
+      const project = await readShadcnProject(pm, targetDir);
+      const unsupported =
+        project.frameworkName === "next-pages"
+          ? "init needs the Next.js App Router, in 'src/app' when the project has a 'src' folder and in 'app' otherwise, and this project has none there."
+          : project.importAlias?.startsWith("#")
+            ? "this project's import alias is in the 'imports' of its package.json, so init cannot tell which of your files it would replace."
+            : undefined;
+      if (unsupported !== undefined) {
+        logger.error(
+          [
+            `Nothing was changed: ${unsupported}`,
+            "To add only the chat components, run 'npx shadcn@latest init' and then 'npx assistant-ui@latest add thread'.",
+          ].join("\n"),
+        );
+        process.exitCode = 1;
+        return;
+      }
+      const files = isSupportedByShadcn(project)
+        ? await previewInit(
             pm,
             [resolveQuickStartRegistryUrl()],
             project,
             targetDir,
-          );
-        }
-      } catch (error) {
-        if (error instanceof SpawnSignalError || !overwrite) throw error;
-        logger.warn("Could not tell which files init will replace.");
-      }
+          )
+        : [];
+      let overwrite: boolean = opts.overwrite;
 
       const blocking = blockingPaths(files, targetDir);
       if (blocking.length > 0) {

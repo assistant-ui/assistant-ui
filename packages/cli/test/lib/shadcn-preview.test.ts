@@ -6,7 +6,7 @@ const preview = (count: number) => `- Resolving items.
 │
 ├ Files (${count}) +1 new, ~1 overwrite, =1 skip
 │ = components/ui/button.tsx       skip (identical)
-│ + app/my folder/thread.aui.tsx   create
+│ + app/my create folder/a.tsx     create
 │ ~ ../shared/lib/utils.ts         overwrite
 │
 ├ Dependencies (1)
@@ -19,14 +19,15 @@ const preview = (count: number) => `- Resolving items.
 describe("parseAddPreview", () => {
   it("reads each file and what happens to it", () => {
     expect(parseAddPreview(preview(3))).toEqual([
-      { path: "components/ui/button.tsx", action: "skip" },
-      { path: "app/my folder/thread.aui.tsx", action: "create" },
+      { path: "app/my create folder/a.tsx", action: "create" },
       { path: "../shared/lib/utils.ts", action: "overwrite" },
+      { path: "components/ui/button.tsx", action: "skip" },
     ]);
   });
 
   it("throws rather than return part of the list", () => {
     expect(() => parseAddPreview(preview(4))).toThrow();
     expect(() => parseAddPreview("")).toThrow();
+    expect(() => parseAddPreview("┌ shadcn add (dry run)\n")).toThrow();
   });
 });

@@ -281,11 +281,25 @@ describe("init in an existing project", () => {
     expect(shadcn.calls()).toEqual(["info"]);
   });
 
+  it("refuses a package.json import alias, also with --overwrite", async () => {
+    shadcn.set({ files, importAlias: "#" });
+
+    await run("--overwrite");
+
+    expect(process.exitCode).toBe(1);
+    expect(shadcn.printed()).toContain("npx shadcn@latest init");
+    expect(shadcn.calls()).toEqual(["info"]);
+  });
+
   it("leaves a project shadcn does not support to shadcn's own message", async () => {
+    vi.spyOn(process, "exit").mockImplementation((code) => {
+      throw new Error(`process.exit(${String(code)})`);
+    });
     shadcn.set({ files, importAlias: null });
 
-    await run();
+    await expect(run()).rejects.toThrow("process.exit(1)");
 
-    expect(shadcn.calls().slice(0, 2)).toEqual(["info", "init"]);
+    expect(shadcn.calls()).toEqual(["info", "init"]);
+    expect(shadcn.printed()).not.toContain("successfully");
   });
 });

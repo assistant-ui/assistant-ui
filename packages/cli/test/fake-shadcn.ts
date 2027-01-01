@@ -9,13 +9,15 @@ interface FakeShadcn {
   frameworkName?: string;
   importAlias?: string | null;
   previewFails?: boolean;
+  /** Answers no to each question and goes on, as `yes n |` does. */
+  declines?: boolean;
   /** Exits with code 0 after this many files, as at a question nobody answers. */
   stopsAfter?: number;
 }
 
 /**
  * Puts an `npx` on PATH that does what shadcn does with files: `info`, `init`
- * and `add`, which without --overwrite stops at a file with other content.
+ * (which always replaces lib/utils.ts) and `add`, which without --overwrite stops at a file with other content.
  */
 export function installFakeShadcn() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aui-fake-shadcn-"));
@@ -32,6 +34,11 @@ const config = JSON.parse(fs.readFileSync(${JSON.stringify(config)}, "utf8"));
 const dryRun = args.includes("--dry-run");
 fs.appendFileSync(${JSON.stringify(log)}, args[0] + (dryRun ? " --dry-run" : "") + "\\n");
 const entries = Object.entries(config.files);
+const write = ([file, text]) => {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, text);
+};
+const LABELS = { create: "+ create", overwrite: "~ overwrite", skip: "= skip (identical)" };
 const action = ([file, text]) =>
   !fs.existsSync(file) ? "create" : fs.readFileSync(file, "utf8") === text ? "skip" : "overwrite";
 if (args[0] === "info") {
@@ -41,17 +48,25 @@ if (args[0] === "info") {
     importAlias: config.importAlias === undefined ? "@" : config.importAlias,
   } }, null, 2));
 } else if (args[0] === "init") {
+  if (config.importAlias === null) process.exit(1);
+  entries.filter(([file]) => file === "lib/utils.ts").forEach(write);
   fs.writeFileSync("components.json", JSON.stringify({ style: "base-nova" }));
 } else if (dryRun) {
   if (config.previewFails || !fs.existsSync("components.json")) process.exit(1);
   console.log("┌ shadcn add (dry run)\\n├ Files (" + entries.length + ")");
-  for (const entry of entries) console.log("│ + " + entry[0] + "  " + action(entry));
+  for (const entry of entries) {
+    const [marker, ...label] = LABELS[action(entry)].split(" ");
+    console.log("│ " + marker + " " + entry[0] + "  " + label.join(" "));
+  }
+  console.log("└ Run without --dry-run to apply.");
 } else {
   for (const [i, entry] of entries.entries()) {
     if (i === config.stopsAfter) break;
-    if (action(entry) === "overwrite" && !args.includes("--overwrite")) break;
-    fs.mkdirSync(path.dirname(entry[0]), { recursive: true });
-    fs.writeFileSync(entry[0], entry[1]);
+    if (action(entry) === "overwrite" && !args.includes("--overwrite")) {
+      if (config.declines) continue;
+      break;
+    }
+    write(entry);
   }
 }
 `,

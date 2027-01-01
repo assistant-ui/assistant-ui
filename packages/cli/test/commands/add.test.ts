@@ -332,6 +332,31 @@ describe("add without a terminal", () => {
     expect(shadcn.printed()).toContain("  button.tsx");
   });
 
+  it("keeps the user's own file and names it when the rest was added", async () => {
+    fs.writeFileSync(path.join(root, "button.tsx"), "mine");
+    shadcn.set({
+      files: { "button.tsx": "button", "thread.tsx": "thread" },
+      declines: true,
+    });
+
+    await run();
+
+    expect(process.exitCode).toBeUndefined();
+    expect(shadcn.printed()).toContain("Kept your own:\n  button.tsx");
+    expect(text("button.tsx")).toBe("mine");
+    expect(text("thread.tsx")).toBe("thread");
+  });
+
+  it("adds nothing when shadcn does not say which files it would write", async () => {
+    fs.writeFileSync(path.join(root, "thread.tsx"), "mine");
+    shadcn.set({ files: { "thread.tsx": "thread" }, previewFails: true });
+
+    await run();
+
+    expect(process.exitCode).toBe(1);
+    expect(shadcn.calls()).toEqual(["add --dry-run"]);
+  });
+
   it("succeeds when every file is there already with the same content", async () => {
     fs.writeFileSync(path.join(root, "thread.tsx"), "thread");
     shadcn.set({ files: { "thread.tsx": "thread" } });

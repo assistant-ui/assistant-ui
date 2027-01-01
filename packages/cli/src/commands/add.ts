@@ -9,7 +9,12 @@ import {
   needsComponentsJson,
   resolveRegistryItemUrl,
 } from "../lib/utils/registry";
-import { fileList, missingFiles, previewAdd } from "../lib/shadcn-preview";
+import {
+  fileList,
+  missingFiles,
+  previewAdd,
+  type PreviewFile,
+} from "../lib/shadcn-preview";
 import { runSpawn, SpawnExitError, SpawnSignalError } from "../lib/run-spawn";
 import {
   dlxCommand,
@@ -103,17 +108,22 @@ export const add = new Command()
     );
     // Without a terminal, shadcn can stop at a question about an existing file
     // with exit code 0, so the files themselves have to show what it did.
-    const preview =
-      hasComponentsJson && !opts.overwrite && !process.stdin.isTTY
-        ? await previewAdd(
-            packageManager,
-            args.slice(args.indexOf("add") + 1),
-            opts.cwd,
-          ).catch((error: unknown) => {
-            if (error instanceof SpawnSignalError) throw error;
-            return [];
-          })
-        : [];
+    let preview: PreviewFile[] = [];
+    if (hasComponentsJson && !opts.overwrite && !process.stdin.isTTY) {
+      try {
+        preview = await previewAdd(
+          packageManager,
+          args.slice(args.indexOf("add") + 1),
+          opts.cwd,
+        );
+      } catch (error) {
+        if (error instanceof SpawnSignalError) throw error;
+        const message = error instanceof Error ? error.message : String(error);
+        logger.error(`Nothing was added: ${message}`);
+        process.exitCode = 1;
+        return;
+      }
+    }
     const inProject = (file: string) => path.resolve(opts.cwd, file);
     const existing = preview
       .filter((file) => file.action === "overwrite")

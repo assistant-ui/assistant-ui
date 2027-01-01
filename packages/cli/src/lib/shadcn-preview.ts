@@ -30,16 +30,28 @@ const runShadcn = async (
   return { code, stdout: stripVTControlCharacters(stdout), stderr };
 };
 
-/** The files in the output of `shadcn add --dry-run`; throws when it holds no complete list. */
+const ACTIONS = {
+  "+ create": "create",
+  "~ overwrite": "overwrite",
+  "= skip (identical)": "skip",
+} as const;
+
+/** The files in the output of `shadcn add --dry-run`; throws when it is not a complete report. */
 export function parseAddPreview(output: string): PreviewFile[] {
-  const count = /^├ Files \((\d+)\)/m.exec(output)?.[1];
-  const files = [
-    ...output.matchAll(/^│ [+~=] (.+?) +(create|overwrite|skip) ?\(?.*$/gm),
-  ].map(([, file, action]): PreviewFile => ({
-    path: file!,
-    action: action as PreviewFile["action"],
-  }));
-  if (!output.includes("(dry run)") || files.length !== Number(count ?? 0))
+  const files = Object.entries(ACTIONS).flatMap(([row, action]) => {
+    const [marker, ...label] = row.split(" ");
+    const end = ` ${label.join(" ")}`;
+    return output
+      .split(/\r?\n/)
+      .filter((line) => line.startsWith(`│ ${marker} `) && line.endsWith(end))
+      .map((line) => ({
+        path: line.slice(`│ ${marker} `.length, -end.length).trimEnd(),
+        action,
+      }));
+  });
+  // shadcn leaves the section out when the items have no files.
+  const count = Number(/^├ Files \((\d+)\)/m.exec(output)?.[1] ?? 0);
+  if (!/^└ Run without --dry-run/m.test(output) || files.length !== count)
     throw new Error("shadcn did not say which files it would write.");
   return files;
 }
@@ -108,40 +120,42 @@ export async function previewInit(
   cwd: string,
 ): Promise<PreviewFile[]> {
   const alias = project.importAlias;
-  if (alias?.startsWith("#"))
-    throw new Error(
-      "The project's import alias is in package.json imports, so init cannot tell where its files would land.",
-    );
   const configPath = path.join(cwd, "components.json");
-  fs.writeFileSync(
-    configPath,
-    JSON.stringify({
-      style: "base-nova",
-      rsc: project.rsc,
-      tsx: project.typescript,
-      tailwind: {
-        config: project.tailwindConfig ?? "",
-        css: project.tailwindCss,
-        baseColor: "neutral",
-        cssVariables: true,
-        prefix: "",
-      },
-      iconLibrary: "lucide",
-      aliases: {
-        components: `${alias}/components`,
-        ui: `${alias}/components/ui`,
-        hooks: `${alias}/hooks`,
-        lib: `${alias}/lib`,
-        utils: `${alias}/lib/utils`,
-      },
-    }),
-    { flag: "wx" },
-  );
+  const config = JSON.stringify({
+    style: "base-nova",
+    rsc: project.rsc,
+    tsx: project.typescript,
+    tailwind: {
+      config: project.tailwindConfig ?? "",
+      css: project.tailwindCss,
+      baseColor: "neutral",
+      cssVariables: true,
+      prefix: "",
+    },
+    iconLibrary: "lucide",
+    aliases: {
+      components: `${alias}/components`,
+      ui: `${alias}/components/ui`,
+      hooks: `${alias}/hooks`,
+      lib: `${alias}/lib`,
+      utils: `${alias}/lib/utils`,
+    },
+  });
+  fs.writeFileSync(configPath, config, { flag: "wx" });
+  let files: PreviewFile[];
   try {
-    return await previewAdd(pm, ["utils", "button", ...items], cwd);
+    files = await previewAdd(pm, ["utils", "button", ...items], cwd);
   } finally {
-    fs.rmSync(configPath, { force: true });
+    // Another program may have written its own in the meantime.
+    if (
+      fs.existsSync(configPath) &&
+      fs.readFileSync(configPath, "utf8") === config
+    )
+      fs.rmSync(configPath);
   }
+  if (files.length === 0)
+    throw new Error("shadcn did not say which files it would write.");
+  return files;
 }
 
 /** The previewed files that are not on disk. */
