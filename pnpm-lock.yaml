@@ -7451,6 +7451,9 @@ importers:
       statewire:
         specifier: ^0.39.0
         version: 0.39.0(@modelcontextprotocol/server@2.6.0)(@types/react@19.3.4)(react@19.3.1)(tsx@4.23.16)(ws@8.23.4)
+      statewire-v038:
+        specifier: npm:statewire@^0.38.0
+        version: statewire@0.38.13(@modelcontextprotocol/server@2.6.0)(@types/react@19.3.4)(react@19.3.1)(tsx@4.23.16)(ws@8.23.4)
       tailwindcss:
         specifier: ^4.3.5
         version: 4.3.5
@@ -22863,6 +22866,18 @@ packages:
       ws:
         optional: true
 
+  statewire@0.38.13:
+    resolution: {integrity: sha512-zY5SHVRK4wbOjHvXn3ZWS9QeKeit43JPxfwcYXPdSWv9vRIZi/Y7Q9rqN8e4K8HBjWAWCNaSFbVImiSaDDlKqA==}
+    peerDependencies:
+      '@modelcontextprotocol/server': ^2.4.0
+      react: ^18 || ^19
+      ws: ^8.22.0
+    peerDependenciesMeta:
+      '@modelcontextprotocol/server':
+        optional: true
+      ws:
+        optional: true
+
   statewire@0.39.0:
     resolution: {integrity: sha512-w1vxyOAbs0SV2j+9OSQTnCsm/mOWJ1sVhXlbXg2IzGRMRZvq1KvXQP++yfuu4ao8GcsvAdxTt9CZ8Pd9sGGWfw==}
     peerDependencies:
@@ -23242,6 +23257,16 @@ packages:
     resolution: {integrity: sha512-mXoUYdROkNy8I+bN7lq+FOke05w3YMOPUbW8e5Q5EM5g2zEieo/QUW1jdZD1ImbbmTPGnH9t3t2vY4AmNSwASw==}
     engines: {node: '>=20.19.0'}
     hasBin: true
+
+  toolport@0.4.7:
+    resolution: {integrity: sha512-Em8VSRILVb/UDtrK5KkG6E7A3xLnkKEyRrCp9il+ltPhtjZ4EZ67DSWWKxKv7LanYKmlNBP9OEsAYacpBaOnmg==}
+    engines: {node: '>=20.19.0'}
+    hasBin: true
+    peerDependencies:
+      tsx: ^4.20.6
+    peerDependenciesMeta:
+      tsx:
+        optional: true
 
   toolport@0.5.0:
     resolution: {integrity: sha512-DRjjl3ck/zL4TvPvUoVV3PaT1hBII3zQPT1/Akl4+pJHczk4xi+5JAp51SpsVPXmL/Xy+R0fUOU8XCjvygtqXw==}
@@ -43323,6 +43348,19 @@ snapshots:
     transitivePeerDependencies:
       - '@types/react'
 
+  statewire@0.38.13(@modelcontextprotocol/server@2.6.0)(@types/react@19.3.4)(react@19.3.1)(tsx@4.23.16)(ws@8.23.4):
+    dependencies:
+      '@assistant-ui/passport': 0.1.6
+      '@assistant-ui/tap': 0.9.29(@types/react@19.3.4)(react@19.3.1)
+      react: 19.3.1
+      toolport: 0.4.7(tsx@4.23.16)
+    optionalDependencies:
+      '@modelcontextprotocol/server': 2.6.0
+      ws: 8.23.4
+    transitivePeerDependencies:
+      - '@types/react'
+      - tsx
+
   statewire@0.39.0(@modelcontextprotocol/server@2.6.0)(@types/react@19.3.4)(react@19.3.1)(tsx@4.23.16)(ws@8.23.4):
     dependencies:
       '@assistant-ui/passport': 0.1.6
@@ -43728,6 +43766,12 @@ snapshots:
   toolport@0.3.2:
     dependencies:
       '@modelcontextprotocol/client': 2.6.0
+      tsx: 4.23.16
+
+  toolport@0.4.7(tsx@4.23.16):
+    dependencies:
+      '@modelcontextprotocol/client': 2.6.0
+    optionalDependencies:
       tsx: 4.23.16
 
   toolport@0.5.0(tsx@4.23.16):
