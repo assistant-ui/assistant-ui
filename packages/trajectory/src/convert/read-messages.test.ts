@@ -5,6 +5,7 @@ import { claudeCodeFold } from "./claude-code-fold.ts";
 import type { Message } from "./message.ts";
 import {
   logFormats,
+  readMedia,
   readMessages,
   readOutput,
   type LogEntry,
@@ -923,5 +924,125 @@ describe("readOutput on a Claude Code log", () => {
     const output = readOutput(format, counted, { message: "m1", call: "c8" });
     expect(output!.text).toBe(long);
     expect(asked).toBeLessThan(lines.length + 5);
+  });
+});
+
+describe("what Claude Code writes for a person or itself", () => {
+  const PNG = { type: "base64", media_type: "image/png", data: "iVBORw==" };
+  const steered = (uuid: string, parentUuid: string, prompt: unknown) => ({
+    type: "attachment",
+    uuid,
+    parentUuid,
+    timestamp: AT,
+    attachment: { type: "queued_command", source_uuid: `sent-${uuid}`, prompt },
+  });
+  const picture = { type: "image", source: PNG };
+
+  it("gives words taken in while it worked the id they were sent with", () => {
+    const { messages } = read([
+      user("u1", null, "Begin"),
+      steered("q1", "u1", "Also this"),
+    ]);
+    expect(ids(messages)).toEqual(["u1", "sent-q1"]);
+  });
+
+  it("leaves out where a picture is kept, and gives the picture itself", () => {
+    const lines = [
+      user("u1", null, [picture, { type: "text", text: "Look" }]),
+      {
+        ...user("u2", "u1", [
+          { type: "text", text: "[Image: source: /made/up/1.png]" },
+        ]),
+        isMeta: true,
+      },
+      steered("q1", "u2", [picture, picture]),
+    ];
+    expect(ids(read(lines).messages)).toEqual(["u1", "sent-q1"]);
+    const media = (message: string, index: number) =>
+      readMedia(format, entriesOf(lines).toReversed(), { message, index });
+    const whole = {
+      mediaType: "image/png",
+      uri: "data:image/png;base64,iVBORw==",
+    };
+    expect(media("u1", 0)).toEqual(whole);
+    expect(media("u1", 1)).toBeUndefined();
+    expect(media("sent-q1", 1)).toEqual(whole);
+    expect(media("none", 0)).toBeUndefined();
+  });
+
+  it("shows a stop, a command and its answer without tags, and no stop as a person's words", () => {
+    const command = (name: string, args: string) =>
+      `<command-name>${name}</command-name>\n  <command-message>x</command-message>\n  <command-args>${args}</command-args>`;
+    const { messages } = read([
+      user("u1", null, [
+        { type: "text", text: "[Request interrupted by user]" },
+      ]),
+      {
+        ...user("u2", "u1", "<local-command-caveat>x</local-command-caveat>"),
+        isMeta: true,
+      },
+      user("u3", "u2", command("/compact", "")),
+      user("u4", "u3", "<local-command-stdout>Done </local-command-stdout>"),
+      user("u5", "u4", command("/model", "opus")),
+      user("u6", "u5", "<local-command-stdout></local-command-stdout>"),
+      user("u7", "u6", "What is <command-name>?"),
+      user("u8", "u7", "<local-command-stdout>x</local-command-stdout> why?"),
+    ]);
+    expect(
+      messages.map(({ id, role, children }) => [id, role, children[0]]),
+    ).toEqual([
+      ["u1", "system", { type: "text", text: "[Request interrupted by user]" }],
+      ["u3", "user", { type: "text", text: "/compact" }],
+      ["u4", "system", { type: "text", text: "Done" }],
+      ["u5", "user", { type: "text", text: "/model opus" }],
+      ["u7", "user", { type: "text", text: "What is <command-name>?" }],
+      [
+        "u8",
+        "user",
+        {
+          type: "text",
+          text: "<local-command-stdout>x</local-command-stdout> why?",
+        },
+      ],
+    ]);
+  });
+
+  it("says that a call was denied or stopped, and what a person answered", () => {
+    const calls = ["c1", "c2", "c3"];
+    const result = (call: string, parentUuid: string, more: Json) => ({
+      ...user(`r-${call}`, parentUuid, [
+        { type: "tool_result", tool_use_id: call, content: "x" },
+      ]),
+      ...more,
+    });
+    const { messages } = read([
+      user("u1", null, "Begin"),
+      {
+        type: "assistant",
+        uuid: "a1",
+        parentUuid: "u1",
+        timestamp: AT,
+        message: {
+          id: "m1",
+          stop_reason: "tool_use",
+          content: calls.map((id) => ({
+            type: "tool_use",
+            id,
+            name: "AskUserQuestion",
+            input: {},
+          })),
+        },
+      },
+      result("c1", "a1", { toolDenialKind: "permission-rule" }),
+      result("c2", "r-c1", { toolDenialKind: "user-rejected" }),
+      result("c3", "r-c2", {
+        toolUseResult: { answers: { "Which one?": "Cake", odd: 1 } },
+      }),
+    ]);
+    expect(messages[1]!.children).toMatchObject([
+      { id: "c1", ended: "denied" },
+      { id: "c2", ended: "stopped" },
+      { id: "c3", answers: { "Which one?": "Cake" } },
+    ]);
   });
 });
