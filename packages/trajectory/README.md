@@ -91,7 +91,7 @@ const { messages, above } = readT3CodeMessages(
 
 Codex's app-server streams an answer before the rollout has it. Make one `const stream = codexStream()` for each thread and give `stream.push(notification)` each of its notifications, in order: it returns the answer being written, or undefined when there is none. An answer that begins with thinking or text has the id `readMessages` gives it later, where the rollout has that id once; one whose first item is a call has that call's id in the rollout instead.
 
-Claude Code writes an answer into its log once it is done. Until then it is in the JSON stream of `claude` (`--output-format stream-json --verbose --include-partial-messages`) and, as the same messages, in what the Agent SDK's `query` yields with `includePartialMessages: true`. Make one `const stream = claudeCodeStream()` for each session and give `stream.push(message)` each message, in order: it returns the answer being written, or undefined when there is none.
+Claude Code writes an answer into its log once it is done. Until then it is in the JSON stream of `claude` (`--output-format stream-json --verbose --include-partial-messages`) and, as the same messages, in what the Agent SDK's `query` yields with `includePartialMessages: true`. Make one `const stream = claudeCodeStream()` for each session and give `stream.push(message)` each message, in order: it returns the answer being written, or the last one written, and undefined before the first.
 
 ```ts
 import { query } from "@anthropic-ai/claude-agent-sdk";
@@ -105,7 +105,7 @@ for await (const message of query({
   show(stream.push(message));
 ```
 
-It has the id `readMessages` gives the answer later, and the same parts in the same order: thinking, text, and calls with their input (empty until it is whole), status and results. Its `status` is `streaming` until the model is done with it; from then on it is the log's message, but for some milliseconds in `at`. It stays until the next answer begins or the turn ends. The log can be a moment behind, so keep an answer on the page until `readMessages` gives one with its id, or the turn is over. A subagent's own messages are left out, and so is what Claude Code says itself, such as an API error: that comes whole, in the log.
+It has the id `readMessages` gives the answer later, and the same parts in the same order: thinking, text, and calls with their input (empty until it is whole), status and results. Its `status` is `streaming` until the model is done with it; from then on it is the log's message, but for some milliseconds in `at`. It stays until the next answer begins, also after the turn, since the log can be behind: show it after the log's messages while none of them has its id. An answer can begin before the log has the one before it, so a page that must never blink keeps that one too until the log has it. A subagent's own messages are left out, and so is what Claude Code says itself, such as an API error: that comes whole, in the log.
 
 ## The transcript tree
 

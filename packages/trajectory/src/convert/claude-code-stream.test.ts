@@ -213,7 +213,7 @@ describe("claudeCodeStream", () => {
     expect(streamed).toEqual(logOf([...stream, stopped], null).at(-2));
   });
 
-  it("stays through what a person sends meanwhile, until the next answer begins or the turn ends", () => {
+  it("stays through what a person sends meanwhile, until the next answer begins", () => {
     const words = {
       type: "user",
       uuid: "u2",
@@ -228,6 +228,7 @@ describe("claudeCodeStream", () => {
       words,
       requesting,
       starts("m2"),
+      says(0, "x"),
       { type: "result" },
     ]);
     // the same object, so a reader that compares by identity draws nothing again
@@ -236,7 +237,13 @@ describe("claudeCodeStream", () => {
     expect(seen.slice(5).map((message) => message?.id)).toEqual([
       "m1",
       "m2",
-      undefined,
+      "m2",
+      "m2",
+    ]);
+    // a turn that ends in the middle of an answer stopped it
+    expect(seen.slice(-2).map((message) => message?.status)).toEqual([
+      "streaming",
+      "interrupted",
     ]);
   });
 

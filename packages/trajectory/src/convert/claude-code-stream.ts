@@ -63,8 +63,8 @@ function messageOf(answer: Answer): Message {
 /**
  * Follows one session: give `push` each message of Claude Code's JSON stream (`--output-format stream-json` with
  * `--include-partial-messages`), or of the Agent SDK's `query` (with `includePartialMessages`), in order. It returns the
- * answer being written, which stays, with the results of its calls, until the next one begins or the turn ends, so the
- * log can take over; undefined when there is none. It is the same object until the answer changes.
+ * answer being written, which stays, with the results of its calls, until the next one begins, so the log can take over
+ * (its end can come some time after the turn's); undefined before the first. It is the same object until the answer changes.
  */
 export function claudeCodeStream(): {
   push(message: { type: string }): Message | undefined;
@@ -174,7 +174,8 @@ export function claudeCodeStream(): {
       else if (m.type === "user") isChanged = answers(m);
       else if (m.type === "system" && m.status === "requesting")
         askedAt = str(m.written_at);
-      else if (m.type === "result") answer = current = undefined;
+      else if (m.type === "result" && answer && !answer.isOver)
+        isChanged = answer.isOver = true;
       if (isChanged && answer) current = messageOf(answer);
       return current;
     },
