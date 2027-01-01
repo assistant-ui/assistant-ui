@@ -56,8 +56,10 @@
   "sideEffects": false,
   "scripts": {
     "build": "aui-build",
-    "test": "vitest run",
-    "test:coverage": "vitest run --coverage --coverage.reporter=text --coverage.reporter=html --coverage.reporter=json-summary",
+    "test": "vitest run && pnpm run test:peer-statewire-v038 && pnpm run test:types:peer-statewire-v038",
+    "test:coverage": "vitest run --coverage --coverage.reporter=text --coverage.reporter=html --coverage.reporter=json-summary && pnpm run test:peer-statewire-v038 && pnpm run test:types:peer-statewire-v038",
+    "test:peer-statewire-v038": "vitest run --config vitest.peer-statewire-v038.config.ts",
+    "test:types:peer-statewire-v038": "tsc --noEmit --project tsconfig.peer-statewire-v038.json",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -77,7 +79,7 @@
     "@types/react": "*",
     "react": "^18 || ^19",
     "react-dom": "^18 || ^19",
-    "statewire": "^0.38.0"
+    "statewire": "^0.38.0 || ^0.39.0"
   },
   "peerDependenciesMeta": {
     "@types/react": {
@@ -104,7 +106,8 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "playwright": "^1.66.1",
-    "statewire": "^0.38.0",
+    "statewire": "^0.39.0",
+    "statewire-v038": "npm:statewire@^0.38.0",
     "tailwindcss": "^4.3.5",
     "vitest": "^5.1.2"
   },
