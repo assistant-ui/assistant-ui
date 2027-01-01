@@ -526,13 +526,46 @@ describe("TrajectoryTreeTranscript in a page", () => {
     rerender(<TrajectoryTranscript document={calls(4)} />);
     await waitFor(() => expect(colors("four")).toBeGreaterThan(0));
     observer.disconnect();
-    expect(["one", "two", "three"].map(row)).toEqual(earlier);
+    for (const [i, id] of ["one", "two", "three"].entries())
+      expect(row(id)).toBe(earlier[i]);
     expect(changed).not.toHaveBeenCalled();
 
     rerender(<TrajectoryTranscript document={calls(2)} />);
     expect(row("three")).toBeNull();
-    expect(["one", "two"].map(row)).toEqual(earlier.slice(0, 2));
-    for (const id of ["one", "two"]) expect(colors(id)).toBeGreaterThan(0);
+    for (const [i, id] of ["one", "two"].entries()) {
+      expect(row(id)).toBe(earlier[i]);
+      expect(colors(id)).toBeGreaterThan(0);
+    }
+  });
+
+  it("colors with the next document what it failed to color before", async () => {
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+    vi.mocked(converter.highlight).mockRejectedValueOnce(new Error("offline"));
+    const call = (id: string): Action => ({
+      action_id: id,
+      name: "Bash",
+      arguments: { command: `if true; then echo "${id}"; fi` },
+    });
+    const keywords = (id: string) =>
+      document.querySelectorAll(
+        `[data-action-id="${id}"] code [style*='--aui-tok-keyword']`,
+      ).length;
+    try {
+      const { rerender } = render(
+        <TrajectoryTranscript document={doc([call("one")])} />,
+      );
+      await waitFor(() => expect(consoleError).toHaveBeenCalled());
+      expect(keywords("one")).toBe(0);
+      rerender(
+        <TrajectoryTranscript document={doc([call("one"), call("two")])} />,
+      );
+      await waitFor(() => expect(keywords("one")).toBeGreaterThan(0));
+      expect(keywords("two")).toBeGreaterThan(0);
+    } finally {
+      consoleError.mockRestore();
+    }
   });
 
   it("resets turn keys and expanded state when switching runs while keeping mounted fallback deduplication", async () => {

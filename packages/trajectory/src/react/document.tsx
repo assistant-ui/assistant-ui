@@ -95,11 +95,12 @@ function useColoredTree(
     () => new Map(),
   );
   const held = useRef<ReadonlySet<string>>(new Set());
+  const asked = useRef<ReadonlySet<string>>(new Set());
   useEffect(() => {
     if (!loaded) return;
-    const before = held.current;
+    const before = asked.current;
     const now = new Set(plain.keys.values());
-    held.current = now;
+    held.current = asked.current = now;
     const keep = (
       was: ReadonlyMap<string, StepPart>,
       more: readonly (readonly [string, StepPart])[] = [],
@@ -121,8 +122,13 @@ function useColoredTree(
             [...fresh.keys()].map((key, i) => [key, parts[i]!] as const),
           ),
         ),
-      (error: unknown) =>
-        console.error("[trajectory-transcript] highlighting failed", error),
+      (error: unknown) => {
+        console.error("[trajectory-transcript] highlighting failed", error);
+        // The next document asks for them again.
+        asked.current = new Set(
+          [...asked.current].filter((key) => !fresh.has(key)),
+        );
+      },
     );
   }, [loaded, plain]);
   return useMemo(
