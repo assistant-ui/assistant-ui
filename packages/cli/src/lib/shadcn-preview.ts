@@ -20,7 +20,7 @@ const runShadcn = async (
   args: string[],
   cwd: string,
 ) => {
-  const [command, dlxArgs] = dlxCommand(pm);
+  const [command, dlxArgs] = dlxCommand(pm, cwd);
   const { code, signal, stdout, stderr } = await runSpawnCapture(
     command,
     [...dlxArgs, SHADCN_PACKAGE, ...args],
