@@ -290,7 +290,7 @@ const autoDirBlock =
 // and quote border on the wrong side). Those two containers instead resolve
 // their direction from their text directly.
 const RTL_STRONG =
-  /[\u0590-\u05FF\u0600-\u06FF\u0700-\u074F\u0750-\u077F\u0780-\u07BF\u07C0-\u07FF\u08A0-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/;
+  /[\u0590-\u05FF\u0600-\u06FF\u0700-\u074F\u0750-\u077F\u0780-\u07BF\u07C0-\u07FF\u0800-\u089F\u08A0-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF\u{10800}-\u{10FFF}\u{1E800}-\u{1EFFF}]/u;
 const LETTER = /\p{L}/u;
 // Non-letters in those blocks whose bidi class is still R/AL (strong), e.g.
 // U+05BE HEBREW PUNCTUATION MAQAF and the NKo digits; the rest (Arabic-Indic

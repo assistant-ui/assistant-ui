@@ -286,6 +286,17 @@ describe("MarkdownTextPrimitive direction defaults", () => {
     expect(html).toContain('<li dir="rtl">');
   });
 
+  it("resolves Adlam prose in quotes and lists", () => {
+    mocks.messagePartText = {
+      type: "text",
+      text: "> 𞤀 API\n\n- 𞤀 API",
+      status: { type: "complete" },
+    };
+    const html = renderToStaticMarkup(<MarkdownTextPrimitive />);
+    expect(html).toContain('<blockquote dir="rtl">');
+    expect(html).toContain('<li dir="rtl">');
+  });
+
   it("lets strong RTL punctuation decide the direction", () => {
     // U+05BE is punctuation but bidi class R, so it is the first strong
     // character even though a Latin letter follows it.
