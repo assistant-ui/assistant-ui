@@ -761,10 +761,17 @@ export function codexFold({ path, session }: CodexFoldOptions): LogFold {
       ) {
         open = uncounted = undefined;
         const last = lastAgent();
-        if (!last) return;
-        last.stop_reason =
-          p.type === "turn_aborted" ? "cancelled" : "completed";
-        changed.add(last);
+        const isStopped = p.type === "turn_aborted";
+        // A stop also ends what was asked last and got no answer: a person's words, or else what came by itself.
+        const since = isStopped ? steps.slice(turn) : [];
+        const asked =
+          since.findLast((s) => s.source !== "system") ??
+          since.findLast((s) => !s.compaction && !s.error);
+        for (const step of new Set([last, asked])) {
+          if (!step) continue;
+          step.stop_reason = isStopped ? "cancelled" : "completed";
+          changed.add(step);
+        }
       } else if (p.type === "error" && str(p.message)) {
         open = uncounted = undefined;
         push({

@@ -159,6 +159,55 @@ const ODD: Json[] = [
   { ...user("u6", "x1", "The story so far"), isCompactSummary: true },
   answer("a6", "u6", "m5", said("Done")),
 ];
+/** A turn stopped while a tool ran, one stopped before an answer, and one that ended. */
+const stop = (uuid: string, parentUuid: string) => ({
+  ...user(uuid, parentUuid, [said("[Request interrupted by user]")]),
+  rowSource: "harness",
+});
+const filler = (uuid: string, parentUuid: string, id: string) => ({
+  ...user(uuid, parentUuid, undefined),
+  type: "assistant",
+  message: {
+    id,
+    model: "<synthetic>",
+    content: [said("No response requested.")],
+    stop_reason: "stop_sequence",
+  },
+});
+const STOPPED: Json[] = [
+  user("u1", null, "Begin"),
+  answer("a1", "u1", "m1", call("c1"), "tool_use"),
+  answer("a2", "a1", "m1", call("c2"), "tool_use"),
+  result("r1", "a1", "c1"),
+  stop("s1", "a2"),
+  filler("f1", "s1", "m2"),
+  user("u2", "f1", "Go on"),
+  stop("s2", "u2"),
+  user("u3", "s2", "And now?"),
+  answer("a3", "u3", "m3", said("Done")),
+];
+/** What can stand between an answer and its stop: a note, and words typed meanwhile. */
+const BETWEEN: Json[] = [
+  user("u1", null, "Begin"),
+  answer("a1", "u1", "m1", call("c1"), "tool_use"),
+  {
+    ...user("n1", "a1", undefined),
+    type: "system",
+    subtype: "informational",
+    content: "Reconnected",
+  },
+  user("u2", "n1", "The docs too"),
+  stop("s1", "u2"),
+  stop("s2", "s1"),
+];
+/** The line filled in after a stop is written after the prompt under it. */
+const LATE: Json[] = [
+  user("u1", null, "Begin"),
+  stop("s1", "u1"),
+  user("u2", "f1", "Go on"),
+  filler("f1", "s1", "m1"),
+  answer("a2", "u2", "m2", said("Done")),
+];
 const BRANCH = ["u1", "m1", "m2", "u3", "m4", "s1", "m5", "s2", "m6"];
 
 describe("readMessages", () => {
@@ -182,6 +231,12 @@ describe("readMessages", () => {
     [1, ODD],
     [2, ODD],
     [9, ODD],
+    [1, STOPPED],
+    [2, STOPPED],
+    [3, STOPPED],
+    [1, BETWEEN],
+    [2, BETWEEN],
+    [1, LATE],
   ])("gives %i at a time what the whole log gives", (count, log) => {
     const entries = entriesOf(log);
     const messages: Message[] = [];
@@ -223,6 +278,31 @@ describe("readMessages", () => {
         ])
         .sort(),
     );
+  });
+
+  it("shows a stopped answer as interrupted, and the stop as Claude Code's own", () => {
+    const { messages } = read(STOPPED);
+    expect(messages.map(({ id, role, status }) => [id, role, status])).toEqual([
+      ["u1", "user", "done"],
+      ["m1", "assistant", "interrupted"],
+      ["s1", "system", "done"],
+      ["u2", "user", "done"],
+      ["s2", "system", "done"],
+      ["u3", "user", "done"],
+      ["m3", "assistant", "done"],
+    ]);
+    expect(messages[1]!.children).toMatchObject([
+      { id: "c1", status: "done" },
+      { id: "c2", status: "unknown" },
+    ]);
+    // At the log's end the answer comes with it.
+    expect(read(STOPPED.slice(0, 5), 1).messages).toEqual(messages.slice(1, 3));
+    expect(read(BETWEEN).messages.map(({ status }) => status)).toEqual([
+      ...["done", "interrupted", "done"],
+      ...["done", "done", "done"],
+    ]);
+    // A stop that has none above it is a message too.
+    expect(ids(read(BETWEEN, 1).messages)).toEqual(["s2"]);
   });
 
   it("goes on above a page whose first line names a parent written later", () => {

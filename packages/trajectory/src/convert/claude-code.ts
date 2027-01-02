@@ -19,7 +19,8 @@
 //   user        a prompt (a user step; isMeta lines and promptSource "system" ones, which Claude Code writes itself, such
 //               as a background task's <task-notification>, a system step), or tool_result
 //               blocks: each one's output, error and end time go onto the action it answers, with a persisted
-//               output's whole text from tool-results/ when the bundle has it. A sub-agent's result names its agent,
+//               output's whole text from tool-results/ when the bundle has it. The line it writes when it is stopped is
+//               a system step, and cancels what was unfinished. A sub-agent's result names its agent,
 //               which becomes the action's canonical.subagent.trajectory_id.
 //   system      compact_boundary: a system step with compaction (tokens before and after; the isCompactSummary user
 //               line after it is its summary). api_error: a system step with error. local_command, informational,

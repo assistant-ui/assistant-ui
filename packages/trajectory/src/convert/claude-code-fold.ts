@@ -30,6 +30,7 @@ import type {
   StepMetrics,
   TrajectoryWithSteps,
 } from "../types.ts";
+import { withoutTag } from "../tree/scan.ts";
 import { NAMESPACE, finish, type LogFold, type Usage } from "./shared.ts";
 import {
   MESSAGE_NAMESPACE,
@@ -366,7 +367,7 @@ const queuedPrompt = (o: Json): string | unknown[] | undefined => {
     : undefined;
 };
 export const isStepLine = (o: Json) =>
-  STEP_TYPES.has(o.type) || queuedPrompt(o) !== undefined;
+  !isFiller(o) && (STEP_TYPES.has(o.type) || queuedPrompt(o) !== undefined);
 /** The id a prompt taken in mid-turn was sent with: its own line has another. */
 export const sentIdOf = (o: Json): string | undefined =>
   queuedPrompt(o) === undefined ? undefined : str(o.attachment.source_uuid);
@@ -411,6 +412,37 @@ export function asUser(o: Json): Json {
   }
   return { ...meta, message: { role: "user", content: prompt } };
 }
+/** What Claude Code tells the model beside a message, and nobody else. */
+const FOR_THE_MODEL = ["system-reminder", "local-command-caveat"];
+/** Where a picture that stands in the message above is kept. */
+const PICTURE = /^\s*\[Image: source: [^\n]*\]\s*$/;
+export const isOnlyReminders = (text: string) =>
+  text.trim() !== "" &&
+  (PICTURE.test(text) || FOR_THE_MODEL.reduce(withoutTag, text).trim() === "");
+/** The text of a message that is one text block and nothing else. */
+const onlyBlock = ({ message }: Json): string | undefined =>
+  isObj(message) &&
+  Array.isArray(message.content) &&
+  message.content.length === 1 &&
+  isObj(message.content[0])
+    ? str(message.content[0].text)
+    : undefined;
+export const STOPPED = /^\[Request interrupted by user(?: for tool use)?\]$/;
+/**
+ * The line Claude Code writes when it is stopped. It is a user line: what sets it apart from a person's same words is
+ * that those come as a string, or name what sent them.
+ */
+export const isStop = (o: Json) =>
+  o.type === "user" &&
+  o.promptSource === undefined &&
+  (o.rowSource === undefined || o.rowSource === "harness") &&
+  STOPPED.test((onlyBlock(o) ?? "").trim());
+/** The answer Claude Code fills in when a person goes on after a cut-off one. No model said it. */
+const isFiller = (o: Json) =>
+  o.type === "assistant" &&
+  isObj(o.message) &&
+  o.message.model === "<synthetic>" &&
+  onlyBlock(o) === "No response requested.";
 const later = (a: string | undefined, b: string | undefined) =>
   !a ? b : !b ? a : Date.parse(b) > Date.parse(a) ? b : a;
 
@@ -590,6 +622,8 @@ export function claudeCodeFold(options: ClaudeCodeFoldOptions): ClaudeCodeFold {
       ? [Math.min(x.lines[0], n), Math.max(x.lines[1], n)]
       : [n, n];
   };
+  /** The steps the model was to answer: a prompt, a task's end, a channel's message, but no note or reminder. */
+  const asks = new WeakSet<Step>();
   /** What channel blocks taught about later ones (claude-code-channels.ts): the board owner's name. */
   const channelMemo: ChannelMemo = {};
   const push = (s: Step, n: number, line: number) => {
@@ -828,6 +862,31 @@ export function claudeCodeFold(options: ClaudeCodeFoldOptions): ClaudeCodeFold {
       ((branch = o.gitBranch), setters.push(line));
     const at = str(o.timestamp);
 
+    if (isStop(raw)) {
+      // It decides only what was unfinished: the last answer, or what was asked since.
+      const above = steps.findLastIndex((s) => s.source === "agent");
+      const last = steps[above];
+      const isOver =
+        !!last?.error || (!!last?.stop_reason && last.stop_reason !== "tools");
+      if (last && !isOver) {
+        last.stop_reason = "cancelled";
+        touch(last, line);
+      }
+      const isLate = isOver && !steps.slice(above + 1).some((s) => asks.has(s));
+      push(
+        {
+          step_id: 0,
+          source: "system",
+          ...(at && { start_time: at, end_time: at }),
+          content: [{ type: "text", text: onlyBlock(raw)! }],
+          ...(!isLate && { stop_reason: "cancelled" }),
+        },
+        n,
+        line,
+      );
+      return;
+    }
+
     if (type === "assistant" && isObj(o.message)) {
       const m = o.message;
       const id = str(m.id) ?? `line-${n}`;
@@ -1063,19 +1122,21 @@ export function claudeCodeFold(options: ClaudeCodeFoldOptions): ClaudeCodeFold {
       const channels = channelSteps(text, channelMemo, isChannel);
       if (channels) {
         for (const c of channels)
-          push(
-            {
-              step_id: 0,
-              ...(at && { start_time: at, end_time: at }),
-              ...stepFields(c),
-            },
-            n,
-            line,
+          asks.add(
+            push(
+              {
+                step_id: 0,
+                ...(at && { start_time: at, end_time: at }),
+                ...stepFields(c),
+              },
+              n,
+              line,
+            ),
           );
         return;
       }
       const sentId = o.isMeta === true ? undefined : sentIdOf(raw);
-      push(
+      const step = push(
         {
           step_id: 0,
           ...(sentId && { event_ids: [sentId] }),
@@ -1092,6 +1153,7 @@ export function claudeCodeFold(options: ClaudeCodeFoldOptions): ClaudeCodeFold {
         n,
         line,
       );
+      if (step.source === "user" || !isOnlyReminders(text)) asks.add(step);
       return;
     }
 
