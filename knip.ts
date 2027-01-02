@@ -15,6 +15,8 @@ const toSourceGlob = (target: string) =>
     .replace(/\.d\.ts$|\.(?:m|c)?js$/, ".{ts,tsx,mts}");
 
 const extraEntries: Record<string, string[]> = {
+  // transform.ts starts jscodeshift.ts by its path.
+  "packages/cli": ["src/index.ts", "src/lib/jscodeshift.ts"],
   "packages/generative-frame": [
     "demo/*.{ts,tsx}",
     "demo/vite.config.mjs",

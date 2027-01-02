@@ -191,4 +191,21 @@ describe("runSpawn", () => {
       stderr: "warning\n",
     });
   });
+
+  it("reports the exit of a child that closes its input early", async () => {
+    const child = Object.assign(createChild(), { stdin: new PassThrough() });
+    mocks.spawn.mockReturnValue(child);
+    const result = runSpawnCapture(
+      "jscodeshift",
+      ["--stdin"],
+      undefined,
+      "one.tsx\ntwo.tsx",
+    );
+
+    expect(child.stdin.read().toString()).toBe("one.tsx\ntwo.tsx");
+    child.stdin.emit("error", new Error("write EPIPE"));
+    child.emit("close", 1, null);
+
+    await expect(result).resolves.toMatchObject({ code: 1, signal: null });
+  });
 });
