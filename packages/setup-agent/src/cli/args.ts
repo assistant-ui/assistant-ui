@@ -15,6 +15,11 @@ export const parseArgs = (argv: readonly string[]): Parsed => {
       continue;
     }
     const name = arg.slice(2);
+    if (name.includes("=")) {
+      fail(
+        "--flag=value is not supported; options that take a value need a space before it",
+      );
+    }
     const next = argv[i + 1];
     if (next !== undefined && !next.startsWith("--")) {
       flags.set(name, next);
