@@ -71,6 +71,21 @@ describe("createSimpleTitleAdapter", () => {
       "আমাদের দোকানের মাসিক খরচের হিসাব রাখার জন্য এক...",
     ],
     ["joined Hindi", `${"a".repeat(45)}क्षमा करें`, `${"a".repeat(45)}...`],
+    [
+      "Hindi before a space",
+      `${"a".repeat(45)}क् abcdef`,
+      `${"a".repeat(45)}क्...`,
+    ],
+    [
+      "Hindi with a joiner",
+      `${"a".repeat(44)}क्\u200dषabcdef`,
+      `${"a".repeat(44)}...`,
+    ],
+    [
+      "Bengali with a joiner",
+      `${"a".repeat(44)}ক্\u200dষabcdef`,
+      `${"a".repeat(44)}...`,
+    ],
     ["Tamil", `${"a".repeat(46)}கொடு உதவி`, `${"a".repeat(46)}...`],
     ["accented", `${"a".repeat(46)}e\u0301tude ici`, `${"a".repeat(46)}...`],
   ])(
