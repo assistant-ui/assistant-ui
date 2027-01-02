@@ -18,7 +18,7 @@ function addressEnd(address: string): number {
     const mark = address[i]!;
     if (WIDE.includes(mark)) break;
     const pair = PAIRS.find((pair) => pair.includes(mark));
-    const depth = (pair && open.get(pair)) ?? 0;
+    const depth = pair ? (open.get(pair) ?? 0) : 0;
     // „…“ and »…« close with what opens elsewhere, so an opening mark counts only once something follows it.
     if (pair && mark === pair[0]) open.set(pair, depth + 1);
     else if (pair && depth) {
