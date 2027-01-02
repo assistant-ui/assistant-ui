@@ -84,11 +84,14 @@ append_langgraph_event(controller.state, namespace, "updates", updates)
 
 ## Example Integration
 
-The events come straight from `graph.astream`, so a run callback forwards each one to `append_langgraph_event`:
+The events come straight from `graph.astream`, so a run callback forwards each one to `append_langgraph_event`. With `subgraphs=True`, resolve the state that owns each event from its namespace first — `get_tool_call_subgraph_state` returns the root state for the root namespace and the subgraph state for a nested one, so a subgraph's deletions stay in the subgraph's history instead of merging into the root's:
 
 ```python
 from assistant_stream import RunController, create_run
-from assistant_stream.modules.langgraph import append_langgraph_event
+from assistant_stream.modules.langgraph import (
+    append_langgraph_event,
+    get_tool_call_subgraph_state,
+)
 from assistant_stream.serialization import DataStreamResponse
 
 
@@ -98,7 +101,14 @@ async def run_callback(controller: RunController):
         stream_mode=["messages", "updates"],
         subgraphs=True,
     ):
-        append_langgraph_event(controller.state, namespace, event_type, chunk)
+        state = get_tool_call_subgraph_state(
+            controller,
+            namespace=namespace,
+            subgraph_node="tools",
+            artifact_field_name="subgraph_state",
+            default_state={},
+        )
+        append_langgraph_event(state, namespace, event_type, chunk)
 
 
 stream = create_run(run_callback, state={})
