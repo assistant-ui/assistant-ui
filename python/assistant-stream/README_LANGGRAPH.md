@@ -33,7 +33,7 @@ def append_langgraph_event(
 ### Parameters
 
 - **state**: The state to mutate, normally `controller.state`. It is read and written with dictionary-style access.
-- **_namespace**: The LangGraph namespace for the event. It is accepted for forward compatibility and is currently unused.
+- **_namespace**: The LangGraph namespace for the event. It identifies the graph that owns the event; route the event to that graph's state (the root state for `()`, a subgraph state such as the one `get_tool_call_subgraph_state` returns for a nested namespace). Forwarding a nested event to the root state merges it into the root history, deletions included.
 - **type**: The LangGraph stream mode that produced the event, either `"messages"` or `"updates"`.
 - **payload**: The raw chunk LangGraph yields for that stream mode, described below.
 
@@ -67,7 +67,7 @@ The payload is the `{node_name: {channel: value}}` dict that LangGraph yields in
 The function will:
 
 - Write each channel value directly onto the state (`state[channel] = value`), so the node name is not retained.
-- Apply deletions from the `messages` channel, mirroring LangGraph's `add_messages` reducer: a `RemoveMessage` removes the message with that `id` from `state["messages"]`, a message the same update re-adds after removing it survives in its original position, and the `__remove_all__` id keeps only the messages listed after it, in their listed order. A `RemoveMessage` arriving as a message event is ignored, since the updates channel carries every removal together with the messages re-added after it. Other messages in the channel are skipped, since additions are handled by message events.
+- Apply deletions from the `messages` channel, mirroring LangGraph's `add_messages` reducer: a `RemoveMessage` removes the message with that `id` from `state["messages"]`, a message the same update re-adds after removing it survives in its original position, and the `__remove_all__` id keeps only the messages listed after it, in their listed order. A `RemoveMessage` arriving as a message event is ignored, since the updates channel carries every removal together with the messages re-added after it. Other messages in the channel are skipped, since additions are handled by message events; the one exception is a message this helper removed in an earlier write and a later write restores, which LangGraph does not stream a second time, so it is restored from the update. An update with no removal otherwise emits no message operations.
 - Apply updates in order. The last write to a channel wins in the assistant state. This helper does not run the graph's channel reducers, so a channel that accumulates values can differ from the graph's final state.
 - Skip an update that is not a dict.
 

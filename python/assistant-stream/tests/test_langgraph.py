@@ -332,6 +332,12 @@ async def test_remove_all_stream_then_update_keeps_readded_messages() -> None:
     append_langgraph_event(
         manager.state, (), "messages", (RemoveMessage(id="__remove_all__"), {})
     )
+    assert [m["content"] for m in manager.state_data["messages"]] == [
+        "q1",
+        "reply",
+        "q2",
+    ]
+
     append_langgraph_event(
         manager.state,
         (),
@@ -452,6 +458,192 @@ async def test_message_restored_by_a_later_write_returns_to_state() -> None:
         {"restore": {"messages": [HumanMessage(content="q1", id="h1")]}},
     )
     assert [m["content"] for m in manager.state_data["messages"]] == ["reply", "q1"]
+
+
+@pytest.mark.anyio
+async def test_additions_only_update_emits_no_ops() -> None:
+    # An ordinary agent step: the streamed chunk copy in state never equals
+    # the final message in the update, and a message that was never
+    # streamed must not surface through the updates channel either.
+    manager, ops = _manager_with_ops({"messages": []})
+    append_langgraph_event(
+        manager.state,
+        (),
+        "messages",
+        (AIMessageChunk(content="reply", id="a1"), {}),
+    )
+    manager.flush()
+    ops.clear()
+
+    append_langgraph_event(
+        manager.state,
+        (),
+        "updates",
+        {
+            "agent": {
+                "messages": [
+                    AIMessage(content="reply", id="a1"),
+                    AIMessage(content="unstreamed", id="x1"),
+                ]
+            }
+        },
+    )
+    manager.flush()
+
+    assert ops == []
+    assert [m["id"] for m in manager.state_data["messages"]] == ["a1"]
+    assert "tool_call_chunks" in manager.state_data["messages"][0]
+
+
+@pytest.mark.anyio
+async def test_message_cleared_by_remove_all_is_restored_by_a_later_write() -> None:
+    manager = _manager(
+        {
+            "messages": [
+                {"type": "human", "id": "h1", "content": "q1"},
+                {"type": "ai", "id": "a1", "content": "reply"},
+                {"type": "ai", "id": "s1", "content": "sibling"},
+            ]
+        }
+    )
+
+    append_langgraph_event(
+        manager.state,
+        (),
+        "updates",
+        {
+            "trim": {
+                "messages": [
+                    RemoveMessage(id="__remove_all__"),
+                    AIMessage(content="reply", id="a1"),
+                ]
+            }
+        },
+    )
+    assert [m["content"] for m in manager.state_data["messages"]] == ["reply"]
+
+    append_langgraph_event(
+        manager.state,
+        (),
+        "updates",
+        {"sibling": {"messages": [AIMessage(content="sibling", id="s1")]}},
+    )
+    assert [m["content"] for m in manager.state_data["messages"]] == [
+        "reply",
+        "sibling",
+    ]
+
+
+@pytest.mark.anyio
+async def test_raw_dict_message_restored_after_removal() -> None:
+    manager = _manager(
+        {
+            "messages": [
+                {"type": "human", "id": "h1", "content": "q1"},
+                {"type": "ai", "id": "a1", "content": "reply"},
+            ]
+        }
+    )
+
+    append_langgraph_event(
+        manager.state,
+        (),
+        "updates",
+        {"trim": {"messages": [RemoveMessage(id="h1")]}},
+    )
+    append_langgraph_event(
+        manager.state,
+        (),
+        "updates",
+        {"restore": {"messages": [{"role": "user", "content": "q1", "id": "h1"}]}},
+    )
+
+    messages = manager.state_data["messages"]
+    assert [m["content"] for m in messages] == ["reply", "q1"]
+    assert messages[1]["type"] == "human"
+
+
+@pytest.mark.anyio
+async def test_tool_message_readded_with_new_id_after_removal() -> None:
+    manager = _manager(
+        {
+            "messages": [
+                {
+                    "type": "tool",
+                    "id": "t1",
+                    "tool_call_id": "c1",
+                    "content": "old result",
+                }
+            ]
+        }
+    )
+
+    append_langgraph_event(
+        manager.state,
+        (),
+        "updates",
+        {
+            "tools": {
+                "messages": [
+                    RemoveMessage(id="t1"),
+                    ToolMessage(content="new result", tool_call_id="c1", id="t2"),
+                ]
+            }
+        },
+    )
+
+    messages = manager.state_data["messages"]
+    assert [(m["id"], m["content"]) for m in messages] == [("t2", "new result")]
+
+
+@pytest.mark.anyio
+async def test_subgraph_remove_all_applies_to_the_routed_state_only() -> None:
+    controller = RunController(
+        asyncio.Queue(),
+        {
+            "messages": [
+                {"type": "human", "id": "h1", "content": "parent question"},
+                AIMessage(
+                    content="",
+                    tool_calls=[{"id": "c1", "name": "researcher", "args": {}}],
+                ).model_dump(),
+            ]
+        },
+    )
+    subgraph_state = get_tool_call_subgraph_state(
+        controller, ("tools:task1",), "tools", {}, artifact_field_name="sub"
+    )
+    append_langgraph_event(
+        subgraph_state,
+        ("tools:task1",),
+        "messages",
+        (HumanMessage(content="child question", id="ch1"), {}),
+    )
+    append_langgraph_event(
+        subgraph_state,
+        ("tools:task1",),
+        "messages",
+        (AIMessage(content="child reply", id="ca1"), {}),
+    )
+
+    append_langgraph_event(
+        subgraph_state,
+        ("tools:task1",),
+        "updates",
+        {
+            "trim": {
+                "messages": [
+                    RemoveMessage(id="__remove_all__"),
+                    AIMessage(content="child reply", id="ca1"),
+                ]
+            }
+        },
+    )
+
+    parent_messages = controller.state["messages"]
+    assert parent_messages[0]["content"] == "parent question"
+    child_messages = parent_messages[2]["artifact"]["sub"]["messages"]
+    assert [m["content"] for m in child_messages] == ["child reply"]
 
 
 @pytest.mark.anyio
