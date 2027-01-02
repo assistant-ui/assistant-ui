@@ -705,6 +705,113 @@ describe("codex scripts (exec)", () => {
     });
   });
 
+  /** A command's result as a script gets it, and prints it. */
+  const result = (output: string, exit_code = 0) => ({
+    chunk_id: "a1b2c3",
+    wall_time_seconds: 0.4,
+    exit_code,
+    original_token_count: 3,
+    output,
+  });
+
+  it("doesn't show a script again that printed its commands' whole results", () => {
+    const calls = callsOf(
+      exec(1, "c1"),
+      ran(1, 2, command("exec-1", "ls")),
+      said(3, "c1", "Script completed", JSON.stringify(result("ran ls"))),
+      exec(4, "c2"),
+      ran(4, 5, command("exec-2", "npm test", 1)),
+      ran(4, 5, { ...command("exec-3", "true"), aggregated_output: "" }),
+      item(6, {
+        type: "custom_tool_call_output",
+        call_id: "c2",
+        output: [
+          "Script completed\nWall time 1 seconds\nOutput:\n",
+          JSON.stringify(result("ran npm test", 1), null, 2),
+          JSON.stringify(result("")),
+        ].map((text) => ({ type: "input_text", text })),
+      }),
+      // Its command is recorded after the script ended.
+      exec(7, "c3"),
+      said(8, "c3", "Script completed", JSON.stringify(result("ran pwd"))),
+      ran(7, 8, command("exec-4", "pwd")),
+    );
+    expect(calls.map(({ id, tool, status }) => [id, tool, status])).toEqual([
+      ["c1", "exec_command", "done"],
+      ["c2", "exec_command", "failed"],
+      ["exec-3", "exec_command", "done"],
+      ["c3", "exec_command", "done"],
+    ]);
+  });
+
+  it.each([
+    ["output none of its commands had", result("ran something else")],
+    ["a failure none of its commands had", result("", 1)],
+    ["a field of its own", { ...result("ran ls"), note: "looks fine" }],
+    ["a command still running", { session_id: 7, output: "ran ls" }],
+    ["a list of its own", [result("ran ls")]],
+  ])("keeps a script that printed a result with %s", (_, printed) => {
+    const calls = callsOf(
+      exec(1, "c1"),
+      ran(1, 2, command("exec-1", "ls")),
+      said(3, "c1", "Script completed", JSON.stringify(printed)),
+    );
+    expect(calls.map(({ id }) => id)).toEqual(["c1", "c1.script"]);
+  });
+
+  it.each([
+    [
+      "a third, after typing into a terminal",
+      [result("ran ls"), result("ran npm test", 1), result("")],
+    ],
+    ["one's output with the other's failure", [result("ran ls", 1)]],
+    ["one's result twice", [result("ran ls"), result("ran ls")]],
+    ["no output where one had some", [result("")]],
+  ])(
+    "keeps a script that printed a result its commands had not: %s",
+    (_, printed) => {
+      const calls = callsOf(
+        exec(1, "c1"),
+        ran(1, 2, command("exec-1", "ls")),
+        ran(1, 2, command("exec-2", "npm test", 1)),
+        item(3, {
+          type: "custom_tool_call_output",
+          call_id: "c1",
+          output: printed.map((one) => ({
+            type: "input_text",
+            text: JSON.stringify(one),
+          })),
+        }),
+      );
+      expect(calls.map(({ id }) => id)).toEqual(["c1", "exec-2", "c1.script"]);
+    },
+  );
+
+  it.each([
+    [
+      "part of its command's output",
+      { aggregated_output: "ran ls\nran pwd" },
+      result("ran ls"),
+    ],
+    [
+      "its command's output with another indent",
+      { aggregated_output: "cart:\n  total: 3" },
+      result("cart:\ntotal: 3"),
+    ],
+    [
+      "a success, where its command failed without an exit code",
+      { status: "failed", exit_code: undefined },
+      result("ran ls"),
+    ],
+  ])("keeps a script that printed %s", (_, fields, printed) => {
+    const calls = callsOf(
+      exec(1, "c1"),
+      ran(1, 2, { ...command("exec-1", "ls"), ...fields }),
+      said(3, "c1", "Script completed", JSON.stringify(printed)),
+    );
+    expect(calls.map(({ id }) => id)).toEqual(["c1", "c1.script"]);
+  });
+
   it("keeps a script that printed a line none of its calls did", () => {
     const calls = callsOf(
       exec(1, "c1"),
