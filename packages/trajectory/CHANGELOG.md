@@ -1,5 +1,15 @@
 # @assistant-ui/trajectory
 
+## 0.2.2
+
+### Patch Changes
+
+- [#12126](https://github.com/assistant-ui/assistant-ui/pull/12126) [`33e51c2`](https://github.com/assistant-ui/assistant-ui/commit/33e51c215a8cd0bca246353b8d31fa423bded45b) - fix(trajectory): keep OpenCode reasoning and file parts when converting a session export ([@hardikguptaofficialgit](https://github.com/hardikguptaofficialgit))
+
+- [#12129](https://github.com/assistant-ui/assistant-ui/pull/12129) [`b13f92e`](https://github.com/assistant-ui/assistant-ui/commit/b13f92e7f697d5e5e12f9ea2d48fa8d921070308) - fix(trajectory): preserve user attachments in OpenCode 2.x session exports, including messages with only files ([@Yonom](https://github.com/Yonom))
+
+- [#12083](https://github.com/assistant-ui/assistant-ui/pull/12083) [`7e76664`](https://github.com/assistant-ui/assistant-ui/commit/7e7666410b6654393f0ee25875af8b37aa286796) - Label media in the transcript tree with its media type, so a step that returned or carried an image no longer reads as empty. `TREE_VERSION` is now 9 so cached transcripts pick up the change. ([@jimmyallinai](https://github.com/jimmyallinai))
+
 ## 0.2.1
 
 ### Patch Changes
