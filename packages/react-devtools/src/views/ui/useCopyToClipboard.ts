@@ -5,7 +5,7 @@ export const useCopyToClipboard = ({
   scope,
 }: {
   copiedDuration?: number;
-  scope?: string | undefined;
+  scope?: string | (() => string) | undefined;
 } = {}) => {
   const [isCopied, setIsCopied] = useState(false);
   const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(

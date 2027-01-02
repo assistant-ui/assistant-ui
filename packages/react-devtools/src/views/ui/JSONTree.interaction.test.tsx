@@ -73,7 +73,8 @@ describe("JSONTree interactions", () => {
     await act(async () =>
       root.render(<JSONTree value={value} openDepth={0} />),
     );
-    await click("Copied");
+    expect(button("Copy JSON")).toBeDefined();
+    await click("Copy JSON");
     expect(writeText).toHaveBeenLastCalledWith(JSON.stringify(value, null, 2));
     expect(container.textContent).not.toContain("id");
     await act(async () => {
