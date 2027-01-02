@@ -48,6 +48,7 @@ vi.mock("@assistant-ui/store", async (importOriginal) => {
           ),
         },
         threads: { mainThreadId: hoisted.state.mainThreadId },
+        optional: { threads: { mainThreadId: hoisted.state.mainThreadId } },
         message: {
           role: "user" as const,
           composer: { isEditing: false },

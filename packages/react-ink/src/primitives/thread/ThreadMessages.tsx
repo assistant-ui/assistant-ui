@@ -98,7 +98,7 @@ export const ThreadMessages: FC<ThreadMessagesProps> = ({
   windowSize,
   windowOverscan,
 }) => {
-  const mainThreadId = useAuiState((s) => s.threads.mainThreadId);
+  const mainThreadId = useAuiState((s) => s.optional.threads?.mainThreadId);
   const Message = components?.Message;
   const EditComposer = components?.EditComposer;
   const UserEditComposer = components?.UserEditComposer;
