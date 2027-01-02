@@ -269,14 +269,16 @@ describe("readMessages on a Codex rollout", () => {
   });
 
   it("looks no further than 20 messages more for an answer that an error cut off", () => {
+    const cutOff = (between: number) => [
+      ...ANSWERING,
+      ...Array.from({ length: between }, (_, i) =>
+        says(`n${i}`, "user", "More"),
+      ),
+      event("task_complete", { error: { message: "Too many retries" } }),
+    ];
+    expect(inPages(cutOff(19), 1)).toEqual(read(cutOff(19)).messages);
     const sizeOf = (between: number, count = 1) => {
-      const lines = [
-        ...ANSWERING,
-        ...Array.from({ length: between }, (_, i) =>
-          says(`n${i}`, "user", "More"),
-        ),
-        event("task_complete", { error: { message: "Too many retries" } }),
-      ];
+      const lines = cutOff(between);
       const pages = inPages(lines, count);
       expect(pages.map(({ id }) => id)).toEqual(
         read(lines).messages.map(({ id }) => id),
