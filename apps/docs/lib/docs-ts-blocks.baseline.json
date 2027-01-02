@@ -1508,7 +1508,6 @@
     "TS2304 setVisibleMessages(messages);",
     "TS2304 useChatStore(",
     "TS2322 setMessages: (messages) => set((s) => { s.messages = messages; }),",
-    "TS2339 id: message.id ?? generateId(),",
     "TS2345 addMessage: (message) => set((s) => { s.messages.push(message); }),",
     "TS2345 backendMessages.map((m) => ({",
     "TS2345 const runtime = useExternalStoreRuntime({",
