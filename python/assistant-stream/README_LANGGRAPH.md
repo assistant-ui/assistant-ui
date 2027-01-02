@@ -33,7 +33,7 @@ def append_langgraph_event(
 ### Parameters
 
 - **state**: The state to mutate, normally `controller.state`. It is read and written with dictionary-style access.
-- **_namespace**: The LangGraph namespace for the event. It is accepted for forward compatibility and is currently unused.
+- **_namespace**: The LangGraph namespace for the event. It identifies the graph that owns the event; route the event to that graph's state (the root state for `()`, a subgraph state such as the one `get_tool_call_subgraph_state` returns for a tool-call subgraph namespace). Forwarding a nested event to the root state merges it into the root history, deletions included.
 - **type**: The LangGraph stream mode that produced the event, either `"messages"` or `"updates"`.
 - **payload**: The raw chunk LangGraph yields for that stream mode, described below.
 
@@ -67,7 +67,7 @@ The payload is the `{node_name: {channel: value}}` dict that LangGraph yields in
 The function will:
 
 - Write each channel value directly onto the state (`state[channel] = value`), so the node name is not retained.
-- Skip the `messages` channel, since messages are handled by message events.
+- Apply deletions from the `messages` channel, mirroring LangGraph's `add_messages` reducer: a `RemoveMessage` removes the message with that `id` from `state["messages"]`, a message the same update re-adds after removing it survives in its original position, and the `__remove_all__` id keeps only the messages listed after it, in their listed order. A `RemoveMessage` arriving as a message event is ignored, since the updates channel carries every removal together with the messages re-added after it. Other messages in the channel are skipped, since additions are handled by message events; the one exception is a message this helper removed in an earlier write and a later write restores, which LangGraph does not stream a second time, so it is restored from the update. An update with no removal otherwise emits no message operations.
 - Apply updates in order. The last write to a channel wins in the assistant state. This helper does not run the graph's channel reducers, so a channel that accumulates values can differ from the graph's final state.
 - Skip an update that is not a dict.
 
@@ -84,21 +84,38 @@ append_langgraph_event(controller.state, namespace, "updates", updates)
 
 ## Example Integration
 
-The events come straight from `graph.astream`, so a run callback forwards each one to `append_langgraph_event`:
+The events come straight from `graph.astream`, so a run callback forwards each one to `append_langgraph_event`. Seed the controller state with the input messages first, the way the complete backend does, so the parent history the subgraph lookup inspects is present. With `subgraphs=True`, resolve the state that owns each event from its namespace first — `get_tool_call_subgraph_state` returns the root state for the root namespace and the tool-call subgraph state for a `tools` namespace, so that subgraph's deletions stay in its own history instead of merging into the root's. A nested namespace with any component that is not a tool-call subgraph has no state in this example; route it to its own state, or skip it as below, rather than forwarding it to an ancestor. The same applies when a `tools` namespace cannot be matched to a tool call yet and the lookup falls back to the root state:
 
 ```python
 from assistant_stream import RunController, create_run
-from assistant_stream.modules.langgraph import append_langgraph_event
+from assistant_stream.modules.langgraph import (
+    append_langgraph_event,
+    get_tool_call_subgraph_state,
+)
 from assistant_stream.serialization import DataStreamResponse
 
 
 async def run_callback(controller: RunController):
+    controller.state["messages"] = [
+        message.model_dump() for message in input_messages
+    ]
     async for namespace, event_type, chunk in graph.astream(
         {"messages": input_messages},
         stream_mode=["messages", "updates"],
         subgraphs=True,
     ):
-        append_langgraph_event(controller.state, namespace, event_type, chunk)
+        if any(part.split(":")[0] != "tools" for part in namespace):
+            continue
+        state = get_tool_call_subgraph_state(
+            controller,
+            namespace=namespace,
+            subgraph_node="tools",
+            artifact_field_name="subgraph_state",
+            default_state={},
+        )
+        if namespace and state is controller.state:
+            continue
+        append_langgraph_event(state, namespace, event_type, chunk)
 
 
 stream = create_run(run_callback, state={})
