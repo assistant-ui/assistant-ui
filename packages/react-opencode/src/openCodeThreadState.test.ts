@@ -4,6 +4,7 @@ import {
   reduceOpenCodeThreadState,
   reduceOpenCodeThreadStateInternal,
 } from "./openCodeThreadState";
+import { projectOpenCodeThreadRepository } from "./openCodeMessageProjection";
 import { serializeOpenCodeParts } from "./serializeUserParts";
 import type {
   Message,
@@ -531,6 +532,271 @@ describe("reduceOpenCodeThreadState", () => {
 
     expect(withPart.messageOrder).toEqual(["msg_assistant"]);
     expect(withPart.messagesById.msg_assistant?.parts).toHaveLength(1);
+  });
+
+  describe("overlapping sends", () => {
+    const queue = (
+      state: OpenCodeThreadState,
+      clientId: string,
+      text: string,
+      createdAt: number,
+    ) =>
+      reduceOpenCodeThreadState(state, {
+        type: "local.message.queued",
+        pending: {
+          clientId,
+          sessionId: "ses_1",
+          createdAt,
+          parentId: null,
+          sourceId: null,
+          runConfig: undefined,
+          contentText: text,
+          parts: [{ type: "text", text }],
+          status: "pending",
+        },
+      });
+
+    const acknowledge = (
+      state: OpenCodeThreadState,
+      id: string,
+      created: number,
+    ) =>
+      reduceOpenCodeThreadState(state, {
+        type: "message.updated",
+        info: {
+          id,
+          role: "user",
+          sessionID: "ses_1",
+          time: { created },
+        } as never,
+      });
+
+    const echo = (
+      state: OpenCodeThreadState,
+      messageId: string,
+      text: string,
+      partId = `prt_${messageId}`,
+    ) =>
+      reduceOpenCodeThreadState(state, {
+        type: "part.updated",
+        messageId,
+        part: {
+          id: partId,
+          type: "text",
+          text,
+          sessionID: "ses_1",
+          messageID: messageId,
+        } as never,
+      });
+
+    const queueTwo = (first: string, second: string) =>
+      queue(
+        queue(createOpenCodeThreadState("ses_1"), "local_1", first, 1000),
+        "local_2",
+        second,
+        1100,
+      );
+
+    const shownTexts = (state: OpenCodeThreadState) =>
+      projectOpenCodeThreadRepository(state).messages.map(({ message }) =>
+        message.content.map((part) => (part.type === "text" ? part.text : "")),
+      );
+
+    it("shows each message once when both are sent before the first acknowledgement", () => {
+      let state = queueTwo("first", "second");
+      state = echo(acknowledge(state, "msg_1", 1200), "msg_1", "first");
+      expect(Object.keys(state.pendingUserMessages)).toEqual(["local_2"]);
+
+      state = echo(acknowledge(state, "msg_2", 1300), "msg_2", "second");
+      expect(Object.keys(state.pendingUserMessages)).toEqual([]);
+      expect(shownTexts(state)).toEqual([["first"], ["second"]]);
+    });
+
+    it("shows each message once when both acknowledgements arrive before any parts", () => {
+      let state = queueTwo("first", "second");
+      state = acknowledge(state, "msg_1", 1200);
+      state = acknowledge(state, "msg_2", 1300);
+      state = echo(state, "msg_1", "first");
+      state = echo(state, "msg_2", "second");
+
+      expect(Object.keys(state.pendingUserMessages)).toEqual([]);
+      expect(shownTexts(state)).toEqual([["first"], ["second"]]);
+    });
+
+    it("keeps an older message that the server has not echoed", () => {
+      let state = queueTwo("staged", "sent");
+      state = echo(acknowledge(state, "msg_1", 1200), "msg_1", "sent");
+
+      expect(Object.keys(state.pendingUserMessages)).toEqual(["local_1"]);
+    });
+
+    it("gives back a copy that was matched before all parts arrived", () => {
+      const file: ThreadUserMessagePart = {
+        type: "file",
+        data: "https://example.com/a.pdf",
+        mimeType: "application/pdf",
+        filename: "a.pdf",
+      };
+      let state = queue(
+        createOpenCodeThreadState("ses_1"),
+        "local_1",
+        "look",
+        1000,
+      );
+      state = reduceOpenCodeThreadState(state, {
+        type: "local.message.queued",
+        pending: {
+          ...state.pendingUserMessages["local_1"]!,
+          clientId: "local_2",
+          createdAt: 1100,
+          contentText: "look\na.pdf",
+          parts: [{ type: "text", text: "look" }, file],
+        },
+      });
+
+      // The second message is echoed first, and its text alone equals the first.
+      state = echo(acknowledge(state, "msg_2", 1200), "msg_2", "look");
+      state = reduceOpenCodeThreadState(state, {
+        type: "part.updated",
+        messageId: "msg_2",
+        part: {
+          id: "prt_file",
+          type: "file",
+          mime: "application/pdf",
+          filename: "a.pdf",
+          url: "https://example.com/a.pdf",
+          sessionID: "ses_1",
+          messageID: "msg_2",
+        } as never,
+      });
+      expect(Object.keys(state.pendingUserMessages)).toEqual(["local_1"]);
+
+      const error = new Error("network down");
+      state = reduceOpenCodeThreadState(state, {
+        type: "local.message.failed",
+        clientId: "local_1",
+        error,
+      });
+      expect(state.pendingUserMessages["local_1"]?.status).toBe("failed");
+      expect(state.runState).toEqual({ type: "error", error });
+    });
+
+    it("gives back a copy when later parts match no other message", () => {
+      let state = queueTwo("look", "look again");
+      state = echo(acknowledge(state, "msg_1", 1200), "msg_1", "look");
+      expect(Object.keys(state.pendingUserMessages)).toEqual(["local_2"]);
+
+      state = echo(state, "msg_1", "elsewhere", "prt_more");
+      expect(Object.keys(state.pendingUserMessages).sort()).toEqual([
+        "local_1",
+        "local_2",
+      ]);
+      expect(state.messagesById["msg_1"]?.shadowParts).toBeUndefined();
+    });
+
+    it("keeps the failure of a send that fails before its copy is given back", () => {
+      const error = new Error("network down");
+      let state = queueTwo("look", "look\nagain");
+      state = echo(acknowledge(state, "msg_2", 1200), "msg_2", "look");
+      state = reduceOpenCodeThreadState(state, {
+        type: "local.message.failed",
+        clientId: "local_1",
+        error,
+      });
+      expect(state.runState).toEqual({ type: "error", error });
+      state = echo(state, "msg_2", "again", "prt_more");
+
+      expect(Object.keys(state.pendingUserMessages)).toEqual(["local_1"]);
+      expect(state.pendingUserMessages["local_1"]).toMatchObject({
+        status: "failed",
+        error,
+      });
+    });
+
+    it("matches a part whose text arrives after the part", () => {
+      let state = queueTwo("first", "second");
+      state = echo(acknowledge(state, "msg_1", 1200), "msg_1", "");
+      expect(Object.keys(state.pendingUserMessages)).toHaveLength(2);
+      state = echo(state, "msg_1", "first");
+      expect(Object.keys(state.pendingUserMessages)).toEqual(["local_2"]);
+
+      state = echo(
+        acknowledge(queue(state, "local_3", "third", 1250), "msg_2", 1300),
+        "msg_2",
+        "",
+      );
+      state = reduceOpenCodeThreadState(state, {
+        type: "part.delta",
+        messageId: "msg_2",
+        partId: "prt_msg_2",
+        field: "text",
+        delta: "second",
+      });
+      expect(Object.keys(state.pendingUserMessages)).toEqual(["local_3"]);
+    });
+
+    it("does not match an old message that is updated without new text", () => {
+      let state = queueTwo("first", "second");
+      state = echo(acknowledge(state, "msg_1", 1200), "msg_1", "first");
+      state = reduceOpenCodeThreadState(state, {
+        type: "history.loaded",
+        session: null,
+        messages: [
+          {
+            info: state.messagesById["msg_1"]!.info,
+            parts: state.messagesById["msg_1"]!.parts,
+          } as MessageWithParts,
+        ],
+      });
+      state = queue(state, "local_3", "first", 1300);
+      state = echo(state, "msg_1", "first");
+
+      expect(Object.keys(state.pendingUserMessages).sort()).toEqual([
+        "local_2",
+        "local_3",
+      ]);
+    });
+
+    it("ignores text that the server adds to a message", () => {
+      let state = queueTwo("first", "second");
+      state = echo(acknowledge(state, "msg_1", 1200), "msg_1", "first");
+      state = reduceOpenCodeThreadState(state, {
+        type: "part.updated",
+        messageId: "msg_1",
+        part: {
+          id: "prt_added",
+          type: "text",
+          text: "a reminder",
+          synthetic: true,
+          sessionID: "ses_1",
+          messageID: "msg_1",
+        } as never,
+      });
+      expect(Object.keys(state.pendingUserMessages)).toEqual(["local_2"]);
+    });
+
+    it("can still give a copy back after a part is removed", () => {
+      let state = queueTwo("look", "look\nagain");
+      state = echo(acknowledge(state, "msg_2", 1200), "msg_2", "look");
+      state = echo(state, "msg_2", "", "prt_empty");
+      state = reduceOpenCodeThreadState(state, {
+        type: "part.removed",
+        messageId: "msg_2",
+        partId: "prt_empty",
+      } as never);
+      state = echo(state, "msg_2", "again", "prt_more");
+      expect(Object.keys(state.pendingUserMessages)).toEqual(["local_1"]);
+    });
+
+    it("clears only one pending copy per message when the texts are equal", () => {
+      let state = queueTwo("again", "again");
+      state = echo(acknowledge(state, "msg_1", 1200), "msg_1", "again");
+      expect(Object.keys(state.pendingUserMessages)).toEqual(["local_2"]);
+
+      state = echo(state, "msg_1", "again");
+      state = echo(state, "msg_1", "", "prt_extra");
+      expect(Object.keys(state.pendingUserMessages)).toEqual(["local_2"]);
+    });
   });
 
   it("reconciles a pending user message with a streamed message update", () => {
