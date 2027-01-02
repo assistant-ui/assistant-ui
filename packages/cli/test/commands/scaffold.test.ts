@@ -6,7 +6,8 @@ const projectDir = "/work/my-app";
 const mocks = vi.hoisted(() => ({ spawn: vi.fn() }));
 
 // The machine has Yarn Classic and the project pins Yarn 4.
-vi.mock("cross-spawn", () => ({
+vi.mock("cross-spawn", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("cross-spawn")>()),
   spawn: mocks.spawn.mockImplementation(() => {
     const child = new EventEmitter();
     setTimeout(() => child.emit("close", 0), 0);
