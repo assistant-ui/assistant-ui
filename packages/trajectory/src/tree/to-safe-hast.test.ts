@@ -92,6 +92,20 @@ describe("a stranger's words as safe hast", () => {
     }
   });
 
+  it.each([
+    ["https://a.com/x[a]。", "https://a.com/x%5Ba%5D", "https://a.com/x[a]。"],
+    ["「www.a.com/x」と", "http://www.a.com/x", "「www.a.com/x」と"],
+    [
+      "https\\://a.com/x」\\*word\\*",
+      "https://a.com/x",
+      "https://a.com/x」*word*",
+    ],
+  ])("ends the link in %j whole, and its words stay", (text, url, words) => {
+    const tree = proseOf(text);
+    expect(hrefsIn(tree)).toEqual([new URL(url).href]);
+    expect(textOf(tree)).toBe(words);
+  });
+
   it("keeps marks inside an address in its link", () => {
     const urls = [
       "it’s",

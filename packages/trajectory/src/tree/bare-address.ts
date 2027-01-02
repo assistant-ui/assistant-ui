@@ -45,9 +45,13 @@ const MAX_READ_AGAIN = 300_000;
 interface MdastNode {
   type: string;
   value?: string;
+  url?: unknown;
   children?: MdastNode[];
   position?: { start: { offset?: number }; end: { offset?: number } };
 }
+
+const wordsOf = (nodes: MdastNode[]): string =>
+  nodes.map(({ value, children }) => value ?? wordsOf(children ?? [])).join("");
 
 /**
  * Ends each bare address in `root` there. `parse` reads what came after it
@@ -76,11 +80,28 @@ export function endAddresses<T extends MdastNode>(
       end < text.length &&
       (!at || at.end.offset! - at.start.offset! === text.length) &&
       (readAgain += text.length) <= MAX_READ_AGAIN
-    )
+    ) {
+      // Too short to be an address now, it reads as words. Else it is this link up to there: read again, x[a] would lose its last mark.
+      const head = read(text.slice(0, end));
+      const [link] = head;
+      const url = String(node.url).slice(0, end - text.length);
+      const words = text.slice(end);
+      const rest = read(words);
+      // The marks of one without a position are read already: reading them again must take none.
+      const kept = at || wordsOf(rest) === words;
       return [
-        ...read(text.slice(0, end)),
-        ...read(text.slice(end)).flatMap(ended),
+        ...(link?.type === "link"
+          ? [
+              {
+                ...link,
+                url,
+                children: [{ type: "text", value: text.slice(0, end) }],
+              },
+            ]
+          : head),
+        ...(kept ? rest.flatMap(ended) : [{ type: "text", value: words }]),
       ];
+    }
     if (children) node.children = children.flatMap(ended);
     return [node];
   };
