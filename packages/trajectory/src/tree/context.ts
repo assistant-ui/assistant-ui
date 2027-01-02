@@ -8,6 +8,7 @@ import {
   agentIdOf,
   argOf,
   kindOf,
+  mediaLabel,
   outputOf,
   skillNameOf,
   stateOf,
@@ -30,11 +31,13 @@ import {
 
 export const said = (step: Step) =>
   (step.content ?? [])
-    .map((part) =>
-      part.action_id === undefined && (part.type ?? "text") === "text"
-        ? (part.text ?? "")
-        : "",
-    )
+    .map((part) => {
+      if (part.action_id !== undefined) return "";
+      if (part.text && ((part.type ?? "text") === "text" || part.source))
+        return part.text;
+      const label = mediaLabel(part);
+      return label ? `\n${label}\n` : "";
+    })
     .join("")
     .trim();
 
