@@ -4,6 +4,7 @@
 import {
   bytesOf,
   head,
+  startOf,
   type Message,
   type MessageCall,
   type MessagePart,
@@ -126,7 +127,6 @@ function cutPart(one: MessagePart, step: Step): MessagePart[] {
     case "media":
       return [{ type: "media", mediaType: head(one.mediaType, 200) }];
     case "call": {
-      const said = only(one, "preview", "error");
       const kind = kindOf(actionOf(one));
       const isUnknown = kind === "other" || kind === "mcp";
       const { input, isCut } = cutInput(
@@ -142,7 +142,13 @@ function cutPart(one: MessagePart, step: Step): MessagePart[] {
           ...(isCut && {
             inputBytes: one.inputBytes ?? bytesOf(toJson(one.input)),
           }),
-          ...cutInput(said, step.output, 3 * step.output).input,
+          ...(one.preview !== undefined && {
+            preview: (kind === "shell" ? startOf : head)(
+              one.preview,
+              step.output,
+            ),
+          }),
+          ...cutInput(only(one, "error"), step.output, 3 * step.output).input,
           ...(one.subagent && {
             subagent: named(only(one.subagent, "name", "thread")),
           }),

@@ -40,6 +40,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { totalsLine } from "../format.ts";
+import { stopsOf, type Stops } from "../tree/background.ts";
 import {
   taskState,
   textOf,
@@ -429,7 +430,12 @@ function Calls({ calls, index }: { calls: CallNode[]; index: TreeIndex }) {
     <div className="flex flex-col gap-0.5">
       {calls.map((call) =>
         call.shell ? (
-          <ShellCommand key={call.id} call={call} shell={call.shell} />
+          <ShellCommand
+            key={call.id}
+            call={call}
+            shell={call.shell}
+            stops={index.stops}
+          />
         ) : (
           <ToolCall key={call.id} call={call}>
             {index.subagents.get(call.id)?.map((run) => (
@@ -493,11 +499,13 @@ interface TreeIndex {
   calls: ReadonlySet<string>;
   /** The subagents each call started, by the call's id. */
   subagents: ReadonlyMap<string, SubagentNode[]>;
+  stops: Stops;
 }
 
-function indexOf(tree: TrajectoryNode): TreeIndex {
+function indexOf(tree: TrajectoryNode, last: Stops | undefined): TreeIndex {
   const calls = new Set<string>();
   const subagents = new Map<string, SubagentNode[]>();
+  const parts: StepNode["children"] = [];
   const walk = (run: Run) => {
     for (const node of run.children) {
       if (node.type === "subagent") {
@@ -507,10 +515,11 @@ function indexOf(tree: TrajectoryNode): TreeIndex {
       }
       for (const child of node.children)
         if (child.type === "call") calls.add(child.id);
+      parts.push(...node.children);
     }
   };
   walk(tree);
-  return { calls, subagents };
+  return { calls, subagents, stops: stopsOf(parts, last) };
 }
 
 export type TrajectoryTreeTranscriptProps = Omit<
@@ -538,7 +547,11 @@ export function TrajectoryTreeTranscript({
   ...props
 }: TrajectoryTreeTranscriptProps) {
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
-  const index = useMemo(() => tree && indexOf(tree), [tree]);
+  const stops = useRef<Stops>(undefined);
+  const index = useMemo(() => tree && indexOf(tree, stops.current), [tree]);
+  useInsertionEffect(() => {
+    stops.current = index?.stops;
+  }, [index]);
   const heard = useRef(onFallback);
   useInsertionEffect(() => {
     heard.current = onFallback;

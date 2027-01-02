@@ -1,5 +1,6 @@
 // A step as the message a chat shows: plain JSON, small enough to send. A tool's output is a preview and its size.
 import type { Action, ContentPart, Step } from "../types.ts";
+import { RECEIPT } from "../tree/background.ts";
 import { MESSAGE_NAMESPACE, type ChannelStep } from "./claude-code-channels.ts";
 import { shorten, writeJson } from "./json.ts";
 import { NAMESPACE } from "./shared.ts";
@@ -54,7 +55,7 @@ export interface MessageCall {
    */
   input: Record<string, unknown>;
   inputBytes?: number;
-  /** The first 2,000 characters of the output, once there is some. */
+  /** The first 2,000 characters of the output, once there is some. A command left running keeps what names its task, last. */
   preview?: string;
   /** The whole output's size in UTF-8, when it is text and the harness's record holds the whole of it. */
   bytes?: number;
@@ -82,6 +83,15 @@ export const head = (text: string, max: number) =>
   text.length <= max
     ? text
     : text.slice(0, /[\uD800-\uDBFF]/.test(text[max - 1]!) ? max - 1 : max);
+
+/** A command's output's start. What says that it was left running, and names its task, can stand further down: that stays, last. */
+export function startOf(text: string, max: number): string {
+  const start = head(text, max);
+  const receipt = start === text ? undefined : RECEIPT.exec(text)?.[0];
+  return receipt === undefined || start.includes(receipt)
+    ? start
+    : `${head(text, Math.max(0, max - receipt.length - 1))}\n${receipt}`;
+}
 
 /** A call's output as one text, and its size where it is text and the record holds the whole of it. */
 export function outputOf(action: Action): { text?: string; bytes?: number } {
@@ -134,7 +144,10 @@ function callOf(action: Action, isRunning: boolean): MessageCall {
     ...(isKnown &&
       JSON.stringify(input) !== json && { inputBytes: bytesOf(json) }),
     ...(output !== undefined && {
-      preview: head(output, PREVIEW),
+      preview: (action.canonical?.shell_command ? startOf : head)(
+        output,
+        PREVIEW,
+      ),
       ...(bytes !== undefined && { bytes }),
     }),
     ...(why && !output?.startsWith(why) && { error: head(why, PREVIEW) }),

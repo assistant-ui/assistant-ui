@@ -5,6 +5,14 @@ import {
   type SafeElement,
   type SafeNode,
 } from "../safe-hast.ts";
+import {
+  commandState,
+  stateWord,
+  statusOf,
+  stopOf,
+  stopsOf,
+  type Stops,
+} from "./background.ts";
 import { codeOf } from "./markdown.ts";
 import {
   textOf,
@@ -142,10 +150,15 @@ function resultOf(result: ResultNode, call: CallNode): ElementContent[] {
   }
 }
 
-type Subagents = ReadonlyMap<string, SubagentNode[]>;
+/** What the tree's calls share: each one's subagents, and the background tasks that were stopped, by their ids. */
+interface Index {
+  subagents: ReadonlyMap<string, SubagentNode[]>;
+  stops: Stops;
+}
 
-function callOf(call: CallNode, subagents: Subagents): Element {
+function callOf(call: CallNode, index: Index): Element {
   const { label } = call;
+  const task = commandState(call, stopOf(call, index.stops));
   // A command's direction is on a span, as on the summary it would move the line to the other side.
   const summary = call.shell
     ? (call.shell.description ??
@@ -178,18 +191,19 @@ function callOf(call: CallNode, subagents: Subagents): Element {
     );
   if (call.message) body.push(...proseOf(call.message.children));
   body.push(...resultOf(call.children[0], call));
-  const nested = subagents.get(call.id) ?? [];
+  if (task) body.push(h("p", {}, stateWord(task)));
+  const nested = index.subagents.get(call.id) ?? [];
   if (nested.length)
     body.push(
-      h(
-        "ol",
-        {},
-        ...nested.flatMap((agent) => stepsOf(agent.children, subagents)),
-      ),
+      h("ol", {}, ...nested.flatMap((agent) => stepsOf(agent.children, index))),
     );
   return h(
     "li",
-    { className: ["call"], dataKind: call.kind, dataStatus: call.status },
+    {
+      className: ["call"],
+      dataKind: call.kind,
+      dataStatus: statusOf(call, task),
+    },
     details(summary, ...body),
   );
 }
@@ -246,14 +260,14 @@ function partOf(part: Part): Element | undefined {
 
 function stepsOf(
   children: readonly (StepNode | SubagentNode)[],
-  subagents: Subagents,
+  index: Index,
 ): Element[] {
   return children.flatMap((node) =>
     node.type !== "step" || node.hiddenBy !== undefined
       ? []
       : node.children.flatMap((child) => {
           const out =
-            child.type === "call" ? callOf(child, subagents) : partOf(child);
+            child.type === "call" ? callOf(child, index) : partOf(child);
           return out ? [out] : [];
         }),
   );
@@ -267,9 +281,13 @@ function stepsOf(
  */
 export function toHast(tree: TrajectoryNode): Root {
   const subagents = new Map<string, SubagentNode[]>();
+  const parts: (Part | CallNode)[] = [];
   const collect = (nodes: readonly (StepNode | SubagentNode)[]) => {
     for (const node of nodes) {
-      if (node.type !== "subagent") continue;
+      if (node.type !== "subagent") {
+        parts.push(...node.children);
+        continue;
+      }
       subagents.set(node.call, [...(subagents.get(node.call) ?? []), node]);
       collect(node.children);
     }
@@ -288,7 +306,11 @@ export function toHast(tree: TrajectoryNode): Root {
             {},
             [tree.model.name, tree.model.effort].filter(Boolean).join(" · "),
           ),
-        h("ol", {}, ...stepsOf(tree.children, subagents)),
+        h(
+          "ol",
+          {},
+          ...stepsOf(tree.children, { subagents, stops: stopsOf(parts) }),
+        ),
         totals.length > 0 && h("footer", {}, totals.join(" · ")),
       ),
     ],
