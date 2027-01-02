@@ -225,7 +225,9 @@ test("pytest allocates only the planner's packages across the Python versions ea
     pytest,
     /python-version: \["3\.10", "3\.11", "3\.12", "3\.14"\]/,
   );
-  const exclusions = pytest.match(/^        exclude:\n((?:          - .*\n)+)/m);
+  const exclusions = pytest.match(
+    /^        exclude:\n((?:          - .*\n)+)/m,
+  );
   assert.ok(exclusions);
   assert.deepEqual(
     exclusions[1]
