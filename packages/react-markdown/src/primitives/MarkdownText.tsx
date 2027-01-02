@@ -344,6 +344,17 @@ const rehypeContainerDir = () => (tree: HastNode) => {
       if (dir) node.properties = { dir, ...node.properties };
     }
     node.children?.forEach(visit);
+    // Native list padding follows the list, while markers follow individual items.
+    if (node.tagName === "ul" || node.tagName === "ol") {
+      const items = node.children?.filter((child) => child.tagName === "li");
+      const dir = items?.[0]?.properties?.dir;
+      if (
+        (dir === "rtl" || dir === "ltr") &&
+        items?.every((item) => item.properties?.dir === dir)
+      ) {
+        node.properties = { dir, ...node.properties };
+      }
+    }
   };
   visit(tree);
 };

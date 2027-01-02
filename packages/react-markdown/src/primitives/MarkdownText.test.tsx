@@ -128,7 +128,7 @@ describe("MarkdownTextPrimitive preprocess wiring", () => {
       );
 
       expect(html).toContain('<p dir="auto">Steps:</p>');
-      expect(html).toContain(`<${list}>`);
+      expect(html).toContain(`<${list} dir="ltr">`);
       expect(html).toContain('<li dir="ltr">$$\nx\ny\n$$</li>');
     },
   );
@@ -145,7 +145,7 @@ describe("MarkdownTextPrimitive preprocess wiring", () => {
     );
 
     expect(html).toContain('<blockquote dir="ltr">');
-    expect(html).toContain("<ul>");
+    expect(html).toContain('<ul dir="ltr">');
     expect(html).not.toContain("<hr/>");
   });
 });
@@ -285,6 +285,22 @@ describe("MarkdownTextPrimitive direction defaults", () => {
     expect(html).toContain('<li dir="ltr">');
     expect(html).toContain('<li dir="rtl">');
   });
+
+  it.each([
+    ["- مرحبا", '<ul dir="rtl">'],
+    ["1. مرحبا", '<ol dir="rtl">'],
+    ["- مرحبا\n- Hello", "<ul>"],
+  ])(
+    "keeps native list indentation on the marker side for %s",
+    (text, list) => {
+      mocks.messagePartText = {
+        type: "text",
+        text,
+        status: { type: "complete" },
+      };
+      expect(renderToStaticMarkup(<MarkdownTextPrimitive />)).toContain(list);
+    },
+  );
 
   it("resolves Adlam prose in quotes and lists", () => {
     mocks.messagePartText = {
