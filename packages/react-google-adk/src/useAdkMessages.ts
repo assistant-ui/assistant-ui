@@ -7,7 +7,11 @@ import {
   useSyncExternalStore,
   useInsertionEffect,
 } from "react";
-import { generateId, MessageNotSentError } from "@assistant-ui/core";
+import {
+  generateId,
+  MessageNotSentError,
+  type MessageStatus,
+} from "@assistant-ui/core";
 import { useReplaySafeEffect } from "@assistant-ui/store/internal";
 import { useAui } from "@assistant-ui/store";
 import {
@@ -17,6 +21,7 @@ import {
 } from "@assistant-ui/core/internal";
 import {
   AdkEventAccumulator,
+  hasOpenAdkReply,
   isErrorFinishReason,
   isFinishReasonErrorEvent,
   normalizeAdkEvent,
@@ -28,6 +33,7 @@ import {
   type AdkThreadState,
 } from "./adkThreadState";
 import { contentToParts } from "./contentToParts";
+import { getPendingToolCalls } from "./convertToAdkMessages";
 import { toAdkFunctionResponse } from "./toAdkFunctionResponse";
 import type {
   AdkEvent,
@@ -312,6 +318,17 @@ const useAdkMessagesInternal = ({
           rollback = undefined;
         };
 
+        // A run that ends early leaves its last reply without a status, which
+        // would otherwise read as complete.
+        const settleLastReply = (status: MessageStatus) => {
+          const { messages } = controller.getState();
+          const reply = messages.findLast((m) => m.type === "ai");
+          if (!reply || initialMessageIds.has(reply.id) || reply.status) return;
+          setMessagesImmediate(
+            messages.map((m) => (m === reply ? { ...reply, status } : m)),
+          );
+        };
+
         try {
           const response = await openAbortableIterable(
             stream(messages, {
@@ -429,6 +446,27 @@ const useAdkMessagesInternal = ({
                   ownIds,
                   ...previousRunState,
                 });
+            } else {
+              const runMessages = accumulator.getMessages();
+              const pendingCalls = getPendingToolCalls(
+                runMessages.slice(
+                  runMessages.findLastIndex((m) => m.type === "human") + 1,
+                ),
+              );
+              const longRunningToolIds = accumulator.getLongRunningToolIds();
+              // A call waiting for the user keeps the turn in requires-action,
+              // and a turn with nothing left open had already finished.
+              if (
+                !pendingCalls.some(({ id }) =>
+                  longRunningToolIds.includes(id),
+                ) &&
+                (hasOpenAdkReply(accumulator) || pendingCalls.length > 0)
+              )
+                settleLastReply({
+                  type: "incomplete",
+                  reason: "error",
+                  error: error instanceof Error ? error.message : String(error),
+                });
             }
             throw error;
           }
@@ -449,26 +487,7 @@ const useAdkMessagesInternal = ({
                     .getLongRunningToolIds()
                     .filter((id) => initialLongRunningToolIds.includes(id)),
                 });
-                const updatedMessages = controller.getState().messages;
-                const lastAssistantMessage = updatedMessages.findLast(
-                  (m) => m.type === "ai",
-                );
-                if (
-                  lastAssistantMessage &&
-                  !initialMessageIds.has(lastAssistantMessage.id) &&
-                  !lastAssistantMessage.status
-                ) {
-                  setMessagesImmediate(
-                    updatedMessages.map((m) =>
-                      m === lastAssistantMessage
-                        ? {
-                            ...lastAssistantMessage,
-                            status: { type: "incomplete", reason: "cancelled" },
-                          }
-                        : m,
-                    ),
-                  );
-                }
+                settleLastReply({ type: "incomplete", reason: "cancelled" });
               }
             }
             abortControllerRef.current = null;
