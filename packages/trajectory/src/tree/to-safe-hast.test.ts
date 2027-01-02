@@ -78,6 +78,12 @@ describe("a stranger's words as safe hast", () => {
     expect(textOf(tree)).toBe("「https://a.com/x」と「https://b.com/y」を");
   });
 
+  it("keeps words after a bare link that alone would be a definition", () => {
+    const tree = proseOf("https://a.com/x[。]:b");
+    expect(hrefsIn(tree)).toEqual(["https://a.com/x"]);
+    expect(textOf(tree)).toBe("https://a.com/x[。]:b");
+  });
+
   it("keeps marks inside an address in its link", () => {
     const urls = [
       "it’s",

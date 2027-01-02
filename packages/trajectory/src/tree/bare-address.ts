@@ -58,8 +58,13 @@ export function endAddresses<T extends MdastNode>(
   parse: (text: string) => T,
 ): T {
   let readAgain = 0;
-  const read = (text: string) =>
-    parse(text).children!.flatMap((block) => block.children ?? []);
+  const read = (text: string): MdastNode[] => {
+    const blocks = parse(text).children!;
+    // `[a]:b` alone is a definition, which draws nothing.
+    return blocks.every(({ type }) => type === "paragraph")
+      ? blocks.flatMap((block) => block.children!)
+      : [{ type: "text", value: text }];
+  };
   const ended = (node: MdastNode): MdastNode[] => {
     const { type, children, position: at } = node;
     const only = children?.length === 1 ? children[0]! : undefined;
