@@ -25,6 +25,22 @@ function errorMessage(error: unknown) {
   );
 }
 
+function filePart(item: Json): OutputContentPart | undefined {
+  if (item.type !== "file" || typeof item.mime !== "string") return;
+  const uri = str(item.uri) ?? str(item.url);
+  if (!uri) return;
+  const filename = str(item.name) ?? str(item.filename);
+  const media = item.mime.split("/")[0];
+  return {
+    type:
+      media === "image" || media === "audio" || media === "video"
+        ? media
+        : "document",
+    source: { media_type: item.mime, uri, ...(filename && { filename }) },
+    text: filename ?? item.mime,
+  };
+}
+
 function outputOf(state: Json): OutputContentPart[] {
   const out: OutputContentPart[] = [];
   if (state.status === "completed" && typeof state.output === "string")
@@ -35,19 +51,8 @@ function outputOf(state: Json): OutputContentPart[] {
     if (!isObj(item)) continue;
     if (item.type === "text" && typeof item.text === "string")
       out.push({ type: "text", text: item.text });
-    if (item.type !== "file" || typeof item.mime !== "string") continue;
-    const uri = str(item.uri) ?? str(item.url);
-    if (!uri) continue;
-    const filename = str(item.name) ?? str(item.filename);
-    const media = item.mime.split("/")[0];
-    out.push({
-      type:
-        media === "image" || media === "audio" || media === "video"
-          ? media
-          : "document",
-      source: { media_type: item.mime, uri, ...(filename && { filename }) },
-      text: filename ?? item.mime,
-    });
+    const file = filePart(item);
+    if (file) out.push(file);
   }
   return out;
 }
@@ -121,6 +126,16 @@ function stepOf(message: Json): Step | undefined {
       part.text
     ) {
       content.push({ type: "text", text: part.text });
+    } else if (
+      part.type === "reasoning" &&
+      role === "assistant" &&
+      typeof part.text === "string" &&
+      part.text
+    ) {
+      content.push({ type: "reasoning", reasoning: { text: part.text } });
+    } else if (part.type === "file") {
+      const file = filePart(part);
+      if (file) content.push(file);
     }
   }
   if (typeof info.id === "string") step.event_ids = [info.id];

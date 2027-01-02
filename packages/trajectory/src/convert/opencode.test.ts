@@ -401,4 +401,52 @@ describe("fromOpenCode", () => {
       expect(fromOpenCode({ messages: [] }).trajectories).toEqual([]);
     },
   );
+
+  it("keeps file attachments and reasoning parts in message order", () => {
+    const doc = fromOpenCode({
+      info: { id: "s" },
+      messages: [
+        {
+          info: { role: "user" },
+          parts: [
+            { type: "text", text: "look at this" },
+            {
+              type: "file",
+              mime: "image/png",
+              filename: "shot.png",
+              url: "data:image/png;base64,AA",
+            },
+          ],
+        },
+        {
+          info: { role: "assistant", finish: "stop" },
+          parts: [
+            { type: "reasoning", text: "the screenshot shows the error" },
+            { type: "text", text: "found it" },
+          ],
+        },
+      ],
+    });
+    expect(doc.trajectories[0]?.steps.map((step) => step.content)).toEqual([
+      [
+        { type: "text", text: "look at this" },
+        {
+          type: "image",
+          source: {
+            media_type: "image/png",
+            uri: "data:image/png;base64,AA",
+            filename: "shot.png",
+          },
+          text: "shot.png",
+        },
+      ],
+      [
+        {
+          type: "reasoning",
+          reasoning: { text: "the screenshot shows the error" },
+        },
+        { type: "text", text: "found it" },
+      ],
+    ]);
+  });
 });
