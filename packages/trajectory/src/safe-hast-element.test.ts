@@ -144,7 +144,7 @@ describe("<safe-hast>", () => {
   });
 
   it.each(["One two three", "One **two**"])(
-    "goes on after the page split its text: %s",
+    "doesn't throw after the page split its text: %s",
     (next) => {
       const node = draw(prose("One **two"));
       (node.querySelector("p")!.firstChild as Text).splitText(2);
