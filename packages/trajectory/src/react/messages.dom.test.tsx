@@ -6,7 +6,15 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from "vitest";
 import type { Message, MessageCall } from "../convert/message.ts";
 import { messageTree, plainMessageTree } from "../tree/message.ts";
 import type { CallNode, MessageTree } from "../tree/nodes.ts";
@@ -376,9 +384,9 @@ describe("TrajectoryMessage", () => {
         ],
       } as unknown as MessageTree;
       const onError = vi.spyOn(console, "error").mockImplementation(() => {});
+      onTestFinished(() => onError.mockRestore());
       render(view([said, bare]));
       expect(screen.getByText("Still here")).toBeTruthy();
-      onError.mockRestore();
     },
   );
 

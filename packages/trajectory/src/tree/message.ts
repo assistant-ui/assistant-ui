@@ -143,7 +143,10 @@ function cutPart(one: MessagePart, step: Step): MessagePart[] {
             inputBytes: one.inputBytes ?? bytesOf(toJson(one.input)),
           }),
           ...(one.preview !== undefined && {
-            preview: startOf(one.preview, step.output),
+            preview: (kind === "shell" ? startOf : head)(
+              one.preview,
+              step.output,
+            ),
           }),
           ...cutInput(only(one, "error"), step.output, 3 * step.output).input,
           ...(one.subagent && {

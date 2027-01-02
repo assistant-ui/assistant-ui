@@ -34,11 +34,18 @@ const call = (id: string, name: string, input: object): Line => ({
     content: [{ type: "tool_use", id, name, input }],
   },
 });
-const result = (id: string, content: string): Line => ({
+const result = (id: string, content: string, isError = false): Line => ({
   type: "user",
   message: {
     role: "user",
-    content: [{ type: "tool_result", tool_use_id: id, content }],
+    content: [
+      {
+        type: "tool_result",
+        tool_use_id: id,
+        content,
+        ...(isError && { is_error: true }),
+      },
+    ],
   },
 });
 const ran = (id: string, name: string, input: object, content: string) => [
@@ -218,6 +225,8 @@ describe("a command Claude Code left running", () => {
       [
         ...launch,
         ...ran("k", "TaskStop", { task_id: "b1" }, "No task found with ID: b1"),
+        call("q", "TaskStop", { task_id: "b1" }),
+        result("q", "Error: expected Successfully stopped task: b1", true),
         ...ran(
           "l",
           "TaskStop",
@@ -402,6 +411,28 @@ describe("a command Claude Code left running", () => {
     }
   });
 
+  it("leaves the start of another tool's output as it is, whatever it says further down", async () => {
+    const text = `${"passed\n".repeat(400)}Command running in background with ID: b1`;
+    const log = logOf(ran("r", "Read", { file_path: "run.log" }, text));
+    const { messages } = readMessages(
+      logFormats["claude-code"](OPTIONS),
+      log.map((line, i) => ({ text: line, at: i, end: i + 1 })).toReversed(),
+      { count: 5 },
+    );
+    const message = messages.find(({ children }) =>
+      children.some(({ type }) => type === "call"),
+    )!;
+    expect(message.children).toMatchObject([{ preview: text.slice(0, 2_000) }]);
+
+    const many = {
+      ...message,
+      children: Array.from({ length: 12 }, () => message.children).flat(),
+    };
+    const tree = JSON.stringify(await messageTree(many, { maxBytes: 10_000 }));
+    expect(tree).toContain("passed");
+    expect(tree).not.toContain("running in background");
+  });
+
   it("is drawn again in a growing run only when it was stopped itself", async () => {
     const command = (id: string, task: string) =>
       ran(
@@ -486,6 +517,42 @@ describe("a command Claude Code left running", () => {
         </TrajectoryMessages>,
       ),
     );
+  });
+
+  it("isn't drawn again when a later notification is about another command", async () => {
+    const end = (id: string) =>
+      notice(
+        ["tool-use-id", id],
+        ["status", "completed"],
+        ["summary", `Background command "${id}" completed`],
+      );
+    const messages = await treesOf(
+      logOf([
+        ...ran("one", "Bash", { command: "a" }, LONG),
+        ...ran("two", "Bash", { command: "b" }, LONG.replace("b1", "b2")),
+        end("one"),
+        end("two"),
+      ]),
+    );
+    const { shell } = messages[0]!.children[0] as CallNode;
+    const { role } = shell!;
+    const read = vi.fn(() => role);
+    Object.defineProperty(shell, "role", { get: read });
+    const list = render(<div />);
+    const drawnBy = (count: number) => {
+      const before = read.mock.calls.length;
+      list.rerender(
+        <TrajectoryMessages messages={messages.slice(0, count)}>
+          {messages.slice(0, count).map((one) => (
+            <TrajectoryMessage key={one.id} message={one} />
+          ))}
+        </TrajectoryMessages>,
+      );
+      return read.mock.calls.length > before;
+    };
+    expect(drawnBy(2)).toBe(true);
+    expect(drawnBy(3)).toBe(true);
+    expect(drawnBy(4)).toBe(false);
   });
 
   it("says so to a screen reader, and where its response opens", async () => {

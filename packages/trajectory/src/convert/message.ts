@@ -84,7 +84,7 @@ export const head = (text: string, max: number) =>
     ? text
     : text.slice(0, /[\uD800-\uDBFF]/.test(text[max - 1]!) ? max - 1 : max);
 
-/** An output's start. What says that a command was left running, and names its task, can stand further down: that stays, last. */
+/** A command's output's start. What says that it was left running, and names its task, can stand further down: that stays, last. */
 export function startOf(text: string, max: number): string {
   const start = head(text, max);
   const receipt = start === text ? undefined : RECEIPT.exec(text)?.[0];
@@ -144,7 +144,10 @@ function callOf(action: Action, isRunning: boolean): MessageCall {
     ...(isKnown &&
       JSON.stringify(input) !== json && { inputBytes: bytesOf(json) }),
     ...(output !== undefined && {
-      preview: startOf(output, PREVIEW),
+      preview: (action.canonical?.shell_command ? startOf : head)(
+        output,
+        PREVIEW,
+      ),
       ...(bytes !== undefined && { bytes }),
     }),
     ...(why && !output?.startsWith(why) && { error: head(why, PREVIEW) }),

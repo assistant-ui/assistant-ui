@@ -92,16 +92,20 @@ function useLinks(messages: readonly MessageTree[]): Links {
     before.made.length === made.length &&
     before.made.every((one, i) => one === made[i])
       ? before.links
-      : { ...linksOf(made), stops };
+      : { ...linksOf(made, before?.links.notices), stops };
   useInsertionEffect(() => {
     last.current = { made, links };
   });
   return links;
 }
 
-function linksOf(made: readonly (string | NoticeNode)[]): Omit<Links, "stops"> {
+/** `last`: the notifications before. A call's own are the same list again while they are the same, so it isn't drawn again. */
+function linksOf(
+  made: readonly (string | NoticeNode)[],
+  last?: Links["notices"],
+): Omit<Links, "stops"> {
   const calls = new Set<string>();
-  const notices = new Map<string, NoticeNode[]>();
+  const said = new Map<string, NoticeNode[]>();
   for (const one of made) {
     if (typeof one === "string") {
       calls.add(one);
@@ -109,9 +113,16 @@ function linksOf(made: readonly (string | NoticeNode)[]): Omit<Links, "stops"> {
     }
     const { toolUseId } = one.data;
     if (toolUseId === undefined) continue;
-    const said = notices.get(toolUseId);
-    if (said) said.push(one);
-    else notices.set(toolUseId, [one]);
+    const own = said.get(toolUseId);
+    if (own) own.push(one);
+    else said.set(toolUseId, [one]);
+  }
+  const notices = new Map<string, readonly NoticeNode[]>();
+  for (const [id, own] of said) {
+    const was = last?.get(id);
+    const isSame =
+      was?.length === own.length && own.every((one, i) => one === was[i]);
+    notices.set(id, isSame ? was : own);
   }
   return { calls, notices };
 }

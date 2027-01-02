@@ -29,7 +29,9 @@ export type Stops = ReadonlyMap<string, Notice>;
 
 function stopsIn(node: MessageNode): [id: string, notice: Notice][] {
   if (node.type === "call") {
-    const result = node.tool === "TaskStop" ? node.children[0] : undefined;
+    // One that failed can quote the words of one that didn't.
+    const isStop = node.tool === "TaskStop" && node.status === "done";
+    const result = isStop ? node.children[0] : undefined;
     const said = result?.kind === "output" && result.output;
     const id = said ? STOPPED.exec(textOf(said))?.[1] : undefined;
     const at = node.end;
