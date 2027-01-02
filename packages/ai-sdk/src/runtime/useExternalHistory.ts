@@ -404,10 +404,12 @@ export const useExternalHistory = <TMessage>(
   );
 
   const persistToolInteractions = useCallback(
-    (messageId: string) => {
+    (messageId: string, onlyWhileIdle = false) => {
       const persistence = persistInFlightRef.current.then(async () => {
         if (!formatAdapter?.update) return;
-        const messages = runtimeRef.current.thread.getState().messages;
+        const { messages, isRunning } = runtimeRef.current.thread.getState();
+        // A run that started while this waited stores the message itself when it stops.
+        if (onlyWhileIdle && isRunning) return;
         const message = messages.find(
           (item) =>
             item.id === messageId ||
@@ -493,6 +495,26 @@ export const useExternalHistory = <TMessage>(
             .map((innerMessage) => storageFormatAdapter.getId(innerMessage))
             .filter((innerId) => !persistedInnerMessages.current.has(innerId))
         : [];
+    const idleAnswers = new Map<string, TMessage>();
+    // A message stored while paused on a tool is stored again as its answers come in. Its telemetry waits for the next run.
+    const persistIdleAnswers = (message: ThreadMessage) => {
+      if (!adapter.update || !deferredTelemetryIds.current.has(message.id))
+        return;
+      let changed = false;
+      for (const innerMessage of getExternalStoreMessages<TMessage>(message)) {
+        const innerId = storageFormatAdapter.getId(innerMessage);
+        const persisted = persistedInnerMessages.current.get(innerId);
+        if (
+          !persisted ||
+          persisted.source === innerMessage ||
+          idleAnswers.get(innerId) === innerMessage
+        )
+          continue;
+        idleAnswers.set(innerId, innerMessage);
+        changed = true;
+      }
+      if (changed) void persistToolInteractions(message.id, true);
+    };
 
     const unsubscribe = runtimeRef.current.thread.subscribe(() => {
       const threadState = runtimeRef.current.thread.getState();
@@ -552,6 +574,7 @@ export const useExternalHistory = <TMessage>(
           stepBoundariesRef.current.push(Date.now() - runStartRef.current);
         }
       } else {
+        threadState.messages.forEach(persistIdleAnswers);
         const pending = threadState.messages.flatMap(unpersistedInnerIds);
         if (pending.every((innerId) => idleScheduledInnerIds.has(innerId)))
           return;
@@ -886,6 +909,7 @@ export const useExternalHistory = <TMessage>(
     toolApprovalResponses,
     releaseRemovedMessages,
     clearDeletedMessage,
+    persistToolInteractions,
   ]);
 
   const deleteMessage = useCallback(

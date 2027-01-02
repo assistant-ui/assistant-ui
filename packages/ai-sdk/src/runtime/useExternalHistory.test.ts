@@ -3258,6 +3258,67 @@ describe("useExternalHistory persistence", () => {
     expect(append).toHaveBeenCalledTimes(1);
   });
 
+  it("stores each tool answer given while no run is active and reports with the next run", async () => {
+    const { update, reportTelemetry, runCycle, step, flush } =
+      createPersistenceHarness(true);
+    const reply = (status: ThreadAssistantMessage["status"], parts: string[]) =>
+      createAssistantMessage(status, [{ id: "inner-a", parts }]);
+    const paused = { type: "requires-action", reason: "tool-calls" } as const;
+    const complete = { type: "complete", reason: "unknown" } as const;
+    await runCycle([reply(paused, ["pending"])]);
+    await flush();
+
+    await step({ messages: [reply(paused, ["first"])] });
+    await flush();
+    await step({ messages: [reply(complete, ["first", "second"])] });
+    await flush();
+    expect(update.mock.calls.map(([item]) => item.message.parts)).toEqual([
+      ["first"],
+      ["first", "second"],
+    ]);
+    expect(reportTelemetry).not.toHaveBeenCalled();
+
+    await runCycle([reply(complete, ["first", "second", "done"])]);
+    await flush();
+    expect(update).toHaveBeenCalledTimes(3);
+    expect(reportTelemetry).toHaveBeenCalledTimes(1);
+    expect(reportTelemetry.mock.calls[0]![1]).toHaveProperty("durationMs");
+  });
+
+  it("does not store a streaming reply for a tool answer that waited behind a slow update", async () => {
+    const { update, runCycle, step, flush } = createPersistenceHarness(true);
+    const reply = (status: ThreadAssistantMessage["status"], parts: string[]) =>
+      createAssistantMessage(status, [{ id: "inner-a", parts }]);
+    const paused = { type: "requires-action", reason: "tool-calls" } as const;
+    const complete = { type: "complete", reason: "unknown" } as const;
+    await runCycle([reply(paused, ["pending"])]);
+    await flush();
+
+    let finishUpdate!: () => void;
+    update.mockImplementationOnce(
+      () => new Promise<void>((resolve) => (finishUpdate = resolve)),
+    );
+    await step({ messages: [reply(paused, ["first"])] });
+    await step({ messages: [reply(complete, ["first", "second"])] });
+    await step({
+      isRunning: true,
+      messages: [reply({ type: "running" }, ["first", "second", "par"])],
+    });
+    finishUpdate();
+    await flush();
+    expect(update).toHaveBeenCalledTimes(1);
+
+    await step({
+      isRunning: false,
+      messages: [reply(complete, ["first", "second", "partial"])],
+    });
+    await flush();
+    expect(update.mock.calls.map(([item]) => item.message.parts)).toEqual([
+      ["first"],
+      ["first", "second", "partial"],
+    ]);
+  });
+
   it("appends continuation inner messages after approval", async () => {
     const { append, update, runCycle } = createPersistenceHarness(true);
     const pendingInnerMessage = { id: "inner-a", parts: ["pending"] };
