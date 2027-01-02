@@ -109,6 +109,7 @@ export async function resolvePublishTargets({ core }) {
       }
 
       if (comparison < 0) {
+        if (hasVersion) continue;
         downgradePackages.push(
           `${pkgName} local=${pkgVersion} latest=${latestTag}`,
         );
@@ -156,13 +157,19 @@ export async function resolvePublishTargets({ core }) {
   targets.sort((a, b) => a.name.localeCompare(b.name));
 
   if (process.env.PACKAGE && targets.length === 1) {
+    const workspaceDependencies = new Set();
+    for (const section of [
+      releasedManifest.dependencies,
+      releasedManifest.optionalDependencies,
+      releasedManifest.peerDependencies,
+    ]) {
+      for (const [name, range] of Object.entries(section ?? {})) {
+        if (range.startsWith("workspace:")) workspaceDependencies.add(name);
+      }
+    }
+
     const missing = [];
-    for (const [name, range] of Object.entries({
-      ...releasedManifest.dependencies,
-      ...releasedManifest.optionalDependencies,
-      ...releasedManifest.peerDependencies,
-    })) {
-      if (!range.startsWith("workspace:")) continue;
+    for (const name of workspaceDependencies) {
       const version = workspaceVersions.get(name);
       try {
         const metadata = await fetchNpmMetadata(name);

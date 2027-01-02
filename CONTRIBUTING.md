@@ -172,4 +172,6 @@ You can also add changesets on open PRs directly from GitHub using the changeset
 
 Our CI checks for changesets in `.changeset/` on `main` and will create an "update versions" PR which versions the packages, updates the changelog, and publishes the packages to npm on merge.
 
-That release waits for approval in the `npm Publish` environment. `@assistant-ui/trajectory` doesn't wait for it: `.github/workflows/npm-publish-trajectory.yaml` publishes it as soon as its version on `main` changes, unless it needs another package's version that isn't on npm yet.
+That release waits for approval in the `npm Publish` environment. When the version of `@assistant-ui/trajectory` changes on `main`, `.github/workflows/npm-publish-trajectory.yaml` publishes it without approval unless it needs a workspace version that isn't on npm yet.
+
+If the automatic run failed or missed a release, run **npm Publish trajectory** manually on `main` with `workflow_dispatch`. Set the optional `releaseSha` to the release commit’s full 40-character SHA to retry that version after `main` has moved on. Leave it blank to use the current tip of `main`.
