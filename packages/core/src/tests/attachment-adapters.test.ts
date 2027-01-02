@@ -42,6 +42,19 @@ describe("fileMatchesAccept", () => {
 });
 
 describe("CompositeAttachmentAdapter", () => {
+  it.each(["text", "image"])(
+    "keeps images with text extensions when %s comes first",
+    async (first) => {
+      const text = new SimpleTextAttachmentAdapter();
+      const image = new SimpleImageAttachmentAdapter();
+      const adapter = new CompositeAttachmentAdapter(
+        first === "text" ? [text, image] : [image, text],
+      );
+      const file = new File(["png"], "photo.txt", { type: "image/png" });
+      expect(await adapter.add({ file })).toMatchObject({ type: "image" });
+    },
+  );
+
   it.each(["*/*", "text/plain, */*"])(
     "uses %s as a fallback after explicit matches",
     async (accept) => {
