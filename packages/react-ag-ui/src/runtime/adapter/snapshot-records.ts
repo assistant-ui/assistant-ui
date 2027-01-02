@@ -178,6 +178,82 @@ export function convertAgUiMessages(
     string,
     { ownerIndex: number; part: { type: "data"; name: string; data: unknown } }
   >();
+  type ActivityDataPart = { type: "data"; name: string; data: unknown };
+  // Activities seen after a turn boundary and before that turn's first
+  // assistant record, in arrival order, until an assistant record claims them.
+  const deferredActivityParts = new Map<string, ActivityDataPart>();
+  const deferredA2uiBuckets = new Map<string, A2uiState>();
+
+  const replacePlacedActivityPart = (
+    bucketKey: string,
+    part: ActivityDataPart,
+  ) => {
+    const existing = activityParts.get(bucketKey);
+    const existingOwner = existing && converted[existing.ownerIndex];
+    const existingIndex =
+      existingOwner && Array.isArray(existingOwner.content)
+        ? existingOwner.content.indexOf(existing.part)
+        : -1;
+    if (!existing || !existingOwner || existingIndex === -1) return false;
+    const content = [...(existingOwner.content as unknown[])];
+    content[existingIndex] = part;
+    converted[existing.ownerIndex] = {
+      ...existingOwner,
+      content: content as typeof existingOwner.content,
+    };
+    activityParts.set(bucketKey, {
+      ownerIndex: existing.ownerIndex,
+      part,
+    });
+    return true;
+  };
+
+  const claimDeferredActivities = () => {
+    if (deferredActivityParts.size === 0 && deferredA2uiBuckets.size === 0)
+      return;
+    let ownerIndex = -1;
+    for (let i = converted.length - 1; i >= 0; i--) {
+      const candidate = converted[i];
+      if (!candidate) continue;
+      if (candidate.role === "user" || candidate.role === "system") break;
+      if (candidate.role === "assistant") {
+        ownerIndex = i;
+        break;
+      }
+    }
+    if (ownerIndex === -1) return;
+    if (deferredActivityParts.size > 0) {
+      const owner = converted[ownerIndex]!;
+      const content = Array.isArray(owner.content) ? owner.content : [];
+      const parts = [...deferredActivityParts.values()];
+      for (const [bucketKey, part] of deferredActivityParts) {
+        activityParts.set(bucketKey, { ownerIndex, part });
+      }
+      converted[ownerIndex] = {
+        ...owner,
+        content: [...content, ...parts],
+      };
+      deferredActivityParts.clear();
+    }
+    if (deferredA2uiBuckets.size > 0) {
+      let buckets = a2uiBuckets.get(ownerIndex);
+      if (!buckets) {
+        buckets = new Map();
+        a2uiBuckets.set(ownerIndex, buckets);
+      }
+      for (const [bucketKey, state] of deferredA2uiBuckets) {
+        a2uiOwners.set(bucketKey, ownerIndex);
+        replaceA2uiBucket(buckets, bucketKey, state);
+      }
+      pendingA2ui.add(ownerIndex);
+      deferredA2uiBuckets.clear();
+    }
+  };
+
+  const dropDeferredActivities = () => {
+    deferredActivityParts.clear();
+    deferredA2uiBuckets.clear();
+  };
   // A zero-data-retention run carries its payload in encryptedValue with no
   // readable content, so the record has no part to become and rides on the
   // neighbouring message instead of being dropped. The anchor is the index the
@@ -211,7 +287,9 @@ export function convertAgUiMessages(
         content: [part],
       });
     }
+    const released = pendingReasoning.length > 0;
     pendingReasoning.length = 0;
+    if (released) claimDeferredActivities();
   };
 
   const withPendingReasoning = (
@@ -250,6 +328,7 @@ export function convertAgUiMessages(
       flushPendingReasoning();
       flushPendingA2ui();
       applyToolResult(rawMessage, converted);
+      claimDeferredActivities();
       continue;
     }
 
@@ -263,19 +342,24 @@ export function convertAgUiMessages(
       // released here rather than folded past this record.
       flushPendingReasoning();
 
+      // An activity that arrives before its turn's assistant record (a
+      // progress snapshot ahead of the first text, say) belongs to the
+      // assistant that follows it, not to the previous turn's assistant
+      // across the user message, so the search stops at a turn boundary and
+      // the activity waits for the assistant record that follows.
       let ownerIndex = -1;
       for (let i = converted.length - 1; i >= 0; i--) {
         const candidate = converted[i];
-        if (candidate && candidate.role === "assistant") {
+        if (!candidate) continue;
+        if (candidate.role === "user" || candidate.role === "system") break;
+        if (candidate.role === "assistant") {
           ownerIndex = i;
           break;
         }
       }
-      if (ownerIndex === -1) continue;
 
       if (activityType !== A2UI_SURFACE_ACTIVITY_TYPE) {
         flushPendingA2ui();
-        const owner = converted[ownerIndex]!;
         const bucketKey =
           getString(rawMessage, "id") ?? `agui-activity:${activityType}`;
         const part = {
@@ -283,6 +367,16 @@ export function convertAgUiMessages(
           name: `agui-activity/${activityType}`,
           data: rawMessage.content,
         };
+        if (ownerIndex === -1) {
+          const placed = activityParts.get(bucketKey);
+          if (placed && !deferredActivityParts.has(bucketKey)) {
+            replacePlacedActivityPart(bucketKey, part);
+          } else {
+            deferredActivityParts.set(bucketKey, part);
+          }
+          continue;
+        }
+        const owner = converted[ownerIndex]!;
         const existing = activityParts.get(bucketKey);
         const existingOwner = existing && converted[existing.ownerIndex];
         const existingIndex =
@@ -317,11 +411,23 @@ export function convertAgUiMessages(
         : null;
       const operations = activityContent?.["a2ui_operations"];
       if (!Array.isArray(operations)) continue;
+      const activityId = getString(rawMessage, "id");
+      if (ownerIndex === -1 && activityId === undefined) {
+        // Without an id the bucket is keyed by its owner, which is not known
+        // yet; such a surface keeps the earlier behavior of needing an owner.
+        continue;
+      }
       const bucketKey = a2uiBucketKey(
         getString(rawMessage, "subagentRunId"),
-        getString(rawMessage, "id") ?? ownerIndex,
+        activityId ?? ownerIndex,
       );
+      if (ownerIndex === -1 && !a2uiOwners.has(bucketKey)) {
+        const { state } = applyA2uiOperations(new Map(), operations);
+        deferredA2uiBuckets.set(bucketKey, state);
+        continue;
+      }
       const targetOwnerIndex = a2uiOwners.get(bucketKey) ?? ownerIndex;
+      deferredA2uiBuckets.delete(bucketKey);
       a2uiOwners.set(bucketKey, targetOwnerIndex);
       let buckets = a2uiBuckets.get(targetOwnerIndex);
       if (!buckets) {
@@ -338,6 +444,7 @@ export function convertAgUiMessages(
       converted.push(
         withPendingReasoning(toAssistantSnapshotMessage(rawMessage)),
       );
+      claimDeferredActivities();
       continue;
     }
 
@@ -409,6 +516,9 @@ export function convertAgUiMessages(
 
     if (role === "user" || role === "system" || role === "developer") {
       flushPendingReasoning();
+      // Released reasoning above claims them; otherwise the turn they belong
+      // to ends here with no assistant record, as before.
+      dropDeferredActivities();
       converted.push(toUserOrSystemSnapshotMessage(role, rawMessage));
     }
   }

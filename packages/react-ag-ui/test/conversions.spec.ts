@@ -1574,6 +1574,110 @@ describe("adapter conversions", () => {
     expect(result).toHaveLength(1);
     expect(result[0]).toMatchObject({ role: "user" });
   });
+
+  it("attaches an activity that precedes its turn's assistant record to that record", () => {
+    const result = fromAgUiMessages([
+      { id: "u-1", role: "user", content: "hi" },
+      {
+        id: "act-1",
+        role: "activity",
+        activityType: "search",
+        content: { query: "weather" },
+      },
+      { id: "a-1", role: "assistant", content: "sunny" },
+    ] as any);
+
+    expect(result.map((m) => m.id)).toEqual(["u-1", "a-1"]);
+    expect((result[1] as any).content).toEqual([
+      { type: "text", text: "sunny" },
+      {
+        type: "data",
+        name: "agui-activity/search",
+        data: { query: "weather" },
+      },
+    ]);
+  });
+
+  it("keeps an activity ahead of its turn's assistant record out of the previous turn", () => {
+    const result = fromAgUiMessages([
+      { id: "a-1", role: "assistant", content: "previous answer" },
+      { id: "u-2", role: "user", content: "and now?" },
+      {
+        id: "act-1",
+        role: "activity",
+        activityType: "search",
+        content: { query: "weather" },
+      },
+      { id: "a-2", role: "assistant", content: "sunny" },
+    ] as any);
+
+    expect((result[0] as any).content).toEqual([
+      { type: "text", text: "previous answer" },
+    ]);
+    expect((result[2] as any).content).toEqual([
+      { type: "text", text: "sunny" },
+      {
+        type: "data",
+        name: "agui-activity/search",
+        data: { query: "weather" },
+      },
+    ]);
+  });
+
+  it("keeps the latest data of an activity repeated before its assistant record", () => {
+    const result = fromAgUiMessages([
+      { id: "u-1", role: "user", content: "hi" },
+      {
+        id: "act-1",
+        role: "activity",
+        activityType: "search",
+        content: { step: 1 },
+      },
+      {
+        id: "act-2",
+        role: "activity",
+        activityType: "progress",
+        content: { step: 2 },
+      },
+      {
+        id: "act-1",
+        role: "activity",
+        activityType: "search",
+        content: { step: 3 },
+      },
+      { id: "a-1", role: "assistant", content: "sunny" },
+    ] as any);
+
+    expect((result[1] as any).content).toEqual([
+      { type: "text", text: "sunny" },
+      {
+        type: "data",
+        name: "agui-activity/search",
+        data: { step: 3 },
+      },
+      {
+        type: "data",
+        name: "agui-activity/progress",
+        data: { step: 2 },
+      },
+    ]);
+  });
+
+  it("drops an activity whose turn ends on another user message before any assistant record", () => {
+    const result = fromAgUiMessages([
+      { id: "u-1", role: "user", content: "hi" },
+      {
+        id: "act-1",
+        role: "activity",
+        activityType: "search",
+        content: { query: "weather" },
+      },
+      { id: "u-2", role: "user", content: "again" },
+      { id: "a-1", role: "assistant", content: "sunny" },
+    ] as any);
+
+    expect(JSON.stringify(result)).not.toContain("agui-activity/search");
+  });
   it("omits encryptedValue when the source reasoning message carried none", () => {
     const imported = fromAgUiMessages([
       { id: "r-1", role: "reasoning", content: "thinking" },
@@ -3244,6 +3348,25 @@ describe("a2ui surface rehydration from restored activity messages", () => {
     );
     expect(a2uiParts).toHaveLength(1);
     expectSurfacePart(a2uiParts[0], "s-2", "Second");
+  });
+
+  it("rehydrates an a2ui surface that precedes its turn's assistant record onto that record", () => {
+    const result = fromAgUiMessages([
+      { id: "a-1", role: "assistant", content: "previous answer" },
+      { id: "u-2", role: "user", content: "show me a dashboard" },
+      {
+        id: "act-1",
+        role: "activity",
+        activityType: "a2ui-surface",
+        content: {
+          a2ui_operations: a2uiSurfaceOperations("surface-1", "Welcome"),
+        },
+      },
+      { id: "a-2", role: "assistant", content: "here it is" },
+    ] as any);
+
+    expect(findA2uiPart(result[0] as any)).toBeUndefined();
+    expectSurfacePart(findA2uiPart(result[2] as any), "surface-1", "Welcome");
   });
 
   it("drops an a2ui activity with no owning assistant message", () => {
