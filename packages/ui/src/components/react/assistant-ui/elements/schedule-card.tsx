@@ -69,8 +69,8 @@ export function ScheduleCard({
         >
           <span
             className={cn(
-              "bg-background size-4 rounded-full transition-transform duration-200 motion-reduce:transition-none",
-              enabled && "translate-x-4",
+              "bg-background size-4 rounded-full transition-[margin] duration-200 motion-reduce:transition-none",
+              enabled && "ms-4",
             )}
           />
         </button>

@@ -250,4 +250,25 @@ describe("ElicitationForm", () => {
     expect(screen.queryByRole("switch")).toBeNull();
     expect(screen.queryByRole("button", { name: "B" })).toBeNull();
   });
+
+  it("moves the switch knob from the reading start", () => {
+    render(
+      <ElicitationForm
+        server="Calendar"
+        message="Choose the event details"
+        fields={[
+          { name: "notify", label: "Notify", value: "true", kind: "toggle" },
+        ]}
+        state="request"
+        onFieldChange={vi.fn()}
+      />,
+    );
+
+    const track = screen.getByRole("switch", { name: "Notify" })
+      .firstElementChild as HTMLElement;
+    const knob = track.firstElementChild as HTMLElement;
+    // A start margin follows the closest direction; a translate does not.
+    expect(knob.classList).toContain("ms-3");
+    expect(knob.className).not.toContain("translate-x");
+  });
 });

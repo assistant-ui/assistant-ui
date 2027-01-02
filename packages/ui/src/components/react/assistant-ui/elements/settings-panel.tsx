@@ -153,8 +153,8 @@ export function SettingsPanel({
               >
                 <span
                   className={cn(
-                    "bg-background size-4 rounded-full transition-transform duration-200 motion-reduce:transition-none",
-                    toggle.on && "translate-x-4",
+                    "bg-background size-4 rounded-full transition-[margin] duration-200 motion-reduce:transition-none",
+                    toggle.on && "ms-4",
                   )}
                 />
               </button>
@@ -172,7 +172,7 @@ export function SettingsPanel({
                 <span
                   className={cn(
                     "bg-background size-4 rounded-full",
-                    toggle.on && "translate-x-4",
+                    toggle.on && "ms-4",
                   )}
                 />
               </span>
