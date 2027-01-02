@@ -75,6 +75,8 @@ minimumReleaseAgeExclude:
   - heat-graph
   - next
   - safe-content-frame
+  - statewire@0.39.0
+  - toolport@0.5.0
   - tw-shimmer
   - typescript
 

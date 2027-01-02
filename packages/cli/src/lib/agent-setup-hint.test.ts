@@ -205,6 +205,34 @@ describe("addAgentSetupHint", () => {
     expect(hints()).toEqual([]);
   });
 
+  it("leaves the hint out of init --yes in a Next.js project, which the hint itself recommends", async () => {
+    const { buildProgram } = await import("../program");
+    fs.writeFileSync(
+      path.join(tmp, "package.json"),
+      JSON.stringify({ dependencies: { next: "^16.0.0" } }),
+    );
+    fs.mkdirSync(path.join(tmp, "app"));
+    fs.writeFileSync(
+      path.join(tmp, "tsconfig.json"),
+      JSON.stringify({ compilerOptions: { paths: { "@/*": ["./*"] } } }),
+    );
+    const action = vi.fn();
+    const run = async (args: string[]) => {
+      process.argv = ["node", "assistant-ui", ...args];
+      const program = buildProgram();
+      program.commands.find((c) => c.name() === "init")!.action(action);
+      await program.parseAsync();
+    };
+    await run(["init", "--yes", "--cwd", tmp]);
+    expect(hints()).toEqual([]);
+    await run(["init", "--cwd", tmp]);
+    expect(hints()).toEqual([
+      `${AGENT_SETUP_HINT}\n\n`,
+      `\n${AGENT_SETUP_POINTER}\n`,
+    ]);
+    expect(action).toHaveBeenCalledTimes(2);
+  });
+
   it("leaves the hint out of a command run inside another one", async () => {
     const { action, build, run } = await load();
     const create = build("create");

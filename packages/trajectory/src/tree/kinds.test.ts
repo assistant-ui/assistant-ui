@@ -252,6 +252,12 @@ describe("labels", () => {
       { verb: "Ask", subject: "Which?", meta: ["2 questions"] },
     ],
     [
+      act("AskUserQuestion", {
+        questions: [{ question: "Which one?", header: "Pick", options: [] }],
+      }),
+      { verb: "Ask", subject: "Which one?" },
+    ],
+    [
       act("request_permissions", { reason: "Write" }),
       { verb: "Ask permission", subject: "Write" },
     ],

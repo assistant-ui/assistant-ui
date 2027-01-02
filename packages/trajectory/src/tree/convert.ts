@@ -5,7 +5,7 @@ import type {
 } from "../types.ts";
 import { MESSAGE_NAMESPACE } from "../convert/claude-code-channels.ts";
 import { COMPACTED } from "../format.ts";
-import { capitalize } from "./action.ts";
+import { capitalize, mediaLabel } from "./action.ts";
 import { callOf } from "./call.ts";
 import { said, treeContext, type TreeContext } from "./context.ts";
 import {
@@ -165,6 +165,12 @@ export function stepToTree(
         content.text?.trim()
       ) {
         children.push(part(proseOf(content.text.trim()), { part: "text" }));
+      } else if (content.source) {
+        children.push(
+          part(proseOf(content.text || mediaLabel(content)!), {
+            part: "text",
+          }),
+        );
       } else if (content.reasoning?.text?.trim()) {
         children.push(
           part(proseOf(content.reasoning.text.trim()), { part: "thought" }),

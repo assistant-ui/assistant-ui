@@ -44,7 +44,7 @@
   },
   "devDependencies": {
     "@assistant-ui/x-buildutils": "workspace:*",
-    "statewire": "^0.38.0",
+    "statewire": "^0.39.0",
     "vitest": "^5.1.2"
   },
   "publishConfig": {

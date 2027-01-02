@@ -271,6 +271,11 @@ const scaffoldCloudProject = async (
     if (options[flag]) args.push(`--use-${flag.slice(3).toLowerCase()}`);
   }
   await create.parseAsync(args, { from: "user" });
+  // create reports a failed dependency install this way, so its output can drain.
+  if (process.exitCode)
+    throw new Error(
+      "Cloud setup stopped because the app's dependencies are not installed. Finish the steps above, then run cloud setup again.",
+    );
 };
 
 export const setupCloud = async (

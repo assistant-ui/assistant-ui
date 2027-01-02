@@ -154,6 +154,95 @@ describe("fromOpenCode", () => {
     });
   });
 
+  it("appends 2.x base64 files after user text and skips missing data", () => {
+    const doc = fromOpenCode({
+      info: { id: "s" },
+      messages: [
+        {
+          type: "user",
+          text: "Compare these",
+          files: [
+            {
+              data: "AA==",
+              mime: "image/png",
+              name: "shot.png",
+              source: "paste",
+            },
+            { mime: "application/pdf", name: "missing.pdf" },
+            { data: "AQ==", mime: "audio/wav", source: "file" },
+            { data: "", mime: "text/plain", name: "empty.txt" },
+          ],
+        },
+      ],
+    });
+    expect(doc.trajectories[0]?.steps[0]?.content).toEqual([
+      { type: "text", text: "Compare these" },
+      {
+        type: "image",
+        text: "shot.png",
+        source: {
+          media_type: "image/png",
+          uri: "data:image/png;base64,AA==",
+          filename: "shot.png",
+        },
+      },
+      {
+        type: "audio",
+        text: "audio/wav",
+        source: { media_type: "audio/wav", uri: "data:audio/wav;base64,AQ==" },
+      },
+      {
+        type: "document",
+        text: "empty.txt",
+        source: {
+          media_type: "text/plain",
+          uri: "data:text/plain;base64,",
+          filename: "empty.txt",
+        },
+      },
+    ]);
+  });
+
+  it("keeps a 2.x user step with only URI attachments", () => {
+    const doc = fromOpenCode({
+      info: { id: "s" },
+      messages: [
+        {
+          type: "user",
+          files: [
+            { uri: "file:///clip.mp4", mime: "video/mp4" },
+            {
+              uri: "file:///notes.pdf",
+              mime: "application/pdf",
+              name: "notes.pdf",
+            },
+          ],
+        },
+      ],
+    });
+    expect(doc.trajectories[0]?.steps).toMatchObject([
+      {
+        source: "user",
+        content: [
+          {
+            type: "video",
+            text: "video/mp4",
+            source: { media_type: "video/mp4", uri: "file:///clip.mp4" },
+          },
+          {
+            type: "document",
+            text: "notes.pdf",
+            source: {
+              media_type: "application/pdf",
+              uri: "file:///notes.pdf",
+              filename: "notes.pdf",
+            },
+          },
+        ],
+      },
+    ]);
+  });
+
   it("only marks completed calls with explicit results as done", () => {
     const states = [
       { status: "pending" },
@@ -401,4 +490,52 @@ describe("fromOpenCode", () => {
       expect(fromOpenCode({ messages: [] }).trajectories).toEqual([]);
     },
   );
+
+  it("keeps file attachments and reasoning parts in message order", () => {
+    const doc = fromOpenCode({
+      info: { id: "s" },
+      messages: [
+        {
+          info: { role: "user" },
+          parts: [
+            { type: "text", text: "look at this" },
+            {
+              type: "file",
+              mime: "image/png",
+              filename: "shot.png",
+              url: "data:image/png;base64,AA",
+            },
+          ],
+        },
+        {
+          info: { role: "assistant", finish: "stop" },
+          parts: [
+            { type: "reasoning", text: "the screenshot shows the error" },
+            { type: "text", text: "found it" },
+          ],
+        },
+      ],
+    });
+    expect(doc.trajectories[0]?.steps.map((step) => step.content)).toEqual([
+      [
+        { type: "text", text: "look at this" },
+        {
+          type: "image",
+          source: {
+            media_type: "image/png",
+            uri: "data:image/png;base64,AA",
+            filename: "shot.png",
+          },
+          text: "shot.png",
+        },
+      ],
+      [
+        {
+          type: "reasoning",
+          reasoning: { text: "the screenshot shows the error" },
+        },
+        { type: "text", text: "found it" },
+      ],
+    ]);
+  });
 });
