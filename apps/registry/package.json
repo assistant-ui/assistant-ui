@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "radix-ui": "^1.9.1"
+    "radix-ui": "^1.10.1"
   },
   "devDependencies": {
     "@ai-sdk/openai": "^4.0.138",
@@ -31,10 +31,10 @@
     "assistant-stream": "workspace:*",
     "assistant-ui": "workspace:*",
     "class-variance-authority": "^0.7.1",
-    "lucide-react": "^1.94.0",
+    "lucide-react": "^1.96.0",
     "postcss": "^8.5.35",
     "react": "^19.3.1",
-    "react-resizable-panels": "^4.27.6",
+    "react-resizable-panels": "^4.28.1",
     "react-shiki": "^0.11.3",
     "react-syntax-highlighter": "^16.1.2",
     "remark-gfm": "^4.0.1",
@@ -45,6 +45,6 @@
     "typescript-7": "npm:typescript@^7.1.2",
     "vitest": "^5.1.2",
     "zod": "^4.6.7",
-    "zustand": "^5.1.0"
+    "zustand": "^5.1.1"
   }
 }

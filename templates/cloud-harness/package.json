@@ -27,7 +27,7 @@
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
     "harness-sdk": "file:vendor/harness-sdk-0.3.1.tgz",
-    "lucide-react": "^1.94.0",
+    "lucide-react": "^1.96.0",
     "next": "^16.5.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -35,7 +35,7 @@
     "statewire": "file:vendor/statewire-0.19.3.tgz",
     "tw-animate-css": "^1.5.0",
     "tw-shimmer": "^0.4.16",
-    "zustand": "^5.1.0"
+    "zustand": "^5.1.1"
   },
   "devDependencies": {
     "@assistant-ui/next": "workspace:*",
@@ -43,7 +43,7 @@
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "oxfmt": "^0.83.0",
+    "oxfmt": "^0.84.0",
     "oxlint": "^1.97.0",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.1.2"
