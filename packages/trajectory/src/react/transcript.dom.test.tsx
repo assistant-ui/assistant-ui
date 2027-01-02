@@ -94,6 +94,76 @@ beforeAll(() => {
 
 afterEach(cleanup);
 
+it.each(["page", "shadow root"])(
+  "shows folded text from its start again once focus leaves it, in a %s",
+  (place) => {
+    const text = `${"Long enough to fold. ".repeat(40)}\n\n[one](https://one.example) and [two](https://two.example)`;
+    const run = doc([
+      {
+        action_id: "s",
+        name: "SendMessage",
+        arguments: { to: "w", message: text },
+      },
+    ]);
+    run.trajectories[0]!.steps.push(
+      {
+        source: "agent",
+        content: [{ type: "reasoning", reasoning: { text } }],
+      },
+      {
+        source: "system",
+        content: [
+          {
+            type: "text",
+            text: `<task-notification><tool-use-id>x</tool-use-id><result>${text}</result></task-notification>`,
+          },
+        ],
+      },
+    );
+    // jsdom has no layout: every thought is longer than its two lines.
+    const height = vi
+      .spyOn(Element.prototype, "scrollHeight", "get")
+      .mockReturnValue(100);
+    const { container } = render(
+      <TrajectoryTreeTranscript tree={toTree(run)} />,
+      place === "page"
+        ? {}
+        : {
+            container: document.body
+              .appendChild(document.createElement("div"))
+              .attachShadow({ mode: "open" })
+              .appendChild(document.createElement("div")),
+          },
+    );
+    height.mockRestore();
+    const root = container.getRootNode() as Document | ShadowRoot;
+    const row = container.querySelector<HTMLElement>(
+      "[data-action-id] button",
+    )!;
+    const folds = [...container.querySelectorAll("safe-hast")].map(
+      (prose) => prose.parentElement!,
+    );
+    expect(folds).toHaveLength(3);
+    for (const fold of folds) {
+      const [one, two] = fold.querySelectorAll("a");
+      one!.focus();
+      fold.scrollTop = 40;
+      fold.scrollLeft = 7;
+      two!.focus();
+      expect(fold.scrollTop).toBe(40);
+      // The window went to the background: the link keeps focus.
+      fireEvent.blur(two!);
+      expect(fold.scrollTop).toBe(40);
+      // A press on its text focuses the fold itself.
+      fold.focus();
+      expect(root.activeElement).toBe(fold);
+      expect(fold.scrollTop).toBe(40);
+      row.focus();
+      expect([fold.scrollTop, fold.scrollLeft]).toEqual([0, 0]);
+    }
+  },
+);
+
 it("sets an error the run hit apart from its notes", () => {
   const run = doc([]);
   run.trajectories[0]!.steps = [

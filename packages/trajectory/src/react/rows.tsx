@@ -4,6 +4,7 @@ import {
   useEffect,
   useRef,
   useState,
+  type FocusEvent,
   type KeyboardEvent,
   type MouseEvent,
   type ReactNode,
@@ -101,6 +102,18 @@ const unfolds = (open: boolean, setOpen: (open: boolean) => void) => ({
 /** Folded text's focus ring: keyboard focus only. */
 const UNFOLDS = "focus-visible:ring-ring outline-none focus-visible:ring-1";
 
+/** Shows folded text from its start again once focus leaves it: a link or code past the fold scrolls it as it takes focus. */
+const backToStart = ({
+  currentTarget: fold,
+  relatedTarget: next,
+}: FocusEvent) => {
+  // While the window is in the background, what had focus keeps it.
+  const { activeElement } = fold.getRootNode() as Document | ShadowRoot;
+  if (fold.contains(next) || fold.contains(activeElement)) return;
+  fold.scrollTop = 0;
+  fold.scrollLeft = 0;
+};
+
 /**
  * A summary of the agent's thinking: its first two lines, the rest on a
  * click. Only a summary the two lines cut short is a button (measured again
@@ -124,6 +137,7 @@ export function Thought({ root }: { root: ProseNode }) {
     <div
       ref={ref}
       data-open={open || undefined}
+      onBlur={backToStart}
       {...(expandable && unfolds(open, setOpen))}
       className={cn(
         "text-foreground w-full rounded-sm text-start text-[0.92em] italic",
@@ -158,6 +172,9 @@ export function Folded({
   const expandable = long && toggle;
   return (
     <div
+      onBlur={backToStart}
+      // A press on its text keeps focus in it, so the text stays under the pointer.
+      {...(long && !toggle && { tabIndex: -1 })}
       {...(expandable && unfolds(open, setOpen))}
       className={cn(
         SMALL_TEXT,
