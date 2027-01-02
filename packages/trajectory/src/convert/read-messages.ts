@@ -2,21 +2,22 @@
 // hang together says which ones a page needs (pickBranch, and Codex's in read-codex.ts); those go through the agent's own
 // fold, so a message is the step `convert` makes of them.
 import {
+  STOPPED,
   answersOf,
   asUser,
   claudeCodeFold,
-  isObj,
+  isOnlyReminders,
   isStepLine,
+  isStop,
   messageOf,
-  str,
-  type Json,
+  sentIdOf,
 } from "./claude-code-fold.ts";
 import { codexFold } from "./codex.ts";
-import { toJson } from "./json.ts";
+import { isObj, parseObj, str, toJson, type Json } from "./json.ts";
 import { messageFrom, outputOf, type Message } from "./message.ts";
 import { pickRollout } from "./read-codex.ts";
 import { NAMESPACE, foldLines, type LogFold } from "./shared.ts";
-import { withoutTag } from "../tree/scan.ts";
+import { insideTag, withoutTag } from "../tree/scan.ts";
 
 /** One complete line of a log, and where it starts and ends in it. */
 export interface LogEntry {
@@ -36,10 +37,14 @@ interface LogLine {
   /** It hangs beside the branch with nothing under it, and still belongs to it. */
   leaf?: true;
   message?: string;
+  /** The id its words were sent with, where that isn't its own. */
+  sent?: string | undefined;
   calls?: readonly string[];
   answers?: readonly string[];
   /** A compaction's boundary, or the summary under it: one message. */
   compacts?: "boundary" | "summary";
+  /** It says that the answer above it was stopped. */
+  stops?: true;
   /** The model call it came from, and the one whose start it tells. */
   request?: string | undefined;
   started?: string | undefined;
@@ -61,6 +66,8 @@ export interface LogFormat {
   };
   /** `saved`: a tool's output that the agent keeps in a file of its own, by that file's path in the agent's store and the call it is of. */
   fold(saved?: (path: string, call: string) => string | undefined): LogFold;
+  /** A message as a person should see it, without what the agent writes for itself; undefined: nothing of it is for a person. */
+  tidy?(message: Message): Message | undefined;
   /** Whether every answer that finished has a stop reason; it is taken to when this is left out. */
   marksEnd?: boolean;
 }
@@ -76,13 +83,43 @@ export interface MessagePage {
 const NOTES =
   /^(?:local_command|informational|away_summary|model_refusal_fallback)$/;
 
-/** Text that is only what Claude Code tells the model beside a message, and nobody else. */
-const isOnlyReminders = (text: string) =>
-  text.trim() !== "" && withoutTag(text, "system-reminder").trim() === "";
 const isReminder = ({ role, children }: Message) =>
   role === "system" &&
   children.length > 0 &&
   children.every((part) => part.type === "text" && isOnlyReminders(part.text));
+
+const OUTPUTS = ["local-command-stdout", "local-command-stderr"];
+
+/** Claude Code's own lines that it writes as a person's, or in tags of its own: that a turn was stopped, a command and what it said. */
+function tidyClaudeCode(message: Message): Message | undefined {
+  const { role, from, children } = message;
+  const [part] = children;
+  if (
+    role === "assistant" ||
+    from ||
+    children.length !== 1 ||
+    part?.type !== "text"
+  )
+    return message;
+  const text = part.text.trim();
+  if (STOPPED.test(text)) return { ...message, role: "system" };
+  const isOnly = (...tags: string[]) =>
+    tags.reduce(withoutTag, text).trim() === "";
+  const command = isOnly("command-name", "command-message", "command-args")
+    ? insideTag(text, "command-name")
+    : undefined;
+  if (command) {
+    const args = insideTag(text, "command-args")?.trim();
+    const typed = args ? `${command} ${args}` : command;
+    return { ...message, children: [{ type: "text", text: typed }] };
+  }
+  const tag = OUTPUTS.find((one) => isOnly(one));
+  if (!tag) return message;
+  const said = insideTag(text, tag)?.trim();
+  return said
+    ? { ...message, role: "system", children: [{ type: "text", text: said }] }
+    : undefined;
+}
 
 const resultsIn = ({ message }: Json): Json[] =>
   isObj(message) && Array.isArray(message.content)
@@ -97,11 +134,8 @@ const withoutWords = (entry: LogEntry): LogEntry => {
 };
 
 function claudeCodeLine(text: string): LogLine | undefined {
-  let raw: unknown;
-  try {
-    raw = JSON.parse(text);
-  } catch {}
-  if (!isObj(raw)) return undefined;
+  const raw = parseObj(text);
+  if (!raw) return undefined;
   if (raw.type === "api-request")
     return { kind: "beside", started: str(raw.id) };
   const uuid = str(raw.uuid);
@@ -109,6 +143,7 @@ function claudeCodeLine(text: string): LogLine | undefined {
   const parent = str(raw.parentUuid) ?? str(raw.logicalParentUuid) ?? null;
   const beside: LogLine | undefined = id && { kind: "beside", ...id, parent };
   if (!isStepLine(raw)) return beside;
+  if (isStop(raw)) return id && { kind: "own", ...id, parent, stops: true };
   const o = asUser(raw);
   const content: unknown = isObj(o.message) ? o.message.content : undefined;
   if (o.type === "assistant")
@@ -146,7 +181,13 @@ function claudeCodeLine(text: string): LogLine | undefined {
       ? { kind: "results", ...id, parent, answers }
       : beside;
   return words.length && content
-    ? { kind: "own", ...id, parent, ...(answers.length && { answers }) }
+    ? {
+        kind: "own",
+        ...id,
+        parent,
+        sent: sentIdOf(raw),
+        ...(answers.length && { answers }),
+      }
     : beside;
 }
 
@@ -159,6 +200,7 @@ export const logFormats: Record<
   "claude-code": (options) => ({
     agent: "claude-code",
     pick: pickBranch,
+    tidy: tidyClaudeCode,
     fold: (saved) =>
       claudeCodeFold({ ...options, ...(saved && { persisted: saved }) }),
   }),
@@ -189,6 +231,10 @@ const pickBranch: LogFormat["pick"] = (lines, { count, tip }) => {
   let top = -1;
   let messages = 0;
   const known = new Set<string>();
+  /** The topmost stop's answer is still above: it goes on the same page. */
+  let isStopped = false;
+  /** Where the lines above the topmost message end: one of them can be written late. */
+  let reach = 0;
   /** Where the full page ends, unless an answer on it goes on above: another message can stand between its pieces. */
   let cut: { length: number; above: MessagePage["above"] } | undefined;
   let isDone = false;
@@ -204,10 +250,10 @@ const pickBranch: LogFormat["pick"] = (lines, { count, tip }) => {
     )
       cut = undefined;
     else if (isAnswer || line.kind === "own") {
-      if (!cut && messages >= count) {
+      if (!cut && messages >= count && (!isStopped || line.stops)) {
         // A parent written late stands below the page's first line, and results of the page above can stand in it.
         const { at: start, end, line: first } = on[top]!;
-        const at = Math.max(first.answers ? end : start, read.end);
+        const at = Math.max(first.answers ? end : start, reach, read.end);
         cut = { length: top + 1, above: { at, line: first.parent! } };
       }
       if (cut && isAnswer) {
@@ -220,7 +266,10 @@ const pickBranch: LogFormat["pick"] = (lines, { count, tip }) => {
     below = Math.min(read.at, below - 0.001);
     on.push({ ...read, order: below });
     if (isAnswer) known.add(line.message!);
-    if (isAnswer || line.kind === "own") top = on.length - 1;
+    const isMessage = isAnswer || line.kind === "own";
+    if (isMessage) top = on.length - 1;
+    reach = isMessage ? 0 : Math.max(reach, read.end);
+    if (isAnswer || line.stops) isStopped = !isAnswer;
     want = line.parent;
     const late = want ? aside.findIndex(({ line: l }) => l.id === want) : -1;
     if (late < 0) return;
@@ -247,7 +296,9 @@ const pickBranch: LogFormat["pick"] = (lines, { count, tip }) => {
     if (!line) continue;
     const isTip =
       line.id &&
-      (tip ? line.id === tip || line.message === tip : line.kind !== "beside");
+      (tip
+        ? [line.id, line.message, line.sent].includes(tip)
+        : line.kind !== "beside");
     const isBelow = tip && line.parent === tip && line.answers;
     if (isBelow && line.kind === "own" && !isCarried) {
       isCarried = true;
@@ -317,9 +368,28 @@ const pickBranch: LogFormat["pick"] = (lines, { count, tip }) => {
   };
 };
 
+/** The steps of a page, as the agent's fold makes them, each with the page's line it begins at. */
+function readPage(
+  format: LogFormat,
+  lines: Iterable<LogEntry>,
+  options: { count: number; tip?: string },
+  saved?: Parameters<LogFormat["fold"]>[0],
+) {
+  const { lines: page, above } = format.pick(lines, options);
+  const fold = format.fold(saved);
+  foldLines(fold, (n) => page[n - 1]!.text)(page.map(({ text }) => text));
+  const steps = fold.steps.map((step) => {
+    const [first] = step.extensions![NAMESPACE]!["lines"] as number[];
+    return { step, line: page[first! - 1]! };
+  });
+  return { page, steps, above };
+}
+
 /**
  * The last messages of a branch, in the order of the conversation: `count`, or a few more where one line holds several (a
- * channel's events). `tip` is the line or message the branch ends at; none: the log's last.
+ * channel's events), or where Claude Code was stopped or a Codex turn ended in an error: the answer above that comes with
+ * it (Codex's when at most 20 messages more are enough). `tip` is the line or message the branch ends at; none: the
+ * log's last.
  */
 export function readMessages(
   format: LogFormat,
@@ -328,19 +398,14 @@ export function readMessages(
 ): MessagePage {
   if (!(options.count >= 1))
     throw new Error("readMessages: count must be at least 1");
-  const { lines: page, above } = format.pick(lines, options);
-  const fold = format.fold();
-  foldLines(fold, (n) => page[n - 1]!.text)(page.map(({ text }) => text));
-  const starts = fold.steps.map(
-    ({ extensions }) => (extensions![NAMESPACE]!["lines"] as number[])[0]!,
-  );
-  const last = fold.steps.findLastIndex(({ source }) => source !== "system");
+  const { page, steps, above } = readPage(format, lines, options);
+  const last = steps.findLastIndex(({ step }) => step.source !== "system");
   const own = new Set(page.map(({ id }) => id));
-  const messages = fold.steps.map((step, i) => {
-    const name = page[starts[i]! - 1]!.id;
+  const messages = steps.map(({ step, line }, i) => {
+    const name = line.id;
     // A line that holds several messages gives its id to the last.
     let more = 0;
-    while (starts[i + more + 1] === starts[i]) more++;
+    while (steps[i + more + 1]?.line === line) more++;
     // Words a person sent keep the id they were sent under.
     const sent = step.event_ids?.[0];
     const isFree = sent !== undefined && !own.has(sent);
@@ -356,13 +421,37 @@ export function readMessages(
   // Words that were delivered again are the message that is there already.
   const seen = new Set<string>();
   const isNew = ({ id }: Message) => !seen.has(id) && seen.add(id);
+  const shown = messages.filter(
+    (one, i) => !steps[i]!.line.isBelow && !isReminder(one) && isNew(one),
+  );
   return {
-    messages: messages.filter(
-      (one, i) =>
-        !page[starts[i]! - 1]!.isBelow && !isReminder(one) && isNew(one),
-    ),
+    messages: format.tidy
+      ? shown.flatMap((one) => format.tidy!(one) ?? [])
+      : shown,
     above,
   };
+}
+
+/**
+ * Experimental. A picture or file that stands in a message, whole, as a `data:` address (or the one the log names):
+ * `index` counts the message's `media` parts from 0. `message` and `lines` are as for `readOutput`; undefined: it isn't
+ * there.
+ */
+export function readMedia(
+  format: LogFormat,
+  lines: Iterable<LogEntry>,
+  { message, index }: { message: string; index: number },
+): { mediaType: string; uri: string } | undefined {
+  const source = readPage(format, lines, { count: 1, tip: message })
+    .steps.filter(
+      ({ step, line }) =>
+        step.event_ids?.[0] === message || line.id === message,
+    )
+    .flatMap(({ step: { content = [] } }) => content)
+    .flatMap(({ source }) => source ?? [])[index];
+  return source?.uri
+    ? { mediaType: source.media_type, uri: source.uri }
+    : undefined;
 }
 
 /**
@@ -386,19 +475,17 @@ export function readOutput(
     saved?: (path: string) => string | undefined;
   },
 ): { text: string; bytes?: number } | undefined {
-  const { lines: page } = format.pick(lines, { count: 1, tip: message });
-  // A page has other calls' large outputs too: only this call's file is read.
-  const fold = format.fold(
+  const { steps } = readPage(
+    format,
+    lines,
+    { count: 1, tip: message },
+    // A page has other calls' large outputs too: only this call's file is read.
     saved && ((path, of) => (of === call ? saved(path) : undefined)),
   );
-  foldLines(fold, (n) => page[n - 1]!.text)(page.map(({ text }) => text));
   // The lines below the message are read too, and the message above it: their calls aren't this message's.
-  const action = fold.steps
-    .filter(({ extensions }) => {
-      const [first] = extensions![NAMESPACE]!["lines"] as number[];
-      return page[first! - 1]!.id === message;
-    })
-    .flatMap(({ actions = [] }) => actions)
+  const action = steps
+    .filter(({ line }) => line.id === message)
+    .flatMap(({ step: { actions = [] } }) => actions)
     .find(({ action_id }) => action_id === call);
   const { text, bytes } = action ? outputOf(action) : {};
   return text === undefined

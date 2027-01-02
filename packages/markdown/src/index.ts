@@ -1,4 +1,5 @@
 export { parseMarkdown } from "./parse";
+export { plainText } from "./plain-text";
 export {
   createMarkdownSession,
   type MarkdownSession,
@@ -11,6 +12,7 @@ export type {
   CodeBlockNode,
   CodeSpanNode,
   EmphasisNode,
+  FootnoteDefinitionNode,
   HardBreakNode,
   HeadingNode,
   HtmlBlockNode,

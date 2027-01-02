@@ -22,6 +22,7 @@ import {
 } from "../../lib/utils/package-manager";
 import { buildSkillsAddCommand } from "../../lib/agent-skill";
 import type { ProjectMetadata } from "./metadata";
+import { quoteForShell } from "./project-directory";
 import { resolvePresetUrl } from "./selection";
 
 export function createProjectCleanup(params: {
@@ -137,6 +138,14 @@ export async function downloadAndTransformProject(params: {
   });
 }
 
+export function skillsCommand(
+  pm: PackageManagerName,
+  stdinIsTTY: boolean,
+): string {
+  const [command, args] = buildSkillsAddCommand(pm, { stdinIsTTY });
+  return [command, ...args].join(" ");
+}
+
 export async function addAgentSkills(params: {
   absoluteProjectDir: string;
   pm: PackageManagerName;
@@ -153,9 +162,29 @@ export async function addAgentSkills(params: {
   } catch (error) {
     if (error instanceof SpawnSignalError) throw error;
     logger.warn(
-      `Could not add assistant-ui agent skills. You can add them later with:\n  ${skillsCmd} ${skillsArgs.join(" ")}`,
+      `Could not add assistant-ui agent skills. You can add them later with:\n  ${skillsCommand(pm, stdinIsTTY)}`,
     );
   }
+}
+
+export function presetCommand(
+  preset: string,
+  pm: PackageManagerName,
+  platform: NodeJS.Platform = process.platform,
+): string {
+  const [dlxCmd, dlxArgs] = dlxCommand(pm);
+  const url = resolvePresetUrl(preset);
+  // cmd expands %VAR% and PowerShell $() inside double quotes, so a URL with
+  // such characters is left for the user to fill in.
+  const isPrintable =
+    platform !== "win32" || /^[\w@.:/\\+?=&,;~#-]+$/.test(url);
+  return [
+    dlxCmd,
+    ...dlxArgs,
+    SHADCN_PACKAGE,
+    "add",
+    isPrintable ? quoteForShell(url, platform) : "YOUR_PRESET_URL",
+  ].join(" ");
 }
 
 export async function applyPreset(params: {
@@ -177,7 +206,7 @@ export async function applyPreset(params: {
   } catch (error) {
     if (error instanceof SpawnSignalError) throw error;
     logger.warn(
-      `Preset application failed. You can retry manually with:\n  ${dlxCmd} ${[...dlxArgs, SHADCN_PACKAGE, "add", presetUrl].join(" ")}`,
+      `Preset application failed. You can retry manually with:\n  ${presetCommand(preset, pm)}`,
     );
   }
 }

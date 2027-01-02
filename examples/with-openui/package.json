@@ -15,18 +15,18 @@
     "@assistant-ui/react-markdown": "workspace:*",
     "@assistant-ui/ui": "workspace:*",
     "@openuidev/assistant-ui": "^0.2.2",
-    "@openuidev/react-headless": "^0.20.7",
-    "@openuidev/react-lang": "^1.3.1",
-    "@openuidev/react-ui": "^0.20.7",
+    "@openuidev/react-headless": "^0.20.8",
+    "@openuidev/react-lang": "^1.4.2",
+    "@openuidev/react-ui": "^0.20.8",
     "ai": "^7.1.9",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
-    "lucide-react": "^1.94.0",
+    "lucide-react": "^1.96.0",
     "next": "^16.5.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "zod": "^4.6.7",
-    "zustand": "^5.1.0"
+    "zustand": "^5.1.1"
   },
   "devDependencies": {
     "@assistant-ui/x-buildutils": "workspace:*",
@@ -38,5 +38,9 @@
     "tailwindcss": "^4.3.5",
     "tw-animate-css": "^1.5.0",
     "typescript": "^7.1.2"
+  },
+  "overrides": {
+    "@assistant-ui/react": "$@assistant-ui/react",
+    "zustand": "$zustand"
   }
 }

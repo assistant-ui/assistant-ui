@@ -19,7 +19,8 @@
 //   user        a prompt (a user step; isMeta lines and promptSource "system" ones, which Claude Code writes itself, such
 //               as a background task's <task-notification>, a system step), or tool_result
 //               blocks: each one's output, error and end time go onto the action it answers, with a persisted
-//               output's whole text from tool-results/ when the bundle has it. A sub-agent's result names its agent,
+//               output's whole text from tool-results/ when the bundle has it. The line it writes when it is stopped is
+//               a system step, and cancels what was unfinished. A sub-agent's result names its agent,
 //               which becomes the action's canonical.subagent.trajectory_id.
 //   system      compact_boundary: a system step with compaction (tokens before and after; the isCompactSummary user
 //               line after it is its summary). api_error: a system step with error. local_command, informational,
@@ -60,13 +61,8 @@ import {
   type Usage,
   stretchTimes,
 } from "./shared.ts";
-import {
-  claudeCodeFold,
-  isObj,
-  str,
-  usageFrom,
-  type Json,
-} from "./claude-code-fold.ts";
+import { claudeCodeFold, usageFrom } from "./claude-code-fold.ts";
+import { isObj, parseObj, str, type Json } from "./json.ts";
 
 /** The converter's version: a document records which one wrote it. */
 const CONVERTER = "claude-code@2";
@@ -103,14 +99,8 @@ function roleOf(path: string): FileRole | undefined {
 function summarize(s: FileSummary, line: string): void {
   if (!line.trim()) return;
   s.lines++;
-  let o: Json;
-  try {
-    const v: unknown = JSON.parse(line);
-    if (!isObj(v)) return;
-    o = v;
-  } catch {
-    return;
-  }
+  const o = parseObj(line);
+  if (!o) return;
   stretchTimes(s, str(o.timestamp));
   const cwd = str(o.cwd);
   if (!s.cwd && cwd) s.cwd = cwd;
@@ -159,13 +149,8 @@ export function subagentOf(
   const id = subagentId(path);
   if (id === undefined)
     throw new Error("Not a sub-agent's log: its name isn't agent-<id>.jsonl");
-  if (metaText === undefined) return { id };
-  try {
-    const m: unknown = JSON.parse(metaText);
-    return isObj(m) ? { id, meta: m } : { id };
-  } catch {
-    return { id };
-  }
+  const meta = metaText === undefined ? undefined : parseObj(metaText);
+  return { id, ...(meta && { meta }) };
 }
 
 /**

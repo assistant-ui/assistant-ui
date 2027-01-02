@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { toTree } from "../tree/convert.ts";
 import type { CallNode } from "../tree/nodes.ts";
 import { codex, codexFold } from "./codex.ts";
+import { foldText } from "./shared.ts";
 
 const THREAD = "0199a1b2-c3d4-4e5f-8a9b-0c1d2e3f4a5b";
 const PATH = `sessions/2026/12/18/rollout-2026-12-18T10-00-00-${THREAD}.jsonl`;
@@ -377,6 +378,70 @@ describe("codex", () => {
   });
 });
 
+describe("codex token counts", () => {
+  const says = (role: string, text: string) =>
+    item(1, { type: "message", role, content: [{ type: "text", text }] });
+  const call = (call_id: string) =>
+    item(1, { type: "function_call", name: "shell", call_id, arguments: "{}" });
+  const output = (call_id: string) =>
+    item(1, { type: "function_call_output", call_id, output: "done" });
+  const count = (input_tokens: number, output_tokens: number, s = 1) =>
+    event(s, {
+      type: "token_count",
+      info: { last_token_usage: { input_tokens, output_tokens } },
+    });
+  const read = (lines: string[]) =>
+    codex.convert(new Map([[PATH, lines.join("\n")]])).trajectories[0]!;
+
+  it.each([
+    ["before its tool's output", [call("a"), count(100, 10), output("a")]],
+    ["after its tool's output", [call("a"), output("a"), count(100, 10)]],
+    [
+      "after the outputs of several tools",
+      [call("a"), call("b"), output("b"), output("a"), count(100, 10)],
+    ],
+    [
+      "after what the user wrote meanwhile",
+      [call("a"), says("user", "Also"), output("a"), count(100, 10)],
+    ],
+  ])("counts an answer's tokens %s, once", (_, answer) => {
+    const lines = [...answer, count(100, 10), says("assistant", "Done")];
+    const { steps, trajectory } = read([...lines, count(200, 5)]);
+    const agent = steps.filter(({ source }) => source === "agent");
+    expect(agent.map(({ metrics }) => metrics)).toEqual([
+      { input_tokens: 100, output_tokens: 10 },
+      { input_tokens: 200, output_tokens: 5 },
+    ]);
+    expect(trajectory.final_metrics).toMatchObject({
+      total_input_tokens: 300,
+      total_output_tokens: 15,
+    });
+  });
+
+  it.each([
+    ["a stopped turn", event(1, { type: "turn_aborted" })],
+    ["a rollback", event(1, { type: "thread_rolled_back", num_turns: 1 })],
+    ["a compaction", row(1, "compacted", { message: "So far" })],
+    ["an error", event(1, { type: "error", message: "offline" })],
+    ["the next turn's start", event(1, { type: "task_started" })],
+  ])("doesn't give an answer the tokens counted after %s", (_, end) => {
+    const { steps } = read([call("a"), output("a"), end, count(9, 9)]);
+    expect(steps[0]).not.toHaveProperty("metrics");
+  });
+
+  it("reports an answer counted late as changed, and leaves its end where it was", () => {
+    const fold = codexFold({ path: PATH, session: THREAD });
+    [call("a"), output("a")].forEach((text, i) => fold.line(text, i + 1));
+    fold.takeChanges();
+    fold.line(count(100, 10, 30), 3);
+    expect([...fold.takeChanges().changed]).toEqual([fold.steps[0]]);
+    expect(fold.steps[0]).toMatchObject({
+      end_time: at(1),
+      metrics: { output_tokens: 10 },
+    });
+  });
+});
+
 describe("codex scripts (exec)", () => {
   const ms = (s: number) => Date.parse(at(s));
   const exec = (s: number, call_id: string) =>
@@ -705,6 +770,113 @@ describe("codex scripts (exec)", () => {
     });
   });
 
+  /** A command's result as a script gets it, and prints it. */
+  const result = (output: string, exit_code = 0) => ({
+    chunk_id: "a1b2c3",
+    wall_time_seconds: 0.4,
+    exit_code,
+    original_token_count: 3,
+    output,
+  });
+
+  it("doesn't show a script again that printed its commands' whole results", () => {
+    const calls = callsOf(
+      exec(1, "c1"),
+      ran(1, 2, command("exec-1", "ls")),
+      said(3, "c1", "Script completed", JSON.stringify(result("ran ls"))),
+      exec(4, "c2"),
+      ran(4, 5, command("exec-2", "npm test", 1)),
+      ran(4, 5, { ...command("exec-3", "true"), aggregated_output: "" }),
+      item(6, {
+        type: "custom_tool_call_output",
+        call_id: "c2",
+        output: [
+          "Script completed\nWall time 1 seconds\nOutput:\n",
+          JSON.stringify(result("ran npm test", 1), null, 2),
+          JSON.stringify(result("")),
+        ].map((text) => ({ type: "input_text", text })),
+      }),
+      // Its command is recorded after the script ended.
+      exec(7, "c3"),
+      said(8, "c3", "Script completed", JSON.stringify(result("ran pwd"))),
+      ran(7, 8, command("exec-4", "pwd")),
+    );
+    expect(calls.map(({ id, tool, status }) => [id, tool, status])).toEqual([
+      ["c1", "exec_command", "done"],
+      ["c2", "exec_command", "failed"],
+      ["exec-3", "exec_command", "done"],
+      ["c3", "exec_command", "done"],
+    ]);
+  });
+
+  it.each([
+    ["output none of its commands had", result("ran something else")],
+    ["a failure none of its commands had", result("", 1)],
+    ["a field of its own", { ...result("ran ls"), note: "looks fine" }],
+    ["a command still running", { session_id: 7, output: "ran ls" }],
+    ["a list of its own", [result("ran ls")]],
+  ])("keeps a script that printed a result with %s", (_, printed) => {
+    const calls = callsOf(
+      exec(1, "c1"),
+      ran(1, 2, command("exec-1", "ls")),
+      said(3, "c1", "Script completed", JSON.stringify(printed)),
+    );
+    expect(calls.map(({ id }) => id)).toEqual(["c1", "c1.script"]);
+  });
+
+  it.each([
+    [
+      "a third, after typing into a terminal",
+      [result("ran ls"), result("ran npm test", 1), result("")],
+    ],
+    ["one's output with the other's failure", [result("ran ls", 1)]],
+    ["one's result twice", [result("ran ls"), result("ran ls")]],
+    ["no output where one had some", [result("")]],
+  ])(
+    "keeps a script that printed a result its commands had not: %s",
+    (_, printed) => {
+      const calls = callsOf(
+        exec(1, "c1"),
+        ran(1, 2, command("exec-1", "ls")),
+        ran(1, 2, command("exec-2", "npm test", 1)),
+        item(3, {
+          type: "custom_tool_call_output",
+          call_id: "c1",
+          output: printed.map((one) => ({
+            type: "input_text",
+            text: JSON.stringify(one),
+          })),
+        }),
+      );
+      expect(calls.map(({ id }) => id)).toEqual(["c1", "exec-2", "c1.script"]);
+    },
+  );
+
+  it.each([
+    [
+      "part of its command's output",
+      { aggregated_output: "ran ls\nran pwd" },
+      result("ran ls"),
+    ],
+    [
+      "its command's output with another indent",
+      { aggregated_output: "cart:\n  total: 3" },
+      result("cart:\ntotal: 3"),
+    ],
+    [
+      "a success, where its command failed without an exit code",
+      { status: "failed", exit_code: undefined },
+      result("ran ls"),
+    ],
+  ])("keeps a script that printed %s", (_, fields, printed) => {
+    const calls = callsOf(
+      exec(1, "c1"),
+      ran(1, 2, { ...command("exec-1", "ls"), ...fields }),
+      said(3, "c1", "Script completed", JSON.stringify(printed)),
+    );
+    expect(calls.map(({ id }) => id)).toEqual(["c1", "c1.script"]);
+  });
+
   it("keeps a script that printed a line none of its calls did", () => {
     const calls = callsOf(
       exec(1, "c1"),
@@ -852,5 +1024,154 @@ describe("codex scripts (exec)", () => {
       ["c1", "exec"],
       ["c2", "exec_command"],
     ]);
+  });
+});
+
+describe("a turn that ended without its answer", () => {
+  const stopped = [
+    event(0, { type: "task_started" }),
+    item(0, { type: "message", role: "user", content: "Go" }),
+    event(1, { type: "turn_aborted", reason: "interrupted" }),
+  ];
+  const statusOf = (lines: string[]) =>
+    foldText(
+      codexFold({ path: PATH, session: THREAD }),
+      lines.join("\n"),
+    ).trajectory().trajectory.status;
+
+  it("leaves the run cancelled, until the next one starts", () => {
+    expect(statusOf(stopped)).toBe("cancelled");
+    const next = [
+      event(2, { type: "task_started" }),
+      item(2, { type: "message", role: "user", content: "Go on" }),
+    ];
+    expect(statusOf([...stopped, ...next])).toBe("running");
+    expect(
+      statusOf([
+        ...stopped,
+        ...next,
+        item(3, { type: "message", role: "assistant", content: "Done" }),
+        event(3, { type: "task_complete" }),
+      ]),
+    ).toBe("completed");
+  });
+
+  it("leaves the run cancelled when the last words got no answer", () => {
+    const said = (role: string, content: string) =>
+      item(1, { type: "message", role, content });
+    expect(
+      statusOf([
+        ...stopped.slice(0, 2),
+        said("assistant", "Looking"),
+        said("user", "The docs too"),
+        stopped[2]!,
+      ]),
+    ).toBe("cancelled");
+  });
+
+  it("cancels what was asked, not a compaction under it", () => {
+    const fold = codexFold({ path: PATH, session: THREAD });
+    const compacted = row(1, "compacted", { message: "So far" });
+    const { trajectory, steps } = foldText(
+      fold,
+      [...stopped.slice(0, 2), compacted, stopped[2]!].join("\n"),
+    ).trajectory();
+    expect(trajectory.status).toBe("cancelled");
+    expect(steps.map((step) => step.stop_reason)).toEqual([
+      "cancelled",
+      undefined,
+    ]);
+  });
+
+  it("leaves the run cancelled when nobody had typed anything", () => {
+    const content = "<subagent_notification>{}</subagent_notification>";
+    const notice = item(0, { type: "message", role: "user", content });
+    expect(statusOf([stopped[0]!, notice, stopped[2]!])).toBe("cancelled");
+  });
+
+  it.each([
+    ["before any answer", []],
+    [
+      "after a tool",
+      [
+        item(1, {
+          type: "function_call",
+          name: "exec_command",
+          call_id: "c",
+          arguments: '{"cmd":"ls"}',
+        }),
+        item(1, { type: "function_call_output", call_id: "c", output: "a.ts" }),
+      ],
+    ],
+  ])(
+    "reads a turn that ended in an error %s as failed, until the next one",
+    (_, before) => {
+      const lines = [
+        ...stopped.slice(0, 2),
+        ...before,
+        event(2, {
+          type: "task_complete",
+          last_agent_message: null,
+          error: { message: "Too many retries", codex_error_info: "other" },
+        }),
+      ];
+      const fold = foldText(
+        codexFold({ path: PATH, session: THREAD }),
+        lines.join("\n"),
+      );
+      expect(fold.trajectory().trajectory.status).toBe("failed");
+      expect(fold.steps.at(-1)).toMatchObject({
+        source: "system",
+        error: { message: "Too many retries" },
+      });
+      const next = [
+        event(3, { type: "task_started" }),
+        item(3, { type: "message", role: "user", content: "Again" }),
+      ];
+      expect(statusOf([...lines, ...next])).toBe("running");
+      expect(
+        statusOf([
+          ...lines,
+          ...next,
+          item(4, { type: "message", role: "assistant", content: "Done" }),
+          event(4, { type: "task_complete", last_agent_message: "Done" }),
+        ]),
+      ).toBe("completed");
+    },
+  );
+
+  const failed = (message: string) =>
+    event(2, { type: "task_complete", error: { message } });
+
+  it("reads as the turn after an error ended, though it said nothing", () => {
+    const start = event(3, { type: "task_started" });
+    const compacted = row(3, "compacted", { message: "So far" });
+    const end = event(4, { type: "task_complete" });
+    const before = [...stopped.slice(0, 2), failed("Too many retries")];
+    expect(statusOf([...before, start])).toBe("failed");
+    expect(statusOf([...before, start, end])).toBe("completed");
+    expect(statusOf([...before, start, compacted, end])).toBe("completed");
+  });
+
+  const errorsOf = (...lines: string[]) =>
+    foldText(
+      codexFold({ path: PATH, session: THREAD }),
+      [...stopped.slice(0, 2), ...lines].join("\n"),
+    ).steps.flatMap(({ error }) => error?.message ?? []);
+
+  it("says that something went wrong where Codex doesn't say what", () => {
+    for (const message of ["", " \n "])
+      expect(errorsOf(failed(message))).toEqual(["Something went wrong"]);
+  });
+
+  it("doesn't cut a long error inside an emoji", () => {
+    const long = "e".repeat(1999);
+    expect(errorsOf(failed(`${long}😀`))).toEqual([long]);
+  });
+
+  it("doesn't call a turn that ended by itself without an answer completed", () => {
+    expect(
+      statusOf([...stopped.slice(0, 2), event(1, { type: "task_complete" })]),
+    ).toBe("running");
   });
 });

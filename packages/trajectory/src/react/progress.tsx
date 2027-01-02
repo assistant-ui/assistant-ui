@@ -9,9 +9,10 @@ import {
   XIcon,
 } from "lucide-react";
 import { formatDuration, formatTokenCount, plural } from "../format.ts";
+import { stateWord } from "../tree/background.ts";
 import type { CallNode, Notice, TaskState } from "../tree/nodes.ts";
 import { cn } from "./content.tsx";
-import { Block, ICON, STATE_COLOR } from "./rows.tsx";
+import { Block, ICON, QUIET_OPACITY, STATE_COLOR } from "./rows.tsx";
 
 /** Now, again each second while `live`. */
 function useNow(live: boolean): number {
@@ -34,11 +35,7 @@ const TASK_CHIP: Record<TaskState["state"], string> = {
     "text-red-600 dark:text-red-400 border-red-600/30 dark:border-red-400/30",
 };
 
-const TASK_WORD: Partial<Record<TaskState["state"], string>> = {
-  background: "in the background",
-};
-
-/** A subagent's state as a chip: running for how long so far, in the background, or done or failed after how long. */
+/** The state of a subagent, or of a command that was left running, as a chip: running for how long so far, in the background, or done or failed after how long. */
 export function TaskChip({ task }: { task: TaskState }) {
   const now = useNow(task.state === "running" && task.since !== undefined);
   const ms =
@@ -62,7 +59,7 @@ export function TaskChip({ task }: { task: TaskState }) {
           className="size-1.5 animate-pulse rounded-full bg-current"
         />
       ) : null}
-      {task.word ?? TASK_WORD[task.state] ?? task.state}
+      {stateWord(task)}
       {ms !== undefined && ms >= 0 && ms < DAY_MS
         ? ` · ${formatDuration(task.state === "running" ? Math.floor(ms / 1000) * 1000 : ms)}`
         : null}
@@ -105,7 +102,10 @@ export function Totals({
     <li
       aria-label="The run"
       data-status={failed ? "failed" : ended ? "done" : status}
-      className="text-foreground text-xs opacity-[0.48] transition-opacity duration-150 hover:opacity-100"
+      className={cn(
+        QUIET_OPACITY,
+        "text-foreground text-xs transition-opacity duration-150 hover:opacity-100",
+      )}
     >
       <Block
         icon={

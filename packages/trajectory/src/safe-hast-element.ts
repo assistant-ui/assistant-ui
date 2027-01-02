@@ -1,5 +1,6 @@
 import type { Element as HastElement, Root } from "hast";
 import {
+  isLeftToRight,
   SAFE_TAGS,
   safeUrl,
   type SafeElement,
@@ -8,8 +9,6 @@ import {
 } from "./safe-hast.ts";
 import { tokenColor } from "./token-color.ts";
 import { tokenRuns } from "./tree/nodes.ts";
-
-export type { SafeCode, SafeElement, SafeHast, SafeNode } from "./safe-hast.ts";
 
 /** What one DOM node is drawn from: text (`cls`: a colored token's), or an element of SafeHast. */
 type View =
@@ -113,6 +112,13 @@ function setProperties(node: HTMLElement, element: SafeElement) {
       );
       break;
     }
+    case "pre": {
+      const [code] = listOf(element.children);
+      const ltr = code?.type === "element" && isLeftToRight(code);
+      setAttribute(node, "dir", ltr ? "ltr" : undefined);
+      node.style.textAlign = ltr ? "left" : "";
+      break;
+    }
     case "th":
     case "td": {
       const align = element.properties?.align;
@@ -120,6 +126,22 @@ function setProperties(node: HTMLElement, element: SafeElement) {
       break;
     }
   }
+}
+
+/** Keeps a table's box focusable while it scrolls, so the keyboard can scroll it: WebKit doesn't by itself. A `title` names it: an `aria-label` would stand in for the cells in the name of a button around it, such as a folded thought. */
+function focusWhileScrolling(box: HTMLElement, table: HTMLElement) {
+  if (typeof ResizeObserver === "undefined") return;
+  // Its own empty title keeps the box's from showing as a tooltip over the cells.
+  table.title = "";
+  const observer = new ResizeObserver(() => {
+    // WebKit can round a table that fits up by a pixel.
+    const scrolls = box.scrollWidth > box.clientWidth + 1;
+    setAttribute(box, "tabindex", scrolls ? "0" : undefined);
+    setAttribute(box, "role", scrolls ? "group" : undefined);
+    setAttribute(box, "title", scrolls ? "Table" : undefined);
+  });
+  observer.observe(box);
+  observer.observe(table);
 }
 
 function create(document: Document, view: View): Drawn {
@@ -148,6 +170,7 @@ function create(document: Document, view: View): Drawn {
     outer = document.createElement("div");
     outer.style.overflowX = "auto";
     outer.append(node);
+    focusWhileScrolling(outer, node);
   }
   setProperties(node, view.element);
   const children = childViews(view).map((child) => create(document, child));
@@ -170,10 +193,12 @@ function update(drawn: Drawn, view: View): boolean {
       return false;
     if (view.value === was.value) return true;
     const text = drawn.inner as Text;
-    // Appending keeps a selection inside the text, which setting it would drop.
-    if (view.value.startsWith(was.value))
-      text.appendData(view.value.slice(was.value.length));
-    else text.data = view.value;
+    // Replacing only the tail keeps a selection in the unchanged prefix. Read
+    // from the page, where a highlighter can have split the text.
+    const old = text.data;
+    let keep = view.value.startsWith(old) ? old.length : 0;
+    while (old.charCodeAt(keep) === view.value.charCodeAt(keep)) keep++;
+    text.replaceData(keep, old.length - keep, view.value.slice(keep));
   }
   drawn.view = view;
   return true;
@@ -199,8 +224,8 @@ const Base =
  * `<safe-hast>`: draws the SafeHast its `tree` property holds, in the page's
  * own styles (it has no shadow root). Every node is made by name from
  * SafeHast's closed set, never from markup. A new `tree` changes only what
- * differs: a node that is the same object as before is skipped, and text that
- * grew is appended to.
+ * differs: a node that is the same object as before is skipped, and a text
+ * node keeps its unchanged prefix.
  */
 export class SafeHastElement extends Base {
   #tree: SafeHast | undefined;

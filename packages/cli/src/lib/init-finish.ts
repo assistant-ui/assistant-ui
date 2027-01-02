@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { sync as spawnSync } from "cross-spawn";
 import { assertSafeProjectFile } from "./safe-project-file";
 
 /**
@@ -109,9 +110,33 @@ export function repairSelfReferencingFonts(
 
 const STARTER_MARKERS = [/utm_source=create-next-app/, /\/next\.svg/];
 
-/** True for the page.tsx create-next-app writes, before anyone edits it. */
-function isCreateNextAppStarterPage(source: string): boolean {
-  return STARTER_MARKERS.every((marker) => marker.test(source));
+const runGit = (cwd: string, args: string[]) => {
+  const { status, stdout } = spawnSync("git", args, { cwd, encoding: "utf8" });
+  return status === 0 ? stdout : undefined;
+};
+
+/**
+ * True for the page create-next-app wrote when nobody has edited it since: it
+ * is the same as in create-next-app's own first commit. Without that commit
+ * nothing tells an edited page from an untouched one, so the page is kept.
+ */
+function isUntouchedStarterPage(
+  projectRoot: string,
+  pageRel: string,
+  source: string,
+): boolean {
+  if (!STARTER_MARKERS.every((marker) => marker.test(source))) return false;
+  const commit = runGit(projectRoot, [
+    "log",
+    "--max-parents=0",
+    "--grep=^Initial commit from Create Next App$",
+    "--format=%H",
+    "-1",
+  ])?.trim();
+  if (!commit) return false;
+  const original = runGit(projectRoot, ["show", `${commit}:./${pageRel}`]);
+  const lf = (text: string) => text.replaceAll("\r\n", "\n");
+  return original !== undefined && lf(original) === lf(source);
 }
 
 export const ASSISTANT_PAGE_SOURCE = `import { Assistant } from "./assistant";
@@ -221,8 +246,8 @@ export function finishExistingProjectInit(
     const pageSource = readText(path.join(projectRoot, pageRel));
     if (
       pageSource !== undefined &&
-      isCreateNextAppStarterPage(pageSource) &&
-      path.extname(pageRel) === path.extname(assistantRel)
+      path.extname(pageRel) === path.extname(assistantRel) &&
+      isUntouchedStarterPage(projectRoot, pageRel, pageSource)
     ) {
       writeProjectFile(projectRoot, pageRel, ASSISTANT_PAGE_SOURCE);
       page = { status: "replaced", pagePath: pageRel };
@@ -277,6 +302,11 @@ export function describeInitFinish(result: InitFinishResult): string[] {
   lines.push(
     "TooltipProvider: shadcn's note above to wrap your layout applies only if you use its `Tooltip` directly. assistant-ui components render their own, so the assistant works without it.",
   );
+  if (result.cssPath) {
+    lines.push(
+      `shadcn set its theme in ${result.cssPath}: a color variable you had there under the same name, such as --primary, now has shadcn's value.`,
+    );
+  }
   for (const repair of result.fontRepairs) {
     lines.push(
       repair.value

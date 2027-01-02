@@ -1,13 +1,16 @@
 /// <reference types="node" />
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
+import { toHtml } from "hast-util-to-html";
 import { chromium, type Browser, type Page } from "playwright";
 import { renderToStaticMarkup } from "react-dom/server";
 import { compile } from "tailwindcss";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { TrajectoryDocument } from "../types.ts";
 import { toTree } from "../tree/convert.ts";
 import type { CallNode } from "../tree/nodes.ts";
+import { proseOf } from "../tree/markdown.ts";
+import { Prose } from "./content.tsx";
 import { TrajectoryTreeTranscript } from "./transcript.tsx";
 
 const COMMANDS = {
@@ -167,6 +170,10 @@ const browser: Browser | undefined = await launch().catch(() => undefined);
 const NEAR = 0.02;
 
 describe.skipIf(!browser)("a command's indent guides, in a browser", () => {
+  // A browser's first page can take many seconds on a busy machine, the ones after it a fraction of one.
+  beforeAll(async () => {
+    await drawn(320, COMMANDS["a new file"]);
+  }, 60_000);
   afterAll(() => browser?.close());
 
   it.each(
@@ -304,6 +311,206 @@ describe.skipIf(!browser)("a command's indent guides, in a browser", () => {
     const at = rows[0]!.at!;
     expect(at).toBeGreaterThan(10);
     expect(at).toBeLessThan(25);
+  });
+
+  it.each([200, 220, 240])(
+    "keeps deeper lines right of shallower ones and of their guides in a row %i wide",
+    async (width) => {
+      const starts = [0, 4, 6, 7, 8, 12, 40];
+      const body = starts.map((start) => `l${start}`);
+      const { guides, rows } = await drawn(
+        width,
+        `cat > a <<'EOF'\n${body.join("\n")}\nEOF`,
+        (call) => {
+          const piece = call.shell!.pieces.find(({ block }) => block?.body)!;
+          piece.block!.at = 60;
+          piece.lines = starts.map((start, i) => [
+            start,
+            0,
+            starts.slice(0, i).map((column) => [column]),
+          ]);
+        },
+      );
+      const lines = body.map((text) => rows.find((row) => row.text === text)!);
+      for (const [i, line] of lines.slice(1).entries())
+        expect(line.at, line.text).toBeGreaterThanOrEqual(lines[i]!.at! - NEAR);
+      let beside = 0;
+      for (const line of lines)
+        for (const guide of guides) {
+          if (guide.top > line.top + 1 || guide.bottom < line.bottom - 1)
+            continue;
+          beside++;
+          expect(guide.column, line.text).toBeLessThan(line.at! - 0.5);
+        }
+      expect(beside).toBeGreaterThan(20);
+    },
+  );
+
+  it("scrolls wide tables without squeezing their cells and fills the row with small ones", async () => {
+    const page = await browser!.newPage({
+      viewport: { width: 320, height: 900 },
+      reducedMotion: "reduce",
+    });
+    const small = "| A | B |\n| --- | --- |\n| 1 | 2 |";
+    const heading = "| Column heading ".repeat(6);
+    const long = "A long cell ".repeat(12);
+    const wide = `${heading}|\n${"| --- ".repeat(6)}|\n| ${long} | 2 | 3 | 4 | 5 | 6 |`;
+    const root = proseOf(`${small}\n\n${wide}`);
+    const prose = renderToStaticMarkup(<Prose root={root} />);
+    await page.setContent(`<!doctype html><body>${prose}`);
+    await page.locator("safe-hast").evaluate((host, tables) => {
+      host.innerHTML = `<div style="overflow-x:auto">${tables}</div>`;
+    }, toHtml(root));
+    await page.addStyleTag({ content: await styleOf(page) });
+    const sizes = await page.locator("table").evaluateAll((tables) =>
+      tables.map((table) => ({
+        width: table.clientWidth,
+        cell: table.querySelector("td")!.clientWidth,
+      })),
+    );
+    await page.close();
+    expect(sizes[0]!.width).toBe(320);
+    expect(sizes[1]!.width).toBeGreaterThan(320);
+    expect(sizes[1]!.cell).toBeLessThanOrEqual(224);
+    expect(sizes[1]!.cell).toBeGreaterThan(200);
+  });
+
+  it("wraps at a slash before splitting a name and keeps reads legible without hover", async () => {
+    const page = await browser!.newPage({
+      viewport: { width: 320, height: 900 },
+      hasTouch: true,
+      reducedMotion: "reduce",
+    });
+    const html = htmlOf("ls", (call) => {
+      delete call.shell;
+      call.read = true;
+      call.label = {
+        verb: "Read",
+        subject: `src/${"a".repeat(21)}/section-27/${"b".repeat(80)}`,
+        mono: true,
+        whole: true,
+      };
+    });
+    const mixed = htmlOf("ls && mkdir out");
+    await page.setContent(
+      `<!doctype html><body>${html}${htmlOf("ls")}${mixed}`,
+    );
+    await page.addStyleTag({ content: await styleOf(page) });
+    const result = await page.evaluate(() => {
+      for (const fade of document.getAnimations()) fade.finish();
+      const call = document.querySelector(
+        '[data-slot="trajectory-transcript-call"]',
+      )!;
+      const commands = document.querySelectorAll(
+        '[data-slot="trajectory-transcript-command"]',
+      );
+      const read = commands[1]!.querySelector("[data-command-line]")!;
+      const words = document.createTreeWalker(call, NodeFilter.SHOW_TEXT);
+      const linesOf = (name: string) => {
+        words.currentNode = call;
+        let at = -1;
+        while (at < 0 && words.nextNode())
+          at = words.currentNode.textContent!.indexOf(name);
+        const range = document.createRange();
+        range.setStart(words.currentNode, at);
+        range.setEnd(words.currentNode, at + name.length);
+        return range.getClientRects().length;
+      };
+      const row = call.querySelector("button")!;
+      return {
+        folder: linesOf("section-27"),
+        file: linesOf("b".repeat(80)),
+        cut: row.scrollWidth - row.clientWidth,
+        width: document.documentElement.scrollWidth,
+        opacity: [call, commands[0]!, read].map((row) =>
+          Number(getComputedStyle(row).opacity),
+        ),
+      };
+    });
+    await page.close();
+    expect(result.folder).toBe(1);
+    expect(result.file).toBeGreaterThan(1);
+    expect(result.cut).toBe(0);
+    expect(result.width).toBe(320);
+    for (const opacity of result.opacity) {
+      expect(opacity).toBeGreaterThanOrEqual(0.8);
+      expect(opacity).toBeLessThan(1);
+    }
+  });
+
+  it("keeps the detail beside a call in a row 320 wide", async () => {
+    const page = await browser!.newPage({
+      viewport: { width: 320, height: 900 },
+    });
+    const detail = `in ${"src/authentication/".repeat(12)} · 1 file`;
+    const html = htmlOf("ls", (call) => {
+      delete call.shell;
+      call.label = { verb: "Grep", subject: "expires", meta: [detail] };
+    });
+    await page.setContent(`<!doctype html><body>${html}`);
+    await page.addStyleTag({ content: await styleOf(page) });
+    const {
+      page: whole,
+      call,
+      text,
+      detail: rows,
+    } = await page.evaluate(() => {
+      const button = document.querySelector(
+        '[data-slot="trajectory-transcript-call"] button',
+      )!;
+      const detail = button.querySelector(".ms-1")!;
+      return {
+        page: document.documentElement.scrollWidth,
+        call: button.getBoundingClientRect().right,
+        text: button.textContent,
+        detail: [...detail.getClientRects()].map((box) => box.right),
+      };
+    });
+    await page.close();
+    expect(whole).toBe(320);
+    expect(call).toBeLessThanOrEqual(whole);
+    // Without a space between them Safari breaks inside the detail's first word.
+    expect(text).toContain(`expires ${detail}`);
+    expect(rows.length).toBeGreaterThan(1);
+    for (const right of rows) expect(right).toBeLessThanOrEqual(call + NEAR);
+  });
+
+  it("shows the whole sentence that says where the context was compacted in a row 320 wide", async () => {
+    const page = await browser!.newPage({
+      viewport: { width: 320, height: 900 },
+    });
+    const tree = toTree({
+      meta: { schema_version: "trajectory-v1", document_type: "trajectories" },
+      trajectories: [
+        {
+          type: "trajectory",
+          trajectory_id: "root",
+          trajectory: { status: "completed" },
+          steps: [
+            { source: "system", compaction: { summary: "Fixed the toggle." } },
+          ],
+        },
+      ],
+    })!;
+    await page.setContent(
+      `<!doctype html><body>${renderToStaticMarkup(<TrajectoryTreeTranscript tree={tree} />)}`,
+    );
+    await page.addStyleTag({ content: await styleOf(page) });
+    const { lines, hidden } = await page.evaluate(() => {
+      const row = document.querySelector('[aria-label="System"] button span')!;
+      const range = document.createRange();
+      range.selectNodeContents(row);
+      return {
+        lines: new Set([...range.getClientRects()].map((box) => box.top)).size,
+        hidden: [
+          row.scrollWidth - row.clientWidth,
+          row.scrollHeight - row.clientHeight,
+        ],
+      };
+    });
+    await page.close();
+    expect(lines).toBe(2);
+    for (const px of hidden) expect(px).toBeLessThanOrEqual(1);
   });
 
   it("keeps a body's guides inside a row narrower than the body sits in", async () => {

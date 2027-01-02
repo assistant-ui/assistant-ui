@@ -13,6 +13,7 @@ import {
 } from "vitest";
 import { add, createAddComponentsPlan } from "../../src/commands/add";
 import { SHADCN_PACKAGE } from "../../src/lib/utils/package-manager";
+import { installFakeShadcn } from "../fake-shadcn";
 
 describe("add command", () => {
   it("exposes package manager override options", () => {
@@ -254,5 +255,177 @@ if (argv[0] === "--version") {
     } finally {
       fs.writeFileSync(packageJsonPath, original);
     }
+  });
+
+  describe("without a components.json", () => {
+    const run = (
+      components: string[],
+      registry: (url: string) => Response = (url) =>
+        Response.json({
+          type: url.endsWith("/eve-chat.json")
+            ? "registry:item"
+            : "registry:component",
+        }),
+      dependencies: Record<string, string> = {},
+    ) => {
+      const bare = path.join(root, "bare");
+      fs.mkdirSync(bare, { recursive: true });
+      fs.writeFileSync(
+        path.join(bare, "package.json"),
+        JSON.stringify({ dependencies }),
+      );
+      vi.stubGlobal("fetch", async (url: string) => registry(url));
+      return add.parseAsync([...components, "--cwd", "bare", "--use-npm"], {
+        from: "user",
+      });
+    };
+
+    beforeEach(() => {
+      vi.spyOn(console, "log").mockImplementation(() => {});
+      vi.spyOn(console, "error").mockImplementation(() => {});
+    });
+    afterEach(() => {
+      process.exitCode = undefined;
+      vi.unstubAllGlobals();
+      vi.mocked(console.log).mockRestore();
+      vi.mocked(console.error).mockRestore();
+    });
+    const printed = () =>
+      [
+        ...vi.mocked(console.log).mock.calls,
+        ...vi.mocked(console.error).mock.calls,
+      ]
+        .flat()
+        .join("\n");
+
+    it("fails when shadcn exits without adding the component", async () => {
+      await run(["thread", "eve-chat"]);
+      expect(process.exitCode).toBe(1);
+      expect(printed()).toContain("Nothing was added");
+      expect(printed()).not.toContain("Components added successfully!");
+    });
+
+    it("points a React Native project at its own guide, not at shadcn init", async () => {
+      await run(["thread"], undefined, { "react-native": "0.86.3" });
+      expect(process.exitCode).toBe(1);
+      expect(printed()).toContain("docs/react-native#add-the-elements");
+      expect(printed()).not.toContain("shadcn@latest init");
+    });
+
+    it("succeeds when the first item needs no components.json, as shadcn then adds them all", async () => {
+      await run(["eve-chat", "thread"]);
+      expect(process.exitCode).toBeUndefined();
+      expect(printed()).toContain("Components added successfully!");
+    });
+
+    it("does not claim a failure when the registry does not say what the item needs", async () => {
+      await run(["thread"], () => new Response("{}", { status: 503 }));
+      expect(process.exitCode).toBeUndefined();
+      expect(printed()).not.toContain("Nothing was added");
+    });
+  });
+});
+
+describe("add without a terminal", () => {
+  let root: string;
+  let shadcn: ReturnType<typeof installFakeShadcn>;
+  const run = (...args: string[]) =>
+    add.parseAsync(["thread", "--cwd", root, "--use-npm", ...args], {
+      from: "user",
+    });
+  const text = (file: string) => fs.readFileSync(path.join(root, file), "utf8");
+
+  beforeEach(() => {
+    root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "aui-add-")));
+    fs.writeFileSync(path.join(root, "package.json"), "{}");
+    fs.writeFileSync(path.join(root, "components.json"), "{}");
+    add.setOptionValueWithSource("overwrite", false, "default");
+    shadcn = installFakeShadcn();
+  });
+  afterEach(() => {
+    shadcn.restore();
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  it("fails when it added nothing because the file is the user's own", async () => {
+    fs.writeFileSync(path.join(root, "thread.tsx"), "mine");
+    shadcn.set({ files: { "thread.tsx": "thread" } });
+
+    await run();
+
+    expect(process.exitCode).toBe(1);
+    expect(shadcn.printed()).toContain("Nothing was added.");
+    expect(shadcn.printed()).toContain("  thread.tsx");
+    expect(shadcn.printed()).not.toContain("successfully");
+    expect(text("thread.tsx")).toBe("mine");
+  });
+
+  it("lists what is missing when shadcn stopped halfway", async () => {
+    fs.writeFileSync(path.join(root, "button.tsx"), "mine");
+    shadcn.set({
+      files: { "a.tsx": "a", "button.tsx": "button", "thread.tsx": "thread" },
+    });
+
+    await run();
+
+    expect(process.exitCode).toBe(1);
+    expect(shadcn.printed()).toContain("Not everything was added.");
+    expect(shadcn.printed()).toContain("  thread.tsx");
+    expect(shadcn.printed()).toContain("  button.tsx");
+  });
+
+  it("keeps the user's own file and names it when the rest was added", async () => {
+    fs.writeFileSync(path.join(root, "button.tsx"), "mine");
+    shadcn.set({
+      files: { "button.tsx": "button", "thread.tsx": "thread" },
+      declines: true,
+    });
+
+    await run();
+
+    expect(process.exitCode).toBeUndefined();
+    expect(shadcn.printed()).toContain("Kept your own:\n  button.tsx");
+    expect(text("button.tsx")).toBe("mine");
+    expect(text("thread.tsx")).toBe("thread");
+  });
+
+  it("adds nothing when shadcn does not say which files it would write", async () => {
+    fs.writeFileSync(path.join(root, "thread.tsx"), "mine");
+    shadcn.set({ files: { "thread.tsx": "thread" }, previewFails: true });
+
+    await run();
+
+    expect(process.exitCode).toBe(1);
+    expect(shadcn.calls()).toEqual(["add --dry-run"]);
+  });
+
+  it("succeeds when every file is there already with the same content", async () => {
+    fs.writeFileSync(path.join(root, "thread.tsx"), "thread");
+    shadcn.set({ files: { "thread.tsx": "thread" } });
+
+    await run();
+
+    expect(process.exitCode).toBeUndefined();
+    expect(shadcn.printed()).toContain("Components added successfully!");
+  });
+
+  it("does not judge --path by a preview that ignores it", async () => {
+    shadcn.set({ files: { "thread.tsx": "thread" } });
+
+    await run("--path", "custom");
+    add.setOptionValueWithSource("path", undefined, "default");
+
+    expect(process.exitCode).toBeUndefined();
+    expect(shadcn.calls()).toEqual(["add"]);
+  });
+
+  it("replaces the user's own file with --overwrite", async () => {
+    fs.writeFileSync(path.join(root, "thread.tsx"), "mine");
+    shadcn.set({ files: { "thread.tsx": "thread" } });
+
+    await run("--overwrite");
+
+    expect(process.exitCode).toBeUndefined();
+    expect(text("thread.tsx")).toBe("thread");
   });
 });

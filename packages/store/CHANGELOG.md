@@ -1,5 +1,11 @@
 # @assistant-ui/store
 
+## 0.3.28
+
+### Patch Changes
+
+- [#11948](https://github.com/assistant-ui/assistant-ui/pull/11948) [`90f63c3`](https://github.com/assistant-ui/assistant-ui/commit/90f63c332415323821f1a746d1aa46a174158ad6) - fix: switching conversations while a sent message is still scrolling opens the next one at its latest message. ([@PohTeyToe](https://github.com/PohTeyToe))
+
 ## 0.3.27
 
 ### Patch Changes

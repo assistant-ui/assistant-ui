@@ -1,5 +1,99 @@
 # @assistant-ui/trajectory
 
+## 0.2.4
+
+### Patch Changes
+
+- [#12143](https://github.com/assistant-ui/assistant-ui/pull/12143) [`11ffeca`](https://github.com/assistant-ui/assistant-ui/commit/11ffeca0484a9319913fb900363f4ed5c978f0bf) - A command Claude Code left running in the background shows how it ended: done, failed with its exit code, or killed. Until the log says so it reads "in the background" instead of done. ([@PohTeyToe](https://github.com/PohTeyToe))
+
+- [#12137](https://github.com/assistant-ui/assistant-ui/pull/12137) [`49c482d`](https://github.com/assistant-ui/assistant-ui/commit/49c482d9ead3c13c2064ca0e99ff7ec16f4fb0fa) - Code in messages and call details reads left to right on right-to-left pages, so its punctuation stays in place. ([@PohTeyToe](https://github.com/PohTeyToe))
+
+- [#12139](https://github.com/assistant-ui/assistant-ui/pull/12139) [`dadb9ac`](https://github.com/assistant-ui/assistant-ui/commit/dadb9ac52836e58678b10e04b189c7231b07d04f) - A Codex turn that ended in an error reads as failed, with the error Codex recorded, instead of as completed or interrupted. ([@PohTeyToe](https://github.com/PohTeyToe))
+
+- [#12140](https://github.com/assistant-ui/assistant-ui/pull/12140) [`e0df291`](https://github.com/assistant-ui/assistant-ui/commit/e0df291cf40db7cb542c9304f1bdd677e74a4b59) - A folded thought or message shows its first lines again once the keyboard has moved past the links and code inside it. ([@PohTeyToe](https://github.com/PohTeyToe))
+
+- [#12141](https://github.com/assistant-ui/assistant-ui/pull/12141) [`77b7c26`](https://github.com/assistant-ui/assistant-ui/commit/77b7c2645a5e68d085b99d4a66f4e47af99f8223) - Code on a static page made with `toHast` reads left to right on right-to-left pages, as it does in the transcript. ([@PohTeyToe](https://github.com/PohTeyToe))
+
+- [#12135](https://github.com/assistant-ui/assistant-ui/pull/12135) [`25d992f`](https://github.com/assistant-ui/assistant-ui/commit/25d992ffb6dbb846961043173303a33cc5672df6) - Keep text selected at the start of a streamed answer when Markdown later in the paragraph finishes rendering. ([@PohTeyToe](https://github.com/PohTeyToe))
+
+- [#12136](https://github.com/assistant-ui/assistant-ui/pull/12136) [`5167438`](https://github.com/assistant-ui/assistant-ui/commit/51674387827b2555161cd68b2b1f23c837fafd4e) - A table wider than its box can be reached and scrolled with the keyboard in WebKit too. ([@PohTeyToe](https://github.com/PohTeyToe))
+
+- [#12142](https://github.com/assistant-ui/assistant-ui/pull/12142) [`017b098`](https://github.com/assistant-ui/assistant-ui/commit/017b09813be37077e628c933d2171d06738b54f8) - A table that scrolls sideways has a name for screen readers when the keyboard reaches it. ([@PohTeyToe](https://github.com/PohTeyToe))
+
+## 0.2.3
+
+### Patch Changes
+
+- [#11947](https://github.com/assistant-ui/assistant-ui/pull/11947) [`fa1f78a`](https://github.com/assistant-ui/assistant-ui/commit/fa1f78ac4c5deb61f25fdb0d007d7477040be50b) - chore: update dependencies ([@Yonom](https://github.com/Yonom))
+
+- [#12068](https://github.com/assistant-ui/assistant-ui/pull/12068) [`3d28026`](https://github.com/assistant-ui/assistant-ui/commit/3d28026536b6e6992f8e3e9f54216aa382a337c4) - fix(trajectory): a Codex run's token totals include the answers that called tools ([@PohTeyToe](https://github.com/PohTeyToe))
+
+- [#12070](https://github.com/assistant-ui/assistant-ui/pull/12070) [`5a4f00c`](https://github.com/assistant-ui/assistant-ui/commit/5a4f00c4d1f730a9ea6e102688915137e3210987) - Codex runs no longer show an extra `exec` row under a command whose whole result its script printed. ([@PohTeyToe](https://github.com/PohTeyToe))
+
+- [#12112](https://github.com/assistant-ui/assistant-ui/pull/12112) [`7f282a3`](https://github.com/assistant-ui/assistant-ui/commit/7f282a32db5c1c3ab0c3ddf79eac6cc3d69818cf) - fix(trajectory): an error in a run's transcript stands out from its notes ([@PohTeyToe](https://github.com/PohTeyToe))
+
+- [#12133](https://github.com/assistant-ui/assistant-ui/pull/12133) [`bd59b85`](https://github.com/assistant-ui/assistant-ui/commit/bd59b85eceb461409fe09e87caf2ec84f774d4a6) - fix(trajectory): on narrow screens, a wide table scrolls without squeezing its columns, a path beside a call wraps at its slashes, and thoughts and calls that only read are easier to see where there is no hover ([@Yonom](https://github.com/Yonom))
+
+- [#12132](https://github.com/assistant-ui/assistant-ui/pull/12132) [`0618f3c`](https://github.com/assistant-ui/assistant-ui/commit/0618f3c094cd7cc129b8b0b894791864ef6b3949) - A stopped Claude Code run, or a Codex run stopped before any answer, reads as cancelled instead of running, and Claude Code's "[Request interrupted by user]" is no longer shown as something the person wrote. ([@PohTeyToe](https://github.com/PohTeyToe))
+
+## 0.2.2
+
+### Patch Changes
+
+- [#12126](https://github.com/assistant-ui/assistant-ui/pull/12126) [`33e51c2`](https://github.com/assistant-ui/assistant-ui/commit/33e51c215a8cd0bca246353b8d31fa423bded45b) - fix(trajectory): keep OpenCode reasoning and file parts when converting a session export ([@hardikguptaofficialgit](https://github.com/hardikguptaofficialgit))
+
+- [#12129](https://github.com/assistant-ui/assistant-ui/pull/12129) [`b13f92e`](https://github.com/assistant-ui/assistant-ui/commit/b13f92e7f697d5e5e12f9ea2d48fa8d921070308) - fix(trajectory): preserve user attachments in OpenCode 2.x session exports, including messages with only files ([@Yonom](https://github.com/Yonom))
+
+- [#12083](https://github.com/assistant-ui/assistant-ui/pull/12083) [`7e76664`](https://github.com/assistant-ui/assistant-ui/commit/7e7666410b6654393f0ee25875af8b37aa286796) - Label media in the transcript tree with its media type, so a step that returned or carried an image no longer reads as empty. `TREE_VERSION` is now 9 so cached transcripts pick up the change. ([@jimmyallinai](https://github.com/jimmyallinai))
+
+## 0.2.1
+
+### Patch Changes
+
+- [#12122](https://github.com/assistant-ui/assistant-ui/pull/12122) [`e526596`](https://github.com/assistant-ui/assistant-ui/commit/e526596bf60211d63a1a28d79dc4820bb9aeba5c) - fix(trajectory): a question Claude Code asks shows its words instead of the tool's name ([@Yonom](https://github.com/Yonom))
+
+- [#12124](https://github.com/assistant-ui/assistant-ui/pull/12124) [`2f310f6`](https://github.com/assistant-ui/assistant-ui/commit/2f310f64ffa91e684a0ee9d5c69fc41e8be5302c) - perf(trajectory): a document that grows in `TrajectoryTranscript` keeps its colors, and only what is new is colored and drawn ([@Yonom](https://github.com/Yonom))
+
+- [#12121](https://github.com/assistant-ui/assistant-ui/pull/12121) [`5338fd9`](https://github.com/assistant-ui/assistant-ui/commit/5338fd9b6c7e38ca01ed69ba49cbb074f87f6245) - fix(trajectory): a folded system message shows two lines instead of one, and the detail beside a call no longer breaks inside a word in Safari ([@Yonom](https://github.com/Yonom))
+
+- [#12123](https://github.com/assistant-ui/assistant-ui/pull/12123) [`90d70dc`](https://github.com/assistant-ui/assistant-ui/commit/90d70dc804b3c89671dd06d2050cd41176a97740) - fix(trajectory): the optional peer `statewire` can be 0.39 as well as 0.38 ([@Yonom](https://github.com/Yonom))
+
+## 0.2.0
+
+### Minor Changes
+
+- [#12102](https://github.com/assistant-ui/assistant-ui/pull/12102) [`2528328`](https://github.com/assistant-ui/assistant-ui/commit/2528328feedffd30519f3b566cfc4f86f102ccad) - feat!: the entry point `@assistant-ui/trajectory/safe-hast-element` is gone, and with it the type names `SafeHast`, `SafeNode`, `SafeElement` and `SafeCode`. To draw a message, await `messageTree` from `/tree` and give the result to `TrajectoryMessage` from `/react/tree`. To draw a `Prose` or `Plain` root from `/tree` alone, use any hast renderer, such as `hast-util-to-dom`. It leaves out the colors in `data.tokens`, and a root with `data.written` needs `white-space: pre-wrap`. ([@Yonom](https://github.com/Yonom))
+  
+  <!-- caret-break: intended -->
+
+### Patch Changes
+
+- [#12060](https://github.com/assistant-ui/assistant-ui/pull/12060) [`485d147`](https://github.com/assistant-ui/assistant-ui/commit/485d147a91860a707db81ea15cf8b2a77f4b6a48) - fix(trajectory): wraps the detail beside a call, such as a long path, inside narrow rows ([@Yonom](https://github.com/Yonom))
+
+- [#12101](https://github.com/assistant-ui/assistant-ui/pull/12101) [`a08ab7c`](https://github.com/assistant-ui/assistant-ui/commit/a08ab7c7915412eeda8c89a1bf8d0a335b1b5a18) - refactor: the converters and readMessages share one reading of a log's line and of a page ([@Yonom](https://github.com/Yonom))
+
+- [#12062](https://github.com/assistant-ui/assistant-ui/pull/12062) [`4b7e0db`](https://github.com/assistant-ui/assistant-ui/commit/4b7e0db7661e8e1d22d09aaf461cd8c8401f5c0a) - perf(trajectory): lays out long transcripts in less time ([@Yonom](https://github.com/Yonom))
+
+- [#12071](https://github.com/assistant-ui/assistant-ui/pull/12071) [`15acf09`](https://github.com/assistant-ui/assistant-ui/commit/15acf09e34133f183f5fb26470d2204e9cd04de3) - fix(trajectory): a run's transcript shows where its context was compacted and what error it hit ([@PohTeyToe](https://github.com/PohTeyToe))
+  
+  A T3 Code retry that got through no longer counts as an error, and a T3 Code compaction isn't reported as done while it still runs.
+
+## 0.1.9
+
+### Patch Changes
+
+- [#12089](https://github.com/assistant-ui/assistant-ui/pull/12089) [`5ff940a`](https://github.com/assistant-ui/assistant-ui/commit/5ff940ad3688642ab6da10139b05a0cc09d4a8ca) - feat: claudeCodeStream gives the answer Claude Code is writing, from its JSON stream or the Agent SDK's messages ([@Yonom](https://github.com/Yonom))
+
+- [#12091](https://github.com/assistant-ui/assistant-ui/pull/12091) [`4f0892e`](https://github.com/assistant-ui/assistant-ui/commit/4f0892ec2365b4f8220f58cc22491741b48f929c) - feat: aheadOfLog joins a log with its live stream; readMedia, denied and stopped calls, answers, and tidier Claude Code messages ([@Yonom](https://github.com/Yonom))
+
+## 0.1.8
+
+### Patch Changes
+
+- [#12052](https://github.com/assistant-ui/assistant-ui/pull/12052) [`e5a793f`](https://github.com/assistant-ui/assistant-ui/commit/e5a793fc34fac1dbc9fe55cd9d41358e11e78a27) - fix(trajectory): show the command Codex ran through PowerShell or cmd instead of its last argument, and MCP results that are only structured. ([@PohTeyToe](https://github.com/PohTeyToe))
+
+- [#11987](https://github.com/assistant-ui/assistant-ui/pull/11987) [`048dddf`](https://github.com/assistant-ui/assistant-ui/commit/048dddf76581dc58bd675ca6a69b0f9e08e4e894) - fix(trajectory): reset transcript turn state when switching runs ([@greglum](https://github.com/greglum))
+
 ## 0.1.7
 
 ### Patch Changes

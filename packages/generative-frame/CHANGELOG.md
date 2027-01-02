@@ -1,5 +1,12 @@
 # generative-frame
 
+## 0.0.19
+
+### Patch Changes
+
+- Updated dependencies [[`ae1c8b8`](https://github.com/assistant-ui/assistant-ui/commit/ae1c8b823182bb4dfe7d603bc7cfdd66fb3a32dd)]:
+  - @assistant-ui/vue@0.0.11
+
 ## 0.0.18
 
 ### Patch Changes

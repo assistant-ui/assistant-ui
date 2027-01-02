@@ -200,6 +200,96 @@ describe("readMessages on a Codex rollout", () => {
       expect(inPages(lines, count)).toEqual(read(lines).messages);
   });
 
+  it("shows the error a turn ended in after the answer it cut off", () => {
+    const lines = [
+      ...ANSWERING,
+      item("function_call_output", { call_id: "c1", output: "" }),
+      event("task_complete", {
+        last_agent_message: null,
+        error: { message: "Too many retries", codex_error_info: "other" },
+      }),
+      event("task_started"),
+      says("u8", "user", "Again"),
+      event("task_complete", { error: { message: "Still too many" } }),
+      event("task_started"),
+      says("u9", "user", "And again"),
+      says("a9", "assistant", "Done"),
+      event("task_complete"),
+      event("task_started"),
+      event("task_complete", { error: { message: "Offline" } }),
+      event("task_started"),
+      says("u10", "user", "Go on"),
+    ];
+    const { messages } = read(lines);
+    expect(
+      messages
+        .slice(-8)
+        .map(({ role, status, children }) => [
+          role,
+          status,
+          children.at(-1)!.type,
+        ]),
+    ).toEqual([
+      ["assistant", "failed", "call"],
+      ["system", "failed", "error"],
+      ["user", "done", "text"],
+      ["system", "failed", "error"],
+      ["user", "done", "text"],
+      ["assistant", "done", "text"],
+      ["system", "failed", "error"],
+      ["user", "done", "text"],
+    ]);
+    for (const count of [1, 2, 3])
+      expect(inPages(lines, count)).toEqual(messages);
+  });
+
+  it("shows an answer cut off by an error as failed, past what was said meanwhile", () => {
+    const lines = [
+      ...ANSWERING,
+      says("u8", "user", "The docs too"),
+      event("task_complete", { error: { message: "Too many retries" } }),
+      item("function_call_output", { call_id: "c1", output: "a.ts" }),
+    ];
+    const { messages } = read(lines);
+    expect(messages.slice(-3).map(({ status }) => status)).toEqual([
+      "failed",
+      "done",
+      "failed",
+    ]);
+    for (const count of [1, 2]) expect(inPages(lines, count)).toEqual(messages);
+    expect(read(lines, 1).messages).toEqual(messages.slice(-3));
+    // A turn without an answer takes none from the turn before.
+    const unanswered = [
+      ...[...LOG, event("task_started"), says("u9", "user", "Again")],
+      event("task_complete", { error: { message: "Still too many" } }),
+    ];
+    expect(read(unanswered, 1).messages).toEqual(
+      read(unanswered).messages.slice(-2),
+    );
+  });
+
+  it("looks no further than 20 messages more for an answer that an error cut off", () => {
+    const cutOff = (between: number) => [
+      ...ANSWERING,
+      ...Array.from({ length: between }, (_, i) =>
+        says(`n${i}`, "user", "More"),
+      ),
+      event("task_complete", { error: { message: "Too many retries" } }),
+    ];
+    expect(inPages(cutOff(19), 1)).toEqual(read(cutOff(19)).messages);
+    const sizeOf = (between: number, count = 1) => {
+      const lines = cutOff(between);
+      const pages = inPages(lines, count);
+      expect(pages.map(({ id }) => id)).toEqual(
+        read(lines).messages.map(({ id }) => id),
+      );
+      return read(lines, count).messages.length;
+    };
+    expect(sizeOf(19)).toBe(21);
+    expect(sizeOf(20)).toBe(1);
+    expect(sizeOf(40, 2)).toBe(2);
+  });
+
   it("doesn't call the answer before an aborted turn interrupted", () => {
     const { messages } = read([
       ...LOG,
@@ -219,6 +309,51 @@ describe("readMessages on a Codex rollout", () => {
     ]);
     expect(messages[1]!.model).toBe("gpt-6");
   });
+
+  it("gives an answer the tokens counted after its tool's output, on any page", () => {
+    const lines = [
+      ...ANSWERING,
+      item("function_call_output", { call_id: "c1", output: "a.ts" }),
+      usage,
+      says("a1", "assistant", "One file"),
+      usage,
+    ];
+    const { messages } = read(lines);
+    const tokens = { input: 7, output: 5 };
+    expect(messages.map((m) => m.tokens)).toEqual([undefined, tokens, tokens]);
+    for (const count of [1, 2]) expect(inPages(lines, count)).toEqual(messages);
+  });
+
+  it.each([12, 24])(
+    "counts a tool answer only if the total advances to %i",
+    (total) => {
+      const counted = (total_tokens: number) =>
+        event("token_count", {
+          info: {
+            last_token_usage: { input_tokens: 7, output_tokens: 5 },
+            total_token_usage: { total_tokens },
+          },
+        });
+      const lines = [
+        ...ANSWERING.slice(0, 4),
+        says("a0", "assistant", "First"),
+        counted(12),
+        ...ANSWERING.slice(4),
+        item("function_call_output", { call_id: "c1", output: "a.ts" }),
+        counted(total),
+        event("turn_aborted"),
+      ];
+      const tokens = { input: 7, output: 5 };
+      const { messages } = read(lines);
+      expect(messages.map((m) => m.tokens)).toEqual([
+        undefined,
+        tokens,
+        total === 12 ? undefined : tokens,
+      ]);
+      for (const count of [1, 2])
+        expect(inPages(lines, count)).toEqual(messages);
+    },
+  );
 
   it("ends a page at the tip it is given", () => {
     const page = (tip: string) =>

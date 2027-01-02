@@ -1,5 +1,16 @@
 # @assistant-ui/generative-ui
 
+## 0.0.22
+
+### Patch Changes
+
+- [#12045](https://github.com/assistant-ui/assistant-ui/pull/12045) [`f39f66d`](https://github.com/assistant-ui/assistant-ui/commit/f39f66de882ff170bb4d7306a0e39fa885cd61cd) - A2UI `formatDate` now warns about impossible calendar dates in timestamps instead of displaying a date in the following month. ([@daTuzzo](https://github.com/daTuzzo))
+
+- [#11981](https://github.com/assistant-ui/assistant-ui/pull/11981) [`e8af39c`](https://github.com/assistant-ui/assistant-ui/commit/e8af39c347e5ba8ae0d02e2dc22cebc54af7d2d7) - fix: drop Slack images whose URL does not parse as `http` or `https`, use `"Image"` for blank Slack alt text, and drop Teams images with a missing or blank URL ([@greglum](https://github.com/greglum))
+- Updated dependencies [[`32b1bad`](https://github.com/assistant-ui/assistant-ui/commit/32b1badbf644fda0f267c254a7702a1fa63853c2)]:
+  - assistant-stream@0.3.67
+  - generative-frame@0.0.19
+
 ## 0.0.21
 
 ### Patch Changes

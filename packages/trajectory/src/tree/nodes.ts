@@ -17,7 +17,7 @@ import type { SafeCode, SafeHast } from "../safe-hast.ts";
  */
 
 /** Bumped whenever toTree's output changes: a cache of converted steps keys on it. */
-export const TREE_VERSION = 6;
+export const TREE_VERSION = 11;
 
 /**
  * The classes code is colored by, at their index in `data.tokens` (0 is
@@ -139,7 +139,8 @@ export interface StepNode extends Parent {
 export type Part = { data: { bytes?: number } } & (
   | (Prose & { data: { part: "prompt" | "text" | "thought" } })
   | (Prose & { data: { part: "message"; via: Via } })
-  | (Plain & { data: { part: "system"; tag?: string } })
+  /** `failed`: it says what went wrong. */
+  | (Plain & { data: { part: "system"; tag?: string; failed?: true } })
   | (Plain & { data: { part: "reminder" } })
   | (Prose & { data: NoticePart })
 );

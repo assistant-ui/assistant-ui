@@ -12,7 +12,7 @@ const OUTPUT_DIR = fileURLToPath(new URL("../dist", import.meta.url));
 
 async function loadFont(): Promise<ArrayBuffer> {
   const res = await fetch(
-    "https://cdn.jsdelivr.net/fontsource/fonts/inter@latest/latin-700-normal.woff",
+    "https://cdn.jsdelivr.net/fontsource/fonts/inter@5.3.0/latin-700-normal.woff",
   );
   return res.arrayBuffer();
 }

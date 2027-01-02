@@ -24,8 +24,10 @@ import {
   PROJECT_METADATA,
   projectNamePromptOptions,
 } from "../../src/commands/create";
+import { presetCommand } from "../../src/commands/create/scaffold";
 import type * as createProject from "../../src/lib/create-project";
 import { logger } from "../../src/lib/utils/logger";
+import { SHADCN_PACKAGE } from "../../src/lib/utils/package-manager";
 
 const mocks = vi.hoisted(() => ({
   downloadProject: vi.fn<typeof createProject.downloadProject>(),
@@ -138,6 +140,69 @@ describe("create failure cleanup", () => {
     await expectCreateToFail();
 
     expect(fs.existsSync(target)).toBe(false);
+  });
+
+  it("keeps the project when only installing its dependencies failed", async () => {
+    mocks.scaffoldProject.mockImplementationOnce(async (_repoPath, destDir) => {
+      fs.mkdirSync(destDir);
+      fs.writeFileSync(
+        path.join(destDir, "package.json"),
+        JSON.stringify({ scripts: { "format:fix": "x" } }),
+      );
+    });
+    const binDir = path.join(path.dirname(target), "bin");
+    fs.mkdirSync(binDir);
+    const log = path.join(path.dirname(target), "log");
+    for (const name of ["npm", "npx"]) {
+      fs.writeFileSync(
+        path.join(binDir, name),
+        `#!/bin/sh\necho ${name} >> "${log}"\nexit 1\n`,
+        { mode: 0o755 },
+      );
+      fs.writeFileSync(
+        path.join(binDir, `${name}.cmd`),
+        `@echo ${name}>> "${log}"\r\n@exit /b 1\r\n`,
+      );
+    }
+    vi.stubEnv("PATH", `${binDir}${path.delimiter}${process.env["PATH"]}`);
+    const info = vi.spyOn(logger, "info").mockImplementation(() => {});
+    const error = vi.spyOn(logger, "error").mockImplementation(() => {});
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+      info.mockRestore();
+      error.mockRestore();
+    });
+
+    onTestFinished(() => {
+      process.exitCode = undefined;
+    });
+
+    await create.parseAsync(
+      [
+        target,
+        "--use-npm",
+        "--skills",
+        "--preset",
+        "https://example.com/preset.json?a=1&b=2",
+      ],
+      { from: "user" },
+    );
+
+    expect(process.exitCode).toBe(1);
+    expect(fs.readFileSync(log, "utf8").trim()).toBe("npm");
+    expect(fs.existsSync(path.join(target, "package.json"))).toBe(true);
+    expect(error).toHaveBeenCalledWith(
+      expect.stringContaining("npm install exited with code 1"),
+    );
+    const lines = info.mock.calls.flat();
+    const steps = lines.slice(lines.indexOf("  npm install"), -1);
+    expect(steps).toEqual([
+      "  npm install",
+      `  npx --yes ${SHADCN_PACKAGE} add @assistant-ui/utils`,
+      `  ${presetCommand("https://example.com/preset.json?a=1&b=2", "npm")}`,
+      expect.stringMatching(/skills@\S+ add /),
+      "  npm run format:fix",
+    ]);
   });
 
   it("empties an existing directory the failed run wrote into", async () => {
@@ -309,6 +374,19 @@ describe("create failure cleanup", () => {
       exit.mockRestore();
       kill.mockRestore();
     }
+  });
+});
+
+describe("presetCommand", () => {
+  const add = `npx --yes ${SHADCN_PACKAGE} add`;
+  it.each([
+    ["linux", "https://x.dev/p?a=1&b=$(id)", "'https://x.dev/p?a=1&b=$(id)'"],
+    ["win32", "https://x.dev/p?a=1&b=2", '"https://x.dev/p?a=1&b=2"'],
+    ["win32", "https://x.dev/p?b=$(id)", "YOUR_PRESET_URL"],
+    ["win32", "https://x.dev/p?b=%PATH%", "YOUR_PRESET_URL"],
+    ["win32", 'https://x.dev/p?b="&calc', "YOUR_PRESET_URL"],
+  ] as const)("on %s prints %s as %s", (platform, url, printed) => {
+    expect(presetCommand(url, "npm", platform)).toBe(`${add} ${printed}`);
   });
 });
 

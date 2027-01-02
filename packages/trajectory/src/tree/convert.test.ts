@@ -96,6 +96,131 @@ describe("toTree", () => {
     });
   });
 
+  it.each<[string, Partial<Step>, string[]]>([
+    ["why it failed", { error: { message: "Offline" } }, ["Offline"]],
+    [
+      "that the context was compacted",
+      { compaction: { boundary: "replace" } },
+      ["The agent went on from a summary of what is above."],
+    ],
+    [
+      "the summary under that",
+      { compaction: { summary: "The cart is fixed.\n" } },
+      [
+        "The agent went on from a summary of what is above.\nThe cart is fixed.",
+      ],
+    ],
+    [
+      "its own words, where it has some",
+      {
+        content: [{ type: "text", text: "Lost the connection" }],
+        error: { message: "Offline" },
+      },
+      ["Lost the connection"],
+    ],
+    ["nothing for an error without a reason", { error: { code: "x" } }, []],
+    [
+      "both, for a compaction that also failed",
+      { compaction: {}, error: { message: "Offline" } },
+      ["The agent went on from a summary of what is above.", "Offline"],
+    ],
+  ])("says in a system step %s", (_, step, said) => {
+    const tree = toTree(doc([{ source: "system", content: [], ...step }]));
+    expect(stepsOf(tree)[0]!.children.map((c) => textOf(c as Part))).toEqual(
+      said,
+    );
+  });
+
+  it("marks a system part that says what went wrong", () => {
+    const failed = (step: Partial<Step>) =>
+      stepsOf(
+        toTree(doc([{ source: "system", content: [], ...step }])),
+      )[0]!.children.map((c) => (c.data as { failed?: true }).failed);
+    const error = { message: "Offline" };
+    expect(failed({ error })).toEqual([true]);
+    expect(failed({ compaction: {} })).toEqual([undefined]);
+    expect(failed({ compaction: {}, error })).toEqual([undefined, true]);
+    expect(failed({ compaction: {}, error: { code: "x" } })).toEqual([
+      undefined,
+    ]);
+    const content = [{ type: "text", text: "Lost the connection" }];
+    expect(failed({ content })).toEqual([undefined]);
+    expect(failed({ content, error })).toEqual([true]);
+    expect(failed({ content, compaction: {}, error })).toEqual([
+      undefined,
+      true,
+    ]);
+  });
+
+  it.each([
+    ["reminder", "<system-reminder>Be brief</system-reminder>"],
+    [
+      "notice",
+      "<task-notification><summary>Tests passed</summary></task-notification>",
+    ],
+  ])("keeps what a system step records next to a %s", (kind, text) => {
+    const tree = toTree(
+      doc([
+        {
+          source: "system",
+          content: [{ type: "text", text: `${text}\n\n${text}` }],
+          compaction: {},
+          error: { message: "Offline" },
+        },
+      ]),
+    );
+    const parts = stepsOf(tree)[0]!.children as Part[];
+    expect(parts.map((p) => p.data.part)).toEqual([
+      "system",
+      "system",
+      kind,
+      kind,
+    ]);
+    expect(textOf(parts[1]!)).toBe("Offline");
+    expect(toHtml(toHast(tree!))).toContain(
+      '<li class="system" data-status="failed"><p>Offline</p></li>',
+    );
+  });
+
+  it("labels media a step carries instead of dropping it", () => {
+    const image = {
+      type: "image",
+      source: { media_type: "image/png", uri: "data:image/png;base64,AA" },
+    };
+    const captioned = (text: string) => ({ ...image, text });
+    const tree = toTree(
+      doc([
+        {
+          source: "user",
+          content: [
+            { type: "text", text: "Check the tile" },
+            image,
+            captioned("Prompt caption"),
+          ],
+        },
+        agent([
+          {
+            action_id: "r",
+            name: "Read",
+            arguments: { file_path: "/repo/tile.png" },
+            output: [image, captioned("Tool caption")],
+          },
+        ]),
+        { source: "agent", content: [image, captioned("Agent caption")] },
+      ]),
+    );
+    const [prompt, call, reply] = stepsOf(tree);
+    const promptText = textOf(prompt!.children[0] as Part);
+    expect(promptText).toContain("Check the tile");
+    expect(promptText).toContain("[image/png]");
+    expect(promptText).toContain("Prompt caption");
+    expect(JSON.stringify(call)).toContain("[image/png]");
+    expect(JSON.stringify(call)).toContain("Tool caption");
+    expect(textOf(reply!.children[0] as Part)).toContain("[image/png]");
+    expect(textOf(reply!.children[1] as Part)).toContain("Agent caption");
+    expect(JSON.stringify(tree)).not.toContain("base64,AA");
+  });
+
   it("places a subagent after the step whose call started it", () => {
     const tree = toTree(
       doc(
@@ -221,8 +346,45 @@ describe("toHast", () => {
     )!;
     const html = toHtml(toHast(tree));
     expect(html).toContain("<details><summary>List files</summary>");
-    expect(html).toContain('<pre><code class="language-bash">ls</code></pre>');
+    expect(html).toContain(
+      '<pre dir="ltr" style="text-align:left"><code class="language-bash">ls</code></pre>',
+    );
     expect(html).toContain("<pre><code>a.ts</code></pre>");
     expect(html).toContain('<li class="text"><p>Looking.</p></li>');
+  });
+
+  it("reads code left to right on any page and lets prose follow it", () => {
+    const write = (name: string, content: string) => ({
+      action_id: name,
+      name: "Write",
+      arguments: { file_path: `/repo/${name}`, content },
+      output: [{ type: "text" as const, text: "Created." }],
+    });
+    const tree = toTree(
+      doc([
+        agent(
+          [
+            write("e.ts", "run();\n"),
+            write("README.md", "مرحبا.\n"),
+            { action_id: "c", name: "Bash", arguments: { command: "run;" } },
+          ],
+          "- Run:\n\n  ```ts\n  run();\n  ```\n\n```text\nجاهز.\n```",
+        ),
+      ]),
+    )!;
+    const before = structuredClone(tree);
+    const html = toHtml(toHast(tree));
+    const ltr = '<pre dir="ltr" style="text-align:left">';
+    expect(html).toContain(`${ltr}<code class="language-ts">run();`);
+    expect(html).toContain(`${ltr}<code class="language-diff">+run();`);
+    expect(html).toContain('<pre><code class="language-diff">+مرحبا.');
+    expect(html).toContain('<pre><code class="language-text">جاهز.');
+    expect(html).toContain('<summary><span dir="ltr">run;</span></summary>');
+    expect(tree).toEqual(before);
+
+    const block = (stepsOf(tree)[0]!.children[0] as Part).children.at(-1)!;
+    if (block.type !== "element") throw new Error("no code block");
+    block.children = [...block.children, { type: "text", value: "after" }];
+    expect(toHtml(toHast(tree))).toContain("</code>after</pre>");
   });
 });

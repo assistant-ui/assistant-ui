@@ -1,5 +1,17 @@
 # setup-agent
 
+## 0.2.9
+
+### Patch Changes
+
+- [#12066](https://github.com/assistant-ui/assistant-ui/pull/12066) [`d2f94b2`](https://github.com/assistant-ui/assistant-ui/commit/d2f94b2ef388b127309c2eecd31b334722638f62) - fix: refuse `--flag=value` instead of ignoring the value, so `env --file=.env` no longer writes the key to `.env.local` ([@greglum](https://github.com/greglum))
+
+## 0.2.8
+
+### Patch Changes
+
+- [#11991](https://github.com/assistant-ui/assistant-ui/pull/11991) [`59f9745`](https://github.com/assistant-ui/assistant-ui/commit/59f97455da28fe42a7017ba0f3f2b8e39d159306) - keep emoji intact when a refused guide step is shortened in the error. ([@sameerkali](https://github.com/sameerkali))
+
 ## 0.2.7
 
 ### Patch Changes

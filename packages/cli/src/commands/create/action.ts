@@ -28,8 +28,10 @@ import {
   createProjectCleanup,
   downloadAndTransformProject,
   formatCreatedProject,
+  presetCommand,
+  skillsCommand,
 } from "./scaffold";
-import { logProjectCreated } from "./output";
+import { logDependencyInstallFailed, logProjectCreated } from "./output";
 
 export interface CreateCommandOptions {
   template?: string;
@@ -147,7 +149,7 @@ export async function runCreate(
         resetProjectDir,
       });
 
-      if (installSkills) {
+      if (installSkills && !transformResult.dependencyInstallFailure) {
         await addAgentSkills({ absoluteProjectDir, pm, stdinIsTTY });
       }
     } catch (err) {
@@ -157,6 +159,25 @@ export async function runCreate(
       throw err;
     }
 
+    if (transformResult.dependencyInstallFailure) {
+      disarmCleanup();
+      logDependencyInstallFailed({
+        absoluteProjectDir,
+        displayProjectDir,
+        cdCommand,
+        pm,
+        transformResult,
+        laterCommands: [
+          ...(scaffoldSelector.preset
+            ? [presetCommand(scaffoldSelector.preset, pm)]
+            : []),
+          ...(installSkills ? [skillsCommand(pm, stdinIsTTY)] : []),
+        ],
+      });
+      process.exitCode = 1;
+      return;
+    }
+
     if (transformResult.registryInstallFailure) {
       disarmCleanup();
       logger.break();
@@ -164,6 +185,8 @@ export async function runCreate(
       logger.info("Retry the component install with:");
       logger.info(`  ${cdCommand}`);
       logger.info(`  ${transformResult.registryInstallFailure.retryCommand}`);
+      if (scaffoldSelector.preset)
+        logger.info(`  ${presetCommand(scaffoldSelector.preset, pm)}`);
       process.exit(1);
     }
 

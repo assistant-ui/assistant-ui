@@ -1,5 +1,11 @@
 # assistant-stream
 
+## 0.3.67
+
+### Patch Changes
+
+- [#12042](https://github.com/assistant-ui/assistant-ui/pull/12042) [`32b1bad`](https://github.com/assistant-ui/assistant-ui/commit/32b1badbf644fda0f267c254a7702a1fa63853c2) - fix(assistant-stream): a warning or info error no longer blocks the final message status, so a frontend tool call after one can continue the run ([@jimmyallinai](https://github.com/jimmyallinai))
+
 ## 0.3.66
 
 ### Patch Changes

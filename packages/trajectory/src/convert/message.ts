@@ -1,5 +1,6 @@
 // A step as the message a chat shows: plain JSON, small enough to send. A tool's output is a preview and its size.
 import type { Action, ContentPart, Step } from "../types.ts";
+import { RECEIPT } from "../tree/background.ts";
 import { MESSAGE_NAMESPACE, type ChannelStep } from "./claude-code-channels.ts";
 import { shorten, writeJson } from "./json.ts";
 import { NAMESPACE } from "./shared.ts";
@@ -54,12 +55,16 @@ export interface MessageCall {
    */
   input: Record<string, unknown>;
   inputBytes?: number;
-  /** The first 2,000 characters of the output, once there is some. */
+  /** The first 2,000 characters of the output, once there is some. A command left running keeps what names its task, last. */
   preview?: string;
   /** The whole output's size in UTF-8, when it is text and the harness's record holds the whole of it. */
   bytes?: number;
   /** Why it failed, where its output doesn't say it. */
   error?: string;
+  /** Experimental. Why it has no output of its own: it wasn't allowed, by a person or a rule, or the turn was stopped. Claude Code's alone. */
+  ended?: "denied" | "stopped";
+  /** Experimental. What a person answered to a question the agent asked with this call, by the question's text. Claude Code's alone. */
+  answers?: Record<string, string>;
   /** For a call that started a sub-agent. `thread`: its own conversation, once the record names it. */
   subagent?: { name?: string; thread?: string };
 }
@@ -78,6 +83,15 @@ export const head = (text: string, max: number) =>
   text.length <= max
     ? text
     : text.slice(0, /[\uD800-\uDBFF]/.test(text[max - 1]!) ? max - 1 : max);
+
+/** A command's output's start. What says that it was left running, and names its task, can stand further down: that stays, last. */
+export function startOf(text: string, max: number): string {
+  const start = head(text, max);
+  const receipt = start === text ? undefined : RECEIPT.exec(text)?.[0];
+  return receipt === undefined || start.includes(receipt)
+    ? start
+    : `${head(text, Math.max(0, max - receipt.length - 1))}\n${receipt}`;
+}
 
 /** A call's output as one text, and its size where it is text and the record holds the whole of it. */
 export function outputOf(action: Action): { text?: string; bytes?: number } {
@@ -110,6 +124,10 @@ function callOf(action: Action, isRunning: boolean): MessageCall {
   const { text: output, bytes } = outputOf(action);
   const { agent_name: name, trajectory_id: thread } =
     action.canonical?.subagent ?? {};
+  const { ended, answers } = (action.extensions?.[NAMESPACE] ?? {}) as Pick<
+    MessageCall,
+    "ended" | "answers"
+  >;
   const why = action.errored ? action.error?.message : undefined;
   return {
     type: "call",
@@ -126,10 +144,15 @@ function callOf(action: Action, isRunning: boolean): MessageCall {
     ...(isKnown &&
       JSON.stringify(input) !== json && { inputBytes: bytesOf(json) }),
     ...(output !== undefined && {
-      preview: head(output, PREVIEW),
+      preview: (action.canonical?.shell_command ? startOf : head)(
+        output,
+        PREVIEW,
+      ),
       ...(bytes !== undefined && { bytes }),
     }),
     ...(why && !output?.startsWith(why) && { error: head(why, PREVIEW) }),
+    ...(ended && { ended }),
+    ...(answers && { answers }),
     ...(action.canonical?.subagent && {
       subagent: { ...(name && { name }), ...(thread && { thread }) },
     }),

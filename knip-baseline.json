@@ -12,7 +12,6 @@
     "packages/react-ink/package.json": ["assistant-cloud"],
     "packages/react-native/package.json": ["assistant-cloud"],
     "packages/react-pi/package.json": ["@standard-schema/spec"],
-    "packages/x-buildutils/package.json": ["babel-plugin-react-compiler"],
     "packages/x-react18/package.json": [
       "@types/react-dom-v18",
       "@types/react-v18",
@@ -23,11 +22,15 @@
   "devDependencies": {
     "package.json": ["sharp"],
     "packages/ai-sdk/package.json": ["@types/json-schema"],
-    "packages/assistant-stream/package.json": ["ai-v6", "ioredis-v5"],
+    "packages/assistant-stream/package.json": [
+      "ai-v6",
+      "ioredis-v5",
+      "redis-v5"
+    ],
     "packages/cloud/package.json": ["ai-v6"],
     "packages/generative-frame/package.json": ["react-native-web"],
     "packages/generative-ui/package.json": ["react-native-web"],
-    "packages/markdown/package.json": ["react-native-web"],
+    "packages/markdown-renderers/package.json": ["react-native-web"],
     "packages/mcp-docs-server/package.json": ["@modelcontextprotocol/core"],
     "packages/react-data-stream/package.json": ["@types/json-schema"],
     "packages/react-devtools/package.json": ["@assistant-ui/tap"],
@@ -38,6 +41,7 @@
     "packages/remote-components-vite/package.json": [
       "@assistant-ui/remote-components-react"
     ],
+    "packages/trajectory/package.json": ["statewire-v038"],
     "packages/ui/package.json": [
       "@assistant-ui/x-buildutils",
       "@types/markdown-it",
@@ -374,7 +378,6 @@
     "packages/solid/src/primitives/threadListStructural.test.ts": ["react"],
     "packages/solid/src/testUtils.ts": ["react"],
     "packages/svelte/src/__tests__/clients.ts": ["react"],
-    "packages/vue/src/__tests__/fixtures.ts": ["react"],
-    "packages/x-buildutils/src/declared-imports.ts": ["pkg"]
+    "packages/vue/src/__tests__/fixtures.ts": ["react"]
   }
 }

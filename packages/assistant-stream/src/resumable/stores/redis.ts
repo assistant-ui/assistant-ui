@@ -28,7 +28,7 @@ interface NodeRedisMultiCommand {
   execAsPipeline(): Promise<unknown>;
 }
 
-/** Structural subset of node-redis v5 used by the adapter. */
+/** Structural subset of node-redis v5 and v6 used by the adapter. */
 export interface NodeRedisLike {
   set(
     key: string,
@@ -46,7 +46,7 @@ export interface NodeRedisLike {
 
 /**
  * Resumable stream store backed by [`redis`](https://www.npmjs.com/package/redis)
- * v5. Expects a connected client; cluster routing relies on the shared
+ * v5 or v6. Expects a connected client; cluster routing relies on the shared
  * `{streamId}` hash tag baked into the key scheme.
  */
 export function createRedisResumableStreamStore(

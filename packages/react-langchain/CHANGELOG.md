@@ -1,5 +1,13 @@
 # @assistant-ui/react-langchain
 
+## 0.1.6
+
+### Patch Changes
+
+- [#12028](https://github.com/assistant-ui/assistant-ui/pull/12028) [`a70fb9d`](https://github.com/assistant-ui/assistant-ui/commit/a70fb9d5436b1fa7b97d874a64595960617404a1) - fix(react-langchain, react-langgraph): show reasoning from DeepSeek, xAI, Groq and Ollama models ([@mahmadmanzoor](https://github.com/mahmadmanzoor))
+- Updated dependencies [[`32b1bad`](https://github.com/assistant-ui/assistant-ui/commit/32b1badbf644fda0f267c254a7702a1fa63853c2)]:
+  - assistant-stream@0.3.67
+
 ## 0.1.5
 
 ### Patch Changes

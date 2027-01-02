@@ -1,5 +1,45 @@
 # assistant-ui
 
+## 0.0.151
+
+### Patch Changes
+
+- [#11947](https://github.com/assistant-ui/assistant-ui/pull/11947) [`fa1f78a`](https://github.com/assistant-ui/assistant-ui/commit/fa1f78ac4c5deb61f25fdb0d007d7477040be50b) - chore: update dependencies ([@Yonom](https://github.com/Yonom))
+- Updated dependencies [[`d2f94b2`](https://github.com/assistant-ui/assistant-ui/commit/d2f94b2ef388b127309c2eecd31b334722638f62)]:
+  - setup-agent@0.2.9
+
+## 0.0.150
+
+### Patch Changes
+
+- [#12093](https://github.com/assistant-ui/assistant-ui/pull/12093) [`fa9f69b`](https://github.com/assistant-ui/assistant-ui/commit/fa9f69b0f548618fa0e28bca0f195b7a740aaa80) - feat(cli): coding agents can run `add` in a project with a `components.json` and `init --yes` in a Next.js App Router project without one, with the default `@/*` import alias and without files it would replace, outside a setup session; the agent gate, `--help`, the READMEs and the `@assistant-ui/react` entry comment name these commands first, and `setup` everywhere else; `init` replaces the home page only when git shows that it is still the one `create-next-app` committed, and otherwise says where to render the assistant ([@Yonom](https://github.com/Yonom))
+
+- [#12118](https://github.com/assistant-ui/assistant-ui/pull/12118) [`b06966f`](https://github.com/assistant-ui/assistant-ui/commit/b06966fbf643fb36cffba6839fadf1fbfa26afe4) - fix(cli): `create` keeps the project folder when only installing its dependencies failed, and prints the commands that finish it; a second `create` into that folder stops until the folder is empty ([@Yonom](https://github.com/Yonom))
+
+- [#12119](https://github.com/assistant-ui/assistant-ui/pull/12119) [`d2dfb91`](https://github.com/assistant-ui/assistant-ui/commit/d2dfb9176ae077e3a8f919aa72cc9fd55fdd256c) - fix(cli): `init` no longer replaces files without asking, and `init` and `add` no longer report success when files are missing ([@Yonom](https://github.com/Yonom))
+  
+  - `init --yes` in a project that has one of the files it writes with other content (such as `lib/utils.ts` or `components/ui/button.tsx`) lists them, changes nothing and exits with code 1. Pass `--overwrite` to replace them as before. Without `--yes`, it asks.
+  - `init` exits with code 1 when shadcn stopped before all files were written, and in a Next.js project without the App Router, where its files never built.
+  - `add` without a terminal exits with code 1 and lists what is missing when shadcn stopped at a file of yours, where it printed a success message. This check does not cover `--path`.
+
+## 0.0.149
+
+### Patch Changes
+
+- [#12098](https://github.com/assistant-ui/assistant-ui/pull/12098) [`bbacac4`](https://github.com/assistant-ui/assistant-ui/commit/bbacac464437d71f5ee3d94f4412ba74d1ccabbf) - fix(cli): `add` exits with code 1 and says what to do when a project has no `components.json` and nobody can answer shadcn's questions, instead of reporting success with nothing added ([@Yonom](https://github.com/Yonom))
+
+- [#12104](https://github.com/assistant-ui/assistant-ui/pull/12104) [`8d7c9ba`](https://github.com/assistant-ui/assistant-ui/commit/8d7c9ba0e0cd2fd9deb68653815dace4e7b1150a) - fix: a new app from `assistant-ui create --native` passes its own `typecheck`: the paths into the assistant-ui repository are removed from every root tsconfig, not only `tsconfig.json` ([@Yonom](https://github.com/Yonom))
+
+## 0.0.148
+
+### Patch Changes
+
+- [#11983](https://github.com/assistant-ui/assistant-ui/pull/11983) [`c6c05dc`](https://github.com/assistant-ui/assistant-ui/commit/c6c05dc5812fbda4c0acb6af3a122e4fc6f50ac8) - Keep code blocks left-to-right in the cloud-harness starter, so trailing punctuation stays at the end of each line on right-to-left pages. ([@PohTeyToe](https://github.com/PohTeyToe))
+
+- [#11933](https://github.com/assistant-ui/assistant-ui/pull/11933) [`0fa7d04`](https://github.com/assistant-ui/assistant-ui/commit/0fa7d04d045cb77f9b7dfb79e53a35a4757d7e06) - Wrap long filenames in attachment and Remove tooltips in the `cloud-harness` starter. ([@PohTeyToe](https://github.com/PohTeyToe))
+- Updated dependencies [[`59f9745`](https://github.com/assistant-ui/assistant-ui/commit/59f97455da28fe42a7017ba0f3f2b8e39d159306)]:
+  - setup-agent@0.2.8
+
 ## 0.0.147
 
 ### Patch Changes

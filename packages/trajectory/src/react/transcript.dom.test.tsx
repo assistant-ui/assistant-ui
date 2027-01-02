@@ -21,6 +21,15 @@ import type {
 import { TrajectoryTranscript } from "./document.tsx";
 import { TrajectoryTreeTranscript } from "./transcript.tsx";
 
+const mocks = vi.hoisted(() => ({
+  highlight: vi.fn<typeof import("../tree.ts").highlight>(),
+}));
+vi.mock("../tree.ts", async (importOriginal) => {
+  const tree = await importOriginal<typeof import("../tree.ts")>();
+  mocks.highlight.mockImplementation(tree.highlight);
+  return { ...tree, highlight: mocks.highlight };
+});
+
 const doc = (actions: Action[]): TrajectoryDocument => ({
   meta: { schema_version: "trajectory-v1", document_type: "trajectories" },
   trajectories: [
@@ -84,6 +93,99 @@ beforeAll(() => {
 });
 
 afterEach(cleanup);
+
+it.each(["page", "shadow root"])(
+  "shows folded text from its start again once focus leaves it, in a %s",
+  (place) => {
+    const text = `${"Long enough to fold. ".repeat(40)}\n\n[one](https://one.example) and [two](https://two.example)`;
+    const run = doc([
+      {
+        action_id: "s",
+        name: "SendMessage",
+        arguments: { to: "w", message: text },
+      },
+    ]);
+    run.trajectories[0]!.steps.push(
+      {
+        source: "agent",
+        content: [{ type: "reasoning", reasoning: { text } }],
+      },
+      {
+        source: "system",
+        content: [
+          {
+            type: "text",
+            text: `<task-notification><tool-use-id>x</tool-use-id><result>${text}</result></task-notification>`,
+          },
+        ],
+      },
+    );
+    // jsdom has no layout: every thought is longer than its two lines.
+    const height = vi
+      .spyOn(Element.prototype, "scrollHeight", "get")
+      .mockReturnValue(100);
+    const { container } = render(
+      <TrajectoryTreeTranscript tree={toTree(run)} />,
+      place === "page"
+        ? {}
+        : {
+            container: document.body
+              .appendChild(document.createElement("div"))
+              .attachShadow({ mode: "open" })
+              .appendChild(document.createElement("div")),
+          },
+    );
+    height.mockRestore();
+    const root = container.getRootNode() as Document | ShadowRoot;
+    const row = container.querySelector<HTMLElement>(
+      "[data-action-id] button",
+    )!;
+    const folds = [...container.querySelectorAll("safe-hast")].map(
+      (prose) => prose.parentElement!,
+    );
+    expect(folds).toHaveLength(3);
+    for (const fold of folds) {
+      const [one, two] = fold.querySelectorAll("a");
+      one!.focus();
+      fold.scrollTop = 40;
+      fold.scrollLeft = 7;
+      two!.focus();
+      expect(fold.scrollTop).toBe(40);
+      // The window went to the background: the link keeps focus.
+      fireEvent.blur(two!);
+      expect(fold.scrollTop).toBe(40);
+      // A press on its text focuses the fold itself.
+      fold.focus();
+      expect(root.activeElement).toBe(fold);
+      expect(fold.scrollTop).toBe(40);
+      row.focus();
+      expect([fold.scrollTop, fold.scrollLeft]).toEqual([0, 0]);
+    }
+  },
+);
+
+it("sets an error the run hit apart from its notes", () => {
+  const run = doc([]);
+  run.trajectories[0]!.steps = [
+    {
+      source: "system",
+      compaction: {},
+      error: { message: "Usage limit reached\nTry later" },
+    },
+  ];
+  render(<TrajectoryTreeTranscript tree={toTree(run)} />);
+  const note = screen.getByRole("listitem", { name: "System" });
+  expect(note.textContent).toBe(
+    "The agent went on from a summary of what is above.",
+  );
+  expect(note.querySelector(".lucide-bell")).not.toBeNull();
+  const error = screen.getByRole("listitem", { name: "System error" });
+  expect(error.querySelector(".lucide-circle-alert")).not.toBeNull();
+  const reason = screen.getByRole("button", { name: "Usage limit reached" });
+  fireEvent.click(reason);
+  for (const said of [reason, screen.getByText("Try later")])
+    expect(said.className).toContain("text-red-600");
+});
 
 describe("TrajectoryTreeTranscript in a page", () => {
   it("wraps a written file's lines, each hanging past its indentation, and copies the file as written", async () => {
@@ -228,6 +330,34 @@ describe("TrajectoryTreeTranscript in a page", () => {
     expect(copy(diff, (s) => s.selectAllChildren(diff))).toBe(
       "   \tkeep();\n-\told();\n+\tnew();\n",
     );
+  });
+
+  it("reads code in a call left to right on any page and lets prose follow it", async () => {
+    const write = (name: string): Action => ({
+      action_id: name,
+      name: "Write",
+      arguments: { file_path: `/repo/${name}`, content: "one\n" },
+      output: [{ type: "text", text: "Created." }],
+    });
+    const other: Action = {
+      action_id: "other",
+      name: "lookup",
+      arguments: { query: { text: "one" }, id: 7 },
+      output: [{ type: "text", text: "Found." }],
+    };
+    for (const [action, dir] of [
+      [write("e.ts"), "ltr"],
+      [write("README.md"), ""],
+      [other, "ltr"],
+    ] as const) {
+      const { unmount } = await draw([action]);
+      const call = await open(action.name!);
+      const code = [...call.querySelectorAll("pre")].find((pre) =>
+        pre.textContent!.replace(/\u2060/g, "").includes("one"),
+      )!;
+      expect(code.dir).toBe(dir);
+      unmount();
+    }
   });
 
   it("still draws a tree from before the change was kept exactly", async () => {
@@ -462,20 +592,121 @@ describe("TrajectoryTreeTranscript in a page", () => {
   });
 
   it("converts and highlights a document through TrajectoryTranscript", async () => {
+    const windows = "C:\\repo\\src\\section-27\\index.ts";
+    const pattern = String.raw`\bfrom \"a\/b\"`;
     render(
       <TrajectoryTranscript
         document={doc([
           {
             action_id: "read",
             name: "Read",
-            arguments: { file_path: "/repo/src/index.ts" },
+            arguments: { file_path: "/repo/src/section-27/index.ts" },
             output: [{ type: "text", text: "export const ok = true;\n" }],
           },
+          {
+            action_id: "windows",
+            name: "Read",
+            arguments: { file_path: windows },
+          },
+          { action_id: "grep", name: "Grep", arguments: { pattern } },
         ])}
       />,
     );
-    expect(await screen.findByText("Read")).not.toBeNull();
-    expect(await screen.findByText("src/index.ts")).not.toBeNull();
+    for (const name of ["src/section-27/index.ts", windows]) {
+      const path = await screen.findByText(name);
+      expect(path.querySelectorAll("wbr")).toHaveLength(
+        name.split(/[\\/]/).length - 1,
+      );
+      expect(copy(path, (s) => s.selectAllChildren(path))).toBe(name);
+    }
+    expect(screen.getByText(pattern).querySelector("wbr")).toBeNull();
+  });
+
+  it("keeps the colors and rows of a document's earlier calls as it grows, also while they are still being colored", async () => {
+    const call = (id: string): Action => ({
+      action_id: id,
+      name: "Bash",
+      arguments: { command: `if true; then echo "${id}"; fi` },
+    });
+    const calls = (count: number) =>
+      doc(["one", "two", "three", "four"].slice(0, count).map(call));
+    const row = (id: string) =>
+      document.querySelector(`[data-action-id="${id}"]`)!;
+    const colors = (id: string) =>
+      row(id).querySelectorAll("code [style*='--aui-tok-keyword']").length;
+    let finishFirst = () => {};
+    const first = new Promise<void>((resolve) => {
+      finishFirst = resolve;
+    });
+    mocks.highlight.mockImplementationOnce(async (tree) => {
+      await first;
+      return highlight(tree);
+    });
+    const { rerender } = render(<TrajectoryTranscript document={calls(1)} />);
+    await waitFor(() => expect(row("one")).not.toBeNull());
+    rerender(<TrajectoryTranscript document={calls(2)} />);
+    rerender(<TrajectoryTranscript document={calls(3)} />);
+    await waitFor(() => expect(colors("three")).toBeGreaterThan(0));
+    expect(colors("one")).toBe(0);
+    finishFirst();
+    await waitFor(() => {
+      for (const id of ["one", "two", "three"])
+        expect(colors(id)).toBeGreaterThan(0);
+    });
+
+    const earlier = ["one", "two", "three"].map(row);
+    const changed = vi.fn();
+    const observer = new MutationObserver(changed);
+    for (const element of earlier)
+      observer.observe(element, {
+        attributes: true,
+        characterData: true,
+        childList: true,
+        subtree: true,
+      });
+    rerender(<TrajectoryTranscript document={calls(4)} />);
+    await waitFor(() => expect(colors("four")).toBeGreaterThan(0));
+    observer.disconnect();
+    for (const [i, id] of ["one", "two", "three"].entries())
+      expect(row(id)).toBe(earlier[i]);
+    expect(changed).not.toHaveBeenCalled();
+
+    rerender(<TrajectoryTranscript document={calls(2)} />);
+    expect(row("three")).toBeNull();
+    for (const [i, id] of ["one", "two"].entries()) {
+      expect(row(id)).toBe(earlier[i]);
+      expect(colors(id)).toBeGreaterThan(0);
+    }
+  });
+
+  it("colors with the next document what it failed to color before", async () => {
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+    mocks.highlight.mockRejectedValueOnce(new Error("offline"));
+    const call = (id: string): Action => ({
+      action_id: id,
+      name: "Bash",
+      arguments: { command: `if true; then echo "${id}"; fi` },
+    });
+    const keywords = (id: string) =>
+      document.querySelectorAll(
+        `[data-action-id="${id}"] code [style*='--aui-tok-keyword']`,
+      ).length;
+    try {
+      const { rerender } = render(
+        <TrajectoryTranscript document={doc([call("one")])} />,
+      );
+      await waitFor(() => expect(consoleError).toHaveBeenCalled());
+      expect(keywords("one")).toBe(0);
+      rerender(
+        <TrajectoryTranscript document={doc([call("one"), call("two")])} />,
+      );
+      await waitFor(() => expect(keywords("one")).toBeGreaterThan(0));
+      expect(keywords("two")).toBeGreaterThan(0);
+    } finally {
+      consoleError.mockRestore();
+    }
   });
 
   it("resets turn keys and expanded state when switching runs while keeping mounted fallback deduplication", async () => {
@@ -923,12 +1154,12 @@ describe("a tree from another program, or a newer one", () => {
       />,
     );
     const line = container.querySelector<HTMLElement>("[data-command-line]")!;
-    expect(line.style.paddingInlineStart).toBe("min(0ch, 50%)");
-    expect(line.style.textIndent).toBe("min(0ch - min(0ch, 100%), 0px)");
+    expect(line.style.paddingInlineStart).toBe("0ch");
+    expect(line.style.textIndent).toBe("0ch");
     const guides = [...line.querySelectorAll<HTMLElement>(".w-px")];
     expect(guides.map((guide) => guide.style.left)).toEqual([
-      "max(0px, min(200ch, 50% - 1ch))",
-      "max(0px, min(0ch, 50% - 1ch))",
+      "max(6ch, min(200ch, 50% - 1ch))",
+      "0ch",
     ]);
   });
 
@@ -965,6 +1196,38 @@ describe("a tree from another program, or a newer one", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: /running/ }));
     expect(await screen.findByText("Piped to", { exact: false })).toBeTruthy();
+  });
+
+  it.each([
+    ["failed", "ls -a, failed: show the response"],
+    ["done", "ls -a, done: show the response"],
+    ["unknown", "ls -a: show the response"],
+  ])("names a command whose status is %s", async (status, name) => {
+    render(
+      <TrajectoryTreeTranscript tree={await treeWith(() => ({ status }))} />,
+    );
+    expect(screen.getByRole("button", { name })).toBeTruthy();
+  });
+
+  it("names a failed call once, with or without a task chip", async () => {
+    const view = async (task?: CallNode["task"]) => (
+      <TrajectoryTreeTranscript
+        tree={await treeWith(() => ({
+          shell: undefined,
+          status: "failed",
+          label: { verb: "Search" },
+          task,
+        }))}
+      />
+    );
+    const { rerender } = render(await view());
+    expect(
+      screen.getByRole("button", { name: /^Search\s*, failed$/ }),
+    ).toBeTruthy();
+    rerender(await view({ background: true, output: false }));
+    expect(
+      screen.getByRole("button", { name: /^Search\s*failed$/ }),
+    ).toBeTruthy();
   });
 
   it("names a running call of any other tool as one", async () => {

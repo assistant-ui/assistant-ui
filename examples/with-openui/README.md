@@ -13,6 +13,8 @@ npx assistant-ui@latest create my-app --example with-openui
 cd my-app
 ```
 
+The `overrides` in `package.json` let npm and Bun install OpenUI's packages beside `@assistant-ui/react` 0.16 and `zustand` 5, which their peer ranges don't name yet. Remove them once OpenUI widens the ranges.
+
 ### Environment Variables
 
 Create `.env.local`:
@@ -24,8 +26,7 @@ OPENAI_API_KEY=your-api-key-here
 ### Run
 
 ```bash
-pnpm install
-pnpm dev
+npm run dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000) to see the result.

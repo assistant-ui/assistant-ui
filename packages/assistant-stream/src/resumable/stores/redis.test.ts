@@ -13,11 +13,15 @@ const REDIS_TESTS_DISABLED =
 
 // The peer union is only honest if each vitest leg loads the major it claims:
 // a broken alias would silently re-run the v6 suite and report both covered.
-it("loads the ioredis major this leg advertises", async () => {
-  const { version } = (await import("ioredis/package.json")) as unknown as {
+it("loads the ioredis and redis majors this leg advertises", async () => {
+  const ioredis = (await import("ioredis/package.json")) as unknown as {
     version: string;
   };
-  expect(version.split(".")[0]).toBe(process.env["IOREDIS_PEER_MAJOR"]);
+  const redis = (await import("redis/package.json")) as unknown as {
+    version: string;
+  };
+  expect(ioredis.version.split(".")[0]).toBe(process.env["IOREDIS_PEER_MAJOR"]);
+  expect(redis.version.split(".")[0]).toBe(process.env["REDIS_PEER_MAJOR"]);
 });
 
 const enc = new TextEncoder();

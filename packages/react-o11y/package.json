@@ -1,6 +1,6 @@
 {
   "name": "@assistant-ui/react-o11y",
-  "version": "0.0.51",
+  "version": "0.0.52",
   "description": "Observability primitives for @assistant-ui",
   "keywords": [
     "observability",
@@ -38,7 +38,7 @@
   "dependencies": {
     "@assistant-ui/store": "workspace:^",
     "@assistant-ui/tap": "workspace:^",
-    "@radix-ui/react-primitive": "^2.2.4"
+    "@radix-ui/react-primitive": "^2.2.6"
   },
   "peerDependencies": {
     "@types/react": "*",

@@ -1,6 +1,7 @@
 import { Command, Option } from "commander";
 import fs from "node:fs";
 import path from "node:path";
+import * as p from "@clack/prompts";
 import { runSpawn, SpawnExitError, SpawnSignalError } from "../lib/run-spawn";
 import { logger } from "../lib/utils/logger";
 import {
@@ -18,6 +19,14 @@ import {
   finishExistingProjectInit,
   snapshotProjectFonts,
 } from "../lib/init-finish";
+import {
+  blockingPaths,
+  fileList,
+  missingFiles,
+  previewInit,
+  readShadcnProject,
+  type ShadcnProject,
+} from "../lib/shadcn-preview";
 import { create } from "./create";
 
 interface ExistingProjectInitPlan {
@@ -45,6 +54,15 @@ export function isNonInteractiveShell(
 ): boolean {
   return !stdinIsTTY;
 }
+
+/**
+ * True when shadcn supports the project as it is. In any other, `shadcn init`
+ * says what is missing and stops before it writes anything.
+ */
+const isSupportedByShadcn = (project: ShadcnProject) =>
+  project.frameworkName !== "manual" &&
+  project.tailwindCss !== null &&
+  project.importAlias !== null;
 
 export const init = new Command()
   .name("init")
@@ -125,9 +143,83 @@ export const init = new Command()
       );
       const [dlxCmd, dlxArgs] = dlxCommand(pm, targetDir);
 
+      logger.step("Checking which files init will write...");
+      const project = await readShadcnProject(pm, targetDir);
+      const unsupported =
+        project.frameworkName === "next-pages"
+          ? "init needs the Next.js App Router, in 'src/app' when the project has a 'src' folder and in 'app' otherwise, and this project has none there."
+          : project.importAlias?.startsWith("#")
+            ? "this project's import alias is in the 'imports' of its package.json, so init cannot tell which of your files it would replace."
+            : undefined;
+      if (unsupported !== undefined) {
+        logger.error(
+          [
+            `Nothing was changed: ${unsupported}`,
+            "To add only the chat components, run 'npx shadcn@latest init' and then 'npx assistant-ui@latest add thread'.",
+          ].join("\n"),
+        );
+        process.exitCode = 1;
+        return;
+      }
+      const files = isSupportedByShadcn(project)
+        ? await previewInit(
+            pm,
+            [resolveQuickStartRegistryUrl()],
+            project,
+            targetDir,
+          )
+        : [];
+      let overwrite: boolean = opts.overwrite;
+
+      const blocking = blockingPaths(files, targetDir);
+      if (blocking.length > 0) {
+        logger.error(
+          [
+            "Nothing was changed: init cannot write its files while these are in the way:",
+            ...fileList(blocking),
+            "Move or rename them, then run init again.",
+          ].join("\n"),
+        );
+        process.exitCode = 1;
+        return;
+      }
+
+      const replaced = files
+        .filter((file) => file.action === "overwrite")
+        .map((file) => file.path);
+      if (replaced.length > 0 && !overwrite) {
+        if (opts.yes) {
+          logger.error(
+            [
+              "Nothing was changed: init would replace these files of yours:",
+              ...fileList(replaced),
+              "Move or rename them, or pass '--overwrite' to replace them.",
+            ].join("\n"),
+          );
+          process.exitCode = 1;
+          return;
+        }
+        logger.warn(
+          [
+            "init will replace these files of yours:",
+            ...fileList(replaced),
+          ].join("\n"),
+        );
+        const replace = await p.confirm({
+          message: "Replace them?",
+          initialValue: false,
+        });
+        if (replace !== true) {
+          p.cancel("Nothing was changed.");
+          process.exitCode = 1;
+          return;
+        }
+        overwrite = true;
+      }
+
       const { initArgs, addArgs } = createExistingProjectInitPlan({
         yes: opts.yes,
-        overwrite: opts.overwrite,
+        overwrite,
       });
 
       const fontSnapshots = snapshotProjectFonts(targetDir);
@@ -135,7 +227,21 @@ export const init = new Command()
       const registryUrl = resolveQuickStartRegistryUrl(
         getComponentsJsonStyle(targetDir),
       );
-      await runSpawn(dlxCmd, [...dlxArgs, ...addArgs, registryUrl], targetDir);
+      const addCommand = [...dlxArgs, ...addArgs, registryUrl];
+      await runSpawn(dlxCmd, addCommand, targetDir);
+
+      const missing = missingFiles(files, targetDir);
+      if (missing.length > 0) {
+        logger.error(
+          [
+            "Initialization is not complete. shadcn did not write:",
+            ...fileList(missing),
+            `To finish, run '${[dlxCmd, ...addCommand].join(" ")}' in the project.`,
+          ].join("\n"),
+        );
+        process.exitCode = 1;
+        return;
+      }
 
       const finish = finishExistingProjectInit(targetDir, fontSnapshots);
 

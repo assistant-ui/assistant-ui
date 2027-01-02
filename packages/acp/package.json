@@ -39,9 +39,9 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@agentclientprotocol/sdk": "^2.15.0",
+    "@agentclientprotocol/sdk": "^2.16.1",
     "@assistant-ui/core": "^0.3.48",
-    "assistant-stream": "^0.3.66"
+    "assistant-stream": "^0.3.67"
   },
   "peerDependencies": {
     "@types/react": "*",

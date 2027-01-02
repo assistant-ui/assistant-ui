@@ -63,6 +63,80 @@ describe("a stranger's words as safe hast", () => {
     expect(textOf(tree)).toBe("Cat https://x.dev/d.png Bad In");
   });
 
+  it("ends a bare link before the marks around it and the words after them", () => {
+    const url = "https://a.com/x";
+    const text = `“${url}”은 "${url}"를 (${url})에서 «${url}», „${url}“ 「${url}」と “${url}“和`;
+    const tree = proseOf(text);
+    expect(hrefsIn(tree)).toEqual(Array(7).fill(url));
+    expect(textOf(tree)).toBe(text);
+  });
+
+  it("reads the addresses and marks after a bare link again", () => {
+    const tree = proseOf("「https://a.com/x」**と**「https://b.com/y」を");
+    expect(hrefsIn(tree)).toEqual(["https://a.com/x", "https://b.com/y"]);
+    expect(elementsIn(tree).map(({ tagName }) => tagName)).toContain("strong");
+    expect(textOf(tree)).toBe("「https://a.com/x」と「https://b.com/y」を");
+  });
+
+  it("keeps words after a bare link that alone would be a definition", () => {
+    const tree = proseOf("https://a.com/x[。]:b");
+    expect(hrefsIn(tree)).toEqual(["https://a.com/x"]);
+    expect(textOf(tree)).toBe("https://a.com/x[。]:b");
+  });
+
+  it("ends a bare link before a wide bracket, which begins an explanation far more often than it is in a path", () => {
+    for (const rest of ["（説明）", "（日本）/details"]) {
+      const tree = proseOf(`https://a.com/x${rest}`);
+      expect(hrefsIn(tree)).toEqual(["https://a.com/x"]);
+      expect(textOf(tree)).toBe(`https://a.com/x${rest}`);
+    }
+  });
+
+  it.each([
+    ["https://a.com/x[a]。", "https://a.com/x%5Ba%5D", "https://a.com/x[a]。"],
+    ["「www.a.com/x」と", "http://www.a.com/x", "「www.a.com/x」と"],
+    [
+      "https\\://a.com/x」\\*word\\*",
+      "https://a.com/x",
+      "https://a.com/x」*word*",
+    ],
+  ])("ends the link in %j whole, and its words stay", (text, url, words) => {
+    const tree = proseOf(text);
+    expect(hrefsIn(tree)).toEqual([new URL(url).href]);
+    expect(textOf(tree)).toBe(words);
+  });
+
+  it("keeps marks inside an address in its link", () => {
+    const urls = [
+      "it’s",
+      "a…b",
+      "a“b”字",
+      '?q="한국"&b',
+      "L’Oréal",
+      "wiki/Foo_(bar)",
+      "wiki/القدس،_فلسطين",
+    ].map((path) => `https://a.com/${path}`);
+    expect(hrefsIn(proseOf(urls.join(" ")))).toEqual(
+      urls.map((url) => new URL(url).href),
+    );
+  });
+
+  it("leaves written links and code alone", () => {
+    const url = "https://a.com/x”은";
+    const tree = proseOf(`[${url}](${url}) <${url}> \`${url}\``);
+    expect(hrefsIn(tree)).toEqual(Array(2).fill(new URL(url).href));
+  });
+
+  it("links many addresses with no space between them, and keeps every word", () => {
+    const text = "https://a.b”하";
+    const some = proseOf(text.repeat(100));
+    expect(hrefsIn(some)).toEqual(Array(100).fill("https://a.b/"));
+    expect(textOf(some)).toBe(text.repeat(100));
+    const most = proseOf(text.repeat(2_000));
+    expect(hrefsIn(most).length).toBeGreaterThan(0);
+    expect(textOf(most)).toBe(text.repeat(2_000));
+  });
+
   it("keeps only http, https and mailto links", () => {
     const urls = [
       "https://a.dev/x",

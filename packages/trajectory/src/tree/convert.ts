@@ -4,7 +4,8 @@ import type {
   TrajectoryWithSteps,
 } from "../types.ts";
 import { MESSAGE_NAMESPACE } from "../convert/claude-code-channels.ts";
-import { capitalize } from "./action.ts";
+import { COMPACTED } from "../format.ts";
+import { capitalize, mediaLabel } from "./action.ts";
 import { callOf } from "./call.ts";
 import { said, treeContext, type TreeContext } from "./context.ts";
 import {
@@ -68,6 +69,19 @@ const part = (
   data: { part: Part["data"]["part"] } & Record<string, unknown>,
 ) => ({ ...content, data: { ...content.data, ...data } }) as Part;
 
+/** The summary stands alone even when the step describes its own failure. */
+function recordsOf({ error, compaction }: Step, hasText: boolean): Part[] {
+  const records: Part[] = [];
+  if (compaction) {
+    const text = [COMPACTED, compaction.summary?.trim()].filter(Boolean);
+    records.push(part(plainOf(text.join("\n")), { part: "system" }));
+  }
+  const reason = error?.message?.trim();
+  if (!hasText && reason)
+    records.push(part(plainOf(reason), { part: "system", failed: true }));
+  return records;
+}
+
 /**
  * A step as the transcript draws it. `index` is its place among its
  * trajectory's steps; `original` is the step as `context`'s document holds
@@ -99,11 +113,19 @@ export function stepToTree(
     }
   } else if (step.source === "system") {
     const text = said(step);
-    for (const segment of text ? segmentsOf(text) : []) {
+    const segments = text ? segmentsOf(text) : [];
+    // A reminder or a notice has words, but not the step's own.
+    const hasText = segments.some((segment) => typeof segment === "string");
+    children.push(...recordsOf(step, hasText));
+    for (const segment of segments) {
       if (typeof segment === "string") {
         const tag = /^\s*<([A-Za-z][\w:-]*)/.exec(segment)?.[1];
         children.push(
-          part(plainOf(segment), { part: "system", ...(tag && { tag }) }),
+          part(plainOf(segment), {
+            part: "system",
+            ...(tag && { tag }),
+            ...(step.error && { failed: true }),
+          }),
         );
       } else if ("reminder" in segment) {
         children.push(part(plainOf(segment.reminder), { part: "reminder" }));
@@ -156,6 +178,12 @@ export function stepToTree(
         content.text?.trim()
       ) {
         children.push(part(proseOf(content.text.trim()), { part: "text" }));
+      } else if (content.source) {
+        children.push(
+          part(proseOf(content.text || mediaLabel(content)!), {
+            part: "text",
+          }),
+        );
       } else if (content.reasoning?.text?.trim()) {
         children.push(
           part(proseOf(content.reasoning.text.trim()), { part: "thought" }),

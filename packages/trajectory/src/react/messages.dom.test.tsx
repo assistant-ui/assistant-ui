@@ -6,7 +6,15 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from "vitest";
 import type { Message, MessageCall } from "../convert/message.ts";
 import { messageTree, plainMessageTree } from "../tree/message.ts";
 import type { CallNode, MessageTree } from "../tree/nodes.ts";
@@ -355,6 +363,32 @@ describe("TrajectoryMessage", () => {
     expect(chip()).toBe("done");
     onError.mockRestore();
   });
+
+  it.each([
+    ["nothing", {}],
+    ["nothing in it", { children: [null] }],
+    ["an element without children", { children: [{ type: "element" }] }],
+  ])(
+    "keeps the other messages when a stopped task's output has %s",
+    async (_, output) => {
+      const said = await message("a", [{ type: "text", text: "Still here" }]);
+      const stop = await message("b", [
+        call("k", "TaskStop", { task_id: "b1" }, { preview: "Stopped" }),
+      ]);
+      const [node] = stop.children as CallNode[];
+      const bare = {
+        ...stop,
+        children: [
+          null,
+          { ...node, children: [{ ...node!.children[0], output }] },
+        ],
+      } as unknown as MessageTree;
+      const onError = vi.spyOn(console, "error").mockImplementation(() => {});
+      onTestFinished(() => onError.mockRestore());
+      render(view([said, bare]));
+      expect(screen.getByText("Still here")).toBeTruthy();
+    },
+  );
 
   it("keeps a notification's result as written in its call", async () => {
     const launch = await message("a", [

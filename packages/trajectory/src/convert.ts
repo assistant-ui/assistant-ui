@@ -48,6 +48,7 @@ export {
 } from "./convert/codex.ts";
 export {
   logFormats,
+  readMedia,
   readOutput,
   readMessages,
   type LogEntry,
@@ -62,4 +63,6 @@ export {
 } from "./convert/t3code.ts";
 export { readT3CodeMessages } from "./convert/read-t3code-messages.ts";
 export { codexStream } from "./convert/codex-stream.ts";
+export { aheadOfLog } from "./convert/ahead-of-log.ts";
+export { claudeCodeStream } from "./convert/claude-code-stream.ts";
 export { codexStart } from "./convert/read-codex.ts";

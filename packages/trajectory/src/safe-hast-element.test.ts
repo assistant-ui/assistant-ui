@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { defineSafeHast } from "./safe-hast-element.ts";
 import { safeUrl, type SafeHast, type SafeNode } from "./safe-hast.ts";
 import { proseOf } from "./tree/markdown.ts";
@@ -40,6 +40,41 @@ describe("<safe-hast>", () => {
     );
   });
 
+  it("makes a table a named stop for the keyboard while it is wider than its box", () => {
+    const resized = new Map<Element, () => void>();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        callback: () => void;
+        constructor(callback: () => void) {
+          this.callback = callback;
+        }
+        observe(element: Element) {
+          resized.set(element, this.callback);
+        }
+      },
+    );
+    const node = draw(prose("| a |\n| - |\n| b |"));
+    vi.unstubAllGlobals();
+    const table = node.querySelector("table")!;
+    const box = table.parentElement!;
+    const resize = (element: Element, room: number, width: number) => {
+      vi.spyOn(box, "clientWidth", "get").mockReturnValue(room);
+      vi.spyOn(box, "scrollWidth", "get").mockReturnValue(width);
+      resized.get(element)?.();
+    };
+    resize(table, 320, 480);
+    expect(box.tabIndex).toBe(0);
+    expect(box.getAttribute("role")).toBe("group");
+    expect(box.title).toBe("Table");
+    expect(box.hasAttribute("aria-label")).toBe(false);
+    expect(table.getAttribute("title")).toBe("");
+    resize(box, 480, 481);
+    expect(box.tabIndex).toBe(-1);
+    expect(box.getAttribute("role")).toBeNull();
+    expect(box.title).toBe("");
+  });
+
   it("colors code by its tokens' classes", () => {
     const node = draw(
       root({
@@ -50,6 +85,17 @@ describe("<safe-hast>", () => {
     const token = node.querySelector<HTMLElement>("code > span")!;
     expect(token.textContent).toBe("let");
     expect(node.textContent).toBe("let a");
+  });
+
+  it("reads code left to right on any page and lets prose follow it", () => {
+    const node = draw(prose("```ts\nrun();\n```"));
+    expect(node.querySelector("pre")!.dir).toBe("ltr");
+    expect(node.querySelector("pre")!.style.textAlign).toBe("left");
+    node.tree = prose("```text\nجاهز.\n```");
+    expect(node.querySelector("pre")!.dir).toBe("");
+    node.tree = prose("```\nجاهز.\n```");
+    expect(node.querySelector("pre")!.dir).toBe("");
+    expect(node.querySelector("pre")!.style.textAlign).toBe("");
   });
 
   it("draws what it doesn't know as its text, and takes no property but its own", () => {
@@ -114,11 +160,13 @@ describe("<safe-hast>", () => {
     expect(script!.hasAttribute("href")).toBe(false);
   });
 
-  it("changes only what differs as its tree grows", () => {
+  it("keeps a selection in unchanged text as its tree grows", () => {
     const first = prose("# Title\n\nOne");
     const node = draw(first);
     const [title, words] = node.children;
     const word = words!.firstChild!;
+    const selection = window.getSelection()!;
+    selection.setBaseAndExtent(word, 3, word, 0);
     const grown = prose("# Title\n\nOne two\n\n- three");
     node.tree = {
       ...grown,
@@ -129,9 +177,26 @@ describe("<safe-hast>", () => {
     expect(node.innerHTML).toBe(
       "<h1>Title</h1><p>One two</p><ul><li>three</li></ul>",
     );
+    expect(selection.toString()).toBe("One");
+    node.tree = prose("# Title\n\nOne two &cop");
+    node.tree = prose("# Title\n\nOne two &copy; **three");
+    expect(words!.textContent).toBe("One two © **three");
+    expect(selection.toString()).toBe("One");
+    node.tree = prose("# Title\n\nOne two &copy; **three**");
+    expect(node.querySelector("strong")?.textContent).toBe("three");
+    expect(selection.toString()).toBe("One");
     node.tree = prose("Other");
     expect(node.innerHTML).toBe("<p>Other</p>");
   });
+
+  it.each(["One two three", "One **two**"])(
+    "doesn't throw after the page split its text: %s",
+    (next) => {
+      const node = draw(prose("One **two"));
+      (node.querySelector("p")!.firstChild as Text).splitText(2);
+      expect(() => (node.tree = prose(next))).not.toThrow();
+    },
+  );
 
   it("keeps a written tree's line breaks, and the page's own white-space for every other", () => {
     const written = { ...prose("One"), data: { written: true } } as SafeHast;

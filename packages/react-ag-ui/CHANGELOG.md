@@ -1,5 +1,20 @@
 # @assistant-ui/react-ag-ui
 
+## 0.1.24
+
+### Patch Changes
+
+- [#11947](https://github.com/assistant-ui/assistant-ui/pull/11947) [`fa1f78a`](https://github.com/assistant-ui/assistant-ui/commit/fa1f78ac4c5deb61f25fdb0d007d7477040be50b) - chore: update dependencies ([@Yonom](https://github.com/Yonom))
+
+## 0.1.23
+
+### Patch Changes
+
+- [#12061](https://github.com/assistant-ui/assistant-ui/pull/12061) [`7a27924`](https://github.com/assistant-ui/assistant-ui/commit/7a27924db7ed259afdd1980e1de103b4f98aceeb) - fix: send non-http image URLs as url sources instead of base64 data ([@greglum](https://github.com/greglum))
+- Updated dependencies [[`f39f66d`](https://github.com/assistant-ui/assistant-ui/commit/f39f66de882ff170bb4d7306a0e39fa885cd61cd), [`e8af39c`](https://github.com/assistant-ui/assistant-ui/commit/e8af39c347e5ba8ae0d02e2dc22cebc54af7d2d7), [`32b1bad`](https://github.com/assistant-ui/assistant-ui/commit/32b1badbf644fda0f267c254a7702a1fa63853c2)]:
+  - @assistant-ui/generative-ui@0.0.22
+  - assistant-stream@0.3.67
+
 ## 0.1.22
 
 ### Patch Changes

@@ -1,5 +1,18 @@
 import type { Element, ElementContent, Root } from "hast";
 import { totalsLine } from "../format.ts";
+import {
+  isLeftToRight,
+  type SafeElement,
+  type SafeNode,
+} from "../safe-hast.ts";
+import {
+  commandState,
+  stateWord,
+  statusOf,
+  stopOf,
+  stopsOf,
+  type Stops,
+} from "./background.ts";
 import { codeOf } from "./markdown.ts";
 import {
   textOf,
@@ -31,9 +44,35 @@ const h = (
   ),
 });
 
-const pre = (code: Code) => h("pre", {}, code);
+/**
+ * How a code block reads on any page. Firefox and WebKit give a list item's
+ * text the page's side, so `dir` alone leaves the lines on the right.
+ */
+const directionOf = (code: Code | SafeElement) =>
+  isLeftToRight(code) ? { dir: "ltr", style: "text-align:left" } : {};
 
-const details = (summary: string, ...body: ElementContent[]) =>
+/** A code block. `source`: the code it was made from, which says how it reads. */
+const pre = (code: Code, source: Code = code) =>
+  h("pre", directionOf(source), code);
+
+/** Prose, its code blocks with their direction. */
+const proseOf = (nodes: readonly SafeNode[]): ElementContent[] =>
+  nodes.map((node) => {
+    if (node.type !== "element") return node;
+    const [code] = node.children;
+    return {
+      ...node,
+      properties: {
+        ...node.properties,
+        ...(node.tagName === "pre" &&
+          code?.type === "element" &&
+          directionOf(code)),
+      },
+      children: proseOf(node.children),
+    } as Element;
+  });
+
+const details = (summary: string | Element, ...body: ElementContent[]) =>
   h("details", {}, h("summary", {}, summary), ...body);
 
 const firstLine = (text: string) => text.split("\n", 1)[0] ?? "";
@@ -84,7 +123,7 @@ function resultOf(result: ResultNode, call: CallNode): ElementContent[] {
     case "message":
       return [
         ...(result.message?.type === "root"
-          ? (result.message.children as ElementContent[])
+          ? proseOf(result.message.children)
           : result.message
             ? [pre(result.message)]
             : []),
@@ -94,14 +133,14 @@ function resultOf(result: ResultNode, call: CallNode): ElementContent[] {
       return [h("p", {}, (result.loaded ?? []).join(", ") || result.said)];
     case "skill":
       return call.instructions
-        ? (call.instructions.children as ElementContent[])
+        ? proseOf(call.instructions.children)
         : result.output
           ? [h("p", {}, result.output)]
           : [];
     case "task": {
       const notice = call.notices?.at(-1);
       const said = notice?.result ?? call.task?.result;
-      return said ? (said.children as ElementContent[]) : [];
+      return said ? proseOf(said.children) : [];
     }
     case "output":
       return [
@@ -111,12 +150,19 @@ function resultOf(result: ResultNode, call: CallNode): ElementContent[] {
   }
 }
 
-type Subagents = ReadonlyMap<string, SubagentNode[]>;
+/** What the tree's calls share: each one's subagents, and the background tasks that were stopped, by their ids. */
+interface Index {
+  subagents: ReadonlyMap<string, SubagentNode[]>;
+  stops: Stops;
+}
 
-function callOf(call: CallNode, subagents: Subagents): Element {
+function callOf(call: CallNode, index: Index): Element {
   const { label } = call;
+  const task = commandState(call, stopOf(call, index.stops));
+  // A command's direction is on a span, as on the summary it would move the line to the other side.
   const summary = call.shell
-    ? (call.shell.description ?? firstLine(call.shell.command))
+    ? (call.shell.description ??
+      h("span", { dir: "ltr" }, firstLine(call.shell.command)))
     : [label.verb, label.subject, metaText(label.meta)]
         .filter(Boolean)
         .join(" ");
@@ -125,7 +171,9 @@ function callOf(call: CallNode, subagents: Subagents): Element {
     body.push(...call.shell.pieces.map((piece) => pre(piece.code)));
   if (call.diff)
     body.push(
-      ...call.diff.hunks.map((hunk) => pre(hunkCode(hunk.code, hunk.kinds))),
+      ...call.diff.hunks.map((hunk) =>
+        pre(hunkCode(hunk.code, hunk.kinds), hunk.code),
+      ),
     );
   if (call.todos)
     body.push(
@@ -141,26 +189,27 @@ function callOf(call: CallNode, subagents: Subagents): Element {
         ),
       ),
     );
-  if (call.message) body.push(...(call.message.children as ElementContent[]));
+  if (call.message) body.push(...proseOf(call.message.children));
   body.push(...resultOf(call.children[0], call));
-  const nested = subagents.get(call.id) ?? [];
+  if (task) body.push(h("p", {}, stateWord(task)));
+  const nested = index.subagents.get(call.id) ?? [];
   if (nested.length)
     body.push(
-      h(
-        "ol",
-        {},
-        ...nested.flatMap((agent) => stepsOf(agent.children, subagents)),
-      ),
+      h("ol", {}, ...nested.flatMap((agent) => stepsOf(agent.children, index))),
     );
   return h(
     "li",
-    { className: ["call"], dataKind: call.kind, dataStatus: call.status },
+    {
+      className: ["call"],
+      dataKind: call.kind,
+      dataStatus: statusOf(call, task),
+    },
     details(summary, ...body),
   );
 }
 
 function partOf(part: Part): Element | undefined {
-  const content = part.children as ElementContent[];
+  const content = proseOf(part.children);
   const data = part.data;
   switch (data.part) {
     case "prompt":
@@ -184,7 +233,10 @@ function partOf(part: Part): Element | undefined {
       const [first = "", ...rest] = text.split("\n");
       return h(
         "li",
-        { className: ["system"] },
+        {
+          className: ["system"],
+          ...(data.failed && { dataStatus: "failed" }),
+        },
         rest.length
           ? details(first, h("pre", {}, rest.join("\n")))
           : h("p", {}, first),
@@ -208,14 +260,14 @@ function partOf(part: Part): Element | undefined {
 
 function stepsOf(
   children: readonly (StepNode | SubagentNode)[],
-  subagents: Subagents,
+  index: Index,
 ): Element[] {
   return children.flatMap((node) =>
     node.type !== "step" || node.hiddenBy !== undefined
       ? []
       : node.children.flatMap((child) => {
           const out =
-            child.type === "call" ? callOf(child, subagents) : partOf(child);
+            child.type === "call" ? callOf(child, index) : partOf(child);
           return out ? [out] : [];
         }),
   );
@@ -229,9 +281,13 @@ function stepsOf(
  */
 export function toHast(tree: TrajectoryNode): Root {
   const subagents = new Map<string, SubagentNode[]>();
+  const parts: (Part | CallNode)[] = [];
   const collect = (nodes: readonly (StepNode | SubagentNode)[]) => {
     for (const node of nodes) {
-      if (node.type !== "subagent") continue;
+      if (node.type !== "subagent") {
+        parts.push(...node.children);
+        continue;
+      }
       subagents.set(node.call, [...(subagents.get(node.call) ?? []), node]);
       collect(node.children);
     }
@@ -250,7 +306,11 @@ export function toHast(tree: TrajectoryNode): Root {
             {},
             [tree.model.name, tree.model.effort].filter(Boolean).join(" · "),
           ),
-        h("ol", {}, ...stepsOf(tree.children, subagents)),
+        h(
+          "ol",
+          {},
+          ...stepsOf(tree.children, { subagents, stops: stopsOf(parts) }),
+        ),
         totals.length > 0 && h("footer", {}, totals.join(" · ")),
       ),
     ],
