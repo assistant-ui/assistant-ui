@@ -10,9 +10,9 @@ import type { Line } from "../tree/nodes.ts";
 import { forClipboard, glued, plain, shortRuns } from "./command-text.ts";
 import { cn, TokenSpan, type Token } from "./content.tsx";
 
-/** The text, which may wrap after each of its slashes. */
-const wrapPath = (text: string) =>
-  text.split(/(?<=\/)/).map((part, i) => (
+/** A path, which may wrap after each of its separators. */
+const wrapPath = (path: string) =>
+  path.split(/(?<=[\\/])/).map((part, i) => (
     <Fragment key={i}>
       {i > 0 ? <wbr /> : null}
       {part}
@@ -24,6 +24,8 @@ const wrapPath = (text: string) =>
  * `…`, the home directory as `~`), the whole path on hover and in a copy.
  */
 export function ShortPaths({ text, whole }: { text: string; whole?: boolean }) {
+  // What isn't one path, such as a search's pattern, has slashes that separate nothing.
+  const draw = (part: string) => (whole ? wrapPath(part) : part);
   return (
     <span onCopy={(event) => copyExact(event, text)}>
       {shortRuns(text, text, 0, whole).map((run) =>
@@ -35,10 +37,10 @@ export function ShortPaths({ text, whole }: { text: string; whole?: boolean }) {
             className="before:content-[attr(data-short)]"
           >
             <span style={{ display: "none" }}>{run.path.hidden}</span>
-            {wrapPath(run.rest)}
+            {draw(run.rest)}
           </span>
         ) : (
-          wrapPath(run.text)
+          draw(run.text)
         ),
       )}
     </span>

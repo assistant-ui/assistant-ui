@@ -388,6 +388,7 @@ describe.skipIf(!browser)("a command's indent guides, in a browser", () => {
         verb: "Read",
         subject: `src/${"a".repeat(21)}/section-27/${"b".repeat(80)}`,
         mono: true,
+        whole: true,
       };
     });
     const mixed = htmlOf("ls && mkdir out");
@@ -405,14 +406,21 @@ describe.skipIf(!browser)("a command's indent guides, in a browser", () => {
       );
       const read = commands[1]!.querySelector("[data-command-line]")!;
       const words = document.createTreeWalker(call, NodeFilter.SHOW_TEXT);
-      let at = -1;
-      while (at < 0 && words.nextNode())
-        at = words.currentNode.textContent!.indexOf("section-27");
-      const range = document.createRange();
-      range.setStart(words.currentNode, at);
-      range.setEnd(words.currentNode, at + "section-27".length);
+      const linesOf = (name: string) => {
+        words.currentNode = call;
+        let at = -1;
+        while (at < 0 && words.nextNode())
+          at = words.currentNode.textContent!.indexOf(name);
+        const range = document.createRange();
+        range.setStart(words.currentNode, at);
+        range.setEnd(words.currentNode, at + name.length);
+        return range.getClientRects().length;
+      };
+      const row = call.querySelector("button")!;
       return {
-        lines: range.getClientRects().length,
+        folder: linesOf("section-27"),
+        file: linesOf("b".repeat(80)),
+        cut: row.scrollWidth - row.clientWidth,
         width: document.documentElement.scrollWidth,
         opacity: [call, commands[0]!, read].map((row) =>
           Number(getComputedStyle(row).opacity),
@@ -420,7 +428,9 @@ describe.skipIf(!browser)("a command's indent guides, in a browser", () => {
       };
     });
     await page.close();
-    expect(result.lines).toBe(1);
+    expect(result.folder).toBe(1);
+    expect(result.file).toBeGreaterThan(1);
+    expect(result.cut).toBe(0);
     expect(result.width).toBe(320);
     for (const opacity of result.opacity) {
       expect(opacity).toBeGreaterThanOrEqual(0.8);
