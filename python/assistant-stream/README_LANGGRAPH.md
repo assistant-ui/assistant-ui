@@ -33,7 +33,7 @@ def append_langgraph_event(
 ### Parameters
 
 - **state**: The state to mutate, normally `controller.state`. It is read and written with dictionary-style access.
-- **_namespace**: The LangGraph namespace for the event. It identifies the graph that owns the event; route the event to that graph's state (the root state for `()`, a subgraph state such as the one `get_tool_call_subgraph_state` returns for a nested namespace). Forwarding a nested event to the root state merges it into the root history, deletions included.
+- **_namespace**: The LangGraph namespace for the event. It identifies the graph that owns the event; route the event to that graph's state (the root state for `()`, a subgraph state such as the one `get_tool_call_subgraph_state` returns for a tool-call subgraph namespace). Forwarding a nested event to the root state merges it into the root history, deletions included.
 - **type**: The LangGraph stream mode that produced the event, either `"messages"` or `"updates"`.
 - **payload**: The raw chunk LangGraph yields for that stream mode, described below.
 
@@ -84,7 +84,7 @@ append_langgraph_event(controller.state, namespace, "updates", updates)
 
 ## Example Integration
 
-The events come straight from `graph.astream`, so a run callback forwards each one to `append_langgraph_event`. With `subgraphs=True`, resolve the state that owns each event from its namespace first — `get_tool_call_subgraph_state` returns the root state for the root namespace and the subgraph state for a nested one, so a subgraph's deletions stay in the subgraph's history instead of merging into the root's:
+The events come straight from `graph.astream`, so a run callback forwards each one to `append_langgraph_event`. Seed the controller state with the input messages first, the way the complete backend does, so the parent history the subgraph lookup inspects is present. With `subgraphs=True`, resolve the state that owns each event from its namespace first — `get_tool_call_subgraph_state` returns the root state for the root namespace and the tool-call subgraph state for a `tools` namespace, so that subgraph's deletions stay in its own history instead of merging into the root's. A nested namespace that is not a tool-call subgraph has no state in this example; route it to its own state, or skip it as below, rather than forwarding it to the root:
 
 ```python
 from assistant_stream import RunController, create_run
@@ -96,11 +96,16 @@ from assistant_stream.serialization import DataStreamResponse
 
 
 async def run_callback(controller: RunController):
+    controller.state["messages"] = [
+        message.model_dump() for message in input_messages
+    ]
     async for namespace, event_type, chunk in graph.astream(
         {"messages": input_messages},
         stream_mode=["messages", "updates"],
         subgraphs=True,
     ):
+        if namespace and namespace[0].split(":")[0] != "tools":
+            continue
         state = get_tool_call_subgraph_state(
             controller,
             namespace=namespace,
