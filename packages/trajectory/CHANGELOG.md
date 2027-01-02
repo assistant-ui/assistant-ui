@@ -1,5 +1,15 @@
 # @assistant-ui/trajectory
 
+## 0.2.5
+
+### Patch Changes
+
+- [#12147](https://github.com/assistant-ui/assistant-ui/pull/12147) [`ba24d69`](https://github.com/assistant-ui/assistant-ui/commit/ba24d69886e75d5dc0305849c2f02a2a040408ae) - A web address in a transcript that ends in a bracket of its own, as in `https://example.com/x[a]`, keeps it in its link. ([@Yonom](https://github.com/Yonom))
+
+- [#12145](https://github.com/assistant-ui/assistant-ui/pull/12145) [`c5b0a29`](https://github.com/assistant-ui/assistant-ui/commit/c5b0a29322d345dd884437d27b962cc9e299eda8) - A web address in a transcript ends before the closing quote or bracket around it, also where a Chinese, Japanese or Korean word follows without a space. `TREE_VERSION` is now 11, so a cache of converted steps converts them again once. ([@Yonom](https://github.com/Yonom))
+
+- [#12146](https://github.com/assistant-ui/assistant-ui/pull/12146) [`0a6b46a`](https://github.com/assistant-ui/assistant-ui/commit/0a6b46a1641e0794c3a85c61b32a52323e14428f) - Screen readers say which calls in a transcript failed and which commands are done; until now only their color said it. ([@Yonom](https://github.com/Yonom))
+
 ## 0.2.4
 
 ### Patch Changes
