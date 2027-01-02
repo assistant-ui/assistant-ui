@@ -12,7 +12,13 @@ import asyncio
 from typing import Any
 
 import pytest
-from langchain_core.messages import AIMessage, AIMessageChunk, HumanMessage, ToolMessage
+from langchain_core.messages import (
+    AIMessage,
+    AIMessageChunk,
+    HumanMessage,
+    RemoveMessage,
+    ToolMessage,
+)
 
 from assistant_stream.create_run import RunController
 from assistant_stream.modules.langgraph import (
@@ -246,6 +252,81 @@ async def test_updates_event_applies_every_update_of_a_node() -> None:
         "news": "none",
         "status": "done",
     }
+
+
+@pytest.mark.anyio
+async def test_updates_event_removes_messages_the_graph_deleted() -> None:
+    manager, ops = _manager_with_ops(
+        {
+            "messages": [
+                {"type": "human", "id": "h1", "content": "q1"},
+                {"type": "ai", "id": "a1", "content": "reply 1"},
+                {"type": "human", "id": "h2", "content": "q2"},
+                {"type": "ai", "id": "a2", "content": "reply 2"},
+            ]
+        }
+    )
+
+    append_langgraph_event(
+        manager.state,
+        (),
+        "updates",
+        {"trim": {"messages": [RemoveMessage(id="h1"), RemoveMessage(id="a1")]}},
+    )
+    manager.flush()
+
+    assert [m["content"] for m in manager.state_data["messages"]] == ["q2", "reply 2"]
+    assert any(op["type"] == "set" and op["path"] == ["messages"] for op in ops)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("update", "expected"),
+    [
+        # A remove-all clears the history the graph had before this update.
+        ([RemoveMessage(id="__remove_all__")], []),
+        # A message the same update re-adds after removing it survives.
+        (
+            [RemoveMessage(id="h1"), HumanMessage(content="q1", id="h1")],
+            ["reply", "q2", "q1"],
+        ),
+        (
+            [RemoveMessage(id="__remove_all__"), AIMessage(content="reply", id="a1")],
+            ["reply"],
+        ),
+        # Removing an id that is not in state changes nothing.
+        ([RemoveMessage(id="missing")], ["q1", "reply", "q2"]),
+    ],
+)
+async def test_updates_event_folds_removals_in_order(update, expected) -> None:
+    manager = _manager(
+        {
+            "messages": [
+                {"type": "human", "id": "h1", "content": "q1"},
+                {"type": "ai", "id": "a1", "content": "reply"},
+                {"type": "human", "id": "h2", "content": "q2"},
+            ]
+        }
+    )
+    append_langgraph_event(manager.state, (), "updates", {"trim": {"messages": update}})
+
+    assert [m["content"] for m in manager.state_data["messages"]] == expected
+
+
+@pytest.mark.anyio
+async def test_messages_event_remove_message_deletes_instead_of_appending() -> None:
+    manager = _manager(
+        {
+            "messages": [
+                {"type": "human", "id": "h1", "content": "q1"},
+                {"type": "ai", "id": "a1", "content": "reply 1"},
+            ]
+        }
+    )
+
+    append_langgraph_event(manager.state, (), "messages", (RemoveMessage(id="h1"), {}))
+
+    assert [m["content"] for m in manager.state_data["messages"]] == ["reply 1"]
 
 
 @pytest.mark.anyio

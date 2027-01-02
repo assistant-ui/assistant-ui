@@ -67,7 +67,7 @@ The payload is the `{node_name: {channel: value}}` dict that LangGraph yields in
 The function will:
 
 - Write each channel value directly onto the state (`state[channel] = value`), so the node name is not retained.
-- Skip the `messages` channel, since messages are handled by message events.
+- Apply deletions from the `messages` channel: a `RemoveMessage` removes the message with that `id` from `state["messages"]` (the `__remove_all__` id clears the history), in the order the update lists them, so a message the same update re-adds survives. Other messages in the channel are skipped, since additions are handled by message events.
 - Apply updates in order. The last write to a channel wins in the assistant state. This helper does not run the graph's channel reducers, so a channel that accumulates values can differ from the graph's final state.
 - Skip an update that is not a dict.
 

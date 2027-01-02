@@ -108,6 +108,65 @@ def _patch_message(messages: Any, index: int, next_message: Dict[str, Any]) -> N
     _patch_child(messages, index, next_message)
 
 
+# LangGraph's REMOVE_ALL_MESSAGES sentinel, carried as a RemoveMessage id.
+_REMOVE_ALL_MESSAGES = "__remove_all__"
+
+
+def _message_type_and_id(message: Any) -> Tuple[Any, Any]:
+    if isinstance(message, dict):
+        return message.get("type"), message.get("id")
+    return getattr(message, "type", None), getattr(message, "id", None)
+
+
+def _apply_message_removals(state: Dict[str, Any], channel_value: Any) -> None:
+    """Fold the deletions in an ``updates`` messages channel into state.
+
+    Additions in the channel are left to ``messages`` events, which deliver
+    them first; only ``RemoveMessage`` entries change state here. Entries
+    apply in order, so a message the same update re-adds after removing it
+    (or after a remove-all) survives with its streamed copy.
+    """
+    if "messages" not in state:
+        return
+    current = _plain(state["messages"])
+    if not isinstance(current, list):
+        return
+    entries = (
+        channel_value if isinstance(channel_value, (list, tuple)) else [channel_value]
+    )
+    if not any(_message_type_and_id(entry)[0] == "remove" for entry in entries):
+        return
+
+    streamed_by_id = {
+        message["id"]: message
+        for message in current
+        if isinstance(message, dict) and message.get("id") is not None
+    }
+    kept = list(current)
+    for entry in entries:
+        message_type, message_id = _message_type_and_id(entry)
+        if message_type == "remove":
+            if message_id == _REMOVE_ALL_MESSAGES:
+                kept = []
+            elif message_id is not None:
+                kept = [
+                    message
+                    for message in kept
+                    if not (
+                        isinstance(message, dict) and message.get("id") == message_id
+                    )
+                ]
+        elif message_id is not None and message_id in streamed_by_id:
+            if not any(
+                isinstance(message, dict) and message.get("id") == message_id
+                for message in kept
+            ):
+                kept.append(streamed_by_id[message_id])
+
+    if kept != current:
+        state["messages"] = kept
+
+
 def append_langgraph_event(
     state: Dict[str, Any], _namespace: str, type: str, payload: Any
 ) -> None:
@@ -126,6 +185,9 @@ def append_langgraph_event(
             state["messages"] = []
 
         message = payload[0]
+        if _message_type_and_id(message)[0] == "remove":
+            _apply_message_removals(state, [message])
+            return
         message_dict = message.model_dump()
 
         # Check if this is an AIMessageChunk
@@ -165,6 +227,7 @@ def append_langgraph_event(
                     continue
                 for channel_name, channel_value in channels.items():
                     if channel_name == "messages":
+                        _apply_message_removals(state, channel_value)
                         continue
 
                     state[channel_name] = channel_value
