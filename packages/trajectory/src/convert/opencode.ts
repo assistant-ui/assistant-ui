@@ -142,7 +142,9 @@ function stepOf(message: Json): Step | undefined {
     for (const item of message.files) {
       if (!isObj(item) || typeof item.mime !== "string") continue;
       const data = str(item.data);
-      const uri = str(item.uri) || (data && `data:${item.mime};base64,${data}`);
+      const uri =
+        str(item.uri) ||
+        (data !== undefined ? `data:${item.mime};base64,${data}` : undefined);
       const file = filePart({
         type: "file",
         mime: item.mime,

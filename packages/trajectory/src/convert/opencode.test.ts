@@ -170,6 +170,7 @@ describe("fromOpenCode", () => {
             },
             { mime: "application/pdf", name: "missing.pdf" },
             { data: "AQ==", mime: "audio/wav", source: "file" },
+            { data: "", mime: "text/plain", name: "empty.txt" },
           ],
         },
       ],
@@ -189,6 +190,15 @@ describe("fromOpenCode", () => {
         type: "audio",
         text: "audio/wav",
         source: { media_type: "audio/wav", uri: "data:audio/wav;base64,AQ==" },
+      },
+      {
+        type: "document",
+        text: "empty.txt",
+        source: {
+          media_type: "text/plain",
+          uri: "data:text/plain;base64,",
+          filename: "empty.txt",
+        },
       },
     ]);
   });
