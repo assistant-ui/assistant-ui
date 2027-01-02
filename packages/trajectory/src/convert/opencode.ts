@@ -138,6 +138,22 @@ function stepOf(message: Json): Step | undefined {
       if (file) content.push(file);
     }
   }
+  if (message.type === "user" && Array.isArray(message.files)) {
+    for (const item of message.files) {
+      if (!isObj(item) || typeof item.mime !== "string") continue;
+      const data = str(item.data);
+      const uri =
+        str(item.uri) ||
+        (data !== undefined ? `data:${item.mime};base64,${data}` : undefined);
+      const file = filePart({
+        type: "file",
+        mime: item.mime,
+        name: item.name,
+        uri,
+      });
+      if (file) content.push(file);
+    }
+  }
   if (typeof info.id === "string") step.event_ids = [info.id];
   if (isObj(info.time)) {
     const start = time(info.time.created);
