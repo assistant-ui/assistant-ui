@@ -419,6 +419,7 @@ describe("codex token counts", () => {
 
   it.each([
     ["a stopped turn", event(1, { type: "turn_aborted" })],
+    ["a rollback", event(1, { type: "thread_rolled_back", num_turns: 1 })],
     ["a compaction", row(1, "compacted", { message: "So far" })],
     ["an error", event(1, { type: "error", message: "offline" })],
     ["the next turn's start", event(1, { type: "task_started" })],

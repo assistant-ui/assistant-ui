@@ -717,6 +717,8 @@ export function codexFold({ path, session }: CodexFoldOptions): LogFold {
         open = uncounted = undefined;
         turn = steps.length;
         heard = undefined;
+      } else if (p.type === "thread_rolled_back") {
+        open = uncounted = undefined;
       } else if (p.type === "item_completed") {
         if (isObj(p.item) && p.item.type === "UserMessage") markOwn(p.item);
         else addRan(p, at, n);
