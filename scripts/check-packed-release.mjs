@@ -142,7 +142,7 @@ export const isPublishedOnNpm = async (name, version) => {
     const comparison = compareStableSemver(version, latest);
     if (comparison === null || comparison < 0) {
       throw new Error(
-        `Cannot publish ${name}@${version} over latest ${latest}`,
+        `Cannot publish ${name}@${version} over latest ${latest}. Check the registry tags. If latest has advanced, dispatch a newer release commit instead of retrying this SHA.`,
       );
     }
   }

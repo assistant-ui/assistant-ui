@@ -174,4 +174,4 @@ Our CI checks for changesets in `.changeset/` on `main` and will create an "upda
 
 That release waits for approval in the `npm Publish` environment. When the version of `@assistant-ui/trajectory` changes on `main`, `.github/workflows/npm-publish-trajectory.yaml` publishes it without approval unless it needs a workspace version that isn't on npm yet.
 
-If the automatic run failed or missed a release, run **npm Publish trajectory** manually on `main` with `workflow_dispatch`. Set the optional `releaseSha` to the release commit’s full 40-character SHA to retry that version after `main` has moved on. Leave it blank to use the current tip of `main`.
+If the automatic run failed or missed a release, run **npm Publish trajectory** manually on `main` with `workflow_dispatch`. If the packed check rejected an unpublished version older than npm’s `latest`, use a newer release commit that includes the current versions. Retrying the old commit will fail again. Otherwise, set the optional `releaseSha` to the release commit’s full 40-character SHA to retry that version after `main` has moved on. Leave it blank to use the current tip of `main`.
