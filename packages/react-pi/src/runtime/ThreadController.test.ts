@@ -2156,6 +2156,422 @@ describe("PiThreadController", () => {
     expect(projected.filter((m) => m.role === "user")).toHaveLength(1);
   });
 
+  it("reconciles an optimistic skill command against its expanded echo", async () => {
+    const client = createFakeClient();
+    const controller = new PiThreadController(client, THREAD);
+    controller.connect();
+
+    await controller.sendMessage(userMessage("/skill:slash-demo"));
+    client.emit(ev({ type: "agent_start" }, 1));
+    client.emit(
+      ev(
+        {
+          type: "message_start",
+          message: {
+            role: "user",
+            content: '<skill name="slash-demo">\n# Slash demo\n</skill>',
+            timestamp: 1,
+          },
+        },
+        2,
+      ),
+    );
+    client.emit(
+      ev(
+        {
+          type: "message_start",
+          message: assistantMessage("`/skill:slash-demo` expanded.", 2),
+        },
+        3,
+      ),
+    );
+    client.emit(
+      ev(
+        {
+          type: "message_end",
+          message: assistantMessage("`/skill:slash-demo` expanded.", 2),
+        },
+        4,
+      ),
+    );
+    client.emit(ev({ type: "agent_end" }, 5));
+
+    expect(
+      controller.getProjectedMessages().map((message) => ({
+        role: message.role,
+        text:
+          typeof message.content === "string"
+            ? message.content
+            : message.content
+                .map((part) => (part.type === "text" ? part.text : part.type))
+                .join(" "),
+      })),
+    ).toEqual([
+      {
+        role: "user",
+        text: '<skill name="slash-demo">\n# Slash demo\n</skill>',
+      },
+      { role: "assistant", text: "`/skill:slash-demo` expanded." },
+    ]);
+  });
+
+  it("keeps an un-echoed command ahead of the assistant reply", async () => {
+    const client = createFakeClient();
+    const controller = new PiThreadController(client, THREAD);
+    controller.connect();
+
+    await controller.sendMessage(userMessage("/hello"));
+    client.emit(ev({ type: "agent_start" }, 1));
+    client.emit(
+      ev({ type: "message_start", message: assistantMessage("hi", 2) }, 2),
+    );
+    client.emit(
+      ev({ type: "message_end", message: assistantMessage("hi", 2) }, 3),
+    );
+    client.emit(ev({ type: "agent_end" }, 4));
+
+    expect(
+      controller.getProjectedMessages().map((message) => message.role),
+    ).toEqual(["user", "assistant"]);
+    expect(controller.getProjectedMessages()[0]!.content).toEqual([
+      { type: "text", text: "/hello" },
+    ]);
+  });
+
+  it("does not confirm a pre-load send against snapshot history", async () => {
+    const client = createFakeClient();
+    const controller = new PiThreadController(client, THREAD);
+    controller.connect();
+
+    await controller.sendMessage(userMessage("next"));
+    client.emit(
+      ev(
+        {
+          type: "snapshot",
+          snapshot: snapshot({
+            messages: [
+              { role: "user", content: "old", timestamp: 1 },
+              assistantMessage("old reply", 2),
+            ],
+          }),
+        },
+        1,
+      ),
+    );
+
+    expect(
+      controller.getProjectedMessages().map((message) => message.role),
+    ).toEqual(["user", "assistant", "user"]);
+    expect(controller.getProjectedMessages()[2]!.content).toEqual([
+      { type: "text", text: "next" },
+    ]);
+  });
+
+  it("does not let a settled un-echoed command claim a later skill echo", async () => {
+    const client = createFakeClient();
+    const controller = new PiThreadController(client, THREAD);
+    controller.connect();
+
+    await controller.sendMessage(userMessage("/hello"));
+    client.emit(ev({ type: "agent_start" }, 1));
+    client.emit(
+      ev(
+        {
+          type: "message_start",
+          message: assistantMessage("hi", 2),
+        },
+        2,
+      ),
+    );
+    client.emit(ev({ type: "agent_end" }, 3));
+
+    await controller.sendMessage(userMessage("/skill:demo"));
+    client.emit(ev({ type: "agent_start" }, 4));
+    client.emit(
+      ev(
+        {
+          type: "message_start",
+          message: {
+            role: "user",
+            content: '<skill name="demo">\n# Demo\n</skill>',
+            timestamp: 3,
+          },
+        },
+        5,
+      ),
+    );
+    client.emit(
+      ev(
+        {
+          type: "message_start",
+          message: assistantMessage("done", 4),
+        },
+        6,
+      ),
+    );
+    client.emit(ev({ type: "agent_end" }, 7));
+
+    expect(
+      controller.getProjectedMessages().map((message) => message.role),
+    ).toEqual(["user", "assistant", "user", "assistant"]);
+    expect(controller.getProjectedMessages()[0]!.content).toEqual([
+      { type: "text", text: "/hello" },
+    ]);
+  });
+
+  it("keeps un-echoed sends in send order after compaction shrinks the transcript", async () => {
+    const client = createFakeClient();
+    const controller = new PiThreadController(client, THREAD);
+    controller.connect();
+    client.emit(
+      ev(
+        {
+          type: "snapshot",
+          snapshot: snapshot({
+            messages: [
+              { role: "user", content: "old", timestamp: 1 },
+              assistantMessage("old reply", 2),
+            ],
+          }),
+        },
+        1,
+      ),
+    );
+
+    await controller.sendMessage(userMessage("/first"));
+    client.emit(ev({ type: "agent_start" }, 2));
+    client.emit(ev({ type: "agent_end" }, 3));
+    client.emit(
+      ev({ type: "snapshot", snapshot: snapshot({ messages: [] }) }, 4),
+    );
+    await controller.sendMessage(userMessage("/second"));
+
+    expect(
+      controller
+        .getProjectedMessages()
+        .map((message) =>
+          typeof message.content === "string"
+            ? message.content
+            : message.content
+                .map((part) => (part.type === "text" ? part.text : part.type))
+                .join(" "),
+        ),
+    ).toEqual(["/first", "/second"]);
+  });
+
+  it("confirms a pre-load send whose exact echo is already in the snapshot", async () => {
+    const client = createFakeClient();
+    const controller = new PiThreadController(client, THREAD);
+    controller.connect();
+
+    await controller.sendMessage(userMessage("next"));
+    client.emit(
+      ev(
+        {
+          type: "snapshot",
+          snapshot: snapshot({
+            messages: [
+              { role: "user", content: "old", timestamp: 1 },
+              assistantMessage("old reply", 2),
+              { role: "user", content: "next", timestamp: 3 },
+            ],
+          }),
+        },
+        1,
+      ),
+    );
+
+    expect(
+      controller.getProjectedMessages().map((message) => message.role),
+    ).toEqual(["user", "assistant", "user"]);
+  });
+
+  it("claims an expanded echo after a snapshot shrinks the transcript", async () => {
+    const client = createFakeClient();
+    const controller = new PiThreadController(client, THREAD);
+    controller.connect();
+    client.emit(
+      ev(
+        {
+          type: "snapshot",
+          snapshot: snapshot({
+            messages: [
+              { role: "user", content: "old", timestamp: 1 },
+              assistantMessage("old reply", 2),
+            ],
+          }),
+        },
+        1,
+      ),
+    );
+
+    await controller.sendMessage(userMessage("/skill:demo"));
+    client.emit(ev({ type: "agent_start" }, 2));
+    client.emit(
+      ev({ type: "snapshot", snapshot: snapshot({ messages: [] }) }, 3),
+    );
+    client.emit(
+      ev(
+        {
+          type: "message_start",
+          message: {
+            role: "user",
+            content: '<skill name="demo">\n# Demo\n</skill>',
+            timestamp: 3,
+          },
+        },
+        4,
+      ),
+    );
+    client.emit(
+      ev({ type: "message_start", message: assistantMessage("done", 4) }, 5),
+    );
+    client.emit(ev({ type: "agent_end" }, 6));
+
+    expect(
+      controller.getProjectedMessages().map((message) => message.role),
+    ).toEqual(["user", "assistant"]);
+    expect(controller.getProjectedMessages()[0]!.content).toEqual([
+      { type: "text", text: '<skill name="demo">\n# Demo\n</skill>' },
+    ]);
+  });
+
+  it("claims an expanded echo after a compaction snapshot lands mid-send", async () => {
+    const client = createFakeClient();
+    const controller = new PiThreadController(client, THREAD);
+    controller.connect();
+    client.emit(
+      ev(
+        {
+          type: "snapshot",
+          snapshot: snapshot({
+            messages: [
+              { role: "user", content: "old", timestamp: 1 },
+              assistantMessage("old reply", 2),
+            ],
+          }),
+        },
+        1,
+      ),
+    );
+
+    await controller.sendMessage(userMessage("/skill:demo"));
+    client.emit(ev({ type: "agent_start" }, 2));
+    client.emit(
+      ev(
+        {
+          type: "snapshot",
+          snapshot: snapshot({
+            messages: [
+              {
+                role: "compactionSummary",
+                summary: "earlier work",
+                tokensBefore: 10,
+                timestamp: 3,
+              },
+            ],
+          }),
+        },
+        3,
+      ),
+    );
+    client.emit(
+      ev(
+        {
+          type: "message_start",
+          message: {
+            role: "user",
+            content: '<skill name="demo">\n# Demo\n</skill>',
+            timestamp: 4,
+          },
+        },
+        4,
+      ),
+    );
+    client.emit(
+      ev({ type: "message_start", message: assistantMessage("done", 5) }, 5),
+    );
+    client.emit(ev({ type: "agent_end" }, 6));
+
+    const userTexts = controller
+      .getProjectedMessages()
+      .filter((message) => message.role === "user")
+      .map((message) =>
+        typeof message.content === "string"
+          ? message.content
+          : message.content
+              .map((part) => (part.type === "text" ? part.text : part.type))
+              .join(" "),
+      );
+    expect(userTexts).toEqual(['<skill name="demo">\n# Demo\n</skill>']);
+  });
+
+  it("does not let a settled send claim a later same-base exact echo, even after a snapshot rematerializes it", async () => {
+    const client = createFakeClient();
+    const controller = new PiThreadController(client, THREAD);
+    controller.connect();
+    client.emit(
+      ev({ type: "snapshot", snapshot: snapshot({ messages: [] }) }, 1),
+    );
+
+    await controller.sendMessage(userMessage("/same"));
+    client.emit(ev({ type: "agent_start" }, 2));
+    client.emit(ev({ type: "agent_end" }, 3));
+
+    await controller.sendMessage(userMessage("/same"));
+    client.emit(ev({ type: "agent_start" }, 4));
+    client.emit(
+      ev(
+        {
+          type: "message_start",
+          message: { role: "user", content: "/same", timestamp: 10 },
+        },
+        5,
+      ),
+    );
+    client.emit(
+      ev(
+        {
+          type: "message_end",
+          message: { role: "user", content: "/same", timestamp: 10 },
+        },
+        6,
+      ),
+    );
+    client.emit(
+      ev({ type: "message_start", message: assistantMessage("done", 11) }, 7),
+    );
+
+    expect(
+      controller.getProjectedMessages().map((message) => message.role),
+    ).toEqual(["user", "user", "assistant"]);
+
+    client.emit(ev({ type: "agent_end" }, 8));
+
+    expect(
+      controller.getProjectedMessages().map((message) => message.role),
+    ).toEqual(["user", "user", "assistant"]);
+
+    client.emit(
+      ev(
+        {
+          type: "snapshot",
+          snapshot: snapshot({
+            messages: [
+              { role: "user", content: "/same", timestamp: 10 },
+              assistantMessage("done", 11),
+            ],
+          }),
+        },
+        9,
+      ),
+    );
+
+    expect(
+      controller.getProjectedMessages().map((message) => message.role),
+    ).toEqual(["user", "user", "assistant"]);
+  });
+
   it("coalesces high-frequency stream notifications", () => {
     const client = createFakeClient();
     const scheduled: Array<() => void> = [];
