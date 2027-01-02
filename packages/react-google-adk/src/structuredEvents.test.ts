@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import toolMediaFixture from "./__fixtures__/tool-media.json";
 import { toAdkStructuredEvents } from "./structuredEvents";
 import type { AdkEvent } from "./types";
 
@@ -173,5 +174,39 @@ describe("toAdkStructuredEvents", () => {
       { type: "call_code", code: { code: "print(1)" } },
       { type: "code_result", result: { output: "1" } },
     ]);
+  });
+
+  it("ignores empty requestedToolConfirmations maps and keeps finished events", () => {
+    // Recorded google-adk 2.13.0 Runner events carry requestedToolConfirmations: {} on every event.
+    for (const event of toolMediaFixture.events as unknown as AdkEvent[]) {
+      expect(
+        toAdkStructuredEvents(event).some(
+          (entry) => entry.type === "tool_confirmation",
+        ),
+      ).toBe(false);
+    }
+
+    expect(
+      toAdkStructuredEvents(
+        makeEvent({
+          author: "agent",
+          actions: {
+            skipSummarization: true,
+            requestedToolConfirmations: {},
+          },
+        }),
+      ),
+    ).toEqual([{ type: "finished" }]);
+
+    expect(
+      toAdkStructuredEvents({
+        id: "evt-snake-empty",
+        author: "agent",
+        actions: {
+          skip_summarization: true,
+          requested_tool_confirmations: {},
+        },
+      } as unknown as AdkEvent),
+    ).toEqual([{ type: "finished" }]);
   });
 });

@@ -73,10 +73,11 @@ export function toAdkStructuredEvents(event: AdkEvent): AdkStructuredEvent[] {
     }
   }
 
-  if (isRecord(normalized.actions?.requestedToolConfirmations)) {
+  const confirmations = normalized.actions?.requestedToolConfirmations;
+  if (isRecord(confirmations) && Object.keys(confirmations).length > 0) {
     result.push({
       type: "tool_confirmation",
-      confirmations: normalized.actions.requestedToolConfirmations,
+      confirmations,
     });
   }
 
