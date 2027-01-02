@@ -1089,6 +1089,86 @@ describe("a turn that ended without its answer", () => {
     expect(statusOf([stopped[0]!, notice, stopped[2]!])).toBe("cancelled");
   });
 
+  it.each([
+    ["before any answer", []],
+    [
+      "after a tool",
+      [
+        item(1, {
+          type: "function_call",
+          name: "exec_command",
+          call_id: "c",
+          arguments: '{"cmd":"ls"}',
+        }),
+        item(1, { type: "function_call_output", call_id: "c", output: "a.ts" }),
+      ],
+    ],
+  ])(
+    "reads a turn that ended in an error %s as failed, until the next one",
+    (_, before) => {
+      const lines = [
+        ...stopped.slice(0, 2),
+        ...before,
+        event(2, {
+          type: "task_complete",
+          last_agent_message: null,
+          error: { message: "Too many retries", codex_error_info: "other" },
+        }),
+      ];
+      const fold = foldText(
+        codexFold({ path: PATH, session: THREAD }),
+        lines.join("\n"),
+      );
+      expect(fold.trajectory().trajectory.status).toBe("failed");
+      expect(fold.steps.at(-1)).toMatchObject({
+        source: "system",
+        error: { message: "Too many retries" },
+      });
+      const next = [
+        event(3, { type: "task_started" }),
+        item(3, { type: "message", role: "user", content: "Again" }),
+      ];
+      expect(statusOf([...lines, ...next])).toBe("running");
+      expect(
+        statusOf([
+          ...lines,
+          ...next,
+          item(4, { type: "message", role: "assistant", content: "Done" }),
+          event(4, { type: "task_complete", last_agent_message: "Done" }),
+        ]),
+      ).toBe("completed");
+    },
+  );
+
+  const failed = (message: string) =>
+    event(2, { type: "task_complete", error: { message } });
+
+  it("reads as the turn after an error ended, though it said nothing", () => {
+    const start = event(3, { type: "task_started" });
+    const compacted = row(3, "compacted", { message: "So far" });
+    const end = event(4, { type: "task_complete" });
+    const before = [...stopped.slice(0, 2), failed("Too many retries")];
+    expect(statusOf([...before, start])).toBe("failed");
+    expect(statusOf([...before, start, end])).toBe("completed");
+    expect(statusOf([...before, start, compacted, end])).toBe("completed");
+  });
+
+  const errorsOf = (...lines: string[]) =>
+    foldText(
+      codexFold({ path: PATH, session: THREAD }),
+      [...stopped.slice(0, 2), ...lines].join("\n"),
+    ).steps.flatMap(({ error }) => error?.message ?? []);
+
+  it("says that something went wrong where Codex doesn't say what", () => {
+    for (const message of ["", " \n "])
+      expect(errorsOf(failed(message))).toEqual(["Something went wrong"]);
+  });
+
+  it("doesn't cut a long error inside an emoji", () => {
+    const long = "e".repeat(1999);
+    expect(errorsOf(failed(`${long}😀`))).toEqual([long]);
+  });
+
   it("doesn't call a turn that ended by itself without an answer completed", () => {
     expect(
       statusOf([...stopped.slice(0, 2), event(1, { type: "task_complete" })]),

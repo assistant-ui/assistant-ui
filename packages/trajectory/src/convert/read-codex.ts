@@ -3,7 +3,7 @@
 // after the answer that ran it, among the lines of later messages: a page that has such a line without what ran it lets
 // the page above read down to it. A thread that was reverted goes on in a rollout of its own, whose first line says where
 // in the old one its history ends.
-import { agentWords, directCallOf, isForModel } from "./codex.ts";
+import { agentWords, directCallOf, isForModel, turnError } from "./codex.ts";
 import { isObj, num, parseObj, str, toJson, type Json } from "./json.ts";
 import type { LogEntry, LogFormat, MessagePage } from "./read-messages.ts";
 
@@ -16,6 +16,8 @@ interface RolloutLine {
   /** The answer above it is over. */
   ends?: boolean;
   usage?: boolean;
+  /** It is the error a turn ended in. */
+  fails?: true;
   /** A turn starts here. */
   turn?: boolean;
   /** The turns it takes back. */
@@ -37,6 +39,8 @@ interface RolloutLine {
 
 /** How far, in characters, a page reads past itself: down for its commands' ends, up for the model of an older Codex. */
 const NEAR = 16 << 20;
+/** How many messages more than asked a page reads for the answer an error cut off: that is nearly always right above. */
+const CUT_OFF = 20;
 const CELL = /Script running with cell ID ([^\s"\\]+)/;
 
 function lineOf(text: string): RolloutLine | undefined {
@@ -70,7 +74,9 @@ function lineOf(text: string): RolloutLine | undefined {
       case "task_complete":
       case "turn_complete":
       case "turn_aborted":
-        return { time, ends: true };
+        return turnError(p)
+          ? { time, kind: "own", ends: true, fails: true }
+          : { time, ends: true };
       case "thread_rolled_back":
         return { time, ends: true, undo: Number(p.num_turns) || 0 };
       case "error":
@@ -205,6 +211,10 @@ export const pickRollout = (
   let messages = 0;
   /** An answer is being read whose pieces may go on above. */
   let open = false;
+  /** An error ended the turn, and the answer it cut off is still above: it goes on the same page. */
+  let isCutOff = false;
+  /** Where the page is full, should that answer be too far up. */
+  let full: { top: number; id: string } | undefined;
   let undo = 0;
   let above: MessagePage["above"];
   let far = 0;
@@ -240,12 +250,14 @@ export const pickRollout = (
     if (line.ends) open = false;
     if (last === undefined && id === tip) last = entry.at;
     if (line.kind && !(open && line.kind === "answer")) {
-      if (messages >= count) {
-        const first = picked[top]!;
-        const spare = picked.splice(top + 1);
+      if (messages >= count) full ??= { top, id };
+      if (full && (!isCutOff || messages >= count + CUT_OFF)) {
+        const page = isCutOff ? full : { top, id };
+        const first = picked[page.top]!;
+        const spare = picked.splice(page.top + 1);
         const ends = strays(picked).map(({ end }) => end);
         const near = ends.filter((end) => end - first.at < NEAR);
-        above = { at: Math.max(first.at, ...near), line: id };
+        above = { at: Math.max(first.at, ...near), line: page.id };
         // Seed the cumulative counter without replaying the previous answer.
         const previous = spare.find((read) => read.line.usage);
         if (previous) picked.push(previous);
@@ -258,6 +270,8 @@ export const pickRollout = (
       if (last !== undefined) messages++;
     }
     picked.push({ ...entry, id, line });
+    if (line.fails) isCutOff = true;
+    else if (line.turn || line.kind === "answer") isCutOff = false;
     if (line.kind) {
       top = picked.length - 1;
       open = line.kind === "answer";
