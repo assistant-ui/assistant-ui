@@ -38,5 +38,9 @@
     "tailwindcss": "^4.3.5",
     "tw-animate-css": "^1.5.0",
     "typescript": "^7.1.2"
+  },
+  "overrides": {
+    "@assistant-ui/react": "$@assistant-ui/react",
+    "zustand": "$zustand"
   }
 }
