@@ -24,7 +24,8 @@
 //   event_msg token_count            ends a model call: its step's metrics (last_token_usage; input counts the cached).
 //                                    Newer Codex writes the outputs of the call's tools before it
 //   event_msg task_complete, turn_aborted   the turn's end: its last agent step completed, or cancelled
-//   event_msg error, or a task_complete with an `error`   a system step with the error; the latter ends the turn failed
+//   event_msg error, or a task_complete with an `error`   a system step with the error; the latter ends the turn failed.
+//                                    No turn has both: the event is from before 0.137, the other since 0.145
 //   compacted                        a system step with the compaction's summary
 //
 // One model call (everything the model wrote until its token_count, a tool's output or the next user message) is one
@@ -781,9 +782,7 @@ export function codexFold({ path, session }: CodexFoldOptions): LogFold {
         const error = turnError(p);
         const stop = isStopped ? "cancelled" : error ? "errored" : "completed";
         const said = steps.slice(turn);
-        // Codex can have written the same error when it happened.
-        const above = said.findLast((s) => s.source === "agent" || s.error);
-        if (error && above?.error?.message !== error.message)
+        if (error)
           push({
             step_id: 0,
             source: "system",

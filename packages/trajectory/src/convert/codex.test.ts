@@ -1169,15 +1169,6 @@ describe("a turn that ended without its answer", () => {
     expect(errorsOf(failed(`${long}😀`))).toEqual([long]);
   });
 
-  it("shows an error that was written twice in a turn once", () => {
-    const first = event(1, { type: "error", message: "Too many retries" });
-    const again = failed("Too many retries");
-    expect(errorsOf(first, again)).toHaveLength(1);
-    expect(errorsOf(first, failed("Offline"))).toHaveLength(2);
-    const next = event(3, { type: "task_started" });
-    expect(errorsOf(first, again, next, again)).toHaveLength(2);
-  });
-
   it("doesn't call a turn that ended by itself without an answer completed", () => {
     expect(
       statusOf([...stopped.slice(0, 2), event(1, { type: "task_complete" })]),
