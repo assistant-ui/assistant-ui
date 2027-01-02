@@ -1,3 +1,4 @@
+import type { RemoteThreadListPageOptions } from "@assistant-ui/core";
 import {
   createOpencodeClient,
   type GlobalSession,
@@ -7,6 +8,8 @@ import { OPEN_CODE_REQUEST_OPTIONS } from "./openCodeRequestOptions";
 // OpenCode's `Session.isDefaultTitle` format, which a session carries until OpenCode titles it on its first prompt.
 const DEFAULT_SESSION_TITLE =
   /^(New session - |Child session - )\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+
+const SESSION_PAGE_SIZE = 100;
 
 export const isDefaultSessionTitle = (title: string) =>
   DEFAULT_SESSION_TITLE.test(title);
@@ -44,23 +47,36 @@ export const createOpenCodeSession = async (
 export const createOpenCodeThreadListAdapter = (
   client: ReturnType<typeof createOpencodeClient>,
 ) => ({
-  list: async () => {
+  list: async ({ after }: RemoteThreadListPageOptions = {}) => {
     const response = await client.experimental.session.list(
       {
         roots: true,
         archived: true,
+        limit: SESSION_PAGE_SIZE,
+        ...(after !== undefined && { cursor: Number(after) }),
       },
       OPEN_CODE_REQUEST_OPTIONS,
     );
+    const page = response.data ?? [];
     const sessions = new Map<string, GlobalSession>();
 
-    for (const session of response.data ?? []) {
+    for (const session of page) {
       if (session.parentID) continue;
       sessions.set(session.id, session);
     }
 
+    const lastUpdated = page.at(-1)?.time.updated ?? 0;
     return {
       threads: [...sessions.values()].map(mapThreadMetadata),
+      // OpenCode returns sessions updated before `cursor`, so the +1 re-reads those that share the last update time, unless the whole page shares it.
+      nextCursor:
+        page.length === SESSION_PAGE_SIZE
+          ? String(
+              lastUpdated === page[0]!.time.updated
+                ? lastUpdated
+                : lastUpdated + 1,
+            )
+          : undefined,
     };
   },
   rename: async (remoteId: string, newTitle: string) => {

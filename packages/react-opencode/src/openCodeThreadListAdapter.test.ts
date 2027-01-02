@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
+import type { RemoteThreadListAdapter } from "@assistant-ui/core";
+import type { ExperimentalSessionListData } from "@opencode-ai/sdk/v2/client";
 import { createOpenCodeThreadListAdapter } from "./openCodeThreadListAdapter";
 import { rejectWhenThrowing } from "./testUtils";
+
+type SessionListQuery = NonNullable<ExperimentalSessionListData["query"]>;
 
 const readChunks = async (stream: ReadableStream<unknown>) => {
   const chunks: unknown[] = [];
@@ -18,9 +22,41 @@ describe("createOpenCodeThreadListAdapter", () => {
 
     await expect(adapter.list()).rejects.toBe(error);
     expect(list).toHaveBeenCalledWith(
-      { roots: true, archived: true },
+      { roots: true, archived: true, limit: 100 },
       { throwOnError: true },
     );
+  });
+
+  it("pages through every session on the server", async () => {
+    // The first page ends inside a run of 100 equal update times, which fills the second page.
+    const sessions = Array.from({ length: 200 }, (_, index) => ({
+      id: `session-${index}`,
+      title: `Session ${index}`,
+      time: {
+        created: 0,
+        updated: index < 99 ? 1000 - index : index < 199 ? 901 : 900,
+      },
+    }));
+    const list = vi.fn(
+      async ({ limit = 100, cursor = Infinity }: SessionListQuery) => ({
+        data: sessions
+          .filter((session) => session.time.updated < cursor)
+          .slice(0, limit),
+      }),
+    );
+    const adapter: RemoteThreadListAdapter = createOpenCodeThreadListAdapter({
+      experimental: { session: { list } },
+    } as never);
+
+    const first = await adapter.list();
+    const second = await adapter.list({ after: first.nextCursor });
+    const third = await adapter.list({ after: second.nextCursor });
+
+    const threads = [first, second, third].flatMap((page) => page.threads);
+    expect(new Set(threads.map((thread) => thread.remoteId))).toEqual(
+      new Set(sessions.map((session) => session.id)),
+    );
+    expect(third.nextCursor).toBeUndefined();
   });
 
   it("propagates mutation errors returned by the OpenCode SDK", async () => {
