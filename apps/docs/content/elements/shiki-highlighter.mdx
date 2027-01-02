@@ -132,7 +132,7 @@ Every other prop below is forwarded unchanged. `node` and `components` (react-ma
 
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
-| `code` | `string` | required | The code to highlight. Trimmed before rendering. |
+| `code` | `string` | required | The code to highlight. Blank lines around it and trailing whitespace are trimmed before rendering; the indentation of the first line stays. |
 | `language` | `ShikiHighlighterProps["language"]` | required | Passed to `useShikiHighlighter`. |
 | `theme` | `ShikiHighlighterProps["theme"]` | `{ dark: "github-dark-default", light: "github-light-default" }` | A single theme name or a `{ light, dark, ... }` map. |
 | `streaming` | `boolean` | `false` | Skips tokenization and renders the plain code while `true`. |

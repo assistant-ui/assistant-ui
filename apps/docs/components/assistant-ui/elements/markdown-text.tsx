@@ -154,7 +154,7 @@ const codeSheetReset =
 const PlainCodeSheet = ({ code }: { code: string }) => (
   <div className={cn(SHIKI_CONTAINER, codeSheetReset)}>
     <pre>
-      <code>{code.trim()}</code>
+      <code>{code.replace(/^\s*[\r\n]/, "").trimEnd()}</code>
     </pre>
   </div>
 );
