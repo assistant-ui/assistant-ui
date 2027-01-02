@@ -82,7 +82,7 @@ export function treeContext(document: TrajectoryDocument): TreeContext {
           let name =
             str(action.arguments?.["description"]) ??
             action.canonical?.subagent?.agent_name;
-          if (name === undefined) {
+          if (name == null) {
             const message = argOf(action, "message")?.split("\n", 1)[0];
             if (message !== undefined) name = clipText(message, 60);
           }

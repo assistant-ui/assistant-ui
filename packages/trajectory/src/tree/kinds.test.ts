@@ -1154,6 +1154,22 @@ describe("toHast", () => {
 });
 
 describe("text cut to a length", () => {
+  it("uses the message when a parsed agent name is null", () => {
+    const spawn = act(
+      "spawn_agent",
+      { message: "Find files" },
+      {
+        canonical: JSON.parse(
+          '{"subagent":{"trajectory_id":"w","agent_name":null}}',
+        ),
+        output: out('{"agent_id":"w"}'),
+      },
+    );
+    expect(treeContext(doc([agent([spawn])])).agents.get("w")).toBe(
+      "Find files",
+    );
+  });
+
   it.each([
     ["😀", ""],
     ["\ud83dx", "\ud83d"],
