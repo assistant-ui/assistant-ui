@@ -296,7 +296,7 @@ const LETTER = /\p{L}/u;
 // U+05BE HEBREW PUNCTUATION MAQAF and the NKo digits; the rest (Arabic-Indic
 // digits are AN, most punctuation is neutral) must not decide direction.
 const RTL_STRONG_NON_LETTER =
-  /[\u05BE\u05C0\u05C3\u05C6\u05F3\u05F4\u0608\u060B\u060D\u061B-\u061F\u066D\u06D4\u06FD\u06FE\u0700-\u070D\u070F\u07C0-\u07C9\u07FE\u07FF\uFBB2-\uFBC2\uFDFC]/;
+  /[\u05BE\u05C0\u05C3\u05C6\u05F3\u05F4\u0608\u060B\u060D\u061B-\u061F\u066D\u06D4\u06FD\u06FE\u0700-\u070D\u070F\u07C0-\u07C9\u07FE\u07FF\uFBB2-\uFBC2\uFDFC\u0830-\u083e\u085e\u061c\u200f\u{1e950}-\u{1e959}]/u;
 
 type HastNode = {
   type: string;
@@ -313,12 +313,22 @@ const firstStrongDir = (
   if (node.type === "text") {
     for (const char of node.value ?? "") {
       if (RTL_STRONG_NON_LETTER.test(char)) return "rtl";
+      // Arabic-Indic and European numbers are weak, unlike Indic decimal digits.
+      if (
+        char === "\u200e" ||
+        (/\p{Nd}/u.test(char) &&
+          !/[0-9\u0660-\u0669\u06f0-\u06f9\uff10-\uff19\u{1d7ce}-\u{1d7ff}\u{1fbf0}-\u{1fbf9}]/u.test(
+            char,
+          ))
+      )
+        return "ltr";
       if (!LETTER.test(char)) continue;
       return RTL_STRONG.test(char) ? "rtl" : "ltr";
     }
     return undefined;
   }
   for (const child of node.children ?? []) {
+    if (child.properties?.dir != null) continue;
     // Prose skips inline code with its own dir. A fence or a code-only
     // tight item has no separate paragraph to align with.
     if (

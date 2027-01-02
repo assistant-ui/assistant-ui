@@ -267,8 +267,8 @@ describe("MarkdownTextPrimitive direction defaults", () => {
       />,
     );
 
-    expect(html).toContain('<li dir="rtl">');
-    expect(html).toContain('<li dir="ltr">');
+    expect(html).toContain('<li dir="rtl">\n<p dir="auto">שלום</p>');
+    expect(html).toContain('<li dir="ltr">\n<p dir="auto">hello</p>');
     expect(html).toContain('<blockquote dir="rtl">');
   });
 
@@ -282,8 +282,8 @@ describe("MarkdownTextPrimitive direction defaults", () => {
 
     const html = renderToStaticMarkup(<MarkdownTextPrimitive />);
 
-    expect(html).toContain('<li dir="ltr">');
-    expect(html).toContain('<li dir="rtl">');
+    expect(html).toContain('<li dir="ltr">\n<p dir="auto">١ API</p>');
+    expect(html).toContain('<li dir="rtl">\n<p dir="auto">١ مرحبا</p>');
   });
 
   it.each([
@@ -311,6 +311,44 @@ describe("MarkdownTextPrimitive direction defaults", () => {
     const html = renderToStaticMarkup(<MarkdownTextPrimitive />);
     expect(html).toContain('<blockquote dir="rtl">');
     expect(html).toContain('<li dir="rtl">');
+  });
+
+  it.each([
+    ["१ שלום", "ltr"],
+    ["\u200fAPI", "rtl"],
+    ["𐠀 API", "rtl"],
+    ["\u0830API", "rtl"],
+  ])("uses the first strong character in %s", (text, dir) => {
+    mocks.messagePartText = {
+      type: "text",
+      text: "> " + text,
+      status: { type: "complete" },
+    };
+    expect(renderToStaticMarkup(<MarkdownTextPrimitive />)).toContain(
+      `<blockquote dir="${dir}">`,
+    );
+  });
+
+  it("skips independently directed descendants", () => {
+    const inject = () => (tree: Root) => {
+      tree.children.push({
+        type: "element",
+        tagName: "blockquote",
+        properties: {},
+        children: [
+          {
+            type: "element",
+            tagName: "span",
+            properties: { dir: "ltr" },
+            children: [{ type: "text", value: "API" }],
+          },
+          { type: "text", value: " שלום" },
+        ],
+      });
+    };
+    expect(
+      renderToStaticMarkup(<MarkdownTextPrimitive rehypePlugins={[inject]} />),
+    ).toContain('<blockquote dir="rtl">');
   });
 
   it("lets strong RTL punctuation decide the direction", () => {
