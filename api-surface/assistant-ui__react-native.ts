@@ -3173,6 +3173,7 @@ type RemoteThreadListOptions = {
   threadId?: string | undefined;
   onThreadIdChange?: ((threadId: string | undefined) => void) | undefined;
   allowNesting?: boolean | undefined;
+  backgroundThreads?: boolean | undefined;
 };
 
 type RemoteThreadListPageOptions = {

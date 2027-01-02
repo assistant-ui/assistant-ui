@@ -87,7 +87,7 @@ const useRemoteThreadListRuntimeThreads = ({
       thread,
       threadId: options.threadId,
       onThreadIdChange,
-      backgroundThreads: true,
+      backgroundThreads: options.backgroundThreads ?? true,
       __internal_ensureThread: clientCore.__internal_ensureThread,
       __internal_isThreadRuntimeAttached:
         clientCore.__internal_isThreadRuntimeAttached,

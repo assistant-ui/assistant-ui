@@ -309,6 +309,7 @@ export const useRemoteThreadListRuntime = (
     () => ({
       adapter: options.adapter,
       allowNesting: options.allowNesting,
+      backgroundThreads: options.backgroundThreads,
       threadId: options.threadId,
       initialThreadId: initialThreadIdRef.current,
       runtimeHook: stableRuntimeHook,
@@ -317,6 +318,7 @@ export const useRemoteThreadListRuntime = (
     [
       options.adapter,
       options.allowNesting,
+      options.backgroundThreads,
       options.threadId,
       stableRuntimeHook,
     ],

@@ -11,11 +11,15 @@ import {
   type ReactNode,
 } from "react";
 import { useAui } from "@assistant-ui/store";
-import { useIsomorphicLayoutEffect } from "@assistant-ui/store/internal";
+import {
+  useAssistantClientDestroySignal,
+  useIsomorphicLayoutEffect,
+} from "@assistant-ui/store/internal";
 import type { ChatModelAdapter } from "../../../index";
 import type { AssistantRuntime } from "../../../runtime/api/assistant-runtime";
 import type { ThreadRuntimeImpl } from "../../../runtime/api/thread-runtime";
 import type { ThreadRuntimeCore } from "../../../runtime/interfaces/thread-runtime-core";
+import { captureThreadRuntimeDisposal } from "../../../runtime/utils/thread-runtime-lifecycle";
 import { EMPTY_THREAD_CORE } from "../../../runtimes/remote-thread-list/empty-thread-core";
 import type { ThreadMessage } from "../../../types/message";
 import { InMemoryThreadListAdapter } from "../../../runtimes/remote-thread-list/adapter/in-memory";
@@ -1179,6 +1183,87 @@ describe("useRemoteThreadListRuntime client bridge", () => {
     );
     expect(runtime!.thread.getState().threadId).toBe(firstId);
     expect(runtime!.thread).toBe(runtime!.threads.main);
+  });
+
+  it("stops the previous thread's runtime on a switch when backgroundThreads is false", async () => {
+    const adapter = new InMemoryThreadListAdapter();
+    adapter.register("one");
+    adapter.register("two");
+    const model = { run: vi.fn(async () => ({ content: [] })) };
+    const captures = new Map<
+      string,
+      { runtime: AssistantRuntime; signal: AbortSignal | undefined }
+    >();
+    let runtime: AssistantRuntime | undefined;
+    const App = () => {
+      runtime = useRemoteThreadListRuntime({
+        adapter,
+        backgroundThreads: false,
+        runtimeHook: function useThreadRuntime() {
+          const id = useAui().threadListItem.getState().id;
+          const signal = useAssistantClientDestroySignal();
+          const threadRuntime = useLocalRuntime(model);
+          captures.set(id, { runtime: threadRuntime, signal });
+          return threadRuntime;
+        },
+      });
+      return (
+        <AssistantRuntimeProvider runtime={runtime}>
+          {null}
+        </AssistantRuntimeProvider>
+      );
+    };
+    render(<App />);
+    await waitFor(() =>
+      expect(runtime!.threads.getState().isLoading).toBe(false),
+    );
+    const draftId = runtime!.threads.getState().mainThreadId;
+    await waitFor(() => expect(captures.get(draftId)).toBeDefined());
+    const draft = captures.get(draftId)!;
+    const draftDisposed = captureThreadRuntimeDisposal(
+      (
+        draft.runtime.thread as ThreadRuntimeImpl
+      ).__internal_threadBinding.getState(),
+    );
+    expect(draft.signal?.aborted).toBe(false);
+    expect(draftDisposed.aborted).toBe(false);
+
+    await actSettled(() => runtime!.threads.switchToThread("one"));
+    await waitFor(() => expect(captures.get("one")).toBeDefined());
+    expect(runtime!.threads.getState().mainThreadId).toBe("one");
+    expect(draft.signal?.aborted).toBe(true);
+    expect(draftDisposed.aborted).toBe(true);
+
+    const one = captures.get("one")!;
+    const oneDisposed = captureThreadRuntimeDisposal(
+      (
+        one.runtime.thread as ThreadRuntimeImpl
+      ).__internal_threadBinding.getState(),
+    );
+    await actSettled(() => runtime!.threads.switchToThread("two"));
+    await waitFor(() => expect(captures.get("two")).toBeDefined());
+    expect(one.signal?.aborted).toBe(true);
+    expect(oneDisposed.aborted).toBe(true);
+
+    await actSettled(() => runtime!.threads.switchToThread("one"));
+    await waitFor(() => expect(captures.get("one")).not.toBe(one));
+    const remounted = captures.get("one")!;
+    expect(runtime!.threads.getState().mainThreadId).toBe("one");
+    expect(remounted.signal?.aborted).toBe(false);
+    await act(async () => {
+      await remounted.runtime.thread.append({
+        parentId: null,
+        sourceId: null,
+        runConfig: {},
+        role: "user",
+        content: [{ type: "text", text: "remounted" }],
+        attachments: [],
+        metadata: { custom: {} },
+        createdAt: new Date(),
+        startRun: false,
+      });
+    });
+    expect(remounted.runtime.thread.getState().messages).toHaveLength(1);
   });
 
   it("provides inherited and thread list adapters to each hosted runtime hook", async () => {

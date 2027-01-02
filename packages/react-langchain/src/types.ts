@@ -107,6 +107,14 @@ export type LangChainRuntimeExtraOptions = ExternalStoreSharedOptions & {
    */
   autoCancelPendingToolCalls?: boolean | undefined;
   /**
+   * Keep every visited thread mounted and running in the background.
+   * Defaults to `true`. Pass `false` when each mounted thread opens
+   * connections that count against the browser's per-origin limit (e.g. one
+   * or more SSE streams per thread): switching away unmounts the previous
+   * thread and stops its runtime. Fixed at mount.
+   */
+  backgroundThreads?: boolean | undefined;
+  /**
    * Routes the Cancel button's click to `useStream().stop()`. On by
    * default. Pass `false` to disable the Cancel button.
    *

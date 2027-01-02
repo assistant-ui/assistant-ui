@@ -216,4 +216,16 @@ export type RemoteThreadListOptions = {
    * This allows wrapping runtimes that internally use RemoteThreadListRuntime.
    */
   allowNesting?: boolean | undefined;
+
+  /**
+   * When true (the default), every thread the user visits stays mounted for
+   * the client's lifetime: runs continue in the background, per-item
+   * `isRunning` stays live, and each visited body keeps its own runtime and
+   * connections. When false, only the active thread is mounted; switching
+   * away unmounts the previous body and releases its runtime, and switching
+   * back mounts a fresh one. Use false when each mounted thread opens
+   * connections that count against the browser's per-origin limit (e.g. one
+   * or more SSE streams per thread). Fixed at mount.
+   */
+  backgroundThreads?: boolean | undefined;
 };
