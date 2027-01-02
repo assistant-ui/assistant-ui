@@ -146,6 +146,10 @@ describe("toTree", () => {
     const content = [{ type: "text", text: "Lost the connection" }];
     expect(failed({ content })).toEqual([undefined]);
     expect(failed({ content, error })).toEqual([true]);
+    expect(failed({ content, compaction: {}, error })).toEqual([
+      undefined,
+      true,
+    ]);
   });
 
   it.each([

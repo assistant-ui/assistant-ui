@@ -69,15 +69,15 @@ const part = (
   data: { part: Part["data"]["part"] } & Record<string, unknown>,
 ) => ({ ...content, data: { ...content.data, ...data } }) as Part;
 
-/** What a system step without words of its own records: that a summary replaced what is above, and why something failed. */
-function recordsOf({ error, compaction }: Step): Part[] {
+/** The summary stands alone even when the step describes its own failure. */
+function recordsOf({ error, compaction }: Step, hasText: boolean): Part[] {
   const records: Part[] = [];
   if (compaction) {
     const text = [COMPACTED, compaction.summary?.trim()].filter(Boolean);
     records.push(part(plainOf(text.join("\n")), { part: "system" }));
   }
   const reason = error?.message?.trim();
-  if (reason)
+  if (!hasText && reason)
     records.push(part(plainOf(reason), { part: "system", failed: true }));
   return records;
 }
@@ -115,8 +115,8 @@ export function stepToTree(
     const text = said(step);
     const segments = text ? segmentsOf(text) : [];
     // A reminder or a notice has words, but not the step's own.
-    if (!segments.some((segment) => typeof segment === "string"))
-      children.push(...recordsOf(step));
+    const hasText = segments.some((segment) => typeof segment === "string");
+    children.push(...recordsOf(step, hasText));
     for (const segment of segments) {
       if (typeof segment === "string") {
         const tag = /^\s*<([A-Za-z][\w:-]*)/.exec(segment)?.[1];
