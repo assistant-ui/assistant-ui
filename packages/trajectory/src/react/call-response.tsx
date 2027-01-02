@@ -340,7 +340,7 @@ function ResponseBody({
       const said = (terminal: Terminal) =>
         Boolean(printed(terminal.stdout) || printed(terminal.stderr));
       return (
-        <div className="divide-border flex flex-col divide-y">
+        <div className="[&>*+*]:border-border flex flex-col [&>*+*]:border-t">
           {(printed(whole.stderr) || whole.exit || !recorded.some(said)
             ? [whole, ...recorded]
             : recorded
