@@ -2309,9 +2309,7 @@
   "apps/docs/content/elements/confidence-marker.mdx": [
     "TS2304 <ConfidenceMarker claims={claims.filter((c) => c.confidence === \"grounded\")} hoveredId={hoveredId} onHover={setHoveredId",
     "TS2304 <ConfidenceMarker claims={claims.filter((c) => c.confidence === \"grounded\")} hoveredId={hoveredId} onHover={setHoveredId",
-    "TS2339 )?.result?.claims",
     "TS2552 const claims: ConfidenceClaim[] = message.content",
-    "TS2677 (part): part is CiteClaims =>",
     "TS7006 .filter((part): part is SourceMessagePart => part.type === \"source\")",
     "TS7006 .map((part) => ({"
   ],
