@@ -1,5 +1,6 @@
 import type { Element as HastElement, Root } from "hast";
 import {
+  isLeftToRight,
   SAFE_TAGS,
   safeUrl,
   type SafeElement,
@@ -109,6 +110,13 @@ function setProperties(node: HTMLElement, element: SafeElement) {
         "start",
         Number.isInteger(start) ? String(start) : undefined,
       );
+      break;
+    }
+    case "pre": {
+      const [code] = listOf(element.children);
+      const ltr = code?.type === "element" && isLeftToRight(code);
+      setAttribute(node, "dir", ltr ? "ltr" : undefined);
+      node.style.textAlign = ltr ? "left" : "";
       break;
     }
     case "th":

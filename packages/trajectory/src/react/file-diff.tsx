@@ -225,7 +225,7 @@ export function WrappedCode({
     );
   return (
     <div onCopy={(event) => copyExact(event, value, true)}>
-      <CodeBlock className={WRAPPED_CODE} tabStop={false}>
+      <CodeBlock code={code} className={WRAPPED_CODE} tabStop={false}>
         {lines.slice(...rows).map((tokens, k) => {
           const i = rows[0] + k;
           const text = texts[i] ?? "";

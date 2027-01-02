@@ -1,4 +1,4 @@
-import type { Data, Element, Root, Text } from "hast";
+import type { Data, Element, Properties, Root, Text } from "hast";
 
 /**
  * The part of hast a transcript's prose and code are made of. A log's words
@@ -94,4 +94,12 @@ export function safeUrl(url: string): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+const PROSE = /^language-(text|txt|plain|plaintext|markdown|md)$/i;
+
+/** Whether a code element names a language other than prose: code reads left to right on a right-to-left page too. */
+export function isLeftToRight(code: { properties?: Properties }): boolean {
+  const name = code.properties?.["className"];
+  return Array.isArray(name) && name.length > 0 && !PROSE.test(String(name[0]));
 }
