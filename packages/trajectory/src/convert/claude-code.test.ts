@@ -1002,6 +1002,16 @@ describe("claudeCodeFold", () => {
       ]);
     });
 
+    it("goes on when the line Claude Code fills in is written late", () => {
+      const next = user(7, "u2", "f1", "Now the docs");
+      expect(read(asked, stop("s1", "u1"), next, filler("f1", "s1"))).toEqual([
+        "running",
+        prompt,
+        note,
+        ["user", "Now the docs", undefined],
+      ]);
+    });
+
     it("takes the stop back with a rewind to before it", () => {
       expect(
         read(

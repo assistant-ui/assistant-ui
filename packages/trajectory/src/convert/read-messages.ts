@@ -6,7 +6,6 @@ import {
   answersOf,
   asUser,
   claudeCodeFold,
-  isFiller,
   isOnlyReminders,
   isStepLine,
   isStop,
@@ -143,7 +142,7 @@ function claudeCodeLine(text: string): LogLine | undefined {
   const id = uuid ? { id: uuid } : undefined;
   const parent = str(raw.parentUuid) ?? str(raw.logicalParentUuid) ?? null;
   const beside: LogLine | undefined = id && { kind: "beside", ...id, parent };
-  if (!isStepLine(raw) || isFiller(raw)) return beside;
+  if (!isStepLine(raw)) return beside;
   if (isStop(raw)) return id && { kind: "own", ...id, parent, stops: true };
   const o = asUser(raw);
   const content: unknown = isObj(o.message) ? o.message.content : undefined;

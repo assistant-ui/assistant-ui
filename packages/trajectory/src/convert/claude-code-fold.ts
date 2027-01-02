@@ -367,7 +367,7 @@ const queuedPrompt = (o: Json): string | unknown[] | undefined => {
     : undefined;
 };
 export const isStepLine = (o: Json) =>
-  STEP_TYPES.has(o.type) || queuedPrompt(o) !== undefined;
+  !isFiller(o) && (STEP_TYPES.has(o.type) || queuedPrompt(o) !== undefined);
 /** The id a prompt taken in mid-turn was sent with: its own line has another. */
 export const sentIdOf = (o: Json): string | undefined =>
   queuedPrompt(o) === undefined ? undefined : str(o.attachment.source_uuid);
@@ -438,7 +438,7 @@ export const isStop = (o: Json) =>
   (o.rowSource === undefined || o.rowSource === "harness") &&
   STOPPED.test((onlyBlock(o) ?? "").trim());
 /** The answer Claude Code fills in when a person goes on after a cut-off one. No model said it. */
-export const isFiller = (o: Json) =>
+const isFiller = (o: Json) =>
   o.type === "assistant" &&
   isObj(o.message) &&
   o.message.model === "<synthetic>" &&
@@ -862,7 +862,6 @@ export function claudeCodeFold(options: ClaudeCodeFoldOptions): ClaudeCodeFold {
       ((branch = o.gitBranch), setters.push(line));
     const at = str(o.timestamp);
 
-    if (isFiller(raw)) return;
     if (isStop(raw)) {
       // It decides only what was unfinished: the last answer, or what was asked since.
       const above = steps.findLastIndex((s) => s.source === "agent");
