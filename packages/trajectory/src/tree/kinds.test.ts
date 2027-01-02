@@ -1154,13 +1154,16 @@ describe("toHast", () => {
 });
 
 describe("text cut to a length", () => {
-  it("names an agent by its message without splitting an emoji at the cut", () => {
+  it.each([
+    ["😀", ""],
+    ["\ud83dx", "\ud83d"],
+  ])("shortens a message at %j only for a complete pair", (suffix, kept) => {
     const spawn = act(
       "spawn_agent",
-      { message: `${"a".repeat(59)}😀 and more\nsecond line` },
+      { message: `${"a".repeat(59)}${suffix} and more\nsecond line` },
       { output: out('{"agent_id":"w"}') },
     );
     const { agents } = treeContext(doc([agent([spawn])]));
-    expect(agents.get("w")).toBe("a".repeat(59));
+    expect(agents.get("w")).toBe("a".repeat(59) + kept);
   });
 });
