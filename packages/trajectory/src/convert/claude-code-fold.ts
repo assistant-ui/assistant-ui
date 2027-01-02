@@ -1153,7 +1153,7 @@ export function claudeCodeFold(options: ClaudeCodeFoldOptions): ClaudeCodeFold {
         n,
         line,
       );
-      if (!isOnlyReminders(text)) asks.add(step);
+      if (step.source === "user" || !isOnlyReminders(text)) asks.add(step);
       return;
     }
 

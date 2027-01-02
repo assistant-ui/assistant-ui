@@ -945,6 +945,14 @@ describe("claudeCodeFold", () => {
         ["completed", "completed"],
       ],
       [
+        "a finished answer and a reminder's tags typed by a person",
+        [
+          says("a1", "u1", "end_turn"),
+          user(4, "n1", "a1", "<system-reminder>x</system-reminder>"),
+        ],
+        ["cancelled", "completed"],
+      ],
+      [
         "a tool's answer and words typed meanwhile",
         [runs("a1", "u1", "t1"), user(4, "n1", "a1", "The docs too")],
         ["cancelled", "cancelled"],
