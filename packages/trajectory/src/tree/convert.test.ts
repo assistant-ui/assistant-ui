@@ -178,6 +178,45 @@ describe("toTree", () => {
     );
   });
 
+  it("labels media a step carries instead of dropping it", () => {
+    const image = {
+      type: "image",
+      source: { media_type: "image/png", uri: "data:image/png;base64,AA" },
+    };
+    const captioned = (text: string) => ({ ...image, text });
+    const tree = toTree(
+      doc([
+        {
+          source: "user",
+          content: [
+            { type: "text", text: "Check the tile" },
+            image,
+            captioned("Prompt caption"),
+          ],
+        },
+        agent([
+          {
+            action_id: "r",
+            name: "Read",
+            arguments: { file_path: "/repo/tile.png" },
+            output: [image, captioned("Tool caption")],
+          },
+        ]),
+        { source: "agent", content: [image, captioned("Agent caption")] },
+      ]),
+    );
+    const [prompt, call, reply] = stepsOf(tree);
+    const promptText = textOf(prompt!.children[0] as Part);
+    expect(promptText).toContain("Check the tile");
+    expect(promptText).toContain("[image/png]");
+    expect(promptText).toContain("Prompt caption");
+    expect(JSON.stringify(call)).toContain("[image/png]");
+    expect(JSON.stringify(call)).toContain("Tool caption");
+    expect(textOf(reply!.children[0] as Part)).toContain("[image/png]");
+    expect(textOf(reply!.children[1] as Part)).toContain("Agent caption");
+    expect(JSON.stringify(tree)).not.toContain("base64,AA");
+  });
+
   it("places a subagent after the step whose call started it", () => {
     const tree = toTree(
       doc(

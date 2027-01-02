@@ -13,6 +13,7 @@ import {
 } from "vitest";
 import { add, createAddComponentsPlan } from "../../src/commands/add";
 import { SHADCN_PACKAGE } from "../../src/lib/utils/package-manager";
+import { installFakeShadcn } from "../fake-shadcn";
 
 describe("add command", () => {
   it("exposes package manager override options", () => {
@@ -280,5 +281,109 @@ describe("add directory selection", () => {
       expect(process.exitCode).toBeUndefined();
       expect(printed()).not.toContain("Nothing was added");
     });
+  });
+});
+
+describe("add without a terminal", () => {
+  let root: string;
+  let shadcn: ReturnType<typeof installFakeShadcn>;
+  const run = (...args: string[]) =>
+    add.parseAsync(["thread", "--cwd", root, "--use-npm", ...args], {
+      from: "user",
+    });
+  const text = (file: string) => fs.readFileSync(path.join(root, file), "utf8");
+
+  beforeEach(() => {
+    root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "aui-add-")));
+    fs.writeFileSync(path.join(root, "package.json"), "{}");
+    fs.writeFileSync(path.join(root, "components.json"), "{}");
+    add.setOptionValueWithSource("overwrite", false, "default");
+    shadcn = installFakeShadcn();
+  });
+  afterEach(() => {
+    shadcn.restore();
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  it("fails when it added nothing because the file is the user's own", async () => {
+    fs.writeFileSync(path.join(root, "thread.tsx"), "mine");
+    shadcn.set({ files: { "thread.tsx": "thread" } });
+
+    await run();
+
+    expect(process.exitCode).toBe(1);
+    expect(shadcn.printed()).toContain("Nothing was added.");
+    expect(shadcn.printed()).toContain("  thread.tsx");
+    expect(shadcn.printed()).not.toContain("successfully");
+    expect(text("thread.tsx")).toBe("mine");
+  });
+
+  it("lists what is missing when shadcn stopped halfway", async () => {
+    fs.writeFileSync(path.join(root, "button.tsx"), "mine");
+    shadcn.set({
+      files: { "a.tsx": "a", "button.tsx": "button", "thread.tsx": "thread" },
+    });
+
+    await run();
+
+    expect(process.exitCode).toBe(1);
+    expect(shadcn.printed()).toContain("Not everything was added.");
+    expect(shadcn.printed()).toContain("  thread.tsx");
+    expect(shadcn.printed()).toContain("  button.tsx");
+  });
+
+  it("keeps the user's own file and names it when the rest was added", async () => {
+    fs.writeFileSync(path.join(root, "button.tsx"), "mine");
+    shadcn.set({
+      files: { "button.tsx": "button", "thread.tsx": "thread" },
+      declines: true,
+    });
+
+    await run();
+
+    expect(process.exitCode).toBeUndefined();
+    expect(shadcn.printed()).toContain("Kept your own:\n  button.tsx");
+    expect(text("button.tsx")).toBe("mine");
+    expect(text("thread.tsx")).toBe("thread");
+  });
+
+  it("adds nothing when shadcn does not say which files it would write", async () => {
+    fs.writeFileSync(path.join(root, "thread.tsx"), "mine");
+    shadcn.set({ files: { "thread.tsx": "thread" }, previewFails: true });
+
+    await run();
+
+    expect(process.exitCode).toBe(1);
+    expect(shadcn.calls()).toEqual(["add --dry-run"]);
+  });
+
+  it("succeeds when every file is there already with the same content", async () => {
+    fs.writeFileSync(path.join(root, "thread.tsx"), "thread");
+    shadcn.set({ files: { "thread.tsx": "thread" } });
+
+    await run();
+
+    expect(process.exitCode).toBeUndefined();
+    expect(shadcn.printed()).toContain("Components added successfully!");
+  });
+
+  it("does not judge --path by a preview that ignores it", async () => {
+    shadcn.set({ files: { "thread.tsx": "thread" } });
+
+    await run("--path", "custom");
+    add.setOptionValueWithSource("path", undefined, "default");
+
+    expect(process.exitCode).toBeUndefined();
+    expect(shadcn.calls()).toEqual(["add"]);
+  });
+
+  it("replaces the user's own file with --overwrite", async () => {
+    fs.writeFileSync(path.join(root, "thread.tsx"), "mine");
+    shadcn.set({ files: { "thread.tsx": "thread" } });
+
+    await run("--overwrite");
+
+    expect(process.exitCode).toBeUndefined();
+    expect(text("thread.tsx")).toBe("thread");
   });
 });

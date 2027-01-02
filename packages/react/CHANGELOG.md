@@ -1,5 +1,11 @@
 # @assistant-ui/react
 
+## 0.16.3
+
+### Patch Changes
+
+- [#12093](https://github.com/assistant-ui/assistant-ui/pull/12093) [`fa9f69b`](https://github.com/assistant-ui/assistant-ui/commit/fa9f69b0f548618fa0e28bca0f195b7a740aaa80) - feat(cli): coding agents can run `add` in a project with a `components.json` and `init --yes` in a Next.js App Router project without one, with the default `@/*` import alias and without files it would replace, outside a setup session; the agent gate, `--help`, the READMEs and the `@assistant-ui/react` entry comment name these commands first, and `setup` everywhere else; `init` replaces the home page only when git shows that it is still the one `create-next-app` committed, and otherwise says where to render the assistant ([@Yonom](https://github.com/Yonom))
+
 ## 0.16.2
 
 ### Patch Changes
