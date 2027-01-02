@@ -212,7 +212,13 @@ export function getExampleNeighbors(slug: string): {
   };
 }
 
-/** The examples/ folders of the examples whose pages run them as Alto apps. */
+/** The examples/ folders a docs page embeds with `AltoDemo`. */
+const DOCS_PAGE_DEMOS = ["with-memory-demo"];
+
+/** The examples/ folders the docs run as Alto apps. */
 export function getAltoExamples(): string[] {
-  return INTERNAL_EXAMPLES.flatMap((item) => (item.alto ? [item.alto] : []));
+  return [
+    ...INTERNAL_EXAMPLES.flatMap((item) => (item.alto ? [item.alto] : [])),
+    ...DOCS_PAGE_DEMOS,
+  ];
 }

@@ -15,6 +15,7 @@ import { CardLLM, CardsLLM } from "@/components/pages/docs/fumadocs/card";
 import { InstallCommandLLM } from "@/components/pages/docs/fumadocs/install/install-command";
 import { ParametersTableLLM } from "@/components/pages/docs/parameters-table";
 import { PrimitivesTypeTableLLM } from "@/components/pages/docs/primitives-type-table";
+import { AltoDemoLLM } from "@/components/pages/docs/alto-demo";
 import { FlowLLM } from "@/components/assistant-ui/elements/flow";
 import { ThemeImageLLM } from "@/components/pages/docs/theme-image";
 import { TapTutorialSlideshowLLM } from "@/components/pages/docs/tap/tutorial-slideshow.llm";
@@ -132,6 +133,7 @@ const components: MDXComponents = {
   InstallCommand: InstallCommandLLM,
   ParametersTable: ParametersTableLLM,
   PrimitivesTypeTable: PrimitivesTypeTableLLM,
+  AltoDemo: AltoDemoLLM,
   Flow: FlowLLM,
   // Agents read mermaid source; the SVG the page draws would reach them as
   // nothing.

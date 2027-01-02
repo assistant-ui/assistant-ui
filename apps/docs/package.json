@@ -198,6 +198,7 @@
     "with-article-assistant": "workspace:*",
     "with-artifacts": "workspace:*",
     "with-interactables": "workspace:*",
+    "with-memory-demo": "workspace:*",
     "with-react-hook-form": "workspace:*"
   }
 }

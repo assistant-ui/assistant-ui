@@ -32,6 +32,7 @@ import {
 } from "@/components/pages/docs/platform/mdx";
 import { PrimitivesTypeTable } from "@/components/pages/docs/primitives-type-table";
 import { SourceLink } from "@/components/pages/docs/source-link";
+import { AltoDemo } from "@/components/pages/docs/alto-demo";
 import { DemoIframe } from "@/components/pages/docs/demo-iframe";
 import { QuickLinks } from "@/components/pages/docs/landing/quick-links";
 import { Quickstart } from "@/components/pages/docs/landing/quickstart";
@@ -171,6 +172,7 @@ export function getMDXComponents(
     ParametersTable,
     PrimitivesTypeTable,
     SourceLink,
+    AltoDemo,
     DemoIframe,
     SurfaceGrid,
     QuickLinks,
