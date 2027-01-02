@@ -296,6 +296,137 @@ describe("reduceOpenCodeThreadState", () => {
     expect(settled.messagesById.msg_1?.shadowParts).toBeUndefined();
   });
 
+  it("reconciles a file message with generated text and preserves a failed text duplicate", () => {
+    const initial = createOpenCodeThreadState("ses_1");
+    const fileData = "data:text/plain;base64,cmVtZW1iZXIgdGhlIG1pbGs=";
+    const pending: PendingUserMessage = {
+      clientId: "local_1",
+      sessionId: "ses_1",
+      createdAt: 1000,
+      parentId: null,
+      sourceId: null,
+      runConfig: undefined,
+      contentText: "what does this say?\nnotes.txt",
+      parts: [
+        { type: "text", text: "what does this say?" },
+        {
+          type: "file",
+          filename: "notes.txt",
+          mimeType: "text/plain",
+          data: fileData,
+        },
+      ],
+      status: "pending",
+    };
+    const failedDuplicate: PendingUserMessage = {
+      ...pending,
+      clientId: "local_2",
+      contentText: "what does this say?",
+      parts: [{ type: "text", text: "what does this say?" }],
+    };
+    let state = reduceOpenCodeThreadState(initial, {
+      type: "local.message.queued",
+      pending,
+    });
+    state = reduceOpenCodeThreadState(state, {
+      type: "local.message.queued",
+      pending: failedDuplicate,
+    });
+    const error = new Error("network down");
+    state = reduceOpenCodeThreadState(state, {
+      type: "local.message.failed",
+      clientId: failedDuplicate.clientId,
+      error,
+    });
+
+    const history = reduceOpenCodeThreadState(state, {
+      type: "history.loaded",
+      session: null,
+      messages: [
+        {
+          info: {
+            id: "msg_1",
+            role: "user",
+            sessionID: "ses_1",
+            time: { created: 1000 },
+          },
+          parts: [
+            { id: "prt_text", type: "text", text: "what does this say?" },
+            {
+              id: "prt_file",
+              type: "file",
+              filename: "notes.txt",
+              mime: "text/plain",
+              url: fileData,
+            },
+            {
+              id: "prt_generated",
+              type: "text",
+              text: "remember the milk",
+              synthetic: true,
+            },
+          ],
+        } as unknown as MessageWithParts,
+      ],
+    });
+
+    expect(history.messageOrder).toEqual(["msg_1"]);
+    expect(Object.keys(history.pendingUserMessages)).toEqual(["local_2"]);
+    expect(history.pendingUserMessages.local_2).toMatchObject({
+      status: "failed",
+      error,
+    });
+  });
+
+  it("includes user-authored synthetic comments in history matching", () => {
+    const pending: PendingUserMessage = {
+      clientId: "local_1",
+      sessionId: "ses_1",
+      createdAt: 1000,
+      parentId: null,
+      sourceId: null,
+      runConfig: undefined,
+      contentText: "review this change",
+      parts: [{ type: "text", text: "review this change" }],
+      status: "pending",
+    };
+    const queued = reduceOpenCodeThreadState(
+      createOpenCodeThreadState("ses_1"),
+      { type: "local.message.queued", pending },
+    );
+
+    const history = reduceOpenCodeThreadState(queued, {
+      type: "history.loaded",
+      session: null,
+      messages: [
+        {
+          info: {
+            id: "msg_1",
+            role: "user",
+            sessionID: "ses_1",
+            time: { created: 1000 },
+          },
+          parts: [
+            {
+              id: "prt_comment",
+              type: "text",
+              text: "review this change",
+              synthetic: true,
+              metadata: {
+                opencodeComment: {
+                  path: "src/example.ts",
+                  comment: "review this change",
+                },
+              },
+            },
+          ],
+        } as unknown as MessageWithParts,
+      ],
+    });
+
+    expect(Object.keys(history.pendingUserMessages)).toHaveLength(0);
+  });
+
   it("does not retain shadow parts on assistant messages", () => {
     const initial: OpenCodeThreadState = {
       ...createOpenCodeThreadState("ses_1"),
