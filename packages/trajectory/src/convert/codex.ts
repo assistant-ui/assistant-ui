@@ -523,6 +523,7 @@ export function codexFold({ path, session }: CodexFoldOptions): LogFold {
   let open: Step | undefined;
   /** The last agent step, until its tokens are counted. */
   let uncounted: Step | undefined;
+  let previousTotal: number | undefined;
   /** How many steps there were when the turn started. */
   let turn = 0;
 
@@ -685,7 +686,19 @@ export function codexFold({ path, session }: CodexFoldOptions): LogFold {
           isObj(p.info) && isObj(p.info.last_token_usage)
             ? p.info.last_token_usage
             : undefined;
-        if (!uncounted || !u) return;
+        if (!u) return;
+        const total =
+          isObj(p.info) && isObj(p.info.total_token_usage)
+            ? num(p.info.total_token_usage.total_tokens)
+            : undefined;
+        const repeated = total !== undefined && total === previousTotal;
+        previousTotal = total;
+        if (!uncounted) return;
+        // An interrupted answer can repeat the previous call's usage.
+        if (repeated) {
+          open = uncounted = undefined;
+          return;
+        }
         const [input, output, cached, reasoning] = [
           num(u.input_tokens),
           num(u.output_tokens),

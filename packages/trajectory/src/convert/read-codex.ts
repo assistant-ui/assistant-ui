@@ -16,6 +16,7 @@ interface RolloutLine {
   isAside?: true;
   /** The answer above it is over. */
   ends?: boolean;
+  usage?: boolean;
   /** A turn starts here. */
   turn?: boolean;
   /** The turns it takes back. */
@@ -63,8 +64,10 @@ function lineOf(text: string): RolloutLine | undefined {
   if (o.type === "compacted") return { time, kind: "own", ends: true };
   if (o.type === "event_msg")
     switch (p.type) {
-      case "token_count":
-        return { time, ends: isObj(p.info) && isObj(p.info.last_token_usage) };
+      case "token_count": {
+        const usage = isObj(p.info) && isObj(p.info.last_token_usage);
+        return { time, ends: usage, usage };
+      }
       case "task_started":
       case "turn_started":
         return { time, ends: true, turn: true };
@@ -250,6 +253,9 @@ export const pickRollout = (
         const ends = strays(picked).map(({ end }) => end);
         const near = ends.filter((end) => end - first.at < NEAR);
         above = { at: Math.max(first.at, ...near), line: id };
+        // Seed the cumulative counter without replaying the previous answer.
+        const previous = spare.find((read) => read.line.usage);
+        if (previous) picked.push(previous);
         if (!lacksModel(picked.filter(({ at }) => at <= last!))) break;
         const context = spare.find((read) => read.line.model === "turn");
         if (!context) continue;

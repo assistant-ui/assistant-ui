@@ -234,6 +234,37 @@ describe("readMessages on a Codex rollout", () => {
     for (const count of [1, 2]) expect(inPages(lines, count)).toEqual(messages);
   });
 
+  it.each([12, 24])(
+    "counts a tool answer only if the total advances to %i",
+    (total) => {
+      const counted = (total_tokens: number) =>
+        event("token_count", {
+          info: {
+            last_token_usage: { input_tokens: 7, output_tokens: 5 },
+            total_token_usage: { total_tokens },
+          },
+        });
+      const lines = [
+        ...ANSWERING.slice(0, 4),
+        says("a0", "assistant", "First"),
+        counted(12),
+        ...ANSWERING.slice(4),
+        item("function_call_output", { call_id: "c1", output: "a.ts" }),
+        counted(total),
+        event("turn_aborted"),
+      ];
+      const tokens = { input: 7, output: 5 };
+      const { messages } = read(lines);
+      expect(messages.map((m) => m.tokens)).toEqual([
+        undefined,
+        tokens,
+        total === 12 ? undefined : tokens,
+      ]);
+      for (const count of [1, 2])
+        expect(inPages(lines, count)).toEqual(messages);
+    },
+  );
+
   it("ends a page at the tip it is given", () => {
     const page = (tip: string) =>
       readMessages(format, entriesOf(LOG).toReversed(), { count: 9, tip });
