@@ -4,6 +4,26 @@ import path from "node:path";
 // Packages with a workflow that publishes them as soon as their version on the default branch changes.
 const separatelyPublished = new Set(["@assistant-ui/trajectory"]);
 
+const parseStableSemver = (value) => {
+  if (typeof value !== "string") return null;
+  const match = value.match(/^(\d+)\.(\d+)\.(\d+)$/);
+  if (!match) return null;
+  return match.slice(1).map((part) => Number(part));
+};
+
+export const compareStableSemver = (a, b) => {
+  const parsedA = parseStableSemver(a);
+  const parsedB = parseStableSemver(b);
+  if (!parsedA || !parsedB) return null;
+
+  for (let index = 0; index < 3; index += 1) {
+    if (parsedA[index] > parsedB[index]) return 1;
+    if (parsedA[index] < parsedB[index]) return -1;
+  }
+
+  return 0;
+};
+
 export async function resolvePublishTargets({ core }) {
   const fetchNpmMetadata = async (packageName) => {
     const encodedName = encodeURIComponent(packageName);
@@ -29,26 +49,6 @@ export async function resolvePublishTargets({ core }) {
     } finally {
       clearTimeout(timeout);
     }
-  };
-
-  const parseStableSemver = (value) => {
-    if (typeof value !== "string") return null;
-    const match = value.match(/^(\d+)\.(\d+)\.(\d+)$/);
-    if (!match) return null;
-    return match.slice(1).map((part) => Number(part));
-  };
-
-  const compareStableSemver = (a, b) => {
-    const parsedA = parseStableSemver(a);
-    const parsedB = parseStableSemver(b);
-    if (!parsedA || !parsedB) return null;
-
-    for (let index = 0; index < 3; index += 1) {
-      if (parsedA[index] > parsedB[index]) return 1;
-      if (parsedA[index] < parsedB[index]) return -1;
-    }
-
-    return 0;
   };
 
   const packageDirs = fs

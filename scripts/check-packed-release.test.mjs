@@ -11,7 +11,10 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { gzipSync } from "node:zlib";
-import { checkPackedRelease } from "./check-packed-release.mjs";
+import {
+  checkPackedRelease,
+  isPublishedOnNpm,
+} from "./check-packed-release.mjs";
 import { resolvePublishTargets } from "./resolve-publish-targets.mjs";
 import { resolveReleaseSha } from "./resolve-release-sha.mjs";
 
@@ -490,4 +493,28 @@ test("leaves the plan file for the caller to rewrite", async () => {
     readFileSync(path.join(packDir, "publish-plan.json"), "utf8"),
     before,
   );
+});
+
+test("the packed check rechecks latest after approval and skips an exact version", async (t) => {
+  const versions = {};
+  t.mock.method(globalThis, "fetch", async () =>
+    Response.json({
+      "dist-tags": { latest: "1.2.4" },
+      versions,
+    }),
+  );
+  const packDir = createPackDir([release("@fixture/a")]);
+  t.after(() => rmSync(packDir, { recursive: true, force: true }));
+  const run = () =>
+    checkPackedRelease({
+      packDir,
+      targets: targets.slice(0, 1),
+      isPublished: isPublishedOnNpm,
+    });
+  await assert.rejects(
+    run,
+    /Cannot publish @fixture\/a@1.2.3 over latest 1.2.4/,
+  );
+  versions[VERSION] = {};
+  assert.equal((await run()).skipped, 1);
 });
