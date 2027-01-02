@@ -40,7 +40,7 @@ describe("<safe-hast>", () => {
     );
   });
 
-  it("lets the keyboard reach a table while it is wider than its box", () => {
+  it("makes a table a named stop for the keyboard while it is wider than its box", () => {
     const resized = new Map<Element, () => void>();
     vi.stubGlobal(
       "ResizeObserver",
@@ -65,8 +65,14 @@ describe("<safe-hast>", () => {
     };
     resize(table, 320, 480);
     expect(box.tabIndex).toBe(0);
+    expect(box.getAttribute("role")).toBe("group");
+    expect(box.title).toBe("Table");
+    expect(box.hasAttribute("aria-label")).toBe(false);
+    expect(table.getAttribute("title")).toBe("");
     resize(box, 480, 481);
     expect(box.tabIndex).toBe(-1);
+    expect(box.getAttribute("role")).toBeNull();
+    expect(box.title).toBe("");
   });
 
   it("colors code by its tokens' classes", () => {

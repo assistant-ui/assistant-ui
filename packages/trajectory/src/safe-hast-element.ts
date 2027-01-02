@@ -128,17 +128,18 @@ function setProperties(node: HTMLElement, element: SafeElement) {
   }
 }
 
-/** Keeps a table's box focusable while it scrolls, so the keyboard can scroll it: WebKit doesn't by itself. */
+/** Keeps a table's box focusable while it scrolls, so the keyboard can scroll it: WebKit doesn't by itself. A `title` names it: an `aria-label` would stand in for the cells in the name of a button around it, such as a folded thought. */
 function focusWhileScrolling(box: HTMLElement, table: HTMLElement) {
   if (typeof ResizeObserver === "undefined") return;
-  // WebKit can round a table that fits up by a pixel.
-  const observer = new ResizeObserver(() =>
-    setAttribute(
-      box,
-      "tabindex",
-      box.scrollWidth > box.clientWidth + 1 ? "0" : undefined,
-    ),
-  );
+  // Its own empty title keeps the box's from showing as a tooltip over the cells.
+  table.title = "";
+  const observer = new ResizeObserver(() => {
+    // WebKit can round a table that fits up by a pixel.
+    const scrolls = box.scrollWidth > box.clientWidth + 1;
+    setAttribute(box, "tabindex", scrolls ? "0" : undefined);
+    setAttribute(box, "role", scrolls ? "group" : undefined);
+    setAttribute(box, "title", scrolls ? "Table" : undefined);
+  });
   observer.observe(box);
   observer.observe(table);
 }
