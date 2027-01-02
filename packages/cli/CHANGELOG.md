@@ -1,5 +1,13 @@
 # assistant-ui
 
+## 0.0.151
+
+### Patch Changes
+
+- [#11947](https://github.com/assistant-ui/assistant-ui/pull/11947) [`fa1f78a`](https://github.com/assistant-ui/assistant-ui/commit/fa1f78ac4c5deb61f25fdb0d007d7477040be50b) - chore: update dependencies ([@Yonom](https://github.com/Yonom))
+- Updated dependencies [[`d2f94b2`](https://github.com/assistant-ui/assistant-ui/commit/d2f94b2ef388b127309c2eecd31b334722638f62)]:
+  - setup-agent@0.2.9
+
 ## 0.0.150
 
 ### Patch Changes

@@ -1,5 +1,11 @@
 # setup-agent
 
+## 0.2.9
+
+### Patch Changes
+
+- [#12066](https://github.com/assistant-ui/assistant-ui/pull/12066) [`d2f94b2`](https://github.com/assistant-ui/assistant-ui/commit/d2f94b2ef388b127309c2eecd31b334722638f62) - fix: refuse `--flag=value` instead of ignoring the value, so `env --file=.env` no longer writes the key to `.env.local` ([@greglum](https://github.com/greglum))
+
 ## 0.2.8
 
 ### Patch Changes

@@ -6016,7 +6016,7 @@ importers:
   packages/react-ai-sdk:
     dependencies:
       '@assistant-ui/ai-sdk':
-        specifier: ^0.0.28
+        specifier: ^0.0.29
         version: link:../ai-sdk
       ai:
         specifier: ^7.0.101
@@ -6818,7 +6818,7 @@ importers:
   packages/react-streamdown:
     dependencies:
       '@assistant-ui/react-markdown':
-        specifier: ^0.14.31
+        specifier: ^0.14.32
         version: link:../react-markdown
       '@types/hast':
         specifier: ^3.0.5
