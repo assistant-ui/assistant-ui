@@ -1120,6 +1120,34 @@ const trajectoryUiRegistryItems: RegistryItem[] = [
   },
 ];
 
+// chat-tree (highly experimental): a chat drawn straight from the conversation tree
+// the server streams over statepatch, with no runtime.
+const chatTreeRegistryItems: RegistryItem[] = [
+  {
+    name: "chat-tree-thread",
+    type: "registry:component",
+    title: "Chat tree thread",
+    description:
+      "Highly experimental: a chat drawn straight from the server's conversation tree (messages, prose as hast, reasoning, tool calls) in assistant-ui's styles, redrawing only the nodes each frame changes.",
+    files: [
+      {
+        type: "registry:component",
+        path: "components/assistant-ui/chat-tree/chat-tree-thread.tsx",
+        sourcePath:
+          "../../packages/ui/src/components/react/assistant-ui/chat-tree/chat-tree-thread.tsx",
+      },
+    ],
+    dependencies: [
+      "@assistant-ui/chat-tree",
+      "react-unist-statepatch",
+      "lucide-react",
+    ],
+    registryDependencies: [
+      "https://r.assistant-ui.com/use-copy-to-clipboard.json",
+    ],
+  },
+];
+
 /**
  * trajectory-ui's items under the names they first shipped with, so an
  * install command naming one still resolves. Each only installs its
@@ -1156,13 +1184,13 @@ export const registry: RegistryItem[] = [
         type: "registry:lib",
         path: "lib/utils.ts",
         sourcePath: "../../packages/ui/src/lib/utils.ts",
-        target: "lib/utils.ts",
       },
     ],
     dependencies: ["cn"],
   },
   ...elementsRegistryItems,
   ...trajectoryUiRegistryItems,
+  ...chatTreeRegistryItems,
   {
     name: "shimmer-style",
     type: "registry:style",

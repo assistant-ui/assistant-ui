@@ -18,6 +18,7 @@
     "react": "^19.3.1"
   },
   "devDependencies": {
+    "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "esbuild": "^0.28.2",
     "ink-testing-library": "^4.0.0",

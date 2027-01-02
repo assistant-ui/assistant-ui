@@ -10,8 +10,9 @@ const EMPTY: readonly MemoryChip[] = [];
 
 let memories = EMPTY;
 let loaded = false;
-// A list the browser refused to store lasts until the page closes.
-let unsaved = false;
+// Keep only this tab's additions. A snapshot could resurrect a fact deleted elsewhere.
+let pending: readonly string[] = [];
+let deleteFailed = false;
 const listeners = new Set<() => void>();
 
 const toChips = (
@@ -30,7 +31,12 @@ const readFacts = (): readonly string[] => {
       localStorage.getItem(STORAGE_KEY) ?? "[]",
     );
     return Array.isArray(saved)
-      ? saved.filter((fact): fact is string => typeof fact === "string")
+      ? saved
+          .filter(
+            (fact): fact is string =>
+              typeof fact === "string" && fact.length <= MAX_LENGTH,
+          )
+          .slice(-MAX_FACTS)
       : [];
   } catch {
     return [];
@@ -39,22 +45,32 @@ const readFacts = (): readonly string[] => {
 
 /** The facts as stored now, which another tab may have changed. */
 const currentFacts = () =>
-  unsaved ? memories.map((chip) => chip.text) : readFacts();
+  [...new Set([...readFacts(), ...pending])].slice(-MAX_FACTS);
 
-const save = (facts: readonly string[], added: ReadonlySet<string>) => {
+const save = (
+  facts: readonly string[],
+  added: ReadonlySet<string>,
+  additions: readonly string[] = [],
+) => {
   loaded = true;
-  memories = toChips(facts, added);
+  deleteFailed = false;
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(facts));
-    unsaved = false;
+    pending = [];
   } catch {
-    unsaved = true;
+    pending = [...pending, ...additions].filter((fact) => facts.includes(fact));
+    deleteFailed =
+      additions.length === 0 &&
+      readFacts().some((fact) => !facts.includes(fact));
   }
+  memories = toChips(currentFacts(), added);
   for (const listener of listeners) listener();
 };
 
 const addedFacts = () =>
   new Set(memories.filter((c) => c.change === "added").map((c) => c.text));
+
+export const getRequestFacts = currentFacts;
 
 export const getMemories = () => {
   if (!loaded) {
@@ -74,7 +90,7 @@ export const remember = (facts: readonly string[]) => {
       return key && !known.has(key) && known.add(key);
     });
   if (added.length === 0) return;
-  save([...current, ...added].slice(-MAX_FACTS), new Set(added));
+  save([...current, ...added].slice(-MAX_FACTS), new Set(added), added);
 };
 
 export const forget = (id: string) =>
@@ -100,3 +116,10 @@ const subscribe = (listener: () => void) => {
 
 export const useMemories = () =>
   useSyncExternalStore(subscribe, getMemories, () => EMPTY);
+
+export const useDeleteFailed = () =>
+  useSyncExternalStore(
+    subscribe,
+    () => deleteFailed,
+    () => false,
+  );

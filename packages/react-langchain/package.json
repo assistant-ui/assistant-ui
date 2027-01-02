@@ -1,6 +1,6 @@
 {
   "name": "@assistant-ui/react-langchain",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "LangChain useStream adapter for assistant-ui",
   "keywords": [
     "langchain",
@@ -51,7 +51,7 @@
   "dependencies": {
     "@assistant-ui/core": "^0.3.48",
     "assistant-cloud": "*",
-    "assistant-stream": "^0.3.66"
+    "assistant-stream": "^0.3.67"
   },
   "peerDependencies": {
     "@assistant-ui/store": "workspace:^",
@@ -76,7 +76,7 @@
     "@assistant-ui/store": "workspace:*",
     "@assistant-ui/x-buildutils": "workspace:*",
     "@assistant-ui/x-react18": "workspace:*",
-    "@langchain/core": "^1.5.6",
+    "@langchain/core": "^1.5.7",
     "@langchain/react": "^2.1.1",
     "@testing-library/react": "^16.3.3",
     "@types/react": "^19.3.4",

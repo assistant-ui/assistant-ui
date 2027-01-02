@@ -3,6 +3,24 @@
 
 import type { OutputContentPart } from "../types.ts";
 
+export type Json = Record<string, any>;
+export const isObj = (v: unknown): v is Json =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+export const str = (v: unknown): string | undefined =>
+  typeof v === "string" ? v : undefined;
+export const num = (v: unknown): number | undefined =>
+  typeof v === "number" && Number.isFinite(v) ? v : undefined;
+
+/** The object a text is the JSON of; undefined for anything else, such as a line cut short. */
+export function parseObj(text: string): Json | undefined {
+  try {
+    const value: unknown = JSON.parse(text);
+    return isObj(value) ? value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Stands where a value was nested too deep. */
 const NESTED = "[nested too deep]";
 const DEPTH = 100;

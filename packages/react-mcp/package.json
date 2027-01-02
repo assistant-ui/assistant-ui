@@ -41,7 +41,7 @@
     "@assistant-ui/tap": "workspace:^",
     "@modelcontextprotocol/client": "^2.6.0",
     "@modelcontextprotocol/core": "^2.6.0",
-    "@radix-ui/react-primitive": "^2.2.4",
+    "@radix-ui/react-primitive": "^2.2.6",
     "assistant-stream": "workspace:^"
   },
   "peerDependencies": {

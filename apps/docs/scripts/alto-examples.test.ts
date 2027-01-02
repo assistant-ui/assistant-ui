@@ -58,3 +58,17 @@ it("keeps the docs' Alto build out of each example", () => {
     ).toBe(false);
   }
 });
+
+// Alto passes the docs theme to an example only as its `prefers-color-scheme`.
+it("styles each Alto example's dark mode by color scheme, not by class", () => {
+  for (const name of names) {
+    const css = readFileSync(
+      resolve(docs, `../../examples/${name}/app/globals.css`),
+      "utf8",
+    );
+    expect(css, name).toContain(
+      "@custom-variant dark (@media (prefers-color-scheme: dark));",
+    );
+    expect(css, name).not.toMatch(/\.dark\b/);
+  }
+});

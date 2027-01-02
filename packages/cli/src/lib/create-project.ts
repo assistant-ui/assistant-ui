@@ -265,6 +265,7 @@ export async function scaffoldProject(
 }
 
 export interface TransformResult {
+  dependencyInstallFailure?: { message: string };
   registryInstallFailure?: { retryCommand: string };
   registryInstallCommand?: string;
 }
@@ -277,7 +278,7 @@ export async function transformProject(
   transformPackageJson(projectDir);
 
   logger.step("Transforming project files...");
-  transformTsConfig(projectDir);
+  transformTsConfigs(projectDir);
   transformCssFiles(projectDir);
 
   const components = opts.hasLocalComponents
@@ -285,16 +286,23 @@ export async function transformProject(
     : resolveRegistryComponents(projectDir, scanRequiredComponents(projectDir));
 
   const pm = opts.packageManager;
-  if (opts.skipInstall) {
+  const registryInstall = (): TransformResult => {
     if (!components) return {};
     const [cmd, dlxArgs] = dlxCommand(pm);
     return {
       registryInstallCommand: `${cmd} ${[...dlxArgs, SHADCN_PACKAGE, "add", ...components].join(" ")}`,
     };
-  }
+  };
+  if (opts.skipInstall) return registryInstall();
 
   logger.step("Installing dependencies...");
-  await installDependencies(projectDir, pm);
+  try {
+    await installDependencies(projectDir, pm);
+  } catch (error) {
+    if (error instanceof SpawnSignalError) throw error;
+    const message = error instanceof Error ? error.message : String(error);
+    return { ...registryInstall(), dependencyInstallFailure: { message } };
+  }
 
   if (components) {
     logger.step(`Installing components: ${components.join(", ")}...`);
@@ -359,28 +367,28 @@ function transformPackageJson(projectDir: string): void {
   fs.writeFileSync(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`);
 }
 
-function parseTsConfig(content: string): any {
+function parseTsConfig(content: string, fileName: string): any {
   const errors: ParseError[] = [];
   const tsconfig = parseJsonc(content, errors, { allowTrailingComma: true });
   const error = errors[0];
   if (error) {
     throw new SyntaxError(
-      `Invalid tsconfig.json: ${printParseErrorCode(error.error)} at offset ${error.offset}`,
+      `Invalid ${fileName}: ${printParseErrorCode(error.error)} at offset ${error.offset}`,
     );
   }
   return tsconfig;
 }
 
-function transformTsConfig(projectDir: string): void {
-  const tsconfigPath = path.join(projectDir, "tsconfig.json");
-
-  if (!fs.existsSync(tsconfigPath)) {
-    return;
+function transformTsConfigs(projectDir: string): void {
+  for (const file of fs.readdirSync(projectDir)) {
+    if (!/^tsconfig.*\.json$/.test(file)) continue;
+    const fullPath = path.join(projectDir, file);
+    const content = fs.readFileSync(fullPath, "utf-8");
+    transformTsConfig(fullPath, parseTsConfig(content, file));
   }
+}
 
-  const content = fs.readFileSync(tsconfigPath, "utf-8");
-  const tsconfig = parseTsConfig(content);
-
+function transformTsConfig(tsconfigPath: string, tsconfig: any): void {
   // Remove workspace paths
   if (tsconfig.compilerOptions?.paths) {
     const workspaceKeys = new Set([
@@ -679,6 +687,9 @@ async function installDependencies(
     }
     if (error instanceof SpawnExitError) {
       throw new Error(`${pm} install exited with code ${error.code}`);
+    }
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      throw new Error(`${pm} is not installed`);
     }
     const message = error instanceof Error ? error.message : String(error);
     throw new Error(`Failed to install dependencies: ${message}`);

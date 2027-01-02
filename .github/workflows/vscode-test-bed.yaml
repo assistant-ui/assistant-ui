@@ -12,21 +12,27 @@ on:
       - templates/vscode/**
       - packages/ai-sdk/**
       - packages/assistant-stream/**
+      - packages/chat-tree/**
       - packages/cloud/**
+      - packages/cmdfold/**
       - packages/core/**
       - packages/generative-frame/**
       - packages/generative-ui/**
       - packages/heat-graph/**
+      - packages/markdown/**
       - packages/react/**
       - packages/react-markdown/**
       - packages/react-mcp/**
       - packages/react-native/**
       - packages/react-syntax-highlighter/**
+      - packages/react-unist-statepatch/**
       - packages/safe-content-frame/**
       - packages/store/**
       - packages/tap/**
+      - packages/trajectory/**
       - packages/tw-shimmer/**
       - packages/ui/**
+      - packages/unist-util-statepatch/**
       - packages/vscode/**
       - packages/vue/**
       - packages/x-buildutils/**
@@ -45,21 +51,27 @@ on:
       - templates/vscode/**
       - packages/ai-sdk/**
       - packages/assistant-stream/**
+      - packages/chat-tree/**
       - packages/cloud/**
+      - packages/cmdfold/**
       - packages/core/**
       - packages/generative-frame/**
       - packages/generative-ui/**
       - packages/heat-graph/**
+      - packages/markdown/**
       - packages/react/**
       - packages/react-markdown/**
       - packages/react-mcp/**
       - packages/react-native/**
       - packages/react-syntax-highlighter/**
+      - packages/react-unist-statepatch/**
       - packages/safe-content-frame/**
       - packages/store/**
       - packages/tap/**
+      - packages/trajectory/**
       - packages/tw-shimmer/**
       - packages/ui/**
+      - packages/unist-util-statepatch/**
       - packages/vscode/**
       - packages/vue/**
       - packages/x-buildutils/**

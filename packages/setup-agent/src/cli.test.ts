@@ -1229,6 +1229,42 @@ describe("model key handoff", () => {
     expect(await readdir(join(keyFile, ".."))).toEqual([]);
   });
 
+  it("refuses --file=<path> before taking the key", async () => {
+    const { state, keyFile, redeemKey } = await setup();
+    answerModel(state);
+    const fetch = vi.fn(async () => new Response("provider-key"));
+    vi.stubGlobal("fetch", fetch);
+    const directory = await mkdtemp(join(tmpdir(), "setup-agent-env-"));
+    const cwd = vi.spyOn(process, "cwd").mockReturnValue(directory);
+    const exit = vi.spyOn(process, "exit").mockImplementation(() => {
+      throw new Error("exit");
+    });
+    const stderr = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+    onTestFinished(async () => {
+      cwd.mockRestore();
+      exit.mockRestore();
+      stderr.mockRestore();
+      await rm(directory, { recursive: true, force: true });
+    });
+
+    await expect(
+      main([
+        "https://checkout.assistant-ui.com/session",
+        "env",
+        "q1",
+        "OPENAI_API_KEY",
+        `--file=${join(directory, ".env")}`,
+      ]),
+    ).rejects.toThrow("exit");
+
+    expect(stderr).toHaveBeenCalledWith(
+      "setup-agent: --flag=value is not supported; options that take a value need a space before it\n",
+    );
+    expect(fetch).not.toHaveBeenCalled();
+    expect(await readdir(directory)).toEqual([]);
+    expect(await readFile(keyFile, "utf8")).toBe(redeemKey);
+  });
+
   it("keeps the stored key after a forbidden redemption", async () => {
     const { state, keyFile, redeemKey } = await setup();
     state.inputs[0]!.status = "answered";

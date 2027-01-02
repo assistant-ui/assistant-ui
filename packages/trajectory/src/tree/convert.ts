@@ -4,7 +4,8 @@ import type {
   TrajectoryWithSteps,
 } from "../types.ts";
 import { MESSAGE_NAMESPACE } from "../convert/claude-code-channels.ts";
-import { capitalize } from "./action.ts";
+import { COMPACTED } from "../format.ts";
+import { capitalize, mediaLabel } from "./action.ts";
 import { callOf } from "./call.ts";
 import { said, treeContext, type TreeContext } from "./context.ts";
 import {
@@ -68,6 +69,12 @@ const part = (
   data: { part: Part["data"]["part"] } & Record<string, unknown>,
 ) => ({ ...content, data: { ...content.data, ...data } }) as Part;
 
+/** What a system step without words of its own records: that a summary replaced what is above, and why something failed. */
+const recordOf = ({ error, compaction }: Step) =>
+  [compaction && COMPACTED, compaction?.summary?.trim(), error?.message?.trim()]
+    .filter(Boolean)
+    .join("\n");
+
 /**
  * A step as the transcript draws it. `index` is its place among its
  * trajectory's steps; `original` is the step as `context`'s document holds
@@ -99,6 +106,8 @@ export function stepToTree(
     }
   } else if (step.source === "system") {
     const text = said(step);
+    const record = text ? undefined : recordOf(step);
+    if (record) children.push(part(plainOf(record), { part: "system" }));
     for (const segment of text ? segmentsOf(text) : []) {
       if (typeof segment === "string") {
         const tag = /^\s*<([A-Za-z][\w:-]*)/.exec(segment)?.[1];
@@ -156,6 +165,12 @@ export function stepToTree(
         content.text?.trim()
       ) {
         children.push(part(proseOf(content.text.trim()), { part: "text" }));
+      } else if (content.source) {
+        children.push(
+          part(proseOf(content.text || mediaLabel(content)!), {
+            part: "text",
+          }),
+        );
       } else if (content.reasoning?.text?.trim()) {
         children.push(
           part(proseOf(content.reasoning.text.trim()), { part: "thought" }),

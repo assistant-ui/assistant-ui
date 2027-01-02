@@ -16,14 +16,14 @@
     "ai": "^7.1.9",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
-    "lucide-react": "^1.94.0",
+    "lucide-react": "^1.96.0",
     "next": "^16.5.3",
-    "radix-ui": "^1.9.1",
+    "radix-ui": "^1.10.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "remark-gfm": "^4.0.1",
     "tw-shimmer": "workspace:*",
-    "zustand": "^5.1.0"
+    "zustand": "^5.1.1"
   },
   "devDependencies": {
     "@assistant-ui/x-buildutils": "workspace:*",

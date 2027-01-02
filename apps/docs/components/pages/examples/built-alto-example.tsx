@@ -1,4 +1,4 @@
-import { AltoExample } from "@/components/pages/examples/alto-example";
+import { AltoExample } from "@/components/pages/examples/lazy-alto-example";
 import { getAltoExampleSrc } from "@/lib/alto-examples";
 
 /** An example the docs build packed as an Alto app, by its folder under examples/. */

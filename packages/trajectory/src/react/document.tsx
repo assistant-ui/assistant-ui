@@ -1,7 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ComponentProps } from "react";
-import type { TrajectoryNode } from "../tree/nodes.ts";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentProps,
+} from "react";
+import type { StepNode, SubagentNode, TrajectoryNode } from "../tree/nodes.ts";
 import type { TrajectoryDocument } from "../types.ts";
 import { cn } from "./content.tsx";
 import {
@@ -49,6 +55,93 @@ type RestProps = Omit<ComponentProps<"div">, "children"> & {
   onFallback?: (fallback: TrajectoryFallback) => void;
 };
 
+type Run = TrajectoryNode | SubagentNode;
+type StepPart = StepNode["children"][number];
+
+const partsOf = (run: Run): StepPart[] =>
+  run.children.flatMap((node) =>
+    node.type === "step" ? node.children : partsOf(node),
+  );
+
+const withParts = <T extends Run>(
+  run: T,
+  of: (part: StepPart) => StepPart,
+): T => ({
+  ...run,
+  children: run.children.map((node) =>
+    node.type === "step"
+      ? { ...node, children: node.children.map(of) }
+      : withParts(node, of),
+  ),
+});
+
+/**
+ * A document's tree, its code colored once the highlighter has read it. A
+ * part that is as it was in the document before keeps its node, so a run that
+ * grows is colored and drawn only where it is new.
+ */
+function useColoredTree(
+  loaded: Converter | undefined,
+  document: TrajectoryDocument,
+): TrajectoryNode | undefined {
+  const plain = useMemo(() => {
+    const tree = loaded?.toTree(document);
+    const keys = new Map<StepPart, string>();
+    for (const part of tree ? partsOf(tree) : [])
+      keys.set(part, JSON.stringify(part));
+    return { tree, keys };
+  }, [loaded, document]);
+  const [colored, setColored] = useState<ReadonlyMap<string, StepPart>>(
+    () => new Map(),
+  );
+  const held = useRef<ReadonlySet<string>>(new Set());
+  const asked = useRef<ReadonlySet<string>>(new Set());
+  useEffect(() => {
+    if (!loaded) return;
+    const before = asked.current;
+    const now = new Set(plain.keys.values());
+    held.current = asked.current = now;
+    const keep = (
+      was: ReadonlyMap<string, StepPart>,
+      more: readonly (readonly [string, StepPart])[] = [],
+    ) => {
+      const all = [...was, ...more].filter(([key]) => held.current.has(key));
+      return more.length === 0 && all.length === was.size ? was : new Map(all);
+    };
+    setColored((was) => keep(was));
+    const fresh = new Map<string, StepPart>();
+    for (const [part, key] of plain.keys)
+      if (!before.has(key)) fresh.set(key, part);
+    if (fresh.size === 0) return;
+    // Finished for a later document too: one that grows faster than it is colored would never get its colors.
+    loaded.highlight(structuredClone([...fresh.values()])).then(
+      (parts) =>
+        setColored((was) =>
+          keep(
+            was,
+            [...fresh.keys()].map((key, i) => [key, parts[i]!] as const),
+          ),
+        ),
+      (error: unknown) => {
+        console.error("[trajectory-transcript] highlighting failed", error);
+        // The next document asks for them again.
+        asked.current = new Set(
+          [...asked.current].filter((key) => !fresh.has(key)),
+        );
+      },
+    );
+  }, [loaded, plain]);
+  return useMemo(
+    () =>
+      plain.tree &&
+      withParts(
+        plain.tree,
+        (part) => colored.get(plain.keys.get(part)!) ?? part,
+      ),
+    [plain, colored],
+  );
+}
+
 function DocumentTranscript({
   document,
   className,
@@ -71,27 +164,8 @@ function DocumentTranscript({
       active = false;
     };
   }, [loaded]);
-  const plainTree = useMemo(
-    () => (loaded ? { tree: loaded.toTree(document) } : undefined),
-    [loaded, document],
-  );
-  const [colored, setColored] = useState<{
-    from: typeof plainTree;
-    tree: TrajectoryNode | undefined;
-  }>();
-  useEffect(() => {
-    if (!loaded || !plainTree?.tree) return;
-    let active = true;
-    loaded.highlight(structuredClone(plainTree.tree)).then(
-      (tree) => active && setColored({ from: plainTree, tree }),
-      (error: unknown) =>
-        console.error("[trajectory-transcript] highlighting failed", error),
-    );
-    return () => {
-      active = false;
-    };
-  }, [loaded, plainTree]);
-  if (!plainTree) {
+  const tree = useColoredTree(loaded, document);
+  if (!loaded) {
     return (
       <div
         data-slot="trajectory-transcript"
@@ -102,7 +176,7 @@ function DocumentTranscript({
   }
   return (
     <TrajectoryTreeTranscript
-      tree={colored?.from === plainTree ? colored.tree : plainTree.tree}
+      tree={tree}
       className={className}
       {...(onFallback && { onFallback })}
       {...props}
@@ -112,7 +186,7 @@ function DocumentTranscript({
 
 interface Converter {
   toTree: (document: TrajectoryDocument) => TrajectoryNode | undefined;
-  highlight: (tree: TrajectoryNode) => Promise<TrajectoryNode>;
+  highlight: <T>(tree: T) => Promise<T>;
 }
 
 let converter: Converter | undefined;

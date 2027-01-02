@@ -96,6 +96,80 @@ describe("toTree", () => {
     });
   });
 
+  it.each<[string, Partial<Step>, string[]]>([
+    ["why it failed", { error: { message: "Offline" } }, ["Offline"]],
+    [
+      "that the context was compacted",
+      { compaction: { boundary: "replace" } },
+      ["The agent went on from a summary of what is above."],
+    ],
+    [
+      "the summary under that",
+      { compaction: { summary: "The cart is fixed.\n" } },
+      [
+        "The agent went on from a summary of what is above.\nThe cart is fixed.",
+      ],
+    ],
+    [
+      "its own words, where it has some",
+      {
+        content: [{ type: "text", text: "Lost the connection" }],
+        error: { message: "Offline" },
+      },
+      ["Lost the connection"],
+    ],
+    ["nothing for an error without a reason", { error: { code: "x" } }, []],
+    [
+      "both, for a compaction that also failed",
+      { compaction: {}, error: { message: "Offline" } },
+      ["The agent went on from a summary of what is above.\nOffline"],
+    ],
+  ])("says in a system step %s", (_, step, said) => {
+    const tree = toTree(doc([{ source: "system", content: [], ...step }]));
+    expect(stepsOf(tree)[0]!.children.map((c) => textOf(c as Part))).toEqual(
+      said,
+    );
+  });
+
+  it("labels media a step carries instead of dropping it", () => {
+    const image = {
+      type: "image",
+      source: { media_type: "image/png", uri: "data:image/png;base64,AA" },
+    };
+    const captioned = (text: string) => ({ ...image, text });
+    const tree = toTree(
+      doc([
+        {
+          source: "user",
+          content: [
+            { type: "text", text: "Check the tile" },
+            image,
+            captioned("Prompt caption"),
+          ],
+        },
+        agent([
+          {
+            action_id: "r",
+            name: "Read",
+            arguments: { file_path: "/repo/tile.png" },
+            output: [image, captioned("Tool caption")],
+          },
+        ]),
+        { source: "agent", content: [image, captioned("Agent caption")] },
+      ]),
+    );
+    const [prompt, call, reply] = stepsOf(tree);
+    const promptText = textOf(prompt!.children[0] as Part);
+    expect(promptText).toContain("Check the tile");
+    expect(promptText).toContain("[image/png]");
+    expect(promptText).toContain("Prompt caption");
+    expect(JSON.stringify(call)).toContain("[image/png]");
+    expect(JSON.stringify(call)).toContain("Tool caption");
+    expect(textOf(reply!.children[0] as Part)).toContain("[image/png]");
+    expect(textOf(reply!.children[1] as Part)).toContain("Agent caption");
+    expect(JSON.stringify(tree)).not.toContain("base64,AA");
+  });
+
   it("places a subagent after the step whose call started it", () => {
     const tree = toTree(
       doc(

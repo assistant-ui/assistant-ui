@@ -5,7 +5,7 @@ import {
   streamText,
   tool,
   toUIMessageStream,
-  type UIMessage,
+  safeValidateUIMessages,
 } from "ai";
 import { z } from "zod";
 
@@ -48,8 +48,12 @@ export async function POST(req: Request) {
     );
   }
 
-  const body: { messages: UIMessage[]; memories?: unknown } = await req.json();
-  const memories = memoriesSchema.safeParse(body.memories);
+  const body = await req.json().catch(() => null);
+  const messages = await safeValidateUIMessages({ messages: body?.messages });
+  if (!messages.success) {
+    return Response.json({ error: "Invalid messages." }, { status: 400 });
+  }
+  const memories = memoriesSchema.safeParse(body?.memories);
   if (!memories.success) {
     return Response.json(
       { error: "memories must be a list of short texts." },
@@ -63,7 +67,7 @@ export async function POST(req: Request) {
     // Vercel AI Gateway, or Alto's AI when the docs run the app).
     model: "openai/gpt-6-luna",
     instructions: instructions(memories.data),
-    messages: await convertToModelMessages(body.messages),
+    messages: await convertToModelMessages(messages.data),
     stopWhen: isStepCount(2),
     tools: {
       remember: tool({

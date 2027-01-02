@@ -1,5 +1,63 @@
 # @assistant-ui/trajectory
 
+## 0.2.2
+
+### Patch Changes
+
+- [#12126](https://github.com/assistant-ui/assistant-ui/pull/12126) [`33e51c2`](https://github.com/assistant-ui/assistant-ui/commit/33e51c215a8cd0bca246353b8d31fa423bded45b) - fix(trajectory): keep OpenCode reasoning and file parts when converting a session export ([@hardikguptaofficialgit](https://github.com/hardikguptaofficialgit))
+
+- [#12129](https://github.com/assistant-ui/assistant-ui/pull/12129) [`b13f92e`](https://github.com/assistant-ui/assistant-ui/commit/b13f92e7f697d5e5e12f9ea2d48fa8d921070308) - fix(trajectory): preserve user attachments in OpenCode 2.x session exports, including messages with only files ([@Yonom](https://github.com/Yonom))
+
+- [#12083](https://github.com/assistant-ui/assistant-ui/pull/12083) [`7e76664`](https://github.com/assistant-ui/assistant-ui/commit/7e7666410b6654393f0ee25875af8b37aa286796) - Label media in the transcript tree with its media type, so a step that returned or carried an image no longer reads as empty. `TREE_VERSION` is now 9 so cached transcripts pick up the change. ([@jimmyallinai](https://github.com/jimmyallinai))
+
+## 0.2.1
+
+### Patch Changes
+
+- [#12122](https://github.com/assistant-ui/assistant-ui/pull/12122) [`e526596`](https://github.com/assistant-ui/assistant-ui/commit/e526596bf60211d63a1a28d79dc4820bb9aeba5c) - fix(trajectory): a question Claude Code asks shows its words instead of the tool's name ([@Yonom](https://github.com/Yonom))
+
+- [#12124](https://github.com/assistant-ui/assistant-ui/pull/12124) [`2f310f6`](https://github.com/assistant-ui/assistant-ui/commit/2f310f64ffa91e684a0ee9d5c69fc41e8be5302c) - perf(trajectory): a document that grows in `TrajectoryTranscript` keeps its colors, and only what is new is colored and drawn ([@Yonom](https://github.com/Yonom))
+
+- [#12121](https://github.com/assistant-ui/assistant-ui/pull/12121) [`5338fd9`](https://github.com/assistant-ui/assistant-ui/commit/5338fd9b6c7e38ca01ed69ba49cbb074f87f6245) - fix(trajectory): a folded system message shows two lines instead of one, and the detail beside a call no longer breaks inside a word in Safari ([@Yonom](https://github.com/Yonom))
+
+- [#12123](https://github.com/assistant-ui/assistant-ui/pull/12123) [`90d70dc`](https://github.com/assistant-ui/assistant-ui/commit/90d70dc804b3c89671dd06d2050cd41176a97740) - fix(trajectory): the optional peer `statewire` can be 0.39 as well as 0.38 ([@Yonom](https://github.com/Yonom))
+
+## 0.2.0
+
+### Minor Changes
+
+- [#12102](https://github.com/assistant-ui/assistant-ui/pull/12102) [`2528328`](https://github.com/assistant-ui/assistant-ui/commit/2528328feedffd30519f3b566cfc4f86f102ccad) - feat!: the entry point `@assistant-ui/trajectory/safe-hast-element` is gone, and with it the type names `SafeHast`, `SafeNode`, `SafeElement` and `SafeCode`. To draw a message, await `messageTree` from `/tree` and give the result to `TrajectoryMessage` from `/react/tree`. To draw a `Prose` or `Plain` root from `/tree` alone, use any hast renderer, such as `hast-util-to-dom`. It leaves out the colors in `data.tokens`, and a root with `data.written` needs `white-space: pre-wrap`. ([@Yonom](https://github.com/Yonom))
+  
+  <!-- caret-break: intended -->
+
+### Patch Changes
+
+- [#12060](https://github.com/assistant-ui/assistant-ui/pull/12060) [`485d147`](https://github.com/assistant-ui/assistant-ui/commit/485d147a91860a707db81ea15cf8b2a77f4b6a48) - fix(trajectory): wraps the detail beside a call, such as a long path, inside narrow rows ([@Yonom](https://github.com/Yonom))
+
+- [#12101](https://github.com/assistant-ui/assistant-ui/pull/12101) [`a08ab7c`](https://github.com/assistant-ui/assistant-ui/commit/a08ab7c7915412eeda8c89a1bf8d0a335b1b5a18) - refactor: the converters and readMessages share one reading of a log's line and of a page ([@Yonom](https://github.com/Yonom))
+
+- [#12062](https://github.com/assistant-ui/assistant-ui/pull/12062) [`4b7e0db`](https://github.com/assistant-ui/assistant-ui/commit/4b7e0db7661e8e1d22d09aaf461cd8c8401f5c0a) - perf(trajectory): lays out long transcripts in less time ([@Yonom](https://github.com/Yonom))
+
+- [#12071](https://github.com/assistant-ui/assistant-ui/pull/12071) [`15acf09`](https://github.com/assistant-ui/assistant-ui/commit/15acf09e34133f183f5fb26470d2204e9cd04de3) - fix(trajectory): a run's transcript shows where its context was compacted and what error it hit ([@PohTeyToe](https://github.com/PohTeyToe))
+  
+  A T3 Code retry that got through no longer counts as an error, and a T3 Code compaction isn't reported as done while it still runs.
+
+## 0.1.9
+
+### Patch Changes
+
+- [#12089](https://github.com/assistant-ui/assistant-ui/pull/12089) [`5ff940a`](https://github.com/assistant-ui/assistant-ui/commit/5ff940ad3688642ab6da10139b05a0cc09d4a8ca) - feat: claudeCodeStream gives the answer Claude Code is writing, from its JSON stream or the Agent SDK's messages ([@Yonom](https://github.com/Yonom))
+
+- [#12091](https://github.com/assistant-ui/assistant-ui/pull/12091) [`4f0892e`](https://github.com/assistant-ui/assistant-ui/commit/4f0892ec2365b4f8220f58cc22491741b48f929c) - feat: aheadOfLog joins a log with its live stream; readMedia, denied and stopped calls, answers, and tidier Claude Code messages ([@Yonom](https://github.com/Yonom))
+
+## 0.1.8
+
+### Patch Changes
+
+- [#12052](https://github.com/assistant-ui/assistant-ui/pull/12052) [`e5a793f`](https://github.com/assistant-ui/assistant-ui/commit/e5a793fc34fac1dbc9fe55cd9d41358e11e78a27) - fix(trajectory): show the command Codex ran through PowerShell or cmd instead of its last argument, and MCP results that are only structured. ([@PohTeyToe](https://github.com/PohTeyToe))
+
+- [#11987](https://github.com/assistant-ui/assistant-ui/pull/11987) [`048dddf`](https://github.com/assistant-ui/assistant-ui/commit/048dddf76581dc58bd675ca6a69b0f9e08e4e894) - fix(trajectory): reset transcript turn state when switching runs ([@greglum](https://github.com/greglum))
+
 ## 0.1.7
 
 ### Patch Changes

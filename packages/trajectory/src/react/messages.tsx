@@ -19,6 +19,7 @@ import {
   ListCollapseIcon,
   MessageSquareIcon,
 } from "lucide-react";
+import { COMPACTED } from "../format.ts";
 import {
   textOf,
   type CallNode,
@@ -345,7 +346,7 @@ function Other({ node }: { node: Exclude<MessageNode, CallNode> }) {
           quiet
           icon={<ListCollapseIcon className={ICON} strokeWidth={1.5} />}
         >
-          <p>The agent went on from a summary of what is above.</p>
+          <p>{COMPACTED}</p>
           {node.summary ? <Folded node={node.summary} lines={3} /> : null}
           <Cut bytes={node.bytes} />
         </Block>

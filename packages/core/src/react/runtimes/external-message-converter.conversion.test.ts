@@ -6,6 +6,11 @@ import {
 import type { useExternalMessageConverter } from "./external-message-converter";
 import { isErrorMessageId } from "../../utils/id";
 
+const convert = (
+  messages: useExternalMessageConverter.Message[],
+  metadata: useExternalMessageConverter.Metadata = {},
+) => convertExternalMessages(messages, (msg) => msg, false, metadata);
+
 describe("convertExternalMessages", () => {
   it("keeps generated timestamps stable when conversion is invalidated", () => {
     vi.useFakeTimers();
@@ -188,125 +193,98 @@ describe("convertExternalMessages", () => {
   });
 
   describe("reasoning part merging", () => {
-    it("should merge reasoning parts with the same parentId", () => {
-      const messages = [
-        {
-          id: "msg1",
-          role: "assistant" as const,
-          content: [
-            {
-              type: "reasoning" as const,
-              text: "First reasoning",
-              parentId: "parent1",
-            },
-          ],
-        },
-        {
-          id: "msg2",
-          role: "assistant" as const,
-          content: [
-            {
-              type: "reasoning" as const,
-              text: "Second reasoning",
-              parentId: "parent1",
-            },
-          ],
-        },
-      ];
-
-      const callback: useExternalMessageConverter.Callback<
-        (typeof messages)[number]
-      > = (msg) => msg;
-
-      const result = convertExternalMessages(messages, callback, false, {});
+    it.each([
+      {
+        name: "merges reasoning parts with the same parentId",
+        messages: [
+          {
+            id: "msg1",
+            role: "assistant" as const,
+            content: [
+              {
+                type: "reasoning" as const,
+                text: "First reasoning",
+                parentId: "parent1",
+              },
+            ],
+          },
+          {
+            id: "msg2",
+            role: "assistant" as const,
+            content: [
+              {
+                type: "reasoning" as const,
+                text: "Second reasoning",
+                parentId: "parent1",
+              },
+            ],
+          },
+        ],
+        expected: [
+          { text: "First reasoning\n\nSecond reasoning", parentId: "parent1" },
+        ],
+      },
+      {
+        name: "keeps reasoning parts without parentId separate",
+        messages: [
+          {
+            id: "msg1",
+            role: "assistant" as const,
+            content: [{ type: "reasoning" as const, text: "First reasoning" }],
+          },
+          {
+            id: "msg2",
+            role: "assistant" as const,
+            content: [{ type: "reasoning" as const, text: "Second reasoning" }],
+          },
+        ],
+        expected: [{ text: "First reasoning" }, { text: "Second reasoning" }],
+      },
+      {
+        name: "keeps reasoning parts with different parentIds separate",
+        messages: [
+          {
+            id: "msg1",
+            role: "assistant" as const,
+            content: [
+              {
+                type: "reasoning" as const,
+                text: "Reasoning for parent1",
+                parentId: "parent1",
+              },
+            ],
+          },
+          {
+            id: "msg2",
+            role: "assistant" as const,
+            content: [
+              {
+                type: "reasoning" as const,
+                text: "Reasoning for parent2",
+                parentId: "parent2",
+              },
+            ],
+          },
+        ],
+        expected: [
+          { text: "Reasoning for parent1", parentId: "parent1" },
+          { text: "Reasoning for parent2", parentId: "parent2" },
+        ],
+      },
+    ])("$name", ({ messages, expected }) => {
+      const result = convert(messages as useExternalMessageConverter.Message[]);
 
       expect(result).toHaveLength(1);
       expect(result[0]!.role).toBe("assistant");
-
       const reasoningParts = result[0]!.content.filter(
         (p) => p.type === "reasoning",
       );
-      expect(reasoningParts).toHaveLength(1);
-      expect((reasoningParts[0] as any).text).toBe(
-        "First reasoning\n\nSecond reasoning",
-      );
-      expect((reasoningParts[0] as any).parentId).toBe("parent1");
-    });
-
-    it("should keep reasoning parts without parentId separate", () => {
-      const messages = [
-        {
-          id: "msg1",
-          role: "assistant" as const,
-          content: [{ type: "reasoning" as const, text: "First reasoning" }],
-        },
-        {
-          id: "msg2",
-          role: "assistant" as const,
-          content: [{ type: "reasoning" as const, text: "Second reasoning" }],
-        },
-      ];
-
-      const callback: useExternalMessageConverter.Callback<
-        (typeof messages)[number]
-      > = (msg) => msg;
-
-      const result = convertExternalMessages(messages, callback, false, {});
-
-      expect(result).toHaveLength(1);
-
-      const reasoningParts = result[0]!.content.filter(
-        (p) => p.type === "reasoning",
-      );
-      expect(reasoningParts).toHaveLength(2);
-      expect((reasoningParts[0] as any).text).toBe("First reasoning");
-      expect((reasoningParts[1] as any).text).toBe("Second reasoning");
-    });
-
-    it("should keep reasoning parts with different parentIds separate", () => {
-      const messages = [
-        {
-          id: "msg1",
-          role: "assistant" as const,
-          content: [
-            {
-              type: "reasoning" as const,
-              text: "Reasoning for parent1",
-              parentId: "parent1",
-            },
-          ],
-        },
-        {
-          id: "msg2",
-          role: "assistant" as const,
-          content: [
-            {
-              type: "reasoning" as const,
-              text: "Reasoning for parent2",
-              parentId: "parent2",
-            },
-          ],
-        },
-      ];
-
-      const callback: useExternalMessageConverter.Callback<
-        (typeof messages)[number]
-      > = (msg) => msg;
-
-      const result = convertExternalMessages(messages, callback, false, {});
-
-      expect(result).toHaveLength(1);
-
-      const reasoningParts = result[0]!.content.filter(
-        (p) => p.type === "reasoning",
-      );
-      expect(reasoningParts).toHaveLength(2);
-      expect((reasoningParts[0] as any).parentId).toBe("parent1");
-      expect((reasoningParts[1] as any).parentId).toBe("parent2");
+      expect(reasoningParts).toHaveLength(expected.length);
+      expect(reasoningParts).toMatchObject(expected);
     });
 
     it("should still merge tool results with matching tool calls", () => {
-      const messages = [
+      const result = convert([
         {
           id: "msg1",
           role: "assistant" as const,
@@ -325,13 +303,7 @@ describe("convertExternalMessages", () => {
           toolCallId: "tc1",
           result: { data: "result" },
         },
-      ];
-
-      const callback: useExternalMessageConverter.Callback<
-        (typeof messages)[number]
-      > = (msg) => msg;
-
-      const result = convertExternalMessages(messages, callback, false, {});
+      ]);
 
       expect(result).toHaveLength(1);
 
@@ -343,7 +315,7 @@ describe("convertExternalMessages", () => {
     });
 
     it("should merge duplicate tool calls by toolCallId across assistant messages", () => {
-      const messages = [
+      const result = convert([
         {
           id: "msg1",
           role: "assistant" as const,
@@ -370,13 +342,7 @@ describe("convertExternalMessages", () => {
             },
           ],
         },
-      ];
-
-      const callback: useExternalMessageConverter.Callback<
-        (typeof messages)[number]
-      > = (msg) => msg;
-
-      const result = convertExternalMessages(messages, callback, false, {});
+      ]);
 
       expect(result).toHaveLength(1);
       expect(result[0]!.role).toBe("assistant");
@@ -389,7 +355,7 @@ describe("convertExternalMessages", () => {
     });
 
     it("keeps a merged tool call in its original content position", () => {
-      const messages = [
+      const result = convert([
         {
           role: "assistant" as const,
           content: [
@@ -418,14 +384,7 @@ describe("convertExternalMessages", () => {
           toolCallId: "tc1",
           result: "found",
         },
-      ];
-
-      const result = convertExternalMessages(
-        messages,
-        (message) => message,
-        false,
-        {},
-      );
+      ]);
 
       expect(result[0]!.content).toMatchObject([
         {
@@ -439,7 +398,7 @@ describe("convertExternalMessages", () => {
     });
 
     it("should accept a tool result whose name differs from its call", () => {
-      const messages = [
+      const result = convert([
         {
           id: "msg1",
           role: "assistant" as const,
@@ -458,13 +417,8 @@ describe("convertExternalMessages", () => {
           toolName: "other",
           result: "found",
         },
-      ];
+      ]);
 
-      const callback: useExternalMessageConverter.Callback<
-        (typeof messages)[number]
-      > = (msg) => msg;
-
-      const result = convertExternalMessages(messages, callback, false, {});
       expect(result[0]!.content[0]).toMatchObject({
         toolName: "search",
         result: "found",
@@ -472,7 +426,7 @@ describe("convertExternalMessages", () => {
     });
 
     it("should ignore orphaned tool results without throwing", () => {
-      const messages = [
+      const result = convert([
         {
           id: "msg1",
           role: "assistant" as const,
@@ -489,13 +443,8 @@ describe("convertExternalMessages", () => {
           role: "assistant" as const,
           content: "Second response",
         },
-      ];
+      ]);
 
-      const callback: useExternalMessageConverter.Callback<
-        (typeof messages)[number]
-      > = (msg) => msg;
-
-      const result = convertExternalMessages(messages, callback, false, {});
       expect(result).toHaveLength(1);
       expect(result[0]!.role).toBe("assistant");
 
@@ -507,253 +456,196 @@ describe("convertExternalMessages", () => {
   });
 
   describe("synthetic error message", () => {
-    it("should create synthetic error message when error exists and no messages", () => {
-      const messages: never[] = [];
-      const callback: useExternalMessageConverter.Callback<never> = (msg) =>
-        msg;
-
-      const result = convertExternalMessages(messages, callback, false, {
-        error: "API key is missing",
-      });
-
-      expect(result).toHaveLength(1);
-      expect(result[0]!.role).toBe("assistant");
-      expect(result[0]!.content).toHaveLength(0);
-      expect(result[0]!.status).toEqual({
-        type: "incomplete",
-        reason: "error",
-        error: "API key is missing",
-      });
-      expect(isErrorMessageId(result[0]!.id)).toBe(true);
-    });
-
-    it("should create synthetic error message when error exists and last message is user", () => {
-      const messages = [
-        {
-          id: "user1",
-          role: "user" as const,
-          content: "Hello",
+    it.each([
+      {
+        name: "creates a synthetic error message when error exists and no messages",
+        messages: [] as useExternalMessageConverter.Message[],
+        metadata: { error: "API key is missing" },
+        expectedRoles: ["assistant"],
+        expectedError: {
+          synthetic: true,
+          status: {
+            type: "incomplete",
+            reason: "error",
+            error: "API key is missing",
+          },
         },
-      ];
-
-      const callback: useExternalMessageConverter.Callback<
-        (typeof messages)[number]
-      > = (msg) => msg;
-
-      const result = convertExternalMessages(messages, callback, false, {
-        error: { message: "Invalid API key" },
-      });
-
-      expect(result).toHaveLength(2);
-      expect(result[0]!.role).toBe("user");
-      expect(result[1]!.role).toBe("assistant");
-      expect(result[1]!.content).toHaveLength(0);
-      expect(result[1]!.status).toEqual({
-        type: "incomplete",
-        reason: "error",
-        error: { message: "Invalid API key" },
-      });
-      expect(isErrorMessageId(result[1]!.id)).toBe(true);
-    });
-
-    it("should not create synthetic error message when last message is assistant", () => {
-      const messages = [
-        {
-          id: "user1",
-          role: "user" as const,
-          content: "Hello",
+      },
+      {
+        name: "creates a synthetic error message when error exists and last message is user",
+        messages: [{ id: "user1", role: "user" as const, content: "Hello" }],
+        metadata: { error: { message: "Invalid API key" } },
+        expectedRoles: ["user", "assistant"],
+        expectedError: {
+          synthetic: true,
+          status: {
+            type: "incomplete",
+            reason: "error",
+            error: { message: "Invalid API key" },
+          },
         },
-        {
+      },
+      {
+        name: "does not create a synthetic error message when last message is assistant",
+        messages: [
+          { id: "user1", role: "user" as const, content: "Hello" },
+          { id: "assistant1", role: "assistant" as const, content: "Hi there" },
+        ],
+        metadata: { error: "Connection error" },
+        expectedRoles: ["user", "assistant"],
+        expectedError: {
+          synthetic: false,
           id: "assistant1",
-          role: "assistant" as const,
-          content: "Hi there",
+          status: {
+            type: "incomplete",
+            reason: "error",
+            error: "Connection error",
+          },
         },
-      ];
+      },
+      {
+        name: "does not create a synthetic message when no error",
+        messages: [{ id: "user1", role: "user" as const, content: "Hello" }],
+        metadata: {},
+        expectedRoles: ["user"],
+        expectedError: undefined,
+      },
+    ])("$name", ({ messages, metadata, expectedRoles, expectedError }) => {
+      const result = convert(
+        messages as useExternalMessageConverter.Message[],
+        metadata,
+      );
 
-      const callback: useExternalMessageConverter.Callback<
-        (typeof messages)[number]
-      > = (msg) => msg;
+      expect(result.map((message) => message.role)).toEqual(expectedRoles);
+      if (!expectedError) return;
 
-      const result = convertExternalMessages(messages, callback, false, {
-        error: "Connection error",
-      });
-
-      expect(result).toHaveLength(2);
-      expect(result[0]!.role).toBe("user");
-      expect(result[1]!.role).toBe("assistant");
-      expect(result[1]!.id).toBe("assistant1");
-      expect(result[1]!.status).toMatchObject({
-        type: "incomplete",
-        reason: "error",
-        error: "Connection error",
-      });
-      expect(isErrorMessageId(result[1]!.id)).toBe(false);
-    });
-
-    it("should not create synthetic message when no error", () => {
-      const messages = [
-        {
-          id: "user1",
-          role: "user" as const,
-          content: "Hello",
-        },
-      ];
-
-      const callback: useExternalMessageConverter.Callback<
-        (typeof messages)[number]
-      > = (msg) => msg;
-
-      const result = convertExternalMessages(messages, callback, false, {});
-
-      expect(result).toHaveLength(1);
-      expect(result[0]!.role).toBe("user");
+      const last = result.at(-1)!;
+      expect(isErrorMessageId(last.id)).toBe(expectedError.synthetic);
+      if (expectedError.synthetic) {
+        expect(last.content).toHaveLength(0);
+        expect(last.status).toEqual(expectedError.status);
+      } else {
+        expect(last.id).toBe(expectedError.id);
+        expect(last.status).toMatchObject(expectedError.status);
+      }
     });
   });
 
   describe("metadata merging across joined messages", () => {
-    it("keeps the final assistant message's metadata after a tool call", () => {
-      const messages = [
-        {
-          id: "a1",
-          role: "assistant" as const,
-          content: [
-            {
-              type: "tool-call" as const,
-              toolCallId: "t1",
-              toolName: "search",
-              args: {},
+    it.each([
+      {
+        name: "keeps the final assistant message's metadata after a tool call",
+        messages: [
+          {
+            id: "a1",
+            role: "assistant" as const,
+            content: [
+              {
+                type: "tool-call" as const,
+                toolCallId: "t1",
+                toolName: "search",
+                args: {},
+              },
+            ],
+          },
+          {
+            role: "tool" as const,
+            toolCallId: "t1",
+            toolName: "search",
+            result: { ok: true },
+          },
+          {
+            id: "a2",
+            role: "assistant" as const,
+            content: [{ type: "text" as const, text: "final answer" }],
+            metadata: {
+              unstable_annotations: [{ note: "final" }],
+              steps: [{ usage: { promptTokens: 1, completionTokens: 2 } }],
             },
-          ],
-        },
-        {
-          role: "tool" as const,
-          toolCallId: "t1",
-          toolName: "search",
-          result: { ok: true },
-        },
-        {
-          id: "a2",
-          role: "assistant" as const,
-          content: [{ type: "text" as const, text: "final answer" }],
-          metadata: {
-            unstable_annotations: [{ note: "final" }],
-            steps: [{ usage: { promptTokens: 1, completionTokens: 2 } }],
           },
+        ],
+        expected: {
+          unstable_annotations: [{ note: "final" }],
+          steps: [{ usage: { promptTokens: 1, completionTokens: 2 } }],
         },
-      ];
-
-      const callback: useExternalMessageConverter.Callback<
-        (typeof messages)[number]
-      > = (msg) => msg as useExternalMessageConverter.Message;
-
-      const result = convertExternalMessages(messages, callback, false, {});
+      },
+      {
+        name: "accumulates annotations and data from every joined assistant message",
+        messages: [
+          {
+            id: "a1",
+            role: "assistant" as const,
+            content: [{ type: "text" as const, text: "first" }],
+            metadata: {
+              unstable_annotations: [{ a: 1 }],
+              unstable_data: [{ d: 1 }],
+            },
+          },
+          {
+            id: "a2",
+            role: "assistant" as const,
+            content: [{ type: "text" as const, text: "second" }],
+            metadata: {
+              unstable_annotations: [{ a: 2 }],
+              unstable_data: [{ d: 2 }],
+            },
+          },
+        ],
+        expected: {
+          unstable_annotations: [{ a: 1 }, { a: 2 }],
+          unstable_data: [{ d: 1 }, { d: 2 }],
+        },
+      },
+      {
+        name: "keeps the last joined output's timing, dropping earlier timing",
+        messages: [
+          {
+            id: "a1",
+            role: "assistant" as const,
+            content: [{ type: "text" as const, text: "first" }],
+            metadata: {
+              timing: { streamStartTime: 1, totalChunks: 1, toolCallCount: 0 },
+            },
+          },
+          {
+            id: "a2",
+            role: "assistant" as const,
+            content: [{ type: "text" as const, text: "second" }],
+            metadata: {
+              timing: { streamStartTime: 2, totalChunks: 1, toolCallCount: 0 },
+            },
+          },
+        ],
+        expected: {
+          timing: { streamStartTime: 2, totalChunks: 1, toolCallCount: 0 },
+        },
+      },
+      {
+        name: "merges custom across joined outputs, with later keys overwriting earlier ones",
+        messages: [
+          {
+            id: "a1",
+            role: "assistant" as const,
+            content: [{ type: "text" as const, text: "first" }],
+            metadata: { custom: { author: "agent-a", branch: "main" } },
+          },
+          {
+            id: "a2",
+            role: "assistant" as const,
+            content: [{ type: "text" as const, text: "second" }],
+            metadata: { custom: { author: "agent-b" } },
+          },
+        ],
+        expected: { custom: { author: "agent-b", branch: "main" } },
+      },
+    ])("$name", ({ messages, expected }) => {
+      const result = convert(messages as useExternalMessageConverter.Message[]);
 
       expect(result).toHaveLength(1);
-      const metadata = result[0]!.metadata as any;
-      expect(metadata.unstable_annotations).toEqual([{ note: "final" }]);
-      expect(metadata.steps).toEqual([
-        { usage: { promptTokens: 1, completionTokens: 2 } },
-      ]);
-    });
-
-    it("accumulates annotations and data from every joined assistant message", () => {
-      const messages = [
-        {
-          id: "a1",
-          role: "assistant" as const,
-          content: [{ type: "text" as const, text: "first" }],
-          metadata: {
-            unstable_annotations: [{ a: 1 }],
-            unstable_data: [{ d: 1 }],
-          },
-        },
-        {
-          id: "a2",
-          role: "assistant" as const,
-          content: [{ type: "text" as const, text: "second" }],
-          metadata: {
-            unstable_annotations: [{ a: 2 }],
-            unstable_data: [{ d: 2 }],
-          },
-        },
-      ];
-
-      const callback: useExternalMessageConverter.Callback<
-        (typeof messages)[number]
-      > = (msg) => msg as useExternalMessageConverter.Message;
-
-      const result = convertExternalMessages(messages, callback, false, {});
-
-      expect(result).toHaveLength(1);
-      const metadata = result[0]!.metadata as any;
-      expect(metadata.unstable_annotations).toEqual([{ a: 1 }, { a: 2 }]);
-      expect(metadata.unstable_data).toEqual([{ d: 1 }, { d: 2 }]);
-    });
-
-    it("keeps the last joined output's timing, dropping earlier timing", () => {
-      const messages = [
-        {
-          id: "a1",
-          role: "assistant" as const,
-          content: [{ type: "text" as const, text: "first" }],
-          metadata: {
-            timing: { streamStartTime: 1, totalChunks: 1, toolCallCount: 0 },
-          },
-        },
-        {
-          id: "a2",
-          role: "assistant" as const,
-          content: [{ type: "text" as const, text: "second" }],
-          metadata: {
-            timing: { streamStartTime: 2, totalChunks: 1, toolCallCount: 0 },
-          },
-        },
-      ];
-
-      const callback: useExternalMessageConverter.Callback<
-        (typeof messages)[number]
-      > = (msg) => msg as useExternalMessageConverter.Message;
-
-      const result = convertExternalMessages(messages, callback, false, {});
-
-      expect(result).toHaveLength(1);
-      const metadata = result[0]!.metadata as any;
-      expect(metadata.timing).toEqual({
-        streamStartTime: 2,
-        totalChunks: 1,
-        toolCallCount: 0,
-      });
-    });
-
-    it("merges custom across joined outputs, with later keys overwriting earlier ones", () => {
-      const messages = [
-        {
-          id: "a1",
-          role: "assistant" as const,
-          content: [{ type: "text" as const, text: "first" }],
-          metadata: {
-            custom: { author: "agent-a", branch: "main" },
-          },
-        },
-        {
-          id: "a2",
-          role: "assistant" as const,
-          content: [{ type: "text" as const, text: "second" }],
-          metadata: {
-            custom: { author: "agent-b" },
-          },
-        },
-      ];
-
-      const callback: useExternalMessageConverter.Callback<
-        (typeof messages)[number]
-      > = (msg) => msg as useExternalMessageConverter.Message;
-
-      const result = convertExternalMessages(messages, callback, false, {});
-
-      expect(result).toHaveLength(1);
-      const metadata = result[0]!.metadata as any;
-      expect(metadata.custom).toEqual({ author: "agent-b", branch: "main" });
+      const metadata = result[0]!.metadata as Record<string, unknown>;
+      for (const [key, value] of Object.entries(expected)) {
+        expect(metadata[key]).toEqual(value);
+      }
     });
   });
 
@@ -809,59 +701,46 @@ describe("convertExternalMessages", () => {
   });
 
   describe("invalid converter output", () => {
-    it("throws a descriptive error when the callback returns undefined", () => {
-      const messages = [{ id: "m1", type: "remove" }];
-      const callback = (() =>
-        undefined) as unknown as useExternalMessageConverter.Callback<
-        (typeof messages)[number]
-      >;
-
-      expect(() =>
-        convertExternalMessages(messages, callback, false, {}),
-      ).toThrowError(
-        /returned an invalid message \(undefined\) for input \{"id":"m1","type":"remove"\}/,
-      );
-    });
-
-    it("throws a descriptive error when the callback returns an array containing undefined", () => {
-      const messages = [{ id: "m1", role: "user" as const, content: "hi" }];
-      const callback = ((msg: (typeof messages)[number]) => [
-        msg,
-        undefined,
-      ]) as unknown as useExternalMessageConverter.Callback<
-        (typeof messages)[number]
-      >;
-
-      expect(() =>
-        convertExternalMessages(messages, callback, false, {}),
-      ).toThrowError(/returned an invalid message \(undefined\)/);
-    });
-
-    it("throws a descriptive error when the callback returns an unsupported role", () => {
-      const messages = [{ id: "m1", role: "user" as const, content: "hi" }];
-      const callback = (() => ({
-        role: "other",
-        content: "hi",
-      })) as unknown as useExternalMessageConverter.Callback<
-        (typeof messages)[number]
-      >;
-
-      expect(() =>
-        convertExternalMessages(messages, callback, false, {}),
-      ).toThrowError(/returned an invalid message \(\{"role":"other"/);
-    });
-
-    it("throws a descriptive error when the callback returns a message without content", () => {
-      const messages = [{ id: "m1", role: "user" as const, content: "hi" }];
-      const callback = (() => ({
-        role: "user",
-      })) as unknown as useExternalMessageConverter.Callback<
-        (typeof messages)[number]
-      >;
-
-      expect(() =>
-        convertExternalMessages(messages, callback, false, {}),
-      ).toThrowError(/returned an invalid message \(\{"role":"user"\}\)/);
-    });
+    it.each([
+      {
+        name: "undefined",
+        messages: [{ id: "m1", type: "remove" }],
+        callback: () => undefined,
+        expected:
+          /returned an invalid message \(undefined\) for input \{"id":"m1","type":"remove"\}/,
+      },
+      {
+        name: "an array containing undefined",
+        messages: [{ id: "m1", role: "user" as const, content: "hi" }],
+        callback: (msg: unknown) => [msg, undefined],
+        expected: /returned an invalid message \(undefined\)/,
+      },
+      {
+        name: "an unsupported role",
+        messages: [{ id: "m1", role: "user" as const, content: "hi" }],
+        callback: () => ({ role: "other", content: "hi" }),
+        expected: /returned an invalid message \(\{"role":"other"/,
+      },
+      {
+        name: "a message without content",
+        messages: [{ id: "m1", role: "user" as const, content: "hi" }],
+        callback: () => ({ role: "user" }),
+        expected: /returned an invalid message \(\{"role":"user"\}\)/,
+      },
+    ])(
+      "throws a descriptive error when the callback returns $name",
+      ({ messages, callback, expected }) => {
+        expect(() =>
+          convertExternalMessages(
+            messages,
+            callback as unknown as useExternalMessageConverter.Callback<
+              (typeof messages)[number]
+            >,
+            false,
+            {},
+          ),
+        ).toThrowError(expected);
+      },
+    );
   });
 });

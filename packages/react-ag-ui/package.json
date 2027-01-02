@@ -1,6 +1,6 @@
 {
   "name": "@assistant-ui/react-ag-ui",
-  "version": "0.1.22",
+  "version": "0.1.23",
   "description": "AG-UI protocol adapter for assistant-ui",
   "keywords": [
     "ag-ui",
@@ -38,11 +38,11 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@ag-ui/client": "^1.0.5",
+    "@ag-ui/client": "^1.0.8",
     "@assistant-ui/core": "^0.3.48",
-    "@assistant-ui/generative-ui": "^0.0.21",
-    "assistant-stream": "^0.3.66",
-    "fast-json-patch": "^3.2.0"
+    "@assistant-ui/generative-ui": "^0.0.22",
+    "assistant-stream": "^0.3.67",
+    "fast-json-patch": "^3.2.1"
   },
   "peerDependencies": {
     "@assistant-ui/store": "workspace:^",
@@ -57,7 +57,7 @@
     }
   },
   "devDependencies": {
-    "@ag-ui/core": "^1.0.5",
+    "@ag-ui/core": "^1.0.8",
     "@assistant-ui/store": "workspace:*",
     "@assistant-ui/x-buildutils": "workspace:*",
     "@assistant-ui/x-react18": "workspace:*",

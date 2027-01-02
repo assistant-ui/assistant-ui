@@ -5,6 +5,7 @@ import type { Step } from "../types.ts";
 import { followTrajectory } from "../stream.ts";
 import { createTranscriptSource } from "../tree/transcript-source.ts";
 import { toTree } from "../tree/convert.ts";
+import { textOf, type Part } from "../tree/nodes.ts";
 import { foldText } from "./shared.ts";
 import { t3code, t3codeFold, t3codeSessionDocument } from "./t3code.ts";
 
@@ -579,6 +580,48 @@ describe("t3code", () => {
       status: "failed",
       error: { message: "Limit reached" },
     });
+  });
+
+  it.each<[string, string, Json, string, boolean]>([
+    ["a retry", "error", { status: "running" }, "Connection lost", true],
+    ["a failed retry", "error", { status: "failed" }, "Connection lost", true],
+    [
+      "a retry that worked",
+      "error",
+      {},
+      "Provider recovered (2 retries)\n\nConnection lost",
+      false,
+    ],
+    [
+      "a running compaction",
+      "compaction",
+      { status: "running" },
+      "Compacting context",
+      false,
+    ],
+    [
+      "a stopped compaction",
+      "compaction",
+      { status: "cancelled" },
+      "compaction cancelled",
+      true,
+    ],
+    [
+      "a finished compaction",
+      "compaction",
+      {},
+      "The agent went on from a summary of what is above.",
+      false,
+    ],
+  ])("says how %s stands", (_, type, fields, said, isError) => {
+    const lost = {
+      failure: { message: "Connection lost" },
+      retry: { attempt: 2 },
+    };
+    const run = fold([item(1, type, { ...lost, ...fields })]).trajectory();
+    const { children } = toTree(t3codeSessionDocument([run], undefined))!;
+    expect(children.map((s) => textOf(s.children[0] as Part))).toEqual([said]);
+    expect(!!run.steps[0]!.error).toBe(isError);
   });
 
   it("leaves out rewound turns and messages still in the queue", () => {

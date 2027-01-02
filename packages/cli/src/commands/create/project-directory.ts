@@ -59,16 +59,22 @@ export function resolveProjectDirectoryGuidance(params: {
   const target = display.startsWith("-")
     ? `.${pathApi.sep}${display}`
     : display;
+  return { display, cdCommand: `cd ${quoteForShell(target, platform)}` };
+}
+
+export function quoteForShell(
+  value: string,
+  platform: NodeJS.Platform = process.platform,
+): string {
+  const isWindows = platform === "win32";
   // Neither Windows shell has a literal quoting form the other accepts: cmd
   // reads single quotes as part of the name, and double quotes still expand
   // %VAR% there and $var in PowerShell.
-  const quoted = (isWindows ? /^[\w@.:/\\+-]+$/ : /^[\w@./+-]+$/).test(target)
-    ? target
+  return (isWindows ? /^[\w@.:/\\+-]+$/ : /^[\w@./+-]+$/).test(value)
+    ? value
     : isWindows
-      ? `"${target}"`
-      : `'${target.replaceAll("'", "'\\''")}'`;
-
-  return { display, cdCommand: `cd ${quoted}` };
+      ? `"${value}"`
+      : `'${value.replaceAll("'", "'\\''")}'`;
 }
 
 export function validateProjectDirectory(params: {

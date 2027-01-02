@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import { chromium, type Browser, type Page } from "playwright";
 import { renderToStaticMarkup } from "react-dom/server";
 import { compile } from "tailwindcss";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { TrajectoryDocument } from "../types.ts";
 import { toTree } from "../tree/convert.ts";
 import type { CallNode } from "../tree/nodes.ts";
@@ -167,6 +167,10 @@ const browser: Browser | undefined = await launch().catch(() => undefined);
 const NEAR = 0.02;
 
 describe.skipIf(!browser)("a command's indent guides, in a browser", () => {
+  // A browser's first page can take many seconds on a busy machine, the ones after it a fraction of one.
+  beforeAll(async () => {
+    await drawn(320, COMMANDS["a new file"]);
+  }, 60_000);
   afterAll(() => browser?.close());
 
   it.each(
@@ -304,6 +308,114 @@ describe.skipIf(!browser)("a command's indent guides, in a browser", () => {
     const at = rows[0]!.at!;
     expect(at).toBeGreaterThan(10);
     expect(at).toBeLessThan(25);
+  });
+
+  it.each([200, 220, 240])(
+    "keeps deeper lines right of shallower ones and of their guides in a row %i wide",
+    async (width) => {
+      const starts = [0, 4, 6, 7, 8, 12, 40];
+      const body = starts.map((start) => `l${start}`);
+      const { guides, rows } = await drawn(
+        width,
+        `cat > a <<'EOF'\n${body.join("\n")}\nEOF`,
+        (call) => {
+          const piece = call.shell!.pieces.find(({ block }) => block?.body)!;
+          piece.block!.at = 60;
+          piece.lines = starts.map((start, i) => [
+            start,
+            0,
+            starts.slice(0, i).map((column) => [column]),
+          ]);
+        },
+      );
+      const lines = body.map((text) => rows.find((row) => row.text === text)!);
+      for (const [i, line] of lines.slice(1).entries())
+        expect(line.at, line.text).toBeGreaterThanOrEqual(lines[i]!.at! - NEAR);
+      let beside = 0;
+      for (const line of lines)
+        for (const guide of guides) {
+          if (guide.top > line.top + 1 || guide.bottom < line.bottom - 1)
+            continue;
+          beside++;
+          expect(guide.column, line.text).toBeLessThan(line.at! - 0.5);
+        }
+      expect(beside).toBeGreaterThan(20);
+    },
+  );
+
+  it("keeps the detail beside a call in a row 320 wide", async () => {
+    const page = await browser!.newPage({
+      viewport: { width: 320, height: 900 },
+    });
+    const detail = `in ${"src/authentication/".repeat(12)} · 1 file`;
+    const html = htmlOf("ls", (call) => {
+      delete call.shell;
+      call.label = { verb: "Grep", subject: "expires", meta: [detail] };
+    });
+    await page.setContent(`<!doctype html><body>${html}`);
+    await page.addStyleTag({ content: await styleOf(page) });
+    const {
+      page: whole,
+      call,
+      text,
+      detail: rows,
+    } = await page.evaluate(() => {
+      const button = document.querySelector(
+        '[data-slot="trajectory-transcript-call"] button',
+      )!;
+      const detail = button.querySelector(".ms-1")!;
+      return {
+        page: document.documentElement.scrollWidth,
+        call: button.getBoundingClientRect().right,
+        text: button.textContent,
+        detail: [...detail.getClientRects()].map((box) => box.right),
+      };
+    });
+    await page.close();
+    expect(whole).toBe(320);
+    expect(call).toBeLessThanOrEqual(whole);
+    // Without a space between them Safari breaks inside the detail's first word.
+    expect(text).toContain(`expires ${detail}`);
+    expect(rows.length).toBeGreaterThan(1);
+    for (const right of rows) expect(right).toBeLessThanOrEqual(call + NEAR);
+  });
+
+  it("shows the whole sentence that says where the context was compacted in a row 320 wide", async () => {
+    const page = await browser!.newPage({
+      viewport: { width: 320, height: 900 },
+    });
+    const tree = toTree({
+      meta: { schema_version: "trajectory-v1", document_type: "trajectories" },
+      trajectories: [
+        {
+          type: "trajectory",
+          trajectory_id: "root",
+          trajectory: { status: "completed" },
+          steps: [
+            { source: "system", compaction: { summary: "Fixed the toggle." } },
+          ],
+        },
+      ],
+    })!;
+    await page.setContent(
+      `<!doctype html><body>${renderToStaticMarkup(<TrajectoryTreeTranscript tree={tree} />)}`,
+    );
+    await page.addStyleTag({ content: await styleOf(page) });
+    const { lines, hidden } = await page.evaluate(() => {
+      const row = document.querySelector('[aria-label="System"] button span')!;
+      const range = document.createRange();
+      range.selectNodeContents(row);
+      return {
+        lines: new Set([...range.getClientRects()].map((box) => box.top)).size,
+        hidden: [
+          row.scrollWidth - row.clientWidth,
+          row.scrollHeight - row.clientHeight,
+        ],
+      };
+    });
+    await page.close();
+    expect(lines).toBe(2);
+    for (const px of hidden) expect(px).toBeLessThanOrEqual(1);
   });
 
   it("keeps a body's guides inside a row narrower than the body sits in", async () => {

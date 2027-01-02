@@ -15,10 +15,10 @@
     "@react-router/serve": "^8.5.5",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
-    "eventsource-parser": "^4.1.3",
-    "isbot": "^5.2.6",
-    "lucide-react": "^1.94.0",
-    "openai": "^7.80.0",
+    "eventsource-parser": "^4.1.4",
+    "isbot": "^5.2.10",
+    "lucide-react": "^1.96.0",
+    "openai": "^7.82.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router": "^8.5.5",
@@ -34,7 +34,7 @@
     "tw-animate-css": "^1.5.0",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "typescript-7": "npm:typescript@^7.1.2",
-    "vite": "^8.4.4",
+    "vite": "^8.4.6",
     "vite-tsconfig-paths": "^6.1.1"
   }
 }

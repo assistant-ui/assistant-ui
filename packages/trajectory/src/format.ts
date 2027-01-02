@@ -45,6 +45,9 @@ const formatCostUsd = (usd: number) =>
 export const plural = (count: number, one: string, many = `${one}s`) =>
   `${count} ${count === 1 ? one : many}`;
 
+/** What stands where the model's memory was replaced by a summary. */
+export const COMPACTED = "The agent went on from a summary of what is above.";
+
 /** The run's totals as they read: `Worked for 3m · 12 steps · 1.2k in · 300 out · $0.40`. */
 export function totalsLine(t: Totals | undefined): string[] {
   if (!t) return [];

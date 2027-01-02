@@ -39,7 +39,7 @@ import type {
   TrajectoryWithSteps,
 } from "../types.ts";
 import { launcherSteps, stepFields } from "./claude-code-channels.ts";
-import { jsonPart } from "./json.ts";
+import { isObj, jsonPart, num, parseObj, str, type Json } from "./json.ts";
 import { withoutTag } from "../tree/scan.ts";
 import {
   NAMESPACE,
@@ -69,14 +69,6 @@ function roleOf(path: string): FileRole | undefined {
     ? { session: m[1]!.toLowerCase(), role: "main", log: true }
     : undefined;
 }
-
-type Json = Record<string, any>;
-const isObj = (v: unknown): v is Json =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
-const str = (v: unknown): string | undefined =>
-  typeof v === "string" ? v : undefined;
-export const num = (v: unknown): number | undefined =>
-  typeof v === "number" && Number.isFinite(v) ? v : undefined;
 
 const TAGS = ["environment_context", "user_instructions", "turn_aborted"];
 
@@ -404,6 +396,8 @@ export function directCallOf(
   }
 }
 
+const exitOf = (code: number) => `exit code ${code}`;
+
 /** Ends an action: its output, and a failure when its exit code says so. */
 function end(
   action: Action,
@@ -415,7 +409,7 @@ function end(
   if (at) action.end_time = at;
   if (exitCode !== undefined && exitCode !== 0) {
     action.errored = true;
-    action.error = { message: `exit code ${exitCode}` };
+    action.error = { message: exitOf(exitCode) };
   }
 }
 
@@ -473,9 +467,17 @@ function addCall({ action, step, ran }: Script, call: Action) {
   ran.push(call);
 }
 
-/** The lines an action printed, without the ones Codex starts a script's output with. */
-const linesOf = (action: Action) =>
-  (action.output ?? [])
+const RESULT_FIELDS = new Set([
+  "chunk_id",
+  "wall_time_seconds",
+  "exit_code",
+  "original_token_count",
+  "output",
+]);
+
+/** The lines of an output, without the ones Codex starts a script's output with. */
+const linesOf = (parts: OutputContentPart[] = []) =>
+  parts
     .map((part) => part.text ?? "")
     .join("\n")
     .replace(/^Script .*\nWall time .*\nOutput:\n/, "")
@@ -483,14 +485,51 @@ const linesOf = (action: Action) =>
     .map((line) => line.trim())
     .filter(Boolean);
 
-/** Shows a script after its calls when it failed, returned an image, or printed a line none of them did. */
+/** A finished command's whole result, where a script printed it as JSON. */
+function resultIn(text: string) {
+  if (!text.startsWith("{")) return undefined;
+  try {
+    const result: Json = JSON.parse(text);
+    const code = num(result.exit_code);
+    if (
+      typeof result.output !== "string" ||
+      code === undefined ||
+      !Object.keys(result).every((field) => RESULT_FIELDS.has(field))
+    )
+      return undefined;
+    return {
+      failure: code === 0 ? undefined : exitOf(code),
+      printed: result.output,
+    };
+  } catch {
+    return undefined;
+  }
+}
+
+/** Shows a script after its calls when it failed, returned an image, or printed something none of them did: a line, or a result that isn't one command's whole output and exit code. */
 function keepScript({ action, step, ran }: Script) {
   if (step.actions!.includes(action)) return;
-  const shown = new Set(ran.flatMap(linesOf));
+  const commands = ran
+    .filter(({ name }) => name === "exec_command")
+    .map(({ errored, error, output }) => ({
+      failure: errored ? (error?.message ?? "unknown") : undefined,
+      printed: (output ?? []).map((part) => part.text ?? "").join("\n"),
+    }));
+  const rest = (action.output ?? []).filter((part) => {
+    const result = resultIn(part.text ?? "");
+    const at = commands.findIndex(
+      ({ failure, printed }) =>
+        failure === result?.failure && printed === result?.printed,
+    );
+    // Each command answers for one result.
+    if (at >= 0) commands.splice(at, 1);
+    return at < 0;
+  });
+  const shown = new Set(ran.flatMap(({ output }) => linesOf(output)));
   if (
     action.errored ||
-    action.output?.some((part) => part.type !== "text") ||
-    linesOf(action).some((line) => !shown.has(line))
+    rest.some((part) => part.type !== "text") ||
+    linesOf(rest).some((line) => !shown.has(line))
   )
     insertAfter(step, ran.at(-1)!, action);
 }
@@ -624,15 +663,8 @@ export function codexFold({ path, session }: CodexFoldOptions): LogFold {
   };
 
   const line = (text: string, n: number) => {
-    if (!text.trim()) return;
-    let o: Json;
-    try {
-      const v: unknown = JSON.parse(text);
-      if (!isObj(v)) return;
-      o = v;
-    } catch {
-      return;
-    }
+    const o = parseObj(text);
+    if (!o) return;
     const at = str(o.timestamp);
     const p: Json = isObj(o.payload) ? o.payload : {};
     const ext = () => ({ [NAMESPACE]: { lines: [n, n] } });

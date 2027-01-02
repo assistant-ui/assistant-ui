@@ -21,7 +21,7 @@ import {
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { MemoryPanel } from "@/components/memory-panel";
 import { browserStorage } from "@/lib/browser-storage";
-import { getMemories, remember } from "@/lib/memory";
+import { getRequestFacts, remember } from "@/lib/memory";
 
 const threads = createLocalStorageAdapter({
   prefix: "memory-demo:",
@@ -31,7 +31,7 @@ const threads = createLocalStorageAdapter({
 
 const transport = new AssistantChatTransport({
   api: "/api/chat",
-  body: () => ({ memories: getMemories().map((chip) => chip.text) }),
+  body: () => ({ memories: getRequestFacts() }),
 });
 
 const saveFacts = ({ message }: { message: UIMessage }) => {
