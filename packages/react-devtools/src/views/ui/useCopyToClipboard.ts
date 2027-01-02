@@ -2,8 +2,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 export const useCopyToClipboard = ({
   copiedDuration = 2000,
+  scope,
 }: {
   copiedDuration?: number;
+  scope?: string | (() => string) | undefined;
 } = {}) => {
   const [isCopied, setIsCopied] = useState(false);
   const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(
@@ -20,7 +22,7 @@ export const useCopyToClipboard = ({
       }
       setIsCopied(false);
     },
-    [],
+    [scope],
   );
 
   const copy = useCallback(
