@@ -3,6 +3,7 @@ import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfmFromMarkdown } from "mdast-util-gfm";
 import { toHast } from "mdast-util-to-hast";
 import { gfm } from "micromark-extension-gfm";
+import { endAddresses } from "./bare-address.ts";
 import type { Code, Plain, Prose } from "./nodes.ts";
 import { toSafeHast } from "./to-safe-hast.ts";
 
@@ -152,13 +153,14 @@ export const writtenOf = (text: string): Prose => ({
   data: { lines: countLines(text), chars: text.length, written: true },
 });
 
+const mdastOf = (text: string) =>
+  fromMarkdown(text, {
+    extensions: MICROMARK,
+    mdastExtensions: MDAST,
+  }) as unknown as MdastNode;
+
 function blocksOf(text: string): Root {
-  const mdast = tidyMdast(
-    fromMarkdown(text, {
-      extensions: MICROMARK,
-      mdastExtensions: MDAST,
-    }) as unknown as MdastNode,
-  );
+  const mdast = tidyMdast(endAddresses(mdastOf(text), mdastOf));
   return tidyHast(
     toHast(mdast as unknown as Parameters<typeof toHast>[0]) as Root,
   );
