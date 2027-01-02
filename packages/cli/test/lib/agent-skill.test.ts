@@ -5,6 +5,12 @@ import path from "node:path";
 
 const mocks = vi.hoisted(() => ({
   downloadTemplate: vi.fn(),
+  spawnSync: vi.fn(() => ({ stdout: "4.12.0\n" })),
+}));
+
+vi.mock("cross-spawn", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("cross-spawn")>()),
+  sync: mocks.spawnSync,
 }));
 
 vi.mock("giget", async (importOriginal) => ({
@@ -74,6 +80,18 @@ describe("buildSkillsAddCommand", () => {
       "npx",
       ["--yes", SKILLS_CLI_PACKAGE, "add", SKILLS_PACKAGE],
     ]);
+  });
+
+  it("uses npx for Yarn Classic, which has no dlx", () => {
+    mocks.spawnSync.mockReturnValueOnce({ stdout: "1.22.22\n" });
+    expect(
+      buildSkillsAddCommand("yarn", { stdinIsTTY: true, cwd: "my-app" }),
+    ).toEqual(["npx", ["--yes", SKILLS_CLI_PACKAGE, "add", SKILLS_PACKAGE]]);
+    expect(mocks.spawnSync).toHaveBeenLastCalledWith(
+      "yarn",
+      ["--version"],
+      expect.objectContaining({ cwd: "my-app" }),
+    );
   });
 
   it("lets the skills CLI prompt for agent platforms when a TTY is available", () => {

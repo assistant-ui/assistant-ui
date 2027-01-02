@@ -141,7 +141,7 @@ export const init = new Command()
         targetDir,
         resolvePackageManager(opts),
       );
-      const [dlxCmd, dlxArgs] = dlxCommand(pm);
+      const [dlxCmd, dlxArgs] = dlxCommand(pm, targetDir);
 
       logger.step("Checking which files init will write...");
       const project = await readShadcnProject(pm, targetDir);

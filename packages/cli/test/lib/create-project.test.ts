@@ -16,6 +16,7 @@ import { DOWNLOAD_TIMEOUT_MS } from "../../src/lib/utils/download";
 
 const mocks = vi.hoisted(() => ({
   spawn: vi.fn<(...args: Parameters<typeof spawn>) => EventEmitter>(),
+  spawnSync: vi.fn(),
 }));
 
 // Mock cross-spawn so no real child processes are spawned
@@ -25,6 +26,7 @@ vi.mock("cross-spawn", () => ({
     setTimeout(() => ee.emit("close", 0), 0);
     return ee;
   }),
+  sync: mocks.spawnSync,
 }));
 
 // Mock giget so no real downloads happen
@@ -1030,6 +1032,36 @@ describe("installShadcnRegistry behavior", () => {
       SHADCN_PACKAGE,
     );
     expect(result.registryInstallFailure?.retryCommand).not.toMatch(/--yes$/);
+  });
+
+  it("installs components through npx under Yarn Classic", async () => {
+    mocks.spawnSync.mockReturnValueOnce({ stdout: "1.22.22\n" });
+    writeJSON("package.json", { name: "test", dependencies: {} });
+    writeFile(
+      "app/page.tsx",
+      'import { Button } from "@/components/ui/button";\n',
+    );
+
+    await transformProject(testDir, {
+      packageManager: "yarn",
+      skipInstall: false,
+      hasLocalComponents: false,
+    });
+
+    expect(mocks.spawnSync).toHaveBeenLastCalledWith(
+      "yarn",
+      ["--version"],
+      expect.objectContaining({ cwd: testDir }),
+    );
+    expect(mocks.spawn.mock.calls.map(([command]) => command)).toEqual([
+      "yarn",
+      "npx",
+    ]);
+    expect(mocks.spawn).toHaveBeenLastCalledWith(
+      "npx",
+      expect.arrayContaining(["--yes", SHADCN_PACKAGE, "add", "button"]),
+      expect.objectContaining({ cwd: testDir }),
+    );
   });
 
   it("reports no failure when shadcn succeeds", async () => {
