@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import sys
 from collections.abc import AsyncIterator
 from typing import Literal
 
@@ -445,12 +444,7 @@ async def test_cancelled_before_startup_finalizes_for_live_and_resumed_readers(
     await asyncio.gather(*tasks, return_exceptions=True)
     await asyncio.wait_for(asyncio.gather(*tasks[1:]), timeout=1)
 
-    # Python 3.11 added propagation of task cancellation messages to observers.
-    message = (
-        reason
-        if reason is not None and sys.version_info >= (3, 11)
-        else "CancelledError()"
-    )
+    message = reason if reason is not None else "CancelledError()"
     assert tasks[0].cancelled()
     assert source_started is False
     assert await ctx.status("a") == "error"
