@@ -53,6 +53,40 @@ interface MdastNode {
 const wordsOf = (nodes: MdastNode[]): string =>
   nodes.map(({ value, children }) => value ?? wordsOf(children ?? [])).join("");
 
+/** The text of a bare link: all there is of it, where `<…>` and `[…](…)` are longer. One that the parser finds late has no position. */
+function bareText({ type, children, position: at }: MdastNode): string {
+  const only = children?.length === 1 ? children[0]! : undefined;
+  const text =
+    type === "link" && only?.type === "text" ? (only.value ?? "") : "";
+  return !at || at.end.offset! - at.start.offset! === text.length ? text : "";
+}
+
+/** The parser ends an address before a last ]: one that closes a pair in it goes back into its link. */
+function rejoin(nodes: MdastNode[]): MdastNode[] {
+  const out: MdastNode[] = [];
+  for (const node of nodes) {
+    const link = out.at(-1);
+    const text =
+      link && node.type === "text" && node.value?.startsWith("]")
+        ? bareText(link)
+        : "";
+    const words = text + (text && /^\S*/.exec(node.value!)![0]);
+    const more = words.slice(text.length, addressEnd(words));
+    if (!link || !more) {
+      out.push(node);
+      continue;
+    }
+    out[out.length - 1] = {
+      type: "link",
+      url: `${link.url}${more}`,
+      children: [{ type: "text", value: text + more }],
+    };
+    if (more.length < node.value!.length)
+      out.push({ type: "text", value: node.value!.slice(more.length) });
+  }
+  return out;
+}
+
 /**
  * Ends each bare address in `root` there. `parse` reads what came after it
  * again, for the addresses and marks in it.
@@ -66,21 +100,13 @@ export function endAddresses<T extends MdastNode>(
     const blocks = parse(text).children!;
     // `[a]:b` alone is a definition, which draws nothing.
     return blocks.every(({ type }) => type === "paragraph")
-      ? blocks.flatMap((block) => block.children!)
+      ? blocks.flatMap((block) => rejoin(block.children!))
       : [{ type: "text", value: text }];
   };
   const ended = (node: MdastNode): MdastNode[] => {
-    const { type, children, position: at } = node;
-    const only = children?.length === 1 ? children[0]! : undefined;
-    const text =
-      type === "link" && only?.type === "text" ? (only.value ?? "") : "";
+    const text = bareText(node);
     const end = addressEnd(text);
-    // Its text is all there is of a bare one: `<…>` and `[…](…)` are longer. One that the parser finds late has no position.
-    if (
-      end < text.length &&
-      (!at || at.end.offset! - at.start.offset! === text.length) &&
-      (readAgain += text.length) <= MAX_READ_AGAIN
-    ) {
+    if (end < text.length && (readAgain += text.length) <= MAX_READ_AGAIN) {
       // Too short to be an address now, it reads as words. Else it is this link up to there: read again, x[a] would lose its last mark.
       const head = read(text.slice(0, end));
       const [link] = head;
@@ -88,7 +114,7 @@ export function endAddresses<T extends MdastNode>(
       const words = text.slice(end);
       const rest = read(words);
       // The marks of one without a position are read already: reading them again must take none.
-      const kept = at || wordsOf(rest) === words;
+      const kept = node.position || wordsOf(rest) === words;
       return [
         ...(link?.type === "link"
           ? [
@@ -102,7 +128,7 @@ export function endAddresses<T extends MdastNode>(
         ...(kept ? rest.flatMap(ended) : [{ type: "text", value: words }]),
       ];
     }
-    if (children) node.children = children.flatMap(ended);
+    if (node.children) node.children = rejoin(node.children).flatMap(ended);
     return [node];
   };
   ended(root);
