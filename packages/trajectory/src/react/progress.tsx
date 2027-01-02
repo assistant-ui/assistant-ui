@@ -11,7 +11,7 @@ import {
 import { formatDuration, formatTokenCount, plural } from "../format.ts";
 import type { CallNode, Notice, TaskState } from "../tree/nodes.ts";
 import { cn } from "./content.tsx";
-import { Block, ICON, STATE_COLOR } from "./rows.tsx";
+import { Block, ICON, QUIET_OPACITY, STATE_COLOR } from "./rows.tsx";
 
 /** Now, again each second while `live`. */
 function useNow(live: boolean): number {
@@ -105,7 +105,10 @@ export function Totals({
     <li
       aria-label="The run"
       data-status={failed ? "failed" : ended ? "done" : status}
-      className="text-foreground text-xs opacity-[0.48] transition-opacity duration-150 hover:opacity-100"
+      className={cn(
+        QUIET_OPACITY,
+        "text-foreground text-xs transition-opacity duration-150 hover:opacity-100",
+      )}
     >
       <Block
         icon={

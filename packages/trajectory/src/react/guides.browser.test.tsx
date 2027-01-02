@@ -1,6 +1,7 @@
 /// <reference types="node" />
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
+import { toHtml } from "hast-util-to-html";
 import { chromium, type Browser, type Page } from "playwright";
 import { renderToStaticMarkup } from "react-dom/server";
 import { compile } from "tailwindcss";
@@ -8,6 +9,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { TrajectoryDocument } from "../types.ts";
 import { toTree } from "../tree/convert.ts";
 import type { CallNode } from "../tree/nodes.ts";
+import { proseOf } from "../tree/markdown.ts";
+import { Prose } from "./content.tsx";
 import { TrajectoryTreeTranscript } from "./transcript.tsx";
 
 const COMMANDS = {
@@ -342,6 +345,88 @@ describe.skipIf(!browser)("a command's indent guides, in a browser", () => {
       expect(beside).toBeGreaterThan(20);
     },
   );
+
+  it("scrolls wide tables without squeezing their cells and fills the row with small ones", async () => {
+    const page = await browser!.newPage({
+      viewport: { width: 320, height: 900 },
+      reducedMotion: "reduce",
+    });
+    const small = "| A | B |\n| --- | --- |\n| 1 | 2 |";
+    const heading = "| Column heading ".repeat(6);
+    const long = "A long cell ".repeat(12);
+    const wide = `${heading}|\n${"| --- ".repeat(6)}|\n| ${long} | 2 | 3 | 4 | 5 | 6 |`;
+    const root = proseOf(`${small}\n\n${wide}`);
+    const prose = renderToStaticMarkup(<Prose root={root} />);
+    await page.setContent(`<!doctype html><body>${prose}`);
+    await page.locator("safe-hast").evaluate((host, tables) => {
+      host.innerHTML = `<div style="overflow-x:auto">${tables}</div>`;
+    }, toHtml(root));
+    await page.addStyleTag({ content: await styleOf(page) });
+    const sizes = await page.locator("table").evaluateAll((tables) =>
+      tables.map((table) => ({
+        width: table.clientWidth,
+        cell: table.querySelector("td")!.clientWidth,
+      })),
+    );
+    await page.close();
+    expect(sizes[0]!.width).toBe(320);
+    expect(sizes[1]!.width).toBeGreaterThan(320);
+    expect(sizes[1]!.cell).toBeLessThanOrEqual(224);
+    expect(sizes[1]!.cell).toBeGreaterThan(200);
+  });
+
+  it("wraps at a slash before splitting a name and keeps reads legible without hover", async () => {
+    const page = await browser!.newPage({
+      viewport: { width: 320, height: 900 },
+      hasTouch: true,
+      reducedMotion: "reduce",
+    });
+    const html = htmlOf("ls", (call) => {
+      delete call.shell;
+      call.read = true;
+      call.label = {
+        verb: "Read",
+        subject: `src/${"a".repeat(21)}/section-27/${"b".repeat(80)}`,
+        mono: true,
+      };
+    });
+    const mixed = htmlOf("ls && mkdir out");
+    await page.setContent(
+      `<!doctype html><body>${html}${htmlOf("ls")}${mixed}`,
+    );
+    await page.addStyleTag({ content: await styleOf(page) });
+    const result = await page.evaluate(() => {
+      for (const fade of document.getAnimations()) fade.finish();
+      const call = document.querySelector(
+        '[data-slot="trajectory-transcript-call"]',
+      )!;
+      const commands = document.querySelectorAll(
+        '[data-slot="trajectory-transcript-command"]',
+      );
+      const read = commands[1]!.querySelector("[data-command-line]")!;
+      const words = document.createTreeWalker(call, NodeFilter.SHOW_TEXT);
+      let at = -1;
+      while (at < 0 && words.nextNode())
+        at = words.currentNode.textContent!.indexOf("section-27");
+      const range = document.createRange();
+      range.setStart(words.currentNode, at);
+      range.setEnd(words.currentNode, at + "section-27".length);
+      return {
+        lines: range.getClientRects().length,
+        width: document.documentElement.scrollWidth,
+        opacity: [call, commands[0]!, read].map((row) =>
+          Number(getComputedStyle(row).opacity),
+        ),
+      };
+    });
+    await page.close();
+    expect(result.lines).toBe(1);
+    expect(result.width).toBe(320);
+    for (const opacity of result.opacity) {
+      expect(opacity).toBeGreaterThanOrEqual(0.8);
+      expect(opacity).toBeLessThan(1);
+    }
+  });
 
   it("keeps the detail beside a call in a row 320 wide", async () => {
     const page = await browser!.newPage({

@@ -1,9 +1,23 @@
 "use client";
 
-import type { ClipboardEvent, CSSProperties, ReactNode } from "react";
+import {
+  Fragment,
+  type ClipboardEvent,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import type { Line } from "../tree/nodes.ts";
 import { forClipboard, glued, plain, shortRuns } from "./command-text.ts";
 import { cn, TokenSpan, type Token } from "./content.tsx";
+
+/** The text, which may wrap after each of its slashes. */
+const wrapPath = (text: string) =>
+  text.split(/(?<=\/)/).map((part, i) => (
+    <Fragment key={i}>
+      {i > 0 ? <wbr /> : null}
+      {part}
+    </Fragment>
+  ));
 
 /**
  * A row's path, drawn short as a command's are (a session's scratchpad as
@@ -21,10 +35,10 @@ export function ShortPaths({ text, whole }: { text: string; whole?: boolean }) {
             className="before:content-[attr(data-short)]"
           >
             <span style={{ display: "none" }}>{run.path.hidden}</span>
-            {run.rest}
+            {wrapPath(run.rest)}
           </span>
         ) : (
-          run.text
+          wrapPath(run.text)
         ),
       )}
     </span>

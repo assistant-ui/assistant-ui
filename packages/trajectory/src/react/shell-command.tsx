@@ -32,7 +32,15 @@ import {
 } from "./command-lines.tsx";
 import { glued, plain } from "./command-text.ts";
 import { cn, linesOf, TokenSpan, type Token } from "./content.tsx";
-import { ICON, ROW, ROW_BASE, RUNNING, STATE_COLOR } from "./rows.tsx";
+import {
+  ICON,
+  QUIET,
+  QUIET_OPACITY,
+  ROW,
+  ROW_BASE,
+  RUNNING,
+  STATE_COLOR,
+} from "./rows.tsx";
 import { sedSpansIn, type SedSpan, type Substitution } from "./sed.ts";
 
 type Box = { left: number; top: number; width: number; height: number };
@@ -251,7 +259,10 @@ export const ShellCommand = memo(function ShellCommand({
           statements ? ROW_BASE : ROW,
           !statements &&
             rowRole === "read" &&
-            "opacity-[0.48] transition-opacity duration-150 hover:opacity-100 focus-visible:opacity-100",
+            cn(
+              QUIET_OPACITY,
+              "transition-opacity duration-150 hover:opacity-100 focus-visible:opacity-100",
+            ),
         )}
       >
         <span
@@ -276,7 +287,7 @@ export const ShellCommand = memo(function ShellCommand({
               !markHover &&
               !focused &&
               hover === undefined &&
-              "opacity-[0.48]",
+              QUIET_OPACITY,
             state === "running" && RUNNING,
           )}
         >
@@ -285,7 +296,7 @@ export const ShellCommand = memo(function ShellCommand({
         <span
           ref={box}
           onCopy={(event) => copyExact(event, shell.command)}
-          className="relative flex min-w-0 flex-col"
+          className={cn(QUIET, "relative flex min-w-0 flex-col")}
           style={
             (markHover || focused || (!statements && rowHover)
               ? { "--st-all": 1 }
@@ -538,7 +549,7 @@ function CommandPiece({
                 ? { opacity: 0.45 }
                 : readIdx !== undefined
                   ? {
-                      opacity: `var(--st-all,var(--st-${readIdx},0.48))`,
+                      opacity: `var(--st-all,var(--st-${readIdx},var(--quiet)))`,
                       transition: "opacity 120ms ease",
                     }
                   : {}),

@@ -61,6 +61,7 @@ import {
   Block,
   Folded,
   ICON,
+  QUIET_OPACITY,
   ROW,
   RUNNING,
   STATE_COLOR,
@@ -612,7 +613,10 @@ export const ToolCall = memo(function ToolCall({
       className={cn(
         "flex min-w-0 flex-col",
         call.read &&
-          "opacity-[0.48] transition-opacity duration-150 focus-within:opacity-100 hover:opacity-100",
+          cn(
+            QUIET_OPACITY,
+            "transition-opacity duration-150 focus-within:opacity-100 hover:opacity-100",
+          ),
       )}
     >
       <button
@@ -649,7 +653,7 @@ export const ToolCall = memo(function ToolCall({
               <span
                 className={cn(
                   "text-foreground/80",
-                  label.mono && "font-mono text-[12.5px] break-all",
+                  label.mono && "font-mono text-[12.5px]",
                 )}
               >
                 {label.mono ? (

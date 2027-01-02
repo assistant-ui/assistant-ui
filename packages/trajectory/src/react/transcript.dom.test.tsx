@@ -477,14 +477,16 @@ describe("TrajectoryTreeTranscript in a page", () => {
           {
             action_id: "read",
             name: "Read",
-            arguments: { file_path: "/repo/src/index.ts" },
+            arguments: { file_path: "/repo/src/section-27/index.ts" },
             output: [{ type: "text", text: "export const ok = true;\n" }],
           },
         ])}
       />,
     );
     expect(await screen.findByText("Read")).not.toBeNull();
-    expect(await screen.findByText("src/index.ts")).not.toBeNull();
+    const name = "src/section-27/index.ts";
+    const path = await screen.findByText(name);
+    expect(copy(path, (s) => s.selectAllChildren(path))).toBe(name);
   });
 
   it("keeps the colors and rows of a document's earlier calls as it grows, also while they are still being colored", async () => {

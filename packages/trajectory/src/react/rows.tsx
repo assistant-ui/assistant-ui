@@ -22,6 +22,10 @@ export const ICON = "size-3.5 shrink-0";
 /** The icon of a call that still runs. */
 export const RUNNING = "animate-pulse motion-reduce:animate-none";
 
+/** How faint a thought, or a call that only reads, is: less so where no pointer can bring it out. */
+export const QUIET = "[--quiet:0.48] [@media(hover:none)]:[--quiet:0.85]";
+export const QUIET_OPACITY = `${QUIET} opacity-(--quiet)`;
+
 export const ROW_BASE =
   "-mx-1.5 grid w-[calc(100%+12px)] grid-cols-[14px_minmax(0,1fr)] items-start gap-3 rounded-md px-1.5 py-[3px] text-start outline-none focus-visible:ring-1 focus-visible:ring-ring";
 const ROW_HOVER = "hover:bg-foreground/[0.04] dark:hover:bg-foreground/[0.06]";
@@ -41,7 +45,10 @@ export function Block({
       className={cn(
         "grid grid-cols-[14px_minmax(0,1fr)] items-start gap-3",
         quiet &&
-          "opacity-[0.48] transition-opacity duration-150 focus-within:opacity-100 hover:opacity-100 has-[[data-open]]:opacity-100",
+          cn(
+            QUIET_OPACITY,
+            "transition-opacity duration-150 focus-within:opacity-100 hover:opacity-100 has-[[data-open]]:opacity-100",
+          ),
       )}
     >
       <span
