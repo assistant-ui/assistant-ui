@@ -52,8 +52,6 @@ export type RedisDeleteOptions = {
   readonly metaKey: string;
   readonly expectedMeta: string;
   readonly dataKeys: readonly string[];
-  readonly deletedKey: string;
-  readonly ttlSec: number;
 };
 
 // `XADD *` is non-deterministic; Redis 5.x and 6.x configured with
@@ -96,8 +94,7 @@ export const DELETE_IF_UNCHANGED_SCRIPT = `
 if redis.call("GET", KEYS[1]) ~= ARGV[1] then
   return 0
 end
-redis.call("SET", KEYS[2], "1", "EX", ARGV[2])
-redis.call("DEL", KEYS[1], unpack(KEYS, 3))
+redis.call("DEL", unpack(KEYS))
 return 1
 `;
 
@@ -127,13 +124,7 @@ export function appendIfUnchangedArgs(
 }
 
 export function deleteIfUnchangedArgs(options: RedisDeleteOptions): string[] {
-  return [
-    options.metaKey,
-    options.deletedKey,
-    ...options.dataKeys,
-    options.expectedMeta,
-    String(options.ttlSec),
-  ];
+  return [options.metaKey, ...options.dataKeys, options.expectedMeta];
 }
 
 /**
@@ -487,9 +478,11 @@ export class RedisResumableStreamStore implements ResumableStreamStore {
     const dataKeys = [
       ...new Set([this.dataKey(streamId, generation), legacyDataKey]),
     ];
+    // Custom clients only compare and delete. Mark this generation before
+    // removing its metadata so a polling reader cannot miss the deletion.
+    await this.client.setNX(deletedKey, "1", ttlSec);
     if (!this.client.deleteIfUnchanged) {
       this.clearAcquiredGeneration(streamId, acquiredGeneration);
-      await this.client.setNX(deletedKey, "1", ttlSec);
       await this.client.del([metaKey, ...dataKeys]);
       return;
     }
@@ -499,8 +492,6 @@ export class RedisResumableStreamStore implements ResumableStreamStore {
         metaKey,
         expectedMeta: existingRaw,
         dataKeys,
-        deletedKey,
-        ttlSec,
       });
       if (deleted) {
         this.clearAcquiredGeneration(streamId, acquiredGeneration);

@@ -114,7 +114,7 @@ function adapt(client: NodeRedisLike): RedisLikeClient {
         client,
         DELETE_IF_UNCHANGED_SHA,
         DELETE_IF_UNCHANGED_SCRIPT,
-        options.dataKeys.length + 2,
+        options.dataKeys.length + 1,
         deleteIfUnchangedArgs(options),
       );
       return result === 1;

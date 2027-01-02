@@ -16,6 +16,7 @@ from assistant_stream.resumable.stores.redis import (
 class FakeRedisLikeClient:
     def __init__(self) -> None:
         self.values: dict[str, str] = {}
+        self.ttls: dict[str, int] = {}
         self.streams: dict[str, list[dict[str, Any]]] = {}
         self.next_stream_id = 0
         self.on_next_get: Callable[[], Awaitable[None]] | None = None
@@ -24,6 +25,7 @@ class FakeRedisLikeClient:
         if key in self.values:
             return False
         self.values[key] = value
+        self.ttls[key] = ttl_sec
         return True
 
     async def get(self, key: str) -> str | None:
@@ -79,9 +81,6 @@ class FakeRedisLikeClient:
     async def delete_if_unchanged(self, options: dict[str, Any]) -> bool:
         if self.values.get(options["meta_key"]) != options["expected_meta"]:
             return False
-        deleted_key = options.get("deleted_key")
-        if deleted_key is not None:
-            self.values[deleted_key] = "1"
         await self.delete([options["meta_key"], *options["data_keys"]])
         return True
 
@@ -668,5 +667,20 @@ async def test_abort_during_delete_marker_lookup() -> None:
         client.on_next_get = cancel
 
     client.on_next_get = on_meta
+    with pytest.raises(StopAsyncIteration):
+        await anext(reader)
+
+
+@pytest.mark.anyio
+async def test_custom_fenced_delete_retains_marker_for_stream_ttl() -> None:
+    client = FakeRedisLikeClient()
+    store = RedisResumableStreamStore(client, key_prefix="test")
+    await store.acquire("short", ttl_ms=1500)
+    generation = json.loads(client.values["test:{short}:meta"])["generation"]
+    await store.append("short", b"partial")
+    reader = store.read("short", "", asyncio.Event()).__aiter__()
+    await anext(reader)
+    await store.delete("short")
+    assert client.ttls[f"test:{{short}}:deleted:{generation}"] == 2
     with pytest.raises(StopAsyncIteration):
         await anext(reader)

@@ -25,9 +25,13 @@ class FakeRedisClient implements RedisLikeClient {
   onNextGet: (() => Promise<void>) | undefined;
   private nextStreamId = 0;
 
-  async setNX(key: string, value: string): Promise<boolean> {
+  async setNX(key: string, value: string, ttlSec?: number): Promise<boolean> {
     if (this.strings.has(key)) return false;
     this.strings.set(key, value);
+    if (key.includes(":deleted:") && ttlSec !== undefined) {
+      const timer = setTimeout(() => this.strings.delete(key), ttlSec * 1000);
+      timer.unref();
+    }
     const onFirstAcquire = this.onFirstAcquire;
     this.onFirstAcquire = undefined;
     await onFirstAcquire?.();
@@ -117,14 +121,13 @@ class FakeRedisClient implements RedisLikeClient {
   async deleteIfUnchanged(options: RedisDeleteOptions): Promise<boolean> {
     if (this.strings.get(options.metaKey) !== options.expectedMeta)
       return false;
-    this.setString(options.deletedKey, "1");
     await this.del([options.metaKey, ...options.dataKeys]);
     return true;
   }
 }
 
 const withoutFencedMutations = (client: FakeRedisClient): RedisLikeClient => ({
-  setNX: (key, value) => client.setNX(key, value),
+  setNX: (key, value, ttl) => client.setNX(key, value, ttl),
   get: (...args) => client.get(...args),
   del: (...args) => client.del(...args),
   xRange: (key, start, end, count) => client.xRange(key, start, end, count),
@@ -711,9 +714,13 @@ describe("RedisResumableStreamStore", () => {
       const pending = iterator.next();
       await vi.advanceTimersByTimeAsync(10);
       await store.delete("slow");
-      setTimeout(() => client.strings.clear(), 1000);
+      expect(client.strings.size).toBe(1);
       const result = expect(pending).resolves.toMatchObject({ done: true });
-      await vi.advanceTimersByTimeAsync(2000);
+      await vi.advanceTimersByTimeAsync(999);
+      expect(client.strings.size).toBe(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(client.strings.size).toBe(0);
+      await vi.advanceTimersByTimeAsync(1000);
       await result;
     } finally {
       vi.useRealTimers();
