@@ -30,6 +30,17 @@ describe("createLangChainStreamingTimingAccessors", () => {
       length: 15,
     },
     {
+      name: "once when a Bedrock content block repeats it",
+      content: [
+        {
+          type: "reasoning_content",
+          reasoning_content: { text: "Add 12 and 7." },
+        },
+        { type: "text", text: "19" },
+      ],
+      length: 15,
+    },
+    {
       name: "when the content block is empty",
       content: [{ type: "thinking", thinking: "" }],
       length: 13,
@@ -46,6 +57,51 @@ describe("createLangChainStreamingTimingAccessors", () => {
       additional_kwargs: { reasoning_content: "Add 12 and 7." },
     };
     expect(getTextLength([message], "a1")).toBe(length);
+  });
+});
+
+describe("Bedrock Converse reasoning_content blocks", () => {
+  it.each([
+    {
+      name: "nested text",
+      block: { reasoning_content: { text: "Add 12 and 7." } },
+      part: { type: "reasoning", text: "Add 12 and 7." },
+      length: 13,
+    },
+    {
+      name: "a signature alone",
+      block: { reasoning_content: { signature: "sig" } },
+      part: null,
+      length: 0,
+    },
+    {
+      name: "Python redacted content",
+      block: { reasoning_content: { redacted_content: "b3BhcXVl" } },
+      part: null,
+      length: 0,
+    },
+    {
+      name: "JavaScript redacted content",
+      block: { redactedContent: "b3BhcXVl" },
+      part: null,
+      length: 0,
+    },
+    {
+      name: "an unknown shape",
+      block: { reasoningText: { text: "Add 12 and 7." } },
+      part: undefined,
+      length: 0,
+    },
+  ])("converts and counts $name", ({ block, part, length }) => {
+    const content = { type: "reasoning_content", ...block };
+    const { getTextLength } = createLangChainStreamingTimingAccessors<{
+      id: string;
+      content: unknown;
+    }>(() => "ai");
+    expect(convertLangChainContentBlock(content as never)).toEqual(part);
+    expect(getTextLength([{ id: "a1", content: [content] }], "a1")).toBe(
+      length,
+    );
   });
 });
 

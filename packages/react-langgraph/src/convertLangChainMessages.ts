@@ -314,8 +314,8 @@ export const getAiContent = (
       ? [{ type: "text" as const, text: message.content }]
       : contentBlocks(message.content);
   const isVisibleReasoning = (part: LangChainMessageContentBlock) =>
-    (part.type === "reasoning" || part.type === "thinking") &&
-    convertLangChainContentBlock(part) != null;
+    part.type !== "computer_call" &&
+    convertLangChainContentBlock(part)?.type === "reasoning";
   const structured = message.additional_kwargs?.reasoning;
   const reasoning = content.some(isVisibleReasoning)
     ? undefined

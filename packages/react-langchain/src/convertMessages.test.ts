@@ -838,6 +838,33 @@ describe("convertLangChainBaseMessage reasoning content parts", () => {
   });
 });
 
+describe("convertLangChainBaseMessage Bedrock Converse reasoning", () => {
+  const convert = (reasoning_content: object) =>
+    contentOf(
+      convertLangChainBaseMessage({
+        _getType: () => "ai",
+        id: "msg-bedrock",
+        content: [
+          { type: "reasoning_content", reasoning_content },
+          { type: "text", text: "19" },
+        ],
+      }),
+    );
+
+  it("shows the nested reasoning text", () => {
+    expect(convert({ text: "Add 12 and 7.", signature: "sig" })).toEqual([
+      { type: "reasoning", text: "Add 12 and 7." },
+      { type: "text", text: "19" },
+    ]);
+  });
+
+  it("shows nothing for redacted reasoning", () => {
+    expect(convert({ redacted_content: "b3BhcXVl" })).toEqual([
+      { type: "text", text: "19" },
+    ]);
+  });
+});
+
 describe("convertLangChainBaseMessage generative UI from graph state", () => {
   const uiMessage = (messageId: string): UIMessage => ({
     type: "ui",

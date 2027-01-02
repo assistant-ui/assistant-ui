@@ -388,6 +388,38 @@ describe("appendLangChainChunk incremental tool arguments", () => {
   });
 });
 
+it("shows Bedrock Converse reasoning streamed as nested text deltas", () => {
+  const chunk = (block: object) =>
+    ({
+      type: "AIMessageChunk",
+      id: "ai-1",
+      content: [block],
+    }) as LangChainMessageChunk;
+
+  const message = [
+    { type: "reasoning_content", reasoning_content: { text: "Add 12 " } },
+    { type: "reasoning_content", reasoning_content: { text: "and 7." } },
+    {
+      type: "reasoning_content",
+      id: "block-1",
+      reasoning_content: { signature: "sig" },
+    },
+  ]
+    .map((block) => chunk({ ...block, index: 0 }))
+    .concat(chunk({ type: "text", text: "19", index: 1 }))
+    .reduce<LangChainMessage | undefined>(appendLangChainChunk, undefined);
+
+  expect(message?.content).toEqual([
+    {
+      type: "reasoning_content",
+      id: "block-1",
+      reasoning_content: { text: "Add 12 and 7.", signature: "sig" },
+      index: 0,
+    },
+    { type: "text", text: "19", index: 1 },
+  ]);
+});
+
 it("accumulates reasoning_content streamed beside the content", () => {
   const chunk = (content: string, reasoning_content: string | null) =>
     ({

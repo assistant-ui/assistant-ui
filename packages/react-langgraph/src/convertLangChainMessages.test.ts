@@ -1324,6 +1324,19 @@ describe("convertLangChainMessages reasoning_content", () => {
     ]);
   });
 
+  it("shows reasoning once when a Bedrock block carries it", () => {
+    const block = {
+      type: "reasoning_content",
+      reasoning_content: { text: "Add 12 and 7." },
+    } as never;
+    expect(
+      withReasoning([block, { type: "text", text: "19" }], "Add 12 and 7."),
+    ).toEqual([
+      { type: "reasoning", text: "Add 12 and 7." },
+      { type: "text", text: "19" },
+    ]);
+  });
+
   it("shows the string when the structured reasoning beside it is empty", () => {
     expect(
       convertLangChainMessages({
