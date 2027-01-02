@@ -168,10 +168,12 @@ function update(drawn: Drawn, view: View): boolean {
       return false;
     if (view.value === was.value) return true;
     const text = drawn.inner as Text;
-    // Appending keeps a selection inside the text, which setting it would drop.
-    if (view.value.startsWith(was.value))
-      text.appendData(view.value.slice(was.value.length));
-    else text.data = view.value;
+    // Replacing only the tail keeps a selection in the unchanged prefix. Read
+    // from the page, where a highlighter can have split the text.
+    const old = text.data;
+    let keep = view.value.startsWith(old) ? old.length : 0;
+    while (old.charCodeAt(keep) === view.value.charCodeAt(keep)) keep++;
+    text.replaceData(keep, old.length - keep, view.value.slice(keep));
   }
   drawn.view = view;
   return true;
@@ -197,8 +199,8 @@ const Base =
  * `<safe-hast>`: draws the SafeHast its `tree` property holds, in the page's
  * own styles (it has no shadow root). Every node is made by name from
  * SafeHast's closed set, never from markup. A new `tree` changes only what
- * differs: a node that is the same object as before is skipped, and text that
- * grew is appended to.
+ * differs: a node that is the same object as before is skipped, and a text
+ * node keeps its unchanged prefix.
  */
 export class SafeHastElement extends Base {
   #tree: SafeHast | undefined;

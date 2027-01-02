@@ -114,11 +114,13 @@ describe("<safe-hast>", () => {
     expect(script!.hasAttribute("href")).toBe(false);
   });
 
-  it("changes only what differs as its tree grows", () => {
+  it("keeps a selection in unchanged text as its tree grows", () => {
     const first = prose("# Title\n\nOne");
     const node = draw(first);
     const [title, words] = node.children;
     const word = words!.firstChild!;
+    const selection = window.getSelection()!;
+    selection.setBaseAndExtent(word, 3, word, 0);
     const grown = prose("# Title\n\nOne two\n\n- three");
     node.tree = {
       ...grown,
@@ -129,9 +131,26 @@ describe("<safe-hast>", () => {
     expect(node.innerHTML).toBe(
       "<h1>Title</h1><p>One two</p><ul><li>three</li></ul>",
     );
+    expect(selection.toString()).toBe("One");
+    node.tree = prose("# Title\n\nOne two &cop");
+    node.tree = prose("# Title\n\nOne two &copy; **three");
+    expect(words!.textContent).toBe("One two © **three");
+    expect(selection.toString()).toBe("One");
+    node.tree = prose("# Title\n\nOne two &copy; **three**");
+    expect(node.querySelector("strong")?.textContent).toBe("three");
+    expect(selection.toString()).toBe("One");
     node.tree = prose("Other");
     expect(node.innerHTML).toBe("<p>Other</p>");
   });
+
+  it.each(["One two three", "One **two**"])(
+    "doesn't throw after the page split its text: %s",
+    (next) => {
+      const node = draw(prose("One **two"));
+      (node.querySelector("p")!.firstChild as Text).splitText(2);
+      expect(() => (node.tree = prose(next))).not.toThrow();
+    },
+  );
 
   it("keeps a written tree's line breaks, and the page's own white-space for every other", () => {
     const written = { ...prose("One"), data: { written: true } } as SafeHast;
