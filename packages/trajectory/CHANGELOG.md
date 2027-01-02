@@ -1,5 +1,25 @@
 # @assistant-ui/trajectory
 
+## 0.2.4
+
+### Patch Changes
+
+- [#12143](https://github.com/assistant-ui/assistant-ui/pull/12143) [`11ffeca`](https://github.com/assistant-ui/assistant-ui/commit/11ffeca0484a9319913fb900363f4ed5c978f0bf) - A command Claude Code left running in the background shows how it ended: done, failed with its exit code, or killed. Until the log says so it reads "in the background" instead of done. ([@PohTeyToe](https://github.com/PohTeyToe))
+
+- [#12137](https://github.com/assistant-ui/assistant-ui/pull/12137) [`49c482d`](https://github.com/assistant-ui/assistant-ui/commit/49c482d9ead3c13c2064ca0e99ff7ec16f4fb0fa) - Code in messages and call details reads left to right on right-to-left pages, so its punctuation stays in place. ([@PohTeyToe](https://github.com/PohTeyToe))
+
+- [#12139](https://github.com/assistant-ui/assistant-ui/pull/12139) [`dadb9ac`](https://github.com/assistant-ui/assistant-ui/commit/dadb9ac52836e58678b10e04b189c7231b07d04f) - A Codex turn that ended in an error reads as failed, with the error Codex recorded, instead of as completed or interrupted. ([@PohTeyToe](https://github.com/PohTeyToe))
+
+- [#12140](https://github.com/assistant-ui/assistant-ui/pull/12140) [`e0df291`](https://github.com/assistant-ui/assistant-ui/commit/e0df291cf40db7cb542c9304f1bdd677e74a4b59) - A folded thought or message shows its first lines again once the keyboard has moved past the links and code inside it. ([@PohTeyToe](https://github.com/PohTeyToe))
+
+- [#12141](https://github.com/assistant-ui/assistant-ui/pull/12141) [`77b7c26`](https://github.com/assistant-ui/assistant-ui/commit/77b7c2645a5e68d085b99d4a66f4e47af99f8223) - Code on a static page made with `toHast` reads left to right on right-to-left pages, as it does in the transcript. ([@PohTeyToe](https://github.com/PohTeyToe))
+
+- [#12135](https://github.com/assistant-ui/assistant-ui/pull/12135) [`25d992f`](https://github.com/assistant-ui/assistant-ui/commit/25d992ffb6dbb846961043173303a33cc5672df6) - Keep text selected at the start of a streamed answer when Markdown later in the paragraph finishes rendering. ([@PohTeyToe](https://github.com/PohTeyToe))
+
+- [#12136](https://github.com/assistant-ui/assistant-ui/pull/12136) [`5167438`](https://github.com/assistant-ui/assistant-ui/commit/51674387827b2555161cd68b2b1f23c837fafd4e) - A table wider than its box can be reached and scrolled with the keyboard in WebKit too. ([@PohTeyToe](https://github.com/PohTeyToe))
+
+- [#12142](https://github.com/assistant-ui/assistant-ui/pull/12142) [`017b098`](https://github.com/assistant-ui/assistant-ui/commit/017b09813be37077e628c933d2171d06738b54f8) - A table that scrolls sideways has a name for screen readers when the keyboard reaches it. ([@PohTeyToe](https://github.com/PohTeyToe))
+
 ## 0.2.3
 
 ### Patch Changes
