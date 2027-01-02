@@ -69,6 +69,46 @@ describe("DictationSessionController", () => {
     expect(controller.dictation).toBeUndefined();
   });
 
+  it.each([
+    [
+      "Chinese",
+      "请帮我",
+      ["查一下", "明天的天气。"],
+      "请帮我查一下明天的天气。",
+    ],
+    ["Japanese", "", ["今日は", "カフェに行きます"], "今日はカフェに行きます"],
+    ["Korean", "", ["오늘은", "날씨가 좋아요"], "오늘은 날씨가 좋아요"],
+    ["mixed scripts", "我在用", ["React"], "我在用 React"],
+    ["full-width Latin", "我在用", ["Ｒｅａｃｔ"], "我在用 Ｒｅａｃｔ"],
+    ["punctuation", "你好", ["。", "下一句"], "你好。下一句"],
+    ["supplementary Han", "𠀀", ["𠀁", "字"], "𠀀𠀁字"],
+    ["full-width digits", "１２", ["３４"], "１２ ３４"],
+    ["digits after Chinese", "编号", ["１２３"], "编号 １２３"],
+    ["transcripts with their own space", "", ["one", " two"], "one two"],
+    ["a new line", "first\n", ["second"], "first\nsecond"],
+  ])("joins dictated phrases: %s", (_name, draft, phrases, expected) => {
+    const recording = makeSession();
+    let text = draft;
+    const controller = new DictationSessionController({
+      getAdapter: () => ({ listen: () => recording.session }),
+      getText: () => text,
+      setText: (value) => {
+        text = value;
+      },
+      notify: () => {},
+    });
+    onTestFinished(() => controller.cancel());
+
+    controller.startDictation();
+    for (const transcript of phrases) {
+      recording.emitSpeech({ transcript, isFinal: false });
+      const interim = text;
+      recording.emitSpeech({ transcript, isFinal: true });
+      expect(text).toBe(interim);
+    }
+    expect(text).toBe(expected);
+  });
+
   it("ignores callbacks from a replaced session", async () => {
     const first = makeSession();
     const second = makeSession();
