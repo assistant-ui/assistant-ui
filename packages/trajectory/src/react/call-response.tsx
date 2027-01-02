@@ -9,12 +9,14 @@ import {
   type Code,
   type Input,
   type ResultNode,
+  type TaskState,
   type Terminal,
 } from "../tree/nodes.ts";
 import { CommandCode, copyExact } from "./command-lines.tsx";
 import { glued } from "./command-text.ts";
 import { cn, CodeView, linesOf, TokenSpan } from "./content.tsx";
 import { WrappedCode } from "./file-diff.tsx";
+import { TaskChip } from "./progress.tsx";
 import { ResponsePopover, type ResponseAnchor } from "./response-popover.tsx";
 import { Folded, Section, SMALL_TEXT, STATE_COLOR } from "./rows.tsx";
 import { TaskResponse } from "./tasks.tsx";
@@ -34,6 +36,7 @@ export const anchorAt = (
 
 export function CallResponse({
   call,
+  task,
   statement,
   open,
   onClose,
@@ -41,6 +44,8 @@ export function CallResponse({
   trigger,
 }: {
   call: CallNode;
+  /** Where a command that was left running stands. */
+  task?: TaskState | undefined;
   statement?: number;
   open: boolean;
   onClose: () => void;
@@ -71,6 +76,7 @@ export function CallResponse({
           {result ? (
             <ResponseBody
               call={call}
+              task={task}
               result={result}
               {...(statement !== undefined && { statement })}
             />
@@ -177,12 +183,14 @@ function TerminalResponse({
   code,
   command,
   nothing,
+  task,
 }: {
   terminal: Terminal;
   code: Code;
   command: string;
   /** What to say where it has no output; nothing, where that is said elsewhere. */
   nothing: string | undefined;
+  task: TaskState | undefined;
 }) {
   const { exit, truncated, discarded, redirects, pipedTo } = terminal;
   const value = textOf(code);
@@ -283,16 +291,23 @@ function TerminalResponse({
           exit {exit}
         </span>
       ) : null}
+      {task ? (
+        <span className="-ms-2">
+          <TaskChip task={task} />
+        </span>
+      ) : null}
     </div>
   );
 }
 
 function ResponseBody({
   call,
+  task,
   result,
   statement,
 }: {
   call: CallNode;
+  task: TaskState | undefined;
   result: ResultNode;
   statement?: number;
 }) {
@@ -310,6 +325,7 @@ function ResponseBody({
             terminal={terminal}
             code={code}
             nothing={nothing}
+            task={terminal === whole ? task : undefined}
             command={
               terminal === whole
                 ? (call.shell?.command ?? textOf(code))

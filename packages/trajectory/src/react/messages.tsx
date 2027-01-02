@@ -20,6 +20,7 @@ import {
   MessageSquareIcon,
 } from "lucide-react";
 import { COMPACTED } from "../format.ts";
+import { stopsOf, type Stops } from "../tree/background.ts";
 import {
   textOf,
   type CallNode,
@@ -29,6 +30,7 @@ import {
   type NoticePart,
   type Part,
   type Prose as ProseNode,
+  type Shell,
 } from "../tree/nodes.ts";
 import { sizeOf } from "./call-response.tsx";
 import { cn, Prose } from "./content.tsx";
@@ -42,15 +44,17 @@ import { SystemRow, ToolCall } from "./transcript.tsx";
 
 type NoticeNode = ProseNode & { data: NoticePart };
 
-/** What messages hold of each other: the subagents' calls that are here, which show what a notification says, and the notifications about one, in the order they came. */
+/** What messages hold of each other: the subagents' calls that are here, which show what a notification says, the notifications about one, in the order they came, and the tasks that were stopped. */
 interface Links {
   calls: ReadonlySet<string>;
   notices: ReadonlyMap<string, readonly NoticeNode[]>;
+  stops: Stops;
 }
 
 const LinksContext = createContext<Links>({
   calls: new Set(),
   notices: new Map(),
+  stops: new Map(),
 });
 
 const isNotice = (node: MessageNode): node is NoticeNode =>
@@ -76,19 +80,26 @@ function useLinks(messages: readonly MessageTree[]): Links {
   );
   const made = messages.flatMap(linkedIn);
   const before = last.current;
+  const stops = stopsOf(
+    messages.flatMap(({ children }) =>
+      Array.isArray(children) ? children : [],
+    ),
+    before?.links.stops,
+  );
   const links =
     before &&
+    before.links.stops === stops &&
     before.made.length === made.length &&
     before.made.every((one, i) => one === made[i])
       ? before.links
-      : linksOf(made);
+      : { ...linksOf(made), stops };
   useInsertionEffect(() => {
     last.current = { made, links };
   });
   return links;
 }
 
-function linksOf(made: readonly (string | NoticeNode)[]): Links {
+function linksOf(made: readonly (string | NoticeNode)[]): Omit<Links, "stops"> {
   const calls = new Set<string>();
   const notices = new Map<string, NoticeNode[]>();
   for (const one of made) {
@@ -212,6 +223,17 @@ function TaskCall({ call }: { call: CallNode }) {
     return call.status === "unknown" ? { ...call, notices: STOPPED } : call;
   }, [call, said]);
   return <ToolCall call={known} />;
+}
+
+/** A shell command, with what later messages say of it. */
+function Command({ call, shell }: { call: CallNode; shell: Shell }) {
+  const { notices, stops } = useContext(LinksContext);
+  const said = notices.get(call.id);
+  const known = useMemo(
+    () => (said ? { ...call, notices: said.map(noticeOf) } : call),
+    [call, said],
+  );
+  return <ShellCommand call={known} shell={shell} stops={stops} />;
 }
 
 /** What the harness put in, a notification pointing at its call when that is here. */
@@ -366,7 +388,7 @@ function Nodes({ nodes }: { nodes: readonly MessageNode[] }) {
       >
         {group.calls.map((call) =>
           call.shell ? (
-            <ShellCommand key={call.id} call={call} shell={call.shell} />
+            <Command key={call.id} call={call} shell={call.shell} />
           ) : call.task ? (
             <TaskCall key={call.id} call={call} />
           ) : (

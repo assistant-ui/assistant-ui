@@ -13,8 +13,16 @@ import {
 } from "react";
 import { TerminalIcon } from "lucide-react";
 import {
+  commandState,
+  stateWord,
+  statusOf,
+  stopOf,
+  type Stops,
+} from "../tree/background.ts";
+import {
   textOf,
   type CallNode,
+  type Notice,
   type Piece,
   type Shell,
 } from "../tree/nodes.ts";
@@ -32,6 +40,7 @@ import {
 } from "./command-lines.tsx";
 import { glued, plain } from "./command-text.ts";
 import { cn, linesOf, TokenSpan, type Token } from "./content.tsx";
+import { TaskChip } from "./progress.tsx";
 import {
   ICON,
   QUIET,
@@ -158,14 +167,31 @@ const STATEMENT = {
   failedHover: "bg-red-600/[0.14] dark:bg-red-400/20",
 };
 
+/** A command, drawn again only when it or its own stop changes. */
 export const ShellCommand = memo(function ShellCommand({
   call,
   shell,
+  stops,
 }: {
   call: CallNode;
   shell: Shell;
+  stops: Stops;
 }) {
-  const state = call.status;
+  const stop = useMemo(() => stopOf(call, stops), [call, stops]);
+  return <CommandRow call={call} shell={shell} stop={stop} />;
+});
+
+const CommandRow = memo(function CommandRow({
+  call,
+  shell,
+  stop,
+}: {
+  call: CallNode;
+  shell: Shell;
+  stop: Notice | undefined;
+}) {
+  const task = useMemo(() => commandState(call, stop), [call, stop]);
+  const state = statusOf(call, task);
   const { statements, role: rowRole } = shell;
   const skipped = useMemo(() => new Set(shell.skipped), [shell.skipped]);
   const readLines = useMemo(() => new Map(shell.quiet), [shell.quiet]);
@@ -237,7 +263,7 @@ export const ShellCommand = memo(function ShellCommand({
         data-status={state}
         aria-haspopup="dialog"
         aria-expanded={opened !== undefined}
-        aria-label={`${shell.description ?? first.split("\n", 1)[0] ?? ""}${state === "running" ? ", running" : ""}: show the response`}
+        aria-label={`${shell.description ?? first.split("\n", 1)[0] ?? ""}${task ? `, ${stateWord(task)}` : state === "running" ? ", running" : ""}: show the response`}
         title={
           hovered?.state === "skipped"
             ? SKIPPED
@@ -339,9 +365,15 @@ export const ShellCommand = memo(function ShellCommand({
             />
           ))}
         </span>
+        {task ? (
+          <span className="col-start-2 -ms-2 -mt-2">
+            <TaskChip task={task} />
+          </span>
+        ) : null}
       </button>
       <CallResponse
         call={call}
+        task={task}
         {...(opened !== undefined && opened >= 0 && { statement: opened })}
         open={opened !== undefined}
         onClose={() => setOpened(undefined)}

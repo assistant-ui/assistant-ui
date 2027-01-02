@@ -32,6 +32,7 @@ describe("@assistant-ui/trajectory/react/tree", () => {
     expect(files).toContain(at("./transcript.tsx"));
     expect(files).not.toContain(at("../tree.ts"));
     const renderInputs = new Set([
+      at("../tree/background.ts"),
       at("../tree/nodes.ts"),
       at("../tree/quotes.ts"),
     ]);
