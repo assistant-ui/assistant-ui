@@ -377,6 +377,70 @@ describe("codex", () => {
   });
 });
 
+describe("codex token counts", () => {
+  const says = (role: string, text: string) =>
+    item(1, { type: "message", role, content: [{ type: "text", text }] });
+  const call = (call_id: string) =>
+    item(1, { type: "function_call", name: "shell", call_id, arguments: "{}" });
+  const output = (call_id: string) =>
+    item(1, { type: "function_call_output", call_id, output: "done" });
+  const count = (input_tokens: number, output_tokens: number, s = 1) =>
+    event(s, {
+      type: "token_count",
+      info: { last_token_usage: { input_tokens, output_tokens } },
+    });
+  const read = (lines: string[]) =>
+    codex.convert(new Map([[PATH, lines.join("\n")]])).trajectories[0]!;
+
+  it.each([
+    ["before its tool's output", [call("a"), count(100, 10), output("a")]],
+    ["after its tool's output", [call("a"), output("a"), count(100, 10)]],
+    [
+      "after the outputs of several tools",
+      [call("a"), call("b"), output("b"), output("a"), count(100, 10)],
+    ],
+    [
+      "after what the user wrote meanwhile",
+      [call("a"), says("user", "Also"), output("a"), count(100, 10)],
+    ],
+  ])("counts an answer's tokens %s, once", (_, answer) => {
+    const lines = [...answer, count(100, 10), says("assistant", "Done")];
+    const { steps, trajectory } = read([...lines, count(200, 5)]);
+    const agent = steps.filter(({ source }) => source === "agent");
+    expect(agent.map(({ metrics }) => metrics)).toEqual([
+      { input_tokens: 100, output_tokens: 10 },
+      { input_tokens: 200, output_tokens: 5 },
+    ]);
+    expect(trajectory.final_metrics).toMatchObject({
+      total_input_tokens: 300,
+      total_output_tokens: 15,
+    });
+  });
+
+  it.each([
+    ["a stopped turn", event(1, { type: "turn_aborted" })],
+    ["a rollback", event(1, { type: "thread_rolled_back", num_turns: 1 })],
+    ["a compaction", row(1, "compacted", { message: "So far" })],
+    ["an error", event(1, { type: "error", message: "offline" })],
+    ["the next turn's start", event(1, { type: "task_started" })],
+  ])("doesn't give an answer the tokens counted after %s", (_, end) => {
+    const { steps } = read([call("a"), output("a"), end, count(9, 9)]);
+    expect(steps[0]).not.toHaveProperty("metrics");
+  });
+
+  it("reports an answer counted late as changed, and leaves its end where it was", () => {
+    const fold = codexFold({ path: PATH, session: THREAD });
+    [call("a"), output("a")].forEach((text, i) => fold.line(text, i + 1));
+    fold.takeChanges();
+    fold.line(count(100, 10, 30), 3);
+    expect([...fold.takeChanges().changed]).toEqual([fold.steps[0]]);
+    expect(fold.steps[0]).toMatchObject({
+      end_time: at(1),
+      metrics: { output_tokens: 10 },
+    });
+  });
+});
+
 describe("codex scripts (exec)", () => {
   const ms = (s: number) => Date.parse(at(s));
   const exec = (s: number, call_id: string) =>
