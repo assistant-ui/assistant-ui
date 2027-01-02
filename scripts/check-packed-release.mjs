@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { isExecutedAsMain } from "./lib/main.mjs";
+import { compareStableSemver } from "./resolve-publish-targets.mjs";
 import { readJson } from "./lib/workspace.mjs";
 
 const listEntries = (tarball) =>
@@ -121,7 +122,7 @@ export async function checkPackedRelease({ packDir, targets, isPublished }) {
   };
 }
 
-const isPublishedOnNpm = async (name, version) => {
+export const isPublishedOnNpm = async (name, version) => {
   const response = await fetch(
     `https://registry.npmjs.org/${encodeURIComponent(name)}`,
     { signal: AbortSignal.timeout(15_000) },
@@ -132,7 +133,20 @@ const isPublishedOnNpm = async (name, version) => {
       `npm metadata for ${name} returned HTTP ${response.status}`,
     );
   }
-  return Boolean((await response.json()).versions?.[version]);
+  const metadata = await response.json();
+  if (metadata.versions?.[version]) return true;
+
+  // Another workflow can advance latest while this release waits for approval.
+  const latest = metadata["dist-tags"]?.latest;
+  if (latest != null) {
+    const comparison = compareStableSemver(version, latest);
+    if (comparison === null || comparison < 0) {
+      throw new Error(
+        `Cannot publish ${name}@${version} over latest ${latest}. Check the registry tags. If latest has advanced, dispatch a newer release commit instead of retrying this SHA.`,
+      );
+    }
+  }
+  return false;
 };
 
 if (isExecutedAsMain(import.meta.url, process.argv[1])) {

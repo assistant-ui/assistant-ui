@@ -11,8 +11,12 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { gzipSync } from "node:zlib";
-import { checkPackedRelease } from "./check-packed-release.mjs";
+import {
+  checkPackedRelease,
+  isPublishedOnNpm,
+} from "./check-packed-release.mjs";
 import { resolvePublishTargets } from "./resolve-publish-targets.mjs";
+import { resolveReleaseSha } from "./resolve-release-sha.mjs";
 
 const VERSION = "1.2.3";
 const targets = [
@@ -98,7 +102,18 @@ const check = (packDir, options = {}) =>
     isPublished: publishedOn(options.published),
   });
 
-async function resolveTargets(t, packageName) {
+async function resolveTargets(
+  t,
+  packageName,
+  {
+    packages = targets,
+    published = [],
+    failing = [],
+    metadata = {},
+    warning = () => {},
+    setFailed = assert.fail,
+  } = {},
+) {
   const cwd = process.cwd();
   const env = process.env;
   const root = mkdtempSync(path.join(tmpdir(), "aui-publish-targets-"));
@@ -109,21 +124,28 @@ async function resolveTargets(t, packageName) {
   });
   process.chdir(root);
   process.env = { ...env, PACKAGE: packageName, RUNNER_TEMP: root };
-  for (const { name } of targets) {
+  for (const { name, ...fields } of packages) {
     const dir = path.join("packages", path.basename(name));
     mkdirSync(dir, { recursive: true });
-    writeFileSync(path.join(dir, "package.json"), manifest(name));
+    writeFileSync(
+      path.join(dir, "package.json"),
+      JSON.stringify({ name, version: VERSION, ...fields }),
+    );
   }
-  t.mock.method(
-    globalThis,
-    "fetch",
-    async () => new Response(null, { status: 404 }),
-  );
+  t.mock.method(globalThis, "fetch", async (url) => {
+    const name = decodeURIComponent(new URL(url).pathname.slice(1));
+    if (failing.includes(name)) return new Response(null, { status: 503 });
+    if (metadata[name]) return Response.json(metadata[name]);
+    return published.includes(name)
+      ? Response.json({ versions: { [VERSION]: {} } })
+      : new Response(null, { status: 404 });
+  });
   const outputs = {};
   await resolvePublishTargets({
     core: {
       info() {},
-      setFailed: assert.fail,
+      warning,
+      setFailed,
       setOutput(key, value) {
         outputs[key] = value;
       },
@@ -188,6 +210,141 @@ test("full releases leave publish planning to Changesets", async (t) => {
   const outputs = await resolveTargets(t, "");
   assert.equal(existsSync(outputs.planFile), false);
   assert.equal(outputs.targetCount, "2");
+});
+
+const names = (outputs) =>
+  JSON.parse(outputs.targetsJson).map((target) => target.name);
+
+test("a full release carries trajectory along with the packages around it", async (t) => {
+  const packages = [...targets, { name: "@assistant-ui/trajectory" }];
+  assert.deepEqual(names(await resolveTargets(t, "", { packages })), [
+    "@assistant-ui/trajectory",
+    "@fixture/a",
+    "@fixture/b",
+  ]);
+});
+
+const onlyTrajectoryWaits = {
+  packages: [...targets, { name: "@assistant-ui/trajectory" }],
+  published: ["@fixture/a", "@fixture/b"],
+};
+
+test("an older full release skips published trajectory without suggesting a retag", async (t) => {
+  const outputs = await resolveTargets(t, "", {
+    packages: onlyTrajectoryWaits.packages,
+    metadata: {
+      "@assistant-ui/trajectory": {
+        "dist-tags": { latest: "1.2.4" },
+        versions: { [VERSION]: {}, "1.2.4": {} },
+      },
+    },
+    warning: assert.fail,
+  });
+  assert.deepEqual(names(outputs), ["@fixture/a", "@fixture/b"]);
+});
+
+test("a full release refuses an unpublished trajectory version below latest", async (t) => {
+  const failures = [];
+  await resolveTargets(t, "", {
+    packages: onlyTrajectoryWaits.packages,
+    metadata: {
+      "@assistant-ui/trajectory": {
+        "dist-tags": { latest: "1.2.4" },
+        versions: { "1.2.4": {} },
+      },
+    },
+    setFailed: (message) => failures.push(message),
+  });
+  assert.deepEqual(failures, [
+    `Refusing to retag older versions as latest: @assistant-ui/trajectory local=${VERSION} latest=1.2.4`,
+  ]);
+});
+
+test("a full release of trajectory alone is left to its own workflow", async (t) => {
+  const outputs = await resolveTargets(t, "", onlyTrajectoryWaits);
+  assert.equal(outputs.targetCount, "0");
+});
+
+test("trajectory's own workflow releases it", async (t) => {
+  const outputs = await resolveTargets(
+    t,
+    "@assistant-ui/trajectory",
+    onlyTrajectoryWaits,
+  );
+  assert.deepEqual(names(outputs), ["@assistant-ui/trajectory"]);
+});
+
+const dependent = [
+  { name: "@fixture/a" },
+  { name: "@fixture/b", dependencies: { "@fixture/a": "workspace:^" } },
+];
+
+test("a single-package release publishes nothing while a workspace version it needs is missing", async (t) => {
+  const outputs = await resolveTargets(t, "@fixture/b", {
+    packages: dependent,
+  });
+  assert.equal(outputs.targetCount, "0");
+  assert.equal(existsSync(outputs.planFile), false);
+});
+
+test("a peer range cannot hide a workspace dependency listed in two sections", async (t) => {
+  const warnings = [];
+  const outputs = await resolveTargets(t, "@fixture/b", {
+    packages: [
+      dependent[0],
+      {
+        ...dependent[1],
+        optionalDependencies: { "@fixture/a": "workspace:*" },
+        peerDependencies: { "@fixture/a": "^1.0.0" },
+      },
+    ],
+    warning: (message) => warnings.push(message),
+  });
+  assert.equal(outputs.targetCount, "0");
+  assert.deepEqual(warnings, [
+    `@fixture/b waits for the full release, because it needs versions that are not on npm yet: @fixture/a@${VERSION}`,
+  ]);
+});
+
+test("a single-package release goes out once the workspace versions it needs are published", async (t) => {
+  const outputs = await resolveTargets(t, "@fixture/b", {
+    packages: dependent,
+    published: ["@fixture/a"],
+  });
+  assert.equal(outputs.targetCount, "1");
+});
+
+test("a failed dependency lookup fails the single-package release by name", async (t) => {
+  const failures = [];
+  const outputs = await resolveTargets(t, "@fixture/b", {
+    packages: dependent,
+    failing: ["@fixture/a"],
+    setFailed: (message) => failures.push(message),
+  });
+  assert.equal(outputs.targetCount, undefined);
+  assert.deepEqual(failures, [
+    "Failed to query npm metadata for @fixture/a: HTTP 503",
+  ]);
+});
+
+test("a push releases the commit that was pushed", async () => {
+  const sha = "a".repeat(40);
+  const outputs = {};
+  await resolveReleaseSha({
+    github: {},
+    context: {
+      eventName: "push",
+      sha,
+      payload: { repository: { default_branch: "main" } },
+    },
+    core: {
+      setFailed: assert.fail,
+      setOutput(key, value) {
+        outputs[key] = value;
+      },
+    },
+  });
+  assert.equal(outputs.value, sha);
 });
 
 test("keeps a plan that matches the release targets", async () => {
@@ -336,4 +493,28 @@ test("leaves the plan file for the caller to rewrite", async () => {
     readFileSync(path.join(packDir, "publish-plan.json"), "utf8"),
     before,
   );
+});
+
+test("the packed check rechecks latest after approval and skips an exact version", async (t) => {
+  const versions = {};
+  t.mock.method(globalThis, "fetch", async () =>
+    Response.json({
+      "dist-tags": { latest: "1.2.4" },
+      versions,
+    }),
+  );
+  const packDir = createPackDir([release("@fixture/a")]);
+  t.after(() => rmSync(packDir, { recursive: true, force: true }));
+  const run = () =>
+    checkPackedRelease({
+      packDir,
+      targets: targets.slice(0, 1),
+      isPublished: isPublishedOnNpm,
+    });
+  await assert.rejects(
+    run,
+    /Cannot publish @fixture\/a@1.2.3 over latest 1.2.4/,
+  );
+  versions[VERSION] = {};
+  assert.equal((await run()).skipped, 1);
 });

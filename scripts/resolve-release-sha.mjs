@@ -14,6 +14,7 @@ export async function resolveReleaseSha({ github, context, core }) {
       : "";
 
   let releaseSha = dispatchReleaseSha || manualReleaseSha;
+  if (!releaseSha && context.eventName === "push") releaseSha = context.sha;
   let defaultBranch = payloadDefaultBranch;
 
   if (!defaultBranch) {
