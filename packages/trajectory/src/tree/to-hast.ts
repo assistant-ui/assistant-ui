@@ -1,5 +1,6 @@
 import type { Element, ElementContent, Root } from "hast";
 import { totalsLine } from "../format.ts";
+import { isLeftToRight, type SafeNode } from "../safe-hast.ts";
 import { codeOf } from "./markdown.ts";
 import {
   textOf,
@@ -31,9 +32,31 @@ const h = (
   ),
 });
 
-const pre = (code: Code) => h("pre", {}, code);
+/**
+ * A code block. `source`: the code it was made from, which says how it reads.
+ * Firefox and WebKit give a list item's text the page's side, so `dir` alone
+ * leaves the lines on the right.
+ */
+const pre = (code: Code, source: Code = code) =>
+  h(
+    "pre",
+    isLeftToRight(source) ? { dir: "ltr", style: "text-align:left" } : {},
+    code,
+  );
 
-const details = (summary: string, ...body: ElementContent[]) =>
+/** Prose, its code blocks as `pre` makes them. */
+const proseOf = (nodes: readonly SafeNode[]): ElementContent[] =>
+  nodes.map((node) => {
+    if (node.type !== "element") return node;
+    const [code] = node.children;
+    return node.tagName === "pre" &&
+      code?.type === "element" &&
+      code.tagName === "code"
+      ? pre(code)
+      : ({ ...node, children: proseOf(node.children) } as Element);
+  });
+
+const details = (summary: string | Element, ...body: ElementContent[]) =>
   h("details", {}, h("summary", {}, summary), ...body);
 
 const firstLine = (text: string) => text.split("\n", 1)[0] ?? "";
@@ -84,7 +107,7 @@ function resultOf(result: ResultNode, call: CallNode): ElementContent[] {
     case "message":
       return [
         ...(result.message?.type === "root"
-          ? (result.message.children as ElementContent[])
+          ? proseOf(result.message.children)
           : result.message
             ? [pre(result.message)]
             : []),
@@ -94,14 +117,14 @@ function resultOf(result: ResultNode, call: CallNode): ElementContent[] {
       return [h("p", {}, (result.loaded ?? []).join(", ") || result.said)];
     case "skill":
       return call.instructions
-        ? (call.instructions.children as ElementContent[])
+        ? proseOf(call.instructions.children)
         : result.output
           ? [h("p", {}, result.output)]
           : [];
     case "task": {
       const notice = call.notices?.at(-1);
       const said = notice?.result ?? call.task?.result;
-      return said ? (said.children as ElementContent[]) : [];
+      return said ? proseOf(said.children) : [];
     }
     case "output":
       return [
@@ -115,8 +138,10 @@ type Subagents = ReadonlyMap<string, SubagentNode[]>;
 
 function callOf(call: CallNode, subagents: Subagents): Element {
   const { label } = call;
+  // A command's direction is on a span, as on the summary it would move the line to the other side.
   const summary = call.shell
-    ? (call.shell.description ?? firstLine(call.shell.command))
+    ? (call.shell.description ??
+      h("span", { dir: "ltr" }, firstLine(call.shell.command)))
     : [label.verb, label.subject, metaText(label.meta)]
         .filter(Boolean)
         .join(" ");
@@ -125,7 +150,9 @@ function callOf(call: CallNode, subagents: Subagents): Element {
     body.push(...call.shell.pieces.map((piece) => pre(piece.code)));
   if (call.diff)
     body.push(
-      ...call.diff.hunks.map((hunk) => pre(hunkCode(hunk.code, hunk.kinds))),
+      ...call.diff.hunks.map((hunk) =>
+        pre(hunkCode(hunk.code, hunk.kinds), hunk.code),
+      ),
     );
   if (call.todos)
     body.push(
@@ -141,7 +168,7 @@ function callOf(call: CallNode, subagents: Subagents): Element {
         ),
       ),
     );
-  if (call.message) body.push(...(call.message.children as ElementContent[]));
+  if (call.message) body.push(...proseOf(call.message.children));
   body.push(...resultOf(call.children[0], call));
   const nested = subagents.get(call.id) ?? [];
   if (nested.length)
@@ -160,7 +187,7 @@ function callOf(call: CallNode, subagents: Subagents): Element {
 }
 
 function partOf(part: Part): Element | undefined {
-  const content = part.children as ElementContent[];
+  const content = proseOf(part.children);
   const data = part.data;
   switch (data.part) {
     case "prompt":
