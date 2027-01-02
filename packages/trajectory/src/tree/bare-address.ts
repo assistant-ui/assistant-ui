@@ -1,6 +1,7 @@
 // Wide punctuation ends an address even without a space after it. Any other can be inside one, as in it’s, a…b or القدس،_فلسطين.
 const WIDE = "、。，．：；！？（）［］｛｝「」『』【】〈〉《》〔〕";
-const TRAILING = /[\p{Terminal_Punctuation}…]/u;
+// As the parser has it, * _ and ~ don't end an address either.
+const TRAILING = /[\p{Terminal_Punctuation}…*_~]/u;
 const PAIRS = ["()", "[]", "{}", "“”", "‘’", "«»"];
 const CJK =
   /^[\p{Script=Hangul}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
@@ -70,7 +71,7 @@ function rejoin(nodes: MdastNode[]): MdastNode[] {
       link && node.type === "text" && node.value?.startsWith("]")
         ? bareText(link)
         : "";
-    const words = text + (text && /^\S*/.exec(node.value!)![0]);
+    const words = text + (text && /^[^\s<]*/.exec(node.value!)![0]);
     const more = words.slice(text.length, addressEnd(words));
     if (!link || !more) {
       out.push(node);
