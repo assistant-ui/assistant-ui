@@ -85,7 +85,12 @@ jobs:
       fail-fast: false
       matrix:
         package: ${{ fromJSON(needs.plan.outputs.packages) }}
-        python-version: ["3.10", "3.12", "3.14"]
+        python-version: ["3.10", "3.11", "3.12", "3.14"]
+        exclude:
+          - { package: assistant-stream, python-version: "3.10" }
+          - { package: assistant-transport-backend, python-version: "3.10" }
+          - { package: assistant-transport-backend-langgraph, python-version: "3.10" }
+          - { package: assistant-ui-sync-server-api, python-version: "3.11" }
     defaults:
       run:
         working-directory: python/${{ matrix.package }}

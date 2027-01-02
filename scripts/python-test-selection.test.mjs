@@ -213,7 +213,7 @@ test("moving or deleting a docs sample still selects assistant-stream", (t) => {
   assert.deepEqual(f.selected(moved).toSorted(), ["assistant-stream", backend]);
 });
 
-test("pytest allocates only the planner's packages across the three Python versions", () => {
+test("pytest allocates only the planner's packages across the Python versions each supports", () => {
   const [plan, pytest] = workflow.split("\n  test:\n");
   assert.ok(plan.includes("packages: ${{ steps.selection.outputs.packages }}"));
   assert.match(pytest, /^    needs: plan$/m);
@@ -221,7 +221,27 @@ test("pytest allocates only the planner's packages across the three Python versi
   assert.ok(
     pytest.includes("package: ${{ fromJSON(needs.plan.outputs.packages) }}"),
   );
-  assert.match(pytest, /python-version: \["3\.10", "3\.12", "3\.14"\]/);
+  assert.match(
+    pytest,
+    /python-version: \["3\.10", "3\.11", "3\.12", "3\.14"\]/,
+  );
+  const exclusions = pytest.match(
+    /^        exclude:\n((?:          - .*\n)+)/m,
+  );
+  assert.ok(exclusions);
+  assert.deepEqual(
+    exclusions[1]
+      .trim()
+      .split("\n")
+      .map((line) => line.trim())
+      .toSorted(),
+    [
+      '- { package: assistant-stream, python-version: "3.10" }',
+      `- { package: ${backend}, python-version: "3.10" }`,
+      '- { package: assistant-transport-backend-langgraph, python-version: "3.10" }',
+      '- { package: assistant-ui-sync-server-api, python-version: "3.11" }',
+    ].toSorted(),
+  );
   assert.doesNotMatch(
     pytest,
     /^        if:/m,
