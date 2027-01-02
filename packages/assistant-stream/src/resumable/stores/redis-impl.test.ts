@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   RedisResumableStreamStore,
   type RedisAppendOptions,
@@ -695,6 +695,46 @@ describe("RedisResumableStreamStore", () => {
       chunks.push(decoder.decode(entry.chunk));
     }
     expect(chunks).toEqual(["fresh"]);
+  });
+
+  it("observes deletion before a short-lived marker expires", async () => {
+    vi.useFakeTimers();
+    try {
+      const client = new FakeRedisClient();
+      const store = new RedisResumableStreamStore(client, {
+        pollIntervalMs: 2000,
+      });
+      await store.acquire("slow", { ttlMs: 1000 });
+      const iterator = store
+        .read("slow", "", new AbortController().signal)
+        [Symbol.asyncIterator]();
+      const pending = iterator.next();
+      await vi.advanceTimersByTimeAsync(10);
+      await store.delete("slow");
+      setTimeout(() => client.strings.clear(), 1000);
+      const result = expect(pending).resolves.toMatchObject({ done: true });
+      await vi.advanceTimersByTimeAsync(2000);
+      await result;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("honors cancellation during the deletion marker lookup", async () => {
+    const client = new FakeRedisClient();
+    const store = new RedisResumableStreamStore(client, { keyPrefix: "test" });
+    await store.acquire("cancel");
+    await store.append("cancel", encoder.encode("partial"));
+    const abort = new AbortController();
+    const iterator = store
+      .read("cancel", "", abort.signal)
+      [Symbol.asyncIterator]();
+    await iterator.next();
+    client.strings.delete("test:{cancel}:meta");
+    client.onNextGet = async () => {
+      client.onNextGet = async () => abort.abort();
+    };
+    await expect(iterator.next()).resolves.toMatchObject({ done: true });
   });
 
   it("raises Stream expired when metadata disappears mid-read without a delete", async () => {

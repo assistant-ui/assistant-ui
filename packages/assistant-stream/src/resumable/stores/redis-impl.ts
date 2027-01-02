@@ -397,7 +397,11 @@ export class RedisResumableStreamStore implements ResumableStreamStore {
     if (initialMeta === null) {
       throw new Error(`Stream not found: ${streamId}`);
     }
-    const generation = parseMeta(initialMeta)?.generation;
+    const initial = parseMeta(initialMeta);
+    const generation = initial?.generation;
+    // Poll before a delete marker with the stream's TTL can expire.
+    const ttlSec = initial?.ttlSec ?? msToSec(this.defaultTtlMs);
+    const pollIntervalMs = Math.min(this.pollIntervalMs, (ttlSec * 1000) / 2);
     const dataKey = this.dataKey(streamId, generation);
 
     let lastId = cursor === "" ? STREAM_START_ID : cursor;
@@ -440,11 +444,11 @@ export class RedisResumableStreamStore implements ResumableStreamStore {
         const deleted = await this.client.get(
           this.deletedKey(streamId, generation),
         );
-        if (deleted !== null) return;
+        if (signal.aborted || deleted !== null) return;
         throw new Error("Stream expired");
       }
 
-      await sleep(this.pollIntervalMs, signal);
+      await sleep(pollIntervalMs, signal);
     }
   }
 

@@ -197,3 +197,22 @@ async def test_decode_responses_true_is_rejected() -> None:
             create_redis_resumable_stream_store(client)
     finally:
         await client.aclose()
+
+
+@pytest.mark.anyio
+async def test_delete_during_poll_longer_than_ttl(redis_store) -> None:
+    from assistant_stream.resumable import create_redis_resumable_stream_store
+
+    _, client, prefix = redis_store
+    store = create_redis_resumable_stream_store(
+        client, key_prefix=prefix, poll_interval_ms=2000
+    )
+    await store.acquire("slow", ttl_ms=1000)
+    await store.append("slow", b"partial")
+    reader = store.read("slow", "", asyncio.Event()).__aiter__()
+    await anext(reader)
+    pending = asyncio.ensure_future(anext(reader))
+    await asyncio.sleep(0.05)
+    await store.delete("slow")
+    with pytest.raises(StopAsyncIteration):
+        await pending

@@ -292,7 +292,11 @@ class RedisResumableStreamStore:
         initial_meta = await self._client.get(meta_key)
         if initial_meta is None:
             raise RuntimeError(f"Stream not found: {stream_id}")
-        generation = _meta_generation(_parse_meta(initial_meta))
+        initial = _parse_meta(initial_meta)
+        generation = _meta_generation(initial)
+        # Poll before a delete marker with the stream's TTL can expire.
+        ttl_ms = self._ttl_sec(initial or {}) * 1000
+        poll_interval_ms = min(self._poll_interval_ms, ttl_ms // 2)
         data_key = self._data_key(stream_id, generation)
         last_id = STREAM_START_ID if cursor == "" else cursor
 
@@ -330,11 +334,11 @@ class RedisResumableStreamStore:
                 deleted = await self._client.get(
                     self._deleted_key(stream_id, generation)
                 )
-                if deleted is not None:
+                if signal.is_set() or deleted is not None:
                     return
                 raise RuntimeError("Stream expired")
 
-            await _sleep(self._poll_interval_ms, signal)
+            await _sleep(poll_interval_ms, signal)
 
     async def status(self, stream_id: str) -> ResumableStreamStatus:
         validate_stream_id(stream_id)

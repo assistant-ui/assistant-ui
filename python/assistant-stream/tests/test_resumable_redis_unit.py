@@ -648,3 +648,25 @@ async def test_delete_then_reacquire_ends_old_reader_cleanly() -> None:
     assert await store.acquire("reacquired") == "producer"
     with pytest.raises(StopAsyncIteration):
         await iterator.__anext__()
+
+
+@pytest.mark.anyio
+async def test_abort_during_delete_marker_lookup() -> None:
+    client = FakeRedisLikeClient()
+    store = RedisResumableStreamStore(client, key_prefix="test")
+    await store.acquire("cancel")
+    await store.append("cancel", b"partial")
+    signal = asyncio.Event()
+    reader = store.read("cancel", "", signal).__aiter__()
+    await anext(reader)
+    await client.delete(["test:{cancel}:meta"])
+
+    async def cancel() -> None:
+        signal.set()
+
+    async def on_meta() -> None:
+        client.on_next_get = cancel
+
+    client.on_next_get = on_meta
+    with pytest.raises(StopAsyncIteration):
+        await anext(reader)
