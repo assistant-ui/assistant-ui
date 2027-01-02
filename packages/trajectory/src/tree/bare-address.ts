@@ -13,14 +13,18 @@ const CJK =
  */
 function addressEnd(address: string): number {
   const open = new Map<string, number>();
+  const last = new Map(
+    PAIRS.map((pair) => [pair, address.lastIndexOf(pair[1]!)]),
+  );
   let end = 0;
   for (let i = 0; i < address.length; i++) {
     const mark = address[i]!;
     if (WIDE.includes(mark)) break;
     const pair = PAIRS.find((pair) => pair.includes(mark));
     const depth = pair ? (open.get(pair) ?? 0) : 0;
-    // „…“ and »…« close with what opens elsewhere, so an opening mark counts only once something follows it.
-    if (pair && mark === pair[0]) open.set(pair, depth + 1);
+    // „…“ and »…« close with what opens elsewhere, so an opening mark counts only where its closing one follows.
+    if (pair && mark === pair[0] && last.get(pair)! > i)
+      open.set(pair, depth + 1);
     else if (pair && depth) {
       open.set(pair, depth - 1);
       end = i + 1;

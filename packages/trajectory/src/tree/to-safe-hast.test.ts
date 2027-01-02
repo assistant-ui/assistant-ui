@@ -65,9 +65,9 @@ describe("a stranger's words as safe hast", () => {
 
   it("ends a bare link before the marks around it and the words after them", () => {
     const url = "https://a.com/x";
-    const text = `“${url}”은 "${url}"를 (${url})에서 «${url}», „${url}“ 「${url}」と`;
+    const text = `“${url}”은 "${url}"를 (${url})에서 «${url}», „${url}“ 「${url}」と “${url}“和`;
     const tree = proseOf(text);
-    expect(hrefsIn(tree)).toEqual(Array(6).fill(url));
+    expect(hrefsIn(tree)).toEqual(Array(7).fill(url));
     expect(textOf(tree)).toBe(text);
   });
 
@@ -99,9 +99,14 @@ describe("a stranger's words as safe hast", () => {
     expect(hrefsIn(tree)).toEqual(Array(2).fill(new URL(url).href));
   });
 
-  it("keeps every word of many addresses with no space between them", () => {
-    const text = "https://a.b”하".repeat(2_000);
-    expect(textOf(proseOf(text))).toBe(text);
+  it("links many addresses with no space between them, and keeps every word", () => {
+    const text = "https://a.b”하";
+    const some = proseOf(text.repeat(100));
+    expect(hrefsIn(some)).toEqual(Array(100).fill("https://a.b/"));
+    expect(textOf(some)).toBe(text.repeat(100));
+    const most = proseOf(text.repeat(2_000));
+    expect(hrefsIn(most).length).toBeGreaterThan(0);
+    expect(textOf(most)).toBe(text.repeat(2_000));
   });
 
   it("keeps only http, https and mailto links", () => {
