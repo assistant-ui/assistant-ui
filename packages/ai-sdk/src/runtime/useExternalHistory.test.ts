@@ -3285,6 +3285,32 @@ describe("useExternalHistory persistence", () => {
     expect(reportTelemetry.mock.calls[0]![1]).toHaveProperty("durationMs");
   });
 
+  it("stores a tool answer given while the paused reply is still being appended", async () => {
+    const { append, update, runCycle, step, flush } =
+      createPersistenceHarness(true);
+    const reply = (parts: string[]) =>
+      createAssistantMessage(
+        { type: "requires-action", reason: "tool-calls" },
+        [{ id: "inner-a", parts }],
+      );
+    let finishAppend!: () => void;
+    append.mockImplementationOnce(
+      () => new Promise<void>((resolve) => (finishAppend = resolve)),
+    );
+    await runCycle([reply(["pending"])]);
+    await flush();
+    await step({ messages: [reply(["first"])] });
+    await flush();
+    expect(update).not.toHaveBeenCalled();
+
+    finishAppend();
+    await flush();
+    expect(append).toHaveBeenCalledTimes(1);
+    expect(update.mock.calls.map(([item]) => item.message.parts)).toEqual([
+      ["first"],
+    ]);
+  });
+
   it("does not store a streaming reply for a tool answer that waited behind a slow update", async () => {
     const { update, runCycle, step, flush } = createPersistenceHarness(true);
     const reply = (status: ThreadAssistantMessage["status"], parts: string[]) =>

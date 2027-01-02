@@ -809,6 +809,11 @@ export const useExternalHistory = <TMessage>(
               }
             }
           }
+
+          // An answer given while its message was still being appended had no stored row to update.
+          runtimeRef.current.thread
+            .getState()
+            .messages.forEach(persistIdleAnswers);
         })
         .catch((error) => {
           console.error("Failed to persist message history:", error);
