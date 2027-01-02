@@ -106,6 +106,12 @@ describe("a stranger's words as safe hast", () => {
       "[https://a.com/x[1][2]].",
     ],
     ["[https://a.com/x] ok", "https://a.com/x", "[https://a.com/x] ok"],
+    ["[https://a.com/x]& ok", "https://a.com/x", "[https://a.com/x]& ok"],
+    [
+      "[https://a.com/x[a]]& ok",
+      "https://a.com/x%5Ba%5D",
+      "[https://a.com/x[a]]& ok",
+    ],
     [
       "https://a.com/x[a][b]_ ok",
       "https://a.com/x%5Ba%5D%5Bb%5D",

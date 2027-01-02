@@ -62,6 +62,17 @@ function bareText({ type, children, position: at }: MdastNode): string {
   return !at || at.end.offset! - at.start.offset! === text.length ? text : "";
 }
 
+/** How much of `after`, which starts with a ], can belong to `address`: up to a space, a < or a ] that closes none of its brackets. */
+function closing(address: string, after: string): string {
+  const run = /^[^\s<]*/.exec(after)![0];
+  let open = address.split("[").length - address.split("]").length;
+  for (let i = 0; i < run.length; i++) {
+    if (run[i] === "[") open++;
+    else if (run[i] === "]" && --open < 0) return run.slice(0, i);
+  }
+  return run;
+}
+
 /** The parser ends an address before a last ]: one that closes a pair in it goes back into its link. */
 function rejoin(nodes: MdastNode[]): MdastNode[] {
   const out: MdastNode[] = [];
@@ -71,7 +82,7 @@ function rejoin(nodes: MdastNode[]): MdastNode[] {
       link && node.type === "text" && node.value?.startsWith("]")
         ? bareText(link)
         : "";
-    const words = text + (text && /^[^\s<]*/.exec(node.value!)![0]);
+    const words = text && text + closing(text, node.value!);
     const more = words.slice(text.length, addressEnd(words));
     if (!link || !more) {
       out.push(node);
