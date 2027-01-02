@@ -346,8 +346,45 @@ describe("toHast", () => {
     )!;
     const html = toHtml(toHast(tree));
     expect(html).toContain("<details><summary>List files</summary>");
-    expect(html).toContain('<pre><code class="language-bash">ls</code></pre>');
+    expect(html).toContain(
+      '<pre dir="ltr" style="text-align:left"><code class="language-bash">ls</code></pre>',
+    );
     expect(html).toContain("<pre><code>a.ts</code></pre>");
     expect(html).toContain('<li class="text"><p>Looking.</p></li>');
+  });
+
+  it("reads code left to right on any page and lets prose follow it", () => {
+    const write = (name: string, content: string) => ({
+      action_id: name,
+      name: "Write",
+      arguments: { file_path: `/repo/${name}`, content },
+      output: [{ type: "text" as const, text: "Created." }],
+    });
+    const tree = toTree(
+      doc([
+        agent(
+          [
+            write("e.ts", "run();\n"),
+            write("README.md", "مرحبا.\n"),
+            { action_id: "c", name: "Bash", arguments: { command: "run;" } },
+          ],
+          "- Run:\n\n  ```ts\n  run();\n  ```\n\n```text\nجاهز.\n```",
+        ),
+      ]),
+    )!;
+    const before = structuredClone(tree);
+    const html = toHtml(toHast(tree));
+    const ltr = '<pre dir="ltr" style="text-align:left">';
+    expect(html).toContain(`${ltr}<code class="language-ts">run();`);
+    expect(html).toContain(`${ltr}<code class="language-diff">+run();`);
+    expect(html).toContain('<pre><code class="language-diff">+مرحبا.');
+    expect(html).toContain('<pre><code class="language-text">جاهز.');
+    expect(html).toContain('<summary><span dir="ltr">run;</span></summary>');
+    expect(tree).toEqual(before);
+
+    const block = (stepsOf(tree)[0]!.children[0] as Part).children.at(-1)!;
+    if (block.type !== "element") throw new Error("no code block");
+    block.children = [...block.children, { type: "text", value: "after" }];
+    expect(toHtml(toHast(tree))).toContain("</code>after</pre>");
   });
 });
