@@ -132,6 +132,41 @@ async def test_delete_removes_stream(redis_store) -> None:
 
 
 @pytest.mark.anyio
+async def test_read_raises_stream_expired_when_metadata_disappears(
+    redis_store,
+) -> None:
+    store, client, key_prefix = redis_store
+    stream_id = f"id-{uuid.uuid4().hex}"
+    await store.acquire(stream_id)
+    await store.append(stream_id, _bytes("partial"))
+
+    iterator = store.read(stream_id, "", asyncio.Event()).__aiter__()
+    first = await iterator.__anext__()
+    assert _decode(first.chunk) == "partial"
+
+    await client.delete(f"{key_prefix}:{{{stream_id}}}:meta")
+    with pytest.raises(RuntimeError, match="Stream expired"):
+        await iterator.__anext__()
+
+
+@pytest.mark.anyio
+async def test_delete_ends_in_flight_read_cleanly(redis_store) -> None:
+    store, _, _ = redis_store
+    stream_id = f"id-{uuid.uuid4().hex}"
+    await store.acquire(stream_id)
+    await store.append(stream_id, _bytes("partial"))
+
+    iterator = store.read(stream_id, "", asyncio.Event()).__aiter__()
+    first = await iterator.__anext__()
+    assert _decode(first.chunk) == "partial"
+
+    await store.delete(stream_id)
+    with pytest.raises(StopAsyncIteration):
+        await iterator.__anext__()
+    assert await store.status(stream_id) == "missing"
+
+
+@pytest.mark.anyio
 async def test_binary_round_trip_0_to_255(redis_store) -> None:
     store, _, _ = redis_store
     stream_id = f"id-{uuid.uuid4().hex}"
@@ -162,3 +197,42 @@ async def test_decode_responses_true_is_rejected() -> None:
             create_redis_resumable_stream_store(client)
     finally:
         await client.aclose()
+
+
+@pytest.mark.anyio
+async def test_delete_during_poll_longer_than_ttl(redis_store) -> None:
+    from assistant_stream.resumable import create_redis_resumable_stream_store
+
+    _, client, prefix = redis_store
+    store = create_redis_resumable_stream_store(
+        client, key_prefix=prefix, poll_interval_ms=2000
+    )
+    await store.acquire("slow", ttl_ms=1000)
+    await store.append("slow", b"partial")
+    reader = store.read("slow", "", asyncio.Event()).__aiter__()
+    await anext(reader)
+    pending = asyncio.ensure_future(anext(reader))
+    await asyncio.sleep(0.05)
+    await store.delete("slow")
+    with pytest.raises(StopAsyncIteration):
+        await pending
+
+
+@pytest.mark.anyio
+async def test_stale_delete_does_not_mask_expiry(redis_store, monkeypatch) -> None:
+    store, client, prefix = redis_store
+    await store.acquire("stale")
+    await store.append("stale", b"partial")
+    reader = store.read("stale", "", asyncio.Event()).__aiter__()
+    await anext(reader)
+    get = client.get
+
+    async def expire_after_lookup(key):
+        value = await get(key)
+        await client.delete(f"{prefix}:{{stale}}:meta")
+        return value
+
+    monkeypatch.setattr(client, "get", expire_after_lookup)
+    await store.delete("stale")
+    with pytest.raises(RuntimeError, match="Stream expired"):
+        await anext(reader)

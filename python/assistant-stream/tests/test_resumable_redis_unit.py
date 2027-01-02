@@ -16,6 +16,7 @@ from assistant_stream.resumable.stores.redis import (
 class FakeRedisLikeClient:
     def __init__(self) -> None:
         self.values: dict[str, str] = {}
+        self.ttls: dict[str, int] = {}
         self.streams: dict[str, list[dict[str, Any]]] = {}
         self.next_stream_id = 0
         self.on_next_get: Callable[[], Awaitable[None]] | None = None
@@ -24,6 +25,7 @@ class FakeRedisLikeClient:
         if key in self.values:
             return False
         self.values[key] = value
+        self.ttls[key] = ttl_sec
         return True
 
     async def get(self, key: str) -> str | None:
@@ -566,3 +568,119 @@ async def test_redis_adapter_uses_registered_finalize_script() -> None:
         "fin",
         "done",
     ]
+
+
+@pytest.mark.anyio
+async def test_read_raises_stream_expired_when_metadata_disappears() -> None:
+    client = FakeRedisLikeClient()
+    store = RedisResumableStreamStore(
+        client, key_prefix="test", poll_interval_ms=1
+    )
+    await store.acquire("expired")
+    await store.append("expired", b"partial")
+    meta_key = "test:{expired}:meta"
+    generation = json.loads(client.values[meta_key])["generation"]
+    data_key = f"test:{{expired}}:data:{generation}"
+
+    iterator = store.read("expired", "", asyncio.Event()).__aiter__()
+    first = await iterator.__anext__()
+    assert first.chunk == b"partial"
+
+    await client.delete([meta_key, data_key])
+    with pytest.raises(RuntimeError, match="Stream expired"):
+        await iterator.__anext__()
+
+
+@pytest.mark.anyio
+async def test_delete_ends_in_flight_read_cleanly() -> None:
+    client = FakeRedisLikeClient()
+    store = RedisResumableStreamStore(
+        client, key_prefix="test", poll_interval_ms=1
+    )
+    await store.acquire("deleted")
+    await store.append("deleted", b"partial")
+
+    iterator = store.read("deleted", "", asyncio.Event()).__aiter__()
+    first = await iterator.__anext__()
+    assert first.chunk == b"partial"
+
+    await store.delete("deleted")
+    with pytest.raises(StopAsyncIteration):
+        await iterator.__anext__()
+    assert await store.status("deleted") == "missing"
+
+
+@pytest.mark.anyio
+async def test_unfenced_delete_ends_in_flight_read_cleanly() -> None:
+    client = FakeRedisLikeClient()
+    store = RedisResumableStreamStore(
+        LegacyFakeRedisLikeClient(client),
+        key_prefix="test",
+        poll_interval_ms=1,
+    )
+    await store.acquire("unfenced-deleted")
+    await store.append("unfenced-deleted", b"partial")
+
+    iterator = store.read("unfenced-deleted", "", asyncio.Event()).__aiter__()
+    first = await iterator.__anext__()
+    assert first.chunk == b"partial"
+
+    await store.delete("unfenced-deleted")
+    with pytest.raises(StopAsyncIteration):
+        await iterator.__anext__()
+
+
+@pytest.mark.anyio
+async def test_delete_then_reacquire_ends_old_reader_cleanly() -> None:
+    client = FakeRedisLikeClient()
+    store = RedisResumableStreamStore(
+        client, key_prefix="test", poll_interval_ms=1
+    )
+    await store.acquire("reacquired")
+    await store.append("reacquired", b"partial")
+
+    iterator = store.read("reacquired", "", asyncio.Event()).__aiter__()
+    first = await iterator.__anext__()
+    assert first.chunk == b"partial"
+
+    await store.delete("reacquired")
+    assert await store.acquire("reacquired") == "producer"
+    with pytest.raises(StopAsyncIteration):
+        await iterator.__anext__()
+
+
+@pytest.mark.anyio
+async def test_abort_during_delete_marker_lookup() -> None:
+    client = FakeRedisLikeClient()
+    store = RedisResumableStreamStore(client, key_prefix="test")
+    await store.acquire("cancel")
+    await store.append("cancel", b"partial")
+    signal = asyncio.Event()
+    reader = store.read("cancel", "", signal).__aiter__()
+    await anext(reader)
+    await client.delete(["test:{cancel}:meta"])
+
+    async def cancel() -> None:
+        signal.set()
+
+    async def on_meta() -> None:
+        client.on_next_get = cancel
+
+    client.on_next_get = on_meta
+    with pytest.raises(StopAsyncIteration):
+        await anext(reader)
+
+
+@pytest.mark.anyio
+async def test_custom_fenced_delete_retains_marker_for_stream_ttl() -> None:
+    client = FakeRedisLikeClient()
+    store = RedisResumableStreamStore(client, key_prefix="test")
+    await store.acquire("short", ttl_ms=1500)
+    generation = json.loads(client.values["test:{short}:meta"])["generation"]
+    await store.append("short", b"partial")
+    reader = store.read("short", "", asyncio.Event()).__aiter__()
+    await anext(reader)
+    await store.delete("short")
+    assert client.ttls[f"test:{{short}}:deleted:{generation}"] == 2
+    with pytest.raises(StopAsyncIteration):
+        await anext(reader)

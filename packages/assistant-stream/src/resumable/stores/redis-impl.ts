@@ -94,7 +94,8 @@ export const DELETE_IF_UNCHANGED_SCRIPT = `
 if redis.call("GET", KEYS[1]) ~= ARGV[1] then
   return 0
 end
-redis.call("DEL", unpack(KEYS))
+redis.call("SET", KEYS[2], "1", "EX", ARGV[2])
+redis.call("DEL", KEYS[1], unpack(KEYS, 3))
 return 1
 `;
 
@@ -123,8 +124,23 @@ export function appendIfUnchangedArgs(
   ];
 }
 
-export function deleteIfUnchangedArgs(options: RedisDeleteOptions): string[] {
-  return [options.metaKey, ...options.dataKeys, options.expectedMeta];
+type MarkedDelete = RedisDeleteOptions & {
+  readonly deletedKey: string;
+  readonly ttlSec: number;
+};
+
+export type BundledRedisClient = RedisLikeClient & {
+  deleteWithMarkerIfUnchanged(options: MarkedDelete): Promise<boolean>;
+};
+
+export function deleteIfUnchangedArgs(options: MarkedDelete): string[] {
+  return [
+    options.metaKey,
+    options.deletedKey,
+    ...options.dataKeys,
+    options.expectedMeta,
+    String(options.ttlSec),
+  ];
 }
 
 /**
@@ -171,7 +187,8 @@ export type RedisResumableStreamStoreOptions = {
 };
 
 export class RedisResumableStreamStore implements ResumableStreamStore {
-  private readonly client: RedisLikeClient;
+  private readonly client: RedisLikeClient &
+    Partial<Pick<BundledRedisClient, "deleteWithMarkerIfUnchanged">>;
   private readonly keyPrefix: string;
   private readonly defaultTtlMs: number;
   private readonly pollIntervalMs: number;
@@ -388,7 +405,11 @@ export class RedisResumableStreamStore implements ResumableStreamStore {
     if (initialMeta === null) {
       throw new Error(`Stream not found: ${streamId}`);
     }
-    const generation = parseMeta(initialMeta)?.generation;
+    const initial = parseMeta(initialMeta);
+    const generation = initial?.generation;
+    // Poll before a delete marker with the stream's TTL can expire.
+    const ttlSec = initial?.ttlSec ?? msToSec(this.defaultTtlMs);
+    const pollIntervalMs = Math.min(this.pollIntervalMs, (ttlSec * 1000) / 2);
     const dataKey = this.dataKey(streamId, generation);
 
     let lastId = cursor === "" ? STREAM_START_ID : cursor;
@@ -424,10 +445,18 @@ export class RedisResumableStreamStore implements ResumableStreamStore {
       if (entries.length > 0) continue;
 
       const currentMeta = await this.client.get(metaKey);
-      if (currentMeta === null) return;
-      if (parseMeta(currentMeta)?.generation !== generation) return;
+      if (
+        currentMeta === null ||
+        parseMeta(currentMeta)?.generation !== generation
+      ) {
+        const deleted = await this.client.get(
+          this.deletedKey(streamId, generation),
+        );
+        if (signal.aborted || deleted !== null) return;
+        throw new Error("Stream expired");
+      }
 
-      await sleep(this.pollIntervalMs, signal);
+      await sleep(pollIntervalMs, signal);
     }
   }
 
@@ -461,23 +490,31 @@ export class RedisResumableStreamStore implements ResumableStreamStore {
 
     const existing = parseMeta(existingRaw);
     const generation = existing?.generation;
-    if (!this.client.deleteIfUnchanged) {
+    const ttlSec = existing?.ttlSec ?? msToSec(this.defaultTtlMs);
+    const deletedKey = this.deletedKey(streamId, generation);
+    const dataKeys = [
+      ...new Set([this.dataKey(streamId, generation), legacyDataKey]),
+    ];
+    const client = this.client;
+    if (!client.deleteWithMarkerIfUnchanged) {
+      // Older custom clients cannot write the marker inside the delete.
+      await client.setNX(deletedKey, "1", ttlSec);
+    }
+    if (!client.deleteWithMarkerIfUnchanged && !client.deleteIfUnchanged) {
       this.clearAcquiredGeneration(streamId, acquiredGeneration);
-      await this.client.del([
-        metaKey,
-        ...new Set([this.dataKey(streamId, generation), legacyDataKey]),
-      ]);
+      await client.del([metaKey, ...dataKeys]);
       return;
     }
 
     while (true) {
-      const deleted = await this.client.deleteIfUnchanged({
-        metaKey,
-        expectedMeta: existingRaw,
-        dataKeys: [
-          ...new Set([this.dataKey(streamId, generation), legacyDataKey]),
-        ],
-      });
+      const options = { metaKey, expectedMeta: existingRaw, dataKeys };
+      const deleted = client.deleteWithMarkerIfUnchanged
+        ? await client.deleteWithMarkerIfUnchanged({
+            ...options,
+            deletedKey,
+            ttlSec,
+          })
+        : await client.deleteIfUnchanged!(options);
       if (deleted) {
         this.clearAcquiredGeneration(streamId, acquiredGeneration);
         return;
@@ -521,6 +558,11 @@ export class RedisResumableStreamStore implements ResumableStreamStore {
 
   private dataKey(streamId: string, generation?: string): string {
     const base = `${this.keyPrefix}:{${streamId}}:data`;
+    return generation ? `${base}:${generation}` : base;
+  }
+
+  private deletedKey(streamId: string, generation?: string): string {
+    const base = `${this.keyPrefix}:{${streamId}}:deleted`;
     return generation ? `${base}:${generation}` : base;
   }
 }

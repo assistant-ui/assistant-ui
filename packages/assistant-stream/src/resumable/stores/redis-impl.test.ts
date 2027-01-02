@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   RedisResumableStreamStore,
   type RedisAppendOptions,
@@ -25,9 +25,13 @@ class FakeRedisClient implements RedisLikeClient {
   onNextGet: (() => Promise<void>) | undefined;
   private nextStreamId = 0;
 
-  async setNX(key: string, value: string): Promise<boolean> {
+  async setNX(key: string, value: string, ttlSec?: number): Promise<boolean> {
     if (this.strings.has(key)) return false;
     this.strings.set(key, value);
+    if (key.includes(":deleted:") && ttlSec !== undefined) {
+      const timer = setTimeout(() => this.strings.delete(key), ttlSec * 1000);
+      timer.unref();
+    }
     const onFirstAcquire = this.onFirstAcquire;
     this.onFirstAcquire = undefined;
     await onFirstAcquire?.();
@@ -123,7 +127,7 @@ class FakeRedisClient implements RedisLikeClient {
 }
 
 const withoutFencedMutations = (client: FakeRedisClient): RedisLikeClient => ({
-  setNX: (key, value) => client.setNX(key, value),
+  setNX: (key, value, ttl) => client.setNX(key, value, ttl),
   get: (...args) => client.get(...args),
   del: (...args) => client.del(...args),
   xRange: (key, start, end, count) => client.xRange(key, start, end, count),
@@ -696,7 +700,147 @@ describe("RedisResumableStreamStore", () => {
     expect(chunks).toEqual(["fresh"]);
   });
 
-  it("stops an existing reader when the stream generation changes", async () => {
+  it("observes deletion before a short-lived marker expires", async () => {
+    vi.useFakeTimers();
+    try {
+      const client = new FakeRedisClient();
+      const store = new RedisResumableStreamStore(client, {
+        pollIntervalMs: 2000,
+      });
+      await store.acquire("slow", { ttlMs: 1000 });
+      const iterator = store
+        .read("slow", "", new AbortController().signal)
+        [Symbol.asyncIterator]();
+      const pending = iterator.next();
+      await vi.advanceTimersByTimeAsync(10);
+      await store.delete("slow");
+      expect(client.strings.size).toBe(1);
+      const result = expect(pending).resolves.toMatchObject({ done: true });
+      await vi.advanceTimersByTimeAsync(999);
+      expect(client.strings.size).toBe(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(client.strings.size).toBe(0);
+      await vi.advanceTimersByTimeAsync(1000);
+      await result;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("honors cancellation during the deletion marker lookup", async () => {
+    const client = new FakeRedisClient();
+    const store = new RedisResumableStreamStore(client, { keyPrefix: "test" });
+    await store.acquire("cancel");
+    await store.append("cancel", encoder.encode("partial"));
+    const abort = new AbortController();
+    const iterator = store
+      .read("cancel", "", abort.signal)
+      [Symbol.asyncIterator]();
+    await iterator.next();
+    client.strings.delete("test:{cancel}:meta");
+    client.onNextGet = async () => {
+      client.onNextGet = async () => abort.abort();
+    };
+    await expect(iterator.next()).resolves.toMatchObject({ done: true });
+  });
+
+  it("raises Stream expired when metadata disappears mid-read without a delete", async () => {
+    const client = new FakeRedisClient();
+    const keyPrefix = "test";
+    const streamId = "expired";
+    const store = new RedisResumableStreamStore(client, {
+      keyPrefix,
+      pollIntervalMs: 1,
+    });
+    await store.acquire(streamId);
+    await store.append(streamId, encoder.encode("partial"));
+    const metaKey = `${keyPrefix}:{${streamId}}:meta`;
+    const generation = (
+      JSON.parse(client.strings.get(metaKey)!) as { generation: string }
+    ).generation;
+    const dataKey = `${keyPrefix}:{${streamId}}:data:${generation}`;
+
+    const abort = new AbortController();
+    const iterator = store
+      .read(streamId, "", abort.signal)
+      [Symbol.asyncIterator]();
+    const first = await iterator.next();
+    expect(first.done).toBe(false);
+    expect(decoder.decode(first.value!.chunk)).toBe("partial");
+
+    client.strings.delete(metaKey);
+    client.streams.delete(dataKey);
+
+    await expect(iterator.next()).rejects.toThrow("Stream expired");
+    abort.abort();
+  });
+
+  it("ends an in-flight reader cleanly after delete", async () => {
+    const client = new FakeRedisClient();
+    const store = new RedisResumableStreamStore(client, {
+      keyPrefix: "test",
+      pollIntervalMs: 1,
+    });
+    await store.acquire("deleted");
+    await store.append("deleted", encoder.encode("partial"));
+
+    const abort = new AbortController();
+    const iterator = store
+      .read("deleted", "", abort.signal)
+      [Symbol.asyncIterator]();
+    const first = await iterator.next();
+    expect(decoder.decode(first.value!.chunk)).toBe("partial");
+
+    await store.delete("deleted");
+    await expect(iterator.next()).resolves.toMatchObject({ done: true });
+    await expect(store.status("deleted")).resolves.toBe("missing");
+    abort.abort();
+  });
+
+  it("ends an in-flight reader cleanly after delete on a client without fenced mutations", async () => {
+    const client = new FakeRedisClient();
+    const store = new RedisResumableStreamStore(
+      withoutFencedMutations(client),
+      { keyPrefix: "test", pollIntervalMs: 1 },
+    );
+    await store.acquire("unfenced-deleted");
+    await store.append("unfenced-deleted", encoder.encode("partial"));
+
+    const abort = new AbortController();
+    const iterator = store
+      .read("unfenced-deleted", "", abort.signal)
+      [Symbol.asyncIterator]();
+    const first = await iterator.next();
+    expect(decoder.decode(first.value!.chunk)).toBe("partial");
+
+    await store.delete("unfenced-deleted");
+    await expect(iterator.next()).resolves.toMatchObject({ done: true });
+    abort.abort();
+  });
+
+  it("ends an in-flight reader cleanly when the stream is deleted then reacquired", async () => {
+    const client = new FakeRedisClient();
+    const store = new RedisResumableStreamStore(client, {
+      keyPrefix: "test",
+      pollIntervalMs: 1,
+    });
+    await store.acquire("reacquired");
+    await store.append("reacquired", encoder.encode("partial"));
+
+    const abort = new AbortController();
+    const iterator = store
+      .read("reacquired", "", abort.signal)
+      [Symbol.asyncIterator]();
+    const first = await iterator.next();
+    expect(decoder.decode(first.value!.chunk)).toBe("partial");
+
+    await store.delete("reacquired");
+    await expect(store.acquire("reacquired")).resolves.toBe("producer");
+    await expect(iterator.next()).resolves.toMatchObject({ done: true });
+    abort.abort();
+  });
+
+  it("raises Stream expired when a waiting reader sees a new generation", async () => {
     const client = new FakeRedisClient();
     const keyPrefix = "test";
     const streamId = "reused";
@@ -711,25 +855,15 @@ describe("RedisResumableStreamStore", () => {
     const iterator = store
       .read(streamId, "", abort.signal)
       [Symbol.asyncIterator]();
-    const next = iterator.next();
+    const pending = iterator.next();
     await new Promise((resolve) => setTimeout(resolve, 2));
 
     client.strings.delete(metaKey);
     await store.acquire(streamId);
 
-    let timeout: ReturnType<typeof setTimeout> | undefined;
-    const result = await Promise.race([
-      next,
-      new Promise<"timeout">((resolve) => {
-        timeout = setTimeout(() => resolve("timeout"), 100);
-      }),
-    ]);
-    if (timeout !== undefined) clearTimeout(timeout);
+    await expect(pending).rejects.toThrow("Stream expired");
     abort.abort();
     await iterator.return?.();
-
-    expect(result).not.toBe("timeout");
-    expect(result).toMatchObject({ done: true });
   });
   it("keeps a superseded producer out of a stream reacquired on the same instance", async () => {
     const client = new FakeRedisClient();
