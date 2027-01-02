@@ -20,7 +20,7 @@ export type SandboxHostConfig = {
   salt?: string;
   /**
    * Loads the Safe Content Frame shim from a domain you host instead of
-   * `scf.auiusercontent.com`. Isolation holds only when the domain is a public
+   * its own. Isolation holds only when the domain is a public
    * suffix on the Public Suffix List.
    */
   unsafeShimDomain?: string;

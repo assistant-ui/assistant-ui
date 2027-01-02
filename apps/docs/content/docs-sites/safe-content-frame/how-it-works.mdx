@@ -27,11 +27,11 @@ Adding `allow-same-origin` restores the document's origin. If that origin is you
 
 ## Every render gets its own domain
 
-`scf.auiusercontent.com` is on the [Public Suffix List](https://publicsuffix.org/), so browsers treat it the way they treat `.com`: every subdomain is its own domain, with its own cookies and storage.
+`scf.web-sandbox.dev` is on the [Public Suffix List](https://publicsuffix.org/), so browsers treat it the way they treat `.com`: every subdomain is its own domain, with its own cookies and storage.
 
 <PslFigure n="01" />
 
-The list entry is the wildcard `*.auiusercontent.com`, which makes `scf.auiusercontent.com` itself a public suffix.
+The list entry is the wildcard `*.web-sandbox.dev`, which makes `scf.web-sandbox.dev` itself a public suffix.
 
 ## Anatomy of the URL
 
@@ -76,6 +76,22 @@ Site isolation varies by platform. Chrome on Android applies it only to some sit
 
 ## The isolation domain
 
-assistant-ui operates `scf.auiusercontent.com` as a public utility for anyone rendering untrusted HTML.
+assistant-ui operates `scf.web-sandbox.dev` as a public utility for anyone rendering untrusted HTML.
+
+Browsers learn Public Suffix List entries with their own updates, and one that does not know this entry yet would treat all frames as one site. So the package asks the browser before the first frame of each `product` on a page: a hidden page at `check.scf.web-sandbox.dev` reports whether the entry is known, and stores nothing there. Without a clear yes within 1.5 seconds, frames render on `scf.auiusercontent.com`, which more browsers know and which earlier versions of the package use. The answer is kept in your page's `localStorage` for a day, so each browser moves over by itself.
+
+If your page sends a Content Security Policy, allow both addresses, and `blob:` for the rendered content:
+
+```
+frame-src https://*.scf.web-sandbox.dev https://*.scf.auiusercontent.com blob:
+```
+
+A frame with a fixed `salt` starts with empty storage when its browser moves over. To stay on one address and skip the check, name it:
+
+```ts
+import { SafeContentFrame } from "safe-content-frame";
+
+const frame = new SafeContentFrame("my-app", { unsafeShimDomain: "scf.auiusercontent.com" });
+```
 
 To serve the shim from your own domain, pass `unsafeShimDomain`. The option is named unsafe because the scheme above depends on the domain being a public suffix: without a Public Suffix List entry, every hashed subdomain belongs to the same site, so frames can read and set cookies scoped to the parent domain, which reach each other and any app under the same registrable domain, and the browser may run them in one process. The [Generative Frame security page](/generative-frame/docs/security#hosting-the-shim-yourself) lists what serving the shim requires.

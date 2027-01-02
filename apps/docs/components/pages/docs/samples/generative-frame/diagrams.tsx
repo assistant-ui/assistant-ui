@@ -64,7 +64,7 @@ export function BridgeDiagram() {
 
       <div className="border-foreground/30 rounded-document min-w-0 border border-dashed p-4 sm:p-5">
         <p className={cn(mono, "text-muted-foreground truncate text-xs")}>
-          &lt;hash&gt;.scf.auiusercontent.com
+          &lt;hash&gt;.scf.web-sandbox.dev
         </p>
         <div className={cn(field, "mt-3 p-5")}>
           <p className="font-medium">Runtime</p>

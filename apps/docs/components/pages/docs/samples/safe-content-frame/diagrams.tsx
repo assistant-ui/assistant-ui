@@ -5,15 +5,15 @@ import { cn } from "@/lib/utils";
    the "How Safe Content Frame works" docs page.
 
    Facts they encode, and where each was checked:
-   - The Public Suffix List entry is "*.auiusercontent.com", which makes
-     scf.auiusercontent.com a public suffix (publicsuffix.org list).
-   - Frame URL: https://<hash>-h184756.scf.auiusercontent.com/<product>/
+   - The Public Suffix List entry is "*.web-sandbox.dev", which makes
+     scf.web-sandbox.dev a public suffix (publicsuffix.org list).
+   - Frame URL: https://<hash>-h184756.scf.web-sandbox.dev/<product>/
      shim.html?origin=<parent origin>, with hash = SHA-256 over product,
      salt, and parent origin (packages/safe-content-frame/src/index.ts).
      "-h184756" is the shim version in the shim's hostname pattern.
    - The shim rejects messages whose event.origin is not the ?origin=
      value, recomputes the hash and compares it with its own hostname, then
-     renders from a Blob URL (live shim at *.scf.auiusercontent.com).
+     renders from a Blob URL (live shim at *.scf.web-sandbox.dev).
    - Chromium isolates null-origin sandboxed iframes per origin by default
      (kIsolateSandboxedIframes, grouping "per-origin"); verified in Chrome
      152 that two such frames share a process.
@@ -29,9 +29,9 @@ const EXAMPLE_HOSTS = [
   "cdn.example.com",
 ];
 const SCF_HOSTS = [
-  "k3f9…-h184756.scf.auiusercontent.com",
-  "0qzm…-h184756.scf.auiusercontent.com",
-  "x81d…-h184756.scf.auiusercontent.com",
+  "k3f9…-h184756.scf.web-sandbox.dev",
+  "0qzm…-h184756.scf.web-sandbox.dev",
+  "x81d…-h184756.scf.web-sandbox.dev",
 ];
 const domainOf = (host: string) => `${host.split("-")[0]}…`;
 
@@ -108,7 +108,7 @@ export function PslDiagram() {
 export function PslFigure({ n = "01" }: { n?: string }) {
   return (
     <Frame
-      caption={`fig. ${n} · subdomains of example.com share a domain; each subdomain of scf.auiusercontent.com is its own`}
+      caption={`fig. ${n} · subdomains of example.com share a domain; each subdomain of scf.web-sandbox.dev is its own`}
     >
       <PslDiagram />
     </Frame>
@@ -121,7 +121,7 @@ const URL_PARTS = [
   { text: "https://", label: null },
   { text: "<hash>", label: "hash" },
   { text: "-h184756", label: "shim version" },
-  { text: ".scf.auiusercontent.com", label: "public suffix" },
+  { text: ".scf.web-sandbox.dev", label: "public suffix" },
   { text: "/<product>", label: "product" },
   { text: "/shim.html?origin=", label: null },
   { text: "<your origin>", label: "parent origin" },
@@ -168,7 +168,7 @@ export function UrlAnatomyFigure({ n = "02" }: { n?: string }) {
 const LANES = [
   { name: "Your app", sub: "https://your.app" },
   { name: "safe-content-frame", sub: "npm package" },
-  { name: "Shim", sub: "<hash>-h184756.scf.auiusercontent.com" },
+  { name: "Shim", sub: "<hash>-h184756.scf.web-sandbox.dev" },
 ] as const;
 
 type SeqStep =

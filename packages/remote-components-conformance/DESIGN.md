@@ -223,7 +223,7 @@ Version 2 drops the relay.
 ## 7. Relationship to safe-content-frame, generative-frame and MCP Apps
 
 - **safe-content-frame** (SCF) renders content bytes in a sandboxed iframe
-  on `https://<hash(product, salt, hostOrigin)>-h184756.scf.auiusercontent.com`,
+  on `https://<hash(product, salt, hostOrigin)>-h184756.scf.web-sandbox.dev`,
   a Public Suffix List domain, so every hashed subdomain is its own site.
   It is a first-class way to show a remote: `isolation="scf"` with `src`
   (the host fetches the page and adds `<base href>` so relative URLs still

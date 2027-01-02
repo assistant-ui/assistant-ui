@@ -9,7 +9,7 @@ export function WebPreviewDemo() {
   const { phase } = useStoryPhases(PHASES);
 
   return (
-    <WebPreview origin="scf.auiusercontent.com" loading={phase === 0}>
+    <WebPreview origin="scf.web-sandbox.dev" loading={phase === 0}>
       <div className="flex flex-col gap-3 p-5">
         <span className="text-[15px] font-medium tracking-tight">
           Quarterly summary

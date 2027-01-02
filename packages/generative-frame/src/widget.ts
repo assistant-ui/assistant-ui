@@ -69,7 +69,7 @@ export type CreateWidgetOptions = WidgetHandlers & {
   frame?: SafeContentFrame;
   /**
    * Loads the Safe Content Frame shim from a domain you host instead of
-   * `scf.auiusercontent.com`. Widgets are isolated from your app and from each
+   * Safe Content Frame's own. Widgets are isolated from your app and from each
    * other only when the domain is a public suffix on the Public Suffix List.
    */
   unsafeShimDomain?: string;

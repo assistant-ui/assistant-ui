@@ -13,7 +13,7 @@ Read https://github.com/assistant-ui/assistant-ui/tree/main/packages/safe-conten
 4. Communicate with the frame only through rendered.sendMessage(data), which is scoped to the frame's origin. When listening for messages from the frame, check both event.source === rendered.iframe.contentWindow and event.origin === rendered.origin.
 5. Add extra iframe sandbox permissions only if the content needs them, through the sandbox option. allow-same-origin and allow-scripts are always present. Use enableBrowserCaching only when identical content should reuse one origin and its HTTP cache.
 6. If the project uses assistant-ui's MCP Apps renderer, it already renders widgets with Safe Content Frame; configure it through that renderer instead of adding a second frame.
-7. Build and typecheck. Render a sample that runs a script, confirm it displays, confirm the frame's origin is a subdomain of scf.auiusercontent.com, and confirm the content cannot read the host page's cookies or DOM.
+7. Build and typecheck. Render a sample that runs a script, confirm it displays, confirm the frame's origin is a subdomain of scf.web-sandbox.dev or scf.auiusercontent.com, and confirm the content cannot read the host page's cookies or DOM.
 
 Report where Safe Content Frame was added, the product identifier you chose, and the verification result.`,
   ],
