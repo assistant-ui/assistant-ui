@@ -719,6 +719,7 @@ export const ToolCall = memo(function ToolCall({
               </span>
             </>
           ) : null}
+          {failed && !task ? <span className="sr-only">, failed</span> : null}
           {task ? <TaskChip task={task} /> : null}
           {nests ? (
             <span className="text-muted-foreground ms-2 text-xs">

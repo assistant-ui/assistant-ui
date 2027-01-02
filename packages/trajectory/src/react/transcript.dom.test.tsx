@@ -1198,6 +1198,38 @@ describe("a tree from another program, or a newer one", () => {
     expect(await screen.findByText("Piped to", { exact: false })).toBeTruthy();
   });
 
+  it.each([
+    ["failed", "ls -a, failed: show the response"],
+    ["done", "ls -a, done: show the response"],
+    ["unknown", "ls -a: show the response"],
+  ])("names a command whose status is %s", async (status, name) => {
+    render(
+      <TrajectoryTreeTranscript tree={await treeWith(() => ({ status }))} />,
+    );
+    expect(screen.getByRole("button", { name })).toBeTruthy();
+  });
+
+  it("names a failed call once, with or without a task chip", async () => {
+    const view = async (task?: CallNode["task"]) => (
+      <TrajectoryTreeTranscript
+        tree={await treeWith(() => ({
+          shell: undefined,
+          status: "failed",
+          label: { verb: "Search" },
+          task,
+        }))}
+      />
+    );
+    const { rerender } = render(await view());
+    expect(
+      screen.getByRole("button", { name: /^Search\s*, failed$/ }),
+    ).toBeTruthy();
+    rerender(await view({ background: true, output: false }));
+    expect(
+      screen.getByRole("button", { name: /^Search\s*failed$/ }),
+    ).toBeTruthy();
+  });
+
   it("names a running call of any other tool as one", async () => {
     render(
       <TrajectoryTreeTranscript
