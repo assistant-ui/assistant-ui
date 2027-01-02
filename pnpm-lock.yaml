@@ -4341,8 +4341,8 @@ importers:
         specifier: ^19.3.1
         version: 19.3.1(react@19.3.1)
       redis:
-        specifier: ^5.12.1
-        version: 5.12.5(@opentelemetry/api@1.10.0)
+        specifier: ^6.4.0
+        version: 6.4.0(@opentelemetry/api@1.10.0)
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -5114,6 +5114,9 @@ importers:
       redis:
         specifier: ^6.4.0
         version: 6.4.0(@opentelemetry/api@1.10.0)
+      redis-v5:
+        specifier: npm:redis@^5.12.1
+        version: redis@5.12.5(@opentelemetry/api@1.10.0)
       vitest:
         specifier: ^5.1.2
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.0.1(@noble/hashes@2.5.1))(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
