@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { defineSafeHast } from "./safe-hast-element.ts";
 import { safeUrl, type SafeHast, type SafeNode } from "./safe-hast.ts";
 import { proseOf } from "./tree/markdown.ts";
@@ -38,6 +38,35 @@ describe("<safe-hast>", () => {
         '<div style="overflow-x: auto;"><table><thead><tr><th style="text-align: center;">a</th></tr></thead>' +
         '<tbody><tr><td style="text-align: center;">b</td></tr></tbody></table></div>',
     );
+  });
+
+  it("lets the keyboard reach a table while it is wider than its box", () => {
+    const resized = new Map<Element, () => void>();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        callback: () => void;
+        constructor(callback: () => void) {
+          this.callback = callback;
+        }
+        observe(element: Element) {
+          resized.set(element, this.callback);
+        }
+      },
+    );
+    const node = draw(prose("| a |\n| - |\n| b |"));
+    vi.unstubAllGlobals();
+    const table = node.querySelector("table")!;
+    const box = table.parentElement!;
+    const resize = (element: Element, room: number, width: number) => {
+      vi.spyOn(box, "clientWidth", "get").mockReturnValue(room);
+      vi.spyOn(box, "scrollWidth", "get").mockReturnValue(width);
+      resized.get(element)?.();
+    };
+    resize(table, 320, 480);
+    expect(box.tabIndex).toBe(0);
+    resize(box, 480, 481);
+    expect(box.tabIndex).toBe(-1);
   });
 
   it("colors code by its tokens' classes", () => {

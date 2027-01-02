@@ -120,6 +120,21 @@ function setProperties(node: HTMLElement, element: SafeElement) {
   }
 }
 
+/** Keeps a table's box focusable while it scrolls, so the keyboard can scroll it: WebKit doesn't by itself. */
+function focusWhileScrolling(box: HTMLElement, table: HTMLElement) {
+  if (typeof ResizeObserver === "undefined") return;
+  // WebKit can round a table that fits up by a pixel.
+  const observer = new ResizeObserver(() =>
+    setAttribute(
+      box,
+      "tabindex",
+      box.scrollWidth > box.clientWidth + 1 ? "0" : undefined,
+    ),
+  );
+  observer.observe(box);
+  observer.observe(table);
+}
+
 function create(document: Document, view: View): Drawn {
   if (view.tag === "#text") {
     const text = document.createTextNode(view.value);
@@ -146,6 +161,7 @@ function create(document: Document, view: View): Drawn {
     outer = document.createElement("div");
     outer.style.overflowX = "auto";
     outer.append(node);
+    focusWhileScrolling(outer, node);
   }
   setProperties(node, view.element);
   const children = childViews(view).map((child) => create(document, child));
