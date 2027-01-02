@@ -9,7 +9,7 @@ import {
   deleteIfUnchangedArgs,
   finalizeIfUnchangedArgs,
   type PipelineCommand,
-  type RedisLikeClient,
+  type BundledRedisClient,
   type RedisResumableStreamStoreOptions,
 } from "./redis-impl";
 import { redisScriptSha, runCachedRedisScript } from "./redis-script";
@@ -56,7 +56,7 @@ export function createRedisResumableStreamStore(
   return new RedisResumableStreamStore(adapt(client), options);
 }
 
-function adapt(client: NodeRedisLike): RedisLikeClient {
+function adapt(client: NodeRedisLike): BundledRedisClient {
   return {
     async setNX(key, value, ttlSec) {
       const result = await client.set(key, value, { NX: true, EX: ttlSec });
@@ -109,12 +109,12 @@ function adapt(client: NodeRedisLike): RedisLikeClient {
       );
       return result === 1;
     },
-    async deleteIfUnchanged(options) {
+    async deleteWithMarkerIfUnchanged(options) {
       const result = await runScript(
         client,
         DELETE_IF_UNCHANGED_SHA,
         DELETE_IF_UNCHANGED_SCRIPT,
-        options.dataKeys.length + 1,
+        options.dataKeys.length + 2,
         deleteIfUnchangedArgs(options),
       );
       return result === 1;

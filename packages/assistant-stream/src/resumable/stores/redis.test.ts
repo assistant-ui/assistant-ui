@@ -282,6 +282,11 @@ for (const adapter of adapters) {
         const staleStore = makeStore();
         const freshStore = makeStore();
         await staleStore.acquire(id);
+        await staleStore.append(id, bytes("partial"));
+        const reader = staleStore
+          .read(id, "", new AbortController().signal)
+          [Symbol.asyncIterator]();
+        await reader.next();
 
         let resumeDelete!: () => void;
         const deletePaused = new Promise<void>((resolve) => {
@@ -300,6 +305,7 @@ for (const adapter of adapters) {
         await expect(freshStore.acquire(id)).resolves.toBe("producer");
         resumeDelete();
         await deleting;
+        await expect(reader.next()).rejects.toThrow("Stream expired");
 
         await expect(freshStore.status(id)).resolves.toBe("streaming");
         await staleStore.delete(id);

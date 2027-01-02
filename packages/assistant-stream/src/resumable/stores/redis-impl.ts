@@ -94,7 +94,8 @@ export const DELETE_IF_UNCHANGED_SCRIPT = `
 if redis.call("GET", KEYS[1]) ~= ARGV[1] then
   return 0
 end
-redis.call("DEL", unpack(KEYS))
+redis.call("SET", KEYS[2], "1", "EX", ARGV[2])
+redis.call("DEL", KEYS[1], unpack(KEYS, 3))
 return 1
 `;
 
@@ -123,8 +124,23 @@ export function appendIfUnchangedArgs(
   ];
 }
 
-export function deleteIfUnchangedArgs(options: RedisDeleteOptions): string[] {
-  return [options.metaKey, ...options.dataKeys, options.expectedMeta];
+type MarkedDelete = RedisDeleteOptions & {
+  readonly deletedKey: string;
+  readonly ttlSec: number;
+};
+
+export type BundledRedisClient = RedisLikeClient & {
+  deleteWithMarkerIfUnchanged(options: MarkedDelete): Promise<boolean>;
+};
+
+export function deleteIfUnchangedArgs(options: MarkedDelete): string[] {
+  return [
+    options.metaKey,
+    options.deletedKey,
+    ...options.dataKeys,
+    options.expectedMeta,
+    String(options.ttlSec),
+  ];
 }
 
 /**
@@ -171,7 +187,8 @@ export type RedisResumableStreamStoreOptions = {
 };
 
 export class RedisResumableStreamStore implements ResumableStreamStore {
-  private readonly client: RedisLikeClient;
+  private readonly client: RedisLikeClient &
+    Partial<Pick<BundledRedisClient, "deleteWithMarkerIfUnchanged">>;
   private readonly keyPrefix: string;
   private readonly defaultTtlMs: number;
   private readonly pollIntervalMs: number;
@@ -478,21 +495,26 @@ export class RedisResumableStreamStore implements ResumableStreamStore {
     const dataKeys = [
       ...new Set([this.dataKey(streamId, generation), legacyDataKey]),
     ];
-    // Custom clients only compare and delete. Mark this generation before
-    // removing its metadata so a polling reader cannot miss the deletion.
-    await this.client.setNX(deletedKey, "1", ttlSec);
-    if (!this.client.deleteIfUnchanged) {
+    const client = this.client;
+    if (!client.deleteWithMarkerIfUnchanged) {
+      // Older custom clients cannot write the marker inside the delete.
+      await client.setNX(deletedKey, "1", ttlSec);
+    }
+    if (!client.deleteWithMarkerIfUnchanged && !client.deleteIfUnchanged) {
       this.clearAcquiredGeneration(streamId, acquiredGeneration);
-      await this.client.del([metaKey, ...dataKeys]);
+      await client.del([metaKey, ...dataKeys]);
       return;
     }
 
     while (true) {
-      const deleted = await this.client.deleteIfUnchanged({
-        metaKey,
-        expectedMeta: existingRaw,
-        dataKeys,
-      });
+      const options = { metaKey, expectedMeta: existingRaw, dataKeys };
+      const deleted = client.deleteWithMarkerIfUnchanged
+        ? await client.deleteWithMarkerIfUnchanged({
+            ...options,
+            deletedKey,
+            ttlSec,
+          })
+        : await client.deleteIfUnchanged!(options);
       if (deleted) {
         this.clearAcquiredGeneration(streamId, acquiredGeneration);
         return;

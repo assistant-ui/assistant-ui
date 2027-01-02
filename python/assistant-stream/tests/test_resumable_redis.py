@@ -216,3 +216,23 @@ async def test_delete_during_poll_longer_than_ttl(redis_store) -> None:
     await store.delete("slow")
     with pytest.raises(StopAsyncIteration):
         await pending
+
+
+@pytest.mark.anyio
+async def test_stale_delete_does_not_mask_expiry(redis_store, monkeypatch) -> None:
+    store, client, prefix = redis_store
+    await store.acquire("stale")
+    await store.append("stale", b"partial")
+    reader = store.read("stale", "", asyncio.Event()).__aiter__()
+    await anext(reader)
+    get = client.get
+
+    async def expire_after_lookup(key):
+        value = await get(key)
+        await client.delete(f"{prefix}:{{stale}}:meta")
+        return value
+
+    monkeypatch.setattr(client, "get", expire_after_lookup)
+    await store.delete("stale")
+    with pytest.raises(RuntimeError, match="Stream expired"):
+        await anext(reader)

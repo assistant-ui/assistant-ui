@@ -74,7 +74,8 @@ DELETE_IF_UNCHANGED_SCRIPT = """
 if redis.call("GET", KEYS[1]) ~= ARGV[1] then
   return 0
 end
-redis.call("DEL", unpack(KEYS))
+redis.call("SET", KEYS[2], "1", "EX", ARGV[2])
+redis.call("DEL", KEYS[1], unpack(KEYS, 3))
 return 1
 """
 
@@ -366,21 +367,30 @@ class RedisResumableStreamStore:
         data_keys = list(
             dict.fromkeys([self._data_key(stream_id, generation), legacy_data_key])
         )
-        # Custom clients only compare and delete. Mark this generation first.
-        await self._client.set_nx(deleted_key, "1", ttl_sec)
+        marked_delete = getattr(self._client, "delete_with_marker_if_unchanged", None)
+        if marked_delete is None:
+            # Older custom clients cannot write the marker inside the delete.
+            await self._client.set_nx(deleted_key, "1", ttl_sec)
         delete_if_unchanged = getattr(self._client, "delete_if_unchanged", None)
-        if delete_if_unchanged is None:
+        if marked_delete is None and delete_if_unchanged is None:
             self._clear_acquired_generation(stream_id, acquired_generation)
             await self._client.delete([meta_key, *data_keys])
             return
 
-        while not await delete_if_unchanged(
-            {
+        while True:
+            options = {
                 "meta_key": meta_key,
                 "expected_meta": existing_raw,
                 "data_keys": data_keys,
             }
-        ):
+            if marked_delete is not None:
+                deleted = await marked_delete(
+                    {**options, "deleted_key": deleted_key, "ttl_sec": ttl_sec}
+                )
+            else:
+                deleted = await delete_if_unchanged(options)
+            if deleted:
+                break
             current_raw = await self._client.get(meta_key)
             if (
                 current_raw is None
@@ -505,11 +515,15 @@ class _RedisAsyncioAdapter:
             )
         )
 
-    async def delete_if_unchanged(self, options: dict[str, Any]) -> bool:
+    async def delete_with_marker_if_unchanged(self, options: dict[str, Any]) -> bool:
         return _script_ok(
             await self._delete(
-                keys=[options["meta_key"], *options["data_keys"]],
-                args=[options["expected_meta"]],
+                keys=[
+                    options["meta_key"],
+                    options["deleted_key"],
+                    *options["data_keys"],
+                ],
+                args=[options["expected_meta"], str(options["ttl_sec"])],
             )
         )
 
