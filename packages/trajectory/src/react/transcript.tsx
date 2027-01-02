@@ -17,6 +17,7 @@ import {
   BookOpenTextIcon,
   BotIcon,
   BrainIcon,
+  CircleAlertIcon,
   FilePenIcon,
   FilePlusIcon,
   FileTextIcon,
@@ -265,6 +266,7 @@ export function SystemRow({
         key={i}
         text={textOf(child)}
         tag={child.data.tag}
+        failed={child.data.failed}
         stepId={step.stepId}
       />
     ) : child.data.part === "reminder" ? (
@@ -313,10 +315,12 @@ function ReminderRow({ text }: { text: string }) {
 function SystemText({
   text,
   tag,
+  failed,
   stepId,
 }: {
   text: string;
   tag: string | undefined;
+  failed: true | undefined;
   stepId: number | undefined;
 }) {
   const [open, setOpen] = useState(false);
@@ -331,10 +335,29 @@ function SystemText({
   }, [tag, stepId, fallback]);
   const [first = "", ...more] = text.split("\n");
   return (
-    <li aria-label="System" className="min-w-0">
-      <Block quiet icon={<BellIcon className={ICON} strokeWidth={1.5} />}>
+    <li aria-label={failed ? "System error" : "System"} className="min-w-0">
+      <Block
+        quiet={!failed}
+        icon={
+          failed ? (
+            <CircleAlertIcon
+              className={cn(ICON, STATE_COLOR.failed)}
+              strokeWidth={1.5}
+            />
+          ) : (
+            <BellIcon className={ICON} strokeWidth={1.5} />
+          )
+        }
+      >
         {more.length === 0 ? (
-          <p className="text-[12.5px] break-words">{first}</p>
+          <p
+            className={cn(
+              "text-[12.5px] break-words",
+              failed && STATE_COLOR.failed,
+            )}
+          >
+            {first}
+          </p>
         ) : (
           <>
             <button
@@ -342,13 +365,21 @@ function SystemText({
               aria-expanded={open}
               {...(open && { "data-open": "" })}
               onClick={() => setOpen((was) => !was)}
-              className="focus-visible:ring-ring block w-full min-w-0 rounded-sm text-start text-[12.5px] break-words outline-none focus-visible:ring-1"
+              className={cn(
+                "focus-visible:ring-ring block w-full min-w-0 rounded-sm text-start text-[12.5px] break-words outline-none focus-visible:ring-1",
+                failed && STATE_COLOR.failed,
+              )}
             >
               {/* Safari doesn't clamp a button's own lines. */}
               <span className={open ? "block" : "line-clamp-2"}>{first}</span>
             </button>
             {open ? (
-              <p className="text-muted-foreground mt-1 text-[12.5px] break-words whitespace-pre-wrap">
+              <p
+                className={cn(
+                  "mt-1 text-[12.5px] break-words whitespace-pre-wrap",
+                  failed ? STATE_COLOR.failed : "text-muted-foreground",
+                )}
+              >
                 {more.join("\n")}
               </p>
             ) : null}

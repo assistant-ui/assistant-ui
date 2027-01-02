@@ -692,6 +692,7 @@ type Part$1 = {
   data: {
     part: "system";
     tag?: string;
+    failed?: true;
   };
 }) | (Plain & {
   data: {
@@ -1006,7 +1007,7 @@ declare const TOKEN_CLASSES: readonly (readonly [
 
 declare const TRAJECTORY_SCHEMA_VERSION = "trajectory-v1";
 
-declare const TREE_VERSION = 9;
+declare const TREE_VERSION = 10;
 
 interface Task {
   background: boolean;

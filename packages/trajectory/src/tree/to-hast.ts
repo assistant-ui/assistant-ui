@@ -184,7 +184,10 @@ function partOf(part: Part): Element | undefined {
       const [first = "", ...rest] = text.split("\n");
       return h(
         "li",
-        { className: ["system"] },
+        {
+          className: ["system"],
+          ...(data.failed && { dataStatus: "failed" }),
+        },
         rest.length
           ? details(first, h("pre", {}, rest.join("\n")))
           : h("p", {}, first),
