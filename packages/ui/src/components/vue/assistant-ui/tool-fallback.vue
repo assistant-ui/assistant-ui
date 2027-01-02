@@ -106,7 +106,12 @@ const voiceActive = useAuiState((s) => s.thread.voice !== undefined);
 const canAnswer = useAuiState((s) => s.thread.capabilities.answerToolCall);
 
 const status = computed(() => part.value?.status);
-const statusType = computed(() => status.value?.type ?? "complete");
+const statusType = computed(() => {
+  const reported = status.value?.type ?? "complete";
+  return reported === "complete" && part.value?.isError
+    ? "incomplete"
+    : reported;
+});
 const isRunning = computed(() => statusType.value === "running");
 const isCancelled = computed(
   () =>
