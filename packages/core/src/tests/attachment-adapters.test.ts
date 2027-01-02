@@ -42,13 +42,14 @@ describe("fileMatchesAccept", () => {
 });
 
 describe("CompositeAttachmentAdapter", () => {
-  it.each(["text", "image"])(
+  it.each(["text", "image", "extended text"])(
     "keeps images with text extensions when %s comes first",
     async (first) => {
       const text = new SimpleTextAttachmentAdapter();
+      if (first === "extended text") text.accept += ",.log";
       const image = new SimpleImageAttachmentAdapter();
       const adapter = new CompositeAttachmentAdapter(
-        first === "text" ? [text, image] : [image, text],
+        first === "image" ? [image, text] : [text, image],
       );
       const file = new File(["png"], "photo.txt", { type: "image/png" });
       expect(await adapter.add({ file })).toMatchObject({ type: "image" });
