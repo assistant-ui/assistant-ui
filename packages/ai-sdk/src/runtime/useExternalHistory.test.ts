@@ -1072,6 +1072,7 @@ describe("useExternalHistory persistence", () => {
       ) => void;
       toolApprovalResponses?: Map<string, RespondToToolApprovalOptions>;
       onToolApprovalResponsesRestored?: () => void;
+      onReload?: (reload: () => Promise<void>) => void;
     },
   ) => {
     const append = vi.fn(
@@ -1098,6 +1099,12 @@ describe("useExternalHistory persistence", () => {
       delete: deleteItems,
       reportTelemetry,
       ...(supportsUpdate ? { update } : {}),
+      ...(options?.onReload && {
+        unstable_onReload: (reload: () => Promise<void>) => {
+          options.onReload!(reload);
+          return () => {};
+        },
+      }),
     };
     const historyAdapter: ThreadHistoryAdapter = {
       load: vi.fn(),
@@ -3306,6 +3313,37 @@ describe("useExternalHistory persistence", () => {
     finishAppend();
     await flush();
     expect(append).toHaveBeenCalledTimes(1);
+    expect(update.mock.calls.map(([item]) => item.message.parts)).toEqual([
+      ["first"],
+    ]);
+  });
+
+  it("stores a tool answer to a paused reply that came in through a reload", async () => {
+    const reply = (parts: string[]) =>
+      createAssistantMessage(
+        { type: "requires-action", reason: "tool-calls" },
+        [{ id: "inner-a", parts }],
+      );
+    const loaded = reply(["pending"]);
+    let reload!: () => Promise<void>;
+    const { load, update, step, flush } = createPersistenceHarness(true, {
+      toThreadMessages: (messages) => (messages.length > 0 ? [loaded] : []),
+      onReload: (next) => (reload = next),
+    });
+    await flush();
+    load.mockResolvedValue({
+      headId: "inner-a",
+      messages: [
+        { parentId: null, message: { id: "inner-a", parts: ["pending"] } },
+      ],
+    });
+    await act(() => reload());
+    await step({ messages: [loaded] });
+    await flush();
+    expect(update).not.toHaveBeenCalled();
+
+    await step({ messages: [reply(["first"])] });
+    await flush();
     expect(update.mock.calls.map(([item]) => item.message.parts)).toEqual([
       ["first"],
     ]);

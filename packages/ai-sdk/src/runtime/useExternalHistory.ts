@@ -211,7 +211,12 @@ export const useExternalHistory = <TMessage>(
           },
         },
       );
-      for (const m of converted.messages) historyIds.current.add(m.message.id);
+      for (const m of converted.messages) {
+        historyIds.current.add(m.message.id);
+        if (isAwaitingToolApproval(m.message)) {
+          deferredTelemetryIds.current.add(m.message.id);
+        }
+      }
       onRunStatusesLoadedRef.current?.(
         runStatusesOf(repo, storageFormatAdapter),
       );
