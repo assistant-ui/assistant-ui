@@ -15,7 +15,7 @@ type DictationSessionHost = {
 
 // Two characters of Chinese or Japanese text or punctuation, which no space separates.
 const UNSPACED_PAIR =
-  /^[\u3000-\u30ff\u3400-\u9fff\uf900-\ufaff\uff00-\uff20\uff3b-\uff40\uff5b-\uff9f]{2}$/;
+  /^[\u3000-\u30ff\u3400-\u9fff\uf900-\ufaff\uff01-\uff0f\uff1a-\uff20\uff3b-\uff40\uff5b-\uff9f]{2}$/;
 
 const getSeparator = (text: string, transcript: string) => {
   if (!text || !transcript) return "";

@@ -80,6 +80,8 @@ describe("DictationSessionController", () => {
     ["Korean", "", ["오늘은", "날씨가 좋아요"], "오늘은 날씨가 좋아요"],
     ["mixed scripts", "我在用", ["React"], "我在用 React"],
     ["full-width Latin", "我在用", ["Ｒｅａｃｔ"], "我在用 Ｒｅａｃｔ"],
+    ["full-width digits", "１２", ["３４"], "１２ ３４"],
+    ["digits after Chinese", "编号", ["１２３"], "编号 １２３"],
     ["transcripts with their own space", "", ["one", " two"], "one two"],
     ["a new line", "first\n", ["second"], "first\nsecond"],
   ])("joins dictated phrases: %s", (_name, draft, phrases, expected) => {
