@@ -86,7 +86,10 @@ export function UserMessage(): ReactNode {
         <UserMessageAttachments />
       </div>
       <div className="relative max-w-[80%]">
-        <div className="peer bg-muted rounded-thread px-4 py-2 text-[15px] wrap-break-word empty:hidden">
+        <div
+          dir="auto"
+          className="peer bg-muted rounded-thread px-4 py-2 text-[15px] wrap-break-word empty:hidden"
+        >
           <MessagePrimitive.Quote>
             {(quote) => <QuoteBlock {...quote} />}
           </MessagePrimitive.Quote>

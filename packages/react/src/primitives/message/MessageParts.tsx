@@ -14,8 +14,10 @@ import { MessagePartPrimitiveInProgress } from "../messagePart/MessagePartInProg
 const webDefaultComponents = {
   ...messagePartsDefaultComponents,
   Text: () => (
-    <p style={{ whiteSpace: "pre-wrap" }}>
-      <MessagePartPrimitiveText />
+    <p dir="auto" style={{ whiteSpace: "pre-wrap" }}>
+      {/* The paragraph owns direction; a `dir` on the span would make the
+          paragraph's automatic scan skip the message text. */}
+      <MessagePartPrimitiveText dir={null} />
       <MessagePartPrimitiveInProgress>
         <span style={{ fontFamily: "revert" }}>{" \u25CF"}</span>
       </MessagePartPrimitiveInProgress>

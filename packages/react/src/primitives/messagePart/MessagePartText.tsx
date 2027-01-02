@@ -15,8 +15,15 @@ export namespace MessagePartPrimitiveText {
   export type Element = ComponentRef<typeof Primitive.span>;
   export type Props = Omit<
     ComponentPropsWithoutRef<typeof Primitive.span>,
-    "children" | "asChild"
+    "children" | "asChild" | "dir"
   > & {
+    /**
+     * Text direction. Defaults to `"auto"` (first strong character);
+     * `null` renders no `dir` attribute, leaving direction to an ancestor
+     * such as a `dir="auto"` block wrapping this text.
+     * @default "auto"
+     */
+    dir?: string | null | undefined;
     /**
      * Whether to enable smooth text streaming animation.
      * When enabled, text appears with a typing effect as it streams in.
@@ -55,7 +62,13 @@ export const MessagePartPrimitiveText = forwardRef<
   MessagePartPrimitiveText.Props
 >(
   (
-    { smooth = true, component: Component = Primitive.span, render, ...rest },
+    {
+      smooth = true,
+      component: Component = Primitive.span,
+      render,
+      dir = "auto",
+      ...rest
+    },
     forwardedRef,
   ) => {
     const { text, status } = useSmooth(useMessagePartText(), smooth);
@@ -63,6 +76,12 @@ export const MessagePartPrimitiveText = forwardRef<
     const mergedProps = {
       "data-status": status.type,
       ...rest,
+      // Rendered text takes its base direction from its first strong
+      // character, so RTL replies are not laid out on an inherited LTR base;
+      // an explicit caller `dir` still wins, `dir={undefined}` (a forwarded
+      // optional prop) keeps the automatic default, and `dir={null}` omits
+      // the attribute so an ancestor block can own the direction.
+      dir: dir ?? undefined,
       ref: forwardedRef,
     };
 

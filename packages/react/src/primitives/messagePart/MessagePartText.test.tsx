@@ -66,4 +66,24 @@ describe("MessagePartPrimitive.Text", () => {
       screen.getByText("Hello", { selector: "mark" }).hasAttribute("render"),
     ).toBe(false);
   });
+
+  it("defaults to automatic direction and lets the caller override it", () => {
+    render(
+      <TextMessagePartProvider text="Hello">
+        <MessagePartPrimitiveText smooth={false} />
+        <MessagePartPrimitiveText smooth={false} dir="ltr" />
+        <MessagePartPrimitiveText smooth={false} dir={undefined} />
+        <MessagePartPrimitiveText smooth={false} dir={null} />
+      </TextMessagePartProvider>,
+    );
+
+    const [automatic, explicit, forwarded, inherited] =
+      screen.getAllByText("Hello");
+    expect(automatic?.getAttribute("dir")).toBe("auto");
+    expect(explicit?.getAttribute("dir")).toBe("ltr");
+    expect(forwarded?.getAttribute("dir")).toBe("auto");
+    // `dir={null}` leaves direction to an ancestor (e.g. a `dir="auto"`
+    // block, whose scan skips descendants carrying their own `dir`).
+    expect(inherited?.hasAttribute("dir")).toBe(false);
+  });
 });

@@ -20,6 +20,7 @@ import {
   useRef,
   type ComponentPropsWithoutRef,
   type ComponentType,
+  createElement,
 } from "react";
 import ReactMarkdown, { type Options } from "react-markdown";
 import type {
@@ -119,10 +120,11 @@ function remarkLimitDepth(this: { data(): object }, source: string) {
 // its props keep their identity; useStableProps is what keeps a caller's inline
 // plugin array from breaking it.
 const MarkdownRenderer: FC<MarkdownRendererProps> = memo(
-  ({ text, remarkPlugins, ...options }) => (
+  ({ text, remarkPlugins, rehypePlugins, ...options }) => (
     <ReactMarkdown
       {...options}
       remarkPlugins={[[remarkLimitDepth, text], ...(remarkPlugins ?? [])]}
+      rehypePlugins={[...(rehypePlugins ?? []), rehypeContainerDir]}
     >
       {text}
     </ReactMarkdown>
@@ -256,6 +258,129 @@ export type MarkdownTextPrimitiveProps = Omit<
   preprocess?: (text: string) => string;
 };
 
+// Prose blocks take their base direction from their first strong character,
+// so an RTL paragraph, list item, quote or heading is not laid out on an
+// inherited LTR base. Spread before the caller's components, so a caller
+// component for the same tag replaces the default entirely.
+const autoDirBlock =
+  <
+    Tag extends
+      | "p"
+      | "li"
+      | "blockquote"
+      | "h1"
+      | "h2"
+      | "h3"
+      | "h4"
+      | "h5"
+      | "h6",
+  >(
+    tag: Tag,
+  ) =>
+  ({
+    node: _node,
+    dir = "auto",
+    ...props
+  }: ComponentPropsWithoutRef<Tag> & { node?: unknown }) =>
+    createElement(tag, { dir, ...props });
+
+// `dir="auto"` resolves from the first strong character but skips descendants
+// that carry their own `dir`, so a loose list item or quote whose paragraph
+// has `dir="auto"` would itself fall back to the inherited direction (marker
+// and quote border on the wrong side). Those two containers instead resolve
+// their direction from their text directly.
+const RTL_STRONG =
+  /[\u0590-\u05FF\u0600-\u06FF\u0700-\u074F\u0750-\u077F\u0780-\u07BF\u07C0-\u07FF\u0800-\u089F\u08A0-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF\u{10800}-\u{10FFF}\u{1E800}-\u{1EFFF}]/u;
+const LETTER = /\p{L}/u;
+// Non-letters in those blocks whose bidi class is still R/AL (strong), e.g.
+// U+05BE HEBREW PUNCTUATION MAQAF and the NKo digits; the rest (Arabic-Indic
+// digits are AN, most punctuation is neutral) must not decide direction.
+const RTL_STRONG_NON_LETTER =
+  /[\u05BE\u05C0\u05C3\u05C6\u05F3\u05F4\u0608\u060B\u060D\u061B-\u061F\u066D\u06D4\u06FD\u06FE\u0700-\u070D\u070F\u07C0-\u07C9\u07FE\u07FF\uFBB2-\uFBC2\uFDFC\u0830-\u083e\u085e\u061c\u200f\u{1e950}-\u{1e959}]/u;
+
+type HastNode = {
+  type: string;
+  tagName?: string;
+  value?: string;
+  properties?: Record<string, unknown>;
+  children?: HastNode[];
+};
+
+const firstStrongDir = (
+  node: HastNode,
+  includeCode = false,
+): "ltr" | "rtl" | undefined => {
+  if (node.type === "text") {
+    for (const char of node.value ?? "") {
+      if (RTL_STRONG_NON_LETTER.test(char)) return "rtl";
+      // Arabic-Indic and European numbers are weak, unlike Indic decimal digits.
+      if (
+        char === "\u200e" ||
+        (/\p{Nd}/u.test(char) &&
+          !/[0-9\u0660-\u0669\u06f0-\u06f9\uff10-\uff19\u{1d7ce}-\u{1d7ff}\u{1fbf0}-\u{1fbf9}]/u.test(
+            char,
+          ))
+      )
+        return "ltr";
+      if (!LETTER.test(char)) continue;
+      return RTL_STRONG.test(char) ? "rtl" : "ltr";
+    }
+    return undefined;
+  }
+  for (const child of node.children ?? []) {
+    if (child.properties?.dir != null) continue;
+    // Prose skips inline code with its own dir. A fence or a code-only
+    // tight item has no separate paragraph to align with.
+    if (
+      !includeCode &&
+      child.tagName === "code" &&
+      node.tagName !== "pre" &&
+      !(node.tagName === "li" && node.children?.length === 1)
+    )
+      continue;
+    const dir = firstStrongDir(child, includeCode);
+    if (dir) return dir;
+  }
+  return undefined;
+};
+
+// Set on the tree rather than in the default components, so a caller's own
+// `li` or `blockquote` receives it as a prop too.
+const rehypeContainerDir = () => (tree: HastNode) => {
+  const visit = (node: HastNode) => {
+    if (node.tagName === "li" || node.tagName === "blockquote") {
+      // A container holding only inline code still follows that code.
+      const dir = firstStrongDir(node) ?? firstStrongDir(node, true);
+      if (dir) node.properties = { dir, ...node.properties };
+    }
+    node.children?.forEach(visit);
+    // Native list padding follows the list, while markers follow individual items.
+    if (node.tagName === "ul" || node.tagName === "ol") {
+      const items = node.children?.filter((child) => child.tagName === "li");
+      const dir = items?.[0]?.properties?.dir;
+      if (
+        (dir === "rtl" || dir === "ltr") &&
+        items?.every((item) => item.properties?.dir === dir)
+      ) {
+        node.properties = { dir, ...node.properties };
+      }
+    }
+  };
+  visit(tree);
+};
+
+const AUTO_DIR_BLOCKS = {
+  p: autoDirBlock("p"),
+  li: autoDirBlock("li"),
+  blockquote: autoDirBlock("blockquote"),
+  h1: autoDirBlock("h1"),
+  h2: autoDirBlock("h2"),
+  h3: autoDirBlock("h3"),
+  h4: autoDirBlock("h4"),
+  h5: autoDirBlock("h5"),
+  h6: autoDirBlock("h6"),
+};
+
 const MarkdownTextInner: FC<MarkdownTextPrimitiveProps> = ({
   components: userComponents,
   componentsByLanguage,
@@ -312,6 +437,7 @@ const MarkdownTextInner: FC<MarkdownTextPrimitiveProps> = ({
       const { pre, code, SyntaxHighlighter, CodeHeader, ...componentsRest } =
         userComponents ?? {};
       return {
+        ...AUTO_DIR_BLOCKS,
         ...componentsRest,
         pre: MarkdownPreOverride,
         code: MarkdownCodeOverride,

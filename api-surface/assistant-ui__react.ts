@@ -3180,7 +3180,8 @@ declare const MessagePartPrimitiveInProgress: FC<MessagePartPrimitiveInProgress.
 
 declare namespace MessagePartPrimitiveText {
   type Element = ComponentRef<typeof Primitive.span>;
-  type Props = Omit<ComponentPropsWithoutRef<typeof Primitive.span>, "asChild" | "children"> & {
+  type Props = Omit<ComponentPropsWithoutRef<typeof Primitive.span>, "asChild" | "children" | "dir"> & {
+    dir?: string | null | undefined;
     smooth?: boolean | SmoothOptions;
     component?: ElementType;
   };
@@ -3190,7 +3191,8 @@ declare const MessagePartPrimitiveText: import("react").ForwardRefExoticComponen
   asChild?: boolean | undefined;
 }, "ref"> & {
   render?: import("react").ReactElement | undefined;
-} & import("react").RefAttributes<HTMLSpanElement>, "ref">, "asChild" | "children"> & {
+} & import("react").RefAttributes<HTMLSpanElement>, "ref">, "asChild" | "children" | "dir"> & {
+  dir?: string | null | undefined;
   smooth?: boolean | SmoothOptions;
   component?: ElementType;
 } & import("react").RefAttributes<HTMLSpanElement>>;
