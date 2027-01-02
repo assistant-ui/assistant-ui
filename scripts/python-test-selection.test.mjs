@@ -225,14 +225,21 @@ test("pytest allocates only the planner's packages across the Python versions ea
     pytest,
     /python-version: \["3\.10", "3\.11", "3\.12", "3\.14"\]/,
   );
-  for (const suite of [
-    "assistant-stream",
-    backend,
-    "assistant-transport-backend-langgraph",
-  ])
-    assert.ok(
-      pytest.includes(`- { package: ${suite}, python-version: "3.10" }`),
-    );
+  const exclusions = pytest.match(/^        exclude:\n((?:          - .*\n)+)/m);
+  assert.ok(exclusions);
+  assert.deepEqual(
+    exclusions[1]
+      .trim()
+      .split("\n")
+      .map((line) => line.trim())
+      .toSorted(),
+    [
+      '- { package: assistant-stream, python-version: "3.10" }',
+      `- { package: ${backend}, python-version: "3.10" }`,
+      '- { package: assistant-transport-backend-langgraph, python-version: "3.10" }',
+      '- { package: assistant-ui-sync-server-api, python-version: "3.11" }',
+    ].toSorted(),
+  );
   assert.doesNotMatch(
     pytest,
     /^        if:/m,
