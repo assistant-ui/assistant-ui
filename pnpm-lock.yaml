@@ -4970,7 +4970,7 @@ importers:
         specifier: ^0.3.48
         version: link:../core
       assistant-stream:
-        specifier: ^0.3.67
+        specifier: ^0.3.68
         version: link:../assistant-stream
     devDependencies:
       '@assistant-ui/store':

@@ -1,5 +1,11 @@
 # assistant-stream
 
+## 0.3.68
+
+### Patch Changes
+
+- [#12106](https://github.com/assistant-ui/assistant-ui/pull/12106) [`bc5f735`](https://github.com/assistant-ui/assistant-ui/commit/bc5f73527f825ce9e877f9c4246597108e469ad9) - feat: `assistant-stream/resumable/redis` accepts `redis` 6 beside 5, so npm installs the two together ([@Yonom](https://github.com/Yonom))
+
 ## 0.3.67
 
 ### Patch Changes
