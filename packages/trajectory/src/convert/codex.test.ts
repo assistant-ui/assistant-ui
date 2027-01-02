@@ -854,3 +854,15 @@ describe("codex scripts (exec)", () => {
     ]);
   });
 });
+
+describe("codex error text", () => {
+  it("cuts a long error before an emoji, not through it", () => {
+    const message = `${"e".repeat(1999)}😀 tail`;
+    const doc = codex.convert(
+      new Map([[PATH, event(1, { type: "error", message })]]),
+    );
+    expect(doc.trajectories[0]!.steps[0]!.error).toEqual({
+      message: "e".repeat(1999),
+    });
+  });
+});
