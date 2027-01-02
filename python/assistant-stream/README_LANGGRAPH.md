@@ -84,7 +84,7 @@ append_langgraph_event(controller.state, namespace, "updates", updates)
 
 ## Example Integration
 
-The events come straight from `graph.astream`, so a run callback forwards each one to `append_langgraph_event`. Seed the controller state with the input messages first, the way the complete backend does, so the parent history the subgraph lookup inspects is present. With `subgraphs=True`, resolve the state that owns each event from its namespace first — `get_tool_call_subgraph_state` returns the root state for the root namespace and the tool-call subgraph state for a `tools` namespace, so that subgraph's deletions stay in its own history instead of merging into the root's. A nested namespace that is not a tool-call subgraph has no state in this example; route it to its own state, or skip it as below, rather than forwarding it to the root:
+The events come straight from `graph.astream`, so a run callback forwards each one to `append_langgraph_event`. Seed the controller state with the input messages first, the way the complete backend does, so the parent history the subgraph lookup inspects is present. With `subgraphs=True`, resolve the state that owns each event from its namespace first — `get_tool_call_subgraph_state` returns the root state for the root namespace and the tool-call subgraph state for a `tools` namespace, so that subgraph's deletions stay in its own history instead of merging into the root's. A nested namespace with any component that is not a tool-call subgraph has no state in this example; route it to its own state, or skip it as below, rather than forwarding it to an ancestor. The same applies when a `tools` namespace cannot be matched to a tool call yet and the lookup falls back to the root state:
 
 ```python
 from assistant_stream import RunController, create_run
@@ -104,7 +104,7 @@ async def run_callback(controller: RunController):
         stream_mode=["messages", "updates"],
         subgraphs=True,
     ):
-        if namespace and namespace[0].split(":")[0] != "tools":
+        if any(part.split(":")[0] != "tools" for part in namespace):
             continue
         state = get_tool_call_subgraph_state(
             controller,
@@ -113,6 +113,8 @@ async def run_callback(controller: RunController):
             artifact_field_name="subgraph_state",
             default_state={},
         )
+        if namespace and state is controller.state:
+            continue
         append_langgraph_event(state, namespace, event_type, chunk)
 
 

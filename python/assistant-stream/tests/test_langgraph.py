@@ -801,3 +801,24 @@ async def test_nested_subgraph_namespace_resolves_innermost_state() -> None:
     assert [m["content"] for m in outer_messages] == ["researcher asks", ""]
     inner_messages = outer_messages[1]["artifact"]["sub"]["messages"]
     assert [m["content"] for m in inner_messages] == ["reader answers"]
+
+
+@pytest.mark.anyio
+async def test_unmatched_tools_namespace_falls_back_to_root_state() -> None:
+    # Callers routing by namespace (see README_LANGGRAPH.md) rely on this
+    # identity to skip a tools event that matches no tool call yet, instead
+    # of merging it — deletions included — into the root history.
+    controller = RunController(
+        asyncio.Queue(),
+        {"messages": [HumanMessage(content="hi", id="h1").model_dump()]},
+    )
+
+    state = get_tool_call_subgraph_state(
+        controller,
+        ("tools:task1",),
+        "tools",
+        {},
+        artifact_field_name="subgraph_state",
+    )
+
+    assert state is controller.state
