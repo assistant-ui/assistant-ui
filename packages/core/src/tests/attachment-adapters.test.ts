@@ -42,6 +42,20 @@ describe("fileMatchesAccept", () => {
 });
 
 describe("CompositeAttachmentAdapter", () => {
+  it.each(["text", "image", "extended text"])(
+    "keeps images with text extensions when %s comes first",
+    async (first) => {
+      const text = new SimpleTextAttachmentAdapter();
+      if (first === "extended text") text.accept += ",.log";
+      const image = new SimpleImageAttachmentAdapter();
+      const adapter = new CompositeAttachmentAdapter(
+        first === "image" ? [image, text] : [text, image],
+      );
+      const file = new File(["png"], "photo.txt", { type: "image/png" });
+      expect(await adapter.add({ file })).toMatchObject({ type: "image" });
+    },
+  );
+
   it.each(["*/*", "text/plain, */*"])(
     "uses %s as a fallback after explicit matches",
     async (accept) => {
@@ -66,6 +80,24 @@ describe("CompositeAttachmentAdapter", () => {
 describe("SimpleTextAttachmentAdapter", () => {
   const makeFile = (contents: string, name = "notes.md") =>
     new File([contents], name, { type: "text/markdown" });
+
+  it.each([
+    ["notes.md", ""],
+    ["report.csv", "application/vnd.ms-excel"],
+  ])("accepts %s reported as type %j", (name, type) => {
+    const { accept } = new SimpleTextAttachmentAdapter();
+    expect(fileMatchesAccept({ name, type }, accept)).toBe(true);
+  });
+
+  it("rejects an Excel workbook", () => {
+    const { accept } = new SimpleTextAttachmentAdapter();
+    expect(
+      fileMatchesAccept(
+        { name: "report.xls", type: "application/vnd.ms-excel" },
+        accept,
+      ),
+    ).toBe(false);
+  });
 
   it("adds a file as a pending document attachment", async () => {
     const pending = (await new SimpleTextAttachmentAdapter().add({

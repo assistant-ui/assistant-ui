@@ -141,8 +141,9 @@ const escapeAttachmentName = (name: string) =>
     .replaceAll(">", "&gt;");
 
 export class SimpleTextAttachmentAdapter implements AttachmentAdapter {
+  // Some systems report these files with no type, or .csv as Excel's.
   public accept =
-    "text/plain,text/html,text/markdown,text/csv,text/xml,text/json,application/json,text/css";
+    "text/plain,text/html,text/markdown,text/csv,text/xml,text/json,application/json,text/css,.txt,.html,.md,.csv,.xml,.json,.css";
 
   public async add(state: { file: File }): Promise<PendingAttachment> {
     return {
@@ -224,7 +225,7 @@ function matchFile(file: { name: string; type: string }, acceptString: string) {
     }
 
     if (type.startsWith(".") && fileName.endsWith(type)) {
-      return "match" as const;
+      return "extension" as const;
     }
 
     if (type.includes("/") && type === fileMimeType) {
@@ -339,13 +340,24 @@ export class CompositeAttachmentAdapter implements AttachmentAdapter {
   }
 
   private adapterFor(file: { name: string; type: string }) {
+    let textByExtension: AttachmentAdapter | undefined;
     let fallback: AttachmentAdapter | undefined;
     for (const adapter of this._adapters) {
       const match = matchFile(file, adapter.accept);
+      // A newly supported text suffix should not displace an explicit MIME handler.
+      if (
+        match === "extension" &&
+        adapter instanceof SimpleTextAttachmentAdapter
+      ) {
+        textByExtension ??= adapter;
+        continue;
+      }
+      if (textByExtension && adapter.accept === "*") return textByExtension;
+      if (match === "extension") return adapter;
       if (match === "match") return adapter;
       if (match === "fallback") fallback ??= adapter;
     }
-    return fallback;
+    return textByExtension ?? fallback;
   }
 
   public add(state: { file: File }) {

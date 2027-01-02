@@ -408,7 +408,7 @@ it("accepts only files the chat models read, and text files that fit a message",
   expect(attachments.accept).toBe(
     "image/png,image/jpeg,image/gif,image/webp,application/pdf," +
       "text/plain,text/html,text/markdown,text/csv,text/xml,text/json,application/json,text/css," +
-      ".txt,.md,.csv,.json",
+      ".txt,.html,.md,.csv,.xml,.json,.css",
   );
   mocks.config = { modelName: "zai/glm-5.3-flash" };
   expect(() =>

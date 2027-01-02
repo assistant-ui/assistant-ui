@@ -20,12 +20,6 @@ import {
 const MAX_TEXT_CHARS = 10_000;
 
 class TextFileAttachmentAdapter extends SimpleTextAttachmentAdapter {
-  constructor() {
-    super();
-    // Some systems report these files with no type, or .csv as Excel's.
-    this.accept += ",.txt,.md,.csv,.json";
-  }
-
   override async add(state: { file: File }) {
     if (
       state.file.size > MAX_TEXT_CHARS * 4 ||
