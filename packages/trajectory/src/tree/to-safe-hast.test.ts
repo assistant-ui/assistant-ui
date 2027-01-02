@@ -94,6 +94,39 @@ describe("a stranger's words as safe hast", () => {
 
   it.each([
     ["https://a.com/x[a]。", "https://a.com/x%5Ba%5D", "https://a.com/x[a]。"],
+    [
+      "https://a.com/x[a] ok",
+      "https://a.com/x%5Ba%5D",
+      "https://a.com/x[a] ok",
+    ],
+    ["https://a.com/x[a]", "https://a.com/x%5Ba%5D", "https://a.com/x[a]"],
+    [
+      "[https://a.com/x[1][2]].",
+      "https://a.com/x%5B1%5D%5B2%5D",
+      "[https://a.com/x[1][2]].",
+    ],
+    ["[https://a.com/x] ok", "https://a.com/x", "[https://a.com/x] ok"],
+    ["[https://a.com/x]& ok", "https://a.com/x", "[https://a.com/x]& ok"],
+    [
+      "[https://a.com/x[a]]& ok",
+      "https://a.com/x%5Ba%5D",
+      "[https://a.com/x[a]]& ok",
+    ],
+    [
+      "https://a.com/x[a][b]_ ok",
+      "https://a.com/x%5Ba%5D%5Bb%5D",
+      "https://a.com/x[a][b]_ ok",
+    ],
+    [
+      "https://a.com/x[a](b)*. ok",
+      "https://a.com/x%5Ba%5D(b)",
+      "https://a.com/x[a](b)*. ok",
+    ],
+    [
+      "https://a.com/x[a][b<c ok",
+      "https://a.com/x%5Ba%5D%5Bb",
+      "https://a.com/x[a][b<c ok",
+    ],
     ["「www.a.com/x」と", "http://www.a.com/x", "「www.a.com/x」と"],
     [
       "https\\://a.com/x」\\*word\\*",
