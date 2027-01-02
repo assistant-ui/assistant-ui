@@ -15,11 +15,12 @@ type DictationSessionHost = {
 
 // Two characters of Chinese or Japanese text or punctuation, which no space separates.
 const UNSPACED_PAIR =
-  /^[\u3000-\u30ff\u3400-\u9fff\uf900-\ufaff\uff01-\uff0f\uff1a-\uff20\uff3b-\uff40\uff5b-\uff9f]{2}$/;
+  /^[\u3000-\u30ff\u3400-\u9fff\uf900-\ufaff\uff01-\uff0f\uff1a-\uff20\uff3b-\uff40\uff5b-\uff9f\u{20000}-\u{2a6df}\u{2a700}-\u{2ee5f}\u{2f800}-\u{2fa1f}\u{30000}-\u{3347f}]{2}$/u;
 
 const getSeparator = (text: string, transcript: string) => {
   if (!text || !transcript) return "";
-  const junction = text.slice(-1) + transcript.slice(0, 1);
+  const junction =
+    text.match(/[\s\S]$/u)![0] + transcript.match(/^[\s\S]/u)![0];
   // The Web Speech API includes the whitespace a phrase needs in its transcript.
   return /\s/.test(junction) || UNSPACED_PAIR.test(junction) ? "" : " ";
 };
