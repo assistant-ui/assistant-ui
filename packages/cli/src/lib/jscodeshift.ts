@@ -5,6 +5,6 @@ import { text } from "node:stream/consumers";
 // own --stdin skips a path that has a line break in it, or a character that is
 // split between two reads of the pipe.
 const files: string[] = JSON.parse(await text(process.stdin));
-process.argv.splice(2, 0, ...files);
+process.argv = process.argv.slice(0, 2).concat(files, process.argv.slice(2));
 
 createRequire(import.meta.url)("jscodeshift/bin/jscodeshift.js");

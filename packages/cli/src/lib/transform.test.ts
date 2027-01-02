@@ -6,6 +6,7 @@ import {
   rmSync,
   readFileSync,
 } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -40,6 +41,18 @@ const runRealJscodeshift = async (codemod: string) => {
 };
 
 describe("transform", () => {
+  it("passes lists larger than the JavaScript argument limit to jscodeshift", () => {
+    const output = execFileSync(
+      process.execPath,
+      [join(import.meta.dirname, "jscodeshift.ts"), "--help"],
+      {
+        input: JSON.stringify(Array(150_000).fill("app.tsx")),
+        encoding: "utf8",
+      },
+    );
+    expect(output).toContain("Usage");
+  });
+
   it.each(["parse", "transform"])(
     "rejects real jscodeshift %s failures",
     async (kind) => {
