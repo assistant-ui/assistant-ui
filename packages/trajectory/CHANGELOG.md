@@ -1,5 +1,21 @@
 # @assistant-ui/trajectory
 
+## 0.2.3
+
+### Patch Changes
+
+- [#11947](https://github.com/assistant-ui/assistant-ui/pull/11947) [`fa1f78a`](https://github.com/assistant-ui/assistant-ui/commit/fa1f78ac4c5deb61f25fdb0d007d7477040be50b) - chore: update dependencies ([@Yonom](https://github.com/Yonom))
+
+- [#12068](https://github.com/assistant-ui/assistant-ui/pull/12068) [`3d28026`](https://github.com/assistant-ui/assistant-ui/commit/3d28026536b6e6992f8e3e9f54216aa382a337c4) - fix(trajectory): a Codex run's token totals include the answers that called tools ([@PohTeyToe](https://github.com/PohTeyToe))
+
+- [#12070](https://github.com/assistant-ui/assistant-ui/pull/12070) [`5a4f00c`](https://github.com/assistant-ui/assistant-ui/commit/5a4f00c4d1f730a9ea6e102688915137e3210987) - Codex runs no longer show an extra `exec` row under a command whose whole result its script printed. ([@PohTeyToe](https://github.com/PohTeyToe))
+
+- [#12112](https://github.com/assistant-ui/assistant-ui/pull/12112) [`7f282a3`](https://github.com/assistant-ui/assistant-ui/commit/7f282a32db5c1c3ab0c3ddf79eac6cc3d69818cf) - fix(trajectory): an error in a run's transcript stands out from its notes ([@PohTeyToe](https://github.com/PohTeyToe))
+
+- [#12133](https://github.com/assistant-ui/assistant-ui/pull/12133) [`bd59b85`](https://github.com/assistant-ui/assistant-ui/commit/bd59b85eceb461409fe09e87caf2ec84f774d4a6) - fix(trajectory): on narrow screens, a wide table scrolls without squeezing its columns, a path beside a call wraps at its slashes, and thoughts and calls that only read are easier to see where there is no hover ([@Yonom](https://github.com/Yonom))
+
+- [#12132](https://github.com/assistant-ui/assistant-ui/pull/12132) [`0618f3c`](https://github.com/assistant-ui/assistant-ui/commit/0618f3c094cd7cc129b8b0b894791864ef6b3949) - A stopped Claude Code run, or a Codex run stopped before any answer, reads as cancelled instead of running, and Claude Code's "[Request interrupted by user]" is no longer shown as something the person wrote. ([@PohTeyToe](https://github.com/PohTeyToe))
+
 ## 0.2.2
 
 ### Patch Changes

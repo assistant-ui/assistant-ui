@@ -1,5 +1,11 @@
 # @assistant-ui/ai-sdk
 
+## 0.0.29
+
+### Patch Changes
+
+- [#12069](https://github.com/assistant-ui/assistant-ui/pull/12069) [`2e9ee8e`](https://github.com/assistant-ui/assistant-ui/commit/2e9ee8ea798d86db831db65335c0f0425ecd4497) - fix: a shared `AISDKToolkit` tries to reconnect on the next `tools()` call after a stdio MCP server exits or an HTTP MCP session expires ([@dante01yoon](https://github.com/dante01yoon))
+
 ## 0.0.28
 
 ### Patch Changes

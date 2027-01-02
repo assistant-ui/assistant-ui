@@ -1,6 +1,6 @@
 {
   "name": "@assistant-ui/react",
-  "version": "0.16.3",
+  "version": "0.16.4",
   "description": "Open-source TypeScript/React library for building production-grade AI chat experiences",
   "keywords": [
     "ai",
