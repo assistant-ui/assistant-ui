@@ -1001,18 +1001,32 @@ function emitDisplayMath(
 }
 
 /**
+ * remark-math reads a backslash inside math as content, so the dollar in `\$5`
+ * would close a `$` span. A body with dollars gets a run length it does not hold,
+ * padded so its own dollars stay out of that run. A body with a line break keeps
+ * the single dollar, since a longer run at the start of a line opens a fence.
+ */
+function emitInlineMath(body: string): string {
+  if (!body.includes("$") || /[\r\n]/.test(body)) return `$${body}$`;
+  const runs = new Set(body.match(/\$+/g));
+  let fence = "$";
+  while (runs.has(fence)) fence += "$";
+  return `${fence} ${body} ${fence}`;
+}
+
+/**
  * Rewrites LaTeX bracket delimiters to dollar delimiters: `\(...\)` becomes
- * `$...$` (inline) and `\[...\]` becomes `$$...$$` (display, fenced when the
- * body spans lines — see {@link emitDisplayMath}). A single or double leading
- * backslash is accepted, since models emit both depending on escaping.
- * remark-math only recognizes the dollar form, so without this rewrite bracket
- * math renders as plain text.
+ * `$...$` (inline, see {@link emitInlineMath}) and `\[...\]` becomes `$$...$$`
+ * (display, fenced when the body spans lines — see {@link emitDisplayMath}). A
+ * single or double leading backslash is accepted, since models emit both
+ * depending on escaping. remark-math only recognizes the dollar form, so without
+ * this rewrite bracket math renders as plain text.
  */
 export function rewriteLatexBracketDelimiters(text: string): string {
   const inline = rewriteOutsideCode(text, (segment) =>
     segment.replace(LATEX_INLINE_DELIMITER, (match: string, body?: string) => {
       const trimmed = body?.trim();
-      return trimmed ? `$${trimmed}$` : match;
+      return trimmed ? emitInlineMath(trimmed) : match;
     }),
   );
   return rewriteOutsideBlocks(inline, (block, blockStarts) => {
@@ -1287,7 +1301,7 @@ function rewriteMathTags(text: string, handoffBrackets: boolean): string {
       }
       return rewritten.replace(INLINE_TAG, (match: string, body: string) => {
         const trimmed = body.trim();
-        return trimmed === "" ? match : `$${trimmed}$`;
+        return trimmed === "" ? match : emitInlineMath(trimmed);
       });
     },
     handoffBrackets
