@@ -285,10 +285,11 @@ async def test_updates_event_removes_messages_the_graph_deleted() -> None:
     [
         # A remove-all clears the history the graph had before this update.
         ([RemoveMessage(id="__remove_all__")], []),
-        # A message the same update re-adds after removing it survives.
+        # A message the same update re-adds after removing it survives in
+        # its original position, matching the graph reducer.
         (
             [RemoveMessage(id="h1"), HumanMessage(content="q1", id="h1")],
-            ["reply", "q2", "q1"],
+            ["q1", "reply", "q2"],
         ),
         (
             [RemoveMessage(id="__remove_all__"), AIMessage(content="reply", id="a1")],
@@ -314,7 +315,43 @@ async def test_updates_event_folds_removals_in_order(update, expected) -> None:
 
 
 @pytest.mark.anyio
-async def test_messages_event_remove_message_deletes_instead_of_appending() -> None:
+async def test_remove_all_stream_then_update_keeps_readded_messages() -> None:
+    # LangGraph streams the remove-all as a messages event, but not the kept
+    # messages (their ids were already in the node's input); the updates
+    # event that follows lists both, and only it may clear the history.
+    manager = _manager(
+        {
+            "messages": [
+                {"type": "human", "id": "h1", "content": "q1"},
+                {"type": "ai", "id": "a1", "content": "reply"},
+                {"type": "human", "id": "h2", "content": "q2"},
+            ]
+        }
+    )
+
+    append_langgraph_event(
+        manager.state, (), "messages", (RemoveMessage(id="__remove_all__"), {})
+    )
+    append_langgraph_event(
+        manager.state,
+        (),
+        "updates",
+        {
+            "trim": {
+                "messages": [
+                    RemoveMessage(id="__remove_all__"),
+                    AIMessage(content="reply", id="a1"),
+                    HumanMessage(content="q2", id="h2"),
+                ]
+            }
+        },
+    )
+
+    assert [m["content"] for m in manager.state_data["messages"]] == ["reply", "q2"]
+
+
+@pytest.mark.anyio
+async def test_messages_event_remove_message_is_left_to_the_updates_event() -> None:
     manager = _manager(
         {
             "messages": [
@@ -325,8 +362,96 @@ async def test_messages_event_remove_message_deletes_instead_of_appending() -> N
     )
 
     append_langgraph_event(manager.state, (), "messages", (RemoveMessage(id="h1"), {}))
+    assert [m["content"] for m in manager.state_data["messages"]] == ["q1", "reply 1"]
 
+    append_langgraph_event(
+        manager.state,
+        (),
+        "updates",
+        {"trim": {"messages": [RemoveMessage(id="h1")]}},
+    )
     assert [m["content"] for m in manager.state_data["messages"]] == ["reply 1"]
+
+
+@pytest.mark.anyio
+async def test_streamed_replacement_survives_remove_and_readd_in_place() -> None:
+    manager = _manager(
+        {
+            "messages": [
+                {"type": "human", "id": "h1", "content": "q1"},
+                {"type": "ai", "id": "a1", "content": "reply"},
+                {"type": "human", "id": "h2", "content": "q2"},
+            ]
+        }
+    )
+
+    append_langgraph_event(
+        manager.state,
+        (),
+        "messages",
+        (HumanMessage(content="q1 edited", id="h1"), {}),
+    )
+    append_langgraph_event(
+        manager.state,
+        (),
+        "updates",
+        {
+            "trim": {
+                "messages": [
+                    RemoveMessage(id="h1"),
+                    HumanMessage(content="q1 edited", id="h1"),
+                ]
+            }
+        },
+    )
+
+    assert [m["content"] for m in manager.state_data["messages"]] == [
+        "q1 edited",
+        "reply",
+        "q2",
+    ]
+
+
+@pytest.mark.anyio
+async def test_message_restored_by_a_later_write_returns_to_state() -> None:
+    # A restored id was already seen, so no second messages event is emitted
+    # for it; the updates entry is the only copy left to restore from. This
+    # covers both a later node and two writes from one node.
+    manager = _manager(
+        {
+            "messages": [
+                {"type": "human", "id": "h1", "content": "q1"},
+                {"type": "ai", "id": "a1", "content": "reply"},
+            ]
+        }
+    )
+
+    append_langgraph_event(
+        manager.state,
+        (),
+        "updates",
+        {
+            "tools": [
+                {"messages": [RemoveMessage(id="h1")]},
+                {"messages": [HumanMessage(content="q1", id="h1")]},
+            ]
+        },
+    )
+    assert [m["content"] for m in manager.state_data["messages"]] == ["reply", "q1"]
+
+    append_langgraph_event(
+        manager.state,
+        (),
+        "updates",
+        {"trim": {"messages": [RemoveMessage(id="h1")]}},
+    )
+    append_langgraph_event(
+        manager.state,
+        (),
+        "updates",
+        {"restore": {"messages": [HumanMessage(content="q1", id="h1")]}},
+    )
+    assert [m["content"] for m in manager.state_data["messages"]] == ["reply", "q1"]
 
 
 @pytest.mark.anyio

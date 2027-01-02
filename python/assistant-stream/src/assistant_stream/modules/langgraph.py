@@ -118,13 +118,30 @@ def _message_type_and_id(message: Any) -> Tuple[Any, Any]:
     return getattr(message, "type", None), getattr(message, "id", None)
 
 
+def _entry_message_dict(entry: Any) -> Dict[str, Any] | None:
+    model_dump = getattr(entry, "model_dump", None)
+    if not callable(model_dump):
+        return None
+    message_dict = model_dump()
+    if not isinstance(message_dict, dict):
+        return None
+    if message_dict.get("type") == "AIMessageChunk":
+        message_dict["type"] = "ai"
+    return message_dict
+
+
 def _apply_message_removals(state: Dict[str, Any], channel_value: Any) -> None:
     """Fold the deletions in an ``updates`` messages channel into state.
 
-    Additions in the channel are left to ``messages`` events, which deliver
-    them first; only ``RemoveMessage`` entries change state here. Entries
-    apply in order, so a message the same update re-adds after removing it
-    (or after a remove-all) survives with its streamed copy.
+    Mirrors LangGraph's ``add_messages`` reducer for the entries a node
+    returns: a remove-all keeps only the entries listed after it, in their
+    listed order, and otherwise a message re-added after its removal cancels
+    the removal and keeps its original position. Additions are normally
+    delivered first by ``messages`` events; the copies already in state are
+    reused for messages the update re-adds without re-streaming them, and a
+    message state no longer holds (removed by an earlier write, then
+    restored) is appended from the update, since its id was already seen and
+    no second ``messages`` event is emitted for it.
     """
     if "messages" not in state:
         return
@@ -134,21 +151,24 @@ def _apply_message_removals(state: Dict[str, Any], channel_value: Any) -> None:
     entries = (
         channel_value if isinstance(channel_value, (list, tuple)) else [channel_value]
     )
-    if not any(_message_type_and_id(entry)[0] == "remove" for entry in entries):
-        return
 
     streamed_by_id = {
         message["id"]: message
         for message in current
         if isinstance(message, dict) and message.get("id") is not None
     }
-    kept = list(current)
-    for entry in entries:
+
+    remove_all_index = None
+    for index, entry in enumerate(entries):
         message_type, message_id = _message_type_and_id(entry)
-        if message_type == "remove":
-            if message_id == _REMOVE_ALL_MESSAGES:
-                kept = []
-            elif message_id is not None:
+        if message_type == "remove" and message_id == _REMOVE_ALL_MESSAGES:
+            remove_all_index = index
+
+    if remove_all_index is not None:
+        kept: List[Any] = []
+        for entry in entries[remove_all_index + 1 :]:
+            message_type, message_id = _message_type_and_id(entry)
+            if message_type == "remove":
                 kept = [
                     message
                     for message in kept
@@ -156,12 +176,61 @@ def _apply_message_removals(state: Dict[str, Any], channel_value: Any) -> None:
                         isinstance(message, dict) and message.get("id") == message_id
                     )
                 ]
-        elif message_id is not None and message_id in streamed_by_id:
-            if not any(
-                isinstance(message, dict) and message.get("id") == message_id
-                for message in kept
-            ):
-                kept.append(streamed_by_id[message_id])
+                continue
+            message = _entry_message_dict(entry)
+            if message is None and message_id is not None:
+                message = streamed_by_id.get(message_id)
+            if message is None:
+                continue
+            existing_index = _find_existing_message_index(kept, message)
+            if existing_index is None:
+                kept.append(message)
+            else:
+                kept[existing_index] = message
+    else:
+        ids_to_remove = set()
+        replacements: Dict[Any, Any] = {}
+        additions: List[Dict[str, Any]] = []
+        for entry in entries:
+            message_type, message_id = _message_type_and_id(entry)
+            if message_type == "remove":
+                if message_id is not None:
+                    ids_to_remove.add(message_id)
+                continue
+            if message_id is None:
+                continue
+            ids_to_remove.discard(message_id)
+            message = _entry_message_dict(entry)
+            if message is not None:
+                existing_index = _find_existing_message_index(current, message)
+                if existing_index is not None and (
+                    not isinstance(current[existing_index], dict)
+                    or current[existing_index].get("id") != message_id
+                ):
+                    # Matched by tool_call_id: keep the copy already in
+                    # state, which may carry streamed subgraph state.
+                    continue
+            if message_id in streamed_by_id:
+                if message is not None:
+                    replacements[message_id] = message
+            elif message is not None:
+                existing_index = _find_existing_message_index(additions, message)
+                if existing_index is None:
+                    additions.append(message)
+                else:
+                    additions[existing_index] = message
+        kept = [
+            replacements.get(message.get("id"), message)
+            if isinstance(message, dict)
+            else message
+            for message in current
+            if not (
+                isinstance(message, dict) and message.get("id") in ids_to_remove
+            )
+        ]
+        kept.extend(
+            message for message in additions if message.get("id") not in ids_to_remove
+        )
 
     if kept != current:
         state["messages"] = kept
@@ -186,7 +255,10 @@ def append_langgraph_event(
 
         message = payload[0]
         if _message_type_and_id(message)[0] == "remove":
-            _apply_message_removals(state, [message])
+            # Deletions are applied from the updates channel, which lists the
+            # removal together with any messages the node re-adds after it.
+            # Applying a streamed remove-all here would clear kept messages
+            # that are not re-streamed before that update arrives.
             return
         message_dict = message.model_dump()
 
