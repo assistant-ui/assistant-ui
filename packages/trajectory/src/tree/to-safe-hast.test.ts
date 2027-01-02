@@ -84,6 +84,14 @@ describe("a stranger's words as safe hast", () => {
     expect(textOf(tree)).toBe("https://a.com/x[。]:b");
   });
 
+  it("ends a bare link before a wide bracket, which begins an explanation far more often than it is in a path", () => {
+    for (const rest of ["（説明）", "（日本）/details"]) {
+      const tree = proseOf(`https://a.com/x${rest}`);
+      expect(hrefsIn(tree)).toEqual(["https://a.com/x"]);
+      expect(textOf(tree)).toBe(`https://a.com/x${rest}`);
+    }
+  });
+
   it("keeps marks inside an address in its link", () => {
     const urls = [
       "it’s",
