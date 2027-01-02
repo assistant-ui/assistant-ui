@@ -381,5 +381,10 @@ describe("toHast", () => {
     expect(html).toContain('<pre><code class="language-text">جاهز.');
     expect(html).toContain('<summary><span dir="ltr">run;</span></summary>');
     expect(tree).toEqual(before);
+
+    const block = (stepsOf(tree)[0]!.children[0] as Part).children.at(-1)!;
+    if (block.type !== "element") throw new Error("no code block");
+    block.children = [...block.children, { type: "text", value: "after" }];
+    expect(toHtml(toHast(tree))).toContain("</code>after</pre>");
   });
 });

@@ -1,6 +1,10 @@
 import type { Element, ElementContent, Root } from "hast";
 import { totalsLine } from "../format.ts";
-import { isLeftToRight, type SafeNode } from "../safe-hast.ts";
+import {
+  isLeftToRight,
+  type SafeElement,
+  type SafeNode,
+} from "../safe-hast.ts";
 import { codeOf } from "./markdown.ts";
 import {
   textOf,
@@ -33,27 +37,31 @@ const h = (
 });
 
 /**
- * A code block. `source`: the code it was made from, which says how it reads.
- * Firefox and WebKit give a list item's text the page's side, so `dir` alone
- * leaves the lines on the right.
+ * How a code block reads on any page. Firefox and WebKit give a list item's
+ * text the page's side, so `dir` alone leaves the lines on the right.
  */
-const pre = (code: Code, source: Code = code) =>
-  h(
-    "pre",
-    isLeftToRight(source) ? { dir: "ltr", style: "text-align:left" } : {},
-    code,
-  );
+const directionOf = (code: Code | SafeElement) =>
+  isLeftToRight(code) ? { dir: "ltr", style: "text-align:left" } : {};
 
-/** Prose, its code blocks as `pre` makes them. */
+/** A code block. `source`: the code it was made from, which says how it reads. */
+const pre = (code: Code, source: Code = code) =>
+  h("pre", directionOf(source), code);
+
+/** Prose, its code blocks with their direction. */
 const proseOf = (nodes: readonly SafeNode[]): ElementContent[] =>
   nodes.map((node) => {
     if (node.type !== "element") return node;
     const [code] = node.children;
-    return node.tagName === "pre" &&
-      code?.type === "element" &&
-      code.tagName === "code"
-      ? pre(code)
-      : ({ ...node, children: proseOf(node.children) } as Element);
+    return {
+      ...node,
+      properties: {
+        ...node.properties,
+        ...(node.tagName === "pre" &&
+          code?.type === "element" &&
+          directionOf(code)),
+      },
+      children: proseOf(node.children),
+    } as Element;
   });
 
 const details = (summary: string | Element, ...body: ElementContent[]) =>
