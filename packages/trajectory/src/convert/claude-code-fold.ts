@@ -30,6 +30,7 @@ import type {
   StepMetrics,
   TrajectoryWithSteps,
 } from "../types.ts";
+import { withoutTag } from "../tree/scan.ts";
 import { NAMESPACE, finish, type LogFold, type Usage } from "./shared.ts";
 import {
   MESSAGE_NAMESPACE,
@@ -411,6 +412,13 @@ export function asUser(o: Json): Json {
   }
   return { ...meta, message: { role: "user", content: prompt } };
 }
+/** What Claude Code tells the model beside a message, and nobody else. */
+const FOR_THE_MODEL = ["system-reminder", "local-command-caveat"];
+/** Where a picture that stands in the message above is kept. */
+const PICTURE = /^\s*\[Image: source: [^\n]*\]\s*$/;
+export const isOnlyReminders = (text: string) =>
+  text.trim() !== "" &&
+  (PICTURE.test(text) || FOR_THE_MODEL.reduce(withoutTag, text).trim() === "");
 /** The text of a message that is one text block and nothing else. */
 const onlyBlock = ({ message }: Json): string | undefined =>
   isObj(message) &&
@@ -428,7 +436,7 @@ export const isStop = (o: Json) =>
   o.type === "user" &&
   o.promptSource === undefined &&
   (o.rowSource === undefined || o.rowSource === "harness") &&
-  STOPPED.test(onlyBlock(o) ?? "");
+  STOPPED.test((onlyBlock(o) ?? "").trim());
 /** The answer Claude Code fills in when a person goes on after a cut-off one. No model said it. */
 export const isFiller = (o: Json) =>
   o.type === "assistant" &&
@@ -614,7 +622,7 @@ export function claudeCodeFold(options: ClaudeCodeFoldOptions): ClaudeCodeFold {
       ? [Math.min(x.lines[0], n), Math.max(x.lines[1], n)]
       : [n, n];
   };
-  /** The steps the model was to answer: a prompt, a task's end, but no note. */
+  /** The steps the model was to answer: a prompt, a task's end, a channel's message, but no note or reminder. */
   const asks = new WeakSet<Step>();
   /** What channel blocks taught about later ones (claude-code-channels.ts): the board owner's name. */
   const channelMemo: ChannelMemo = {};
@@ -1146,7 +1154,7 @@ export function claudeCodeFold(options: ClaudeCodeFoldOptions): ClaudeCodeFold {
         n,
         line,
       );
-      asks.add(step);
+      if (!isOnlyReminders(text)) asks.add(step);
       return;
     }
 

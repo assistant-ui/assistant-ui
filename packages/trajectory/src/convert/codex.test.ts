@@ -1005,6 +1005,26 @@ describe("a turn that ended without its answer", () => {
     ).toBe("cancelled");
   });
 
+  it("cancels what was asked, not a compaction under it", () => {
+    const fold = codexFold({ path: PATH, session: THREAD });
+    const compacted = row(1, "compacted", { message: "So far" });
+    const { trajectory, steps } = foldText(
+      fold,
+      [...stopped.slice(0, 2), compacted, stopped[2]!].join("\n"),
+    ).trajectory();
+    expect(trajectory.status).toBe("cancelled");
+    expect(steps.map((step) => step.stop_reason)).toEqual([
+      "cancelled",
+      undefined,
+    ]);
+  });
+
+  it("leaves the run cancelled when nobody had typed anything", () => {
+    const content = "<subagent_notification>{}</subagent_notification>";
+    const notice = item(0, { type: "message", role: "user", content });
+    expect(statusOf([stopped[0]!, notice, stopped[2]!])).toBe("cancelled");
+  });
+
   it("doesn't call a turn that ended by itself without an answer completed", () => {
     expect(
       statusOf([...stopped.slice(0, 2), event(1, { type: "task_complete" })]),

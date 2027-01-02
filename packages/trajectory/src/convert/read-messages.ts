@@ -7,6 +7,7 @@ import {
   asUser,
   claudeCodeFold,
   isFiller,
+  isOnlyReminders,
   isStepLine,
   isStop,
   messageOf,
@@ -83,13 +84,6 @@ export interface MessagePage {
 const NOTES =
   /^(?:local_command|informational|away_summary|model_refusal_fallback)$/;
 
-/** What Claude Code tells the model beside a message, and nobody else. */
-const FOR_THE_MODEL = ["system-reminder", "local-command-caveat"];
-/** Where a picture that stands in the message above is kept. */
-const PICTURE = /^\s*\[Image: source: [^\n]*\]\s*$/;
-const isOnlyReminders = (text: string) =>
-  text.trim() !== "" &&
-  (PICTURE.test(text) || FOR_THE_MODEL.reduce(withoutTag, text).trim() === "");
 const isReminder = ({ role, children }: Message) =>
   role === "system" &&
   children.length > 0 &&

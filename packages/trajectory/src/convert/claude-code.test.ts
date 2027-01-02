@@ -867,6 +867,7 @@ describe("claudeCodeFold", () => {
         prompt,
         note,
       ]);
+      expect(read(asked, stop("s1", "u1", ` ${words}\n`))[0]).toBe("cancelled");
     });
 
     it("once it had answered, which leaves the run as the answer did", () => {
@@ -932,6 +933,16 @@ describe("claudeCodeFold", () => {
           }),
         ],
         ["cancelled", "completed"],
+      ],
+      [
+        "a finished answer and a reminder",
+        [
+          says("a1", "u1", "end_turn"),
+          user(4, "n1", "a1", "<system-reminder>x</system-reminder>", {
+            isMeta: true,
+          }),
+        ],
+        ["completed", "completed"],
       ],
       [
         "a tool's answer and words typed meanwhile",
