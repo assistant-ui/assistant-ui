@@ -44,6 +44,7 @@ describe("steps that run a tool in the new project", () => {
         }),
     },
   ])("uses the project's Yarn for the $step step", async ({ run }) => {
+    mocks.spawn.mockClear();
     await run();
 
     expect(mocks.spawn).toHaveBeenLastCalledWith(
