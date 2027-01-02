@@ -471,20 +471,34 @@ describe("TrajectoryTreeTranscript in a page", () => {
   });
 
   it("converts and highlights a document through TrajectoryTranscript", async () => {
+    const windows = "C:\\repo\\src\\section-27\\index.ts";
+    const pattern = String.raw`\bfrom \"a\/b\"`;
     render(
       <TrajectoryTranscript
         document={doc([
           {
             action_id: "read",
             name: "Read",
-            arguments: { file_path: "/repo/src/index.ts" },
+            arguments: { file_path: "/repo/src/section-27/index.ts" },
             output: [{ type: "text", text: "export const ok = true;\n" }],
           },
+          {
+            action_id: "windows",
+            name: "Read",
+            arguments: { file_path: windows },
+          },
+          { action_id: "grep", name: "Grep", arguments: { pattern } },
         ])}
       />,
     );
-    expect(await screen.findByText("Read")).not.toBeNull();
-    expect(await screen.findByText("src/index.ts")).not.toBeNull();
+    for (const name of ["src/section-27/index.ts", windows]) {
+      const path = await screen.findByText(name);
+      expect(path.querySelectorAll("wbr")).toHaveLength(
+        name.split(/[\\/]/).length - 1,
+      );
+      expect(copy(path, (s) => s.selectAllChildren(path))).toBe(name);
+    }
+    expect(screen.getByText(pattern).querySelector("wbr")).toBeNull();
   });
 
   it("keeps the colors and rows of a document's earlier calls as it grows, also while they are still being colored", async () => {
