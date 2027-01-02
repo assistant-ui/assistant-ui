@@ -46,6 +46,7 @@ import {
   type TextMessagePartComponent,
   type ToolCallMessagePartComponent,
   useAuiState,
+  useThreadViewport,
 } from "@assistant-ui/react";
 import {
   ArrowDownIcon,
@@ -72,13 +73,16 @@ import {
   createContext,
   useContext,
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
   type ComponentType,
   type FC,
+  type MouseEvent,
   type PropsWithChildren,
 } from "react";
+import { flushSync } from "react-dom";
 
 export type ThreadGroupPart = MessagePrimitive.GroupedParts.GroupPart;
 
@@ -1051,6 +1055,79 @@ const UserImagePart: ImageMessagePartComponent = (part) => (
   </div>
 );
 
+const UserTextPart: TextMessagePartComponent = ({ text }) => {
+  const textId = useId();
+  const rootRef = useRef<HTMLDivElement>(null);
+  const textRef = useRef<HTMLParagraphElement>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [overflowing, setOverflowing] = useState(false);
+  const viewport = useThreadViewport((s) => s.element.viewport);
+
+  useLayoutEffect(() => {
+    const el = textRef.current;
+    if (!el || expanded) return;
+
+    const measure = () => {
+      setOverflowing(el.scrollHeight > el.clientHeight + 1);
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    measure();
+    return () => observer.disconnect();
+  }, [expanded, text]);
+
+  const toggle = (event: MouseEvent<HTMLButtonElement>) => {
+    const button = event.currentTarget;
+    flushSync(() => setExpanded(!expanded));
+    if (!expanded) return;
+
+    const root = rootRef.current;
+    const el = textRef.current;
+    if (!root || !el || !viewport) return;
+
+    if (!button.isConnected) el.focus({ preventScroll: true });
+
+    const viewportTop = viewport.getBoundingClientRect().top;
+    if (el.getBoundingClientRect().bottom > viewportTop) return;
+    viewport.scrollTo({
+      top: root.getBoundingClientRect().top - viewportTop + viewport.scrollTop,
+      behavior: "instant",
+    });
+  };
+
+  return (
+    <div ref={rootRef} data-slot="aui_user-message-text">
+      <p
+        id={textId}
+        ref={textRef}
+        tabIndex={-1}
+        className={cn(
+          "whitespace-pre-wrap",
+          !expanded && "max-h-[5lh] overflow-hidden",
+          !expanded &&
+            overflowing &&
+            "[mask-image:linear-gradient(to_bottom,#000_calc(100%_-_2lh),transparent)]",
+        )}
+      >
+        {text}
+      </p>
+      {(overflowing || expanded) && (
+        <Button
+          type="button"
+          variant="link"
+          size="xs"
+          aria-expanded={expanded}
+          aria-controls={textId}
+          onClick={toggle}
+          className="aui-user-message-text-toggle text-muted-foreground hover:text-foreground -mx-2 mt-1"
+        >
+          {expanded ? "Show less" : "Show more"}
+        </Button>
+      )}
+    </div>
+  );
+};
+
 const UserMessage: FC = () => {
   return (
     <MessagePrimitive.Root
@@ -1063,7 +1140,11 @@ const UserMessage: FC = () => {
       <div className="aui-user-message-content-wrapper relative col-start-2 min-w-0">
         <div className="aui-user-message-content peer bg-muted text-foreground rounded-(--composer-radius) px-4 py-2 wrap-break-word empty:hidden">
           <MessagePrimitive.Parts
-            components={{ File: UserFilePart, Image: UserImagePart }}
+            components={{
+              Text: UserTextPart,
+              File: UserFilePart,
+              Image: UserImagePart,
+            }}
           />
         </div>
         <div className="aui-user-action-bar-wrapper absolute start-0 top-1/2 -translate-x-full -translate-y-1/2 pe-2 peer-empty:hidden rtl:translate-x-full">

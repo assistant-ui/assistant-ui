@@ -1186,3 +1186,75 @@ describe("Thread default ToolGroup outcome counts", () => {
     expect(trigger.textContent).toBe("2 tool calls");
   });
 });
+
+describe("Thread long user message", () => {
+  const LONG_TEXT = "Line\n".repeat(12);
+
+  const renderLongMessage = async () => {
+    vi.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(240);
+    vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(100);
+    render(<LongUserMessageThread text={LONG_TEXT} />);
+    return screen.findByRole("button", { name: "Show more" });
+  };
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("opens and closes long user text", async () => {
+    const toggle = await renderLongMessage();
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+
+    fireEvent.click(toggle);
+    expect(toggle.textContent).toBe("Show less");
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+
+    fireEvent.click(toggle);
+    expect(toggle.textContent).toBe("Show more");
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("scrolls only the thread back when closing leaves the text above it", async () => {
+    const toggle = await renderLongMessage();
+    const text = document.getElementById(
+      toggle.getAttribute("aria-controls")!,
+    )!;
+    const viewport = document.querySelector<HTMLElement>(
+      '[data-slot="aui_thread-viewport"]',
+    )!;
+    const scrollTo = vi.spyOn(viewport, "scrollTo");
+    let textTop = 120;
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: Element) {
+        const top = this === viewport ? 100 : textTop;
+        return DOMRect.fromRect({ y: top, height: 100 });
+      },
+    );
+    viewport.scrollTop = 500;
+
+    fireEvent.click(toggle);
+    fireEvent.click(toggle);
+    expect(scrollTo).not.toHaveBeenCalled();
+
+    textTop = -300;
+    fireEvent.click(toggle);
+    fireEvent.click(toggle);
+    expect(text.getBoundingClientRect().bottom).toBeLessThan(100);
+    expect(scrollTo).toHaveBeenCalledExactlyOnceWith({
+      top: 100,
+      behavior: "instant",
+    });
+  });
+});
+
+function LongUserMessageThread({ text }: { text: string }) {
+  const runtime = useLocalRuntime(adapter, {
+    initialMessages: [{ role: "user", content: text }],
+  });
+
+  return (
+    <AssistantRuntimeProvider runtime={runtime}>
+      <Thread autoFocus={false} />
+    </AssistantRuntimeProvider>
+  );
+}
