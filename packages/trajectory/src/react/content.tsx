@@ -14,7 +14,7 @@ import {
   type ReactNode,
 } from "react";
 import type { Element } from "hast";
-import type { SafeHast, SafeNode } from "../safe-hast.ts";
+import { isLeftToRight, type SafeHast, type SafeNode } from "../safe-hast.ts";
 import { defineSafeHast, type SafeHastElement } from "../safe-hast-element.ts";
 import { forClipboard } from "./command-text.ts";
 import { tokenColor } from "../token-color.ts";
@@ -116,21 +116,25 @@ const PRE_STYLE: CSSProperties = {
   color: "light-dark(#24292e, #adbac7)",
 };
 
-/** A code block: a `pre` of lines, each its tokens. */
+/** A code block: a `pre` of `code`'s lines, each its tokens. */
 export function CodeBlock({
+  code,
   className,
   tabStop = true,
   children,
 }: {
+  code: Code | Element;
   className: string;
   tabStop?: boolean;
   children: ReactNode;
 }) {
+  const ltr = isLeftToRight(code);
   return (
     <div className={cn(CONTAINER, className)}>
       <pre
         className="shiki shiki-themes github-light github-dark-dimmed"
-        style={PRE_STYLE}
+        dir={ltr ? "ltr" : undefined}
+        style={ltr ? { ...PRE_STYLE, textAlign: "left" } : PRE_STYLE}
         {...(tabStop && { tabIndex: 0 })}
       >
         <code>{children}</code>
@@ -152,7 +156,7 @@ export function CodeView({
 }) {
   const lines = useMemo(() => linesOf(textOf(code), code.data?.tokens), [code]);
   return (
-    <CodeBlock className={BOXED_CODE}>
+    <CodeBlock code={code} className={BOXED_CODE}>
       {(rows ? lines.slice(...rows) : lines).map((tokens, i) => (
         <Fragment key={i}>
           {i > 0 ? "\n" : null}

@@ -262,6 +262,34 @@ describe("TrajectoryTreeTranscript in a page", () => {
     );
   });
 
+  it("reads code in a call left to right on any page and lets prose follow it", async () => {
+    const write = (name: string): Action => ({
+      action_id: name,
+      name: "Write",
+      arguments: { file_path: `/repo/${name}`, content: "one\n" },
+      output: [{ type: "text", text: "Created." }],
+    });
+    const other: Action = {
+      action_id: "other",
+      name: "lookup",
+      arguments: { query: { text: "one" }, id: 7 },
+      output: [{ type: "text", text: "Found." }],
+    };
+    for (const [action, dir] of [
+      [write("e.ts"), "ltr"],
+      [write("README.md"), ""],
+      [other, "ltr"],
+    ] as const) {
+      const { unmount } = await draw([action]);
+      const call = await open(action.name!);
+      const code = [...call.querySelectorAll("pre")].find((pre) =>
+        pre.textContent!.replace(/\u2060/g, "").includes("one"),
+      )!;
+      expect(code.dir).toBe(dir);
+      unmount();
+    }
+  });
+
   it("still draws a tree from before the change was kept exactly", async () => {
     const tree = toTree(
       doc([

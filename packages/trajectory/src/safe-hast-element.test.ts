@@ -81,6 +81,17 @@ describe("<safe-hast>", () => {
     expect(node.textContent).toBe("let a");
   });
 
+  it("reads code left to right on any page and lets prose follow it", () => {
+    const node = draw(prose("```ts\nrun();\n```"));
+    expect(node.querySelector("pre")!.dir).toBe("ltr");
+    expect(node.querySelector("pre")!.style.textAlign).toBe("left");
+    node.tree = prose("```text\nجاهز.\n```");
+    expect(node.querySelector("pre")!.dir).toBe("");
+    node.tree = prose("```\nجاهز.\n```");
+    expect(node.querySelector("pre")!.dir).toBe("");
+    expect(node.querySelector("pre")!.style.textAlign).toBe("");
+  });
+
   it("draws what it doesn't know as its text, and takes no property but its own", () => {
     const node = draw(
       root(
